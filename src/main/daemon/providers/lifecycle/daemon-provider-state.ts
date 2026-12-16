@@ -8,7 +8,10 @@ import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provid
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { newerDaemonRelayClients } from '../routing/daemon-newer-protocol-relay-clients'
-import { getDaemonRuntimeDir as getRuntimeDir } from '../../launch/daemon-launch-paths'
+import {
+  getDaemonRuntimeDir as getRuntimeDir,
+  getDaemonRuntimeDirPath
+} from '../../launch/daemon-launch-paths'
 import { readDaemonPidRecord as readDaemonPidRecordAt } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
 import { shutdownLazyRelayClient } from '../../provider-relay/lazy-relay-daemon-host'
@@ -37,11 +40,22 @@ import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-s
 
 let spawner: DaemonSpawner | null = null
 let adapter: DaemonProvider | null = null
+let retainedRelays = new Set<DaemonClient>()
+
+function disconnectRetainedRelays(): void {
+  for (const client of retainedRelays) {
+    client.disconnect()
+  }
+  retainedRelays.clear()
+}
 
 export function installDaemonProvider(
   newSpawner: DaemonSpawner | null,
-  newAdapter: DaemonProvider
+  newAdapter: DaemonProvider,
+  retained = new Set<DaemonClient>()
 ): void {
+  disconnectRetainedRelays()
+  retainedRelays = retained
   spawner = newSpawner
   replaceDaemonProvider(newAdapter)
   setLocalDaemonPidReader(() => readDaemonPidRecord()?.pid ?? null)
@@ -51,6 +65,8 @@ export function installDaemonProvider(
 export function getDaemonSpawner(): DaemonSpawner | null {
   return spawner
 }
+
+export const getRetainedRelayClients = (): Set<DaemonClient> => retainedRelays
 
 /** Degraded providers spawn fresh terminals in-process until their routing recovers to the daemon. */
 export function daemonOwnsFreshPersistentPtys(): boolean {
@@ -73,7 +89,7 @@ export function getDaemonEndpointFacts(): DaemonEndpointFacts | null {
   if (!adapter) {
     return null
   }
-  const runtimeDir = getRuntimeDir()
+  const runtimeDir = getDaemonRuntimeDirPath()
   return {
     runtimeDir,
     socketPath: getDaemonSocketPath(runtimeDir),
@@ -124,22 +140,33 @@ export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
 export async function disconnectDaemon(): Promise<void> {
   await adapter?.disconnectOnly()
   adapter = null
+  disconnectRetainedRelays()
   await shutdownLazyRelayClient()
 }
 
 /** Kill the daemon and all its sessions. Use for full cleanup only. */
 export async function shutdownDaemon(): Promise<void> {
+  let primaryRuntimeDir: string | null = null
+  try {
+    primaryRuntimeDir = getDaemonRuntimeDirPath()
+  } catch {
+    primaryRuntimeDir = null
+  }
   adapter?.dispose()
   adapter = null
+  disconnectRetainedRelays()
   await spawner?.shutdown()
   spawner = null
-  await shutdownLazyRelayClient({ killDaemon: true })
+  await shutdownLazyRelayClient({ killDaemon: true, primaryRuntimeDir })
 }
 
-/** Returns null unless every daemon generation supplied an authoritative inventory. */
-export async function listLiveDaemonPtyIds(): Promise<string[] | null> {
+/** Returns null unless every daemon generation answered; with `ptyIds`, asks about those terminals alone. */
+export async function listLiveDaemonPtyIds(ptyIds?: readonly string[]): Promise<string[] | null> {
+  const opts = ptyIds ? { ptyIds, targetOwnerOnly: true } : undefined
   return adapter
-    ? listEveryDaemonGeneration(adapter, async (a) => (await a.listProcesses()).map((p) => p.id))
+    ? listEveryDaemonGeneration(adapter, async (a) =>
+        (await a.listProcesses(opts)).map((p) => p.id)
+      )
     : null
 }
 
@@ -225,11 +252,16 @@ export function isDaemonTerminalAdmissionClosed(): boolean {
   )
 }
 
+/** The current daemon generation's last authenticated identity, even while disconnected. */
+export function getCurrentDaemonLastAuthenticatedIdentity() {
+  return adapter && !(adapter instanceof DegradedDaemonPtyProvider)
+    ? (getCurrentDaemonAdapter(adapter).getLastAuthenticatedDaemonIdentity?.() ?? null)
+    : null
+}
+
 /** The pid the current daemon generation last authenticated as, if it ever did. */
 export function getCurrentDaemonPid(): number | null {
-  return adapter && !(adapter instanceof DegradedDaemonPtyProvider)
-    ? (getCurrentDaemonAdapter(adapter).getLastAuthenticatedDaemonIdentity()?.pid ?? null)
-    : null
+  return getCurrentDaemonLastAuthenticatedIdentity()?.pid ?? null
 }
 
 /** Reopens terminal admission when an idle-retirement attempt did not retire the daemon. */
@@ -256,6 +288,7 @@ export function getProviderRelayHostClients(): DaemonClient[] {
     ...getAllDaemonAdapters(adapter)
       .map((each) => each.getProviderRelayClient())
       .filter((client): client is DaemonClient => client !== null),
+    ...retainedRelays,
     ...newerDaemonRelayClients()
   ]
 }

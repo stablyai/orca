@@ -7,12 +7,10 @@ import type {
   RuntimeWorktreeSetResult
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { printHookWarning } from './worktree-removal-warnings'
-import {
-  prepareWorktreeRemovalCaller,
-  printWorktreeRemovalResult,
-  requestWorktreeRemoval
-} from './worktree-removal-request'
+import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
+import { requestWorktreeRemoval } from './worktree-removal-request'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
+import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
 import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
 import { printResult } from '../output/command-result-output'
@@ -25,6 +23,7 @@ import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -42,6 +41,7 @@ import { runWorktreePs } from './worktree-ps'
 import { callNamingParentEnvironment } from './worktree-parent-environment'
 import { annotateShown } from './worktree-address-annotation'
 import { refuseCurrentForRemoval } from './worktree-removal-current-refusal'
+import { findCallerInRemovalTarget } from './worktree-removal-caller-in-target'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
@@ -92,7 +92,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         limit: getOptionalPositiveIntegerFlag(flags, 'limit')
       }
     )
-    await annotateOmittedHostScope(result.result)
+    await annotateOmittedHostScope(result.result, client.environmentSelector)
     printResult(result, json, formatWorktreeList)
   },
   'worktree show': async ({ flags, client, cwd, json }) => {
@@ -114,6 +114,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     assertWorktreeParentFlagsCompatible(flags)
     assertWorkspaceTargetFlagsCompatible(flags)
     const branchNameOverride = getPresentStringFlag(flags, 'branch')
+    const baseBranch = getPresentNonBlankStringFlag(flags, 'base-branch')
     const reviewLinks = getReviewTargetLinkFlags(flags)
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE || undefined
     const explicitParent = await resolveCreateParentSelector(flags, cwd, client)
@@ -170,7 +171,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       name,
       displayName: name,
       displayNameKind: 'user',
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      baseBranch,
       branchNameOverride,
       ...reviewLinks,
       ...linearIssueLink,
@@ -262,29 +263,43 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   },
   'worktree rm': async ({ flags, client, cwd, json }) => {
     await refuseCurrentForRemoval(flags, cwd, client)
-    const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client, {
-      requireMatch: true
-    })
+    const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
     if (await removeIfFolderWorkspace(client, flags, worktree, json)) {
       return
     }
-    const force = flags.get('force') === true
+    const resolved = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+      worktree
+    })
+    const hostId = resolved.result.worktree.hostId
+    if (!hostId) {
+      throw new RuntimeClientError(
+        'worktree_host_unresolved',
+        'Orca cannot tell which host owns this workspace. Refresh projects and try again.'
+      )
+    }
     if (flags.get('allow-failed-archive-hook') === true && flags.get('run-hooks') !== true) {
       throw new RuntimeClientError(
         'invalid_argument',
         '--allow-failed-archive-hook waives a FAILED archive hook, but without --run-hooks no hook runs at all. Pass --run-hooks too, or drop the waiver.'
       )
     }
-    const caller = await prepareWorktreeRemovalCaller(client, worktree)
-    const result = await requestWorktreeRemoval(client, {
-      worktree,
-      ...caller,
-      force,
-      deleteBranch: flags.get('delete-branch') === true,
-      runHooks: flags.get('run-hooks') === true,
-      // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
-      allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
-    })
-    printWorktreeRemovalResult(result, json, force)
+    const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
+    const result = await requestWorktreeRemoval(
+      client,
+      {
+        worktree,
+        hostId,
+        ...(caller ? { caller } : {}),
+        force: flags.get('force') === true,
+        deleteBranch: flags.get('delete-branch') === true,
+        runHooks: flags.get('run-hooks') === true,
+        // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
+        allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
+      },
+      followUpServerFlag(flags)
+    )
+    printHookWarning(result.result, json)
+    printPreservedBranchWarning(result.result, json)
+    printWorktreeRemovalOutcome(result, json)
   }
 }

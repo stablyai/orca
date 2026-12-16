@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type {
   BridgeHostFileVerb,
   BridgeNativeVerb
@@ -33,11 +33,19 @@ export type NativeDeviceVerb = Exclude<
 export function useNativeDeviceVerbs(
   sessionId: string | null,
   // The page's own computer: its shared agents and direct pairings are the ones the page reads.
-  hostId: string
+  hostId: string,
+  reportsSkippedMedia: boolean
 ): (verb: NativeDeviceVerb, params: unknown) => Promise<unknown> {
+  const reportsSkippedMediaRef = useRef(reportsSkippedMedia)
+  useLayoutEffect(() => {
+    reportsSkippedMediaRef.current = reportsSkippedMedia
+  }, [reportsSkippedMedia])
   const registry = useMediaHandleRegistry({ sessionId, discard: discardStagedMedia })
   const serveMedia = useMemo(
-    () => createNativeMediaVerbServer(nativeMediaDeviceDeps(registry)),
+    () =>
+      createNativeMediaVerbServer(
+        nativeMediaDeviceDeps(registry, () => reportsSkippedMediaRef.current)
+      ),
     [registry]
   )
   // A new session is a new document; close any mic its predecessor left open.

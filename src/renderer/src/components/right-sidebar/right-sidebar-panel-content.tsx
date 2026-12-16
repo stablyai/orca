@@ -1,31 +1,27 @@
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { BotChatsSkeleton } from '../bots/BotChatsSkeleton'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { rightSidebarPanelLoaders } from './right-sidebar-panel-loaders'
+import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
 
-const FileExplorer = lazy(() => import('./file-explorer/panel/FileExplorer'))
-const FolderWorkspaceSourceControl = lazy(
-  () => import('./folder-workspaces/FolderWorkspaceSourceControlPanel')
-)
-const SourceControl = lazy(() => import('./source-control/panel/SourceControl'))
-const ChecksPanel = lazy(() => import('./checks-panel/ChecksPanel'))
-const PortsPanel = lazy(() => import('./ports/PortsPanel'))
-const AiVaultSidebarPanel = lazy(() => import('./ai-vault/panel/AiVaultSidebarPanel'))
-const FolderWorkspaceWorktreesPanel = lazy(
-  () => import('./folder-workspaces/FolderWorkspaceWorktreesPanel')
-)
-const FolderWorkspacePrChecksPanel = lazy(
-  () => import('./hosted-review/folder-checks/FolderWorkspacePrChecksPanel')
-)
-const BotActivityPanel = lazy(() => import('../bots/BotActivityPanel'))
-const BotConnectorsPanel = lazy(() => import('../bots/BotConnectorsPanel'))
-const BotChatsPanel = lazy(() => import('../bots/BotChatsPanel'))
-const BotPeoplePanel = lazy(() => import('../bots/people/BotPeoplePanel'))
+const FileExplorer = lazy(rightSidebarPanelLoaders.explorer)
+const FolderWorkspaceSourceControl = lazy(rightSidebarPanelLoaders.folderSourceControl)
+const SourceControl = lazy(rightSidebarPanelLoaders.sourceControl)
+const ChecksPanel = lazy(rightSidebarPanelLoaders.checks)
+const PortsPanel = lazy(rightSidebarPanelLoaders.ports)
+const AiVaultSidebarPanel = lazy(rightSidebarPanelLoaders.vault)
+const FolderWorkspaceWorktreesPanel = lazy(rightSidebarPanelLoaders.workspaces)
+const FolderWorkspacePrChecksPanel = lazy(rightSidebarPanelLoaders.prChecks)
+const BotActivityPanel = lazy(rightSidebarPanelLoaders.botActivity)
+const BotConnectorsPanel = lazy(rightSidebarPanelLoaders.botConnectors)
+const BotChatsPanel = lazy(rightSidebarPanelLoaders.botChats)
+const BotPeoplePanel = lazy(rightSidebarPanelLoaders.botPeople)
 
 type RightSidebarPanelContentProps = {
   effectiveTab: ActiveRightSidebarTab
+  tabTitle: string | undefined
   rightSidebarOpen: boolean
   focusVaultSearch: boolean
   onVaultSearchFocusHandled: () => void
@@ -33,14 +29,13 @@ type RightSidebarPanelContentProps = {
 
 export function RightSidebarPanelContent({
   effectiveTab,
+  tabTitle,
   rightSidebarOpen,
   focusVaultSearch,
   onVaultSearchFocusHandled
 }: RightSidebarPanelContentProps): React.JSX.Element {
-  const isFolderWorkspace = useAppStore((state) =>
-    state.activeWorkspaceKey
-      ? physicalWorkspaceOf(state.activeWorkspaceKey).startsWith('folder:')
-      : false
+  const isFolderWorkspace = useAppStoreKey('activeWorkspaceKey', (activeWorkspaceKey) =>
+    activeWorkspaceKey ? physicalWorkspaceOf(activeWorkspaceKey).startsWith('folder:') : false
   )
   return (
     <div
@@ -48,7 +43,7 @@ export function RightSidebarPanelContent({
       // Bot panel rows open their hover cards outside this rect's left edge, covering nothing in it.
       data-right-sidebar-panel=""
     >
-      <Suspense fallback={effectiveTab === 'bot-chats' ? <BotChatsSkeleton toolbar /> : null}>
+      <Suspense fallback={<RightSidebarPanelLoadingState tab={effectiveTab} title={tabTitle} />}>
         {effectiveTab === 'explorer' && <FileExplorer />}
         {effectiveTab === 'source-control' &&
           (isFolderWorkspace ? (

@@ -11,6 +11,11 @@ import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import { structuredAgentRuntimeMetadata } from '../../../agent-session/installation/structured-agent-runtime-metadata'
 
 import type { RpcContext } from '../../core'
+import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-executor'
+import type {
+  AgentLaunchSurfaceFactory,
+  AgentLaunchWorkspaceFactory
+} from '../../../../agent-launch/agent-launch-surface-factories'
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
 
 describe('agentLaunchSurfaceFactory terminal prompt delivery', () => {
@@ -125,5 +130,151 @@ describe('agentLaunchSurfaceFactory structured model seeding', () => {
     } finally {
       setStructuredAgentSessionHost(null)
     }
+  })
+})
+
+describe('executeAgentLaunch draft prompt delivery for task worktrees', () => {
+  const TASK_URL = 'https://github.com/stablyai/orca/issues/57398'
+  const structuredReceipt = {
+    mode: 'structured' as const,
+    preferred: 'structured' as const,
+    reason: 'user_default' as const,
+    detail: 'Started a structured chat session.'
+  }
+  const terminalReceipt = {
+    mode: 'terminal' as const,
+    preferred: 'terminal' as const,
+    reason: 'user_default' as const,
+    detail: 'Started a terminal agent.'
+  }
+
+  it('creates an at-rest structured chat without submitting the draft URL', async () => {
+    const createWorktree = vi.fn<AgentLaunchWorkspaceFactory['createWorktree']>(async () => ({
+      worktreeId: 'wt-pi',
+      workspacePath: '/repo/wt-pi',
+      connectionId: null,
+      startupTerminalHandle: undefined
+    }))
+    const createStructuredSession = vi.fn<AgentLaunchSurfaceFactory['createStructuredSession']>(
+      async () => ({
+        sessionId: 'sess-pi',
+        handle: 'agent-session:sess-pi',
+        fence: 1,
+        tabId: 'agent-session:sess-pi'
+      })
+    )
+    const runtime = {
+      requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { pi: true } }) }),
+      getStructuredAgentSessionCreateSupport: async () => ({ supported: true })
+    }
+
+    const result = await executeAgentLaunch({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: executeAgentLaunch reads only store settings and structured support here.
+      runtime: runtime as unknown as RpcContext['runtime'],
+      decidedMode: structuredReceipt,
+      intent: {
+        agent: 'pi',
+        target: { kind: 'create-worktree', create: { repo: 'id:repo-1', linkedIssue: 57398 } },
+        prompt: { text: TASK_URL, delivery: 'draft' }
+      },
+      workspaces: { createWorktree },
+      surfaces: {
+        createStructuredSession,
+        createTerminalAgent: vi.fn<AgentLaunchSurfaceFactory['createTerminalAgent']>()
+      }
+    })
+
+    expect(createWorktree).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startupAgent: undefined,
+        promisedAgentChat: true
+      })
+    )
+    expect(createWorktree.mock.lastCall?.[0]).not.toHaveProperty('startupDraft')
+    expect(createStructuredSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: 'wt-pi',
+        agent: 'pi',
+        withoutPrompt: true
+      })
+    )
+    expect(createStructuredSession.mock.lastCall?.[0]).not.toHaveProperty('firstMessage')
+    expect(result.outcome).toEqual({
+      kind: 'structured',
+      sessionId: 'sess-pi',
+      handle: 'agent-session:sess-pi',
+      tabId: 'agent-session:sess-pi'
+    })
+    expect(result.prompt).toEqual({ delivery: 'draft', outcome: 'not-delivered' })
+  })
+
+  it('delivers startupDraft on terminal launches and structured-to-terminal downgrades', async () => {
+    const createTerminalWorktree = vi.fn<AgentLaunchWorkspaceFactory['createWorktree']>(
+      async () => ({
+        worktreeId: 'wt-term',
+        workspacePath: '/repo/wt-term',
+        connectionId: null,
+        startupTerminalHandle: 'term-1',
+        startupTerminalPaneKey: 'tab-1:leaf-1'
+      })
+    )
+    const deliverStartupDraft = vi.fn()
+    const runtime = {
+      requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { pi: false } }) }),
+      getStructuredAgentSessionCreateSupport: async () => ({ supported: false, reason: 'wsl' }),
+      tabListHolderOf: async () => undefined,
+      createTerminal: vi.fn(async () => ({ handle: 'term-2', paneKey: 'tab-2:leaf-2' })),
+      deliverStartupDraft
+    }
+
+    await executeAgentLaunch({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal launch reads only store settings here.
+      runtime: runtime as unknown as RpcContext['runtime'],
+      decidedMode: terminalReceipt,
+      intent: {
+        agent: 'pi',
+        target: { kind: 'create-worktree', create: { repo: 'id:repo-1', linkedIssue: 57398 } },
+        prompt: { text: TASK_URL, delivery: 'draft' }
+      },
+      workspaces: { createWorktree: createTerminalWorktree },
+      surfaces: {
+        createStructuredSession: vi.fn<AgentLaunchSurfaceFactory['createStructuredSession']>(),
+        createTerminalAgent: vi.fn<AgentLaunchSurfaceFactory['createTerminalAgent']>()
+      }
+    })
+
+    expect(createTerminalWorktree).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startupAgent: 'pi',
+        startupDraft: TASK_URL
+      })
+    )
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: downgrade terminal creation exercises the real surface factory with these runtime ports.
+    const realSurfaces = agentLaunchSurfaceFactory({ runtime } as unknown as RpcContext)
+    await executeAgentLaunch({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: downgrade launch reads structured support and creates a terminal via the real factory.
+      runtime: runtime as unknown as RpcContext['runtime'],
+      decidedMode: structuredReceipt,
+      intent: {
+        agent: 'pi',
+        target: { kind: 'create-worktree', create: { repo: 'id:repo-1', linkedIssue: 57398 } },
+        prompt: { text: TASK_URL, delivery: 'draft' }
+      },
+      workspaces: {
+        createWorktree: vi.fn<AgentLaunchWorkspaceFactory['createWorktree']>(async () => ({
+          worktreeId: 'wt-downgraded',
+          workspacePath: '/repo/wt-downgraded',
+          connectionId: null,
+          startupTerminalHandle: undefined
+        }))
+      },
+      surfaces: realSurfaces
+    })
+
+    expect(deliverStartupDraft).toHaveBeenCalledWith('term-2', {
+      agent: 'pi',
+      content: TASK_URL
+    })
   })
 })

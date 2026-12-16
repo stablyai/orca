@@ -7,6 +7,7 @@ export type JournalRequestMark = {
   fence: number
   clientMessageId?: string
   turnState?: string
+  commandTurn?: true
   personStopped?: boolean
   linkedTurnItemId?: string
   linked?: JournalRequestMark
@@ -21,6 +22,7 @@ export type JournalRequestEvent = {
   epoch: string
   sequence: number
   cleared: boolean
+  startedTurns: string[]
   outcomes: JournalRequestOutcome[]
 }
 

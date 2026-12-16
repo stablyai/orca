@@ -1,19 +1,22 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
-import { openBotHomeTab } from '@/lib/bot-catalog'
+import { openBotWorkspace } from '@/lib/bot-catalog'
+import { isBotHostDown } from '@/lib/bot-host-views'
 import {
   readBotHostState,
   readBotItemsNeedingOwner,
+  readBotPairedServerAsk,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import {
   botPreviewFacts,
   botPreviewSignal,
-  rankBotsForPreview
+  rankBotsForPreview,
+  type BotPreviewSignal
 } from '../../../../shared/bots/bot-collapsed-preview'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -31,7 +34,7 @@ import { openBotHomePanelFromSidebar } from './BotRow'
 import { BotRowContextMenuContent } from './BotRowContextMenu'
 import { botErrorMessage } from './bot-presentation'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
-import { BotPreviewEdge, BotPreviewPip } from './bot-preview-indicators'
+import { BotPreviewEdge, BotPreviewWorkingRing } from './bot-preview-indicators'
 import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import {
@@ -46,40 +49,47 @@ export function useBotPreviewFacts(
   rows: { bot: Bot; home: FolderWorkspace }[],
   homeWorkersByHostIdentity: ReadonlyMap<string, BotHomeWorkersEntry>
 ) {
-  const readItemsAttention = (): string =>
+  // Per row: 'a' for a live, unpaused bot with Needs you items, 'p' for one whose paired server asks,
+  // 'd' for an offline or connecting host. Only 'a' marks the folded faces; the others rank the list.
+  const readHostMarks = (): string =>
     rows
-      .filter(
-        ({ bot }) =>
-          !bot.paused &&
-          readBotHostState(bot.hostId) === 'live' &&
-          (readBotItemsNeedingOwner(bot) ?? 0) > 0
-      )
-      .map(({ bot }) => botSidebarEntryKey(bot))
-      .join('\n')
-  const itemAttentionKeys = useSyncExternalStore(
-    subscribeToBotChanges,
-    readItemsAttention,
-    readItemsAttention
-  )
-  const itemsAttention = useMemo(() => new Set(itemAttentionKeys.split('\n')), [itemAttentionKeys])
+      .map(({ bot }) => {
+        if (isBotHostDown(bot.hostId)) {
+          return 'd'
+        }
+        if (bot.paused || readBotHostState(bot.hostId) !== 'live') {
+          return '-'
+        }
+        return (readBotItemsNeedingOwner(bot) ?? 0) > 0
+          ? 'a'
+          : readBotPairedServerAsk(bot)
+            ? 'p'
+            : '-'
+      })
+      .join('')
+  const hostMarks = useSyncExternalStore(subscribeToBotChanges, readHostMarks, readHostMarks)
   return useMemo(
     () =>
-      rows.map(({ bot, home }) => {
+      rows.map(({ bot, home }, index) => {
         const entry = homeWorkersByHostIdentity.get(getFolderWorkspaceHostIdentity(home))
+        const mark = hostMarks[index]
         const facts = botPreviewFacts({
           own: entry?.own ?? 'inactive',
           workspaces: entry?.workerStatuses ?? EMPTY_WORKER_STATUSES,
           homeUnread: home.isUnread,
           paused: bot.paused
         })
-        return {
-          ...facts,
-          bot,
-          home,
-          attention: facts.attention || itemsAttention.has(botSidebarEntryKey(bot))
-        }
+        const attention = facts.attention || mark === 'a'
+        // Agent Activity ranks what the row shows: a down host's cached marks rank as quiet.
+        const sortSignal: BotPreviewSignal =
+          mark === 'd'
+            ? null
+            : mark === 'p'
+              ? 'attention'
+              : botPreviewSignal({ ...facts, attention })
+        return { ...facts, bot, home, attention, sortSignal }
       }),
-    [rows, homeWorkersByHostIdentity, itemsAttention]
+    [rows, homeWorkersByHostIdentity, hostMarks]
   )
 }
 
@@ -102,7 +112,9 @@ function label(fact: Facts, t: Translate): string {
 const FACE_CLASS_NAME =
   'pointer-events-auto absolute top-1 size-5 shrink-0 cursor-pointer rounded-full ring-2 outline-none focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid'
 
-// The gap sits inside the face so the ring adds only 1.5px per side: neighbors 4px apart stay 1px clear.
+// The gap sits inside the face so a 1.5px ring adds only 1.5px per side: neighbors 4px apart stay 1px clear.
+const RING_GAP_CLASS_NAME =
+  'ring-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_1px_var(--gap)]'
 const ATTENTION_RING_CLASS_NAME =
   'ring-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_1px_var(--gap),0_0_0_1.5px_var(--color-status-warning-text)]'
 
@@ -163,8 +175,6 @@ export function BotCollapsedPreview({
     after,
     firstVisible,
     endVisible,
-    firstFull,
-    endFull,
     syncWindow,
     revealAvatar,
     pageBots
@@ -200,7 +210,7 @@ export function BotCollapsedPreview({
   }
   const openChat = (bot: Bot): void => {
     setOpenCardKey(null)
-    void openBotHomeTab(bot)
+    void openBotWorkspace(bot)
       .then((opened) => {
         if (opened) {
           onOpenBot()
@@ -278,9 +288,11 @@ export function BotCollapsedPreview({
                           aria-current={isCurrent || undefined}
                           className={cn(
                             FACE_CLASS_NAME,
-                            signal === 'attention'
+                            signal === 'attention' || signal === 'working'
                               ? cn(
-                                  ATTENTION_RING_CLASS_NAME,
+                                  signal === 'attention'
+                                    ? ATTENTION_RING_CLASS_NAME
+                                    : RING_GAP_CLASS_NAME,
                                   isCurrent
                                     ? 'after:[--gap:var(--color-sidebar-foreground)]'
                                     : 'after:[--gap:var(--color-worktree-sidebar)]'
@@ -302,9 +314,7 @@ export function BotCollapsedPreview({
                           onContextMenu={() => setOpenCardKey(null)}
                         >
                           <BotAvatar bot={fact.bot} className="size-5 rounded-full text-2xs" />
-                          {index >= firstFull && index < endFull ? (
-                            <BotPreviewPip signal={signal} />
-                          ) : null}
+                          {signal === 'working' ? <BotPreviewWorkingRing /> : null}
                         </button>
                       </ContextMenuTrigger>
                     }

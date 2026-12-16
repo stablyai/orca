@@ -133,6 +133,7 @@ export function createFakeWslHostConnector(
         ...distro,
         id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
       })),
+    startForAdd: async () => {},
     readOrcadPublicKey: async () => null,
     connect,
     get: (distro) => active.get(key(distro)) ?? null,

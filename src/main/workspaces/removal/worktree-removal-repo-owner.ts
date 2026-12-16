@@ -10,12 +10,21 @@ export type WorktreeRemovalRepoSource = {
   getRepo: (repoId: string) => Repo | undefined
 }
 
-export type ResolvedWorktreeRemovalOwner = { kind: 'resolved'; repo: Repo; ownerCount: number }
-
 export type WorktreeRemovalRepoOwner =
-  | ResolvedWorktreeRemovalOwner
+  | { kind: 'resolved'; repo: Repo; ownerCount: number }
   | { kind: 'ambiguous'; owners: readonly Repo[] }
   | { kind: 'missing' }
+
+export function selectWorktreeRemovalOwner(
+  owners: readonly Repo[],
+  hostId?: ExecutionHostId
+): WorktreeRemovalRepoOwner {
+  const matches = hostId ? owners.filter((repo) => getRepoExecutionHostId(repo) === hostId) : owners
+  if (matches.length === 1 && matches[0]) {
+    return { kind: 'resolved', repo: matches[0], ownerCount: owners.length }
+  }
+  return matches.length > 1 ? { kind: 'ambiguous', owners: matches } : { kind: 'missing' }
+}
 
 /** Legacy callers may omit hostId only when the repo has one unambiguous owner. */
 export function resolveWorktreeRemovalRepoOwner(
@@ -23,26 +32,15 @@ export function resolveWorktreeRemovalRepoOwner(
   repoId: string,
   hostId?: ExecutionHostId
 ): WorktreeRemovalRepoOwner {
-  const owners = store.getRepos().filter((repo) => repo.id === repoId)
-  const owner = selectWorktreeRemovalOwner(owners, hostId)
-  if (owner.kind !== 'missing') {
-    return owner
+  const repoOwners = store.getRepos().filter((repo) => repo.id === repoId)
+  const selected = selectWorktreeRemovalOwner(repoOwners, hostId)
+  if (selected.kind !== 'missing') {
+    return selected
   }
   const legacyMatch = store.getRepo(repoId)
   return legacyMatch && (!hostId || getRepoExecutionHostId(legacyMatch) === hostId)
-    ? { kind: 'resolved', repo: legacyMatch, ownerCount: owners.length || 1 }
+    ? { kind: 'resolved', repo: legacyMatch, ownerCount: Math.max(repoOwners.length, 1) }
     : { kind: 'missing' }
-}
-
-export function selectWorktreeRemovalOwner(
-  owners: readonly Repo[],
-  hostId?: ExecutionHostId
-): WorktreeRemovalRepoOwner {
-  const matches = hostId ? owners.filter((repo) => getRepoExecutionHostId(repo) === hostId) : owners
-  if (matches.length === 1) {
-    return { kind: 'resolved', repo: matches[0], ownerCount: owners.length }
-  }
-  return matches.length > 1 ? { kind: 'ambiguous', owners } : { kind: 'missing' }
 }
 
 /** Conservatively preserve process state for any other host's repo copy, even if no same-ID worktree is known. */
@@ -59,17 +57,25 @@ export function hasWorktreeRemovalRepoOwnerOnOtherHost(
 export function resolveWorktreeRemovalMetadata(
   store: Pick<WorktreeRemovalRepoSource, 'getRepos'> & {
     getWorktreeMeta: (worktreeId: string) => WorktreeMeta | undefined
+    getWorktreeMetaForHost?: (
+      worktreeId: string,
+      executionHostId: ExecutionHostId
+    ) => WorktreeMeta | undefined
   },
   repoId: string,
   worktreeId: string,
   hostId: ExecutionHostId,
-  ownerCount?: number
+  knownOwnerCount?: number
 ): WorktreeMeta | undefined {
+  if (store.getWorktreeMetaForHost) {
+    return store.getWorktreeMetaForHost(worktreeId, hostId)
+  }
   const meta = store.getWorktreeMeta(worktreeId)
   if (!meta) {
     return undefined
   }
-  const repoOwnerCount = ownerCount ?? store.getRepos().filter((repo) => repo.id === repoId).length
+  const repoOwnerCount =
+    knownOwnerCount ?? store.getRepos().filter((repo) => repo.id === repoId).length
   if (repoOwnerCount <= 1) {
     return meta
   }

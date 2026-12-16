@@ -1,11 +1,17 @@
 // Pure status and search filters for the Activity inbox toolbar.
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { ActivityInboxStatusFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { formatBotItemNumber } from '../../../../../shared/bots/bot-items'
+import {
+  type ComposedSearchQuery,
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { needsActivityInboxAttention } from './activity-inbox-entry-state'
 
-export type ActivityInboxStatusFilter = 'all' | 'attention' | 'done' | 'failed'
+export type { ActivityInboxStatusFilter }
 
 export function filterActivityInboxEntries(
   entries: readonly ActivityInboxEntry[],
@@ -22,10 +28,7 @@ export function filterActivityInboxEntries(
   }
 ): ActivityInboxEntry[] {
   return entries.filter((entry) => {
-    if (
-      unreadsOnly &&
-      !((!entry.gone && needsActivityInboxAttention(entry)) || keptWhileUnreadsOnly.has(entry.key))
-    ) {
+    if (unreadsOnly && !isListedUnderUnreads(entry, keptWhileUnreadsOnly)) {
       return false
     }
     return (
@@ -33,6 +36,13 @@ export function filterActivityInboxEntries(
       matchesActivityInboxSearch(entry, searchQuery)
     )
   })
+}
+
+export function isListedUnderUnreads(
+  entry: ActivityInboxEntry,
+  keptWhileUnreadsOnly: ReadonlySet<string>
+): boolean {
+  return (!entry.gone && needsActivityInboxAttention(entry)) || keptWhileUnreadsOnly.has(entry.key)
 }
 
 export function matchesActivityInboxStatusFilter(
@@ -57,14 +67,14 @@ export function matchesActivityInboxStatusFilter(
 }
 
 export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: string): boolean {
-  const query = rawQuery.trim().toLowerCase()
-  if (query.length === 0) {
+  const searchQuery = toComposedSearchQuery(rawQuery.trim())
+  if (searchQuery.lower.length === 0) {
     return true
   }
   switch (entry.kind) {
     case 'agent': {
       const { thread, bot } = entry
-      return includesQuery(query, [
+      return includesQuery(searchQuery, [
         bot?.name,
         thread.paneTitle,
         thread.tab.title,
@@ -79,7 +89,7 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
     }
     case 'item': {
       const { bot, item } = entry
-      return includesQuery(query, [
+      return includesQuery(searchQuery, [
         bot.name,
         item.title,
         item.question?.gist,
@@ -89,7 +99,7 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
     }
     case 'access': {
       const { bot, request } = entry
-      return includesQuery(query, [
+      return includesQuery(searchQuery, [
         bot?.name,
         request.requester.name,
         request.requester.handle,
@@ -99,9 +109,12 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
   }
 }
 
-function includesQuery(query: string, fields: readonly (string | null | undefined)[]): boolean {
+function includesQuery(
+  searchQuery: ComposedSearchQuery,
+  fields: readonly (string | null | undefined)[]
+): boolean {
   for (const field of fields) {
-    if (field && field.toLowerCase().includes(query)) {
+    if (field && includesComposedSearchText(field.toLowerCase(), searchQuery)) {
       return true
     }
   }

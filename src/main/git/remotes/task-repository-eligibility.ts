@@ -16,9 +16,7 @@ import {
   getGlabPartialHosts
 } from '../../gitlab/projects/gitlab-known-host-probe'
 import { parseGitLabProjectRef } from '../../gitlab/projects/project-ref-parser'
-import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
-import { gitExecFileAsync } from '../command-runner/git-exec-file'
-import { withRepositoryGitCause } from '../repository-git-cause'
+import { readCachedRemoteVerbose } from './remote-verbose-cache'
 import type { RemoteRefLocalGitOptions } from './remote-ref-probe-cache'
 
 /** Undefined means SSH could not rule out a GitHub source. */
@@ -30,9 +28,7 @@ async function githubCandidateHost(
   // The identity parser expects a user, but OpenSSH can supply it for an SCP-style remote.
   const userlessScp = /^([^@:/\\\s]+):(?!\/\/)(\S+)$/.exec(url)
   const transportUrl =
-    userlessScp && !/^[a-z]:[/\\]/i.test(url)
-      ? `git@${userlessScp[1]}:${userlessScp[2].replace(/^\/+/, '')}`
-      : url
+    userlessScp && !/^[a-z]:[/\\]/i.test(url) ? `git@${userlessScp[1]}:${userlessScp[2]}` : url
   const identity = parseGitHubRemoteIdentity(transportUrl)
   if (!identity) {
     return null
@@ -59,18 +55,11 @@ export async function isTaskRepositoryIneligible(
     return false
   }
   try {
-    // Read the complete current set: a cached primary remote cannot rule out a matching upstream or extra remote.
-    const { stdout } = await withRepositoryGitCause(
-      repoPath,
-      localGitOptions,
-      { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
-      () =>
-        gitExecFileAsync(['remote', '-v'], {
-          cwd: repoPath,
-          timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
-          ...localGitOptions
-        })
-    )
+    // Config-signed complete `remote -v` output covers upstream and extra remotes while avoiding repeated spawns.
+    const stdout = await readCachedRemoteVerbose(repoPath, {
+      ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
+      ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
+    })
     const remotes = parseGitRemoteVerboseOutput(stdout)
     if (remotes.length === 0) {
       return false

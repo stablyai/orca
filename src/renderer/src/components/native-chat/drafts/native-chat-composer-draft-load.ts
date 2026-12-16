@@ -1,5 +1,6 @@
 // Preserve pre-hydration edits and replay appends on top of loaded drafts plus the unload journal.
 
+import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import {
   dirtyScopes,
   isNativeChatSetupDraft,
@@ -116,6 +117,7 @@ function applyLoaded(
       continue
     }
     const { draft, changed, position } = withAppends(scopeKey, stored, readAtSequence)
+    noteRestoredNativeChatDraft(scopeKey, draft)
     reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
     installNativeChatDraftRecord(
       scopeKey,

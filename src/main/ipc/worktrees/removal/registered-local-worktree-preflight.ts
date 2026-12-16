@@ -20,6 +20,7 @@ import {
   isAcceptedMarkerStillPresent,
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { assertGitCanRemoveMarker } from '../../../workspaces/removal/symlinked-git-marker'
 import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
 import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
@@ -36,9 +37,14 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   force: boolean
   localOptions: LocalProjectWorktreeGitOptions
   hasLocalOptions: boolean
+  checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
-  checkoutGuard?: AcceptedCheckoutGuard
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
+  /**
+   * Rows just listed by this removal when zero async I/O, Git mutations, or queue waits occurred
+   * since listing; omit whenever any hook, unlock, stat, companion check, or wait ran in between.
+   */
+  prelistedWorktrees?: readonly GitWorktreeInfo[]
 }): Promise<{
   refreshed: GitWorktreeInfo
   guard: AcceptedCheckoutGuard
@@ -47,9 +53,11 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
   const canonicalWorktreePath = registeredWorktree.path
-  const refreshedWorktrees = hasLocalOptions
-    ? await listWorktreesStrict(repo.path, localOptions)
-    : await listWorktreesStrict(repo.path)
+  const refreshedWorktrees =
+    args.prelistedWorktrees ??
+    (hasLocalOptions
+      ? await listWorktreesStrict(repo.path, localOptions)
+      : await listWorktreesStrict(repo.path))
   const refreshed = findRegisteredDeletableWorktree(
     repo.path,
     canonicalWorktreePath,
@@ -78,11 +86,13 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   } catch (error) {
     throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
   }
-  const guard =
-    args.checkoutGuard ?? (await captureAcceptedCheckoutGuard(canonicalWorktreePath, localOptions))
-  if (args.checkoutGuard) {
-    await guard.verify()
-  }
+  const guard = await captureAcceptedCheckoutGuard(
+    canonicalWorktreePath,
+    localOptions,
+    args.checkoutGuard
+  )
+  // After the archive hook had its chance to restore the gitdir file, before any teardown.
+  assertGitCanRemoveMarker(canonicalWorktreePath, guard.gitdir)
   const ignoredLinkedPaths = force
     ? []
     : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)

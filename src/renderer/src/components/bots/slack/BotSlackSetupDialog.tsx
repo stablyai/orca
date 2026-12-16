@@ -6,12 +6,15 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { toast } from 'sonner'
 import { signedOutHere } from '../bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { slackTeamState } from '@/lib/bot-slack-state'
+import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import { BotSlackPostAs } from './BotSlackPostAs'
 import { SlackTryItPreview } from './SlackTryItPreview'
 import {
@@ -73,7 +76,46 @@ function BotSlackSetupFlow({
     forgetTokenDraft()
     void setup.submitToken(token)
   }
-  const { approve, openNewLink, copyLink } = setup
+  const { approved } = setup
+  // The clipboard refused the last copy: the field's button offers Copy link again, not Copied.
+  const [copyFailed, setCopyFailed] = useState(false)
+  const copyLink = async (byHand?: boolean): Promise<void> => {
+    const copied = await setup.copyLink(byHand)
+    if (copied === null) {
+      return
+    }
+    setCopyFailed(!copied)
+    if (!copied) {
+      toast.error(
+        t(
+          'bots.slack.approve.copyFailed',
+          'Couldn’t copy the link. Copy it from the field instead.'
+        )
+      )
+    }
+  }
+  const approve = (url: string, autoFocus = false): React.JSX.Element => (
+    <ConnectorPageBrowserPicker
+      bot={bot}
+      url={url}
+      service="Slack"
+      label={t('bots.slack.setup.approve', 'Approve in Slack')}
+      choices={connectorBrowserChoices('cloud', { hostId: bot.hostId })}
+      autoFocus={autoFocus}
+      onOpened={(destination, page) => {
+        approved(destination)
+        if (page) {
+          requestAnimationFrame(() => focusOpenedBrowserLink(page))
+        }
+      }}
+      onBeforeOpen={(destination, opening, cancel) => {
+        if (destination === 'local') {
+          return tokenBrowser.onLocalBrowserOpen?.(opening, cancel)
+        }
+      }}
+      onCopyLink={() => void copyLink()}
+    />
+  )
   const offer = useSlackHandOffOffer(bot, step)
   const outage = useResumeWhenHostReturns(step, useBotHostOutage(bot.hostId), retry)
   const problem = slackSetupProblem(step, outage)
@@ -93,7 +135,7 @@ function BotSlackSetupFlow({
       comeBack()
     }
   }, [away, settled, comeBack])
-  const ownEmail = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.email ?? null)
+  const ownEmail = useAppStoreKey('orcaProfileAuthStatus', (auth) => auth?.cloud?.email) ?? null
   const [checkedSlack, setCheckedSlack] = useState(false)
   // The token form instead of this computer's offered sign-in: chosen, or already in use when the
   // offer arrives, so a late offer never takes away a token being typed (it shows above the form).
@@ -121,6 +163,9 @@ function BotSlackSetupFlow({
   const reconnecting = step.kind === 'token' && step.reconnect
   const reconnectOffer = reconnecting ? slackReconnectOffer(offer, hostName) : null
   const intro = installed ? '' : connectorSetupFor(bot, hostName)
+  // Never a raw Slack user ID: with no installer name, the header simply has no installed-by line.
+  const installerName =
+    installedState?.state === 'installed' ? installedState.installerName?.trim() : undefined
   // Progressive disclosure: until installed, the header names only the bot; how to ask waits for Done.
   const header = (
     <ConnectorSetupHeader
@@ -134,9 +179,9 @@ function BotSlackSetupFlow({
       }
       intro={intro}
       line={
-        installedState?.state === 'installed' ? (
+        installerName ? (
           t('bots.slack.connection.installedBy', 'installed by {{installer}}', {
-            installer: installedState.installerName ?? installedState.installerUserId
+            installer: installerName
           })
         ) : reconnecting ? (
           <SlackOneLineIntro text={intro} />
@@ -152,11 +197,6 @@ function BotSlackSetupFlow({
       hostName={hostName}
       onClose={onClose}
       onNewLink={(newLinkTeam) => void setUp(newLinkTeam)}
-      onOpenNewLink={
-        bot.hostId === LOCAL_EXECUTION_HOST_ID
-          ? undefined
-          : (newLinkTeam) => void openNewLink(newLinkTeam)
-      }
       onReplaceToken={pasteToken}
     />
   ) : null
@@ -206,7 +246,6 @@ function BotSlackSetupFlow({
       case 'token':
         return step.reconnect ? (
           <SlackReconnectStep
-            bot={bot}
             hostName={hostName}
             offer={reconnectOffer}
             mine={step.mine === true}
@@ -226,7 +265,6 @@ function BotSlackSetupFlow({
         ) : (
           <div onFocus={() => setAnotherWay((way) => way || 'in-use')}>
             <SlackConfigTokenForm
-              hostId={bot.hostId}
               browser={tokenBrowser}
               aside={
                 offer && offer.teamIds.length > 1 ? (
@@ -255,20 +293,21 @@ function BotSlackSetupFlow({
             hostName={hostName}
             link={step.link}
             copied={false}
-            onOpen={approve}
+            openAction={approve(step.link.authorizeUrl, true)}
             onCopy={copyLink}
             onNewLink={() => void setUp(step.teamId)}
           />
         )
       case 'waiting':
-        // A paired computer's link copied for another device: the same step, waiting on Slack.
-        if (bot.hostId !== LOCAL_EXECUTION_HOST_ID && step.copied && step.link) {
+        // A link copied for another device: the same step, waiting on Slack.
+        if (step.copied && step.link) {
           return (
             <SlackApproveStep
               hostName={hostName}
               link={step.link}
               copied
-              onOpen={approve}
+              copyFailed={copyFailed}
+              openAction={approve(step.link.authorizeUrl, true)}
               onCopy={copyLink}
               onNewLink={() => void setUp(step.teamId)}
             />
@@ -280,6 +319,7 @@ function BotSlackSetupFlow({
             hostName={hostName}
             link={step.link}
             copied={step.copied}
+            openAction={!aside.away && step.link ? approve(step.link.authorizeUrl) : undefined}
             onCopy={copyLink}
             onClose={onClose}
             onInstallAgain={() => void setUp(step.teamId)}
@@ -333,7 +373,7 @@ function BotSlackSetupFlow({
               <BotSlackPostAs bot={bot} slack={installedState} setupState={step.setupState} />
             ) : null}
             <DialogFooter>
-              <SlackOpenAppButton bot={bot} slack={installedState} onOpenedInOrca={onClose} />
+              <SlackOpenAppButton bot={bot} slack={installedState} />
               <Button autoFocus onClick={onClose}>
                 {t('bots.slack.setup.done', 'Done')}
               </Button>

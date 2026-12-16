@@ -30,6 +30,7 @@ import {
 } from '../files/lazy-runtime-file-transfer-commands'
 import { LazyRuntimeFileWatches } from '../files/watch/lazy-runtime-file-watches'
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
+import { WindowsAntigravityPromptFileTracker } from '../terminal/input/windows-antigravity-prompt-file-tracker'
 
 export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreservedBranchCleanup {
   protected abstract hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
@@ -83,8 +84,14 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
 
   protected abstract resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
 
+  /** See RuntimeFileCommandHost; a runtime with bots records their MEMORY.md saves. */
+  beforeEditorSave(_path: string): Promise<((saved: string) => void) | null> {
+    return Promise.resolve(null)
+  }
+
   protected readonly runtimeFileCommandHost: RuntimeFileCommandHost = {
     getRuntimeId: () => this.runtimeId,
+    beforeEditorSave: (path) => this.beforeEditorSave(path),
     requireStore: () => this.requireStore(),
     resolveRuntimeFileTarget: async (selector) => {
       // Scratch folders are file-only; the general resolver also places chats.
@@ -145,6 +152,8 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
   protected readonly stagedFileSaveCommands = new LazyRuntimeStagedFileSaves(
     this.runtimeFileCommandHost
   )
+
+  protected readonly windowsAntigravityPromptFiles = new WindowsAntigravityPromptFileTracker()
 
   protected readonly fileWatches = new LazyRuntimeFileWatches(this.runtimeFileCommandHost)
 

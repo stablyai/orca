@@ -7,11 +7,19 @@ export const BOT_QUIET_MARKER = 'NO_REPLY'
  *  `NO_REPLY志`): one short glued token is still the marker, but a following word makes it prose and
  *  a leading `_` an identifier like `NO_REPLY_TOKEN`. */
 const MARKER_TAIL = '(?:[`*_.!]*|[^\\s_]\\S{0,15})'
-const ONLY_MARKER = new RegExp(`^[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}$`, 'u')
+/** The tail is checked in a lookahead (atomic in JS) because its two alternatives overlap (`**`):
+ *  matched directly, a stack of such lines followed by prose backtracks exponentially. */
+const MARKER_LINE = `[\`*_]*${BOT_QUIET_MARKER}(?=${MARKER_TAIL}(?!\\S))\\S*`
+const ONLY_MARKER_LINES = new RegExp(
+  `^\\s*${MARKER_LINE}(?:[^\\S\\n]*\\n\\s*${MARKER_LINE})*\\s*$`,
+  'u'
+)
 
-/** A standalone marker, including the model's usual Markdown dressing. */
+/** A standalone marker, including the model's usual Markdown dressing. A stack of marker-only
+ *  lines (`NO_REPLYgm` over `NO_REPLY`) reads quiet like repeated marker-only blocks; prose
+ *  between marker lines keeps the message non-quiet. */
 export function isQuietBotResult(message: string): boolean {
-  return ONLY_MARKER.test(message.trim())
+  return ONLY_MARKER_LINES.test(message)
 }
 
 const INLINE_MARKER_START = new RegExp(`^${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]+`, 'u')
@@ -118,6 +126,26 @@ export function quietBotAnswer(
   }
 }
 
+/** A text block with words that are not the quiet marker. */
+export function isBotProseBlock(block: NativeChatBlock): boolean {
+  return isTextBlock(block) && Boolean(block.text.trim()) && !isQuietBotResult(block.text)
+}
+
+/** Whether a message's text blocks are all quiet markers (matches `quietBotAnswerBlocks`). */
+export function isQuietBotMessageBlocks(blocks: readonly NativeChatBlock[]): boolean {
+  let sawText = false
+  for (const block of blocks) {
+    if (!isTextBlock(block) || !block.text.trim()) {
+      continue
+    }
+    sawText = true
+    if (!isQuietBotResult(block.text)) {
+      return false
+    }
+  }
+  return sawText
+}
+
 /** Keep block order and identity for mobile's paced prose and attachments. */
 export function quietBotAnswerBlocks(
   blocks: NativeChatBlock[],
@@ -127,8 +155,6 @@ export function quietBotAnswerBlocks(
     return { blocks, nothingToReport: false }
   }
   const hasText = (block: NativeChatBlock) => isTextBlock(block) && Boolean(block.text.trim())
-  const hasProse = (block: NativeChatBlock) =>
-    isTextBlock(block) && Boolean(block.text.trim()) && !isQuietBotResult(block.text)
   const hasMarker = (block: NativeChatBlock) => isTextBlock(block) && isQuietBotResult(block.text)
   const firstText = blocks.findIndex(hasText)
   if (firstText === -1) {
@@ -136,14 +162,16 @@ export function quietBotAnswerBlocks(
   }
   const lastText = blocks.findLastIndex(hasText)
   const multiple = firstText !== lastText
-  const first = multiple && hasMarker(blocks[firstText]!) ? blocks.findIndex(hasProse) : firstText
+  const first =
+    multiple && hasMarker(blocks[firstText]!) ? blocks.findIndex(isBotProseBlock) : firstText
   if (first === -1) {
     return {
       blocks: blocks.filter((block) => !hasText(block)),
       nothingToReport: !row.streaming && quietBotSaysNothingToReport(row)
     }
   }
-  const last = multiple && hasMarker(blocks[lastText]!) ? blocks.findLastIndex(hasProse) : lastText
+  const last =
+    multiple && hasMarker(blocks[lastText]!) ? blocks.findLastIndex(isBotProseBlock) : lastText
   const firstBlock = blocks[first]!
   const lastBlock = blocks[last]!
   if (!isTextBlock(firstBlock) || !isTextBlock(lastBlock)) {

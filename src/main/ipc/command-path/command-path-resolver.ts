@@ -16,7 +16,7 @@ export type ResolveCommandOptions = {
   platform?: NodeJS.Platform
   /** Env whose PATH/PATHEXT to search. Defaults to `process.env`. */
   env?: NodeJS.ProcessEnv
-  /** CWD used only for the win32 "search current directory first" rule. */
+  /** Optional cwd for scope checks (never searched ahead of PATH for bare commands). */
   cwd?: string
   /** Stop after this many matches; defaults to the complete list. */
   maxResults?: number
@@ -232,8 +232,7 @@ export async function findCommandsOnLocalPath(
     // The install-dir fallback also searches trimmed PATH entries.
     .flatMap((dir) => [dir, dir.trim()])
     .map((dir) => (isWin ? stripWindowsPathQuotes(dir) : dir))
-  const cwd = options.cwd ?? process.cwd()
-  const searchDirs = [...new Set((isWin ? [cwd, ...pathDirs] : pathDirs).filter(isAbsolute))]
+  const searchDirs = [...new Set(pathDirs.filter(isAbsolute))]
   const extensions = new Map(
     [...bareCommands].map((command) => [
       command,
@@ -315,15 +314,14 @@ async function findLocalCommandPaths(
   }
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
-  const cwd = options.cwd ?? process.cwd()
   const isWin = platform === 'win32'
   // Use the requested platform's absolute-path rules, not the test host's.
   const isAbsolute = isWin ? path.win32.isAbsolute : path.posix.isAbsolute
   const hasPathSeparator = command.includes('/') || (isWin && command.includes('\\'))
   const rawPathDirs = (readEnvCaseInsensitive(env, 'PATH') ?? '').split(isWin ? ';' : ':')
   const pathDirs = isWin ? rawPathDirs.map(stripWindowsPathQuotes) : rawPathDirs
-  // Separators bypass PATH; Windows searches cwd first.
-  const searchDirs = hasPathSeparator ? [''] : isWin ? [cwd, ...pathDirs] : pathDirs
+  // Separators bypass PATH; bare commands search PATH only so repo-planted binaries in cwd never shadow PATH on Windows.
+  const searchDirs = hasPathSeparator ? [''] : pathDirs
   const extensions = isWin ? getWindowsPathSearchExtensions(env, command) : ['']
 
   const found: string[] = []

@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
 import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
@@ -65,6 +66,13 @@ export class DaemonRequestRouter {
       case 'toolRelayFrontServe':
       case 'toolRelayFrontRevoke':
         throw new Error('Tool relay front requests are answered before routing')
+      case 'canImportHandover':
+      case 'exportHandoverState':
+      case 'importHandoverState':
+      case 'abortHandoverState':
+      case 'completeHandoverRetirement':
+      case 'rebindEndpoint':
+        throw new Error('Handover requests are answered before routing')
       case 'startHistorySeedTransfer':
         if (!client?.authenticatedPairEstablished || client.streamSocket === null) {
           throw new Error('Daemon client connection is incomplete; reconnect')
@@ -109,7 +117,8 @@ export class DaemonRequestRouter {
           client,
           request.payload.sessionId,
           request.payload.cols,
-          request.payload.rows
+          request.payload.rows,
+          request.payload.cell
         )
       case 'pausePty':
         this.options.host.pauseProducer(request.payload.sessionId)
@@ -183,7 +192,8 @@ export class DaemonRequestRouter {
         const targeted = Array.isArray(ids) && ids.every((id) => typeof id === 'string')
         return {
           sessions: this.options.host.listSessions(targeted ? ids : undefined),
-          ...this.options.relays.sessionCounts()
+          // Targeted reads ask about named PTYs only; skipping relay counts avoids walking every relay per lookup.
+          ...(targeted ? {} : this.options.relays.sessionCounts())
         }
       }
       case 'shutdownIfIdle':
@@ -232,10 +242,11 @@ export class DaemonRequestRouter {
     client: ConnectedDaemonClient | undefined,
     sessionId: string,
     cols: number,
-    rows: number
+    rows: number,
+    cell?: PtyCellSize
   ): Record<string, never> {
     try {
-      this.options.host.resize(sessionId, cols, rows)
+      this.options.host.resize(sessionId, cols, rows, cell)
     } catch (error) {
       if (error instanceof SessionNotFoundError) {
         this.sendSessionLostEvent(client, sessionId)

@@ -1,11 +1,9 @@
+import type { BotGroupRoomRow } from '../../../src/shared/bots/bot-group-room-order'
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
 import { useMemo } from 'react'
 import { View } from 'react-native'
-import {
-  botGroupOwnerMessageBlocks,
-  type BotGroupMessage
-} from '../../../src/shared/bots/bot-group'
+import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
@@ -21,14 +19,18 @@ import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroup
 export function MobileBotGroupPost({
   message,
   client,
+  hostKey,
+  visible = true,
   botFolderById,
   sessions,
   fontScale,
   onStop,
   onReply
 }: {
-  message: BotGroupMessage
+  message: BotGroupRoomRow
   client: RpcClient
+  hostKey?: string
+  visible?: boolean
   botFolderById: ReadonlyMap<string, string | undefined>
   sessions: ReadonlyMap<string, MobileBotGroupSession>
   fontScale: number
@@ -57,22 +59,28 @@ export function MobileBotGroupPost({
   }, [message])
   return (
     <View>
-      {ownerMessage ? (
-        <>
+      {message.detached ? null : ownerMessage ? (
+        <View style={styles.owner}>
           <MobileNativeChatMessage message={ownerMessage} fontScale={fontScale} withoutMeta />
           {/* A room is read later, so your own posts keep their time, as the bots' turns do. */}
           <View style={[messageStyles.meta, styles.ownerTime]}>
             <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />
           </View>
-        </>
-      ) : (
+        </View>
+      ) : message.fromItems && message.turns.length === 1 ? null : (
         <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
       )}
       {message.turns.map((turn) => (
         <MobileBotGroupTurn
           key={turn.operationId}
+          groupId={message.groupId}
+          threadId={message.threadId}
           turn={turn}
+          line={message.fromItems && message.turns.length === 1 ? message : undefined}
+          detached={message.detached}
           client={client}
+          hostKey={hostKey}
+          visible={visible}
           folderId={botFolderById.get(turn.botId)}
           session={sessions.get(turn.sessionId)}
           fontScale={fontScale}
@@ -88,9 +96,10 @@ export function MobileBotGroupPost({
 }
 
 const stylesSheet = themedStyleSheet(() => ({
+  owner: { paddingTop: spacing.lg },
   ownerTime: {
     alignSelf: 'flex-end',
     paddingHorizontal: spacing.lg,
-    marginTop: -spacing.xs
+    marginTop: spacing.md
   }
 }))

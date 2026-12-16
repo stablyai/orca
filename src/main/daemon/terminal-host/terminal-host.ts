@@ -1,4 +1,6 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
+import type { TerminalHostHandoverAccess } from './terminal-host-handover'
 import { terminalSessionExitCode } from './terminal-host-returned-process'
 import { runTerminalCreation, type PendingTerminalCreation } from './terminal-creation-work'
 import type { Session } from '../sessions/session'
@@ -177,8 +179,8 @@ export class TerminalHost {
     return getAliveTerminalHostSession(this.sessions, sessionId).closeStartupQueryAuthority()
   }
 
-  resize(sessionId: string, cols: number, rows: number): void {
-    getAliveTerminalHostSession(this.sessions, sessionId).resize(cols, rows)
+  resize(sessionId: string, cols: number, rows: number, cell?: PtyCellSize): void {
+    getAliveTerminalHostSession(this.sessions, sessionId).resize(cols, rows, cell)
   }
 
   pauseProducer(sessionId: string, source?: 'stream', onStreamStall?: StreamStallHandler) {
@@ -319,6 +321,22 @@ export class TerminalHost {
   /** Last resort when shutdown overruns its deadline: an async group sweep may not have signalled yet. */
   killLiveSessionGroupsSync(): void {
     killLiveSessionGroupsSync(this.sessions.values())
+  }
+
+  getHandoverAccess(): TerminalHostHandoverAccess {
+    return {
+      sessions: this.sessions,
+      pendingCreations: this.pendingCreations,
+      getKilledTombstoneIds: () => this.killedTombstones.list(),
+      addKilledTombstone: (id) => this.killedTombstones.record(id),
+      isAutomaticSession: (id) => this.spawnOptions.spawnGate?.isLiveAutomatic(id) === true,
+      onAdoptedSessionsAdded: (adopted) => this.spawnOptions.spawnGate?.adoptLiveSessions(adopted),
+      onAdoptedSessionExit: (id) => {
+        this.spawnOptions.spawnGate?.onSessionExit(id)
+        this.handleSessionExit(id, undefined)
+      },
+      reportReadinessEvent: this.reportReadinessEvent
+    }
   }
 
   dispose(): Promise<void> {

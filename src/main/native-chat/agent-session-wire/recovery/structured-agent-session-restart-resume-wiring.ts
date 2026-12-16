@@ -95,3 +95,19 @@ export function structuredAgentSessionRestartResumeSurfaces(
     now
   }
 }
+
+export function structuredAgentSessionHostRestartResumeSurfaces(
+  host: RestartResumeHostBindings,
+  clientDelivery: Pick<
+    StructuredAgentSessionRestartResumeSurfaces,
+    'readChildWork' | 'childWorkOpen'
+  > & { publishStatusAndSettlement: (sessionId: string) => void },
+  now: () => number
+): StructuredAgentSessionRestartResumeSurfaces {
+  return {
+    ...structuredAgentSessionRestartResumeSurfaces(host, now),
+    readChildWork: clientDelivery.readChildWork,
+    childWorkOpen: clientDelivery.childWorkOpen,
+    publishStatus: clientDelivery.publishStatusAndSettlement
+  }
+}

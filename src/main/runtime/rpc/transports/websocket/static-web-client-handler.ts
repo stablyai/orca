@@ -1,10 +1,9 @@
 import { createReadStream } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http'
 import { basename, extname, isAbsolute, posix, relative, resolve } from 'node:path'
+import { createGzip } from 'node:zlib'
 import { readBundledWebClientFiles } from '../../../../../shared/web-client/bundled-web-client-manifest'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
-import { LAYOUT_OWNER_META_NAME } from '../../../../../shared/workspace-layout/layout-owner-startup'
 
 const STATIC_WEB_ALLOWED_PATHS = new Set(['/web-index.html'])
 const STATIC_WEB_ALLOWED_PREFIXES = ['/assets/', '/cmaps/', '/standard_fonts/', '/wasm/']
@@ -13,12 +12,15 @@ const STATIC_WEB_CONTENT_TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
   ['.json', 'application/json; charset=utf-8'],
+  ['.mjs', 'text/javascript; charset=utf-8'],
   ['.png', 'image/png'],
   ['.svg', 'image/svg+xml; charset=utf-8'],
   ['.wasm', 'application/wasm'],
   ['.webp', 'image/webp'],
   ['.woff2', 'font/woff2']
 ])
+const STATIC_WEB_COMPRESSIBLE = new Set(['.css', '.html', '.js', '.json', '.mjs', '.svg', '.wasm'])
+const STATIC_WEB_COMPRESS_MIN_BYTES = 1024
 
 /** A server without a web client still answers plain HTTP, so callers fail fast instead of hanging. */
 export const answerWithoutWebClient: RequestListener = (_request, response) => {
@@ -90,18 +92,24 @@ async function handleStaticRequest(
     return
   }
 
-  // The browser client draws with its serving host's layout path; it has no other way to learn it before its modules run.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && pathname === '/web-index.html') {
-    await sendWebIndexForLayoutOwner(absolutePath, request, response)
-    return
-  }
+  const extension = extname(absolutePath).toLowerCase()
+  const isCompressible =
+    STATIC_WEB_COMPRESSIBLE.has(extension) && fileStat.size >= STATIC_WEB_COMPRESS_MIN_BYTES
+  const useGzip = isCompressible && acceptsGzip(request)
 
   response.statusCode = 200
   response.setHeader(
     'Content-Type',
-    STATIC_WEB_CONTENT_TYPES.get(extname(absolutePath)) ?? 'application/octet-stream'
+    STATIC_WEB_CONTENT_TYPES.get(extension) ?? 'application/octet-stream'
   )
-  response.setHeader('Content-Length', fileStat.size)
+  if (isCompressible) {
+    response.setHeader('Vary', 'Accept-Encoding')
+  }
+  if (useGzip) {
+    response.setHeader('Content-Encoding', 'gzip')
+  } else {
+    response.setHeader('Content-Length', fileStat.size)
+  }
   response.setHeader(
     'Cache-Control',
     pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
@@ -112,54 +120,89 @@ async function handleStaticRequest(
   }
 
   const stream = createReadStream(absolutePath)
+  const gzip = useGzip ? createGzip() : undefined
+  let stopped = false
   const stopReading = (): void => {
+    if (stopped) {
+      return
+    }
+    stopped = true
+    response.off('close', stopReading)
+    response.off('error', stopReading)
+    stream.unpipe()
+    gzip?.unpipe(response)
     stream.destroy()
+    gzip?.destroy()
   }
   response.once('close', stopReading)
   response.once('error', stopReading)
-  stream.once('close', () => {
+  const body = gzip ?? stream
+  body.once('close', () => {
     response.off('close', stopReading)
     response.off('error', stopReading)
   })
-  stream.on('error', () => {
-    if (response.destroyed) {
+  let failed = false
+  const failResponse = (): void => {
+    if (failed) {
+      return
+    }
+    failed = true
+    stopReading()
+    if (response.destroyed || response.writableEnded) {
       return
     }
     if (!response.headersSent) {
+      response.removeHeader('Content-Encoding')
+      response.removeHeader('Content-Type')
+      response.removeHeader('Vary')
       response.setHeader('Content-Length', 0)
       response.setHeader('Cache-Control', 'no-store')
       writeHttpStatus(response, 500)
       return
     }
     response.destroy()
-  })
-  stream.pipe(response)
+  }
+  stream.on('error', failResponse)
+  if (gzip) {
+    gzip.on('error', failResponse)
+    stream.pipe(gzip)
+  }
+  body.pipe(response)
 }
 
-async function sendWebIndexForLayoutOwner(
-  absolutePath: string,
-  request: IncomingMessage,
-  response: ServerResponse
-): Promise<void> {
-  let html: string
-  try {
-    html = await readFile(absolutePath, 'utf8')
-  } catch {
-    writeHttpStatus(response, 500)
-    return
+// Browsers offer br only on HTTPS and localhost, so gzip is what reaches a phone or laptop over plain HTTP.
+function acceptsGzip(request: IncomingMessage): boolean {
+  const header = request.headers['accept-encoding']
+  if (!header) {
+    return false
   }
-  const meta = `<meta name="${LAYOUT_OWNER_META_NAME}" content="main" />`
-  const body = Buffer.from(
-    html.includes('<head>') ? html.replace('<head>', `<head>${meta}`) : meta + html
-  )
-  if (response.destroyed) {
-    return
+  const raw = Array.isArray(header) ? header.join(',') : header
+  let accepted = false
+  for (const item of raw.toLowerCase().split(',')) {
+    const [codingPart, ...params] = item.split(';')
+    const coding = codingPart?.trim()
+    if (coding !== 'gzip' && coding !== 'x-gzip') {
+      continue
+    }
+    let quality = 1
+    for (const param of params) {
+      const eqIndex = param.indexOf('=')
+      if (eqIndex === -1 || param.slice(0, eqIndex).trim() !== 'q') {
+        continue
+      }
+      const rawQ = param.slice(eqIndex + 1).trim()
+      if (!/^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(rawQ)) {
+        quality = 0
+        break
+      }
+      quality = Number(rawQ)
+    }
+    if (quality === 0) {
+      return false
+    }
+    accepted = true
   }
-  response.statusCode = 200
-  response.setHeader('Content-Type', 'text/html; charset=utf-8')
-  response.setHeader('Content-Length', body.byteLength)
-  response.setHeader('Cache-Control', 'no-cache')
-  response.end(request.method === 'HEAD' ? undefined : body)
+  return accepted
 }
 
 function parseStaticPathname(rawUrl: string | undefined): string | null {

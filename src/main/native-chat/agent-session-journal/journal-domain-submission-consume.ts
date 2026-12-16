@@ -1,3 +1,4 @@
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import { QUEUE_CARD_SENDER_KIND_SQL } from './database/journal-submission-window-indexes'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
@@ -5,7 +6,6 @@ import { journalMailSenderKey, type JournalMailCustody } from './journal-writer-
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type {
   JournalDomainSubmissionFacts,
@@ -19,16 +19,18 @@ import {
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
 import { queuePauseHoldingInContext } from './queued-messages/queued-message-pause'
 import { assertQueuedCardConsumable } from './queued-messages/journal-queue-mail-eligibility'
+import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from './queued-messages/queued-message-consume-error'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
 
 type JournalDomainQueueSelection = {
-  reopenFloor: AgentJournalCursor | null
+  reopenFloor: JournalReopenFloor | null
   /** Wall-clock milliseconds that decide which persisted edit holds are live. */
   now: number
   steer: boolean
+  activeTurnItemId?: string
   /** Manual sends pass edit holds; automatic delivery waits behind them. */
   automatic: boolean
   mail?: JournalMailCustody
@@ -66,6 +68,7 @@ export function nextJournalDomainQueueCard(
   let after: { position: number; messageId: string } | undefined
   let pastUnavailableMail = false
   let pastWaitingPick = false
+  let pastHeldCard = false
   for (;;) {
     const rows = db
       .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,card.item_owner_json,
@@ -120,25 +123,38 @@ export function nextJournalDomainQueueCard(
       if (automatic && row.edit_held) {
         return { kind: 'selected', card: null }
       }
-      const { card } = readJournalDomainQueueRow(target.sessionId, row)
+      const { card } = readJournalDomainQueueRow(target.sessionId, row, false)
       after = { position: card.position, messageId: card.messageId }
-      if (
-        card.state !== 'waiting' ||
-        card.holdReason !== null ||
-        queuePauseHoldingInContext(context, card)
-      ) {
+      if (card.state !== 'waiting' || card.holdReason !== null) {
+        continue
+      }
+      const picks = selection.picks
+      const pick =
+        picks && card.targetSelection && card.targetSelection.agent !== picks.owner
+          ? picks
+          : undefined
+      // A failed turn holds only its own agent's work, and a held card keeps every pick behind it.
+      if (queuePauseHoldingInContext(context, card, pick !== undefined && !pastHeldCard)) {
+        pastHeldCard = true
         continue
       }
       const mail = orchestrationMailNotice(card.body.from)
-      const picks = selection.picks
-      if (picks && card.targetSelection && card.targetSelection.agent !== picks.owner) {
-        if (picks.owes === undefined) {
+      if (pick) {
+        if (pick.owes === undefined) {
           return { kind: 'needs-owed-work' }
         }
-        if (picks.owes) {
+        if (pick.owes) {
           pastWaitingPick = true
           continue
         }
+      }
+      // A delayed follow-up may only join the turn its sender checked.
+      if (
+        steer &&
+        card.steerIntoTurnItemId &&
+        card.steerIntoTurnItemId !== selection.activeTurnItemId
+      ) {
+        continue
       }
       const joins = card.deliveryMode === 'steer' || (mail && selection.mailJoinsTurn !== false)
       if (steer && (card.body.command || !joins)) {
@@ -164,7 +180,14 @@ export function nextJournalDomainQueueCard(
           continue
         }
       }
-      return { kind: 'selected', card, owed }
+      return {
+        kind: 'selected',
+        card: {
+          ...card,
+          fingerprint: agentSessionSendBodyFingerprint(target.sessionId, card.body)
+        },
+        owed
+      }
     }
     if (rows.length < 64) {
       return { kind: 'selected', card: null }

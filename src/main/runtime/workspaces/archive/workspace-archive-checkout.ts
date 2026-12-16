@@ -44,8 +44,7 @@ export async function resolveArchivableCheckout(
   target: RuntimeWorktreeRemovalTarget,
   requiredHostId: ExecutionHostId | undefined
 ): Promise<{ hostId: ExecutionHostId }> {
-  const owner =
-    target.owner ?? resolveWorktreeRemovalRepoOwner(store, target.repoId, requiredHostId)
+  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, requiredHostId)
   if (owner.kind !== 'resolved' || isFolderRepo(owner.repo)) {
     throw new Error('Only a Git worktree in a tracked project can be archived.')
   }
@@ -131,7 +130,7 @@ export async function unmarkArchiveIfCheckoutRemains(
     })
     return
   }
-  const owner = target.owner ?? resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
+  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
   if (owner.kind !== 'resolved') {
     return
   }
@@ -174,7 +173,7 @@ export async function recreateArchivedCheckout(
     }
     // Archive only took clean checkouts; anything else is a restore cut short before Git checked out.
     const { stdout } = await gitExecFileAsync(
-      ['status', '--porcelain'],
+      ['status', '--porcelain', '--untracked-files=normal', '--no-renames'],
       gitExecOptions(path, gitOptions)
     )
     if (stdout.trim()) {

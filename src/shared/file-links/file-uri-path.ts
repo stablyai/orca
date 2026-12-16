@@ -51,15 +51,25 @@ export function filesystemPathToFileUri(filePath: string): string {
   return normalizedPath.startsWith('/') ? `file://${encodedPath}` : `file:///${encodedPath}`
 }
 
+function decodeHrefPath(pathHref: string): string {
+  try {
+    return decodeURIComponent(escapeLiteralPercent(pathHref))
+  } catch {
+    return pathHref
+  }
+}
+
 export function filesystemPathHrefToFileUri(filePathHref: string): string {
   const suffixIndex = filePathHref.search(/[?#]/)
+  const pathPart = suffixIndex === -1 ? filePathHref : filePathHref.slice(0, suffixIndex)
+  // Href text is URL text: decode %20 once so it is not re-encoded as a literal %.
+  const fileUri = filesystemPathToFileUri(decodeHrefPath(pathPart))
   if (suffixIndex === -1) {
-    return filesystemPathToFileUri(filePathHref)
+    return fileUri
   }
 
-  const pathPart = filePathHref.slice(0, suffixIndex)
   const suffix = filePathHref.slice(suffixIndex)
-  const url = new URL(filesystemPathToFileUri(pathPart))
+  const url = new URL(fileUri)
   if (suffix.startsWith('#')) {
     // Keep markdown #L10 as a fragment instead of encoding it into a Windows path.
     url.hash = suffix

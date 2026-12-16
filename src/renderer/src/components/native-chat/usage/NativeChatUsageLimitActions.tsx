@@ -7,9 +7,10 @@ import {
   type ReactNode,
   type RefObject
 } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
-import { useStructuredChatTabConversationName } from '@/runtime/native-chat/naming/structured-conversation-name'
+import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
+import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
 import { buildAgentSessionContinuationPrompt } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 import type { AgentSessionContinuationRequest } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
@@ -17,6 +18,7 @@ import { ClaudeSwitcherMenu } from '@/components/status-bar/accounts/ClaudeSwitc
 import { AntigravityChatSwitcherMenu } from '@/components/status-bar/accounts/AntigravityChatSwitcherMenu'
 import { ProviderAccountChatButton } from '@/components/status-bar/accounts/ProviderAccountChatButton'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { NativeChatOrcaStopContext } from '@/components/native-chat/messages/notices/native-chat-orca-stop-context'
@@ -24,6 +26,9 @@ import type { NativeChatOrcaStopView } from '@/components/native-chat/messages/n
 import { resolveNativeChatSessionContext } from '@/components/native-chat/pane/routing/native-chat-session-context'
 import type { AgentSessionOptionsResult } from '../../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { SessionOptionDescriptor } from '../../../../../shared/native-chat/input/native-chat-session-options'
+import { selectedNativeChatChoice } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { usageLimitModelFamily } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { NativeChatStructuredViewProps } from '@/components/native-chat/native-chat-view-types'
 import type { NativeChatFileLinkContext } from '@/components/native-chat/links/actions/native-chat-file-link-context'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -31,12 +36,23 @@ import { NativeChatDock } from '@/components/native-chat/pane/dock/NativeChatDoc
 import { NativeChatUsageLimitDock } from './NativeChatUsageLimitDock'
 import { useStructuredUsageLimitDockBinding } from './native-chat-usage-limit-dock-focus'
 import {
+  isAutomaticAccountSwitchProvider,
+  useLocalSwitchableAccountEvidence
+} from './native-chat-usage-limit-auto-continue-setting'
+import {
   UsageLimitActionsContext,
   useNativeChatUsageLimitActions,
   type UsageLimitActions
 } from './native-chat-usage-limit-actions-context'
 
 export { UsageLimitActionsContext, useNativeChatUsageLimitActions, type UsageLimitActions }
+
+/** The model the chat runs: its id when that names a family, else the picker's label for it. */
+function chatModel(options: readonly SessionOptionDescriptor[] | undefined): string | undefined {
+  const descriptor = options?.find((option) => option.id === 'model')
+  const choice = descriptor && selectedNativeChatChoice(descriptor)
+  return choice ? (usageLimitModelFamily(choice.value) ? choice.value : choice.label) : undefined
+}
 
 export function NativeChatUsageLimitActionsProvider({
   pane,
@@ -53,9 +69,10 @@ export function NativeChatUsageLimitActionsProvider({
     readCurrent: boolean
     canSwitchAccount: boolean | undefined
     canSwitchAntigravityAccount?: boolean | undefined
-    accountRecovery?: AgentSessionOptionsResult['accountRecovery']
     epoch?: string | null
     messages: readonly NativeChatMessage[]
+    /** The chat's session options, whose model names a per-model limit. */
+    optionSnapshot?: readonly SessionOptionDescriptor[]
   }
   dock: {
     shown: boolean
@@ -80,11 +97,17 @@ export function NativeChatUsageLimitActionsProvider({
   const loading = !recovery.readCurrent
   const canSwitchAccount = recovery.canSwitchAccount
   const active = view.usageLimitTurnItemId !== null
-  const accountRecovery =
-    recovery.accountRecovery?.turnItemId === view.usageLimitTurnItemId
-      ? recovery.accountRecovery
-      : undefined
   const hasUsageLimitStop = active || view.usageLimitCut != null
+  const switchProvider = isAutomaticAccountSwitchProvider(pane.agent) ? pane.agent : null
+  const canAutoSwitch = useLocalSwitchableAccountEvidence({
+    enabled:
+      hasUsageLimitStop &&
+      pane.isVisible &&
+      pane.target.kind === 'local' &&
+      !view.wslDistro &&
+      !isWslUncPath(directory?.worktreePath ?? ''),
+    provider: switchProvider
+  })
   const hostId = executionHostIdForStructuredTarget(pane.target)
   const intentKey = JSON.stringify([
     hostId,
@@ -109,12 +132,12 @@ export function NativeChatUsageLimitActionsProvider({
   }, [intentKey])
   const handOffPreparing = preparing === intentKey
   const disabled = loading || handOffPreparing
-  const chatTab = useAppStore((state) =>
+  const chatTab = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
     directory
-      ? structuredChatTabById(state.unifiedTabsByWorktree, directory.worktreeId, pane.tabId)
+      ? structuredChatTabById(unifiedTabsByWorktree, directory.worktreeId, pane.tabId)
       : undefined
   )
-  const conversationName = useStructuredChatTabConversationName(chatTab)
+  const chatNaming = useStructuredChatTabNaming(chatTab)
   const [prepared, setPrepared] = useState<{
     key: string
     request: AgentSessionContinuationRequest
@@ -227,7 +250,13 @@ export function NativeChatUsageLimitActionsProvider({
     const source = {
       sourceKind: 'chat' as const,
       sourceAgent: pane.agent,
-      sourceTitle: chatTab?.customLabel?.trim() || conversationName || chatTab?.label,
+      sourceTitle:
+        structuredChatDisplayName(
+          chatTab?.customLabel,
+          chatNaming.name,
+          chatTab?.label ?? '',
+          chatNaming.userNamed ? 'user' : undefined
+        ) || undefined,
       // The folder the chat runs in, which its transcript's relative paths name.
       sourceWorkingDirectory: directory.pathBase ?? directory.worktreePath,
       ...context
@@ -243,7 +272,8 @@ export function NativeChatUsageLimitActionsProvider({
           initialCwd: directory.worktreePath,
           groupId: pane.groupId,
           launchSource: 'native_chat',
-          avoidSourceAgent: true
+          avoidSourceAgent: true,
+          replacedSessionId: pane.sessionId
         }
       })
     } else {
@@ -259,14 +289,15 @@ export function NativeChatUsageLimitActionsProvider({
     pane.target,
     recovery.epoch,
     chatTab,
-    conversationName,
+    chatNaming,
     messages,
     view.onUsageLimitHandOffStarted
   ])
   const actions = useMemo<UsageLimitActions>(
     () => ({
       account,
-      accountRecovery,
+      canAutoSwitch,
+      showAutoSwitchLabel: pane.agent === 'codex',
       disabled,
       preparing: handOffPreparing,
       ...(canHandOff || (loading && isTuiAgent(pane.agent))
@@ -279,7 +310,7 @@ export function NativeChatUsageLimitActionsProvider({
     }),
     [
       account,
-      accountRecovery,
+      canAutoSwitch,
       canHandOff,
       disabled,
       handOffPreparing,
@@ -303,10 +334,15 @@ export function NativeChatUsageLimitActionsProvider({
   return (
     <UsageLimitActionsContext.Provider value={actions}>
       <NativeChatOrcaStopContext.Provider value={stopView}>
-        <NativeChatDock shown={dock.shown} keepFloatingTerminalTriggerClear={pane.isVisible}>
+        <NativeChatDock
+          shown={dock.shown}
+          active={pane.isVisible}
+          keepFloatingTerminalTriggerClear={pane.isVisible}
+        >
           <NativeChatUsageLimitDock
             messages={messages}
             agentName={structuredAgentLabel(pane.agent)}
+            model={chatModel(recovery.optionSnapshot)}
             joinTo={joinTo}
             scopeKey={scopeKey}
             focusController={focusController}

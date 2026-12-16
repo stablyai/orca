@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { randomUUID } from 'node:crypto'
 import { observePtyForeground } from '../../pty/process-retirement/pty-master-foreground-observation'
 import type * as pty from 'node-pty'
@@ -28,6 +29,7 @@ import {
   advanceLoadGeneration,
   ptyProcesses,
   ptyIncarnations,
+  ptyWslDistroById,
   type DataCallback,
   type ExitCallback
 } from './local-pty-provider-state'
@@ -84,8 +86,8 @@ export class LocalPtyProvider implements IPtyProvider {
   writeWithSettlement(id: string, data: string): WriteSettlement {
     return writeLocalPty(id, data) ? WRITE_ACCEPTED : writeRefused('provider_refused_write')
   }
-  resize(id: string, cols: number, rows: number): void {
-    resizeLocalPty(id, cols, rows)
+  resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void {
+    resizeLocalPty(id, cols, rows, cell)
   }
 
   pauseProducer(id: string): void {
@@ -222,6 +224,16 @@ export class LocalPtyProvider implements IPtyProvider {
 
   async listProcesses(opts?: { ptyIds?: readonly string[] }): Promise<PtyProcessInfo[]> {
     return listLocalPtyProcesses(opts?.ptyIds)
+  }
+
+  hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
+    const incarnation = ptyIncarnations.get(id)
+    return (
+      ptyProcesses.has(id) &&
+      incarnation !== undefined &&
+      (expectedIncarnationId === undefined || expectedIncarnationId === incarnation) &&
+      Boolean(ptyWslDistroById.get(id)?.trim())
+    )
   }
 
   getDefaultShell(): Promise<string> {

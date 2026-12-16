@@ -17,10 +17,10 @@ type CloneDirectoryIdentity = Pick<Stats, 'dev' | 'ino' | 'birthtimeMs'>
 
 /** Path part of a clone source: scp-style host prefixes removed, URL schemes kept. */
 function cloneSourcePath(url: string): { path: string; windows: boolean } {
-  const source = url.replace(/\.git\/?$/, '')
-  if (/^[A-Za-z]:[\\/]/.test(source) || source.startsWith('\\\\')) {
-    return { path: source, windows: true }
+  if (/^[A-Za-z]:[\\/]/.test(url) || url.startsWith('\\\\')) {
+    return { path: url.replace(/\.git[\\/]*$/, ''), windows: true }
   }
+  const source = url.replace(/\.git\/?$/, '')
   const scpPath = !source.includes('://')
     ? source.match(/^(?:[^@/:]+@)?(?:\[[^\]]+\]|[^:/\s]+):(.+)$/)?.[1]
     : undefined

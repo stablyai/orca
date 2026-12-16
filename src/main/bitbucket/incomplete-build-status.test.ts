@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 
 vi.mock('./repository-ref', () => ({
   getBitbucketRepoRef: async () => ({ workspace: 'team', repoSlug: 'repo' })
@@ -7,32 +8,35 @@ vi.mock('./repository-ref', () => ({
 import { getBitbucketPullRequest } from './client'
 
 afterEach(() => {
-  vi.unstubAllGlobals()
+  setMainHttpClient(null)
   vi.unstubAllEnvs()
 })
 
 function stubStatusPages(pages: string[][]): string[] {
   vi.stubEnv('ORCA_BITBUCKET_ACCESS_TOKEN', 'test-token')
   const statusUrls: string[] = []
-  vi.stubGlobal('fetch', async (input: string | URL) => {
-    const url = new URL(input)
-    if (!url.pathname.endsWith('/statuses')) {
+  setMainHttpClient({
+    fetch: async (input: string | URL) => {
+      const url = new URL(input)
+      if (!url.pathname.endsWith('/statuses')) {
+        return Response.json({
+          id: 1,
+          title: 'A change',
+          state: 'OPEN',
+          links: { html: { href: 'https://bitbucket.org/team/repo/pull-requests/1' } },
+          source: { commit: { hash: 'head' } }
+        })
+      }
+      statusUrls.push(url.toString())
+      const page = Number(url.searchParams.get('page') ?? '1')
       return Response.json({
-        id: 1,
-        title: 'A change',
-        state: 'OPEN',
-        links: { html: { href: 'https://bitbucket.org/team/repo/pull-requests/1' } },
-        source: { commit: { hash: 'head' } }
+        values: pages[page - 1].map((state) => ({ state })),
+        ...(page < pages.length
+          ? { next: `https://elsewhere.example/statuses?pagelen=100&page=${page + 1}` }
+          : {})
       })
-    }
-    statusUrls.push(url.toString())
-    const page = Number(url.searchParams.get('page') ?? '1')
-    return Response.json({
-      values: pages[page - 1].map((state) => ({ state })),
-      ...(page < pages.length
-        ? { next: `https://elsewhere.example/statuses?pagelen=100&page=${page + 1}` }
-        : {})
-    })
+    },
+    proxySession: () => null
   })
   return statusUrls
 }

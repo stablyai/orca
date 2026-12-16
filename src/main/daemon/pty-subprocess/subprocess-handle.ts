@@ -1,3 +1,4 @@
+import { resizeNativePty } from '../../pty/resize-native-pty'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
 import type { DisposableNativePty } from './native-pty-spawn'
 import type * as pty from 'node-pty'
@@ -18,6 +19,7 @@ import { PtyPreListenerEvents } from './pre-listener-events'
 import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
 import { inspectSpawnFileWindowsChildProcesses } from './spawn-file-child-processes'
 import { runsOnWinpty, type ConptyStartupEvents } from './conpty-startup-input-reader'
+import { extractRustPtySubprocessMeta } from './rust-pty-subprocess-meta'
 
 export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOwner>
 
@@ -47,9 +49,7 @@ export function createDaemonPtySubprocessHandle(args: {
   /** Output buffered before this handle subscribed; replayed ahead of live events. */
   startupEvents?: ConptyStartupEvents
 }): SubprocessHandle {
-  const reportsChildExitStatus = args.reportsChildExitStatus
-  const shellPath = args.shellPath
-  const proc = args.process
+  const { reportsChildExitStatus, shellPath, process: proc } = args
   // node-pty exposes destroy at runtime but omits it from IPty.
   const nativeProc: DisposableNativePty = proc
   const physical = args.physicalOwner ?? createDaemonPtyPhysicalOwner(proc, args.shellPath)
@@ -145,8 +145,10 @@ export function createDaemonPtySubprocessHandle(args: {
     process.platform !== 'win32' && hasAsyncForegroundGroupReader(proc)
       ? () => proc.getForegroundProcessGroupAsync()
       : undefined
+  const rustPtyMeta = extractRustPtySubprocessMeta({ proc, ...args })
   return {
     pid: proc.pid,
+    ...(rustPtyMeta ? { rustPtyMeta } : {}),
     processNameIsSpawnFile: ptyProcessNameIsSpawnFile(proc),
     ...(runsOnWinpty(proc) ? { resizeRedrawsOwnScreen: true } : {}),
     // Only the login(1) wrapper hides the shell's exit status, and it forks the shell as its child.
@@ -197,16 +199,29 @@ export function createDaemonPtySubprocessHandle(args: {
         failIo('write')
       }
     },
+    ...(nativeProc.fencedWrite
+      ? {
+          fencedWrite: (expectedFgPgid: number, data: string) => {
+            if (!dead && !ioFailed && !masterRetired) {
+              try {
+                nativeProc.fencedWrite?.(expectedFgPgid, data)
+              } catch {
+                failIo('write')
+              }
+            }
+          }
+        }
+      : {}),
     isInputClosed: () => dead || ioFailed || masterRetired,
     onInputClosed: (cb) => {
       inputClosedListener = cb
     },
-    resize: (cols, rows) => {
+    resize: (cols, rows, cell) => {
       if (dead || ioFailed || masterRetired || !isValidPtySize(cols, rows)) {
         return
       }
       try {
-        proc.resize(cols, rows)
+        resizeNativePty(proc, cols, rows, cell)
       } catch {
         failIo('resize')
       }
@@ -274,6 +289,18 @@ export function createDaemonPtySubprocessHandle(args: {
     },
     onData: (cb) => events.onData(cb),
     onExit: (cb) => events.onExit(cb),
+    detachWithoutKilling: () => {
+      if (disposed) {
+        return
+      }
+      disposed = true
+      dead = true
+      clearMasterRetiredTimer()
+      inputClosedListener = null
+      exitSubscription.dispose()
+      events.clear()
+      rustPtyMeta?.detachLocally()
+    },
     dispose: () => {
       if (disposed) {
         return

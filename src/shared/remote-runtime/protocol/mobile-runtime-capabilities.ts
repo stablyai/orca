@@ -1,4 +1,5 @@
 import { NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY } from '../../app-lifecycle/presence/desktop-client-presence'
+import { PAIRED_DESKTOP_MOBILE_OFFER_RUNTIME_CAPABILITY } from '../pairing/paired-desktop-mobile-offer-contract'
 import { MOBILE_RELAY_RUNTIME_CAPABILITIES } from '../relay/mobile-desktop-relay-contract'
 
 // Hosts without this capability have no notifications.registerPush RPC.
@@ -15,10 +16,12 @@ export const MOBILE_CLONE_CANCEL_RUNTIME_CAPABILITY = 'mobile.clone-cancel.v1' a
 
 export const MOBILE_RUNTIME_CAPABILITIES = [
   'mobile.tasks.v1',
+  'mobile.task-folders.v1',
   MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY,
   MOBILE_CLONE_CANCEL_RUNTIME_CAPABILITY,
   NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY,
   NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY,
   NOTIFICATIONS_PUSH_COVERAGE_RUNTIME_CAPABILITY,
+  PAIRED_DESKTOP_MOBILE_OFFER_RUNTIME_CAPABILITY,
   ...MOBILE_RELAY_RUNTIME_CAPABILITIES
 ] as const

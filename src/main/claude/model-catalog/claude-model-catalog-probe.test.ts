@@ -49,6 +49,7 @@ it('re-stamps the Claude catalog when the gateway model cache changes', async ()
 
 it('rediscovers after editing the Claude --settings file in place and when it is missing', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-external-settings-'))
+  let persistence: ReturnType<typeof createAgentModelCatalogFilePersistence> | undefined
   try {
     const executable = join(root, process.platform === 'win32' ? 'claude.cmd' : 'claude')
     await writeFile(executable, '', { mode: 0o755 })
@@ -66,8 +67,10 @@ it('rediscovers after editing the Claude --settings file in place and when it is
     const home = agentSessionAccountHome({ accountHomeVariable: 'CLAUDE_CONFIG_DIR' }, root)
     let probeCount = 0
     const restart = async () => {
+      await persistence?.close()
+      persistence = createAgentModelCatalogFilePersistence(root)
       const store = new AgentModelCatalogStore()
-      await store.attachPersistence(createAgentModelCatalogFilePersistence(root))
+      await store.attachPersistence(persistence)
       const resolved = await probe.resolve!(home, root, 'snapshot', undefined, launchDirectory)
       store.observeInputs('catalog', resolved.inputStamp)
       if (store.probeDue('catalog')) {
@@ -100,6 +103,7 @@ it('rediscovers after editing the Claude --settings file in place and when it is
     expect((await restart()).stamp).toBeUndefined()
     expect(probeCount).toBe(6)
   } finally {
+    await persistence?.close()
     await rm(root, { recursive: true, force: true })
   }
 })

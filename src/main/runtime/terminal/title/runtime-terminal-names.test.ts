@@ -88,7 +88,7 @@ it('publishes a rename and reset for a live terminal the open host window holds 
 })
 
 it.each([
-  { tab: {}, processTitle: null, expected: 'Terminal' },
+  { tab: {}, processTitle: null, expected: 'workspace' },
   { tab: {}, processTitle: 'vim', expected: 'vim' },
   { tab: { quickCommandLabel: 'Dev server' }, processTitle: 'vim', expected: 'Dev server' },
   { tab: { customTitle: 'Build server' }, processTitle: 'vim', expected: 'Build server' },
@@ -149,7 +149,10 @@ it.each([
       if (rename && handle) {
         await runtime.renameTerminal(handle, rename)
       }
-      expect(await listed()).toMatchObject({ orphaned: true, title: expected })
+      expect(await listed()).toMatchObject({
+        orphaned: false,
+        title: expected
+      })
     } finally {
       await runtime.onPtyExit(pane.ptyId, 0)
     }

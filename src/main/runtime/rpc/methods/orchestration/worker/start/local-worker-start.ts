@@ -1,4 +1,4 @@
-import { admitLocalWorkspaceWorker } from './local-worker-start-dispatch'
+import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
@@ -83,13 +83,7 @@ export async function startLocalWorker(args: {
     params.worktree ?? (await explicitWorkerWorkspace(runtime, db, terminal))
   const createsWorktree = requestedWorktree === 'new-child' || requestedWorktree === 'new-top-level'
   const creationTargetFor = (callerWorktreeId: string) =>
-    resolveWorkerWorktreeCreationTarget({
-      runtime,
-      requestedWorktree,
-      repo: params.repo,
-      callerWorktreeId,
-      crossStoreParent: params.crossStoreParent
-    })
+    resolveWorkerWorktreeCreationTarget({ runtime, requestedWorktree, callerWorktreeId, ...params })
   const coordinatorWorktreeId = await refuseUnmatchedWorkerSelector(
     { flag: '--from', value: params.from },
     () => resolveDispatchCallerWorktreeId(runtime, params.from, callerSession)
@@ -101,6 +95,7 @@ export async function startLocalWorker(args: {
     params,
     createsWorktree,
     existingWorktree,
+    reopensTerminal: followUp?.reopensTerminal,
     targetLabel,
     runtime,
     resolveTarget: async () =>
@@ -112,9 +107,10 @@ export async function startLocalWorker(args: {
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
-    resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-  )
+  let resolvedWorktree: { id: string; repoId: string } | undefined =
+    await refuseUnmatchedWorkerSelector(targetLabel, () =>
+      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+    )
   if (terminal) {
     await assertExplicitWorkerUsable({
       runtime,
@@ -132,6 +128,7 @@ export async function startLocalWorker(args: {
     resolvedWorktree,
     creationTarget,
     chat,
+    reopensTerminal: followUp?.reopensTerminal,
     resolvedLaunch
   })
   let { mode } = preflight
@@ -139,14 +136,13 @@ export async function startLocalWorker(args: {
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
-  const { run, started, retained, effects } = await admitLocalWorkspaceWorker(args, {
+  const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
     createsWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktree?.id,
-    resolvedWorktree,
-    creationTarget,
+    repoSelector: creationTarget?.repoSelector,
     agent,
     launchReceipt: launch.receipt
   })

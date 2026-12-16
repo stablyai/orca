@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import type { AgentSessionRewindCheckpointUnavailableReason } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
   agentSessionRewindReasonNotice,
   type AgentSessionRewindNotice
@@ -70,6 +71,36 @@ const copy = {
     translate(
       'components.native-chat.rewind.pending',
       'Wait for the conversation to go back to the earlier message.'
+    ),
+  'checkpoint-unavailable': () =>
+    translate(
+      'components.native-chat.rewind.checkpointUnavailable',
+      'The file snapshot for this message is no longer available. Nothing was changed.'
+    ),
+  'workspace-busy': () =>
+    translate(
+      'components.native-chat.rewind.workspaceBusy',
+      'Another chat is active in this workspace. Stop it first to rewind files, or keep file changes.'
+    ),
+  'git-index-locked': () =>
+    translate(
+      'components.native-chat.rewind.gitIndexLocked',
+      'Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again.'
+    ),
+  'file-restore-failed': () =>
+    translate(
+      'components.native-chat.rewind.fileRestoreFailed',
+      'Orca could not restore the workspace files for this message. Nothing was changed.'
+    ),
+  'files-restore-failed-after-rewind': () =>
+    translate(
+      'components.native-chat.rewind.filesRestoreFailedAfterRewind',
+      'Chat was rewound, but workspace files could not be restored. File changes on disk were kept.'
+    ),
+  'files-restore-partial-after-rewind': () =>
+    translate(
+      'components.native-chat.rewind.filesRestorePartialAfterRewind',
+      'Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk.'
     )
 } satisfies Record<AgentSessionRewindNotice, () => string>
 
@@ -79,4 +110,37 @@ export function sayNativeChatRewind(notice: AgentSessionRewindNotice): string {
 
 export function nativeChatRewindReasonCopy(reason: string | undefined): string {
   return copy[agentSessionRewindReasonNotice(reason)]()
+}
+
+export function sayNativeChatRewindCheckpointUnavailable(
+  reason: AgentSessionRewindCheckpointUnavailableReason
+): string {
+  switch (reason) {
+    case 'non-git':
+      return translate(
+        'components.native-chat.rewind.unavailableNonGit',
+        'This folder is not a Git repository.'
+      )
+    case 'workspace-busy':
+      return translate(
+        'components.native-chat.rewind.unavailableWorkspaceBusy',
+        'Another chat is active in this workspace. Stop it first to rewind files.'
+      )
+    case 'capture-failed':
+      return translate(
+        'components.native-chat.rewind.unavailableCaptureFailed',
+        'The file snapshot for this message could not be saved.'
+      )
+    case 'no-checkpoint':
+      return translate(
+        'components.native-chat.rewind.unavailableNoCheckpoint',
+        'No file snapshot was saved for this message.'
+      )
+    case 'checkpoint-unavailable':
+    case 'unsupported':
+      return translate(
+        'components.native-chat.rewind.unavailableExpired',
+        'The file snapshot for this message is no longer available.'
+      )
+  }
 }

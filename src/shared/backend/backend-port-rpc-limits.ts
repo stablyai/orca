@@ -1,6 +1,7 @@
 export type BackendChannelLimits = {
   /** Concurrency limit for channels not listed in `channels`. Defaults to 32. */
   defaultLimit?: number
+  requestsPerSecond?: Readonly<Record<string, number>>
   /** Isolated per-channel concurrency limits, keyed by channel name. */
   channels?: Readonly<Record<string, number>>
   /** Maps an RPC method name to its channel name. Defaults to the prefix before `:` or `.`. */
@@ -36,13 +37,14 @@ function validateLimit(limit: number, label: string): number {
 }
 
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
+  const handle: unknown = timer
   if (
-    typeof timer === 'object' &&
-    timer !== null &&
-    'unref' in timer &&
-    typeof timer.unref === 'function'
+    typeof handle === 'object' &&
+    handle !== null &&
+    'unref' in handle &&
+    typeof handle.unref === 'function'
   ) {
-    timer.unref()
+    handle.unref()
   }
 }
 
@@ -54,11 +56,24 @@ export function readRpcControlField(message: unknown, field: string): string | n
   return typeof value === 'string' ? value : null
 }
 
+export type RpcControlMessage = { kind: 'ping' | 'pong' | 'ack' | 'cancel'; value: string }
+
+export function readRpcControlMessage(message: unknown): RpcControlMessage | null {
+  for (const kind of ['ping', 'pong', 'ack', 'cancel'] as const) {
+    const value = readRpcControlField(message, kind)
+    if (value !== null) {
+      return { kind, value }
+    }
+  }
+  return null
+}
+
 /** Per-channel concurrency pools so one saturated channel can never starve another. */
 export class BackendRpcChannelBudget {
   private readonly defaultLimit: number
   private readonly channelLimits = new Map<string, number>()
   private readonly resolveChannel: (method: string) => string
+  private readonly rates = new Map<string, { limit: number; start: number; used: number }>()
   private readonly counts = new Map<string, number>()
 
   constructor(limits?: BackendChannelLimits) {
@@ -71,6 +86,10 @@ export class BackendRpcChannelBudget {
       for (const [channel, limit] of Object.entries(limits.channels)) {
         if (channel.length === 0) {
           throw new RangeError('BackendPortRpc channel name must be non-empty.')
+        }
+        const rate = limits.requestsPerSecond?.[channel]
+        if (rate !== undefined) {
+          this.rates.set(channel, { limit: validateLimit(rate, channel), start: 0, used: 0 })
         }
         this.channelLimits.set(channel, validateLimit(limit, `channel "${channel}"`))
       }
@@ -85,6 +104,15 @@ export class BackendRpcChannelBudget {
       : { key: DEFAULT_CHANNEL_BUCKET, limit: this.defaultLimit }
   }
 
+  tryAcquireOutgoing(method: string): string | null {
+    const bucket = this.tryAcquire(method)
+    if (bucket !== null && !this.takeRateCredit(bucket)) {
+      this.release(bucket)
+      return null
+    }
+    return bucket
+  }
+
   tryAcquire(method: string): string | null {
     const bucket = this.bucketFor(method)
     const active = this.counts.get(bucket.key) ?? 0
@@ -93,6 +121,22 @@ export class BackendRpcChannelBudget {
     }
     this.counts.set(bucket.key, active + 1)
     return bucket.key
+  }
+
+  takeRateCredit(bucket: string): boolean {
+    const rate = this.rates.get(bucket)
+    if (rate) {
+      const now = performance.now()
+      if (now - rate.start >= 1000) {
+        rate.start = now
+        rate.used = 0
+      }
+      if (rate.used >= rate.limit) {
+        return false
+      }
+      rate.used++
+    }
+    return true
   }
 
   release(bucket: string): void {
@@ -120,6 +164,7 @@ export class BackendRpcStallWatch {
   private readonly sendProbe: (() => void) | undefined
   private readonly onStall: (() => void) | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
+  private probing = false
 
   constructor(
     timeoutMs?: number,
@@ -151,30 +196,39 @@ export class BackendRpcStallWatch {
       if (!isInFlight()) {
         return
       }
-      if (!this.sendProbe) {
-        this.onStall?.()
-        return
-      }
-      try {
-        this.sendProbe()
-      } catch {
-        this.onStall?.()
-        return
-      }
-      const probeTimer = setTimeout(() => {
-        if (this.timer !== probeTimer) {
-          return
-        }
-        this.timer = undefined
-        if (isInFlight()) {
-          this.onStall?.()
-        }
-      }, this.probeTimeoutMs)
-      unrefTimer(probeTimer)
-      this.timer = probeTimer
+      this.probeNow(isInFlight)
     }, this.timeoutMs)
     unrefTimer(timer)
     this.timer = timer
+  }
+
+  probeNow(isActive: () => boolean): void {
+    if (this.probing || !isActive()) {
+      return
+    }
+    this.clear()
+    if (!this.sendProbe) {
+      this.onStall?.()
+      return
+    }
+    try {
+      this.sendProbe()
+    } catch {
+      this.onStall?.()
+      return
+    }
+    this.probing = true
+    const probeTimer = setTimeout(() => {
+      if (this.timer === probeTimer) {
+        this.timer = undefined
+        this.probing = false
+        if (isActive()) {
+          this.onStall?.()
+        }
+      }
+    }, this.probeTimeoutMs)
+    unrefTimer(probeTimer)
+    this.timer = probeTimer
   }
 
   reset(isInFlight: () => boolean): void {
@@ -183,12 +237,13 @@ export class BackendRpcStallWatch {
   }
 
   sync(isInFlight: () => boolean): void {
-    if (!isInFlight()) {
+    if (!this.probing && !isInFlight()) {
       this.clear()
     }
   }
 
   clear(): void {
+    this.probing = false
     if (this.timer !== undefined) {
       clearTimeout(this.timer)
       this.timer = undefined

@@ -49,7 +49,8 @@ export function nativeChatFileOpenDeps(
     runtimeEnvironmentId: context.runtimeEnvironmentId,
     hostFileOnly: true,
     sourceTabId: context.sourceTabId,
-    onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure)
+    onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure),
+    ...(context.openInOwnerWindow ? { openInOwnerWindow: context.openInOwnerWindow } : {})
   }
 }
 
@@ -90,22 +91,37 @@ export function nativeChatLinkActions(
     context.worktreeId,
     route.url
   )
-  const deps = {
-    worktreeId: context.worktreeId,
-    sourceTabId: context.sourceTabId,
-    sourceOwner: routing.sourceOwner,
-    ...(context.openWebLinksInBackground ? { background: true } : {})
-  }
   return {
     destination: route.url,
     kind: 'url',
     ...buildHttpLinkActions(
       routing.destinations,
-      (destination) => openNativeChatWebLink(route.url, deps, destination),
+      (destination) =>
+        openNativeChatWebLink(
+          route.url,
+          {
+            worktreeId: context.worktreeId,
+            sourceTabId: context.sourceTabId,
+            sourceOwner: routing.sourceOwner
+          },
+          destination
+        ),
       {
-        ...deps,
+        worktreeId: context.worktreeId,
+        sourceTabId: context.sourceTabId,
+        sourceOwner: routing.sourceOwner,
         url: route.url,
-        openInSourceGroup: () => openNativeChatWebLink(route.url, deps, 'orca', true)
+        openInSourceGroup: () =>
+          openNativeChatWebLink(
+            route.url,
+            {
+              worktreeId: context.worktreeId,
+              sourceTabId: context.sourceTabId,
+              sourceOwner: routing.sourceOwner
+            },
+            'orca',
+            true
+          )
       },
       t
     )

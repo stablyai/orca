@@ -14,7 +14,6 @@ import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestrat
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
-import { mockWorkerWorkspaceStore } from '../../../workspaces/lifecycle/worker-workspace-store.test-fixture'
 
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import '../../../orchestration/db/contract-constants'
@@ -81,7 +80,6 @@ export function createSessionCallerHarness(
 ): SessionCallerHarness {
   const db = new OrchestrationDb(':memory:')
   const runtime = new OrcaRuntimeService()
-  mockWorkerWorkspaceStore(runtime)
   runtime.setOrchestrationDb(db)
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
   vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>

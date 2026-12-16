@@ -5,8 +5,11 @@ import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle
 import { BOT_AGENTS, isBotAgent, type BotAgent } from '../../shared/bot-types'
 import {
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
-  BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY
+  BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
+  BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY
 } from '../../shared/bot-runtime-capabilities'
+import type { BotLaunch } from '../../shared/bots/bot-launch'
+import { applyBotAgentSetupEdit } from './bot-agent-setup-edit'
 import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/bot-templates'
 import type { HandedWorkspace } from '../../shared/bots/bot-made-for-workspaces'
 import type {
@@ -16,6 +19,7 @@ import type {
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -83,9 +87,9 @@ function agentFlag(value: string | undefined): BotAgent | undefined {
 
 function createOffer(
   client: RuntimeClient,
-  params: Record<string, unknown> & { agent?: BotAgent; on?: string }
+  params: Record<string, unknown> & { agent?: BotAgent; launch?: BotLaunch; on?: string }
 ) {
-  if (params.agent === undefined && params.on === undefined) {
+  if (params.agent === undefined && params.launch === undefined && params.on === undefined) {
     return callBots<{ offered: boolean; message: string }>(client, 'bots.createOffer', params)
   }
   return client.call<{ offered: boolean; message: string }>('bots.createOffer', params, {
@@ -105,6 +109,15 @@ function createOffer(
           throw new RuntimeClientError(
             'incompatible_runtime',
             'The Orca running this chat can’t put a server on a bot offer yet. Update Orca there before using --on.'
+          )
+        }
+        if (
+          params.launch !== undefined &&
+          !status.data.capabilities?.includes(BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY)
+        ) {
+          throw new RuntimeClientError(
+            'incompatible_runtime',
+            'This Orca can’t put a model or effort on a card yet. Update Orca, or leave out --model and --effort.'
           )
         }
         if (
@@ -128,6 +141,15 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
     throw new RuntimeClientError('invalid_argument', "Run this from a bot's chat.")
   }
   const agent = agentFlag(getOptionalStringFlag(flags, 'agent'))
+  const model = getPresentStringFlag(flags, 'model')
+  const effort = getPresentStringFlag(flags, 'effort')
+  if (model?.trim() === '' || effort?.trim() === '') {
+    throw new RuntimeClientError('invalid_argument', 'Invalid launch choice')
+  }
+  const launch =
+    model !== undefined || effort !== undefined
+      ? applyBotAgentSetupEdit({ agent }, { kind: 'set', model, effort })?.launch
+      : undefined
   const on = flags.has('on') ? getRequiredStringFlag(flags, 'on') : undefined
   const templateId = getOptionalStringFlag(flags, 'template')
   const template = templateId === undefined ? null : botTemplate(templateId)
@@ -167,6 +189,7 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
     ...(template ? { templateId: template.id } : {}),
     ...(worktrees.length ? { worktrees } : {}),
     ...(agent ? { agent } : {}),
+    ...(launch ? { launch } : {}),
     ...(on !== undefined ? { on } : {})
   })
   printResult(result, json, (value) => value.message)
