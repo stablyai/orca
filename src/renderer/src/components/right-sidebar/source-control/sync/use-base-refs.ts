@@ -45,7 +45,9 @@ export function useSourceControlBaseRefs({
 
   const effectiveBaseRef = resolveSourceControlBaseRef({
     worktreeBaseRef: normalizedWorktreeBaseRef,
-    reviewBaseRefName: hostedReview?.baseRefName,
+    // Bitbucket destinations are display metadata, not verified comparison refs.
+    reviewBaseRefName:
+      hostedReview?.provider === 'bitbucket' ? undefined : hostedReview?.baseRefName,
     repoBaseRef: normalizedRepoBaseRef,
     defaultBaseRef
   })

@@ -1,5 +1,4 @@
 import React from 'react'
-import { keyedHostedReviewerVotes } from '../../../../../../shared/source-control/hosted-review/hosted-reviewer-vote-keys'
 import { GitPullRequest, Link2, ListTodo } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
@@ -35,6 +34,10 @@ import type {
   WorktreeCardJiraIssueDisplay
 } from '../metadata/worktree-card-meta-types'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import {
+  WorktreeCardReviewTarget,
+  WorktreeCardBitbucketReviewerDecisions
+} from './WorktreeCardReviewMetadata'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 function getLinkedTaskState(
@@ -188,45 +191,10 @@ export function WorktreeCardLinkedItemsSection({
                         }
                       />
                       {live && 'baseRefName' in live && live.baseRefName ? (
-                        <div className="pl-5 text-2xs text-muted-foreground">
-                          {t('workspace.links.reviewTarget', 'Target: {{branch}}', {
-                            branch: live.baseRefName
-                          })}
-                        </div>
+                        <WorktreeCardReviewTarget branch={live.baseRefName} />
                       ) : null}
                       {item.provider === 'bitbucket' && item.type === 'pr' ? (
-                        <div className="space-y-1 pl-5 text-2xs text-muted-foreground">
-                          {live && 'reviewerVotes' in live && live.reviewerVotes ? (
-                            live.reviewerVotes.length ? (
-                              keyedHostedReviewerVotes(live.reviewerVotes).map(({ vote, key }) => (
-                                <div key={key} className="break-words">
-                                  {vote.name}:{' '}
-                                  {vote.decision === 'approved'
-                                    ? t('workspace.links.voteApproved', 'Approved')
-                                    : vote.decision === 'changes_requested'
-                                      ? t(
-                                          'workspace.links.voteChangesRequested',
-                                          'Changes requested'
-                                        )
-                                      : vote.decision === 'pending'
-                                        ? t('workspace.links.votePending', 'Awaiting review')
-                                        : t('workspace.links.voteUnknown', 'Decision unavailable')}
-                                </div>
-                              ))
-                            ) : (
-                              <div>
-                                {t('workspace.links.noReviewerVotes', 'No reviewer decisions')}
-                              </div>
-                            )
-                          ) : (
-                            <div>
-                              {t(
-                                'workspace.links.reviewerVotesUnavailable',
-                                'Review information unavailable'
-                              )}
-                            </div>
-                          )}
-                        </div>
+                        <WorktreeCardBitbucketReviewerDecisions review={live} />
                       ) : null}
                     </div>
                   )
