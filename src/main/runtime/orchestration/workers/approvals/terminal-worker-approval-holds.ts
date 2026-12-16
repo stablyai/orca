@@ -20,6 +20,7 @@ import {
   claudeTookAnswer,
   droppedAllowRefusal,
   holdPayload,
+  recordHoldDialogWarning,
   type TerminalWorkerApprovalAnswer,
   type TerminalWorkerApprovalCloseHow,
   type TerminalWorkerApprovalHold
@@ -33,8 +34,8 @@ import { TerminalWorkerApprovalBook } from './terminal-worker-approval-book'
 import {
   findHelperHold,
   orcaMayHoldHelper,
-  promptSummary,
   promptTranscriptPath,
+  readClaudePromptSummary,
   reportHelperPrompt
 } from './terminal-helper-approval-hold'
 
@@ -74,6 +75,7 @@ export class TerminalWorkerApprovalHolds
     } else if (!orcaMayHoldHelper(this.deps, worker)) {
       return false
     }
+    const { summary, wrapped } = readClaudePromptSummary(event)
     const hold: Hold = {
       approvalId: `${TERMINAL_APPROVAL_ID_PREFIX}${createHash('sha256')
         .update(JSON.stringify([promptId, toolUseId]))
@@ -87,7 +89,8 @@ export class TerminalWorkerApprovalHolds
       incarnation: this.deps.processIncarnation(worker.handle),
       db: worker.db,
       dispatch: worker.dispatch,
-      summary: promptSummary(event),
+      summary,
+      ...(wrapped ? { redactedAcrossLines: true as const } : {}),
       channel: request.openChannel(),
       state: 'open',
       dialogSeen: false,
@@ -338,6 +341,6 @@ export class TerminalWorkerApprovalHolds
   /** Claude's countdown and its warning, from the first screen that shows them. */
   private readDialog(hold: Hold, lines: readonly string[] | null): void {
     hold.expiresAt ??= claudeDialogExpiresAt(lines, this.deps.now())
-    hold.summary.reason ??= claudeDialogWarning(lines)
+    recordHoldDialogWarning(hold, claudeDialogWarning(lines))
   }
 }

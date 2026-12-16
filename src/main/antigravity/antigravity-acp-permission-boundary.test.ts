@@ -80,6 +80,29 @@ it('auto-approves only unclaimed agy permissions while running in full-access', 
     options.adoptConfigOptions(modeConfig('plan'))
     expect(await onPermission(baseRequest, context)).toEqual(PROMPTED)
 
+    // Own mode backed by host always-proceed (launchArgsGrantFullAccess) auto-approves on shared server except in plan mode.
+    const ownOptions = new AcpStructuredOptions(spec.dialect)
+    ownOptions.adoptConfigOptions(modeConfig('default'))
+    const ownChild = {
+      lane: {},
+      spec,
+      options: ownOptions,
+      ...acpLaunchPermission(spec, true, 'own'),
+      turns: { acceptsRequests: true }
+    }
+    const onOwn = acpStructuredPermissionHandler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these fields.
+      () => ownChild as never,
+      spec,
+      prompts
+    )
+    expect(await onOwn(baseRequest, context)).toEqual(AUTO)
+    ownOptions.adoptConfigOptions(modeConfig('plan'))
+    expect(await onOwn(baseRequest, context)).toEqual(PROMPTED)
+    // Unconfirmed/omitted mode config must also fall through to prompts.
+    ownOptions.adoptConfigOptions([])
+    expect(await onOwn(baseRequest, context)).toEqual(PROMPTED)
+
     // Approve for me (auto) lets agy review requests; anything agy still asks must reach the user.
     const autoOptions = new AcpStructuredOptions(spec.dialect)
     autoOptions.adoptConfigOptions(modeConfig('auto'))

@@ -1,11 +1,13 @@
-import type {
-  DropZone,
-  ManagedPane,
-  ManagedPaneInternal,
-  PaneStyleOptions
-} from '../pane-manager-types'
+import type { DropZone, ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
 import { createDivider, disposeDivider } from './pane-divider'
-import { disposeWebgl, attachWebgl } from '../terminal-rendering/pane-webgl-renderer'
+import {
+  captureFocusedElementIn,
+  clearPendingReparentBatch,
+  preparePanesForReparent,
+  restoreFocusAfterReparent,
+  scheduleReparentReattach
+} from './pane-reparent-reattach'
+export { clearPendingReparentBatch }
 import { safeFit } from '../terminal-fit/pane-fit'
 
 import '../terminal-scroll/pane-scroll'
@@ -13,7 +15,7 @@ import './pane-tree-equalization'
 
 type TreeOpsCallbacks = {
   getRoot: () => HTMLElement
-  getStyleOptions: () => PaneStyleOptions
+  getPanes?: () => Map<number, ManagedPaneInternal>
   safeFit: (pane: ManagedPane) => void
   refitPanesUnder: (el: HTMLElement) => void
   onLayoutChanged?: () => void
@@ -109,13 +111,11 @@ export function insertPaneNextTo(
     split.style.flex = targetFlex || '1 1 0%'
     split.style.minWidth = targetMinW || '0'
     split.style.minHeight = targetMinH || '0'
-    // Keep split overflow visible so negative divider ::after insets connect intersections; individual panes still clip.
   } else {
-    split.style.width = '100%'
-    split.style.height = '100%'
+    applyPaneRootFillStyle(split)
   }
 
-  const divider = createDivider(isVertical, callbacks.getStyleOptions(), {
+  const divider = createDivider(isVertical, {
     refitPanesUnder: callbacks.refitPanesUnder,
     onLayoutChanged: callbacks.onLayoutChanged,
     onDragActiveChange: callbacks.onDragActiveChange,
@@ -125,11 +125,10 @@ export function insertPaneNextTo(
   applyPaneFlexStyle(source.container)
   applyPaneFlexStyle(targetContainer)
 
-  // Dispose WebGL before reparenting to free GPU slots; reattach after layout settles, as splitPane does.
-  const sourceHadWebgl = !!source.webglAddon
-  const targetHadWebgl = !!target.webglAddon
-  disposeWebgl(source)
-  disposeWebgl(target)
+  // Dispose WebGL before reparenting to free GPU slots; reattach once after layout settles.
+  const root = callbacks.getRoot()
+  const focusedBefore = captureFocusedElementIn(root)
+  preparePanesForReparent(root, [source, target])
 
   parent.replaceChild(split, targetContainer)
 
@@ -143,22 +142,8 @@ export function insertPaneNextTo(
     split.appendChild(source.container)
   }
 
-  const requestReparentFrame =
-    callbacks.requestPaneReparentFrame ??
-    ((callback: FrameRequestCallback) => requestAnimationFrame(callback))
-  requestReparentFrame(() => {
-    if (callbacks.isDestroyed?.()) {
-      return
-    }
-    if (sourceHadWebgl && source.gpuRenderingEnabled && !source.webglDisabledAfterContextLoss) {
-      attachWebgl(source)
-    }
-    if (targetHadWebgl && target.gpuRenderingEnabled && !target.webglDisabledAfterContextLoss) {
-      attachWebgl(target)
-    }
-    callbacks.safeFit(source)
-    callbacks.safeFit(target)
-  })
+  restoreFocusAfterReparent(focusedBefore)
+  scheduleReparentReattach(callbacks)
 }
 
 /**
@@ -174,13 +159,7 @@ export function promoteSibling(
     const grandparent = parent.parentElement
     if (grandparent) {
       if (grandparent === root) {
-        sibling.style.flex = ''
-        sibling.style.minWidth = ''
-        sibling.style.minHeight = ''
-        sibling.style.width = '100%'
-        sibling.style.height = '100%'
-        sibling.style.position = 'relative'
-        sibling.style.overflow = 'hidden'
+        applyPaneRootFillStyle(sibling)
       } else if (grandparent.classList.contains('pane-split')) {
         sibling.style.flex = parent.style.flex || '1 1 0%'
         sibling.style.minWidth = parent.style.minWidth || '0'
@@ -199,10 +178,18 @@ export function applyPaneFlexStyle(el: HTMLElement): void {
   el.style.minWidth = '0'
   el.style.minHeight = '0'
   el.style.position = 'relative'
+  el.style.inset = ''
   el.style.overflow = 'hidden'
-  // Remove initial 100% dimensions so flex controls layout.
-  el.style.width = ''
-  el.style.height = ''
+}
+
+/** The root's only child fills it by inset, not 100% sizes, so flush-edge margins can overhang its clip. */
+export function applyPaneRootFillStyle(el: HTMLElement): void {
+  el.style.flex = ''
+  el.style.minWidth = ''
+  el.style.minHeight = ''
+  el.style.position = 'absolute'
+  el.style.inset = '0'
+  el.style.overflow = 'hidden'
 }
 
 export function removeDividers(parent: HTMLElement): void {
@@ -246,8 +233,7 @@ export function wrapInSplit(
     split.style.minWidth = existingMinW || '0'
     split.style.minHeight = existingMinH || '0'
   } else {
-    split.style.width = '100%'
-    split.style.height = '100%'
+    applyPaneRootFillStyle(split)
   }
 
   applyPaneFlexStyle(existingContainer)

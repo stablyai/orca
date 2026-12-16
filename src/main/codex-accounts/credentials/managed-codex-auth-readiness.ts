@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import { isCodexSubscriptionAuth } from './codex-account-identity'
 
 const AUTH_READY_TIMEOUT_MS = 1_500
 const AUTH_READY_RETRY_MS = 25
@@ -125,6 +126,15 @@ export function readStoredCodexCredentialState(authPath: string): StoredCodexCre
 
 export function hasStoredCodexCredential(authPath: string): boolean {
   return readStoredCodexCredentialState(authPath) === 'present'
+}
+
+export function hasStoredCodexSubscription(contents: string): boolean {
+  try {
+    const auth: unknown = JSON.parse(contents)
+    return isRecord(auth) && isCodexSubscriptionAuth(auth) && hasChatGptCredential(auth.tokens)
+  } catch {
+    return false
+  }
 }
 
 function hasCredentialForDeclaredMode(auth: StoredCodexAuth): boolean {

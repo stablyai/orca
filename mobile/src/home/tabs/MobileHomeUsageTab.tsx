@@ -2,6 +2,7 @@ import { Gauge, RefreshCw } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Animated as ScrollAnimated, Pressable, Text, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
+import { ProviderBalanceRows } from '../../accounts/usage/ProviderBalanceRows'
 import { UsageStatusNote } from '../../accounts/usage/UsageStatusNote'
 import { hasRenderableUsage } from '../../accounts/usage/usage-selectors'
 import { resolveUsageWindowRows } from '../../accounts/usage/usage-window-rows'
@@ -24,7 +25,7 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { HostProfile } from '../../host-catalog/host-profile'
+import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { homeListStylesSheet } from '../home-list-styles'
@@ -32,12 +33,9 @@ import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeStats } from '../MobileHomeStats'
 import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
 import { MobileHomeUsageMeter } from './MobileHomeUsageMeter'
-import { useHomeTabComputer, useHomeTabHost } from './MobileHomeTabComputer'
-import {
-  MobileHomeTabHeader,
-  MobileHomeTabTitle,
-  useMobileHomeTabTitle
-} from './MobileHomeTabHeader'
+import { useHomeTabComputer } from './MobileHomeTabComputer'
+import { useHomeTabHost } from './home-tab-host'
+import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
 import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
 import { getProviderDisplayName } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
@@ -62,6 +60,9 @@ export function MobileHomeUsageTab(props: {
   active?: boolean
   hosts: readonly HostProfile[]
   connectedHosts: readonly HostProfile[]
+  hostCatalog: readonly HostCatalogEntry[]
+  hostCatalogLoaded: boolean
+  hostCatalogAuthoritative: boolean
   hostStates: Record<string, ConnectionState>
   accountsByHost: Record<string, AccountsSnapshot>
   stats: HomeStatsSummary | null
@@ -71,8 +72,14 @@ export function MobileHomeUsageTab(props: {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)
   const t = useMobileTranslation()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
-  const { host, pick } = useHomeTabHost(props.hosts, props.connectedHosts)
-  const { client } = useHostClient(host?.id)
+  const { host, loading, pick } = useHomeTabHost('usage', {
+    hosts: props.hosts,
+    preferred: props.connectedHosts,
+    catalog: props.hostCatalog,
+    catalogLoaded: props.hostCatalogLoaded,
+    catalogAuthoritative: props.hostCatalogAuthoritative
+  })
+  const { client } = useHostClient(host?.id, { passive: true })
   const connected = host != null && props.hostStates[host.id] === 'connected'
   const [refreshingHostId, setRefreshingHostId] = useState<string | null>(null)
   const refreshing = host != null && refreshingHostId === host.id
@@ -101,7 +108,7 @@ export function MobileHomeUsageTab(props: {
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.usage', 'Usage')
   const hostTitle = useHostDisplay(host).title
-  const computerOptions = useMemo(() => hostPickerOptions([...props.hosts]), [props.hosts])
+  const computerOptions = useMemo(() => hostPickerOptions(t, [...props.hosts]), [props.hosts, t])
   const { computer, picker } = useHomeTabComputer({
     label: hostTitle,
     state: host ? (props.hostStates[host.id] ?? 'disconnected') : null,
@@ -141,10 +148,14 @@ export function MobileHomeUsageTab(props: {
           isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
         ]}
       >
-        <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={host ? computer : null} />
         <View style={styles.content}>
           {props.stats ? <MobileHomeStats stats={props.stats} first /> : null}
-          {host ? (
+          {loading ? (
+            <MobileStateView
+              loading
+              title={t('accounts.screen.loadingAccounts', 'Loading accounts…')}
+            />
+          ) : host ? (
             <HostUsage
               active={props.active !== false}
               host={host}
@@ -343,6 +354,9 @@ function UsageCard(props: {
             reducedMotion={props.reducedMotion}
           />
         ))}
+        {windows.length === 0 && card.limits?.prepaidBalance ? (
+          <ProviderBalanceRows balance={card.limits.prepaidBalance} />
+        ) : null}
         {/* As on Accounts: a System default with no reading shows no error, only its hint. */}
         {card.limits?.error && (card.metered || !card.managedProvider) ? (
           <View style={styles.statusNote}>

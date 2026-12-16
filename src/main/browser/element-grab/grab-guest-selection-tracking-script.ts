@@ -6,12 +6,11 @@ export const GRAB_GUEST_SELECTION_TRACKING_SCRIPT = `  var selectedAttribute = $
   var selectedValue = null;
   var previousSelectedValue = null;
   var frozenFrame = 0;
-  var frozenResizeObserver = null;
-  var frozenShadowRoots = [];
+  var stopWatchingSelection = null;
 
   function refreshFrozenHighlight() {
     frozenFrame = 0;
-    if (selectedEl && selectedEl.isConnected) {
+    if (selectedEl && pickerFrameDom.isConnected(selectedEl)) {
       updateHighlight(selectedEl);
     } else {
       highlightBox.style.display = 'none';
@@ -24,18 +23,16 @@ export const GRAB_GUEST_SELECTION_TRACKING_SCRIPT = `  var selectedAttribute = $
   }
 
   function stopTrackingSelection() {
-    window.removeEventListener('scroll', scheduleFrozenHighlight, true);
-    frozenShadowRoots.forEach(function(root) { root.removeEventListener('scroll', scheduleFrozenHighlight, true); });
-    frozenShadowRoots = [];
-    window.removeEventListener('resize', scheduleFrozenHighlight, true);
-    if (frozenResizeObserver) frozenResizeObserver.disconnect();
-    frozenResizeObserver = null;
+    if (stopWatchingSelection) stopWatchingSelection();
+    stopWatchingSelection = null;
     if (frozenFrame) cancelAnimationFrame(frozenFrame);
     frozenFrame = 0;
-    if (selectedEl && selectedEl.getAttribute(selectedAttribute) === selectedValue) {
+    if (selectedEl) {
       try {
-        if (previousSelectedValue === null) selectedEl.removeAttribute(selectedAttribute);
-        else selectedEl.setAttribute(selectedAttribute, previousSelectedValue);
+        if (selectedEl.getAttribute(selectedAttribute) === selectedValue) {
+          if (previousSelectedValue === null) selectedEl.removeAttribute(selectedAttribute);
+          else selectedEl.setAttribute(selectedAttribute, previousSelectedValue);
+        }
       } catch(e) {}
     }
     selectedEl = null;
@@ -63,14 +60,6 @@ export const GRAB_GUEST_SELECTION_TRACKING_SCRIPT = `  var selectedAttribute = $
     selectedValue = selectionId;
     selectedEl.setAttribute(selectedAttribute, selectionId);
     highlightBox.style.transition = 'none';
-    window.addEventListener('scroll', scheduleFrozenHighlight, true);
-    frozenShadowRoots = shadowRootsAbove(selectedEl);
-    frozenShadowRoots.forEach(function(root) { root.addEventListener('scroll', scheduleFrozenHighlight, true); });
-    window.addEventListener('resize', scheduleFrozenHighlight, true);
-    if (typeof ResizeObserver === 'function') {
-      frozenResizeObserver = new ResizeObserver(scheduleFrozenHighlight);
-      frozenResizeObserver.observe(selectedEl, { box: 'border-box' });
-      if (selectedEl !== document.documentElement) frozenResizeObserver.observe(document.documentElement);
-    }
+    stopWatchingSelection = pickerFrameDom.observe(selectedEl, document, scheduleFrozenHighlight);
   }
 `

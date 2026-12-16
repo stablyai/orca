@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { registerMountedTerminalLeafCloser } from '@/components/terminal-pane/layout/close/mounted-terminal-leaf-close-registry'
@@ -10,12 +11,14 @@ const {
   commitTerminalSurfaceClose,
   getStoreState,
   resolveStructuredAgentSessionOwner,
+  sendLayoutCommandToOwner,
   startTerminalTabProviderRetirement
 } = vi.hoisted(() => ({
   closeTerminalTab: vi.fn(),
   commitTerminalSurfaceClose: vi.fn(),
   getStoreState: vi.fn(),
   resolveStructuredAgentSessionOwner: vi.fn(),
+  sendLayoutCommandToOwner: vi.fn(),
   startTerminalTabProviderRetirement: vi.fn()
 }))
 
@@ -25,6 +28,9 @@ vi.mock('@/components/terminal/tab-lifecycle/terminal-tab-actions', () => ({
 }))
 vi.mock('@/runtime/native-chat/session-ownership/structured-agent-session-owner', () => ({
   resolveStructuredAgentSessionOwner
+}))
+vi.mock('@/runtime/workspace-layout/commands/layout-owner-command', () => ({
+  sendLayoutCommandToOwner
 }))
 vi.mock('@/store/terminals/retirement/terminal-tab-close-providers', () => ({
   startTerminalTabProviderRetirement
@@ -224,6 +230,31 @@ describe('findAiVaultSessionOpenTabs', () => {
       ]
     })
   })
+
+  it("never finds a viewed person's chat tab, so deleting a session leaves their tabs alone", () => {
+    const session = makeSession({ agent: 'opencode2', sessionId: 'ses_1' })
+    const chatTab = (id: string) => ({
+      id,
+      contentType: 'agent-session',
+      entityId: 'ses_1',
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    const state = makeLookupState({
+      agentStatusByPaneKey: new Map(),
+      agentConversationsByPaneKey: {},
+      sleepingAgentSessionsByPaneKey: {},
+      tabsByWorktree: {},
+      terminalLayoutsByTabId: {},
+      unifiedTabsByWorktree: {
+        'wt-local': [chatTab('own-chat-tab')],
+        [personWorkspaceKey({ folderWorkspaceId: 'home', botId: 'bot-1', accountId: 'acct-1' })]: [
+          chatTab('their-chat-tab')
+        ]
+      }
+    })
+
+    expect(findAiVaultSessionOpenTabs(state, session).agentSessionTabIds).toEqual(['own-chat-tab'])
+  })
 })
 
 describe('closeAiVaultSessionTabs', () => {
@@ -290,7 +321,7 @@ describe('closeAiVaultSessionTabs', () => {
     const clearTabPtyId = vi.fn()
     const clearTabLaunchAgent = vi.fn()
     const updateTabTitle = vi.fn()
-    let currentLayout: TerminalLayoutSnapshot = {
+    const currentLayout: TerminalLayoutSnapshot = {
       root: {
         type: 'split',
         direction: 'horizontal',
@@ -302,9 +333,7 @@ describe('closeAiVaultSessionTabs', () => {
       expandedLeafId: null,
       ptyIdsByLeafId: { [leafKeep]: 'pty-keep', [leafDelete]: 'pty-delete' }
     }
-    const setTabLayout = vi.fn((_tabId: string, next: TerminalLayoutSnapshot) => {
-      currentLayout = next
-    })
+    const setTabLayout = vi.fn()
     const storeState = {
       agentStatusByPaneKey: new Map([
         [
@@ -323,9 +352,7 @@ describe('closeAiVaultSessionTabs', () => {
       tabsByWorktree: { 'wt-local': [{ id: 'tab-split', ptyId: 'pty-keep' }] },
       unifiedTabsByWorktree: {},
       ptyIdsByTabId: { 'tab-split': ['pty-keep', 'pty-delete'] },
-      get terminalLayoutsByTabId() {
-        return { 'tab-split': currentLayout }
-      },
+      terminalLayoutsByTabId: { 'tab-split': currentLayout },
       lastKnownRelayPtyIdByTabId: {},
       deferredSshSessionIdsByTabId: {},
       pendingReconnectPtyIdByTabId: {},
@@ -344,6 +371,7 @@ describe('closeAiVaultSessionTabs', () => {
       updateTabTitle
     }
     getStoreState.mockReturnValue(storeState)
+    sendLayoutCommandToOwner.mockReturnValue(true)
 
     expect(closeAiVaultSessionTabs(session)).toBe(1)
 
@@ -356,21 +384,26 @@ describe('closeAiVaultSessionTabs', () => {
       localOrSshPtyIds: ['pty-delete'],
       runtimeTerminals: []
     })
-    expect(commitTerminalSurfaceClose).toHaveBeenCalledWith(
+    expect(sendLayoutCommandToOwner).toHaveBeenCalledWith(
       'wt-local',
-      { kind: 'pane', tabId: 'tab-split', leafId: leafDelete },
-      'user'
+      { type: 'closePane', tabId: 'tab-split', leafId: leafDelete },
+      expect.any(Object)
     )
+    expect(commitTerminalSurfaceClose).not.toHaveBeenCalled()
     expect(retireAgentPaneAuthority).toHaveBeenCalledWith(paneKeyDelete)
     expect(clearTabPtyId).toHaveBeenCalledWith('tab-split', 'pty-delete')
-    expect(currentLayout).toMatchObject({
-      root: { type: 'leaf', leafId: leafKeep },
-      activeLeafId: leafKeep,
-      ptyIdsByLeafId: { [leafKeep]: 'pty-keep' }
-    })
+    expect(setTabLayout).toHaveBeenCalledWith(
+      'tab-split',
+      expect.objectContaining({
+        root: { type: 'leaf', leafId: leafKeep },
+        activeLeafId: leafKeep,
+        ptyIdsByLeafId: { [leafKeep]: 'pty-keep' }
+      })
+    )
   })
 
   it('closes only the matching leaf and remote runtime terminal of an unmounted remote split tab', () => {
+    sendLayoutCommandToOwner.mockReturnValue(false)
     resolveStructuredAgentSessionOwner.mockReturnValue('runtime:env-1')
     const session = makeSession({
       agent: 'codex',

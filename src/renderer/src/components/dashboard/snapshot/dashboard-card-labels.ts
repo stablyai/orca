@@ -2,6 +2,7 @@ import { getAgentRowConversationName } from '../../../../../shared/agent-status/
 import { readLiveTerminalTabTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { DASHBOARD_MAX_LABEL_LENGTH } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { resolveAgentRowPaneLiveTitle } from '../rows/agent-row-pane-live-title'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { projectedStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
@@ -21,9 +22,7 @@ export function nonEmpty(value: string | undefined): string | undefined {
 
 /** Bound untrusted terminal names and titles before snapshot validation can drop their cards. */
 export function boundedLabel(value: string): string {
-  return value.length > DASHBOARD_MAX_LABEL_LENGTH
-    ? value.slice(0, DASHBOARD_MAX_LABEL_LENGTH)
-    : value
+  return sliceAtCodeUnitLimit(value, DASHBOARD_MAX_LABEL_LENGTH)
 }
 
 export function boundedLabelOrUndefined(value: string | undefined): string | undefined {

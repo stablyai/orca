@@ -266,10 +266,13 @@ describe('session.tabs.subscribeAll stream coalescing and delta scoping', () => 
 
       for (let token = 0; token < 50; token += 1) {
         const wt = `repo::/wt-${String(token % worktreeCount)}`
-        runtime.touchMobileSessionTabsForWorktree(wt, {
-          statusPaneKeys: [`chat:session-${String(token % worktreeCount)}-0`]
-        })
-        runtime.touchMobileSessionTabsForWorktree(wt, { terminalOnly: true })
+        runtime.touchSessionTabList(
+          { workspaceId: wt, holder: undefined },
+          {
+            statusPaneKeys: [`chat:session-${String(token % worktreeCount)}-0`]
+          }
+        )
+        runtime.touchSessionTabList({ workspaceId: wt, holder: undefined }, { terminalOnly: true })
         await vi.advanceTimersByTimeAsync(10)
       }
       runtime.flushCoalescer()
@@ -336,9 +339,12 @@ describe('session.tabs.subscribeAll stream coalescing and delta scoping', () => 
       const projectSpy = vi.spyOn(agentSessionProjection, 'projectAgentSessionTabsSnapshot')
 
       for (let tick = 0; tick < 20; tick += 1) {
-        runtime.touchMobileSessionTabsForWorktree('repo::/wt-0', {
-          statusPaneKeys: ['chat:session-0-0']
-        })
+        runtime.touchSessionTabList(
+          { workspaceId: 'repo::/wt-0', holder: undefined },
+          {
+            statusPaneKeys: ['chat:session-0-0']
+          }
+        )
         runtime.flushCoalescer()
         await runtime.drainDeliveries()
       }
@@ -561,7 +567,10 @@ describe('session.tabs.subscribeAll stream coalescing and delta scoping', () => 
 
     // PTY title becomes B; concurrent listAll pays owed version and returns B v2 before stream flush.
     runtime.ptyTitleOverrideByTabId.set('term-0-0', 'Project B')
-    runtime.touchMobileSessionTabsForWorktree('repo::/wt-0', { terminalOnly: true })
+    runtime.touchSessionTabList(
+      { workspaceId: 'repo::/wt-0', holder: undefined },
+      { terminalOnly: true }
+    )
     const refreshed = await listSessionTabsInventory(pairedContext)
     expect(refreshed.snapshots[0]?.snapshotVersion).toBe(2)
     expect(refreshed.snapshots[0]?.tabs.find((tab) => tab.id === 'term-0-0')?.title).toBe(
@@ -570,7 +579,10 @@ describe('session.tabs.subscribeAll stream coalescing and delta scoping', () => 
 
     // PTY title reverts to A before notification flush: full-scope stream emits A v3 so paired client recovers.
     runtime.ptyTitleOverrideByTabId.set('term-0-0', 'Project A')
-    runtime.touchMobileSessionTabsForWorktree('repo::/wt-0', { terminalOnly: true })
+    runtime.touchSessionTabList(
+      { workspaceId: 'repo::/wt-0', holder: undefined },
+      { terminalOnly: true }
+    )
     runtime.flushCoalescer()
     await runtime.drainDeliveries()
     await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS)
@@ -642,9 +654,12 @@ describe('session.tabs.subscribeAll stream coalescing and delta scoping', () => 
 
       // Status + PTY update overtakes initial census while mobile is subscribed.
       runtime.ptyTitleOverrideByTabId.set('term-0-0', 'Busy Shell')
-      runtime.touchMobileSessionTabsForWorktree('repo::/wt-0', {
-        statusPaneKeys: ['chat:session-0-0']
-      })
+      runtime.touchSessionTabList(
+        { workspaceId: 'repo::/wt-0', holder: undefined },
+        {
+          statusPaneKeys: ['chat:session-0-0']
+        }
+      )
       runtime.flushCoalescer()
       await runtime.drainDeliveries()
       releaseCensus?.()
@@ -656,10 +671,16 @@ describe('session.tabs.subscribeAll stream coalescing and delta scoping', () => 
 
       const projectSpy = vi.spyOn(agentSessionProjection, 'projectAgentSessionTabsSnapshot')
       for (let tick = 0; tick < 20; tick += 1) {
-        runtime.touchMobileSessionTabsForWorktree('repo::/wt-0', {
-          statusPaneKeys: ['chat:session-0-0']
-        })
-        runtime.touchMobileSessionTabsForWorktree('repo::/wt-0', { terminalOnly: true })
+        runtime.touchSessionTabList(
+          { workspaceId: 'repo::/wt-0', holder: undefined },
+          {
+            statusPaneKeys: ['chat:session-0-0']
+          }
+        )
+        runtime.touchSessionTabList(
+          { workspaceId: 'repo::/wt-0', holder: undefined },
+          { terminalOnly: true }
+        )
         runtime.flushCoalescer()
         await runtime.drainDeliveries()
       }

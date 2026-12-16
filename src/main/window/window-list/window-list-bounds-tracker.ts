@@ -1,0 +1,296 @@
+import type { BrowserWindow } from 'electron'
+import { cloneWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import {
+  isFullAppWindowKind,
+  type AppWindowEntry,
+  type FullAppWindowKind
+} from '../app-window-registry'
+import type { WindowRect } from '../presentation/window-bounds-validation'
+import type { WindowListMetadata } from './window-list-metadata'
+import { displayForBounds } from './window-list-restore-plan'
+import {
+  minimumSizeForAppWindowKind,
+  type PersistedWindowDisplay,
+  type PersistedWindowRecord,
+  type PlannedSecondaryRestoreWindow
+} from './window-list-types'
+
+export type TrackedWindowEntry = AppWindowEntry & { readonly kind: FullAppWindowKind }
+
+export function isTrackedWindowListEntry(entry: AppWindowEntry): entry is TrackedWindowEntry {
+  return (
+    entry.trust === 'full' && entry.restore === 'window-list' && isFullAppWindowKind(entry.kind)
+  )
+}
+
+export type TrackedWindowState = {
+  readonly entry: TrackedWindowEntry
+  bounds: WindowRect | null
+  display: PersistedWindowDisplay | null
+  maximized: boolean
+  fullScreen: boolean
+  disposeListeners: () => void
+  clearBoundsTimer: () => void
+  refreshLiveBounds: () => void
+}
+
+export function resolvePrimaryFullScreenDisplayId(
+  primaryWindow: BrowserWindow,
+  tracked: TrackedWindowState | undefined
+): number | null {
+  if (primaryWindow.isDestroyed()) {
+    return null
+  }
+  const isFullScreen =
+    safeReadWindowFlag(() => primaryWindow.isFullScreen()) || tracked?.fullScreen === true
+  if (!isFullScreen) {
+    return null
+  }
+  return readDisplayOfWindow(primaryWindow)?.id ?? tracked?.display?.id ?? null
+}
+
+export function hasTrackedWindowKey(
+  trackedWindows: Iterable<TrackedWindowState>,
+  windowKey: string
+): boolean {
+  for (const tracked of trackedWindows) {
+    if (tracked.entry.windowKey === windowKey) {
+      return true
+    }
+  }
+  return false
+}
+
+export function disposeTrackedWindowMap(
+  trackedByWebContentsId: Map<number, TrackedWindowState>
+): void {
+  for (const tracked of trackedByWebContentsId.values()) {
+    tracked.clearBoundsTimer()
+    tracked.disposeListeners()
+  }
+  trackedByWebContentsId.clear()
+}
+
+/** Build the deduplicated persisted record list from live tracked full windows. */
+export function buildWindowListSnapshot(
+  trackedWindows: Iterable<TrackedWindowState>,
+  metadataByKey: ReadonlyMap<string, WindowListMetadata>
+): PersistedWindowRecord[] {
+  const byKey = new Map<string, PersistedWindowRecord>()
+  for (const tracked of trackedWindows) {
+    const { entry } = tracked
+    if (entry.window.isDestroyed() || entry.window.webContents.isDestroyed()) {
+      continue
+    }
+    const meta = metadataByKey.get(entry.windowKey)
+    byKey.set(entry.windowKey, {
+      windowKey: entry.windowKey,
+      kind: entry.kind,
+      bounds: tracked.bounds,
+      display: tracked.display,
+      ...(tracked.maximized ? { maximized: true } : {}),
+      ...(tracked.fullScreen ? { fullScreen: true } : {}),
+      ...(meta?.parentWindowKey !== undefined ? { parentWindowKey: meta.parentWindowKey } : {}),
+      ...(meta?.hasPayload ? { payload: meta.payload } : {}),
+      ...(entry.kind !== 'main' && meta?.ui && Object.keys(meta.ui).length > 0
+        ? { ui: cloneWindowChromeUIState(meta.ui) }
+        : {})
+    })
+  }
+  return [...byKey.values()]
+}
+
+export function safeReadWindowFlag(read: (() => boolean) | undefined): boolean {
+  if (typeof read !== 'function') {
+    return false
+  }
+  try {
+    return read() === true
+  } catch {
+    return false
+  }
+}
+
+export function readValidWindowBounds(
+  window: BrowserWindow,
+  kind: FullAppWindowKind
+): WindowRect | null {
+  if (window.isDestroyed()) {
+    return null
+  }
+  const { minWidth, minHeight } = minimumSizeForAppWindowKind(kind)
+  try {
+    const raw =
+      typeof window.getNormalBounds === 'function' ? window.getNormalBounds() : window.getBounds()
+    if (
+      Number.isFinite(raw.x) &&
+      Number.isFinite(raw.y) &&
+      Number.isFinite(raw.width) &&
+      Number.isFinite(raw.height) &&
+      raw.width >= minWidth &&
+      raw.height >= minHeight
+    ) {
+      return { x: raw.x, y: raw.y, width: raw.width, height: raw.height }
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+export function readDisplayOfWindow(window: BrowserWindow): PersistedWindowDisplay | null {
+  if (window.isDestroyed()) {
+    return null
+  }
+  try {
+    return displayForBounds(window.getBounds())
+  } catch {
+    return null
+  }
+}
+
+/** Attach debounced bounds/state listeners for one live full window. */
+export function createTrackedWindowState(options: {
+  entry: TrackedWindowEntry
+  seed?: PlannedSecondaryRestoreWindow
+  saveDebounceMs: number
+  isFrozen: () => boolean
+  onPainted: (window: BrowserWindow) => void
+  onChanged: () => void
+}): TrackedWindowState {
+  const { entry, seed, saveDebounceMs, isFrozen, onPainted, onChanged } = options
+  const { window, kind } = entry
+  const maximized = safeReadWindowFlag(() => window.isMaximized()) || seed?.maximized === true
+  const fullScreen = safeReadWindowFlag(() => window.isFullScreen()) || seed?.fullScreen === true
+  const initialBounds =
+    maximized || fullScreen
+      ? (seed?.bounds ?? readValidWindowBounds(window, kind))
+      : (readValidWindowBounds(window, kind) ?? seed?.bounds ?? null)
+  const initialDisplay = initialBounds
+    ? (displayForBounds(initialBounds) ?? seed?.display ?? null)
+    : (seed?.display ?? null)
+
+  if (safeReadWindowFlag(() => window.isVisible())) {
+    onPainted(window)
+  }
+  const markPainted = (): void => {
+    onPainted(window)
+  }
+  window.once('ready-to-show', markPainted)
+
+  let boundsTimer: ReturnType<typeof setTimeout> | null = null
+  const clearBoundsTimer = (): void => {
+    if (boundsTimer) {
+      clearTimeout(boundsTimer)
+      boundsTimer = null
+    }
+  }
+
+  const tracked: TrackedWindowState = {
+    entry,
+    bounds: initialBounds,
+    display: initialDisplay,
+    maximized,
+    fullScreen,
+    clearBoundsTimer,
+    refreshLiveBounds: () => {
+      if (
+        window.isDestroyed() ||
+        safeReadWindowFlag(() => window.isMinimized()) ||
+        safeReadWindowFlag(() => window.isFullScreen()) ||
+        safeReadWindowFlag(() => window.isMaximized())
+      ) {
+        return
+      }
+      const bounds = readValidWindowBounds(window, kind)
+      if (!bounds) {
+        return
+      }
+      tracked.bounds = bounds
+      tracked.display = displayForBounds(bounds) ?? tracked.display
+    },
+    disposeListeners: () => {
+      window.off('ready-to-show', markPainted)
+      window.off('move', onBoundsChanged)
+      window.off('resize', onBoundsChanged)
+      window.off('maximize', onMaximize)
+      window.off('unmaximize', onUnmaximize)
+      window.off('enter-full-screen', onEnterFullScreen)
+      window.off('leave-full-screen', onLeaveFullScreen)
+    }
+  }
+
+  const onBoundsChanged = (): void => {
+    if (isFrozen()) {
+      return
+    }
+    clearBoundsTimer()
+    boundsTimer = setTimeout(() => {
+      boundsTimer = null
+      if (
+        isFrozen() ||
+        window.isDestroyed() ||
+        safeReadWindowFlag(() => window.isMinimized()) ||
+        safeReadWindowFlag(() => window.isFullScreen()) ||
+        safeReadWindowFlag(() => window.isMaximized())
+      ) {
+        return
+      }
+      const bounds = readValidWindowBounds(window, kind)
+      if (!bounds) {
+        return
+      }
+      tracked.bounds = bounds
+      tracked.display = displayForBounds(bounds) ?? tracked.display
+      onChanged()
+    }, saveDebounceMs)
+    boundsTimer.unref?.()
+  }
+
+  const onMaximize = (): void => {
+    if (isFrozen() || window.isDestroyed()) {
+      return
+    }
+    tracked.maximized = true
+    onChanged()
+  }
+
+  const onUnmaximize = (): void => {
+    if (isFrozen() || window.isDestroyed() || safeReadWindowFlag(() => window.isFullScreen())) {
+      return
+    }
+    tracked.maximized = false
+    const bounds = readValidWindowBounds(window, kind)
+    if (bounds) {
+      tracked.bounds = bounds
+      tracked.display = displayForBounds(bounds) ?? tracked.display
+    }
+    onChanged()
+  }
+
+  const onEnterFullScreen = (): void => {
+    if (isFrozen() || window.isDestroyed()) {
+      return
+    }
+    tracked.fullScreen = true
+    tracked.display = readDisplayOfWindow(window) ?? tracked.display
+    onChanged()
+  }
+
+  const onLeaveFullScreen = (): void => {
+    if (isFrozen() || window.isDestroyed()) {
+      return
+    }
+    tracked.fullScreen = false
+    onChanged()
+  }
+
+  window.on('move', onBoundsChanged)
+  window.on('resize', onBoundsChanged)
+  window.on('maximize', onMaximize)
+  window.on('unmaximize', onUnmaximize)
+  window.on('enter-full-screen', onEnterFullScreen)
+  window.on('leave-full-screen', onLeaveFullScreen)
+
+  return tracked
+}

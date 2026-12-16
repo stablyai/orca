@@ -25,6 +25,7 @@ export async function releaseClaudeAcquisition(
     onEvent?: ClaudeStructuredSessionAdapterDeps['onEvent']
     logger?: ClaudeStructuredSessionAdapterDeps['logger']
     settledExitErrors?: Map<string, Error>
+    trackBackgroundWrite?: (write: Promise<void>) => void
   }
 ): Promise<boolean> {
   const exit = input.exits.get(input.sessionId)

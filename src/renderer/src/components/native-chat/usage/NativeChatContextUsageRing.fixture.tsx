@@ -30,3 +30,23 @@ export const deferredTools = defineFixture({
     frame.querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')?.click()
   }
 })
+
+export const percentOnly = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="flex h-40 items-end justify-end bg-background p-4">
+      <NativeChatContextUsageRing
+        usage={summarizeContextUsage({
+          usedTokens: null,
+          windowTokens: null,
+          percentage: 37,
+          estimated: false,
+          categories: []
+        })}
+      />
+    </div>
+  ),
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')?.click()
+  }
+})

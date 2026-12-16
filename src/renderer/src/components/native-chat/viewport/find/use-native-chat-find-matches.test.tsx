@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { useLayoutEffect, useRef } from 'react'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
@@ -12,6 +12,13 @@ import {
   useNativeChatFindMatches,
   type NativeChatFindMatches
 } from './use-native-chat-find-matches'
+import { NativeChatFindBar } from './NativeChatFindBar'
+import { useNativeChatFind } from './use-native-chat-find'
+
+vi.mock('@/store', async () => {
+  const { create } = await import('zustand')
+  return { useAppStore: create(() => ({ unifiedTabsByWorktree: {}, keybindings: {} })) }
+})
 
 const TAB = { tabId: 'tab-1', worktreeId: 'wt-1', conversation: 'claude:s1' }
 
@@ -87,7 +94,49 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   releaseNativeChatViewTabs([TAB.tabId])
+})
+
+it('keeps the real Find bar idle for blank input and matches literal spaces within a query', () => {
+  const revealFindMatch = vi.fn()
+  const queryWithTwoSpaces = 'alpha  beta'
+  function Chat() {
+    const root = useRef<HTMLDivElement>(null)
+    const composer = useRef(null)
+    const list = useRef({ revealFindMatch })
+    const find = useNativeChatFind(true, root, composer, list)
+    return (
+      <div ref={root}>
+        <button type="button" onClick={() => find.open?.()}>
+          Open Find
+        </button>
+        <div data-native-chat-scroll="">
+          <div data-native-chat-transcript-column="">
+            <span>{queryWithTwoSpaces}</span>
+            <span>alpha beta</span>
+          </div>
+        </div>
+        {find.isOpen ? <NativeChatFindBar find={find} isVisible /> : null}
+      </div>
+    )
+  }
+  vi.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 900, 30, 12))
+  const view = render(
+    <NativeChatViewTabContext value={TAB}>
+      <Chat />
+    </NativeChatViewTabContext>
+  )
+  fireEvent.click(view.getByRole('button', { name: 'Open Find' }))
+  const input = view.getByRole('textbox', { name: 'Find in chat' })
+  const search = view.getByRole('search')
+  fireEvent.change(input, { target: { value: '  ' } })
+  expect(search.textContent).toContain('0/0')
+  expect(revealFindMatch).not.toHaveBeenCalled()
+
+  fireEvent.change(input, { target: { value: queryWithTwoSpaces } })
+  expect(search.textContent).toContain('1/1')
+  expect(revealFindMatch).toHaveBeenCalledTimes(1)
 })
 
 it('a chat switched back to keeps the match Find had selected', () => {

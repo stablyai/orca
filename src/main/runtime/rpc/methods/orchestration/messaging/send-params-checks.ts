@@ -15,7 +15,7 @@ export function assertSendParamsDeliverable(params: {
   ) {
     throw new OrchestrationError(
       'invalid_argument',
-      'worker_done requires outcome=succeeded|failed for a current Dispatch.'
+      'worker_done requires --outcome succeeded or --outcome failed for a current Dispatch.'
     )
   }
   if (params.to?.startsWith('task:')) {

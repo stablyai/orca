@@ -196,6 +196,7 @@ export async function enrichWorkspaceCleanupCandidatesForScan(
 function buildWorkspaceCleanupLocalStateToken(state: AppState): readonly unknown[] {
   return [
     state.activeWorktreeId,
+    state.activeWorkspaceExecutionHostId,
     state.tabsByWorktree,
     state.ptyIdsByTabId,
     state.runtimePaneTitlesByTabId,
@@ -203,8 +204,12 @@ function buildWorkspaceCleanupLocalStateToken(state: AppState): readonly unknown
     state.openFiles,
     state.editorDrafts,
     state.browserTabsByWorktree,
+    state.browserPagesByWorkspace,
+    state.remoteBrowserPageHandlesByPageId,
     state.agentStatusByPaneKey,
     state.unifiedTabsByWorktree,
+    state.repos,
+    state.runtimeEnvironments,
     selectWorktreesByRepo(state),
     selectDetectedWorktreesByRepo(state),
     state.runtimeAgentOrchestrationByPaneKey,

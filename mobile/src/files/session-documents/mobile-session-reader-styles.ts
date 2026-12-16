@@ -26,12 +26,6 @@ export const mobileSessionReaderStylesSheet = themedStyleSheet((colors) => ({
     paddingTop: spacing.lg,
     paddingBottom: spacing.xl
   },
-  filePreviewText: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    lineHeight: 22,
-    fontFamily: typography.monoFamily
-  },
   imagePreviewContainer: {
     flex: 1,
     minHeight: 0,

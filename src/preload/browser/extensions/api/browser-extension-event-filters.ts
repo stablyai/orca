@@ -138,10 +138,14 @@ const passesRequestFilter = (args: unknown[], filter: unknown): boolean => {
   if (Array.isArray(filter.types) && !filter.types.includes(details.type)) {
     return false
   }
-  if (typeof filter.tabId === 'number' && filter.tabId !== details.tabId) {
+  if (typeof filter.tabId === 'number' && filter.tabId !== -1 && filter.tabId !== details.tabId) {
     return false
   }
-  return typeof filter.windowId !== 'number' || filter.windowId === details.windowId
+  return (
+    typeof filter.windowId !== 'number' ||
+    filter.windowId === -1 ||
+    filter.windowId === details.windowId
+  )
 }
 export const passesBrowserExtensionEventFilter = (
   namespace: string,

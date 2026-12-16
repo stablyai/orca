@@ -3,8 +3,7 @@
 import { cn } from '@/lib/class-names'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useEffect, useState } from 'react'
-import { Send } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { translate } from '@/i18n/i18n'
 import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
 import { openBotSession } from '../bots/bot-session-open'
@@ -25,16 +24,17 @@ import {
 import type { BotCardCopyValues } from '../../../../shared/native-chat/bot-cards/bot-card-copy'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 import { NativeChatClientAskRequestCard } from './NativeChatClientAskRequestCard'
+import { NATIVE_CHAT_INLINE_NAME } from './messages/events/native-chat-inline-chip'
 import {
-  NATIVE_CHAT_INLINE_NAME,
-  NATIVE_CHAT_ROW_SHARE
-} from './messages/events/native-chat-inline-chip'
+  NativeChatRequestSubject,
+  REQUEST_ICON,
+  sentRequestCopy
+} from './messages/events/NativeChatSentSessionRequest'
 
 const COPY = BOT_REQUEST_CARD_COPY
 const PIECES: Record<keyof typeof COPY, (values?: BotCardCopyValues) => string> = {
   notSentTo: () => translate('components.native-chat.botRequest.notSentTo', COPY.notSentTo),
-  asked: () => translate('components.native-chat.botRequest.asked', COPY.asked),
-  handedTo: () => translate('components.native-chat.botRequest.handedTo', COPY.handedTo),
+  ...sentRequestCopy,
   paused: (values) => translate('components.native-chat.botRequest.paused', COPY.paused, values),
   botsOff: () => translate('components.native-chat.botRequest.botsOff', COPY.botsOff),
   couldNotTake: (values) =>
@@ -79,8 +79,6 @@ function useOutcome(
   return reading
 }
 
-const REQUEST_ICON = <Send aria-hidden className="size-3.5" />
-
 export function NativeChatBotRequestCard({
   card,
   cardId,
@@ -94,7 +92,7 @@ export function NativeChatBotRequestCard({
   /** The host's line, for a bot this window doesn't list. */
   fallback: string
 }): React.JSX.Element {
-  useTranslation()
+  useUiLanguageRevision()
   const bot = useBots().find((entry) => entry.id === card.toBotId)
   // Asked of an agent on a computer paired to this chat's host: read from that host, not a bot's.
   if (card.client) {
@@ -178,11 +176,7 @@ function KnownBotRequestCard({
           {bot.name}
         </span>
       )}
-      {subject ? (
-        <span className={NATIVE_CHAT_ROW_SHARE} title={subject}>
-          · {subject}
-        </span>
-      ) : null}
+      <NativeChatRequestSubject subject={subject} />
     </NativeChatEventRow>
   )
 }

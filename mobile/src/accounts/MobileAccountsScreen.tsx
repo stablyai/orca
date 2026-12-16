@@ -251,7 +251,7 @@ export function MobileAccountsScreen() {
             selected={activeAccountId === null}
             onPress={switchBlocked ? undefined : () => void selectAccount(provider, null)}
           />
-          {state.accounts.map((account) => {
+          {accounts.orderedAccounts[provider].map((account) => {
             const isActive = activeAccountId === account.id
             const inactiveEntry = !isActive
               ? getInactiveProviderUsage(snapshot, provider, account.id)

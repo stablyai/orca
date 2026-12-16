@@ -9,6 +9,8 @@ export type BrowserTabBarEntry = {
   unifiedTabId?: string
   /** The browser workspace holding the page; fallback alias for copied workspace ids. */
   browserWorkspaceId?: string
+  /** Client-placed tab (`tab.placement`); supplies tab-id metadata/aliases, not a host-recoverable tab. */
+  clientHosted?: true
   worktreeId: string
   active?: boolean
   title: string
@@ -24,6 +26,91 @@ export function rendersBrowserPagesIn(
   snapshot: RuntimeMobileSessionTabsSnapshot | undefined
 ): boolean {
   return (snapshot?.browserPageInventory?.length ?? 0) > 0
+}
+
+const EMPTY_TAB_BAR_ENTRIES: readonly BrowserTabBarEntry[] = []
+// Snapshots are immutable; cache per snapshot so repeated listings never rescan terminal-only snapshots.
+const tabBarEntriesBySnapshot = new WeakMap<
+  RuntimeMobileSessionTabsSnapshot,
+  { result: readonly BrowserTabBarEntry[]; remaining: readonly BrowserTabBarEntry[] }
+>()
+
+function extractSnapshotBrowserTabBarEntries(snapshot: RuntimeMobileSessionTabsSnapshot): {
+  result: readonly BrowserTabBarEntry[]
+  remaining: readonly BrowserTabBarEntry[]
+} {
+  const cached = tabBarEntriesBySnapshot.get(snapshot)
+  if (cached) {
+    return cached
+  }
+  const inventory = snapshot.browserPageInventory
+  const savedById =
+    inventory && inventory.length > 0
+      ? new Map(inventory.map((page) => [page.browserPageId, page]))
+      : undefined
+  const listed = new Set<string>()
+  const result: BrowserTabBarEntry[] = []
+  const remaining: BrowserTabBarEntry[] = []
+  for (const tab of snapshot.tabs) {
+    if (tab.type !== 'browser' || !tab.browserPageId) {
+      continue
+    }
+    if (tab.placement?.kind === 'client') {
+      result.push({
+        browserPageId: tab.browserPageId,
+        unifiedTabId: tab.id,
+        browserWorkspaceId: tab.browserWorkspaceId,
+        clientHosted: true,
+        active: tab.id === snapshot.activeTabId,
+        worktreeId: snapshot.worktree,
+        title: tab.title,
+        url: tab.url,
+        loadError: tab.loadError ?? null,
+        certificateFailure: tab.certificateFailure ?? null,
+        profileId: tab.browserProfileId ?? null
+      })
+      continue
+    }
+    if (tab.placement) {
+      continue
+    }
+    const saved = savedById?.get(tab.browserPageId)
+    if (inventory && !saved) {
+      continue
+    }
+    listed.add(tab.browserPageId)
+    result.push({
+      browserPageId: tab.browserPageId,
+      unifiedTabId: tab.id,
+      browserWorkspaceId: tab.browserWorkspaceId,
+      active: tab.id === snapshot.activeTabId,
+      worktreeId: snapshot.worktree,
+      title: saved?.title ?? tab.title,
+      url: saved?.url ?? tab.url,
+      loadError: saved ? saved.loadError : (tab.loadError ?? null),
+      certificateFailure: saved ? saved.certificateFailure : (tab.certificateFailure ?? null),
+      profileId: saved?.profileId ?? null
+    })
+  }
+  for (const page of inventory ?? []) {
+    if (!listed.has(page.browserPageId)) {
+      remaining.push({
+        browserPageId: page.browserPageId,
+        worktreeId: snapshot.worktree,
+        title: page.title,
+        url: page.url,
+        loadError: page.loadError,
+        certificateFailure: page.certificateFailure,
+        profileId: page.profileId
+      })
+    }
+  }
+  const extracted = {
+    result: result.length > 0 ? result : EMPTY_TAB_BAR_ENTRIES,
+    remaining: remaining.length > 0 ? remaining : EMPTY_TAB_BAR_ENTRIES
+  }
+  tabBarEntriesBySnapshot.set(snapshot, extracted)
+  return extracted
 }
 
 /**
@@ -45,44 +132,9 @@ export function readBrowserTabBar(
     if (!ownsWorkspace(snapshot.worktree) && !rendersBrowserPagesIn(snapshot)) {
       continue
     }
-    const inventory = snapshot.browserPageInventory
-    const savedById = inventory && new Map(inventory.map((page) => [page.browserPageId, page]))
-    const listed = new Set<string>()
-    for (const tab of snapshot.tabs) {
-      if (tab.type !== 'browser' || !tab.browserPageId || tab.placement) {
-        continue
-      }
-      const saved = savedById?.get(tab.browserPageId)
-      if (inventory && !saved) {
-        continue
-      }
-      listed.add(tab.browserPageId)
-      result.push({
-        browserPageId: tab.browserPageId,
-        unifiedTabId: tab.id,
-        browserWorkspaceId: tab.browserWorkspaceId,
-        active: tab.id === snapshot.activeTabId,
-        worktreeId: snapshot.worktree,
-        title: saved?.title ?? tab.title,
-        url: saved?.url ?? tab.url,
-        loadError: saved ? saved.loadError : (tab.loadError ?? null),
-        certificateFailure: saved ? saved.certificateFailure : (tab.certificateFailure ?? null),
-        profileId: saved?.profileId ?? null
-      })
-    }
-    for (const page of inventory ?? []) {
-      if (!listed.has(page.browserPageId)) {
-        remaining.push({
-          browserPageId: page.browserPageId,
-          worktreeId: snapshot.worktree,
-          title: page.title,
-          url: page.url,
-          loadError: page.loadError,
-          certificateFailure: page.certificateFailure,
-          profileId: page.profileId
-        })
-      }
-    }
+    const extracted = extractSnapshotBrowserTabBarEntries(snapshot)
+    result.push(...extracted.result)
+    remaining.push(...extracted.remaining)
   }
   return [...result, ...remaining]
 }
@@ -102,7 +154,11 @@ export function mergeBrowserTabListing(input: {
   const listed = new Set<string>()
   const fromBar: BrowserTabInfo[] = []
   for (const entry of input.tabBar) {
-    if (listed.has(entry.browserPageId) || clientIds.has(entry.browserPageId)) {
+    if (
+      entry.clientHosted ||
+      listed.has(entry.browserPageId) ||
+      clientIds.has(entry.browserPageId)
+    ) {
       continue
     }
     listed.add(entry.browserPageId)
@@ -134,16 +190,21 @@ export function mergeBrowserTabListing(input: {
     .filter((tab) => !listed.has(tab.browserPageId))
     .map((tab) => ({ ...tab, loaded: true }))
   // A client row wins over the tab-bar entry for the same page while preserving its workspace tab id.
-  const barTabIds = new Map(input.tabBar.map((entry) => [entry.browserPageId, entry.unifiedTabId]))
+  const barTabIds = new Map<string, string>()
+  for (const entry of input.tabBar) {
+    if (entry.unifiedTabId) {
+      barTabIds.set(entry.browserPageId, entry.unifiedTabId)
+    }
+  }
   const clients = input.clientTabs.map((tab) => {
-    const unifiedTabId = barTabIds.get(tab.browserPageId)
+    const unifiedTabId = tab.unifiedTabId ?? barTabIds.get(tab.browserPageId)
     return { ...tab, ...(unifiedTabId ? { unifiedTabId } : {}), loaded: true }
   })
   const tabs = [...fromBar, ...unlisted, ...clients]
   const fallbackId = (
     serverTabs[0] ??
     input.clientTabs[0] ??
-    input.tabBar.find((entry) => entry.active) ??
+    input.tabBar.find((entry) => !entry.clientHosted && entry.active) ??
     tabs[0]
   )?.browserPageId
   const noneActive = !tabs.some((tab) => tab.active)

@@ -10,7 +10,7 @@ import {
   buildLinearWorkspaceApiSettingsUrl
 } from '../../../../../shared/linear/links'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,8 +30,18 @@ import {
   resolveLinearApiKeyDialogState
 } from './linear-api-key-dialog-state'
 import { useTranslate } from '@/i18n/use-translate'
+import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
+import { appStoreActions } from '@/store/actions'
+
+/** An explicitly picked host that takes the key, in place of the default host. */
+export type LinearApiKeyDialogHost = {
+  label: string
+  remote: boolean
+  connect: (apiKey: string) => Promise<LinearConnectResult>
+}
 
 type LinearApiKeyDialogProps = {
+  host?: LinearApiKeyDialogHost
   open: boolean
   onOpenChange: (open: boolean) => void
   workspace?: LinearWorkspace | null
@@ -52,11 +62,12 @@ export function LinearApiKeyDialog({
   connectLabel,
   onConnected,
   overlayClassName,
-  contentClassName
+  contentClassName,
+  host
 }: LinearApiKeyDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
-  const connectLinear = useAppStore((s) => s.connectLinear)
+  const settings = useAppStoreKey('settings')
+  const connectLinear = appStoreActions.connectLinear
   const mountedRef = useMountedRef()
   const apiKeyInputId = useId()
   const apiKeyErrorId = useId()
@@ -95,7 +106,7 @@ export function LinearApiKeyDialog({
     }
     setDialogState((current) => ({ ...current, connectState: 'connecting', connectError: null }))
     try {
-      const result = await connectLinear(apiKey)
+      const result = await (host ? host.connect(apiKey) : connectLinear(apiKey))
       if (!mountedRef.current) {
         return
       }
@@ -143,8 +154,11 @@ export function LinearApiKeyDialog({
           'taskProviders.linear.apiKeyHint',
           'Paste a Personal API key for the Linear workspace you want Orca to use. If that workspace is already connected, Orca replaces its stored key.'
         ))
-  const storageCopy =
-    runtimeTarget.kind === 'environment'
+  const storageCopy = host?.remote
+    ? t('taskProviders.linear.hostKeyStorage', 'This key is stored on {{host}}.', {
+        host: host.label
+      })
+    : !host && runtimeTarget.kind === 'environment'
       ? t(
           'taskProviders.linear.remoteKeyStorage',
           'This key is stored by the active remote runtime.'
@@ -197,7 +211,7 @@ export function LinearApiKeyDialog({
             />
           </div>
           {connectState === 'error' && connectError ? (
-            <p id={apiKeyErrorId} className="text-xs text-destructive">
+            <p id={apiKeyErrorId} className="text-xs text-destructive wrap-anywhere">
               {connectError}
             </p>
           ) : null}

@@ -19,6 +19,7 @@ import {
   rememberSubmittedReportId,
   submittedReportIds
 } from './crash-reporting-sendable-reports'
+import { translateMain } from '../../i18n/main-i18n'
 
 export function buildUncapturedCrashReportText(
   notes: string | undefined,
@@ -94,7 +95,10 @@ export async function submitCrashReport(
     return {
       ok: false,
       status: null,
-      error: 'Crash report submission already in progress.',
+      error: translateMain(
+        'crashReporting.errors.submissionInProgress',
+        'Crash report submission already in progress.'
+      ),
       report
     }
   }

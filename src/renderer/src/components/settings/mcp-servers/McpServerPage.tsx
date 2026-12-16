@@ -1,8 +1,10 @@
 // Settings › MCP servers › one server: its sign-in or connection status, its own details, which
 // agents and workspaces get it, and Remove. A plugin's server keeps its details and stays; its switches still work.
+import { SettingsBackButton, SettingsSubpageHeading } from '../navigation/SettingsBackButton'
 import React, { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, Ellipsis, Loader2, LogOut, RefreshCw, Trash2 } from 'lucide-react'
+import { Ellipsis, Loader2, LogOut, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -27,13 +29,14 @@ import { useMcpServers, useStableMcpTarget } from './use-mcp-servers'
 import { useMcpHostPlatform, useMcpServerAgents } from './mcp-server-agents'
 import { useMcpHostWorkspaces, useMcpHostWorkspacesCatalog } from './use-mcp-host-workspaces'
 import {
+  mcpServerKeyMissing,
   mcpServerLine,
   mcpServerNeedsSignIn,
   mcpServerStatus,
   mcpServerTitle,
   mcpServerUnreadable
 } from './mcp-server-words'
-import { McpStatusLine } from './McpServerRows'
+import { McpKeyMissingRow, McpStatusLine } from './McpServerRows'
 import { McpServerLaunchGroup } from './McpServerLaunchGroup'
 import { McpServerAgentsGroup } from './McpServerAgentsGroup'
 import { McpServerWorkspacesGroup } from './McpServerWorkspacesGroup'
@@ -54,6 +57,7 @@ function SignInRow({
   const t = useTranslate()
   const needs = mcpServerNeedsSignIn(server)
   const unreadable = mcpServerUnreadable(server)
+  const lost = unreadable || server.signIn?.state === 'lost'
   return (
     <SettingsGroup>
       <div data-settings-row="" className="flex min-h-12 items-center gap-3 py-2">
@@ -70,7 +74,7 @@ function SignInRow({
                   : null
               }
               status={{
-                label: unreadable
+                label: lost
                   ? t('settings.mcpServers.signInAgain', 'Sign in again')
                   : t('settings.mcpServers.status.needsSignIn', 'Needs sign-in'),
                 tone: 'attention',
@@ -179,12 +183,15 @@ export function McpServerPage({
   target: given,
   hostName,
   serverId,
+  enterKey = false,
   onTitle,
   onBack
 }: {
   target: RuntimeClientTarget
   hostName: string
   serverId: string
+  /** Opened from the list's Enter key action: go to Headers once the details load. */
+  enterKey?: boolean
   /** The breadcrumb's name once the server is read. */
   onTitle: (title: string) => void
   /** Back to the list: the server is gone, or was removed here. */
@@ -195,7 +202,7 @@ export function McpServerPage({
   const target = useStableMcpTarget(given)
   const { list, problems, error, checkingProblems, reload, checkProblems } = useMcpServers(target)
   const agents = useMcpServerAgents(target)
-  const workspaces = useMcpHostWorkspaces(target)
+  const workspaces = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
   const workspacesCatalog = useMcpHostWorkspacesCatalog(target)
   const retryPage = (): void => {
     reload()
@@ -204,7 +211,9 @@ export function McpServerPage({
   const platform = useMcpHostPlatform(target)
   const [signingIn, setSigningIn] = useState<McpSignInServer | null>(null)
   const [checkedConnection, setCheckedConnection] = useState(false)
+  const [headerPromptCount, setHeaderPromptCount] = useState(0)
   const [removing, setRemoving] = useState(false)
+  const mounted = useMountedRef()
   const removingRef = useRef(false)
   const server = list?.servers.find((entry) => entry.id === serverId)
   const title = server ? mcpServerTitle(server.name) : null
@@ -212,6 +221,11 @@ export function McpServerPage({
   useEffect(() => {
     onTitle(title ?? fallbackTitle)
   }, [title, fallbackTitle, onTitle])
+  useEffect(() => {
+    if (enterKey) {
+      setHeaderPromptCount((count) => count + 1)
+    }
+  }, [enterKey])
   const gone = list !== null && !server
   useEffect(() => {
     if (gone) {
@@ -219,9 +233,11 @@ export function McpServerPage({
     }
   }, [gone, onBack])
 
+  const backLabel = t('settings.mcpServers.backToList', 'Back to MCP servers')
   if (!server || !list) {
     return (
       <div className="space-y-3 px-1" role="status">
+        <SettingsSubpageHeading title={fallbackTitle} label={backLabel} onBack={onBack} />
         {error ? (
           <>
             <p className="text-sm text-destructive">{error}</p>
@@ -229,10 +245,6 @@ export function McpServerPage({
               <Button variant="outline" size="sm" onClick={retryPage}>
                 <RefreshCw />
                 {t('settings.mcpServers.retry', 'Retry')}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={onBack}>
-                <ChevronLeft />
-                {t('settings.mcpServers.backToList', 'Back to MCP servers')}
               </Button>
             </div>
           </>
@@ -268,7 +280,9 @@ export function McpServerPage({
           return
         }
         await removeMcpServer(target, server.id)
-        onBack()
+        if (mounted.current) {
+          onBack()
+        }
         void showMcpServerChangeToast(
           target,
           t('settings.mcpServers.toast.removed', '{{name}} removed', { name })
@@ -283,6 +297,7 @@ export function McpServerPage({
       })
   }
   const subtitle = plugin ? (server.plugin?.name ?? '') : mcpServerLine(server)
+  const keyMissing = mcpServerKeyMissing(server)
 
   return (
     <>
@@ -298,7 +313,8 @@ export function McpServerPage({
           </Button>
         </div>
       ) : null}
-      <div className="flex items-center gap-4 border-b border-border/60 pb-5">
+      <div className="flex items-center gap-4 pb-2">
+        <SettingsBackButton label={backLabel} onBack={onBack} />
         <BotToolLogo name={server.name} detail={server.detail} size="lg" />
         <div className="min-w-0 space-y-1">
           <h2 className="truncate text-2xl leading-tight font-semibold" title={title ?? undefined}>
@@ -312,7 +328,11 @@ export function McpServerPage({
           </p>
         </div>
       </div>
-      {server.signIn ? (
+      {keyMissing ? (
+        <McpKeyMissingRow
+          onEnterKey={!plugin ? () => setHeaderPromptCount((count) => count + 1) : undefined}
+        />
+      ) : server.signIn ? (
         <SignInRow
           target={target}
           hostName={hostName}
@@ -340,6 +360,7 @@ export function McpServerPage({
         server={server}
         platform={platform}
         readOnly={plugin}
+        promptHeaderCount={headerPromptCount}
         onSaved={(updated) => onTitle(mcpServerTitle(updated.name))}
       />
       {agents && agents.length > 0 ? (

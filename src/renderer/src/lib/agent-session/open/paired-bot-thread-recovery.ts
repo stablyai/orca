@@ -217,7 +217,7 @@ export function pairedBotThreadRecovery(
 }
 
 export function revealedChat(
-  outcome: StructuredSessionRevealOutcome
+  outcome: StructuredSessionRevealOutcome | StructuredSessionOpenInventoryRecheck
 ): StructuredSessionOpenTarget | null {
   return typeof outcome === 'object' && 'sessionId' in outcome ? outcome : null
 }

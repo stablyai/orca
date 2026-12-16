@@ -16,6 +16,7 @@ import {
 } from '../../../../../../src/shared/agent-launch/startup/agent-tui-input-clear'
 
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 
 export type MobileNativeChatRpcSender = Parameters<typeof nativeChatTerminalWrite.request>[0]
 
@@ -45,6 +46,8 @@ export type MobileNativeChatSendOutcome = 'accepted' | 'rejected' | 'unknown' | 
 export type MobileNativeChatSendIntent = {
   alternate?: true
   goal?: true
+  /** Words as typed, never read as a command (an approval's reply). */
+  message?: true
   /** Continues this usage-limit cut; the host refuses it once the chat has moved on. */
   usageLimitContinuationOfTurnItemId?: string
   /** A structured send's journal id, minted by the caller so it can be saved before the send leaves. */
@@ -59,6 +62,8 @@ export type MobileNativeChatSendIntent = {
     images: readonly PendingNativeChatImage[]
     files: readonly PendingNativeChatFile[]
   }
+  /** A cross-agent target snapshotted for this send (e.g. from the offline queue). */
+  targetSelection?: StructuredAgentSessionTargetSelection
   /** A message the phone queued offline: it carries its own inputs and the send never touches the composer. */
   // Spelled out, not taken from the queue module: this type is read by programs that must not load the page's storage.
   queued?: {
@@ -67,6 +72,7 @@ export type MobileNativeChatSendIntent = {
     files: readonly PendingNativeChatFile[]
     skills: readonly AgentJournalSkillRef[]
     skillOrigin: string | null
+    targetSelection?: StructuredAgentSessionTargetSelection
   }
 }
 

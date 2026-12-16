@@ -108,3 +108,19 @@ export function editorBufferRouteInputsChanged(
   }
   return false
 }
+
+const propertyIsEnumerable = Object.prototype.propertyIsEnumerable
+
+/** Merge only the 11 route inputs without cloning the full monolithic store state. */
+export function mergeEditorBufferRouteState(
+  state: EditorBufferRouteState,
+  write: Partial<EditorBufferRouteState>
+): EditorBufferRouteState {
+  const merged: Record<string, unknown> = {}
+  for (let i = 0; i < EDITOR_BUFFER_ROUTE_INPUT_KEYS.length; i += 1) {
+    const key = EDITOR_BUFFER_ROUTE_INPUT_KEYS[i]
+    merged[key] = propertyIsEnumerable.call(write, key) ? write[key] : state[key]
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every key in EDITOR_BUFFER_ROUTE_INPUT_KEYS is copied from state or write with its exact field type.
+  return merged as EditorBufferRouteState
+}

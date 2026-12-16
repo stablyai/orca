@@ -1,6 +1,10 @@
 /** Bracketed paste preserves embedded prompt newlines; raw LF can submit an unfinished quote into PS2.
  * Wrap only multiline input to paste-enabled readers, then submit with CR; single-line input keeps the raw path. */
 
+/** Half of macOS MAX_CANON: a single typed line this long survived every canonical-mode write
+ *  measured, and 1 KiB did not. Also the cap on each line of a multi-line one. */
+export const TYPED_STARTUP_LINE_PROMPT_BUDGET_BYTES = 512
+
 const BRACKETED_PASTE_START = '\x1b[200~'
 const BRACKETED_PASTE_END = '\x1b[201~'
 // Enter sends CR; raw-mode LF is Ctrl+J, which users may rebind.
@@ -24,6 +28,17 @@ export function isBracketedPasteSafeShell(args: {
   return name === 'fish' && args.waitsForShellReady
 }
 
+/** Raw C0/DEL bytes edit or abort a PTY line (Ctrl-C/U/W, ESC sequences, TAB completion, cmd CR/LF). */
+export function hasControlByte(line: string): boolean {
+  for (let i = 0; i < line.length; i += 1) {
+    const code = line.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f) {
+      return true
+    }
+  }
+  return false
+}
+
 export function buildStartupCommandSubmission(
   command: string,
   { bracketedPasteSafe }: StartupCommandSubmissionOptions
@@ -31,7 +46,9 @@ export function buildStartupCommandSubmission(
   // Replace the terminator: LF is Ctrl+J and CRLF would submit twice.
   const body = command.replace(/\r\n$|\r$|\n$/, '')
   if (bracketedPasteSafe && (body.includes('\n') || body.includes('\r'))) {
-    return `${BRACKETED_PASTE_START}${body}${BRACKETED_PASTE_END}${STARTUP_COMMAND_SUBMIT}`
+    // Strip embedded paste-end markers so bracketed paste stays balanced.
+    const safeBody = body.replaceAll(BRACKETED_PASTE_END, '')
+    return `${BRACKETED_PASTE_START}${safeBody}${BRACKETED_PASTE_END}${STARTUP_COMMAND_SUBMIT}`
   }
   // Without bracketed paste each interior newline submits; use CR instead of remappable Ctrl+J.
   return `${body.replace(/\r?\n/g, STARTUP_COMMAND_SUBMIT)}${STARTUP_COMMAND_SUBMIT}`

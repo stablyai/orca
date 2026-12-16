@@ -73,10 +73,7 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
   )
   const hostedRepos = useMemo(() => repos.filter(isHostedTaskRepo), [repos])
   // Hidden projects stay out of the Start work picker, as desktop's composer does.
-  const workspaceRepos = useMemo(
-    () => pickerRepos(repos.filter((repo) => repo.kind !== 'folder')),
-    [repos]
-  )
+  const workspaceRepos = useMemo(() => pickerRepos(repos), [repos])
   const reposById = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
   const selectedHostedRepos = useMemo(
     () => listTaskSourceRepos(hostedRepos, effectiveRepoIds),

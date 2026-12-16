@@ -10,6 +10,10 @@ import type {
   WorkerApprovalDecision,
   WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import type { RuntimeTerminalRowMetadata } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { RuntimeTerminalWriteOptions } from '../../../terminal/input/runtime-terminal-writer'
+import { redactWorkerTerminalLines } from '../../terminal-authority/views/worker-terminal-redaction'
 import {
   resolveTerminalWorkerDispatch,
   type TerminalWorkerTurnStopsDeps
@@ -31,7 +35,10 @@ export type TerminalWorkerApprovalsDeps = Omit<
   'readToolRecord' | 'now'
 > &
   Partial<Pick<TerminalWorkerApprovalHoldsDeps, 'readToolRecord' | 'now'>> &
-  Pick<AntigravityTerminalApprovalHoldsDeps, 'readAgentType' | 'isPaneWorking' | 'sendKey'>
+  Pick<
+    AntigravityTerminalApprovalHoldsDeps,
+    'readAgentType' | 'isPaneWorking' | 'sendKey' | 'readRuledScreen'
+  >
 
 export type RuntimeTerminalApprovalsHost = {
   workerTurnStopReportDeps: WorkerTurnStopReportDeps
@@ -42,10 +49,17 @@ export type RuntimeTerminalApprovalsHost = {
   getPtyRecordForPaneKey: (
     paneKey: string
   ) => { ptyId: string; connectionId: string | null; isWsl: boolean | null } | null
-  readCaughtUpRuledScreen: (ptyId: string) => { lines: readonly string[] } | null
+  readCaughtUpRuledScreen: (ptyId: string) => {
+    lines: readonly string[]
+    tailRows?: readonly RuntimeTerminalRowMetadata[]
+  } | null
   readAgentType: (paneKey: string) => string | undefined
   isPaneWorking: (paneKey: string) => boolean
-  sendKey: (handle: string, key: string, beforeWrite: () => void) => Promise<boolean>
+  sendTerminal: (
+    handle: string,
+    action: { text?: string; enter?: boolean; interrupt?: boolean },
+    options: RuntimeTerminalWriteOptions
+  ) => Promise<RuntimeTerminalSend>
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
 }
 
@@ -70,16 +84,43 @@ export function createRuntimeTerminalWorkerApprovals(
     processIncarnation: (handle) => host.terminalWorkerResolution.getProcessIncarnation(handle),
     readScreen: (paneKey) => {
       const ptyId = host.getPtyRecordForPaneKey(paneKey)?.ptyId
-      return ptyId ? (host.readCaughtUpRuledScreen(ptyId)?.lines ?? null) : null
+      const screen = ptyId ? host.readCaughtUpRuledScreen(ptyId) : null
+      return screen ? redactWorkerTerminalLines(screen.lines, screen.tailRows).lines : null
+    },
+    readRuledScreen: (paneKey) => {
+      const ptyId = host.getPtyRecordForPaneKey(paneKey)?.ptyId
+      return ptyId ? host.readCaughtUpRuledScreen(ptyId) : null
     },
     readAgentType: host.readAgentType,
     isPaneWorking: host.isPaneWorking,
-    sendKey: (handle, key, stillOpen) =>
-      host.sendKey(handle, key, () => {
-        if (!stillOpen()) {
-          throw new Error('approval_prompt_left')
-        }
-      }),
+    sendKey: (handle, key, stillOpen) => {
+      let chunks = 0
+      return host
+        .sendTerminal(
+          handle,
+          { text: key },
+          {
+            inputKind: 'orchestration',
+            bypassPluginHooks: true,
+            beforeWrite: (_ptyId, data) => {
+              chunks += 1
+              if (chunks !== 1 || data !== key) {
+                throw new Error('approval_key_mismatch')
+              }
+              if (!stillOpen()) {
+                throw new Error('approval_prompt_left')
+              }
+            }
+          }
+        )
+        .then(
+          (result) =>
+            result.accepted &&
+            chunks === 1 &&
+            result.bytesWritten === Buffer.byteLength(key, 'utf8'),
+          () => false
+        )
+    },
     setTimer: host.setTimer
   })
 }
@@ -128,6 +169,10 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
 
   isHeld(approvalId: string): boolean {
     return this.claude.isHeld(approvalId) || this.antigravity.isHeld(approvalId)
+  }
+
+  hasOpenApproval(paneKey?: string): boolean {
+    return this.claude.hasOpenApproval(paneKey) || this.antigravity.hasOpenApproval(paneKey)
   }
 
   answer(input: {

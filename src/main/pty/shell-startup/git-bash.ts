@@ -2,9 +2,20 @@ import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { win32 as pathWin32 } from 'node:path'
 import {
-  resolveAvailableWindowsTerminalShell,
-  WINDOWS_GIT_BASH_SHELL
+  isWindowsGitBashShell,
+  resolveAvailableWindowsTerminalShell
 } from '../../../shared/shell/launch/windows-terminal-shell'
+import {
+  GIT_FOR_WINDOWS_BASH_LAUNCHER_PATTERN,
+  getGitBashCandidatePaths,
+  isGitForWindowsBashPath
+} from './git-bash-paths'
+
+export {
+  getGitBashCandidatePaths,
+  isGitForWindowsBashPath,
+  isWindowsGitBashShellPath
+} from './git-bash-paths'
 
 type GitBashPathOptions = {
   env?: NodeJS.ProcessEnv
@@ -21,89 +32,7 @@ export type AsyncGitBashPathOptions = {
 const GIT_BASH_AVAILABILITY_CACHE_TTL_MS = 30_000
 let cachedGitBashAvailability: { available: boolean; checkedAt: number } | null = null
 let gitBashProbeInFlight: Promise<boolean> | null = null
-
-function readEnv(env: NodeJS.ProcessEnv, names: string[]): string | undefined {
-  for (const name of names) {
-    const value = env[name]
-    if (value) {
-      return value
-    }
-  }
-  return undefined
-}
-
-function normalizePathSegment(segment: string): string {
-  const trimmed = segment.trim()
-  return trimmed.startsWith('"') && trimmed.endsWith('"') ? trimmed.slice(1, -1) : trimmed
-}
-
-function pushCandidate(
-  candidates: string[],
-  seen: Set<string>,
-  candidate: string | undefined
-): void {
-  if (!candidate) {
-    return
-  }
-  const normalized = pathWin32.normalize(candidate)
-  const key = normalized.toLowerCase()
-  if (!seen.has(key)) {
-    seen.add(key)
-    candidates.push(normalized)
-  }
-}
-
-export function getGitBashCandidatePaths(env: NodeJS.ProcessEnv = process.env): string[] {
-  const candidates: string[] = []
-  const seen = new Set<string>()
-  const roots = [
-    readEnv(env, ['ProgramFiles', 'PROGRAMFILES']),
-    readEnv(env, ['ProgramW6432', 'PROGRAMW6432']),
-    readEnv(env, ['ProgramFiles(x86)', 'PROGRAMFILES(X86)']),
-    readEnv(env, ['LOCALAPPDATA', 'LocalAppData'])
-  ]
-
-  for (const root of roots) {
-    if (!root) {
-      continue
-    }
-    pushCandidate(candidates, seen, pathWin32.join(root, 'Git', 'bin', 'bash.exe'))
-    pushCandidate(candidates, seen, pathWin32.join(root, 'Git', 'usr', 'bin', 'bash.exe'))
-    pushCandidate(candidates, seen, pathWin32.join(root, 'Programs', 'Git', 'bin', 'bash.exe'))
-    pushCandidate(
-      candidates,
-      seen,
-      pathWin32.join(root, 'Programs', 'Git', 'usr', 'bin', 'bash.exe')
-    )
-  }
-
-  const pathValue = readEnv(env, ['Path', 'PATH'])
-  if (pathValue) {
-    for (const rawSegment of pathValue.split(pathWin32.delimiter)) {
-      const segment = normalizePathSegment(rawSegment)
-      if (!segment) {
-        continue
-      }
-      const directBashCandidate = pathWin32.join(segment, 'bash.exe')
-      if (isGitForWindowsBashPath(directBashCandidate)) {
-        pushCandidate(candidates, seen, directBashCandidate)
-      }
-
-      const basename = pathWin32.basename(segment).toLowerCase()
-      const parent = pathWin32.dirname(segment)
-      const parentBasename = pathWin32.basename(parent).toLowerCase()
-      if (basename === 'cmd' && (parentBasename === 'git' || parentBasename === 'portablegit')) {
-        pushCandidate(candidates, seen, pathWin32.join(parent, 'bin', 'bash.exe'))
-        pushCandidate(candidates, seen, pathWin32.join(parent, 'usr', 'bin', 'bash.exe'))
-      } else if (basename === 'git' || basename === 'portablegit') {
-        pushCandidate(candidates, seen, pathWin32.join(segment, 'bin', 'bash.exe'))
-        pushCandidate(candidates, seen, pathWin32.join(segment, 'usr', 'bin', 'bash.exe'))
-      }
-    }
-  }
-
-  return candidates
-}
+let gitBashCacheGeneration = 0
 
 export function resolveGitBashPath(options: GitBashPathOptions = {}): string | null {
   const platform = options.platform ?? process.platform
@@ -127,7 +56,23 @@ function isDefaultAsyncProbeOptions(options: AsyncGitBashPathOptions): boolean {
 
 export function isGitBashAvailable(): boolean {
   const available = resolveGitBashPath() !== null
+  gitBashCacheGeneration += 1
   cachedGitBashAvailability = { available, checkedAt: Date.now() }
+  return available
+}
+
+async function probeGitBashAvailabilityAsync(
+  options: AsyncGitBashPathOptions = {},
+  generation = gitBashCacheGeneration
+): Promise<boolean> {
+  const platform = options.platform ?? process.platform
+  if (platform !== 'win32') {
+    return false
+  }
+  const available = (await resolveGitBashPathAsync(options)) !== null
+  if (isDefaultAsyncProbeOptions(options) && generation === gitBashCacheGeneration) {
+    cachedGitBashAvailability = { available, checkedAt: Date.now() }
+  }
   return available
 }
 
@@ -142,9 +87,15 @@ export function warmGitBashAvailabilityCache(): Promise<boolean> {
   ) {
     return Promise.resolve(cachedGitBashAvailability.available)
   }
-  gitBashProbeInFlight ??= isGitBashAvailableAsync().finally(() => {
-    gitBashProbeInFlight = null
-  })
+  if (!gitBashProbeInFlight) {
+    const generation = gitBashCacheGeneration
+    const inFlight = probeGitBashAvailabilityAsync({}, generation).finally(() => {
+      if (gitBashProbeInFlight === inFlight) {
+        gitBashProbeInFlight = null
+      }
+    })
+    gitBashProbeInFlight = inFlight
+  }
   return gitBashProbeInFlight
 }
 
@@ -191,6 +142,7 @@ export function readCachedGitBashAvailability(): boolean | undefined {
 }
 
 export function setGitBashAvailabilityCacheForTests(available: boolean | null): void {
+  gitBashCacheGeneration += 1
   cachedGitBashAvailability = available === null ? null : { available, checkedAt: Date.now() }
   gitBashProbeInFlight = null
 }
@@ -212,19 +164,14 @@ export async function resolveGitBashPathAsync(
   return null
 }
 
-/** isGitBashAvailable without blocking the event loop, for reads a paired client makes. */
+/** isGitBashAvailable without blocking the event loop; default calls reuse the 30s single-flight cache. */
 export async function isGitBashAvailableAsync(
   options: AsyncGitBashPathOptions = {}
 ): Promise<boolean> {
-  const platform = options.platform ?? process.platform
-  if (platform !== 'win32') {
-    return false
-  }
-  const available = (await resolveGitBashPathAsync(options)) !== null
   if (isDefaultAsyncProbeOptions(options)) {
-    cachedGitBashAvailability = { available, checkedAt: Date.now() }
+    return warmGitBashAvailabilityCache()
   }
-  return available
+  return probeGitBashAvailabilityAsync(options)
 }
 
 /** Resolve a saved `git-bash` preference from the non-blocking availability cache. */
@@ -232,7 +179,7 @@ export function resolveCachedWindowsTerminalShell(
   shell: string | undefined,
   platform: NodeJS.Platform = process.platform
 ): string | undefined {
-  if (platform !== 'win32' || shell?.trim() !== WINDOWS_GIT_BASH_SHELL) {
+  if (platform !== 'win32' || !isWindowsGitBashShell(shell)) {
     return shell
   }
   return resolveAvailableWindowsTerminalShell(shell, readCachedGitBashAvailability()) ?? shell
@@ -244,7 +191,7 @@ export async function resolveEffectiveWindowsTerminalShellAsync(
   options: AsyncGitBashPathOptions = {}
 ): Promise<string | undefined> {
   const platform = options.platform ?? process.platform
-  if (platform !== 'win32' || shell?.trim() !== WINDOWS_GIT_BASH_SHELL) {
+  if (platform !== 'win32' || !isWindowsGitBashShell(shell)) {
     return shell
   }
   const available = await isGitBashAvailableAsync(options)
@@ -256,11 +203,6 @@ function pathExists(path: string): Promise<boolean> {
     () => true,
     () => false
   )
-}
-
-export function isGitForWindowsBashPath(shellPath: string): boolean {
-  const normalized = pathWin32.normalize(shellPath).toLowerCase()
-  return /(?:^|\\)(?:git|portablegit)(?:\\usr)?\\bin\\bash\.exe$/.test(normalized)
 }
 
 /** Distinguish Git for Windows install roots from Cygwin/MSYS2 using Git-specific launchers. */
@@ -276,7 +218,7 @@ export function isGitForWindowsBashLauncherPath(
   options: Pick<GitBashPathOptions, 'exists'> = {}
 ): boolean {
   const normalized = pathWin32.normalize(shellPath)
-  if (/(?:^|\\)(?:git|portablegit)\\bin\\bash\.exe$/.test(normalized.toLowerCase())) {
+  if (GIT_FOR_WINDOWS_BASH_LAUNCHER_PATTERN.test(normalized.toLowerCase())) {
     return true
   }
   const binDirectory = pathWin32.dirname(normalized)
@@ -302,7 +244,7 @@ export function resolveWindowsGitBashShellPath(
   if (!trimmed) {
     return null
   }
-  if (trimmed === WINDOWS_GIT_BASH_SHELL) {
+  if (isWindowsGitBashShell(trimmed)) {
     return resolveGitBashPath(options)
   }
 
@@ -324,8 +266,4 @@ export function resolveWindowsGitBashShellPath(
   }
 
   return resolveGitBashPath(options)
-}
-
-export function isWindowsGitBashShellPath(shellPath: string): boolean {
-  return isGitForWindowsBashPath(shellPath)
 }

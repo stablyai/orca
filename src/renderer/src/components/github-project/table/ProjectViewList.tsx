@@ -6,6 +6,7 @@ import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-
 import ColumnResizeHandle from './ColumnResizeHandle'
 import ProjectGroupHeader from '../ProjectGroupHeader'
 import ProjectRow from './ProjectRow'
+import type { VisibleProjectTable } from '../view/project-row-filtering'
 import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
 import { groupRows, sortRows } from '../../../../../shared/github/projects/project-group-sort'
 import { getAvailableColumns, loadHiddenColumns, saveHiddenColumns } from './columns'
@@ -47,7 +48,7 @@ function buildProjectGridTemplate(
 }
 
 type Props = {
-  table: GitHubProjectTable
+  table: VisibleProjectTable
   onOpenDialog?: (row: GitHubProjectRow) => void
   onEditField?: (
     row: GitHubProjectRow,
@@ -175,7 +176,7 @@ export default function ProjectViewList({
   }
 
   if (table.rows.length === 0) {
-    return <ProjectItemsEmptyState filter={table.selectedView.filter} />
+    return <ProjectItemsEmptyState table={table} />
   }
 
   const activeSort: SortOverride | null = sortOverride
@@ -209,7 +210,8 @@ export default function ProjectViewList({
         {groups.map((g) => {
           const expanded = !collapsed.has(g.key)
           return (
-            <div key={g.key}>
+            // Keep frozen cells and resize handles from painting over the sticky header.
+            <div key={g.key} className="isolate">
               {table.selectedView.groupByFields[0] ? (
                 <ProjectGroupHeader
                   group={g}
@@ -355,33 +357,35 @@ function ProjectHeaderRow({
               <Columns3 className="size-3.5" />
             </button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-56 p-1">
-            <div className="px-2 py-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-              {t('auto.components.github.project.ProjectViewList.989f81dc2a', 'Columns')}
+          <PopoverContent align="end" className="w-56" wheelScroll>
+            <div className="popover-scroll-content scrollbar-sleek p-1">
+              <div className="px-2 py-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                {t('auto.components.github.project.ProjectViewList.989f81dc2a', 'Columns')}
+              </div>
+              {availableFields.map((f) => {
+                // Keep TITLE visible because it supplies the row’s identity and open action.
+                const locked = f.dataType === 'TITLE'
+                const visible = !hidden.has(f.id)
+                return (
+                  <label
+                    key={f.id}
+                    className={cn(
+                      'flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50',
+                      locked && 'cursor-not-allowed opacity-60'
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={visible}
+                      disabled={locked}
+                      onChange={() => onToggleColumn(f.id)}
+                      className="size-3.5"
+                    />
+                    <span className="truncate">{f.name}</span>
+                  </label>
+                )
+              })}
             </div>
-            {availableFields.map((f) => {
-              // Keep TITLE visible because it supplies the row’s identity and open action.
-              const locked = f.dataType === 'TITLE'
-              const visible = !hidden.has(f.id)
-              return (
-                <label
-                  key={f.id}
-                  className={cn(
-                    'flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50',
-                    locked && 'cursor-not-allowed opacity-60'
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    checked={visible}
-                    disabled={locked}
-                    onChange={() => onToggleColumn(f.id)}
-                    className="size-3.5"
-                  />
-                  <span className="truncate">{f.name}</span>
-                </label>
-              )
-            })}
           </PopoverContent>
         </Popover>
       </div>

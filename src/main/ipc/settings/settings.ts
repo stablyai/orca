@@ -2,12 +2,22 @@ import { BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import {
+  isPerfNoticeOff,
+  PERF_NOTICE_IDS,
+  type PerfNoticeId,
+  withPerfNoticeOff
+} from '../../../shared/perf-notices/perf-notice-settings'
 import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-import-and-app-icon-ipc'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import { keepMainRecordedPREntries } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
+import {
+  sharedCodexServersEnabled,
+  withEffectiveSharedCodexServersSetting
+} from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -28,22 +38,52 @@ export function registerSettingsHandlers(
     }
   })
 
-  store.onSettingsChanged((updates, _settings, originWebContentsId) => {
+  store.onSettingsChanged((updates, settings, originWebContentsId) => {
     if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
       applyAutomaticUpdatesSetting()
     }
+    const rendererUpdates =
+      'experimentalSharedCodexServers' in updates ||
+      'experimentalSharedCodexServersUserSet' in updates
+        ? { ...updates, experimentalSharedCodexServers: sharedCodexServersEnabled(settings) }
+        : updates
     for (const window of BrowserWindow.getAllWindows()) {
       const isOrigin =
         originWebContentsId !== undefined && window.webContents.id === originWebContentsId
       if (!window.isDestroyed() && !isOrigin) {
-        window.webContents.send('settings:changed', updates)
+        window.webContents.send('settings:changed', rendererUpdates)
       }
     }
   })
 
+  // A paired enable is visible in memory before the writer can confirm or roll it back.
+  const pendingRailSaves = new Set<Promise<GlobalSettings>>()
+  const readSettledSettings = async (): Promise<GlobalSettings> => {
+    while (pendingRailSaves.size) {
+      await Promise.allSettled(pendingRailSaves)
+    }
+    return withEffectiveSharedCodexServersSetting(store.getSettings())
+  }
+  ipcMain.handle('settings:get', async () => {
+    await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
+    return readSettledSettings()
+  })
+
   ipcMain.handle(
-    'settings:get',
-    async () => await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
+    'settings:set-perf-notice-off',
+    (_event, args: { id: PerfNoticeId; off: boolean }) => {
+      if (!args || !PERF_NOTICE_IDS.includes(args.id) || typeof args.off !== 'boolean') {
+        throw new Error('Invalid performance notice preference')
+      }
+      const current = store.getSettings()
+      if (isPerfNoticeOff(current, args.id) !== args.off) {
+        // The same broadcast updates the sender and peers even if the sender never receives the reply.
+        store.updateSettings(
+          { perfNoticesOff: withPerfNoticeOff(current, args.id, args.off) },
+          { notifyListeners: true }
+        )
+      }
+    }
   )
 
   ipcMain.handle(
@@ -57,13 +97,15 @@ export function registerSettingsHandlers(
         { prBotAuthorOverrides: next },
         { notifyListeners: true, originWebContentsId: event.sender.id }
       )
-      return store.getSettings()
+      return readSettledSettings()
     }
   )
 
   // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
   ipcMain.on('settings:get-sync', async (event) => {
-    event.returnValue = await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
+    event.returnValue = withEffectiveSharedCodexServersSetting(
+      await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
+    )
   })
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
@@ -72,7 +114,8 @@ export function registerSettingsHandlers(
       store,
       agentAwakeService,
       event,
-      args
+      args,
+      pendingRailSaves
     )
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
@@ -83,7 +126,7 @@ export function registerSettingsHandlers(
         await import('../../ai-vault-search/session-search-enablement')
       applySessionSearchSettingsChange(before, result)
     }
-    return store.getSettings()
+    return readSettledSettings()
   })
 
   ipcMain.handle(
@@ -100,10 +143,11 @@ export function registerSettingsHandlers(
           await import('../../../shared/remote-runtime/host-store/runtime-environment-store')
         environmentId = (await resolveEnvironment(registryRoot(), requestedId)).id
       }
-      return store.updateSettings(
+      store.updateSettings(
         { activeRuntimeEnvironmentId: environmentId },
         { notifyListeners: true, originWebContentsId: event.sender.id }
       )
+      return readSettledSettings()
     }
   )
 

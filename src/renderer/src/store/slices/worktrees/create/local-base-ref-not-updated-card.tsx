@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
-import { CheckIcon, ChevronRight, OctagonXIcon, TriangleAlertIcon, X } from 'lucide-react'
+import { CheckIcon, ChevronRight, OctagonXIcon, TriangleAlertIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useToastHeightChange } from '@/components/ui/toast-height-change'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
@@ -92,8 +93,9 @@ export function LocalBaseRefNotUpdatedCard({
     <div
       ref={cardRef}
       data-toast-card
-      className="flex w-full flex-col gap-1 rounded-[var(--radius)] border border-[var(--notice-border)] bg-[var(--notice-surface)] p-3 text-[13px] leading-5 text-popover-foreground shadow-notice"
+      className="relative flex w-full flex-col gap-1 rounded-[var(--radius)] border border-[var(--notice-border)] bg-[var(--notice-surface)] p-3 text-[13px] leading-5 text-popover-foreground shadow-notice"
     >
+      <NoticeCloseButton label={closeLabel} onClick={onClose} />
       <div className="flex items-center gap-2">
         <ToneIcon tone={tone} />
         {details ? (
@@ -115,17 +117,6 @@ export function LocalBaseRefNotUpdatedCard({
         ) : (
           <div className="flex min-w-0 flex-1 font-medium">{titleContent}</div>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="size-5"
-          data-close-button
-          aria-label={closeLabel}
-          onClick={onClose}
-        >
-          <X />
-        </Button>
       </div>
       <div className="flex items-center gap-2 pl-6">
         <p
