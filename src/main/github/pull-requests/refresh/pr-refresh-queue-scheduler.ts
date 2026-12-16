@@ -1,7 +1,6 @@
 import type {
   GitHubPRRefreshAlias,
   GitHubPRRefreshCandidate,
-  GitHubPRRefreshReason,
   PRRefreshOutcome
 } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PreparedPRBranchRead } from '../../client/lookup/pr-for-branch-outcome'
@@ -12,12 +11,10 @@ import type {
 import {
   aliasFromCandidate,
   automaticDueAt,
-  bypassesFreshnessDelay,
   candidateReadRequest,
   freshRetryAt,
   isBudgetedBackground,
   isMergeabilityPendingOutcome,
-  MANUAL_MERGEABILITY_PENDING_REFRESH_MS,
   refreshKey,
   sameAliasRequestIdentity,
   visibleCandidateAfterOutcome
@@ -66,12 +63,7 @@ export class PRRefreshQueueScheduler {
     priority: number,
     aliases: GitHubPRRefreshAlias[],
     windowId?: number,
-    options?: {
-      pendingMergeabilityDelayMs?: number
-      plannedRetryAt?: number
-      reason?: GitHubPRRefreshReason
-      alreadyPendingFollowUp?: boolean
-    }
+    options?: { pendingMergeabilityDelayMs?: number; plannedRetryAt?: number }
   ): void {
     if (outcome.kind === 'upstream-error') {
       const retryCandidate = this.visibility.candidate(key, candidate)
@@ -104,17 +96,9 @@ export class PRRefreshQueueScheduler {
       automaticDueAt(followUpCandidate) ?? Number.POSITIVE_INFINITY,
       freshRetryAt(visibleCandidateAfterOutcome(followUpCandidate, outcome)) ?? 0
     )
-    const pendingDelayMs =
-      options?.pendingMergeabilityDelayMs ??
-      (!options?.alreadyPendingFollowUp &&
-      options?.reason &&
-      (bypassesFreshnessDelay(options.reason) ||
-        (options.reason === 'visible' && followUpCandidate.isSelected === true))
-        ? MANUAL_MERGEABILITY_PENDING_REFRESH_MS
-        : undefined)
     const pendingDueAt =
-      pendingDelayMs !== undefined && isMergeabilityPendingOutcome(outcome)
-        ? outcome.fetchedAt + pendingDelayMs
+      options?.pendingMergeabilityDelayMs !== undefined && isMergeabilityPendingOutcome(outcome)
+        ? outcome.fetchedAt + options.pendingMergeabilityDelayMs
         : null
     const dueAt = pendingDueAt === null ? regularDueAt : Math.min(regularDueAt, pendingDueAt)
     if (!Number.isFinite(dueAt)) {
@@ -135,8 +119,7 @@ export class PRRefreshQueueScheduler {
       candidate: followUpCandidate,
       aliases: new Map(aliases.map((alias) => [alias.cacheKey, alias])),
       reason: 'visible',
-      // Pending-mergeability rechecks bypass background spacing without consuming active-burst slots.
-      priority: pendingDueAt !== null ? 40 : priority,
+      priority,
       dueAt,
       queuedAt: this.queue.nextOrder(),
       bypassBackgroundBudget: pendingDueAt !== null,
@@ -228,9 +211,7 @@ export class PRRefreshQueueScheduler {
     }
     const aliases = pending ? Array.from(pending.aliases.values()) : [aliasFromCandidate(shown)]
     this.scheduleVisibleFollowUp(key, candidate, settled, 40, aliases, pending?.windowId, {
-      plannedRetryAt: this.retry.errorFollowUpAt(key, candidate, settled, true),
-      reason: 'visible',
-      alreadyPendingFollowUp: pending?.followUp === true && pending?.bypassBackgroundBudget === true
+      plannedRetryAt: this.retry.errorFollowUpAt(key, candidate, settled, true)
     })
     // A follow-up already due sooner (one a replaced read kept for its row) still runs then: it
     // shows this result from the exact cache, which this read alone never sends to the row.

@@ -21,6 +21,8 @@ export type GitHubPRMergeStatePresentation = {
   tooltip: string
   directMergeAvailable: boolean
   autoMergeAction: GitHubPRAutoMergeAction | null
+  /** GitHub is still computing mergeability; the whole merge control reads as disabled. */
+  checking: boolean
 }
 
 const MUTED_TONE = 'border-border/60 bg-background/70 text-muted-foreground'
@@ -237,6 +239,7 @@ export function presentGitHubPRMergeState(
     tooltip: decision.viewerMergeDenied ? viewerMergeDeniedTooltip(t) : chipCopy.tooltip,
     tone: TONE_CLASSES[chip.tone],
     directMergeAvailable: decision.directMergeAvailable,
-    autoMergeAction: presentAutoMergeAction(decision.autoMergeAction, t)
+    autoMergeAction: presentAutoMergeAction(decision.autoMergeAction, t),
+    checking: decision.kind === 'checking'
   }
 }
