@@ -18,6 +18,12 @@ const reviewAccessResponse = lazyZodSchema(() =>
         mergeRequest: z.object({
           iid: z.string(),
           allowsMultipleReviewers: z.boolean(),
+          labels: z
+            .object({
+              nodes: z.array(z.object({ title: z.string(), color: z.string() })),
+              pageInfo: z.object({ hasNextPage: z.boolean() })
+            })
+            .optional(),
           userPermissions: z.object({
             updateMergeRequest: z.boolean(),
             adminMergeRequest: z.boolean()
@@ -42,6 +48,7 @@ export async function readGitLabReviewAccess(
     project(fullPath: ${JSON.stringify(project.path)}) {
       mergeRequest(iid: ${JSON.stringify(String(number))}) {
         iid allowsMultipleReviewers userPermissions { updateMergeRequest adminMergeRequest }
+        labels(first: 100) { nodes { title color } pageInfo { hasNextPage } }
       }
     }
   }`
@@ -62,8 +69,13 @@ export async function readGitLabReviewAccess(
     if (!result.success || result.data.data.project.mergeRequest.iid !== String(number)) {
       throw invalidReply
     }
-    const { userPermissions, allowsMultipleReviewers } = result.data.data.project.mergeRequest
+    const { userPermissions, allowsMultipleReviewers, labels } =
+      result.data.data.project.mergeRequest
     return {
+      // A list that doesn't fit one page is left out rather than shown incomplete.
+      ...(labels && !labels.pageInfo.hasNextPage
+        ? { labels: labels.nodes.map(({ title, color }) => ({ name: title, color })) }
+        : {}),
       canClose: userPermissions.updateMergeRequest,
       canReopen: userPermissions.updateMergeRequest,
       canChangeDraft: userPermissions.updateMergeRequest,

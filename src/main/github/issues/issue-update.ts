@@ -15,6 +15,15 @@ import {
 } from '../../../shared/source-control/code-host-failure-copy'
 import type { ClassifiedError } from '../../../shared/errors/classified-error'
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
+import { invalidateReviewLookupsAfterPRMutation } from '../pull-requests/refresh/pr-mutation-review-invalidation'
+
+/**
+ * gh reads slice flags such as --add-label as one CSV record, so a name with a comma or quote
+ * must be quoted or it would split into several labels.
+ */
+export function ghSliceFlagValue(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
+}
 
 export async function updateIssue(
   repoPath: string,
@@ -112,11 +121,11 @@ export async function updateIssue(
     hasEditArgs = true
   }
   for (const label of updates.addLabels ?? []) {
-    editArgs.push('--add-label', label)
+    editArgs.push('--add-label', ghSliceFlagValue(label))
     hasEditArgs = true
   }
   for (const label of updates.removeLabels ?? []) {
-    editArgs.push('--remove-label', label)
+    editArgs.push('--remove-label', ghSliceFlagValue(label))
     hasEditArgs = true
   }
   for (const assignee of updates.addAssignees ?? []) {
@@ -137,6 +146,10 @@ export async function updateIssue(
       errors.push(classifyGhError(stderr))
     } finally {
       release()
+      // Pull requests are issues here; a label edit must not be hidden by a cached review lookup.
+      if (updates.addLabels?.length || updates.removeLabels?.length) {
+        invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
+      }
     }
   }
 

@@ -1,4 +1,7 @@
 import type { GitLabAssignableUser } from '../../../shared/gitlab/gitlab-types'
+import type { ProjectRef } from './project-ref-parser'
+import type { HostedReviewLabel } from '../../../shared/rpc-contract/source-control/hosted-review-params'
+import { resolveExactGitLabReviewProject } from '../merge-requests/merge-request-project-resolution'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { mapGitLabUser, type GitLabRawUser } from './gitlab-assignable-user-mapping'
 import { acquire, release } from '../requests/glab-request-admission'
@@ -7,7 +10,7 @@ import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
 import { fetchAllGitLabPages } from '../requests/gitlab-paginated-list'
 import { encodedProject } from './project-path-encoding'
 
-type GitLabRawLabel = { name?: string | null } | null
+type GitLabRawLabel = { name?: string | null; color?: string | null } | null
 
 export async function listLabels(
   repoPath: string,
@@ -28,16 +31,48 @@ export async function listLabels(
   }
   await acquire()
   try {
-    const labels = await fetchAllGitLabPages<GitLabRawLabel>(
-      repoPath,
-      projectRef,
-      `projects/${encodedProject(projectRef.path)}/labels`,
-      connectionId,
-      localGitOptions
+    return (await fetchProjectLabels(repoPath, projectRef, connectionId, localGitOptions)).map(
+      (label) => label.name
     )
-    return labels.flatMap((label) => (label?.name ? [label.name] : []))
   } catch {
     return []
+  } finally {
+    release()
+  }
+}
+
+async function fetchProjectLabels(
+  repoPath: string,
+  projectRef: ProjectRef,
+  connectionId: string | null | undefined,
+  localGitOptions: LocalGitExecOptions
+): Promise<HostedReviewLabel[]> {
+  const labels = await fetchAllGitLabPages<GitLabRawLabel>(
+    repoPath,
+    projectRef,
+    `projects/${encodedProject(projectRef.path)}/labels`,
+    connectionId,
+    localGitOptions
+  )
+  return labels.flatMap((label) =>
+    label?.name ? [{ name: label.name, color: label.color ?? '' }] : []
+  )
+}
+
+/** Label choices for one exact merge request's project, including inherited group labels. */
+export async function readGitLabLabelCandidates(
+  repoPath: string,
+  projectRef: ProjectRef,
+  connectionId: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): Promise<HostedReviewLabel[]> {
+  const project = await resolveExactGitLabReviewProject(projectRef, connectionId, localGitOptions)
+  if (!project) {
+    throw new Error('Could not resolve the GitLab merge request project.')
+  }
+  await acquire()
+  try {
+    return await fetchProjectLabels(repoPath, project, connectionId, localGitOptions)
   } finally {
     release()
   }

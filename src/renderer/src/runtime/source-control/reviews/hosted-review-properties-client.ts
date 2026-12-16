@@ -2,10 +2,12 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type {
+  HostedReviewLabel,
   HostedReviewPropertiesParams,
   HostedReviewPropertiesResult
 } from '../../../../../shared/rpc-contract/source-control/hosted-review-params'
 import {
+  HOSTED_REVIEW_LABEL_CANDIDATES_RUNTIME_CAPABILITY,
   HOSTED_REVIEW_PROPERTIES_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY
 } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
@@ -62,6 +64,20 @@ export function readHostedReviewProperties(
     HOSTED_REVIEW_PROPERTIES_RUNTIME_CAPABILITY,
     'Reading review access requires a newer Orca server. Update the server and try again.',
     true
+  )
+}
+
+/** Every label the review's repository or project offers; read only when the picker opens. */
+export function readHostedReviewLabelCandidates(
+  repo: Repo,
+  target: HostedReviewPropertiesParams['target']
+): Promise<HostedReviewLabel[]> {
+  return callHostedReview(
+    repo,
+    'hostedReview.labelCandidates',
+    { repo: repo.id, target } satisfies HostedReviewPropertiesParams,
+    HOSTED_REVIEW_LABEL_CANDIDATES_RUNTIME_CAPABILITY,
+    'Editing labels requires a newer Orca server. Update the server and try again.'
   )
 }
 

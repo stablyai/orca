@@ -14,6 +14,7 @@ const reviewAccessQuery = `query($owner: String!, $repo: String!, $number: Int!)
     viewerPermission
     pullRequest(number: $number) {
       number viewerCanClose viewerCanReopen viewerCanUpdate viewerCanLabel
+      labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
     }
   }
 }`
@@ -29,7 +30,13 @@ const reviewAccessResponse = lazyZodSchema(() =>
           viewerCanClose: z.boolean(),
           viewerCanReopen: z.boolean(),
           viewerCanUpdate: z.boolean(),
-          viewerCanLabel: z.boolean()
+          viewerCanLabel: z.boolean(),
+          labels: z
+            .object({
+              nodes: z.array(z.object({ name: z.string(), color: z.string() })),
+              pageInfo: z.object({ hasNextPage: z.boolean() })
+            })
+            .optional()
         })
       })
     })
@@ -68,7 +75,10 @@ export async function readGitHubReviewAccess(
       throw new Error('Could not read access for this GitHub pull request.')
     }
     const { pullRequest, viewerPermission } = result.data.data.repository
+    const labels = pullRequest.labels
     return {
+      // A list that doesn't fit one page is left out rather than shown incomplete.
+      ...(labels && !labels.pageInfo.hasNextPage ? { labels: labels.nodes } : {}),
       canClose: pullRequest.viewerCanClose,
       canReopen: pullRequest.viewerCanReopen,
       canChangeDraft: pullRequest.viewerCanUpdate,

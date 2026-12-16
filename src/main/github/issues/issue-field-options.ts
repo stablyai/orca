@@ -2,6 +2,7 @@ import type { GhAccountBinding } from '../../../shared/github/accounts/account-b
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+import type { HostedReviewLabel } from '../../../shared/rpc-contract/source-control/hosted-review-params'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
 import {
   resolveGitHubRepoExecution,
@@ -39,22 +40,62 @@ export async function listLabels(
   }
   await acquire()
   try {
-    const { stdout } = await ghExecFileAsync(
-      [
-        'api',
-        '--paginate',
-        `repos/${ownerRepo.owner}/${ownerRepo.repo}/labels`,
-        '--jq',
-        '.[].name'
-      ],
-      ghOptions
-    )
-    return stdout
-      .trim()
-      .split('\n')
-      .filter((l) => l.length > 0)
+    return (await fetchRepoLabels(ownerRepo, ghOptions)).map((label) => label.name)
   } catch {
     return []
+  } finally {
+    release()
+  }
+}
+
+/** Every label in the repository, with colors; throws rather than return a partial list. */
+async function fetchRepoLabels(
+  ownerRepo: GitHubOwnerRepo,
+  ghOptions: Parameters<typeof ghExecFileAsync>[1]
+): Promise<HostedReviewLabel[]> {
+  const { stdout } = await ghExecFileAsync(
+    [
+      'api',
+      '--paginate',
+      `repos/${ownerRepo.owner}/${ownerRepo.repo}/labels?per_page=100`,
+      '--jq',
+      '.[] | {name, color}'
+    ],
+    ghOptions
+  )
+  return stdout
+    .split('\n')
+    .filter((line) => line.trim())
+    .map((line) => {
+      const label: unknown = JSON.parse(line)
+      const name = label && typeof label === 'object' ? Reflect.get(label, 'name') : null
+      const color = label && typeof label === 'object' ? Reflect.get(label, 'color') : null
+      if (typeof name !== 'string' || !name) {
+        throw new Error('Could not read the repository labels.')
+      }
+      return { name, color: typeof color === 'string' ? color : '' }
+    })
+}
+
+/** Label choices for one exact pull request's base repository. */
+export async function readGitHubLabelCandidates(
+  repoPath: string,
+  prRepo: GitHubOwnerRepo,
+  connectionId: string | null,
+  localGitOptions?: LocalGitExecOptions
+): Promise<HostedReviewLabel[]> {
+  const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
+    repoPath,
+    prRepo,
+    connectionId,
+    localGitOptions
+  )
+  if (!ownerRepo) {
+    throw new Error('Could not resolve the GitHub pull request repository.')
+  }
+  await acquire()
+  try {
+    return await fetchRepoLabels(ownerRepo, ghOptions)
   } finally {
     release()
   }

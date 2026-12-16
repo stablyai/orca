@@ -117,3 +117,61 @@ it('reads the exact fork base and SSH project through the hosted review RPC', as
   }
   expect(glab).toHaveBeenCalledTimes(3)
 })
+
+it('returns colored labels for the exact pull request and its repository through the RPC', async () => {
+  const repo: Repo = {
+    id: 'fork',
+    path: '/local/fork',
+    displayName: 'Fork',
+    badgeColor: '#000',
+    addedAt: 0
+  }
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({ getRepos: () => [repo] }))
+  const dispatcher = new RpcDispatcher({
+    runtime,
+    methods: [],
+    lazyGroups: LAZY_INTEGRATION_RPC_METHOD_GROUPS
+  })
+  const target = {
+    provider: 'github',
+    number: 7,
+    prRepo: { host: 'github.com', owner: 'upstream', repo: 'app' }
+  }
+  const call = (method: string) =>
+    dispatcher.dispatch({ id: method, authToken: '', method, params: { repo: 'fork', target } })
+  const access = (labels: string) => ({
+    stdout: `{"data":{"repository":{"viewerPermission":"WRITE","pullRequest":{"number":7,"viewerCanClose":true,"viewerCanReopen":true,"viewerCanUpdate":true,"viewerCanLabel":true,"labels":${labels}}}}}`,
+    stderr: ''
+  })
+  const gh = vi.mocked(ghExecFileAsync)
+  gh.mockResolvedValueOnce(
+    access('{"nodes":[{"name":"a,b","color":"d73a4a"}],"pageInfo":{"hasNextPage":false}}')
+  )
+  await expect(call('hostedReview.properties')).resolves.toMatchObject({
+    ok: true,
+    result: { labels: [{ name: 'a,b', color: 'd73a4a' }] }
+  })
+  // A label list longer than one page is left out instead of shown incomplete.
+  gh.mockResolvedValueOnce(access('{"nodes":[],"pageInfo":{"hasNextPage":true}}'))
+  const partial = await call('hostedReview.properties')
+  expect(partial).toMatchObject({ ok: true })
+  expect(Reflect.get(Reflect.get(partial, 'result'), 'labels')).toBeUndefined()
+
+  gh.mockResolvedValueOnce({
+    stdout: '{"name":"bug","color":"d73a4a"}\n{"name":"say \\"hi\\"","color":""}\n',
+    stderr: ''
+  })
+  await expect(call('hostedReview.labelCandidates')).resolves.toMatchObject({
+    ok: true,
+    result: [
+      { name: 'bug', color: 'd73a4a' },
+      { name: 'say "hi"', color: '' }
+    ]
+  })
+  expect(gh).toHaveBeenLastCalledWith(
+    expect.arrayContaining(['--paginate', 'repos/upstream/app/labels?per_page=100']),
+    expect.objectContaining({ host: 'github.com' })
+  )
+  gh.mockRejectedValueOnce(new Error('HTTP 502'))
+  await expect(call('hostedReview.labelCandidates')).resolves.toMatchObject({ ok: false })
+})
