@@ -6,6 +6,7 @@ import {
 } from '../../markdown/native-chat-reply-reveals'
 import type { NativeChatTranscriptRowContext } from '../rows/NativeChatTranscriptRow'
 import { useId } from 'react'
+import { cn } from '@/lib/class-names'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
@@ -24,7 +25,8 @@ import {
   NativeChatReasoningChevron
 } from './NativeChatReasoningDisclosure'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { NativeChatLiveStepText } from '../../conversation/turns/NativeChatLiveStepClock'
+import { nativeChatLiveLineShowsThinkingClock } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
 
 // Literal keys with literal fallbacks: a dynamic key registers no catalog reference.
@@ -145,19 +147,24 @@ export function NativeChatTurnActivityLine({
       </div>
     )
   }
-  const labelClassName =
-    resolved.source === 'retry'
-      ? 'min-w-0 truncate tabular-nums text-chat-foreground'
-      : 'min-w-0 truncate text-chat-foreground'
+  const labelText = (
+    <NativeChatLiveStepText
+      id={labelId}
+      label={label}
+      // Reasoning rows carry their host start; before one arrives the clock counts from thinking's start.
+      startedAt={reasoning?.message.timestamp ?? null}
+      clock={nativeChatLiveLineShowsThinkingClock(resolved, line.thinking)}
+      joiner="for"
+      className={cn('text-chat-foreground', resolved.source === 'retry' && 'tabular-nums')}
+    />
+  )
   return (
     <Collapsible open={open} onOpenChange={disclosure.setOpen}>
-      {/* Keep one live region so label changes announce; overlay its trigger and place reasoning outside it. */}
+      {/* The label announces its changes, never the clock; overlay its trigger and place reasoning outside it. */}
       <div
         className="group/reasoning relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint"
         data-native-chat-turn-activity="true"
         data-state={open ? 'open' : 'closed'}
-        aria-live="polite"
-        aria-atomic="true"
       >
         {retryTooltip ? (
           <Tooltip>
@@ -166,10 +173,7 @@ export function NativeChatTurnActivityLine({
                 tabIndex={0}
                 className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <LoadingSpinner className="size-4 shrink-0" />
-                <span id={labelId} className={labelClassName}>
-                  {label}
-                </span>
+                {labelText}
               </span>
             </TooltipTrigger>
             <TooltipContent side="right" sideOffset={8} className="max-w-sm break-words">
@@ -177,12 +181,7 @@ export function NativeChatTurnActivityLine({
             </TooltipContent>
           </Tooltip>
         ) : (
-          <>
-            <LoadingSpinner className="size-4 shrink-0" />
-            <span id={labelId} className={labelClassName}>
-              {label}
-            </span>
-          </>
+          labelText
         )}
         {reasoning ? (
           <>

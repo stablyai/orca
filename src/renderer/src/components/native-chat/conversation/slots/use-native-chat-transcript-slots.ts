@@ -14,6 +14,7 @@ import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 import type { NativeChatSideChatForkPoint } from '../../messages/actions/native-chat-side-chat-fork-point'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
+import { nativeChatLiveLineIsGenericWorking } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { useBotForChat } from '@/components/bots/bot-workspace'
@@ -288,7 +289,7 @@ export function useNativeChatTranscriptSlots({
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
-  const { slots, forkPoint, quietTurnKeys } = useMemo(
+  const { slots, forkPoint, quietTurnKeys, trailingRunHasStep } = useMemo(
     () => streamedTranscript(buildInput, saved, messages),
     [streamedTranscript, buildInput, saved, messages]
   )
@@ -299,5 +300,10 @@ export function useNativeChatTranscriptSlots({
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  return { slots, forkPoint, liveLine, botChat, unfoldedForFind }
+  // The trailing run names its running call; every other label still draws.
+  const shownLiveLine =
+    trailingRunHasStep && liveLine !== null && nativeChatLiveLineIsGenericWorking(liveLine)
+      ? null
+      : liveLine
+  return { slots, forkPoint, liveLine: shownLiveLine, botChat, unfoldedForFind }
 }

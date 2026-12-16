@@ -15,6 +15,7 @@ import {
   nativeChatTurnFoldRow
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { nativeChatRowRendersContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { nativeChatTrailingRunHasStep } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
 import { drawsNonSuppressedUsageLimitRow } from './native-chat-usage-limit-notice-row'
 import { nativeChatMarkdownImageSources } from '../../markdown/native-chat-markdown-image-sources'
 import { NATIVE_CHAT_SUBAGENT_HEAD_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
@@ -132,6 +133,8 @@ export function buildNativeChatTranscript(
   forkPoint: NativeChatSideChatForkPoint | null
   /** Settled quiet turns, drawn or still fading out. */
   quietTurnKeys: ReadonlySet<string>
+  /** The trailing run names a running call, so a generic working line would repeat it. */
+  trailingRunHasStep: boolean
 } {
   const {
     imageSources = nativeChatMarkdownImageSources,
@@ -337,6 +340,7 @@ export function buildNativeChatTranscript(
   return {
     slots: drawn,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,
-    forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null
+    forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null,
+    trailingRunHasStep: nativeChatTrailingRunHasStep(drawn)
   }
 }

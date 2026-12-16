@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
 import type { NativeChatToolCategory } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
 import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatLiveStepWords } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
 
 /** Extraction requires literal keys/fallbacks; parity tests keep these clauses aligned with mobile’s shared record. */
 function clause(category: NativeChatToolCategory, count: number, live: boolean): string {
@@ -168,4 +169,18 @@ export function nativeChatToolRunSentence(
   { live = false }: { live?: boolean } = {}
 ): string | null {
   return sharedRunSentence(blocks, { live }, LOCALIZED_WORDS)
+}
+
+/** Reads `translate` on each call, so a labeler keyed on `t` follows language changes. */
+export const NATIVE_CHAT_LIVE_STEP_WORDS: NativeChatLiveStepWords = {
+  ...LOCALIZED_WORDS,
+  runningPreview: (preview) =>
+    translate('components.native-chat.tool.runningPreview', 'Running {{preview}}', { preview }),
+  editing: (target) =>
+    translate('components.native-chat.tool.editingTarget', 'Editing {{target}}', { target }),
+  detail: (label, detail) =>
+    translate('components.native-chat.tool.stepDetail', '{{label}} · {{detail}}', {
+      label,
+      detail
+    })
 }

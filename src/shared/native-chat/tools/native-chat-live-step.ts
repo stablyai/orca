@@ -1,0 +1,151 @@
+// The live trailing run's running step: value-equal facts, so output revisions format nothing.
+
+import type { NativeChatMessage, NativeChatToolCallBlock } from '../native-chat-types'
+import { deriveNativeChatRowContent } from '../transcript/row-content/native-chat-row-content'
+import { nativeChatWorkRunEntries } from '../transcript/folding/native-chat-work-run'
+import {
+  describeNativeChatActiveTurnLabel,
+  type NativeChatActiveTurnLabel
+} from '../transcript/turns/native-chat-turn-status'
+import type { NativeChatLiveLine } from '../transcript/row-content/native-chat-live-line'
+import { nativeChatToolCategory, type NativeChatToolCategory } from './native-chat-tool-icon'
+import { nativeChatFullCommand } from './native-chat-tool-input-text'
+import { nativeChatToolRunHeader, type NativeChatLiveStep } from './native-chat-tool-run-header'
+import {
+  nativeChatToolRunSentence,
+  type NativeChatToolRunSentenceWords
+} from './native-chat-tool-run-sentence'
+import { briefToolArg, toolFilePath } from './native-chat-tool-summary'
+
+export type NativeChatLiveStepFacts = {
+  /** Every fact the words read, as primitives: equal keys format equal words. */
+  key: string
+  calls: readonly NativeChatToolCallBlock[]
+  /** The newest call's command first line or target. */
+  newestText: string | null
+  newestCategory: NativeChatToolCategory
+  /** Full commands or paths, newline-joined. */
+  title: string | null
+  startedAt: number | null
+}
+
+export type NativeChatLiveStepWords = NativeChatToolRunSentenceWords & {
+  runningPreview: (preview: string) => string
+  editing: (target: string) => string
+  detail: (label: string, detail: string) => string
+}
+
+function callFacts(call: NativeChatToolCallBlock): {
+  category: NativeChatToolCategory
+  text: string | null
+  title: string | null
+} {
+  const category = nativeChatToolCategory(call.name, call.mcpIdentity, call.input) ?? 'other'
+  const command = nativeChatFullCommand(call.input)
+  if (category === 'fileChange') {
+    const path = toolFilePath(call.input)
+    return { category, text: path ? briefToolArg({ path }) || null : null, title: path }
+  }
+  if (category === 'mcpToolCall' && call.mcpIdentity) {
+    const { server, tool } = call.mcpIdentity
+    return { category, text: `${server}/${tool}`, title: null }
+  }
+  const text = command?.split('\n', 1)[0]?.trim() || briefToolArg(call.input) || null
+  return { category, text, title: command ?? toolFilePath(call.input) }
+}
+
+export function nativeChatLiveStepFacts(step: NativeChatLiveStep): NativeChatLiveStepFacts {
+  const facts = step.calls.map(callFacts)
+  const newest = facts.at(-1)!
+  const titles = facts.flatMap((fact) => (fact.title ? [fact.title] : []))
+  return {
+    key: JSON.stringify([
+      step.startedAt,
+      step.calls.map((call, index) => [call.callId, call.name, facts[index]!.category]),
+      newest.text,
+      titles
+    ]),
+    calls: step.calls,
+    newestText: newest.text,
+    newestCategory: newest.category,
+    title: titles.length > 0 ? titles.join('\n') : null,
+    startedAt: step.startedAt
+  }
+}
+
+/** "Running npm test", "Editing greet.py", else the live sentence and the newest call's words. */
+export function nativeChatLiveStepLabel(
+  facts: NativeChatLiveStepFacts,
+  words: NativeChatLiveStepWords
+): string {
+  const text = facts.newestText
+  if (facts.calls.length === 1 && text) {
+    if (facts.newestCategory === 'unknown') {
+      return words.runningPreview(text)
+    }
+    if (facts.newestCategory === 'fileChange') {
+      return words.editing(text)
+    }
+  }
+  const sentence = nativeChatToolRunSentence(facts.calls, { live: true }, words) ?? ''
+  return text ? words.detail(sentence, text) : sentence
+}
+
+/** Formats only when the facts key or the words' revision changes. */
+export function createNativeChatLiveStepLabeler(): (
+  facts: NativeChatLiveStepFacts,
+  words: NativeChatLiveStepWords,
+  revision: unknown
+) => string {
+  let last: { key: string; revision: unknown; label: string } | null = null
+  return (facts, words, revision) => {
+    if (last?.key !== facts.key || last.revision !== revision) {
+      last = { key: facts.key, revision, label: nativeChatLiveStepLabel(facts, words) }
+    }
+    return last.label
+  }
+}
+
+/** Thinking, from status or a provider reasoning heading, shows how long it has run. */
+export function nativeChatLiveLineShowsThinkingClock(
+  resolved: NativeChatActiveTurnLabel,
+  thinking: boolean
+): boolean {
+  return (
+    (resolved.source === 'status' && resolved.key === 'thinking') ||
+    (resolved.source === 'activity' && thinking)
+  )
+}
+
+/** Only the generic "Working…" yields to a run that names its running call. */
+export function nativeChatLiveLineIsGenericWorking(line: NativeChatLiveLine): boolean {
+  const resolved = describeNativeChatActiveTurnLabel(line)
+  return resolved.source === 'status' && resolved.key === 'working'
+}
+
+type NativeChatTrailingRunSlot = {
+  kind: string
+  trailingRun?: boolean
+  activeTurnIsWorking?: boolean
+  drawsMessage?: boolean
+  folded?: boolean
+  message?: NativeChatMessage
+  workRun?: readonly NativeChatMessage[]
+}
+
+/** The drawn trailing run, grouped or one row, names a running call with the header its tool run draws. */
+export function nativeChatTrailingRunHasStep(slots: readonly NativeChatTrailingRunSlot[]): boolean {
+  const slot = slots.findLast((candidate) => candidate.kind === 'message' && candidate.trailingRun)
+  if (!slot?.message || !slot.activeTurnIsWorking || !slot.drawsMessage || slot.folded) {
+    return false
+  }
+  const blocks = slot.workRun
+    ? nativeChatWorkRunEntries(slot.workRun).blocks
+    : deriveNativeChatRowContent(slot.message.blocks).tools
+  const header = nativeChatToolRunHeader(blocks, {
+    activeTurnIsWorking: true,
+    trailing: true,
+    skipLatestLabel: true
+  })
+  return header.step !== undefined
+}
