@@ -98,23 +98,27 @@ export function HostUpdatesSection(props: {
   useEffect(() => {
     forgetDoneHostAgentCliUpdates(hostId)
   }, [hostId])
+  // A check during an update answers from before it, so its end is read even under a pushed screen.
+  useEffect(() => {
+    if (!cliUpdates || !online || !client) {
+      return
+    }
+    return subscribeSharedClientEvents(client, (event) => {
+      if (event.type === 'agentCliUpdateFinished') {
+        void checkHostAgentCliUpdates(hostId, client, { force: true })
+      }
+    })
+  }, [cliUpdates, online, client, hostId])
   // Only while Edit computer is in front: a screen pushed over it must not re-check on a reconnect.
   useFocusEffect(
     useCallback(() => {
-      let stop: (() => void) | undefined
       if (cliUpdates && online && client) {
-        stop = subscribeSharedClientEvents(client, (event) => {
-          if (event.type === 'agentCliUpdateFinished') {
-            void checkHostAgentCliUpdates(hostId, client, { force: true })
-          }
-        })
         void checkHostAgentCliUpdates(hostId, client)
       }
       // Reads the computer's own updater only: a check there would also start one on its screen.
       if (orcaUpdates && online && client) {
         void readHostOrcaUpdate(client, hostId)
       }
-      return stop
     }, [cliUpdates, orcaUpdates, online, client, hostId])
   )
   const updatedTo = orca.entry?.phase === 'updated' ? orca.entry.currentVersion : null
