@@ -10,13 +10,10 @@ const THREAD_CLOSE_TIMEOUT_MS = 10_000
 // A resumed chat can use a different server from the one that unsubscribed.
 const pendingByThread = new Map<string, Set<Promise<boolean>>>()
 const releasesByThread = new Map<string, Set<Promise<void>>>()
+const unconfirmedByThread = new Map<string, Set<CodexThreadClosings>>()
 
-function trackPending<T>(
-  index: Map<string, Set<Promise<T>>>,
-  threadId: string,
-  promise: Promise<T>
-): () => void {
-  const pending = index.get(threadId) ?? new Set<Promise<T>>()
+function trackPending<T>(index: Map<string, Set<T>>, threadId: string, promise: T): () => void {
+  const pending = index.get(threadId) ?? new Set<T>()
   pending.add(promise)
   index.set(threadId, pending)
   return () => {
@@ -39,12 +36,17 @@ export function trackCodexLeaseRelease(threadIds: string[], released: Promise<vo
 export class CodexThreadClosings {
   private readonly finishByThread = new Map<string, (confirmed?: boolean) => void>()
   private readonly promiseByThread = new Map<string, Promise<boolean>>()
+  private readonly unconfirmed = new Map<string, () => void>()
+  private disposed = false
 
   async unsubscribe(
     threadId: string,
     request: () => Promise<unknown>,
     confirmUnload = false
   ): Promise<unknown> {
+    if (this.disposed) {
+      return request()
+    }
     const pending = this.finishByThread.get(threadId)
     const finish = pending ?? this.begin(threadId)
     const closing = this.promiseByThread.get(threadId)
@@ -52,7 +54,7 @@ export class CodexThreadClosings {
       const reply = await request()
       const status = field(reply, 'status')
       if (status === 'notLoaded') {
-        finish(true)
+        this.closed(threadId)
       } else if (status === 'notSubscribed' && !pending) {
         finish(false)
       }
@@ -69,13 +71,20 @@ export class CodexThreadClosings {
   }
 
   closed(threadId: string): void {
+    this.unconfirmed.get(threadId)?.()
+    this.unconfirmed.delete(threadId)
     this.finishByThread.get(threadId)?.(true)
   }
 
   dispose(): void {
+    this.disposed = true
     for (const finish of this.finishByThread.values()) {
       finish()
     }
+    for (const forget of this.unconfirmed.values()) {
+      forget()
+    }
+    this.unconfirmed.clear()
   }
 
   private begin(threadId: string): (confirmed?: boolean) => void {
@@ -93,6 +102,12 @@ export class CodexThreadClosings {
       this.finishByThread.delete(threadId)
       this.promiseByThread.delete(threadId)
       forget()
+      if (confirmed === true) {
+        this.unconfirmed.get(threadId)?.()
+        this.unconfirmed.delete(threadId)
+      } else if (!this.disposed && !this.unconfirmed.has(threadId)) {
+        this.unconfirmed.set(threadId, trackPending(unconfirmedByThread, threadId, this))
+      }
       resolve(confirmed === true)
     }
     // Older servers or failed unloads may never emit thread/closed.
@@ -114,13 +129,20 @@ export async function waitForCodexThreadClosings(
   }
 }
 
-/** True only when every pending unload finished via thread/closed or notLoaded. */
+/** True only when every unload finished via thread/closed, notLoaded, or server exit. */
 export async function waitForConfirmedCodexThreadUnload(
   threadId: string,
   signal?: AbortSignal
 ): Promise<boolean> {
-  const pending = pendingByThread.get(threadId)
-  return !pending || (await waitForPromiseWithSignal(Promise.all(pending), signal)).every(Boolean)
+  for (;;) {
+    const pending = pendingByThread.get(threadId)
+    if (!pending) {
+      return !unconfirmedByThread.has(threadId)
+    }
+    if (!(await waitForPromiseWithSignal(Promise.all(pending), signal)).every(Boolean)) {
+      return false
+    }
+  }
 }
 
 /** A writer can still be in lease cleanup, or unloading after unsubscribe answered. */

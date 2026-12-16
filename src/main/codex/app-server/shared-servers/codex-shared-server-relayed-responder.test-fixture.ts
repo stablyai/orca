@@ -13,64 +13,46 @@ export const RequestLine = lazyZodSchema(() =>
 
 /** The results Codex gives the requests a shared server makes, as `fakeCodex` scripts them. */
 export function answer(relay: ScriptedRelay, line: string, recordPlacement: boolean): void {
-  const request = RequestLine.parse(JSON.parse(line))
-  if (request.id === undefined || request.method === undefined) {
+  const req = RequestLine.parse(JSON.parse(line))
+  if (req.id === undefined || req.method === undefined) {
     return
   }
-  relay.requests.push(request.method)
-  relay.payloads.push({ method: request.method, params: request.params })
-  const after = relay.replyAfter?.(request.method)
+  const emit = (body: object) => relay.channel.emit(JSON.stringify(body))
+  relay.requests.push(req.method)
+  relay.payloads.push({ method: req.method, params: req.params })
+  const after = relay.replyAfter?.(req.method)
   const reply = (result: unknown) => {
     const send = (error?: void | { code: number; message: string }) =>
-      relay.channel.emit(
-        JSON.stringify({ jsonrpc: '2.0', id: request.id, ...(error ? { error } : { result }) })
-      )
-    if (after) {
-      void after.then(send)
-    } else {
-      send()
-    }
+      emit({ jsonrpc: '2.0', id: req.id, ...(error ? { error } : { result }) })
+    void (after ? after.then(send) : send())
   }
-  const result = relay.respond?.(request.method, request.params ?? {})
+  const result = relay.respond?.(req.method, req.params ?? {})
   if (result !== undefined) {
     reply(result)
-  } else if (request.method === 'thread/start') {
+  } else if (req.method === 'thread/start') {
     const id = recordPlacement ? randomUUID() : `thread-${relay.requests.length}`
-    relay.channel.emit(JSON.stringify({ method: 'thread/started', params: { thread: { id } } }))
+    emit({ method: 'thread/started', params: { thread: { id } } })
     reply({ thread: { id } })
-  } else if (recordPlacement && request.method === 'turn/start') {
+  } else if (recordPlacement && req.method === 'turn/start') {
     const turn = { id: `turn-${relay.requests.length}`, status: 'inProgress', items: [] }
     reply({ turn })
-    const threadId = request.params?.threadId
-    relay.channel.emit(JSON.stringify({ method: 'turn/started', params: { threadId, turn } }))
-    relay.channel.emit(
-      JSON.stringify({
-        method: 'item/completed',
-        params: {
-          threadId,
-          turnId: turn.id,
-          item: {
-            type: 'userMessage',
-            id: `user-${turn.id}`,
-            clientId: request.params?.clientUserMessageId,
-            content: request.params?.input ?? []
-          }
-        }
-      })
-    )
-  } else if (request.method === 'thread/resume') {
-    reply({ thread: { id: request.params?.threadId } })
-  } else if (request.method === 'thread/unsubscribe') {
-    reply({ status: 'unsubscribed' })
-    if (typeof request.params?.threadId === 'string') {
-      relay.channel.emit(
-        JSON.stringify({ method: 'thread/closed', params: { threadId: request.params.threadId } })
-      )
+    const [threadId, clientId] = [req.params?.threadId, req.params?.clientUserMessageId]
+    emit({ method: 'turn/started', params: { threadId, turn } })
+    const item = {
+      type: 'userMessage',
+      id: `user-${turn.id}`,
+      clientId,
+      content: req.params?.input ?? []
     }
-  } else if (
-    request.method === 'thread/backgroundTerminals/list' ||
-    request.method === 'thread/loaded/list'
-  ) {
+    emit({ method: 'item/completed', params: { threadId, turnId: turn.id, item } })
+  } else if (req.method === 'thread/resume') {
+    reply({ thread: { id: req.params?.threadId } })
+  } else if (req.method === 'thread/unsubscribe') {
+    reply({ status: 'unsubscribed' })
+    if (typeof req.params?.threadId === 'string') {
+      emit({ method: 'thread/closed', params: { threadId: req.params.threadId } })
+    }
+  } else if (['thread/backgroundTerminals/list', 'thread/loaded/list'].includes(req.method)) {
     reply({ data: [], nextCursor: null })
   } else {
     reply({})

@@ -1,5 +1,6 @@
 import * as processScan from './codex-shared-lease-process-scan'
 import type * as CodexRelay from '../codex-app-server-relay'
+import * as closingsMod from '../codex-thread-closings'
 import { withProviderRelayRebind } from '../../../provider-relay/provider-relay-kept-rebind'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -33,8 +34,8 @@ vi.mock('../codex-app-server-relay', async (o) => {
 })
 
 const roots: string[] = []
-const S = hostData.HOST_TEST_SESSION
-const itShared = it.skipIf(process.platform === 'win32')
+const [S, m, SIB] = [hostData.HOST_TEST_SESSION, 'managed' as const, 'session-sibling']
+const [helpers, itShared] = [['helper', 'grandchild'], it.skipIf(process.platform === 'win32')]
 const defer = <T = void>() => Promise.withResolvers<T>()
 const empty = async () => ({})
 const relays = () => relayed.scriptedRelays()
@@ -42,68 +43,79 @@ const qStart = { startedFor: 'queued-turn', passive: false, current: () => true 
 const nonQ = { ...qStart, startedFor: undefined }
 const cHome = (p: string) => agentSessionAccountHome(CODEX_STRUCTURED_AGENT, p)
 const homeVar = (path: string) => ({ variable: 'CODEX_HOME' as const, path })
-const m = 'managed' as const
 const acct = (accountId: string, codexHome: string) => ({ route: m, accountId, codexHome })
 const turn = (id: string, status: string) => ({ id, status, items: [] })
 const ENDED = { exit: { code: 0, signal: null }, pendingCount: 0, ackedSeq: 20, nextSeq: 20 }
 const noEnv = { resolveBaseEnvironment: empty, resolveAgentEnvironment: empty }
-const [sibling, helpers] = ['session-sibling', ['helper', 'grandchild']]
 const src = (p?: string) => (p ? { subAgent: { thread_spawn: { parent_thread_id: p } } } : null)
 const emit = (r: relayed.ScriptedRelay, method: string, params: object) =>
   r.channel.emit(JSON.stringify({ jsonrpc: '2.0', method, params }))
 const payloads = (r: relayed.ScriptedRelay | undefined, method: string) =>
   r?.payloads.filter((p) => p.method === method) ?? []
 const rejCode = (p: Promise<unknown>, code: string) => expect(p).rejects.toMatchObject({ code })
-const EARLY = new Set(['opener guard', 'unproven tree', 'deferred', 'not loaded', 'detached'])
+const fakeTimers = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+const EARLY = new Set(['ordinary', 'opener', 'unproven', 'deferred', 'not-loaded', 'detached'])
 
 type MapS = Map<string, string>
-function mockReads(
-  r: relayed.ScriptedRelay,
-  loaded: () => string[],
-  parents?: MapS,
-  turns?: MapS,
-  onUnsub?: () => unknown
-) {
+type MockOpts = { parents?: MapS; turns?: MapS; onUnsub?: () => unknown }
+function mockReads(r: relayed.ScriptedRelay, loaded: () => string[], opts: MockOpts = {}) {
   r.respond = (meth, { threadId }) => {
-    const [id, t] = [String(threadId), turns?.get(String(threadId))]
+    const [id, t] = [String(threadId), opts.turns?.get(String(threadId))]
     if (meth === 'turn/interrupt' && t) {
       emit(r, 'turn/completed', { threadId, turn: turn(t, 'interrupted') })
-      turns?.delete(id)
+      opts.turns?.delete(id)
       return {}
     }
-    const resp: Record<string, () => unknown> = {
+    return {
       'thread/loaded/list': () => ({ data: loaded(), nextCursor: null }),
-      'thread/read': () => ({ thread: { id, source: src(parents?.get(id)) } }),
+      'thread/read': () => ({ thread: { id, source: src(opts.parents?.get(id)) } }),
       'thread/turns/list': () => ({ data: t ? [turn(t, 'inProgress')] : [], nextCursor: null }),
-      'thread/unsubscribe': () => onUnsub?.()
-    }
-    return resp[meth]?.()
+      'thread/unsubscribe': () => opts.onUnsub?.()
+    }[meth]?.()
   }
 }
 
 afterEach(async () => {
-  vi.useRealTimers()
   installProviderRelayRoute(null)
   installProviderRelayRecords(null)
   liveness.installProviderRelayRunGate(null)
-  vi.restoreAllMocks()
-  relayed.resetScriptedRelays()
-  vi.unstubAllEnvs()
+  ;[vi.useRealTimers, vi.restoreAllMocks, relayed.resetScriptedRelays, vi.unstubAllEnvs].forEach(
+    (f) => f()
+  )
   await Promise.all(roots.splice(0).map((r) => rm(r, { recursive: true, force: true })))
+})
+
+it('keeps unconfirmed unload state until thread/closed, notLoaded, or dispose', async () => {
+  fakeTimers()
+  const c = new closingsMod.CodexThreadClosings()
+  const wait = closingsMod.waitForConfirmedCodexThreadUnload
+  const unsub = (id: string, status: string) => c.unsubscribe(id, async () => ({ status }))
+  await unsub('t1', 'unsubscribed')
+  const first = wait('t1')
+  await vi.advanceTimersByTimeAsync(10_000)
+  const retry1 = await wait('t1')
+  await closingsMod.waitForCodexThreadClosings('t1')
+  c.closed('t1')
+  await unsub('t2', 'notSubscribed')
+  const u2 = await wait('t2')
+  await unsub('t2', 'notLoaded')
+  await unsub('t3', 'notSubscribed')
+  const u3 = await wait('t3')
+  c.dispose()
+  const got = [await first, retry1, await wait('t1'), u2, await wait('t2'), u3, await wait('t3')]
+  expect(got).toEqual([false, false, true, false, true, false, true])
 })
 
 itShared('separates managed identities and drops a superseded fresh start', async () => {
   const [pool, spec] = [relayed.relayedPool(async () => true), launch()]
-  const open = (id: string) => {
-    const [h, la] = [chat().handlers, acct(id, spec.env.CODEX_HOME)]
-    return pool.open(spec, h, { sessionId: id, skillRoots: [], start: qStart, launchAccount: la })
-  }
+  const [h, base] = [spec.env.CODEX_HOME, { skillRoots: [], start: qStart }]
+  const open = (id: string) =>
+    pool.open(spec, chat().handlers, { ...base, sessionId: id, launchAccount: acct(id, h) })
   const [first, second] = [relayed.leaseOf(await open('A')), relayed.leaseOf(await open('B'))]
-  expect(second.launchAccount?.accountId).toBe('B')
-  expect(relays()).toHaveLength(2)
+  expect([second.launchAccount?.accountId, relays().length]).toEqual(['B', 2])
   const [prepared, release] = [defer(), defer()]
   let current = true
-  const start = { startedFor: 'queued-turn', passive: false, current: () => current }
+  const start = { ...qStart, current: () => current }
   const freshStart = async () => (prepared.resolve(), await release.promise, null)
   const sup = { sessionId: 'superseded-start', skillRoots: [], start, freshStart }
   const starting = pool.open(launch('/fixture/another-home'), {}, sup)
@@ -116,39 +128,30 @@ itShared('separates managed identities and drops a superseded fresh start', asyn
 })
 
 async function runMove(sc: string) {
-  const detached = sc === 'detached'
-  const persistent = sc === 'persistent'
-  const delayedWrite = sc === 'delayed write'
-  const [deferredUnload, notLoaded] = [sc === 'deferred', sc === 'not loaded']
+  const [defU, notL] = [sc === 'deferred', sc === 'not-loaded']
+  const [delW, pers] = [sc === 'delayed-write', sc === 'persistent']
   const root = await mkdtemp(join(tmpdir(), 'orca-codex-account-move-'))
   roots.push(root)
   const [A, B, H] = [join(root, 'account-a'), join(root, 'account-b'), join(root, 'home')]
-  vi.stubEnv('HOME', H)
-  vi.stubEnv('USERPROFILE', H)
-  vi.stubEnv('CODEX_HOME', '')
-  vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+  const env = { HOME: H, USERPROFILE: H, CODEX_HOME: '', ORCA_USER_DATA_PATH: join(root, 'ud') }
+  Object.entries(env).forEach(([k, v]) => vi.stubEnv(k, v))
   const [write, rebind, retry] = [defer(), defer(), defer<boolean>()]
   let [home, oldW, sweeps, endWrites, attached] = [A, '', 0, 0, true]
   let relayPatch: Record<string, unknown> = {}
   relayed.recordScriptedRelayPlacements()
-  const passSweep = sc === 'unproven tree' || deferredUnload || notLoaded
+  const passSweep = sc === 'ordinary' || sc === 'unproven' || defU || notL
   const sweep = async (_pid: number, w: string) =>
     w !== oldW || passSweep
       ? true
-      : (sweeps++,
-        delayedWrite || (sweeps !== 1 && (persistent && sweeps === 2 ? false : retry.promise)))
-  const pool = new poolMod.CodexSharedServerPool(undefined, detached ? undefined : sweep)
+      : (sweeps++, delW || (sweeps !== 1 && (pers && sweeps === 2 ? false : retry.promise)))
+  const pool = new poolMod.CodexSharedServerPool(undefined, sc === 'detached' ? undefined : sweep)
   vi.spyOn(poolMod, 'sharedCodexServerPool').mockReturnValue(pool)
   const opens = vi.spyOn(pool, 'open')
-  const listRelays = () =>
-    relays().map(({ child: c, chatKey }) => ({
-      ...keptFix.relay(c.relayId),
-      chatKey,
-      agent: 'codex-shared',
-      attached,
-      ...relayPatch
-    }))
-  const client = keptFix.daemon(keptFix.INSTANCE, listRelays)
+  const rRow = ({ child: c, chatKey }: relayed.ScriptedRelay) => {
+    const base = { ...keptFix.relay(c.relayId), chatKey, agent: 'codex-shared', attached }
+    return { ...base, ...relayPatch }
+  }
+  const client = keptFix.daemon(keptFix.INSTANCE, () => relays().map(rRow))
   const [cur, all, idle] = [async () => client, async () => [client], () => null]
   installProviderRelayRoute({ current: cur, all, appVersion: 'test', idleStopMs: idle })
   type Deps = ConstructorParameters<typeof CodexStructuredSessionAdapter>[0]
@@ -173,7 +176,7 @@ async function runMove(sc: string) {
       host = created
       const { store } = host.deps
       const endPooledRunPart = async (id: string, w: string) => {
-        if (delayedWrite && id === S && w === oldW && ++endWrites === 1) {
+        if (delW && id === S && w === oldW && ++endWrites === 1) {
           await write.promise
           throw new Error('retirement write failed')
         }
@@ -183,12 +186,11 @@ async function runMove(sc: string) {
       installProviderRelayRecords({ get, list, endPooledRunPart })
       const prep = async () => ({ route: m, home: cHome(home), accountId: home === A ? 'A' : 'B' })
       const cmd = () => ({ command: '/usr/local/bin/codex', prefixArgs: [] })
-      const saved = { hasProviderTurn: async () => true }
       const part = codexStructuredLaunchPart({
         resolveCommand: cmd,
         resolveLaunchArgs: () => [],
         prepareLaunchAccountHome: prep,
-        savedSession: saved
+        savedSession: { hasProviderTurn: async () => true }
       })
       const base = { store, resolveWorkspacePath: async () => dir, ...noEnv }
       const compose = composeStructuredLaunch(CODEX_STRUCTURED_AGENT, base, part)
@@ -199,10 +201,10 @@ async function runMove(sc: string) {
   const record = (id = S) => rig.store.getRecord(id)!
   const sendChat = async (text: string, opts?: Parameters<typeof rig.send>[2]) => {
     const s = rig.send(text, undefined, opts)
-    expect(await s.result).toMatchObject({ ok: true })
-    return s.id
+    return (expect(await s.result).toMatchObject({ ok: true }), s.id)
   }
   const sendCont = () => sendChat('Continue', { fence: record().lease.runtimeFence })
+  const sendLim = () => sendChat(CONT, { fence: record().lease.runtimeFence, personsMessage: true })
   const expectState = (id: string, dispatchState: string, sid?: string) =>
     eventually(async () => expect(await rig.submission(id, sid)).toMatchObject({ dispatchState }))
   try {
@@ -212,10 +214,8 @@ async function runMove(sc: string) {
     oldW = old.workload
     const [oldFence, a] = [record().lease.runtimeFence, relays()[0]!]
     const oldLease = relayed.leaseOf(await opens.mock.results[0]?.value)
-    if (!(oldLease.host instanceof CodexSharedServer)) {
-      throw new Error('expected a shared server')
-    }
-    const server = oldLease.host
+    expect(oldLease.host).toBeInstanceOf(CodexSharedServer)
+    const server = oldLease.host as CodexSharedServer
     const thread = activeProviderContext(record()).head!.handle.nativeId
     const rollout = (d: string) =>
       join(d, 'sessions', '2026', '12', '16', `rollout-2026-12-16T00-00-00-${thread}.jsonl`)
@@ -223,6 +223,8 @@ async function runMove(sc: string) {
     const noRolloutB = () => expect(readFile(rollout(B))).rejects.toHaveProperty('code', 'ENOENT')
     await mkdir(dirname(rollout(A)), { recursive: true })
     await writeFile(rollout(A), contents)
+    const lim = { fence: oldFence, resetsAt: hostData.HOST_TEST_NOW + 60_000 }
+    const addLimit = () => appendUsageLimitedTurn(rig.journal(), lim)
     const handBack = async (waitNull = false) => {
       expect(await server.keep.handToDaemon(null)).toBe(true)
       server.exitedWith(new Error('codex app-server handed back to its daemon'))
@@ -236,76 +238,83 @@ async function runMove(sc: string) {
       }
     }
     const expectMoved = async (sentId: string, accept = true) => {
+      const exp = { route: 'managed', accountId: 'B', accountHome: cHome(B) }
+      const params = expect.objectContaining({ threadId: thread, clientUserMessageId: sentId })
       await eventually(() => {
-        const exp = { route: 'managed', accountId: 'B', accountHome: cHome(B) }
         expect(record().launchedAccount).toMatchObject(exp)
-        const params = expect.objectContaining({ threadId: thread, clientUserMessageId: sentId })
         expect(payloads(relays()[1], 'turn/start')).toEqual([{ method: 'turn/start', params }])
       })
       expect(await readFile(rollout(B), 'utf8')).toBe(contents)
-      expect(codexPooledRunOf(S)?.workload).not.toBe(oldW)
-      expect(record().lease.runtimeFence).toBeGreaterThan(oldFence)
+      const moved = [codexPooledRunOf(S)?.workload !== oldW, record().lease.runtimeFence > oldFence]
+      expect(moved).toEqual([true, true])
       if (accept) {
         await expectState(sentId, 'accepted')
       }
     }
+    const waitFallback = async (sendFn: () => Promise<string>, u: PromiseWithResolvers<void>) => {
+      fakeTimers()
+      const id = await sendFn()
+      await u.promise
+      await relayed.settleTurns()
+      await noRolloutB()
+      await vi.advanceTimersByTimeAsync(10_000)
+      vi.useRealTimers()
+      await expectState(id, 'rejected')
+      await noRolloutB()
+    }
     const target = { launch: { env: { CODEX_HOME: B } } }
     if (EARLY.has(sc)) {
+      if (sc === 'ordinary') {
+        const unsub = defer()
+        const onUnsub = () => (unsub.resolve(), { status: 'unsubscribed' })
+        mockReads(a, () => [thread], { onUnsub })
+        await addLimit()
+        home = B
+        await waitFallback(sendLim, unsub)
+        await expectState(await sendLim(), 'rejected')
+        await noRolloutB()
+        expect([relays().length, server.exited]).toEqual([1, false])
+        emit(a, 'thread/closed', { threadId: thread })
+        await expectMoved(await sendLim())
+        return
+      }
       home = B
       await handBack(true)
-      if (sc === 'opener guard') {
-        const [sh, st, pl, g] = [
-          { sharedServers: () => true },
-          { start: nonQ },
-          process.platform,
-          () => pool
-        ]
+      if (sc === 'opener') {
+        const [sh, st, g] = [{ sharedServers: () => true }, { start: nonQ }, () => pool]
         const open = (id: string, d: string) => {
           const la = { launchAccount: acct(id, d) }
-          return codexConnectionOpener(sh, S, la, st, pl, g)(launch(d), {})
+          return codexConnectionOpener(sh, S, la, st, process.platform, g)(launch(d), {})
         }
         await rejCode(open('B', B), 'held-by-other')
         const same = relayed.leaseOf(await open('A', A))
-        expect(same.id).toBe(old.workload)
-        expect(relays()).toHaveLength(1)
-        expect(await same.close()).toBe(true)
+        expect([same.id, relays().length, await same.close()]).toEqual([old.workload, 1, true])
         return
       }
-      if (sc === 'unproven tree') {
+      if (sc === 'unproven') {
         relayPatch = { ...ENDED, treeCloseUnproven: true, treeCloseRetryable: true }
         await expectState(await sendCont(), 'rejected')
         await noRolloutB()
-        expect(codexPooledRunOf(S)).toEqual(old)
-        expect(relays()).toHaveLength(1)
+        expect([codexPooledRunOf(S), relays().length]).toEqual([old, 1])
         relayPatch = ENDED
         await expectMoved(await sendCont())
         return
       }
-      if (deferredUnload || notLoaded) {
+      if (defU || notL) {
         const unsubs = [defer(), defer()]
         let calls = 0
-        const status = notLoaded ? 'notLoaded' : 'unsubscribed'
-        const onUnsub = () => (unsubs[calls++]?.resolve(), { status })
-        mockReads(a, () => [thread], undefined, undefined, onUnsub)
-        if (notLoaded) {
+        const status = notL ? 'notLoaded' : 'unsubscribed'
+        mockReads(a, () => [thread], { onUnsub: () => (unsubs[calls++]?.resolve(), { status }) })
+        if (notL) {
           await expectMoved(await sendCont())
           return
         }
-        const hold = async (u: PromiseWithResolvers<void>) => {
-          const id = await sendCont()
-          await u.promise
-          await relayed.settleTurns()
-          await noRolloutB()
-          return id
-        }
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-        const id1 = await hold(unsubs[0]!)
-        await vi.advanceTimersByTimeAsync(10_000)
-        vi.useRealTimers()
-        await expectState(id1, 'rejected')
-        await noRolloutB()
+        await waitFallback(sendCont, unsubs[0]!)
         expect(relays()).toHaveLength(1)
-        const id2 = await hold(unsubs[1]!)
+        const id2 = await sendCont()
+        await unsubs[1]!.promise
+        await relayed.settleTurns()
+        await noRolloutB()
         emit(relays()[0]!, 'thread/closed', { threadId: thread })
         await expectMoved(id2)
         return
@@ -314,8 +323,7 @@ async function runMove(sc: string) {
       const idleTimers = pool['idleTimers'].size
       await rejCode(pool.preparePlacedRun(S, target, nonQ, thread), 'held-by-other')
       expect(resolveKept).not.toHaveBeenCalled()
-      expect(pool['idleTimers'].size).toBe(idleTimers)
-      expect(relays()[0]?.child).toBe(a.child)
+      expect([pool['idleTimers'].size, relays()[0]?.child]).toEqual([idleTimers, a.child])
       const tag = (p: number[]) => (x: string) => (x === oldW ? p : [])
       const scanRes = (p: number[]) => ({ bounded: true, unreadable: [], tagged: tag(p) })
       const scan = vi.spyOn(processScan, 'scanCodexLeaseProcesses')
@@ -324,113 +332,98 @@ async function runMove(sc: string) {
       const id = await sendCont()
       await expectState(id, 'rejected')
       const idx = prepare.mock.calls.findIndex(([, , s]) => s.startedFor === id)
-      await expect(prepare.mock.results[idx]?.value).rejects.toBeInstanceOf(
-        CodexKeptWorkActiveError
-      )
+      const err = prepare.mock.results[idx]?.value
+      await expect(err).rejects.toBeInstanceOf(CodexKeptWorkActiveError)
       await eventually(() => expect(child()?.phase).toBe('ready'))
-      expect(codexPooledRunOf(S)).toEqual(old)
-      expect(a.requests).not.toContain('turn/start')
+      expect([codexPooledRunOf(S), a.requests.includes('turn/start')]).toEqual([old, false])
       scan.mockResolvedValue(scanRes([]))
       expect(await adapter.closeSession(S)).toBe(true)
       return
     }
-    const baseEnv = hostData.hostTestAttachParams(null).envelope
-    const sibHandle = { kind: 'codex' as const, threadId: '019fd532-7c11-7a90-b6de-4e1a2c3d5f61' }
     const sibParams = hostData.hostTestAttachParams(null, {
-      envelope: { ...baseEnv, sessionId: sibling },
+      envelope: { ...hostData.hostTestAttachParams(null).envelope, sessionId: SIB },
       accountHome: homeVar(A),
-      providerHandle: sibHandle
+      providerHandle: { kind: 'codex' as const, threadId: '019fd532-7c11-7a90-b6de-4e1a2c3d5f61' }
     })
     expect(await rig.host.attach(rigFix.QUEUED_RIG_CALLER, sibParams)).toMatchObject({ ok: true })
-    await eventually(() => expect(child(sibling)?.phase).toBe('ready'))
+    await eventually(() => expect(child(SIB)?.phase).toBe('ready'))
     expect(relays()).toHaveLength(1)
-    const sibThread = activeProviderContext(record(sibling)).head!.handle.nativeId
-    const sibId = await sendChat('sibling stays on A', { sessionId: sibling })
+    const sibThread = activeProviderContext(record(SIB)).head!.handle.nativeId
+    const sibId = await sendChat('sibling stays on A', { sessionId: SIB })
     const sibP = expect.objectContaining({ threadId: sibThread, clientUserMessageId: sibId })
-    const sibStart = { method: 'turn/start', params: sibP }
-    await eventually(() => expect(a.payloads).toContainEqual(sibStart))
+    await eventually(() =>
+      expect(a.payloads).toContainEqual({ method: 'turn/start', params: sibP })
+    )
     const sibTurn = `turn-${a.requests.indexOf('turn/start') + 1}`
     const liveTurns = new Map(helpers.map((id) => [id, `turn-${id}`]))
-    const parents = new Map<string, string>([
-      [helpers[0], thread],
-      [helpers[1], helpers[0]]
-    ])
-    mockReads(a, () => [thread, sibThread, ...parents.keys()], parents, liveTurns)
+    const parents = new Map(Object.entries({ [helpers[0]]: thread, [helpers[1]]: helpers[0] }))
+    mockReads(a, () => [thread, sibThread, ...parents.keys()], { parents, turns: liveTurns })
     for (const [id, parent] of parents) {
       emit(a, 'thread/started', { thread: { id, source: src(parent) } })
       emit(a, 'turn/started', { threadId: id, turn: turn(liveTurns.get(id)!, 'inProgress') })
     }
-    const limit = { fence: oldFence, resetsAt: hostData.HOST_TEST_NOW + 60_000 }
-    await appendUsageLimitedTurn(rig.journal(), limit)
+    await addLimit()
     home = B
     const oldOpens = payloads(a, 'thread/resume').length
-    const send = () => sendChat(CONT, { fence: record().lease.runtimeFence, personsMessage: true })
-    let sentId = await send()
-    await eventually(() => expect(delayedWrite ? endWrites : sweeps).toBe(delayedWrite ? 1 : 2))
-    expect(payloads(a, 'thread/resume')).toHaveLength(oldOpens)
+    let sentId = await sendLim()
+    await eventually(() => expect(delW ? endWrites : sweeps).toBe(delW ? 1 : 2))
     await noRolloutB()
-    expect(codexPooledRunOf(S)).toEqual(old)
-    expect(relays()).toHaveLength(1)
+    expect([payloads(a, 'thread/resume').length, codexPooledRunOf(S), relays().length]).toEqual([
+      oldOpens,
+      old,
+      1
+    ])
     const intr = payloads(a, 'turn/interrupt').map((p) => p.params?.threadId)
     expect(intr.sort()).toEqual([...helpers].sort())
     expect(payloads(a, 'turn/start').filter((p) => p.params?.threadId === thread)).toHaveLength(0)
-    if (!delayedWrite) {
+    if (!delW) {
       expect(oldLease.closeResult).toEqual({ root: 'exited', tree: 'live' })
       expect(server.draining).toBe(true)
     }
     const finishSib = async () => {
-      expect(codexPooledRunOf(sibling)?.relayId).toBe(old.relayId)
+      expect(codexPooledRunOf(SIB)?.relayId).toBe(old.relayId)
       emit(a, 'turn/completed', { threadId: sibThread, turn: turn(sibTurn, 'completed') })
-      await expectState(sibId, 'accepted', sibling)
+      await expectState(sibId, 'accepted', SIB)
     }
-    const closeSib = async () => (
-      await finishSib(),
-      await adapter.closeSession(sibling),
-      handBack()
-    )
-    if (delayedWrite) {
+    const closeSib = async () => (await finishSib(), await adapter.closeSession(SIB), handBack())
+    if (delW) {
       await closeSib()
       write.resolve()
-    } else if (persistent) {
+    } else if (pers) {
       await expectState(sentId, 'rejected')
       const aOpts = { sessionId: S, skillRoots: [], start: qStart, launchAccount: acct('A', A) }
       await rejCode(pool.open(launch(A), {}, aOpts), 'tree-close-unproven')
       const closed = vi.spyOn(server, 'closed', 'get').mockReturnValue(true)
       const stop = vi.spyOn(server, 'stop').mockResolvedValue(false)
       await rejCode(pool.preparePlacedRun(S, target, qStart, thread), 'tree-close-unproven')
-      expect(stop).not.toHaveBeenCalled()
-      expect(sweeps).toBe(2)
-      closed.mockRestore()
-      stop.mockRestore()
+      expect([stop.mock.calls.length, sweeps]).toEqual([0, 2])
+      ;[closed, stop].forEach((s) => s.mockRestore())
       await closeSib()
       void withProviderRelayRebind(S, () => rebind.promise)
       retry.resolve(true)
       parents.set('late-helper', helpers[1])
-      sentId = await send()
+      sentId = await sendLim()
     } else {
       retry.resolve(true)
     }
     await expectMoved(sentId, false)
-    if (delayedWrite) {
-      expect(sweeps).toBe(1)
-      expect(endWrites).toBe(2)
-    }
-    if (persistent) {
+    if (delW) {
+      expect([sweeps, endWrites]).toEqual([1, 2])
+    } else if (pers) {
       const late = { method: 'thread/unsubscribe', params: { threadId: 'late-helper' } }
       expect(a.payloads).toContainEqual(late)
       expect(relays()[0]?.child).not.toBe(a.child)
-    } else if (!delayedWrite) {
+    } else {
       await finishSib()
     }
     await expectState(sentId, 'accepted')
   } finally {
-    rebind.resolve()
-    write.resolve()
+    ;[rebind, write].forEach((d) => d.resolve())
     retry.resolve(true)
     await rig.dispose()
   }
 }
 
-const cases = ['delayed sweep', 'persistent', 'delayed write', 'opener guard', 'unproven tree']
-const more = ['deferred', 'not loaded', ...(process.platform === 'linux' ? ['detached'] : [])]
+const cases = ['delayed-sweep', 'persistent', 'delayed-write', 'opener', 'unproven', 'ordinary']
+const more = ['deferred', 'not-loaded', ...(process.platform === 'linux' ? ['detached'] : [])]
 itShared.each([...cases, ...more])('moves a limited chat after workload ends (%s)', runMove, 15000)
