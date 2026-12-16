@@ -246,7 +246,7 @@ function QuickTabBody({
       return
     }
     if (existingPr.opening) {
-      existingPr.open()
+      await existingPr.open()
       return
     }
     await submitQuick(quickAgent, {

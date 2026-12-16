@@ -39,25 +39,28 @@ export function ComposerExistingPrChoice({
   choice,
   children
 }: {
-  choice: ComposerExistingPr
+  choice?: ComposerExistingPr
   children: ReactNode
 }) {
   const t = useTranslate()
   const id = useId()
-  if (!choice.visible) {
-    return null
-  }
-  const single = choice.candidates.length === 1 ? choice.selected : undefined
+  const visible = choice?.visible === true
+  const opening = visible && choice.opening
+  const candidates = choice?.candidates ?? []
+  const selected = choice?.selected
+  const single = candidates.length === 1 ? selected : undefined
   const selectExisting = () =>
-    choice.select(
-      choice.selected?.id ?? (choice.candidates.length === 1 ? choice.candidates[0].id : '')
-    )
+    choice?.select(selected?.id ?? (candidates.length === 1 ? candidates[0].id : ''))
   return (
-    <fieldset className="min-w-0 space-y-2" data-existing-pr-workspace>
-      <legend className="text-xs font-medium text-muted-foreground">
+    <fieldset
+      className={cn('min-w-0', visible && 'space-y-2')}
+      role={visible ? undefined : 'presentation'}
+      data-existing-pr-workspace={visible ? '' : undefined}
+    >
+      <legend hidden={!visible} className="text-xs font-medium text-muted-foreground">
         {t('workspace.existingPr.title', 'Workspace for this pull request')}
       </legend>
-      {choice.candidates.length === 0 ? (
+      {visible && candidates.length === 0 ? (
         <p role="status" className="text-xs text-muted-foreground">
           {t(
             'workspace.existingPr.unavailable',
@@ -66,14 +69,20 @@ export function ComposerExistingPrChoice({
         </p>
       ) : null}
       <RadioGroup
-        aria-label={t('workspace.existingPr.title', 'Workspace for this pull request')}
-        value={choice.opening ? 'existing' : 'new'}
-        onValueChange={(value) => (value === 'existing' ? selectExisting() : choice.select('new'))}
+        role={visible ? 'radiogroup' : 'presentation'}
+        disabled={!visible}
+        className={visible ? undefined : 'block'}
+        aria-label={
+          visible ? t('workspace.existingPr.title', 'Workspace for this pull request') : undefined
+        }
+        value={opening ? 'existing' : 'new'}
+        onValueChange={(value) => (value === 'existing' ? selectExisting() : choice?.select('new'))}
       >
         <div
+          hidden={!visible}
           className={cn(
             'min-w-0 rounded-md border border-border',
-            choice.opening && 'bg-accent/50 text-accent-foreground'
+            opening && 'bg-accent/50 text-accent-foreground'
           )}
         >
           <label className="flex cursor-pointer items-start gap-2 p-3">
@@ -96,9 +105,9 @@ export function ComposerExistingPrChoice({
               onKeyDown={(event) => event.stopPropagation()}
             >
               <Select
-                value={choice.selected?.id ?? ''}
-                onValueChange={choice.select}
-                disabled={!choice.opening || choice.candidates.length === 0}
+                value={selected?.id ?? ''}
+                onValueChange={choice?.select}
+                disabled={!opening || candidates.length === 0}
               >
                 <SelectTrigger
                   className="w-full"
@@ -107,11 +116,11 @@ export function ComposerExistingPrChoice({
                   <SelectValue
                     placeholder={t('workspace.existingPr.choose', 'Choose existing workspace')}
                   >
-                    {choice.selected?.displayName}
+                    {selected?.displayName}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {choice.candidates.map((workspace) => (
+                  {candidates.map((workspace) => (
                     <SelectItem
                       key={workspace.id}
                       value={workspace.id}
@@ -127,17 +136,18 @@ export function ComposerExistingPrChoice({
                   ))}
                 </SelectContent>
               </Select>
-              {choice.selected ? <WorkspaceDetails workspace={choice.selected} /> : null}
+              {selected ? <WorkspaceDetails workspace={selected} /> : null}
             </div>
           ) : null}
         </div>
         <div
           className={cn(
-            'min-w-0 rounded-md border border-border',
-            !choice.opening && 'bg-accent/50 text-accent-foreground'
+            'min-w-0',
+            visible && 'rounded-md border border-border',
+            visible && !opening && 'bg-accent/50 text-accent-foreground'
           )}
         >
-          <label className="flex cursor-pointer items-start gap-2 p-3">
+          <label hidden={!visible} className="flex cursor-pointer items-start gap-2 p-3">
             <RadioGroupItem
               value="new"
               className="mt-0.5"
@@ -157,12 +167,16 @@ export function ComposerExistingPrChoice({
             </span>
           </label>
           <div
-            hidden={choice.opening}
-            inert={choice.opening}
-            data-existing-pr-new-settings
-            onKeyDown={(event) => event.stopPropagation()}
+            hidden={opening}
+            inert={opening}
+            data-existing-pr-new-settings={visible ? '' : undefined}
+            onKeyDown={visible ? (event) => event.stopPropagation() : undefined}
           >
-            <div className="mx-3 mb-3 ml-9 space-y-4 border-t border-border pt-3">{children}</div>
+            <div
+              className={cn('space-y-4', visible && 'mx-3 mb-3 ml-9 border-t border-border pt-3')}
+            >
+              {children}
+            </div>
           </div>
         </div>
       </RadioGroup>

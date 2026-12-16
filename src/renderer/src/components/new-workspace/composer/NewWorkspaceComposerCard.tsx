@@ -104,6 +104,7 @@ export default function NewWorkspaceComposerCard(
   const projectDescriptionId = React.useId()
   const [sparseDraftState, setSparseDraftState] = React.useState<SparsePresetDraftState>('idle')
   const sparseHasUnsavedChanges = sparseDraftState === 'unsaved'
+  const sparseBlocksSubmit = sparseHasUnsavedChanges && !props.existingPr?.opening
   const [addRemoteHostMode, setAddRemoteHostMode] = React.useState<AddRemoteHostMode | null>(null)
   const [addWslDistro, setAddWslDistro] = React.useState<string>()
   const remoteHostDialogOpenRef = React.useRef(false)
@@ -311,7 +312,7 @@ export default function NewWorkspaceComposerCard(
       ref={setComposerNode}
       data-workspace-composer-root="true"
       data-workspace-composer-kind={workspaceComposerKind}
-      data-sparse-preset-editing={sparseHasUnsavedChanges ? 'true' : undefined}
+      data-sparse-preset-editing={sparseBlocksSubmit ? 'true' : undefined}
       onDragEnter={dragHandlers.onDragEnter}
       onDragLeave={dragHandlers.onDragLeave}
       className={cn(
@@ -356,20 +357,16 @@ export default function NewWorkspaceComposerCard(
           onSmartGitHubItemSelect={selectGitHubItem}
           onNamePlainEnter={handleNamePlainEnter}
         />
-        {props.existingPr?.visible ? (
-          <ComposerExistingPrChoice choice={props.existingPr}>
-            {creationSettings}
-          </ComposerExistingPrChoice>
-        ) : (
-          creationSettings
-        )}
+        <ComposerExistingPrChoice choice={props.existingPr}>
+          {creationSettings}
+        </ComposerExistingPrChoice>
       </div>
       <div className="shrink-0 space-y-1 pt-2.5">
         <NewWorkspaceComposerFooter
           {...props}
-          createDisabled={props.createDisabled || sparseHasUnsavedChanges}
+          createDisabled={props.createDisabled || sparseBlocksSubmit}
           createDisabledReason={
-            sparseHasUnsavedChanges
+            sparseBlocksSubmit
               ? t(
                   'auto.components.NewWorkspaceComposerCard.unsavedPresetCreateHint',
                   'Unsaved preset changes. Save or cancel in Advanced to create.'
