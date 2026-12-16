@@ -1,5 +1,6 @@
 import type { Session } from 'electron'
 import { expect, it, vi } from 'vitest'
+import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
 import type * as ClearStore from '../browser-cookie-clear-store'
 import type { CookieClearIdentity } from '../storage/cookie-store-contracts'
 import {
@@ -78,3 +79,53 @@ it.each(['slot wait', 'merge'])(
     }
   }
 )
+
+it('retries the unpartitioned login when a persistent twin arrives during the CDP wait', async () => {
+  const rejected = new Set(['sid'])
+  const jar = fakeSession(rejected)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the cookie jar is used.
+  const target = jar as unknown as Session
+  const tracker = createSessionCookieTracker(
+    'route',
+    target,
+    () => false,
+    () => {}
+  )
+  const saved = sessionCookie('sid', 'example.com')
+  const key = cdpCookieScopeKey(saved)!
+  const live = {
+    name: 'sid',
+    domain: 'example.com',
+    path: '/',
+    value: 'persistent',
+    session: false,
+    secure: true,
+    httpOnly: false,
+    sameSite: 'unspecified' as const
+  }
+  const twin = {
+    ...live,
+    partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: true }
+  }
+  tracker.saved.set(key, [saved])
+  const restore = Promise.withResolvers<void>()
+  tracker.restored = restore.promise
+  try {
+    const { leftovers } = await restoreUnpartitionedCookies(target, [saved])
+    const get = jar.cookies.get
+    jar.cookies.get = async () => [...(await get()), twin]
+    jar.emitChanged(live, 'inserted', false)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    const missing = await restoreLeftoverCookies(target, leftovers, 'route')
+    expect(missing).toEqual([saved])
+    tracker.unrestored.set(key, missing)
+    restore.resolve()
+    await restore.promise
+    rejected.clear()
+    const retry = await restoreUnpartitionedCookies(target, missing)
+    expect(await restoreLeftoverCookies(target, retry.leftovers, 'route')).toEqual([])
+    expect((await get()).map((cookie) => cookie.value)).toEqual(['sid-value'])
+  } finally {
+    stopTrackingSessionCookies(tracker.filePath)
+  }
+})

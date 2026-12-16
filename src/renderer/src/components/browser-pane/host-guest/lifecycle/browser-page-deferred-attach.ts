@@ -3,7 +3,11 @@ import {
   browserPageAttachFailureReason,
   type BrowserPageAttachFailureReason
 } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
-import { issueBrowserGuestNavigation } from '../metadata/browser-guest-metadata-cache'
+import {
+  issueBrowserGuestNavigation,
+  readBrowserGuestId,
+  subscribeBrowserGuestMetadata
+} from '../metadata/browser-guest-metadata-cache'
 import type { BrowserPageGuestRecovery } from '../recovery/browser-page-guest-recovery'
 import { webviewRegistry } from '../webview-registry'
 import {
@@ -14,6 +18,7 @@ import { normalizeBrowserGuestSrc } from '../../../../../../shared/browser/exten
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 
 type AttachFailure = {
+  webContentsId?: number
   partition: string
   reason?: BrowserPageAttachFailureReason
   requestedUrl?: string
@@ -42,13 +47,15 @@ function notifyWebviewAttachFailure(
   pageId: string,
   webview: Electron.WebviewTag,
   reason?: BrowserPageAttachFailureReason,
-  requestedUrl?: string
+  requestedUrl?: string,
+  webContentsId?: number
 ): void {
   if (webviewRegistry.get(pageId) !== webview) {
     return
   }
   pendingAttaches.delete(webview)
   const failure = {
+    webContentsId,
     partition: webview.getAttribute('partition') ?? '',
     reason,
     requestedUrl: webview.dataset.orcaAttachRequestedUrl ?? requestedUrl
@@ -64,11 +71,8 @@ function notifyWebviewAttachFailure(
 }
 
 function ensureMainAttachFailedSubscription(): void {
-  if (attachFailedSubscriptionInstalled || typeof window === 'undefined') {
-    return
-  }
-  const subscribe = window.api?.browser?.onPageAttachFailed
-  if (typeof subscribe !== 'function') {
+  const subscribe = globalThis.window?.api?.browser?.onPageAttachFailed
+  if (attachFailedSubscriptionInstalled || typeof subscribe !== 'function') {
     return
   }
   attachFailedSubscriptionInstalled = true
@@ -78,17 +82,44 @@ function ensureMainAttachFailedSubscription(): void {
     if (!webview || issued?.marker !== `data:text/html,orca-browser-attach-${attachToken}`) {
       return
     }
-    if (webContentsId !== undefined && webview.isConnected) {
-      try {
-        if (webview.getWebContentsId() !== webContentsId) {
-          return
-        }
-      } catch {
-        // The marker still identifies this guest while Electron finishes attaching it.
-      }
+    // The marker still identifies a guest whose ID isn't readable during attach.
+    const liveId = webview.isConnected ? readBrowserGuestId(webview) : null
+    if (webContentsId !== undefined && liveId !== null && liveId !== webContentsId) {
+      return
     }
     issuedMarkers.delete(webview)
-    notifyWebviewAttachFailure(browserPageId, webview, reason, issued.requestedUrl)
+    notifyWebviewAttachFailure(browserPageId, webview, reason, issued.requestedUrl, webContentsId)
+  })
+}
+
+export function observeBrowserPageAttachRecovery(
+  pageId: string,
+  webview: Electron.WebviewTag,
+  recovered: () => void
+): (() => void) | undefined {
+  const failure = failedBrowserPageAttachments.get(pageId)
+  if (failure?.webContentsId === undefined) {
+    return
+  }
+  return subscribeBrowserGuestMetadata(pageId, webview, (state) => {
+    const failed = state?.errorPage || state?.loadError || state?.hasCertificateFailure
+    if (
+      !state?.navigationRevision ||
+      (state.kind !== 'stop' && state.kind !== 'snapshot') ||
+      state.webContentsId !== failure.webContentsId ||
+      state.loading ||
+      !state.url ||
+      failed ||
+      webviewRegistry.get(pageId) !== webview ||
+      failedBrowserPageAttachments.get(pageId) !== failure ||
+      failure.partition !== webview.getAttribute('partition') ||
+      failure.retry
+    ) {
+      return
+    }
+    failedBrowserPageAttachments.delete(pageId)
+    delete webview.dataset.orcaAttachWaiting
+    recovered()
   })
 }
 
@@ -155,7 +186,8 @@ export function restartStoppedAttach(webview: Electron.WebviewTag, url: string):
   if (!pending || webview.dataset.orcaAttachWaiting !== 'stopped') {
     return false
   }
-  startBrowserPageDeferredAttach({ ...pending, requestedUrl: url, retry: true })
+  const requestedUrl = normalizeBrowserGuestSrc(url) === pending.initialUrl ? undefined : url
+  startBrowserPageDeferredAttach({ ...pending, requestedUrl, retry: true })
   return true
 }
 

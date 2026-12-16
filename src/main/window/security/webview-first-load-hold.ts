@@ -20,14 +20,16 @@ import {
 } from '../../browser/sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 
-export function gateWebviewAttachForSessionInit(args: {
+type WebviewSessionInit = {
   embedder: Electron.WebContents
   params: Record<string, string>
   partition: string
   attachArgument: string | null
   extensionProfileId: string | null
   isProfilePartition: boolean
-}): boolean {
+}
+
+export function gateWebviewAttachForSessionInit(args: WebviewSessionInit): boolean {
   const resolved = resolveWebviewSessionReady(args)
   if (resolved.blocked) {
     const blockedPageId = args.attachArgument
@@ -42,13 +44,7 @@ export function gateWebviewAttachForSessionInit(args: {
     return false
   }
   if (resolved.ready) {
-    holdWebviewFirstLoadUntilReady(
-      args.embedder,
-      args.params,
-      resolved.ready,
-      args.extensionProfileId,
-      { attachToken: args.attachArgument, partition: args.partition }
-    )
+    holdWebviewFirstLoadUntilReady(args, resolved.ready)
   } else if (args.extensionProfileId) {
     void browserSessionRegistry.attachExtensions(args.extensionProfileId)
     holdWebviewFirstLoadForExtensionsIfLoaded(args.embedder, args.extensionProfileId, args.params)
@@ -84,11 +80,11 @@ function holdGuestLoad(guest: Electron.WebContents): PromiseWithResolvers<void> 
   return ready
 }
 
-function discardStoppedAttach(guest: Electron.WebContents): void {
+function discardStoppedAttach(guest: Electron.WebContents): boolean {
   const pageId = discardPendingBrowserPageAttach(guest)
   const page = pageId && pages.get(pageId)
-  if (!pageId || !page || !page.history) {
-    return
+  if (!pageId || !page) {
+    return false
   }
   const snapshot = page.history
   const { loadURL } = guest
@@ -98,9 +94,9 @@ function discardStoppedAttach(guest: Electron.WebContents): void {
       return guest.loadURL(url, options)
     }
     observeBrowserPageHistoryRestore(pageId, page, guest)
-    let retry = guest.navigationHistory.restore(snapshot)
+    let retry = snapshot ? guest.navigationHistory.restore(snapshot) : guest.loadURL(url, options)
     // Reloading the selected entry a second time would truncate its forward list.
-    if (url !== snapshot.entries[snapshot.index].url) {
+    if (snapshot && url !== snapshot.entries[snapshot.index].url) {
       void retry.catch(() => {})
       retry = guest.loadURL(url, options)
     }
@@ -111,6 +107,7 @@ function discardStoppedAttach(guest: Electron.WebContents): void {
       }
     })
   }
+  return true
 }
 
 // Electron forwards webview.loadURL to the guest. Queue it before Chromium starts the request.
@@ -124,7 +121,9 @@ function holdPageNavigation(
     | (PromiseWithResolvers<void> & { url: string; options?: Electron.LoadURLOptions })
     | undefined
   const aborted = (): Error => Object.assign(new Error('ERR_ABORTED'), { errno: -3 })
+  let stopped = false
   guest.stop = () => {
+    stopped = true
     queued?.reject(aborted())
     queued = undefined
     held?.reject(aborted())
@@ -144,6 +143,13 @@ function holdPageNavigation(
   return (start, error) => {
     guest.stop = stop
     const request = queued
+    guest.loadURL = loadURL
+    if (start && stopped && discardStoppedAttach(guest)) {
+      guestLoads.delete(guest)
+      request?.resolve(guest.loadURL(request.url, request.options))
+      held?.resolve(request?.promise)
+      return
+    }
     // Attach may request its own URL or only restore history. Both paths share the latest load.
     guest.loadURL = request ? () => request.promise : loadURL
     try {
@@ -165,25 +171,16 @@ function holdPageNavigation(
       held.resolve(guestLoads.get(guest))
     } finally {
       guest.loadURL = loadURL
-      if (start && !held) {
-        discardStoppedAttach(guest)
-      }
     }
     request?.resolve(guest.loadURL(request.url, request.options))
   }
 }
 
 /** Holds a webview's initial navigation until the guest attaches, `ready` settles, and optional profile extensions finish starting. */
-function holdWebviewFirstLoadUntilReady(
-  embedder: Electron.WebContents,
-  params: Record<string, string>,
-  ready: Promise<void>,
-  extensionProfileId: string | null,
-  options: { attachToken: string | null; partition: string }
-): void {
+function holdWebviewFirstLoadUntilReady(options: WebviewSessionInit, ready: Promise<void>): void {
+  const { embedder, params, extensionProfileId, attachArgument: deferredPageAttach } = options
   // Suppress unhandled rejections if guest creation is cancelled before web-contents-created fires.
   void ready.catch(() => {})
-  const deferredPageAttach = Boolean(options.attachToken)
   const assertProfileOwner = (): void => {
     const owner = browserSessionRegistry.profileIdForPartition(options.partition)
     if (!owner || owner !== extensionProfileId) {
@@ -299,10 +296,12 @@ function holdWebviewFirstLoadUntilReady(
           error
         )
         const pageId = deferredPageAttach ? discardPendingBrowserPageAttach(guest) : null
-        if (pageId && !embedder.isDestroyed() && current()) {
+        const page = pageId && pages.get(pageId)
+        if (pageId && page && !embedder.isDestroyed() && current()) {
+          observeBrowserPageHistoryRestore(pageId, page, guest)
           embedder.send('browser:attach-failed', {
             browserPageId: pageId,
-            attachToken: options.attachToken,
+            attachToken: deferredPageAttach,
             webContentsId: guest.id,
             reason: browserPageAttachFailureReason(error)
           })

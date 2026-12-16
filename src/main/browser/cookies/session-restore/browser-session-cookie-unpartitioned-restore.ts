@@ -13,7 +13,10 @@ import {
   exactCookieIdentitySet,
   liveCookieScopeKey
 } from './browser-session-cookie-scopes'
-import { admittedSessionCookieTracker } from './browser-session-cookie-tracker'
+import {
+  admittedSessionCookieTracker,
+  type SessionCookieTracker
+} from './browser-session-cookie-tracker'
 
 const activeNativeRestoreWrites = new Set<Promise<unknown>>()
 const NATIVE_WRITE_DRAIN_DEADLINE_MS = 500
@@ -31,6 +34,52 @@ export async function drainActiveNativeRestoreWrites(
 type UnpartitionedRestoreResult = {
   leftovers: CdpCookie[]
   aborted: boolean
+}
+
+// Keep sign-outs blocked through the CDP slot wait and any retry. Inserts need an exact CDP check.
+const pendingScopes = new WeakMap<
+  SessionCookieTracker,
+  { keys: Set<string>; dispose: () => void }
+>()
+
+function watchRestoreScopes(tracker: SessionCookieTracker, saved: CdpCookie[]): Set<string> {
+  const { target, changedScopes } = tracker
+  const previous = pendingScopes.get(tracker)
+  const keys = new Set<string>()
+  for (const cookie of saved) {
+    const key = cdpCookieScopeKey(cookie)
+    if (key && (changedScopes.get(key) !== 'other' || previous?.keys.has(key))) {
+      keys.add(key)
+    }
+  }
+  previous?.dispose()
+  const onChanged: SessionCookieTracker['onChanged'] = (_, cookie, cause, removed) => {
+    if (admittedSessionCookieTracker(target) !== tracker) {
+      dispose()
+    } else if (removed && cause !== 'overwrite') {
+      keys.delete(liveCookieScopeKey(cookie) ?? '')
+    }
+  }
+  const dispose = (): void => {
+    target.cookies.off('changed', onChanged)
+    pendingScopes.delete(tracker)
+  }
+  pendingScopes.set(tracker, { keys, dispose })
+  target.cookies.on('changed', onChanged)
+  void tracker.restored?.then(() => {
+    if (pendingScopes.get(tracker)?.keys !== keys) {
+      return
+    }
+    for (const key of keys) {
+      if (!tracker.unrestored.has(key)) {
+        keys.delete(key)
+      }
+    }
+    if (!keys.size) {
+      dispose()
+    }
+  })
+  return keys
 }
 
 /**
@@ -53,6 +102,7 @@ export async function restoreUnpartitionedCookies(
     if (!canContinue()) {
       return { leftovers: saved, aborted: true }
     }
+    const restorable = tracker && watchRestoreScopes(tracker, saved)
     const present = new Set((await target.cookies.get({})).map(liveCookieScopeKey))
     if (!canContinue()) {
       return { leftovers: saved, aborted: true }
@@ -101,7 +151,7 @@ export async function restoreUnpartitionedCookies(
       const key = cdpCookieScopeKey(cookie)
       return (
         !key ||
-        (tracker?.changedScopes.get(key) !== 'other' && (cookie.partitionKey || !restored.has(key)))
+        ((!restorable || restorable.has(key)) && (cookie.partitionKey || !restored.has(key)))
       )
     })
     return { leftovers, aborted }
@@ -177,8 +227,9 @@ export async function restoreLeftoverCookies(
     return []
   }
   const tracker = admittedSessionCookieTracker(target)
+  const pending = tracker && pendingScopes.get(tracker)
   const canRestore = (key: string): boolean =>
-    !isStopped() && tracker?.changedScopes.get(key) !== 'other'
+    !isStopped() && (pending ? pending.keys.has(key) : tracker?.changedScopes.get(key) !== 'other')
   try {
     const copied = await mergeRestoredCookies(target, saved, canRestore)
     if (isStopped() || copied === saved.length) {

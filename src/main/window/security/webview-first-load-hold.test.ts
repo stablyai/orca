@@ -169,7 +169,7 @@ it('discards the held first load if its profile is deleted during the clear', as
   }
 })
 
-it('restores both sides of the selected history entry on retry after Stop', async () => {
+it.each(['before', 'after'])('keeps history on Reload %s readiness', async (when) => {
   const finish = Promise.withResolvers<void>()
   const { guest, pageId, release, loads, url } = attachDuringClear(finish.promise)
   const page = pages.get(pageId)!
@@ -183,11 +183,14 @@ it('restores both sides of the selected history entry on retry after Stop', asyn
   }
   try {
     guest.stop()
-    release?.()
-    await new Promise<void>((resolve) => setImmediate(resolve))
+    if (when === 'after') {
+      release?.()
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    }
     expect(guest.getURL()).toBe('')
     const retry = guest.loadURL(url)
     const ready = waitForBrowserPageReady(pageId, guest).then(() => guest.getURL())
+    release?.()
     finish.resolve()
     await retry
     expect(await ready).toBe(url)
@@ -201,12 +204,15 @@ it('restores both sides of the selected history entry on retry after Stop', asyn
   }
 })
 
-it('rejects commands after a proxy timeout until a recovery navigation commits', async () => {
+it.each([true, false])('recovers after a proxy timeout with history=%s', async (withHistory) => {
   const ready = Promise.withResolvers<void>()
   const pending = vi
     .spyOn(browserSessionRegistry, 'whenSessionInitializing')
     .mockReturnValueOnce(ready.promise)
   const { guest, pageId, release, url } = attachDuringClear()
+  if (withHistory) {
+    pages.get(pageId)!.history = { entries: [{ url, title: 'Saved page' }], index: 0 }
+  }
   try {
     const command = waitForBrowserPageReady(pageId, guest)
     ready.reject(new Error('browser_session_proxy_timeout'))
