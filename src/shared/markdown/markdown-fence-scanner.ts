@@ -111,6 +111,7 @@ export function forEachMarkdownLine(
 
 /** Offsets of every fenced code block, including its delimiter lines. */
 export function getMarkdownFenceRanges(content: string): MarkdownFenceRanges {
+  if(!content.includes('```') && !content.includes('~~~')) return []
   const ranges: [number, number][] = []
   const tracker = createMarkdownFenceTracker()
   let openStart = -1
