@@ -54,7 +54,7 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
       return false
     }
     const saved = read.values[0]
-    if (saved !== marker) {
+    if (saved !== marker || (saved === null && pending)) {
       marker = saved
       publish(saved === null ? undefined : Symbol())
     }
@@ -63,12 +63,18 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
   async function clear() {
     // A late reply or acknowledgement must not erase a newer page's warning.
     const expected = marker
-    if (!expected || !(await restore()) || marker !== expected) {
+    if (!(await restore())) {
       return false
     }
-    if (!(await store?.write('draft', [{ key, value: null, expectedValue: expected }]))?.written) {
-      await restore()
-      return false
+    if (!expected || marker !== expected) {
+      return marker === null
+    }
+    const reply = await store
+      ?.write('draft', [{ key, value: null, expectedValue: expected }])
+      .catch(() => undefined)
+    if (!reply?.written) {
+      // The shell may have deleted the marker before its reply was lost.
+      return (await restore()) && marker === null
     }
     marker = null
     publish()
@@ -108,8 +114,11 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         active--
         if (unknown) {
           publish(Symbol())
-        } else if (!active && !pending && !(await clear().catch(() => false))) {
-          publish(Symbol())
+        } else if (!active && !pending) {
+          const cleared = await clear().catch(() => false)
+          if (!cleared && marker !== null && !pending) {
+            publish(Symbol())
+          }
         }
       }),
     acknowledge: (token: symbol) =>

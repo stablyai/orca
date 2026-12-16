@@ -6,7 +6,7 @@ import {
 } from '../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import { mobileMcpAppOutcome } from './mobile-native-chat-mcp-app-outcome'
 
-function mount(rows: Map<string, string>, writable = true) {
+function mount(rows: Map<string, string>, writable = true, loseDeleteReply = false) {
   const store: PageDeviceStore = {
     available: () => true,
     read: async (_, keys) => ({ status: 'ok', values: keys.map((key) => rows.get(key) ?? null) }),
@@ -20,6 +20,9 @@ function mount(rows: Map<string, string>, writable = true) {
         }
         if (value === null) {
           rows.delete(key)
+          if (loseDeleteReply) {
+            return { written: false, refusal: 'unavailable' }
+          }
         } else {
           rows.set(key, value)
         }
@@ -79,4 +82,28 @@ it('admits only one of two pages that read the same empty row', async () => {
   const left = mount(rows)
   const right = mount(rows)
   expect((await Promise.all([left.begin(), right.begin()])).sort()).toEqual(['started', 'unknown'])
+})
+
+it('allows the same page to continue when another page already acknowledged a known result', async () => {
+  const rows = new Map<string, string>()
+  const sending = mount(rows)
+  expect(await sending.begin()).toBe('started')
+  const other = mount(rows)
+  expect(await other.begin()).toBe('unknown')
+  const warning = other.snapshot()
+  if (!warning) {
+    throw new Error('Missing warning')
+  }
+  await other.acknowledge(warning)
+  await sending.finish(false)
+  expect(sending.snapshot()).toBeUndefined()
+  expect(await sending.begin()).toBe('started')
+})
+
+it('reconciles a lost deletion reply against the durable row before warning', async () => {
+  const view = mount(new Map(), true, true)
+  expect(await view.begin()).toBe('started')
+  await view.finish(false)
+  expect(view.snapshot()).toBeUndefined()
+  expect(await view.begin()).toBe('started')
 })
