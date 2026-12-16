@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useShallow } from '@/store/shallow'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -8,7 +8,7 @@ import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/liv
 import type { AppState } from '@/store/types'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
-import { useSettingsNavigationMetadata } from '@/components/settings/navigation/useSettingsNavigationMetadata'
+import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/unlisted-session-workspaces'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { dedupePaletteWorktrees } from '@/lib/workspace/search/palette-repo-resolution'
@@ -194,7 +194,7 @@ export function useWorktreeJumpPaletteStoreState({
   const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
   const openNewMarkdownInActiveWorkspace = appStoreActions.openNewMarkdownInActiveWorkspace
   const openNewTerminalTabInActiveWorkspace = appStoreActions.openNewTerminalTabInActiveWorkspace
-  const settingsSections = useSettingsNavigationMetadata(undefined, resultsReady)
+  const [settingsSections, setSettingsSections] = useState<SettingsNavSection[]>([])
 
   return {
     visible,
@@ -268,6 +268,7 @@ export function useWorktreeJumpPaletteStoreState({
     openNewMarkdownInActiveWorkspace,
     openNewTerminalTabInActiveWorkspace,
     settingsSections,
+    setSettingsSections,
     statusInputsLingering: lingering
   }
 }
