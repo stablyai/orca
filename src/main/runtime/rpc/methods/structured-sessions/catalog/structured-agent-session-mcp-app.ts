@@ -17,7 +17,10 @@ import { mcpAppDocumentPage } from '../../../../../../shared/native-chat/mcp-app
 import { guardMcpAppAction } from '../../../../../native-chat/mcp-apps/mcp-app-action-guard'
 import { resolveMcpAppCompletion } from '../../../../../native-chat/mcp-apps/mcp-app-previews'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
-import { McpAppToolOutcomeUnknown } from '../../../../../native-chat/mcp-apps/mcp-app-tool-outcome'
+import {
+  claimMobileMcpAppCall,
+  McpAppToolOutcomeUnknown
+} from '../../../../../native-chat/mcp-apps/mcp-app-tool-outcome'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
 import {
   inspectMcpAppModelContext,
@@ -165,6 +168,8 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         if (confirmed && ctx.clientKind === 'mobile') {
           throw new Error('This tool requires confirmation on a computer.')
         }
+        using _mobileCall =
+          ctx.clientKind === 'mobile' ? claimMobileMcpAppCall(sessionId, itemId, viewId) : undefined
         using action = guardMcpAppAction(sessionId, itemId, viewId)
         const { app, agent } = await actionableApp(ctx, sessionId, itemId, viewId)
         action.check()

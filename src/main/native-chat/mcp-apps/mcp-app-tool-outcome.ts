@@ -9,6 +9,22 @@ export class McpAppToolOutcomeUnknown extends Error {
   }
 }
 
+// Another phone page may acknowledge its marker while the original request is still executing.
+const mobileCalls = new Set<string>()
+
+export function claimMobileMcpAppCall(sessionId: string, itemId: string, viewId?: string) {
+  const key = JSON.stringify([sessionId, itemId, viewId])
+  if (mobileCalls.has(key)) {
+    throw new McpAppToolOutcomeUnknown()
+  }
+  mobileCalls.add(key)
+  return {
+    [Symbol.dispose]() {
+      mobileCalls.delete(key)
+    }
+  }
+}
+
 // Only wrap the invocation. Discovery and permission failures precede any side effect.
 export async function invokeMcpAppTool(
   invoke: () => Promise<unknown>,

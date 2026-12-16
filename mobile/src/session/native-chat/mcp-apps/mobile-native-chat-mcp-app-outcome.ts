@@ -32,6 +32,7 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
   const listeners = new Set<() => void>()
   let pending: symbol | undefined
   let marker: string | null = null
+  let lostReply = false
   let active = 0
   let chain = Promise.resolve()
   function serialize<T>(run: () => Promise<T>): Promise<T> {
@@ -54,9 +55,11 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
       return false
     }
     const saved = read.values[0]
-    if (saved !== marker || (saved === null && pending)) {
+    if (saved !== marker) {
       marker = saved
-      publish(saved === null ? undefined : Symbol())
+      if (saved !== null || !lostReply) {
+        publish(saved === null ? undefined : Symbol())
+      }
     }
     return true
   }
@@ -113,7 +116,16 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
       serialize(async () => {
         active--
         if (unknown) {
+          lostReply = true
           publish(Symbol())
+          // Restore a deleted marker without replacing a later call's marker.
+          const value = encodeDeviceStoreValue(randomV4Uuid())
+          const reply = await store
+            ?.write('draft', [{ key, value, expectedValue: null }])
+            .catch(() => undefined)
+          if (reply?.written) {
+            marker = value
+          }
         } else if (!active && !pending) {
           const cleared = await clear().catch(() => false)
           if (!cleared && marker !== null && !pending) {
@@ -123,8 +135,11 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
       }),
     acknowledge: (token: symbol) =>
       serialize(async () => {
-        if (pending === token && !active) {
-          await clear()
+        if (pending === token && !active && (await clear())) {
+          lostReply = false
+          if (pending) {
+            publish()
+          }
         }
       })
   }
