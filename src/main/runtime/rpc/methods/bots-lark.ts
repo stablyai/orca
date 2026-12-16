@@ -246,9 +246,7 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkPeople,
     handler: ({ appId, query }, ctx): Promise<ConnectorLarkResult<ConnectorLarkPeopleResult>> =>
-      larkRpc.withHost(ctx, async (host) =>
-        ok({ people: await listLarkCandidatePeople(host, appId, query) })
-      )
+      larkRpc.withHost(ctx, async (host) => ok(await listLarkCandidatePeople(host, appId, query)))
   }),
   defineMethod({
     name: 'bots.lark.disconnect',

@@ -32872,7 +32872,6 @@
       "reachGoogleDrive": "Usar seus arquivos do Drive",
       "reachGoogleDocs": "Ler e editar seus Docs",
       "reachGoogleSheets": "Ler e editar suas Planilhas",
-      "confirmRoleWarning": "Qualquer pessoa com {{roles}} em {{server}} — incluindo quem for adicionado depois — pode fazer solicitações a {{name}} e usar suas ferramentas. As aprovações ainda dependem de você.",
       "reachDiscord": "Publicar no Discord como {{name}}",
       "reachTelegram": "Publicar no Telegram como {{name}}",
       "reachLark": "Publicar no Feishu / Lark como {{name}}"
@@ -35047,13 +35046,9 @@
         "appAlreadyLinked": "Este app do {{service}} já está conectado em outro computador. Desconecte-o lá ou use outro app."
       },
       "whoCanAsk": {
-        "searchIn": "Buscar pessoas em {{org}}",
         "peopleIn": "Pessoas em {{org}}",
-        "noMatch": "Nenhuma pessoa corresponde a “{{query}}”",
-        "noMatchDetail": "As pessoas que {{name}} viu em {{org}} aparecem aqui.",
         "outsiders": "Todos os outros em {{org}} são informados de que apenas o proprietário ou pessoas convidadas podem fazer solicitações.",
-        "notYet": "Reconecte o {{service}} para adicionar pessoas de {{org}}.",
-        "loadFailed": "Não foi possível carregar pessoas do {{service}}. Tente novamente."
+        "notYet": "Reconecte o {{service}} para adicionar pessoas de {{org}}."
       },
       "connection": {
         "diagnosticsCopied": "Diagnóstico copiado para a área de transferência",
