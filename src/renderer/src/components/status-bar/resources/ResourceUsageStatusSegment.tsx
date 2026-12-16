@@ -1,5 +1,7 @@
+import { HeavyCommandPanel } from '../../host-workloads/HeavyCommandPanel'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '../../settings/host-scope/settings-host-scope'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Activity, Sparkles, Terminal } from 'lucide-react'
+import { Activity, ListOrdered, Sparkles, Terminal } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ResourcePtyPanel, type ResourcePtyEndAllConfirmation } from './pty/ResourcePtyPanel'
 import React, { useRef, useState } from 'react'
@@ -18,16 +20,9 @@ import { DaemonActionDialog } from '../../shared/useDaemonActions'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { useResourceUsageStatusController } from './use-resource-usage-status-controller'
 import { renderResourceUsageStatusTrigger } from './popover/resource-usage-status-trigger'
-import {
-  renderDaemonUnreachableBanner,
-  renderResourceUsagePopoverHeaderActions,
-  renderResourceUsageSummary
-} from './popover/resource-usage-popover-summary'
+import * as summary from './popover/resource-usage-popover-summary'
 import { renderResourceUsagePopoverBody } from './popover/resource-usage-popover-body'
-import {
-  OrphanTerminalsBanner,
-  ResourceUsageCleanupPanel
-} from './popover/resource-usage-cleanup-panel'
+import * as cleanupPanel from './popover/resource-usage-cleanup-panel'
 import { renderResourceUsageKillDialog } from './popover/resource-usage-kill-dialog'
 import { HostRecoveryBlock } from './popover/resource-usage-host-notice-row'
 import { LocalOnlyGate } from './popover/resource-usage-machine-scope'
@@ -44,12 +39,6 @@ export const ResourceUsageStatusSegment = React.memo(
     const {
       open,
       setOpen,
-      sortOption,
-      setSortOption,
-      collapsedRepos,
-      collapsedWorktrees,
-      appCollapsed,
-      setAppCollapsed,
       activeWorktreeId,
       killConfirm,
       setKillConfirm,
@@ -168,36 +157,39 @@ export const ResourceUsageStatusSegment = React.memo(
                       <span className="size-1.5 rounded-full bg-theme-accent" aria-hidden />
                     ) : null}
                   </TabsTrigger>
+                  <TabsTrigger value="commands">
+                    <ListOrdered aria-hidden="true" className="size-3" />
+                    {t('heavyCommands.tab', 'Commands')}
+                  </TabsTrigger>
                 </TabsList>
                 <div className="flex items-center">
-                  {renderResourceUsagePopoverHeaderActions(
-                    {
-                      daemonActions,
-                      beforeMenu: controller.machine.hasOtherMachines && (
-                        <UsageMachineSwitcher machine={controller.machine} iconOnly />
-                      ),
-                      serverShown: serverEnvironmentId !== null,
-                      stale:
-                        (controller.selectedTab === 'resources' ||
-                          controller.selectedTab === 'cleanup') &&
-                        !daemonUnreachable &&
-                        sessionsOnlyError,
-                      staleSince:
-                        controller.resourcesObservedAt === null
-                          ? null
-                          : new Date(controller.resourcesObservedAt).toLocaleTimeString(intlLocale),
-                      onRefresh: serverEnvironmentId
-                        ? controller.selectedTab === 'resources'
-                          ? controller.refreshResources
-                          : undefined
-                        : controller.selectedTab === 'ptys'
-                          ? () => void controller.localPtyInventory.refreshSessions()
-                          : controller.selectedTab === 'cleanup'
-                            ? controller.refreshCleanupSessions
-                            : controller.refreshResources
-                    },
-                    t
-                  )}
+                  {controller.selectedTab !== 'commands' &&
+                    summary.renderResourceUsagePopoverHeaderActions(
+                      {
+                        daemonActions,
+                        beforeMenu: controller.machine.hasOtherMachines && (
+                          <UsageMachineSwitcher machine={controller.machine} iconOnly />
+                        ),
+                        stale:
+                          (controller.selectedTab === 'resources' ||
+                            controller.selectedTab === 'cleanup') &&
+                          !daemonUnreachable &&
+                          sessionsOnlyError,
+                        staleSince:
+                          controller.resourcesObservedAt === null
+                            ? null
+                            : new Date(controller.resourcesObservedAt).toLocaleTimeString(
+                                intlLocale
+                              ),
+                        onRefresh:
+                          controller.selectedTab === 'ptys'
+                            ? () => void controller.localPtyInventory.refreshSessions()
+                            : controller.selectedTab === 'cleanup'
+                              ? controller.refreshCleanupSessions
+                              : controller.refreshResources
+                      },
+                      t
+                    )}
                 </div>
               </div>
               <TabsContent
@@ -209,10 +201,10 @@ export const ResourceUsageStatusSegment = React.memo(
                     {controller.actionError}
                   </p>
                 )}
-                {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
+                {daemonUnreachable && summary.renderDaemonUnreachableBanner({ daemonActions }, t)}
                 {(ownerSplit || serverProblem) && (
                   <div className="min-h-0 max-h-[40%] overflow-y-auto scrollbar-sleek">
-                    {renderResourceUsageSummary(
+                    {summary.renderResourceUsageSummary(
                       {
                         ownerSplit,
                         hostTotalMemory: resourceSnapshot?.host.totalMemory,
@@ -225,7 +217,7 @@ export const ResourceUsageStatusSegment = React.memo(
                     )}
                   </div>
                 )}
-                <OrphanTerminalsBanner
+                <cleanupPanel.OrphanTerminalsBanner
                   orphanCount={orphanCount}
                   endingOrphans={endingOrphans}
                   onEndOrphans={handleKillOrphans}
@@ -239,12 +231,12 @@ export const ResourceUsageStatusSegment = React.memo(
                     teammateRows,
                     resourceSnapshot,
                     memoryUnavailable,
-                    sortOption,
-                    setSortOption,
+                    sortOption: controller.sortOption,
+                    setSortOption: controller.setSortOption,
                     memoryMetricCopy,
-                    collapsedRepos,
+                    collapsedRepos: controller.collapsedRepos,
                     toggleRepo,
-                    collapsedWorktrees,
+                    collapsedWorktrees: controller.collapsedWorktrees,
                     activeWorktreeId,
                     toggleWorktree,
                     navigateToWorktree,
@@ -253,8 +245,8 @@ export const ResourceUsageStatusSegment = React.memo(
                     sharedAgentUsage,
                     deleteWorktree,
                     handleKillSession,
-                    appCollapsed,
-                    setAppCollapsed,
+                    appCollapsed: controller.appCollapsed,
+                    setAppCollapsed: controller.setAppCollapsed,
                     daemonUnreachable,
                     hostRecovery:
                       serverEnvironmentId && serverProblem ? (
@@ -293,7 +285,7 @@ export const ResourceUsageStatusSegment = React.memo(
                 className="flex min-h-0 flex-col data-[state=inactive]:hidden"
               >
                 <LocalOnlyGate tab="cleanup" controller={controller}>
-                  <ResourceUsageCleanupPanel
+                  <cleanupPanel.ResourceUsageCleanupPanel
                     orphanCount={orphanCount}
                     endingOrphans={endingOrphans}
                     actionError={controller.actionError}
@@ -305,6 +297,13 @@ export const ResourceUsageStatusSegment = React.memo(
                 </LocalOnlyGate>
               </TabsContent>
             </div>
+            <TabsContent value="commands" className="min-h-0 data-[state=inactive]:hidden">
+              <div className="h-full overflow-y-auto scrollbar-sleek">
+                {controller.commandViewActive ? (
+                  <HeavyCommandPanel compact scope={LOCAL_SETTINGS_HOST_SCOPE} />
+                ) : null}
+              </div>
+            </TabsContent>
           </Tabs>
         </PopoverContent>
         {/* Why: hoisted to a sibling of PopoverContent — nested, the Dialog unmounts with the popover mid-interaction and the kill-confirm flow disappears. */}

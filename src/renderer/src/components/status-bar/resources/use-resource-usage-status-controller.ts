@@ -26,7 +26,7 @@ import { useResourceMemorySnapshot } from './use-resource-memory-snapshot'
 import { trackResourceManagerOpen } from './resource-manager-open-request'
 import { appStoreActions } from '@/store/actions'
 
-let lastSelectedResourceTab: 'resources' | 'ptys' | 'cleanup' = 'resources'
+let lastSelectedResourceTab: 'resources' | 'ptys' | 'cleanup' | 'commands' = 'resources'
 
 const NO_SESSIONS: readonly PtyListedSession[] = []
 
@@ -48,7 +48,7 @@ export function useResourceUsageStatusController() {
   const [selectedTab, setSelectedTabState] = useState(lastSelectedResourceTab)
   useEffect(() => (open ? trackResourceManagerOpen() : undefined), [open])
   const setSelectedTab = (tab: string): void => {
-    if (tab === 'resources' || tab === 'ptys' || tab === 'cleanup') {
+    if (tab === 'resources' || tab === 'ptys' || tab === 'cleanup' || tab === 'commands') {
       lastSelectedResourceTab = tab
       setSelectedTabState(tab)
     }
@@ -259,6 +259,7 @@ export function useResourceUsageStatusController() {
     selectedTab,
     setSelectedTab,
     ptyViewActive,
+    commandViewActive: tabActive && selectedTab === 'commands',
     resourceViewActive,
     localPtyInventory,
     resourcesObservedAt,

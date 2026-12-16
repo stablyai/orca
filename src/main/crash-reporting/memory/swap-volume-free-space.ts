@@ -1,5 +1,4 @@
-import { statfs } from 'node:fs/promises'
-import path from 'node:path'
+import { readVolumeFreeSpaceBytes, systemVolumeRoot } from '../../filesystem/system-volume-space'
 
 // Volume space is context only: Windows pagefile location and growth limits are unknown here.
 // Linux is excluded because free filesystem space cannot expand fixed swap or zram.
@@ -17,11 +16,9 @@ type SwapVolumeFreeSpaceReader = (
 ) => Promise<SwapVolumeFreeSpace | undefined>
 
 function swapVolumeAnchor(platform: NodeJS.Platform): string | undefined {
-  if (platform === 'win32') {
-    const anchor = process.env.SystemRoot || process.env.SystemDrive
-    return anchor ? path.parse(anchor).root || anchor : undefined
-  }
-  return platform === 'darwin' ? path.sep : undefined
+  return platform === 'darwin' || platform === 'win32'
+    ? (systemVolumeRoot(platform) ?? undefined)
+    : undefined
 }
 
 function volumeLabel(root: string): string {
@@ -36,15 +33,10 @@ async function statfsSwapVolumeFreeSpace(
   if (!root) {
     return undefined
   }
-  try {
-    const stats = await statfs(root)
-    const bytes = Number(stats.bsize) * Number(stats.bavail)
-    return Number.isFinite(bytes)
-      ? { freeMB: Math.round(Math.max(0, bytes) / BYTES_PER_MB), volume: volumeLabel(root) }
-      : undefined
-  } catch {
-    return undefined
-  }
+  const bytes = await readVolumeFreeSpaceBytes(root)
+  return bytes === null
+    ? undefined
+    : { freeMB: Math.round(bytes / BYTES_PER_MB), volume: volumeLabel(root) }
 }
 
 let swapVolumeFreeSpaceReader: SwapVolumeFreeSpaceReader = statfsSwapVolumeFreeSpace

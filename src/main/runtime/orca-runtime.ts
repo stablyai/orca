@@ -18,10 +18,7 @@ import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-tempo
 import { OrcaRuntimeWithWindowOwnership } from './window-ownership/orca-runtime-window-ownership'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
-import type {
-  AgentLaunchTabPublished,
-  AgentLaunchTabPublishRequest
-} from '../../shared/agent-launch/contracts/agent-launch-tab-publication'
+import type * as tabPublication from '../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type {
   AgentLaunchPaneAddress,
   AgentLaunchPaneVerdict
@@ -245,8 +242,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
 
   /** Publish before spawn when a window owns the layout; otherwise return null. */
   publishAgentLaunchTab = (
-    request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
-  ): Promise<AgentLaunchTabPublished> | null =>
+    request: Omit<tabPublication.AgentLaunchTabPublishRequest, 'requestId'>
+  ): Promise<tabPublication.AgentLaunchTabPublished> | null =>
     this.hasAuthoritativeWindow()
       ? (this.windowNotifierFor(request.worktreeId)?.publishAgentLaunchTab?.(request) ?? null)
       : null
@@ -267,6 +264,9 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   /** Startup settled; opening still waits for a launch-capable client. */
   noteAgentLaunchStartupSettled(): void {
     this.agentLaunchRecordWarmup.startupSettled()
+    void import('../host-workloads/heavy-command-host')
+      .then(({ prepareHeavyCommandHost }) => prepareHeavyCommandHost())
+      .catch((error: unknown) => console.warn('[heavy-commands] Host queue unavailable:', error))
     // Retry only: watches are admitted by the host's serving milestone, which this timer can precede.
     this.startPullRequestWatches()
   }

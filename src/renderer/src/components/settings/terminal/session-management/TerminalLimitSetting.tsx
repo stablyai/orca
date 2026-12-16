@@ -1,3 +1,4 @@
+import { runtimeHostContactForEntry } from '../../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   terminalLimitInputMaximum,
@@ -19,7 +20,6 @@ import {
 } from '@/runtime/rpc/environment-revisions/host-identity-fence'
 import type { HostRoute } from '@/runtime/rpc/targets/runtime-client-target'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { runtimeHostContactForEntry } from '../../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import { getTerminalLimitSearchKeywords } from '../platform/terminal-advanced-platform-search'
 
 export function TerminalLimitSetting({ scope }: { scope: SettingsHostScope }): React.JSX.Element {

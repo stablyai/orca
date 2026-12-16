@@ -5,7 +5,6 @@ import type {
   WorkerThreadRequestOwner,
   WorkerThreadRequestQueueOptions
 } from './worker-thread-transport'
-import { UTILITY_WORKER_HOST_PAUSED } from '../utility-worker-host/utility-worker-host-protocol'
 
 export type { WorkerThreadRequestOwner, WorkerThreadRequestQueueOptions }
 
@@ -178,6 +177,9 @@ export class WorkerThreadRequestQueue<
       return
     }
     this.active = call
+    if (this.options.keepProcessAliveDuringRequests) {
+      worker.ref?.()
+    }
     this.host.clearIdleTimer()
     this.armDeadline(call)
     try {
@@ -287,14 +289,7 @@ export class WorkerThreadRequestQueue<
   private failQueuedAsUnavailable(): void {
     const pending = this.queue
     this.queue = []
-    const failure = this.host.spawnFailure
-    const paused =
-      failure instanceof Error && 'code' in failure && failure.code === UTILITY_WORKER_HOST_PAUSED
-    const reason = this.host.isRetiring
-      ? 'previous worker still exiting'
-      : paused
-        ? failure.message
-        : 'worker spawn failed'
+    const reason = this.host.unavailableReason
     for (const call of pending) {
       this.settle(call, () => call.reject(this.options.createUnavailableError(reason)))
     }
@@ -316,6 +311,9 @@ export class WorkerThreadRequestQueue<
     if (this.queue.length > 0) {
       this.pump()
     } else {
+      if (!this.active && this.options.keepProcessAliveDuringRequests) {
+        this.host.current?.unref()
+      }
       this.host.scheduleIdleTeardown()
     }
   }

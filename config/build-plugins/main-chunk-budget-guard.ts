@@ -99,6 +99,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'profile-state-writer-worker-entry': 1048 * 1024,
   // Shares the packed-worker-zodfree bucket that multi-window ownership code grew by ~1 KB.
   'codex-project-trust-worker-entry': 1032 * 1024,
+  'heavy-command-worker-entry': 1024 * 1024,
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
   'computer-sidecar': 1024 * 1024,

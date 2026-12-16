@@ -3,6 +3,7 @@ import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 
 // Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
 export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
+  'heavy-command-worker-entry',
   'daemon-entry',
   'daemon-relay-entry',
   'session-scanner-service-entry',
@@ -69,6 +70,7 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'worktree-catalog-worker-entry',
   'profile-state-writer-worker-entry',
   'codex-project-trust-worker-entry',
+  'heavy-command-worker-entry',
   'codex-history-disk-usage-worker-entry',
   'codex-rollout-history-references-worker-entry',
   'computer-sidecar',
@@ -171,6 +173,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-light`, priority: 60.7 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`, priority: 60.6 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light`, priority: 60.5 },
+  { name: `${UNPACKED_CHUNK_PREFIX}backend-bootstrap`, priority: 60.3 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-zod-isolated`, priority: 60.2 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-startup`, priority: 60 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon`, priority: 55 },
