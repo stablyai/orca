@@ -69,6 +69,7 @@ export const commentsPanel = defineFixture({
       commentsLoading={false}
       retryComments={() => {}}
       onUse={() => {}}
+      startMode="workspace"
       actionItems={[]}
     />
   ),

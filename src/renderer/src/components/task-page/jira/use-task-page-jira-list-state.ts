@@ -22,6 +22,11 @@ import type {
 import { jiraListPrioritiesForTarget } from '@/runtime/jira/runtime-jira-detail-client'
 import { loadJiraLinkedView, saveJiraLinkedView } from './listing/jira-linked-view-storage'
 import {
+  loadJiraStartMode,
+  saveJiraStartMode,
+  type JiraStartMode
+} from './listing/jira-start-mode-storage'
+import {
   loadJiraViewMode,
   saveJiraViewMode,
   type JiraViewMode
@@ -104,6 +109,18 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     setJiraViewModeState(mode)
     saveJiraViewMode(mode)
   }, [])
+  const [jiraStartMode, setJiraStartModeState] = useState<JiraStartMode>(loadJiraStartMode)
+  const setJiraStartMode = useCallback(
+    (mode: JiraStartMode) => {
+      setJiraStartModeState(mode)
+      saveJiraStartMode(mode)
+      // Why: starting in chat creates no workspace, so the Has Workspace view has nothing to show.
+      if (mode === 'chat') {
+        setJiraHasWorkspace(false)
+      }
+    },
+    [setJiraHasWorkspace]
+  )
   const [jiraCurrentSprint, setJiraCurrentSprint] = useState(false)
   const [jiraRefreshNonce, setJiraRefreshNonce] = useState(0)
   const [jiraProjectStatusOrder, setJiraProjectStatusOrder] = useState<{
@@ -230,6 +247,8 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     setActiveJiraPreset,
     jiraViewMode,
     setJiraViewMode,
+    jiraStartMode,
+    setJiraStartMode,
     jiraCurrentSprint,
     setJiraCurrentSprint,
     jiraRefreshNonce,

@@ -30,6 +30,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { WorkItemIssueSourceIndicator } from './work-item-issue-source-indicator'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { TaskStartChatMenuItem, TaskStartSplitButton } from '@/components/task-page/task-start-menu'
 
 export function GitHubItemDialogIssueHeader({
   workItem,
@@ -213,6 +214,7 @@ export function GitHubItemDialogIssueHeader({
                     <Plus className="size-4" />
                     {t('auto.components.GitHubItemDialog.36182aa57f', 'Start new workspace')}
                   </DropdownMenuItem>
+                  <TaskStartChatMenuItem source={{ provider: 'github', ...workItem }} />
                   <DropdownMenuItem onSelect={() => openAppHttpLink(workItem.url)}>
                     <ExternalLink className="size-4" />
                     {t('auto.components.GitHubItemDialog.3fdf777817', 'Open on GitHub')}
@@ -220,16 +222,12 @@ export function GitHubItemDialogIssueHeader({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => onUse(workItem)}
-                className="gap-1.5 whitespace-nowrap"
-                aria-label={t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
-              >
-                {t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
-                <ArrowRight className="size-3.5" />
-              </Button>
+              <TaskStartSplitButton
+                source={{ provider: 'github', ...workItem }}
+                label={t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
+                ariaLabel={t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
+                onStartWorkspace={() => onUse(workItem)}
+              />
             )}
           </div>
         </div>
