@@ -27,7 +27,10 @@ import {
 export const createCommentMutationActions = (
   set: Parameters<StateCreator<AppState>>[0],
   get: Parameters<StateCreator<AppState>>[1]
-): Pick<GitHubSlice, 'addPRReviewCommentReply' | 'setPRCommentReaction'> => ({
+): Pick<
+  GitHubSlice,
+  'addPRReviewCommentReply' | 'setPRCommentReaction' | 'patchCachedPRComments'
+> => ({
   addPRReviewCommentReply: async (repoPath, prNumber, commentId, body, options) => {
     try {
       const repo = findRepoForGitHubOwner(
@@ -229,5 +232,45 @@ export const createCommentMutationActions = (
     } catch {
       return false
     }
+  },
+
+  patchCachedPRComments: (repoPath, prNumber, updater, options) => {
+    const repo = findRepoForGitHubOwner(
+      get(),
+      options?.repoId,
+      repoPath,
+      options?.repoOwnerExecutionHostId
+    )
+    const repoId = options?.repoId ?? repo?.id
+    const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
+    const cacheKey = sourceScopedRepoCacheKey(
+      repoPath,
+      repoId,
+      prCommentsCacheSuffix(prNumber, options?.prRepo),
+      requestSettings,
+      repo?.connectionId,
+      repo?.executionHostId,
+      options?.sourceContext,
+      repo !== undefined
+    )
+    set((state) => {
+      const entry = state.commentsCache[cacheKey]
+      if (!entry?.data) {
+        return state
+      }
+      const nextData = updater(entry.data)
+      if (nextData === entry.data) {
+        return state
+      }
+      return {
+        commentsCache: {
+          ...state.commentsCache,
+          [cacheKey]: {
+            ...entry,
+            data: nextData
+          }
+        }
+      }
+    })
   }
 })

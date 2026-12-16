@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useAppStore } from '@/store/index'
+import { ENTRY_REFRESH_GRACE_MS } from './checks-entry-refresh'
 import {
   REVIEW_REFRESH_COOLDOWN_MS,
   subscribePRAutoRefreshCadence,
@@ -29,6 +31,7 @@ export function useChecksDetailTimer({
 }): void {
   const {
     activeGitLabReview,
+    checksCacheKey,
     pr,
     prNumber,
     isPanelVisible,
@@ -42,14 +45,23 @@ export function useChecksDetailTimer({
   const isGitLabReview = activeGitLabReview !== null
   // A new identity always schedules this timer's wake read, which settles what it resets. GitHub
   // comments have their own read (review data), so only a GitLab read owns comments here.
-  const [readIdentity, setReadIdentity] = useState(requestIdentity)
+  const [readIdentity, setReadIdentity] = useState<string | null>(null)
   if (readIdentity !== requestIdentity) {
+    const initialMount = readIdentity === null
     setReadIdentity(requestIdentity)
-    setChecks(null)
-    setChecksLoading(false)
-    if (isGitLabReview) {
-      setComments(undefined)
-      setCommentsLoading(false)
+    const seededChecks =
+      !isGitLabReview && checksCacheKey
+        ? (useAppStore.getState().checksCache[checksCacheKey]?.data ?? null)
+        : null
+    if (!initialMount || seededChecks !== null) {
+      setChecks(seededChecks)
+    }
+    if (!initialMount) {
+      setChecksLoading(false)
+      if (isGitLabReview) {
+        setComments(undefined)
+        setCommentsLoading(false)
+      }
     }
   }
   const refreshRef = useRef<(() => void) | null>(null)
@@ -132,10 +144,18 @@ export function useChecksDetailTimer({
         }
         const token = Symbol()
         const shown = wakeNextReadRef.current
+        const currentChecksCacheKey = modelRef.current.checksCacheKey
+        const currentChecksFetchedAt = currentChecksCacheKey
+          ? useAppStore.getState().checksCache[currentChecksCacheKey]?.fetchedAt
+          : modelRef.current.checksFetchedAt
+        const checksEntryStale =
+          !isGitLabReview &&
+          (currentChecksFetchedAt === undefined ||
+            currentChecksFetchedAt < now - ENTRY_REFRESH_GRACE_MS)
         const force =
           forceNextFetchRef.current ||
           trigger === 'visibility' ||
-          (shown && Number.isFinite(lastAttemptAtRef.current))
+          (shown && (Number.isFinite(lastAttemptAtRef.current) || checksEntryStale))
         wakeNextReadRef.current = false
         lastAttemptAtRef.current = now
         nextAttemptAtRef.current = Infinity

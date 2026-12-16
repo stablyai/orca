@@ -1,5 +1,6 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAppStore } from '@/store/index'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
 import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
 import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
@@ -10,6 +11,7 @@ import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-
 import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import type { ChecksPanelComposerState } from '../review-actions/use-checks-panel-composer-state'
+import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
 
 type ChecksPanelReviewDataInput = Pick<
   ChecksPanelContextState,
@@ -18,6 +20,7 @@ type ChecksPanelReviewDataInput = Pick<
   Pick<
     ChecksPanelControllerState,
     | 'branch'
+    | 'commentsLoaded'
     | 'fetchPRCheckDetails'
     | 'fetchPRComments'
     | 'gitLabProjectRefRef'
@@ -28,12 +31,15 @@ type ChecksPanelReviewDataInput = Pick<
     | 'setCommentsError'
     | 'setCommentsLoading'
   > &
-  Pick<ChecksPanelComposerState, 'isCurrentAsyncResult'>
+  Pick<ChecksPanelComposerState, 'isCurrentAsyncResult'> &
+  Pick<ChecksPanelReviewState, 'commentsCacheKey'>
 
 export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
   const {
     activeGitLabReview,
     branch,
+    commentsCacheKey,
+    commentsLoaded,
     fetchPRCheckDetails,
     fetchPRComments,
     gitLabProjectRefRef,
@@ -48,6 +54,8 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
     setCommentsError,
     setCommentsLoading
   } = model
+  const commentsLoadedRef = useRef(commentsLoaded)
+  commentsLoadedRef.current = commentsLoaded
   const fetchComments = useCallback(
     async ({
       force = false,
@@ -66,7 +74,9 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       if (!repo || !targetPRNumber) {
         return
       }
-      setCommentsLoading(true)
+      if (!commentsLoadedRef.current) {
+        setCommentsLoading(true)
+      }
       try {
         const requestKey = checksPanelAsyncResultKey(
           prCacheKey,
@@ -160,12 +170,20 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
         repo ? getRepoExecutionHostId(repo) : null,
         checksPanelAsyncResultKey(prCacheKey, branch, prNumber, pr?.prRepo)
       ])
-  const [readCommentsIdentity, setReadCommentsIdentity] = useState(commentsReadIdentity)
+  const [readCommentsIdentity, setReadCommentsIdentity] = useState<string | null>(null)
   if (readCommentsIdentity !== commentsReadIdentity) {
+    const initialMount = readCommentsIdentity === null
     setReadCommentsIdentity(commentsReadIdentity)
     if (!activeGitLabReview) {
-      setComments(undefined)
-      setCommentsLoading(false)
+      const seededComments = commentsCacheKey
+        ? useAppStore.getState().commentsCache[commentsCacheKey]?.data
+        : undefined
+      if (!initialMount || seededComments !== undefined) {
+        setComments(seededComments)
+      }
+      if (!initialMount) {
+        setCommentsLoading(false)
+      }
     }
   }
 
@@ -192,7 +210,9 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       pr?.prRepo,
       pr?.headSha
     )
-    setCommentsLoading(true)
+    if (!commentsLoadedRef.current) {
+      setCommentsLoading(true)
+    }
     void fetchPRComments(repo.path, prNumber, {
       repoId: repo.id,
       repoOwnerExecutionHostId: getRepoExecutionHostId(repo),

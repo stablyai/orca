@@ -16,6 +16,7 @@ import {
 import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import type { ChecksPanelComposerState } from '../review-actions/use-checks-panel-composer-state'
+import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
 import {
   fetchGitLabMRDetailsForChecks,
   gitLabMRCommentsToPRComments
@@ -36,6 +37,7 @@ export type ChecksPanelPollingInput = Pick<
     | 'asyncResultKeyRef'
     | 'activeWorktree'
     | 'branch'
+    | 'checksLoaded'
     | 'fetchPRChecks'
     | 'isPanelVisible'
     | 'pollIntervalRef'
@@ -49,7 +51,8 @@ export type ChecksPanelPollingInput = Pick<
     | 'setCommentsLoading'
     | 'gitLabProjectRefRef'
   > &
-  Pick<ChecksPanelComposerState, 'isCurrentAsyncResult'>
+  Pick<ChecksPanelComposerState, 'isCurrentAsyncResult'> &
+  Pick<ChecksPanelReviewState, 'checksCacheKey' | 'checksFetchedAt'>
 
 export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
   const modelRef = useRef(model)
@@ -97,6 +100,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
         branch,
         pr,
         prCacheKey,
+        checksLoaded,
         fetchPRChecks,
         isCurrentAsyncResult,
         setChecksLoading,
@@ -109,7 +113,9 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
       if (!repo || !targetPRNumber) {
         return
       }
-      setChecksLoading(true)
+      if (!checksLoaded) {
+        setChecksLoading(true)
+      }
       await runWithFinally(
         async () => {
           try {

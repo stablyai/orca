@@ -1,8 +1,10 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useEffect } from 'react'
+import { ENTRY_REFRESH_GRACE_MS } from './checks-entry-refresh'
 
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
+import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
 
 type ChecksPanelConflictRefreshInput = Pick<
   ChecksPanelControllerState,
@@ -17,7 +19,8 @@ type ChecksPanelConflictRefreshInput = Pick<
   Pick<
     ChecksPanelContextState,
     'fallbackGitHubPRNumber' | 'isFolder' | 'linkedPR' | 'pr' | 'prCacheKey'
-  >
+  > &
+  Pick<ChecksPanelReviewState, 'prFetchedAt'>
 
 export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshInput) {
   const {
@@ -31,6 +34,7 @@ export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshI
     linkedPR,
     pr,
     prCacheKey,
+    prFetchedAt,
     repo,
     setConflictDetailsRefreshing
   } = model
@@ -51,6 +55,11 @@ export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshI
 
     const refreshKey = `${prCacheKey}::${branch}::${pr.number}`
     if (conflictSummaryRefreshKeyRef.current === refreshKey) {
+      return
+    }
+    if (prFetchedAt !== undefined && Date.now() - prFetchedAt <= ENTRY_REFRESH_GRACE_MS) {
+      conflictSummaryRefreshKeyRef.current = refreshKey
+      setConflictDetailsRefreshing(false)
       return
     }
 
@@ -78,6 +87,7 @@ export function useChecksPanelConflictRefresh(model: ChecksPanelConflictRefreshI
     branch,
     pr,
     prCacheKey,
+    prFetchedAt,
     activeWorktreeId,
     linkedPR,
     fallbackGitHubPRNumber,
