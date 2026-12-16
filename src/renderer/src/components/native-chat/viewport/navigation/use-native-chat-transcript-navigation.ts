@@ -9,6 +9,7 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import type { NativeChatSubagentRow } from '../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
 import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
+import type { NativeChatOlderHistoryAutoload } from '../history/use-native-chat-older-history-autoload'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { nativeChatSubagentHistoryStep } from '../../subagents/native-chat-subagent-history'
 import {
@@ -81,7 +82,7 @@ export function useNativeChatNavigation({
   session: Pick<NativeChatLiveSession, 'sessionId' | 'readPhase' | 'readCurrent' | 'returnToLive'>
   isVisible: boolean
   loadEarlier: () => Promise<NativeChatOlderPageResult>
-  offerManualPaging?: () => void
+  offerManualPaging?: NativeChatOlderHistoryAutoload['offerManualPaging']
   /** Keeps paged history loaded while the reader stays at the end. */
   holdHistory: () => void
   releaseHistory: () => void
@@ -233,7 +234,7 @@ export function useNativeChatNavigation({
         releaseHistory()
         scrollToBottom()
         if (budget.pages === 0) {
-          offerManualPaging?.()
+          offerManualPaging?.('fill-only')
         }
         return
       }

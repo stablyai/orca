@@ -91,15 +91,18 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     setDeleted(false)
     setRefreshed(false)
     if (loaded) {
-      const item = listed ?? { ...loaded.item, owner: { botId: id, name: null } }
+      const { description, doneMeans, closeNote } = loaded.item
+      const item = listed
+        ? { ...loaded.item, ...listed, description, doneMeans, closeNote }
+        : { ...loaded.item, owner: { botId: id, name: null } }
       setLoaded({ ...loaded, item })
     }
   }
-  const current = useRef({ id, loaded })
+  const current = useRef({ hostId, uid, key, loaded })
   useLayoutEffect(() => {
-    current.current = { id, loaded }
+    current.current = { hostId, uid, key, loaded }
     keepShown(key, deleted ? null : loaded)
-  }, [id, key, loaded, deleted])
+  }, [hostId, uid, key, loaded, deleted])
 
   useEffect(() => {
     let live = true
@@ -192,7 +195,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     }
     void showBotItem({ hostId, id }, uid, { newest: true, before })
       .then((page) => {
-        if (current.current.id !== id) {
+        if (current.current.hostId !== hostId || current.current.uid !== uid) {
           return
         }
         setLoaded((prev) =>
@@ -206,13 +209,13 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         )
       })
       .catch((error: unknown) => {
-        if (current.current.id !== id) {
+        if (current.current.key !== key) {
           return
         }
         console.warn('[bots] items: reading earlier activity failed', error)
         setFailed(true)
       })
-  }, [hostId, id, uid])
+  }, [hostId, id, uid, key])
 
   return {
     item: loaded?.item ?? null,

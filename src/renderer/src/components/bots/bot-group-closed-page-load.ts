@@ -41,6 +41,7 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
         load: read.list.loadMoreClosed
       }))
     )
+    let scopeChanged = false
     const fail = (reason: unknown): void => {
       if (activeLoads.delete(reconcile)) {
         reject(reason)
@@ -61,8 +62,9 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
         if (!scopes.has(slot.key)) {
           slots.delete(slot)
         } else if (scopes.get(slot.key) !== slot.scopeKey) {
-          fail(new Error('group_closed_page_cancelled'))
-          return
+          // Peers can already have consumed their final cursor. Deliver their rows in this step.
+          slots.delete(slot)
+          scopeChanged = true
         } else if ('error' in slot) {
           failed ??= slot
         } else if (slot.load) {
@@ -79,7 +81,11 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
       try {
         const pages = [...slots]
         const items = botItemsClosedInTimeOrder(pages)
-        const more = pages.some((page) => page.more)
+        if (scopeChanged && items.length === 0) {
+          fail(new Error('group_closed_page_cancelled'))
+          return
+        }
+        const more = scopeChanged || pages.some((page) => page.more)
         const owners = new Map<string, Bot>()
         for (const page of pages) {
           page.fetched?.forEach((item) => owners.set(item.uid, page.bot))

@@ -51,8 +51,10 @@ it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', a
   expect(activeLoads.size).toBe(0)
 })
 
-it('discards a settled member’s page if its scope changes while a peer reads', async () => {
-  const bots = [makeTestBot({ id: 'one' }), makeTestBot({ id: 'two' })]
+it('discards a changed scope but delivers the paired member’s final page', async () => {
+  const local = makeTestBot()
+  const paired = stampBotHost('runtime:away', local)
+  const bots = [local, paired]
   const scopes = new Map(bots.map((bot) => [botRefKey(bot), 'room']))
   const settled = Promise.withResolvers<BotItemsClosedPage>()
   const pending = Promise.withResolvers<BotItemsClosedPage>()
@@ -62,7 +64,7 @@ it('discards a settled member’s page if its scope changes while a peer reads',
     shownReads: bots.map((bot) => ({
       bot,
       scopeKey: 'room',
-      list: { loadMoreClosed: () => (bot === bots[0] ? settled : pending).promise }
+      list: { loadMoreClosed: () => (bot === local ? settled : pending).promise }
     })),
     memberClosed: () => ({ closed: [], more: true, endAt: null }),
     current: () => scopes,
@@ -72,11 +74,11 @@ it('discards a settled member’s page if its scope changes while a peer reads',
   await Promise.resolve()
   settled.resolve({ items: [makeTestBotItem(1, { status: 'done' })], more: false })
   await Promise.resolve()
-  scopes.set(botRefKey(bots[0]), 'other')
+  scopes.set(botRefKey(local), 'room-with-new-thread')
   activeLoads.forEach((reconcile) => reconcile())
-  await expect(page).rejects.toThrow('group_closed_page_cancelled')
-  pending.resolve({ items: [], more: false })
-  await Promise.resolve()
+  const item = makeTestBotItem(2, { status: 'done' })
+  pending.resolve({ items: [item], more: false })
+  await expect(page).resolves.toEqual({ items: [item], more: true })
   expect(activeLoads.size).toBe(0)
-  expect(pagedOwners.size).toBe(0)
+  expect([...pagedOwners]).toEqual([['uid-2', paired]])
 })

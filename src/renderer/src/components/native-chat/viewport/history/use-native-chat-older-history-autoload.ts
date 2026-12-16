@@ -12,7 +12,7 @@ export type NativeChatOlderHistoryAutoload = {
   sentinelRef: (node: HTMLElement | null) => void
   /** Offer manual loading after failure/no progress or without IntersectionObserver. */
   isAutoLoadEnabled: boolean
-  offerManualPaging: () => void
+  offerManualPaging: (mode?: 'fill-only') => void
   /** The last read of this history failed (not merely empty), so the row offers a retry. */
   loadFailed: boolean
   /** Manual load: clears a failure so auto-load resumes if it succeeds. */
@@ -175,7 +175,8 @@ export function useNativeChatOlderHistoryAutoload({
   return {
     sentinelRef: setSentinel,
     isAutoLoadEnabled,
-    offerManualPaging: () => setManualHistoryKey(historyKey),
+    offerManualPaging: (mode) =>
+      mode === 'fill-only' ? setFillStoppedHistoryKey(historyKey) : setManualHistoryKey(historyKey),
     loadFailed: readFailedHistoryKey === historyKey,
     loadEarlierManually,
     loadEarlier: loadRecorded
