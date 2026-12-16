@@ -1,5 +1,5 @@
+import type { BroadcastableWindow } from '../../../host/full-window-broadcast-port'
 import { randomUUID } from 'node:crypto'
-import type { BrowserWindow } from 'electron'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import { resolveWorkspaceCopyBackend } from '../../../perforce/perforce-copy-backend'
@@ -36,7 +36,7 @@ export function createPerforceCopyWorkspace(
   args: CreateWorktreeArgsWithSystemProvenance,
   repo: Repo,
   store: Store,
-  mainWindow: BrowserWindow
+  mainWindow: BroadcastableWindow | null
 ): Promise<CreateWorktreeResult> {
   return runWithDesktopPerforceSettings(store, async () => {
     // Why: route like Git's create, since a row may name its SSH owner only in `executionHostId`.

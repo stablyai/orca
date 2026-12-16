@@ -1,4 +1,3 @@
-import type { BrowserWindow } from 'electron'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -41,8 +40,7 @@ vi.mock('../folder-workspace-model', () => ({
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: setWorktreeMeta and getSettings are the only store methods this path calls outside the mocked modules.
 const store = { setWorktreeMeta: () => ({}), getSettings: () => ({}) } as unknown as Store
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the window only reaches the mocked progress emitter.
-const mainWindow = {} as BrowserWindow
+const mainWindow = null
 
 function repo(patch: Partial<Repo>): Repo {
   return { id: 'p4', path: '/ws', displayName: 'ws', badgeColor: '#888888', addedAt: 0, ...patch }
