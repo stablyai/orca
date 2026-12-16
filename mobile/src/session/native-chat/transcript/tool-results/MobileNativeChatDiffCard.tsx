@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { Pressable, Text, View } from 'react-native'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { ChevronRight, FileMinus2, FilePen, FilePlus2 } from 'lucide-react-native'
@@ -236,11 +237,12 @@ export function MobileNativeChatDiffCard({
           >
             {nativeChatEditFileBaseName(file.path)}
           </Text>
-          <Text style={[styles.lineMeta, type.meta]}>
+          {/* The counts hold the right column every row's value sits in. */}
+          <Text style={[styles.lineMeta, styles.counts, chatMetaType(fontScale)]}>
             {file.added > 0 ? <Text style={styles.countAdded}>{`+${file.added}`}</Text> : null}
             {file.added > 0 && file.removed > 0 ? ' ' : null}
             {file.removed > 0 ? (
-              <Text style={styles.countRemoved}>{`-${file.removed}`}</Text>
+              <Text style={styles.countRemoved}>{`−${file.removed}`}</Text>
             ) : null}
           </Text>
           {file.truncated ? (
@@ -252,7 +254,10 @@ export function MobileNativeChatDiffCard({
             </View>
           ) : null}
         </Pressable>
-        <MobileSourceCopyButton text={copyText} accessibilityLabel={copy.copyDiff} />
+        {/* Copy belongs to the open diff, so a closed row ends on its chevron like every other row. */}
+        {hasBody && expanded ? (
+          <MobileSourceCopyButton text={copyText} accessibilityLabel={copy.copyDiff} />
+        ) : null}
       </View>
       {hasBody && expanded ? (
         <DiffCardRows

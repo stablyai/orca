@@ -83,10 +83,13 @@ function FileRow({
 /** A turn's file changes as one quiet line, "Changed 3 files +12 −4 ›", which opens to the files. */
 export function MobileNativeChatTurnDiffRollup({
   diff,
-  fontScale
+  fontScale,
+  inRow = false
 }: {
   diff: NativeChatTurnDiff
   fontScale: number
+  /** Inside the reply's row, which already holds the screen inset. */
+  inRow?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -100,7 +103,7 @@ export function MobileNativeChatTurnDiffRollup({
   )
   const type = toolType(fontScale)
   return (
-    <View style={styles.rollup}>
+    <View style={inRow ? undefined : styles.rollup}>
       <Pressable
         style={({ pressed }) => [styles.summary, pressed && pressedStyle]}
         accessibilityRole="button"

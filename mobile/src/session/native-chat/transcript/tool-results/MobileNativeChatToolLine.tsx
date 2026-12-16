@@ -31,6 +31,8 @@ import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
 import { MobileNativeChatToolOutput } from '../message-content/MobileNativeChatFullContent'
 import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { MobileNativeChatToolLineSheet } from './MobileNativeChatToolLineSheet'
+import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { useMobileNativeChatFullToolOutput } from './use-mobile-native-chat-full-tool-output'
 import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
@@ -50,13 +52,21 @@ function subagentPrompt(input: unknown): string | null {
   return typeof prompt === 'string' && prompt.trim() ? prompt.trim() : null
 }
 
-/** A failed step's last line of output, where its error usually is. */
-function lastOutputLine(output: string | undefined): string | null {
+const CLIPPED_MARKER = /^…\s*\(\d[\d,.]*\s*\w*\)$/
+const ERROR_LINE = /\b(?:FAIL|ERR!?|Error|error|fatal|failed|cannot|No such file)\b|✗|×/
+
+/** A failed step's error, from the output the phone holds: its last line that names an error, else its
+ *  last line. A long output is only its head plus a "… (2143 bytes)" marker, whose last line is just
+ *  where the cut fell, so then only a line that names an error is shown. */
+function failureLine(output: string | undefined): string | null {
+  const all = (output ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+  const clipped = all.some((line) => CLIPPED_MARKER.test(line))
+  const lines = all.filter((line) => !CLIPPED_MARKER.test(line))
   return (
-    output
-      ?.split('\n')
-      .map((line) => line.trim())
-      .findLast((line) => line.length > 0) ?? null
+    lines.findLast((line) => ERROR_LINE.test(line)) ?? (clipped ? null : (lines.at(-1) ?? null))
   )
 }
 
@@ -263,6 +273,10 @@ export function MobileNativeChatToolLine({
   // One target per row: the file opens from the step's sheet, or from the row when it has nothing else.
   const openFile = filePath && onOpenFile ? () => onOpenFile(filePath) : undefined
   const type = toolType(fontScale)
+  // The right column's state and time use the caption size every row's value column uses.
+  const valueType = chatMetaType(fontScale)
+  // A subagent's words in its sheet read at the chat's own size, face and spacing.
+  const sheetProse = useNativeChatProseText(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
   const duration = call ? toolDuration(call.durationMs, t) : null
   // A subagent's step reads as its assignment and its whole answer, without the frame Claude hands back.
@@ -277,7 +291,7 @@ export function MobileNativeChatToolLine({
           answer: agentOutput ? mobileNativeChatSubagentReport(agentOutput) : null
         }
       : null
-  const failure = failed ? lastOutputLine(body?.output) : null
+  const failure = failed ? failureLine(body?.output) : null
 
   return (
     <View testID={memberId}>
@@ -323,11 +337,11 @@ export function MobileNativeChatToolLine({
           {/* Held at the row's right edge, so the carets of a run line up in one column. */}
           <View style={styles.lineTrailing}>
             {failed ? (
-              <Text style={[styles.lineMeta, type.meta, styles.errorText]}>
+              <Text style={[styles.lineMeta, valueType, styles.errorText]}>
                 {t('chat.eventRow.failedValue', 'failed')}
               </Text>
             ) : duration ? (
-              <Text style={[styles.lineMeta, type.meta]}>{duration}</Text>
+              <Text style={[styles.lineMeta, valueType]}>{duration}</Text>
             ) : null}
             {hasDetail ? (
               <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
@@ -361,6 +375,7 @@ export function MobileNativeChatToolLine({
                     {t('chat.toolSheet.asked', 'Asked')}
                   </Text>
                   <MobileNativeChatMarkdown
+                    {...sheetProse}
                     content={subagent.prompt}
                     tone="reply"
                     rangeSelectable
@@ -373,6 +388,7 @@ export function MobileNativeChatToolLine({
                     {t('chat.toolSheet.answer', 'Answer')}
                   </Text>
                   <MobileNativeChatMarkdown
+                    {...sheetProse}
                     content={subagent.answer}
                     tone="reply"
                     rangeSelectable

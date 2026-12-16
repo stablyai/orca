@@ -135,6 +135,10 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   rowEnd: {
     marginLeft: 'auto'
   },
+  // An edit's +/− counts, pushed into the right column.
+  counts: {
+    marginLeft: 'auto'
+  },
   detail: {
     marginLeft: TRANSCRIPT_TEXT_INDENT,
     paddingVertical: spacing.xs,

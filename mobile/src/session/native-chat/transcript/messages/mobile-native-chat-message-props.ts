@@ -20,6 +20,8 @@ export type MobileNativeChatMessageProps = {
   turnStatusLive?: boolean
   /** What the turn did, said by its settled line. */
   turnSummary?: MobileNativeChatTurnSummary
+  /** Drawn between the reply and its copy and ⋯: the turn's changes. */
+  beforeActions?: React.ReactNode
   /** The list's gap between the turn line and the rest of the row. */
   turnStatusGap?: number
   turnExpanded?: boolean

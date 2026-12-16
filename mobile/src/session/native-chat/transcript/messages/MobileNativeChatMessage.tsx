@@ -66,6 +66,7 @@ function MobileNativeChatMessageImpl({
   turnStatusLive = false,
   turnStatusGap = 0,
   turnSummary,
+  beforeActions,
   turnExpanded,
   turnKey,
   rewindable,
@@ -387,6 +388,7 @@ function MobileNativeChatMessageImpl({
         {isUser ? <Marks.MobileNativeChatUserMessageNotes message={message} /> : null}
         {unsentNotice ? <Text style={styles.unsentNotice}>{unsentNotice}</Text> : null}
         {unsentNotice && unsentHostUpdate ? <MobileNativeChatUnsentNoticeUpdate /> : null}
+        {beforeActions}
         {isChatTurn && !agentFrom ? (
           <MobileNativeChatMessageMeta
             message={message}
