@@ -192,7 +192,16 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
       if (signal?.aborted || !resolved) {
         return null
       }
-      // The login came from saved accounts, so compare it even if the vault went away or became unreadable.
+      const vault = await probeAntigravityUsageVault(resolved.vaultPath)
+      if (signal?.aborted) {
+        return null
+      }
+      // An unreadable vault reads as empty and would clear the saved selection, so fail closed:
+      // keep a quota-free reading such as a sign-in hold, and drop quota without touching accounts.
+      if (vault.status === 'error') {
+        return limits.status === 'ok' ? { switched: true, account: null, accounts: null } : null
+      }
+      // The login came from saved accounts, so compare it even if the vault went away.
       const service = await getAntigravityAccountService(resolved.serviceTarget)
       if (signal?.aborted) {
         return null

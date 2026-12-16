@@ -291,13 +291,12 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     } catch {
       return isStillValid() ? limits : null
     }
-    if (!isStillValid()) {
-      return null
+    if (!isStillValid() || !finish) {
+      return isStillValid() ? limits : null
     }
-    if (!finish) {
-      return limits
+    if (finish.accounts) {
+      this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, snapshotGen)
     }
-    this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, snapshotGen)
     if (finish.switched) {
       // Login changed mid-fetch; drop the stale reading and queue one fresh read for the new login.
       this.antigravityFetchGeneration += 1

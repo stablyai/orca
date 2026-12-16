@@ -57,7 +57,8 @@ export type AntigravityUsageSnapshot = {
 export type AntigravityUsageRecordResult = {
   switched: boolean
   account: { id: string | null; email: string | null } | null
-  accounts: AntigravityAccountUsage[]
+  /** Null when the vault couldn't be read; the current roster stays. */
+  accounts: AntigravityAccountUsage[] | null
 }
 
 export type AntigravityUsageReadDeps = {

@@ -121,7 +121,7 @@ it('preserves the saved selection and skips native login reads on EACCES', async
   await expect(recorder.readSnapshot(HOST)).rejects.toBe(denied)
 })
 
-it('compares the login at completion even when the vault is gone or unreadable', async () => {
+it('compares the login at completion even when the vault is gone', async () => {
   const { recorder, controls, saved, events } = await directHost()
   saved.push({ ...SAVED_ACCOUNT })
   vaultStat.mockResolvedValueOnce(undefined)
@@ -135,7 +135,6 @@ it('compares the login at completion even when the vault is gone or unreadable',
   resolving.abort()
   expect(await pending).toBeNull()
   expect(events).toEqual([])
-  vaultStat.mockRejectedValue(Object.assign(new Error('denied'), { code: 'EACCES' }))
   const kept = { switched: false, account: { id: null, email: alice } }
   expect(await finish()).toMatchObject(kept)
   saved.length = 0

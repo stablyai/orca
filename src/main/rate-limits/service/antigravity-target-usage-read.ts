@@ -180,13 +180,13 @@ export async function executeAntigravityTargetUsageRead(
     return { reading: null, accounts: [], switched: true }
   }
   if (finish.switched) {
-    return { reading: null, accounts: finish.accounts, switched: true }
+    return { reading: null, accounts: finish.accounts ?? [], switched: true }
   }
   return {
     reading: finish.account
       ? stampAttributedAntigravityReading(rawReading, ctx.target, finish.account)
       : rawReading,
-    accounts: finish.accounts
+    accounts: finish.accounts ?? []
   }
 }
 
