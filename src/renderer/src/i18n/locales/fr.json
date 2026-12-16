@@ -8544,7 +8544,6 @@
           "b100311784": "Nommez-le et Orca créera un vrai projet avec des valeurs par défaut sensées.",
           "685b5eefe1": "{{kind}} dans {{parent}}",
           "2a762f3b19": "Vérification de Git sur cet hôte...",
-          "fe1e616c5b": "Git est requis pour créer un projet.",
           "c234df77f7": "Choisissez ou saisissez un dossier parent sur l'hôte avant de créer.",
           "3a13f6e88b": "emplacement non sélectionné",
           "6ed14c0281": "dossier hôte non sélectionné",
@@ -9408,7 +9407,6 @@
                   "5f9ffac036": "Cloner un dépôt Git distant",
                   "7edb8ebe24": "Cloner depuis une URL",
                   "serverSshTitle": "Projet sur un hôte SSH de ce serveur",
-                  "serverSshAddOnThisComputer": "Indisponible depuis un serveur. Ajoutez l’hôte SSH sur cet ordinateur pour ouvrir ses projets.",
                   "fb4fc5380e": "Projet local, dépôt Git ou dossier contenant plusieurs dépôts",
                   "2281fdc8c7": "Parcourir le dossier",
                   "runtimeBrowseDescription": "Dépôt Git existant ou dossier sur cette machine"

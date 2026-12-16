@@ -88,7 +88,13 @@ export function registerLazySecondaryIpcHandlers(
   })
   registerLazyIpcHandleGroup(TERMINAL_PREVIEW_IPC_CHANNELS, async (ipc) => {
     const { registerTerminalPreviewHandlers } = await import('../terminal-views/terminal-preview')
-    registerTerminalPreviewHandlers(runtime, ipc)
+    const { senderIs } = await import('../../window/app-window-registry')
+    const { isFullTrustUIRenderer } = await import('../ui')
+    const { abortWhenRendererGone } = await import('../renderer-requests/renderer-lifetime-abort')
+    registerTerminalPreviewHandlers<Electron.WebContents>(runtime, ipc, {
+      isAllowedRenderer: (sender) => senderIs(sender, 'dashboard') || isFullTrustUIRenderer(sender),
+      watchRendererGone: abortWhenRendererGone
+    })
   })
   registerLazyIpcHandleGroup(TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS, async (ipc) => {
     const { registerTerminalRenderDesyncEvidenceHandler } =
