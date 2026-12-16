@@ -1,11 +1,10 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
-import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
-import { readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
+import { listMacDaemonJobs, readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
 import {
   isRetiredMacDaemonEndpointRetired,
   recoverRetiredMacDaemonJob
@@ -13,15 +12,23 @@ import {
 
 export class RetiredMacPrimaryBlockedError extends Error {}
 
-/** A retired launchd job has no endpoint identity to authenticate. Pin its exact label, nonce and process start. */
+export type RetiredMacPrimary = {
+  protocol: number
+  suffix: 'primary-ho' | undefined
+  owner: DaemonEndpointIdentity
+}
+
+function canInspectMacPrimaries(): boolean {
+  return (
+    process.platform === 'darwin' && process.type === 'browser' && getAppEnvironment().isPackaged()
+  )
+}
+
+/** Only the current primary label can block a normal launch. */
 export async function discoverRetiredMacPrimary(
   runtimeDir?: string
 ): Promise<DaemonEndpointIdentity | null> {
-  if (
-    process.platform !== 'darwin' ||
-    process.type !== 'browser' ||
-    !getAppEnvironment().isPackaged()
-  ) {
+  if (!canInspectMacPrimaries()) {
     return null
   }
   return discoverRetiredMacDaemon(
@@ -30,12 +37,38 @@ export async function discoverRetiredMacPrimary(
   )
 }
 
+/** Explicit Restart covers both primary slots across all supported protocols. */
+export async function discoverRetiredMacPrimaries(): Promise<RetiredMacPrimary[] | undefined> {
+  if (!canInspectMacPrimaries()) {
+    return undefined
+  }
+  const userDataPath = getAppEnvironment().getPath('userData')
+  const dir = getDaemonRuntimeDirPath()
+  const retired: RetiredMacPrimary[] = []
+  for (const { protocol, suffix, pid } of await listMacDaemonJobs(userDataPath)) {
+    if (pid === null || (suffix !== undefined && suffix !== 'primary-ho')) {
+      continue
+    }
+    const owner = await discoverRetiredMacDaemon(userDataPath, dir, suffix, protocol)
+    if (owner) {
+      if (owner.pid !== pid) {
+        throw new DaemonEndpointOwnershipError(
+          'The macOS terminal service changed during discovery'
+        )
+      }
+      retired.push({ protocol, suffix, owner })
+    }
+  }
+  return retired.length ? retired : undefined
+}
+
 export async function discoverRetiredMacDaemon(
   userDataPath: string,
   dir: string,
-  suffix?: string
+  suffix?: string,
+  protocol = PROTOCOL_VERSION
 ): Promise<DaemonEndpointIdentity | null> {
-  const readJob = () => readMacDaemonRecoveryJob(userDataPath, dir, PROTOCOL_VERSION, suffix)
+  const readJob = () => readMacDaemonRecoveryJob(userDataPath, dir, protocol, suffix)
   const job = await readJob()
   if (!job || !(await isRetiredMacDaemonEndpointRetired(job))) {
     return null
@@ -50,26 +83,23 @@ export async function discoverRetiredMacDaemon(
     : null
 }
 
-export async function recoverConfirmedMacPrimary(
+export async function recoverConfirmedMacPrimaries(
   runtimeDir: string,
-  current: DaemonEndpointIdentity | null,
-  confirmed: DaemonEndpointIdentity | undefined,
+  confirmed: readonly RetiredMacPrimary[],
   isCanceled: () => boolean
 ): Promise<void> {
-  if (
-    !current ||
-    !confirmed ||
-    !sameEndpointIdentity(current, confirmed) ||
-    !(await recoverRetiredMacDaemonJob(
-      getAppEnvironment().getPath('userData'),
-      runtimeDir,
-      PROTOCOL_VERSION,
-      undefined,
-      { owner: confirmed, isCanceled }
-    ))
-  ) {
-    throw new DaemonEndpointOwnershipError(
-      'The retired macOS terminal service changed before restart'
-    )
+  const userDataPath = getAppEnvironment().getPath('userData')
+  for (const { protocol, suffix, owner } of confirmed) {
+    if (
+      !(await recoverRetiredMacDaemonJob(userDataPath, runtimeDir, protocol, suffix, {
+        owner,
+        isCanceled,
+        exactStart: true
+      }))
+    ) {
+      throw new DaemonEndpointOwnershipError(
+        'The retired macOS terminal service changed before restart'
+      )
+    }
   }
 }

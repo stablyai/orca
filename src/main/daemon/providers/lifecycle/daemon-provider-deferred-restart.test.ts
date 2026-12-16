@@ -236,9 +236,17 @@ it('requires confirmation when a restart joins startup after a live session impo
   }
 })
 
-it('requires separate approval for a retired launchd job and rejects a changed process start', async () => {
+it('rejects a changed handover start before recovering any confirmed launchd jobs', async () => {
   const owner = { pid: 900, startedAtMs: 1700000000000, launchNonce: 'retired' }
-  const discovery = vi.spyOn(retiredMac, 'discoverRetiredMacPrimary').mockResolvedValue(owner)
+  const retired = [
+    { protocol: 68, suffix: undefined, owner },
+    {
+      protocol: 74,
+      suffix: 'primary-ho' as const,
+      owner: { ...owner, pid: 901, launchNonce: 'standby' }
+    }
+  ]
+  const discovery = vi.spyOn(retiredMac, 'discoverRetiredMacPrimaries').mockResolvedValue(retired)
   try {
     registerDeferredDaemonProviderInitializer(async () => {
       throw new Error('Unexpected launch')
@@ -247,9 +255,12 @@ it('requires separate approval for a retired launchd job and rejects a changed p
     if (result.status !== 'confirmation-required') {
       throw new Error('Expected retired launchd job confirmation')
     }
-    expect(result.retired).toEqual(owner)
+    expect(result.retired).toEqual(retired)
     expect(result.adopted).toBeUndefined()
-    discovery.mockResolvedValue({ ...owner, startedAtMs: 1700000001000 })
+    discovery.mockResolvedValue([
+      retired[0],
+      { ...retired[1], owner: { ...retired[1].owner, startedAtMs: 1700000001000 } }
+    ])
     await expect(restartDaemon({ confirmedRetired: result.retired })).rejects.toThrow(
       'changed before restart'
     )

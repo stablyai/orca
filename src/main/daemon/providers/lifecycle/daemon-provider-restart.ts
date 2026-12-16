@@ -1,4 +1,4 @@
-import { recoverConfirmedMacPrimary } from '../../executable-host/macos/macos-retired-primary'
+import { recoverConfirmedMacPrimaries } from '../../executable-host/macos/macos-retired-primary'
 import { getWindowsAdministratorStatus } from '../../../windows/windows-administrator-status'
 import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
@@ -140,7 +140,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       status: 'confirmation-required',
       killedCount: deferredKills,
       adopted: expectedOwner,
-      retired: retired ?? undefined,
+      retired,
       adoptedRelay: relay?.identity
     }
   }
@@ -164,13 +164,8 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     )
   }
   assertActive()
-  if (!started && (retired || options.confirmedRetired)) {
-    await recoverConfirmedMacPrimary(
-      runtimeDir,
-      retired,
-      options.confirmedRetired,
-      isRestartCanceled
-    )
+  if (!started && options.confirmedRetired) {
+    await recoverConfirmedMacPrimaries(runtimeDir, options.confirmedRetired, isRestartCanceled)
     assertActive()
   }
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.

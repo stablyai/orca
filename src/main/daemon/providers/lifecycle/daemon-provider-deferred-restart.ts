@@ -1,13 +1,17 @@
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import {
-  discoverRetiredMacPrimary,
-  recoverConfirmedMacPrimary
+  discoverRetiredMacPrimaries,
+  recoverConfirmedMacPrimaries
 } from '../../executable-host/macos/macos-retired-primary'
-import type { RestartDaemonResult, RestartOptions } from './daemon-restart-state'
+import {
+  sameRetiredMacPrimaries,
+  type RestartDaemonResult,
+  type RestartOptions
+} from './daemon-restart-state'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fallback-shutdown'
 import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
-import { recoverRetiredMacDaemonJobs } from '../../executable-host/macos/macos-retired-daemon-recovery'
+import { recoverRetiredMacDaemonOwner } from '../../executable-host/macos/macos-retired-daemon-recovery'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
@@ -165,7 +169,7 @@ export async function recoverRetiredJobsForRestart(
   owner: DaemonEndpointIdentity,
   isCanceled: () => boolean
 ): Promise<void> {
-  await recoverRetiredMacDaemonJobs(runtimeDir, { owner, isCanceled }).catch((error: unknown) => {
+  await recoverRetiredMacDaemonOwner(runtimeDir, { owner, isCanceled }).catch((error: unknown) => {
     console.warn(
       `[daemon] Retired macOS terminal service recovery failed: ${error instanceof Error ? error.message : String(error)}`
     )
@@ -178,7 +182,7 @@ export async function prepareDaemonRestart(
   isRestartCanceled: () => boolean
 ): Promise<
   | Extract<RestartDaemonResult, { status: 'confirmation-required' }>
-  | { started: boolean; deferredKills: number; retired: DaemonEndpointIdentity | null }
+  | { started: boolean; deferredKills: number; retired: RestartOptions['confirmedRetired'] }
 > {
   if (!installed) {
     await getInFlightDaemonProviderInit()
@@ -192,7 +196,15 @@ export async function prepareDaemonRestart(
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
-  const retired = targeted ? null : await discoverRetiredMacPrimary()
+  const retired = targeted ? undefined : await discoverRetiredMacPrimaries()
+  if (
+    (options.confirmedRetired || options.confirmedDaemon) &&
+    !sameRetiredMacPrimaries(retired, options.confirmedRetired)
+  ) {
+    throw new DaemonEndpointOwnershipError(
+      'The retired macOS terminal service changed before restart'
+    )
+  }
   if (!start) {
     if (options.confirmedRetired && !options.confirmedDaemon) {
       throw new DaemonEndpointOwnershipError('Terminal service changed during restart')
@@ -203,9 +215,8 @@ export async function prepareDaemonRestart(
     return { status: 'confirmation-required', killedCount: 0, adopted: undefined, retired }
   }
   if (options.confirmedRetired) {
-    await recoverConfirmedMacPrimary(
+    await recoverConfirmedMacPrimaries(
       getDaemonRuntimeDirPath(),
-      retired,
       options.confirmedRetired,
       isRestartCanceled
     )
@@ -235,5 +246,5 @@ export async function prepareDaemonRestart(
     }
     requireFreshDaemonLaunch(handle)
   }
-  return { started: true, deferredKills: fallbackKilledCount, retired: null }
+  return { started: true, deferredKills: fallbackKilledCount, retired: undefined }
 }

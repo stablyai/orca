@@ -1,4 +1,5 @@
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
+import type { RetiredMacPrimary } from '../../executable-host/macos/macos-retired-primary'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 
 export class LocalPtyProviderChangedError extends Error {
@@ -14,7 +15,7 @@ export type RestartOptions = {
   expectedDaemonPid?: number
   confirmedDaemon?: DaemonEndpointIdentity
   confirmedRelay?: DaemonEndpointIdentity
-  confirmedRetired?: DaemonEndpointIdentity
+  confirmedRetired?: readonly RetiredMacPrimary[]
   /** A retired daemon may already have left; only a different live owner aborts. */
   endpointMayBeGone?: boolean
 }
@@ -25,11 +26,31 @@ export type RestartDaemonResult =
       status: 'confirmation-required'
       killedCount: number
       adopted: DaemonEndpointIdentity | undefined
-      retired?: DaemonEndpointIdentity
+      retired?: readonly RetiredMacPrimary[]
       adoptedRelay?: DaemonEndpointIdentity
     }
 
 export class DaemonRestartConflictError extends Error {}
+
+export function sameRetiredMacPrimaries(
+  left: RestartOptions['confirmedRetired'],
+  right: RestartOptions['confirmedRetired']
+): boolean {
+  if (!left || !right) {
+    return left === right
+  }
+  return (
+    left.length === right.length &&
+    left.every(({ protocol, suffix, owner }, index) => {
+      const other = right[index]
+      return (
+        protocol === other.protocol &&
+        suffix === other.suffix &&
+        sameEndpointIdentity(owner, other.owner)
+      )
+    })
+  )
+}
 
 function sameRequest(left: RestartOptions, right: RestartOptions): boolean {
   const sameOwner = (a?: DaemonEndpointIdentity, b?: DaemonEndpointIdentity) =>
@@ -39,7 +60,7 @@ function sameRequest(left: RestartOptions, right: RestartOptions): boolean {
     left.elevated === right.elevated &&
     left.expectedDaemonPid === right.expectedDaemonPid &&
     !!left.endpointMayBeGone === !!right.endpointMayBeGone &&
-    sameOwner(left.confirmedRetired, right.confirmedRetired) &&
+    sameRetiredMacPrimaries(left.confirmedRetired, right.confirmedRetired) &&
     sameOwner(left.confirmedDaemon, right.confirmedDaemon) &&
     sameOwner(left.confirmedRelay, right.confirmedRelay)
   )

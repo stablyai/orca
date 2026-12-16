@@ -10,6 +10,7 @@ import {
   commitOrcaUninstall,
   previewUninstall,
   runConfirmedTerminalStep,
+  verifyUninstallDaemon,
   type UninstallHost
 } from './orca-uninstall-execution'
 
@@ -104,11 +105,12 @@ it('keeps the confirmed daemon retryable until shutdown succeeds and it is no lo
       throw new Error('Cannot verify the daemon')
     }
   })
-  expect(inconclusive.status).toBe('reconfirm')
+  expect(inconclusive.status).toBe('committed')
+  expect(inconclusive.preview.targets).toEqual([confirmed])
   expect(inconclusive.preview.plan.terminalDaemon?.state).toBe('needs-user')
 
   const other = JSON.stringify([false, 1, 42, 1, 'replacement'])
-  const replacement = await runConfirmedTerminalStep(draining.preview, {
+  const replacement = await runConfirmedTerminalStep(inconclusive.preview, {
     ...host,
     listTerminalDaemonTargets: async () => [other]
   })
@@ -120,4 +122,35 @@ it('keeps the confirmed daemon retryable until shutdown succeeds and it is no lo
   }
   const stopped = await runConfirmedTerminalStep(draining.preview, host)
   expect(stopped.preview.plan.terminalDaemon).toMatchObject({ state: 'removed', detail: null })
+})
+
+it('keeps completed cleanup during repeated unverified probes until a new target needs approval', async () => {
+  const host = daemonHost()
+  const completed: OrcaUninstallPlan = {
+    ...empty,
+    planId: 'done',
+    hookScripts: { location: '~/hooks', state: 'removed', detail: null }
+  }
+  host.listTerminalDaemonTargets = async () => {
+    throw new Error('Cannot verify the daemon')
+  }
+  const finish = await verifyUninstallDaemon({ plan: completed, targets: [] }, host)
+  const retry = await runConfirmedTerminalStep(finish.preview, host)
+  for (const result of [finish, retry]) {
+    expect(result.status).toBe('committed')
+    expect(result.preview.plan).toMatchObject({
+      planId: 'done',
+      hookScripts: { state: 'removed' },
+      terminalDaemon: { state: 'needs-user' }
+    })
+  }
+
+  host.listTerminalDaemonTargets = async () => []
+  const clear = await runConfirmedTerminalStep(retry.preview, host)
+  expect(clear).toEqual({ status: 'committed', preview: { plan: completed, targets: [] } })
+
+  host.listTerminalDaemonTargets = async () => [JSON.stringify([false, 68, 123, 456, 'new'])]
+  const changed = await verifyUninstallDaemon(retry.preview, host)
+  expect(changed.status).toBe('reconfirm')
+  expect(changed.preview.plan.terminalDaemon?.state).toBe('present')
 })

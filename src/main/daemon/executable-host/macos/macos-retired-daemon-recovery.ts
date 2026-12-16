@@ -194,13 +194,18 @@ async function sameJob(
   return current?.pid === job.pid && current.launchNonce === job.launchNonce
 }
 
-export type MacRecoveryApproval = { owner: DaemonEndpointIdentity; isCanceled: () => boolean }
+export type MacRecoveryApproval = {
+  owner: DaemonEndpointIdentity
+  isCanceled: () => boolean
+  /** A retired service's start comes directly from ps, without a hello timestamp's rounding error. */
+  exactStart?: boolean
+}
 
 async function recoverJob(
   job: RetiredMacDaemonJob,
   userDataPath: string,
   runtimeDir: string,
-  { owner, isCanceled }: MacRecoveryApproval
+  { owner, isCanceled, exactStart }: MacRecoveryApproval
 ): Promise<boolean> {
   if (
     isCanceled() ||
@@ -216,7 +221,8 @@ async function recoverJob(
   // Newly bootstrapping services may not have published their endpoint yet.
   if (
     !identity?.startedAtMs ||
-    Math.abs(identity.startedAtMs - owner.startedAtMs) > START_TIME_TOLERANCE_MS ||
+    Math.abs(identity.startedAtMs - owner.startedAtMs) >
+      (exactStart ? 0 : START_TIME_TOLERANCE_MS) ||
     Date.now() - identity.startedAtMs < 10_000
   ) {
     return false
@@ -282,14 +288,15 @@ export async function recoverRetiredMacDaemonJob(
   labelSuffix: string | undefined,
   approval: MacRecoveryApproval
 ): Promise<boolean> {
-  if (approval.isCanceled() || protocolVersion !== PROTOCOL_VERSION) {
+  if (approval.isCanceled()) {
     return false
   }
   const job = await readMacDaemonRecoveryJob(userDataPath, runtimeDir, protocolVersion, labelSuffix)
   return job ? recoverJob(job, userDataPath, runtimeDir, approval) : false
 }
 
-export async function recoverRetiredMacDaemonJobs(
+/** The authenticated current owner may have retired during the shutdown RPC. */
+export async function recoverRetiredMacDaemonOwner(
   runtimeDir: string,
   approval: MacRecoveryApproval
 ): Promise<void> {

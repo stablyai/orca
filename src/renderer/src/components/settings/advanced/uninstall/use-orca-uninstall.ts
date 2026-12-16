@@ -192,7 +192,12 @@ export function useOrcaUninstall(): OrcaUninstallModel {
       window.api.orcaUninstall
         .finish(action, planId)
         .then((updated) => {
-          if (updated && mountedRef.current) {
+          if (!updated || !mountedRef.current || planRef.current?.planId !== planId) {
+            return
+          }
+          if (updated.planId === planId) {
+            applyPlan(updated)
+          } else {
             review(updated)
           }
         })
@@ -201,7 +206,7 @@ export function useOrcaUninstall(): OrcaUninstallModel {
           toast.error(translate('settings.uninstall.finishFailed', 'Orca could not do that.'))
         })
     },
-    [mountedRef, phase, plan, review]
+    [applyPlan, mountedRef, phase, plan, review]
   )
 
   return { plan, loadFailed, phase, runningStep, retrying, start, retry, reload, finish }

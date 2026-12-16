@@ -33,6 +33,7 @@ import {
 import { orcaUninstallErrorText } from './orca-uninstall-error-text'
 
 const UNINSTALL_LAUNCH_DRAIN_MS = 10_000
+const DAEMON_STILL_RUNNING = 'The terminal background process is still running.'
 
 export type UninstallHost = OrcaUninstallHost & {
   listTerminalDaemonTargets: () => Promise<string[]>
@@ -73,27 +74,46 @@ export async function previewUninstall(
 
 export type UninstallResult = { status: 'committed' | 'reconfirm'; preview: UninstallPreview }
 
+/** Verification cannot stop a daemon or discard the identities approved before an inconclusive probe. */
+export async function verifyUninstallDaemon(
+  approved: UninstallPreview,
+  host: UninstallHost
+): Promise<UninstallResult> {
+  const latest = await previewUninstall(host, approved.plan)
+  if (!areTerminalDaemonTargetsApproved(latest.targets, approved.targets)) {
+    return { status: 'reconfirm', preview: latest }
+  }
+  const { plan } = latest
+  if (plan.terminalDaemon?.state === 'present') {
+    plan.terminalDaemon =
+      approved.plan.terminalDaemon?.state === 'error'
+        ? approved.plan.terminalDaemon
+        : { ...plan.terminalDaemon, state: 'error', detail: DAEMON_STILL_RUNNING }
+  }
+  return { status: 'committed', preview: { ...approved, plan } }
+}
+
 export async function runConfirmedTerminalStep(
   approved: UninstallPreview,
   host: UninstallHost
 ): Promise<UninstallResult> {
   const { plan } = approved
   if (plan.terminalDaemon?.state === 'needs-user') {
-    return { status: 'committed', preview: approved }
+    return verifyUninstallDaemon(approved, host)
   }
   if (!plan.terminalDaemon || plan.terminalDaemon.state === 'removed') {
     if (await host.isTerminalDaemonLive().catch(() => true)) {
-      return { status: 'reconfirm', preview: await previewUninstall(host, plan) }
+      return verifyUninstallDaemon(approved, host)
     }
     return { status: 'committed', preview: approved }
   }
   if (plan.terminalDaemon.state === 'error') {
-    const latest = await previewUninstall(host, plan)
+    const latest = await verifyUninstallDaemon(approved, host)
     if (
-      latest.plan.terminalDaemon?.state === 'needs-user' ||
-      !areTerminalDaemonTargetsApproved(latest.targets, approved.targets)
+      latest.status === 'reconfirm' ||
+      latest.preview.plan.terminalDaemon?.state === 'needs-user'
     ) {
-      return { status: 'reconfirm', preview: latest }
+      return latest
     }
   }
   const next = await runOrcaUninstallStep(plan, 'terminal-daemon', {
@@ -101,7 +121,7 @@ export async function runConfirmedTerminalStep(
     stopTerminalDaemon: async () => {
       await host.stopTerminalDaemon()
       if (await host.isTerminalDaemonLive()) {
-        throw new Error('The terminal background process is still running.')
+        throw new Error(DAEMON_STILL_RUNNING)
       }
     }
   })

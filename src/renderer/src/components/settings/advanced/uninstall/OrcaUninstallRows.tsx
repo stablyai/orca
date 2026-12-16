@@ -232,7 +232,9 @@ function SimpleStepRow({
   if (!entry) {
     return null
   }
-  const showRetry = model.phase === 'done' && entry.state === 'error' && !isStepBusy(model, step)
+  const verifyDaemon = step === 'terminal-daemon' && entry.state === 'needs-user'
+  const showRetry =
+    model.phase === 'done' && (entry.state === 'error' || verifyDaemon) && !isStepBusy(model, step)
   return (
     <SimpleRow
       icon={icon}
@@ -241,7 +243,9 @@ function SimpleStepRow({
         <span className="flex items-center gap-2 justify-self-end">
           {showRetry ? (
             <Button variant="outline" size="xs" onClick={() => model.retry({ step })}>
-              {t('settings.uninstall.retry', 'Retry')}
+              {verifyDaemon
+                ? t('settings.uninstall.tryAgain', 'Try again')
+                : t('settings.uninstall.retry', 'Retry')}
             </Button>
           ) : null}
           <RowSlot

@@ -45,9 +45,6 @@ vi.mock('../../launch/daemon-launch-paths', () => ({
   getDaemonRuntimeDir: () => '/runtime',
   getDaemonHistoryDir: () => '/history'
 }))
-vi.mock('../../executable-host/macos/macos-retired-daemon-recovery', () => ({
-  recoverRetiredMacDaemonJobs: async () => {}
-}))
 vi.mock('../../provider-relay/lazy-relay-daemon-host', () => ({
   relayRuntimeDirFor: (dir: string) => `${dir}/relay`,
   currentLazyRelayClient: () => connectedRelay,

@@ -26,6 +26,7 @@ import {
   commitOrcaUninstall,
   previewUninstall,
   runConfirmedTerminalStep,
+  verifyUninstallDaemon,
   type UninstallHost,
   type UninstallPreview,
   type UninstallResult
@@ -197,7 +198,11 @@ export function registerOrcaUninstallHandlers(
         const approved = requireCommitted(args.planId)
         const host = createHost(store, pendingExits, approved.plan, approved.targets)
         if (args.step === 'terminal-daemon') {
-          return recordResult(await runConfirmedTerminalStep(approved, host))
+          const result = await runConfirmedTerminalStep(approved, host)
+          if (!result.preview.plan.terminalDaemon) {
+            await reconcileExits([])
+          }
+          return recordResult(result)
         }
         const only = Array.isArray(args.only)
           ? args.only.filter((id): id is string => typeof id === 'string')
@@ -215,7 +220,8 @@ export function registerOrcaUninstallHandlers(
 
   ipc.handle('orcaUninstall:finish', (_event, action: OrcaUninstallFinishAction, planId: string) =>
     serialize(async (): Promise<OrcaUninstallPlan | null> => {
-      const { plan } = requireCommitted(planId)
+      const approved = requireCommitted(planId)
+      const { plan } = approved
       if (action === 'reveal-app') {
         if (plan.appPath) {
           shell.showItemInFolder(plan.appPath)
@@ -224,8 +230,9 @@ export function registerOrcaUninstallHandlers(
       }
       if (action === 'open-windows-uninstaller' || action === 'quit') {
         const host = createHost(store, pendingExits, plan)
-        if (await host.isTerminalDaemonLive()) {
-          return rememberPlan(await previewUninstall(host, plan))
+        const result = await verifyUninstallDaemon(approved, host)
+        if (result.preview.plan.terminalDaemon) {
+          return (await recordResult(result)).plan
         }
         await reconcileExits([])
         if (action === 'open-windows-uninstaller') {

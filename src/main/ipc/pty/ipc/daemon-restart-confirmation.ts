@@ -1,23 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import type { DaemonRestartResult } from '../../../../shared/terminal/daemon/daemon-restart-result'
 import { DaemonEndpointOwnershipError } from '../../../daemon/launch/daemon-endpoint-adoption'
-import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hello-protocol'
 import { getDaemonLifecycleEpoch } from '../../../daemon/providers/lifecycle/daemon-provider-state'
-import { DaemonRestartConflictError } from '../../../daemon/providers/lifecycle/daemon-restart-state'
+import {
+  DaemonRestartConflictError,
+  type RestartOptions
+} from '../../../daemon/providers/lifecycle/daemon-restart-state'
 import { restartDaemon } from '../../../daemon/providers/lifecycle/daemon-provider-restart'
 
 export function createDaemonRestartHandler() {
   // The renderer confirms one opaque snapshot. A relay can change while the primary stays put.
-  let pending:
-    | {
-        token: string
-        epoch: number
-        relayOnly?: boolean
-        confirmedDaemon?: DaemonEndpointIdentity
-        confirmedRelay?: DaemonEndpointIdentity
-        confirmedRetired?: DaemonEndpointIdentity
-      }
-    | undefined
+  let pending: (RestartOptions & { token: string; epoch: number }) | undefined
   const relayRecovery = (): DaemonRestartResult => {
     pending = { token: randomUUID(), epoch: getDaemonLifecycleEpoch(), relayOnly: true }
     return { success: false, reason: 'relay-failed', relayNonce: pending.token }
