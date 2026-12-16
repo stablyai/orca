@@ -62,6 +62,20 @@ describe('WeComCredentialStore', () => {
     return { store: new WeComCredentialStore(filePath), filePath }
   }
 
+  it('refuses to save a connection without encryption', async () => {
+    const { store, filePath } = makeStore()
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      describeProtectionGap: () => null,
+      encryptString: () => Buffer.alloc(0),
+      decryptString: () => ''
+    })
+    await expect(
+      store.saveBot({ wecomBotId: 'sample', botId: 'bot', secret: '{{SECRET_l1u1zev9}}' })
+    ).rejects.toBeInstanceOf(CredentialDecryptionError)
+    expect(existsSync(filePath)).toBe(false)
+  })
+
   it('seals the Secret on disk and keeps every other field readable', async () => {
     const { store, filePath } = makeStore()
 
@@ -77,7 +91,9 @@ describe('WeComCredentialStore', () => {
     const raw = readFileSync(filePath)
     expect(raw.toString('utf-8')).not.toContain('top-secret-value-0001')
     expect(raw.subarray(0, 4).toString('utf-8')).toBe('ENC:')
-    expect(statSync(filePath).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') {
+      expect(statSync(filePath).mode & 0o777).toBe(0o600)
+    }
 
     expect(await store.getBot('wecom-bot-0001')).toMatchObject({
       wecomBotId: 'wecom-bot-0001',

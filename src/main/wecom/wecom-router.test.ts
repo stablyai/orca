@@ -85,6 +85,16 @@ function groupText(sender: string, text: string, msgid = 'msg-g1') {
 }
 
 describe('WeComRouter', () => {
+  it('drops a callback naming another bot even for a paired owner', async () => {
+    const { router, routed, notices } = createRouter({
+      credential: credential({ ownerWecomUserId: OWNER })
+    })
+    const incoming = directText(OWNER, 'hello')
+    incoming.body.aibotid = 'different-bot'
+    await router.handleMessage(incoming)
+    expect(routed).toEqual([])
+    expect(notices).toEqual([])
+  })
   it('never makes the first stranger the owner and never wakes the bot for them', async () => {
     const { router, routed, notices, paired } = createRouter()
 

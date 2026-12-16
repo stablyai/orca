@@ -180,28 +180,22 @@ export class WeComReplyDrainer {
     if (!parsed || parsed.wecomBotId !== wecomBotId) {
       return false
     }
-    const key = `${wecomBotId}\0${row.deliveryId}`
-    if (this.abandoned.has(key)) {
-      this.releaseReceipts(row, ids)
-      return false
-    }
-    const binding = this.deps.stateStore.getReplyBinding(
-      row.conversation.externalId,
-      row.deliveryId
-    )
     const now = this.now()
+    const generation = this.generation.get(wecomBotId)
+    const binding = ids
+      .map((id) => this.deps.stateStore.getReplyBinding(row.conversation.externalId, id))
+      .find(
+        (candidate) =>
+          candidate &&
+          candidate.wecomBotId === wecomBotId &&
+          now - candidate.createdAt <= WECOM_REPLY_BINDING_TTL_MS &&
+          !this.abandoned.has(`${wecomBotId}\0${candidate.deliveryId}`)
+      )
     if (!binding) {
-      // Nothing can honestly be delivered without the callback's req_id: say so once, keep the row owed.
       this.releaseReceipts(row, ids)
-      this.giveUp(key, wecomBotId, row.deliveryId, 'binding_missing')
       return false
     }
-    if (now - binding.createdAt > WECOM_REPLY_BINDING_TTL_MS) {
-      // The platform stopped accepting replies to this callback: abandoned, never reported as sent.
-      this.releaseReceipts(row, ids)
-      this.giveUp(key, wecomBotId, row.deliveryId, 'reply_window_closed')
-      return false
-    }
+    const key = `${wecomBotId}\0${binding.deliveryId}`
     const text = localReplyText(row.fill)
     if (text === null) {
       // A quiet turn sends nothing, so its receipts are no longer needed.
@@ -209,9 +203,9 @@ export class WeComReplyDrainer {
     }
     if (text !== null) {
       const accepted = binding.streamId
-        ? await this.deps.placeholderOutcome?.(row.conversation.externalId, row.deliveryId)
+        ? await this.deps.placeholderOutcome?.(row.conversation.externalId, binding.deliveryId)
         : undefined
-      if (this.stopped) {
+      if (this.stopped || generation !== this.generation.get(wecomBotId)) {
         // Stopped while waiting for the receipt: the row stays owed and nothing is sent. The
         // receipt was already read out, so nothing is left behind.
         return false
@@ -223,9 +217,13 @@ export class WeComReplyDrainer {
           async (content, index) => {
             const current = this.deps.stateStore.getReplyBinding(
               row.conversation.externalId,
-              row.deliveryId
+              binding.deliveryId
             )
-            if (this.stopped || current?.reqId !== binding.reqId) {
+            if (
+              this.stopped ||
+              generation !== this.generation.get(wecomBotId) ||
+              current?.reqId !== binding.reqId
+            ) {
               throw new Error('wecom_stale_binding')
             }
             if (index > 0) {
@@ -252,18 +250,28 @@ export class WeComReplyDrainer {
             })
           },
           (acknowledged) =>
-            this.deps.stateStore.updateReplyBinding(row.conversation.externalId, row.deliveryId, {
-              acknowledged
-            })
+            this.deps.stateStore.updateReplyBinding(
+              row.conversation.externalId,
+              binding.deliveryId,
+              {
+                acknowledged
+              }
+            )
         )
       } catch (error: unknown) {
+        if (generation !== this.generation.get(wecomBotId)) {
+          return false
+        }
         this.attempts.set(key, (this.attempts.get(key) ?? 0) + 1)
         if ((this.attempts.get(key) ?? 0) >= MAX_DELIVERY_ATTEMPTS) {
           this.releaseReceipts(row, ids)
-          this.giveUp(key, wecomBotId, row.deliveryId, 'refused_too_often')
+          this.giveUp(key, wecomBotId, binding.deliveryId, 'refused_too_often')
         }
         throw error
       }
+    }
+    if (generation !== this.generation.get(wecomBotId)) {
+      return false
     }
     // Only now, after the platform acked, do these deliveries stop being owed.
     this.releaseReceipts(row, ids)

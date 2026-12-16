@@ -49,6 +49,9 @@ export class WeComStateStore {
       return
     }
     const snapshot = await readSnapshotFile(this.filePath)
+    if (snapshot === 'unreadable') {
+      return
+    }
     if (typeof snapshot !== 'string') {
       for (const entry of snapshot.seenMessages) {
         this.seenMessages.set(pairKey(entry.wecomBotId, entry.msgid), entry)

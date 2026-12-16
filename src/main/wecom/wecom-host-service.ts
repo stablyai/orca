@@ -38,6 +38,7 @@ export class WeComHostService {
   private readonly ownerPairing: WeComOwnerPairingDeps
   private readonly scheduled: WeComScheduledDelivery
   private readonly followups: WeComFollowups
+  private epoch = 0
   private started = false
   private closed = false
   /** Frames from the platform, after dedupe and the router's admission: for tests and diagnostics. */
@@ -135,7 +136,11 @@ export class WeComHostService {
       return
     }
     const botIds = new Set(this.deps.getBots().map((bot) => bot.id))
+    const epoch = this.epoch
     const saved = await this.credentialStore.listBots()
+    if (epoch !== this.epoch) {
+      return
+    }
     for (const credential of saved.filter((entry) => botIds.has(entry.botId))) {
       this.connectBot(credential)
     }
@@ -216,8 +221,9 @@ export class WeComHostService {
 
   /** Reconnects a bot the SDK gave up on, or one whose credential the owner just replaced. */
   async reconnectBot(wecomBotId: string): Promise<boolean> {
+    const epoch = this.epoch
     const stored = await this.credentialStore.getBot(wecomBotId)
-    if (!stored) {
+    if (!stored || epoch !== this.epoch || this.closed) {
       return false
     }
     const existing = this.live.get(wecomBotId)
@@ -231,6 +237,7 @@ export class WeComHostService {
     wecomBotId: string,
     options: { deleteCredentials?: boolean } = {}
   ): Promise<void> {
+    this.epoch++
     const existing = this.live.get(wecomBotId)
     this.live.delete(wecomBotId)
     existing?.client.close()
@@ -248,6 +255,7 @@ export class WeComHostService {
 
   /** A deleted bot takes its connections and its saved Secrets with it. */
   async forgetBot(botId: string): Promise<string[]> {
+    this.epoch++
     const active = [...this.live.values()]
       .filter((entry) => entry.credential.botId === botId)
       .map((entry) => entry.credential.wecomBotId)

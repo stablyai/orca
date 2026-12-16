@@ -84,6 +84,7 @@ export class WeComRouter {
     const msgid = input.body.msgid
     if (
       !credential ||
+      (input.body.aibotid !== undefined && input.body.aibotid !== input.wecomBotId) ||
       !bot ||
       bot.paused ||
       !chatType ||
@@ -96,7 +97,7 @@ export class WeComRouter {
     const text = extractWeComMessageText(input.body)
     const isGroup = chatType === 'group'
     // Pairing only happens in a direct chat, and only with the code this host shows in Orca.
-    if (!isGroup && text !== null) {
+    if (!isGroup && input.body.msgtype === 'text' && !input.body.quote && text !== null) {
       if (this.tryPairing(credential, senderUserId, text)) {
         await this.deps.onOwnerPaired(credential, senderUserId)
         return

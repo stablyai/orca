@@ -1,8 +1,8 @@
 // Per-BotID encrypted credential store for WeCom AI bots that answer over the long connection.
 import { WeComJobSchema, type WeComJob } from './wecom-reminders'
 import { randomUUID } from 'node:crypto'
-import { chmod, mkdir, readFile, unlink } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { readFile, unlink } from 'node:fs/promises'
+import { join } from 'node:path'
 import * as z from 'zod'
 import type {
   WeComConnectionState,
@@ -11,12 +11,10 @@ import type {
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../bots/profile-state-root'
 import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
-import { credentialFileExists, inCredentialFileOrder } from '../credentials/credential-file-io'
+import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   CredentialDecryptionError,
-  readStoredCredentialToken,
-  restrictCredentialFileToOwner,
-  writeEncryptedCredential
+  readStoredCredentialToken
 } from '../credentials/integration-credential-file'
 
 const WeComBotCredentialSchema = lazyZodSchema(() =>
@@ -117,6 +115,9 @@ export class WeComCredentialStore {
         updatedAt: input.updatedAt ?? new Date().toISOString()
       })
       const prior = map[saved.wecomBotId]
+      if (prior && prior.botId !== saved.botId) {
+        throw new Error('wecom_bot_already_linked')
+      }
       if (
         prior?.installationId &&
         prior.installationId === saved.installationId &&
@@ -228,22 +229,19 @@ export class WeComCredentialStore {
   }
 
   private async readMap(): Promise<Record<string, WeComBotCredential>> {
-    if (!(await credentialFileExists(this.filePath))) {
-      return {}
-    }
     let raw: Buffer
     try {
       raw = await readFile(this.filePath)
     } catch (error: unknown) {
       // A profile folder removed under this host reads as no saved bot, never as a crash.
       if (isEnoentError(error)) {
-        return {}
+        return Object.create(null)
       }
       throw error
     }
     const token = await readStoredCredentialToken('WeCom', raw)
     if (!token) {
-      return {}
+      return Object.create(null)
     }
     let parsedJson: unknown
     try {
@@ -255,7 +253,7 @@ export class WeComCredentialStore {
     if (!parsed.success) {
       throw new CredentialDecryptionError('WeCom')
     }
-    return { ...parsed.data.bots }
+    return Object.assign(Object.create(null), parsed.data.bots)
   }
 
   private async writeMap(bots: Record<string, WeComBotCredential>): Promise<void> {
@@ -269,14 +267,11 @@ export class WeComCredentialStore {
       }
       return
     }
-    const dir = dirname(this.filePath)
-    await mkdir(dir, { recursive: true, mode: 0o700 })
-    try {
-      await chmod(dir, 0o700)
-    } catch {}
-    const payload = JSON.stringify({ version: 1, bots })
-    await writeEncryptedCredential('WeCom', this.filePath, payload)
-    await restrictCredentialFileToOwner(this.filePath)
+    await writeSealedConnectorCredentials(
+      'WeCom',
+      this.filePath,
+      JSON.stringify({ version: 1, bots })
+    )
   }
 }
 

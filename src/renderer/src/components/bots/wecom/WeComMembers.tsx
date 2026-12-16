@@ -36,6 +36,7 @@ export function WeComMembers({ bot, link }: { bot: Bot; link: BotWeComLink }): R
           confirmLabel: t('bots.wecom.members.allow', 'Allow access')
         }))
       ) {
+        setBusy(false)
         return
       }
       await updateBot(bot, {
@@ -46,9 +47,8 @@ export function WeComMembers({ bot, link }: { bot: Bot; link: BotWeComLink }): R
       setAlias('')
     } catch {
       toast.error(t('bots.wecom.members.failed', 'Could not save WeCom access.'))
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
   const memberLabel = t('bots.wecom.members.user', 'WeCom user ID')
   const aliasLabel = t('bots.wecom.members.alias', 'Display name (optional)')

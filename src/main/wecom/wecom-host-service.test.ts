@@ -68,6 +68,7 @@ describe('WeComHostService', () => {
       getBots: () => bots,
       isEnabled: () => true,
       credentialStore,
+      now: () => Date.parse(FIXED_AT),
       wsUrl: server.url,
       reconnectBaseMs: 5
     })
@@ -89,7 +90,7 @@ describe('WeComHostService', () => {
         externalId: 'wecom-demo:group:group-one',
         sender: 'owner',
         text: 'demo reminder',
-        due: Date.now() - 1000,
+        due: Date.parse(FIXED_AT) - 1000,
         acknowledged: 0
       })
     )

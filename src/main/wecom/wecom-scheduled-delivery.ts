@@ -23,7 +23,7 @@ export class WeComScheduledDelivery {
     if (routed.body.msgtype !== 'text' || routed.body.quote) {
       return false
     }
-    const command = reminderCommand(routed, Date.now())
+    const command = reminderCommand(routed, (this.deps.now ?? Date.now)())
     if (!command) {
       return false
     }
@@ -107,7 +107,7 @@ export class WeComScheduledDelivery {
       return null
     }
     const job = current.jobs.sort((a, b) => a.due - b.due)[0]!
-    const now = Date.now()
+    const now = (this.deps.now ?? Date.now)()
     if (job.due > now) {
       return job.due - now
     }
@@ -171,7 +171,7 @@ export class WeComScheduledDelivery {
       if (index === -1) {
         return
       }
-      const next = allowed ? advanceJob(job, Date.now()) : null
+      const next = allowed ? advanceJob(job, (this.deps.now ?? Date.now)()) : null
       jobs.splice(index, 1, ...(next ? [next] : []))
     })
     return 0
