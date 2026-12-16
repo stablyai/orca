@@ -44,7 +44,7 @@ export function buildStatusMap(entries: readonly StatusPath[]): Map<string, GitF
 export function buildFolderStatusMap(
   entries: readonly StatusPath[]
 ): Map<string, GitFileStatus | null> {
-  const folderStatuses = new Map<string, GitFileStatus[]>()
+  const folderStatuses = new Map<string, GitFileStatus>()
 
   for (const entry of entries) {
     if (!shouldPropagateStatus(entry.status)) {
@@ -59,21 +59,14 @@ export function buildFolderStatusMap(
     let currentPath = ''
     for (const segment of segments.slice(0, -1)) {
       currentPath = currentPath ? `${currentPath}/${segment}` : segment
-      const statuses = folderStatuses.get(currentPath)
-      if (statuses) {
-        statuses.push(entry.status)
-      } else {
-        folderStatuses.set(currentPath, [entry.status])
+      const existing = folderStatuses.get(currentPath)
+      if (!existing || STATUS_PRIORITY[entry.status] > STATUS_PRIORITY[existing]) {
+        folderStatuses.set(currentPath, entry.status)
       }
     }
   }
 
-  return new Map(
-    Array.from(folderStatuses.entries()).map(([folderPath, statuses]) => [
-      folderPath,
-      getDominantStatus(statuses)
-    ])
-  )
+  return folderStatuses
 }
 
 export function shouldPropagateStatus(status: GitFileStatus): boolean {
