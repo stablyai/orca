@@ -27,6 +27,10 @@ declare module 'micromark-util-types' {
     chatMath: 'chatMath'
     chatMathMarker: 'chatMathMarker'
     chatMathData: 'chatMathData'
+    // remark-math's inline tokens, as micromark-extension-math declares them.
+    mathText: 'mathText'
+    mathTextSequence: 'mathTextSequence'
+    mathTextData: 'mathTextData'
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging extends upstream tokens.
   interface Token {
@@ -41,7 +45,12 @@ const charOf = (code: Code): string | undefined =>
 
 type ExhaustedSearch = { from: number; to: number; last: Map<number, number> }
 
-function construct(flow: boolean): Construct {
+const CHAT_TOKENS = { math: 'chatMath', marker: 'chatMathMarker', data: 'chatMathData' } as const
+const MATH_TOKENS = { math: 'mathText', marker: 'mathTextSequence', data: 'mathTextData' } as const
+
+/** `singleDollar` reads `$…$` alone and emits remark-math's tokens, so remark-math builds the node. */
+function construct(flow: boolean, singleDollar = false): Construct {
+  const names = singleDollar ? MATH_TOKENS : CHAT_TOKENS
   const searches = new WeakMap<TokenizeContext, Map<string, ExhaustedSearch>>()
   const tokenize: Tokenizer = function (effects, ok, nok) {
     const previousChar = () => charOf(this.previous)
@@ -95,8 +104,8 @@ function construct(flow: boolean): Construct {
     return start
 
     function start(code: Code): State | undefined {
-      token = effects.enter('chatMath')
-      effects.enter('chatMathMarker')
+      token = effects.enter(names.math)
+      effects.enter(names.marker)
       effects.consume(code)
       opener = code === 36 ? '$' : '\\'
       return opening
@@ -113,11 +122,11 @@ function construct(flow: boolean): Construct {
         }
         opener += String.fromCharCode(code)
         effects.consume(code)
-      } else if (flow && opener.length < 2) {
+      } else if (flow ? opener.length < 2 : singleDollar && opener.length > 1) {
         return nok(code)
       }
       closer = markdownMathCloser(opener)
-      effects.exit('chatMathMarker')
+      effects.exit(names.marker)
       token.chatMath = { opener, closer, flow, closed: false }
       family = opener.startsWith('$') && opener.length > 1 ? '$$' : opener
       const searched = knowledge?.get(family)
@@ -161,7 +170,7 @@ function construct(flow: boolean): Construct {
       }
       if (code === 36 && opener.startsWith('$')) {
         closePrevious = previousChar()
-        candidate = effects.enter('chatMathMarker')
+        candidate = effects.enter(names.marker)
         closeSize = 0
         return dollarClose(code)
       }
@@ -184,8 +193,8 @@ function construct(flow: boolean): Construct {
         if (!flow) {
           observed.set(closeSize, candidate.start.offset)
         }
-        candidate.type = 'chatMathData'
-        effects.exit('chatMathData')
+        candidate.type = names.data
+        effects.exit(names.data)
         body += '$'.repeat(closeSize)
         return between(code)
       }
@@ -195,7 +204,7 @@ function construct(flow: boolean): Construct {
       ) {
         return nok(code)
       }
-      effects.exit('chatMathMarker')
+      effects.exit(names.marker)
       return flow ? trailing(code) : closed(code)
     }
     function trailing(code: Code): State | undefined {
@@ -214,7 +223,7 @@ function construct(flow: boolean): Construct {
       return finish(code)
     }
     function dataStart(code: Code): State | undefined {
-      effects.enter('chatMathData')
+      effects.enter(names.data)
       if (code === null) {
         return data(code)
       }
@@ -230,7 +239,7 @@ function construct(flow: boolean): Construct {
     }
     function data(code: Code): State | undefined {
       if (code === null || lineEnding(code) || (!escaped && code === closer.charCodeAt(0))) {
-        effects.exit('chatMathData')
+        effects.exit(names.data)
         return between(code)
       }
       if (!flow && code === 96) {
@@ -253,7 +262,7 @@ function construct(flow: boolean): Construct {
       if ((!flow && !token.chatMath?.closed) || isCitationBracketMath(opener, body)) {
         return nok(code)
       }
-      effects.exit('chatMath')
+      effects.exit(names.math)
       return ok(code)
     }
     function tokenizeClose(
@@ -262,7 +271,7 @@ function construct(flow: boolean): Construct {
       closeNok: State
     ): State {
       let closeIndex = 0
-      closeEffects.enter('chatMathMarker')
+      closeEffects.enter(names.marker)
       return sequence
       function sequence(code: Code): State | undefined {
         if (closeIndex < closer.length) {
@@ -273,7 +282,7 @@ function construct(flow: boolean): Construct {
           closeIndex++
           return sequence
         }
-        closeEffects.exit('chatMathMarker')
+        closeEffects.exit(names.marker)
         return closeOk(code)
       }
     }
@@ -286,6 +295,11 @@ function construct(flow: boolean): Construct {
       return code !== 36 || this.events.at(-1)?.[1].type === 'characterEscape'
     }
   }
+}
+
+/** Chat's `$…$` rule for remark-math run with `singleDollarTextMath: false`, which keeps `$$`. */
+export function remarkSingleDollarMath(this: Processor): void {
+  ;(this.data().micromarkExtensions ??= []).push({ text: { 36: construct(false, true) } })
 }
 
 /** Chat grammar consumes original source; the splitter and renderer share these constructs. */

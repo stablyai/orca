@@ -15,6 +15,7 @@ import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
 import { rehypePierreHighlight } from '@/lib/markdown/markdown-code-highlight'
 import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
+import { remarkSingleDollarMath } from '../../../../../../shared/markdown/chat-markdown-math'
 import {
   escapeLiteralPercent,
   filesystemPathToFileUri
@@ -145,7 +146,9 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkGitHubCallouts,
   remarkLineBreaks,
   [remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS],
-  remarkMath,
+  // Single dollars follow chat's rule so prices stay prose; remark-math keeps `$$`.
+  [remarkMath, { singleDollarTextMath: false }],
+  remarkSingleDollarMath,
   remarkLocalFileLinks,
   remarkMarkdownDocLinks
 ]
