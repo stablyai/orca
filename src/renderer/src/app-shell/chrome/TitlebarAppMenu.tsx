@@ -95,8 +95,11 @@ export function TitlebarAppMenu({
   const restoreFocusRef = useRef<HTMLElement | null>(null)
   const pendingRef = useRef<AppMenuActivation | null>(null)
   const escapedRef = useRef(false)
+  // Bumped on every open and close so a late snapshot cannot reopen a dismissed menu.
+  const openRequestRef = useRef(0)
 
   const handleOpenChange = (next: boolean): void => {
+    const request = ++openRequestRef.current
     if (!next) {
       setOpen(false)
       return
@@ -107,6 +110,9 @@ export function TitlebarAppMenu({
     // Snapshot on every open: the native menu is rebuilt when checkboxes and window state change.
     escapedRef.current = false
     void window.api.ui.getAppMenu().then((next) => {
+      if (request !== openRequestRef.current) {
+        return
+      }
       setSnapshot(next)
       setOpen(next.items.length > 0)
     })
