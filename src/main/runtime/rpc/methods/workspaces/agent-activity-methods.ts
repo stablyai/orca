@@ -182,6 +182,8 @@ export const AGENT_ACTIVITY_METHODS = [
           ? { upToTimestamp: params.upToTimestamp }
           : {})
       }
+      // The turns in view when asked: one that starts while the window answers is not the one marked.
+      const turnOf = params.read ? undefined : agentTurnsOf(context.runtime, params.paneKeys)
       await applyOrMarkWithoutWindow(context, change, (requestedAt, marks) =>
         // Read up to the turn the phone showed; the host clamps to its own clock either way.
         params.read
@@ -197,7 +199,7 @@ export const AGENT_ACTIVITY_METHODS = [
                 params.paneKeys,
                 requestedAt,
                 marks,
-                agentTurnsOf(context.runtime, params.paneKeys)
+                turnOf ?? (() => undefined)
               )
             : null
       )

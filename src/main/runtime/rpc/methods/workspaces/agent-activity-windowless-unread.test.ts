@@ -8,19 +8,22 @@ afterEach(settleTeammateRig)
 const PANE = 'tab-1:leaf-1'
 const LATER = 'tab-2:leaf-1'
 
-it('drops the read cutoff and holds the current turn, keeping a read newer than the request', async () => {
+it('drops the read cutoff and holds the turn in view when asked, keeping a read newer than the request', async () => {
   const r = await rig()
   await r.call('owner-phone', 'agentActivity.mark', {
     patch: { acknowledgedAgentsByPaneKey: { [PANE]: 1000, [LATER]: 1000 } }
   })
-  vi.spyOn(r.runtime, 'readAgentStatusOfPanes').mockReturnValue([
+  const statuses = vi.spyOn(r.runtime, 'readAgentStatusOfPanes').mockReturnValue([
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the turn reads.
     { paneKey: PANE, state: 'working', stateStartedAt: 1500 } as never
   ])
-  // Another client reads LATER while the request waits on a window that never answers.
+  // While the request waits on a window that never answers, PANE starts a new turn and another client
+  // reads LATER.
   let readAt = 0
   vi.spyOn(r.runtime, 'applyAgentPaneActivity').mockImplementation(async () => {
     await new Promise((resolve) => setTimeout(resolve, 5))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the turn reads.
+    statuses.mockReturnValue([{ paneKey: PANE, state: 'working', stateStartedAt: 2500 } as never])
     readAt = Date.now()
     await r.call('owner-desk', 'agentActivity.mark', {
       patch: { acknowledgedAgentsByPaneKey: { [LATER]: readAt } }
