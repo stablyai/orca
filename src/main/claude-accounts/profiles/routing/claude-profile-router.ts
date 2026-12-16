@@ -205,9 +205,16 @@ export class ClaudeProfileRouter {
     await profileLifecycle.prepareClaudeProfileForLaunch(
       profile,
       (value) => this.setUp(value),
-      this.args.refreshWaitMs
+      this.args.refreshWaitMs,
+      this.removedSince(profile.accountId)
     )
     return this.preparation()
+  }
+
+  /** Whether `accountId`'s removal has started since this was asked; a launch that captured its
+   *  folder before then must not set it up again. */
+  removedSince(accountId: string): () => boolean {
+    return this.removalLock.removedSince(accountId)
   }
 
   accountHome(accountId: string): string {

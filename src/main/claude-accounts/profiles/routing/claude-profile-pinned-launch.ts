@@ -19,6 +19,7 @@ type PinRouter = Pick<
   | 'envReady'
   | 'setUp'
   | 'systemDefaultHome'
+  | 'removedSince'
 >
 
 /** The pinned account's folder; refused once the account is removed (or is a WSL one). */
@@ -71,7 +72,8 @@ export async function preparePinnedClaudeLaunch(
   await router.envReady
   const profile = pinnedClaudeProfile(router, accountId)
   if (profile) {
-    await prepareClaudeProfileForLaunch(profile, (value) => router.setUp(value), refreshWaitMs)
+    const removed = router.removedSince(accountId)
+    await prepareClaudeProfileForLaunch(profile, (v) => router.setUp(v), refreshWaitMs, removed)
     if (!(await isClaudeProfileHomeDirectory(profile.home))) {
       throw claudeProfileMissing()
     }
