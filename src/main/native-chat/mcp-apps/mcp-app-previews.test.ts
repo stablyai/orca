@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { callBytes } from './mcp-app-snapshot'
+import { encodeMcpAppCall } from './mcp-app-snapshot'
 import { McpAppPreviews, resolveMcpAppCompletion } from './mcp-app-previews'
 
 it('never attaches a late preview after its row has completed', async () => {
@@ -31,14 +31,17 @@ it('never attaches a late preview after its row has completed', async () => {
 
 it('reserves the cancellation envelope before admitting a running snapshot', () => {
   const input = { text: 'x'.repeat(3145693) }
-  expect(callBytes({ input, result: null })).toBeNull()
+  expect(encodeMcpAppCall({ input, result: null })).toBeNull()
   const smaller = { text: input.text.slice(150) }
-  expect(callBytes({ input: smaller, result: null })).not.toBeNull()
-  const bytes = callBytes({
+  expect(encodeMcpAppCall({ input: smaller, result: null })).not.toBeNull()
+  const encoded = encodeMcpAppCall({
     input: smaller,
     result: { content: [{ type: 'text', text: 'y'.repeat(256) }] }
   })
-  expect(bytes?.toString()).toContain('"cancelled":"The tool result exceeds the app size limit."')
+  expect(encoded?.cancelled).toBe(true)
+  expect(encoded?.bytes.toString()).toContain(
+    '"cancelled":"The tool result exceeds the app size limit."'
+  )
 })
 
 it('terminates published previews on settlement or loss of the snapshot store', async () => {

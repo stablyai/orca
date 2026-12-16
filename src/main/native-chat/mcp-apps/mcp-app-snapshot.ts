@@ -118,12 +118,12 @@ export async function captureMcpAppSnapshot(
     result: target.result
   }
   const html = Buffer.from(document.html, 'utf8')
-  const bytes = callBytes(call)
-  if (!bytes) {
+  const encoded = encodeMcpAppCall(call)
+  if (!encoded) {
     return null
   }
   const documentPath = await storeMcpAppDocument(store, html)
-  const snapshotPath = store.storeContent(bytes, '.json', SNAPSHOT_FILE)
+  const snapshotPath = store.storeContent(encoded.bytes, '.json', SNAPSHOT_FILE)
   await Promise.all([store.whenWritten(documentPath), store.whenWritten(snapshotPath)])
   // The store swallows a failed write; a row naming a missing file would never render.
   if (!(await exists(documentPath)) || !(await exists(snapshotPath))) {
@@ -132,7 +132,7 @@ export async function captureMcpAppSnapshot(
   return {
     viewId: randomUUID(),
     revision: randomUUID(),
-    ...(target.cancelled ? { cancelled: true } : {}),
+    ...(encoded.cancelled ? { cancelled: true } : {}),
     server: target.server,
     tool: target.tool,
     resourceUri: target.resourceUri,
@@ -194,14 +194,16 @@ const unavailable = {
 const oversize = 'The tool result exceeds the app size limit.'
 const terminalBytes = Buffer.byteLength(JSON.stringify(unavailable)) - 'null'.length
 
-export function callBytes(call: Omit<McpAppSnapshot, 'html'>): Buffer | null {
+export function encodeMcpAppCall(
+  call: Omit<McpAppSnapshot, 'html'>
+): { bytes: Buffer; cancelled: boolean } | null {
   const encoded = JSON.stringify(call)
   const size = Buffer.byteLength(encoded)
   if (!call.result && !call.cancelled && size + terminalBytes > MCP_APP_MAX_SNAPSHOT_BYTES) {
     return null
   }
   if (size <= MCP_APP_MAX_SNAPSHOT_BYTES) {
-    return Buffer.from(encoded)
+    return { bytes: Buffer.from(encoded), cancelled: !!call.cancelled }
   }
   // Never send truncated JSON, or leave the guest waiting for an oversized result.
   const fallback = JSON.stringify({
@@ -209,7 +211,9 @@ export function callBytes(call: Omit<McpAppSnapshot, 'html'>): Buffer | null {
     result: null,
     cancelled: oversize
   })
-  return Buffer.byteLength(fallback) <= MCP_APP_MAX_SNAPSHOT_BYTES ? Buffer.from(fallback) : null
+  return Buffer.byteLength(fallback) <= MCP_APP_MAX_SNAPSHOT_BYTES
+    ? { bytes: Buffer.from(fallback), cancelled: true }
+    : null
 }
 
 /** Complete the same view even if the server now serves different markup or is offline. */
@@ -224,13 +228,18 @@ export async function finishMcpAppSnapshot(
     return null
   }
   const { html: _html, ...call } = snapshot
-  const bytes = callBytes({ ...call, result, ...(cancelled ? { cancelled } : {}) })
-  if (!bytes) {
+  const encoded = encodeMcpAppCall({ ...call, result, ...(cancelled ? { cancelled } : {}) })
+  if (!encoded) {
     return null
   }
-  const snapshotPath = store.storeContent(bytes, '.json', SNAPSHOT_FILE)
+  const snapshotPath = store.storeContent(encoded.bytes, '.json', SNAPSHOT_FILE)
   await store.whenWritten(snapshotPath)
   return (await exists(snapshotPath))
-    ? { ...app, snapshotPath, revision: randomUUID(), ...(cancelled ? { cancelled: true } : {}) }
+    ? {
+        ...app,
+        snapshotPath,
+        revision: randomUUID(),
+        ...(encoded.cancelled ? { cancelled: true } : {})
+      }
     : null
 }
