@@ -17,6 +17,7 @@ import {
   linkWords,
   mailsItemChat,
   prepareBotItemClose,
+  reassignOutcome,
   uniqueBotItemLinks,
   type BotItemBotActor,
   type BotItemCloseOptions,
@@ -259,7 +260,7 @@ export class BotItemsWrites extends BotItemsEdits {
     actor: BotItemBotActor | BotItemOwnerActor,
     options: BotItemReassignOptions = {},
     now = Date.now()
-  ): BotItemWriteOutcome & { previousOwnerBotId?: string; retryOwnerBotId?: string } {
+  ): ReturnType<typeof reassignOutcome> {
     assertBotItemText('note', options.note)
     const note = options.note?.trim() || undefined
     return this.transaction(() => {
@@ -313,7 +314,7 @@ export class BotItemsWrites extends BotItemsEdits {
       if (wake) {
         this.db.prepare(`UPDATE items SET reassign_event = ? WHERE uid = ?`).run(eventId, uid)
       }
-      return { uid, eventId, ...(bot ? { previousOwnerBotId: item.ownerBotId } : {}) }
+      return reassignOutcome(item, target, nextChat, eventId)
     })
   }
 

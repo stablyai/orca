@@ -1,5 +1,10 @@
 // `orca bot item`: one short line per write, one row per item, and an item with its activity.
 import { botItemReference } from '../../shared/bots/bot-item-references'
+import type {
+  BotItemReassignNotice,
+  BotItemReportDestination
+} from '../../shared/bots/bot-item-reassign-notice'
+import { stripTerminalControl } from '../../shared/terminal/protocol/escape/terminal-control-stripping'
 import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
 import { itemWaitEndedText } from '../../shared/automations/item-wait-copy'
 import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wait-events'
@@ -23,6 +28,7 @@ export type BotItemWriteView = {
   created?: boolean
   unchanged?: boolean
   advice?: { codes: string[]; tip: string }
+  reassignNotice?: BotItemReassignNotice
 }
 
 export type BotItemListView = {
@@ -59,6 +65,23 @@ function chatWords(item: BotItem): string {
   return item.chat.title ?? (item.chat.kind === 'home' ? 'Home Chat' : `chat:${item.chat.id}`)
 }
 
+function reportDestination(to: BotItemReportDestination): string {
+  switch (to.kind) {
+    case 'chat':
+      return to.title ? `${to.title} (chat:${to.chatId})` : `chat:${to.chatId}`
+    case 'parent':
+      return `parent worker${to.dispatchId ? ` dispatch:${to.dispatchId}` : ''}, then the Run mailbox once the parent settles`
+    case 'terminal':
+      return to.handle ? `coordinator terminal ${to.handle}` : 'coordinator terminal'
+    case 'peer':
+      return 'paired Orca coordinator (managed on the paired host)'
+    case 'unbound':
+      return 'Run mailbox (reports stay here without a coordinator; questions to the Run are refused)'
+    case 'unknown':
+      return 'unconfirmed'
+  }
+}
+
 export function formatBotItemWrite(view: BotItemWriteView): string {
   const { item } = view
   const lines = [
@@ -76,6 +99,24 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
   ]
   if (view.advice) {
     lines.push(view.advice.tip)
+  }
+  if (view.reassignNotice) {
+    const { summary, workers } = view.reassignNotice
+    lines.push(summary)
+    const shown = workers.slice(0, 5)
+    for (const worker of shown) {
+      const parts = [
+        `dispatch:${worker.dispatchId} (${worker.state})`,
+        worker.title,
+        worker.runId && `run:${worker.runId}`,
+        `report destination: ${reportDestination(worker.destination)}`
+      ]
+      const line = stripTerminalControl(parts.filter(Boolean).join(' · ')).replace(/\s+/g, ' ')
+      lines.push(`  ${line}`)
+    }
+    if (workers.length > shown.length) {
+      lines.push(`  ${workers.length - shown.length} more (see --json)`)
+    }
   }
   return lines.join('\n')
 }

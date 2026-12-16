@@ -11,7 +11,12 @@ import {
 import { BotItemAskSchema, botItemAskText, type BotItemAsk } from '../../shared/bots/bot-item-ask'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
-import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
+import type {
+  BotItemMadeBy,
+  BotItemReassignTarget,
+  BotItemRecord,
+  BotItemSource
+} from './bot-items-schema'
 
 /** A bot writing from one of its own chats; the author is always the caller's bot. */
 export type BotItemBotActor = Extract<BotItemActor, { kind: 'bot' }>
@@ -161,6 +166,31 @@ export type BotItemWriteOutcome = {
   eventId: number | null
   created?: boolean
   unchanged?: boolean
+}
+
+export type BotItemReassignOutcome = BotItemWriteOutcome & {
+  previousOwnerBotId?: string
+  retryOwnerBotId?: string
+  movedTo?: { botId: string; chatId: string }
+}
+
+export function reassignOutcome(
+  item: BotItemRecord,
+  target: BotItemReassignTarget,
+  nextChat: string,
+  eventId: number
+): BotItemReassignOutcome {
+  const uid = item.uid
+  if (target.kind === 'owner') {
+    return { uid, eventId }
+  }
+  const moved = target.botId !== item.ownerBotId || nextChat !== item.chatId
+  return {
+    uid,
+    eventId,
+    previousOwnerBotId: item.ownerBotId,
+    ...(moved ? { movedTo: { botId: target.botId, chatId: nextChat } } : {})
+  }
 }
 
 const TEXT_LIMITS = {
