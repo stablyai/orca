@@ -3,6 +3,14 @@
 import { homedir } from 'node:os'
 import { runProcess } from '@orca/process-host'
 import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import {
+  createAgentCliCachedLookup,
+  type AgentCliCachedLookup,
+  type AgentCliLookupResult
+} from './agent-cli-cached-lookup'
+
+type Env = Readonly<Record<string, string | undefined>>
 
 // Grok tries each of its feeds in turn before it answers: 67 s where the first one never replied.
 const GROK_CHECK_MAX_MS = 2 * 60_000
@@ -25,10 +33,7 @@ function checkAnswer(stdout: string): { latestVersion?: unknown; error?: unknown
  * Asks the installed Grok, in the environment its update runs in. Grok picks the feed from how it
  * was installed and its channel, mirror and version settings, so no copy of those rules can drift.
  */
-export async function grokUpdateCheckVersion(
-  program: string,
-  env: Readonly<Record<string, string | undefined>> | undefined
-): Promise<string> {
+async function grokUpdateCheckVersion(program: string, env: Env | undefined): Promise<string> {
   const result = await runProcess(
     {
       program,
@@ -56,4 +61,62 @@ export async function grokUpdateCheckVersion(
   throw new Error(
     said || (result.timedOut ? 'the check timed out' : `the check exited ${result.code}`)
   )
+}
+
+type GrokCheck = {
+  installed: string
+  env: Env | undefined
+  lookup: AgentCliCachedLookup<string>
+  asking: boolean
+  /** A check already stopped waiting for the answer being asked for. */
+  outwaited: boolean
+}
+
+// One per Grok found: a newly installed build replaces the previous build's answer.
+const checks = new Map<string, GrokCheck>()
+
+export function invalidateGrokUpdateChecks(): void {
+  for (const check of checks.values()) {
+    check.lookup.invalidate()
+  }
+}
+
+/** Asked at most hourly, and again when `afterUpdate`: Grok's update may have changed the answer. */
+export async function grokUpdateCheckRelease(
+  source: { program: string; installed: string; env?: Env },
+  afterUpdate: boolean,
+  waitMs: number
+): Promise<AgentCliLookupResult<string>> {
+  let check = checks.get(source.program)
+  // Each build answers by its own rules, and a channel switch installs another build.
+  if (check?.installed !== source.installed) {
+    const created: GrokCheck = {
+      installed: source.installed,
+      env: source.env,
+      asking: false,
+      outwaited: false,
+      lookup: createAgentCliCachedLookup(`Grok update check ${source.program}`, () => {
+        created.asking = true
+        return grokUpdateCheckVersion(source.program, created.env).finally(() => {
+          created.asking = false
+          created.outwaited = false
+        })
+      })
+    }
+    check = created
+    checks.set(source.program, check)
+  }
+  const asked = check
+  asked.env = source.env
+  if (asked.outwaited) {
+    return { value: asked.lookup.last(), fresh: false }
+  }
+  // Grok can take a minute to give up on a feed: this check moves on and a later one reads the answer.
+  return waitForPromiseWithSignal(
+    asked.lookup.withFreshness(afterUpdate ? { onDemandTtlMs: 0 } : undefined),
+    AbortSignal.timeout(waitMs)
+  ).catch(() => {
+    asked.outwaited = asked.asking
+    return { value: asked.lookup.last(), fresh: false }
+  })
 }

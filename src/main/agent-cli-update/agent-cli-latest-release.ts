@@ -10,7 +10,7 @@ import {
   grokUnifiedPointer,
   type GrokUnifiedFeed
 } from './grok-unified-release'
-import { grokUpdateCheckVersion } from './grok-update-check'
+import { grokUpdateCheckRelease, invalidateGrokUpdateChecks } from './grok-update-check'
 
 export { grokUnifiedFeed, grokUnifiedPointer, type GrokUnifiedFeed }
 import { fetchGitHubPublicApiJson } from '../github/api/github-release-fetch'
@@ -62,35 +62,18 @@ const acpRegistrySchema = lazyZodSchema(() =>
   })
 )
 
-type VersionLookup = {
-  lookup: AgentCliCachedLookup<string>
-  fetchVersion: () => Promise<string>
-}
-const versionLookups = new Map<string, VersionLookup>()
-
-function versionLookup(
-  key: string,
-  fetchVersion: () => Promise<string>
-): AgentCliCachedLookup<string> {
-  let known = versionLookups.get(key)
-  if (known) {
-    // Once the answer is due again, it is asked with this call's inputs: the launch environment may have changed.
-    known.fetchVersion = fetchVersion
-  } else {
-    const created: VersionLookup = {
-      fetchVersion,
-      lookup: createAgentCliCachedLookup(`${key} release`, () => created.fetchVersion())
-    }
-    versionLookups.set(key, (known = created))
-  }
-  return known.lookup
-}
+const versionLookups = new Map<string, AgentCliCachedLookup<string>>()
 
 function lookUpVersion(
   key: string,
   fetchVersion: () => Promise<string>
 ): Promise<AgentCliLookupResult<string>> {
-  return versionLookup(key, fetchVersion).withFreshness()
+  let lookup = versionLookups.get(key)
+  if (!lookup) {
+    lookup = createAgentCliCachedLookup(`${key} release`, fetchVersion)
+    versionLookups.set(key, lookup)
+  }
+  return lookup.withFreshness()
 }
 
 async function fetchJson(url: string, accept?: string): Promise<unknown> {
@@ -154,9 +137,10 @@ const acpRegistryLookup = createAgentCliCachedLookup('ACP registry release', acp
 
 /** Marks healthy cached release answers stale so the next lookup refreshes them immediately. */
 export function invalidateAgentCliReleaseCache(): void {
-  for (const { lookup } of versionLookups.values()) {
+  for (const lookup of versionLookups.values()) {
     lookup.invalidate()
   }
+  invalidateGrokUpdateChecks()
   acpRegistryLookup.invalidate()
   refreshClaude.invalidate()
   CLAUDE_MANAGED_RUNTIME.invalidatePin?.()
@@ -255,16 +239,7 @@ export async function latestAgentCliReleaseWithFreshness(
         fetchGrokUnifiedLatest(feed, pointer, fetchText, VERSION)
       )
     }
-    case 'grok-update-check': {
-      // Each build answers by its own rules, and a channel switch installs another build.
-      const lookup = versionLookup(`Grok ${source.installed} at ${source.program}`, () =>
-        grokUpdateCheckVersion(source.program, source.env)
-      )
-      // Grok can take a minute to give up on a feed: this check moves on and a later one reads the answer.
-      return waitForPromiseWithSignal(
-        lookup.withFreshness(afterUpdate ? { onDemandTtlMs: 0 } : undefined),
-        AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
-      ).catch(() => ({ value: lookup.last(), fresh: false }))
-    }
+    case 'grok-update-check':
+      return grokUpdateCheckRelease(source, afterUpdate, RELEASE_LOOKUP_TIMEOUT_MS)
   }
 }

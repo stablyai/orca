@@ -183,6 +183,33 @@ describe("Grok's own update check", () => {
     expect(await latestAgentCliRelease({ ...check, installed: '1.0.110' })).toBe('1.0.112')
     expect(await latestAgentCliRelease({ ...check, installed: '1.0.100' })).toBe('1.0.100')
   })
+
+  // Grok takes over a minute where a feed never replies; checks behind the first must not each wait.
+  it('stops waiting for a slow Grok once and reads its answer later', async () => {
+    let finish!: (result: object) => void
+    runProcess.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    const { grokUpdateCheckRelease } = await import('./grok-update-check')
+    const source = { program: '/native/grok', installed: '1.0.110' }
+
+    expect(await grokUpdateCheckRelease(source, false, 5)).toEqual({ value: null, fresh: false })
+    expect(await grokUpdateCheckRelease(source, false, 60_000)).toEqual({
+      value: null,
+      fresh: false
+    })
+    finish({
+      code: 0,
+      signal: null,
+      stdout: '{"latestVersion":"1.0.112","error":null}\n',
+      stderr: '',
+      timedOut: false
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(await grokUpdateCheckRelease(source, false, 60_000)).toEqual({
+      value: '1.0.112',
+      fresh: true
+    })
+    expect(runProcess).toHaveBeenCalledTimes(1)
+  })
 })
 
 it('keeps a previous native pin displayable but never fresh when refreshing failed', async () => {
