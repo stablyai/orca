@@ -7714,7 +7714,7 @@
             "noUsageData": "No usage data",
             "detailed": "Detailed",
             "compact": "Compact",
-            "notChecked": "Not checked",
+            "notChecked": "No reading yet",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
             "resetsNow": "Resets now",
@@ -28295,6 +28295,7 @@
       "remove": "Remove…"
     },
     "usageRead": {
+      "updatesOnRun": "Updates the next time {{agent}} runs.",
       "reading": "Reading usage…",
       "failed": "Orca couldn't read this account's usage",
       "signInHold": "Sign in to this account again to read its usage",
