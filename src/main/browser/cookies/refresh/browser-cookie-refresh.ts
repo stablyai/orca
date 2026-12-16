@@ -135,7 +135,7 @@ export async function recordBrowserCookieImport(
 export async function prepareCookieRefresh(
   browser: DetectedBrowser,
   partition: string,
-  includeChanged: boolean,
+  refresh: NonNullable<CookieImportOptions['refresh']>,
   expectedGeneration?: number
 ): Promise<CookieRefreshPlan | { result: BrowserCookieImportResult }> {
   const generation = expectedGeneration ?? readCookieImportPartitionGeneration(partition)
@@ -148,13 +148,32 @@ export async function prepareCookieRefresh(
   }
   const source = sourceRecord(browser)
   if (
-    !record ||
+    record !== refresh.record ||
     record.source.browserFamily !== source.browserFamily ||
     record.source.profileDirectory !== source.profileDirectory
   ) {
     return { result: browserCookieImportFailure('noRefreshSource') }
   }
-  return buildPlan(browser, partition, includeChanged, record, generation)
+  return buildPlan(browser, partition, refresh.includeChanged, record, generation)
+}
+
+/** Import records are replaced, never mutated, so identity pins the exact approved sites and source. */
+export async function canApplyCookieRefresh(
+  partition: string,
+  plan: CookieRefreshPlan
+): Promise<boolean> {
+  if (!plan.includeChanged) {
+    const current = await readJarSiteFingerprints(partition, new Set(plan.targets))
+    const now = Date.now() / 1_000
+    if (
+      plan.targets.some((site) =>
+        siteChangedSinceImport(plan.record.sites[site]!.cookies, current.get(site) ?? [], now)
+      )
+    ) {
+      return false
+    }
+  }
+  return (await readCookieImportRecord(partition)) === plan.record
 }
 
 /** Finalizes a refresh: classifies refreshed vs up-to-date sites and updates the import record. */
@@ -195,7 +214,7 @@ export async function finishCookieRefresh(
     ),
     expectedGeneration: plan.generation,
     isAuthorized,
-    requireMatchingSource: true
+    expectedRecord: plan.record
   })
   const summary = imported?.ok
     ? imported.summary

@@ -112,6 +112,9 @@ export async function importValidatedCookies(
           ? { ok: false, reason: 'Import was canceled.' }
           : browserCookieImportFailure('noRefreshSource')
       }
+      if (options.canRefresh && !(await options.canRefresh())) {
+        return browserCookieImportFailure('noRefreshSource')
+      }
       phase = await writeImportedCookies(cookieClearStore, writable, {
         log: diag,
         protectedSlots,

@@ -41,9 +41,11 @@ export type WslMoveBrowserCookieCopyDependencies = {
     environment: KnownRuntimeEnvironment
   ) => WslHostBrowserRouteStorageResult
   bindHostPartition: (storage: WslHostBrowserRouteStorage, browserProfileId: string) => string
+  captureHostEpoch: (environmentId: string) => () => boolean
   copyCookies: (
     sourcePartition: string,
-    destinationPartition: string
+    destinationPartition: string,
+    isHostCurrent: () => boolean
   ) => Promise<WslMoveBrowserCookieCopyCounts>
   flushCookies: (partition: string) => Promise<void>
 }
@@ -112,6 +114,7 @@ export async function runWslMoveBrowserCookieCopy(
     throw new Error('wsl_move_browser_sessions_not_ready')
   }
   const { cutover } = context
+  const isHostCurrent = dependencies.captureHostEpoch(cutover.destinationEnvironmentId)
   const environment = (await dependencies.listEnvironments()).find(
     (entry) => entry.id === cutover.destinationEnvironmentId
   )
@@ -121,6 +124,9 @@ export async function runWslMoveBrowserCookieCopy(
       reason: 'destination-environment-missing'
     })
     return []
+  }
+  if (!isHostCurrent()) {
+    throw new Error('browser_partition_cookie_copy_canceled')
   }
   const storage = dependencies.resolveHostStorage(orcaProfileId, environment)
   if (storage.kind !== 'stable') {
@@ -165,7 +171,11 @@ export async function runWslMoveBrowserCookieCopy(
       })
       continue
     }
-    const counts = await dependencies.copyCookies(profile.partition, destinationPartition)
+    const counts = await dependencies.copyCookies(
+      profile.partition,
+      destinationPartition,
+      isHostCurrent
+    )
     written.push(destinationPartition)
     results.push({
       browserProfileId: profile.id,

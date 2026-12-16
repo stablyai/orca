@@ -7,6 +7,8 @@ import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktre
 import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/browser/workspace/ssh-workspace-browser-route-eligibility'
 import type { BrowserLoadFailureRoute } from '../../../../../../shared/browser/navigation/browser-load-failure'
+import type { BrowserSessionAttachFailureCause } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { classifyAttachFailureCause } from '../../host-guest/lifecycle/browser-session-attach-failure-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   sshWorkspaceBrowserRouteKey,
@@ -14,7 +16,11 @@ import {
 } from './ssh-workspace-browser-verified-routes'
 import { appStoreActions } from '@/store/actions'
 
-export type SshWorkspaceBrowserRouteErrorKind = 'forwarding-blocked' | 'ssh-unavailable' | 'unknown'
+export type SshWorkspaceBrowserRouteErrorKind =
+  | 'forwarding-blocked'
+  | 'ssh-unavailable'
+  | 'unknown'
+  | BrowserSessionAttachFailureCause
 
 export type SshWorkspaceBrowserRouteState =
   | { kind: 'unrouted' }
@@ -34,7 +40,7 @@ export function classifySshWorkspaceBrowserRouteError(
   ) {
     return 'ssh-unavailable'
   }
-  return 'unknown'
+  return classifyAttachFailureCause(message) ?? 'unknown'
 }
 
 export function sshWorkspaceBrowserRouteErrorState(

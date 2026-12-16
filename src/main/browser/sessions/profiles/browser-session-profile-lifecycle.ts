@@ -25,7 +25,6 @@ export type BrowserSessionProfileLifecycleContext = {
   persistProfiles: () => void
   clearPendingCookieImport: (partition: string) => Promise<void>
   onProfilesChanged: () => void
-  defaultPartition: string
   activeOrcaProfileId: string
 }
 
@@ -33,25 +32,20 @@ export async function createBrowserSessionProfile(
   ctx: BrowserSessionProfileLifecycleContext,
   scope: BrowserSessionProfileScope,
   label: string,
-  owner?: BrowserSessionProfile['owner'],
-  temporary = false
+  owner?: BrowserSessionProfile['owner']
 ): Promise<BrowserSessionProfile | null> {
   // IPC callers can pass values outside the TypeScript scope union.
   if (scope !== 'isolated' && scope !== 'imported') {
     return null
   }
   const id = randomUUID()
-  const partition = temporary
-    ? `orca-browser-temporary-${id}`
-    : getOrcaProfileBrowserSessionPartition(ctx.activeOrcaProfileId, id)
+  const partition = getOrcaProfileBrowserSessionPartition(ctx.activeOrcaProfileId, id)
   const profile: BrowserSessionProfile = { id, scope, partition, label, source: null, owner }
   try {
     await installBrowserSessionPartitionPolicies(profile)
-    if (!temporary) {
-      const { trackBrowserSessionCookies } =
-        await import('../../cookies/session-restore/browser-session-cookie-restore')
-      trackBrowserSessionCookies(profile)
-    }
+    const { trackBrowserSessionCookies } =
+      await import('../../cookies/session-restore/browser-session-cookie-restore')
+    trackBrowserSessionCookies(profile)
   } catch (error) {
     const retirement = await import('./browser-session-profile-retirement')
     await retirement.retireFailedBrowserSessionProfile(partition, session.fromPartition(partition))
@@ -59,9 +53,7 @@ export async function createBrowserSessionProfile(
   }
   ctx.profiles.set(profile.id, profile)
   ctx.lazyInit.markCreated(profile.partition, session.fromPartition(profile.partition))
-  if (!temporary) {
-    ctx.persistProfiles()
-  }
+  ctx.persistProfiles()
   ctx.onProfilesChanged()
   return profile
 }
@@ -92,42 +84,34 @@ export async function deleteBrowserSessionProfile(
   onProfileDeleted: () => Promise<void> | undefined
 ): Promise<boolean> {
   const profile = ctx.profiles.get(profileId)
-  if (
-    !profile ||
-    profile.scope === 'default' ||
-    !(await import('./browser-profile-owned-stores')).forgetBrowserProfileOwnedStores(profile.id)
-  ) {
+  if (!profile || profile.scope === 'default') {
     return false
   }
-  // Resolve retirement module before deleting so local Session fencing runs synchronously before persistence/notify.
-  const retirement = await import('./browser-session-profile-retirement')
+  const [stores, retirement] = await Promise.all([
+    import('./browser-profile-owned-stores'),
+    import('./browser-session-profile-retirement')
+  ])
   if (ctx.profiles.get(profileId)?.partition !== profile.partition) {
     return false
   }
+  // Keep the profile available for retry if the vault or the atomic metadata write fails.
+  const meta = ctx.loadPersistedMeta(true)
+  if (!stores.forgetBrowserPasswordVault(profileId)) {
+    return false
+  }
+  ctx.persistMeta(forgetBrowserSessionProfileMeta(meta, profile), true)
   ctx.profiles.delete(profileId)
   const pendingCookieRestore = ctx.lazyInit.forget(profile.partition)
   const fenced = retirement.fenceDeletedBrowserSessionProfileSync(profile)
-  ctx.persistProfiles()
+  stores.forgetBrowserProfileOwnedStores(profileId)
   ctx.onProfilesChanged()
-  let stagedCleared = true
   try {
     await ctx.clearPendingCookieImport(profile.partition)
   } catch (error) {
-    stagedCleared = false
     console.warn(
       '[browser-session] Failed to clear staged cookie import for deleted profile',
       error
     )
-  }
-  try {
-    ctx.persistMeta(
-      forgetBrowserSessionProfileMeta(ctx.loadPersistedMeta(true), profile, ctx.defaultPartition, {
-        keepPendingImport: !stagedCleared
-      }),
-      true
-    )
-  } catch (error) {
-    console.warn('[browser-session] Could not prune profile metadata', error)
   }
   await retirement.retireDeletedBrowserSessionProfile(
     profile,
@@ -173,7 +157,7 @@ export async function clearBrowserProfileCookies(
           ? { defaultSource: null }
           : {
               profiles: [...ctx.profiles.values()]
-                .filter((p) => p.id !== 'default' && p.partition.startsWith('persist:'))
+                .filter((p) => p.id !== 'default')
                 .map((p) => (p.id === profileId ? updated : p))
             },
         true

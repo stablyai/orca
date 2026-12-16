@@ -31,7 +31,6 @@ export async function importCookiesFromFile(
   filePath: string,
   targetPartition: string,
   options: {
-    saveSessionCookies?: boolean
     expectedGeneration?: number
     shouldWrite?: () => boolean
     signal?: AbortSignal
@@ -108,7 +107,7 @@ export async function importCookiesFromFile(
   if (postWriteInvalid) {
     return postWriteInvalid
   }
-  if (result.ok && result.summary.importedCookies > 0 && options.saveSessionCookies !== false) {
+  if (result.ok && result.summary.importedCookies > 0) {
     const saved = await saveSessionCookiesAfterImport(targetPartition)
     if (!saved) {
       return { ok: false, reason: 'Import was canceled.' }

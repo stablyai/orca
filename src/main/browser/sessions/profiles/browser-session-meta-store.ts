@@ -182,25 +182,17 @@ export function persistBrowserSessionMeta(
   }
 }
 
-/** Meta updates that forget a deleted profile: its staged cookie import and its enabled extensions. */
+// Leave the staged import registered until its files have been removed.
 export function forgetBrowserSessionProfileMeta(
   meta: BrowserSessionMeta,
-  profile: Pick<BrowserSessionProfile, 'id' | 'partition'>,
-  defaultPartition: string,
-  options: { keepPendingImport?: boolean } = {}
+  profile: Pick<BrowserSessionProfile, 'id'>
 ): Partial<BrowserSessionMeta> {
-  const pendingCookieImports = { ...meta.pendingCookieImports }
-  if (!options.keepPendingImport) {
-    delete pendingCookieImports[profile.partition]
-  }
-  const defaultPendingImport = pendingCookieImports[defaultPartition]
   const enabledExtensionIdsByProfileId = { ...meta.enabledExtensionIdsByProfileId }
   delete enabledExtensionIdsByProfileId[profile.id]
   const pinnedExtensionIdsByProfileId = { ...meta.pinnedExtensionIdsByProfileId }
   delete pinnedExtensionIdsByProfileId[profile.id]
   return {
-    pendingCookieImports,
-    pendingCookieDbPath: typeof defaultPendingImport === 'string' ? defaultPendingImport : null,
+    profiles: meta.profiles.filter((entry) => entry.id !== profile.id),
     enabledExtensionIdsByProfileId,
     pinnedExtensionIdsByProfileId
   }

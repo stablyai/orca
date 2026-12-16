@@ -21,6 +21,9 @@ export function captureCookieCopyOwner(partition: string): {
   const isRoute = isBrowserRoutePartition(partition)
   const profileId = browserSessionRegistry.profileIdForPartition(partition)
   const orcaProfileId = activeBrowserRoutePartitionOrcaProfileId()
+  if (isRoute && isBrowserRoutePartitionRetiring(partition)) {
+    throw new Error('browser_partition_cookie_copy_unavailable')
+  }
   const binding = isRoute ? currentBrowserRoutePartitionBindingStore().get(partition) : null
   let revision = browserRouteBindingRevision()
   if (isRoute ? !binding : profileId === null) {

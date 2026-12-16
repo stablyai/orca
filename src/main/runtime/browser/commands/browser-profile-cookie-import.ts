@@ -1,3 +1,4 @@
+import type { CookieImportRecord } from '../../../browser/cookies/refresh/cookie-import-record-model'
 import { isBrowserCookieShuttingDown } from '../../../browser/cookies/session-restore/browser-cookie-shutdown-signal'
 import { BROWSER_FAMILY_LABELS } from '../../../../shared/browser/browser-family-labels'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
@@ -147,6 +148,7 @@ export async function refreshCookiesInRuntimeProfile(
   if (isCookiePartitionClearing(profile.partition) || isBrowserCookieShuttingDown()) {
     return browserCookieImportFailure('noRefreshSource')
   }
+  let approvedRecord: CookieImportRecord | undefined
   if (params.agentApproval) {
     const { readCookieImportRecord } =
       await import('../../../browser/cookies/refresh/browser-cookie-import-record')
@@ -154,6 +156,7 @@ export async function refreshCookiesInRuntimeProfile(
     if (!record) {
       return browserCookieImportFailure('noRefreshSource')
     }
+    approvedRecord = record
     const sites = Object.keys(record.sites)
     if (sites.length > 0) {
       const approval = await requestAgentCookieApproval({
@@ -183,7 +186,7 @@ export async function refreshCookiesInRuntimeProfile(
     { profileId: params.profileId },
     params.includeChanged === true,
     async () => false,
-    { partition: profile.partition, generation: expectedGeneration }
+    { partition: profile.partition, generation: expectedGeneration, approvedRecord }
   )
   return result?.ok
     ? { ...result, executorRuntimeId: runtimeId }

@@ -22,7 +22,6 @@ export type RouteCookieImportSource = {
   importInto: (
     partition: string,
     options?: {
-      saveSessionCookies?: boolean
       expectedGeneration?: number
       shouldWrite?: () => boolean
     }
@@ -157,7 +156,6 @@ export async function importIntoRoutePartition(
     return { ok: false, reason: 'Import was canceled.' }
   }
   const result = await source.importInto(boundPartition, {
-    saveSessionCookies: false,
     expectedGeneration: generation,
     shouldWrite: generationValid
   })
@@ -166,17 +164,6 @@ export async function importIntoRoutePartition(
   }
   if (!result.ok) {
     return result
-  }
-  if (result.summary.importedCookies > 0) {
-    const { saveSessionCookiesAfterImport } =
-      await import('../session-restore/browser-session-cookie-save-now')
-    if (
-      !generationValid() ||
-      !(await saveSessionCookiesAfterImport(boundPartition)) ||
-      !generationValid()
-    ) {
-      return { ok: false, reason: 'Import was canceled.' }
-    }
   }
   return {
     ok: true,
@@ -212,9 +199,6 @@ export async function browserCookieImportSource(request: {
         partition,
         {
           ...request.cookieImportOptions,
-          ...(options?.saveSessionCookies !== undefined
-            ? { saveSessionCookies: options.saveSessionCookies }
-            : {}),
           ...(options?.expectedGeneration !== undefined
             ? { expectedGeneration: options.expectedGeneration }
             : {}),

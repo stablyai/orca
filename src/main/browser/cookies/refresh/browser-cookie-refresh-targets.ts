@@ -80,7 +80,7 @@ export async function refreshBrowserCookies(
   target: BrowserCookieRefreshTarget,
   includeChanged: boolean,
   isRegisteredSshTarget: (targetId: string) => Promise<boolean>,
-  captured?: { partition: string; generation: number }
+  captured?: { partition: string; generation: number; approvedRecord?: CookieImportRecord }
 ): Promise<BrowserCookieImportResult | null> {
   const jar = refreshJar(target)
   if ('notHosted' in jar) {
@@ -105,13 +105,18 @@ export async function refreshBrowserCookies(
     return browserCookieImportFailure('noRefreshSource')
   }
   const record = await readCookieImportRecord(jar.partition)
-  if (!record || !refreshSource(record) || !stillCurrent()) {
+  if (
+    !record ||
+    (captured?.approvedRecord && captured.approvedRecord !== record) ||
+    !refreshSource(record) ||
+    !stillCurrent()
+  ) {
     return browserCookieImportFailure('noRefreshSource')
   }
   const request = {
     browserFamily: record.source.browserFamily,
     browserProfile: record.source.profileDirectory,
-    cookieImportOptions: { refresh: { includeChanged }, expectedGeneration }
+    cookieImportOptions: { refresh: { includeChanged, record }, expectedGeneration }
   }
   if (target.environmentId) {
     return importCookiesIntoClientRoutePartition({

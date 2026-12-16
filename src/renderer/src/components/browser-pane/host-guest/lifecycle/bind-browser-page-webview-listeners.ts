@@ -25,6 +25,7 @@ import type { AttachBrowserPageWebviewArgs } from './attach-browser-page-webview
 import { createBrowserPageWebviewGuestSession } from './browser-page-webview-guest-session'
 import {
   bindBrowserPageDeferredAttachFailureHandler,
+  failedBrowserPageAttachments,
   isBrowserPageAttachWaiting,
   resumeMountedBrowserPageAttach,
   startBrowserPageDeferredAttach
@@ -238,7 +239,12 @@ export function bindBrowserPageWebviewListeners({
     webview,
     guestRecovery.failAttach
   )
-  if (needsInitialNavigation) {
+  const retry = needsInitialNavigation && consumeBrowserPageExplicitAttachRetry(browserTabId)
+  const failed = failedBrowserPageAttachments.get(browserTabId)
+  if (failed && !retry && failed.partition === args.webviewPartition) {
+    guestRecovery.failAttach(failed.cause)
+  } else if (needsInitialNavigation) {
+    failedBrowserPageAttachments.delete(browserTabId)
     publishNativeChatVisualGuestTheme()
     const initialUrl =
       normalizeBrowserGuestSrc(initialBrowserUrlRef.current) ?? ORCA_BROWSER_BLANK_URL
@@ -253,15 +259,13 @@ export function bindBrowserPageWebviewListeners({
         initialUrl
       ),
       lastKnownWebviewUrlRef,
-      retry: consumeBrowserPageExplicitAttachRetry(browserTabId),
-      onFailed: guestRecovery.failAttach
+      retry
     })
   } else {
     resumeMountedBrowserPageAttach({
       webview,
       isPaintable: isPaintableRef.current,
       isRendererRecoveryPending: isBrowserPageRendererRecoveryPending(browserTabId),
-      onFailed: guestRecovery.failAttach,
       onRecoverRenderer: guestRecovery.recoverRenderer,
       onValidateAfterResume: guestRecovery.validateAfterResume
     })

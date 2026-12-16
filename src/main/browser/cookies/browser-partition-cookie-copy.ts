@@ -1,4 +1,4 @@
-import { registerBrowserRoutePartitionRetentionProbe } from '../routing/partitions/browser-route-partition-retention'
+import { retainCookieCopyPartition } from '../routing/partitions/browser-route-partition-retention'
 /**
  * Copies one browser partition's cookies into another, without overwriting what the target holds
  * and without touching the source. Reads and writes go through CDP: Electron's cookies API drops
@@ -113,7 +113,8 @@ async function ensurePartitionCookiesRestored(partition: string): Promise<void> 
  */
 export async function copyBrowserPartitionCookies(
   sourcePartition: string,
-  destinationPartition: string
+  destinationPartition: string,
+  isHostCurrent: () => boolean
 ): Promise<WslMoveBrowserCookieCopyCounts> {
   if (sourcePartition === destinationPartition) {
     throw new Error('browser_partition_cookie_copy_same_partition')
@@ -122,9 +123,12 @@ export async function copyBrowserPartitionCookies(
   if (isBrowserCookieShuttingDown() || shutdownSignal.aborted) {
     throw new Error('browser_session_cookies_quitting')
   }
+  if (!isHostCurrent()) {
+    throw new Error('browser_partition_cookie_copy_canceled')
+  }
   const from = captureCookieCopyOwner(sourcePartition)
   const to = captureCookieCopyOwner(destinationPartition)
-  const isCopyAuthorized = (): boolean => from.isCurrent() && to.isCurrent()
+  const isCopyAuthorized = (): boolean => isHostCurrent() && from.isCurrent() && to.isCurrent()
   const assertCopyAuthorized = (): void => {
     if (isBrowserCookieShuttingDown() || shutdownSignal.aborted) {
       throw new Error('browser_session_cookies_quitting')
@@ -133,9 +137,7 @@ export async function copyBrowserPartitionCookies(
       throw new Error('browser_partition_cookie_copy_canceled')
     }
   }
-  const release = registerBrowserRoutePartitionRetentionProbe(
-    (partition) => partition === sourcePartition || partition === destinationPartition
-  )
+  const release = retainCookieCopyPartition(destinationPartition)
   try {
     assertCopyAuthorized()
     await Promise.all([

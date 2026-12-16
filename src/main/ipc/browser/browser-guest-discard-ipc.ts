@@ -20,7 +20,9 @@ import { browserManager } from '../../browser/guest-lifecycle/manager/browser-ma
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { isWorkspaceDocPageId } from '../../browser/document-preview/doc-preview-guest-policy'
 import { hasOpenBrowserPages } from '../../browser/guest-lifecycle/browser-page-partition-presence'
-import { isBrowserRoutePartition } from '../../browser/routing/partitions/browser-route-identity'
+import { browserRouteSessionRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
+import { isLocalSshBrowserPartition } from '../../browser/routing/local-host-partitions/local-ssh-browser-partitions'
+import { isBrowserRoutePartitionRetiring } from '../../browser/routing/partitions/browser-route-partition-retirement-gate'
 import {
   isBrowserRoutePartitionCookiesReady,
   whenBrowserRoutePartitionCookiesReady
@@ -93,6 +95,15 @@ export function registerBrowserGuestDiscardHandlers(): void {
       if (!url) {
         throw new Error('Invalid browser page URL')
       }
+      const isRoute = browserSessionRegistry.profileIdForPartition(args.partition) === null
+      if (
+        isRoute &&
+        (isBrowserRoutePartitionRetiring(args.partition) ||
+          (!browserRouteSessionRegistry.isAllowedPartition(args.partition) &&
+            !isLocalSshBrowserPartition(args.partition)))
+      ) {
+        throw new Error('browser_page_partition_unavailable')
+      }
       const marker = prepareBrowserPageAttach(
         args.browserPageId,
         event.sender.id,
@@ -100,7 +111,6 @@ export function registerBrowserGuestDiscardHandlers(): void {
         url
       )
       const retryWait = args.retry === true
-      const isRoute = isBrowserRoutePartition(args.partition)
       // Restore deferred profile/route policies, proxy, and saved cookies (bounded 3 s) before starting
       // extensions (bounded 5 s) so extensions never see an empty jar and total stays under 11 s.
       if (args.waited !== true) {

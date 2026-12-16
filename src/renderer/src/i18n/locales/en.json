@@ -461,13 +461,11 @@
       "waitingForHost": "Reloads when the SSH host reconnects",
       "waitingForNetwork": "Reloads when you're back online",
       "notRunningSshDescription": "Start the dev server on the workspace's SSH host.",
-      "waitingForServer": "Reloads when the server starts",
-      "openTemporaryProfile": "Open in temporary profile"
+      "waitingForServer": "Reloads when the server starts"
     },
     "guestRecovery": {
       "title": "Browser page stopped",
       "failed": "The browser page stopped unexpectedly. Retry to restore it.",
-      "temporaryProfileLabel": "Temporary",
       "keychainLockedDescription": "Unlock your system keychain and select Retry. Your saved logins are unchanged.",
       "unsupportedFormatDescription": "Update Orca to restore this saved session. Your saved logins are unchanged.",
       "sessionRestoreFailedDescription": "Orca could not restore all saved cookies. Select Retry to try restoring the missing cookies.",

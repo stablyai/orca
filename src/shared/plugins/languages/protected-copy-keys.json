@@ -1600,7 +1600,6 @@
     "browser.loadFailure.notRunningTitle",
     "browser.loadFailure.offlineTitle",
     "browser.loadFailure.openExternally",
-    "browser.loadFailure.openTemporaryProfile",
     "browser.loadFailure.proceedUnsafe",
     "browser.loadFailure.recheckSshRoute",
     "browser.loadFailure.refusedDescription",

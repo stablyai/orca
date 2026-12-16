@@ -68,17 +68,12 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
     'browser:session:createProfile',
     async (
       event,
-      args: { scope: BrowserSessionProfileScope; label: string; temporary?: boolean }
+      args: { scope: BrowserSessionProfileScope; label: string }
     ): Promise<BrowserSessionProfile | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return null
       }
-      return browserSessionRegistry.createProfile(
-        args.scope,
-        args.label,
-        undefined,
-        args.scope === 'isolated' && args.temporary === true
-      )
+      return browserSessionRegistry.createProfile(args.scope, args.label)
     }
   )
 

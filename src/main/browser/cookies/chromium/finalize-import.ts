@@ -18,6 +18,7 @@ export async function finalizeChromiumCookieImport(
   signal?: AbortSignal
 ): Promise<BrowserCookieImportResult> {
   if (context.decryptedCookies.length === 0) {
+    await browserSessionRegistry.clearPendingCookieImport(targetPartition)
     const zeroPathWarning = context.undecryptableWarning
     return {
       ok: true,
@@ -80,7 +81,7 @@ export async function finalizeChromiumCookieImport(
     cookieClearStore.dispose()
     // Even a degraded or partial write must clear a legacy pending stage so it cannot overwrite later.
     if (wroteAny || !signal?.aborted) {
-      await browserSessionRegistry.clearPendingCookieImport(targetPartition).catch(() => {})
+      await browserSessionRegistry.clearPendingCookieImport(targetPartition)
     }
   }
 

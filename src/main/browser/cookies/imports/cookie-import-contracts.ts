@@ -1,3 +1,4 @@
+import type { CookieImportRecord } from '../refresh/cookie-import-record-model'
 import type { EncryptionKeyResult } from '../sources/chromium-encryption-key-contract'
 import type { CookieClearStore, CookieImportWriteStore } from '../storage/cookie-store-contracts'
 
@@ -21,12 +22,12 @@ export type CookieImportOptions = {
   getEncryptionKey?: () => Promise<EncryptionKeyResult | null>
   /** Optional abort signal checked before persistent cookie-store writes begin. */
   signal?: AbortSignal
-  /** Set false when the caller saves session cookies itself after checking route continuity. */
-  saveSessionCookies?: boolean
   /** Sites (registrable domains, from parseCookieImportSites) to import; undefined imports all. */
   sites?: readonly string[]
   /** Re-import the jar's recorded sites from their recorded source instead of a normal import. */
-  refresh?: { includeChanged: boolean }
+  refresh?: { includeChanged: boolean; record: CookieImportRecord }
+  /** Recheck the approved record and live sign-ins under the mutation lock. */
+  canRefresh?: () => Promise<boolean>
   /** Optional fence checked inside the jar mutation lock right before writing cookies. */
   shouldWrite?: () => boolean
   /** Pre-captured partition import generation from request entry so mid-flight clears invalidate older imports. */

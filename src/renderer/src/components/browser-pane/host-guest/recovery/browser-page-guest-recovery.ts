@@ -1,3 +1,4 @@
+import type { BrowserSessionAttachFailureCause } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { issueBrowserGuestNavigation } from '../metadata/browser-guest-metadata-cache'
 export const BROWSER_GUEST_RECOVERY_ERROR_CODE = -10_000
 export const BROWSER_GUEST_RECOVERY_TIMEOUT_MS = 8_000
@@ -16,7 +17,7 @@ type BrowserPageGuestRecoveryOptions = {
   replaceGuest: () => Promise<void>
   onExplicitRetry?: () => void
   onReplacementReady: () => void
-  onRecoveryFailed: (reason?: string) => void
+  onRecoveryFailed: (cause?: BrowserSessionAttachFailureCause) => void
   onRecoverySucceeded: () => void
 }
 
@@ -24,7 +25,7 @@ export type BrowserPageGuestRecovery = {
   confirmRegistration: () => void
   dispose: () => void
   isDisposed: () => boolean
-  failAttach: (reason?: string) => void
+  failAttach: (cause?: BrowserSessionAttachFailureCause) => void
   finish: () => boolean
   recoverRenderer: () => void
   retryRecovery: () => void
@@ -81,16 +82,17 @@ export function createBrowserPageGuestRecovery(
     options.setPending(false)
     options.onRecoveryFailed()
   }
-  const failAttach = (reason?: string): void => {
+  const failAttach = (cause?: BrowserSessionAttachFailureCause): void => {
     if (disposed || !options.isCurrentWebview() || !options.browserPageExists()) {
       return
     }
+    lifecycleGeneration += 1
     recoveryStarted = false
     replacementRequired = true
     replacementRequested = false
     clearAllTimers()
     options.setPending(false)
-    options.onRecoveryFailed(reason)
+    options.onRecoveryFailed(cause)
   }
   const watchRecovery = (): void => {
     clearRecoveryTimer()
@@ -145,6 +147,7 @@ export function createBrowserPageGuestRecovery(
     if (
       disposed ||
       recoveryStarted ||
+      replacementRequired ||
       !options.isCurrentWebview() ||
       !options.browserPageExists()
     ) {
@@ -183,6 +186,7 @@ export function createBrowserPageGuestRecovery(
     if (
       disposed ||
       recoveryStarted ||
+      replacementRequired ||
       validationInFlight ||
       options.isPending() ||
       !options.shouldValidate() ||
@@ -195,6 +199,10 @@ export function createBrowserPageGuestRecovery(
     const validationGeneration = lifecycleGeneration
     let retryValidation = false
     void validateRegistrationWithTimeout()
+      .catch((error: unknown) => {
+        console.warn('[browser] guest registration validation failed:', error)
+        return null
+      })
       .then((registered) => {
         if (validationGeneration !== lifecycleGeneration) {
           return
@@ -222,28 +230,6 @@ export function createBrowserPageGuestRecovery(
             retryValidation = true
           }
         }
-      })
-      .catch((error: unknown) => {
-        if (validationGeneration !== lifecycleGeneration) {
-          return
-        }
-        console.warn('[browser] guest registration validation failed:', error)
-        if (
-          disposed ||
-          options.isPending() ||
-          !options.browserPageExists() ||
-          !options.shouldValidate() ||
-          !options.isCurrentWebview()
-        ) {
-          return
-        }
-        validationFailureCount += 1
-        if (validationFailureCount >= BROWSER_GUEST_VALIDATION_MAX_ATTEMPTS) {
-          validationFailureCount = 0
-          options.onRecoveryFailed()
-          return
-        }
-        retryValidation = true
       })
       .finally(() => {
         validationInFlight = false

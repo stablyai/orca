@@ -7,6 +7,7 @@ import { isLocalExecutionHost } from '../../../shared/execution-host/execution-h
 import { browserRouteSessionRegistry } from '../routing/sessions/browser-route-session-runtime'
 import { localSshBrowserPartitionForSession } from '../routing/local-host-partitions/local-ssh-browser-partitions'
 import { setBrowserSessionClassifier } from '../../host/electron-app-environment'
+import { pendingRoutePartitionCleanup } from '../routing/partitions/browser-route-partition-blocked-cleanup'
 import { configureBrowserRoutePartitionBindingsForOrcaProfile } from '../routing/partitions/browser-route-partition-binding-runtime'
 import { configureBrowserSitePermissionStore } from '../site-settings/permissions/browser-site-permission-store'
 import { configureBrowserSiteDisplayStore } from '../site-settings/display/browser-site-display-store'
@@ -58,13 +59,19 @@ export async function initializeBrowserSessionsForApp(
     configurePairedRuntimeBrowserClientHostsForOrcaProfile({
       orcaProfileId: activeProfile.orcaProfileId
     })
-    void import('../routing/partitions/browser-route-partition-storage-runtime')
-      .then(({ collectOrphanedBrowserRoutePartitionStorage }) =>
-        collectOrphanedBrowserRoutePartitionStorage(activeProfile.listLocalSshTargetIds)
-      )
-      .catch((error) => {
-        console.warn('[browser-route-partition] orphan collection failed:', error)
-      })
+    const pending = await pendingRoutePartitionCleanup().catch((error) => {
+      console.warn('[browser-route-partition] cleanup markers unreadable, routes disabled:', error)
+      return null
+    })
+    if (pending) {
+      void import('../routing/partitions/browser-route-partition-storage-runtime')
+        .then(({ collectOrphanedBrowserRoutePartitionStorage }) =>
+          collectOrphanedBrowserRoutePartitionStorage(pending, activeProfile.listLocalSshTargetIds)
+        )
+        .catch((error) => {
+          console.warn('[browser-route-partition] orphan collection failed:', error)
+        })
+    }
   }
 
   // Replay cookies before Chromium opens the live DB via session.fromPartition.

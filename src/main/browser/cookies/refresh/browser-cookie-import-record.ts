@@ -188,7 +188,7 @@ export const recordCookieImport = (
   partition: string,
   next: Parameters<typeof mergeCookieImportRecord>[1] & {
     expectedGeneration?: number
-    requireMatchingSource?: boolean
+    expectedRecord?: CookieImportRecord
     isAuthorized?: () => boolean
   }
 ): Promise<void> =>
@@ -203,12 +203,7 @@ export const recordCookieImport = (
       return null
     }
     const existing = records.get(partition) ?? null
-    const sourceMismatch =
-      next.requireMatchingSource &&
-      (!existing ||
-        existing.source.browserFamily !== next.source.browserFamily ||
-        existing.source.profileDirectory !== next.source.profileDirectory)
-    return sourceMismatch
+    return next.expectedRecord && existing !== next.expectedRecord
       ? null
       : new Map(records).set(partition, mergeCookieImportRecord(existing, next))
   })

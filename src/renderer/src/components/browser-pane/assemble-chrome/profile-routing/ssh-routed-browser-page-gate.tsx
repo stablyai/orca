@@ -4,6 +4,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { DOC_PREVIEW_PARTITION } from '../../../../../../shared/document-preview/doc-preview-scheme'
+import { attachFailureTitle } from '../../navigate/browser-notices'
+import { describeAttachFailure } from '../../host-guest/lifecycle/browser-session-attach-failure-copy'
 import { webviewRegistry } from '../../host-guest/webview-registry'
 import { replacePersistentWebview } from '../../host-guest/browser-webview-disposal'
 import { admitBrowserPageMount } from '../../host-guest/retention/browser-page-mount-admission'
@@ -116,7 +118,9 @@ function errorTitle(kind: SshWorkspaceBrowserRouteErrorKind, t: Translate = tran
   if (kind === 'ssh-unavailable') {
     return t('browser.sshRoute.sshUnavailableTitle', 'SSH connection unavailable')
   }
-  return t('browser.sshRoute.errorTitle', 'SSH browser routing unavailable')
+  return kind === 'unknown'
+    ? t('browser.sshRoute.errorTitle', 'SSH browser routing unavailable')
+    : attachFailureTitle(kind, t)
 }
 
 function errorDescription(
@@ -134,6 +138,9 @@ function errorDescription(
       'browser.sshRoute.sshUnavailableDescription',
       "Pages in this workspace browse through its SSH host, and that connection isn't available right now. Reconnect the host, then retry."
     )
+  }
+  if (kind !== 'unknown') {
+    return describeAttachFailure(kind)
   }
   return t(
     'browser.sshRoute.errorDescription',

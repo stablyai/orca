@@ -27,10 +27,7 @@ import type {
   BrowserTabPageState
 } from '../../describe-page/browser-page-types'
 import { isBrowserPageAttachWaiting } from './browser-page-deferred-attach'
-import {
-  classifyAttachFailureCause,
-  describeAttachFailure
-} from './browser-session-attach-failure-copy'
+import { describeAttachFailure } from './browser-session-attach-failure-copy'
 
 export type BrowserPageWebviewGuestSessionArgs = {
   webview: Electron.WebviewTag
@@ -194,8 +191,7 @@ export function createBrowserPageWebviewGuestSession({
     replaceGuest: () => replacePersistentWebview(browserTabId),
     onExplicitRetry: () => markBrowserPageExplicitAttachRetry(browserTabId),
     onReplacementReady: () => setGuestRecoveryGeneration((generation) => generation + 1),
-    onRecoveryFailed: (reason?: string) => {
-      const cause = classifyAttachFailureCause(reason)
+    onRecoveryFailed: (cause = activeLoadFailureRef.current?.cause) => {
       const loadError: BrowserLoadError = {
         code: BROWSER_GUEST_RECOVERY_ERROR_CODE,
         description: describeAttachFailure(cause),

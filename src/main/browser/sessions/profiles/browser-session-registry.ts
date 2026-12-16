@@ -98,9 +98,7 @@ class BrowserSessionRegistry {
 
   private persistProfiles(): void {
     this.persistMeta({
-      profiles: [...this.profiles.values()].filter(
-        (p) => p.id !== 'default' && p.partition.startsWith('persist:')
-      )
+      profiles: [...this.profiles.values()].filter((p) => p.id !== 'default')
     })
   }
 
@@ -192,7 +190,6 @@ class BrowserSessionRegistry {
       persistProfiles: () => this.persistProfiles(),
       clearPendingCookieImport: (partition) => this.clearPendingCookieImport(partition),
       onProfilesChanged: () => this.onProfilesChanged?.(),
-      defaultPartition: this.defaultPartition,
       activeOrcaProfileId: this.activeOrcaProfileId
     }
   }
@@ -286,10 +283,9 @@ class BrowserSessionRegistry {
   createProfile(
     scope: BrowserSessionProfileScope,
     label: string,
-    owner?: BrowserSessionProfile['owner'],
-    temporary = false
+    owner?: BrowserSessionProfile['owner']
   ): Promise<BrowserSessionProfile | null> {
-    return createBrowserSessionProfile(this.lifecycleContext(), scope, label, owner, temporary)
+    return createBrowserSessionProfile(this.lifecycleContext(), scope, label, owner)
   }
 
   updateProfileSource(

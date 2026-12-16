@@ -113,6 +113,10 @@ export async function runRestoreSnapshotTargets(
           release()
         }
       } finally {
+        // A clear can interrupt restore. Keep the snapshot retryable until the live wipe commits.
+        if (isCookiePartitionClearing(partition)) {
+          tracker.unrestored = new Map(tracker.saved)
+        }
         tracker.restoreAborted = isBrowserCookieShuttingDown()
         tracker.reading = false
         if (canContinue() && tracker.changedScopes.size > 0) {

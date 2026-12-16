@@ -8,6 +8,11 @@ type PartitionRetirementSlot = {
 }
 
 const blocked = new Set<string>()
+let cleanupUnknown = false
+
+export function setRouteCleanupUnknown(value: boolean): void {
+  cleanupUnknown = value
+}
 
 export function blockRoutePartitionUntilWiped(partition: string): void {
   blocked.add(partition)
@@ -20,7 +25,7 @@ export function releaseWipedRoutePartition(partition: string): void {
 const slots = new Map<string, PartitionRetirementSlot>()
 
 export function hasRetiringBrowserRoutePartitions(): boolean {
-  return slots.size > 0 || blocked.size > 0
+  return cleanupUnknown || slots.size > 0 || blocked.size > 0
 }
 
 export function listRetiringBrowserRoutePartitions(): string[] {
@@ -28,7 +33,7 @@ export function listRetiringBrowserRoutePartitions(): string[] {
 }
 
 export function isBrowserRoutePartitionRetiring(partition: string): boolean {
-  return slots.has(partition) || blocked.has(partition)
+  return cleanupUnknown || slots.has(partition) || blocked.has(partition)
 }
 
 /** Waits until every active or queued retirement for `partition` has settled. */
@@ -36,7 +41,7 @@ export async function waitForBrowserRoutePartitionRetirement(partition: string):
   for (;;) {
     const slot = slots.get(partition)
     if (!slot) {
-      if (blocked.has(partition)) {
+      if (cleanupUnknown || blocked.has(partition)) {
         throw new Error('browser_route_partition_cleanup_pending')
       }
       return

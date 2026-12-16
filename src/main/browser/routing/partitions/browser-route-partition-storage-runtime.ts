@@ -1,4 +1,4 @@
-import { pendingRoutePartitionCleanup } from './browser-route-partition-blocked-cleanup'
+import { deferRoutePartitionCleanup } from './browser-route-partition-blocked-cleanup'
 import {
   bumpCookieTargetEpoch,
   clientHostCookieTargetKey
@@ -8,7 +8,10 @@ import {
   deriveBrowserRoutePartitionStorageScope,
   deriveLocalSshBrowserRoutePartitionStorageScope
 } from './browser-route-identity'
-import { isBrowserRoutePartitionRetainedByAnyOwner } from './browser-route-partition-retention'
+import {
+  isBrowserRoutePartitionRetainedByAnyOwner,
+  pendingCookieCopies
+} from './browser-route-partition-retention'
 import {
   findBrowserRoutePartitionsForStorageScope,
   findOrphanedBrowserRoutePartitions,
@@ -35,6 +38,7 @@ export type BrowserRoutePartitionStorageClear = {
 
 // Require the SSH target list so uninitialized SSH state cannot make live storage look orphaned.
 export async function collectOrphanedBrowserRoutePartitionStorage(
+  pending: readonly string[],
   listLocalSshTargetIds?: () => string[]
 ): Promise<string[]> {
   const orcaProfileId = activeBrowserRoutePartitionOrcaProfileId()
@@ -45,7 +49,6 @@ export async function collectOrphanedBrowserRoutePartitionStorage(
     isBrowserRoutePartitionRetainedByAnyOwner,
     'cold'
   )
-  const pending = await pendingRoutePartitionCleanup()
   if (pending.length > 0) {
     const retried = await releaseBrowserRoutePartitionStorage(dependencies, pending)
     reportStorageFailures('blocked partition cleanup', retried.failures)
@@ -107,7 +110,26 @@ export async function clearBrowserRoutePartitionStorageForEnvironment(
   if (partitions.length === 0) {
     return { clearedPartitions: [], livePartitions: [] }
   }
-  const released = await releaseBrowserRoutePartitionStorage(dependencies, partitions)
+  // A copy can outlive the host teardown retry. Fence its jar now and wipe on last release.
+  const idle: string[] = []
+  const markers: Promise<void>[] = []
+  for (const partition of partitions) {
+    const copies = pendingCookieCopies(partition)
+    if (!copies) {
+      idle.push(partition)
+      continue
+    }
+    const marker = deferRoutePartitionCleanup(partition).catch((error) =>
+      reportStorageFailures('pending copy cleanup', [error])
+    )
+    markers.push(marker)
+    void Promise.all([marker, copies])
+      .then(() => releaseBrowserRoutePartitionStorage(dependencies, [partition]))
+      .then((result) => reportStorageFailures('copy release', result.failures))
+      .catch((error) => reportStorageFailures('copy release', [error]))
+  }
+  const released = await releaseBrowserRoutePartitionStorage(dependencies, idle)
+  await Promise.all(markers)
   reportStorageFailures('environment removal', released.failures)
   return { clearedPartitions: released.clearedPartitions, livePartitions: released.livePartitions }
 }

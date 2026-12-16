@@ -33,15 +33,14 @@ export async function importCookiesFromBrowser(
     () => null
   )
   const clearEpoch = signInMemory?.signInImportClearEpoch(targetPartition)
-  const { prepareCookieRefresh, finishCookieRefresh, recordBrowserCookieImport } =
-    await import('./refresh/browser-cookie-refresh')
+  const {
+    prepareCookieRefresh,
+    canApplyCookieRefresh,
+    finishCookieRefresh,
+    recordBrowserCookieImport
+  } = await import('./refresh/browser-cookie-refresh')
   const refreshPlan = options.refresh
-    ? await prepareCookieRefresh(
-        browser,
-        targetPartition,
-        options.refresh.includeChanged,
-        admission.generation
-      )
+    ? await prepareCookieRefresh(browser, targetPartition, options.refresh, admission.generation)
     : null
   if (refreshPlan && 'result' in refreshPlan) {
     return refreshPlan.result
@@ -57,6 +56,7 @@ export async function importCookiesFromBrowser(
         ...options,
         refresh: undefined,
         sites: refreshPlan.targets,
+        canRefresh: () => canApplyCookieRefresh(targetPartition, refreshPlan),
         shouldWrite
       }
     : {
@@ -76,11 +76,8 @@ export async function importCookiesFromBrowser(
     return postWriteInvalid
   }
   if (result?.ok && result.summary.importedCookies > 0) {
-    if (options.saveSessionCookies !== false) {
-      const saved = await saveSessionCookiesAfterImport(targetPartition)
-      if (!saved) {
-        return { ok: false, reason: 'Import was canceled.' }
-      }
+    if (!(await saveSessionCookiesAfterImport(targetPartition))) {
+      return { ok: false, reason: 'Import was canceled.' }
     }
     const afterSaveInvalid = admission.revalidate({ isRefresh })
     if (afterSaveInvalid) {

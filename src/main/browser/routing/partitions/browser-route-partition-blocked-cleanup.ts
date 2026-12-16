@@ -4,7 +4,8 @@ import { currentBrowserRoutePartitionBindingFilePath } from './browser-route-par
 import { isBrowserRoutePartition } from './browser-route-identity'
 import {
   blockRoutePartitionUntilWiped,
-  releaseWipedRoutePartition
+  releaseWipedRoutePartition,
+  setRouteCleanupUnknown
 } from './browser-route-partition-retirement-gate'
 
 function cleanupDirectory(): string {
@@ -33,6 +34,8 @@ export async function completeRoutePartitionCleanup(partition: string): Promise<
 }
 
 export async function pendingRoutePartitionCleanup(): Promise<string[]> {
+  // A failed read leaves every route fenced because the affected jars are unknown.
+  setRouteCleanupUnknown(true)
   const entries = await readdir(cleanupDirectory()).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') {
       return []
@@ -43,5 +46,6 @@ export async function pendingRoutePartitionCleanup(): Promise<string[]> {
   for (const partition of partitions) {
     blockRoutePartitionUntilWiped(partition)
   }
+  setRouteCleanupUnknown(false)
   return partitions
 }

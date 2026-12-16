@@ -1,4 +1,8 @@
 /** Main's on-demand move registration without pulling startup recovery modules. */
+import {
+  clientHostCookieTargetKey,
+  readCookieTargetEpoch
+} from '../../../browser/cookies/refresh/browser-cookie-import-record'
 import { BrowserWindow } from 'electron'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { activeBrowserRoutePartitionOrcaProfileId } from '../../../browser/routing/partitions/browser-route-partition-binding-runtime'
@@ -26,6 +30,11 @@ export function productionWslMoveBrowserCookieCopyDependencies(
     listBrowserProfiles: () => browserSessionRegistry.listProfiles(),
     resolveHostStorage: wslHostBrowserRouteStorage,
     bindHostPartition: bindWslHostBrowserRoutePartition,
+    captureHostEpoch: (environmentId) => {
+      const key = clientHostCookieTargetKey(environmentId)
+      const epoch = readCookieTargetEpoch(key)
+      return () => readCookieTargetEpoch(key) === epoch
+    },
     copyCookies: async (...args) =>
       (
         await import('../../../browser/cookies/browser-partition-cookie-copy')

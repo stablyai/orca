@@ -52,8 +52,11 @@ async function removeIfEmpty(path: string): Promise<boolean> {
 }
 
 // Import only original names: an alias could take another saved visual's filename.
-async function mergeFolder(from: string, to: string): Promise<void> {
+async function mergeFolder(from: string, to: string, signal: AbortSignal): Promise<void> {
   for (const entry of await readdir(from, { withFileTypes: true })) {
+    if (signal.aborted) {
+      return
+    }
     if (!entry.isFile()) {
       continue
     }
@@ -66,11 +69,17 @@ async function mergeFolder(from: string, to: string): Promise<void> {
       }
       throw error
     }
+    if (signal.aborted) {
+      return
+    }
     await unlink(source)
   }
-  if (!(await removeIfEmpty(from))) {
+  if (!signal.aborted && !(await removeIfEmpty(from))) {
     const recovery = await mkdtemp(join(to, '.legacy-visuals-'))
     try {
+      if (signal.aborted) {
+        return
+      }
       await rename(from, join(recovery, 'files'))
     } finally {
       await removeIfEmpty(recovery)
@@ -243,7 +252,7 @@ async function migrateFolders(
         if (destination === 'absent') {
           await rename(from, to)
         } else if (destination === 'directory') {
-          await mergeFolder(from, to)
+          await mergeFolder(from, to, signal)
         }
       } catch (error) {
         logger.warn('a pre-rename chat visuals folder could not be moved', {
