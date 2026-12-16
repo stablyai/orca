@@ -16,99 +16,26 @@ import { unrefTimer } from '../../construction/orca-runtime-terminal-worker-rest
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import {
   createAntigravityAutomaticTerminalAdapter,
-  createClaudeAutomaticTerminalAdapter,
-  type AutomaticTerminalRuntime
+  createClaudeAutomaticTerminalAdapter
 } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import { createCodexAutomaticTerminalAdapter } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
 import { OrcaRuntimeWithTerminalCreateDeduplication } from '../launch/terminal-create-deduplication'
-import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import {
+  makeMockRuntime,
+  makePty,
+  makeRow,
+  movedToDone,
+  NOW,
+  PANE_KEY,
+  PTY_ID
+} from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
-
-const NOW = Date.UTC(2026, 11, 8, 18, 0, 0)
-const PANE_KEY = 'tab-1:leaf-1'
-const PTY_ID = 'pty-1'
-
-const makePty = (ptyId = PTY_ID): RuntimePtyWorktreeRecord =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal PTY record fixture for unit tests
-  ({
-    ptyId,
-    worktreeId: 'wt-1',
-    cwd: '/tmp/wt-1',
-    connectionId: null,
-    connected: true
-  }) as unknown as RuntimePtyWorktreeRecord
-
-const makeRow = (overrides: Partial<AgentStatusIpcPayload> = {}) =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal hook status payload fixture for unit tests
-  ({
-    agentType: 'claude',
-    state: 'done',
-    paneKey: PANE_KEY,
-    connectionId: null,
-    receivedAt: NOW,
-    stateStartedAt: NOW - 1000,
-    mainAgent: {
-      state: 'done',
-      outcome: 'failure',
-      stateStartedAt: NOW - 1000,
-      failure: { error: 'rate_limit', message: "You've hit your limit · resets 8pm (UTC)" }
-    },
-    ...overrides
-  }) as AgentStatusIpcPayload
-
-const movedToDone = (
-  overrides: Partial<Extract<AgentPaneChange, { kind: 'moved' }>> = {}
-): Extract<AgentPaneChange, { kind: 'moved' }> => ({
-  kind: 'moved',
-  paneKey: PANE_KEY,
-  workspace: { worktreeId: 'wt-1', sshHostId: null },
-  from: 'working',
-  to: 'done',
-  at: NOW,
-  transition: 'errored',
-  ...overrides
-})
 
 const flush = async () => {
   for (let i = 0; i < 8; i++) {
     await Promise.resolve()
   }
 }
-
-const makeMockRuntime = (
-  pty: RuntimePtyWorktreeRecord,
-  overrides: Partial<AutomaticTerminalRuntime> = {}
-): AutomaticTerminalRuntime =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal AutomaticTerminalRuntime test double
-  ({
-    ptysById: new Map([[pty.ptyId, pty]]),
-    ptyController: () => null,
-    restartedClaudePanes: new Map(),
-    getClaudeSelectionEpoch: () => 1,
-    agyTerminalNotes: new Map(),
-    agyPanePlans: async () => {},
-    handleByPtyId: new Map(),
-    claudeAgentTeams: { holdsHandle: () => false },
-    accounts: {
-      getClaudeAccountsSnapshot: () => ({
-        activeAccountId: null,
-        systemDefaultDir: '/tmp/sys',
-        accountDirs: {}
-      })
-    },
-    store: () => undefined,
-    isReattachedPty: () => false,
-    getPtyRecordForPaneKey: () => pty,
-    paneOfPty: () => ({ paneKey: PANE_KEY }),
-    listClaudePanes: () => [],
-    snapshotAgyHostPtys: () => [],
-    claudePaneOf: () => null,
-    getAgentStatusRowsForPane: () => [],
-    agyTerminalOf: () => null,
-    agyInFront: async () => true,
-    forgetAgyInvocation: () => {},
-    ...overrides
-  }) as unknown as AutomaticTerminalRuntime
 
 function makeClaudeHarness(options?: {
   row?: AgentStatusIpcPayload | null
@@ -145,12 +72,21 @@ function makeClaudeHarness(options?: {
     systemDefaultDir: '/tmp/sys',
     accountDirs: { 'acc-a': '/tmp/a', 'acc-b': '/tmp/b' }
   }))
+  let cooldowns = options?.cooldowns
   const realClaude = createClaudeAutomaticTerminalAdapter(
     makeMockRuntime(pty, {
       accounts: {
         getClaudeAccountsSnapshot: () => snapshotReads()
       },
-      store: () => ({ getSettings: () => ({ activeClaudeManagedAccountId: hostAccount }) }),
+      store: () => ({
+        getSettings: () => ({
+          activeClaudeManagedAccountId: hostAccount,
+          accountCooldowns: { claude: cooldowns }
+        }),
+        updateSettings: (patch) => {
+          cooldowns = patch.accountCooldowns?.claude
+        }
+      }),
       listClaudePanes: () => [{ pty, session: pane.session }],
       claudePaneOf: () => ({ pty, session: pane.session }),
       getAgentStatusRowsForPane: () => (row ? [row] : [])
@@ -232,12 +168,13 @@ function makeClaudeHarness(options?: {
     hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
     readHookRow: () => (currentPane.pty.ptyId === PTY_ID ? (row ?? null) : null),
     phaseOf: () => 'done',
-    readCooldowns: () => options?.cooldowns,
+    readCooldowns: () => cooldowns,
     now: () => NOW
   })
   return {
     trigger,
     paneMover,
+    cooldowns: () => cooldowns,
     currentPtyId: () => currentPane.pty.ptyId,
     switchSpy,
     restarted,
@@ -405,7 +342,10 @@ describe('TerminalUsageLimit', () => {
       }
     ],
     ['unknown launch-seeded account', { paneAccount: undefined }],
-    ['different account not cooling', { paneAccount: 'acc-b', hostAccount: 'acc-a' }],
+    [
+      'older refusal on another account',
+      { paneAccount: 'acc-b', hostAccount: 'acc-a', after: NOW - 1000 }
+    ],
     ['switching disabled', { switchingEnabled: false }]
   ])('does nothing for %s', async (_label, opts) => {
     const h = makeClaudeHarness(opts)
@@ -449,6 +389,51 @@ describe('TerminalUsageLimit', () => {
     })
     expect(team.switchSpy).toHaveBeenCalledTimes(1)
     expect(team.restarted).toEqual([])
+  })
+
+  it('keeps the selected Claude account when a pane left on the previous login hits its limit', async () => {
+    const h = makeClaudeHarness({ hostAccount: 'acc-b', paneAccount: 'acc-a' })
+    h.trigger.observe(movedToDone())
+    expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
+      outcome: 'moved',
+      continued: true
+    })
+    expect(h.cooldowns()).toEqual({ 'acc-a': Date.UTC(2026, 11, 8, 20) })
+    expect(h.restarted).toEqual([
+      { ptyId: PTY_ID, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
+    ])
+  })
+
+  it('still moves a restored pane with a stale refusal off a cooling previous login', async () => {
+    const cooldowns = { 'acc-a': NOW + 3600_000 }
+    const h = makeClaudeHarness({
+      hostAccount: 'acc-b',
+      paneAccount: 'acc-a',
+      after: NOW,
+      cooldowns
+    })
+    h.trigger.observe({
+      kind: 'seeded',
+      paneKey: PANE_KEY,
+      workspace: { worktreeId: 'wt-1', sshHostId: null },
+      phase: 'done',
+      at: NOW
+    })
+    expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
+      outcome: 'moved',
+      continued: true
+    })
+    expect(h.cooldowns()).toEqual(cooldowns)
+    expect(h.switchSpy).not.toHaveBeenCalled()
+  })
+
+  it('keeps a longer cooldown and does not restart onto another limited Claude login', async () => {
+    const cooldowns = { 'acc-a': NOW + 4 * 3600_000, 'acc-b': NOW + 3600_000 }
+    const h = makeClaudeHarness({ hostAccount: 'acc-b', cooldowns })
+    h.trigger.observe(movedToDone())
+    expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({ outcome: 'unmoved' })
+    expect(h.cooldowns()).toEqual(cooldowns)
+    expect(h.restarted).toEqual([])
   })
 
   it('moves spent-account panes at turn end (normal finish or concurrent switch) with no second switch', async () => {
@@ -565,7 +550,8 @@ describe('TerminalUsageLimit', () => {
     expect(panesSpy).not.toHaveBeenCalled()
   })
 
-  it('single-flights concurrent limits on two panes and gives both the continue prompt', async () => {
+  it.each([false, true])('recovers concurrent limits (retry %s)', async (retry) => {
+    let wrapper = NOW - 1000
     let host: string | null = 'acc-a'
     const panes: AutomaticSwitchTerminalPane[] = [1, 2].map((n) => ({
       agent: 'claude',
@@ -608,6 +594,9 @@ describe('TerminalUsageLimit', () => {
     }
     const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
       await Promise.resolve()
+      if (retry && switchSpy.mock.calls.length === 1) {
+        return undefined
+      }
       host = 'acc-b'
       void paneMover.moveAfterSwitch('claude', terminal, 'acc-a')
       return { ...req.cuts[0], movedTo: 'Account B' }
@@ -631,7 +620,8 @@ describe('TerminalUsageLimit', () => {
       adapters: () => adapters,
       paneMover: () => paneMover,
       hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-      readHookRow: (k) => makeRow({ paneKey: k }),
+      readHookRow: (k) =>
+        makeRow({ paneKey: k, stateStartedAt: k === 't:2' ? wrapper : NOW - 1000 }),
       phaseOf: () => 'done',
       readCooldowns: () => undefined,
       now: () => NOW
@@ -639,6 +629,12 @@ describe('TerminalUsageLimit', () => {
     trigger.observe(movedToDone({ paneKey: 't:1' }))
     trigger.observe(movedToDone({ paneKey: 't:2' }))
     const moved = { outcome: 'moved', continued: true }
+    if (retry) {
+      wrapper++
+      trigger.observe(movedToDone({ paneKey: 't:2' }))
+      expect(await trigger.awaitLimitSwitch('t:2', wrapper)).toEqual(moved)
+      return
+    }
     expect(
       await Promise.all([
         trigger.awaitLimitSwitch('t:1', NOW - 1000),

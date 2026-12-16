@@ -13,8 +13,8 @@ import {
   resolveNativeChatAppearanceSettings,
   type NativeChatAppearanceSettings
 } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import { useAppStore } from '../../../../store/index'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   formatOptionalPrimaryShortcutLabel,
   formatPrimaryShortcutLabel
@@ -61,7 +61,7 @@ export function AppearanceChatSection({
   const t = useTranslate()
   const appearance = resolveNativeChatAppearanceSettings(settings.nativeChatAppearance)
   const matching = appearance.matchTerminalInterface
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const increase = formatPrimaryShortcutLabel('zoom.in', keybindings)
   const decrease = formatPrimaryShortcutLabel('zoom.out', keybindings)
   const widen = formatOptionalPrimaryShortcutLabel('chat.widen', keybindings)

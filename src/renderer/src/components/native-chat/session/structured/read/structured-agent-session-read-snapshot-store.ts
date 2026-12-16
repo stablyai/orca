@@ -1,3 +1,5 @@
+import { STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-coalescer'
+import { markDocumentHeldDrawn } from './document-viewer-visibility'
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import {
@@ -121,4 +123,67 @@ export function createStructuredAgentSessionReadSnapshotStore({
     invalidateOlderPages,
     trimUnusedHistory
   }
+}
+
+const CATCHUP_STAGE_CAP_MS = 1000
+
+export function createReadOwnerStaging({
+  sessionId,
+  store,
+  flushPending
+}: {
+  sessionId: string
+  store: ReturnType<typeof createStructuredAgentSessionReadSnapshotStore>
+  flushPending: () => void
+}) {
+  let stageTimer: ReturnType<typeof setTimeout> | null = null
+  let stageCurrentSeen = false
+  let stageDeadline = 0
+  const clearStageTimer = (): void => {
+    if (stageTimer !== null) {
+      clearTimeout(stageTimer)
+      stageTimer = null
+    }
+  }
+  const releaseStaging = (markHeldDrawn = true): void => {
+    clearStageTimer()
+    if (markHeldDrawn && store.isStaging()) {
+      // Flush coalesced live-tail frames into this staged commit; keep stageCurrentSeen set so apply() cannot re-arm stageTimer.
+      stageCurrentSeen = true
+      flushPending()
+      clearStageTimer()
+    }
+    stageCurrentSeen = false
+    stageDeadline = 0
+    store.release(markHeldDrawn ? () => markDocumentHeldDrawn(sessionId) : undefined)
+  }
+  const armStageTimer = (delayMs: number): void => {
+    clearStageTimer()
+    stageTimer = setTimeout(() => {
+      stageTimer = null
+      releaseStaging(true)
+    }, delayMs)
+  }
+  const beginStaging = (): void => {
+    stageCurrentSeen = false
+    stageDeadline = Date.now() + CATCHUP_STAGE_CAP_MS
+    store.beginStaging()
+    armStageTimer(CATCHUP_STAGE_CAP_MS)
+  }
+  const apply: typeof store.apply = (action) => {
+    store.apply(action)
+    if (store.isStaging() && !stageCurrentSeen && store.getWorkingSnapshot().current) {
+      stageCurrentSeen = true
+      const remaining = Math.min(
+        STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS,
+        Math.max(0, stageDeadline - Date.now())
+      )
+      if (remaining === 0) {
+        releaseStaging(true)
+      } else {
+        armStageTimer(remaining)
+      }
+    }
+  }
+  return { beginStaging, releaseStaging, apply }
 }

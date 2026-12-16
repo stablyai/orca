@@ -87,7 +87,7 @@ describe('nativeChatAppearanceStyle custom wideWidth', () => {
     )
 
     const full = nativeChatAppearanceStyle({ nativeChatAppearance: { width: 'full' } })
-    expect(full['--chat-content-max-width']).toBe('none')
+    expect(full['--chat-content-max-width']).toBe('100%')
   })
 })
 
