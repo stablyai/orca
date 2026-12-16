@@ -82,7 +82,7 @@ export class AutomationService {
           observer: opts.terminalObserver,
           readRun: (automationId, runId) =>
             this.store.listAutomationRuns(automationId).find((entry) => entry.id === runId) ?? null,
-          markDispatchResult: (result, reason) => this.markDispatchResult(result, reason),
+          markDispatchResult: (result, onAccepted) => this.markDispatchResult(result, onAccepted),
           isHostQuitting: opts.isHostQuitting
         })
       : null
@@ -205,9 +205,9 @@ export class AutomationService {
 
   async markDispatchResult(
     result: AutomationDispatchResult,
-    blockedReason?: string
+    onAccepted?: (run: AutomationRun) => void
   ): Promise<AutomationRun> {
-    const { run, committed } = await this.runs.commitRun(result)
+    const { run, committed } = await this.runs.commitRun(result, onAccepted)
     if (!committed) {
       return run
     }
@@ -218,7 +218,7 @@ export class AutomationService {
       }
       return run
     }
-    this.completionWatcher?.finish(run, result, blockedReason)
+    this.completionWatcher?.forget(run.id)
     // Duplicate completion effects must not recalculate usage with a later attribution window.
     if (run.usage) {
       return run

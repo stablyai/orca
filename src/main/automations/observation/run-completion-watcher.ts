@@ -6,6 +6,7 @@ import {
 } from '../../../shared/automations/history/automation-run'
 import type { AutomationRunFailureCodeFields } from '../../../shared/automations/history/automation-run-failure-copy'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
+import type { OnRunAccepted } from '../run-history/run-writer'
 import { RetainedRunReconciler } from './retained-run-reconciliation'
 
 export type AutomationRunCompletionObservation = {
@@ -16,7 +17,7 @@ export type AutomationRunCompletionObservation = {
 } & AutomationRunFailureCodeFields
 
 export type AutomationRunTerminalObserver = {
-  /** Only the winning, committed outcome may notify the owner. */
+  /** Only an accepted failure may notify the owner. */
   onBlocked?: (run: AutomationRun, blockedReason: string, error: string) => void
   /** Null also covers terminals that have not reattached yet. */
   resolveRunTerminal: (run: AutomationRun) => string | null
@@ -44,7 +45,7 @@ function describeObservationError(error: unknown): string {
 
 type MarkWatchedDispatchResult = (
   result: AutomationDispatchResult,
-  blockedReason?: string
+  onAccepted?: OnRunAccepted
 ) => Promise<unknown>
 
 export class AutomationRunCompletionWatcher {
@@ -148,12 +149,9 @@ export class AutomationRunCompletionWatcher {
     }
   }
 
-  finish(run: AutomationRun, result: AutomationDispatchResult, blockedReason?: string): void {
-    this.watching.get(run.id)?.abort()
-    this.watching.delete(run.id)
-    if (blockedReason && run.status === 'dispatch_failed' && run.error === result.error) {
-      this.observer.onBlocked?.(run, blockedReason, run.error ?? '')
-    }
+  forget(runId: string): void {
+    this.watching.get(runId)?.abort()
+    this.watching.delete(runId)
   }
 
   /** Fail unclaimed rows now (no lane survives startup); reattach launched ones within the ready-surface grace. */
@@ -205,6 +203,14 @@ export class AutomationRunCompletionWatcher {
       errorCode: observation.errorCode ?? null,
       errorParams: observation.errorParams ?? null
     }
-    await this.markDispatchResult(result, observation.blockedReason)
+    await this.markDispatchResult(result, (accepted) => {
+      if (
+        observation.blockedReason &&
+        accepted.status === 'dispatch_failed' &&
+        accepted.error === result.error
+      ) {
+        this.observer.onBlocked?.(accepted, observation.blockedReason, accepted.error ?? '')
+      }
+    })
   }
 }
