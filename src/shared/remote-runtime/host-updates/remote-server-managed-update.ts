@@ -2,6 +2,7 @@ import {
   orcadManagedStatusOffersUpdate,
   orcadUpdateAnywayConfirmation
 } from '../orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadManagedDeferral } from '../orcad-lifecycle/orcad-managed-runtime'
 import {
   describeRemoteServerUpdateError,
   type RemoteServerUpdateEntry,
@@ -23,6 +24,28 @@ export function managedOverSshTransport(
     : null
 }
 
+/** Held for terminals Update anyway can pass, so only the row's own confirmation runs it; else null. */
+function heldForTerminals(
+  entry: RemoteServerUpdateEntry,
+  deferral: OrcadManagedDeferral,
+  incumbentVersion: string | null,
+  transport: ManagedTransport
+): RemoteServerUpdateEntry | null {
+  const forceable = orcadUpdateAnywayConfirmation(deferral)
+  if (!forceable) {
+    return null
+  }
+  return {
+    ...entry,
+    phase: 'available',
+    error: transport.describeManagedOutcome?.(deferral, true) ?? deferral.reason,
+    updateAnyway: {
+      incumbentVersion,
+      ...(forceable === 'uncounted' ? { uncounted: true as const } : {})
+    }
+  }
+}
+
 /** 'available' exactly when the server row would offer Update; null keeps the row's manual help. */
 export async function inspectManagedRemoteServerUpdate(
   entry: RemoteServerUpdateEntry,
@@ -34,9 +57,19 @@ export async function inspectManagedRemoteServerUpdate(
   }
   try {
     const status = await transport.getManagedStatus(entry.environmentId)
-    return orcadManagedStatusOffersUpdate(status)
-      ? { ...entry, phase: 'available', targetVersion: entry.clientVersion ?? null }
-      : null
+    if (!orcadManagedStatusOffersUpdate(status)) {
+      return null
+    }
+    const available: RemoteServerUpdateEntry = {
+      ...entry,
+      phase: 'available',
+      targetVersion: entry.clientVersion ?? null
+    }
+    return (
+      (status.deferredUpdate &&
+        heldForTerminals(available, status.deferredUpdate, status.activeVersion, transport)) ||
+      available
+    )
   } catch (error) {
     return {
       ...entry,
@@ -72,32 +105,26 @@ export async function runManagedRemoteServerUpdate(
       ? null
       : (await transport.getManagedStatus(id)).activeVersion
     const result = await transport.updateManaged(id, pastLiveTerminals)
-    if (result.outcome === 'already-current') {
-      return finish({ ...restarting, phase: 'current' })
-    }
     if (result.outcome !== 'deferred') {
+      // Already current can mean another desktop updated the host since this row was checked.
       const status = await transport.getRuntimeStatus(id, 10_000, { force: true }).catch(() => null)
       return finish({
         ...restarting,
-        phase: 'updated',
+        phase: result.outcome === 'already-current' ? 'current' : 'updated',
         currentVersion: status?.appVersion?.trim() || entry.targetVersion,
         runtimeId: status?.runtimeId ?? entry.runtimeId
       })
     }
-    const forceable = pastLiveTerminals ? null : orcadUpdateAnywayConfirmation(result)
-    const error = transport.describeManagedOutcome?.(result, forceable !== null) ?? result.reason
-    if (forceable) {
-      return finish({
+    const held = pastLiveTerminals
+      ? null
+      : heldForTerminals(restarting, result, incumbentVersion, transport)
+    return finish(
+      held ?? {
         ...restarting,
-        phase: 'available',
-        error,
-        updateAnyway: {
-          incumbentVersion,
-          ...(forceable === 'uncounted' ? { uncounted: true as const } : {})
-        }
-      })
-    }
-    return finish({ ...restarting, phase: 'failed', error })
+        phase: 'failed',
+        error: transport.describeManagedOutcome?.(result, false) ?? result.reason
+      }
+    )
   } catch (error) {
     return finish({
       ...restarting,

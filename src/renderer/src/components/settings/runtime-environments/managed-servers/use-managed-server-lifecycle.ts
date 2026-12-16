@@ -113,22 +113,21 @@ export function useManagedServerLifecycle({
     }
   }, [api, environment.id, mountedRef])
 
-  // An update from the updates dialog lands in the store; reload so the inline Update clears.
-  const updatedFromDialog = useAppStoreKey(
+  // A dialog update attempt lands in the store; reload once it settles, whether updated, already current or held.
+  const dialogAttemptRunning = useAppStoreKey(
     'remoteServerUpdates',
-    (entries) => entries.get(environment.id)?.phase === 'updated'
+    (entries) => entries.get(environment.id)?.phase === 'restarting'
   )
-  const wasUpdatedFromDialog = useRef(updatedFromDialog)
+  const wasDialogAttemptRunning = useRef(dialogAttemptRunning)
   useEffect(() => {
     void loadStatus()
   }, [loadStatus])
   useEffect(() => {
-    // Only the change to 'updated'; the mount load above already covers an entry that was updated.
-    if (updatedFromDialog && !wasUpdatedFromDialog.current) {
+    if (!dialogAttemptRunning && wasDialogAttemptRunning.current) {
       void loadStatus()
     }
-    wasUpdatedFromDialog.current = updatedFromDialog
-  }, [loadStatus, updatedFromDialog])
+    wasDialogAttemptRunning.current = dialogAttemptRunning
+  }, [loadStatus, dialogAttemptRunning])
 
   const run = async (action: ManagedServerAction): Promise<void> => {
     const pastLiveTerminals = action === 'forceUpdate' ? confirmingForceUpdate : null
