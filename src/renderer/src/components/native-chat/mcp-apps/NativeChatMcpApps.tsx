@@ -34,14 +34,16 @@ type Loaded = { snapshot: McpAppSnapshot; appVersion: string } | 'unavailable' |
 function NativeChatMcpApp({
   owner,
   app,
+  disabled,
   collapsed
 }: {
+  disabled: boolean
   collapsed: boolean
   owner: NativeChatVisualOwner
   app: NativeChatMcpAppRef
 }): React.JSX.Element {
   const t = useTranslate()
-  const [expanded, setExpanded] = useState(!collapsed)
+  const [expanded, setExpanded] = useState(!disabled && !collapsed)
   const boxRef = useRef<HTMLDivElement | null>(null)
   const [near, setNear] = useState(false)
   const [loaded, setLoaded] = useState<Loaded>(null)
@@ -97,6 +99,9 @@ function NativeChatMcpApp({
   }, [expanded, isVisible, loaded, near, row])
 
   const context = <McpAppContextControl key="context" row={row} revision={contextRevision} />
+  if (disabled) {
+    return context
+  }
   if (loaded === 'unavailable') {
     return (
       <div ref={boxRef} className="mt-1">
@@ -167,7 +172,7 @@ export function NativeChatMcpApps({
     () => blocks.flatMap((block) => (isToolCallBlock(block) && block.mcpApp ? [block.mcpApp] : [])),
     [blocks]
   )
-  if (mode === 'disabled' || !owner || apps.length === 0) {
+  if (!owner || apps.length === 0) {
     return null
   }
   return (
@@ -182,6 +187,7 @@ export function NativeChatMcpApps({
             owner.tabId,
             app.itemId
           ])}
+          disabled={mode === 'disabled'}
           collapsed={mode === 'collapsed'}
           owner={owner}
           app={app}

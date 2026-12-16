@@ -59,7 +59,7 @@ function wheelCanLeaveView(event) {
   }
   return true
 }
-function reader(value){host.postMessage({reader:value,proof:${JSON.stringify(proof)}},'*')}
+function reader(value){if(live)post({reader:value,proof:${JSON.stringify(proof)}})}
 window.addEventListener('wheel',function(event){
 if(!event.isTrusted||event.ctrlKey||!event.deltaY||!wheelCanLeaveView(event))return;
 queueMicrotask(function(){if(!event.defaultPrevented)reader(event.deltaY)})

@@ -107,11 +107,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     handler: ({ sessionId, itemId, content, structuredContent, inspect, removeIf }, ctx) =>
       answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
-        if (removeIf !== undefined) {
+        if (inspect || removeIf !== undefined) {
           requireStructuredSessionHost(ctx, sessionId)
-        }
-        if (inspect || removeIf !== undefined)
           return inspectMcpAppModelContext(sessionId, itemId, removeIf)
+        }
         const text = [
           ...(content ?? []).map((block) => block.text),
           ...(structuredContent ? [JSON.stringify(structuredContent)] : [])

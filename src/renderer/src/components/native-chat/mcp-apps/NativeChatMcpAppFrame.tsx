@@ -123,6 +123,7 @@ export function NativeChatMcpAppFrame({
   const [built] = useState(() => {
     const proof = newProof()
     return {
+      frameId: newProof(),
       proof,
       srcDoc: buildMcpAppDocument({
         html: snapshot.html,
@@ -374,7 +375,7 @@ export function NativeChatMcpAppFrame({
     >
       <iframe
         ref={attachFrame}
-        name={`${MCP_APP_FRAME_NAME_PREFIX}${built.proof}`}
+        name={`${MCP_APP_FRAME_NAME_PREFIX}${built.frameId}`}
         title={t('components.native-chat.mcpApp.title', '{{server}} app', {
           server: app.server
         })}
