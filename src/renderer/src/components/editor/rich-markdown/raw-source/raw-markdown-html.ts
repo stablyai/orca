@@ -4,7 +4,7 @@ import {
   parseMarkdownDocLink,
   type ParsedMarkdownDocLink
 } from '../../markdown/documents/markdown-doc-links'
-import { createMarkdownInlineHtmlMatcher } from '../../markdown/source-scanning/markdown-inline-html'
+import { RAW_INLINE_HTML_PATTERN } from '../../markdown/source-scanning/markdown-inline-html'
 import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-source-transport'
@@ -61,7 +61,7 @@ type RawMarkdownHtmlEncodeOptions = { htmlSuperscriptLinks?: boolean }
 
 type RawMarkdownAtomScan = {
   readonly htmlSuperscriptLinks: boolean
-  readonly matchHtml: ReturnType<typeof createMarkdownInlineHtmlMatcher>
+  readonly lastCommentClose: number
   nextDocLinkClose: number
 }
 
@@ -74,11 +74,7 @@ export function createRawMarkdownAtomScan(
   source: string,
   { htmlSuperscriptLinks = false }: RawMarkdownHtmlEncodeOptions
 ): RawMarkdownAtomScan {
-  return {
-    htmlSuperscriptLinks,
-    matchHtml: createMarkdownInlineHtmlMatcher(source),
-    nextDocLinkClose: 0
-  }
+  return { htmlSuperscriptLinks, lastCommentClose: source.lastIndexOf('-->'), nextDocLinkClose: 0 }
 }
 
 /** Match an inline source the reader encodes as one envelope, so markdown splitting never sees inside it. */
@@ -98,8 +94,12 @@ export function matchRawMarkdownAtomAt(
         }
       }
     }
-    const end = scan.matchHtml(index)
-    return end === null ? null : { kind: 'inline-html', end }
+    // An unterminated comment cannot match; later tags must still be encoded.
+    if (source.startsWith('<!--', index) && index + 4 > scan.lastCommentClose) {
+      return null
+    }
+    const inlineHtml = source.slice(index).match(RAW_INLINE_HTML_PATTERN)?.[0]
+    return inlineHtml ? { kind: 'inline-html', end: index + inlineHtml.length } : null
   }
 
   if (source[index] === '[' && source[index + 1] === '[' && !isEscaped(source, index)) {

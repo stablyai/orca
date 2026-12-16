@@ -146,14 +146,18 @@ function replaceReferenceLinks(
 ): string {
   let result = ''
   let index = 0
+  const cellEnds: number[] = []
   let codeSpans: MarkdownCodeSpanScanner | undefined
+  if (markdown.includes('<') && /[|:]/.test(markdown)) {
+    codeSpans = createMarkdownCodeSpanScanner(markdown, (end) => cellEnds.push(end))
+  }
   let matchHtml: ReturnType<typeof createMarkdownInlineHtmlMatcher> | undefined
   const isInsideFence = createMarkdownFenceRangeCursor(getMarkdownFenceRanges(markdown))
 
   while (index < markdown.length) {
     const fenced = isInsideFence(index)
     if (!fenced && markdown[index] === '<' && !isEscaped(markdown, index)) {
-      matchHtml ??= createMarkdownInlineHtmlMatcher(markdown)
+      matchHtml ??= createMarkdownInlineHtmlMatcher(markdown, cellEnds)
       const end = matchHtml(index)
       if (end !== null) {
         result += markdown.slice(index, end)
