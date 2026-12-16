@@ -144,9 +144,9 @@ export class StructuredAgentSessionHost {
   chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
   readonly reads = createStructuredAgentSessionConversationReads(() => ({
     ...this.lifetimeContext(),
-    serialize: this.serialize,
+    ...this.collaborators(),
     seal: (id) => this.runtimeState.sealEventSink(id),
-    clientDelivery: this.clientDelivery,
+    retireIdleChild: this.lifetime.idleSweep.retireIdleChild,
     conversation: (sessionId) => this.lifetime.conversation(sessionId)
   }))
   sessionAgent = this.reads.sessionAgent

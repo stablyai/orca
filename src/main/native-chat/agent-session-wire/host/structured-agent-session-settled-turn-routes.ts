@@ -1,6 +1,8 @@
+import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 
 type SettledTurnsListener = (turnItemIds: readonly string[]) => void
@@ -35,16 +37,49 @@ export class StructuredAgentSessionSettledTurnRoutes {
     }
   }
 
-  deliver(sessionId: string, journal: AgentSessionJournal, commit: JournalWriterCommit): void {
+  deliver(
+    sessionId: string,
+    journal: AgentSessionJournal,
+    commit: JournalWriterCommit,
+    session: StructuredAgentSessionHostSession | undefined,
+    now: () => number
+  ): void {
     const listeners = this.routes.get(sessionId)
-    if (!listeners?.size) {
+    const child = session?.child
+    if (!listeners?.size && !child) {
       return
     }
-    const turnItemIds = (commit.publication?.items ?? []).flatMap((item) => {
+    const turnItemIds: string[] = []
+    const turns: { itemId: string; turnId: string; userItemId?: string }[] = []
+    let completedAt = 0
+    for (const item of commit.publication?.items ?? []) {
       const turn = readAgentJournalTurn(item.body)
-      return turn && turn.state !== 'running' ? [item.itemId] : []
-    })
-    if (turnItemIds.length === 0) {
+      if (!turn || turn.state === 'running') {
+        continue
+      }
+      turnItemIds.push(item.itemId)
+      if (
+        child &&
+        isRootAgentJournalItem(item) &&
+        !item.recovered &&
+        !turn.originTurnItemId &&
+        !turn.steered &&
+        item.turnScope?.kind === 'thread'
+      ) {
+        turns.push({ itemId: item.itemId, turnId: turn.turnId, userItemId: turn.userItemId })
+        completedAt = Math.max(completedAt, turn.completedAt ?? 0)
+      }
+    }
+    if (session && child && turns.length) {
+      session.lastProviderTurnCommit = {
+        turns,
+        committedAt: Math.max(now(), completedAt),
+        epoch: journal.physicalCursor().epoch,
+        generation: child.generation,
+        fence: child.fence
+      }
+    }
+    if (!listeners || !turnItemIds.length) {
       return
     }
     for (const { journal: bound, listener } of listeners) {

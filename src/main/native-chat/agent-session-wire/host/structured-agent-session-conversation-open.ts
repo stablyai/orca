@@ -56,6 +56,20 @@ export type StructuredAgentSessionGoneRun = {
   signal?: AbortSignal
 }
 
+/** Memory-only boundary of the latest terminal provider turn commit on an open handle. */
+export type StructuredAgentSessionTurnCommit = {
+  readonly epoch: string
+  readonly turns: readonly { itemId: string; turnId: string; userItemId?: string }[]
+  readonly committedAt: number
+  readonly fence: number
+  readonly generation: string | null
+}
+
+/** Read-only check for whether an idle child's external transcript provably advanced. */
+export type StructuredAgentSessionExternalHistoryAdvanceInput = StructuredAgentSessionGoneRun & {
+  settlement: StructuredAgentSessionTurnCommit
+}
+
 /** Acquisition retains prior death evidence because reservation clears it. */
 export type StructuredAgentSessionConversationOpenOptions = {
   acquisition?: boolean

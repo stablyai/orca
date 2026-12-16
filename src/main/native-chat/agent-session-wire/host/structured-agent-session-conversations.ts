@@ -99,7 +99,13 @@ export class StructuredAgentSessionConversations extends Map<
         operational = true
         this.publish(sessionId, 'commit', commit)
         session.workChanged?.()
-        this.settledTurns.deliver(sessionId, journal, commit)
+        this.settledTurns.deliver(
+          sessionId,
+          journal,
+          commit,
+          this.get(sessionId),
+          this.delivery.now
+        )
         try {
           this.delivery.observe?.(sessionId, journal, commit)
         } catch (error) {

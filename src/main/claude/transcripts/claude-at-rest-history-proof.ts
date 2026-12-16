@@ -1,0 +1,84 @@
+import type { StructuredAgentSessionExternalHistoryAdvanceInput } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import { isClaudeTaskNotificationTurnStart } from '../structured/journal/claude-internal-message-content'
+import { claudeTranscriptItemKeys } from './claude-transcript-item-reader'
+import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
+import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-transcript-tail'
+import { isClaudeTranscriptFinalReply } from './claude-transcript-turn-end'
+
+export async function proveClaudeExternalHistoryAdvance(
+  input: StructuredAgentSessionExternalHistoryAdvanceInput & {
+    signal: AbortSignal
+    providerSessionId: string
+    filePath: string
+    leafUuid: string
+    maxBytes: number
+    maxRecords: number
+    validateTail: (tail: ClaudeTranscriptTail) => boolean
+  }
+): Promise<boolean> {
+  const { signal, providerSessionId, settlement, journal } = input
+  const check = () => {
+    signal.throwIfAborted()
+    input.assertCurrent?.()
+  }
+  const tail = await readClaudeTranscriptTail({
+    filePath: input.filePath,
+    leafUuid: input.leafUuid,
+    maxBytes: input.maxBytes,
+    maxRecords: input.maxRecords,
+    strictSuffix: true,
+    signal,
+    check,
+    requireLinearSession: providerSessionId
+  })
+  check()
+  if (!tail || tail.rewound || !input.validateTail(tail)) {
+    return false
+  }
+
+  // A late flush or a correction to the saved reply is not a new exchange.
+  let prompt: Record<string, unknown> | undefined
+  let reply: Record<string, unknown> | undefined
+  for (const row of tail.rows) {
+    if (isClaudeTranscriptRootPrompt(row)) {
+      if (prompt && !reply) {
+        return false
+      }
+      prompt = isClaudeTaskNotificationTurnStart(row) ? undefined : row
+      reply = undefined
+    } else if (row.type === 'assistant') {
+      reply = isClaudeTranscriptFinalReply(row) ? row : undefined
+    }
+  }
+  if (!prompt || !reply || typeof prompt.uuid !== 'string') {
+    return false
+  }
+  const promptKeys = claudeTranscriptItemKeys(prompt, providerSessionId)
+  const replyKeys = claudeTranscriptItemKeys(reply, providerSessionId)
+  if (
+    !promptKeys.length ||
+    !replyKeys.length ||
+    settlement.turns.some(
+      (turn) =>
+        turn.turnId === prompt.uuid ||
+        promptKeys.includes(turn.itemId) ||
+        (turn.userItemId && promptKeys.includes(turn.userItemId))
+    )
+  ) {
+    return false
+  }
+
+  const aliases = await journal.reads.claudeHistoryPrompts(
+    input.record.sessionId,
+    [prompt.uuid],
+    signal
+  )
+  check()
+  if (aliases.length) {
+    return false
+  }
+  const keys = [...new Set([...promptKeys, ...replyKeys])]
+  const rows = await journal.reads.historyItems(keys, { signal })
+  check()
+  return rows.length === keys.length && rows.every((row) => !row.removed && row.item === null)
+}

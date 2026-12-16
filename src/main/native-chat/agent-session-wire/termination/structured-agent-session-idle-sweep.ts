@@ -143,6 +143,46 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
+  /** A verified outside exchange invalidates the attachment, even when idle expiry is disabled. */
+  retireIdleChild = async (
+    id: string,
+    current: () => boolean,
+    revalidate: () => Promise<boolean>
+  ): Promise<boolean> => {
+    const { deps } = this
+    const session = deps.sessions.get(id)
+    const idle = () =>
+      !deps.isDisposed() &&
+      current() &&
+      !deps.deliveryActive(id) &&
+      !structuredAgentSessionChildHasOpenWork(this.workReads(id), null)
+    if (!session?.child) {
+      return false
+    }
+    const free = async () =>
+      idle() &&
+      !(await this.owesWork(id, session)) &&
+      !(await session.journal.reads.pendingSubmissions()).length &&
+      idle()
+    if (!(await free())) {
+      return false
+    }
+    if (((await deps.confirmIdle(id)) ?? 'idle') !== 'idle' || !idle() || !(await revalidate())) {
+      return false
+    }
+    return deps.serialize(id, async () => {
+      if (!idle()) {
+        return false
+      }
+      await deps.drainProviderEvidence(id)
+      if (!(await free())) {
+        return false
+      }
+      await deps.stopAgent(id, idle)
+      return deps.sessions.get(id) === session && !session.child && !deps.isDisposed()
+    })
+  }
+
   private idleWindow(): number | null {
     return this.deps.idleMs ? this.deps.idleMs() : STRUCTURED_AGENT_SESSION_IDLE_MS
   }
