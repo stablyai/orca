@@ -5767,7 +5767,7 @@
             "capacityTitle": "Se alcanzó el límite de consolas de Git Bash",
             "capacityDetail": "Git Bash alcanzó su límite de 128 consolas. Cierra las terminales de Git Bash que no uses y reinicia esta terminal.",
             "failedTitle": "La terminal se cerró",
-            "failedDetail": "El proceso del shell terminó con el código de salida {{code}}. Se conservó su salida.",
+            "endedDetail": "La terminal ya no se está ejecutando.",
             "close": "Cerrar",
             "restart": "Reiniciar"
           },
