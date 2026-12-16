@@ -1,3 +1,4 @@
+import { ReplaceStep } from '@tiptap/pm/transform'
 import type { Node } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import { promptTextOffset, promptTextPosition } from './native-chat-prompt-document'
@@ -13,6 +14,8 @@ type Picker = { position: number; changed: (offset: number | null) => void }
 
 export function createPromptTextPositionTracking() {
   const positions = new Set<Picker | AttachmentPoint>()
+  // History restores the same immutable atoms without the original transaction metadata.
+  const restoredOrder = new WeakMap<Node, AttachmentPoint>()
   let order = 0
   return {
     clear: () => positions.clear(),
@@ -36,12 +39,22 @@ export function createPromptTextPositionTracking() {
       }
       for (const tr of transactions) {
         const insertions: AttachmentPoint[] | undefined = tr.getMeta(attachmentOrder)
-        for (const entry of positions) {
-          if (!('order' in entry)) {
-            continue
+        for (const [i, map] of tr.mapping.maps.entries()) {
+          const step = tr.steps[i]
+          const content = step instanceof ReplaceStep ? step.slice.content : null
+          const atom = content?.firstChild?.isText ? content.maybeChild(1) : content?.firstChild
+          let at = insertions?.[i]
+          if (atom?.isAtom && !atom.isText) {
+            if (at) {
+              restoredOrder.set(atom, at)
+            } else {
+              at = restoredOrder.get(atom)
+            }
           }
-          for (const [i, map] of tr.mapping.maps.entries()) {
-            const at = insertions?.[i]
+          for (const entry of positions) {
+            if (!('order' in entry)) {
+              continue
+            }
             const follows =
               at && (at.order < entry.order || (at.order === entry.order && at.index < entry.index))
             entry.position = map.mapResult(entry.position, follows || entry.besideText ? 1 : -1).pos
