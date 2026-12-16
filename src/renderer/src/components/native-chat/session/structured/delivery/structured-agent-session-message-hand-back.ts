@@ -18,7 +18,6 @@ import { appendToNativeChatComposerDraft } from '../../../drafts/native-chat-com
 import { isNativeChatStagedUploadPath } from '../../../drafts/native-chat-draft-attachment-staging'
 import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
 import { unavailableNativeChatComposerDraftImage } from '../../../drafts/native-chat-composer-draft-persistence'
-import { promptMarkersToImageReferences } from '../../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import {
   FILE_REFERENCE_NODE,
   promptLeafString,
@@ -109,10 +108,6 @@ export function returnMessageToComposer(
   /** For a chat whose tab may be gone, so its workspace's removal still finds the draft. */
   owner?: NativeChatComposerDraftOwner
 ): boolean {
-  // Its `[Image #k]` markers become chips for its k-th image, by the ids its images get below.
-  const imageIds = blocks.flatMap((block, index) =>
-    block.type === 'image-ref' ? [`${attachmentIdPrefix}-${index}`] : []
-  )
   let image = 0
   // Not the attachment hook's helper: its imports reach the store, whose teardown imports this.
   const images = blocks.flatMap((block, index): NativeChatComposerDraftImage[] => {
@@ -138,7 +133,7 @@ export function returnMessageToComposer(
     replyCustody !== null &&
     restoreNativeChatReplyTarget(composerScopeKey, reply, replyCustody)
   const sentText = reply && !restored ? sent : rest
-  const text = promptMarkersToImageReferences(sentText, imageIds)
+  const text = sentText
   if (text === '' && images.length === 0) {
     return true
   }

@@ -58,7 +58,7 @@ export const NativeChatPromptEditor = memo(
 function NativePromptEditor({
   scopeKey,
   positionTarget,
-  imageRow = NO_IMAGES,
+  imageRow,
   inputRef,
   isComposing = NOT_COMPOSING,
   initialValue,
@@ -72,7 +72,8 @@ function NativePromptEditor({
 }: NativeChatPromptEditorProps): React.JSX.Element {
   const { textPositions, snapshot, initialContent } = useNativeChatPromptOpeningState(
     scopeKey,
-    initialValue
+    initialValue,
+    imageRow !== undefined
   )
   const adopted = useRef(snapshot)
   useLayoutEffect(() => {
@@ -92,7 +93,7 @@ function NativePromptEditor({
   const addedSlice = useMemo(() => nativeChatAddedSliceProps(scopeKey), [scopeKey])
   const { editor, historyPaths, selection } = useNativeChatComposerEditor(scopeKey ?? '', {
     extensions: [
-      ...nativeChatPromptExtensions(),
+      ...nativeChatPromptExtensions(imageRow !== undefined),
       // A disabled box still says why it is disabled, as the plain text box's placeholder does.
       Placeholder.configure({
         placeholder: ({ editor }) => {
@@ -267,7 +268,7 @@ function NativePromptEditor({
 
   return (
     <NativeChatPastedTextScopeProvider value={scopeKey ?? ''}>
-      <NativeChatImageRowProvider value={imageRow}>
+      <NativeChatImageRowProvider value={imageRow ?? NO_IMAGES}>
         <NativeChatComposerEditorView editor={editor} />
         {languagePicker}
         <EditorContent

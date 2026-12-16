@@ -25,29 +25,16 @@ import { nativeChatNoticeFromError } from '../controls/native-chat-composer-noti
 import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import { agentSessionWriteNoticeText } from '../../messages/notices/agent-session-write-notice-text'
 import { translate } from '@/i18n/i18n'
-import { imageReferencesToPromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '../../session/structured/delivery/structured-agent-session-send-slot'
 
-/** The prompt a structured send carries: image chips become `[Image #N]`, numbered by their
- *  attachment order in this message. */
-export function nativeChatStructuredPrompt(
-  draftText: string,
-  attachments: readonly Pick<NativeChatComposerImageAttachment, 'id'>[]
-): string {
-  return imageReferencesToPromptMarkers(
-    draftText,
-    attachments.map((attachment) => attachment.id)
-  )
-}
-
 /** The words that prompt is stored as, and read back by Rewind and a queued edit. */
 export function nativeChatStructuredStoredPrompt(
   draftText: string,
-  attachments: readonly Pick<NativeChatComposerImageAttachment, 'id'>[]
+  _attachments: readonly Pick<NativeChatComposerImageAttachment, 'id'>[]
 ): string {
-  return structuredAgentSessionStoredText(nativeChatStructuredPrompt(draftText, attachments))
+  return structuredAgentSessionStoredText(draftText)
 }
 
 export function classifyNativeChatStructuredSubmission(
@@ -105,7 +92,7 @@ export async function dispatchNativeChatStructuredComposerText(
   > & { interactionModeCommand?: string } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
-  const prompt = nativeChatStructuredPrompt(draftText, attachments)
+  const prompt = draftText
   const { interactionModeCommand, ...sendIntent } = intent
   if (!interactionModeCommand) {
     const pickedModeSkill =
