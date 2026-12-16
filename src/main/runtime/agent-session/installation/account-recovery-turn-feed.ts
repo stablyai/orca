@@ -146,16 +146,28 @@ export function subscribeAccountRecoveryFeed(
           if (isRunning && (!cur || cur.run === null)) {
             put(id, cur ? Date.now() : 0, cur?.idle ?? 0, cur?.start ?? null, cur?.turn)
           } else if (!isRunning && (!cur || cur.run !== null)) {
-            put(id, null, Date.now(), cur?.run ?? null, cur?.turn)
+            // chatTurnRunning is also false while a permission prompt waits,
+            // so idle -> running -> idle can be one request: keep the
+            // earliest segment start instead of crediting the resume time.
+            put(id, null, Date.now(), cur?.start ?? cur?.run ?? null, cur?.turn)
           }
         },
         onClosed: (id) => seen.delete(id),
         emit: (event) => {
-          if (event.type !== 'completion' || event.completion.outcome !== 'success') {
+          if (event.type !== 'completion') {
             return
           }
           const { sessionId: id, turnId } = event.completion
           const cur = seen.get(id)
+          if (event.completion.outcome !== 'success') {
+            // This request settled, so the next running edge starts a new
+            // request: drop the settled start rather than carry it over.
+            // The success turn marker below still suppresses duplicates.
+            if (cur && cur.turn !== turnId) {
+              put(id, cur.run ?? null, cur.run !== null ? cur.idle : Date.now(), null, cur.turn)
+            }
+            return
+          }
           if (cur?.turn === turnId) {
             return
           }

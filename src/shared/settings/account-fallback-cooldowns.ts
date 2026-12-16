@@ -37,8 +37,15 @@ const hostReading = (obs: UsageObs, p: MP, key: string) =>
         wslDistro: null
       })
     : null
+// A live-session (statusline) reading stamps receipt time, not measurement
+// time, so a delayed pre-stop receipt must not count as recovery evidence.
+// Authoritative readings (oauth/cli/web, or unstamped older ones) still do,
+// and successful-turn recovery stays a separate qualifying path.
 const showsRoomAfter = (r: Reading, since: number) =>
-  r?.status === 'ok' && r.updatedAt > since && rateLimitShowsRoom(r)
+  r?.status === 'ok' &&
+  r.usageMetadata?.source !== 'live-session' &&
+  r.updatedAt > since &&
+  rateLimitShowsRoom(r)
 
 export const createProviderRecoveryCheck =
   (p: MP, obs: UsageObs, tracker?: (key: string, since: number) => boolean) =>

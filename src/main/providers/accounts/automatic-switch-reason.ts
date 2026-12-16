@@ -99,26 +99,33 @@ export function restoreAutomaticSwitchStatePatch(
   recorded: SwitchStatePatch,
   provider: AutomaticAccountSwitchProvider
 ): SwitchStatePatch | null {
+  // A concurrent handled-cuts write still aborts the whole rollback: restoring
+  // handled over it would clobber that writer's markers.
   if (
-    latest.accountCooldowns?.[provider] !== recorded.accountCooldowns?.[provider] ||
     latest.automaticAccountSwitchHandledCuts?.[provider] !==
-      recorded.automaticAccountSwitchHandledCuts?.[provider]
+    recorded.automaticAccountSwitchHandledCuts?.[provider]
   ) {
     return null
   }
-  return {
-    accountCooldowns: restoreAutomaticAccountSwitchProviderMap(
-      latest.accountCooldowns,
-      provider,
-      before.accountCooldowns?.[provider]
-    ),
+  const patch: SwitchStatePatch = {
     automaticAccountSwitchHandledCuts: restoreAutomaticAccountSwitchProviderMap(
       latest.automaticAccountSwitchHandledCuts,
       provider,
       before.automaticAccountSwitchHandledCuts?.[provider]
-    ),
-    ...restoreFallbackCooldownPatch(latest, before, recorded, provider)
+    )
   }
+  // The cooldown maps have independent writers (successful-turn and usage
+  // recovery clear guesses there during selection). If one changed the map,
+  // preserve its write instead of refusing the handled-marker rollback:
+  // a failed switch must not stay marked handled because recovery landed.
+  if (latest.accountCooldowns?.[provider] === recorded.accountCooldowns?.[provider]) {
+    patch.accountCooldowns = restoreAutomaticAccountSwitchProviderMap(
+      latest.accountCooldowns,
+      provider,
+      before.accountCooldowns?.[provider]
+    )
+  }
+  return { ...patch, ...restoreFallbackCooldownPatch(latest, before, recorded, provider) }
 }
 
 export async function persistRejectedSwitchAccounts(

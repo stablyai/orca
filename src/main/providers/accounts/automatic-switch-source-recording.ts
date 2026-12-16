@@ -143,6 +143,21 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
       }
     }
   }
+  // Awaiting skipHome above can interleave with a recovery on another chat:
+  // re-check with a fresh predicate so a recovered guess is not reinstalled
+  // over the recovery clear. Explicit provider resets are never dropped here.
+  if (Object.keys(guessedUpdates).length > 0) {
+    const refreshed = createProviderRecoveryCheck(
+      provider,
+      deps.rateLimits?.cachedAccountUsage(provider, true),
+      deps.hasRecoveredAfter
+    )
+    for (const [key, until] of Object.entries(guessedUpdates)) {
+      if (!(key in explicitUpdates) && refreshed(key, until - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
+        delete guessedUpdates[key]
+      }
+    }
+  }
   const patch = applyManagedCooldownUpdates(
     deps.settings(),
     provider,

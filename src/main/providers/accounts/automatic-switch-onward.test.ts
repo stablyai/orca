@@ -660,6 +660,22 @@ describe('automatic-switch-onward invariants', () => {
         'antigravity'
       )
     ).toBeNull()
+
+    // A concurrent cooldown-map write (e.g. recovery clearing a guess during
+    // selection) preserves that map but must not block the handled rollback:
+    // a failed switch stays handled under the old all-or-nothing guard.
+    const cooldownsChanged: AutomaticAccountSwitchSettings = {
+      ...recordedState,
+      accountCooldowns: { antigravity: { 'acct-9': NOW + HOUR } }
+    }
+    const separated = restoreAutomaticSwitchStatePatch(
+      cooldownsChanged,
+      beforeState,
+      recordedState,
+      'antigravity'
+    )
+    expect(separated?.automaticAccountSwitchHandledCuts?.antigravity).toEqual(['root-a'])
+    expect(separated?.accountCooldowns).toBeUndefined()
   })
 })
 

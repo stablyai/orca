@@ -720,5 +720,60 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
     expect(replaced.accountFallbackCooldowns).toEqual({ codex: {} })
     expect(applyManagedCooldownUpdates(replaced, 'codex', {}, { a: g0 }, NOW)).toBeNull()
     expect(clearFallbackCooldownAfterSuccess(replaced, 'codex', 'a', NOW + 1)).toBeNull()
+
+    // Regression: another chat recovers acct-a while this loop awaits skipHome
+    // for acct-b; the final write must not reinstall the recovered guess.
+    let recovered = false
+    const recoverDuringSkip = async (path: string) => {
+      if (path === CODEX_HOME_B.path) {
+        recovered = true
+        const cleared = clearFallbackCooldownAfterSuccess(state, 'codex', 'acct-a', NOW + 1_500)
+        if (cleared) {
+          state = { ...state, ...cleared }
+        }
+      }
+      return false
+    }
+    const recoveredDeps = {
+      ...deps,
+      skipHome: recoverDuringSkip,
+      hasRecoveredAfter: (k: string, s: number) => recovered && k === 'acct-a' && s < NOW + 1_500
+    }
+    state = {
+      automaticAccountSwitching: true,
+      accountCooldowns: { codex: { 'acct-a': guess } },
+      accountFallbackCooldowns: { codex: { 'acct-a': guess } }
+    }
+    await recordManagedSourceCooldowns(
+      'codex',
+      [guessedA, legacyCut],
+      0,
+      NOW + 2_000,
+      accounts,
+      () => true,
+      recoveredDeps
+    )
+    expect(recovered).toBe(true)
+    expect(state.accountCooldowns?.codex).toEqual({ 'acct-b': NOW + HOUR })
+    expect(state.accountFallbackCooldowns?.codex).toEqual({})
+
+    // An explicit provider reset for the same account is still recorded.
+    recovered = false
+    state = {
+      automaticAccountSwitching: true,
+      accountCooldowns: { codex: { 'acct-a': guess } },
+      accountFallbackCooldowns: { codex: { 'acct-a': guess } }
+    }
+    await recordManagedSourceCooldowns(
+      'codex',
+      [guessedA, cutA, legacyCut],
+      0,
+      NOW + 2_000,
+      accounts,
+      () => true,
+      recoveredDeps
+    )
+    expect(state.accountCooldowns?.codex?.['acct-a']).toBe(NOW + HOUR)
+    expect(state.accountFallbackCooldowns?.codex?.['acct-a']).toBeUndefined()
   })
 })
