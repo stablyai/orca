@@ -31,7 +31,9 @@ export function useNativeChatNotesEditor(initial: {
   /** Marks already drawn into the image; new numbers continue after them. */
   offset?: number
   imageSrc?: string
+  imageFailed?: boolean
 }) {
+  const { imageFailed } = initial
   const offset = initial.offset ?? 0
   const [notes, setNotes] = useState<NativeChatMediaNote[]>(() => [...(initial.notes ?? [])])
   const [pending, setPending] = useState<NativeChatMediaNote | null>(null)
@@ -167,9 +169,11 @@ export function useNativeChatNotesEditor(initial: {
       if (editingId === id) {
         closeEditor()
       }
-      setStatus({ kind: 'removed', count: 1 })
+      setStatus(
+        imageFailed && notes.length === 1 && !pending ? null : { kind: 'removed', count: 1 }
+      )
     },
-    [closeEditor, editingId, notes, offset, record]
+    [closeEditor, editingId, imageFailed, notes, offset, pending, record]
   )
 
   const clear = useCallback(() => {
@@ -185,8 +189,8 @@ export function useNativeChatNotesEditor(initial: {
     record()
     setNotes([])
     closeEditor()
-    setStatus({ kind: 'removed', count: notes.length })
-  }, [closeEditor, hasUnadded, notes, record])
+    setStatus(imageFailed ? null : { kind: 'removed', count: notes.length })
+  }, [closeEditor, hasUnadded, imageFailed, notes, record])
 
   /** Shows an earlier or later set of notes. A note being written stays open, numbered after them;
    *  an edit of a note that isn't in that set closes. */
@@ -269,6 +273,8 @@ export function useNativeChatNotesEditor(initial: {
     ],
     [future, past]
   )
+  // An empty failed image keeps Undo through Redo, but drops the notice on recovery.
+  const removed = imageFailed && !notes.length && !pending && past.at(-1)?.notes.length
   return useMemo(
     () => ({
       notes,
@@ -282,7 +288,7 @@ export function useNativeChatNotesEditor(initial: {
       hasUnadded,
       confirm,
       setConfirm,
-      status,
+      status: status ?? (removed ? { kind: 'removed' as const, count: removed } : null),
       setStatus,
       canUndo: past.length > 0,
       canRedo: future.length > 0,
@@ -310,6 +316,7 @@ export function useNativeChatNotesEditor(initial: {
       hasUnadded,
       confirm,
       status,
+      removed,
       past,
       future,
       locked,

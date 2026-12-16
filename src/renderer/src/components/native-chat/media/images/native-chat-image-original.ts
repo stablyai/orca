@@ -63,18 +63,19 @@ type ViewerPicture = {
 /** Only a decoded frame matching the current original can be copied. */
 export function useNativeChatImageFrame(
   key: string,
-  { kind, src, validatedSrc, copySrc }: NativeChatMediaViewerProps
+  { kind, src, validatedSrc, refreshingSrc, copySrc }: NativeChatMediaViewerProps
 ) {
   const [state, setState] = useState<ViewerPicture>({ key, stepped: false, frame: null })
+  const frame = state.key === key ? state.frame : null
   // An offscreen tile has no verdict, but an unchanged reread can reuse this owner's decoded frame.
   const image = useNativeChatImageOriginal(
     kind === 'video' ? undefined : (src ?? undefined),
-    state.key === key && state.frame?.src === src ? src : validatedSrc
+    frame?.src === src ? src : validatedSrc
   )
   if (state.key !== key) {
     setState({ key, stepped: true, frame: null })
   }
-  const { frame, stepped } = state
+  const { stepped } = state
   useLayoutEffect(() => {
     if (frame?.src.startsWith('blob:')) {
       return holdLocalImageUrl(frame.src)
@@ -87,6 +88,8 @@ export function useNativeChatImageFrame(
   )
   return {
     frame,
+    // Keep the decoded frame on screen through the reread and inspection of a replacement.
+    refreshing: Boolean(frame && (frame.src === refreshingSrc || (src && frame.src !== src))),
     stepped,
     onImageLoaded,
     src: kind === 'video' ? src : (image.src ?? null),

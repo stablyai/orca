@@ -105,7 +105,7 @@ function ViewerBody({
   onImageRejected,
   title,
   opener,
-  initialNotes,
+  initialNotes: notes,
   offset = 0,
   fallback,
   annotatable = true,
@@ -117,7 +117,7 @@ function ViewerBody({
   kind = 'image',
   onOpenInEditor,
   actionsRef,
-  picture: { frame, stepped: animateSwap, onImageLoaded },
+  picture: { frame, refreshing, stepped: animateSwap, onImageLoaded },
   frozenDockTop,
   onFreezeDockTop
 }: NativeChatMediaViewerProps & {
@@ -126,9 +126,9 @@ function ViewerBody({
   frozenDockTop: number | null
   onFreezeDockTop: (top: number | null) => void
 }): React.JSX.Element {
-  const editor = useNativeChatNotesEditor({ notes: initialNotes, offset, imageSrc: frame?.src })
+  const editor = useNativeChatNotesEditor({ notes, offset, imageSrc: frame?.src, imageFailed })
   const [wantsAnnotating, setAnnotating] = useState(
-    Boolean(initialNotes?.length) || (startAnnotating && annotatable)
+    Boolean(notes?.length) || (startAnnotating && annotatable)
   )
   const [panelHidden, setPanelHidden] = useState(false)
   const isVideo = kind === 'video'
@@ -153,10 +153,11 @@ function ViewerBody({
   const broken = src !== null && (isVideo ? video.player.broken : brokenSrc === src)
   const failed = !isVideo && (imageFailed || broken)
   const hasNotes = Boolean(editor.pending || editor.notes.length)
-  const keepImage = hasNotes || editor.canUndo || editor.canRedo
+  const canReviewNotes = hasNotes || editor.canUndo
+  const keepImage = canReviewNotes || editor.canRedo
   const showFrame = editor.imageSrc
     ? frame?.src === editor.imageSrc
-    : keepImage || frame?.src === previewSrc || (originalSrc && !failed)
+    : keepImage || frame?.src === previewSrc || (!failed && (originalSrc || refreshing))
   const imageLoaded = showFrame ? frame : null
   const originalLoaded = isVideo || imageLoaded?.src === originalSrc
   const reject = failed && !keepImage ? onImageRejected : undefined
@@ -170,7 +171,8 @@ function ViewerBody({
   // Phones view sent notes; making notes needs a pointer and a keyboard, so they get no Annotate.
   const phone = window.matchMedia('(pointer: coarse)').matches
   // A video's frames are screen captures, never larger than notes images: its size isn't checked.
-  const allowNotes = annotatable && (originalLoaded || hasNotes)
+  const allowNotes =
+    annotatable && (originalLoaded || canReviewNotes || (wantsAnnotating && refreshing && !failed))
   const annotateReason =
     video.annotateReason ?? nativeChatAnnotateReason(t, allowNotes, imageLoaded?.size)
   const canAnnotate = annotateReason === null && Boolean(loaded) && !phone && !annotateHidden
@@ -178,8 +180,8 @@ function ViewerBody({
   const annotating = wantsAnnotating && annotateReason === null
   const placing = annotating && originalLoaded
   const placementReason =
-    hasNotes && imageLoaded && !originalLoaded
-      ? notePlacement.locked(t, originalSrc, failed, editor.notes.length === 0)
+    (canReviewNotes || annotating) && imageLoaded && !originalLoaded
+      ? notePlacement.locked(t, hasNotes ? originalSrc : null, failed, editor.notes.length === 0)
       : undefined
   // Where the notes panel shows now: beside the picture (wide or compact), as a sheet, or not at all.
   const showNotes = annotating || editor.confirm || editor.status?.kind === 'error'
