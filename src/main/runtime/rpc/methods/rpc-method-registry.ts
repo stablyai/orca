@@ -70,6 +70,7 @@ import { ORCA_ACCOUNT_METHODS } from './orca-account'
 import { USAGE_CREDENTIAL_METHODS } from './accounts/usage-credentials'
 import { GITHUB_METHODS } from './source-control/github/github'
 import { ORCAD_MIGRATION_METHODS } from './orcad/orcad-migration'
+import { WORKSPACE_CLEANUP_STORAGE_METHODS } from './workspaces/workspace-cleanup-storage-methods'
 import { WORKSPACE_CLEANUP_RUNNER_METHODS } from './workspaces/workspace-cleanup-runner-methods'
 import { WORKSPACE_CLEANUP_SCAN_METHODS } from './workspaces/workspace-cleanup-scan-method'
 import { WORKSPACE_SPACE_METHODS } from './workspaces/workspace-space-methods'
@@ -113,6 +114,7 @@ const CORE_RPC_METHODS = [
   ...PAIRED_SERVER_ASKS_METHODS,
   ...REFERENCE_METHODS,
   ...ORCAD_MIGRATION_METHODS,
+  ...WORKSPACE_CLEANUP_STORAGE_METHODS,
   ...WORKSPACE_CLEANUP_RUNNER_METHODS,
   ...WORKSPACE_CLEANUP_SCAN_METHODS,
   ...WORKSPACE_SPACE_METHODS,

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { access, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
@@ -98,6 +99,33 @@ export function bundledRipgrepCommand(options: { wsl?: boolean } = {}): string {
     return PATH_RIPGREP_COMMAND
   }
   // Even unsupported/missing packaged builds must use an expected absolute path: bare rg lets Windows execute checkout-local rg.exe.
+  return candidatePaths(platform ?? `${os}-${process.arch}`)[0] ?? PATH_RIPGREP_COMMAND
+}
+
+/** Resolve the same trusted binary without blocking background cleanup on filesystem metadata. */
+export async function bundledRipgrepCommandAsync(options: { wsl?: boolean } = {}): Promise<string> {
+  const os = options.wsl ? 'linux' : process.platform
+  const platform = toBundledRipgrepPlatform(os, process.arch)
+  if (platform && !resolvedPaths.has(platform)) {
+    let found: string | null = null
+    for (const path of candidatePaths(platform)) {
+      try {
+        await access(path)
+        found = await realpath(path).catch(() => path)
+        break
+      } catch {
+        /* Try the next trusted install location. */
+      }
+    }
+    resolvedPaths.set(platform, found)
+  }
+  const resolved = platform ? resolvedPaths.get(platform) : null
+  if (resolved) {
+    return resolved
+  }
+  if (!isPackagedApp()) {
+    return PATH_RIPGREP_COMMAND
+  }
   return candidatePaths(platform ?? `${os}-${process.arch}`)[0] ?? PATH_RIPGREP_COMMAND
 }
 

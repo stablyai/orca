@@ -34,7 +34,7 @@ async function provenIdentityOf(path: string): Promise<Identity | null | undefin
 }
 
 /** What Orca still lists: checkouts, folder projects, bots, workspaces and renamed workspaces' earlier paths. */
-function listedPaths(store: RuntimeStore, botsRoot?: string | null): string[] {
+export function listedWorkspacePaths(store: RuntimeStore, botsRoot?: string | null): string[] {
   const paths = store.getRepos().map((repo) => repo.path)
   for (const folderWorkspace of store.getFolderWorkspaces?.() ?? []) {
     paths.push(folderWorkspace.folderPath)
@@ -61,7 +61,7 @@ function listedPaths(store: RuntimeStore, botsRoot?: string | null): string[] {
 export function listedCatalogFingerprint(store: RuntimeStore, botsRoot?: string | null): string {
   const { workspaceDir, nestWorkspaces, workspaceDirHistory } = store.getSettings()
   return JSON.stringify([
-    listedPaths(store, botsRoot),
+    listedWorkspacePaths(store, botsRoot),
     store.getRepos().map((repo) => [repo.path, repo.worktreeBasePath]),
     workspaceDir,
     nestWorkspaces,
@@ -170,7 +170,7 @@ export async function readListedFolders(
     }
     return proven
   }
-  for (const listedPath of new Set(listedPaths(store, botsRoot))) {
+  for (const listedPath of new Set(listedWorkspacePaths(store, botsRoot))) {
     signal?.throwIfAborted()
     const { targets, complete } = await linkTargets(listedPath)
     listed.complete &&= complete

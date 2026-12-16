@@ -222,6 +222,7 @@ export async function installOnJournal(
     const installedHost = host
     chatFileCleanup = createChatFileCleanup({
       stateDirectory: deps.stateDirectory,
+      temporaryStorage: deps.nativeChatVisuals,
       listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
       listRecords: () => (store.readOnly ? null : store.listRecords()),
       getRecord: (sessionId) => store.getRecord(sessionId),

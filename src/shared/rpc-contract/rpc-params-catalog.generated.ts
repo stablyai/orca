@@ -1209,6 +1209,10 @@ import {
   WorkspaceCleanupRunNowParams
 } from './workspace-cleanup/workspace-cleanup-runner-params'
 import { WorkspaceCleanupScanParams } from './workspace-cleanup/workspace-cleanup-scan-params'
+import {
+  WorkspaceCleanupProfileStorageStartParams,
+  WorkspaceCleanupTemporaryParams
+} from './workspace-cleanup/workspace-cleanup-storage-params'
 import { LayoutReopenHeldPanesParams } from './workspace-layout/workspace-layout-held-panes-params'
 import {
   LayoutApplyParams,
@@ -2598,6 +2602,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'workspaceCleanup.oldOrcaChats': null,
   'workspaceCleanup.orcaChatHistoryDiskUsage': null,
   'workspaceCleanup.preview': WorkspaceCleanupPreviewParams,
+  'workspaceCleanup.profileStorage.start': WorkspaceCleanupProfileStorageStartParams,
+  'workspaceCleanup.profileStorage.status': null,
+  'workspaceCleanup.profileStorage.temporaryCleanup': WorkspaceCleanupTemporaryParams,
+  'workspaceCleanup.profileStorage.temporaryPreview': WorkspaceCleanupTemporaryParams,
   'workspaceCleanup.releaseCodexHistoryDiskUsage':
     WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,
   'workspaceCleanup.report': null,

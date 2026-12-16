@@ -1,4 +1,7 @@
 import { bindWorkerRuntime } from '../../orchestration/workers/launch/worker-runtime'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { listedWorkspacePaths } from '../../../workspaces/cleanup/chat-history/deleted-workspace-folders'
+import { nativeChatTemporaryGitExpiry } from '../../../native-chat/conversation-files/native-chat-temporary-expiry'
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import {
@@ -50,6 +53,8 @@ type NamingRuntime = Parameters<typeof structuredChatNamingDeps>[1]
 type PrWatchSourcesRuntime = Parameters<typeof prWatchWorkspaceSources>[0]
 
 export type RuntimeStructuredAgentSessionHostBootstrapContext = {
+  getLocalProvider?: OrcaRuntimeService['getLocalProvider']
+  listTerminals?: OrcaRuntimeService['listTerminals']
   legacySessionTabIds: StructuredHostDeps['legacySessionTabIds']
   teammateHomeBots: StructuredHostDeps['teammateHomeBots']
   claimKeyId: StructuredHostDeps['claimKeyId']
@@ -164,7 +169,33 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
       },
       nativeChatVisuals: {
-        isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false
+        protectedTemporaryPaths: () => listedWorkspacePaths(context.requireStore()),
+        temporaryDependencyRoots: () =>
+          context
+            .requireStore()
+            .getRepos()
+            .flatMap((repo) => [
+              repo.path,
+              ...(repo.worktreeBasePath ? [repo.worktreeBasePath] : [])
+            ])
+            .filter((path) => !parseWslUncPath(path)),
+        temporaryGitExpiry: () =>
+          nativeChatTemporaryGitExpiry(context.requireStore().getSettings()),
+        isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false,
+        canRemoveTemporarySession: async (key, currentPath) => {
+          const { createWorkspaceCleanupTemporarySessionGate } =
+            await import('../../../workspaces/cleanup/workspace-cleanup-temporary-storage')
+          return createWorkspaceCleanupTemporarySessionGate(
+            {
+              getLocalProvider: () => context.getLocalProvider?.() ?? null,
+              listTerminals: (...args) =>
+                context.listTerminals
+                  ? context.listTerminals(...args)
+                  : Promise.reject(new Error('Terminal inventory unavailable'))
+            },
+            getProfileUserDataPath()
+          )(key, currentPath)
+        }
       },
       ...structuredAgentSettingGates(() => context.requireStore().getSettings()),
       workspaceTrust: {

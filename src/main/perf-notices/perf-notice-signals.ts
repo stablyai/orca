@@ -70,8 +70,14 @@ function withDeadline(read: Promise<DiskReading | null>): Promise<DiskReading | 
 }
 
 /** Cached for 10 minutes per set of roots. Callers share the scan and its deadline. */
-export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<PerfNoticeSignals> {
+export function readPerfNoticeSignals(
+  store: PerfNoticeSignalStore,
+  profileDirectory?: string
+): Promise<PerfNoticeSignals> {
   const roots = localWorktreeRoots(store)
+  if (profileDirectory) {
+    roots.set(profileDirectory, profileDirectory)
+  }
   const key = [...roots.values()].join('\0')
   if (!topology || topology.key !== key) {
     topology = { key, roots }
@@ -106,7 +112,12 @@ export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<Per
       return { disk: null }
     }
     // A workspace can disappear during the await without another renderer requesting a scan.
-    if (value && isDiskAlmostFull(value.disk) && !localWorktreeRoots(store).has(value.key)) {
+    if (
+      value &&
+      isDiskAlmostFull(value.disk) &&
+      value.key !== profileDirectory &&
+      !localWorktreeRoots(store).has(value.key)
+    ) {
       return { disk: null }
     }
     return { disk: value?.disk ?? null }

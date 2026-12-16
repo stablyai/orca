@@ -1,4 +1,7 @@
-import type { NativeChatVisualsLaunch } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import {
+  nativeChatVisualsWritableFolders,
+  type NativeChatVisualsLaunch
+} from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
@@ -96,7 +99,7 @@ function writableRootsOf(response: unknown): string[] | null {
  *  `configRead` is the answer itself, for other setup that needs the same read. */
 async function writableRootsConfig(
   connection: CodexVisualsConnection,
-  input: { cwd: string; folder: string },
+  input: { cwd: string; folders: string[] },
   report: (message: string, error: unknown) => void
 ): Promise<{ threadConfig: Record<string, unknown> | null; configRead?: unknown }> {
   let configRead: unknown
@@ -116,7 +119,7 @@ async function writableRootsConfig(
     return { threadConfig: null, configRead }
   }
   return {
-    threadConfig: { [WRITABLE_ROOTS_KEY]: [...new Set([...roots, input.folder])] },
+    threadConfig: { [WRITABLE_ROOTS_KEY]: [...new Set([...roots, ...input.folders])] },
     configRead
   }
 }
@@ -156,7 +159,11 @@ export async function prepareCodexThreadSkills(
     setSkillRoots(connection, roots, report),
     !visuals || launch.permissionPolicy?.sandbox === 'danger-full-access'
       ? { threadConfig: null }
-      : writableRootsConfig(connection, { cwd: launch.cwd, folder: visuals.folder }, report)
+      : writableRootsConfig(
+          connection,
+          { cwd: launch.cwd, folders: nativeChatVisualsWritableFolders(visuals) },
+          report
+        )
   ])
   return { ...writable, rootsTaken }
 }
