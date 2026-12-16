@@ -180,7 +180,8 @@ export function limitProjector(
         savedChatAuthIsPersonal(settings.antigravityChatAuth),
         !antigravitySignInHoldsNativeLogin()
       )
-      const active = host?.replace(/^auth:oauth-business:(?!boot:)/, '')
+      const canonicalId = (id: string) => id.replace(/^auth:oauth-business:(?!boot:)/, '')
+      const active = host === null ? undefined : canonicalId(host)
       const cooldown = (id: string) => agyCooldownUntil(cooldowns, id, scope, now) ?? 0
       const spent = (reading: Reading) =>
         freshEnd(reading, agyGroupSpentUntil(reading, scope, now, STALE))
@@ -190,7 +191,9 @@ export function limitProjector(
         active ? cooldown(active) : 0,
         spent(agy.find((account) => account.accountId === active)?.rateLimits ?? null)
       )
+      const seenIds = new Set<string>()
       for (const { accountId, rateLimits } of agy) {
+        seenIds.add(canonicalId(accountId))
         tuple.push(accountId, AGY_HOST_SELECTION.updatedAt(accountId), paused.has(accountId))
         if (accountId !== selected && !paused.has(accountId)) {
           const blocked = Math.max(cooldown(accountId), spent(rateLimits))
@@ -202,6 +205,9 @@ export function limitProjector(
         Object.keys(cooldowns ?? {}).map((key) => key.replace(/:(?:all|gemini|3p)$/, ''))
       )
       for (const id of [...sources].sort()) {
+        if (seenIds.has(canonicalId(id))) {
+          continue
+        }
         const at = cooldown(id)
         if (at > now) {
           tuple.push(id)
