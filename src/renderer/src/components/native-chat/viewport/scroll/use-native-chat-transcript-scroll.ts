@@ -12,6 +12,7 @@ import {
   isNearBottom,
   NATIVE_CHAT_FOLLOW_REARM_PX,
   nextFollowingEnd,
+  readerGestureDirection,
   shouldShowJumpToLatest,
   type ScrollGeometry
 } from './native-chat-autoscroll'
@@ -194,6 +195,22 @@ export function useNativeChatTranscriptScroll({
     [clearForwardedScroll, onReturnToEnd, scrollToEndWhenMeasurable, setShowJump]
   )
 
+  const handleGesture = useCallback<NativeChatTranscriptScroll['forwardedGesture']>(
+    (gesture) => {
+      // A resize can leave everything visible, so End and a downward wheel produce no scroll event.
+      if (
+        !followingRef.current &&
+        readerGestureDirection(gesture) > 0 &&
+        readerAtEnd(NATIVE_CHAT_FOLLOW_REARM_PX)
+      ) {
+        scrollToBottom()
+        return
+      }
+      forwardedGesture(gesture)
+    },
+    [forwardedGesture, readerAtEnd, scrollToBottom]
+  )
+
   const scrollMessageToTop = useCallback(
     (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => {
       clearForwardedScroll()
@@ -281,6 +298,6 @@ export function useNativeChatTranscriptScroll({
     scrollMessageToTop,
     readerLeavesEnd,
     isFollowingEnd: readerReturn.isFollowingEnd,
-    forwardedGesture
+    forwardedGesture: handleGesture
   }
 }

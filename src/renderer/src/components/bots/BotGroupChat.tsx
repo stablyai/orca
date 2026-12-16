@@ -87,7 +87,7 @@ export function BotGroupChat({
 
   const { notices, setError } = useBotGroupRoomNotices(placeGroup)
   const { sessions, report } = useBotGroupSessions()
-  const { data, apply, loadEarlier, readError, retryRead } = useBotGroupTranscript(
+  const { data, apply, loadEarlier, readError, retryRead, isPreview } = useBotGroupTranscript(
     place?.group,
     threadId,
     isVisible,
@@ -314,6 +314,7 @@ export function BotGroupChat({
                     <BotGroupMessageList
                       messages={messages}
                       hasEarlier={data.hasEarlier}
+                      isPreview={isPreview}
                       draftScope={roomScope}
                       hostId={data.group.hostId}
                       groupId={data.group.id}
@@ -326,6 +327,8 @@ export function BotGroupChat({
                       scrollRef={follow.scrollRef}
                       programmaticScrollMarks={follow.programmaticScrollMarks}
                       isFollowingEnd={follow.isFollowingEnd}
+                      cancelRestoreRef={follow.cancelRestoreRef}
+                      scrollToOffset={follow.scrollToOffset}
                       leaveEnd={follow.leaveEnd}
                       ownerRows={ownerRows}
                       roomContext={roomContext}

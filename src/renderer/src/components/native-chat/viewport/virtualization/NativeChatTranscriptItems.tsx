@@ -79,6 +79,9 @@ export function NativeChatTranscriptItems({
         <NativeChatSaveFallbackContext.Provider value={context.savesAsRepliesGrow ?? false}>
           <NativeChatImageGallery loadedMessageIds={loadedMessageIds}>
             <NativeChatFindLayoutAnchor
+              layout={window}
+              navigating={railJump != null || (revealIndex ?? -1) >= 0}
+              transcriptKey={transcriptKey}
               unfolded={window.unfoldedForFind}
               transcript={transcript}
               isFollowingEnd={isFollowingEnd}

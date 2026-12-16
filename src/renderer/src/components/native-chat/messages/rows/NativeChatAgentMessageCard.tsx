@@ -237,20 +237,23 @@ function SingleAgentMessageCard({
             {/* A start joined with its item link names the items it was for. */}
             {items.length > 0 ? (
               <>
-                <span aria-hidden={!spoken || undefined} className="shrink-0 font-normal">
+                <span
+                  aria-hidden={!spoken || undefined}
+                  className="shrink-0 font-normal @max-[14em]/bot-update:sr-only"
+                >
                   {forItems}
                 </span>
                 {/* Overflow chips wrap out of view whole but scroll into view when focused. The items take
                     free room before the name grows past its floor. */}
                 <span
                   data-agent-start-items
-                  className={`${NATIVE_CHAT_READABLE_MIN} flex max-h-5 max-w-fit grow-[calc(infinity)] basis-0 flex-wrap gap-1 overflow-clip focus-within:overflow-hidden`}
+                  className={`${NATIVE_CHAT_READABLE_MIN} flex max-h-5 max-w-fit grow-[calc(infinity)] basis-0 flex-wrap gap-1 overflow-clip focus-within:overflow-hidden @max-[14em]/bot-update:col-span-full @max-[14em]/bot-update:my-1 @max-[400px]/bot-update:max-h-none @max-[14em]/bot-update:min-w-0 @max-[14em]/bot-update:max-w-full`}
                 >
                   {items.map((item) => (
                     <ItemChip
                       key={item.uid}
                       item={item}
-                      className="max-w-fit flex-1 basis-0 focus-visible:ring-inset"
+                      className="max-w-fit flex-1 basis-0 focus-visible:ring-inset @max-[14em]/bot-update:basis-full @max-[400px]/bot-update:pointer-coarse:min-h-7"
                     />
                   ))}
                 </span>

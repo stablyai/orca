@@ -221,12 +221,18 @@ export function NativeChatAgentMessageSenderNames({
             title={title}
           />
           {first.host ? (
-            <WorktreeHostContextBadge label={first.host} className="inline-flex shrink-0" />
+            <WorktreeHostContextBadge
+              label={first.host}
+              className="inline-flex shrink-0 @max-[14em]/bot-update:col-[2/-1] @max-[14em]/bot-update:mb-1 @max-[14em]/bot-update:max-w-full"
+            />
           ) : null}
         </>
       ) : null}
       {others > 0 ? (
-        <span aria-hidden={!spoken || undefined} className="shrink-0 font-normal">
+        <span
+          aria-hidden={!spoken || undefined}
+          className="shrink-0 font-normal @max-[14em]/bot-update:col-[2/-1]"
+        >
           +{others}
         </span>
       ) : null}
@@ -272,7 +278,7 @@ function RowSenderName({
         name: name ?? unnamedSenderLabel(t)
       })}
       title={title}
-      className={`${NATIVE_CHAT_READABLE_SHARE} rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+      className={`${NATIVE_CHAT_READABLE_SHARE} -mx-0.5 rounded-sm px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
       onClick={() =>
         void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
       }

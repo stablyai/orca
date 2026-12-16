@@ -5,6 +5,7 @@ import {
   nativeChatTranscriptRange,
   type NativeChatWindowRange
 } from './native-chat-pinned-rows'
+import { commitDrawnRows, lastDrawnItems, rowsDuringReflow } from './native-chat-drawn-window'
 import { hasNativeChatReadingPosition } from '../navigation/use-native-chat-reading-position'
 import {
   NativeChatViewTabContext,
@@ -31,7 +32,6 @@ const pendingSeededWidths = new WeakMap<
   Map<VirtualItem['key'], number | undefined>
 >()
 const outgoingSwapRows = new WeakMap<VirtualizerHandle, KeptRow[]>()
-const lastCommittedVirtualItems = new WeakMap<VirtualizerHandle, readonly VirtualItem[]>()
 type RowSizeTracker = {
   mermaid: MermaidRowSizeTracker
   widths: Map<VirtualItem['key'], number>
@@ -167,10 +167,7 @@ export function syncVirtualizerKeptRowSizesOnSwap(
     }
     outgoingSwapRows.set(
       virtualizer,
-      measuredRowsExcludingUnverifiedSeeds(
-        virtualizer,
-        lastCommittedVirtualItems.get(virtualizer) ?? []
-      )
+      measuredRowsExcludingUnverifiedSeeds(virtualizer, lastDrawnItems(virtualizer))
     )
     checkedTranscriptKey.delete(virtualizer)
     rowSizeTrackers.delete(virtualizer)
@@ -225,8 +222,15 @@ function createWindowRange(
           : { ...range, startIndex: firstAtEnd, endIndex: range.count - 1 },
         pinned
       ),
-    // A visible swap follows the end in layout. Skip mounting rows for the outgoing offset first.
     items(virtualizer: VirtualizerHandle, followEnd: boolean): VirtualItem[] {
+      const held =
+        followEnd &&
+        checkedTranscriptKey.get(virtualizer) === transcriptKey &&
+        rowsDuringReflow(virtualizer, pinned)
+      if (held) {
+        return held
+      }
+      // A visible swap follows the end in layout. Skip mounting rows for the outgoing offset first.
       if (
         !followEnd ||
         !outgoingSwapRows.has(virtualizer) ||
@@ -294,7 +298,7 @@ export function useNativeChatKeptRowSizesEffects({
 
   // Keep the latest committed visible range so slot swaps save only visible rows, not full measured history.
   useLayoutEffect(() => {
-    lastCommittedVirtualItems.set(virtualizer, virtualItems)
+    commitDrawnRows(virtualizer, virtualItems)
   }, [virtualItems, virtualizer])
 
   // Any seeded row that leaves the range before receiving a ResizeObserver measurement loses its kept size.

@@ -78,6 +78,7 @@ type ReaderScrollCallbacks = {
   onScrollGesture: (gesture: ReaderGesture) => void
   /** A press or key on the content (opening a row, say): the view becomes the reader's again. */
   onReaderAct?: () => void
+  onBoundaryKey?: (key: 'Home' | 'End') => void
 }
 
 export type NativeChatReaderScrollInputHandlers = Pick<
@@ -88,6 +89,7 @@ export type NativeChatReaderScrollInputHandlers = Pick<
 /** Invalidate pending navigation on input, and detach only when the transcript can move away. */
 export function nativeChatReaderScrollInputHandlers({
   onReaderAct,
+  onBoundaryKey,
   onReaderScroll,
   onLeaveEnd,
   onScrollGesture
@@ -97,6 +99,15 @@ export function nativeChatReaderScrollInputHandlers({
     if (gestureReachesTranscript(event.target, transcript, readerGestureDirection(gesture))) {
       if (gesture.kind !== 'content-press' && gesture.kind !== 'touch-drag') {
         onReaderScroll()
+      }
+      if (
+        gesture.kind === 'key' &&
+        (gesture.key === 'Home' || gesture.key === 'End') &&
+        onBoundaryKey
+      ) {
+        event.preventDefault()
+        onBoundaryKey(gesture.key)
+        return
       }
       if (gestureLeavesEnd(gesture, transcript)) {
         onLeaveEnd()
@@ -156,7 +167,8 @@ export function useNativeChatReaderScrollInput(
     onTakeScroll,
     onLeaveEnd,
     onScrollGesture,
-    onReaderAct
+    onReaderAct,
+    onBoundaryKey
   }: ReaderScrollCallbacks
 ): {
   scrollerProps: NativeChatReaderScrollInputHandlers
@@ -174,11 +186,12 @@ export function useNativeChatReaderScrollInput(
     () =>
       nativeChatReaderScrollInputHandlers({
         onReaderAct,
+        onBoundaryKey,
         onReaderScroll,
         onLeaveEnd,
         onScrollGesture
       }),
-    [onReaderAct, onScrollGesture, onLeaveEnd, onReaderScroll]
+    [onReaderAct, onBoundaryKey, onScrollGesture, onLeaveEnd, onReaderScroll]
   )
   const forwardedGesture = useCallback(
     (gesture: ReaderGesture) => {

@@ -62,7 +62,7 @@ export function useBotGroupTranscript(
   const hostId = group?.hostId
   const cacheKey = roomCacheKey(hostId, groupId, threadId)
   const [data, apply] = useReducer(reduceBotGroupTranscript, cacheKey, readCachedTranscript)
-  const [failure, setFailure] = useState<{ room: string; text: string } | null>(null)
+  const [lastRead, setLastRead] = useState<{ room: string; error: string | null } | null>(null)
   const [attempt, retry] = useReducer((count: number) => count + 1, 0)
   const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const sameRoom = data !== null && data.group.id === groupId && data.group.hostId === hostId
@@ -98,7 +98,7 @@ export function useBotGroupTranscript(
         .then((page) => {
           if (isCurrent()) {
             apply({ kind: 'recent', page })
-            setFailure(null)
+            setLastRead({ room: cacheKey, error: null })
             setError(null)
           }
         })
@@ -110,7 +110,7 @@ export function useBotGroupTranscript(
           if (roomData()) {
             setError(text)
           } else {
-            setFailure({ room: cacheKey, text })
+            setLastRead({ room: cacheKey, error: text })
           }
         })
     }
@@ -132,9 +132,10 @@ export function useBotGroupTranscript(
   }, [apply, attempt, cacheKey, groupId, hostId, threadId, isVisible, setError])
   const loadEarlier = () => earlier.current?.(active)
   const retryRead = () => {
-    setFailure(null)
+    setLastRead(null)
     retry()
   }
-  const readError = failure?.room === cacheKey ? failure.text : null
-  return { data: active, apply, loadEarlier, readError, retryRead }
+  const readError = lastRead?.room === cacheKey ? lastRead.error : null
+  const isPreview = active !== null && lastRead?.room !== cacheKey
+  return { data: active, apply, loadEarlier, readError, retryRead, isPreview }
 }

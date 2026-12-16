@@ -122,7 +122,7 @@ export function NativeChatEventDetails({
   }, [children, full, rows])
   if (rows) {
     return (
-      <div id={id} className="mt-1 ml-5">
+      <div id={id} className="mt-1 ml-5 @max-[14em]/bot-update:ml-0">
         {children}
       </div>
     )
@@ -130,13 +130,13 @@ export function NativeChatEventDetails({
   return (
     <div
       id={id}
-      className="mt-0.5 mb-1 ml-5 rounded-[10px] bg-foreground/[0.035] px-2 pt-1.5 pb-2 dark:bg-foreground/[0.045]"
+      className="mt-0.5 mb-1 ml-5 rounded-[10px] bg-foreground/[0.035] px-2 pt-1.5 pb-2 dark:bg-foreground/[0.045] @max-[14em]/bot-update:ml-0 @max-[6em]/bot-update:px-1"
     >
       <div
         ref={body}
         className={cn(
           'flex flex-col gap-1.5 text-sm leading-5 text-chat-foreground [overflow-wrap:anywhere]',
-          !full && 'max-h-[86px] overflow-hidden',
+          !full && 'max-h-[86px] overflow-hidden @max-[14em]/bot-update:max-h-[10em]',
           !full && cut && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-44px),transparent)]'
         )}
       >
@@ -146,7 +146,7 @@ export function NativeChatEventDetails({
         <button
           type="button"
           aria-expanded={full}
-          className="mt-1.5 rounded-sm text-xs font-medium text-chat-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-1.5 rounded-sm text-xs font-medium text-chat-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @max-[400px]/bot-update:pointer-coarse:min-h-7"
           onClick={() => setFull(!full)}
         >
           {full
