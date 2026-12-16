@@ -66,6 +66,15 @@ export function recordChatResponseUsage(
   }
 }
 
+/** Sets the session's newest response's output to its final count, which some providers report
+ *  only when the response ends; its prompt side and time stay as recorded. */
+export function finishChatResponseOutput(providerSessionId: string, outputTokens: number): void {
+  const newest = ledgers.get(providerSessionId)?.at(-1)
+  if (newest) {
+    newest.outputTokens = outputTokens
+  }
+}
+
 /** Every response of these sessions from `from` through `to`; zero responses when none was seen.
  *  `complete` is false when the ledger dropped a response of theirs at or after `from`. */
 export function sumChatResponseUsage(
