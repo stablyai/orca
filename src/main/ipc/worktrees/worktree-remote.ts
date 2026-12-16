@@ -89,7 +89,7 @@ import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-se
 import { getEffectiveHooksAsync, loadHooksAsync } from '../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
-  resolveSetupRunnerShell
+  resolveSetupRunnerShellAsync
 } from '../../workspace-hooks/worktree-runner-script'
 import {
   getDefaultTabsLaunch,
@@ -2157,7 +2157,7 @@ async function performLocalWorktreeCreate(
           worktreePath,
           setupScript,
           localWorktreeGitOptionArgs[0],
-          resolveSetupRunnerShell(settings),
+          await resolveSetupRunnerShellAsync(settings),
           createdYamlHooks?.setupAgentStartupPolicy
         )
       } catch (error) {

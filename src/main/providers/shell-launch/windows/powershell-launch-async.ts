@@ -37,9 +37,28 @@ async function resolveAppExecutionAliasAsync(candidate: string): Promise<string 
   }
 }
 
-/** Same search as the sync resolver; injected probes (tests) are used as given. */
-export async function findWindowsPwshAsync(
-  options: WindowsPowerShellResolveOptions = {}
+const PWSH_DISCOVERY_CACHE_TTL_MS = 30_000
+let cachedWindowsPwsh: { path: string | null; checkedAt: number } | null = null
+let windowsPwshProbeInFlight: Promise<string | null> | null = null
+
+function isDefaultPwshOptions(options: WindowsPowerShellResolveOptions): boolean {
+  return (
+    options.env === undefined &&
+    options.isRealExecutable === undefined &&
+    options.resolveAppExecutionAlias === undefined &&
+    options.listDirectory === undefined &&
+    options.readAppPaths === undefined &&
+    (options.platform === undefined || options.platform === process.platform)
+  )
+}
+
+function isPwshCacheFresh(checkedAt: number): boolean {
+  const age = Date.now() - checkedAt
+  return age >= 0 && age < PWSH_DISCOVERY_CACHE_TTL_MS
+}
+
+async function scanWindowsPwshAsync(
+  options: WindowsPowerShellResolveOptions
 ): Promise<string | null> {
   if ((options.platform ?? process.platform) !== 'win32') {
     return null
@@ -78,6 +97,35 @@ export async function findWindowsPwshAsync(
     }
   }
   return firstPreview
+}
+
+/** Same search as the sync resolver; default calls share a 30s single-flight cache. */
+export async function findWindowsPwshAsync(
+  options: WindowsPowerShellResolveOptions = {}
+): Promise<string | null> {
+  if (!isDefaultPwshOptions(options)) {
+    return scanWindowsPwshAsync(options)
+  }
+  if (process.platform !== 'win32') {
+    return null
+  }
+  if (cachedWindowsPwsh && isPwshCacheFresh(cachedWindowsPwsh.checkedAt)) {
+    return cachedWindowsPwsh.path
+  }
+  if (!windowsPwshProbeInFlight) {
+    const inFlight = scanWindowsPwshAsync({})
+      .then((path) => {
+        cachedWindowsPwsh = { path, checkedAt: Date.now() }
+        return path
+      })
+      .finally(() => {
+        if (windowsPwshProbeInFlight === inFlight) {
+          windowsPwshProbeInFlight = null
+        }
+      })
+    windowsPwshProbeInFlight = inFlight
+  }
+  return windowsPwshProbeInFlight
 }
 
 /** resolveWindowsPowerShellLaunch without blocking the event loop. */
