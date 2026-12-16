@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import en from '@/i18n/locales/en.json'
 import { formatPullRequestHeaderAge } from '../../checks-panel/presentation/pull-request-sidebar-header'
 import { selectPullRequestAiActions, shouldUseAutoMergePrimary } from './HostedReviewStateActions'
 import {
@@ -38,20 +39,23 @@ describe('PR sidebar primary actions and header age', () => {
       mergeQueueRequired: false,
       hasPendingChecks: true
     }
-    expect(
-      resolvePullRequestHeaderMergeAction({
-        ...base,
-        directMergeAvailable: false,
-        autoMergeActionKind: 'enable'
-      })
-    ).toEqual({ label: 'Merge', useAutoMerge: true, disabled: false, tooltip: 'Checks pending' })
-    expect(
-      resolvePullRequestHeaderMergeAction({
-        ...base,
-        directMergeAvailable: false,
-        autoMergeActionKind: 'disable'
-      })
-    ).toEqual({
+    const enableAuto = resolvePullRequestHeaderMergeAction({
+      ...base,
+      directMergeAvailable: false,
+      autoMergeActionKind: 'enable'
+    })
+    expect(enableAuto).toEqual({
+      label: 'Merge',
+      useAutoMerge: true,
+      disabled: false,
+      tooltip: 'Checks pending'
+    })
+    const disableAuto = resolvePullRequestHeaderMergeAction({
+      ...base,
+      directMergeAvailable: false,
+      autoMergeActionKind: 'disable'
+    })
+    expect(disableAuto).toEqual({
       label: 'Merge',
       useAutoMerge: false,
       disabled: true,
@@ -75,26 +79,28 @@ describe('PR sidebar primary actions and header age', () => {
         hasPendingChecks: false
       })
     ).toEqual({ label: 'Merge', useAutoMerge: true, disabled: false, tooltip: 'Checks pending' })
-    expect(
-      resolvePullRequestHeaderMergeAction({
-        ...base,
-        merging: true,
-        directMergeAvailable: true,
-        autoMergeActionKind: null
-      }).label
-    ).toBe('Working...')
+    const working = resolvePullRequestHeaderMergeAction({
+      ...base,
+      merging: true,
+      directMergeAvailable: true,
+      autoMergeActionKind: null
+    })
+    expect(working.label).toBe('Working...')
 
+    const pr = en.pullRequestSidebar
+    const hosted = en.auto.components.right.sidebar.HostedReviewActions
     const inlineLabels = [
-      'Merge',
-      'Working...',
-      'Mark ready',
-      'Leave queue',
-      'Queued',
-      'Resolve with AI',
-      'Fix with AI',
-      'Address with AI',
-      'Delete Workspace',
-      'Remove Project'
+      enableAuto.label,
+      disableAuto.label,
+      working.label,
+      pr.markReady,
+      pr.leaveQueue,
+      pr.queued,
+      pr.resolveWithAi,
+      pr.fixWithAi,
+      pr.addressWithAgent,
+      hosted.e4aca40024,
+      en.auto.components.sidebar.RemoveFolderDialog.b79b39d865
     ]
     for (const label of inlineLabels) {
       expect(label.length).toBeLessThanOrEqual(PULL_REQUEST_HEADER_MAX_ACTION_CHARS)

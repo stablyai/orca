@@ -264,7 +264,7 @@ export function usePullRequestHeaderActions(props: {
     </>
   )
   const overflowExtraItems = hasMenuItems ? mergeMenuItems : undefined
-  const mergeButtonTitle = !mergeDisabled
+  const mergeActionHint = !mergeDisabled
     ? useAutoMerge
       ? (autoAction?.label ?? autoAction?.tooltip)
       : actions.stackMergeLabel
@@ -274,7 +274,8 @@ export function usePullRequestHeaderActions(props: {
       <ButtonGroup className="shrink-0">
         <ActionTooltip
           disabled={mergeDisabled}
-          text={resolvedMerge.tooltip}
+          showEnabled={Boolean(mergeActionHint)}
+          text={mergeDisabled ? resolvedMerge.tooltip : mergeActionHint}
           className={cn('inline-flex shrink-0', hasMenuItems && '[&>button]:rounded-r-none')}
         >
           <Button
@@ -282,7 +283,7 @@ export function usePullRequestHeaderActions(props: {
             variant={splitVariant}
             size="toolbar"
             disabled={mergeDisabled}
-            title={mergeButtonTitle}
+            aria-description={mergeActionHint}
             onClick={onPrimaryMerge}
           >
             <MergeIcon className={cn('size-3.5', spin)} />
