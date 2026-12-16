@@ -34,13 +34,14 @@ export async function createWorktreeOnRuntimeHost(
     WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
   )
   // Older hosts strip hookSettings and simply warn when an explicit setup run finds no script there.
+  const hostSupportsHookSettings = await hostSupportsCapability(
+    environmentId,
+    WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
+  )
   const hostAcceptsHookSettings =
     (clientHookSettings !== undefined || onHookSettingsAccepted !== undefined) &&
-    (await hostSupportsCapability(
-      environmentId,
-      WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
-    ))
-  assertLegacyHostSetupApproved(request, hostAcceptsHookSettings)
+    hostSupportsHookSettings
+  assertLegacyHostSetupApproved(request, hostSupportsHookSettings)
   const call = async (
     launch?: HostAgentLaunch,
     creationLaunch?: NonNullable<WorktreeCreateRequest['options']>['creationAgentLaunch']
@@ -111,17 +112,14 @@ export async function createWorktreeOnRuntimeHost(
 }
 
 export function assertLegacyHostSetupApproved(
-  request: Pick<
-    WorktreeCreateRequest,
-    'setupDecision' | 'approvedSetupHash' | 'approvedSetupHashes'
-  >,
-  hostAcceptsHookSettings: boolean
+  request: Pick<WorktreeCreateRequest, 'setupDecision' | 'options'>,
+  hostSupportsHookSettings: boolean
 ): void {
   if (
-    !hostAcceptsHookSettings &&
+    !hostSupportsHookSettings &&
     request.setupDecision !== 'skip' &&
-    !request.approvedSetupHash &&
-    !request.approvedSetupHashes?.length
+    !request.options?.approvedSetupHash &&
+    !request.options?.approvedSetupHashes?.length
   ) {
     throw new Error(
       'This workspace host cannot verify setup approval. Update Orca on the host or skip setup and retry.'
