@@ -1,11 +1,7 @@
 import { acpCommandName } from '../../../shared/agent-session/requests/acp-command-text'
 import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import {
-  agentSessionFailureFact,
-  type AgentSessionAttachmentProblem,
-  type SubmissionRejectionFact
-} from '../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
   type AgentJournalDispatchRejection
@@ -24,33 +20,22 @@ import {
 import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { isAcpWithheldCommand } from '../options/acp-session-slash-command'
-import { ACP_MAX_LINE_BYTES } from '../transport/acp-peer-limits'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { acpSessionAcceptsImages } from '../protocol/acp-image-capability'
 import type { ContentBlock } from '../generated/acp-protocol.generated'
 import { acpFileMentionLinks } from './acp-file-mention-links'
+import { acpAttachedFileBlocks, acpSessionEmbedsFiles } from './acp-attached-file-resources'
+import {
+  ACP_PROMPT_LINE_BUDGET,
+  ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES,
+  ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES,
+  AcpPromptContentError,
+  attachmentProblem
+} from './acp-prompt-limits'
 
-// Reserve space for the JSON-RPC envelope around the prompt blocks.
-const ACP_PROMPT_LINE_BUDGET = ACP_MAX_LINE_BYTES - 64 * 1024
-// Budget raw images for base64's 4:3 expansion and leave room for text.
-const ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES = Math.floor((ACP_PROMPT_LINE_BUDGET * 3) / 4) - 1024 * 1024
-// OpenCode 2 fails the turn for any image or linked file over 20 MiB.
-const ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024
 const MAX_IMAGE_COUNT = 20
 const READ_TIMEOUT_MS = 15_000
-
-/** A local dispatch refusal, distinct from an agent rejection. */
-export class AcpPromptContentError extends Error {
-  constructor(readonly failure: SubmissionRejectionFact) {
-    super(`ACP prompt refused: ${failure.kind}`)
-    this.name = 'AcpPromptContentError'
-  }
-}
-
-function attachmentProblem(attachment: AgentSessionAttachmentProblem): AcpPromptContentError {
-  return new AcpPromptContentError(agentSessionFailureFact('attachmentInvalid', { attachment }))
-}
 
 function hostImagePath(block: NativeChatImageRefBlock): string | null {
   let path = block.path
@@ -123,11 +108,13 @@ async function imageBlock(
   return { block: { type: 'image', mimeType, data: data.toString('base64') }, bytes: data.length }
 }
 
-/** `mentionRoot` links each `@path` there, for agents that read only linked files. */
+/** `mentionRoot` links each `@path` there, for agents that read only linked files.
+ *  `embedsFiles` adds the contents of the files the user attached, for agents that read none. */
 export async function acpPromptBlocks(
   body: AgentJournalMessageItem,
   acceptsImages: boolean,
-  mentionRoot?: string
+  mentionRoot?: string,
+  embedsFiles = false
 ): Promise<ContentBlock[]> {
   // Reserve later text and file references before allocating image capacity.
   const blocks: ContentBlock[] = body.blocks.map((block) => {
@@ -190,6 +177,9 @@ export async function acpPromptBlocks(
   }
   if (imageCount > 0 && encodedBytes > ACP_PROMPT_LINE_BUDGET) {
     throw attachmentProblem({ reason: 'totalTooLarge', limit: ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES })
+  }
+  if (embedsFiles && body.files?.length) {
+    blocks.push(...(await acpAttachedFileBlocks(body, encodedBytes, signal)))
   }
   return blocks
 }
@@ -283,7 +273,8 @@ export async function acpDispatchPrompt(
     const blocks = await acpPromptBlocks(
       withEscapedCommands(body, prependedContext, session.spec.dialect.escapeContextCommands),
       await acpSessionAcceptsImages(session),
-      session.spec.dialect.linksFileMentions ? session.cwd : undefined
+      session.spec.dialect.linksFileMentions ? session.cwd : undefined,
+      Boolean(body.files?.length) && (await acpSessionEmbedsFiles(session))
     )
     return session.spec.dialect.gluesTextBlocks
       ? separatedTextBlocks(

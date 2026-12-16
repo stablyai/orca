@@ -6,9 +6,14 @@ import type {
 import type { AgentSessionMutationEnvelope } from '../agent-session-wire'
 import type { z } from 'zod'
 import {
+  MAX_ATTACHED_FILES,
   MAX_SKILL_REFS,
   type SendBody
 } from '../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import {
+  isAbsoluteChatPath,
+  nativeChatTextAttachmentParts
+} from '../../native-chat/attachments/native-chat-text-attachment-references'
 import type { StructuredAgentId } from '../lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentSessionPayloadFingerprint } from '../lifecycle/operations/structured-agent-session-mutation'
 
@@ -139,16 +144,19 @@ export function structuredAgentSessionStoredText(text: string): string {
   return text.trimEnd()
 }
 
-/** Text then images, retaining only picked skills still mentioned by $name. */
+/** Text then images, retaining only picked skills still mentioned by $name and attached files
+ *  still referenced by `@path`. */
 export function structuredAgentSessionSendBody(
   text: string,
   attachments: readonly StructuredAgentSessionAttachment[],
-  skills: readonly AgentJournalSkillRef[] = []
+  skills: readonly AgentJournalSkillRef[] = [],
+  files: readonly string[] = []
 ): z.infer<typeof SendBody> {
   const picked = pickedSkillsInText(text, skills)
   if (picked.length > MAX_SKILL_REFS) {
     throw new SkillRefLimitError()
   }
+  const attached = attachedFilesInText(text, files)
   return {
     kind: 'message',
     role: 'user',
@@ -158,8 +166,25 @@ export function structuredAgentSessionSendBody(
         : []),
       ...attachments.map((attachment) => ({ type: 'image-ref' as const, path: attachment.path }))
     ],
-    ...(picked.length > 0 ? { skills: picked } : {})
+    ...(picked.length > 0 ? { skills: picked } : {}),
+    ...(attached.length > 0 ? { files: attached } : {})
   }
+}
+
+/** The attached absolute paths the text still references, in text order; past the limit, the
+ *  rest stay plain references. */
+export function attachedFilesInText(text: string, files: readonly string[]): string[] {
+  if (files.length === 0) {
+    return []
+  }
+  const wanted = new Set(files.filter(isAbsoluteChatPath))
+  const found = new Set<string>()
+  for (const part of nativeChatTextAttachmentParts(text, true, (path) => wanted.has(path))) {
+    if (part.path) {
+      found.add(part.path)
+    }
+  }
+  return [...found].slice(0, MAX_ATTACHED_FILES)
 }
 
 export function pickedSkillsInText(

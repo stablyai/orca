@@ -14,7 +14,7 @@ import type {
   AgentModelCatalogProbe,
   AgentModelCatalogLookup
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
-import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
+import { acpListingStamp, type AcpListingDeps } from './acp-model-catalog-input-stamp'
 import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import {
   runAgentModelCatalogListing,
@@ -64,7 +64,7 @@ export type AcpModelCatalogProbeDeps = AcpLaunchInvocationDeps & {
   connectSession?: AcpListingConnect<AcpModelCatalogSessionConnection>
   runListing?: typeof runAgentModelCatalogListing
   discardExitWaitMs?: number
-}
+} & AcpListingDeps
 
 /** Uses the same binary, account and scrubbed environment as chats. */
 export function createAcpModelCatalogProbe(
@@ -93,7 +93,7 @@ export function createAcpModelCatalogProbe(
     })
     const { command, prefixArgs, env, envToDelete, spec } = resolved
     assertStructuredAgentResolutionCurrent(operation)
-    const { inputStamp, configEffortsInput } = await acpModelCatalogStampWithConfig(spec, {
+    const { inputStamp, configEffortsInput, listingArgs } = await acpListingStamp(spec, deps, {
       command,
       prefixArgs,
       env,
@@ -134,7 +134,7 @@ export function createAcpModelCatalogProbe(
           await prepareAcpListingLaunchAccount(resolved, current)
           const launch = {
             command,
-            args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],
+            args: [...prefixArgs, ...listingArgs()],
             cwd: await acpProcessCwd({ spec, cwd, env }),
             // A shared tool process started by this listing keeps its environment for later chats.
             ...(spec.sharedToolProcess
@@ -189,7 +189,7 @@ export function createAcpModelCatalogProbe(
               let listingProcess: ProviderAcquisitionConnection | undefined
               try {
                 assertStructuredAgentResolutionCurrent(operation)
-                const base = spec.args({ fullAccess: false, pluginDirs: [], model })
+                const base = listingArgs(model)
                 const listed =
                   folderArgs && folder ? await folderArgs(folder.path, base, env, resolved) : base
                 const args = [...prefixArgs, ...listed]
