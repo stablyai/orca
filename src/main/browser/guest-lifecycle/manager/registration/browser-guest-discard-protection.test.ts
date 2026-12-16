@@ -88,6 +88,7 @@ function createFakeGuest(url = 'https://example.com/page') {
     isDestroyed: () => false,
     isCrashed: () => false,
     isCurrentlyAudible: () => false,
+    isDevToolsOpened: () => false,
     isLoading: () => loading,
     getURL: () => url,
     navigationHistory: {
@@ -564,7 +565,13 @@ describe('browser guest discard protection across subframes', () => {
     }
   )
 
-  it.each(['main', 'child'])('retries a cancelled %s load during backoff', async (frame) => {
+  it.each([
+    ['main load', 'dispatch'],
+    ['stall', 'dispatch'],
+    ['main load', 'backoff'],
+    ['child load', 'backoff'],
+    ['stall', 'backoff']
+  ])('requires fresh replies to retry a %s at %s', async (cause, stage) => {
     vi.useFakeTimers()
     const { guest, emitter, mainFrame, reportClean, verifyClean } = createFakeGuest()
     const child = createFakeFrame(2, 7, mainFrame)
@@ -579,22 +586,31 @@ describe('browser guest discard protection across subframes', () => {
       verifyClean(mainFrame)
       verifyClean(child)
       setBrowserGuestSemanticVisibility(guest, false)
-      const refresh = refreshBrowserGuestDiscardProtection(guest)
-      vi.advanceTimersByTime(600)
-      expect(await refresh).toBe(false)
+      if (stage === 'backoff') {
+        const refresh = refreshBrowserGuestDiscardProtection(guest)
+        vi.advanceTimersByTime(600)
+        expect(await refresh).toBe(false)
+        reportClean(mainFrame)
+        reportClean(child)
+        vi.advanceTimersByTime(1_000)
+      }
       const stale = mainFrame.challenges.at(-1)!
-      reportClean(mainFrame)
-      reportClean(child)
-      vi.advanceTimersByTime(1_000)
-
-      emitter.emit('did-start-navigation', {
-        isMainFrame: frame === 'main',
-        isSameDocument: false,
-        frame: frame === 'main' ? mainFrame : child
-      })
+      if (cause === 'stall') {
+        emitter.emit('unresponsive')
+      } else {
+        const isMainFrame = cause === 'main load'
+        emitter.emit('did-start-navigation', {
+          isMainFrame,
+          isSameDocument: false,
+          frame: isMainFrame ? mainFrame : child
+        })
+      }
+      if (stage === 'dispatch') {
+        noteBrowserGuestIdleDiscard(guest)
+      }
       vi.advanceTimersByTime(10_000)
       expect(rearms).toBe(0)
-      emitter.emit('did-stop-loading')
+      emitter.emit(cause === 'stall' ? 'responsive' : 'did-stop-loading')
       reportClean(mainFrame, stale)
       reportClean(child)
       vi.advanceTimersByTime(10_000)
@@ -610,20 +626,13 @@ describe('browser guest discard protection across subframes', () => {
 
   it('rejects live challenges across an in-page navigation but keeps the hidden episode retry', async () => {
     vi.useFakeTimers()
-    const { guest, emitter, mainFrame, reply, verifyClean } = createFakeGuest()
+    const { guest, emitter, mainFrame, reportClean, verifyClean } = createFakeGuest()
     let rearms = 0
     const dispose = installBrowserGuestDiscardProtection(guest, (rearm) => {
       if (rearm) {
         rearms += 1
       }
     })
-    const clean = (generation: string): void =>
-      reply(mainFrame, {
-        generation,
-        dirty: false,
-        pictureInPicture: false,
-        contentType: 'text/html'
-      })
     const navigate = (): void => {
       emitter.emit('did-start-navigation', {
         isMainFrame: true,
@@ -638,12 +647,12 @@ describe('browser guest discard protection across subframes', () => {
       const live = refreshBrowserGuestDiscardProtection(guest)
       const stale = mainFrame.challenges.at(-1)!
       navigate()
-      clean(stale)
+      reportClean(mainFrame, stale)
       expect(await live).toBe(false)
       expect(readBrowserGuestDiscardProtection(guest).protection).toBe('unknown')
       vi.advanceTimersByTime(10_000)
       expect(rearms).toBe(0)
-      clean(mainFrame.challenges.at(-1)!)
+      reportClean(mainFrame)
       expect(rearms).toBe(0)
       vi.advanceTimersByTime(10_000)
       expect(rearms).toBe(1)
@@ -654,7 +663,7 @@ describe('browser guest discard protection across subframes', () => {
       vi.advanceTimersByTime(600)
       expect(await late).toBe(false)
       navigate()
-      clean(mainFrame.challenges.at(-1)!)
+      reportClean(mainFrame)
       navigate()
       expect(rearms).toBe(1)
       vi.advanceTimersByTime(10_000)
@@ -727,7 +736,7 @@ describe('browser guest discard protection across subframes', () => {
 
   it('lets late verification rearm once per hidden episode without admitting a timed-out challenge', async () => {
     vi.useFakeTimers()
-    const { guest, emitter, mainFrame, reply, verifyClean } = createFakeGuest()
+    const { guest, emitter, mainFrame, reportClean, verifyClean } = createFakeGuest()
     let rearms = 0
     const dispose = installBrowserGuestDiscardProtection(guest, (rearm) => {
       if (rearm) {
@@ -738,12 +747,7 @@ describe('browser guest discard protection across subframes', () => {
       const attempt = refreshBrowserGuestDiscardProtection(guest)
       vi.advanceTimersByTime(600)
       expect(await attempt).toBe(false)
-      reply(mainFrame, {
-        generation: mainFrame.challenges.at(-1)!,
-        dirty: false,
-        pictureInPicture: false,
-        contentType: 'text/html'
-      })
+      reportClean(mainFrame)
     }
     try {
       verifyClean(mainFrame)

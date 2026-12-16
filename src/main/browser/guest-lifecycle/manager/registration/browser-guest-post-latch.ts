@@ -138,17 +138,20 @@ export function createGuestProtectionRefresher(args: {
     clearTimeout(retry)
     retry = undefined
   }
+  const readyToRearm = (state: BrowserGuestDiscardProtection): boolean =>
+    !waitingForLoad &&
+    // A recent-audio veto at admission needs its own wakeup, even if playback already stopped.
+    !hasRecentBrowserGuestAudio(args.guest, publish) &&
+    state.protection === 'discardable' &&
+    !args.guest.isLoading() &&
+    !args.guest.isDevToolsOpened()
   const publish = (invalidateDocument = false): BrowserGuestDiscardProtection => {
     const next = args.readProtection()
     const episode = retryEpisode
-    const clean =
-      !waitingForLoad &&
-      (hadPictureInPicture || episode !== undefined) &&
-      next.protection === 'discardable' &&
-      !args.guest.isLoading() &&
-      !hasRecentBrowserGuestAudio(args.guest, publish)
+    const clean = (hadPictureInPicture || episode !== undefined) && readyToRearm(next)
     const cleared = hadPictureInPicture && clean
     if (cleared) {
+      hadPictureInPicture = false
       cancelRetry()
     } else if (episode && clean && !retry && canRetry(episode)) {
       // Clean reports can request one new admission, never authorize the interrupted attempt.
@@ -158,12 +161,7 @@ export function createGuestProtectionRefresher(args: {
           retryEpisode = undefined
           return
         }
-        if (
-          args.readProtection().protection !== 'discardable' ||
-          // did-stop-loading publishes again without spending this episode's retry.
-          args.guest.isLoading() ||
-          hasRecentBrowserGuestAudio(args.guest, publish)
-        ) {
+        if (!readyToRearm(args.readProtection())) {
           return
         }
         retryEpisode = undefined
@@ -173,18 +171,14 @@ export function createGuestProtectionRefresher(args: {
       retry.unref?.()
     }
     if (
-      !cleared &&
-      !invalidateDocument &&
-      published?.protection === next.protection &&
-      published.reason === next.reason
+      cleared ||
+      invalidateDocument ||
+      published?.protection !== next.protection ||
+      published.reason !== next.reason
     ) {
-      return next
+      published = next
+      args.changed(cleared)
     }
-    published = next
-    if (cleared) {
-      hadPictureInPicture = false
-    }
-    args.changed(cleared)
     return next
   }
   const outstanding = new Set<string>()
@@ -204,15 +198,19 @@ export function createGuestProtectionRefresher(args: {
     retryEpisode = episode
     return true
   }
-  const noteIdleDiscard = (protection = published): void => {
-    const reason = protection?.reason
-    if (!finish && (reason === 'frames' || (reason === 'clean' && args.guest.isLoading()))) {
+  const isTransient = (reason: BrowserGuestDiscardProtection['reason']): boolean =>
+    reason === 'observer' || reason === 'frames' || reason === 'audio' || reason === 'devtools'
+  const noteIdleDiscard = (state = published ?? args.readProtection()): void => {
+    const { reason } = state
+    if (!finish && (isTransient(reason) || reason === 'clean') && !readyToRearm(state)) {
       rememberInterruption(readBrowserGuestHiddenEpisode(args.guest))
     }
   }
   const checkComplete = (): void => {
-    if (!challenging && outstanding.size === 0) {
-      finish?.(publish().protection === 'discardable' ? 'admit' : 'reject')
+    if (finish && !challenging && outstanding.size === 0) {
+      const { protection, reason } = publish()
+      const veto = isTransient(reason) ? 'interrupted' : 'reject'
+      finish(protection === 'discardable' ? 'admit' : veto)
     }
   }
   const refresh = (signal?: AbortSignal, timeoutMs = REFRESH_CHALLENGE_TIMEOUT_MS) => {
@@ -268,15 +266,18 @@ export function createGuestProtectionRefresher(args: {
     noteIdleDiscard,
     refresh,
     publish,
-    clear,
-    abortForProvisionalNavigation(): void {
+    reset(): void {
+      hadPictureInPicture = false
+      clear()
+    },
+    interrupt(cause: 'navigation' | 'stall'): void {
       finish?.('interrupted')
-      waitingForLoad = Boolean(retryEpisode || stopWatchingUnload)
+      waitingForLoad ||= cause === 'navigation' && Boolean(retryEpisode || stopWatchingUnload)
       clearTimeout(retry)
       retry = undefined
     },
-    resumeAfterNavigation(): boolean {
-      if (!waitingForLoad || args.guest.isLoading()) {
+    resumeAfterNavigation(needsSnapshot = false): boolean {
+      if ((!waitingForLoad && !needsSnapshot) || args.guest.isLoading()) {
         return false
       }
       waitingForLoad = false

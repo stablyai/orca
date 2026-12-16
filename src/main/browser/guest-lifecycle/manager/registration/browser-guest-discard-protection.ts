@@ -107,7 +107,8 @@ export function installBrowserGuestDiscardProtection(
     },
     publish
   })
-  const invalidate = (): void => {
+  const invalidate = (state: 'navigating' | 'unavailable'): void => {
+    owner[state] = true
     owner.generation = owner.dirty = owner.pictureInPicture = owner.pdf = null
     // Preserve per-document subframe edit/POST latches across transient unresponsiveness or cancelled navigations.
     subframes.invalidateChallenges()
@@ -182,19 +183,16 @@ export function installBrowserGuestDiscardProtection(
     }
   }
   // Only the current document protects; restored back/forward entries reload on demand.
-  const navigation = (
-    details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
-  ): void => {
+  const navigation = (details: Electron.WebContentsDidStartNavigationEventParams): void => {
     if (details.isSameDocument) {
       refresher.abortForSameDocumentNavigation()
     } else {
-      refresher.abortForProvisionalNavigation()
+      refresher.interrupt('navigation')
     }
     if (!details.isMainFrame) {
       subframes.handleChildNavigation(details.isSameDocument, details.frame)
     } else if (!details.isSameDocument) {
-      owner.navigating = true
-      invalidate()
+      invalidate('navigating')
     } else if (
       !owner.currentPost &&
       owner.pendingSameDocPostCount === null &&
@@ -209,14 +207,13 @@ export function installBrowserGuestDiscardProtection(
     }
   }
   const committed = (): void => {
-    owner.currentEdited = false
-    owner.currentPost = false
+    owner.currentEdited = owner.currentPost = false
     owner.pendingSameDocPostCount = null
     formData.reset()
     owner.mediaGranted = false
     owner.subframes = new WeakMap()
     subframes.reset()
-    refresher.clear()
+    refresher.reset()
     publish()
   }
   const settled = (): void => {
@@ -229,7 +226,7 @@ export function installBrowserGuestDiscardProtection(
   const loadStopped = (): void => {
     const needsSnapshot = owner.navigating || owner.generation === null
     owner.navigating = false
-    if (refresher.resumeAfterNavigation()) {
+    if (refresher.resumeAfterNavigation(needsSnapshot)) {
       return
     }
     if (needsSnapshot) {
@@ -240,9 +237,12 @@ export function installBrowserGuestDiscardProtection(
     subframes.snapshotSubframes(needsSnapshot ? 'rechallenge' : 'missing', !guest.isLoading())
   }
   const unresponsive = (): void => {
-    owner.unavailable = true
-    refresher.clear()
-    invalidate()
+    refresher.interrupt('stall')
+    invalidate('unavailable')
+  }
+  const crashed = (): void => {
+    refresher.reset()
+    invalidate('unavailable')
   }
   const responsive = (): void => {
     owner.unavailable = false
@@ -267,9 +267,10 @@ export function installBrowserGuestDiscardProtection(
   guest.on('ipc-message', report)
   guest.on('dom-ready', settled)
   guest.on('did-stop-loading', loadStopped)
+  guest.on('devtools-closed', publish)
   guest.on('responsive', responsive)
   guest.on('unresponsive', unresponsive)
-  guest.on('render-process-gone', unresponsive)
+  guest.on('render-process-gone', crashed)
   guest.on('did-start-navigation', navigation)
   guest.on('did-navigate', committed)
   guest.on('did-navigate-in-page', inPageNavigation)
@@ -279,13 +280,14 @@ export function installBrowserGuestDiscardProtection(
     if (owners.get(guest) === owner) {
       owners.delete(guest)
     }
-    refresher.clear()
+    refresher.reset()
     guest.off('ipc-message', report)
     guest.off('dom-ready', settled)
     guest.off('did-stop-loading', loadStopped)
+    guest.off('devtools-closed', publish)
     guest.off('responsive', responsive)
     guest.off('unresponsive', unresponsive)
-    guest.off('render-process-gone', unresponsive)
+    guest.off('render-process-gone', crashed)
     guest.off('did-start-navigation', navigation)
     guest.off('did-navigate', committed)
     guest.off('did-navigate-in-page', inPageNavigation)
