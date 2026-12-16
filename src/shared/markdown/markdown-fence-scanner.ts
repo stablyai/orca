@@ -26,12 +26,7 @@ export function hasClosingFenceSuffix(content: string, start: number, end: numbe
 }
 
 export function hasBacktick(content: string, start: number, end: number): boolean {
-  for (let index = start; index < end; index += 1) {
-    if (content.charCodeAt(index) === 96) {
-      return true
-    }
-  }
-  return false
+  return content.slice(start,end).includes('`')
 }
 
 /** Tracks fenced blocks using the editor parser's closing rules. */
