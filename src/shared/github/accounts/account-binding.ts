@@ -38,7 +38,7 @@ export function ghAccountBindingsEqual(
 }
 
 /** github.com/github.localhost/*.ghe.com use GH_TOKEN; other hosts use GH_ENTERPRISE_TOKEN.
- * ghe.com cloud recognition requires gh 2.46+; older clients may ignore GH_TOKEN and fail closed as gh_bound_account_unavailable. */
+ * ghe.com cloud recognition requires gh 2.45+; older clients may ignore GH_TOKEN and fail closed as gh_bound_account_unavailable. */
 export function ghTokenEnvVarForHost(host: string): 'GH_TOKEN' | 'GH_ENTERPRISE_TOKEN' {
   const normalized = host.trim().toLowerCase()
   if (

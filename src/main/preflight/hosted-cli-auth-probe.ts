@@ -26,6 +26,7 @@ import { DEFAULT_GITLAB_HOSTS } from '../gitlab/projects/project-ref-parser'
 export type HostedCliAuthProbeTarget = {
   wslTarget?: WslPreflightTarget | null
   binary?: string | null
+  ghVersion?: string
 }
 
 // A stored-token read takes ~0.1s; a short budget keeps a hung keyring inside the 15s remote preflight call.
@@ -86,13 +87,21 @@ async function configuredGhHost(): Promise<string | null> {
   }
 }
 
-async function shouldSkipGhTokenRead(): Promise<boolean> {
+async function shouldSkipGhTokenRead(ghVersion?: string): Promise<boolean> {
   const env = process.env
   const cloud = Boolean(env.GH_TOKEN || env.GITHUB_TOKEN)
   const enterprise = Boolean(env.GH_ENTERPRISE_TOKEN || env.GITHUB_ENTERPRISE_TOKEN)
   const matches = (host: string) => {
     // go-gh normalizes subdomains of github.com and github.localhost before selecting a token.
     const normalized = host.toLowerCase().replace(/^.+\.(github\.(?:com|localhost))$/, '$1')
+    // gh 2.45.0 adopted go-gh 2.6.0, which switched *.ghe.com to cloud tokens.
+    if (normalized.endsWith('.ghe.com')) {
+      if (!ghVersion) {
+        return false
+      }
+      const [major, minor] = ghVersion.split('.').map(Number)
+      return major > 2 || (major === 2 && minor >= 45) ? cloud : enterprise
+    }
     return ghTokenEnvVarForHost(normalized) === 'GH_TOKEN' ? cloud : enterprise
   }
   if ((cloud && enterprise) || (env.GH_HOST && matches(env.GH_HOST))) {
@@ -140,7 +149,7 @@ export async function isGhAuthenticated(
         return false
       }
       // Retrying a blocked keychain read can immediately open a second macOS unlock dialog.
-      if (await shouldSkipGhTokenRead()) {
+      if (await shouldSkipGhTokenRead(probe.ghVersion)) {
         return previousAuthenticated ?? false
       }
       // gh 2.17+; only an expiring token makes it call out, as auth status does.

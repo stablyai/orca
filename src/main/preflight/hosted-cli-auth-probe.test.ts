@@ -73,7 +73,6 @@ describe('isGhAuthenticated', () => {
     ['github.com', 'GH_ENTERPRISE_TOKEN', 'GITHUB_TOKEN'],
     ['api.github.com', 'GH_ENTERPRISE_TOKEN', 'GH_TOKEN'],
     ['API.GitHub.Localhost', 'GITHUB_ENTERPRISE_TOKEN', 'GITHUB_TOKEN'],
-    ['team.ghe.com', 'GITHUB_ENTERPRISE_TOKEN', 'GH_TOKEN'],
     ['git.example.com', 'GH_TOKEN', 'GH_ENTERPRISE_TOKEN'],
     ['git.example.com', 'GITHUB_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']
   ])(
@@ -91,6 +90,27 @@ describe('isGhAuthenticated', () => {
       vi.stubEnv(unrelated, undefined)
       vi.stubEnv(applicable, 'this-host')
       await expect(isGhAuthenticated({}, false)).resolves.toBe(true)
+    }
+  )
+
+  it.each([
+    ['2.44.1', 'GH_ENTERPRISE_TOKEN', 'GITHUB_TOKEN'],
+    ['2.45.0', 'GH_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']
+  ])(
+    'uses the token accepted by gh %s for a locked ghe.com host',
+    async (ghVersion, applicable, unrelated) => {
+      vi.stubEnv('GH_HOST', 'team.ghe.com')
+      readLock.mockResolvedValue('locked')
+      answer({
+        'auth status': () => Promise.reject(timedOut()),
+        'auth token': async () => ({ stdout: 'fixture-token\n', stderr: '' })
+      })
+      vi.stubEnv(applicable, 'this-host')
+      await expect(isGhAuthenticated({ ghVersion })).resolves.toBe(true)
+      vi.stubEnv(applicable, undefined)
+      vi.stubEnv(unrelated, 'other-host')
+      await expect(isGhAuthenticated({ ghVersion })).resolves.toBe(false)
+      await expect(isGhAuthenticated({})).resolves.toBe(false)
     }
   )
 

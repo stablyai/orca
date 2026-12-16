@@ -112,6 +112,7 @@ type CommandRuntime = {
   installed: boolean
   wslTarget?: WslPreflightTarget
   binary?: string
+  ghVersion?: string
   absent?: boolean
 }
 
@@ -128,7 +129,7 @@ async function detectCommandRuntime(
   // Pin auth to the copy that passed --version, so PATH cannot select the dead shim again.
   const probe = await findRunnableLocalCommand(command, { terminationBarrier: command !== 'git' })
   return probe.status === 'available'
-    ? { installed: true, binary: probe.binary }
+    ? { installed: true, binary: probe.binary, ghVersion: probe.ghVersion }
     : { installed: false, absent: probe.status === 'absent' }
 }
 
