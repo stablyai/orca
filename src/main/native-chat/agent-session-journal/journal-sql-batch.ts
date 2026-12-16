@@ -1,6 +1,6 @@
 import type Database from '../../sqlite/sync-database'
 import { storageCapacityErrorCode } from '../../../shared/errors/storage-capacity-error'
-import { isSqliteDriverError } from '../../sqlite/sqlite-read-failure'
+import { isSqliteCorruption, isSqliteDriverError } from '../../sqlite/sqlite-read-failure'
 import { settleJournalLazyOutputs } from './journal-stored-output'
 
 export type JournalSqlBatchOutcome<Value> =
@@ -92,7 +92,8 @@ export class JournalSqlBatch {
           outcomes.push({ committed: true, value })
         } catch (error) {
           // An error such as SQLITE_FULL can roll back the whole transaction, SAVEPOINT included.
-          if (!this.db.isTransaction) {
+          // SQLITE_CORRUPT is already on disk; a later command in this batch must not commit (#71313).
+          if (!this.db.isTransaction || isSqliteCorruption(error)) {
             throw error
           }
           // Failure here escapes to the outer rollback; no earlier success is then acknowledged.
@@ -120,7 +121,8 @@ export class JournalSqlBatch {
         cause,
         rollback
       )
-      if (indeterminate) {
+      // A rolled-back malformed page is still in the file, so later drains must not write (#71313).
+      if (indeterminate || isSqliteCorruption(cause)) {
         this.failure = failed
       }
     } finally {
