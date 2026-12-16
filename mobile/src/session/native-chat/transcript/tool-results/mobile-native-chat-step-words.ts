@@ -10,6 +10,14 @@ export function mobileNativeChatStepDescription(input: unknown): string | null {
   return description && !mobileNativeChatLooksLikeCommand(description) ? description : null
 }
 
+/** The skill a Skill step loaded ("orchestration"), or null for any other step. */
+export function mobileNativeChatLoadedSkill(name: string, input: unknown): string | null {
+  if (name !== 'Skill' || typeof input !== 'object' || input === null || !('skill' in input)) {
+    return null
+  }
+  return typeof input.skill === 'string' && input.skill.trim() ? input.skill.trim() : null
+}
+
 const SHELL_MARKS = /(?:&&|\|\||[;|<>`]|\$\(|\$\{|^\s*[\w.-]+=|^\s*[~/.])/
 
 /** Shell syntax, an assignment or a path: text a person wouldn't write as a label. */

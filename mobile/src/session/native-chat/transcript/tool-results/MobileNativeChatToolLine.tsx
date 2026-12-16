@@ -38,6 +38,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import {
+  mobileNativeChatLoadedSkill,
   mobileNativeChatStepCommandDetail,
   mobileNativeChatStepDescription,
   mobileNativeChatStepDuration,
@@ -208,9 +209,15 @@ export function MobileNativeChatToolLine({
       ? `${mcp.server} / ${mcp.tool}`
       : call.name
     : t('chat.nativeChatToolLine.result', 'Result')
-  // A shell step says what it was for; its command is in the details. Without a description, the
-  // command is cut to what it runs.
-  const description = call && label?.command ? mobileNativeChatStepDescription(call.input) : null
+  // A shell step says what it was for, and a skill which one it loaded, never its raw input. Without a
+  // description, a command is cut to what it runs; the whole command is in the details.
+  const skill = call ? mobileNativeChatLoadedSkill(call.name, call.input) : null
+  const description =
+    call && label?.command
+      ? mobileNativeChatStepDescription(call.input)
+      : skill
+        ? t('chat.nativeChatToolLine.loadedSkill', 'Loaded {{value0}} skill', { value0: skill })
+        : null
   const target = description
     ? description
     : label

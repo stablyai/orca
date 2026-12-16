@@ -4304,7 +4304,8 @@
       "task": "Task",
       "scheduling": "Scheduling",
       "scheduled": "Scheduled",
-      "opensDetails": "Opens its details"
+      "opensDetails": "Opens its details",
+      "loadedSkill": "Loaded {{value0}} skill"
     },
     "nativeChatUserMessageFold": {
       "showLess": "Show less",
