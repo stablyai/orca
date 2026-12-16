@@ -33,6 +33,20 @@ export class PluginPreviewLoads {
 
   constructor(private readonly imageCache?: PluginImageCache) {}
 
+  private complete({ manifest, images, vmRecipeIdentities }: PreviewFiles): boolean {
+    if (vmRecipeIdentities === null) {
+      return false
+    }
+    if (!this.imageCache || manifest.manifestVersion !== 2) {
+      return true
+    }
+    return (
+      (!manifest.icon || !!images?.icon) &&
+      (!manifest.cover || !!images?.cover) &&
+      (manifest.screenshots?.length ?? 0) === (images?.screenshots?.length ?? 0)
+    )
+  }
+
   // Size-based pruning can evict preview images before the preview expires.
   private async imagesAvailable(images: PreviewFiles['images']): Promise<boolean> {
     if (!images) {
@@ -73,7 +87,7 @@ export class PluginPreviewLoads {
       try {
         const files = await inspect()
         // An unpinned branch or tag may move without a catalog change.
-        if (release) {
+        if (release && this.complete(files)) {
           this.cached.set(key, { files, expiresAt: Date.now() + MAX_AGE_MS })
         }
         return files
