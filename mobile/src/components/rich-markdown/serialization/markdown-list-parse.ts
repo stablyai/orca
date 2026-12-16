@@ -97,11 +97,7 @@ function removeIndentation(line: string, width: number): string {
 // Headings, quotes, rules and tables end the item's blocks, so they keep reading as they did before.
 function endsItemBlocks(content: string, next: string): boolean {
   const line = content.trimStart()
-  return (
-    /^(#{1,6}\s|>)/.test(line) ||
-    isThematicBreak(line) ||
-    (line.includes('|') && isTableSeparator(next))
-  )
+  return /^(#{1,6}\s|>)/.test(line) || isThematicBreak(line) || isTableSeparator(line, next)
 }
 
 // Blocks after the marker line join the item only when they hold a fence; otherwise only its wrapped lines do.
@@ -186,7 +182,6 @@ function joinWrappedLines(lines: string[], startIndex: number, item: ParsedListI
       openingFence(text) ||
       HTML_BLOCK_OPEN.test(text) ||
       /^(?:[-*+]|\d+[.)])$/.test(text) ||
-      isTableSeparator(text) ||
       endsItemBlocks(text, lines[index + 1] ?? '')
     ) {
       break

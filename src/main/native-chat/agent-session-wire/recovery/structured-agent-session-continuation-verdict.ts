@@ -1,12 +1,11 @@
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { RESTART_CONTINUATION_ROW_PREFIX } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
-import { retryableStart } from './structured-agent-session-restart-retry-wave'
 // Preserve dispatch outcomes; transport success alone cannot prove continuation.
 
 import {
   readAgentSessionFailureFact,
   type UnreadAgentSessionFailureFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { RESTART_CONTINUATION_ROW_PREFIX } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import {
   AGENT_SESSION_RESTART_CONTINUATION_NOTE,
   AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE,
@@ -30,8 +29,6 @@ const OWNERSHIP_REFUSALS = new Set([
 ])
 
 export type ContinuationSubmission = {
-  handedOverAt?: number
-  handoverRecorded?: true
   dispatchState?: string
   reason?: string | null
   rejection?: UnreadAgentSessionFailureFact
@@ -45,7 +42,6 @@ export function refusedBy(
   const refusal = readAgentSessionFailureFact(submission.rejection)?.refusal
   return {
     sessionId,
-    ...(retryableStart(submission, refusal) ? { transientStart: true as const } : {}),
     outcome: 'refused',
     reason: refusal?.code ?? submission.reason ?? 'agent_session_dispatch_rejected',
     ...(refusal ? { refusal } : {})
@@ -263,7 +259,7 @@ export async function settleUnansweredSafely(
 }
 
 export async function noteContinuationOutcome(
-  deps: StructuredAgentSessionContinuationDeps,
+  deps: Pick<StructuredAgentSessionContinuationDeps, 'note' | 'logger' | 'liftRestartHold'>,
   sessionId: string,
   result: StructuredAgentSessionContinuationOutcome
 ): Promise<void> {
@@ -274,9 +270,6 @@ export async function noteContinuationOutcome(
       scope: 'restart-continuation-queue',
       sessionId
     })
-  }
-  if (result.outcome === 'refused' && result.transientStart && deps.deferRefusedNote?.()) {
-    return
   }
   if (result.outcome === 'continued') {
     // Attribute only accepted dispatch; note failure must not turn delivered work into failure.

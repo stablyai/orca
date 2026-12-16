@@ -94,7 +94,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   const lineNumberOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
   const hasLineCommentAction = Boolean(worktreeId || onAddLineComment)
 
-  const { disposeDiffModels, setSectionRootNode } = useDiffSectionModelLifecycle({
+  const { disposeDiffModels } = useDiffSectionModelLifecycle({
     modelPathBase,
     collapsed: section.collapsed
   })
@@ -307,7 +307,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   const sectionPreviewTarget = previewTarget?.(section) ?? null
 
   return (
-    <div ref={setSectionRootNode} className="border-b border-border">
+    <div className="border-b border-border">
       <DiffSectionHeader
         path={section.path}
         dirty={section.dirty}
@@ -336,6 +336,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
       )}
       <Collapse open={!section.collapsed}>
         <DiffSectionBody
+          key={modelPathBase}
           section={section}
           index={index}
           sectionBodyHeight={sectionBodyHeight}

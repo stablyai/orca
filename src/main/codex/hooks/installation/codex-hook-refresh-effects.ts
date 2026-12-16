@@ -13,6 +13,7 @@ import { removeStaleRuntimeHookTrustEntries } from '../../trust/hooks/codex-hook
 import { getRuntimeHooksWithSystemUserHooks } from '../../trust/hooks/codex-hook-user-mirroring'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
+  invalidateCodexRuntimeHookTrustProvenance,
   promoteCodexRuntimeHookApprovalsToSystem,
   snapshotCodexRuntimeHookTrustProvenance
 } from '../../trust/hooks/hook-trust-promotion'
@@ -55,6 +56,7 @@ export function writeCodexRuntimeUserHookRefreshEffects(
     }
   }
   config.hooks = hookPlan.hooks
+  invalidateCodexRuntimeHookTrustProvenance(runtimeHomePath)
   writeCodexHooksJson(configPath, hookPlan.hooks)
 
   try {

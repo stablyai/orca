@@ -59,6 +59,8 @@ export const useAppChromeLayout = () => ({
   workspaceChromeActive: true,
   showRightSidebarControls: true
 })
+export const lazyWithRetry = () => empty
+export const RightSidebar = Object.assign(() => null, { preload: () => {} })
 export {
   empty as ContextMenu,
   empty as ContextMenuTrigger,

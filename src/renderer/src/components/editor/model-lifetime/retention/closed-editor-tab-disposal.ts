@@ -92,6 +92,31 @@ export function keptClosedEditorTabs<TModel>(
   return result
 }
 
+export function createFencedMonacoRegistry<
+  TModel extends DisposableMonacoModel & { uri: TUri },
+  TUri
+>(
+  registry: {
+    Uri: { parse(value: string): TUri; isUri(value: unknown): value is TUri }
+    editor: { getModel(uri: TUri): TModel | null }
+  },
+  models: ReadonlySet<TModel>
+): MonacoModelRegistry {
+  return {
+    Uri: registry.Uri,
+    editor: {
+      getModel(uri) {
+        if (!registry.Uri.isUri(uri)) {
+          return null
+        }
+        const model = registry.editor.getModel(uri)
+        return model && models.has(model) ? model : null
+      },
+      getModels: () => [...models].filter((model) => registry.editor.getModel(model.uri) === model)
+    }
+  }
+}
+
 export function disposeClosedCheckDetailsReadingCache(
   closedFiles: readonly ClosedEditorTab[],
   isStillClosed: (file: ClosedEditorTab) => boolean = () => true
@@ -106,4 +131,8 @@ export function disposeClosedCheckDetailsReadingCache(
       }
     }
   }
+}
+
+export function closedEditorTabOwnerKey(file: ClosedEditorTab): string {
+  return JSON.stringify([file.id, file.mode, file.filePath, file.modelOwnerKey])
 }

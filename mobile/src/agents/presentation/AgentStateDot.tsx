@@ -55,12 +55,14 @@ export function WorkingRing({
   size,
   style,
   paused = false,
-  visibilityKey
+  visibilityKey,
+  strokeWidth = workingRingStrokeWidth(size)
 }: {
   size: number
   style?: ViewStyle
   paused?: boolean
   visibilityKey?: string
+  strokeWidth?: number
 }) {
   const colors = useMobileColors()
   const contextActive = useAgentSpinnerActive()
@@ -79,7 +81,7 @@ export function WorkingRing({
           width: size,
           height: size,
           borderRadius: radii.pill,
-          borderWidth: workingRingStrokeWidth(size),
+          borderWidth: strokeWidth,
           borderColor: reduced ? colors.agentWorking : colors.agentWorkingTrack,
           borderTopColor: colors.agentWorking
         },
@@ -94,10 +96,13 @@ export function WorkingRing({
 export function AgentStateDot({
   state,
   size = AGENT_STATE_DOT_SIZE,
+  ringStrokeWidth,
   decorative = false
 }: {
   state: AgentDotState
   size?: number
+  /** Overrides the working ring's size-based stroke. */
+  ringStrokeWidth?: number
   decorative?: boolean
 }) {
   const t = useMobileTranslation()
@@ -116,7 +121,7 @@ export function AgentStateDot({
   if (state === 'working') {
     return (
       <View {...hidden} style={wrapperStyle}>
-        <WorkingRing size={size} />
+        <WorkingRing size={size} strokeWidth={ringStrokeWidth} />
       </View>
     )
   }
