@@ -3,15 +3,13 @@
 // cancels them all. Asks have no checkbox, so selection and ranges never reach them.
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
-import {
-  formatBotItemNumber,
-  type BotItem,
-  type BotItemStatus
-} from '../../../../../shared/bots/bot-items'
+import type { BotItem, BotItemStatus } from '../../../../../shared/bots/bot-items'
+import { botItemNumberColumnStyle } from './BotItemNumberColumn'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
@@ -35,6 +33,12 @@ import { botItemGroupName } from '../../../../../shared/bots/bot-item-status-nam
 import { botItemsByBot, setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing, type BotItemSnoozing } from './BotItemSnooze'
 import { BotItemRowsWindow } from './BotItemRowsWindow'
+import { useBotItemMoreFocus, type BotItemBackState } from './use-bot-item-back-focus'
+import {
+  useBotItemSelection,
+  useSelectBotItem,
+  type BotItemSelection
+} from './use-bot-item-selection'
 import { useBotItemGroupBack } from './use-bot-item-group-back'
 import {
   BOT_ITEMS_SCROLLER_ATTR,
@@ -62,6 +66,7 @@ export type BotItemsListProps = {
   now: number
   /** The row to focus as the list shows (Back from its item): unfolded, shown and scrolled to. */
   focusUid?: string | null
+  backState?: BotItemBackState
   onOpen: (item: BotItem) => void
   /** Orca's asks, leading Needs you; they show whatever the item read says. */
   asks?: BotNeedsYouAsks
@@ -71,35 +76,25 @@ export type BotItemsListProps = {
   focusFallback?: React.RefObject<HTMLElement | null>
   /** The panel's scroller, which a long group windows its rows against. */
   scroller?: React.RefObject<HTMLDivElement | null>
-  /** Each row's person before its age (`botItemPersonMark`): the list shows everyone's. */
+  /** Each row's person below its title (`botItemPersonMark`): the list shows everyone's. */
   personMark?: ((item: BotItem) => string | null) | null
 }
 
 const NO_ASKS: BotNeedsYouAsks = { needs: [], stoppedForSignIn: [], itemOf: () => null }
+const snoozedRow = (item: BotItem): boolean => item.snoozedUntil !== null
 
 export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const { groups, onOpen, scroller: panelScroller } = props
-  const owner = listOwner(props.bot, props.seenEventId, props.personMark)
+  const owner = useMemo(
+    () => listOwner(props.bot, props.seenEventId, props.personMark),
+    [props.bot, props.seenEventId, props.personMark]
+  )
   const { botOf } = owner
   const t = useTranslate()
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
-  const [anchor, setAnchor] = useState<string | null>(null)
-  const ordered = useMemo(() => BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]), [groups])
-  // Every row's number column fits the widest number, so titles start in one column at #100 too.
-  const numberColumn = useMemo(
-    (): React.CSSProperties & { '--bot-item-number-chars': number } => ({
-      '--bot-item-number-chars': ordered.reduce(
-        (widest, item) => Math.max(widest, formatBotItemNumber(item.number).length),
-        0
-      )
-    }),
-    [ordered]
-  )
-  const selectedItems = useMemo(
-    () => ordered.filter((item) => selected.has(item.uid)),
-    [ordered, selected]
-  )
-  const snoozing = useBotItemSnoozing(botOf, () => setSelected(new Set()))
+  const numberColumn = useMemo(() => botItemNumberColumnStyle(groups), [groups])
+  const selection = useBotItemSelection(groups)
+  const { selectedItems, clear } = selection
+  const snoozing = useBotItemSnoozing(botOf, clear)
   // The scroller and this list, attached as the list mounts (before it's painted): the scroller by its
   // mark, since its own ref is set only after this list's effects. Nothing renders again for it.
   const listRef = useRef<HTMLDivElement | null>(null)
@@ -114,21 +109,6 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
     return () => viewport.attach(null, null)
   }, [viewport, panelScroller])
 
-  const select = useLatestHandler((item: BotItem, on: boolean, range: boolean): void => {
-    setSelected((current) => {
-      const next = new Set(current)
-      const from = anchor ? ordered.findIndex((entry) => entry.uid === anchor) : -1
-      const to = ordered.findIndex((entry) => entry.uid === item.uid)
-      const uids =
-        range && from >= 0
-          ? ordered.slice(Math.min(from, to), Math.max(from, to) + 1).map((entry) => entry.uid)
-          : [item.uid]
-      uids.forEach((uid) => (on ? next.add(uid) : next.delete(uid)))
-      return next
-    })
-    setAnchor(item.uid)
-  })
-
   const move = async (items: readonly BotItem[], to: BotItemStatus, reason?: string) => {
     try {
       await Promise.all(
@@ -141,7 +121,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           )
         )
       )
-      setSelected(new Set())
+      clear()
     } catch (error) {
       toast.error(botErrorMessage(error))
     }
@@ -151,6 +131,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
 
   const act = useLatestHandler((item: BotItem, action: BotItemRowAction): void => {
     if (action.kind === 'open') {
+      props.backState?.rememberScroll()
       onOpen(item)
     } else if (action.kind === 'done') {
       void move([item], 'done')
@@ -168,7 +149,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
       ref={listRef}
       className="flex flex-col gap-2"
       style={numberColumn}
-      onKeyDown={(event) => event.key === 'Escape' && setSelected(new Set())}
+      onKeyDown={(event) => event.key === 'Escape' && clear()}
     >
       {BOT_ITEM_GROUP_IDS.map((id) => (
         <BotItemGroup
@@ -176,8 +157,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           id={id}
           {...props}
           owner={owner}
-          selected={selected}
-          onSelect={select}
+          selection={selection}
           onAction={act}
           snoozing={snoozing}
           viewport={viewport}
@@ -191,7 +171,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           snoozing={snoozing}
           botOf={botOf}
           onMove={(to) => notes.move(selectedItems, to)}
-          onClear={() => setSelected(new Set())}
+          onClear={clear}
         />
       ) : null}
       {notes.dialog}
@@ -206,6 +186,10 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   )
 }
 
+function loadedRowCount(loaded: number, total: number, shown: number): number {
+  return Math.min(loaded, shownRowCount(total, shown))
+}
+
 function BotItemGroup({
   id,
   allClear,
@@ -215,8 +199,8 @@ function BotItemGroup({
   onMoreClosed,
   now,
   focusUid,
-  selected,
-  onSelect,
+  backState,
+  selection,
   onAction,
   snoozing,
   onCancelAll,
@@ -229,8 +213,7 @@ function BotItemGroup({
   id: BotItemGroupId
   viewport: BotItemsViewport
   owner: ListOwner
-  selected: ReadonlySet<string>
-  onSelect: (item: BotItem, on: boolean, range: boolean) => void
+  selection: BotItemSelection
   onAction: (item: BotItem, action: BotItemRowAction) => void
   snoozing: BotItemSnoozing
   onCancelAll: (() => Promise<void>) | null
@@ -241,18 +224,24 @@ function BotItemGroup({
   const fold = useBotPanelFold(owner.foldKey, foldId(id))
   const foldedByDefault = BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id)
   const open = foldedByDefault ? !fold.open : fold.open
-  const setOpen = (next: boolean): void => fold.onOpenChange(foldedByDefault ? !next : next)
+  const setOpen = (next: boolean): void => {
+    if (!next) {
+      selection.hide(id)
+    }
+    fold.onOpenChange(foldedByDefault ? !next : next)
+  }
   // Back's row, taken as the list mounts: past the five shown rows, the group shows down to it.
   const [focusIndex] = useState(() =>
     focusUid ? items.findIndex((item) => item.uid === focusUid) : -1
   )
-  const [shown, setShown] = useState(Math.max(BOT_ITEM_GROUP_ROWS, focusIndex + 1))
+  const [localShown, setLocalShown] = useState(BOT_ITEM_GROUP_ROWS)
+  const shown = Math.max(backState?.shown[id] ?? localShown, focusIndex + 1)
   // A group whose row count changes (folding, Show more, rows coming or going while open, appearing or
   // emptying) moves the groups below, even with the list's height unchanged (rows aging from one group
   // into another): they measure again before it's painted. A folded group's count changes nothing;
   // other height changes reach them through the list's resize, a frame later.
   const total = id === 'closed' ? Math.max(closedTotal, items.length) : items.length
-  const listed = Math.min(items.length, shownRowCount(total, shown))
+  const listed = loadedRowCount(items.length, total, shown)
   const drawnRows = open ? (id === 'needs_you' ? items.length : listed) : -1
   const present = items.length > 0
   const hasAllClear = allClear != null
@@ -263,6 +252,7 @@ function BotItemGroup({
     [open, id, items, listed]
   )
   const section = useRef<HTMLElement | null>(null)
+  const focusMore = useBotItemMoreFocus(section, listed)
   const unfold = useLatestHandler(() => setOpen(true))
   const { backItem, backFocused, backRowRef } = useBotItemGroupBack({
     items,
@@ -275,6 +265,8 @@ function BotItemGroup({
   const [confirming, setConfirming] = useState(false)
   const [reading, setReading] = useState(false)
   const needsYou = id === 'needs_you'
+  const { selected } = selection
+  const onSelect = useSelectBotItem(selection, id, section, shownItems)
   // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
   const count = needsYou ? botNeedsYouCount(asks.needs.length, items.length) : total
   // A group's Needs you also says what its bots need elsewhere, which its count leaves out.
@@ -304,20 +296,32 @@ function BotItemGroup({
   )
   const fresh =
     id === 'closed' ? items.filter((item) => isBotItemUnseen(item, owner.seenOf(item))) : []
-  const more = total - listed
-  const showMore = async (): Promise<void> => {
-    const next = botItemGroupNextStep({
-      shown,
-      step: botItemGroupPageStep(shown, items.length),
-      loaded: items.length,
-      total
-    })
-    if (next.read && onMoreClosed && id === 'closed') {
+  const next = botItemGroupNextStep({
+    shown,
+    step: botItemGroupPageStep(shown, items.length),
+    loaded: items.length,
+    total
+  })
+  const more = loadedRowCount(items.length, total, next.shown) - listed
+  const readMore = id === 'closed' && next.read ? onMoreClosed : null
+  const showMore = async (button: HTMLButtonElement): Promise<void> => {
+    if (readMore) {
       setReading(true)
-      await onMoreClosed().catch((error: unknown) => toast.error(botErrorMessage(error)))
+      try {
+        await readMore()
+      } catch (error) {
+        setReading(false)
+        toast.error(botErrorMessage(error))
+        return
+      }
       setReading(false)
     }
-    setShown(next.shown)
+    focusMore(button)
+    if (backState) {
+      backState.show(id, next.shown)
+    } else {
+      setLocalShown(next.shown)
+    }
   }
   return (
     <section ref={section} className="flex flex-col gap-0.5">
@@ -396,7 +400,7 @@ function BotItemGroup({
         <>
           <BotItemRowsWindow
             items={shownItems}
-            placed={owner.placed ?? null}
+            placed={id === 'snoozed' ? snoozedRow : (owner.placed ?? null)}
             viewport={viewport}
             label={botItemGroupName(id, t)}
             renderRow={row}
@@ -404,14 +408,22 @@ function BotItemGroup({
             onBackFocused={backFocused}
             disabled={offline}
           />
-          {more > 0 ? (
+          {more > 0 || readMore ? (
             <button
               type="button"
-              disabled={reading}
-              className="self-start py-0.5 pl-8 pr-2 text-xs text-muted-foreground hover:text-foreground"
-              onClick={() => void showMore()}
+              aria-disabled={reading}
+              aria-busy={reading}
+              className="relative min-h-6 cursor-pointer self-start rounded-sm py-0.5 pr-2 pl-8 text-left text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring aria-disabled:cursor-wait"
+              onClick={reading ? undefined : (event) => void showMore(event.currentTarget)}
             >
-              {t('bots.items.group.showMore', 'Show {{count}} more', { count: more })}
+              {reading ? (
+                <span className="absolute top-1/2 left-2.5 inline-flex -translate-y-1/2 transition-opacity delay-200 duration-0 starting:opacity-0">
+                  <LoadingSpinner className="size-3" />
+                </span>
+              ) : null}
+              {readMore
+                ? t('bots.items.view.showMore', 'Show more')
+                : t('bots.items.group.showMore', 'Show {{count}} more', { count: more })}
             </button>
           ) : null}
         </>

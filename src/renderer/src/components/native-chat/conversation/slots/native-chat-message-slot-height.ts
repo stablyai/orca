@@ -24,7 +24,7 @@ export function nativeChatMessageSlotHeight(
       turnDiffFileCount: slot.turnDiff?.files.length,
       hasOpenedPullRequests: (slot.openedPullRequests?.length ?? 0) > 0,
       folded: slot.folded,
-      needsYouCount: slot.needsYou?.length
+      needsYou: slot.needsYou
     },
     typography
   )

@@ -1,6 +1,3 @@
-// One of Orca's asks in a bot's Needs you group, in an item row's anatomy: a glyph for its kind and its
-// title on one line; what it asks in the hover card. The row body opens where it was asked; hover or focus shows the same action
-// named. Asks have no checkbox, age or status menu: answering happens where they were asked.
 import { createContext, memo, useContext, useId } from 'react'
 import { CircleAlert, CircleHelp, Shield, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -60,11 +57,11 @@ export function NeedRow({
 }: {
   kind: NeedKind
   title: string
-  /** What it asks, after the worker's name; truncates first. */
+  /** What the owner needs to review, below the title. */
   detail: string
-  /** The worker that asks, named first when the row takes its item's title. */
+  /** When workers ask on the same item, their own names distinguish the rows. */
   worker?: string | null
-  /** The item's number when the row takes its item's title. */
+  /** The parent item's number. */
   number?: number | null
   /** A paired computer's pill, before the second line. */
   host?: React.ReactNode
@@ -80,17 +77,10 @@ export function NeedRow({
   const face = useContext(NeedRowBot)
   const place = useContext(NeedRowPlace)
   const descriptionId = useId()
-  // One line like every row; who asks and what sits in the hover card and the description.
+  const name = worker ? t('bots.needs.worker', 'Worker: {{name}}', { name: worker }) : title
   const facts = (
     <>
-      {worker ? (
-        <>
-          <span className="text-foreground/85">
-            {t('bots.needs.worker', 'Worker: {{name}}', { name: worker })}
-          </span>
-          {detail ? ' · ' : null}
-        </>
-      ) : null}
+      {place ? `${place} · ` : null}
       {detail}
       {code ? (
         <>
@@ -103,18 +93,26 @@ export function NeedRow({
   const card = (
     <>
       <p className="font-medium text-foreground">{title}</p>
+      {worker ? <p className="mt-1">{name}</p> : null}
       <p className="mt-1 flex min-w-0 items-center gap-1 text-muted-foreground">
         {host}
-        <span className="min-w-0">{facts}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{facts}</span>
       </p>
     </>
   )
   const text = (
     <>
-      <span className="block truncate text-[13px] leading-5 text-foreground">{title}</span>
-      {place ? (
-        <span className="block truncate text-xs leading-4 text-muted-foreground">{place}</span>
-      ) : null}
+      <span className="block truncate text-[13px] leading-5 text-foreground">{name}</span>
+      <span
+        id={descriptionId}
+        className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground"
+      >
+        {host}
+        <span className="min-w-0 line-clamp-2 [overflow-wrap:anywhere]">
+          {worker ? <span className="sr-only">{title}. </span> : null}
+          {facts}
+        </span>
+      </span>
     </>
   )
   const body =
@@ -139,9 +137,9 @@ export function NeedRow({
         {action ? (
           <button
             type="button"
-            aria-label={action.named ? action.label : actionFor(t, action.label, title)}
+            aria-label={action.named ? action.label : actionFor(t, action.label, name)}
             aria-describedby={descriptionId}
-            className="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="min-w-0 flex-1 cursor-pointer rounded-sm text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             onClick={action.onOpen}
           >
             {body}
@@ -150,10 +148,6 @@ export function NeedRow({
           <span className="min-w-0 flex-1">{body}</span>
         )}
       </BotRowHoverCard>
-      <span id={descriptionId} hidden>
-        {place ? `${place} · ` : null}
-        {facts}
-      </span>
       {action || skip ? (
         // The body is the row's tab stop and name; this shows its action, fading over the title.
         <span className={cn(BOT_ITEM_ROW_HOVER_ACTIONS, 'gap-0.5')}>
@@ -162,7 +156,7 @@ export function NeedRow({
               variant="ghost"
               size="xs"
               className="h-6"
-              aria-label={actionFor(t, skip.label, title)}
+              aria-label={actionFor(t, skip.label, name)}
               onClick={skip.onOpen}
             >
               {skip.label}

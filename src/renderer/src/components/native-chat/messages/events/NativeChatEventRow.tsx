@@ -203,6 +203,7 @@ export function NativeChatEventRow({
   clampDetails = true,
   detailsAreRows = false,
   chevronInline = false,
+  alwaysShowChevron = false,
   staticWorkingBadge = false,
   onOpen,
   className
@@ -232,6 +233,8 @@ export function NativeChatEventRow({
   detailsAreRows?: boolean
   /** The chevron follows the words, always shown, as a summary row's only control. */
   chevronInline?: boolean
+  /** Keep the trailing disclosure visible even at rest. */
+  alwaysShowChevron?: boolean
   /** Makes the full row a navigation button with an aligned trailing ↗ when there are no details. */
   onOpen?: () => void
   className?: string
@@ -330,9 +333,9 @@ export function NativeChatEventRow({
               'relative flex shrink-0 items-center gap-1.5 pl-2',
               inlineHoverTime
                 ? cn(
-                    'pointer-events-none',
+                    'pointer-events-none hidden @sm/event-row:flex',
                     !shown &&
-                      'can-hover:hidden can-hover:group-hover/event-row:flex can-hover:group-focus-within/event-row:flex'
+                      '@sm/event-row:can-hover:hidden @sm/event-row:can-hover:group-hover/event-row:flex @sm/event-row:can-hover:group-focus-within/event-row:flex'
                   )
                 : cn(
                     'ml-auto can-hover:absolute can-hover:inset-y-0 can-hover:bg-chat-pane can-hover:before:pointer-events-none can-hover:before:absolute can-hover:before:inset-y-0 can-hover:before:right-full can-hover:before:w-4 can-hover:before:bg-linear-to-r can-hover:before:from-transparent can-hover:before:to-chat-pane can-hover:before:content-[""]',
@@ -366,7 +369,7 @@ export function NativeChatEventRow({
           <NativeChatTimelineRightSlot
             kind={toggles ? 'chevron' : 'open'}
             open={shown}
-            revealOnHover
+            revealOnHover={!toggles || !alwaysShowChevron}
             className="ms-0"
           />
         ) : null}

@@ -30903,7 +30903,6 @@
       "repositoryCount_one": "{{accounts}} 中有 {{count}} 個存放庫"
     },
     "upcoming": {
-      "empty": "在聊天中請 {{name}} 依排程或在事件發生時執行某些工作。",
       "lookFirst": "第一次聊天後 · 之後 {{every}}",
       "tidyUp": "整理記憶",
       "today": "今天 {{time}}",
@@ -31931,7 +31930,8 @@
         "needsYou": "暫無需要你的項目。",
         "title": "還沒有項目",
         "short": "還沒有項目。{{bot}} 接手的項目會顯示在這裡。",
-        "person": "沒有來自 {{name}} 的項目。"
+        "person": "沒有來自 {{name}} 的項目。",
+        "openHome": "開啟 Home Chat"
       },
       "field": {
         "chat": "聊天",
@@ -32006,7 +32006,8 @@
         "waitingOnEvent": "等待 {{what}}",
         "waitingOnReminder": "等待提醒",
         "waitingOnReminderAt": "等待提醒 · {{when}}",
-        "waitingOnUntil": "等待 {{what}} · 直到 {{when}}"
+        "waitingOnUntil": "等待 {{what}} · 直到 {{when}}",
+        "moreActions": "{{title}} 的更多操作"
       },
       "selected": "已選取 {{count}} 個",
       "stale": {

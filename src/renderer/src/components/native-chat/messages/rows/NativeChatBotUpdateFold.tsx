@@ -1,8 +1,6 @@
 // Back-to-back background updates in a bot's chat as one row: a stack of up to 3 distinct kind
 // icons (most recent on top), "N updates", the newest line and a chevron. Clicking opens the
-// updates in place on a rail, where they stay until clicked again. The row is one line whatever
-// arrives, and changes calmly: at most once every 1.5s, latest wins, its number fading up and its
-// line crossfading, with no movement.
+// updates in place on a rail. The latest update fades in at most once every 1.5s.
 import { memo, useCallback, useContext, useId, useLayoutEffect, useMemo, useState } from 'react'
 import { Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -157,10 +155,10 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
     [head.marks]
   )
   return (
-    <div data-native-chat-bot-fold="" className="@container/agent-row w-full">
+    <div data-native-chat-bot-fold="" className="@container/agent-row w-full text-sm">
       <div
         data-native-chat-find-skip=""
-        className={`${NATIVE_CHAT_TIMELINE_ROW_CLASS} ${NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS} group/agent-row h-7`}
+        className={`${NATIVE_CHAT_TIMELINE_ROW_CLASS} ${NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS} group/agent-row @max-[16em]/agent-row:gap-1`}
       >
         <button
           type="button"
@@ -182,7 +180,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         </button>
         <span
           aria-hidden
-          className="pointer-events-none relative flex min-h-lh shrink-0 items-center"
+          className="pointer-events-none relative flex min-h-lh shrink-0 items-center @max-[14em]/agent-row:hidden"
         >
           <FoldedIconStack items={stackItems} unit="var(--spacing)" />
         </span>
@@ -190,15 +188,18 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
           key={`count:${head.count}`}
           aria-hidden
           data-native-chat-bot-fold-count=""
-          className="pointer-events-none shrink-0 whitespace-nowrap font-medium text-chat-foreground duration-120 animate-in fade-in-25 motion-reduce:animate-none"
+          className="pointer-events-none min-w-0 font-medium text-chat-foreground duration-120 animate-in fade-in-25 motion-reduce:animate-none [overflow-wrap:anywhere] @max-[16em]/agent-row:text-xs"
         >
           {countText}
         </span>
-        <span aria-hidden className="pointer-events-none relative min-w-0 grow basis-0">
+        <span
+          aria-hidden
+          className="@container/fold-preview pointer-events-none relative min-w-0 max-w-[48ch] grow basis-0 @max-[11em]/agent-row:hidden"
+        >
           {previousLine && previousLine !== lineText ? (
             <span
               key={`old:${head.revision}`}
-              className="native-chat-bot-fold-outgoing absolute inset-0 truncate motion-reduce:hidden"
+              className="native-chat-bot-fold-outgoing absolute inset-0 truncate motion-reduce:hidden @max-[3em]/fold-preview:hidden"
             >
               {previousLine}
             </span>
@@ -206,12 +207,17 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
           <span
             key={lineText}
             data-native-chat-bot-fold-line=""
-            className="block truncate duration-240 animate-in fade-in-0 motion-reduce:animate-none"
+            className="block truncate duration-240 animate-in fade-in-0 motion-reduce:animate-none @max-[3em]/fold-preview:hidden"
           >
             {lineText}
           </span>
         </span>
-        <NativeChatTimelineRightSlot kind="chevron" open={open} revealOnHover />
+        <NativeChatTimelineRightSlot
+          kind="chevron"
+          open={open}
+          revealOnHover={!open}
+          className="@max-[14em]/agent-row:can-hover:opacity-100"
+        />
       </div>
       {open ? (
         <div id={detailsId}>

@@ -30842,7 +30842,6 @@
       }
     },
     "upcoming": {
-      "empty": "Bitte {{name}} im Chat, etwas nach Zeitplan oder bei einem Ereignis auszuführen.",
       "lookFirst": "Nach deinem ersten Chat · danach {{every}}",
       "tidyUp": "Gedächtnis aufräumen",
       "today": "Heute um {{time}}",
@@ -31870,7 +31869,8 @@
         "needsYou": "Du musst gerade nichts tun.",
         "title": "Noch keine Elemente",
         "short": "Noch keine Elemente. Wenn {{bot}} etwas übernimmt, erscheint es hier.",
-        "person": "Keine Einträge von {{name}}."
+        "person": "Keine Einträge von {{name}}.",
+        "openHome": "Home-Chat öffnen"
       },
       "field": {
         "chat": "Chat",
@@ -31945,7 +31945,8 @@
         "waitingOnEvent": "Wartet auf: {{what}}",
         "waitingOnReminder": "Wartet auf Erinnerung",
         "waitingOnReminderAt": "Wartet auf Erinnerung · {{when}}",
-        "waitingOnUntil": "Wartet auf: {{what}} · bis {{when}}"
+        "waitingOnUntil": "Wartet auf: {{what}} · bis {{when}}",
+        "moreActions": "Weitere Aktionen für {{title}}"
       },
       "selected": "{{count}} ausgewählt",
       "stale": {

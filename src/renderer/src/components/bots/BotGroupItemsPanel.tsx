@@ -2,7 +2,7 @@ import React, { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
+import { botRefKey, callBotRpc, isSameBot, type BotRef } from '@/lib/bot-hosts'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { Bot } from '../../../../shared/bot-types'
@@ -52,7 +52,7 @@ const heldByWalk = new Map<string, string>()
 
 export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.Element {
   const t = useTranslate()
-  const walkKey = `group:${group.id}`
+  const walkKey = `group:${botRefKey(group)}`
   const [heldKey, setHeldKey] = useState<string | null>(() => heldByWalk.get(walkKey) ?? null)
   useEffect(() => {
     if (heldKey === null) {
@@ -73,7 +73,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   )
   const filter: BotItemFilter = useMemo(() => {
     // A member that left drops out of the filter.
-    const shown = botIds?.filter((id) => members.some((bot) => bot.id === id)) ?? []
+    const shown = botIds?.filter((id) => members.some((bot) => botRefKey(bot) === id)) ?? []
     return {
       chatIds: null,
       botIds: shown.length > 0 ? shown : null,
@@ -107,14 +107,14 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const allGroups = useBotGroups(scope === 'all')
   const facePictures = useBotGroupFacePictures()
   useEffect(() => facePictures.retain(members), [facePictures, members])
-  const [openOwner, setOpenOwner] = useState<{ uid: string; botId: string } | null>(null)
+  const [openOwner, setOpenOwner] = useState<{ uid: string; owner: BotRef } | null>(null)
   const walk = useBotItemWalk(merged.list, walkKey)
   const openItem = (uid: string, ownerBotId?: string): void => {
     setReturnTo(null)
-    setOpenOwner(ownerBotId ? { uid, botId: ownerBotId } : null)
+    const owners = ownerBotId ? members.filter((bot) => bot.id === ownerBotId) : []
+    setOpenOwner(owners.length === 1 ? { uid, owner: owners[0] } : null)
     walk.open(uid)
   }
-  useBotItemOpenRequest(group, openItem)
   const back = (): void => {
     facePictures.retryFailed()
     setOpenOwner(null)
@@ -124,9 +124,10 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     )
     setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
   }
+  useBotItemOpenRequest(group, openItem, walk.uid ? back : undefined)
   const scroll = React.useRef<HTMLDivElement | null>(null)
   const gutterResize = useRightSidebarGutterResize(scroll)
-  const filteredBots = members.filter((bot) => filter.botIds?.includes(bot.id))
+  const filteredBots = members.filter((bot) => filter.botIds?.includes(botRefKey(bot)))
   const named = [
     ...(scope === 'all' ? [t('bots.groups.items.filterEverywhere', 'Everywhere')] : []),
     ...(filteredBots.length > 0 ? [filteredBots.map((bot) => bot.name).join(', ')] : []),
@@ -135,7 +136,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const openBot = walk.uid
     ? (merged.botOfUid(walk.uid) ??
       (openOwner?.uid === walk.uid
-        ? (members.find((bot) => bot.id === openOwner.botId) ?? null)
+        ? (members.find((bot) => isSameBot(bot, openOwner.owner)) ?? null)
         : null))
     : null
   // The open item's member stays read if its computer drops, so the item stays up offline.
@@ -148,7 +149,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   if (nextHeldKey !== heldKey) {
     setHeldKey(nextHeldKey)
   }
-  useBotItemBackFocus(openBot !== null, scroll)
+  const backState = useBotItemBackFocus(openBot !== null, scroll)
   // An item outside the loaded pages (an older Closed one) asks each member's computer whose it is
   // before falling back to the list.
   const { uid: openUid, close } = walk
@@ -160,9 +161,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const memberHosts = useEffectEvent(() => [
     ...new Map(members.map((bot) => [bot.hostId, bot])).values()
   ])
-  const memberOn = useEffectEvent((hostId: string, botId: string) =>
-    members.some((bot) => bot.id === botId && bot.hostId === hostId)
-  )
+  const isMember = useEffectEvent((owner: BotRef) => members.some((bot) => isSameBot(bot, owner)))
   useEffect(() => {
     if (!unowned || openUid === null) {
       return
@@ -185,11 +184,11 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             return
           }
           waiting -= 1
-          const botId = shown?.item.owner.botId ?? null
+          const owner = shown ? { hostId: host.hostId, id: shown.item.owner.botId } : null
           // Only its own computer says whose an item is.
-          if (botId !== null && memberOn(host.hostId, botId)) {
+          if (owner && isMember(owner)) {
             live = false
-            setOpenOwner({ uid: openUid, botId })
+            setOpenOwner({ uid: openUid, owner })
           } else if (waiting === 0) {
             closeItem()
           }
@@ -326,7 +325,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
                   group={{
                     bots: members.map((bot) => ({
                       bot,
-                      count: merged.openCounts.get(bot.id) ?? 0
+                      count: merged.openCounts.get(botRefKey(bot)) ?? 0
                     })),
                     scope: { value: scope, groupName: group.name, onChange: setScope },
                     needsYouCount: botNeedsYouCount(
@@ -366,6 +365,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               staleDays={null}
               now={clock}
               focusUid={returnTo}
+              backState={backState}
               onOpen={(item) => openItem(item.uid)}
               asks={{
                 needs: merged.needs,

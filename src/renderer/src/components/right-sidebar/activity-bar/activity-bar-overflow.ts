@@ -3,11 +3,12 @@ import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-c
 const TOP_ACTIVITY_BUTTON_WIDTH = 36
 const TOP_ACTIVITY_MORE_BUTTON_WIDTH = 32
 // A labeled tab: padding, icon, gap and the 2px gap after it; unmeasured, its title is about 7px a character.
-const LABELED_TAB_CHROME_WIDTH = 38
+const LABELED_TAB_GAP = 2
+const LABELED_TAB_CHROME_WIDTH = 36 + LABELED_TAB_GAP
 const LABELED_TAB_CHAR_WIDTH = 7
 const LABELED_TAB_COUNT_WIDTH = 22
 // A labeled tab drawn as its icon alone, plus the gap after it.
-const LABELED_TAB_COMPACT_WIDTH = 30
+const LABELED_TAB_COMPACT_WIDTH = 28 + LABELED_TAB_GAP
 // Room for one wide glyph (a W or a CJK character) and an ellipsis, so the open tab's title stays readable.
 const LABELED_TAB_MIN_TITLE_WIDTH = 24
 
@@ -65,21 +66,26 @@ export function getTopActivityBarLayout<T extends TopActivityItem>(
 ): TopActivityBarLayout<T> {
   const titleWidth = (item: TopActivityItem): number =>
     measureTitle(item.title) ?? estimateTitle(item.title)
+  const gap = items.some((item) => item.labeledTab) ? LABELED_TAB_GAP : 0
   const buttonWidth = (item: TopActivityItem, compact: boolean): number => {
     if (!item.labeledTab) {
-      return TOP_ACTIVITY_BUTTON_WIDTH
+      return TOP_ACTIVITY_BUTTON_WIDTH + gap
     }
     if (compact) {
       return LABELED_TAB_COMPACT_WIDTH
     }
-    return LABELED_TAB_CHROME_WIDTH + titleWidth(item) + (item.count ? LABELED_TAB_COUNT_WIDTH : 0)
+    const countWidth = item.count
+      ? LABELED_TAB_COUNT_WIDTH + (String(item.count).length - 1) * LABELED_TAB_CHAR_WIDTH
+      : 0
+    return LABELED_TAB_CHROME_WIDTH + titleWidth(item) + countWidth
   }
   const compactIds = new Set<ActiveRightSidebarTab>()
   if (!availableWidth || !Number.isFinite(availableWidth)) {
     return { visibleItems: [...items], overflowItems: [], compactIds }
   }
   const moreWidth = reserveMore ? TOP_ACTIVITY_MORE_BUTTON_WIDTH : 0
-  let totalWidth = items.reduce((total, item) => total + buttonWidth(item, false), 0)
+  // Each width includes the gap after the tab. The strip has no trailing gap.
+  let totalWidth = items.reduce((total, item) => total + buttonWidth(item, false), -gap)
   if (totalWidth + stripPadding + moreWidth <= availableWidth) {
     return { visibleItems: [...items], overflowItems: [], compactIds }
   }
@@ -99,7 +105,7 @@ export function getTopActivityBarLayout<T extends TopActivityItem>(
   // pinning a titled open tab can't push the bar past its width, or squeeze its title to nothing.
   const fittedWidth = (item: T): number => buttonWidth(item, compactIds.has(item.id))
   const visibleIds = new Set<ActiveRightSidebarTab>()
-  let used = stripPadding + TOP_ACTIVITY_MORE_BUTTON_WIDTH
+  let used = stripPadding + TOP_ACTIVITY_MORE_BUTTON_WIDTH - gap
   if (activeItem) {
     visibleIds.add(activeItem.id)
     used += fittedWidth(activeItem) + reserve

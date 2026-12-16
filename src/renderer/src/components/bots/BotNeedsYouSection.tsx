@@ -164,7 +164,7 @@ function SessionRowNeed({
     )
   }
   const open = paneOpener(row, bot)
-  // An item's worker asks under the item's title, its own name first so two of them read apart.
+  // Keep the parent item number with each worker asking about it.
   const item = row.kind === 'worker' && row.dispatchId ? itemOf(row.dispatchId) : null
   const tool = row.kind === 'worker' ? (row.tool ?? null) : null
   const asks =

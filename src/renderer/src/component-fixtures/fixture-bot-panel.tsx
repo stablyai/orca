@@ -1,7 +1,10 @@
 // The bot right panel as fixtures frame it: a sample bot, its page's store, and the sidebar's real tabs over Activity or Chats.
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
-import { useState } from 'react'
+import { publishBotNeedsYou } from '@/lib/bot-catalog-snapshot'
+import { useEffect, useState } from 'react'
+import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -11,7 +14,10 @@ import BotChatsPanel from '@/components/bots/BotChatsPanel'
 import { getTopActivityBarLayout } from '@/components/right-sidebar/activity-bar/activity-bar-overflow'
 import { useMeasuredWidth } from '@/components/right-sidebar/layout/right-sidebar-measured-width'
 import { measureTabTitle } from '@/components/right-sidebar/right-sidebar-tab-title-width'
-import { ActivityBarButton } from '@/components/right-sidebar/activity-bar/activity-bar-buttons'
+import {
+  ActivityBarButton,
+  TopActivityOverflowMenu
+} from '@/components/right-sidebar/activity-bar/activity-bar-buttons'
 import { useRightSidebarActivityItems } from '@/components/right-sidebar/activity-bar/use-right-sidebar-activity-items'
 import { mascotAvatar } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
@@ -20,6 +26,8 @@ import type { BotAutomationRow } from '../../../shared/bots/bot-automation-rows'
 import { suggestionSource, type Suggestion } from '../../../shared/bots/bot-look-around'
 import type { AgentDotState } from '../../../shared/agent-dot-state'
 import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
+import { matchBotChats } from '../../../shared/bots/bot-chat-search'
+import { botItemsNeedingOwner } from '../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../shared/bots/bot-items'
 import type {
   AgentStatusEntry,
@@ -27,6 +35,7 @@ import type {
 } from '../../../shared/agent-status/contracts/agent-status-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { stubBots } from './fixture-bots'
+import { stubUsageLimitFeed } from './fixture-usage-limit-feed'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 
 export const fixtureCos: Bot = {
@@ -48,7 +57,6 @@ export const fixtureCos: Bot = {
   updatedAt: 1
 }
 const home = folderWorkspaceKey(fixtureCos.folderWorkspaceId)
-const METHOD_NOT_FOUND = 'method_not_found'
 const now = Date.now()
 
 export function stubBotPanel(
@@ -62,6 +70,11 @@ export function stubBotPanel(
     // The page is reused across fixtures: each panel starts with its default folds.
     window.localStorage.removeItem('orca.bots.panelFolds')
     stubBots([bot])
+    stubUsageLimitFeed([])
+    publishBotNeedsYou(bot.hostId, {
+      counts: { [bot.id]: botItemsNeedingOwner(items, null, now) },
+      at: Date.now()
+    })
     // No connector is linked; their reads answer as an unlinked account's do.
     const unlinked = { state: async () => ({ ok: false, error: { code: 'not_linked' } }) }
     for (const api of ['botSlack', 'botLinear', 'botGitHub']) {
@@ -71,17 +84,50 @@ export function stubBotPanel(
     const fallback = runtime.call
     Reflect.set(window.api, 'runtime', {
       ...runtime,
-      call: async (request: Parameters<typeof fallback>[0]) =>
-        request.method === 'bots.activity'
-          ? { ok: true, result: { activity } }
-          : request.method === 'bots.items.owner.list'
-            ? { ok: true, result: { items, counts: {}, seenEventId: 'e0' } }
-            : request.method === 'bots.chatTree'
-              ? { ok: true, result: { chats, workspaceChats: {} } }
-              : // A host without search, so the list searches the chats read here.
-                request.method === 'bots.chats.search'
-                ? { ok: false, error: { code: METHOD_NOT_FOUND, message: METHOD_NOT_FOUND } }
-                : fallback(request)
+      call: async (request: Parameters<typeof fallback>[0]) => {
+        switch (request.method) {
+          case 'bots.activity':
+            return { ok: true, result: { activity } }
+          case 'bots.items.owner.list':
+            return { ok: true, result: { items, counts: {}, seenEventId: 'e0' } }
+          case 'bots.items.owner.show': {
+            const params = request.params
+            if (params && typeof params === 'object' && 'item' in params) {
+              const item = items.find((candidate) => candidate.uid === params.item)
+              if (item) {
+                return {
+                  ok: true,
+                  result: {
+                    item: { ...item, createdAt: item.createdAt || item.lastActivityAt },
+                    events: [],
+                    earlierCursor: null
+                  }
+                }
+              }
+            }
+            return fallback(request)
+          }
+          case 'bots.items.owner.opened':
+            return { ok: true, result: { seenEventId: 'e0' } }
+          case 'bots.chatTree':
+            return { ok: true, result: { chats, workspaceChats: {} } }
+          case 'bots.chats.search': {
+            const query =
+              request.params && typeof request.params === 'object' && 'query' in request.params
+                ? String(request.params.query)
+                : ''
+            const workers = chats.flatMap((chat) =>
+              [...chat.running, ...chat.finished].map((worker) => ({
+                ...worker,
+                chatId: chat.chatId
+              }))
+            )
+            return { ok: true, result: { chats, ...matchBotChats(chats, workers, query) } }
+          }
+          default:
+            return fallback(request)
+        }
+      }
     })
     withBotConnectorRuntime(window.api)
   }
@@ -202,17 +248,37 @@ export function botPanelPage(open: boolean, chatState: AgentStatusState | null):
 }
 
 // The sidebar's own shell pulls in node-only panels, so this frames its real tabs and Activity body.
-export function BotPanelFrame(): React.JSX.Element {
+export function BotPanelFrame({ shared = false }: { shared?: boolean }): React.JSX.Element {
+  // The person filter waits for this account's team sharing offer.
+  useEffect(() => {
+    if (!shared) {
+      return
+    }
+    const previous = window.api.sharedBotHosts
+    Reflect.set(window.api, 'sharedBotHosts', {
+      list: async () => ({ sharing: true, hosts: [], requests: [] }),
+      onChanged: () => () => {}
+    })
+    const dispose = installSharedBotHostCatalog()
+    return () => {
+      dispose()
+      Reflect.set(window.api, 'sharedBotHosts', previous)
+    }
+  }, [shared])
   const { visibleItems } = useRightSidebarActivityItems({ rightSidebarOpen: true })
   const tab = useAppStoreKey('rightSidebarTab')
   const [stripWidth, setStripWidth] = useState<number | null>(null)
   const stripRef = useMeasuredWidth(setStripWidth)
-  const { compactIds } = getTopActivityBarLayout(visibleItems, stripWidth, tab, 0, measureTabTitle)
+  const {
+    compactIds,
+    visibleItems: tabs,
+    overflowItems
+  } = getTopActivityBarLayout(visibleItems, stripWidth, tab, 0, measureTabTitle)
   return (
     <div className="flex min-h-[720px] flex-col border-l border-border bg-sidebar">
       <div className="flex h-[36px] min-h-[36px] items-center border-b border-border">
         <div ref={stripRef} className="flex min-w-0 flex-1 gap-0.5">
-          {visibleItems.map((item) => (
+          {tabs.map((item) => (
             <ActivityBarButton
               key={item.id}
               item={item}
@@ -222,12 +288,25 @@ export function BotPanelFrame(): React.JSX.Element {
               compact={compactIds.has(item.id)}
             />
           ))}
+          {overflowItems.length > 0 ? (
+            <TopActivityOverflowMenu
+              items={overflowItems}
+              activeTab={tab}
+              onSelect={() => {}}
+              arrangementItems={visibleItems}
+              activityBarPosition="top"
+              onChangeActivityBarPosition={() => {}}
+              isBotPage
+            />
+          ) : null}
         </div>
         <span className="sidebar-toggle mr-1">
           <SidebarToggleIcon side="right" size={16} />
         </span>
       </div>
-      {tab === 'bot-chats' ? <BotChatsPanel /> : <BotActivityPanel />}
+      <ConfirmationDialogProvider>
+        {tab === 'bot-chats' ? <BotChatsPanel /> : <BotActivityPanel />}
+      </ConfirmationDialogProvider>
     </div>
   )
 }

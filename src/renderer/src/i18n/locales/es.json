@@ -31569,7 +31569,6 @@
       }
     },
     "upcoming": {
-      "empty": "Pide a {{name}} en el chat que ejecute algo según una programación o cuando ocurra algo.",
       "lookFirst": "Después de tu primer chat · luego {{every}}",
       "tidyUp": "Ordenar memoria",
       "today": "Hoy a las {{time}}",
@@ -32710,7 +32709,8 @@
         "needsYou": "Nada requiere tu atención.",
         "title": "Aún no hay elementos",
         "short": "Aún no hay elementos. Cuando {{bot}} se encargue de algo, aparecerá aquí.",
-        "person": "No hay elementos de {{name}}."
+        "person": "No hay elementos de {{name}}.",
+        "openHome": "Abrir Home Chat"
       },
       "field": {
         "chat": "Chat",
@@ -32786,7 +32786,8 @@
         "waitingOnEvent": "Esperando: {{what}}",
         "waitingOnReminder": "Esperando recordatorio",
         "waitingOnReminderAt": "Esperando recordatorio · {{when}}",
-        "waitingOnUntil": "Esperando: {{what}} · hasta {{when}}"
+        "waitingOnUntil": "Esperando: {{what}} · hasta {{when}}",
+        "moreActions": "Más acciones para {{title}}"
       },
       "selected": "{{count}} seleccionados",
       "stale": {

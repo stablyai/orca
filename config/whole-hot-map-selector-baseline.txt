@@ -47,7 +47,6 @@
 1 src/renderer/src/components/bots/BotGroupTranscriptOwner.tsx:wildcard
 1 src/renderer/src/components/bots/BotHomeChat.tsx:wildcard
 1 src/renderer/src/components/bots/BotHoverDetails.tsx:wildcard
-1 src/renderer/src/components/bots/BotPanelHeader.tsx:wildcard
 1 src/renderer/src/components/bots/BotRowActivityLine.tsx:wildcard
 1 src/renderer/src/components/bots/BotSidebarEntry.tsx:wildcard
 2 src/renderer/src/components/bots/SidebarBotsSection.tsx:wildcard

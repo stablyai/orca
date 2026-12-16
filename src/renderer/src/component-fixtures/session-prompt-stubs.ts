@@ -67,23 +67,23 @@ export function stubSessionPrompts(
     let current = snapshot(first)
     const listeners = new Set<() => void>()
     const none = (): (() => void) => () => {}
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the Needs you row only reads and subscribes.
-    const owner = {
+    const owner: StructuredAgentSessionReadOwner = {
       getSnapshot: () => current,
       subscribe: (listener: () => void) => {
         listeners.add(listener)
         return () => listeners.delete(listener)
       },
       subscribeCommandsChanged: none,
+      retain: none,
       activate: none,
       retainHistory: none,
       trimHistory: () => {},
       dispose: () => {},
-      loadOlder: async () => ({ status: 'empty' }),
+      loadOlder: async () => 'exhausted',
       admit: async () => {},
       trackSend: () => ({ issue: () => {}, settle: () => {} }),
       publishCreated: () => {}
-    } as unknown as StructuredAgentSessionReadOwner
+    }
     const target = botHostTarget('local')
     // A reader an earlier fixture left would answer instead.
     retireStructuredAgentSessionReadOwner(sessionId, target)

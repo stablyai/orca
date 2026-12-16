@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { fixtureParam, installFixtureTeammates } from '../native-chat-timeline-fixture-data'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItemNoteEntry } from '../../../../../shared/bots/bot-item-note'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
@@ -99,6 +99,7 @@ function automationUpdate(): NativeChatMessage {
 
 const EXPORT = { uid: 'item-7', number: 7, title: 'Export default' }
 const MERGE = { uid: 'item-8', number: 8, title: 'Merge timing' }
+const waiting = new Map<string, string>()
 
 function askNote(
   id: string,
@@ -159,7 +160,14 @@ function initialMessages(): NativeChatMessage[] {
 }
 
 function setup(): void {
-  publishBots([bot], { threadReplies: false, webhooks: false })
+  waiting.clear()
+  waiting.set(EXPORT.uid, 'ask-1')
+  installFixtureTeammates([bot], {
+    'bots.items.owner.show': (params) => {
+      const uid = fixtureParam(params, 'item')
+      return { item: { uid, status: 'needs_you', waitingAsk: waiting.get(uid) }, events: [] }
+    }
+  })
 }
 
 function BotHomeQuiet({ height }: { height: number }): React.JSX.Element {
@@ -265,16 +273,16 @@ function BotHomeQuiet({ height }: { height: number }): React.JSX.Element {
               type="button"
               data-fixture-ask=""
               className="rounded-md border border-border px-2 py-0.5"
-              onClick={() =>
-                setMessages((rows) => [
-                  ...rows,
-                  askNote(
-                    `ask-${rows.length}`,
-                    MERGE,
-                    'Merge PR #4712 now, or after the 4 PM release train?'
-                  )
-                ])
-              }
+              onClick={() => {
+                const id = `ask-${messages.length}`
+                const message = askNote(
+                  id,
+                  MERGE,
+                  'Merge PR #4712 now, or after the 4 PM release train?'
+                )
+                waiting.set(MERGE.uid, id)
+                setMessages((rows) => [...rows, message])
+              }}
             >
               Ask
             </button>

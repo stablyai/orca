@@ -125,17 +125,6 @@ const MemberReader = memo(function MemberReader({
   return null
 })
 
-// Each read's seen marks by bot id, built the first time a list asks (so not while an item is open).
-const seenIndexes = new WeakMap<readonly MemberRead[], Map<string, string | null>>()
-function seenIndexOf(reads: readonly MemberRead[]): Map<string, string | null> {
-  let index = seenIndexes.get(reads)
-  if (!index) {
-    index = new Map(reads.map((read) => [read.bot.id, read.seenEventId]))
-    seenIndexes.set(reads, index)
-  }
-  return index
-}
-
 /** A member's loaded Closed items as the filter shows them, and whether it has more pages. */
 function memberClosed(read: MemberRead): {
   closed: BotItem[]
@@ -282,19 +271,15 @@ export function useBotGroupItems(
     [filter.botIds]
   )
   const shownReads = useMemo(
-    () => (shownBotIds === null ? reads : reads.filter((read) => shownBotIds.has(read.bot.id))),
+    () =>
+      shownBotIds === null ? reads : reads.filter((read) => shownBotIds.has(botRefKey(read.bot))),
     [reads, shownBotIds]
-  )
-  // Each drawn row asks for its bot's seen mark, again whenever the panel scrolls it into the drawn range.
-  const seenOf = useCallback(
-    (item: BotItem): string => seenIndexOf(shownReads).get(item.owner.botId) ?? '',
-    [shownReads]
   )
   const shownMemberCount = useMemo(
     () =>
       shownBotIds === null
         ? members.length
-        : members.filter((bot) => shownBotIds.has(bot.id)).length,
+        : members.filter((bot) => shownBotIds.has(botRefKey(bot))).length,
     [members, shownBotIds]
   )
   const ready =
@@ -350,6 +335,10 @@ export function useBotGroupItems(
     (item: BotItem) => botByUid.get(item.uid) ?? botById.get(item.owner.botId)!,
     [botByUid, botById]
   )
+  const seenOf = useCallback(
+    (item: BotItem): string => byBot.get(botRefKey(botOf(item)))?.seenEventId ?? '',
+    [byBot, botOf]
+  )
   const failed = shownReads.filter((read) => read.state === 'failed')
   const next = reads.reduce<{ bot: Bot; at: number } | null>(
     (soonest, read) =>
@@ -366,7 +355,7 @@ export function useBotGroupItems(
           const n = r.list.items.filter(
             (i) => isOpenBotItemStatus(i.status) && (c === null || botItemInChats(i, c))
           ).length
-          return [r.bot.id, n]
+          return [botRefKey(r.bot), n]
         })
       ),
     [reads, memberFilters]

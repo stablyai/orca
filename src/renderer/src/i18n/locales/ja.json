@@ -31054,7 +31054,6 @@
       "repositoryCount_one": "{{accounts}} の {{count}} 個のリポジトリ"
     },
     "upcoming": {
-      "empty": "チャットで {{name}} に、スケジュールやイベント発生時に何かを実行するよう頼んでください。",
       "lookFirst": "最初のチャットの後 · 以降は {{every}}",
       "tidyUp": "メモリーを整理",
       "today": "今日 {{time}}",
@@ -32187,7 +32186,8 @@
         "needsYou": "対応が必要な項目はありません。",
         "title": "項目はまだありません",
         "short": "項目はまだありません。{{bot}} が何かを引き受けると、ここに表示されます。",
-        "person": "{{name}} の項目はありません。"
+        "person": "{{name}} の項目はありません。",
+        "openHome": "ホームチャットを開く"
       },
       "field": {
         "chat": "チャット",
@@ -32262,7 +32262,8 @@
         "waitingOnEvent": "{{what}} を待機中",
         "waitingOnReminder": "リマインダーを待機中",
         "waitingOnReminderAt": "リマインダーを待機中 · {{when}}",
-        "waitingOnUntil": "{{what}} を待機中 · {{when}} まで"
+        "waitingOnUntil": "{{what}} を待機中 · {{when}} まで",
+        "moreActions": "{{title}} のその他の操作"
       },
       "selected": "{{count}} 件選択中",
       "stale": {

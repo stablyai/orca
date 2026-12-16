@@ -12,12 +12,14 @@ import {
   type BotItemGroups
 } from '../../../../../shared/bots/bot-item-groups'
 import { BotItemsAllClear } from './BotItemsAllClear'
+import type { BotItemBackState } from './use-bot-item-back-focus'
 import { BotItemsList } from './BotItemsList'
 import { BotItemsLoading } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
 import type { BotNeedsYouAsks } from '../BotNeedsYouSection'
 import type { BotHostReadState } from '../use-bot-host-read'
+import { openBotSession } from '../bot-session-open'
 
 const NO_GROUPS: BotItemGroups = {
   needs_you: [],
@@ -37,6 +39,7 @@ export function BotItemsSection({
   onFilter,
   now,
   focusUid,
+  backState,
   onOpen,
   botRead,
   asks,
@@ -55,6 +58,7 @@ export function BotItemsSection({
   now: number
   /** The row Back returns to: shown, focused and scrolled to once. */
   focusUid: string | null
+  backState?: BotItemBackState
   onOpen: (item: BotItem) => void
   /** The bot's own item read. */
   botRead: { state: BotHostReadState; retry: () => void }
@@ -64,7 +68,7 @@ export function BotItemsSection({
   focusFallback: React.RefObject<HTMLElement | null>
   /** The panel's scroller, for windowing long groups. */
   scroller?: React.RefObject<HTMLDivElement | null>
-  /** Each row's person before its age (`botItemPersonMark`): the list shows everyone's. */
+  /** Each row's person under its title (`botItemPersonMark`): the list shows everyone's. */
   personMark?: ((item: BotItem) => string | null) | null
   /** The teammate whose items the list shows, by name. */
   teammate?: string | null
@@ -86,16 +90,20 @@ export function BotItemsSection({
         <BotItemsLoading afterAsks={asks.needs.length > 0} />
       )
     }
+    if (asking) {
+      return null
+    }
     if (items.length === 0 && teammate) {
       return (
-        <p className="px-2 py-10 text-left text-xs text-muted-foreground">
+        <p className="px-2 py-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           {t('bots.items.empty.person', 'No items from {{name}}.', { name: teammate })}
         </p>
       )
     }
     if (items.length === 0 && !filtered) {
-      return asking ? (
-        <p className="px-2 py-1.5 text-left text-xs text-muted-foreground">
+      const home = bot.chatSessionId
+      return offline || bot.paused ? (
+        <p className="px-2 py-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           {t(
             'bots.items.empty.short',
             'No items yet. When {{bot}} takes something on, it shows up here.',
@@ -103,27 +111,35 @@ export function BotItemsSection({
           )}
         </p>
       ) : (
-        // Icon and title on one row, the body below: all flush on the rows' and section headers' left rail.
-        <div className="flex flex-col gap-2 px-2 py-12 text-left text-xs text-muted-foreground">
+        <div className="flex flex-col gap-2 px-2 py-1.5 text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
             <ListChecks className="size-4 shrink-0" />
-            <b className="text-[13px] font-medium text-foreground">
+            <h3 className="text-[13px] font-medium text-foreground">
               {t('bots.items.empty.title', 'No items yet')}
-            </b>
+            </h3>
           </div>
-          {t(
-            'bots.items.empty.body',
-            'When {{bot}} takes on something for you, it shows up here with what it is doing and what it needs from you.',
-            { bot: bot.name }
-          )}
+          <p className="[overflow-wrap:anywhere]">
+            {t(
+              'bots.items.empty.body',
+              'When {{bot}} takes on something for you, it shows up here with what it is doing and what it needs from you.',
+              { bot: bot.name }
+            )}
+          </p>
+          {home ? (
+            <Button
+              size="xs"
+              variant="outline"
+              className="max-w-full self-start"
+              onClick={() => openBotSession(bot, home)}
+            >
+              <span className="truncate">{t('bots.items.empty.openHome', 'Open Home Chat')}</span>
+            </Button>
+          ) : null}
         </div>
       )
     }
-    if (asking) {
-      return null
-    }
     return filtered && shown.length === 0 ? (
-      <FilteredEmpty onClear={() => onFilter(BOT_ITEM_NO_FILTER)} />
+      <FilteredEmpty needsYou={filter.needsYou} onClear={() => onFilter(BOT_ITEM_NO_FILTER)} />
     ) : null
   }
   // Paused and offline say so elsewhere; the line leads the folded sections rather than trailing them.
@@ -149,6 +165,7 @@ export function BotItemsSection({
         staleDays={staleDays}
         now={now}
         focusUid={focusUid}
+        backState={backState}
         onOpen={onOpen}
         asks={asks}
         offline={offline}
@@ -161,12 +178,19 @@ export function BotItemsSection({
   )
 }
 
-/** Needs you only, with nothing needing the owner. */
-function FilteredEmpty({ onClear }: { onClear: () => void }): React.JSX.Element {
+function FilteredEmpty({
+  needsYou,
+  onClear
+}: {
+  needsYou: boolean
+  onClear: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-xs text-muted-foreground">
-      {t('bots.items.empty.needsYou', 'Nothing needs you.')}
+    <div className="-mt-3.5 flex flex-wrap items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+      {needsYou
+        ? t('bots.items.empty.needsYou', 'Nothing needs you.')
+        : t('bots.items.empty.filtered', 'No items match.')}
       <Button variant="outline" size="xs" onClick={onClear}>
         {t('bots.items.filter.clearAll', 'Clear filters')}
       </Button>

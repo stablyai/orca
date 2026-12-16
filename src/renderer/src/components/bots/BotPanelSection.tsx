@@ -1,8 +1,6 @@
-// One section of a bot's right panel: the left sidebar's header anatomy (inline chevron after title,
-// the whole header folds it) over flush rows. Idle header actions show on hover or keyboard focus; live ones always show.
 import { useId } from 'react'
 import { cn } from '@/lib/class-names'
-import { SidebarSectionFoldChevron } from '../sidebar/sidebar-section-fold'
+import { BotFoldChevron } from './BotFoldChevron'
 import type { BotPanelFold } from './use-bot-panel-fold'
 
 export function BotPanelSectionHeader({
@@ -29,15 +27,15 @@ export function BotPanelSectionHeader({
   const titleId = useId()
   const summaryId = useId()
   return (
-    <div className="group/section relative flex h-7 min-w-0 items-center gap-1 pr-2 pl-2">
+    <div className="group/section relative flex h-7 min-w-0 items-center gap-1 px-2">
       {fold ? (
         <button
           type="button"
           // Its name is the header as shown, so a folded count is read with it ("Planned 3, collapsed").
           aria-labelledby={summary ? `${titleId} ${summaryId}` : titleId}
           aria-expanded={fold.open}
-          aria-controls={bodyId}
-          className="peer absolute inset-0 rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          aria-controls={fold.open ? bodyId : undefined}
+          className="peer absolute inset-0 cursor-pointer rounded-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
           onClick={(event) => {
             fold.onOpenChange(!fold.open)
             // A clicked header must not keep focus (and its revealed actions) once the pointer leaves.
@@ -49,19 +47,21 @@ export function BotPanelSectionHeader({
       ) : null}
       <h3
         id={titleId}
-        className="pointer-events-none min-w-0 truncate text-xs font-semibold text-muted-foreground/80 select-none"
+        className="pointer-events-none relative min-w-0 truncate text-xs font-semibold text-muted-foreground select-none peer-hover:text-foreground"
       >
         {title}
       </h3>
       {summary ? (
         <span
           id={summaryId}
-          className="pointer-events-none shrink-0 text-xs text-muted-foreground tabular-nums"
+          className="pointer-events-none relative shrink-0 text-xs text-muted-foreground tabular-nums"
         >
           {summary}
         </span>
       ) : null}
-      {fold ? <SidebarSectionFoldChevron collapsed={!fold.open} /> : null}
+      {fold ? (
+        <BotFoldChevron open={fold.open} className="relative size-3 peer-hover:text-foreground" />
+      ) : null}
       {actions || live ? (
         <span className="relative ml-auto flex shrink-0 items-center gap-0.5">
           {actions ? (

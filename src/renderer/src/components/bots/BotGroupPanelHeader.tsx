@@ -24,6 +24,7 @@ import {
 } from '@/lib/bot-group-catalog'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { botRefKey } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import type { Bot } from '../../../../shared/bot-types'
@@ -203,7 +204,7 @@ export function BotGroupPanelHeader({
               >
                 {members.length > 0 ? (
                   <BotGroupFaces
-                    faces={botGroupFaces(members, (bot) => bot.id, PICTURE / BOT_GROUP_FACE_SLOT)}
+                    faces={botGroupFaces(members, botRefKey, PICTURE / BOT_GROUP_FACE_SLOT)}
                     className="size-9"
                   />
                 ) : (
@@ -227,7 +228,7 @@ export function BotGroupPanelHeader({
             style={{ maxHeight: `${MENU_ROWS * 2.75}rem` }}
           >
             {members.map((bot) => (
-              <MemberRow key={bot.id} bot={bot} />
+              <MemberRow key={botRefKey(bot)} bot={bot} />
             ))}
           </div>
         </DropdownMenuContent>

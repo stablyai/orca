@@ -74,15 +74,16 @@ function focusGearAfterClose(panel: HTMLElement | null): void {
  *  members' items, or the focused chat's workers. */
 export default function BotActivityPanel(): React.JSX.Element | null {
   const workspaceId = useAppStoreKey('activeWorktreeId')
-  const bot = useBotForWorkspace(workspaceId)
-  const group = useBotGroupForWorkspace(bot ? null : workspaceId)
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  const bot = useBotForWorkspace(workspaceId, hostId)
+  const group = useBotGroupForWorkspace(bot ? null : workspaceId, hostId)
   if (group) {
-    return <BotGroupItemsPanel key={group.id} group={group} />
+    return <BotGroupItemsPanel key={botRefKey(group)} group={group} />
   }
   if (!bot) {
     return <ChatWorkersActivity />
   }
-  return <BotActivityForBot key={bot.id} bot={bot} />
+  return <BotActivityForBot key={botRefKey(bot)} bot={bot} />
 }
 
 /** A shared agent shows a teammate their own Activity, read-only: its settings stay its owner's. */
@@ -201,16 +202,15 @@ function BotActivityTab({
     setReturnTo(null)
     walk.open(uid)
   }
-  // A chat's item chip asks for an item: open it here when it is this bot's.
-  useBotItemOpenRequest(bot, openItem)
   const back = (): void => {
     const left = walk.close()
     const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => list.groups[id].map((item) => item.uid))
     setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
   }
+  useBotItemOpenRequest(bot, openItem, walk.uid ? back : undefined)
   const scroll = React.useRef<HTMLDivElement | null>(null)
   const gutterResize = useRightSidebarGutterResize(scroll)
-  useBotItemBackFocus(walk.uid !== null, scroll)
+  const backState = useBotItemBackFocus(walk.uid !== null, scroll)
   const automationRows = useMemo(
     () => botAutomationCardRows(bot, activity, clock),
     [bot, activity, clock]
@@ -311,6 +311,7 @@ function BotActivityTab({
           onFilter={setFilter}
           now={clock}
           focusUid={returnTo}
+          backState={backState}
           onOpen={(item) => openItem(item.uid)}
           botRead={shownRead}
           asks={asks}

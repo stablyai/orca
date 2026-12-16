@@ -30491,7 +30491,6 @@
       "twiceDailyAt": "günde iki kez, {{first}} ve {{second}}",
       "morningsAt": "her sabah {{time}}",
       "weekdays": "hafta içi, {{schedule}}",
-      "empty": "{{name}} botundan sohbette bir işi belirli aralıklarla veya bir olay gerçekleştiğinde çalıştırmasını isteyin.",
       "today": "Bugün {{time}}",
       "tomorrow": "Yarın {{time}}",
       "tidyEveryDayAfter": "Her gün {{time}} sonrası",
@@ -31464,7 +31463,8 @@
         "waitingOnEvent": "Bekleniyor: {{what}}",
         "waitingOnReminder": "Hatırlatıcı bekleniyor",
         "waitingOnReminderAt": "Hatırlatıcı bekleniyor · {{when}}",
-        "waitingOnUntil": "Bekleniyor: {{what}} · {{when}} zamanına kadar"
+        "waitingOnUntil": "Bekleniyor: {{what}} · {{when}} zamanına kadar",
+        "moreActions": "{{title}} için diğer işlemler"
       },
       "snooze": {
         "back": "Geri",
@@ -31504,7 +31504,8 @@
         "needsYou": "İlginizi bekleyen bir şey yok.",
         "title": "Henüz öğe yok",
         "short": "Henüz öğe yok. {{bot}} bir iş üstlendiğinde burada görünür.",
-        "person": "{{name}} kişisinden öğe yok."
+        "person": "{{name}} kişisinden öğe yok.",
+        "openHome": "Ana sohbeti aç"
       },
       "field": {
         "chat": "Sohbet",

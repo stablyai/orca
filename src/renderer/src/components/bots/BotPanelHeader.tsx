@@ -13,11 +13,12 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { updateBot } from '@/lib/bot-catalog'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotNow } from '../../../../shared/bots/bot-now'
@@ -123,8 +124,8 @@ function BotNowLine({
           (short ?? text)
         ) : (
           <>
-            <span className="@max-[284px]:hidden">{text}</span>
-            <span className="hidden @max-[284px]:inline">{short}</span>
+            <span className="@max-[13rem]/bot-line:hidden">{text}</span>
+            <span className="hidden @max-[13rem]/bot-line:inline">{short}</span>
           </>
         )
       }
@@ -172,7 +173,7 @@ export function BotPanelHeader({
   filter?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const home = useAppStore((state) =>
+  const home = useAppStoreFields(['folderWorkspaces', 'repos', 'projectGroups'], (state) =>
     selectFolderWorkspaceOnHost(state, bot.folderWorkspaceId, bot.hostId)
   )
   const folderPath = home?.folderPath ?? null
@@ -186,13 +187,13 @@ export function BotPanelHeader({
   // Running work is already said on the line under the name, so the picture's corner stays empty.
   const working = now.needsYou === 0 && (now.working > 0 || quiet.running !== null)
   return (
-    <div className="flex items-center gap-2.5 px-2 pb-1 pt-1 @max-[284px]:gap-1.5">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[1.25rem_1rem] items-center gap-x-2.5 px-2 py-1 @max-[284px]:gap-x-1.5 @max-[284px]:px-1">
       <fieldset disabled={offline || readOnly} className="contents">
         <BotPictureButton
           bot={bot}
           picture={picture}
-          avatarClassName="size-9 rounded-[9px] text-base"
-          className="rounded-[9px]"
+          avatarClassName="size-9 rounded-[9px] text-base @max-[284px]:size-8"
+          className="row-span-2 rounded-[9px]"
         >
           {/* A down server's bot shows no live state, as its sidebar row doesn't. */}
           {bot.paused || offline || working ? null : (
@@ -206,8 +207,10 @@ export function BotPanelHeader({
           )}
         </BotPictureButton>
       </fieldset>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold leading-5">{bot.name}</div>
+      <h2 className="min-w-0 text-sm font-semibold leading-5">
+        <TruncatedSidebarLabel text={bot.name} tooltipSide="left" />
+      </h2>
+      <div className="@container/bot-line col-start-2 row-start-2 min-w-0 @max-[284px]:col-end-4">
         {home ? (
           <BotNowLine
             bot={bot}
@@ -223,7 +226,7 @@ export function BotPanelHeader({
         )}
       </div>
       {filter || !readOnly ? (
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="col-start-3 row-span-2 row-start-1 flex items-center gap-1 @max-[284px]:row-span-1 @max-[284px]:gap-0">
           {filter}
           {readOnly ? null : (
             <BotPanelHeaderActions

@@ -33249,7 +33249,6 @@
       "pairedServerAccess": "Let agents on {{server}} message bots here?"
     },
     "upcoming": {
-      "empty": "Ask {{name}} in chat to run something on a schedule or when something happens.",
       "every2hWindow": "{{from}} to {{to}}, every 2 hours",
       "every4hWindow": "{{from}} to {{to}}, every 4 hours",
       "lookFirst": "After your first chat · then {{every}}",
@@ -33667,7 +33666,8 @@
         "needsYou": "Nothing needs you.",
         "title": "No items yet",
         "short": "No items yet. When {{bot}} takes something on, it shows up here.",
-        "person": "No items from {{name}}."
+        "person": "No items from {{name}}.",
+        "openHome": "Open Home Chat"
       },
       "field": {
         "chat": "Chat",
@@ -33742,7 +33742,8 @@
         "waitingOnReminder": "Waiting on reminder",
         "waitingOnUntil": "Waiting on {{what}} · until {{when}}",
         "waitingOnReminderAt": "Waiting on reminder · {{when}}",
-        "waitingOnEvent": "Waiting on {{what}}"
+        "waitingOnEvent": "Waiting on {{what}}",
+        "moreActions": "More actions for {{title}}"
       },
       "selected": "{{count}} selected",
       "stale": {
