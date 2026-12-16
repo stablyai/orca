@@ -178,10 +178,9 @@ export function SidebarBotsSectionContent({
     setNewMenuOpen(false)
   }
   const collapseAll = useBotCollapseAll(entries, savedEntries)
-  // Record the active line even if its bot is still waiting for its first lazy mount.
-  const allCollapsed = collapseAll?.allCollapsed
-  useLayoutEffect(() => {
-    const target = allCollapsed ? readSidebarRevealTarget() : null
+  // Remember the line at fold time, even if its row hasn't mounted yet.
+  const toggleAll = (): void => {
+    const target = collapseAll?.allCollapsed ? null : readSidebarRevealTarget()
     if (target?.section === 'bots' && target.worker) {
       const home = savedEntries.find((e) => e.id === target.entryKey)?.home
       if (home) {
@@ -189,7 +188,8 @@ export function SidebarBotsSectionContent({
         observeBotActiveLine(group.getLineageGroupKey(folderWorkspaceKey(home.id)), line.id, true)
       }
     }
-  }, [allCollapsed, savedEntries])
+    collapseAll?.toggle()
+  }
   const factById = new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
   const facts = entries.flatMap((entry) => factById.get(entry.id) ?? [])
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
@@ -213,7 +213,8 @@ export function SidebarBotsSectionContent({
       appStoreActions.toggleCollapsedGroup(group.BOTS_GROUP_KEY)
     }
   }
-  const busy = Boolean(searchOpen || newMenuOpen || creation || editingGroup)
+  // The focus watcher catches a newly opened search. An existing empty field leaves the row visible.
+  const busy = Boolean(search.showingResults || newMenuOpen || creation || editingGroup)
   const cancelRename = !sidebarOpen || collapsed || busy || !!focusRequest || !!keyboardPreview
   if (pendingRenameKey && (cancelRename || !entries.some((e) => e.id === pendingRenameKey))) {
     setPendingRenameKey(null)
@@ -269,7 +270,7 @@ export function SidebarBotsSectionContent({
           collapseLabel={collapseLabel}
           preview={summarizeBotPreview(facts)}
           toggleBots={toggleBots}
-          collapseAll={collapseAll}
+          collapseAll={collapseAll && { ...collapseAll, toggle: toggleAll }}
           searchOpen={searchOpen}
           facts={facts}
           onOpenBot={onOpenBot}
