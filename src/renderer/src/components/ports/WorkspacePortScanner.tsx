@@ -98,7 +98,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
   const setWorkspacePortScan = appStoreActions.setWorkspacePortScan
   const setWorkspacePortScanProjection = appStoreActions.setWorkspacePortScanProjection
   const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
-  const generationRef = useRef(0)
+  const previousTargetKeys = useRef(new Set<string>())
   const wasEnabledRef = useRef(false)
   const lastRefreshByKeyRef = useRef(new Map<string, { startedAt: number }>())
   const portScanDebounceRef = useRef<PortScanDebounceState>(new Map())
@@ -161,7 +161,6 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
       if (targets.length === 0) {
         return Promise.resolve()
       }
-      const generation = generationRef.current
       return Promise.all(
         targets.map(async (target) => {
           const key = workspacePortScanKeyForTarget(target)
@@ -201,19 +200,22 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
           }
         })
       ).then((results) => {
-        if (generation === generationRef.current) {
-          const activeTargetKeys = new Set(allTargets.map(workspacePortScanKeyForTarget))
+        // Target changes only invalidate requests for the affected hosts.
+        const current = results
+          .filter((entry) => entry !== null)
+          .filter(
+            ({ key, request }) =>
+              (hasWorkspaces || isPortScanVisible(key)) &&
+              request.isCurrent() &&
+              lastRefreshByKeyRef.current.get(key) === batch
+          )
+        if (current.length > 0) {
+          const activeTargetKeys = new Set(
+            getWorkspacePortScanTargets().map(workspacePortScanKeyForTarget)
+          )
           const publishedScans = useAppStore.getState().workspacePortScansByKey
-          // A targeted refresh can finish while an older poll is still waiting for another host.
           const reconciled = reconcileTransientPortScanFailures(
-            results
-              .filter((entry) => entry !== null)
-              .filter(
-                ({ key, request }) =>
-                  (hasWorkspaces || isPortScanVisible(key)) &&
-                  request.isCurrent() &&
-                  lastRefreshByKeyRef.current.get(key) === batch
-              ),
+            current,
             publishedScans,
             portScanDebounceRef.current,
             WORKSPACE_PORT_SCAN_FAILURE_THRESHOLD,
@@ -231,9 +233,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
           }
           const merged = mergeWorkspacePortScans(scansByKey)
           const projectionKey =
-            allTargets.length > 1
-              ? WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY
-              : workspacePortScanKeyForTarget(allTargets[0])
+            activeTargetKeys.size > 1 ? WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY : current[0].key
           if (sourceChanged || useAppStore.getState().workspacePortScan?.key !== projectionKey) {
             // Publish once per poll so large host sets cannot notify every subscriber once per host.
             replaceWorkspacePortScans(
@@ -283,7 +283,6 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
       portScanDebounceRef.current.clear()
       lastRefreshByKeyRef.current.clear()
     }
-    generationRef.current += 1
     const targets = getWorkspacePortScanTargets()
     const targetKeys = new Set(targets.map(workspacePortScanKeyForTarget))
     for (const key of lastRefreshByKeyRef.current.keys()) {
@@ -321,28 +320,28 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
     if (!hasWorkspaces) {
       return
     }
-    // Resuming after disable requires fresh cadence; enabled host-set changes probe only additions.
-    const targetsToRefresh = wasDisabled
-      ? targets
-      : targets.filter((target) => !retainedScans[workspacePortScanKeyForTarget(target)])
+    // A skipped scan has no cached rows. Keep hidden additions pending until the next visible run.
+    const previousKeys = wasDisabled
+      ? new Set<string>()
+      : previousTargetKeys.current.intersection(targetKeys)
+    previousTargetKeys.current = previousKeys
+    const targetsToRefresh = targets.filter(
+      (target) => !previousKeys.has(workspacePortScanKeyForTarget(target))
+    )
     // Visible changes preserve retained hosts’ cadence; hidden additions get their targeted scan on reveal.
     let shouldRefreshOnlyNewTargets = isWindowVisible() || targetsToRefresh.length > 0
 
     // Scans may invoke remote IPC/shells; pause without visible UI and refresh immediately on return.
-    const stopVisibleInterval = installWindowVisibilityInterval({
+    return installWindowVisibilityInterval({
       run: () => void refresh(),
       runOnVisible: () => {
+        previousTargetKeys.current = targetKeys
         refreshChanges(shouldRefreshOnlyNewTargets ? targetsToRefresh : targets)
         shouldRefreshOnlyNewTargets = false
       },
       slowWhileUnfocused: true,
       intervalMs: WORKSPACE_PORT_SCAN_INTERVAL_MS
     })
-
-    return () => {
-      generationRef.current += 1
-      stopVisibleInterval()
-    }
   }, [
     enabled,
     hasWorkspaces,

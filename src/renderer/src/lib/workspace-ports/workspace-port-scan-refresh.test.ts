@@ -57,6 +57,7 @@ it('rejects both stale successes and failures without invalidating another host'
     refreshWorkspacePortScanForTarget({ ...publisher, runtimeTarget: local }),
     refreshWorkspacePortScanForTarget(args)
   ]
+  await Promise.resolve() // Dispatch the opener before the explicit refresh supersedes it.
   await refreshWorkspacePortScanForTarget({ ...args, fresh: true })
   visible.resolve({ platform: 'linux', scannedAt: 1, ports: [] })
   opening.reject(new Error('old error'))
@@ -133,6 +134,7 @@ it('does not restore a departed host even if its key returns before the response
   vi.mocked(runWorkspacePortScanForTarget).mockReturnValueOnce(delayed.promise)
   const publisher = createPublisher()
   const pending = refreshWorkspacePortScanForTarget({ ...publisher, runtimeTarget: remote })
+  await Promise.resolve()
   setWorkspacePortScanTargets([])
   setWorkspacePortScanTargets([remote])
   delayed.resolve(latest)
@@ -157,6 +159,7 @@ it('publishes a manual WSL wake when the relay becomes ready in the same contact
   vi.mocked(runWorkspacePortScanForTarget).mockReturnValueOnce(wake.promise)
   const publisher = createPublisher()
   const opening = refreshWorkspacePortScanForTarget({ ...publisher, runtimeTarget: target })
+  await Promise.resolve()
   setRelayedWslHosts([relay])
   setWorkspacePortScanTargets([target])
   wake.resolve(latest)
@@ -229,6 +232,28 @@ it('keeps a manual refresh current through passive ticks and the stop settlement
   await settled.result
   expect(startWorkspacePortScan(remote, { mode: 'poll' })).not.toBeNull()
 })
+
+it.each(['activation', 'opener'])(
+  'shares a manual scan when the %s queues first, then replaces it on reactivation',
+  async (first) => {
+    setWorkspacePortScanTargets([remote])
+    const activate = () => startWorkspacePortScan(remote, { mode: 'poll', remoteActivation: true })!
+    const open = () => startWorkspacePortScan(remote)!
+    const delayed = Promise.withResolvers<WorkspacePortScanResult>()
+    vi.mocked(runWorkspacePortScanForTarget).mockImplementation((_target, _repo, mode) =>
+      mode === 'manual' ? delayed.promise : Promise.resolve({ ...latest, skipped: true })
+    )
+    const shared = first === 'activation' ? activate() : open()
+    expect(first === 'activation' ? open() : activate()).toBe(shared)
+    await Promise.resolve()
+    const reopened = activate()
+    delayed.resolve(latest)
+    expect(await shared.result).toEqual(latest)
+    expect(shared.isCurrent()).toBe(false)
+    expect(await reopened.result).toEqual({ ...latest, skipped: true })
+    expect(reopened.isCurrent()).toBe(true)
+  }
+)
 
 it('replaces pre-activation remote polls while preserving an explicit refresh', async () => {
   setWorkspacePortScanTargets([remote])

@@ -30,7 +30,12 @@ type HostScans = {
   idle: boolean
   generation: number
   pollGeneration?: number
-  pending?: { mode: WorkspacePortScanMode; fresh: boolean; request: WorkspacePortScanRequest }
+  pending?: {
+    mode: WorkspacePortScanMode
+    fresh: boolean
+    queued: boolean
+    request: WorkspacePortScanRequest
+  }
 }
 
 const hosts = new Map<string, HostScans>()
@@ -93,20 +98,33 @@ export function startWorkspacePortScan(
   if (!host || isProjectsHiddenHost(hostId)) {
     return null
   }
+  const quietManual = target.kind === 'environment' && mode === 'manual' && !fresh
+  const pending = host.pending
+  // Sidebar and activation effects can run in either order. Only the sidebar may wake the host.
+  if (
+    pending?.queued &&
+    pending.request.isCurrent() &&
+    ((remoteActivation && pending.mode === 'manual') || (quietManual && pending.mode !== 'manual'))
+  ) {
+    pending.mode = 'manual'
+    pending.fresh = false
+    host.pollGeneration = host.generation
+    return pending.request
+  }
   // Even a previous activation can predate the workspace. Only an explicit refresh takes priority.
   const deferToPending = remoteActivation
-    ? host.pending?.mode === 'manual' && host.pending.fresh
-    : !fresh || (polling && host.pending?.fresh)
-  if (host.pending?.request.isCurrent() && deferToPending) {
+    ? pending?.mode === 'manual' && pending.fresh
+    : !fresh || (polling && pending?.fresh)
+  if (pending?.request.isCurrent() && deferToPending) {
     // The opener can close before the result. Each caller decides whether to publish.
-    const joinQuiet = host.pending.mode === 'manual' && !host.pending.fresh
-    if (host.pending.mode === mode || joinQuiet) {
+    const joinQuiet = pending.mode === 'manual' && !pending.fresh
+    if (pending.mode === mode || joinQuiet) {
       if (polling) {
         host.pollGeneration = host.generation
       }
-      return host.pending.request
+      return pending.request
     }
-    if (host.pending.mode === 'manual') {
+    if (pending.mode === 'manual') {
       return null
     }
   }
@@ -127,7 +145,17 @@ export function startWorkspacePortScan(
       host.pending = undefined
     }
   }
-  const request = {
+  const queued = remoteActivation || quietManual
+  const result = queued
+    ? Promise.resolve().then<WorkspacePortScanResult>(() => {
+        next.queued = false
+        if (!isCurrent()) {
+          return { platform: 'unknown', scannedAt: Date.now(), ports: [], skipped: true }
+        }
+        return runWorkspacePortScanForTarget(target, undefined, next.mode, next.fresh)
+      })
+    : runWorkspacePortScanForTarget(target, undefined, mode, fresh)
+  const request: WorkspacePortScanRequest = {
     key,
     isCurrent,
     claimPublication: () => {
@@ -138,12 +166,13 @@ export function startWorkspacePortScan(
       return true
     },
     release,
-    result: runWorkspacePortScanForTarget(target, undefined, mode, fresh).finally(() => {
+    result: result.finally(() => {
       if (!holdUntilSettled) {
         release()
       }
     })
   }
-  host.pending = { mode, fresh, request }
+  const next = { mode, fresh, queued, request }
+  host.pending = next
   return request
 }
