@@ -2,6 +2,7 @@ import type { OrchestrationDbConnection } from '../../db/orchestration-db'
 import { orchestrationReader } from '../../db/reader-worker/orchestration-reader-client'
 import {
   agentUsageProvider,
+  chatProvider,
   chatProviderSessionId,
   collectAgentWindowUsage,
   unavailableAgentUsage,
@@ -17,7 +18,10 @@ function collect(
   dispatch: WorkerDispatchAwaitingUsage,
   clients: AgentUsageClients
 ): ReturnType<typeof collectAgentWindowUsage> {
-  if (!dispatch.agent) {
+  // A chat worker's own record names its agent even when the start did not.
+  const agent = dispatch.agent ?? chatProvider(dispatch.orcaSessionId)
+  const provider = agentUsageProvider(agent)
+  if (!agent) {
     return Promise.resolve(
       unavailableAgentUsage(
         Date.now(),
@@ -27,15 +31,27 @@ function collect(
       )
     )
   }
+  // Claude's and Codex's usage stores total a whole provider session, so a session shared with
+  // another Dispatch would count that Dispatch's turns too.
+  if (
+    (provider === 'claude' || provider === 'codex') &&
+    (dispatch.resumed || dispatch.continuedSoon)
+  ) {
+    return Promise.resolve(
+      unavailableAgentUsage(
+        Date.now(),
+        provider,
+        'ambiguous_session',
+        "Another Dispatch shared this worker's session, and its usage is only known per session."
+      )
+    )
+  }
   return collectAgentWindowUsage(
-    dispatch.agent,
+    agent,
     {
       worktreeId: dispatch.worktreeId,
       terminalSessionId: null,
-      providerSessionId: chatProviderSessionId(
-        dispatch.orcaSessionId,
-        agentUsageProvider(dispatch.agent)
-      ),
+      providerSessionId: chatProviderSessionId(dispatch.orcaSessionId, provider),
       startedAt: dispatch.startedAt,
       completedAt: dispatch.completedAt
     },
@@ -43,17 +59,18 @@ function collect(
   )
 }
 
-let pass: Promise<void> | null = null
+let pass: Promise<boolean> | null = null
 
-/** Records usage on settled worker Dispatches that have none; one pass at a time per process. */
+/** Records usage on settled worker Dispatches that have none; one pass at a time per process.
+ *  Resolves true when more may be waiting for a later pass. */
 export function recordSettledWorkerUsage(
   connection: OrchestrationDbConnection,
   clients: AgentUsageClients | null,
   now = Date.now()
-): Promise<void> {
+): Promise<boolean> {
   // Before the usage stores start, a pass would record every Dispatch as unavailable for good.
   if (!clients) {
-    return Promise.resolve()
+    return Promise.resolve(false)
   }
   pass ??= (async () => {
     try {
@@ -65,11 +82,12 @@ export function recordSettledWorkerUsage(
       for (const dispatch of awaiting) {
         const usage = await collect(dispatch, clients)
         writeWorkerDispatchUsage(connection, dispatch.id, {
-          agent: dispatch.agent,
+          agent: dispatch.agent ?? chatProvider(dispatch.orcaSessionId),
           resumed: dispatch.resumed,
           usage
         })
       }
+      return awaiting.length === DISPATCHES_PER_PASS
     } finally {
       pass = null
     }

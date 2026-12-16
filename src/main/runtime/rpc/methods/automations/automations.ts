@@ -268,13 +268,16 @@ export const AUTOMATION_METHODS = [
     params: null,
     handler: async (_params, { runtime }): Promise<WorkerPromptCacheResult> => {
       const db = runtime.getOrchestrationDb()
-      const pass = recordSettledWorkerUsage(db, runtime.agentUsageClients()).catch(() => {})
-      // Answer with what is recorded if collecting runs long; the next read picks up the rest.
-      await Promise.race([pass, new Promise((resolve) => setTimeout(resolve, 2_000).unref?.())])
+      const pass = recordSettledWorkerUsage(db, runtime.agentUsageClients()).catch(() => false)
+      // Answer with what is recorded if collecting runs long; `pending` asks the client back.
+      const more = await Promise.race([
+        pass,
+        new Promise<true>((resolve) => setTimeout(() => resolve(true), 2_000).unref?.())
+      ])
       const recorded = await orchestrationReader().read(db, 'workerDispatchUsage', {
         now: Date.now()
       })
-      return { agents: summarizeWorkerPromptCache(recorded) }
+      return { agents: summarizeWorkerPromptCache(recorded), pending: more }
     }
   })
 ]
