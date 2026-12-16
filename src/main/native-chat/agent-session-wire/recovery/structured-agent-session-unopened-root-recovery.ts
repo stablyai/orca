@@ -4,12 +4,8 @@ import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-conc
 import * as rootAttempt from './structured-agent-session-unopened-root-attempt'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionConversationOpenDeps } from '../host/structured-agent-session-conversation-open'
-import { unopenedRelays } from './structured-agent-session-unopened-relays'
-import {
-  deferRecovery,
-  isPermanentJournalFailure,
-  type RecoveryRetry
-} from './structured-agent-session-recovery-retry'
+import { unopenedRelays, type MissingRelayProbe } from './structured-agent-session-unopened-relays'
+import * as retryPolicy from './structured-agent-session-recovery-retry'
 import {
   isUsageLimitChatOpen,
   openUsageLimitChats
@@ -60,27 +56,24 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
   const unindexedTail = new Set<string>()
   const inFlight = new Map<string, Flight>()
   const observations = new Map<string, string>()
-  const delayed = new Map<string, RecoveryRetry>()
-  const polls = new Map<string, string>()
+  const delayed = new Map<string, retryPolicy.RecoveryRetry>()
+  const polls = new Map<string, MissingRelayProbe>()
   const classifying = new Set<string>()
-  let leaseRetry: RecoveryRetry | undefined
-  let classificationRetry: RecoveryRetry | undefined
+  let leaseRetry: retryPolicy.RecoveryRetry | undefined
+  let classificationRetry: retryPolicy.RecoveryRetry | undefined
   let leaseUnreconciled = false
   const now = deps.now ?? Date.now
   const db = deps.openDeps.journalDatabase
-  const relays = unopenedRelays(now, (id, start) => {
-    if (start === undefined) {
+  const relays = unopenedRelays(now, (id, probe) => {
+    if (!probe) {
       return schedule([id], true)
     }
-    polls.set(id, start)
+    polls.set(id, probe)
     tick()
   })
-
   const eligible = (id: string) =>
     !disposed && !deps.sessions.has(id) && isUsageLimitChatOpen(deps.store, id)
-
   const observe = (id: string) => rootAttempt.rootOwnerObservation(deps.store.getConversation(id))
-
   const mark = (id: string): void => {
     if (!disposed) {
       clear(id)
@@ -88,32 +81,30 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
     }
   }
 
-  const warn = (error: unknown, sessionId?: string) =>
-    deps.logger.warn('recovering an unopened running root failed', {
-      scope: 'unopened-root-recovery',
-      sessionId,
-      error
-    })
-
+  const warn = (error: unknown, sessionId?: string) => {
+    const fields = { scope: 'unopened-root-recovery', sessionId, error }
+    deps.logger.warn('recovering an unopened running root failed', fields)
+  }
   const hasExternalCommit = (attempt?: Flight) =>
     attempt && [...attempt.tokens].some((token) => token !== attempt.handle)
-
   const queues = [dirtyIds, unindexedTail, classifying, inFlight, observations, delayed, polls]
   const clear = (id: string): void => {
     if (hasExternalCommit(inFlight.get(id))) {
       deps.onExternalCommit?.(id)
     }
+    polls.get(id)?.finish()
     queues.forEach((queue) => queue.delete(id))
     relays.clear(id)
   }
 
   const recoverOne = async (sessionId: string): Promise<void> => {
     const retry = delayed.get(sessionId)
-    const missingStart = polls.get(sessionId)
+    const probe = polls.get(sessionId)
     polls.delete(sessionId)
     delayed.delete(sessionId)
     relays.clear(sessionId)
     if (!eligible(sessionId) || dirtyIds.has(sessionId)) {
+      probe?.finish()
       return
     }
     const attempt: Flight = { tokens: new Set() }
@@ -122,7 +113,13 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
     const current = () => eligible(sessionId) && inFlight.get(sessionId) === attempt
     let parked = false
     try {
-      const result = await rootAttempt.recoverUnopenedRoot(deps, sessionId, {
+      const onError = (error: unknown) => {
+        if (current() && !retry) {
+          warn(error, sessionId)
+        }
+        return retryPolicy.isPermanentJournalFailure(error) ? undefined : ('retry' as const)
+      }
+      const recover = rootAttempt.recoverUnopenedRoot(deps, sessionId, {
         current,
         observed: (token) => {
           attempt.handle = token
@@ -130,37 +127,31 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
         warn: (error) => warn(error, sessionId),
         retry: Boolean(retry)
       })
-      if (!current() || !result) {
+      const outcome = await recover.catch(onError)
+      const result = outcome === 'retry' && probe ? probe.retry : outcome
+      if (!result || !current()) {
         return
       }
       parked = result === 'parked' || typeof result === 'object'
       if (typeof result === 'object') {
-        const poll = result.kept || result.placement.daemon.instance === missingStart
-        relays.park(sessionId, result.placement, poll)
-        if (poll) {
-          return
+        const { instance, relayId } = result
+        const poll = result.kept || instance === probe?.retry.instance
+        relays.park(sessionId, instance, relayId, poll)
+        if (!poll) {
+          delayed.set(sessionId, retryPolicy.deferRecovery(now(), retry))
         }
-      }
-      if (result === 'recovered') {
+      } else if (result === 'recovered') {
         deps.onRecovered(sessionId)
-      } else if (result !== 'parked') {
-        delayed.set(sessionId, deferRecovery(now(), retry))
-      }
-    } catch (error) {
-      const active = current()
-      if (active && !retry) {
-        warn(error, sessionId)
-      }
-      if (active && !isPermanentJournalFailure(error)) {
-        delayed.set(sessionId, deferRecovery(now(), retry))
+      } else if (result === 'retry') {
+        delayed.set(sessionId, retryPolicy.deferRecovery(now(), retry))
       }
     } finally {
+      probe?.finish()
       if (inFlight.get(sessionId) === attempt) {
         if (hasExternalCommit(attempt) && eligible(sessionId)) {
           mark(sessionId)
-        } else {
-          inFlight.delete(sessionId)
         }
+        inFlight.delete(sessionId)
       }
       if (!parked && !delayed.has(sessionId)) {
         observations.delete(sessionId)
@@ -199,15 +190,15 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
         }
         return false
       })
-    if (disposed || !reconciled) {
-      if (!disposed) {
-        classifying.forEach((id) => dirtyIds.add(id))
-        leaseRetry = deferRecovery(now(), leaseRetry)
-        if (hadUnreconciled && !leaseUnreconciled) {
-          leaseRetry.due = now()
-        }
+    if (!reconciled && !disposed) {
+      classifying.forEach((id) => dirtyIds.add(id))
+      leaseRetry = retryPolicy.deferRecovery(now(), leaseRetry)
+      if (hadUnreconciled && !leaseUnreconciled) {
+        leaseRetry.due = now()
       }
       classifying.clear()
+    }
+    if (disposed || !reconciled) {
       return
     }
     leaseRetry = undefined
@@ -226,7 +217,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
       if (!classificationRetry) {
         warn(error)
       }
-      classificationRetry = deferRecovery(now(), classificationRetry)
+      classificationRetry = retryPolicy.deferRecovery(now(), classificationRetry)
       classifying.forEach((id) => dirtyIds.add(id))
     } finally {
       classifying.clear()
@@ -286,7 +277,6 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
       tick()
     }
   })
-
   return {
     schedule,
     tick,
@@ -310,6 +300,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
     clear,
     dispose: () => {
       disposed = true
+      polls.forEach((probe) => probe.finish())
       queues.forEach((queue) => queue.clear())
       relays.dispose()
       stopRecords?.()

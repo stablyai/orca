@@ -2,14 +2,10 @@ import { RELAY_LIST_NAMED_MAX } from '../../../daemon/protocol/daemon-provider-r
 import { providerRelayChannel } from '../../../provider-relay/provider-relay-channel'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
 import { providerRelayRoute } from '../../../provider-relay/provider-relay-route'
-import {
-  keptProviderRelayOutstanding,
-  keptProviderRelayAttachable
-} from '../../../provider-relay/provider-relay-agent-capabilities'
-import type { AgentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-
+import * as relayCapabilities from '../../../provider-relay/provider-relay-agent-capabilities'
 const POLL_MS = 300_000
-type Placement = Extract<AgentSessionRunPlacement, { kind: 'relayed' }>
+type RelayRun = { instance: string; relayId: string; kept: boolean }
+export type MissingRelayProbe = { retry: RelayRun; finish: () => void }
 type Parked = { daemon: Daemon; relayId: string }
 type Daemon = {
   instance: string
@@ -21,11 +17,11 @@ type Daemon = {
 
 export function unopenedRelays(
   now: () => number,
-  wake: (id: string, missingStart?: string) => void
+  wake: (id: string, probe?: MissingRelayProbe) => void
 ) {
   const daemons = new Map<string, Daemon>()
+  const probing = new Set<string>()
   const placements = new Map<string, Parked>()
-
   function clear(id: string): void {
     const entry = placements.get(id)
     if (!entry) {
@@ -45,7 +41,6 @@ export function unopenedRelays(
       daemon.due = Infinity
     }
   }
-
   async function poll(daemon: Daemon): Promise<void> {
     const deadline = now() + POLL_MS
     daemon.due = undefined
@@ -54,13 +49,15 @@ export function unopenedRelays(
       const clients = await providerRelayRoute()?.all()
       const client = clients?.find((c) => c.getDaemonIdentity()?.launchNonce === instance)
       const first = kept.values().next().value
-      if (daemons.get(instance) !== daemon || first === undefined) {
+      const parked = first === undefined ? undefined : placements.get(first)
+      if (!parked || first === undefined || daemons.get(instance) !== daemon) {
         return
       }
       const generation = client?.getAuthenticatedConnectionGeneration()
       if (!client || generation == null) {
-        clear(first)
-        wake(first, instance)
+        probing.add(instance)
+        const retry = { instance, relayId: parked.relayId, kept: true }
+        wake(first, { retry, finish: () => probing.delete(instance) })
         return
       }
       const selected = new Map<string, Parked>()
@@ -83,8 +80,12 @@ export function unopenedRelays(
       }
       const active = reply.relays.filter(
         (info) =>
-          keptProviderRelayOutstanding(info) ||
-          keptProviderRelayAttachable(info, reply.closesFinishedRelays === true, instance)
+          relayCapabilities.keptProviderRelayOutstanding(info) ||
+          relayCapabilities.keptProviderRelayAttachable(
+            info,
+            reply.closesFinishedRelays === true,
+            instance
+          )
       )
       const present = new Set(active.map(({ relayId }) => relayId))
       selected.forEach((entry, id) => {
@@ -98,11 +99,9 @@ export function unopenedRelays(
       daemon.due = kept.size ? deadline : Infinity
     }
   }
-
   return {
-    park(id: string, placement: Placement, poll: boolean): void {
+    park(id: string, instance: string, relayId: string, poll: boolean): void {
       clear(id)
-      const instance = placement.daemon.instance
       let daemon = daemons.get(instance)
       if (!daemon) {
         const byRelay = new Map<string, Set<string>>()
@@ -122,7 +121,6 @@ export function unopenedRelays(
         }
         daemons.set(instance, daemon)
       }
-      const { relayId } = placement
       const group = daemon.byRelay.get(relayId) ?? new Set()
       group.add(id)
       daemon.byRelay.set(relayId, group)
@@ -136,8 +134,13 @@ export function unopenedRelays(
     },
     tick(): void {
       const at = now()
-      daemons.forEach((daemon) => {
-        if ((daemon.due ?? Infinity) <= at) {
+      daemons.forEach((daemon, start) => {
+        if ((daemon.due ?? Infinity) > at) {
+          return
+        }
+        if (probing.has(start)) {
+          daemon.due = at + POLL_MS
+        } else {
           void poll(daemon)
         }
       })

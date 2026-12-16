@@ -118,6 +118,7 @@ export async function openStructuredAgentSessionConversationJournal(
     clientOperationId: `read-restore:${sessionId}`,
     expectedRuntimeFence: fence
   })
+  const identity = journalIdentityFor(record, params)
   const { store } = deps
   // An agent the terminal host kept running is not gone: its turn, sends and queue go on once it
   // reattaches, so nothing of the last run is recovered or settled here.
@@ -130,7 +131,7 @@ export async function openStructuredAgentSessionConversationJournal(
   const keptWriter =
     kept || (options.acquisition && keptRunningProviderRelayPid(sessionId) !== null)
   const journal = await openAgentSessionJournal({
-    identity: journalIdentityFor(record, params),
+    identity,
     database: deps.journalDatabase,
     ...(kept ? {} : { recover: { fence } }),
     ...(keptWriter ? { keptWriter: true as const } : {}),

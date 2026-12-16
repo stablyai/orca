@@ -5,7 +5,6 @@ import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import { isOwnerObservationAtRest } from '../host/structured-agent-session-at-rest-history-refresh'
 import { openStructuredAgentSessionConversationJournal } from '../host/structured-agent-session-conversation-open'
 import type { UnopenedRootRecoveryDeps } from './structured-agent-session-unopened-root-recovery'
-
 export function recoverUnopenedRoot(
   deps: UnopenedRootRecoveryDeps,
   id: string,
@@ -41,11 +40,11 @@ export function recoverUnopenedRoot(
       return
     }
     if (placement?.kind === 'relayed' && verdict !== 'gone') {
-      return { placement, kept: verdict === 'kept' }
+      const { daemon, relayId } = placement
+      return { instance: daemon.instance, relayId, kept: verdict === 'kept' }
     }
-    const openDeps = retry
-      ? { ...deps.openDeps, logger: { ...deps.logger, warn: () => {} } }
-      : deps.openDeps
+    const logger = retry ? { ...deps.logger, warn: () => {} } : deps.openDeps.logger
+    const openDeps = { ...deps.openDeps, logger }
     const opened = await openStructuredAgentSessionConversationJournal(openDeps, view, {
       skipStaleOnIncomplete: true,
       onJournalOpened: (journal) => observed(journal.observationHandle()),

@@ -1,10 +1,6 @@
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import type { StructuredAgentSessionHostDeps as HostDeps } from '../host/structured-agent-session-host-types'
-import {
-  deferRecovery,
-  isPermanentJournalFailure,
-  type RecoveryRetry
-} from './structured-agent-session-recovery-retry'
+import * as retryPolicy from './structured-agent-session-recovery-retry'
 
 export type UsageLimitCutReads = {
   sessions: ReadonlyMap<string, unknown>
@@ -23,7 +19,7 @@ type Deps = UsageLimitCutReads & {
   switchReset: (id: string, cut: HostUsageLimitCut) => HostUsageLimitCut
 }
 
-type PointRetry = RecoveryRetry & { promoted: boolean }
+type PointRetry = retryPolicy.RecoveryRetry & { promoted: boolean }
 
 /** The cuts of chats that aren't loaded, read from history a few per pass. */
 export class UsageLimitColdCuts {
@@ -34,7 +30,7 @@ export class UsageLimitColdCuts {
   private readonly delayed = new Map<string, PointRetry>()
   /** Chats whose sweep read threw, so each failure is logged once rather than every pass. */
   private readonly sweepFailures = new Set<string>()
-  private filterRetry?: RecoveryRetry
+  private filterRetry?: retryPolicy.RecoveryRetry
   private readonly activeReads = new Map<Set<string>, readonly string[]>()
   private readonly points = new Map<string, Promise<HostUsageLimitCut | null>>()
 
@@ -110,11 +106,11 @@ export class UsageLimitColdCuts {
         if (loaded) {
           throw error
         }
-        if (isPermanentJournalFailure(error)) {
+        if (retryPolicy.isPermanentJournalFailure(error)) {
           this.cuts.set(id, 'damage')
         } else {
           const promoted = retry?.promoted ?? false
-          this.delayed.set(id, { ...deferRecovery(this.now(), retry), promoted })
+          this.delayed.set(id, { ...retryPolicy.deferRecovery(this.now(), retry), promoted })
           if (!promoted) {
             this.unpromoted.add(id)
           }
@@ -200,7 +196,7 @@ export class UsageLimitColdCuts {
                 error
               })
             }
-            this.filterRetry = deferRecovery(this.now(), this.filterRetry)
+            this.filterRetry = retryPolicy.deferRecovery(this.now(), this.filterRetry)
           }
         }
       }

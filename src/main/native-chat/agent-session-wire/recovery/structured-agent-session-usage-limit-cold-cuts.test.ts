@@ -6,10 +6,7 @@ import { readJournalSqlDatabase } from '../../agent-session-journal/journal-sql-
 import { JournalSqlScope } from '../../agent-session-journal/journal-sql-scope'
 import { JournalSqlStatusContext } from '../../agent-session-journal/journal-sql-status-context'
 import { readJournalSqlUsageLimitCut } from '../../agent-session-journal/journal-sql-status-cuts'
-import {
-  JournalDamageError,
-  JournalUnreleasedSchemaError
-} from '../../agent-session-journal/replay/journal-open-failure'
+import * as journalOpen from '../../agent-session-journal/replay/journal-open-failure'
 import { JournalOutcomeDecodeError } from '../../agent-session-journal/writing/journal-write-guards'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
@@ -211,7 +208,7 @@ it('does not retry failed cold reads until hidden/shown or opened, falls back on
     readSavedCut: async (id) => {
       pointReads.push(id)
       if (failColdRead) {
-        throw new JournalDamageError('corrupt journal')
+        throw new journalOpen.JournalDamageError('corrupt journal')
       }
       return null
     },
@@ -308,7 +305,7 @@ it('retries cold cuts fairly, promotes once on reader success, and retains typed
   let now = 0
   const damage = new Map<string, Error>([
     ['sqlite', Object.assign(new Error('storage'), { code: 'ERR_SQLITE_ERROR', errcode: 11 })],
-    ['schema', new JournalUnreleasedSchemaError('schema')],
+    ['schema', new journalOpen.JournalUnreleasedSchemaError('schema')],
     ['decode', new JournalOutcomeDecodeError('decode')]
   ])
   const botCut = { turnItemId: 'turn', resetsAt: RESET_AT, chain: 0 }
@@ -334,17 +331,16 @@ it('retries cold cuts fairly, promotes once on reader success, and retains typed
   now = 1_000
   await cold.readUnread(['healthy'])
   expect(attempts()).toEqual(['bot', 'healthy'])
-  await cold.readUnread(['bot', ...damage.keys()])
+  const cohort = ['bot', ...damage.keys()]
+  await cold.readUnread(cohort)
   expect(attempts()).toEqual(['bot', 'healthy', 'bot', 'sqlite', 'schema'])
-  await cold.readUnread(['bot', ...damage.keys()])
+  await cold.readUnread(cohort)
   for (const due of [21_000, 61_000, 141_000, 301_000, 601_000, 901_000]) {
-    now = due - 1
     const before = cutRead.mock.calls.length
-    await cold.readUnread(['bot', ...damage.keys(), 'healthy'])
-    expect(cutRead).toHaveBeenCalledTimes(before)
-    now = due
-    await cold.readUnread(['bot', ...damage.keys()])
-    expect(cutRead).toHaveBeenCalledTimes(before + 1)
+    for (now of [due - 1, due]) {
+      await cold.readUnread([...cohort, 'healthy'])
+      expect(cutRead).toHaveBeenCalledTimes(before + Number(now === due))
+    }
   }
   expect(await cold.read('bot')).toEqual(botCut)
   expect(attempts().filter((id) => id !== 'bot')).toEqual(['healthy', ...damage.keys()])

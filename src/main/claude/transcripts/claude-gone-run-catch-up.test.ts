@@ -354,15 +354,14 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
   const projects = join(fallbackHome, 'projects')
   const hashed = join(projects, `${cwd.replaceAll('/', '-').slice(0, 200)}-abcd1234`)
   await rename(join(projects, '-workspace'), hashed)
-  const resolved = findClaudeSessionFile(projects, PROVIDER, { cwd, strictErrors: true })
-  await expect(resolved).resolves.toBe(join(hashed, `${PROVIDER}.jsonl`))
+  const resolved = await findClaudeSessionFile(projects, PROVIDER, { cwd, strictErrors: true })
+  expect(resolved).toBe(join(hashed, `${PROVIDER}.jsonl`))
   vi.mocked(lstat).mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
   expect((await relaunchAfter(finished, {}, true)).state).toBe('running')
   const lookup = vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockResolvedValue(null)
   asyncHomes.mockRejectedValueOnce(new Error('roster unavailable'))
-  for (const state of ['running', 'interrupted']) {
-    expect((await relaunchAfter([], {}, true)).state).toBe(state)
-  }
+  expect((await relaunchAfter([], {}, true)).state).toBe('running')
+  expect((await relaunchAfter([], {}, true)).state).toBe('interrupted')
   expect(asyncHomes).toHaveBeenLastCalledWith({ strictErrors: true })
   expect(lookup.mock.calls.every(([, , options]) => options?.strictErrors)).toBe(true)
 })
@@ -385,7 +384,7 @@ it('admits no terminal append when retirement races the exact turn read', async 
   expect(retired.signal.aborted).toBe(true)
   expect(opened.state).toBe('running')
   const writes = append.mock.calls.map(([batch]) => batch.settlementId)
-  expect(writes.filter((id) => id.startsWith('claude-transcript-turn-end:'))).toEqual([])
+  expect(writes.some((id) => id.startsWith('claude-transcript-turn-end:'))).toBe(false)
 })
 
 it('a task-notification provider cycle after an interrupted user turn does not falsely complete the user turn', async () => {
