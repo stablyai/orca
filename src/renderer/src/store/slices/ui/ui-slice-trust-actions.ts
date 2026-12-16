@@ -254,7 +254,7 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
                 },
                 startedAt: Date.now(),
                 saving: false,
-                preferences: { appRailAutoHide: false }
+                preferences: {}
               }
             : null
       })),

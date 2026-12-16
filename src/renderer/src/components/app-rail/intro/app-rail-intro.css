@@ -1,11 +1,11 @@
 /* The intro card's hero: the rail slides in, then Activity rows arrive one by one, on a 7s loop. */
 @keyframes orca-app-rail-intro-rail-in {
   0% {
-    margin-left: -2.125rem;
+    transform: translateX(-100%);
   }
   10%,
   100% {
-    margin-left: 0;
+    transform: none;
   }
 }
 

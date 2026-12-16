@@ -1,9 +1,24 @@
 import { expect, it } from 'vitest'
 import { buildActiveViewUnloadPatch } from '@/app-shell/startup/active-view-persist'
+import { selectAppRailAutoHide } from '@/components/app-rail/app-rail-layout'
 import { capturePersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import { buildActivationStateTransition } from '@/lib/workspace/activation/worktree-activation-visit'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import { createUIStore, makePersistedUI } from './ui-slice-test-harness'
+
+it('docks the preview without overwriting saved auto-hide unless the user changes it', () => {
+  const store = createUIStore()
+  const settings = { experimentalAppRail: false, appRailAutoHide: true }
+  const autoHide = () => selectAppRailAutoHide({ ...store.getState(), settings })
+  store.getState().setAppRailIntroStage('preview')
+  expect(autoHide()).toBe(false)
+  expect(store.getState().appRailPreview?.preferences).not.toHaveProperty('appRailAutoHide')
+
+  store.getState().updateAppRailPreferences({ appRailAutoHide: true })
+  expect(autoHide()).toBe(true)
+  store.getState().updateAppRailPreferences({ appRailAutoHide: false })
+  expect(store.getState().appRailPreview?.preferences.appRailAutoHide).toBe(false)
+})
 
 it('keeps preview navigation out of both the debounced sidebar write and the quit patch', () => {
   const store = createUIStore()
