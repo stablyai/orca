@@ -163,6 +163,9 @@ describe('browser tab owner-window routing invariants', () => {
     const ready = (w: BrowserTargetWindowHost, worktreeId: string) =>
       resolveReadyBrowserTargetWindowId(w, { worktreeId }, 1_000)
     const pending = ready(host, WS_POPOUT)
+    await expect(
+      resolveReadyBrowserTargetWindowId(host, { worktreeId: WS_POPOUT }, 10)
+    ).rejects.toThrow('No renderer window became ready in time')
     popout.ready()
     expect(await pending).toBe(7)
     const tabSpec = {

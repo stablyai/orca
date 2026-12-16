@@ -21,6 +21,7 @@ export type BrowserTargetWindowResolution =
   | { kind: 'fallback'; windowId: number }
 
 const NO_WINDOW = 'No renderer window available'
+const NOT_READY = 'No renderer window became ready in time'
 const MAX_TRANSFER_HOPS = 3
 
 /** Resolve the window for a browser target without misrouting an owned workspace to an unrelated window. */
@@ -78,16 +79,19 @@ export async function resolveReadyBrowserTargetWindowId(
   for (let hop = 0; hop < MAX_TRANSFER_HOPS; hop++) {
     const remaining = Math.max(0, deadline - Date.now())
     if (remaining === 0) {
-      return windowId
+      throw new Error(NOT_READY)
     }
-    await desktop.whenBrowserTabsReady(windowId, remaining)
+    const ready = await desktop.whenBrowserTabsReady(windowId, remaining)
     const nextId = resolveBrowserTargetWindowId(host, target)
     if (nextId === windowId) {
+      if (!ready) {
+        throw new Error(NOT_READY)
+      }
       return nextId
     }
     windowId = nextId
   }
-  return windowId
+  throw new Error(NOT_READY)
 }
 
 /** Window-routed browser renderer notifications and view wakeups for a command target host. */
