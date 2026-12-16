@@ -39,9 +39,10 @@ type ServerOwnedWorkerRow = Pick<
 
 const SERVER_OWNED_WORKERS_SQL = `SELECT r.dispatch_id, r.environment_id, r.task_id, r.status,
   r.worker_state, r.agent, r.task_settled_here, r.progress_note, r.progress_updated_at,
-  r.created_at, r.updated_at, t.spec, t.task_title, t.display_name,
+  r.created_at, r.updated_at, COALESCE(t.spec, '') AS spec,
+  CASE WHEN t.id IS NULL THEN r.task_title ELSE t.task_title END AS task_title, t.display_name,
   l.state AS link_state, l.server_name
-  FROM remote_dispatches r JOIN tasks t ON t.id = r.task_id
+  FROM remote_dispatches r LEFT JOIN tasks t ON t.id = r.task_id
   LEFT JOIN remote_run_links l ON l.conversation_id = r.conversation_id
   WHERE r.dispatch_id IN (SELECT value FROM json_each(?))`
 
