@@ -321,7 +321,7 @@ function navigateToIndex(
       }
       // Why: use setActiveView (not open*Page) so replay doesn't mutate previousViewBefore* or fire page-open side effects.
       viewActivator(targetEntry)
-      set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
+      set({ worktreeNavHistoryIndex: targetIndex })
     } else {
       if (!activator) {
         // Why: warn (not a silent no-op) so a missing activator is diagnosable.
@@ -333,7 +333,7 @@ function navigateToIndex(
       // Why: `false` is the activator's only failure signal — advance the index only on success.
       const result = activator(targetEntry)
       if (result !== false) {
-        set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
+        set({ worktreeNavHistoryIndex: targetIndex })
       }
     }
   } finally {
