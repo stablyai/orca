@@ -4,6 +4,7 @@ import {
   onTeamCapabilitiesInvalidated
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { PluginService } from '../../plugins/plugin-service'
+import type { ApproveRequiredPlugin } from '../../plugins/catalog/required-team-plugin-installation'
 import { BrowserWindow } from 'electron'
 import { recordRequiredPluginFailures } from '../../plugins/catalog/required-plugin-failures'
 import type { Store } from '../../persistence/loading-store/store'
@@ -51,6 +52,7 @@ export function watchTeamPluginPolicy(
   let disposed = false
   let lastAttemptAt = 0
   let pending = Promise.resolve()
+  const pendingApprovals = new Map<string, { fingerprint: string; required: () => boolean }>()
   let pendingInitialRefresh = options?.initialRefresh ?? null
   let initialRefreshFailed = false
   if (pendingInitialRefresh) {
@@ -99,6 +101,7 @@ export function watchTeamPluginPolicy(
     }
     if (changed) {
       policyRevision += 1
+      pendingApprovals.clear()
       publish(scope)
       options?.onPolicyChanged?.()
     }
@@ -147,11 +150,13 @@ export function watchTeamPluginPolicy(
         const [
           { marketplace, installer },
           { installRequiredTeamPlugins },
+          { enableIfDataPlugin },
           { createStaleMarketplaceRefresh, MISSING_SNAPSHOT_RETRY_MS },
           { applyPluginConsent }
         ] = await Promise.all([
           getMarketplaceServices(),
           import('../../plugins/catalog/required-team-plugin-installation'),
+          import('../../plugins/catalog/plugin-one-click-enable'),
           import('../../plugins/catalog/plugin-marketplace-stale-refresh'),
           import('../../plugins/activation/plugin-enablement')
         ])
@@ -163,22 +168,59 @@ export function watchTeamPluginPolicy(
           refreshSource: marketplace.refreshSourceShared
         })
         const refreshStale = refreshStaleCatalogs
+        const approve: ApproveRequiredPlugin = (pluginKey, reviewedFingerprint, required) =>
+          applyPluginConsent({
+            store,
+            pluginService: plugins,
+            pluginKey,
+            reviewedFingerprint,
+            decision: 'approve',
+            teamRequirementStillApplies: () => stillAllowed() && required()
+          })
+        // A published install is already compliant, so the next pass skips its approval.
+        if (discovery.enabled) {
+          for (const [pluginKey, { fingerprint, required }] of pendingApprovals) {
+            await enableIfDataPlugin({
+              pluginKey,
+              installedFingerprint: fingerprint,
+              findValidPlugin: (key) => plugins.findValidPlugin(key),
+              approve: (key, reviewed) => approve(key, reviewed, required)
+            })
+            if (!stillAllowed()) {
+              return
+            }
+            pendingApprovals.delete(pluginKey)
+          }
+        }
+        const scopedInstaller: typeof installer = Object.create(installer)
+        scopedInstaller.install = async (preview, options) => {
+          const required = options?.stillAllowed
+          const allowed = () => stillAllowed() && required?.() !== false
+          if (!allowed()) {
+            throw new Error('Required plugin installation was superseded')
+          }
+          const result = await installer.install(preview, { ...options, stillAllowed: allowed })
+          if (result.ok && !result.repositoryMoved && required && policyIsCurrent()) {
+            pendingApprovals.set(result.pluginKey, {
+              fingerprint: result.consentFingerprint,
+              required
+            })
+          }
+          return result
+        }
         const failures = await installRequiredTeamPlugins(
           marketplace,
-          installer,
+          scopedInstaller,
           plugins,
           () => (stillAllowed() ? refreshStale(MISSING_SNAPSHOT_RETRY_MS) : Promise.resolve()),
-          (pluginKey, reviewedFingerprint, teamRequirementStillApplies) =>
-            applyPluginConsent({
-              store,
-              pluginService: plugins,
-              pluginKey,
-              reviewedFingerprint,
-              decision: 'approve',
-              teamRequirementStillApplies: () => stillAllowed() && teamRequirementStillApplies()
-            })
+          approve
         )
         if (stillAllowed()) {
+          if (discovery.enabled) {
+            pendingApprovals.clear()
+          } else if (pendingApprovals.size) {
+            pendingScan = { scanId: plugins.getLatestEnqueuedScanId() + 1, inFlight: false }
+          }
           publish(scope, failures)
         }
       })

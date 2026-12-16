@@ -1,6 +1,7 @@
 import type { ProfileStateWriteWorkerClient } from './profile-state-writer-worker-client'
 
 const SHORT_REOPEN_EXTENSION_THRESHOLD = 2
+const REOPEN_MARGIN_MS = 15_000
 
 export class ProfileStateIdleWriterStop {
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -65,7 +66,7 @@ export class ProfileStateIdleWriterStop {
     if (elapsedSinceLastActivityMs <= max) {
       this.consecutiveShortReopens += 1
       if (this.consecutiveShortReopens >= SHORT_REOPEN_EXTENSION_THRESHOLD) {
-        this.extendedDelayMs = max
+        this.extendedDelayMs = Math.min(max, elapsedSinceLastActivityMs + REOPEN_MARGIN_MS)
       }
     } else {
       // Spacing past maxDelayMs decays back to fast reclamation for future idle periods.

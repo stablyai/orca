@@ -22,29 +22,28 @@ function chunk(
 }
 
 describe('main chunk isolation guard', () => {
-  it('rejects deferred plugin runtime and catalog modules absorbed into entry, boot, or plugin-startup', () => {
-    const bootWithRuntime = chunk('main-lazy-boot', 'chunks/main-lazy-boot-abc.js', {
-      modules: ['/repo/src/main/plugins/runtime/plugin-runtime-binding.ts']
-    })
+  it.each([
+    { modules: ['/repo/src/main/plugins/runtime/plugin-runtime-binding.ts'] },
+    { modules: ['/repo/src/main/plugins/catalog/plugin-marketplace-service.ts'] },
+    {
+      modules: [
+        '/repo/src/main/runtime/rpc/methods/plugins/plugin-list-rpc.ts',
+        '/repo/src/main/plugins/discovery/plugin-client-list.ts',
+        '/repo/src/main/plugins/discovery/plugin-discovery.ts'
+      ]
+    }
+  ])('rejects deferred plugins folded into boot with $modules', ({ modules }) => {
+    const boot = chunk('main-lazy-boot', 'chunks/main-lazy-boot.js', { modules })
     expect(() =>
       assertDeferredPluginAndBackendReadyIsolation(
-        [bootWithRuntime],
-        new Map([[bootWithRuntime.fileName, bootWithRuntime]]),
+        [boot],
+        new Map([[boot.fileName, boot]]),
         () => null
       )
     ).toThrow(/statically contains deferred plugin module/)
+  })
 
-    const bootWithCatalog = chunk('main-lazy-boot', 'chunks/main-lazy-boot-cat.js', {
-      modules: ['/repo/src/main/plugins/catalog/plugin-marketplace-service.ts']
-    })
-    expect(() =>
-      assertDeferredPluginAndBackendReadyIsolation(
-        [bootWithCatalog],
-        new Map([[bootWithCatalog.fileName, bootWithCatalog]]),
-        () => null
-      )
-    ).toThrow(/statically contains deferred plugin module/)
-
+  it('rejects catalog modules in plugin startup and deferred plugin runtime in entry', () => {
     const pluginStartupWithCatalog = chunk(
       'main-lazy-plugin-startup',
       'chunks/main-lazy-plugin-startup-abc.js',

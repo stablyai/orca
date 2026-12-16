@@ -81,6 +81,8 @@ export const FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES = [
 export const FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES = [
   ...PLUGIN_STARTUP_ROOT_SUFFIXES,
   '/src/main/plugins/plugin-service.ts',
+  '/src/main/plugins/discovery/plugin-client-list.ts',
+  '/src/main/plugins/discovery/plugin-discovery.ts',
   '/src/main/plugins/runtime/plugin-runtime-binding.ts',
   '/src/main/plugins/runtime/plugin-runtime-rpc.ts',
   '/src/main/plugins/catalog/plugin-kill-list-service.ts',

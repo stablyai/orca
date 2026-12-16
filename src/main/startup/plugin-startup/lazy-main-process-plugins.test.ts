@@ -11,10 +11,8 @@ import {
   type AppEnvironment
 } from '../../../shared/app-lifecycle/app-environment'
 import type * as DisabledPluginReconciliation from './disabled-plugin-reconciliation'
-import {
-  hasPluginMarkedHostEntries,
-  reconcileDisabledPluginAutomations
-} from './disabled-plugin-reconciliation'
+import { hasPluginMarkedHostEntries } from './disabled-plugin-reconciliation'
+import type { RuntimeAutomationBatchUpdate } from '../../runtime/integrations/automations/runtime-automation-batch-update'
 import type * as IdlePluginInventory from './idle-plugin-inventory'
 import { setupMainProcessPlugins } from './lazy-main-process-plugins'
 import type { InitializeMainProcessPluginsOptions } from './main-process-plugins'
@@ -252,28 +250,29 @@ describe('disabled plugin host-list detection and automation pause', () => {
   })
 
   it('pauses active plugin automations synchronously without gating launch on disk flush', async () => {
-    let pausedSynchronously = false
+    const automation = {
+      id: 'auto-1',
+      enabled: true,
+      createdBy: { kind: 'plugin', pluginKey: 'acme.demo' }
+    }
     const flushGate = Promise.withResolvers<void>()
     const core = createTestCore({
-      listAutomationsForScope: () => ({
-        automations: [
-          {
-            id: 'auto-1',
-            createdBy: { kind: 'plugin', pluginKey: 'acme.demo' }
-          }
-        ]
-      }),
-      updateAutomations: vi.fn(() => {
-        pausedSynchronously = true
+      listAutomationsForScope: () => ({ automations: [automation] }),
+      updateAutomations: ([entry]: RuntimeAutomationBatchUpdate[]) => {
+        Object.assign(automation, entry.updates)
         return flushGate.promise.then(() => [])
-      })
+      }
     })
 
-    const persistence = reconcileDisabledPluginAutomations(core)
-    expect(pausedSynchronously).toBe(true)
-    expect(persistence).not.toBeNull()
+    const setup = setupMainProcessPlugins(core, createTestStore())
+    expect(automation.enabled).toBe(false)
+    await setup
+    const persistence = core.pendingDisabledPluginAutomationPersistence
+    expect(await Promise.race([persistence, 'pending'])).toBe('pending')
     flushGate.resolve()
     await persistence
+    expect(core.pendingDisabledPluginAutomationPersistence).toBeNull()
+    core.stopLazyPluginWatchers?.()
   })
 })
 

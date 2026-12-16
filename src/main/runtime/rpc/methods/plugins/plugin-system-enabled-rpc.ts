@@ -141,8 +141,8 @@ export async function handleSetPluginSystemEnabledRpc(input: {
 
   const settle = async (): Promise<ToggleResult> => {
     let initialRefresh: Promise<void> | null = null
-    let coldStartPending = !warmService
-    if (coldStartPending && !enabled) {
+    let refreshPending = true
+    if (!warmService && !enabled) {
       const idle = await listIdlePluginsForRpc()
       if (idle !== null) {
         tracker.assertCurrent(false)
@@ -163,14 +163,14 @@ export async function handleSetPluginSystemEnabledRpc(input: {
       }
       await initialRefresh
       tracker.assertCurrent(enabled)
-      coldStartPending = false
+      refreshPending = false
       const plugins = await input.listPlugins()
       tracker.assertCurrent(enabled)
       return { enabled, plugins }
     } catch (error) {
-      if (enabled && (coldStartPending || isPluginSystemBlockedByTeamPolicy())) {
+      if (enabled && (refreshPending || isPluginSystemBlockedByTeamPolicy())) {
         await rollbackEnableIfOwner(toggle, tracker, priorEnabled, initialRefresh)
-      } else if (!enabled && coldStartPending) {
+      } else if (!enabled && !warmService && refreshPending) {
         const idle = await listIdlePluginsForRpc()
         if (idle !== null) {
           tracker.assertCurrent(false)

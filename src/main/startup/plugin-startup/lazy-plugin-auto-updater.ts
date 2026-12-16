@@ -27,6 +27,7 @@ export class LazyPluginAutoUpdater {
   private reviewNotices: PluginUpdateReviewNotices | null = null
   private pending: Promise<PluginAutoUpdater> | null = null
   private approvedRevision: number | null = null
+  private runningRevision: number | null = null
   private disposed = false
 
   constructor(private readonly deps: LazyPluginAutoUpdaterDeps) {}
@@ -53,10 +54,15 @@ export class LazyPluginAutoUpdater {
       return
     }
     void this.load()
-      .then((updater) => {
+      .then(async (updater) => {
+        if (this.runningRevision !== null && this.runningRevision !== this.approvedRevision) {
+          // Join even timer-started work. An idle run exits while the revisions differ.
+          await updater.run().catch(() => {})
+        }
         if (this.approvedRevision !== revision) {
           return
         }
+        this.runningRevision = revision
         updater.syncPeriodicRun(true)
         return updater.run()
       })
@@ -110,8 +116,9 @@ export class LazyPluginAutoUpdater {
                 const settings = store.getSettings()
                 return (
                   this.approvedRevision !== null &&
+                  this.runningRevision === this.approvedRevision &&
                   pluginService.getCurrentDiscovery()?.enablementRevision ===
-                    this.approvedRevision &&
+                    this.runningRevision &&
                   isPluginSystemEffectivelyEnabled(settings) &&
                   isPluginAutoUpdateOn(settings)
                 )

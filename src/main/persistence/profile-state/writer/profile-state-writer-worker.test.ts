@@ -331,10 +331,10 @@ describe('persistent profile state write worker', () => {
     idleStop.recordIdleStop()
     now = 120_000
     idleStop.recordReopen()
-    expect(idleStop.effectiveDelayMs()).toBe(120_000)
+    expect(idleStop.effectiveDelayMs()).toBe(75_000)
 
-    // 150 s elapsed since last activity at 120_000 (even though stopped only 30 s) decays back to 45 s.
-    now = 240_000
+    // 150 s elapsed since last activity at 120_000 decays back to 45 s.
+    now = 195_000
     idleStop.recordIdleStop()
     now = 270_000
     idleStop.recordReopen()
