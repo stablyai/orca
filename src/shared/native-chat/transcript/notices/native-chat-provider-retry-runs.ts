@@ -5,14 +5,15 @@ import {
   agentJournalSubmissionKey,
   parseAgentJournalItemKey
 } from '../../../agent-session/journal/agent-session-journal-item-key'
-import { START_FAILURE_ROW_PREFIX } from '../../../agent-session/failures/structured-agent-session-start-failure-row-key'
+import { structuredAgentSessionStartFailureRowIdentity } from '../../../agent-session/failures/structured-agent-session-start-failure-row-key'
 import { RESTART_CONTINUATION_ROW_PREFIX } from '../../../agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import {
   AGENT_SESSION_RESTART_CONTINUATION_ASKED_NOTE as ASKED,
   AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE as REFUSED,
   AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE as UNCONFIRMED,
   AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE as DISCONNECTED,
-  isRestartContinuationInstruction
+  isRestartContinuationInstruction,
+  isRestartOwnershipRefusal
 } from '../../../agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import {
   agentJournalItemSubagentId,
@@ -38,6 +39,8 @@ function isHiddenLiveProviderRetryRow(message: NativeChatMessage): boolean {
     agentJournalItemSubagentId(message) === null
   )
 }
+
+const START_FAILURE_ROW_PREFIX = structuredAgentSessionStartFailureRowIdentity('').clientMessageId
 
 function isRestartStatusCandidate(id: string): boolean {
   if (id[0] !== 'o') {
@@ -181,7 +184,10 @@ function restartOutcome(
     }
     if (block.tone === 'error') {
       if (block.text === DISCONNECTED) {
-        return { type: 'text', text: DISCONNECTED, tone: 'error' }
+        return previous?.restartFailureId &&
+          isRestartOwnershipRefusal(previous.failure?.refusal?.code)
+          ? { ...previous, text: DISCONNECTED }
+          : { type: 'text', text: DISCONNECTED, tone: 'error' }
       }
       return previous?.restartFailureId ? previous : { type: 'text', text: REFUSED, tone: 'error' }
     }

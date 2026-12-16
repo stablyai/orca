@@ -243,6 +243,33 @@ it('isolates restart display from handoff bytes and a later rejected human messa
     expect(appended).toEqual(fresh)
     expect(appended[2]).toBe(prior[2])
   }
+  const disconnected = {
+    type: 'text',
+    tone: 'error' as const,
+    text: "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue."
+  }
+  const offline = item(11, refusal.itemId, {
+    kind: 'status',
+    tone: disconnected.tone,
+    text: disconnected.text
+  })
+  const ownership = {
+    kind: 'restartFailed',
+    refusal: { code: 'agent_session_ownership_unknown' }
+  } as const
+  for (const failure of [ownership, { kind: 'notSignedIn', account: 'managed' } as const]) {
+    const cause = item(9, firstFailure.itemId, {
+      kind: 'status',
+      tone: 'error',
+      text: 'Start failed.',
+      failure
+    })
+    expect(build([...normal, accepted, cause, offline]).at(-1)?.blocks).toEqual([
+      failure === ownership
+        ? { ...disconnected, failure, restartFailureId: cause.itemId }
+        : disconnected
+    ])
+  }
   const untoned = item(7, success.itemId, { kind: 'status', text: 'Continued.' })
   for (const proof of [success, untoned, item(8, 'answer', message('Resumed.', 'assistant'))]) {
     expect(suffix(build([...normal, accepted, proof, start])).at(-1)).toEqual(attach)

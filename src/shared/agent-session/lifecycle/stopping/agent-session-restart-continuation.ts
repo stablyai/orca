@@ -54,6 +54,17 @@ export const AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE =
 export const AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE =
   "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message."
 
+/** Personal messages meet these refusals too; advise retry instead. */
+const OWNERSHIP_REFUSALS = new Set([
+  'agent_session_conflict',
+  'agent_session_ownership_unknown',
+  'execution_owner_reconciling'
+])
+
+export function isRestartOwnershipRefusal(code: string | undefined): boolean {
+  return OWNERSHIP_REFUSALS.has(code ?? '')
+}
+
 /** For unreachable chats, the restart list names the repair; advising a send would repeat the refusal. */
 export const AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE =
   "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue."
