@@ -113,7 +113,6 @@ export async function prepareOffscreenProfile<T>(
     cancelled.reject(new Error('Tab registration timed out'))
   }, OFFSCREEN_REGISTRATION_TIMEOUT_MS)
   const wait = (work: Promise<unknown>): Promise<unknown> => Promise.race([work, cancelled.promise])
-  let extensionsReady = false
   try {
     while (true) {
       try {
@@ -127,13 +126,11 @@ export async function prepareOffscreenProfile<T>(
           )
           assertOffscreenSessionReady(profile.partition)
         }
-        if (!extensionsReady) {
-          await wait(browserSessionRegistry.attachExtensions(profile.id))
-          const starting = whenBrowserExtensionsStartFor(profile.id)
-          if (starting) {
-            await wait(starting)
-          }
-          extensionsReady = true
+        // A clear can interrupt an idle profile's reattach, so retry both steps after it.
+        await wait(browserSessionRegistry.attachExtensions(profile.id))
+        const starting = whenBrowserExtensionsStartFor(profile.id)
+        if (starting) {
+          await wait(starting)
         }
         assertOffscreenSessionReady(profile.partition)
         break

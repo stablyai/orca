@@ -15,6 +15,7 @@ import {
 import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { guestLoads } from '../../browser/guest-lifecycle/browser-page-attach'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
   enforceLocalSshWebRtcPolicyForGuest,
@@ -46,10 +47,7 @@ import {
 } from '../../browser/document-preview/doc-preview-protocol'
 import { registerHostFrameNavigationGuard } from './host-frame-navigation-guard'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
-import {
-  gateWebviewAttachForSessionInit,
-  isWebviewFirstLoadHeldForSessionInit
-} from './webview-first-load-hold'
+import { gateWebviewAttachForSessionInit } from './webview-first-load-hold'
 import { hardenPluginFrameGuestPreferences } from './plugin-frame-guest-preferences'
 import { parseChromeExtensionUrl } from '../../../shared/browser/extensions/browser-extension-url'
 import { isBrowserExtensionSupportEnabled } from '../../browser/extensions/browser-extension-support'
@@ -317,7 +315,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       .catch((error) => {
         console.warn('[browser-sign-in-import] Failed to load sign-in import offers:', error)
       })
-    if (!routeGuest && !isWebviewFirstLoadHeldForSessionInit(guest)) {
+    if (!routeGuest && !guestLoads.has(guest)) {
       startBrowserPageAttach(guest)
     }
   })

@@ -204,25 +204,27 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-it('keeps a new login that arrives while earlier cookies are still restoring', async () => {
-  const { jars, targets } = await launchProfiles()
-  const { restoreUnpartitionedCookies } =
-    await import('./browser-session-cookie-unpartitioned-restore')
+it.each(['save', 'quit'])('keeps a concurrent login partitioned on %s', async (mode) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { jars, restore, snapshots } = await launchProfiles()
+  const [first, saved] = ['first', 'sid'].map((name) => sessionCookie(name, 'example.com'))
+  const partitionKey = { topLevelSite: 'https://a.example', hasCrossSiteAncestor: true }
+  const twin = { ...saved, value: 'fresh', partitionKey }
+  io.cdpReply = { cookies: [first, twin] }
   const jar = jars.get('a')!
   const set = jar.cookies.set
   jar.cookies.set = async (cookie) => {
     await set(cookie)
     if (cookie.name === 'first') {
-      await set({ url: 'https://example.com/', name: 'sid', value: 'fresh' })
+      await set({ url: 'https://example.com/', name: 'sid', value: 'fresh', secure: true })
       await settle()
     }
   }
-  const result = await restoreUnpartitionedCookies(targets.get('a')!, [
-    sessionCookie('first', 'example.com'),
-    sessionCookie('sid', 'example.com')
-  ])
+  await snapshots.writeSessionCookieSnapshot(fileFor('a'), [first, saved])
+  await restore.restoreSnapshotTargets([{ label: 'a', filePath: fileFor('a'), partition: PART_A }])
   expect((await jar.cookies.get()).find((cookie) => cookie.name === 'sid')?.value).toBe('fresh')
-  expect(result.leftovers).toEqual([])
+  await (mode === 'save' ? elapse(30_000) : restore.flushBrowserSessionCookiesOnQuit())
+  expect(storedCookies('a')).toEqual(mode === 'save' ? [first, twin, saved] : [first, saved])
 })
 
 it('saves new session cookies after the keychain recovers without another change', async () => {

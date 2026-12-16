@@ -8,15 +8,16 @@ import { isBrowserExtensionSupportEnabled } from '../../browser/extensions/brows
 import {
   discardPendingBrowserPageAttach,
   cancelAdmittedBrowserPageAttach,
+  guestLoads,
   startBrowserPageAttach
 } from '../../browser/guest-lifecycle/browser-page-attach'
+import { observeBrowserPageHistoryRestore } from '../../browser/guest-lifecycle/browser-page-history-restore'
+import { pages } from '../../browser/guest-lifecycle/browser-page-memory-state'
 import {
   CookieClearInProgress,
   CookieRestoreTimeout
 } from '../../browser/sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
-
-const heldDeferredAttachGuests = new WeakSet<Electron.WebContents>()
 
 export function gateWebviewAttachForSessionInit(args: {
   embedder: Electron.WebContents
@@ -74,32 +75,64 @@ function resolveWebviewSessionReady(args: {
   return { blocked: false, ready: null }
 }
 
-/** True while a marker-attached guest is waiting on deferred session init before starting its first load. */
-export function isWebviewFirstLoadHeldForSessionInit(guest: Electron.WebContents): boolean {
-  return heldDeferredAttachGuests.has(guest)
+// Commands can find the registered guest before startBrowserPageAttach installs its load promise.
+function holdGuestLoad(guest: Electron.WebContents): PromiseWithResolvers<void> {
+  const ready = Promise.withResolvers<void>()
+  void ready.promise.catch(() => {})
+  guestLoads.set(guest, ready.promise)
+  return ready
+}
+
+function discardStoppedAttach(guest: Electron.WebContents): void {
+  const pageId = discardPendingBrowserPageAttach(guest)
+  const page = pageId && pages.get(pageId)
+  if (pageId && page) {
+    // A retry must be able to commit over the saved history even without a first load.
+    observeBrowserPageHistoryRestore(pageId, page, guest)
+  }
 }
 
 // Electron forwards webview.loadURL to the guest. Queue it before Chromium starts the request.
-function holdPageNavigation(guest: Electron.WebContents): (start: boolean) => void {
-  const loadURL = guest.loadURL
+function holdPageNavigation(
+  guest: Electron.WebContents
+): (start: boolean, error?: unknown) => void {
+  const { loadURL, stop } = guest
+  let held: PromiseWithResolvers<void> | undefined = holdGuestLoad(guest)
   let queued:
     | (PromiseWithResolvers<void> & { url: string; options?: Electron.LoadURLOptions })
     | undefined
-  const abort = (): void => queued?.reject(Object.assign(new Error('ERR_ABORTED'), { errno: -3 }))
+  const aborted = (): Error => Object.assign(new Error('ERR_ABORTED'), { errno: -3 })
+  guest.stop = () => {
+    queued?.reject(aborted())
+    queued = undefined
+    held?.reject(aborted())
+    held = undefined
+    stop.call(guest)
+    // Chromium never started the request, so it won't report the stop to the reload control.
+    guest.emit('did-stop-loading')
+  }
   guest.loadURL = (url, options) => {
-    abort()
+    held ??= holdGuestLoad(guest)
+    queued?.reject(aborted())
     queued = { url, options, ...Promise.withResolvers<void>() }
     return queued.promise
   }
-  return (start) => {
+  return (start, error) => {
+    guest.stop = stop
     const request = queued
     // Attach may request its own URL or only restore history. Both paths share the latest load.
     guest.loadURL = request ? () => request.promise : loadURL
     try {
-      if (!start || !startBrowserPageAttach(guest, request?.url)) {
-        abort()
+      if (!start || !held || !startBrowserPageAttach(guest, request?.url)) {
+        guestLoads.delete(guest)
+        request?.reject(aborted())
+        held?.reject(error ?? aborted())
+        if (start && !held) {
+          discardStoppedAttach(guest)
+        }
         return
       }
+      held.resolve(guestLoads.get(guest))
     } finally {
       guest.loadURL = loadURL
     }
@@ -148,9 +181,6 @@ function holdWebviewFirstLoadUntilReady(
       return
     }
     app.off('web-contents-created', claim)
-    if (deferredPageAttach) {
-      heldDeferredAttachGuests.add(guest)
-    }
     const finishPageAttach = deferredPageAttach ? holdPageNavigation(guest) : undefined
     const cancelled = Promise.withResolvers<void>()
     let navigated = false
@@ -163,11 +193,10 @@ function holdWebviewFirstLoadUntilReady(
       guest.once('did-start-navigation', onNavigate)
     }
     guest.once('destroyed', cancelled.resolve)
-    const release = (start = false): void => {
-      heldDeferredAttachGuests.delete(guest)
+    const release = (start: boolean, error?: unknown): void => {
       guest.off('destroyed', cancelled.resolve)
       guest.off('did-start-navigation', onNavigate)
-      finishPageAttach?.(start)
+      finishPageAttach?.(start, error)
     }
     const attached = new Promise<void>((resolve) => {
       const onAttach = (
@@ -228,7 +257,7 @@ function holdWebviewFirstLoadUntilReady(
         }
       })
       .catch((error: unknown) => {
-        release()
+        release(false, error)
         console.warn(
           '[browser-session] Aborting held first load after deferred session init failure:',
           error

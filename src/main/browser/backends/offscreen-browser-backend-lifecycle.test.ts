@@ -285,7 +285,15 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     startup.resolve()
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(backend.getWebContentsId('held')).toBe(1)
+    const restarted = Promise.withResolvers<void>()
+    vi.mocked(browserSessionRegistry.attachExtensions).mockImplementationOnce(async () => {
+      mocks.extensionsReady = restarted.promise
+      return true
+    })
     releaseSwitch?.()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(backend.getWebContentsId('held')).toBe(1)
+    restarted.resolve()
     await switching
     expect(backend.getWebContentsId('held')).toBe(2)
     await backend.destroyAll()

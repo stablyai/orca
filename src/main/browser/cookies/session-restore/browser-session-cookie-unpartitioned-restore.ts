@@ -50,11 +50,20 @@ export async function restoreUnpartitionedCookies(
     return { leftovers: saved, aborted: true }
   }
   // A routed page can start signing in before the batch finishes. Live changes win, including removals.
-  const settled = new Set<string>()
-  const onChanged = (_event: Electron.Event, cookie: Cookie): void => {
+  const observed = new Set<string>()
+  const removals = new Set<string>()
+  const onChanged = (
+    _event: Electron.Event,
+    cookie: Cookie,
+    cause: string,
+    removed: boolean
+  ): void => {
     const key = liveCookieScopeKey(cookie)
     if (key) {
-      settled.add(key)
+      observed.add(key)
+      if (removed && cause !== 'overwrite') {
+        removals.add(key)
+      }
     }
   }
   target.cookies.on('changed', onChanged)
@@ -71,6 +80,7 @@ export async function restoreUnpartitionedCookies(
       [],
       { sameJar: true }
     )
+    const restored = new Set<string>()
     let aborted = false
     for (const { url, name, value, domain, hostOnly, path, secure, httpOnly, sameSite } of writes) {
       if (!canContinue()) {
@@ -78,7 +88,7 @@ export async function restoreUnpartitionedCookies(
         break
       }
       const key = cookieScopeKey(name, domain, path, hostOnly ?? false)
-      if (!key || present.has(key) || settled.has(key)) {
+      if (!key || present.has(key) || observed.has(key)) {
         continue
       }
       const writePromise = target.cookies.set({
@@ -94,7 +104,7 @@ export async function restoreUnpartitionedCookies(
       activeNativeRestoreWrites.add(writePromise)
       try {
         await writePromise
-        settled.add(key)
+        restored.add(key)
       } catch (error) {
         console.warn('[browser-session-cookies] Could not restore cookie', name, error)
       } finally {
@@ -104,9 +114,11 @@ export async function restoreUnpartitionedCookies(
     if (!canContinue()) {
       aborted = true
     }
-    const leftovers = saved.filter(
-      (cookie) => cookie.partitionKey || !settled.has(cdpCookieScopeKey(cookie) ?? '')
-    )
+    // Inserts may be partitioned twins. Let CDP check their identity without replaying sign-outs.
+    const leftovers = saved.filter((cookie) => {
+      const key = cdpCookieScopeKey(cookie)
+      return cookie.partitionKey || !key || (!restored.has(key) && !removals.has(key))
+    })
     return { leftovers, aborted }
   }).finally(() => target.cookies.off('changed', onChanged))
 }
