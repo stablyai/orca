@@ -11,7 +11,7 @@ function setup(pickDirectory: () => Promise<string | null>) {
     shell: { pickDirectory }
   })
   const updateSettings = vi.fn()
-  render(
+  const view = render(
     <ProjectsDirectorySetting
       settings={{ ...getDefaultSettings('/home/u'), projectsDir: '/old' }}
       updateSettings={updateSettings}
@@ -19,7 +19,7 @@ function setup(pickDirectory: () => Promise<string | null>) {
   )
   const input = screen.getByLabelText('Projects directory')
   const browse = screen.getByRole('button', { name: /Browse/ })
-  return { input, browse, updateSettings }
+  return { input, browse, updateSettings, ...view }
 }
 
 afterEach(() => {
@@ -68,4 +68,35 @@ describe('ProjectsDirectorySetting', () => {
 
     expect(updateSettings).toHaveBeenCalledWith({ projectsDir: '/typed' })
   })
+})
+
+it('keeps an edit made while a previous save is pending', () => {
+  const { input, updateSettings, rerender } = setup(async () => null)
+  fireEvent.change(input, { target: { value: '/a' } })
+  fireEvent.blur(input)
+  fireEvent.change(input, { target: { value: '/b' } })
+  rerender(
+    <ProjectsDirectorySetting
+      settings={{ ...getDefaultSettings('/home/u'), projectsDir: '/a' }}
+      updateSettings={updateSettings}
+    />
+  )
+  fireEvent.blur(input)
+  expect(updateSettings).toHaveBeenLastCalledWith({ projectsDir: '/b' })
+})
+
+it.each([true, false])('ends a Browse gesture on cancellation or unmount (cancel=%s)', (cancel) => {
+  const { input, browse, updateSettings, unmount } = setup(async () => null)
+  input.focus()
+  fireEvent.change(input, { target: { value: '/typed' } })
+  fireEvent.pointerDown(browse, { button: 0 })
+  fireEvent.blur(input)
+  if (cancel) {
+    fireEvent.pointerCancel(browse)
+    expect(updateSettings).toHaveBeenCalledWith({ projectsDir: '/typed' })
+    fireEvent.change(input, { target: { value: '/later' } })
+  }
+  unmount()
+  fireEvent.pointerUp(document.body)
+  expect(updateSettings).toHaveBeenCalledTimes(cancel ? 1 : 0)
 })

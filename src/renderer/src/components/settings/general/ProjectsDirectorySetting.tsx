@@ -1,4 +1,5 @@
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
+import { getGeneralWorkspaceSettingKeywords } from './general-search'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -23,10 +24,22 @@ export function ProjectsDirectorySetting({
   const value = settings.projectsDir ?? ''
   const [draftValue, setDraftValue] = useState(value)
   const draftValueRef = useRef(value)
+  const pendingSaves = useRef<string[]>([])
+  const gesture = useRef<AbortController | null>(null)
+  useEffect(() => () => gesture.current?.abort(), [])
   const skipNextBlurCommitRef = useRef(false)
   const [fallbackParent, setFallbackParent] = useState('')
 
   useEffect(() => {
+    const index = pendingSaves.current.indexOf(value)
+    if (index !== -1) {
+      pendingSaves.current.splice(0, index + 1)
+      if (draftValueRef.current !== value) {
+        return
+      }
+    } else {
+      pendingSaves.current = []
+    }
     setDraftValue(value)
     draftValueRef.current = value
   }, [value])
@@ -58,7 +71,8 @@ export function ProjectsDirectorySetting({
   const commitDraftValue = (): void => {
     const next = draftValueRef.current.trim()
     setDraft(next)
-    if (next !== value) {
+    if (next !== (pendingSaves.current.at(-1) ?? value)) {
+      pendingSaves.current.push(next)
       updateSettings({ projectsDir: next })
     }
   }
@@ -68,7 +82,7 @@ export function ProjectsDirectorySetting({
     skipNextBlurCommitRef.current = false
     if (path) {
       setDraft(path)
-      updateSettings({ projectsDir: path })
+      commitDraftValue()
       return
     }
     // Why: the Browse press skipped the blur save, so a cancelled picker saves the typed path instead.
@@ -86,7 +100,7 @@ export function ProjectsDirectorySetting({
       id={GENERAL_SETTING_ANCHORS.projectsDir}
       title={title}
       description={description}
-      keywords={['project', 'create', 'location', 'folder', 'path']}
+      keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.projectsDir)}
       className="space-y-2 py-3"
     >
       <Label htmlFor={inputId}>{title}</Label>
@@ -132,21 +146,26 @@ export function ProjectsDirectorySetting({
             }
             skipNextBlurCommitRef.current = true
             const button = e.currentTarget
-            window.addEventListener(
-              'pointerup',
-              (up) => {
-                if (up.target instanceof Node && button.contains(up.target)) {
-                  return
-                }
-                // Released outside: no click runs Browse, so save what the skipped blur did not.
-                skipNextBlurCommitRef.current = false
-                commitDraftValue()
-              },
-              { once: true }
-            )
-          }}
-          onPointerCancel={() => {
-            skipNextBlurCommitRef.current = false
+            gesture.current?.abort()
+            const controller = new AbortController()
+            gesture.current = controller
+            const finish = (event: PointerEvent): void => {
+              if (event.pointerId !== e.pointerId) {
+                return
+              }
+              controller.abort()
+              skipNextBlurCommitRef.current = false
+              if (
+                event.type === 'pointerup' &&
+                event.target instanceof Node &&
+                button.contains(event.target)
+              ) {
+                return
+              }
+              commitDraftValue()
+            }
+            window.addEventListener('pointerup', finish, { signal: controller.signal })
+            window.addEventListener('pointercancel', finish, { signal: controller.signal })
           }}
           onClick={() => void handleBrowse()}
           className="shrink-0"
