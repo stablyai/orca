@@ -3,7 +3,7 @@ import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspa
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { getHeaderCreateWorkspaceTarget } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import {
@@ -12,7 +12,10 @@ import {
 } from '@/lib/workspace/creation/project-window-create-target'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../store/types'
 
 type NewWorkspaceShortcutSeed = {
@@ -33,7 +36,7 @@ type NewWorkspaceShortcutModalData = NewWorkspaceShortcutSeed & {
 
 type ShortcutSeedState = Pick<
   AppState,
-  'repos' | 'projectHostSetups' | 'worktreesByRepo' | 'folderWorkspaces' | 'settings'
+  'repos' | 'projectHostSetups' | 'worktreesByRepo' | 'folderWorkspaces'
 >
 
 /** The focused sidebar row's create target, seeded the way the project header's + seeds it (#46995). */
@@ -46,16 +49,21 @@ function resolveShortcutSeed(
   }
   const scope = parseWorkspaceKey(focused.workspaceId)
   if (scope?.type === 'folder') {
-    const folder = state.folderWorkspaces.find((entry) => entry.id === scope.folderWorkspaceId)
+    const folder = selectFolderWorkspaces(state).find(
+      (entry) => entry.id === scope.folderWorkspaceId
+    )
     return folder ? { initialProjectGroupId: folder.projectGroupId } : null
   }
-  const rows = getIndexedWorktreesById(state.worktreesByRepo, focused.workspaceId)
+  const rows = getIndexedWorktreesById(selectWorktreesByRepo(state), focused.workspaceId)
   const worktree = rows.find((row) => getWorktreeHostIdentity(row) === focused.hostIdentity)
   const repo = worktree
-    ? findRepoForHost(state.repos, worktree.repoId, {
-        hostId: worktree.hostId ?? LOCAL_EXECUTION_HOST_ID,
-        settings: state.settings
-      })
+    ? (state.repos.find((candidate) =>
+        repoMatchesHostIdentity(
+          candidate,
+          worktree.repoId,
+          worktree.hostId ?? LOCAL_EXECUTION_HOST_ID
+        )
+      ) ?? null)
     : null
   // A row names one host's copy, so pin its host: the repo id alone can resolve to a twin on another host.
   return repo

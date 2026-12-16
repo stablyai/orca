@@ -49,6 +49,7 @@ import {
   toggleWorktreePaletteFromShortcut
 } from './settings-sidebar-ipc-bridge'
 import { switchRecentTabFromShortcut } from '../ipc-events/session-tabs/tab-lifecycle-ipc-bridge'
+import { getFocusedWorkspaceIdentity } from '@/components/sidebar/worktree-list/navigation/focused-workspace-identity'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
 
@@ -83,7 +84,7 @@ function runWindowShortcutAction(
     case 'toggleQuickCommandsMenu':
       return toggleQuickCommandsMenuFromShortcut()
     case 'openNewWorkspace':
-      return openNewWorkspaceFromShortcut(useAppStore.getState())
+      return openNewWorkspaceFromShortcut(useAppStore.getState(), getFocusedWorkspaceIdentity())
     case 'openWorkspaceBoard':
       return openWorkspaceBoardFromShortcut()
     case 'openTasks':

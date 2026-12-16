@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -45,7 +44,6 @@ function shortcutDataFor(
       projectHostSetups: [],
       worktreesByRepo: { 'repo-b': [WORKTREE_B] },
       folderWorkspaces: [FOLDER],
-      settings: createGlobalSettingsFixture(),
       activeModal: 'none',
       activeView: 'terminal',
       taskPageData: {},
