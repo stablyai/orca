@@ -21,7 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatDisplayTextBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import {
   NATIVE_CHAT_NOTICE_COPY,
   nativeChatNoticeLook,
@@ -79,7 +79,7 @@ export function NativeChatNoticeRow({
   hostAgentName,
   suppressUsageLimitRow = true
 }: {
-  block: NativeChatTextBlock
+  block: NativeChatDisplayTextBlock
   /** The transcript row's message, so a plan's code blocks keep their wrap past the row's mount. */
   messageId?: string
   timestamp?: number | null

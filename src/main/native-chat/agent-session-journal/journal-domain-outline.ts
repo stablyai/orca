@@ -10,7 +10,6 @@ import { OUTLINE_SOURCE_ROW_SQL } from './database/journal-submission-window-ind
 import { hasJournalLookupIndex } from './journal-sql-index-presence'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import type { JournalSqlScope } from './journal-sql-scope'
-
 import { isClippedRestartContinuationInstruction } from '../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 
 const OUTLINE_VERSION = 3
@@ -58,7 +57,7 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
     : `SELECT outline_source_json FROM journal_items
     INDEXED BY journal_items_visible_position WHERE session_id=? AND epoch=? AND hidden=0
     AND outline_source_json IS NOT NULL ORDER BY sequence,sequence_index,ordinal`
-  const items = []
+  const items: JournalOutlineSource['item'][] = []
   const byId = new Map<string, JournalOutlineSource>()
   for (const row of db.prepare(sourcesSql).all(...prefix)) {
     const source = scope.decode<JournalOutlineSource>(row.outline_source_json)

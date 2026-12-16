@@ -17,7 +17,7 @@ import {
   nativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
-import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { agentSessionFailureDetailText } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-quoted-detail'
@@ -70,7 +70,7 @@ export function MobileNativeChatNoticeRow({
   cardId,
   timestamp
 }: {
-  blocks: readonly NativeChatBlock[]
+  blocks: readonly Chat.NativeChatBlock[]
   fontScale: number
   onLongPress?: () => void
   /** The row's message id, for a bot card's fold and answer. */
@@ -88,7 +88,7 @@ export function MobileNativeChatNoticeRow({
   const copy = nativeChatNoticeCopy(t)
   const names = useContext(MobileNativeChatNoticeContext)
   const openForkSource = useContext(MobileNativeChatForkedFromContext)
-  const notice = nativeChatNoticeBlock(blocks)
+  const notice: Chat.NativeChatDisplayTextBlock | undefined = nativeChatNoticeBlock(blocks)
   const quiet = { fontScale, onLongPress, disclosureKey: cardId && `notice:${cardId}` }
   if (notice?.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return (

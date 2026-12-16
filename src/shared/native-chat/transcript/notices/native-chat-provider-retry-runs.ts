@@ -18,7 +18,7 @@ import {
   agentJournalItemSubagentId,
   isRootAgentJournalItem
 } from '../../../agent-session/journal/agent-session-journal-producer'
-import type { NativeChatMessage, NativeChatTextBlock } from '../../native-chat-types'
+import type { NativeChatMessage, NativeChatDisplayTextBlock } from '../../native-chat-types'
 import { isNativeChatContextClear } from '../../../agent-session/conversation-context/agent-session-context-clear'
 
 export function isNativeChatProviderRetryRow(message: NativeChatMessage): boolean {
@@ -132,8 +132,8 @@ export function partitionTranscriptItems(
 
 function restartOutcome(
   row: NativeChatMessage,
-  previous?: NativeChatTextBlock
-): NativeChatTextBlock {
+  previous?: NativeChatDisplayTextBlock
+): NativeChatDisplayTextBlock {
   const block = row.blocks[0]
   if (block?.type === 'text') {
     if (row.restartArtifact === 'startFailure') {
@@ -165,7 +165,9 @@ export function collapseProviderRetryRuns(
 ): { rows: NativeChatMessage[]; canClaimStartFailure: boolean } {
   let openRuns: Map<string | null, number> | undefined
   let superseded = false
-  let restart: { at: number; first: NativeChatMessage; block: NativeChatTextBlock } | undefined
+  let restart:
+    | { at: number; first: NativeChatMessage; block: NativeChatDisplayTextBlock }
+    | undefined
   let canClaimStartFailure = false
   let write = 0
   const slots: (NativeChatMessage | null)[] = delivered

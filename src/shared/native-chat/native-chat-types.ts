@@ -58,8 +58,9 @@ export const NATIVE_CHAT_SOURCE_PRIORITY: Record<NativeChatSource, number> = {
 export const NATIVE_CHAT_ROLES = ['user', 'assistant', 'tool', 'reasoning', 'system'] as const
 export type NativeChatRole = (typeof NATIVE_CHAT_ROLES)[number]
 
+export type NativeChatDisplayTextBlock = NativeChatTextBlock & { restartFailureId?: string }
+
 export type NativeChatTextBlock = {
-  restartFailureId?: string
   type: 'text'
   text: string
   /** Optional journal display hints; readers narrow only the values they know. */
