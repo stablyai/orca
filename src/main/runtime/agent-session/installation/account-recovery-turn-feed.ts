@@ -22,7 +22,7 @@ type RateLimitsSource = {
 }
 export type AccountRecoveryOptions = {
   noteRecovered?: (p: MP, key: string, at: number) => void
-  isSystemNonSubscription?: (p: MP) => boolean
+  isNonSubscription?: (p: MP) => boolean
   rateLimitsSource?: RateLimitsSource
 }
 
@@ -50,7 +50,7 @@ export function createHostAccountRecovery(
           setBounded(recoveredAt, id, Math.max(recoveredAt.get(id) ?? -Infinity, at), 64)
         }
       },
-      isSystemNonSubscription: (p) => {
+      isNonSubscription: (p) => {
         const env = p === 'claude' ? launchEnv(p) : undefined
         return Boolean(
           env &&
@@ -75,13 +75,17 @@ export function createAccountRecoveryDeps(
     ) => {
       try {
         const { provider: p, launchedAccount: acc } = record
-        if ((p !== 'claude' && p !== 'codex') || record.location.wslDistro !== null) {
+        if (
+          (p !== 'claude' && p !== 'codex') ||
+          record.location.wslDistro !== null ||
+          options?.isNonSubscription?.(p)
+        ) {
           return
         }
         const key =
           acc?.route === 'managed' && acc.accountId
             ? acc.accountId
-            : acc?.route === 'system' && !options?.isSystemNonSubscription?.(p)
+            : acc?.route === 'system'
               ? HOST_SYSTEM_DEFAULT_USAGE_IDS[p]
               : undefined
         if (key === undefined) {
