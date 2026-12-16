@@ -3,7 +3,11 @@ import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
-import { groupDialogLayout, type BotDialogDismissRef } from './bot-dialog-layout'
+import {
+  groupDialogLayout,
+  useBotDialogNameRef,
+  type BotDialogDismissRef
+} from './bot-dialog-layout'
 import { useImperativeHandle, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -73,6 +77,7 @@ export function BotGroupMembersDialog({
     [allBots]
   )
   const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
+  const nameRef = useBotDialogNameRef(Boolean(dismissRef))
   const [name, setName] = useState(group?.name ?? '')
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
   const [selected, setSelected] = useState<string[]>(savedKeys)
@@ -232,7 +237,9 @@ export function BotGroupMembersDialog({
           <Input
             id="bot-group-name"
             variant={group ? 'heading' : 'name'}
-            autoFocus={!group || Boolean(dismissRef)}
+            ref={nameRef}
+            data-bot-dialog-name=""
+            autoFocus={!dismissRef && !group}
             autoComplete="off"
             spellCheck={false}
             value={name}

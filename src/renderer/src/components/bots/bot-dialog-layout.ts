@@ -1,10 +1,21 @@
-import type { ComponentProps, RefObject } from 'react'
+import { useLayoutEffect, useRef, type ComponentProps, type RefObject } from 'react'
 import type { DialogContent } from '@/components/ui/dialog'
 import { cn } from '@/lib/class-names'
 import { keyboardNavMarkerHandlers } from './new-bot-bare-fields'
 
 export type BotDialogDismissRef = RefObject<(() => void) | null>
 type ContentProps = ComponentProps<typeof DialogContent>
+
+export function useBotDialogNameRef(embedded: boolean): RefObject<HTMLInputElement | null> {
+  const ref = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    const input = ref.current
+    if (embedded && input && input.closest('[role="dialog"]') === document.activeElement) {
+      input.focus({ preventScroll: true })
+    }
+  }, [embedded])
+  return ref
+}
 
 export function newBotDialogLayout(mode: 'sidebar' | 'wide' | 'default'): ContentProps {
   return {

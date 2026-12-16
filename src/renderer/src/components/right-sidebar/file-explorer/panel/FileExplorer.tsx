@@ -396,7 +396,8 @@ function FileExplorerFiles(): React.JSX.Element {
 
 const FileExplorerFilesMemo = React.memo(FileExplorerFiles)
 
-function FileExplorer(): React.JSX.Element {
+function FileExplorer({ onMount }: { onMount?: () => void }): React.JSX.Element {
+  React.useLayoutEffect(() => onMount?.(), [onMount])
   const ownerKey = useAppStore((state) =>
     JSON.stringify(getFileExplorerOperationOwnerFromState(state, state.activeWorktreeId))
   )

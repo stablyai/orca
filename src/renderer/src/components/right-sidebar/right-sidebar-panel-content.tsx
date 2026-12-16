@@ -1,5 +1,5 @@
+import { useCallback, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { EmptyFileExplorer } from './file-explorer/panel/EmptyFileExplorer'
 import { lazyWithPreload as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
@@ -27,10 +27,12 @@ function ExplorerPanel({
   recoveryEnabled: boolean
 }): React.JSX.Element {
   const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
-  // Retain the explorer's SSH generations and cache guards through transient gaps in ownership.
-  const mounted = useLatchedOpen(hasWorkspace)
-  return mounted ? (
+  // Only a committed explorer has SSH generations and cache guards to retain across ownership gaps.
+  const [mounted, setMounted] = useState(false)
+  const onMount = useCallback(() => setMounted(true), [])
+  return hasWorkspace || mounted ? (
     <FileExplorer.WithFallback
+      onMount={onMount}
       fallback={fallback}
       recoveryEnabled={recoveryEnabled && hasWorkspace}
     />

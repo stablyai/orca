@@ -62,7 +62,7 @@ function PendingBody({ title }: { title: string }): React.JSX.Element {
   const t = useTranslate()
   return (
     <>
-      <DialogHeader>
+      <DialogHeader data-bot-dialog-pending="">
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription className="sr-only">{t('common.loading', 'Loading…')}</DialogDescription>
       </DialogHeader>
@@ -103,7 +103,8 @@ function BotDialogShell({
             !event.target.contains(document.activeElement)
           ) {
             event.preventDefault()
-            event.target.focus({ preventScroll: true })
+            const name = event.target.querySelector<HTMLInputElement>('[data-bot-dialog-name]')
+            ;(name ?? event.target).focus({ preventScroll: true })
           }
         }}
         onCloseAutoFocus={(event) => {
@@ -146,7 +147,12 @@ export function LazyBotCreationDialog({
   return (
     <BotDialogShell
       {...(importing
-        ? { size: 'confirm', scrollable: true, showCloseButton: false, className: 'h-110' }
+        ? {
+            size: 'confirm',
+            scrollable: true,
+            showCloseButton: false,
+            className: 'has-[>[data-bot-dialog-pending]]:h-110'
+          }
         : { ...newBotDialogLayout('sidebar'), 'aria-describedby': undefined })}
       onClose={onClose}
       onCloseAutoFocus={(event) => {

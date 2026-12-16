@@ -64,7 +64,7 @@ import {
   BotProjectPicker,
   useNewBotProjectField
 } from './BotProjectPicker'
-import type { BotDialogDismissRef } from './bot-dialog-layout'
+import { useBotDialogNameRef, type BotDialogDismissRef } from './bot-dialog-layout'
 import { NewBotDialogShell, useNewBotFocusReturn } from './NewBotDialogShell'
 import type { NewBotDialogProps } from './new-bot-dialog-types'
 import { useShareOrigin } from './sharing/NewBotFromShareParts'
@@ -95,7 +95,7 @@ export function NewBotDialogBody({
 }: NewBotDialogProps & { dismissRef?: BotDialogDismissRef }): React.JSX.Element {
   const t = useTranslate()
   const nameErrorId = useId()
-  const nameRef = useRef<HTMLInputElement>(null)
+  const nameRef = useBotDialogNameRef(Boolean(dismissRef))
   const formRef = useRef<HTMLFormElement>(null)
   // A link's name is only suggested until the owner types one: free on the picked computer.
   const [typedName, setName] = useState<string | null>(
@@ -298,7 +298,7 @@ export function NewBotDialogBody({
             <NewBotPictureButton {...pictureButton} onLeaveForSettings={leaveDialog}>
               <ImeInput
                 ref={nameRef}
-                autoFocus={Boolean(dismissRef)}
+                data-bot-dialog-name=""
                 className={cn(
                   BARE_HEADING_CLASS,
                   'aria-invalid:px-2 aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:outline-destructive'

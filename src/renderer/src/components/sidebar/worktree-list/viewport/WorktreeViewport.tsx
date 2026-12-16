@@ -32,7 +32,7 @@ function WorktreeViewportFallback(): React.JSX.Element | null {
 
 // The shortcut and its focus target must mount together, even while the cards load.
 export const WorktreeViewport = React.memo(function WorktreeViewport(
-  props: VirtualizedWorktreeViewportProps
+  props: VirtualizedWorktreeViewportProps & { visible: boolean }
 ) {
   const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -86,8 +86,9 @@ export const WorktreeViewport = React.memo(function WorktreeViewport(
         className="worktree-sidebar-scrollbar h-full overflow-y-auto overflow-x-hidden pl-1 outline-none not-data-[pointer-focus]:focus-visible:ring-1 not-data-[pointer-focus]:focus-visible:ring-ring not-data-[pointer-focus]:focus-visible:ring-inset pt-px"
         style={WORKTREE_SIDEBAR_SCROLL_STYLE}
       >
-        {scrollElement && (
+        {scrollElement && (props.visible || Viewport.isLoaded()) && (
           <Viewport.WithFallback
+            recoveryEnabled={props.visible}
             fallback={<WorktreeViewportFallback />}
             viewport={props}
             scrollRef={scrollRef}

@@ -27,6 +27,8 @@ type RowFocusRequest = {
 export type BotSidebarSearchState = {
   focusRequest: RowFocusRequest | null
   open: boolean
+  showingResults: boolean
+  setHasQuery: (hasQuery: boolean) => void
   toggleOpen: () => void
   buttonRef: React.RefObject<HTMLButtonElement | null>
   /** The search field, its results and the list: focus here leaves with the search. */
@@ -67,6 +69,7 @@ export function useBotSidebarSearch({
   enabled?: boolean
 }): BotSidebarSearchState {
   const [open, setOpen] = useState(false)
+  const [hasQuery, setHasQuery] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const regionRef = useRef<HTMLDivElement>(null)
   const generation = useRef(0)
@@ -237,6 +240,8 @@ export function useBotSidebarSearch({
   return {
     focusRequest,
     open,
+    showingResults: open && hasQuery,
+    setHasQuery,
     toggleOpen: () => {
       endSession()
       setOpen((value) => !value)

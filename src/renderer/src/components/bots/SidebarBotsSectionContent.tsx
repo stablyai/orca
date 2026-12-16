@@ -66,12 +66,14 @@ const BotEntry = lazyWithPreload(
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSectionContent({
   Entry: EagerEntry,
+  sidebarOpen = true,
   onOpenBot,
   reorderable = false,
   windowScoped = false,
   tabScoped = false,
   scopedClaims
 }: SidebarBotsSectionProps & {
+  sidebarOpen?: boolean
   Entry?: React.ComponentType<React.ComponentProps<typeof BotEntry>>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -132,10 +134,7 @@ export function SidebarBotsSectionContent({
       ),
     [savedEntries, savedHomeWorkers]
   )
-  const savedRows = useMemo(
-    () => savedEntries.flatMap((entry) => (entry.kind === 'bot' ? [entry] : [])),
-    [savedEntries]
-  )
+  const savedRows = useMemo(() => savedEntries.filter((e) => e.kind === 'bot'), [savedEntries])
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
   const sortSignals = useMemo(
     () => new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact.sortSignal])),
@@ -180,12 +179,12 @@ export function SidebarBotsSectionContent({
   })
   const listRef = useRef<HTMLDivElement>(null)
   const hasEntries = savedEntries.length > 0
-  const showSectionBar = !tabScoped
-  const showSearch = tabScoped ? false : windowScoped ? savedEntries.length >= 2 : hasEntries
+  const showSearch = !tabScoped && (windowScoped ? savedEntries.length >= 2 : hasEntries)
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
   const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot, enabled: showSearch })
   const { open: searchOpen, endForReveal, focusRequest } = search
+  const recoveryEnabled = sidebarOpen && !search.showingResults
   const windowDrag = !searchOpen && Boolean(window.api?.ownership?.dropTarget)
   // Only the saved order can be dragged, as for workspaces.
   const draggable = useAppStoreKey('botSidebarView', (s) => s.sortBy === 'manual') && !searchOpen
@@ -194,7 +193,7 @@ export function SidebarBotsSectionContent({
   const knownNoBot = useKnownNoBot(!windowScoped && !hasEntries)
   // Folds even while empty, so the onboarding card can be put away. A fold landing mid-search
   // (another writer) still leaves the results showing until the search ends.
-  const collapsed = showSectionBar ? savedCollapsed && !searchOpen : false
+  const collapsed = !tabScoped && savedCollapsed && !searchOpen
   const onShortcutWorkersChange = useBotWindowShortcutTargetsSync(windowScoped, entries, collapsed)
   // The + menu unmounts with the folded header's controls; a fold it didn't see must not reopen it on unfold.
   if (collapsed && newMenuOpen) {
@@ -205,13 +204,11 @@ export function SidebarBotsSectionContent({
     const factById = new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
     return entries.flatMap((entry) => factById.get(entry.id) ?? [])
   }, [savedFacts, entries])
-  const preview = summarizeBotPreview(facts)
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
   const drag = useBotSidebarReorder(entries, listRef, draggable)
 
   const listShown = !collapsed && entries.length > 0
-  const singleBotExpanded =
-    windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
+  const onlyBot = windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
   const revealId = pendingRenameKey ?? focusRequest?.entryId ?? reveal.request?.target.entryKey
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
@@ -254,18 +251,18 @@ export function SidebarBotsSectionContent({
       className={cn(
         'flex min-h-0 flex-col',
         windowScoped && 'flex-1',
-        !showSectionBar && 'pt-1',
+        tabScoped && 'pt-1',
         searchOpen && 'grow'
       )}
     >
       {/* Each folded face is a button of its own above the shared fold button. */}
-      {showSectionBar ? (
+      {!tabScoped ? (
         <BotSidebarSectionHeader
           windowScoped={windowScoped}
           reorderable={reorderable}
           collapsed={collapsed}
           collapseLabel={collapseLabel}
-          preview={preview}
+          preview={summarizeBotPreview(facts)}
           toggleBots={toggleBots}
           collapseAll={collapseAll}
           searchOpen={searchOpen}
@@ -328,8 +325,8 @@ export function SidebarBotsSectionContent({
                     draggingId={drag.state.draggingGroupId}
                     revealId={revealId}
                     previewId={keyboardPreview?.botEntryKey}
-                    renderEntry={(entry, index, fallback) => {
-                      const rowRef = focusRequest?.refFor(entry.id)
+                    renderEntry={(entry, index, fallback, previewRef) => {
+                      const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
                       const entryDrag: BotSidebarEntryDrag | undefined =
                         draggable || (windowDrag && entry.kind === 'bot')
                           ? {
@@ -370,16 +367,20 @@ export function SidebarBotsSectionContent({
                         isActive: isActiveHome(entry.bot, entry.home.id),
                         onOpen: onOpenBot,
                         drag: entryDrag,
-                        alwaysExpanded: singleBotExpanded,
+                        alwaysExpanded: onlyBot,
                         ignoreSleepingWorkers: tabScoped,
                         onShortcutWorkersChange,
                         ...rename,
                         selection: selectionForEntry(entry)
                       }
-                      return EagerEntry ? (
-                        <EagerEntry {...props} />
+                      if (EagerEntry) {
+                        return <EagerEntry {...props} />
+                      }
+                      const loading = { fallback, recoveryEnabled }
+                      return recoveryEnabled || BotEntry.isLoaded() ? (
+                        <BotEntry.WithFallback {...loading} {...props} />
                       ) : (
-                        <BotEntry.WithFallback fallback={fallback} {...props} />
+                        fallback
                       )
                     }}
                   />

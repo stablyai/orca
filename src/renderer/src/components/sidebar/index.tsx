@@ -118,9 +118,7 @@ function Sidebar({
   const activityInbox = useAppStore((s) => !setScoped && selectActivityInboxEnabled(s))
   const agentDashboardDrawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
   const agentReadFilter = useAppStoreKey('agentsReadFilter')
-  const setAgentReadFilter = appStoreActions.setAgentsReadFilter
   const agentGroupBy = useAppStoreKey('agentsGroupBy')
-  const setAgentGroupBy = appStoreActions.setAgentsGroupBy
   const [agentQuery, setAgentQuery] = React.useState('')
   const [agentOptionsTarget, setAgentOptionsTarget] = React.useState<HTMLDivElement | null>(null)
   const [activityCountTarget, setActivityCountTarget] = React.useState<HTMLSpanElement | null>(null)
@@ -205,7 +203,6 @@ function Sidebar({
 
   useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
   const projectsFirst = useAppStoreKey('sidebarProjectsFirst')
-  const setProjectsFirst = appStoreActions.setSidebarProjectsFirst
   const sidebarSectionDragSensors = useSidebarSectionDragSensors()
   // One reading with the workspace shortcut, which must know a Projects fold applies before Bots mounts.
   const botsShown = useAppStore((s) => !setScoped && selectSidebarBotsShown(s))
@@ -223,19 +220,22 @@ function Sidebar({
     [containerRef, dropOwnerRef, setScoped, sidebarOpen]
   )
 
-  const botsSection = botsShown ? (
-    <SidebarBotsSplit
-      key="bots"
-      projectsCollapsed={projectsCollapsed}
-      projectsFirst={projectsFirst}
-    >
-      <MainSidebarBotsSection.WithFallback
-        fallback={<SidebarLoadingStatus section="bots" />}
-        onOpenBot={closeWorkspaceBoard}
-        reorderable
-      />
-    </SidebarBotsSplit>
-  ) : null
+  const botsSection =
+    botsShown && (sidebarOpen || MainSidebarBotsSection.isLoaded()) ? (
+      <SidebarBotsSplit
+        key="bots"
+        projectsCollapsed={projectsCollapsed}
+        projectsFirst={projectsFirst}
+      >
+        <MainSidebarBotsSection.WithFallback
+          recoveryEnabled={sidebarOpen}
+          sidebarOpen={sidebarOpen}
+          fallback={<SidebarLoadingStatus section="bots" />}
+          onOpenBot={closeWorkspaceBoard}
+          reorderable
+        />
+      </SidebarBotsSplit>
+    ) : null
   const projectsSection = (
     <React.Fragment key="projects">
       <SidebarHeader
@@ -261,9 +261,9 @@ function Sidebar({
             inbox={activityInbox}
             active={sidebarBody === 'agents'}
             readFilter={agentReadFilter}
-            setReadFilter={setAgentReadFilter}
+            setReadFilter={appStoreActions.setAgentsReadFilter}
             groupBy={agentGroupBy}
-            setGroupBy={setAgentGroupBy}
+            setGroupBy={appStoreActions.setAgentsGroupBy}
             query={agentQuery}
             setQuery={setAgentQuery}
             optionsTarget={agentOptionsTarget}
@@ -286,6 +286,7 @@ function Sidebar({
           )}
           <SidebarProjectsListSlot botsShown={botsShown} collapsed={projectsCollapsed}>
             <WorktreeList
+              visible={sidebarOpen && !projectsCollapsed}
               scrollOffsetRef={worktreeScrollOffsetRef}
               scrollAnchorRef={worktreeScrollAnchorRef}
               workspaceBoardOpen={workspaceBoardOpen}
@@ -334,7 +335,7 @@ function Sidebar({
                 collisionDetection={pointerWithin}
                 onDragEnd={({ active, over }) => {
                   if (botsShown && over && active.id !== over.id) {
-                    setProjectsFirst(!projectsFirst)
+                    appStoreActions.setSidebarProjectsFirst(!projectsFirst)
                   }
                 }}
               >
