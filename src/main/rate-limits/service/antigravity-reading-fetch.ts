@@ -97,6 +97,28 @@ export function beforeUsage(
   }
 }
 
+export async function finishAccountRead(
+  read: Pick<AntigravityAccountRead, 'readDirect' | 'login' | 'recorder'>,
+  target: RateLimitRuntimeTarget,
+  limits: ProviderRateLimits,
+  signal: AbortSignal
+) {
+  const { login, readDirect, recorder } = read
+  const mustVerify =
+    target.runtime === 'wsl' &&
+    readDirect !== undefined &&
+    (login !== null || limits.status === 'ok')
+  let finish: Awaited<ReturnType<AntigravityAccountUsageRecorder['finish']>> = null
+  try {
+    finish = login ? await recorder.finish(target, login, limits, signal) : null
+  } catch (error) {
+    if (!mustVerify) {
+      throw error
+    }
+  }
+  return finish ?? (mustVerify ? { switched: true, account: null, accounts: [] } : null)
+}
+
 /** Best-effort outgoing cache seed followed by a quiet snapshot read during an account switch. */
 export async function seedAndReadAntigravitySwitchSnapshot(options: {
   recorder: AntigravityAccountUsageRecorder

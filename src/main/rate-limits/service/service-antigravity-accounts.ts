@@ -280,14 +280,14 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     limits: ProviderRateLimits,
     options?: readingFetch.AntigravityFetchOptions
   ): Promise<ProviderRateLimits | null> {
-    if (!read?.login) {
+    if (!read) {
       return limits
     }
     const { signal, isStillValid, targetKey, snapshotGen } = read
     const nameGeneration = this.displayNames.capture()
     let finish
     try {
-      finish = await read.recorder.finish(read.target, read.login, limits, signal)
+      finish = await readingFetch.finishAccountRead(read, read.target, limits, signal)
     } catch {
       return isStillValid() ? limits : null
     }

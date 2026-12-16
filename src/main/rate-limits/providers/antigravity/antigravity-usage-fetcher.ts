@@ -268,6 +268,13 @@ async function readAntigravityUsage(
     ANTIGRAVITY_USAGE_TIMEOUT_MS
   )
 
+  if (wsl && options.beforeUsage && result.environmentResolved === false) {
+    return failed(
+      `Antigravity usage is not available. The login environment in ${wslLabel} could not be read. Try refreshing again.`,
+      'cli-unavailable',
+      now()
+    )
+  }
   const reading = parseAntigravityUsageStdout(result.stdout)
   // Check valid reading before model-turn evidence (even on timeout/abort) so a billed turn latches unsupported immediately.
   if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
