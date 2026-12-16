@@ -136,6 +136,9 @@ export class QuickOpenPathRanker {
       return
     }
     this.matchCount++
+    if (this.retained.length === this.limit && score > this.retained[0].score) {
+      return
+    }
     retainTopResult(
       this.retained,
       { path, score, inputIndex },
