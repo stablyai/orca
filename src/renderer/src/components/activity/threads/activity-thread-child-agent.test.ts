@@ -142,11 +142,24 @@ describe('countActivityUnread: finished workers the list folds', () => {
     vi.useRealTimers()
   })
 
-  type Row = { key: string; owned?: boolean } & Partial<AgentStatusEntry>
+  const pane = (key: string) => paneKeyForTab(`tab-${key}`)
 
-  /** Installs one owned tab per owned row; an unowned row has no tab and no workspace. */
-  function install(rows: Row[], runtime: Record<string, AgentStatusOrchestrationContext> = {}) {
-    const owned = rows.filter((row) => row.owned !== false)
+  type Row = { key: string } & Partial<AgentStatusEntry>
+
+  /** Installs one owned tab per row; `read` rows are acknowledged and `cleared` rows cleared, now. */
+  function install(
+    rows: Row[],
+    {
+      runtime = {},
+      read = [],
+      cleared = []
+    }: {
+      runtime?: Record<string, AgentStatusOrchestrationContext>
+      read?: string[]
+      cleared?: string[]
+    } = {}
+  ) {
+    const marks = (keys: string[]) => Object.fromEntries(keys.map((key) => [pane(key), BASE_NOW]))
     const tabId = (key: string) => `tab-${key}`
     useAppStore.setState({
       repos: [makeRepo('repo-1', 'Repo 1', LOCAL_EXECUTION_HOST_ID)],
@@ -154,10 +167,10 @@ describe('countActivityUnread: finished workers the list folds', () => {
         'repo-1': [makeWorktree(wtId, 'repo-1', 'main', { hostId: LOCAL_EXECUTION_HOST_ID })]
       },
       tabsByWorktree: {
-        [wtId]: owned.map((row) => makeTerminalTab(tabId(row.key), wtId, row.key))
+        [wtId]: rows.map((row) => makeTerminalTab(tabId(row.key), wtId, row.key))
       },
       unifiedTabsByWorktree: {
-        [wtId]: owned.map((row) =>
+        [wtId]: rows.map((row) =>
           makeUnifiedTab({
             id: `ut-${row.key}`,
             entityId: tabId(row.key),
@@ -168,15 +181,16 @@ describe('countActivityUnread: finished workers the list folds', () => {
           })
         )
       },
-      ptyIdsByTabId: Object.fromEntries(owned.map((row) => [tabId(row.key), [`pty-${row.key}`]])),
+      ptyIdsByTabId: Object.fromEntries(rows.map((row) => [tabId(row.key), [`pty-${row.key}`]])),
       agentStatusByPaneKey: acceptedAgentStatuses(
-        rows.map(({ key, owned: isOwned = true, ...overrides }) => {
+        rows.map(({ key, ...overrides }) => {
           const paneKey = paneKeyForTab(tabId(key))
           return [
             paneKey,
             makeStatusEntry(paneKey, {
               state: 'done',
-              ...(isOwned ? { tabId: tabId(key), worktreeId: wtId } : {}),
+              tabId: tabId(key),
+              worktreeId: wtId,
               stateHistory: [{ state: 'done', prompt: '', startedAt: historyAt }],
               ...overrides
             })
@@ -184,13 +198,11 @@ describe('countActivityUnread: finished workers the list folds', () => {
         })
       ),
       runtimeAgentOrchestrationByPaneKey: runtime,
-      acknowledgedAgentsByPaneKey: {},
-      activityClearedAtByPaneKey: {},
+      acknowledgedAgentsByPaneKey: marks(read),
+      activityClearedAtByPaneKey: marks(cleared),
       migrationUnsupportedByPtyId: {}
     })
   }
-
-  const pane = (key: string) => paneKeyForTab(`tab-${key}`)
 
   function count(): number {
     const state = useAppStore.getState()
@@ -231,30 +243,31 @@ describe('countActivityUnread: finished workers the list folds', () => {
   })
 
   it('reads the visible orchestration: runtime-only and same-dispatch workers fold, another dispatch keeps its own', () => {
-    install([root, { key: 'runtime-only' }], { [pane('runtime-only')]: worker() })
+    install([root, { key: 'runtime-only' }], { runtime: { [pane('runtime-only')]: worker() } })
     expect(
       useAppStore.getState().agentStatusByPaneKey.get(pane('runtime-only'))?.orchestration
     ).toBeUndefined()
     expect(count()).toBe(2)
 
     install([root, { key: 'same', orchestration: { taskId: 't', dispatchId: 'd' } }], {
-      [pane('same')]: worker()
+      runtime: { [pane('same')]: worker() }
     })
     expect(count()).toBe(2)
 
     install([root, { key: 'other', orchestration: { taskId: 't1', dispatchId: 'd1' } }], {
-      [pane('other')]: { taskId: 't2', dispatchId: 'd2', parentPaneKey: GONE_PANE }
+      runtime: { [pane('other')]: { taskId: 't2', dispatchId: 'd2', parentPaneKey: GONE_PANE } }
     })
     expect(count()).toBe(4)
   })
 
-  it('keeps counting both panes of a pane, handle-only or mixed two-pane cycle', () => {
+  it('skips both panes of a pane, handle-only or mixed two-pane cycle', () => {
+    // The list keeps a cycle's panes listed; the badge undercounts them rather than ever sticking.
     install([
       root,
       { key: 'a', orchestration: worker({ parentPaneKey: pane('b') }) },
       { key: 'b', orchestration: worker({ parentPaneKey: pane('a') }) }
     ])
-    expect(count()).toBe(6)
+    expect(count()).toBe(2)
 
     install([
       root,
@@ -264,26 +277,43 @@ describe('countActivityUnread: finished workers the list folds', () => {
     expect([...useAppStore.getState().agentStatusByPaneKey.projection.handleKeys('hB')]).toEqual([
       pane('b')
     ])
-    expect(count()).toBe(6)
+    expect(count()).toBe(2)
 
     install([
       root,
       { key: 'a', terminalHandle: 'hA', orchestration: worker({ parentPaneKey: pane('b') }) },
       { key: 'b', orchestration: worker({ parentTerminalHandle: 'hA' }) }
     ])
-    expect(count()).toBe(6)
+    expect(count()).toBe(2)
   })
 
-  it('folds a worker whose reverse partner has no workspace row', () => {
-    install([
-      root,
-      { key: 'a', orchestration: worker({ parentPaneKey: pane('b') }) },
-      { key: 'b', owned: false, orchestration: worker({ parentPaneKey: pane('a') }) }
+  it('never keeps a count the list cannot clear: a folded worker under a shared-handle parent', () => {
+    // C (read root) and A share handle h; B names h and A names B, so the list folds A under B.
+    install(
+      [
+        { key: 'c', terminalHandle: 'h' },
+        { key: 'b', terminalHandle: 'hB', orchestration: worker({ parentTerminalHandle: 'h' }) },
+        { key: 'a', terminalHandle: 'h', orchestration: worker({ parentPaneKey: pane('b') }) }
+      ],
+      { read: ['c', 'b'] }
+    )
+    expect([...useAppStore.getState().agentStatusByPaneKey.projection.handleKeys('h')]).toEqual([
+      pane('c'),
+      pane('a')
     ])
-    expect(
-      useAppStore.getState().agentStatusByPaneKey.projection.rowWorktree(pane('b'))
-    ).toBeUndefined()
-    expect(count()).toBe(2)
+    expect(count()).toBe(0)
+  })
+
+  it('never keeps a count the list cannot clear: a cycle whose partner was cleared', () => {
+    install(
+      [
+        { key: 'a', orchestration: worker({ parentPaneKey: pane('b') }) },
+        { key: 'b', orchestration: worker({ parentPaneKey: pane('a') }) }
+      ],
+      { cleared: ['b'] }
+    )
+    expect(useAppStore.getState().agentStatusByPaneKey.projection.rowWorktree(pane('b'))).toBe(wtId)
+    expect(count()).toBe(0)
   })
 
   it('counts only the older finished turn of a stale working worker', () => {
@@ -312,6 +342,7 @@ describe('countActivityUnread: finished workers the list folds', () => {
     expect(selectVisibleAgentOrchestration(useAppStore.getState())).toBe(
       selectVisibleAgentOrchestration(before)
     )
+    expect(select(useAppStore.getState())).toBe(4)
 
     const epoch = useAppStore.getState().agentStatusEpoch
     useAppStore.setState({ runtimeAgentOrchestrationByPaneKey: { [pane('w')]: worker() } })

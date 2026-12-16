@@ -15,7 +15,6 @@ import { freshActivityLiveAgentState, isHistoricalActivityState } from './activi
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { namesOtherParent, nonBlankId } from '../threads/activity-thread-child-agent'
 
-type Statuses = AppState['agentStatusByPaneKey']
 type Contexts = Record<string, AgentStatusOrchestrationContext> | undefined
 
 type ActivityUnreadCountSource = Pick<
@@ -38,89 +37,12 @@ function rowOrchestration(
     : undefined
 }
 
-/** The parent a row resolves to as the list does: a listed pane parent first, then its handle. */
-function resolvedParent(statuses: Statuses, key: string, contexts: Contexts): string | undefined {
-  const entry = statuses.get(key)
-  const orchestration = entry && rowOrchestration(entry, contexts)
-  const parentPane = nonBlankId(orchestration?.parentPaneKey)
-  if (
-    parentPane !== undefined &&
-    parentPane !== key &&
-    statuses.projection.rowWorktree(parentPane)
-  ) {
-    return `pane:${parentPane}`
-  }
-  const parentHandle = nonBlankId(orchestration?.parentTerminalHandle)
-  return parentHandle === undefined ? undefined : `handle:${parentHandle}`
-}
-
-/**
- * The one parent every listed row on `handle` resolves to, else null. The list resolves a shared handle by list
- * order, unknown here, so a tie undercounts rather than sticking. Memoized: each bucket is read once per count.
- */
-function handleBucketParent(
-  statuses: Statuses,
-  handle: string,
-  contexts: Contexts,
-  memo: Map<string, string | null>
-): string | null {
-  const known = memo.get(handle)
-  if (known !== undefined) {
-    return known
-  }
-  let parent: string | null | undefined
-  for (const key of statuses.projection.handleKeys(handle)) {
-    if (!statuses.projection.rowWorktree(key)) {
-      continue
-    }
-    const next = resolvedParent(statuses, key, contexts) ?? null
-    parent = parent === undefined || parent === next ? next : null
-    if (parent === null) {
-      break
-    }
-  }
-  memo.set(handle, parent ?? null)
-  return parent ?? null
-}
-
-/** A two-pane cycle stays listed as flat rows, so its panes keep counting. */
-function inTwoPaneCycle(
-  statuses: Statuses,
-  paneKey: string,
-  ownHandle: string | undefined,
-  orchestration: AgentStatusOrchestrationContext,
-  contexts: Contexts,
-  handleMemo: Map<string, string | null>
-): boolean {
-  const parentPane = nonBlankId(orchestration.parentPaneKey)
-  const parentHandle = nonBlankId(orchestration.parentTerminalHandle)
-  let partnerParent: string | null | undefined
-  if (parentPane !== undefined && statuses.projection.rowWorktree(parentPane)) {
-    partnerParent = resolvedParent(statuses, parentPane, contexts)
-  } else if (parentHandle !== undefined) {
-    // This row's own handle differs from `parentHandle`, so it is never in that bucket.
-    partnerParent = handleBucketParent(statuses, parentHandle, contexts, handleMemo)
-  }
-  return (
-    partnerParent === `pane:${paneKey}` ||
-    (ownHandle !== undefined && partnerParent === `handle:${ownHandle}`)
-  )
-}
-
-/** A finished worker the list folds under a coordinator, present or gone; Mark all read never reaches it. */
-function isFoldedFinishedWorker(
-  statuses: Statuses,
-  paneKey: string,
-  entry: AgentStatusEntry,
-  contexts: Contexts,
-  handleMemo: Map<string, string | null>
-): boolean {
-  const orchestration = rowOrchestration(entry, contexts)
-  const ownHandle = nonBlankId(entry.terminalHandle)
-  return (
-    orchestration !== undefined &&
-    namesOtherParent(orchestration, paneKey, ownHandle) &&
-    !inTwoPaneCycle(statuses, paneKey, ownHandle, orchestration, contexts, handleMemo)
+/** A finished worker reports to its coordinator; the list folds it, so Mark all read never reaches it. A rare cycle undercounts. */
+function isFinishedWorker(paneKey: string, entry: AgentStatusEntry, contexts: Contexts): boolean {
+  return namesOtherParent(
+    rowOrchestration(entry, contexts),
+    paneKey,
+    nonBlankId(entry.terminalHandle)
   )
 }
 
@@ -151,18 +73,14 @@ export function countActivityUnread(source: ActivityUnreadCountSource, now = Dat
     }
   }
 
-  const statuses = source.agentStatusByPaneKey
-  const handleMemo = new Map<string, string | null>()
-  for (const [paneKey, entry] of statuses.entries()) {
+  const { projection } = source.agentStatusByPaneKey
+  for (const [paneKey, entry] of source.agentStatusByPaneKey.entries()) {
     seenPaneKeys.add(paneKey)
     // Panes with no workspace row have no Activity row to clear.
-    if (!statuses.projection.rowWorktree(paneKey)) {
+    if (!projection.rowWorktree(paneKey)) {
       continue
     }
-    if (
-      entry.state === 'done' &&
-      isFoldedFinishedWorker(statuses, paneKey, entry, source.orchestrationByPaneKey, handleMemo)
-    ) {
+    if (entry.state === 'done' && isFinishedWorker(paneKey, entry, source.orchestrationByPaneKey)) {
       continue
     }
     countEntry(entry, source.acknowledgedAgentsByPaneKey[paneKey] ?? 0, true)
