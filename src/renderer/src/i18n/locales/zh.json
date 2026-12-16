@@ -7924,10 +7924,13 @@
           "issueCommandChangedBody": "<code>orca.yaml</code> 自你上次批准后已更改。它会在启动带有关联议题的此工作区时运行，请在运行前重新审查",
           "vmRecipeChangedBody": "<code>orca.yaml</code> 自你上次批准后已更改。它会在预配 VM 前运行，请在运行前重新审查",
           "setupRunBody": "此仓库的 <code>orca.yaml</code> 会在创建此工作区时在你的计算机上运行。仅在信任 <repo/> 时运行",
+          "setupRunOnHostBody": "此仓库的 <code>orca.yaml</code> 会在创建此工作区时在 <host/> 上运行。仅在信任 <repo/> 时运行",
           "archiveRunBody": "此仓库的 <code>orca.yaml</code> 会在移除此工作区时在你的计算机上运行。仅在信任 <repo/> 时运行",
+          "archiveRunOnHostBody": "此仓库的 <code>orca.yaml</code> 会在移除此工作区时在 <host/> 上运行。仅在信任 <repo/> 时运行",
           "archiveSharedFolderRunBody": "此项目的所有工作区共享文件夹 <folder/>。此项目 <code>orca.yaml</code> 中的归档脚本会在删除此工作区时在该文件夹中运行。仅在信任 <repo/> 时运行。",
           "archiveSharedFolderChangedBody": "<code>orca.yaml</code> 自你上次批准后已更改。此项目的所有工作区共享文件夹 <folder/>，归档脚本会在删除此工作区时在该文件夹中运行。",
           "issueCommandRunBody": "此仓库的 <code>orca.yaml</code> 会在启动带有关联议题的此工作区时在你的计算机上运行。仅在信任 <repo/> 时运行",
+          "issueCommandRunOnHostBody": "此仓库的 <code>orca.yaml</code> 会在启动带有关联议题的此工作区时在 <host/> 上运行。仅在信任 <repo/> 时运行",
           "vmRecipeRunBody": "此仓库的 <code>orca.yaml</code> 会在预配 VM 前在你的计算机上运行。仅在信任 <repo/> 时运行",
           "newSetupScript": "新的设置脚本",
           "setupScript": "设置脚本",
@@ -23003,6 +23006,7 @@
         "settingsRejected": "Codex 无法应用所选模型和推理强度。此目标更改尚未发送。请检查选择后重试",
         "settingsUnconfirmed": "Codex 未确认所选模型和推理强度。此目标更改尚未发送。请检查聊天后重试",
         "pauseUnconfirmed": "Codex 已停止运行，但尚未确认目标已暂停。请在继续前检查目标",
+        "workloadUnconfirmed": "Codex 已接受停止请求。Orca 无法确认所有后台任务是否已结束。请检查是否仍有命令在运行，然后再继续。",
         "stopUnconfirmed": "Codex 无法确认停止。请在继续前检查聊天",
         "noGoal": "Codex 在此聊天中没有可更改的目标，请使用 /goal 加上目标内容来设定"
       },
@@ -24911,9 +24915,9 @@
           "archive": "归档",
           "delete": "删除",
           "merged": "删除已合并的工作区",
-          "mergedDescription": "工作区的所有更改均已包含在合并的拉取请求中。",
+          "mergedDescription": "所有更改均已包含在合并的拉取请求中，或已通过压缩合并或变基纳入基准分支。",
           "unchanged": "删除无改动的工作区",
-          "unchangedDescription": "相对默认分支没有新提交，也没有任何编辑",
+          "unchangedDescription": "没有未提交的更改，也没有领先于基准分支的提交。包括未通过 PR 进行快进合并的情况。",
           "inactiveCleanUp": "清理不活跃的工作区",
           "inactive": "删除不活跃的工作区",
           "automationRuns": "删除已完成的自动化工作区",
@@ -25023,6 +25027,7 @@
           "delete": "删除",
           "automatic": "自动",
           "pullRequest": "PR",
+          "defaultBranch": "默认分支",
           "inactiveDescription": "若干天没有活动",
           "stale": "陈旧",
           "days": "天",
@@ -28402,6 +28407,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub 返回的事项中，没有与 Orca 中所选仓库匹配的事项"
+    },
     "layout": {
       "board": "看板",
       "roadmap": "路线图",
@@ -29399,6 +29407,10 @@
       "newerSchema": "此配置文件由较新版本的 Orca 保存。请使用该版本或更新版本打开。你的配置文件未被更改",
       "revisionConflict": "Orca 启动期间，当前配置文件发生了更改。请关闭使用此配置文件的其他 Orca 进程，然后重新启动 Orca",
       "writerUnavailable": "Orca 无法启动配置文件保存功能。请重新启动 Orca；如果问题仍然存在，请修复或重新安装此版本",
+      "walDirectorySettings": "使用 Orca CLI 时，请设置 {{cliSetting}}。直接启动 orcad 时，请设置 {{serverSetting}}。",
+      "walLocalDirectory": "请在可持久保存数据的本地磁盘上使用仅自己可访问且可写的目录。使用空目录会创建新配置文件。",
+      "walSharedMemoryUnavailable": "Orca 无法在 {{directory}} 中使用 SQLite WAL 共享内存。",
+      "walUnsupportedMounts": "使用 NFS、SMB、SSHFS 或其他 FUSE 挂载时可能会出现这种情况，这并不意味着数据库已损坏。",
       "publicationUnavailable": "Orca 无法将配置文件状态安全地保存到 {{directory}}",
       "publicationNeedsHardLinks": "此位置必须支持硬链接，且 Orca 需要创建硬链接的权限",
       "publicationMoveData": "在检查文件夹权限，或将整个 Orca 数据目录移动到支持硬链接的可写本地文件系统（如 APFS、NTFS 或 ext4）之前，请关闭 Orca 和 orcad",

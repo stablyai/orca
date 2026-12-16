@@ -9018,10 +9018,13 @@
           "issueCommandChangedBody": "<code>orca.yaml</code> wurde seit der letzten Genehmigung geändert. Vor der Ausführung beim Start dieses Arbeitsbereichs mit einem verknüpften Issue erneut prüfen.",
           "vmRecipeChangedBody": "<code>orca.yaml</code> wurde seit der letzten Genehmigung geändert. Vor der Ausführung vor der VM-Bereitstellung erneut prüfen.",
           "setupRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Erstellen dieses Arbeitsbereichs auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
+          "setupRunOnHostBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Erstellen dieses Arbeitsbereichs auf <host/> ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "archiveRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Entfernen dieses Arbeitsbereichs auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
+          "archiveRunOnHostBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Entfernen dieses Arbeitsbereichs auf <host/> ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "archiveSharedFolderRunBody": "Alle Arbeitsbereiche dieses Projekts teilen sich den Ordner <folder/>. Das Archiv-Skript aus der <code>orca.yaml</code> dieses Projekts wird dort ausgeführt, wenn dieser Arbeitsbereich entfernt wird. Nur ausführen, wenn du <repo/> vertraust.",
           "archiveSharedFolderChangedBody": "<code>orca.yaml</code> wurde seit der letzten Genehmigung geändert. Alle Arbeitsbereiche dieses Projekts teilen sich den Ordner <folder/>, und das Archiv-Skript wird dort ausgeführt, wenn dieser Arbeitsbereich entfernt wird.",
           "issueCommandRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Start dieses Arbeitsbereichs mit einem verknüpften Issue auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
+          "issueCommandRunOnHostBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Start dieses Arbeitsbereichs mit einem verknüpften Issue auf <host/> ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "vmRecipeRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird vor der VM-Bereitstellung auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "newSetupScript": "Neues Einrichtungsskript",
           "setupScript": "Einrichtungsskript",
@@ -24191,6 +24194,7 @@
         "settingsRejected": "Codex konnte das ausgewählte Modell und den Denkaufwand nicht anwenden. Diese Zieländerung wurde nicht gesendet. Die Auswahl prüfen und erneut versuchen.",
         "settingsUnconfirmed": "Codex hat das ausgewählte Modell und den Denkaufwand nicht bestätigt. Diese Zieländerung wurde nicht gesendet. Den Chat prüfen und erneut versuchen.",
         "pauseUnconfirmed": "Codex wurde gestoppt, aber das Pausieren des Ziels wurde nicht bestätigt. Das Ziel vor dem Fortfahren prüfen.",
+        "workloadUnconfirmed": "Codex hat die Stoppanforderung angenommen. Orca konnte nicht bestätigen, dass alle Hintergrundaufgaben beendet sind. Prüfe vor dem Fortfahren, ob noch Befehle laufen.",
         "stopUnconfirmed": "Codex konnte „Stoppen“ nicht bestätigen. Den Chat vor dem Fortfahren prüfen.",
         "noGoal": "Codex hat in diesem Chat kein Ziel, das geändert werden kann. Mit /goal und anschließender Zielbeschreibung ein Ziel festlegen."
       },
@@ -25964,9 +25968,9 @@
           "archive": "Archivieren",
           "delete": "Löschen",
           "merged": "Gemergte Arbeitsbereiche löschen",
-          "mergedDescription": "Alle Änderungen des Arbeitsbereichs sind in einem gemergten Pull Request enthalten.",
+          "mergedDescription": "Alle Änderungen sind in einem gemergten Pull Request oder per Squash oder Rebase im Basis-Branch.",
           "unchanged": "Unveränderte Arbeitsbereiche löschen",
-          "unchangedDescription": "Keine Commits über den Standard-Branch hinaus und keine Bearbeitungen.",
+          "unchangedDescription": "Keine lokalen Änderungen. Alle Commits sind im Basis-Branch enthalten. Auch Fast-Forwards ohne PR zählen.",
           "inactiveCleanUp": "Inaktive Arbeitsbereiche bereinigen",
           "inactive": "Inaktive Arbeitsbereiche löschen",
           "automationRuns": "Abgeschlossene Automatisierungs-Arbeitsbereiche löschen",
@@ -26072,6 +26076,7 @@
           "delete": "löschen",
           "automatic": "automatisch",
           "pullRequest": "PR",
+          "defaultBranch": "Standard-Branch",
           "inactiveDescription": "Seit einer Anzahl von Tagen keine Aktivität.",
           "stale": "veraltet",
           "days": "Tage",
@@ -28433,6 +28438,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Orca konnte keines der von GitHub zurückgegebenen Elemente den ausgewählten Repositorys zuordnen."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Roadmap",
@@ -29676,6 +29684,10 @@
       "newerSchema": "Dieses Profil wurde mit einer neueren Version von Orca gespeichert. Mit dieser oder einer noch neueren Version öffnen. Das Profil wurde nicht verändert.",
       "revisionConflict": "Das aktive Profil wurde während des Starts von Orca geändert. Andere Orca-Prozesse schließen, die dieses Profil verwenden, und Orca dann neu starten.",
       "writerUnavailable": "Orca konnte die Profilspeicherung nicht starten. Orca neu starten; falls das Problem weiterhin besteht, diesen Build reparieren oder neu installieren.",
+      "walDirectorySettings": "Setzen Sie {{cliSetting}} für die Orca-CLI oder {{serverSetting}}, wenn Sie orcad direkt starten.",
+      "walLocalDirectory": "Verwenden Sie ein privates Verzeichnis mit Schreibzugriff auf einem dauerhaften lokalen Datenträger. In einem leeren Verzeichnis wird ein neues Profil angelegt.",
+      "walSharedMemoryUnavailable": "Orca konnte den gemeinsam genutzten Speicher für das SQLite-WAL in {{directory}} nicht verwenden.",
+      "walUnsupportedMounts": "Dies kann bei NFS-, SMB-, SSHFS- oder anderen FUSE-Einhängepunkten vorkommen und bedeutet nicht zwangsläufig, dass die Datenbank beschädigt ist.",
       "publicationUnavailable": "Orca konnte den Profilzustand nicht sicher in {{directory}} speichern.",
       "publicationNeedsHardLinks": "Dieser Speicherort muss Hardlinks unterstützen, und Orca benötigt die Berechtigung, sie zu erstellen.",
       "publicationMoveData": "Orca und orcad schließen, bevor die Ordnerberechtigungen geprüft werden oder das gesamte Orca-Datenverzeichnis auf ein beschreibbares lokales Dateisystem mit Hardlink-Unterstützung wie APFS, NTFS oder ext4 verschoben wird.",

@@ -34,6 +34,7 @@ const EMPTY_WORKSPACE_TAB_ENTRIES: SearchableWorkspaceTab[] = []
 
 export function useWorktreeJumpPaletteOpenTabs({
   paletteStatusInputsActive,
+  openSession,
   browserSortedWorktrees,
   workspaces,
   repoMap,
@@ -202,9 +203,9 @@ export function useWorktreeJumpPaletteOpenTabs({
     liveTitleUpdates.dirtyWorktrees,
     t
   ])
-  const { browserPageEntries, simulatorTabEntries, workspaceTabEntries, otherWindowTabsReady } =
+  const { browserPageEntries, simulatorTabEntries, workspaceTabEntries, otherWindowOverview } =
     useOtherWindowMergedPaletteEntries({
-      active: paletteStatusInputsActive,
+      session: paletteStatusInputsActive ? openSession : null,
       localBrowserPageEntries,
       localSimulatorTabEntries,
       localWorkspaceTabEntries,
@@ -270,7 +271,7 @@ export function useWorktreeJumpPaletteOpenTabs({
     browserPageEntries,
     simulatorTabEntries,
     workspaceTabEntries,
-    otherWindowTabsReady,
+    otherWindowOverview,
     worktreeItems,
     browserItems,
     simulatorItems,
