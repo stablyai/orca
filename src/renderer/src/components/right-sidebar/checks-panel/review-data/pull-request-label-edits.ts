@@ -30,9 +30,10 @@ export class PullRequestLabelEdits {
       scoped: boolean
       write: (delta: LabelDelta) => Promise<void>
       schedule: (run: () => void, ms: number) => () => void
-      onChange: () => void
+      /** Hands the new view over, so the owner keeps it in React state. */
+      onChange: (view: string[]) => void
       onSaved: (confirmed: string[]) => void
-      onFailed: (retry: () => void) => void
+      onFailed: (retry: () => void, message: string | null) => void
       /** Current access; a Retry offered earlier does nothing once editing is no longer allowed. */
       canRetry?: () => boolean
     }
@@ -57,7 +58,7 @@ export class PullRequestLabelEdits {
   /** A fresher provider read replaces the base; overlays still apply on top of it. */
   rebase(confirmed: readonly string[]): void {
     this.confirmed = [...confirmed]
-    this.deps.onChange()
+    this.deps.onChange(this.view())
   }
 
   toggle(name: string): void {
@@ -69,7 +70,7 @@ export class PullRequestLabelEdits {
     this.flushWhenSettled = false
     this.cancelIdle?.()
     this.cancelIdle = this.deps.schedule(() => this.flush(), LABEL_SAVE_IDLE_MS)
-    this.deps.onChange()
+    this.deps.onChange(this.view())
   }
 
   private setIntent(name: string, on: boolean): void {
@@ -110,7 +111,7 @@ export class PullRequestLabelEdits {
     const delta = deltaOf(apply(this.confirmed, null), this.draft)
     this.draft = new Map()
     if (!delta.add.length && !delta.remove.length) {
-      this.deps.onChange()
+      this.deps.onChange(this.view())
       return
     }
     const sending: Intent = new Map([
@@ -119,7 +120,7 @@ export class PullRequestLabelEdits {
     ])
     this.sending = sending
     const sentGenerations = new Map([...sending.keys()].map((n) => [n, this.generations.get(n)]))
-    this.deps.onChange()
+    this.deps.onChange(this.view())
     void this.deps.write(delta).then(
       () => {
         if (this.disposed) {
@@ -130,12 +131,15 @@ export class PullRequestLabelEdits {
         this.deps.onSaved([...this.confirmed])
         this.settle()
       },
-      () => {
+      (error: unknown) => {
         if (this.disposed) {
           return this.sendLeftover(this.confirmed)
         }
         this.sending = null
-        this.deps.onFailed(() => this.retry(sending, sentGenerations))
+        this.deps.onFailed(
+          () => this.retry(sending, sentGenerations),
+          error instanceof Error ? error.message : null
+        )
         this.settle()
       }
     )
@@ -165,7 +169,7 @@ export class PullRequestLabelEdits {
   }
 
   private settle(): void {
-    this.deps.onChange()
+    this.deps.onChange(this.view())
     if (this.flushWhenSettled) {
       this.flushWhenSettled = false
       this.flush()

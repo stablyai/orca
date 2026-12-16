@@ -1,6 +1,5 @@
-import React, { useEffect, useReducer, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Plus, RotateCw, Tag } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
@@ -13,6 +12,11 @@ import {
 } from '@/components/github-project/cells/ProjectCellValueEditors'
 import { colorHex } from '@/components/github-project/cells/project-cell-chip-colors'
 import { useTranslate } from '@/i18n/use-translate'
+import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
+import {
+  classifyHostedReviewWriteFailure,
+  toastHostedReviewWriteFailure
+} from '../../hosted-review/provider-actions/hosted-review-write-failure'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readHostedReviewLabelCandidates } from '@/runtime/source-control/reviews/hosted-review-properties-client'
@@ -139,7 +143,8 @@ export function LabelsPropertyRow(props: {
   const canEdit = Boolean(
     repo && access && access !== 'legacy' && access.labels && access.canEditLabels
   )
-  const [, rerender] = useReducer((n: number) => n + 1, 0)
+  // The shown names live in state: a view read off the mutable owner could be memoized stale.
+  const [view, setView] = useState<string[] | null>(null)
   const choices = useLabelChoices(
     repo,
     review,
@@ -161,22 +166,30 @@ export function LabelsPropertyRow(props: {
             const timer = window.setTimeout(run, ms)
             return () => window.clearTimeout(timer)
           },
-          onChange: rerender,
+          onChange: setView,
           onSaved: () => {},
           onFailed: () => {}
         })
       : null
   )
   const failedCopy = t('pullRequestSidebar.labelsSaveFailed', "Couldn't update labels")
-  const retryCopy = t('pullRequestSidebar.retry', 'Retry')
+  const failureCopy = {
+    reviewLabel: localizedHostedReviewCopy(review.provider === 'gitlab' ? 'gitlab' : 'github', t)
+      .reviewLabel,
+    hostName: review.provider === 'gitlab' ? 'GitLab' : 'GitHub'
+  }
   // Saves settle after later renders, so they report with this render's colors and owner callback.
   useEffect(() => {
     edits?.setHandlers({
       onSaved: (names) =>
         props.onSaved(names.map((name) => ({ name, color: colors.get(name) ?? '' }))),
-      onFailed: (retry) => {
+      onFailed: (retry, message) => {
         props.onSaveFailed()
-        toast.error(failedCopy, { action: { label: retryCopy, onClick: retry } })
+        toastHostedReviewWriteFailure(
+          failedCopy,
+          classifyHostedReviewWriteFailure({ message }, failureCopy),
+          retry
+        )
       },
       canRetry: () => canEdit
     })
@@ -190,7 +203,7 @@ export function LabelsPropertyRow(props: {
     return () => edits?.dispose()
   }, [edits])
   const { open, setOpen, setTrigger, contentProps } = useGridAnchoredSurface()
-  const names = edits ? edits.view() : (applied?.map((l) => l.name) ?? [])
+  const names = (edits && view) ?? applied?.map((l) => l.name) ?? []
   const { measureRef, fit } = useWrapFit(2, `${canEdit ? 1 : 0}:${names.join('\n')}`)
   const label = t('pullRequestSidebar.labelsLabel', 'Labels')
   const addLabel = t('pullRequestSidebar.addLabels', 'Add labels')
