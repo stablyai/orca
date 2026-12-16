@@ -14,7 +14,6 @@ import {
   SecondaryStarNagRunObserver,
   StarNagAgentValueMomentObserver
 } from '../components/star-nag/StarNagAgentValueMomentObserver'
-import { LazyBackgroundService } from './LazyBackgroundService'
 import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-servers/McpStaleTerminalsStartupOffer'
 import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
 import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialogHost'
@@ -282,9 +281,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         onboardingClosedAt={onboardingGate.onboarding?.closedAt}
       />
       <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
-        <LazyBackgroundService boundaryId="app.background.native-chat-resume-toasts">
+        <Suspense fallback={null}>
           <NativeChatResumeToasts />
-        </LazyBackgroundService>
+        </Suspense>
         <McpStaleTerminalsStartupOffer />
       </OverlayBoundary>
       {isSecondaryAppWindow() ? (

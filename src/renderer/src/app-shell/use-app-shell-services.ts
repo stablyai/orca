@@ -17,6 +17,7 @@ import { useHostModelCatalogSnapshotsSync } from '../runtime/native-chat/model-c
 import { useRemoteRuntimeRecoveryTriggers } from '../runtime/hosts/connections/use-remote-runtime-recovery-triggers'
 import { useTerminalViewerColorPublication } from '../components/terminal-pane/appearance/use-terminal-viewer-color-publication'
 import { useBotHomeTabPlacement } from '../components/bots/bot-home-tab-placement'
+import { useUnsavedEditorHostReport } from '../runtime/workspace-cleanup/unsaved-editor-host-report'
 
 /** Keep subscriptions above surfaces that unmount or never appear on Landing. */
 export function useAppShellServices(): void {
@@ -32,6 +33,7 @@ export function useAppShellServices(): void {
   useHostStructuredAgentsSync()
   useHostModelCatalogSnapshotsSync()
   useIpcEvents()
+  useUnsavedEditorHostReport()
   useRemoteRuntimeRecoveryTriggers()
   useTerminalViewerColorPublication()
   useAppMenuPaste()

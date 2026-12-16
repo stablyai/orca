@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type * as AppLifetimeIpcBridgeModule from './ipc-events/app-lifetime-ipc-bridge'
 
@@ -24,6 +24,11 @@ function loadAppLifetimeIpcBridge(): Promise<AppLifetimeIpcBridge> {
 void loadAppLifetimeIpcBridge().catch(() => {})
 
 export function useIpcEvents(): void {
+  const [fatalError, setFatalError] = useState<unknown>(null)
+  if (fatalError !== null) {
+    throw fatalError
+  }
+
   useEffect(() => {
     let disposed = false
     let uninstall: (() => void) | null = null
@@ -35,8 +40,21 @@ export function useIpcEvents(): void {
     if (loadedBridge) {
       install(loadedBridge)
     } else {
-      loadAppLifetimeIpcBridge().then(install, (error: unknown) =>
-        console.error('[ipc-events] failed to load app IPC bridge:', error)
+      loadAppLifetimeIpcBridge().then(
+        (bridge) => {
+          try {
+            install(bridge)
+          } catch (error: unknown) {
+            if (!disposed) {
+              setFatalError(error)
+            }
+          }
+        },
+        (error: unknown) => {
+          if (!disposed) {
+            setFatalError(error)
+          }
+        }
       )
     }
     return () => {

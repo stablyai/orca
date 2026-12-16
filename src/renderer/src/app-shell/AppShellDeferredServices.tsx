@@ -11,7 +11,6 @@ import { useClaudeThemeSyncOffer } from '../components/terminal-pane/provider-no
 import { usePerfNotices } from '../components/perf-notices/use-perf-notices'
 import { useVisibleHostedReviewRefresh } from '../store/slices/hosted-review/refresh/use-visible-hosted-review-refresh'
 import { useProfileStateSaveDelayNotice } from './storage/use-profile-state-save-delay-notice'
-import { useUnsavedEditorHostReport } from '../runtime/workspace-cleanup/unsaved-editor-host-report'
 
 /** Notices and store-reconciling services that tolerate mounting a chunk load after first paint. */
 export default function AppShellDeferredServices(): null {
@@ -20,7 +19,6 @@ export default function AppShellDeferredServices(): null {
 
   useLegacyChatRenameMigration()
   useProfileStateSaveDelayNotice()
-  useUnsavedEditorHostReport()
   useVisibleHostedReviewRefresh({ enabled: workspaceSessionReady })
   useReadOnScreenAttention()
   useOsc52ClipboardDefaultOnNotice(persistedUIReady)
