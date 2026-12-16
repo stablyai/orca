@@ -5,6 +5,8 @@ import type {
   MessageDeliveryContract,
   MessageRow
 } from '../orchestration-records'
+import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import { generateId } from '../generated-id'
 import { exposeMessageTimestamps } from '../utc-timestamp'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -13,6 +15,12 @@ import { notifyPeerMailQueued } from '../../federation/peer-mail/peer-mail-waite
 import { ORCHESTRATION_UNBOUND_RUN_ID as UNBOUND_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { callerMailProvenance, type OrcaAuthoredMail } from './message-orca-provenance'
+import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import {
+  clearWorkerMailCutoff,
+  recordWorkerMailCutoff,
+  workerMailCutoff
+} from './worker-mail-cutoff'
 import { recordMessageSenderDispatch } from './message-sender-dispatch'
 import { recordWorkerDockDelegation } from '../../dock/worker-dock-delegations'
 import { workerDockDelegationWake } from '../../dock/worker-dock-delegation-wake'
@@ -51,6 +59,12 @@ export type MessageInsert = {
 export function insertMessage(this: OrchestrationDb, msg: MessageInsert): MessageRow {
   const type = msg.type ?? 'status'
   const id = msg.id ?? generateId('msg')
+  const outboundDispatch =
+    msg.senderDispatchId &&
+    type !== 'heartbeat' &&
+    (isStructuredWorkerHandle(msg.from) || parseOrcaSessionAddress(msg.from))
+      ? msg.senderDispatchId
+      : undefined
   // A handoff, its Run and sender rows, and the relation it records commit together: one savepoint around all.
   const handoff = type === 'handoff'
   if (handoff) {
@@ -85,7 +99,7 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
       )
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END)
     `)
-    stmt.run(
+    const { lastInsertRowid } = stmt.run(
       id,
       runId,
       deliveryContract,
@@ -103,6 +117,10 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
       handled,
       handled
     )
+    if (outboundDispatch && !isUsageLimitReminder(id, payload)) {
+      // The reader also requires the exact SQLite receipt. An outer rollback leaves no proof.
+      recordWorkerMailCutoff(this, outboundDispatch, { id, sequence: lastInsertRowid })
+    }
     // A handoff to another chat is remembered with the mail, so the sender's island can show its work.
     delegated = recordWorkerDockDelegation(this, { ...msg, type }, id)
     if (handoff) {
@@ -116,6 +134,16 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
     }
     throw error
   }
+  if (
+    type !== 'heartbeat' &&
+    msg.from !== BACKGROUND_WAKE_SENDER &&
+    msg.to.startsWith('dispatch:')
+  ) {
+    const dispatchId = msg.to.slice('dispatch:'.length)
+    if (workerMailCutoff(this, dispatchId)?.remoteQuota) {
+      clearWorkerMailCutoff(this.db, dispatchId)
+    }
+  }
   if (delegated) {
     workerDockDelegationWake(this).queue(delegated, id)
   }
@@ -127,6 +155,18 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
       .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id = ?`)
       .get(id) as MessageRow
   )
+}
+
+function isUsageLimitReminder(id: string, payload: string | undefined): boolean {
+  if (!id.startsWith('msg_stop_') || !payload) {
+    return false
+  }
+  try {
+    const facts: unknown = JSON.parse(payload)
+    return typeof facts === 'object' && facts !== null && 'stalledSince' in facts
+  } catch {
+    return false
+  }
 }
 
 export function insertMessages(this: OrchestrationDb, messages: MessageInsert[]): MessageRow[] {

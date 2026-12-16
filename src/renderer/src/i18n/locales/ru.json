@@ -8034,7 +8034,7 @@
             "noUsageData": "Нет данных об использовании",
             "detailed": "Подробно",
             "compact": "Компактно",
-            "notChecked": "Не проверено",
+            "notChecked": "Данных пока нет",
             "modelWeeklyLimit": "Недельный лимит {{model}}: {{usage}}",
             "resetsIn": "Сброс через {{duration}}",
             "resetsNow": "Сброс сейчас",
@@ -24265,7 +24265,10 @@
         "mentionChecking": "Проверка чата бота…",
         "clearingHold": "Очистка этого чата…",
         "sendingPreviousMessage": "Отправка предыдущего сообщения…",
-        "sendTemporarilyBlocked": "Отправка временно недоступна. Дождитесь завершения текущего действия."
+        "sendTemporarilyBlocked": "Отправка временно недоступна. Дождитесь завершения текущего действия.",
+        "uploadNotSent": "Не отправлено: нет связи с {{host}}.",
+        "uploadHostUnreachable": "Нет связи с {{host}}.",
+        "uploadIncomplete": "Файл {{name}} не загрузился до конца. {{reason}}"
       },
       "tool": {
         "exitCode": "код {{value0}}",
@@ -29302,6 +29305,7 @@
       "remove": "Удалить…"
     },
     "usageRead": {
+      "updatesOnRun": "Обновится при следующем запуске {{agent}}.",
       "reading": "Чтение использования…",
       "failed": "Orca не удалось прочитать использование этого аккаунта",
       "signInHold": "Войдите в этот аккаунт снова, чтобы прочитать использование",
@@ -31398,7 +31402,10 @@
         "issuePermissionDenied": "У вас нет разрешения на редактирование этой задачи. Проверьте права токена GitLab.",
         "jobLogPermissionDenied": "У вас нет разрешения на чтение журнала этого задания. Проверьте права токена GitLab.",
         "jobProjectNotFound": "Не удалось найти проект GitLab для этого задания.",
-        "jobLogFailed": "Не удалось загрузить журнал задания: {{detail}}"
+        "jobLogFailed": "Не удалось загрузить журнал задания: {{detail}}",
+        "issueSearchUpdateRequired": "Для поиска задач нужен более новый сервер Orca. Обновите сервер и повторите попытку.",
+        "mrInvolvementUpdateRequired": "Для фильтрации MR с вашим участием нужен более новый сервер Orca. Обновите сервер и повторите попытку.",
+        "readyForReviewUpdateRequired": "Чтобы отметить запрос на слияние как готовый, нужен более новый сервер Orca. Обновите сервер и повторите попытку."
       }
     },
     "startPoint": {
@@ -35561,7 +35568,7 @@
       },
       "manual": {
         "devConsole": "Открыть консоль разработчика {{service}}",
-        "step1Tail": "и нажмите <strong>Create Custom App</strong> с именем <strong>{{name}}</strong>.",
+        "step1Tail": "и нажмите <strong>Create Custom App</strong> с именем <strong>{{name}}</strong> или используйте существующее приложение.",
         "step2": "В разделе <strong>Add Features</strong> включите <strong>Bot</strong>. В разделе <strong>Permissions & Scopes</strong> импортируйте этот JSON разрешений:",
         "copyPermissions": "Скопировать JSON разрешений",
         "step3": "В разделе <strong>Credentials & Basic Info</strong> скопируйте <strong>App ID</strong> и <strong>App Secret</strong> в поля ниже и нажмите <strong>Подключить</strong>.",
@@ -36825,5 +36832,14 @@
       "hostAsleep": "{{host}} в спящем режиме. Эти перенаправления снова заработают после пробуждения: откройте на нём терминал, чтобы разбудить его.",
       "hostNeedsUpdate": "Чтобы эти перенаправления работали, нужно обновить {{host}} на {{machine}}."
     }
+  },
+  "projectSetup": {
+    "absolutePath": "Путь к проекту должен быть абсолютным",
+    "folderAlreadyLinked": "Эта папка уже связана с другим проектом.",
+    "folderRequired": "Проект-папка должен быть связан с папкой на выбранном хосте.",
+    "ambiguousSourceFolder": "Не удаётся однозначно определить исходную папку. Выберите проект ещё раз.",
+    "destinationLinkUnconfirmed": "Не удалось подтвердить связь папки на целевом хосте.",
+    "sourceLinkUnconfirmed": "Целевая папка добавлена, но связь с источником подтвердить не удалось. Переподключите источник и повторите настройку.",
+    "folderLinkUpdateRequired": "Обновите Orca на этом хосте, чтобы связывать проекты-папки."
   }
 }

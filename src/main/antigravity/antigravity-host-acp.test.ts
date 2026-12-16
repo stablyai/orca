@@ -137,7 +137,7 @@ describe('checkAntigravityHostAcp startup auth retry', () => {
     expect(await answer).toBe('ready')
     expect(spawns).toBe(1)
     expect(calls.count).toBe(3)
-    expect(readyAntigravityHostAcpVersion()).toBe('1.5.31')
+    expect(readyAntigravityHostAcpVersion({ command: input.command })).toBe('1.5.31')
   })
 
   it('returns signedOut after exhausting startup retries on persistent -32000', async () => {
