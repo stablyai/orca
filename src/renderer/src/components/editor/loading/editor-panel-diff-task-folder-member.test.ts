@@ -13,12 +13,7 @@ vi.mock('@/lib/editor/file-operations/editor-file-operation-owner', () => ({
 
 const previousWorktreesByRepo = useAppStore.getState().worktreesByRepo
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-  useAppStore.setState({ worktreesByRepo: previousWorktreesByRepo })
-})
-
-it('diffs a Task Folder tab in its member checkout and other tabs unchanged', async () => {
+function seedTaskFolder() {
   useAppStore.setState({
     worktreesByRepo: {
       repo: [
@@ -41,13 +36,24 @@ it('diffs a Task Folder tab in its member checkout and other tabs unchanged', as
       ]
     }
   })
-  const diff = vi.fn().mockResolvedValue({
-    kind: 'text',
-    originalContent: '',
-    modifiedContent: '',
-    originalIsBinary: false,
-    modifiedIsBinary: false
-  })
+}
+
+const textDiff = {
+  kind: 'text',
+  originalContent: '',
+  modifiedContent: '',
+  originalIsBinary: false,
+  modifiedIsBinary: false
+} as const
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  useAppStore.setState({ worktreesByRepo: previousWorktreesByRepo })
+})
+
+it('diffs a Task Folder tab in its member checkout and other tabs unchanged', async () => {
+  seedTaskFolder()
+  const diff = vi.fn().mockResolvedValue(textDiff)
   vi.stubGlobal('api', { git: { diff } })
   const outstandingDiffReadsRef: { current: Record<string, OutstandingDiffRead> } = { current: {} }
   const { result } = renderHook(() =>
@@ -92,4 +98,44 @@ it('diffs a Task Folder tab in its member checkout and other tabs unchanged', as
   })
   expect(diff.mock.calls[1][0]).toMatchObject({ worktreePath: '/plain', filePath: 'src/x.ts' })
   expect(diff.mock.calls[1][0]).not.toHaveProperty('taskFolderWorktreeId')
+})
+
+it('reads a turn diff of a Task Folder tab from its member checkout', async () => {
+  // Arrange
+  seedTaskFolder()
+  const commitDiff = vi.fn().mockResolvedValue(textDiff)
+  vi.stubGlobal('api', { git: { commitDiff } })
+  const { result } = renderHook(() =>
+    useEditorPanelDiffContentLoader({
+      diffReadGenerationCounterRef: { current: 0 },
+      diffReadGenerationRef: { current: {} },
+      outstandingDiffReadsRef: { current: {} },
+      setDiffContents: vi.fn()
+    })
+  )
+  const beforeOid = 'a'.repeat(40)
+
+  // Act
+  await act(() =>
+    result.current(
+      makeOpenFile({
+        id: 'member-turn-tab',
+        filePath: '/task/api/src/x.ts',
+        relativePath: 'api/src/x.ts',
+        worktreeId: 'repo::/task',
+        mode: 'diff',
+        diffSource: 'turn',
+        turnDiff: { beforeOid, afterOid: null }
+      })
+    )
+  )
+
+  // Assert
+  expect(commitDiff).toHaveBeenCalledTimes(1)
+  expect(commitDiff.mock.calls[0][0]).toMatchObject({
+    worktreePath: '/task/api',
+    filePath: 'src/x.ts',
+    commitOid: null,
+    parentOid: beforeOid
+  })
 })

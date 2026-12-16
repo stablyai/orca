@@ -78,6 +78,25 @@ function openEdit(
   return result
 }
 
+function openTurnDiff(store: TabsStore, filePath: string, runtimeEnvironmentId: string): string {
+  const result = store.getState().openFile({
+    filePath,
+    relativePath: 'src/x.ts',
+    worktreeId: 'wt-1',
+    language: 'typescript',
+    mode: 'diff',
+    readOnly: true,
+    diffSource: 'turn',
+    turnDiff: { beforeOid: 'a'.repeat(40), afterOid: null },
+    runtimeEnvironmentId
+  })
+  expect(typeof result).toBe('string')
+  if (typeof result !== 'string') {
+    throw new Error('Expected synchronous openFile id')
+  }
+  return result
+}
+
 it('drops a heading anchor armed by an earlier link open so a later open does not jump', () => {
   const store = createEditorTabsStore()
   store.setState({ pendingMarkdownAnchor: { fileId: '/repo/docs/guide.md', anchor: 'install' } })
@@ -430,4 +449,20 @@ it('treats equivalent Windows path spellings as shared backing files without col
       makeFile({ filePath: 'C:/tmp/untitled.md', externalSshTargetId: 'ssh-b' })
     )
   ).toBe(false)
+})
+
+it("keeps another runtime's turn diff tab when the same file's turn diff opens here", () => {
+  // Arrange
+  const store = createEditorTabsStore()
+  const firstRuntimeId = openTurnDiff(store, '/repo/src/x.ts', 'env-a')
+
+  // Act
+  const secondRuntimeId = openTurnDiff(store, '/repo/src/x.ts', 'env-b')
+
+  // Assert
+  expect(secondRuntimeId).not.toBe(firstRuntimeId)
+  expect(store.getState().openFiles.map((file) => [file.id, file.runtimeEnvironmentId])).toEqual([
+    [firstRuntimeId, 'env-a'],
+    [secondRuntimeId, 'env-b']
+  ])
 })

@@ -13,6 +13,7 @@ import {
 import {
   findReusableEditorFile,
   getReusableOpenFileModes,
+  isSameEditorOwner,
   resolveEditorFileIdForOwner
 } from '../file-ids/editor-file-ids'
 import {
@@ -112,8 +113,8 @@ export function applyOpenFileToState(
     file.diffSource === 'turn' && matchedExisting?.diffSource !== 'turn'
       ? s.openFiles.find(
           (open) =>
+            isSameEditorOwner(open, file.worktreeId, runtimeEnvironmentId) &&
             open.filePath === file.filePath &&
-            open.worktreeId === file.worktreeId &&
             open.diffSource === 'turn'
         )
       : matchedExisting

@@ -187,7 +187,7 @@ export function useEditorPanelDiffContentLoader({
                       ? getRuntimeGitCommitDiff(
                           {
                             target: fileTarget,
-                            worktreeId: file.worktreeId,
+                            worktreeId: taskFolderMember ? null : file.worktreeId,
                             worktreePath: taskFolderMember?.checkoutPath ?? worktreePath,
                             connectionId
                           },
