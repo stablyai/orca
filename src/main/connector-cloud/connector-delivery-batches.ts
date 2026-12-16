@@ -24,7 +24,8 @@ const THREADLESS_KINDS = [
   'share_resolved',
   'share_accept',
   'share_declined',
-  'share_send'
+  'share_send',
+  'item_answer'
 ] as const
 const THREADLESS: ReadonlySet<string> = new Set(THREADLESS_KINDS)
 type ThreadDelivery = Exclude<ConnectorDelivery, { kind: (typeof THREADLESS_KINDS)[number] }>

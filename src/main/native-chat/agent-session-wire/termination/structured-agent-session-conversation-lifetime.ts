@@ -46,6 +46,7 @@ import {
 } from './structured-agent-session-workspace-sleep-stop'
 import type { StructuredAgentSessionExpiredStartup } from '../startup/structured-agent-session-startup-tracking'
 import { recordStructuredAgentSessionOpenFailure } from '../startup/structured-agent-session-start-failure-row'
+import { openFailureCause } from '../startup/structured-agent-session-failure-text'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 
 export function createStructuredAgentSessionConversationLifetime(
@@ -249,9 +250,7 @@ export function createStructuredAgentSessionConversationLifetime(
         // The stop, the only close a direct attach's failed open gets, runs however recording ends.
         try {
           if (!host.context().runtimeState.startFlights.ownsChild(sessionId, failed)) {
-            // A start whose own exit settled first keeps that exit's wording; only a request
-            // deadline, the more specific explanation, outranks it. The verdict alone decides retry.
-            const cause = exited && !failure.requestTimeout ? { exit: ended?.failure } : { failure }
+            const cause = openFailureCause(exited, ended?.failure, failure)
             // A failed read or write of the row is only logged.
             await recordStructuredAgentSessionOpenFailure(session, failed, cause, () =>
               structuredAgentSessionFailureWordsContext(deps().store.getRecord(sessionId))

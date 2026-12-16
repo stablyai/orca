@@ -36,7 +36,7 @@ const ITEMS_MIN_READ_GAP_MS = 500
 const ITEMS_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 
 /** Bots whose last Items list stays after their tabs close. */
-export const KEPT_ITEM_LISTS = 20
+export const KEPT_ITEM_LISTS = 8
 
 /** Rows need no description, done means or close note: the opened item reads its own. */
 const SUMMARY = { summary: true }

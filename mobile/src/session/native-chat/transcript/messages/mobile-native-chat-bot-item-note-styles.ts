@@ -17,7 +17,6 @@ export function chipLook(fontScale: number) {
 export const mobileNativeChatBotItemNoteStyles = themedStyleSheet((colors) => ({
   row: {
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.xs,
     gap: MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP
   },
   ask: { gap: spacing.sm, paddingVertical: spacing.xs },

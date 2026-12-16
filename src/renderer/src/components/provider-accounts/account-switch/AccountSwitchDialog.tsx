@@ -10,7 +10,7 @@ import {
   answerAntigravityAccountSwitchPrompt,
   getAntigravityAccountSwitchPrompt,
   subscribeAntigravityAccountSwitchPrompt
-} from '@/lib/provider-accounts/antigravity-account-switch-sessions'
+} from '@/lib/provider-accounts/antigravity-account-switch-prompt'
 import {
   antigravityAccountSwitchCopy,
   claudeAccountSwitchCopy,
