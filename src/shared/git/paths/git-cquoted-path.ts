@@ -9,7 +9,10 @@ export function decodeGitCQuotedPath(value: string): string {
   for (let index = 1; index < value.length - 1; index += 1) {
     const char = value[index]
     if (char !== '\\') {
-      decoded += char
+      const escape = value.indexOf('\\', index + 1)
+      const end = escape < 0 ? value.length - 1 : escape
+      decoded += value.slice(index, end)
+      index = end - 1
       continue
     }
 
