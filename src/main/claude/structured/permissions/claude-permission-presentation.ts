@@ -32,8 +32,6 @@ export function claudePermissionPresentation(
   // The SDK passes it at runtime without declaring it: one-tap answers must not be offered.
   const personOnly =
     'requiresUserInteraction' in options && options.requiresUserInteraction === true
-  const suppressAlwaysAllowRule =
-    'suppressAlwaysAllowRule' in options && options.suppressAlwaysAllowRule === true
   return {
     ...(title ? { title } : {}),
     ...(displayName ? { displayName } : {}),
@@ -49,8 +47,7 @@ export function claudePermissionPresentation(
           }
         }
       : {}),
-    ...(personOnly ? { personOnly: true } : {}),
-    ...(suppressAlwaysAllowRule ? { suppressAlwaysAllowRule: true } : {})
+    ...(personOnly ? { personOnly: true } : {})
   }
 }
 

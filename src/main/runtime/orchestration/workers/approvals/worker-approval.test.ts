@@ -6,12 +6,9 @@ import {
   WorkerApprovalPayloadSchema,
   type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import { claudeApprovalItem } from '../../../../claude/structured/journal/claude-structured-prompt-items'
-import { buildClaudePromptReply } from '../../../../claude/structured/journal/claude-structured-prompt-replies'
-import { claudePermissionPresentation } from '../../../../claude/structured/permissions/claude-permission-presentation'
-import { ClaudePromptRegistry } from '../../../../claude/structured/permissions/claude-prompt-registry'
 import { codexApprovalItem } from '../../../../codex/structured/prompts/codex-structured-prompt-items'
 import {
+  CODEX_COMMAND_APPROVAL_METHOD,
   CODEX_MCP_ELICITATION_METHOD,
   CodexPromptRegistry
 } from '../../../../codex/structured/prompts/codex-prompt-registry'
@@ -138,52 +135,23 @@ describe('worker approval session relay', () => {
     expect(workerApprovalOption(item.options, 'allowForSession')).toBeNull()
   })
 
-  it('gates Claude allowForSession on non-empty suggestions and suppressAlwaysAllowRule through registration', () => {
-    const register = (input: {
-      suggestions: { type: 'setMode'; mode: 'acceptEdits'; destination: 'localSettings' }[]
-      suppressAlwaysAllowRule?: boolean
-    }) => {
-      const registry = new ClaudePromptRegistry()
-      const presentation = claudePermissionPresentation(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SDK runtime field omitted from CanUseTool options type.
-        (input.suppressAlwaysAllowRule ? { suppressAlwaysAllowRule: true } : {}) as Parameters<
-          typeof claudePermissionPresentation
-        >[0]
-      )
-      return registry.register({
-        ...presentation,
-        requestId: 'req-1',
-        toolUseId: 'tu-1',
-        toolName: 'Bash',
-        input: { command: 'ls' },
-        suggestions: input.suggestions,
-        settle: () => undefined
-      })!
-    }
-
-    const withoutSuggestions = claudeApprovalItem(register({ suggestions: [] }))
-    expect(openPayload(withoutSuggestions).allowForSession).toBeUndefined()
-    expect(workerApprovalOption(withoutSuggestions.options, 'allowForSession')).toBeNull()
-
-    const withSuggestionsPrompt = register({
-      suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'localSettings' }]
+  it('marks Codex command acceptForSession as sessionOnly only when explicitly offered in availableDecisions', () => {
+    const offered = codexApprovalItem({
+      method: CODEX_COMMAND_APPROVAL_METHOD,
+      params: { command: 'ls', availableDecisions: ['accept', 'acceptForSession', 'decline'] },
+      detail: null
     })
-    const withSuggestions = claudeApprovalItem(withSuggestionsPrompt)
-    expect(openPayload(withSuggestions).allowForSession).toBe(true)
-    expect(workerApprovalOption(withSuggestions.options, 'allowForSession')?.id).toBe(
-      'allowForSession'
-    )
+    expect(openPayload(offered).allowForSession).toBe(true)
+    expect(workerApprovalOption(offered.options, 'allowForSession')?.id).toBe('acceptForSession')
 
-    const suppressedPrompt = register({
-      suppressAlwaysAllowRule: true,
-      suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'localSettings' }]
+    // Legacy Codex builds omit availableDecisions and may predate AcceptForSession.
+    const fallback = codexApprovalItem({
+      method: CODEX_COMMAND_APPROVAL_METHOD,
+      params: { command: 'ls' },
+      detail: null
     })
-    const suppressed = claudeApprovalItem(suppressedPrompt)
-    expect(openPayload(suppressed).allowForSession).toBeUndefined()
-    expect(workerApprovalOption(suppressed.options, 'allowForSession')).toBeNull()
-    expect(
-      buildClaudePromptReply(suppressedPrompt, { kind: 'option', optionId: 'allowForSession' })
-    ).not.toHaveProperty('updatedPermissions')
+    expect(openPayload(fallback).allowForSession).toBeUndefined()
+    expect(workerApprovalOption(fallback.options, 'allowForSession')).toBeNull()
   })
 
   it('omits allowForSession when no v1 allow/deny action exists', () => {

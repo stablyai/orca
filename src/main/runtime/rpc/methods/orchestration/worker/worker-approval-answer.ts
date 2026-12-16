@@ -140,13 +140,7 @@ export async function answerWorkerApproval(
       approvalId: params.prompt,
       dispatchId: dispatch.id,
       decision: params.decision,
-      option:
-        answered.optionLabel ??
-        (params.decision === 'deny'
-          ? 'Deny'
-          : params.decision === 'allowForSession'
-            ? 'Allow for this session'
-            : 'Allow'),
+      option: answered.optionLabel ?? (outcomeDecision === 'deny' ? 'Deny' : 'Allow'),
       reasonMessageId: reasonMessage?.id ?? null
     }
   }

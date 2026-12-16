@@ -64,12 +64,7 @@ export function claudeApprovalItem(prompt: ClaudePendingPrompt): AgentJournalApp
     declineFeedback: true,
     detail: detail || null,
     options: (planSubject ? PLAN_APPROVAL_OPTIONS : APPROVAL_OPTIONS).map((option) => ({
-      ...option,
-      ...(option.id === 'allowForSession' &&
-      prompt.suggestions.length > 0 &&
-      !prompt.suppressAlwaysAllowRule
-        ? { sessionOnly: true as const }
-        : {})
+      ...option
     })),
     resolution: { ...PENDING }
   })

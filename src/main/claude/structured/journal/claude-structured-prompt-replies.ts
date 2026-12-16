@@ -150,8 +150,7 @@ function approvalResponse(
       updatedInput: prompt.input,
       ...(decision === 'allowForSession' &&
       prompt.subject?.kind !== 'plan' &&
-      prompt.suggestions.length > 0 &&
-      !prompt.suppressAlwaysAllowRule
+      prompt.suggestions.length > 0
         ? { updatedPermissions: prompt.suggestions.map(sessionScopedPermission) }
         : {}),
       toolUseID: prompt.toolUseId

@@ -41,13 +41,16 @@ const APPROVAL_DECISION_INTENTS: Partial<Record<CodexApprovalDecision, AgentJour
     decline: 'reject_once'
   }
 
-function codexApprovalOption(decision: CodexApprovalDecision): AgentJournalPromptOption {
+function codexApprovalOption(
+  decision: CodexApprovalDecision,
+  explicitlyOffered: boolean
+): AgentJournalPromptOption {
   const intent = APPROVAL_DECISION_INTENTS[decision]
   return {
     id: decision,
     label: APPROVAL_DECISION_LABELS[decision],
     ...(intent ? { intent } : {}),
-    ...(decision === 'acceptForSession' ? { sessionOnly: true as const } : {})
+    ...(explicitlyOffered && decision === 'acceptForSession' ? { sessionOnly: true as const } : {})
   }
 }
 
@@ -88,7 +91,7 @@ export function codexApprovalOptions(params: unknown): AgentJournalPromptOption[
       )
     : []
   const decisions = offered.length > 0 ? offered : CODEX_APPROVAL_DECISIONS
-  return decisions.map(codexApprovalOption)
+  return decisions.map((decision) => codexApprovalOption(decision, offered.length > 0))
 }
 
 export function codexApprovalItem(input: {
