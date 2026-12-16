@@ -7,13 +7,24 @@ import type {
 export const MAX_CONTEXT_CATEGORY_ITEMS = 500
 export const MAX_CONTEXT_ITEM_TEXT_CHARS = 1024
 
+/** Labels Orca writes itself rather than the provider, so clients can translate them. */
+export type AgentSessionContextLabel =
+  | 'toolResults'
+  | 'toolCalls'
+  | 'assistantMessages'
+  | 'userMessages'
+
 /** One thing inside a category: a memory file, a tool, a skill. */
 export type AgentSessionContextItem = {
   /** As the provider names it; a file is its path on the agent's machine. */
   name: string
+  /** Set when `name` is Orca's English for this label. */
+  nameLabel?: AgentSessionContextLabel
   tokens: number
   /** Items under one heading, e.g. an MCP server's tools. */
   group?: string
+  /** Set when `group` is Orca's English for this label. */
+  groupLabel?: AgentSessionContextLabel
   /** Where it comes from, as the provider says it, e.g. `plugin` or a plugin's name. */
   source?: string
 }

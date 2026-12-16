@@ -3,7 +3,8 @@ import {
   MAX_CONTEXT_ITEM_TEXT_CHARS,
   type AgentSessionContextCategoryDetails,
   type AgentSessionContextDetails,
-  type AgentSessionContextItem
+  type AgentSessionContextItem,
+  type AgentSessionContextLabel
 } from '../../../shared/agent-session/conversation-context/agent-session-context-details'
 import {
   claudeContextCategories,
@@ -37,15 +38,32 @@ function item(
     : []
 }
 
+/** English kept beside each id, for clients that don't know the id. */
+const MESSAGE_LABELS: Readonly<Record<AgentSessionContextLabel, string>> = {
+  toolResults: 'Tool results',
+  toolCalls: 'Tool calls',
+  assistantMessages: 'Assistant messages',
+  userMessages: 'User messages'
+}
+
+function labelled(label: AgentSessionContextLabel, tokens: unknown): AgentSessionContextItem[] {
+  return item(MESSAGE_LABELS[label], tokens).map((entry) => ({ ...entry, nameLabel: label }))
+}
+
 /** The per-name split where the CLI gives one, else the total, so no tokens are listed twice. */
 function split(
-  label: string,
+  label: AgentSessionContextLabel,
   total: unknown,
   parts: Row[],
   key: string
 ): AgentSessionContextItem[] {
-  const items = parts.flatMap((part) => item(part.name, part[key], { group: label }))
-  return items.length > 0 ? items : item(label, total)
+  const items = parts.flatMap((part) =>
+    item(part.name, part[key], { group: MESSAGE_LABELS[label] }).map((entry) => ({
+      ...entry,
+      groupLabel: label
+    }))
+  )
+  return items.length > 0 ? items : labelled(label, total)
 }
 
 /** Attachments are left out: the CLI's count includes hook output and snapshots it never sends. */
@@ -55,10 +73,10 @@ function messageItems(value: unknown): AgentSessionContextItem[] {
   }
   const tools = rows(value.toolCallsByType)
   return [
-    ...split('Tool results', value.toolResultTokens, tools, 'resultTokens'),
-    ...split('Tool calls', value.toolCallTokens, tools, 'callTokens'),
-    ...item('Assistant messages', value.assistantMessageTokens),
-    ...item('User messages', value.userMessageTokens)
+    ...split('toolResults', value.toolResultTokens, tools, 'resultTokens'),
+    ...split('toolCalls', value.toolCallTokens, tools, 'callTokens'),
+    ...labelled('assistantMessages', value.assistantMessageTokens),
+    ...labelled('userMessages', value.userMessageTokens)
   ]
 }
 

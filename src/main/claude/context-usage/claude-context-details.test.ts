@@ -67,9 +67,9 @@ const EXPECTED = [
     tokens: 1_900,
     itemsEstimated: true,
     items: [
-      { name: 'Read', tokens: 900, group: 'Tool results' },
-      { name: 'User messages', tokens: 300 },
-      { name: 'Read', tokens: 100, group: 'Tool calls' }
+      { name: 'Read', tokens: 900, group: 'Tool results', groupLabel: 'toolResults' },
+      { name: 'User messages', nameLabel: 'userMessages', tokens: 300 },
+      { name: 'Read', tokens: 100, group: 'Tool calls', groupLabel: 'toolCalls' }
     ]
   },
   { name: 'Free space', tokens: 191_000 }

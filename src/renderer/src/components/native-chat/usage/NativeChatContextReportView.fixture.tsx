@@ -36,11 +36,11 @@ const result: AgentSessionContextReportResult = {
         tokens: 31_000,
         itemsEstimated: true,
         items: [
-          { name: 'Read', tokens: 16_400, group: 'Tool results' },
-          { name: 'Bash', tokens: 6_100, group: 'Tool results' },
-          { name: 'Assistant messages', tokens: 5_200 },
-          { name: 'Edit', tokens: 2_400, group: 'Tool calls' },
-          { name: 'User messages', tokens: 900 }
+          { name: 'Read', tokens: 16_400, group: 'Tool results', groupLabel: 'toolResults' },
+          { name: 'Bash', tokens: 6_100, group: 'Tool results', groupLabel: 'toolResults' },
+          { name: 'Assistant messages', nameLabel: 'assistantMessages', tokens: 5_200 },
+          { name: 'Edit', tokens: 2_400, group: 'Tool calls', groupLabel: 'toolCalls' },
+          { name: 'User messages', nameLabel: 'userMessages', tokens: 900 }
         ]
       },
       {

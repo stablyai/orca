@@ -17,7 +17,11 @@ import {
   keyContextUsageRows,
   summarizeContextUsage
 } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
-import { contextItemSourceLabel, groupContextItems } from './native-chat-context-report-items'
+import {
+  contextItemSourceLabel,
+  contextLabelText,
+  groupContextItems
+} from './native-chat-context-report-items'
 
 export function NativeChatContextReportView({
   result,
@@ -221,30 +225,35 @@ function CategoryItems({
   const t = useTranslate()
   return (
     <div className="space-y-2 text-xs">
-      {groupContextItems(items).map((group) => (
-        <div key={group.name ?? ''}>
-          {group.name ? (
-            <div className="flex items-baseline justify-between gap-3 px-2 py-0.5 font-medium">
-              <span className="min-w-0 truncate">{group.name}</span>
-              <span className="shrink-0 tabular-nums text-muted-foreground">
-                {formatContextTokenCount(group.tokens)}
-              </span>
-            </div>
-          ) : null}
-          <ul aria-label={group.name}>
-            {keyContextUsageRows(group.items).map(({ key, row: item }) => (
-              <li key={key} className="flex items-baseline justify-between gap-3 px-2 py-0.5">
-                {/* Wraps, so a long path keeps its file name. */}
-                <span className="min-w-0 wrap-anywhere">{item.name}</span>
-                <span className="flex shrink-0 gap-3 text-muted-foreground">
-                  {item.source ? <span>{contextItemSourceLabel(item.source, t)}</span> : null}
-                  <span className="tabular-nums">{formatContextTokenCount(item.tokens)}</span>
+      {groupContextItems(items).map((group) => {
+        const groupName = group.name && contextLabelText(group.name, group.label, t)
+        return (
+          <div key={group.name ?? ''}>
+            {groupName ? (
+              <div className="flex items-baseline justify-between gap-3 px-2 py-0.5 font-medium">
+                <span className="min-w-0 truncate">{groupName}</span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">
+                  {formatContextTokenCount(group.tokens)}
                 </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+              </div>
+            ) : null}
+            <ul aria-label={groupName}>
+              {keyContextUsageRows(group.items).map(({ key, row: item }) => (
+                <li key={key} className="flex items-baseline justify-between gap-3 px-2 py-0.5">
+                  {/* Wraps, so a long path keeps its file name. */}
+                  <span className="min-w-0 wrap-anywhere">
+                    {contextLabelText(item.name, item.nameLabel, t)}
+                  </span>
+                  <span className="flex shrink-0 gap-3 text-muted-foreground">
+                    {item.source ? <span>{contextItemSourceLabel(item.source, t)}</span> : null}
+                    <span className="tabular-nums">{formatContextTokenCount(item.tokens)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      })}
       {more > 0 ? (
         <p className="px-2 text-muted-foreground">
           {t('components.native-chat.contextReport.more', '{{count}} more not shown', {

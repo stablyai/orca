@@ -25369,6 +25369,12 @@
           "builtIn": "Built-in",
           "synced": "Synced"
         },
+        "label": {
+          "toolResults": "Tool results",
+          "toolCalls": "Tool calls",
+          "assistantMessages": "Assistant messages",
+          "userMessages": "User messages"
+        },
         "estimated": "Estimates, so they may not add up to the total."
       }
     },

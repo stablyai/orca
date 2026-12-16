@@ -117,6 +117,7 @@ export function NativeChatContextUsageRing({
   const ringRef = useRef<HTMLButtonElement>(null)
   // The card sits at the end of the page, out of Tab's reach, so the keyboard enters it on opening.
   const keyboardInCard = useRef(false)
+  const reportRef = useRef<HTMLButtonElement>(null)
   const rows = keyContextUsageRows(usage.rows)
   const counted = rows.filter(({ row }) => !row.deferred)
   const deferred = rows.filter(({ row }) => row.deferred)
@@ -155,6 +156,10 @@ export function NativeChatContextUsageRing({
               // Open, never toggle: a hover already opened it, and a click must not close it.
               event.preventDefault()
               keyboardInCard.current = event.detail === 0 && onOpenReport !== undefined
+              // Already open from a hover, the card won't autofocus again.
+              if (open && keyboardInCard.current) {
+                reportRef.current?.focus()
+              }
               setOpen(true)
             }}
           >
@@ -241,6 +246,7 @@ export function NativeChatContextUsageRing({
           {onOpenReport ? (
             <div className="border-t border-border p-1">
               <Button
+                ref={reportRef}
                 type="button"
                 variant="ghost"
                 size="xs"

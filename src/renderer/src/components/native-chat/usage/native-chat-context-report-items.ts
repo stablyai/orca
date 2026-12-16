@@ -1,8 +1,12 @@
 import type { useTranslate } from '@/i18n/use-translate'
-import type { AgentSessionContextItem } from '../../../../../shared/agent-session/conversation-context/agent-session-context-details'
+import type {
+  AgentSessionContextItem,
+  AgentSessionContextLabel
+} from '../../../../../shared/agent-session/conversation-context/agent-session-context-details'
 
 export type ContextItemGroup = {
   name: string | undefined
+  label: AgentSessionContextLabel | undefined
   tokens: number
   items: AgentSessionContextItem[]
 }
@@ -11,7 +15,12 @@ export type ContextItemGroup = {
 export function groupContextItems(items: readonly AgentSessionContextItem[]): ContextItemGroup[] {
   const groups = new Map<string | undefined, ContextItemGroup>()
   for (const item of items) {
-    const group = groups.get(item.group) ?? { name: item.group, tokens: 0, items: [] }
+    const group = groups.get(item.group) ?? {
+      name: item.group,
+      label: item.groupLabel,
+      tokens: 0,
+      items: []
+    }
     group.tokens += item.tokens
     group.items.push(item)
     groups.set(item.group, group)
@@ -46,5 +55,25 @@ export function contextItemSourceLabel(source: string, t: ReturnType<typeof useT
       return t('components.native-chat.contextReport.source.synced', 'Synced')
     default:
       return source
+  }
+}
+
+/** Orca's own labels in the reader's language; anything else as the provider named it. */
+export function contextLabelText(
+  name: string,
+  label: AgentSessionContextLabel | undefined,
+  t: ReturnType<typeof useTranslate>
+): string {
+  switch (label) {
+    case 'toolResults':
+      return t('components.native-chat.contextReport.label.toolResults', 'Tool results')
+    case 'toolCalls':
+      return t('components.native-chat.contextReport.label.toolCalls', 'Tool calls')
+    case 'assistantMessages':
+      return t('components.native-chat.contextReport.label.assistantMessages', 'Assistant messages')
+    case 'userMessages':
+      return t('components.native-chat.contextReport.label.userMessages', 'User messages')
+    case undefined:
+      return name
   }
 }

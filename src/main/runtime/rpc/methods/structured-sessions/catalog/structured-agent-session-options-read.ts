@@ -5,7 +5,7 @@ import {
 // options reads at-rest records/catalogs or the live provider; modelCatalog reads stored/start-published facts without waiting on attach.
 // Older hosts return method_not_found (mobile may see forbidden); clients retain static seeds.
 
-import { defineMethod } from '../../../core'
+import { defineMethod, type RpcContext } from '../../../core'
 import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import { isFloatingWorkspaceSelector } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
@@ -31,6 +31,7 @@ import {
   clientReadsOptionsWithoutModel,
   clientReadsStructuredSessionAgent
 } from '../structured-agent-session-policy'
+import type { AgentSessionOptionsResult } from '../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type {
   AgentSessionCommandsResult,
   AgentSessionModelCatalogResult,
@@ -43,6 +44,19 @@ import {
 import { structuredAgentSessionOptionModels } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import { readPickedAgentCommands } from './structured-agent-session-picked-commands'
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+
+/** The report names the owner's paths and tools, so `agentSession.contextReport` refuses teammates. */
+function withoutContextReportForTeammates(
+  options: AgentSessionOptionsResult,
+  ctx: RpcContext
+): Pick<AgentSessionOptionsResult, 'contextUsage'> {
+  const { contextUsage } = options
+  if (ctx.callerScope?.kind !== 'bot-share' || !contextUsage?.details) {
+    return {}
+  }
+  const { details: _details, ...rest } = contextUsage
+  return { contextUsage: rest }
+}
 
 function projectCommandForMobile(command: AgentSessionSlashCommand): AgentSessionSlashCommand {
   const {
@@ -120,7 +134,11 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       const options = await host.readOptions(params.sessionId, { readsWithoutModel })
       const conversation = host.deps.store.getConversation(params.sessionId)
-      const result = { ...options, sessionNeverStarted: conversation?.neverStarted }
+      const result = {
+        ...options,
+        ...withoutContextReportForTeammates(options, ctx),
+        sessionNeverStarted: conversation?.neverStarted
+      }
       if (result.current.model === undefined && !readsWithoutModel) {
         return {
           ...result,
