@@ -14,7 +14,7 @@ function isStandaloneSelector(enValue) {
     return false
   }
   const tokens = enValue.trim().split(/\s+/)
-  if (!tokens.every((token) => SELECTOR_TOKEN.test(token))) {
+  if (tokens.some((token) => token.endsWith('.') || !SELECTOR_TOKEN.test(token))) {
     return false
   }
   // A selector join, not a sentence period: two sentences would otherwise clear the threshold.
