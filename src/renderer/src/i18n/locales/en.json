@@ -35566,6 +35566,10 @@
     "reviewersLoadFailed": "Couldn't load reviewers",
     "showMoreCount": "Show {{count}} more",
     "checksLoadFailed": "Couldn't load checks",
-    "noChecks": "No checks"
+    "noChecks": "No checks",
+    "addLabels": "Add labels",
+    "labelsSaveFailed": "Couldn't update labels",
+    "labelsReadOnly": "You can't edit labels on this repository",
+    "searchLabels": "Search labels"
   }
 }

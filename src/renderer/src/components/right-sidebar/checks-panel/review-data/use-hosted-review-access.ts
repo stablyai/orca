@@ -4,6 +4,7 @@ import { githubProjectHost } from '../../../../../../shared/github/projects/proj
 import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type {
+  HostedReviewLabel,
   HostedReviewPropertiesParams,
   HostedReviewPropertiesResult
 } from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
@@ -48,7 +49,12 @@ export function useHostedReviewAccess(
   > | null,
   prRepo: GitHubRepositoryIdentity | null | undefined,
   visible: boolean
-): { access: HostedReviewAccess | null; error: boolean; reload: () => void } {
+): {
+  access: HostedReviewAccess | null
+  error: boolean
+  reload: () => void
+  setLabels: (labels: HostedReviewLabel[]) => void
+} {
   const target = accessTarget(review, prRepo)
   const reviewKey =
     repo && target && repo.kind !== 'folder'
@@ -100,6 +106,14 @@ export function useHostedReviewAccess(
     setSt((x) => ({ ...x, error: false }))
     setNonce((n) => n + 1)
   }, [])
+  // A confirmed save folds into the accepted answer; the re-read that follows replaces it.
+  const setLabels = useCallback(
+    (labels: HostedReviewLabel[]) =>
+      setSt((x) =>
+        x.access && x.access !== 'legacy' ? { ...x, access: { ...x.access, labels } } : x
+      ),
+    []
+  )
   const sameReview = Boolean(reviewKey && st.key?.startsWith(`${reviewKey}:`))
   // A state change re-reads access; the previous answer stands until the new one lands.
   // Without an exact target there is nothing to ask, so the existing writes stay offered as before.
@@ -108,6 +122,7 @@ export function useHostedReviewAccess(
   return {
     access: unresolved ? 'legacy' : sameReview ? st.access : null,
     error: st.key === reqKey && st.error,
-    reload
+    reload,
+    setLabels
   }
 }
