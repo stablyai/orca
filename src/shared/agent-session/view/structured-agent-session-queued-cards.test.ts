@@ -3,6 +3,7 @@ import type { AgentSessionQueuedMessage } from '../requests/agent-session-queued
 import {
   headSendableQueuedMessageCard,
   projectQueuedMessageCards,
+  queuedMessageCardOffersSend,
   queuedAgentSwitch,
   queuedMessageCardSteers
 } from './structured-agent-session-queued-cards'
@@ -190,7 +191,7 @@ it('marks Hermes messages ineligible for /steer as interrupting and gates busy h
   }
 })
 
-it('keeps a waiting automation run out of the tray and shows it, as its automation with no send of its own, only when held', () => {
+it('keeps a waiting automation run out of the tray and shows it, as its automation that sends only while the agent is idle, only when held', () => {
   const run = (extra: Partial<AgentSessionQueuedMessage> = {}): AgentSessionQueuedMessage =>
     message('run', 1, undefined, {
       body: {
@@ -231,8 +232,9 @@ it('keeps a waiting automation run out of the tray and shows it, as its automati
     const queuePaused = held.state === 'waiting' && !held.paused
     const [card] = projectQueuedMessageCards([held], [], { ...working, queuePaused })
     expect([card?.automationRun, card?.displayText]).toEqual([true, 'Watch PR'])
-    // It has no send of its own, so the head-send shortcut never takes it; it goes when the queue does.
+    // Its Send starts its own turn, so it shows only while the agent is idle, never into a running turn.
+    expect(queuedMessageCardOffersSend(card!, false)).toBe(true)
+    expect(queuedMessageCardOffersSend(card!, true)).toBe(false)
     expect(headSendableQueuedMessageCard([card!], true, true)).toBeNull()
-    expect(headSendableQueuedMessageCard([card!], false, false)).toBeNull()
   }
 })

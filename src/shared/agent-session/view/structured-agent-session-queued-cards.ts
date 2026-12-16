@@ -313,9 +313,15 @@ export function headSendableQueuedMessageCard(
 ): QueuedMessageCard | null {
   const head = cards[0]
   const eligible = agentWorking && !steerInterrupts ? queuedMessageCardSteers : canSendQueuedHead
-  // An automation run has no send of its own: it goes when the queue does.
-  return head && eligible(head) && !head.automationRun ? head : null
+  return head && eligible(head) && queuedMessageCardOffersSend(head, agentWorking) ? head : null
 }
+
+/** A card's own Send: never for a command waiting on the agent, and an automation run's only while
+ *  the agent is idle, where Send starts its own turn instead of joining the running one. */
+export const queuedMessageCardOffersSend = (
+  card: Pick<QueuedMessageCard, 'waitsForAgent' | 'automationRun'>,
+  agentWorking: boolean
+): boolean => !card.waitsForAgent && !(agentWorking && card.automationRun)
 
 /** The card's line: its text, or for a card of images alone, the image's name or their count. */
 export function queuedMessageCardLine(

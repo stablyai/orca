@@ -19,6 +19,7 @@ import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat
 import {
   queuedMessageCardLine,
   queuedMessageCardNeedsAttention,
+  queuedMessageCardOffersSend,
   queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
@@ -359,7 +360,7 @@ export function NativeChatQueuedMessageCard({
           ) : null}
           {/* Every row keeps its own Steer at rest, since each sends that one message. A command
               never steers: its Send shows only while the agent is idle. */}
-          {!card.waitsForAgent && !card.automationRun ? (
+          {queuedMessageCardOffersSend(card, agentWorking) ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
