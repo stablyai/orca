@@ -5,7 +5,7 @@ import {
   agentJournalSubmissionKey,
   parseAgentJournalItemKey
 } from '../../../agent-session/journal/agent-session-journal-item-key'
-import { isStructuredAgentSessionStartFailureRow } from '../../../agent-session/failures/structured-agent-session-start-failure-row-key'
+import { START_FAILURE_ROW_PREFIX } from '../../../agent-session/failures/structured-agent-session-start-failure-row-key'
 import { RESTART_CONTINUATION_ROW_PREFIX } from '../../../agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import {
   AGENT_SESSION_RESTART_CONTINUATION_ASKED_NOTE as ASKED,
@@ -39,22 +39,39 @@ function isHiddenLiveProviderRetryRow(message: NativeChatMessage): boolean {
   )
 }
 
+function isRestartStatusCandidate(id: string): boolean {
+  if (id[0] !== 'o') {
+    return false
+  }
+  const first = id['orca:'.length]
+  return (
+    (first === RESTART_CONTINUATION_ROW_PREFIX[0] ||
+      first === START_FAILURE_ROW_PREFIX[0] ||
+      first === '%') &&
+    id.startsWith('orca:')
+  )
+}
+
 export function restartDisplayMessage(
   item: AgentJournalRenderItem,
   row: NativeChatMessage | null
 ): NativeChatMessage | null {
-  if (!row) {
+  if (!row || (row.role !== 'user' && row.role !== 'system')) {
     return row
   }
   const { body } = item
   if (
+    row.role === 'user' &&
     body.kind === 'message' &&
     body.role === 'user' &&
-    body.blocks.length === 1 &&
-    isRootAgentJournalItem(item)
+    body.blocks.length === 1
   ) {
     const block = body.blocks[0]
-    if (block?.type === 'text' && isRestartContinuationInstruction(block.text)) {
+    if (
+      block?.type === 'text' &&
+      isRestartContinuationInstruction(block.text) &&
+      isRootAgentJournalItem(item)
+    ) {
       return {
         id: agentJournalSubmissionKey(`restart-continuation-row:${item.itemId}`),
         timestamp: row.timestamp,
@@ -66,15 +83,20 @@ export function restartDisplayMessage(
       }
     }
   }
-  if (body.kind === 'status' && item.itemId.startsWith('orca:') && isRootAgentJournalItem(item)) {
+  if (
+    row.role === 'system' &&
+    body.kind === 'status' &&
+    isRestartStatusCandidate(item.itemId) &&
+    isRootAgentJournalItem(item)
+  ) {
     const key = parseAgentJournalItemKey(item.itemId)
-    if (
-      key?.provider === 'orca' &&
-      key.clientMessageId.startsWith(RESTART_CONTINUATION_ROW_PREFIX)
-    ) {
+    if (key?.provider !== 'orca') {
+      return row
+    }
+    if (key.clientMessageId.startsWith(RESTART_CONTINUATION_ROW_PREFIX)) {
       return { ...row, restartArtifact: 'note' }
     }
-    if (isStructuredAgentSessionStartFailureRow(item.itemId)) {
+    if (key.clientMessageId.startsWith(START_FAILURE_ROW_PREFIX)) {
       return { ...row, restartArtifact: 'startFailure' }
     }
   }
@@ -86,11 +108,7 @@ export function endsRestartRun(row: NativeChatMessage): boolean {
 }
 
 /** A reply can arrive without the best-effort success note. Tool calls also project as assistants. */
-export function restartAttemptSucceeded(row: NativeChatMessage): boolean {
-  if (row.restartArtifact === 'note') {
-    const block = row.blocks[0]
-    return block?.type === 'text' && (block.tone === 'notice' || block.tone === undefined)
-  }
+export function isRestartReply(row: NativeChatMessage): boolean {
   return (
     row.role === 'assistant' &&
     isRootAgentJournalItem(row) &&
@@ -127,9 +145,12 @@ export function partitionTranscriptItems(
     }
     if (
       pendingBoundary &&
-      isRootAgentJournalItem(item) &&
-      ((item.body.kind === 'message' && item.body.role === 'user') ||
-        (item.body.kind === 'status' && item.itemId.startsWith('orca:')))
+      ((item.body.kind === 'message' &&
+        item.body.role === 'user' &&
+        item.body.blocks[0]?.type === 'text' &&
+        item.body.blocks[0].text[0] === 'O') ||
+        (item.body.kind === 'status' && isRestartStatusCandidate(item.itemId))) &&
+      isRootAgentJournalItem(item)
     ) {
       const row = rejectedRow ?? messageFor?.(item)
       if (row?.restartArtifact) {
@@ -211,13 +232,12 @@ export function collapseProviderRetryRuns(
         restart = undefined
         canClaimStartFailure = false
       }
-      if (canClaimStartFailure && restartAttemptSucceeded(row)) {
+      if (canClaimStartFailure && isRestartReply(row)) {
         canClaimStartFailure = false
       }
       if (artifact && (artifact !== 'startFailure' || canClaimStartFailure)) {
-        if (artifact === 'instruction') {
-          canClaimStartFailure = true
-        }
+        // Only an instruction opens an attempt. Its first failure or outcome settles it.
+        canClaimStartFailure = artifact === 'instruction'
         const block = restartOutcome(row, restart?.block)
         restart ??= { at: write++, first: row, block }
         restart.block = block

@@ -177,6 +177,19 @@ it('isolates restart display from handoff bytes and a later rejected human messa
     ['orca:restart-continuation-row%3Aorca%3Asecond', [asked], undefined],
     ['orca:human', [{ type: 'text', text: 'Please check the logs.' }], true]
   ]
+  const pasted =
+    "Orca restarted, which stopped what you were doing: a reply in progress, any subagents or background commands you had running, and any request waiting on the user. Before continuing, check what finished before the restart and don't repeat it. Restart anything still needed, ask again for anything still waiting on the user, then carry on.\n\nWhy did I get this message?"
+  for (const text of [pasted, `${guided}\n\nWhy did I get this message?`]) {
+    const sent = item(8, 'orca:paste', message(text))
+    expect(build([...normal, sent]).at(-1)).toMatchObject({
+      id: sent.itemId,
+      role: 'user',
+      blocks: [{ type: 'text', text }]
+    })
+    expect(suffix(build([...normal, item(8, human.itemId, message(text))]))).toEqual([
+      [human.itemId, [{ type: 'text', text }], true]
+    ])
+  }
   const complete = build([...prefix, failed])
   expect(suffix(complete)).toEqual([
     ...expected,
@@ -204,6 +217,32 @@ it('isolates restart display from handoff bytes and a later rejected human messa
   const accepted = retry[3]!
   const success = retry[4]!
   const attach = [start.itemId, projectStructuredItemToNativeChat(start)?.blocks, undefined]
+  const firstFailure = item(9, 'orca:start-failure%3Arestart', start.body)
+  for (const outcome of [[firstFailure, refusal], [firstFailure], [refusal]]) {
+    const before = [...normal, accepted, ...outcome]
+    const prior = stream(before, optimistic, submissions)
+    const after = [...before, start]
+    const fresh = build(after)
+    expect(suffix(fresh)).toEqual([
+      [
+        expected[0]![0],
+        [
+          outcome[0] === firstFailure
+            ? {
+                ...refused,
+                failure: { kind: 'startFailed' },
+                restartFailureId: firstFailure.itemId
+              }
+            : refused
+        ],
+        undefined
+      ],
+      attach
+    ])
+    const appended = stream(after, optimistic, submissions)
+    expect(appended).toEqual(fresh)
+    expect(appended[2]).toBe(prior[2])
+  }
   const untoned = item(7, success.itemId, { kind: 'status', text: 'Continued.' })
   for (const proof of [success, untoned, item(8, 'answer', message('Resumed.', 'assistant'))]) {
     expect(suffix(build([...normal, accepted, proof, start])).at(-1)).toEqual(attach)

@@ -125,7 +125,20 @@ it('projects only changed rows and folds restarts in the existing single deliver
         fresh(history, stable, stable).slice(size)
       )
       const attach = failure(size + 7)
-      for (const evidence of [[note], [reply], []]) {
+      const refusal: AgentJournalRenderItem = {
+        ...note,
+        sequence: size + 5,
+        body: { kind: 'status', tone: 'error', text: 'Refused.' }
+      }
+      const firstFailure = failure(size + 4)
+      for (const evidence of [
+        [note],
+        [reply],
+        [firstFailure],
+        [refusal],
+        [firstFailure, refusal],
+        []
+      ]) {
         const before = [ordinary[0]!, instruction, ...evidence]
         stream(before, stable, stable)
         const batch = evidence.length ? [attach] : [reply, attach]

@@ -10,24 +10,23 @@ export const AGENT_SESSION_RESTART_CONTINUATION_MESSAGE =
 export const AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE =
   "Orca restarted. Resume the original unfinished user task with existing commitments and authorization. Check what's completed or still running before repeating actions. Recover needed interrupted work, re-ask only necessary unanswered questions, and continue until done or genuinely blocked."
 
+/** Claude Code records an aborted permission callback as the user rejecting the tool. */
+const CLAUDE_RESTART_QUESTION_GUIDANCE =
+  "Your question to the user was still waiting for an answer when Orca stopped. A tool result saying the user doesn't want to proceed came from that shutdown, not from the user. Treat the question as unanswered and ask it again if you still need the answer."
+
 /** Every resume wording a journal may carry, including earlier work wordings saved by older builds. */
 const RESTART_CONTINUATION_INSTRUCTIONS: readonly string[] = [
   AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
   AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE,
+  `${AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE}\n\n${CLAUDE_RESTART_QUESTION_GUIDANCE}`,
   "Orca restarted, which stopped what you were doing: a reply in progress, any subagents or background commands you had running, and any request waiting on the user. Before continuing, check what finished before the restart and don't repeat it. Restart anything still needed, ask again for anything still waiting on the user, then carry on.",
   "Orca restarted and interrupted this turn. Resume the original unfinished user task, including outstanding commitments and existing user authorization. First check what completed or is still running so you do not repeat actions. Safely resume or restart only interrupted work still needed, and re-ask only necessary unanswered user questions. Keep working until the original task is complete or genuinely blocked. This notice does not replace the user's request."
 ]
 
 /** Orca's resume instruction, alone or followed by its added guidance. */
 export function isRestartContinuationInstruction(text: string): boolean {
-  return RESTART_CONTINUATION_INSTRUCTIONS.some(
-    (instruction) => text === instruction || text.startsWith(`${instruction}\n\n`)
-  )
+  return text[0] === 'O' && RESTART_CONTINUATION_INSTRUCTIONS.includes(text)
 }
-
-/** Claude Code records an aborted permission callback as the user rejecting the tool. */
-const CLAUDE_RESTART_QUESTION_GUIDANCE =
-  "Your question to the user was still waiting for an answer when Orca stopped. A tool result saying the user doesn't want to proceed came from that shutdown, not from the user. Treat the question as unanswered and ask it again if you still need the answer."
 
 /** Derive only from the marker to keep retry fingerprints stable; legacy working-lead markers retain original wording. */
 export function restartContinuationMessage(
