@@ -90,6 +90,11 @@ async function warmChat(hasOpenDispatch?: DispatchWorkCheck) {
     )
   await write([])
   rig.adapter.acquire.mockImplementation(async ({ fence, spawnToken }) => ({
+    launchAccount: {
+      kind: 'fresh',
+      route: 'unknown',
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: rig.root }
+    } as const,
     acquisitionGeneration: `gen-${fence}`,
     process: { hostId: 'local', pid: 4242, processStartTimeMs: 1700000000000, spawnToken },
     link: {
