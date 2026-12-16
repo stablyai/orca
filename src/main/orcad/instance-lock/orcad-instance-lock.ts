@@ -51,6 +51,7 @@ import {
 import { holdOrcadInstanceLock, type OrcadInstanceLock } from './orcad-instance-lock-hold'
 import {
   orcadLockHolderPidNamespaceEnded,
+  pathIsOnRootDevice,
   type OrcadEndedPidNamespaceHooks
 } from './orcad-lock-ended-pid-namespace'
 
@@ -201,7 +202,7 @@ export function acquireOrcadInstanceLock(
       self,
       dataRootIsLocal,
       platform,
-      hooks
+      { dataRootOnRootDevice: () => pathIsOnRootDevice(dataRoot), ...hooks }
     )
   const recoveryOwner: OrcadLockRecoveryOwner = {
     record: serialized,

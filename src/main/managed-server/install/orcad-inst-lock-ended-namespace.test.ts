@@ -1,6 +1,14 @@
 // Run the guard's orcad.lock liveness check in /bin/sh against a fake /proc (WSL terminate keeps the boot id).
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -39,12 +47,25 @@ type Scenario = {
   selfNspid?: string
   lock: Record<string, unknown>
   bootId?: string
+  /** This pid's /proc entry disappears just before the namespace listing (it exited). */
+  vanishes?: string
+  /** `stat -c %d /` answers this instead of the lock's own device. */
+  rootDevice?: string
 }
+
+// Why shims: the fake /proc cannot change mid-check, and BSD stat spells `-c %d` as `-f %d`.
+const SHELL_SHIMS =
+  'ls() { [ -n "$VANISH" ] && rm -rf "$VANISH"; command ls "$@"; }; ' +
+  'stat() { [ "$2" = %d ] || { command stat "$@"; return; }; orcad_t=$3; ' +
+  'if [ "$orcad_t" = / ]; then [ -n "$FAKE_ROOT_DEV" ] && { echo "$FAKE_ROOT_DEV"; return 0; }; orcad_t=$FAKE_ROOT; fi; ' +
+  'if command stat -c %d / >/dev/null 2>&1; then command stat -c %d "$orcad_t"; else command stat -f %d "$orcad_t"; fi; }; '
+
+const SHELLS = ['/bin/sh', '/bin/zsh'].filter((shell) => existsSync(shell))
 
 const WSL_INIT = { ns: '[222]', comm: 'SessionLeader', argv0: '/init', nspid: '9' }
 
 /** Exit status of `orcad_inst_lock_dead`: 0 dead, 1 not provably dead. */
-function lockDead(scenario: Scenario): number {
+function lockDead(scenario: Scenario, shell = '/bin/sh'): number {
   const root = mkdtempSync(join(tmpdir(), 'orcad-ns-'))
   roots.push(root)
   const proc = join(root, 'proc')
@@ -95,60 +116,88 @@ function lockDead(scenario: Scenario): number {
     .replaceAll('/proc/', `${proc}/`)
   const script =
     `orcad_inst_lock=${JSON.stringify(lockPath)}; orcad_lmid=machine-a; orcad_bt=; orcad_lnode=$(uname -n); ` +
-    `orcad_pns='[222]'; ${definitions} orcad_inst_lock_dead`
-  return spawnSync('/bin/sh', ['-c', script], { env: { PATH: process.env.PATH } }).status ?? -1
+    `orcad_pns='[222]'; ${SHELL_SHIMS}${definitions} orcad_inst_lock_dead`
+  const env = {
+    PATH: process.env.PATH,
+    FAKE_ROOT: root,
+    ...(scenario.vanishes ? { VANISH: join(proc, scenario.vanishes) } : {}),
+    ...(scenario.rootDevice ? { FAKE_ROOT_DEV: scenario.rootDevice } : {})
+  }
+  return spawnSync(shell, ['-c', script], { env }).status ?? -1
 }
 
-describeOnPosix('orcad.lock from another PID namespace on the same boot', () => {
-  const restartedDistro: Scenario = {
-    wsl: true,
-    processes: { '9': WSL_INIT, '57': { ns: '[222]' } },
-    lock: { bootId: 'boot-a', linuxPidNs: '[111]', machineIdentity: 'machine-a' }
+describeOnPosix.each(SHELLS)(
+  'orcad.lock from another PID namespace on the same boot (%s)',
+  (shell) => {
+    const restartedDistro: Scenario = {
+      wsl: true,
+      processes: { '9': WSL_INIT, '57': { ns: '[222]' } },
+      lock: { bootId: 'boot-a', linuxPidNs: '[111]', machineIdentity: 'machine-a' }
+    }
+
+    it('is dead on a WSL guest, judged from the top-level namespace, when no process is in it', () => {
+      expect(lockDead(restartedDistro, shell)).toBe(0)
+    })
+
+    it('stays live while a process here (a child namespace) is in its namespace', () => {
+      expect(
+        lockDead(
+          { ...restartedDistro, processes: { '9': WSL_INIT, '900': { ns: '[111]' } } },
+          shell
+        )
+      ).toBe(1)
+    })
+
+    const unverifiable: [string, Partial<Scenario>][] = [
+      ['off WSL, where the holder may be in a namespace this one cannot see', { wsl: false }],
+      [
+        'from a nested launcher that cannot see WSL /init',
+        { processes: { '57': { ns: '[222]' } } }
+      ],
+      [
+        'when the visible /init is nested below the /proc namespace',
+        { processes: { '9': { ...WSL_INIT, nspid: '9\t1' }, '57': { ns: '[222]' } } }
+      ],
+      ['when this shell is nested below the /proc namespace', { selfNspid: '700\t3' }],
+      [
+        'when a process named like a session is not WSL /init',
+        { processes: { '9': { ...WSL_INIT, argv0: '/usr/bin/fake' }, '57': { ns: '[222]' } } }
+      ],
+      [
+        'when this /proc does not show our own namespace',
+        { processes: { '9': { ...WSL_INIT, ns: '[444]' } } }
+      ],
+      [
+        'when one of our namespace links cannot be read',
+        {
+          processes: {
+            '9': WSL_INIT,
+            '57': { ns: '[222]' },
+            '58': { ns: '[333]', unreadable: true }
+          }
+        }
+      ],
+      [
+        'when the lock does not prove it is from this boot',
+        { lock: { linuxPidNs: '[111]', machineIdentity: 'machine-a' } }
+      ],
+      ['when the lock names no machine', { lock: { bootId: 'boot-a', linuxPidNs: '[111]' } }]
+    ]
+    it.each(unverifiable)('stays unverifiable %s', (_why, change) => {
+      expect(lockDead({ ...restartedDistro, ...change }, shell)).toBe(1)
+    })
+
+    it('skips a process of ours that exits between the scan and the namespace listing', () => {
+      const processes = { ...restartedDistro.processes, '58': { ns: '[333]' } }
+      expect(lockDead({ ...restartedDistro, processes, vanishes: '58' }, shell)).toBe(0)
+    })
+
+    it('stays unverifiable when the lock is not on the same device as /', () => {
+      expect(lockDead({ ...restartedDistro, rootDevice: '999999' }, shell)).toBe(1)
+    })
+
+    it('is dead from an earlier boot whatever its namespace', () => {
+      expect(lockDead({ ...restartedDistro, wsl: false, bootId: 'boot-b' }, shell)).toBe(0)
+    })
   }
-
-  it('is dead on a WSL guest, judged from the top-level namespace, when no process is in it', () => {
-    expect(lockDead(restartedDistro)).toBe(0)
-  })
-
-  it('stays live while a process here (a child namespace) is in its namespace', () => {
-    expect(
-      lockDead({ ...restartedDistro, processes: { '9': WSL_INIT, '900': { ns: '[111]' } } })
-    ).toBe(1)
-  })
-
-  const unverifiable: [string, Partial<Scenario>][] = [
-    ['off WSL, where the holder may be in a namespace this one cannot see', { wsl: false }],
-    ['from a nested launcher that cannot see WSL /init', { processes: { '57': { ns: '[222]' } } }],
-    [
-      'when the visible /init is nested below the /proc namespace',
-      { processes: { '9': { ...WSL_INIT, nspid: '9\t1' }, '57': { ns: '[222]' } } }
-    ],
-    ['when this shell is nested below the /proc namespace', { selfNspid: '700\t3' }],
-    [
-      'when a process named like a session is not WSL /init',
-      { processes: { '9': { ...WSL_INIT, argv0: '/usr/bin/fake' }, '57': { ns: '[222]' } } }
-    ],
-    [
-      'when this /proc does not show our own namespace',
-      { processes: { '9': { ...WSL_INIT, ns: '[444]' } } }
-    ],
-    [
-      'when one of our namespace links cannot be read',
-      {
-        processes: { '9': WSL_INIT, '57': { ns: '[222]' }, '58': { ns: '[333]', unreadable: true } }
-      }
-    ],
-    [
-      'when the lock does not prove it is from this boot',
-      { lock: { linuxPidNs: '[111]', machineIdentity: 'machine-a' } }
-    ],
-    ['when the lock names no machine', { lock: { bootId: 'boot-a', linuxPidNs: '[111]' } }]
-  ]
-  it.each(unverifiable)('stays unverifiable %s', (_why, change) => {
-    expect(lockDead({ ...restartedDistro, ...change })).toBe(1)
-  })
-
-  it('is dead from an earlier boot whatever its namespace', () => {
-    expect(lockDead({ ...restartedDistro, wsl: false, bootId: 'boot-b' })).toBe(0)
-  })
-})
+)

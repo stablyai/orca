@@ -6,6 +6,7 @@ import { acquireOrcadInstanceLock, ORCAD_LOCK_FILE_NAME } from './orcad-instance
 import { readOrcadInstanceLockRecord, type OrcadLockRecord } from './orcad-instance-lock-record'
 import { orcadLockRecoveryPrefix } from './orcad-instance-lock-reclaim'
 import {
+  pathIsOnRootDevice,
   readLinuxPidNamespaceView,
   type LinuxPidNamespaceView
 } from './orcad-lock-ended-pid-namespace'
@@ -43,6 +44,7 @@ type Overrides = {
   view?: LinuxPidNamespaceView
   machineIdentity?: string | null
   dataRootIsOnLocalDisk?: boolean
+  onRootDevice?: boolean
 }
 
 function acquire(root: string, overrides: Overrides = {}) {
@@ -61,6 +63,7 @@ function acquire(root: string, overrides: Overrides = {}) {
     dataRootIsOnLocalDisk: () => overrides.dataRootIsOnLocalDisk ?? true,
     enforcePrivateDataRoot: false,
     wslHostOrcad: () => overrides.wslHostOrcad ?? true,
+    dataRootOnRootDevice: () => overrides.onRootDevice ?? true,
     pidNamespaceView: (own, namespace) => {
       seen.push([own, namespace])
       return overrides.view ?? 'ended'
@@ -104,6 +107,10 @@ describe('orcad instance lock from an ended WSL distro instance', () => {
     ['the namespace view is unknown (nested judge, unreadable links)', { view: 'unknown' }],
     ['this orcad was not started by the WSL launch guard', { wslHostOrcad: false }],
     ['the data root is not on local disk', { dataRootIsOnLocalDisk: false }],
+    [
+      'the data root is on another device than / (a shared wsl --mount disk)',
+      { onRootDevice: false }
+    ],
     ['the lock names another machine', { machineIdentity: 'machine-b' }],
     ['this machine has no machine id', { machineIdentity: null }]
   ] as const)('keeps refusing when %s', (_why, overrides) => {
@@ -188,5 +195,12 @@ describe('readLinuxPidNamespaceView', () => {
 
   it('ignores other users processes, so with none of ours it cannot see our namespace', () => {
     expect(view({ '9': init, '50': { ns: '[222]' } }, '700', uid + 1)).toBe('unknown')
+  })
+})
+
+describe('pathIsOnRootDevice', () => {
+  it('is true for / itself and false for a path it cannot stat', () => {
+    expect(pathIsOnRootDevice('/')).toBe(true)
+    expect(pathIsOnRootDevice(join(makeRoot(), 'missing'))).toBe(false)
   })
 })

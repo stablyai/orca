@@ -5,11 +5,12 @@ import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platfo
  * guard's half of `orcadLockHolderPidNamespaceEnded` (the caller has already required matching
  * machine identities on the lock and here). It checks, failing closed on anything unreadable:
  * - this is a WSL guest (interop registration or WSL session env);
+ * - the lock is on the same device as `/` (the distro's own disk, not a shared `wsl --mount` disk);
  * - this shell is in the distro instance's top-level PID namespace: a WSL `/init` session process
  *   (SessionLeader or Relay) is visible in /proc, and it and this shell each have one NSpid entry,
  *   so neither sits in a namespace nested below the /proc mount's;
- * - every process this uid owns has a readable namespace link, our own namespace is among them, and
- *   none is in `<ns>`. A namespace started below this one shows its processes here, so a live holder
+ * - every process this uid owns that still exists has a readable namespace link, our own namespace
+ *   is among them, and none is in `<ns>`. A namespace started below this one shows its processes here, so a live holder
  *   in a container started inside this instance is still seen.
  * Off WSL a foreign namespace may be one this cannot see (a container's host), so it never counts.
  */
@@ -19,16 +20,21 @@ export function posixEndedPidNamespaceShellFunction(host: RemoteHostPlatform): s
   }
   return [
     'orcad_ns_top() { orcad_nsv=$(sed -n "s/^NSpid:[[:space:]]*//p" "$1/status" 2>/dev/null); case "$orcad_nsv" in "" | *[!0-9]*) return 1 ;; esac; }; ' +
-      'orcad_pns_ended() { { [ -e /proc/sys/fs/binfmt_misc/WSLInterop ] || [ -n "$WSL_DISTRO_NAME" ] || [ -n "$WSL_INTEROP" ]; } || return 1; ' +
-      'orcad_ns_top /proc/self || return 1; orcad_ninit=0; orcad_nown=; ' +
+      'orcad_pns_ended() { orcad_lkns=$1; { [ -e /proc/sys/fs/binfmt_misc/WSLInterop ] || [ -n "$WSL_DISTRO_NAME" ] || [ -n "$WSL_INTEROP" ]; } || return 1; ' +
+      // Same device as /: a home shared on a `wsl --mount` disk can be another distro's too.
+      'orcad_ldev=$(stat -c %d "$orcad_inst_lock" 2>/dev/null); [ -n "$orcad_ldev" ] && [ "$orcad_ldev" = "$(stat -c %d / 2>/dev/null)" ] || return 1; ' +
+      'orcad_ns_top /proc/self || return 1; orcad_ninit=0; set --; ' +
       'for orcad_np in /proc/[0-9]*; do ' +
       'if [ "$orcad_ninit" = 0 ] && read -r orcad_nc 2>/dev/null < "$orcad_np/comm"; then case "$orcad_nc" in SessionLeader | "Relay("*")") ' +
       '[ "$(tr "\\000" "\\n" 2>/dev/null < "$orcad_np/cmdline" | head -n 1)" = /init ] && orcad_ns_top "$orcad_np" && orcad_ninit=1 ;; esac; fi; ' +
-      '[ -O "$orcad_np" ] && orcad_nown="$orcad_nown $orcad_np/ns/pid"; done; ' +
-      '[ "$orcad_ninit" = 1 ] && [ -n "$orcad_nown" ] || return 1; ' +
-      // One ls reads every link; it fails if any of ours cannot be read (or just exited), which keeps the lock.
-      'orcad_nsl=$(ls -l $orcad_nown 2>/dev/null) || return 1; ' +
+      // Why set --: positional words are split the same in sh and zsh; an unquoted list is not.
+      '[ -O "$orcad_np" ] && set -- "$@" "$orcad_np/ns/pid"; done; ' +
+      '[ "$orcad_ninit" = 1 ] && [ "$#" -gt 0 ] || return 1; ' +
+      // One ls reads every link. A link it could not read counts only while its process still exists:
+      // one that exited since the loop is skipped, one of ours it cannot read keeps the lock.
+      'orcad_nsl=$(ls -l "$@" 2>/dev/null); ' +
+      'for orcad_nl in "$@"; do case "$orcad_nsl" in *" $orcad_nl -> "*) ;; *) [ -e "${orcad_nl%/ns/pid}" ] && return 1 ;; esac; done; ' +
       'case "$orcad_nsl" in *"pid:$orcad_pns"*) ;; *) return 1 ;; esac; ' +
-      'case "$orcad_nsl" in *"pid:$1"*) return 1 ;; esac; return 0; };'
+      'case "$orcad_nsl" in *"pid:$orcad_lkns"*) return 1 ;; esac; return 0; };'
   ]
 }

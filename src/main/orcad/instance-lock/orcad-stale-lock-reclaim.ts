@@ -176,9 +176,9 @@ async function checkStaleLock(
   if (!holder.bootId || !bootId) {
     return { refusal: 'The lock or this machine has no boot id to compare.' }
   }
-  const namespaceRefusal = sameBootForeignNamespaceRefusal(peer, self, dataRootLocal, hooks)
-  if (namespaceRefusal) {
-    return namespaceRefusal
+  const nsRefusal = sameBootForeignNamespaceRefusal(peer, self, dataRoot, dataRootLocal, hooks)
+  if (nsRefusal) {
+    return nsRefusal
   }
   const now = (hooks.now ?? Date.now)()
   const writtenMs = Math.max(Date.parse(holder.acquiredAt), statOrNull(lockPath)?.mtimeMs ?? now)

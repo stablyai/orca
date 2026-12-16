@@ -7,7 +7,8 @@
  * - this process is the WSL host orcad the launch guard started (ORCA_WSL_ORCAD_HOST=1 on a WSL
  *   guest), not a manual `orca serve` that may run nested in a sandbox;
  * - the lock and this process both record a machine identity, and they match;
- * - the data root is on local disk;
+ * - the data root is on local disk, and on the same device as `/` (the distro's own disk, not a
+ *   `wsl --mount` disk another distro may share);
  * - this process is in the distro instance's top-level PID namespace: a WSL `/init` session process
  *   (SessionLeader or Relay) is visible in /proc and, like this process, sits at the /proc mount's
  *   own namespace level (one NSpid entry);
@@ -31,6 +32,8 @@ import {
 export type OrcadEndedPidNamespaceHooks = {
   /** Test seam; production requires the guard-launched WSL host orcad (ORCA_WSL_ORCAD_HOST=1). */
   wslHostOrcad?: () => boolean
+  /** Whether the data root is on the same device as `/`; absent, the rule never applies. */
+  dataRootOnRootDevice?: () => boolean
   /** Test seam over `readLinuxPidNamespaceView`. */
   pidNamespaceView?: (ownNamespace: string, namespace: string) => LinuxPidNamespaceView
 }
@@ -115,6 +118,14 @@ export function readLinuxPidNamespaceView(
   return sawInit && sawOwn ? 'ended' : 'unknown'
 }
 
+export function pathIsOnRootDevice(path: string): boolean {
+  try {
+    return statSync(path).dev === statSync('/').dev
+  } catch {
+    return false
+  }
+}
+
 /** See the file comment for every condition; any one missing keeps the lock. */
 export function orcadLockHolderPidNamespaceEnded(
   holder: OrcadPeerMachine,
@@ -132,7 +143,11 @@ export function orcadLockHolderPidNamespaceEnded(
   ) {
     return false
   }
-  if (!(hooks.wslHostOrcad ?? (() => isWslHostOrcadProcess()))() || !dataRootIsOnLocalDisk()) {
+  if (
+    !(hooks.wslHostOrcad ?? (() => isWslHostOrcadProcess()))() ||
+    !dataRootIsOnLocalDisk() ||
+    !hooks.dataRootOnRootDevice?.()
+  ) {
     return false
   }
   return (
@@ -141,7 +156,10 @@ export function orcadLockHolderPidNamespaceEnded(
   )
 }
 
-export type OrcadEndedNamespaceReclaimHooks = {
+export type OrcadEndedNamespaceReclaimHooks = Pick<
+  OrcadEndedPidNamespaceHooks,
+  'dataRootOnRootDevice'
+> & {
   /** Test seam; production judges with this process's platform. */
   platform?: NodeJS.Platform
   /** Test seam; production asks whether this is a WSL guest. */
@@ -157,18 +175,23 @@ export type OrcadEndedNamespaceReclaimHooks = {
 export function sameBootForeignNamespaceRefusal(
   holder: OrcadPeerMachine,
   self: OrcadPeerMachine,
+  dataRoot: string,
   dataRootIsOnLocalDisk: () => boolean,
   hooks: OrcadEndedNamespaceReclaimHooks
 ): { refusal: string } | null {
   const platform = hooks.platform ?? process.platform
   const ended = orcadLockHolderPidNamespaceEnded(holder, self, dataRootIsOnLocalDisk, platform, {
     wslHostOrcad: hooks.wslGuest ?? (() => isWslGuestProcess()),
+    dataRootOnRootDevice: hooks.dataRootOnRootDevice ?? (() => pathIsOnRootDevice(dataRoot)),
     ...(hooks.pidNamespaceView ? { pidNamespaceView: hooks.pidNamespaceView } : {})
   })
   if (ended) {
     return {
       refusal:
-        'Its PID namespace ended on this boot (the WSL distro restarted), so the next connect to this WSL host reclaims it.'
+        'Its PID namespace ended on this boot (the WSL distro restarted). Orca reclaims it when the ' +
+        'Orca app next connects to this distro as a WSL host. A hand-started `orca serve` or an SSH ' +
+        'connection into this distro does not; for those, connect once from the Orca app, or delete ' +
+        'the lock once you are sure nothing runs Orca for this profile.'
     }
   }
   return isSameBootForeignLinuxPidNamespace(holder, self, platform)
