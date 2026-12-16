@@ -57,14 +57,16 @@ export function createJiraConnectionActions(
   set: JiraSliceSet,
   get: JiraSliceGet
 ): JiraConnectionActions {
-  // `force` reads the status every time; otherwise a checked status of the current host and session
-  // answers. False when the read failed, or a newer read, a mutation or a host change superseded it.
-  const refreshJiraStatus = async (force: boolean): Promise<boolean> => {
-    const contextKey = getProviderRuntimeContextKey(get().settings)
-    if (!force && get().jiraStatusChecked && get().jiraStatusContextKey === contextKey) {
-      return get().jiraStatus.connected
-    }
-    const statusReadGeneration = nextJiraStatusReadGeneration()
+  // The newest status read, so an older read of the same host and session answers with its result.
+  let newestStatusRead: {
+    generation: number
+    contextKey: string
+    connected: Promise<boolean>
+  } | null = null
+  const readJiraStatusOnce = async (
+    contextKey: string,
+    statusReadGeneration: number
+  ): Promise<boolean> => {
     const mutationGeneration = currentJiraMutationGeneration()
     if (get().jiraStatusContextKey !== contextKey) {
       set({ jiraStatusChecked: false })
@@ -77,10 +79,17 @@ export function createJiraConnectionActions(
     }
     if (
       mutationGeneration !== currentJiraMutationGeneration() ||
-      !isCurrentJiraStatusRead(statusReadGeneration) ||
       getProviderRuntimeContextKey(get().settings) !== contextKey
     ) {
       return false
+    }
+    if (!isCurrentJiraStatusRead(statusReadGeneration)) {
+      // Why: opening Tasks mid-read starts a newer read of the same host and session, often sharing
+      // this read's response. Only that read stores its result, so this one answers with it.
+      const newest = newestStatusRead
+      return newest && newest.generation > statusReadGeneration && newest.contextKey === contextKey
+        ? newest.connected
+        : false
     }
     if (!status) {
       if (get().jiraStatusContextKey !== contextKey || get().jiraStatus.connected) {
@@ -97,6 +106,19 @@ export function createJiraConnectionActions(
       set({ jiraStatusChecked: true, jiraStatusContextKey: contextKey })
     }
     return status.connected
+  }
+  // `force` reads the status every time; otherwise a checked status of the current host and session
+  // answers. A newer read answers for an older one. False when the read failed, or a mutation or a
+  // host change superseded it.
+  const refreshJiraStatus = async (force: boolean): Promise<boolean> => {
+    const contextKey = getProviderRuntimeContextKey(get().settings)
+    if (!force && get().jiraStatusChecked && get().jiraStatusContextKey === contextKey) {
+      return get().jiraStatus.connected
+    }
+    const generation = nextJiraStatusReadGeneration()
+    const connected = readJiraStatusOnce(contextKey, generation)
+    newestStatusRead = { generation, contextKey, connected }
+    return connected
   }
   return {
     checkJiraConnection: async () => {
