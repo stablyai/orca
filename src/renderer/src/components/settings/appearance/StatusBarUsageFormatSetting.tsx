@@ -21,6 +21,9 @@ type StatusBarUsageFormatSettingProps = {
 
 const EXAMPLE_TEMPLATE =
   '{provider}[ | 5h: {5h} ({5h.reset})][ | 7d: {7d}][ | Fable: {fable}][ | 30d: {30d}]'
+const EXAMPLE_ACCOUNTS_TEMPLATE = '| {account}[ 5h {5h}][ 7d {7d}]'
+const SAMPLE_ACCOUNT_ALIAS = 'Work'
+const ACCOUNT_PLACEHOLDER = '{account}'
 
 /** Fixed sample so the preview reads meaningfully before any provider has reported usage. */
 function sampleLimits(now: number): ProviderRateLimits {
@@ -121,6 +124,20 @@ export function StatusBarUsageFormatSetting({
       buildUsageFormatValues(sampleLimits(now), { display, now, locale, t })
     )
   }, [display, hasTemplate, now, template, locale, t])
+  const accountsTemplate = format.claudeAccounts ?? ''
+  const accountsPreview = useMemo(() => {
+    if (!accountsTemplate.trim()) {
+      return null
+    }
+    return renderUsageFormatTemplate(accountsTemplate, {
+      ...buildUsageFormatValues(sampleLimits(now), { display, now, locale, t }),
+      account: SAMPLE_ACCOUNT_ALIAS
+    })
+  }, [accountsTemplate, display, now, locale, t])
+  const accountsLabel = t(
+    'auto.components.settings.StatusBarUsageFormatSetting.claudeAccountsLabel',
+    'Saved Claude accounts (optional)'
+  )
 
   return (
     <div className="space-y-2">
@@ -174,6 +191,44 @@ export function StatusBarUsageFormatSetting({
           ))}
         </dl>
       </div>
+      <div className="space-y-1 pt-1 text-[11px] text-muted-foreground">
+        <div className="text-foreground/80">{accountsLabel}</div>
+        <div>
+          {t(
+            'auto.components.settings.StatusBarUsageFormatSetting.claudeAccountsDescription',
+            'Repeated in the Claude chip for each saved account that is not in use and already has a reading. Leave empty to show only the account in use.'
+          )}
+        </div>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3">
+          <dt className="font-mono">{ACCOUNT_PLACEHOLDER}</dt>
+          <dd>
+            {t(
+              'auto.components.settings.StatusBarUsageFormatSetting.placeholder.account',
+              'saved Claude account: its custom name, else a short code'
+            )}
+          </dd>
+        </dl>
+      </div>
+      <Input
+        aria-label={accountsLabel}
+        value={accountsTemplate}
+        placeholder={EXAMPLE_ACCOUNTS_TEMPLATE}
+        spellCheck={false}
+        variant="code"
+        className="h-8"
+        onChange={(event) => onChange({ ...format, claudeAccounts: event.target.value })}
+      />
+      {accountsPreview !== null ? (
+        <div className="text-[11px] text-muted-foreground">
+          <span className="text-foreground/80">
+            {t('auto.components.settings.StatusBarUsageFormatSetting.previewLabel', 'Preview')}
+            {': '}
+          </span>
+          <span className="whitespace-pre font-mono tabular-nums text-foreground">
+            {accountsPreview}
+          </span>
+        </div>
+      ) : null}
     </div>
   )
 }

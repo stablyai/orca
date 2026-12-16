@@ -23,6 +23,8 @@ export type StatusBarUsageFormat = {
   template: string
   /** Per-provider templates that win over `template`; absent providers fall back to it. */
   byProvider?: Partial<Record<StatusBarUsageProvider, string>>
+  /** Opt-in: rendered inside the Claude chip once per saved account that already has a reading. */
+  claudeAccounts?: string
 }
 
 export const DEFAULT_STATUS_BAR_USAGE_FORMAT: StatusBarUsageFormat = { template: '' }
@@ -50,7 +52,20 @@ export function normalizeStatusBarUsageFormat(value: unknown): StatusBarUsageFor
       }
     }
   }
-  return Object.keys(byProvider).length > 0 ? { template, byProvider } : { template }
+  const claudeAccounts =
+    typeof value.claudeAccounts === 'string' && value.claudeAccounts ? value.claudeAccounts : null
+  return {
+    template,
+    ...(Object.keys(byProvider).length > 0 ? { byProvider } : {}),
+    ...(claudeAccounts ? { claudeAccounts } : {})
+  }
+}
+
+/** The per-account Claude template, or null while the user has not opted in. */
+export function resolveClaudeAccountsUsageTemplate(
+  format: StatusBarUsageFormat | null | undefined
+): string | null {
+  return format?.claudeAccounts?.trim() ? format.claudeAccounts : null
 }
 
 /** The template to render for `provider`, or null when the built-in rendering should be used. */
