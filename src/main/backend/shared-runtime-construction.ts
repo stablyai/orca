@@ -135,7 +135,9 @@ export function bindSharedRuntimeAgentHooks(
   const unsubscribeDrop = agentHookServer.subscribeStatusDrop((paneKey) =>
     runtime.forgetHookStatusResume({ paneKey })
   )
-  observedStatusCapture?.attach(runtime, recordResume)
+  observedStatusCapture?.attach(runtime, recordResume, (clear) =>
+    runtime.forgetHookStatusResume(clear)
+  )
   return () => {
     unsubscribeEnriched()
     unsubscribeClear()
