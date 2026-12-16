@@ -2,6 +2,7 @@ import type {
   BrowserPasswordFormSummary,
   BrowserPasswordGuestCapture
 } from '../../shared/browser/passwords/browser-passwords-types'
+import { isSameForm } from '../../shared/browser/passwords/browser-password-same-form'
 import { registrableDomainOf } from './browser-password-origin'
 
 /** A login the tracker decided succeeded: offer to save it. */
@@ -40,23 +41,6 @@ const MAX_USERNAME_CANDIDATES = 10
 
 function hasSecret(capture: BrowserPasswordGuestCapture): boolean {
   return Boolean(capture.password || capture.newPassword)
-}
-
-function isSameForm(
-  form: BrowserPasswordFormSummary,
-  capture: BrowserPasswordGuestCapture
-): boolean {
-  if (form.formSignature === capture.formSignature) {
-    return true
-  }
-  if (form.action && form.action === capture.action) {
-    return true
-  }
-  return (
-    form.passwordFieldName !== null &&
-    form.passwordFieldName === capture.passwordFieldName &&
-    form.usernameFieldName === capture.usernameFieldName
-  )
 }
 
 /**
