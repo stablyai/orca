@@ -48,7 +48,7 @@ function worker(value: unknown, taskSources = ['roadmap']): PluginWorkerHandle {
     requestFromPanel: vi.fn(),
     runHook: vi.fn(),
     notifyDataChanged: vi.fn(),
-    lastActivityAt: () => Date.now(),
+    lastActivityAt: () => 0,
     inFlightCount: () => 0,
     dispose: vi.fn(async () => undefined),
     kill: vi.fn(),

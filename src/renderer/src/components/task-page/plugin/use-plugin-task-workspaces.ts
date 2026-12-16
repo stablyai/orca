@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { translate } from '@/i18n/i18n'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -13,25 +13,23 @@ export function usePluginTaskWorkspaces(source: PluginTaskSourceRef): {
   workspacesFor: (itemId: string) => readonly Worktree[]
   openWorkspace: (worktreeId: string) => void
 } {
-  const worktreesByRepo = useAppStore((state) => state.worktreesByRepo)
+  const worktrees = useAllWorktrees()
   const byItem = useMemo(() => {
     const map = new Map<string, Worktree[]>()
-    for (const worktrees of Object.values(worktreesByRepo)) {
-      for (const worktree of worktrees) {
-        const link = worktree.linkedPluginTask
-        if (link?.pluginKey !== source.pluginKey || link.sourceId !== source.sourceId) {
-          continue
-        }
-        const list = map.get(link.itemId)
-        if (list) {
-          list.push(worktree)
-        } else {
-          map.set(link.itemId, [worktree])
-        }
+    for (const worktree of worktrees) {
+      const link = worktree.linkedPluginTask
+      if (link?.pluginKey !== source.pluginKey || link.sourceId !== source.sourceId) {
+        continue
+      }
+      const list = map.get(link.itemId)
+      if (list) {
+        list.push(worktree)
+      } else {
+        map.set(link.itemId, [worktree])
       }
     }
     return map
-  }, [source.pluginKey, source.sourceId, worktreesByRepo])
+  }, [source.pluginKey, source.sourceId, worktrees])
   const workspacesFor = useCallback(
     (itemId: string) => byItem.get(itemId) ?? NO_WORKSPACES,
     [byItem]

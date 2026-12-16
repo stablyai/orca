@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginTaskSources, type ActivePluginTaskSource } from '@/store/plugin-task-sources'
 import { taskPageDataRequestsBuiltin } from '@/lib/plugin-task-page-source'
 import {
@@ -13,8 +13,8 @@ export type TaskPageSourceView =
   | { kind: 'plugin'; source: ActivePluginTaskSource }
 
 export function useTaskPageSourceView(): TaskPageSourceView {
-  const taskPageData = useAppStore((state) => state.taskPageData)
-  const savedDefault = useAppStore((state) => state.settings?.defaultPluginTaskSource)
+  const taskPageData = useAppStoreKey('taskPageData')
+  const savedDefault = useAppStoreKey('settings', (settings) => settings?.defaultPluginTaskSource)
   const { sources, ready } = usePluginTaskSources()
   return useMemo(() => {
     const resolution = resolveActivePluginTaskSource({

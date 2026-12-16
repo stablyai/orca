@@ -10,7 +10,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import type { PluginTaskListState } from './use-plugin-task-list'
 import { selectedFilterValue } from './plugin-task-filter-selection'
 
@@ -24,14 +24,11 @@ export function PluginTaskFilters({
   title: string
   list: PluginTaskListState
 }): React.JSX.Element {
+  const t = useTranslate()
   const filters = list.result?.filters ?? []
-  const refreshLabel = translate(
-    'auto.components.TaskPage.pluginTaskRefresh',
-    'Refresh {{value0}}',
-    {
-      value0: title
-    }
-  )
+  const refreshLabel = t('auto.components.TaskPage.pluginTaskRefresh', 'Refresh {{value0}}', {
+    value0: title
+  })
   return (
     <div className="rounded-md rounded-b-none border border-border/50 bg-muted/50 px-3 py-2 shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -39,20 +36,12 @@ export function PluginTaskFilters({
           <Input
             value={list.searchInput}
             onChange={(event) => list.setSearchInput(event.target.value)}
-            placeholder={translate(
-              'auto.components.TaskPage.pluginTaskSearch',
-              'Search {{value0}}',
-              {
-                value0: title
-              }
-            )}
-            aria-label={translate(
-              'auto.components.TaskPage.pluginTaskSearch',
-              'Search {{value0}}',
-              {
-                value0: title
-              }
-            )}
+            placeholder={t('auto.components.TaskPage.pluginTaskSearch', 'Search {{value0}}', {
+              value0: title
+            })}
+            aria-label={t('auto.components.TaskPage.pluginTaskSearch', 'Search {{value0}}', {
+              value0: title
+            })}
           />
         </div>
         {filters.map((filter) => {

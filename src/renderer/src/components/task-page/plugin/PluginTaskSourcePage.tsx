@@ -1,9 +1,9 @@
 import type React from 'react'
 import { useCallback, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type { ActivePluginTaskSource } from '@/store/plugin-task-sources'
 import type { PluginTaskItem } from '../../../../../shared/plugins/tasks/plugin-task-source'
@@ -29,6 +29,7 @@ function PluginTaskListBody({
   onOpen: (item: PluginTaskItem) => void
   onStart: (item: PluginTaskItem) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const items = list.result?.items ?? []
   if (list.error && items.length === 0) {
     return (
@@ -53,10 +54,10 @@ function PluginTaskListBody({
     return (
       <div className="px-4 py-10 text-center">
         <p className="text-sm font-medium text-foreground">
-          {translate('auto.components.TaskPage.pluginTaskEmpty', 'No tasks found')}
+          {t('auto.components.TaskPage.pluginTaskEmpty', 'No tasks found')}
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
-          {translate(
+          {t(
             'auto.components.TaskPage.pluginTaskEmptyHint',
             'Try different search terms or filters.'
           )}
@@ -88,7 +89,7 @@ function PluginTaskListBody({
             onClick={list.loadMore}
           >
             {list.loadingMore ? <LoaderCircle className="animate-spin" /> : null}
-            {translate('auto.components.TaskPage.pluginTaskLoadMore', 'Load more')}
+            {t('auto.components.TaskPage.pluginTaskLoadMore', 'Load more')}
           </Button>
         </div>
       ) : null}
@@ -105,8 +106,9 @@ export function PluginTaskSourcePage({
   /** Opens this item's detail on arrival, e.g. from a workspace card's task link. */
   initialItem?: PluginTaskItem
 }): React.JSX.Element {
+  const t = useTranslate()
   const closeTaskPage = appStoreActions.closeTaskPage
-  const activeModal = useAppStore((state) => state.activeModal)
+  const activeModal = useAppStoreKey('activeModal')
   const list = usePluginTaskList(source)
   const workspaces = usePluginTaskWorkspaces(source)
   const [selectedItem, setSelectedItem] = useState<PluginTaskItem | null>(initialItem ?? null)
@@ -155,7 +157,10 @@ export function PluginTaskSourcePage({
                 {list.loading && list.result ? (
                   <LoaderCircle className="size-3 animate-spin" aria-hidden />
                 ) : null}
-                {shownCount} {translate('auto.components.TaskPage.b7bae28b6a', 'shown')}
+                {t('auto.components.TaskPage.shownCount', '{{count}} shown', {
+                  count: shownCount,
+                  defaultValue_one: '{{count}} shown'
+                })}
               </div>
             </div>
             <div

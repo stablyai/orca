@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   normalizeVisibleTaskProviders,
   restoreAvailableDefaultTaskProvider
@@ -8,10 +8,16 @@ import { getSourceOptions } from '../task-page-localized-options'
 
 /** Built-in source tabs for the plugin page, filtered the same way the built-in page filters them. */
 export function useVisibleBuiltinTaskSourceOptions(): ReturnType<typeof getSourceOptions> {
-  const visibleTaskProviders = useAppStore((state) => state.settings?.visibleTaskProviders)
-  const defaultTaskSource = useAppStore((state) => state.settings?.defaultTaskSource)
-  const gitlabInstalled = useAppStore((state) => state.preflightStatus?.glab?.installed === true)
-  const linearConnected = useAppStore((state) => state.linearStatus?.connected === true)
+  const visibleTaskProviders = useAppStoreKey(
+    'settings',
+    (settings) => settings?.visibleTaskProviders
+  )
+  const defaultTaskSource = useAppStoreKey('settings', (settings) => settings?.defaultTaskSource)
+  const gitlabInstalled = useAppStoreKey(
+    'preflightStatus',
+    (status) => status?.glab?.installed === true
+  )
+  const linearConnected = useAppStoreKey('linearStatus', (status) => status?.connected === true)
   return useMemo(() => {
     const visible = restoreAvailableDefaultTaskProvider(
       normalizeVisibleTaskProviders(visibleTaskProviders),

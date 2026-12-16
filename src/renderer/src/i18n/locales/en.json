@@ -15902,11 +15902,6 @@
           "machines": "Machines",
           "machinesDescription": "Choose which machines can show notifications on this computer. A paired server’s switch also covers work reached through it."
         },
-        "PluginSettingsSection": {
-          "default": "Default: {{value0}}",
-          "title": "Settings",
-          "loading": "Loading…"
-        },
         "SettingsHostScopePicker": {
           "label": "Host",
           "unavailable": "{{value0}} (unavailable)",

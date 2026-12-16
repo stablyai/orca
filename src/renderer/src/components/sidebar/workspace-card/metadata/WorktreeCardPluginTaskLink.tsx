@@ -1,7 +1,7 @@
 import type React from 'react'
 import { ListTodo } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import type { LinkedPluginTask } from '../../../../../../shared/plugins/tasks/plugin-task-link'
 
@@ -11,14 +11,11 @@ export function WorktreeCardPluginTaskLink({
 }: {
   link: LinkedPluginTask
 }): React.JSX.Element {
+  const t = useTranslate()
   const openTaskPage = appStoreActions.openTaskPage
-  const label = translate(
-    'auto.components.sidebar.WorktreeCard.openPluginTask',
-    'Open in {{value0}}',
-    {
-      value0: link.sourceTitle
-    }
-  )
+  const label = t('auto.components.sidebar.WorktreeCard.openPluginTask', 'Open in {{value0}}', {
+    value0: link.sourceTitle
+  })
   return (
     <Tooltip>
       <TooltipTrigger asChild>

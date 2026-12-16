@@ -9,9 +9,9 @@
 import { cp, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Page } from '@stablyai/playwright-test'
-import { expect, test } from './helpers/orca-app'
-import { removeWorktreeViaStore } from './helpers/dead-terminal'
+import { expect, type Page } from '@stablyai/playwright-test'
+import { test } from './desktop/electron-fixtures/orca-app'
+import { removeWorktreeViaStore } from './terminal/input/dead-terminal'
 
 async function openInstalledPlugins(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -33,6 +33,7 @@ async function enableFromPluginSettings(page: Page, pluginKey: string): Promise<
     .getByRole('button', { name: 'Review', exact: true })
     .click()
   const consent = page.locator('[data-plugin-consent]')
+  await consent.getByRole('button', { name: /^All \d+ permissions/ }).click()
   await expect(consent).toContainText('Add task lists to the Tasks page')
   await page
     .getByRole('article')

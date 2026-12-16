@@ -1,10 +1,11 @@
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type React from 'react'
 import { ArrowRight, ExternalLink, LoaderCircle, SquareTerminal, X } from 'lucide-react'
 import { VisuallyHidden } from 'radix-ui'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ActivePluginTaskSource } from '@/store/plugin-task-sources'
 import type { PluginTaskItem } from '../../../../../shared/plugins/tasks/plugin-task-source'
@@ -33,6 +34,7 @@ export function PluginTaskDetailSheet({
   onClose: () => void
   onStart: (item: PluginTaskItem) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const firstWorkspace = workspaces[0]
   const { detail, loading, error } = usePluginTaskDetail(source, item?.id ?? null, revision)
   // Why: the list row paints immediately; the fetched detail may carry a fresher item.
@@ -50,7 +52,7 @@ export function PluginTaskDetailSheet({
         </VisuallyHidden.Root>
         <VisuallyHidden.Root asChild>
           <SheetDescription>
-            {translate(
+            {t(
               'auto.components.TaskPage.pluginTaskDetailDescription',
               'Preview and start work from the selected task.'
             )}
@@ -84,12 +86,12 @@ export function PluginTaskDetailSheet({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  onClick={() => {
+                  onClick={(event) => {
                     if (displayed.url) {
-                      void window.api.shell.openUrl(displayed.url)
+                      openAppHttpLink(displayed.url, { localSource: true, event })
                     }
                   }}
-                  aria-label={translate('auto.components.TaskPage.pluginTaskOpenLink', 'Open link')}
+                  aria-label={t('auto.components.TaskPage.pluginTaskOpenLink', 'Open link')}
                 >
                   <ExternalLink />
                 </Button>
@@ -97,10 +99,7 @@ export function PluginTaskDetailSheet({
               {firstWorkspace ? (
                 <Button size="sm" onClick={() => onOpenWorkspace(firstWorkspace.id)}>
                   <SquareTerminal />
-                  {translate(
-                    'auto.components.TaskPage.pluginTaskOpenWorkspaceAction',
-                    'Open workspace'
-                  )}
+                  {t('auto.components.TaskPage.pluginTaskOpenWorkspaceAction', 'Open workspace')}
                 </Button>
               ) : null}
               <Button
@@ -111,17 +110,14 @@ export function PluginTaskDetailSheet({
               >
                 <ArrowRight />
                 {firstWorkspace
-                  ? translate(
-                      'auto.components.TaskPage.pluginTaskStartAnotherShort',
-                      'Start another'
-                    )
-                  : translate('auto.components.TaskPage.9497f2787c', 'Start workspace')}
+                  ? t('auto.components.TaskPage.pluginTaskStartAnotherShort', 'Start another')
+                  : t('auto.components.TaskPage.9497f2787c', 'Start workspace')}
               </Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
                 onClick={onClose}
-                aria-label={translate('auto.components.TaskPage.pluginTaskCloseDetail', 'Close')}
+                aria-label={t('auto.components.TaskPage.pluginTaskCloseDetail', 'Close')}
               >
                 <X />
               </Button>
@@ -129,9 +125,7 @@ export function PluginTaskDetailSheet({
           </div>
           {workspaces.length > 0 ? (
             <div className="flex flex-none flex-wrap items-center gap-1.5 border-b border-border/50 px-4 py-2 text-xs text-muted-foreground">
-              <span>
-                {translate('auto.components.TaskPage.pluginTaskWorkspacesLabel', 'Workspaces')}
-              </span>
+              <span>{t('auto.components.TaskPage.pluginTaskWorkspacesLabel', 'Workspaces')}</span>
               {workspaces.map((workspace) => (
                 <button
                   key={workspace.id}
@@ -167,7 +161,7 @@ export function PluginTaskDetailSheet({
               />
             ) : (
               <p className="text-sm italic text-muted-foreground">
-                {translate('auto.components.TaskPage.pluginTaskNoBody', 'No description provided.')}
+                {t('auto.components.TaskPage.pluginTaskNoBody', 'No description provided.')}
               </p>
             )}
           </div>

@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { appStoreActions } from '@/store/actions'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { usePluginTaskSources } from '@/store/plugin-task-sources'
 import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
 import { TaskPageSourceIconButton } from '../SourceIconButton'
@@ -11,6 +11,7 @@ export function TaskPagePluginSourceButtons({
 }: {
   activeKey: string | null
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const { sources } = usePluginTaskSources()
   const openTaskPage = appStoreActions.openTaskPage
   const updateSettings = appStoreActions.updateSettings
@@ -34,10 +35,7 @@ export function TaskPagePluginSourceButtons({
               )
               void updateSettings({ defaultPluginTaskSource: source.key }).catch(() => {
                 toast.error(
-                  translate(
-                    'auto.components.TaskPage.609532fae7',
-                    'Failed to save default task source.'
-                  )
+                  t('auto.components.TaskPage.609532fae7', 'Failed to save default task source.')
                 )
               })
             }}

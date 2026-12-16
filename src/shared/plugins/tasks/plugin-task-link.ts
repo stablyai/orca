@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isQualifiedPluginKey } from '../frames/plugin-tab-key'
 import { pluginIdSchema } from '../manifest/plugin-manifest-fields'
 import { pluginTaskItemSchema, pluginTaskLinkMetadataSchema } from './plugin-task-source'
@@ -8,17 +9,19 @@ import { pluginTaskItemSchema, pluginTaskLinkMetadataSchema } from './plugin-tas
  * worktree metadata so the sidebar card can open the task and the task list
  * can show which workspaces already work on it.
  */
-export const linkedPluginTaskSchema = z
-  .object({
-    pluginKey: z.string().max(512).refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
-    sourceId: pluginIdSchema,
-    itemId: pluginTaskItemSchema.shape.id,
-    title: pluginTaskItemSchema.shape.title,
-    sourceTitle: z.string().min(1).max(64),
-    url: pluginTaskItemSchema.shape.url,
-    metadata: pluginTaskLinkMetadataSchema.optional()
-  })
-  .strict()
+export const linkedPluginTaskSchema = lazyZodSchema(() =>
+  z
+    .object({
+      pluginKey: z.string().max(512).refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
+      sourceId: pluginIdSchema,
+      itemId: pluginTaskItemSchema.shape.id,
+      title: pluginTaskItemSchema.shape.title,
+      sourceTitle: z.string().min(1).max(64),
+      url: pluginTaskItemSchema.shape.url,
+      metadata: pluginTaskLinkMetadataSchema.optional()
+    })
+    .strict()
+)
 
 export type LinkedPluginTask = z.infer<typeof linkedPluginTaskSchema>
 

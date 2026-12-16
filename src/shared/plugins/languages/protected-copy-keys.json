@@ -280,6 +280,7 @@
     "auto.components.settings.PluginConsentDialog.capability.secrets",
     "auto.components.settings.PluginConsentDialog.capability.settingsOwn",
     "auto.components.settings.PluginConsentDialog.capability.storage",
+    "auto.components.settings.PluginConsentDialog.capability.tasksProvide",
     "auto.components.settings.PluginConsentDialog.capability.terminalRead",
     "auto.components.settings.PluginConsentDialog.capability.terminalRun",
     "auto.components.settings.PluginConsentDialog.capability.workspaceCreate",

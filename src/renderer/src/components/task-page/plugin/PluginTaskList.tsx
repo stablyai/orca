@@ -1,8 +1,9 @@
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type React from 'react'
 import { ArrowRight, ExternalLink, SquareTerminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { PluginTaskItem } from '../../../../../shared/plugins/tasks/plugin-task-source'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -43,6 +44,7 @@ export function PluginTaskWorkspaceChip({
   workspaces: readonly Worktree[]
   onOpenWorkspace: (worktreeId: string) => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const first = workspaces[0]
   if (!first) {
     return null
@@ -58,7 +60,7 @@ export function PluginTaskWorkspaceChip({
             onOpenWorkspace(first.id)
           }}
           className="inline-flex max-w-[220px] shrink-0 items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          aria-label={translate(
+          aria-label={t(
             'auto.components.TaskPage.pluginTaskOpenWorkspace',
             'Open workspace {{value0}}',
             { value0: first.displayName }
@@ -70,7 +72,7 @@ export function PluginTaskWorkspaceChip({
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>
-        {translate('auto.components.TaskPage.pluginTaskWorkspaces', 'Workspaces: {{value0}}', {
+        {t('auto.components.TaskPage.pluginTaskWorkspaces', 'Workspaces: {{value0}}', {
           value0: names
         })}
       </TooltipContent>
@@ -87,15 +89,13 @@ export function PluginTaskStartButton({
   hasWorkspaces: boolean
   onStart: (item: PluginTaskItem) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const label = item.start
     ? hasWorkspaces
-      ? translate('auto.components.TaskPage.pluginTaskStartAnother', 'Start another workspace')
-      : translate('auto.components.TaskPage.9497f2787c', 'Start workspace')
+      ? t('auto.components.TaskPage.pluginTaskStartAnother', 'Start another workspace')
+      : t('auto.components.TaskPage.9497f2787c', 'Start workspace')
     : (item.startBlockedReason ??
-      translate(
-        'auto.components.TaskPage.pluginTaskNotStartable',
-        'This task cannot start a workspace'
-      ))
+      t('auto.components.TaskPage.pluginTaskNotStartable', 'This task cannot start a workspace'))
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -137,6 +137,7 @@ function PluginTaskRow({
   onStart: (item: PluginTaskItem) => void
   onOpenWorkspace: (worktreeId: string) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const labels = (item.labels ?? []).slice(0, 3)
   const hiddenLabelCount = (item.labels?.length ?? 0) - labels.length
   return (
@@ -229,16 +230,16 @@ function PluginTaskRow({
                 onClick={(event) => {
                   event.stopPropagation()
                   if (item.url) {
-                    void window.api.shell.openUrl(item.url)
+                    openAppHttpLink(item.url, { localSource: true, event })
                   }
                 }}
-                aria-label={translate('auto.components.TaskPage.pluginTaskOpenLink', 'Open link')}
+                aria-label={t('auto.components.TaskPage.pluginTaskOpenLink', 'Open link')}
               >
                 <ExternalLink className="size-3.5" />
               </Button>
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>
-              {translate('auto.components.TaskPage.pluginTaskOpenLink', 'Open link')}
+              {t('auto.components.TaskPage.pluginTaskOpenLink', 'Open link')}
             </TooltipContent>
           </Tooltip>
         ) : null}

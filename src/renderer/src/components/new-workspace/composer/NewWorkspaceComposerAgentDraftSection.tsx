@@ -1,6 +1,7 @@
 import React from 'react'
 import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { describePluginTaskSessionOptions } from '@/lib/plugin-task-session-options'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
@@ -35,6 +36,7 @@ function agentDraftUnavailableReason(props: AgentDraftSectionProps): string | nu
 export function NewWorkspaceComposerAgentDraftSection(
   props: AgentDraftSectionProps
 ): React.JSX.Element | null {
+  const t = useTranslate()
   const { agentDraft: value, onAgentDraftChange: onChange } = props
   const inputId = React.useId()
   const helpId = React.useId()
@@ -46,7 +48,7 @@ export function NewWorkspaceComposerAgentDraftSection(
   return (
     <div className="min-w-0 space-y-1">
       <label htmlFor={inputId} className="text-xs font-medium text-muted-foreground">
-        {translate('auto.components.NewWorkspaceComposerCard.agentDraftLabel', 'Agent prompt')}
+        {t('auto.components.NewWorkspaceComposerCard.agentDraftLabel', 'Agent prompt')}
       </label>
       <Textarea
         id={inputId}
@@ -59,7 +61,7 @@ export function NewWorkspaceComposerAgentDraftSection(
       />
       <p id={helpId} className="text-[11px] text-muted-foreground">
         {unavailableReason ??
-          translate(
+          t(
             'auto.components.NewWorkspaceComposerCard.agentDraftHelp',
             'Typed into the agent as a draft. Review it there before sending.'
           )}

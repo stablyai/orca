@@ -43,11 +43,11 @@ import { TaskPageSurface } from './Surface'
 import { LoaderCircle } from 'lucide-react'
 import { PluginTaskSourcePage } from './plugin/PluginTaskSourcePage'
 import { useTaskPageSourceView } from './plugin/use-active-plugin-task-source'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 export default function TaskPage(): React.JSX.Element {
   const view = useTaskPageSourceView()
-  const openPluginTaskItem = useAppStore((state) => state.taskPageData.openPluginTaskItem)
+  const openPluginTaskItem = useAppStoreKey('taskPageData', (data) => data.openPluginTaskItem)
   if (view.kind === 'plugin') {
     return (
       <PluginTaskSourcePage
