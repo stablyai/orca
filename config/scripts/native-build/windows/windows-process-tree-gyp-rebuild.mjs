@@ -30,6 +30,9 @@ const SNAPSHOT_CREATION_TIME_MARKER = 'NtQuerySystemInformation'
 /** Only an addon built with the snapshot getter registers this (profile-state recovery needs it). */
 export const SNAPSHOT_CREATION_TIME_EXPORT = 'getSnapshotProcessCreationTime'
 
+/** The spawn function alone cannot distinguish an older, inbound-only stdin pipe. */
+const DUPLEX_STDIN_EXPORT = 'supportsDuplexStdin'
+
 const CREATION_TIME_PATCH_MARKERS = [
   ['src/process.h', 'CREATIONTIME = 4'],
   ['src/process.h', 'ULONGLONG creationTimeMs'],
@@ -43,6 +46,8 @@ const CREATION_TIME_PATCH_MARKERS = [
   ['src/process_worker.cc', 'SetError("windows process walk stopped'],
   ['src/addon.cc', 'exports.Set("getProcessCreationTime"'],
   ['src/addon.cc', `exports.Set("${SNAPSHOT_CREATION_TIME_EXPORT}"`],
+  ['src/process_job.cc', 'CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX)'],
+  ['src/addon.cc', `exports.Set("${DUPLEX_STDIN_EXPORT}"`],
   ['lib/index.js', '["CreationTime"] = 4'],
   ['lib/index.js', 'exports.getProcessCreationTime'],
   ['lib/index.js', `exports.${SNAPSHOT_CREATION_TIME_EXPORT}`],
@@ -136,8 +141,6 @@ export const KILL_ON_CLOSE_JOB_EXPORT = 'createKillOnCloseJob'
 export const RELEASE_JOB_EXPORT = 'releaseJob'
 /** Only an addon built with the suspended-spawn patch registers this (Windows chat relays need it). */
 export const SPAWN_IN_JOB_EXPORT = 'spawnSuspendedInJob'
-/** Older addons export the same spawn function but Bun cannot connect to their stdin pipe. */
-export const DUPLEX_STDIN_EXPORT = 'supportsDuplexStdin'
 
 /**
  * Why this binary cannot ship as the `arch` relay addon, or null when it can.

@@ -316,7 +316,7 @@ export function MobileHeroPairingStep({
                     <p className="mp-disclosure-hint">
                       {t(
                         'auto.components.mobile.MobileHero.directAddressHint',
-                        'Optional. Pick the Wi‑Fi or Tailscale address your phone should use when nearby — usually faster than Relay. Relay still works when you’re away.'
+                        'Choose a faster nearby connection over Wi-Fi or Tailscale. Relay still works when you’re away.'
                       )}
                     </p>
                     {networkRow}

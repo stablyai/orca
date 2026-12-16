@@ -2,9 +2,11 @@ import { Info, Laptop, Server } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
+  SETTINGS_INSET_ROW_RULES,
   SettingsInsetGroup,
   SettingsInsetRow
 } from '@/components/bots/settings-view/BotSettingsRows'
+import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { hostPlatformDisplayName } from '../../../../../shared/execution-host/host-platform-label'
 import type { PairedServerListItem } from '../../../../../shared/rpc-contract/paired-server-asks-params'
@@ -77,15 +79,16 @@ export function PairedServerAgentAccessSection({
   if (servers.length === 0) {
     return null
   }
+  const title = t('settings.pairedServerAccess.sectionTitle', 'Messages from other computers')
   const tooltip = t(
     'settings.pairedServerAccess.tooltip',
-    'Always allow agents on a computer to message bots here without asking. When off, Orca asks each time.'
+    'When off, agents need approval for each message.'
   )
   return (
     <SettingsInsetGroup
       title={
         <>
-          {t('settings.pairedServerAccess.sectionTitle', 'Messages from other computers')}
+          {title}
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -103,17 +106,24 @@ export function PairedServerAgentAccessSection({
         </>
       }
     >
-      {servers.map((server) => (
-        <PairedServerAgentAccessSwitch
-          key={server.environmentId}
-          serverName={server.serverName}
-          platform={server.platform}
-          checked={server.access === 'allowed'}
-          unsupported={server.supported === false}
-          sharedAgentName={server.sharedAgentName}
-          onCheckedChange={(allowed) => onChange(server, allowed)}
-        />
-      ))}
+      <SettingsGroupScrollRows
+        rowCount={servers.length}
+        label={title}
+        inset
+        rowsClassName={SETTINGS_INSET_ROW_RULES}
+      >
+        {servers.map((server) => (
+          <PairedServerAgentAccessSwitch
+            key={server.environmentId}
+            serverName={server.serverName}
+            platform={server.platform}
+            checked={server.access === 'allowed'}
+            unsupported={server.supported === false}
+            sharedAgentName={server.sharedAgentName}
+            onCheckedChange={(allowed) => onChange(server, allowed)}
+          />
+        ))}
+      </SettingsGroupScrollRows>
     </SettingsInsetGroup>
   )
 }
