@@ -3,7 +3,7 @@ import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/
 import { useMemo, useRef } from 'react'
 import type { ArtifactRequestSource } from '@/components/artifacts/artifact-publish-flow'
 import { ArrowDown, ArrowUp, Columns2, Eye, FileText, ListTree, Rows2 } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -119,7 +119,7 @@ export function EditorPanelHeader({
     activeFile.worktreeId,
     activeFile
   )
-  const activeGroupId = useAppStore((s) => s.activeGroupIdByWorktree[activeFile.worktreeId])
+  const activeGroupId = useAppStoreEntry('activeGroupIdByWorktree', activeFile.worktreeId)
   const clearNotes = useClearNotesConfirm()
   const hasUnsentFileNotes = useMemo(() => {
     const matchesPath = pathSpellingMatcher(
@@ -128,9 +128,15 @@ export function EditorPanelHeader({
     )
     return diffComments.some((comment) => !comment.sentAt && matchesPath(comment.filePath))
   }, [activeFile.relativePath, activeFile.worktreeId, diffComments])
-  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap === true)
-  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace === true)
-  const editorWordWrap = useAppStore((s) => s.settings?.editorWordWrap !== false)
+  const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap === true)
+  const diffShowWhitespace = useAppStoreKey(
+    'settings',
+    (settings) => settings?.diffShowWhitespace === true
+  )
+  const editorWordWrap = useAppStoreKey(
+    'settings',
+    (settings) => settings?.editorWordWrap !== false
+  )
   const updateSettings = appStoreActions.updateSettings
   const { changeCount, goToPreviousDiff, goToNextDiff } = useDiffNavigation()
   const previousChangeShortcut = useShortcutKeyDetails('editor.previousChange')

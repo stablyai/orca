@@ -110,6 +110,10 @@ export function TaskPageGitHubListChrome({
     handleTaskSearchKeyDown,
     githubTasksBusy
   } = model
+  const searchPlaceholder =
+    activeGithubTaskKind === 'prs'
+      ? t('auto.components.TaskPage.eee4df4c66', 'Search GitHub PRs...')
+      : t('auto.components.TaskPage.b15ceb409d', 'Search GitHub issues...')
   const savedPreset = normalizeGitHubTaskPreset(model.settings?.defaultTaskViewPreset)
   const savedQuery = getTaskPresetQuery(savedPreset)
   const defaultQuery =
@@ -322,11 +326,8 @@ export function TaskPageGitHubListChrome({
                 value={taskSearchInput}
                 onChange={handleTaskSearchChange}
                 onKeyDown={handleTaskSearchKeyDown}
-                placeholder={
-                  activeGithubTaskKind === 'prs'
-                    ? t('auto.components.TaskPage.eee4df4c66', 'Search GitHub PRs...')
-                    : t('auto.components.TaskPage.b15ceb409d', 'Search GitHub issues...')
-                }
+                aria-label={searchPlaceholder}
+                placeholder={searchPlaceholder}
                 density="compact"
                 surface="background"
                 inset="leadingIcon"

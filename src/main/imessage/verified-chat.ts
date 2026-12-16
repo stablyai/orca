@@ -10,6 +10,7 @@ export function verifyChat(db: DatabaseSync, target: SelfChat): number {
     WHERE guid = ? AND service_name = 'iMessage' AND style = 45 LIMIT 2`)
     .all(chatGuid)
   const chat = chats[0]
+  const account = canonicalPeer(chat?.account_login)
   if (
     !accountId ||
     canonicalEmail(login) !== login ||
@@ -19,7 +20,9 @@ export function verifyChat(db: DatabaseSync, target: SelfChat): number {
     typeof chat.id !== 'number' ||
     canonicalPeer(address) !== address ||
     canonicalPeer(chat.chat_identifier) !== address ||
-    (chat.account_login && canonicalEmail(chat.account_login) !== login)
+    (chat.account_login &&
+      account !== login &&
+      (!account || !target.destinations?.includes(account)))
   ) {
     throw new Error('IMESSAGE_CHAT_CHANGED')
   }

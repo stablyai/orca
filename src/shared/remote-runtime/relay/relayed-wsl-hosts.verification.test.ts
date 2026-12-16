@@ -3,6 +3,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { RelayedWslHostView } from './relayed-wsl-host-view'
 import {
+  forgetRelayedWslMachineContact,
   isFollowableRelayedWslHost,
   markRelayedWslMachineUnverified,
   noteRelayedWslMachinesListed,
@@ -54,6 +55,25 @@ it('notifies when an unchanged list verifies its machine', () => {
     readStartedAt: relayedWslContactEpoch()
   })
   expect(listener).toHaveBeenCalledTimes(1)
+  expect(isFollowableRelayedWslHost(awake)).toBe(true)
+  unsubscribe()
+})
+
+it('forgets a removed machine’s lost contact, so the same id paired again is not held back by it', () => {
+  setRelayedWslHosts([awake])
+  // Its removal drops its contact first.
+  markRelayedWslMachineUnverified('win')
+  setRelayedWslHosts([])
+  const listener = vi.fn()
+  const unsubscribe = subscribeRelayedWslHosts(listener)
+
+  forgetRelayedWslMachineContact(['win'])
+  expect(listener).toHaveBeenCalledTimes(1)
+  forgetRelayedWslMachineContact(['win'])
+  expect(listener).toHaveBeenCalledTimes(1)
+
+  // Paired again: the list its new pairing reads is the one its hosts follow.
+  setRelayedWslHosts([awake])
   expect(isFollowableRelayedWslHost(awake)).toBe(true)
   unsubscribe()
 })

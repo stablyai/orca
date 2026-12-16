@@ -37,6 +37,9 @@ const SECRET_ASSIGNMENT_PATTERN = new RegExp(
 
 // Quoted paths retain spaces; unquoted paths stop at whitespace to preserve prose.
 const PATH_PATTERNS = [
+  // Redact file:// URLs before generic path rules; quoted first so spaces stay intact.
+  /(["'`])file:\/\/(?:(?!\1)[^<>\n\r])+\1/gi,
+  /\bfile:\/\/[^\s"'`<>)]+/gi,
   new RegExp(QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE, 'gi'),
   new RegExp(UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE, 'gi'),
   /(["'`])\/[A-Za-z0-9._-]+\/(?:(?!\1)[^<>\n\r])+\1/g,

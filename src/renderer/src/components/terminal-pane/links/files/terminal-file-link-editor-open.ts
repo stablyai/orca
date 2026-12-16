@@ -43,7 +43,7 @@ export function openLinkedFileInEditor(
   intent: EditorOpenLinkIntent | null,
   position: { line: number | null; column: number | null },
   isCurrentRequest: () => boolean
-): EditorOpenResult | null {
+) {
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
   // Why on shown: a layout-owner build draws a new view only with main's frame.
@@ -84,6 +84,7 @@ export function openLinkedFileInEditor(
       { ...file, language, mode: 'edit' },
       { forceContentReload: true },
       intent,
-      reveal
+      reveal,
+      isCurrentRequest
     )
 }

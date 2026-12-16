@@ -36,7 +36,7 @@ export function MobileSlackMirrorSheet({
     return null
   }
   const view = slackMirrorView(mirror.link, mirror.botName, status ?? undefined)
-  const url = slackThreadUrl(mirror.link.externalId)
+  const url = slackThreadUrl(mirror.link)
   return (
     <BottomDrawer visible={open} onClose={onClose}>
       <SheetHeader title={say(view.heading)} onClose={onClose} />

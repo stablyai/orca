@@ -1,87 +1,54 @@
 // Publish changes as keyed records; splitting/joining preserves every field so additive wire fields pass through unchanged (E1).
 
 import { ownedEditorFileId } from '../../workspace-session/workspace-session-pane-ownership'
-import { stableJson } from '../persistence/workspace-layout-load-report'
+import type { EditorDraft } from '../persistence/workspace-layout-beside'
+import { sameJson } from '../persistence/workspace-layout-load-report'
+import { extractPublishedPaneBinding } from './workspace-layout-pane-records'
+import type { PublishedTab, PublishedWorkspaceLayout } from './workspace-layout-published'
 import type {
-  PublishedBrowserTab,
-  PublishedEditorFile,
-  PublishedPane,
-  PublishedTab,
-  PublishedTerminal,
-  PublishedWorkspaceLayout
-} from './workspace-layout-published'
+  LayoutRecordChanges,
+  PublishedEditorDraftRecord,
+  PublishedLayoutRecords,
+  PublishedPaneBinding,
+  PublishedPaneTree,
+  PublishedRecordKind,
+  PublishedRecordKinds,
+  PublishedTabRow,
+  PublishedWorkspaceFields,
+  WorkspaceLayoutRecordChange,
+  WorkspaceLayoutRecordChanges
+} from './workspace-layout-record-types'
 
-export type PublishedWorkspaceFields = Omit<
-  PublishedWorkspaceLayout,
-  'tabs' | 'editorFiles' | 'browserTabs'
->
+export type {
+  LayoutRecordChanges,
+  PublishedEditorDraftRecord,
+  PublishedLayoutRecords,
+  PublishedPaneBinding,
+  PublishedPaneTree,
+  PublishedTabRow,
+  PublishedTreePane,
+  PublishedWorkspaceFields,
+  WorkspaceLayoutRecordChange,
+  WorkspaceLayoutRecordChanges
+} from './workspace-layout-record-types'
 
-/** Tab row excluding pane tree/bindings; retains terminal creation fields. */
-export type PublishedTabRow = Omit<PublishedTab, 'terminal'> & {
-  terminal?: Omit<PublishedTerminal, 'root' | 'panes' | 'chatLeafId'>
-}
-
-export type PublishedTreePane = Omit<
-  PublishedPane,
-  'ptyId' | 'ptyGeneration' | 'status' | 'statusReason' | 'resumeOutcome' | 'launchStatus'
->
-
-export type PublishedPaneTree = Pick<PublishedTerminal, 'root' | 'chatLeafId'> & {
-  tabId: string
-  /** In tree order. */
-  panes: PublishedTreePane[]
-}
-
-/** Separate binding/status/resume outcome from the tree so terminal starts and respawns do not rewrite it. */
-export type PublishedPaneBinding = Pick<
-  PublishedPane,
-  | 'leafId'
-  | 'ptyId'
-  | 'ptyGeneration'
-  | 'status'
-  | 'statusReason'
-  | 'resumeOutcome'
-  | 'launchStatus'
->
-
-type RecordKinds = {
-  tabs: PublishedTabRow
-  paneTrees: PublishedPaneTree
-  bindings: PublishedPaneBinding
-  editorFiles: PublishedEditorFile
-  browserTabs: PublishedBrowserTab
-}
-
-type RecordKind = keyof RecordKinds
-
-export type PublishedLayoutRecords = { workspace: PublishedWorkspaceFields } & {
-  [Kind in RecordKind]: RecordKinds[Kind][]
-}
-
-/** One kind's changes: `set` adds or replaces by key; `order` is every key in order, sent when it changed. */
-export type LayoutRecordChanges<T> = { set?: T[]; removed?: string[]; order?: string[] }
-
-export type WorkspaceLayoutRecordChanges = { workspace?: PublishedWorkspaceFields } & {
-  [Kind in RecordKind]?: LayoutRecordChanges<RecordKinds[Kind]>
-}
-
-export type WorkspaceLayoutRecordChange =
-  | { key: string; change: 'removed' }
-  /** A workspace new to the stream, or one whose records repeat a key, goes whole. */
-  | { key: string; change: 'layout'; layout: PublishedWorkspaceLayout }
-  | ({ key: string; change: 'records' } & WorkspaceLayoutRecordChanges)
-
-const RECORD_KEYS: { [Kind in RecordKind]: (record: RecordKinds[Kind]) => string } = {
+const RECORD_KEYS: {
+  [Kind in PublishedRecordKind]: (record: PublishedRecordKinds[Kind]) => string
+} = {
   tabs: (row) => row.id,
   paneTrees: (tree) => tree.tabId,
   bindings: (binding) => binding.leafId,
   // Path and owner, whatever the reader's build: a frame's order names records by these keys.
   editorFiles: (file) => ownedEditorFileId(file.filePath, '', file.runtimeEnvironmentId),
+  editorDrafts: (draft) => draft.key,
   browserTabs: (tab) => tab.id
 }
 
 export function splitPublishedLayout(layout: PublishedWorkspaceLayout): PublishedLayoutRecords {
-  const { tabs, editorFiles, browserTabs, ...workspace } = layout
+  const { tabs, editorFiles, editorDrafts: draftMap, browserTabs, ...workspace } = layout
+  const editorDrafts: PublishedEditorDraftRecord[] = Object.entries(draftMap ?? {}).map(
+    ([key, draft]) => ({ key, ...draft })
+  )
   const rows: PublishedTabRow[] = []
   const paneTrees: PublishedPaneTree[] = []
   const bindings: PublishedPaneBinding[] = []
@@ -97,32 +64,26 @@ export function splitPublishedLayout(layout: PublishedWorkspaceLayout): Publishe
       tabId: tab.id,
       root,
       ...(chatLeafId !== undefined ? { chatLeafId } : {}),
-      panes: panes.map(
-        ({ ptyId, ptyGeneration, status, statusReason, resumeOutcome, launchStatus, ...pane }) => {
-          if (
-            ptyId !== undefined ||
-            ptyGeneration !== undefined ||
-            status !== undefined ||
-            statusReason !== undefined ||
-            resumeOutcome !== undefined ||
-            launchStatus !== undefined
-          ) {
-            bindings.push({
-              leafId: pane.leafId,
-              ...(ptyId !== undefined ? { ptyId } : {}),
-              ...(ptyGeneration !== undefined ? { ptyGeneration } : {}),
-              ...(status !== undefined ? { status } : {}),
-              ...(statusReason !== undefined ? { statusReason } : {}),
-              ...(resumeOutcome !== undefined ? { resumeOutcome } : {}),
-              ...(launchStatus !== undefined ? { launchStatus } : {})
-            })
-          }
-          return pane
+      panes: panes.map((fullPane) => {
+        const binding = extractPublishedPaneBinding(fullPane)
+        if (binding) {
+          bindings.push(binding)
         }
-      )
+        const {
+          ptyId: _ptyId,
+          terminalHandle: _terminalHandle,
+          ptyGeneration: _ptyGeneration,
+          status: _status,
+          statusReason: _statusReason,
+          resumeOutcome: _resumeOutcome,
+          launchStatus: _launchStatus,
+          ...pane
+        } = fullPane
+        return pane
+      })
     })
   }
-  return { workspace, tabs: rows, paneTrees, bindings, editorFiles, browserTabs }
+  return { workspace, tabs: rows, paneTrees, bindings, editorFiles, editorDrafts, browserTabs }
 }
 
 /** Throws when a terminal tab's row has no pane tree: the records are not one layout. */
@@ -155,36 +116,41 @@ export function joinPublishedLayout(records: PublishedLayoutRecords): PublishedW
       }
     }
   })
+  const editorDrafts =
+    records.editorDrafts.length > 0
+      ? Object.fromEntries(
+          records.editorDrafts.map(({ key, ...draft }): [string, EditorDraft] => [key, draft])
+        )
+      : undefined
   return {
     ...records.workspace,
     tabs,
     editorFiles: records.editorFiles,
+    ...(editorDrafts ? { editorDrafts } : {}),
     browserTabs: records.browserTabs
   }
 }
 
-type IndexedKind<T> = { order: string[]; byKey: Map<string, { record: T; json: string }> }
+type IndexedKind<T> = { order: string[]; byKey: Map<string, T> }
 
-/** Index each record’s JSON for later diffs. */
+/** Index each record by key for structural diffs without building JSON strings. */
 export type IndexedLayoutRecords = {
-  workspaceJson: string
   workspace: PublishedWorkspaceFields
 } & {
-  [Kind in RecordKind]: IndexedKind<RecordKinds[Kind]>
+  [Kind in PublishedRecordKind]: IndexedKind<PublishedRecordKinds[Kind]>
 }
 
 function indexKind<T>(records: T[], keyOf: (record: T) => string): IndexedKind<T> | null {
   const order: string[] = []
-  const byKey = new Map<string, { record: T; json: string }>()
+  const byKey = new Map<string, T>()
   for (const record of records) {
     const key = keyOf(record)
-    const json = stableJson(record)
     const seen = byKey.get(key)
     // A tab in multiple groups can repeat an identical row; conflicting records cannot share a key.
-    if (seen && seen.json !== json) {
+    if (seen !== undefined && !sameJson(seen, record)) {
       return null
     }
-    byKey.set(key, { record, json })
+    byKey.set(key, record)
     order.push(key)
   }
   return { order, byKey }
@@ -199,17 +165,18 @@ export function indexPublishedLayout(
   const paneTrees = indexKind(records.paneTrees, RECORD_KEYS.paneTrees)
   const bindings = indexKind(records.bindings, RECORD_KEYS.bindings)
   const editorFiles = indexKind(records.editorFiles, RECORD_KEYS.editorFiles)
+  const editorDrafts = indexKind(records.editorDrafts, RECORD_KEYS.editorDrafts)
   const browserTabs = indexKind(records.browserTabs, RECORD_KEYS.browserTabs)
-  if (!tabs || !paneTrees || !bindings || !editorFiles || !browserTabs) {
+  if (!tabs || !paneTrees || !bindings || !editorFiles || !editorDrafts || !browserTabs) {
     return null
   }
   return {
-    workspaceJson: stableJson(records.workspace),
     workspace: records.workspace,
     tabs,
     paneTrees,
     bindings,
     editorFiles,
+    editorDrafts,
     browserTabs
   }
 }
@@ -223,9 +190,10 @@ function diffKind<T>(
   ordered: boolean
 ): LayoutRecordChanges<T> | undefined {
   const set: T[] = []
-  for (const [key, entry] of after.byKey) {
-    if (before.byKey.get(key)?.json !== entry.json) {
-      set.push(entry.record)
+  for (const [key, record] of after.byKey) {
+    const previous = before.byKey.get(key)
+    if (previous === undefined || !sameJson(previous, record)) {
+      set.push(record)
     }
   }
   const removed = [...before.byKey.keys()].filter((key) => !after.byKey.has(key))
@@ -254,13 +222,15 @@ export function diffPublishedLayouts(
   const paneTrees = diffKind(before.paneTrees, after.paneTrees, false)
   const bindings = diffKind(before.bindings, after.bindings, false)
   const editorFiles = diffKind(before.editorFiles, after.editorFiles, true)
+  const editorDrafts = diffKind(before.editorDrafts, after.editorDrafts, false)
   const browserTabs = diffKind(before.browserTabs, after.browserTabs, true)
   const changes: WorkspaceLayoutRecordChanges = {
-    ...(before.workspaceJson !== after.workspaceJson ? { workspace: after.workspace } : {}),
+    ...(!sameJson(before.workspace, after.workspace) ? { workspace: after.workspace } : {}),
     ...(tabs ? { tabs } : {}),
     ...(paneTrees ? { paneTrees } : {}),
     ...(bindings ? { bindings } : {}),
     ...(editorFiles ? { editorFiles } : {}),
+    ...(editorDrafts ? { editorDrafts } : {}),
     ...(browserTabs ? { browserTabs } : {})
   }
   return Object.keys(changes).length > 0 ? { key, change: 'records', ...changes } : null
@@ -328,6 +298,12 @@ export function applyPublishedLayoutRecordChanges(
     paneTrees: applyKind(records.paneTrees, change.paneTrees, RECORD_KEYS.paneTrees, false),
     bindings: applyKind(records.bindings, change.bindings, RECORD_KEYS.bindings, false),
     editorFiles: applyKind(records.editorFiles, change.editorFiles, RECORD_KEYS.editorFiles, true),
+    editorDrafts: applyKind(
+      records.editorDrafts,
+      change.editorDrafts,
+      RECORD_KEYS.editorDrafts,
+      false
+    ),
     browserTabs: applyKind(records.browserTabs, change.browserTabs, RECORD_KEYS.browserTabs, true)
   }
 }

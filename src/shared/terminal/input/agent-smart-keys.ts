@@ -195,8 +195,13 @@ export function resolveAgentSmartKeys(
   if (phase !== 'needs-you') {
     return withKeys('idle', STATE_KEYS[agent].idle)
   }
-  if (parseNativeChatApprovalEnvelope(row.interactivePrompt, agent)) {
-    return withKeys('permission', STATE_KEYS[agent].permission)
+  const approval = parseNativeChatApprovalEnvelope(row.interactivePrompt, agent)
+  if (approval) {
+    // Why: 2 would answer No or switch Claude to auto mode when the host says there is no Always.
+    return withKeys(
+      'permission',
+      STATE_KEYS[agent].permission?.filter((key) => key.name !== 'always' || !approval.noAlways)
+    )
   }
   return withKeys('question', questionKeys(agent, row))
 }
