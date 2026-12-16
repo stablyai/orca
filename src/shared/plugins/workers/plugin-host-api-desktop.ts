@@ -41,7 +41,7 @@ export const PLUGIN_DESKTOP_API = {
   'desktop.showPanel': spec({
     ...desktop,
     summary:
-      'Show one declared HTML panel in an isolated floating window. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection.',
+      'Each invocation opens an independent isolated window for a declared HTML panel. Earlier drafts stay open until closed or revoked. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection.',
     capability: 'desktop:panel',
     mutation: true,
     params: lazyZodSchema(() =>

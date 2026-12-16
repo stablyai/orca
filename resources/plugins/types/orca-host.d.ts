@@ -154,7 +154,7 @@ declare module 'orca/host' {
       result: { kind: "cancelled" } | { kind: "text"; text: string } | { kind: "image"; png: string; width: number; height: number }
       surfaces: "worker"
     }
-    /** Show one declared HTML panel in an isolated floating window. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection. Since host API 1.11. */
+    /** Each invocation opens an independent isolated window for a declared HTML panel. Earlier drafts stay open until closed or revoked. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection. Since host API 1.11. */
     "desktop.showPanel": {
       params: { activation: string; panelId: string }
       result: { opened: true; instanceId: string }
