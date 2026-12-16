@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -50,20 +50,35 @@ it('pins the follow-up to the published refresh and leaves a later sign-out alon
     if ('result' in first) {
       throw new Error('Expected a refresh plan')
     }
-    const staged: PublishCookieRecord[] = []
-    const result = await finishCookieRefresh(
-      partition,
-      first,
-      null,
-      () => true,
-      (commit) => staged.push(commit)
-    )
-    if (!result.ok || !result.summary.refresh) {
-      throw new Error('Expected a refresh result')
+    const stageRefresh = async () => {
+      const staged: PublishCookieRecord[] = []
+      const result = await finishCookieRefresh(
+        partition,
+        first,
+        null,
+        () => true,
+        (commit) => staged.push(commit)
+      )
+      if (!result.ok || !result.summary.refresh) {
+        throw new Error('Expected a refresh result')
+      }
+      return { refresh: result.summary.refresh, publish: staged[0]! }
     }
-    const { keptChangedSites, recordRevision } = result.summary.refresh
+    const failed = await stageRefresh()
+    // A directory at the destination allows the temporary write but prevents the rename.
+    const path = join(directory, 'browser-cookie-import-records.json')
+    rmSync(path)
+    mkdirSync(path)
+    await failed.publish()
+    expect(failed.refresh.recordRevision).toBeUndefined()
+    expect(await readCookieImportRecord(partition)).toBe(record)
+    rmSync(path, { recursive: true })
+
+    const retry = await stageRefresh()
+    expect(retry.refresh.recordRevision).toBeUndefined()
+    await retry.publish()
+    const { keptChangedSites, recordRevision } = retry.refresh
     expect(keptChangedSites).toEqual(['example.com'])
-    await staged[0]!()
     const published = (await readCookieImportRecord(partition))!
     expect(cookieImportRecordRevision(published)).toBe(recordRevision)
     expect(recordRevision).not.toBe(displayed)

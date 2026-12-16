@@ -1,13 +1,17 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import { openCookieClearStore } from '../browser-cookie-clear-store'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { cookieImportSite } from '../../../../shared/browser/cookies/cookie-import-sites'
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type {
+  BrowserCookieImportResult,
+  BrowserCookieImportSummary
+} from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import {
+  cookieImportRecordRevision,
   readCookieImportPartitionGeneration,
   readCookieImportRecord,
   recordCookieImport
@@ -152,8 +156,8 @@ export async function stageBrowserCookieImport(
   const at = Date.now()
   const expectedRecord = await readCookieImportRecord(partition)
   const fingerprints = await readJarSiteFingerprints(partition, sites)
-  return () =>
-    recordCookieImport(partition, {
+  return async () => {
+    await recordCookieImport(partition, {
       expectedRecord,
       source: sourceRecord(browser),
       full: options.sites === undefined,
@@ -162,6 +166,7 @@ export async function stageBrowserCookieImport(
       expectedGeneration,
       isAuthorized: options.shouldWrite
     })
+  }
 }
 
 /** Plans which recorded sites to refresh and which changed in Orca and should be kept. */
@@ -242,10 +247,13 @@ export async function finishCookieRefresh(
       siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [], true)
   )
   const refreshed = new Set(refreshedSites)
-  const recordRevision = randomUUID()
-  stage(() =>
-    recordCookieImport(partition, {
-      recordRevision,
+  const refresh: NonNullable<BrowserCookieImportSummary['refresh']> = {
+    refreshedSites,
+    upToDateSites: plan.targets.filter((s) => !refreshed.has(s)),
+    keptChangedSites: plan.keptChangedSites
+  }
+  stage(async () => {
+    const published = await recordCookieImport(partition, {
       source: plan.source,
       full: false,
       at: plan.now,
@@ -257,21 +265,12 @@ export async function finishCookieRefresh(
       isAuthorized,
       expectedRecord: plan.record
     })
-  )
+    if (published) {
+      refresh.recordRevision = cookieImportRecordRevision(published)
+    }
+  })
   const summary = imported?.ok
     ? imported.summary
     : { totalCookies: 0, importedCookies: 0, skippedCookies: 0, domains: [] }
-  return {
-    ok: true,
-    profileId: '',
-    summary: {
-      ...summary,
-      refresh: {
-        recordRevision,
-        refreshedSites,
-        upToDateSites: plan.targets.filter((s) => !refreshed.has(s)),
-        keptChangedSites: plan.keptChangedSites
-      }
-    }
-  }
+  return { ok: true, profileId: '', summary: { ...summary, refresh } }
 }

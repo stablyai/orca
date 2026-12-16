@@ -26610,6 +26610,7 @@
       "action": "Borrar cookies…",
       "rowLocal": "Cierra tu sesión en todos los sitios de {{profile}} en este equipo.",
       "rowServer": "Cierra tu sesión en todos los sitios de {{profile}} en {{host}}, tanto en las páginas de este equipo como en las páginas transmitidas.",
+      "relayWarning": "Las páginas transmitidas desde el equipo Windows vinculado conservan sus cookies y es posible que la sesión siga abierta.",
       "rowSsh": "Cierra tu sesión en todos los sitios de {{profile}} para {{host}}.",
       "unavailable": "No disponible para este perfil en el host seleccionado.",
       "confirmTitle": "¿Borrar las cookies de {{profile}} en {{host}}?",

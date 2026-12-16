@@ -105,7 +105,7 @@ it('sends an unlisted page for live lease verification but rejects an unlisted S
   expect(() => clientHostCookieImportTarget(state, 'other', 'default', page)).toThrow()
 })
 
-it('clears a relayed distro under its parent pairing only until that pairing changes', async () => {
+it('never counts a distro clear as signing out its Windows host and rejects a replaced pairing', async () => {
   vi.stubGlobal('window', {
     api: { browser: { sessionClearCookiesForClientHost: async () => 'not-applicable' } }
   })
@@ -120,10 +120,10 @@ it('clears a relayed distro under its parent pairing only until that pairing cha
     pairingRevision: 11,
     profileId: 'default'
   }
-  expect(await clearBrowserProfileCookies(target)).toBe(true)
+  expect(await clearBrowserProfileCookies(target)).toBe('server-only')
   expect(
     await clearBrowserProfileCookies({ ...target, profileId: 'work', serverClearsAnyProfile: true })
-  ).toBe(true)
+  ).toBe('server-only')
   pair(22)
   expect(await clearBrowserProfileCookies(target)).toBe(false)
 })

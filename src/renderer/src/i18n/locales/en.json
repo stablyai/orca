@@ -808,6 +808,7 @@
       "action": "Clear cookies…",
       "rowLocal": "Signs you out of every site in {{profile}} on this computer.",
       "rowServer": "Signs you out of every site in {{profile}} on {{host}}, both in pages on this computer and in streamed pages.",
+      "relayWarning": "Pages streamed from the paired Windows computer keep their cookies and may stay signed in.",
       "rowSsh": "Signs you out of every site in {{profile}} for {{host}}.",
       "unavailable": "Unavailable for this profile on the selected host.",
       "confirmTitle": "Clear cookies in {{profile}} on {{host}}?",

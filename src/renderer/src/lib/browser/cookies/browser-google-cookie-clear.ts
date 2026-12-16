@@ -4,8 +4,10 @@ import type {
   GoogleCookieClearResult
 } from '../../../../../shared/browser/cookies/browser-google-cookie-clear'
 import { BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
@@ -15,12 +17,13 @@ import {
 import { translate } from '@/i18n/i18n'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { relayedCookieClearWarning } from './relayed-cookie-clear-warning'
 
 function remoteGoogleCookieClearAvailable(environmentId: string): boolean {
   const state = useAppStore.getState()
-  const environment = state.runtimeEnvironments.find((entry) => entry.id === environmentId)
+  const pairedId = pairingEnvironmentId(environmentId)
   return (
-    !!environment &&
+    state.runtimeEnvironments.some((entry) => entry.id === pairedId) &&
     readRuntimeStatuses()
       .get(environmentId)
       ?.status?.capabilities?.includes(BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY) === true
@@ -34,7 +37,6 @@ export async function captureGoogleCookieClearTarget(
   remote: boolean,
   pairingRevision: number | undefined
 ) {
-  const state = useAppStore.getState()
   const parsedHost = parseExecutionHostId(hostId)
   // An SSH host's jars aren't the profile's; Clear cookies covers them.
   if (parsedHost?.kind === 'ssh') {
@@ -45,7 +47,7 @@ export async function captureGoogleCookieClearTarget(
     if (
       environmentId &&
       (pairingRevision === undefined ||
-        getRuntimeEnvironmentRevision(environmentId) !== pairingRevision)
+        getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId)) !== pairingRevision)
     ) {
       throw new Error('Google cookie destination changed')
     }
@@ -73,7 +75,7 @@ export async function captureGoogleCookieClearTarget(
   if (!remote) {
     return { available: true }
   }
-  const observation = await state.fetchBrowserSessionProfiles(hostId)
+  const observation = await appStoreActions.fetchBrowserSessionProfiles(hostId)
   const profile = observation?.profiles.find((entry) => entry.id === profileId)
   if (
     !observation ||
@@ -81,7 +83,7 @@ export async function captureGoogleCookieClearTarget(
     !observation.executorRuntimeId ||
     typeof observation.pairingRevision !== 'number' ||
     observation.pairingRevision !== pairingRevision ||
-    getRuntimeEnvironmentRevision(environmentId) !== pairingRevision ||
+    getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId)) !== pairingRevision ||
     !remoteGoogleCookieClearAvailable(environmentId)
   ) {
     return { available: false }
@@ -103,6 +105,8 @@ export async function confirmAndClearGoogleCookies(
   confirm: ConfirmationDialogContextValue
 ): Promise<void> {
   const profileId = 'local' in target ? target.local.profileId : target.profileId
+  const relayWarning =
+    'local' in target ? null : relayedCookieClearWarning(target.environmentId, translate)
   const values = {
     profile: translateBrowserSessionProfileLabel(
       target.label || (profileId === 'default' ? 'Default' : 'Browser profile'),
@@ -116,10 +120,12 @@ export async function confirmAndClearGoogleCookies(
         'Clear Google cookies from {{profile}}?',
         values
       ),
-      description: translate(
-        'browser.googleCookieClear.confirmDescription',
-        "You'll be signed out of Google in Orca's browser for this profile. Other sites stay signed in."
-      ),
+      description:
+        relayWarning ??
+        translate(
+          'browser.googleCookieClear.confirmDescription',
+          "You'll be signed out of Google in Orca's browser for this profile. Other sites stay signed in."
+        ),
       confirmLabel: translate('browser.googleCookieClear.clear', 'Clear'),
       cancelLabel: translate('browser.googleCookieClear.cancel', 'Cancel'),
       confirmVariant: 'destructive'
@@ -166,9 +172,11 @@ export async function confirmAndClearGoogleCookies(
     )
   }
   const message = messages[result] ?? messages.unverified
-  if (result === 'cleared' || result === 'empty') {
-    toast.success(message)
-  } else {
+  if (result !== 'cleared' && result !== 'empty') {
     toast.error(message)
+  } else if (relayWarning) {
+    toast.warning(message, { description: relayWarning })
+  } else {
+    toast.success(message)
   }
 }

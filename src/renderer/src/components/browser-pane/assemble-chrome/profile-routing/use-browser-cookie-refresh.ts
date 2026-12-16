@@ -87,17 +87,16 @@ export function useBrowserCookieRefresh({
     }
     void runBrowserCookieRefresh(displayed, options)
       .then((result) => {
-        const refresh = result.ok ? result.summary.refresh : null
+        const refresh = result.ok ? result.summary.refresh : undefined
+        const recordRevision = refresh?.recordRevision
         emitBrowserCookieRefreshToast({
           result,
           source: displayed.source,
-          onIncludeChanged: refresh?.recordRevision
-            ? () =>
-                runRefresh(displayed, {
-                  recordRevision: refresh.recordRevision,
-                  changedSites: refresh.keptChangedSites
-                })
-            : undefined,
+          onIncludeChanged:
+            refresh && recordRevision
+              ? () =>
+                  runRefresh(displayed, { recordRevision, changedSites: refresh.keptChangedSites })
+              : undefined,
           onChooseSource: () => {
             if (mountedRef.current) {
               onChooseSourceRef.current()

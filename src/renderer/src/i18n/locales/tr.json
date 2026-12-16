@@ -773,6 +773,7 @@
       "action": "Çerezleri temizle…",
       "rowLocal": "Bu bilgisayarda {{profile}} içindeki tüm sitelerdeki oturumunuzu kapatır.",
       "rowServer": "{{host}} üzerinde {{profile}} içindeki tüm sitelerdeki oturumunuzu kapatır; hem bu bilgisayardaki sayfalarda hem de akışla gelen sayfalarda geçerlidir.",
+      "relayWarning": "Eşleştirilmiş Windows bilgisayarından aktarılan sayfalarda çerezler korunur ve oturumunuz açık kalabilir.",
       "rowSsh": "{{host}} için {{profile}} içindeki tüm sitelerdeki oturumunuzu kapatır.",
       "unavailable": "Seçili sunucuda bu profil için çerez temizleme kullanılamıyor.",
       "confirmTitle": "{{host}} üzerinde {{profile}} içindeki çerezler temizlensin mi?",

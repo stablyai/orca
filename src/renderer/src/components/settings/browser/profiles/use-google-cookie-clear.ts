@@ -7,6 +7,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { useConfirmationDialog } from '../../../dismiss/confirmation/confirmation-dialog-context'
 import {
   captureGoogleCookieClearTarget,
@@ -35,9 +36,10 @@ export function useGoogleCookieClear(hostId: ExecutionHostId, profileId: string,
   }, [])
   const parsedHost = parseExecutionHostId(hostId)
   const environmentId = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null
+  const pairedId = environmentId && pairingEnvironmentId(environmentId)
   const revision = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) => {
-    const environment = runtimeEnvironments.find((entry) => entry.id === environmentId)
-    return environmentId ? listedRuntimeEnvironmentRevision(environment, environmentId) : undefined
+    const environment = runtimeEnvironments.find((entry) => entry.id === pairedId)
+    return pairedId ? listedRuntimeEnvironmentRevision(environment, pairedId) : undefined
   })
   const supported = useRuntimeHostStatusSelector(
     environmentId,
@@ -75,61 +77,53 @@ export function useGoogleCookieClear(hostId: ExecutionHostId, profileId: string,
     let dialogOpened = false
     running.current = true
     setBusy(true)
-    try {
-      const captured = await captureGoogleCookieClearTarget(
-        hostId,
-        profileId,
-        label,
-        true,
-        revision
-      )
-      if (!token.alive) {
-        return
-      }
-      if (!captured.available) {
-        if (generation.current === request) {
-          generation.current++
-          setAvailable(false)
+    await captureGoogleCookieClearTarget(hostId, profileId, label, true, revision)
+      .then(async (captured) => {
+        if (!token.alive) {
+          return
         }
-        return
-      }
-      if (!captured.target) {
-        throw new Error('Google cookie target unavailable')
-      }
-      await confirmAndClearGoogleCookies(captured.target, async (options) => {
-        dialogOpened = true
-        const accepted = await confirm(options)
-        if (
-          accepted &&
-          environmentId &&
-          getRuntimeEnvironmentRevision(environmentId) !== revision
-        ) {
-          throw new Error('Google cookie destination changed')
-        }
-        return accepted
-      })
-    } catch {
-      if (!token.alive && !dialogOpened) {
-        return
-      }
-      toast.error(
-        t(
-          'browser.googleCookieClear.unverified',
-          "Couldn't check {{profile}}'s Google cookies. Try again.",
-          {
-            profile: translateBrowserSessionProfileLabel(
-              label || (profileId === 'default' ? 'Default' : 'Browser profile'),
-              profileId
-            )
+        if (!captured.available) {
+          if (generation.current === request) {
+            generation.current++
+            setAvailable(false)
           }
+          return
+        }
+        if (!captured.target) {
+          throw new Error('Google cookie target unavailable')
+        }
+        await confirmAndClearGoogleCookies(captured.target, async (options) => {
+          dialogOpened = true
+          const accepted = await confirm(options)
+          if (accepted && pairedId && getRuntimeEnvironmentRevision(pairedId) !== revision) {
+            throw new Error('Google cookie destination changed')
+          }
+          return accepted
+        })
+      })
+      .catch(() => {
+        if (!token.alive && !dialogOpened) {
+          return
+        }
+        toast.error(
+          t(
+            'browser.googleCookieClear.unverified',
+            "Couldn't check {{profile}}'s Google cookies. Try again.",
+            {
+              profile: translateBrowserSessionProfileLabel(
+                label || (profileId === 'default' ? 'Default' : 'Browser profile'),
+                profileId
+              )
+            }
+          )
         )
-      )
-    } finally {
-      running.current = false
-      if (token.alive) {
-        setBusy(false)
-      }
-    }
+      })
+      .finally(() => {
+        running.current = false
+        if (token.alive) {
+          setBusy(false)
+        }
+      })
   }
   return { available, busy, onClick }
 }

@@ -408,6 +408,7 @@
       "action": "Effacer les cookies…",
       "rowLocal": "Vous déconnecte de tous les sites dans {{profile}} sur cet ordinateur.",
       "rowServer": "Vous déconnecte de tous les sites dans {{profile}} sur {{host}}, aussi bien dans les pages de cet ordinateur que dans les pages diffusées.",
+      "relayWarning": "Les pages diffusées depuis l’ordinateur Windows associé conservent leurs cookies. Vous pouvez y rester connecté.",
       "rowSsh": "Vous déconnecte de tous les sites dans {{profile}} pour {{host}}.",
       "unavailable": "Indisponible pour ce profil sur l’hôte sélectionné.",
       "confirmTitle": "Effacer les cookies dans {{profile}} sur {{host}} ?",

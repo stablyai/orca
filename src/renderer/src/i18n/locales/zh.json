@@ -26156,6 +26156,7 @@
       "action": "清除 Cookie…",
       "rowLocal": "退出这台电脑上 {{profile}} 中所有网站的登录",
       "rowServer": "退出 {{host}} 上 {{profile}} 中所有网站的登录，包括这台电脑上的页面和串流页面",
+      "relayWarning": "从已配对的 Windows 电脑串流的页面会保留 Cookie，可能仍处于登录状态。",
       "rowSsh": "退出 {{host}} 所用 {{profile}} 中所有网站的登录",
       "unavailable": "所选主机上的此配置文件不可用",
       "confirmTitle": "清除 {{host}} 上 {{profile}} 中的 Cookie？",

@@ -26159,6 +26159,7 @@
       "action": "Cookie を消去…",
       "rowLocal": "このコンピュータ上の {{profile}} にあるすべてのサイトからサインアウトします。",
       "rowServer": "{{host}} 上の {{profile}} にあるすべてのサイトから、このコンピュータ上のページとストリーミングされたページの両方でサインアウトします。",
+      "relayWarning": "ペアリングした Windows PC から配信されるページでは Cookie が保持され、ログイン状態が続く場合があります。",
       "rowSsh": "{{host}} 用の {{profile}} にあるすべてのサイトからサインアウトします。",
       "unavailable": "選択したホストではこのプロファイルを利用できません。",
       "confirmTitle": "{{host}} 上の {{profile}} の Cookie を消去しますか？",

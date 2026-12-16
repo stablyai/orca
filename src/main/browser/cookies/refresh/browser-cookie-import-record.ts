@@ -176,7 +176,7 @@ function load(): Promise<StoredRecords | null> {
 function change(
   apply: (records: StoredRecords) => StoredRecords | null,
   strict = false
-): Promise<void> {
+): Promise<StoredRecords | null> {
   const run = changes.then(async () => {
     const current = await load()
     const path = storePath()
@@ -185,7 +185,7 @@ function change(
     }
     const next = current && path ? apply(current) : null
     if (!next || !path) {
-      return
+      return null
     }
     const tmp = `${path}.${process.pid}.tmp`
     try {
@@ -195,13 +195,17 @@ function change(
         JSON.stringify({ version: FORMAT_VERSION, partitions: Object.fromEntries(next) }),
         { mode: 0o600 }
       )
-      await renameFileWithWindowsRetryAsync(tmp, path)
+      if (!(await renameFileWithWindowsRetryAsync(tmp, path))) {
+        throw new Error('browser_cookie_import_record_unavailable')
+      }
       loaded = Promise.resolve(next)
+      return next
     } catch (error) {
       await unlink(tmp).catch(() => {})
       if (strict) {
         throw error
       }
+      return null
     }
   })
   changes = run.catch(() => {})
@@ -229,16 +233,15 @@ export const readCookieImportRecord = async (
   partition: string
 ): Promise<CookieImportRecord | null> => (await load())?.get(partition) ?? null
 
-export const recordCookieImport = (
+export async function recordCookieImport(
   partition: string,
   next: Parameters<typeof mergeCookieImportRecord>[1] & {
     expectedGeneration?: number
-    recordRevision?: string
     expectedRecord?: CookieImportRecord | null
     isAuthorized?: () => boolean
   }
-): Promise<void> =>
-  change((records) => {
+): Promise<CookieImportRecord | null> {
+  const published = await change((records) => {
     if (
       next.expectedGeneration !== undefined &&
       readCookieImportPartitionGeneration(partition) !== next.expectedGeneration
@@ -252,12 +255,10 @@ export const recordCookieImport = (
     if (next.expectedRecord !== undefined && existing !== next.expectedRecord) {
       return null
     }
-    const record = mergeCookieImportRecord(existing, next)
-    if (next.recordRevision) {
-      recordRevisions.set(record, next.recordRevision)
-    }
-    return new Map(records).set(partition, record)
+    return new Map(records).set(partition, mergeCookieImportRecord(existing, next))
   })
+  return published?.get(partition) ?? null
+}
 
 export function invalidateCookieImportPartitionGeneration(partition: string): void {
   partitionGeneration.set(partition, readCookieImportPartitionGeneration(partition) + 1)
@@ -265,8 +266,8 @@ export function invalidateCookieImportPartitionGeneration(partition: string): vo
   forgetAgentCookieApprovalsForPartition(partition)
 }
 
-export function deleteCookieImportRecord(partition: string): Promise<void> {
-  return change((records) => {
+export async function deleteCookieImportRecord(partition: string): Promise<void> {
+  await change((records) => {
     if (!records.has(partition)) {
       return null
     }

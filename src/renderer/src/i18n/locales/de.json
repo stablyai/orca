@@ -773,6 +773,7 @@
       "action": "Cookies löschen…",
       "rowLocal": "Meldet dich auf diesem Computer von allen Websites in {{profile}} ab.",
       "rowServer": "Meldet dich auf {{host}} von allen Websites in {{profile}} ab, sowohl in Seiten auf diesem Computer als auch in gestreamten Seiten.",
+      "relayWarning": "Seiten, die vom gekoppelten Windows-Computer gestreamt werden, behalten ihre Cookies. Du bleibst dort möglicherweise angemeldet.",
       "rowSsh": "Meldet dich für {{host}} von allen Websites in {{profile}} ab.",
       "unavailable": "Für dieses Profil auf dem ausgewählten Host nicht verfügbar.",
       "confirmTitle": "Cookies in {{profile}} auf {{host}} löschen?",

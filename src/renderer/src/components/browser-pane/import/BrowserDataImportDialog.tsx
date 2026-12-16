@@ -222,7 +222,9 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
                 type="button"
                 variant="ghost-muted"
                 size="xs"
-                disabled={phase === 'importing'}
+                disabled={
+                  phase === 'importing' || (cookiesOnlyRemote && detectedHost?.machine !== 'client')
+                }
                 onClick={() => void handleImportFile()}
               >
                 <FileUp className="size-3.5" />

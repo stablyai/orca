@@ -7,10 +7,7 @@ import type { BrowserSliceGet } from '../browser-slice-contract'
 
 const CLEAR_TIMEOUT_MS = 15_000
 
-/**
- * A server profile has two jars: this desktop's for its This-device pages (where Settings import
- * lands) and the server's for streamed pages, phones and agents. Clearing it signs out of both.
- */
+/** Clear the server's profile and the desktop jar for its client-hosted pages. */
 export async function clearPairedServerProfileCookies(
   get: BrowserSliceGet,
   hostId: ExecutionHostId,
@@ -20,7 +17,8 @@ export async function clearPairedServerProfileCookies(
   /** False for an older server, which clears only Default (browser.profileClearDefaultCookies). */
   anyProfile: boolean
 ): Promise<boolean | 'server-only' | 'desktop-only'> {
-  const currentRevision = () => getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId))
+  const pairedId = pairingEnvironmentId(environmentId)
+  const currentRevision = () => getRuntimeEnvironmentRevision(pairedId)
   if (
     pairingRevision === undefined ||
     pairingRevision !== currentRevision() ||
@@ -61,6 +59,10 @@ export async function clearPairedServerProfileCookies(
         rpcOptions
       )
     ).cleared
+  }
+  // A profile RPC reaches the distro, but its streamed pages use the paired Windows desktop's jar.
+  if (pairedId !== environmentId) {
+    return (await clearServer().catch(() => false)) && 'server-only'
   }
   const [clientCleared, serverCleared] = await Promise.all([
     window.api.browser

@@ -1871,6 +1871,7 @@
       "action": "Limpar cookies…",
       "rowLocal": "Desconecta você de todos os sites em {{profile}} neste computador.",
       "rowServer": "Desconecta você de todos os sites em {{profile}} em {{host}}, tanto nas páginas deste computador quanto nas páginas transmitidas.",
+      "relayWarning": "As páginas transmitidas do computador Windows pareado mantêm os cookies e podem continuar com a sessão iniciada.",
       "rowSsh": "Desconecta você de todos os sites em {{profile}} para {{host}}.",
       "unavailable": "Indisponível para este perfil no host selecionado.",
       "confirmTitle": "Limpar cookies em {{profile}} em {{host}}?",

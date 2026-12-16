@@ -320,7 +320,6 @@
 1 src/renderer/src/components/settings/browser/extensions/BrowserExtensionsSection.tsx
 1 src/renderer/src/components/settings/browser/extensions/BrowserExtensionsWebStoreInstall.tsx
 1 src/renderer/src/components/settings/browser/profiles/BrowserNewProfileDialog.tsx
-2 src/renderer/src/components/settings/browser/profiles/use-google-cookie-clear.ts
 1 src/renderer/src/components/settings/cli/install/CliSection.tsx
 3 src/renderer/src/components/settings/cli/install/WslCliRegistration.tsx
 2 src/renderer/src/components/settings/cli/install/use-cli-registration-actions.ts
