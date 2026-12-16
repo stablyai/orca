@@ -3164,6 +3164,7 @@
     },
     "activeAgents": {
       "heading": "Активные",
+      "nothingRunning": "Ничего не запущено",
       "seeAll": "Показать всех агентов"
     },
     "bots": {
