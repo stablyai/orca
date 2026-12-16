@@ -221,7 +221,7 @@ export async function withTerminalMcpServers(
   const codex =
     adapter.agent === 'codex'
       ? codexTerminalLaunchConfig(
-          { command, shell: input.shell, executable, codexHome: input.codexHome },
+          { command, shell: input.shell, executable, codexHome: input.codexHome, env: input.env },
           commandSlice,
           workspaceId
         )

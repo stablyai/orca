@@ -3,6 +3,7 @@
 // (`bearer_token_env_var`), so the command line, which lands in shell history, never holds it.
 import { isAbsolute } from 'node:path'
 import type { BotToolServer } from '../../../shared/bot-tools'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
 import type { UnwrappedAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-executable-args'
 import {
   tokenizeStartupCommand,
@@ -22,6 +23,7 @@ export function codexTerminalLaunchConfig(
     shell: AgentStartupShell
     executable: string
     codexHome: string | null
+    env: Readonly<Record<string, string>>
   },
   { start, end }: UnwrappedAgentCommandSlice,
   workspaceId: string | null
@@ -33,8 +35,10 @@ export function codexTerminalLaunchConfig(
   }
   const { names, defaultProjectLayers } = codexMcpLaunchConfig(parsed.tokens)
   const cli = parsed.spans[parsed.tokens.indexOf(executable)]
-  // A startup file can source an unseen CODEX_HOME. Wrappers restore only Orca-selected homes.
+  // Setup can replace the project file, and cmd AutoRun has no post-profile home restore.
   if (
+    launch.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] !== undefined ||
+    shell === 'cmd' ||
     !workspaceId ||
     !defaultProjectLayers ||
     !codexHome ||
