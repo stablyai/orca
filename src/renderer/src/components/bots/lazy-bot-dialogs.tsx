@@ -1,30 +1,41 @@
-import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
-import { createSharedChunkLoad, type ChunkRequest } from '@/app-shell/startup/shared-chunk-load'
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { currentFocusTarget } from '@/components/languages/focus-return'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import type { NewBotDialog } from './NewBotDialog'
-import type { ImportBotDialog } from './ImportBotDialog'
+import {
+  newBotDialogLayout,
+  groupDialogLayout,
+  type BotDialogDismissRef
+} from './bot-dialog-layout'
+import type { BotAppsStep } from './apps/BotAppsCatalog'
 import type { BotGroupMembersDialog } from './BotGroupMembersDialog'
-import type { AddConnectorDialog } from './AddConnectorDialog'
+import type { AddConnectorDialogBody } from './AddConnectorDialog'
 
-const requestNewBot = createSharedChunkLoad(
-  () => import('./NewBotDialog').then((module) => ({ default: module.NewBotDialog })),
-  'new-bot-dialog'
+const NewBot = lazyWithPreload(
+  () => import('./NewBotDialog').then((module) => ({ default: module.NewBotDialogBody })),
+  { reloadKey: 'new-bot-dialog' }
 )
-const requestImportBot = createSharedChunkLoad(
+const ImportBot = lazyWithPreload(
   () => import('./ImportBotDialog').then((module) => ({ default: module.ImportBotDialog })),
-  'import-bot-dialog'
+  { reloadKey: 'import-bot-dialog' }
 )
-const requestGroupMembers = createSharedChunkLoad(
+const GroupMembers = lazyWithPreload(
   () =>
     import('./BotGroupMembersDialog').then((module) => ({ default: module.BotGroupMembersDialog })),
-  'bot-group-members-dialog'
+  { reloadKey: 'bot-group-members-dialog' }
 )
-const requestAddConnector = createSharedChunkLoad(
-  () => import('./AddConnectorDialog').then((module) => ({ default: module.AddConnectorDialog })),
-  'add-connector-dialog'
+const AddConnector = lazyWithPreload(
+  () =>
+    import('./AddConnectorDialog').then((module) => ({ default: module.AddConnectorDialogBody })),
+  { reloadKey: 'add-connector-dialog' }
 )
 
 function botDialogOpener(): HTMLElement | null {
@@ -47,149 +58,182 @@ function botDialogOpener(): HTMLElement | null {
   return target
 }
 
-type DialogLoad<T> = { default: T } | { error: unknown }
-
-function BotDialogLoader<T>({
-  request,
-  title,
-  open = true,
-  onOpenChange,
-  children
-}: {
-  request: () => ChunkRequest<T>
-  title: string
-  open?: boolean
-  onOpenChange: (open: boolean) => void
-  children: (DialogComponent: T) => React.JSX.Element
-}): React.JSX.Element {
+function PendingBody({ title }: { title: string }): React.JSX.Element {
   const t = useTranslate()
-  const [result, setResult] = useState<DialogLoad<T>>()
-  const pending = useRef<ChunkRequest<T> | null>(null)
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription className="sr-only">{t('common.loading', 'Loading…')}</DialogDescription>
+      </DialogHeader>
+      <DelayedLoadingStatus
+        label={t('common.loading', 'Loading…')}
+        className="absolute inset-0 items-center justify-center pointer-events-none"
+      />
+    </>
+  )
+}
+
+function BotDialogShell({
+  onClose,
+  children,
+  ...content
+}: Omit<ComponentProps<typeof DialogContent>, 'children'> & {
+  onClose: () => void
+  children: (dismissRef: BotDialogDismissRef) => ReactNode
+}): React.JSX.Element {
   const [opener] = useState(botDialogOpener)
-  const cancelled = useRef(false)
-
-  useLayoutEffect(() => {
-    if (!open) {
-      return
-    }
-    const load = request()
-    pending.current = load
-    const settle = (value: DialogLoad<T>): void => {
-      if (pending.current === load) {
-        pending.current = null
-        load.release()
-        setResult(value)
-      }
-    }
-    void load.loaded.then(settle, (error: unknown) => settle({ error }))
-    return () => {
-      pending.current = null
-      load.release()
-    }
-  }, [open, request])
-
-  if (result) {
-    if ('error' in result) {
-      throw result.error
-    }
-    return children(result.default)
-  }
-
-  // Trap Escape immediately, but only show a quiet loading indicator on slow imports.
+  const dismissRef = useRef<(() => void) | null>(null)
   return (
     <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          cancelled.current = true
-          pending.current?.release()
-          pending.current = null
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          // Loaded forms own draft cleanup and block dismissal while saving.
+          const dismiss = dismissRef.current ?? onClose
+          dismiss()
         }
-        onOpenChange(next)
       }}
     >
       <DialogContent
-        aria-describedby={undefined}
-        surface="loading"
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
+        {...content}
+        onOpenAutoFocus={(event) => {
           if (
-            cancelled.current &&
+            event.target instanceof HTMLElement &&
+            !event.target.contains(document.activeElement)
+          ) {
+            event.preventDefault()
+            event.target.focus({ preventScroll: true })
+          }
+        }}
+        onCloseAutoFocus={(event) => {
+          content.onCloseAutoFocus?.(event)
+          if (
+            !event.defaultPrevented &&
             opener?.isConnected &&
             document.activeElement === document.body
           ) {
+            event.preventDefault()
             opener.focus({ preventScroll: true })
           }
         }}
       >
-        <DialogTitle className="sr-only">{title}</DialogTitle>
-        <DelayedLoadingStatus label={t('common.loading', 'Loading…')} className="min-h-4" />
+        {children(dismissRef)}
       </DialogContent>
     </Dialog>
   )
 }
 
-export function LazyNewBotDialog(props: ComponentProps<typeof NewBotDialog>): React.JSX.Element {
+export function LazyBotCreationDialog({
+  mode,
+  onClose,
+  onCreated,
+  onImport
+}: {
+  mode: 'new' | 'import'
+  onClose: () => void
+  onCreated: () => void
+  onImport: () => void
+}): React.JSX.Element {
   const t = useTranslate()
+  const created = useRef(false)
+  const importing = mode === 'import'
+  const title = importing
+    ? t('bots.import.title', 'Import from another app')
+    : t('bots.new.title', 'New bot')
+  const fallback = <PendingBody title={title} />
+  // A handoff to Import keeps the focus scope and the original sidebar opener.
   return (
-    <BotDialogLoader
-      request={requestNewBot}
-      title={t('bots.new.title', 'New bot')}
-      open={props.open}
-      onOpenChange={props.onOpenChange}
+    <BotDialogShell
+      {...(importing
+        ? { size: 'confirm', scrollable: true, showCloseButton: false, className: 'h-110' }
+        : { ...newBotDialogLayout('sidebar'), 'aria-describedby': undefined })}
+      onClose={onClose}
+      onCloseAutoFocus={(event) => {
+        if (created.current) {
+          event.preventDefault()
+        }
+      }}
     >
-      {(LoadedDialog) => <LoadedDialog {...props} />}
-    </BotDialogLoader>
-  )
-}
-
-export function LazyImportBotDialog(
-  props: ComponentProps<typeof ImportBotDialog>
-): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <BotDialogLoader
-      request={requestImportBot}
-      title={t('bots.import.title', 'Import from another app')}
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-    >
-      {(LoadedDialog) => <LoadedDialog {...props} />}
-    </BotDialogLoader>
+      {(dismissRef) =>
+        importing ? (
+          <ImportBot.WithFallback
+            fallback={fallback}
+            dismissRef={dismissRef}
+            open
+            onOpenChange={onClose}
+            onCreated={() => {
+              created.current = true
+              onCreated()
+            }}
+          />
+        ) : (
+          <NewBot.WithFallback
+            fallback={fallback}
+            dismissRef={dismissRef}
+            open
+            onOpenChange={(_open, made) => {
+              created.current = Boolean(made)
+              onClose()
+            }}
+            onCreated={onCreated}
+            onImport={onImport}
+          />
+        )
+      }
+    </BotDialogShell>
   )
 }
 
 export function LazyBotGroupMembersDialog(
-  props: ComponentProps<typeof BotGroupMembersDialog>
+  props: Omit<ComponentProps<typeof BotGroupMembersDialog>, 'dismissRef'>
 ): React.JSX.Element {
   const t = useTranslate()
+  const title = props.group
+    ? t('bots.groups.manageMembers', 'Manage members')
+    : t('bots.groups.newGroup', 'New group')
   return (
-    <BotDialogLoader
-      request={requestGroupMembers}
-      title={
-        props.group
-          ? t('bots.groups.manageMembers', 'Manage members')
-          : t('bots.groups.newGroup', 'New group')
-      }
-      onOpenChange={(open) => !open && props.onClose()}
-    >
-      {(LoadedDialog) => <LoadedDialog {...props} />}
-    </BotDialogLoader>
+    <BotDialogShell {...groupDialogLayout(Boolean(props.group), true)} onClose={props.onClose}>
+      {(dismissRef) => (
+        <GroupMembers.WithFallback
+          fallback={<PendingBody title={title} />}
+          dismissRef={dismissRef}
+          {...props}
+        />
+      )}
+    </BotDialogShell>
   )
 }
 
 export function LazyAddConnectorDialog(
-  props: ComponentProps<typeof AddConnectorDialog>
+  props: Omit<
+    ComponentProps<typeof AddConnectorDialogBody>,
+    'step' | 'setStep' | 'googleStep' | 'setGoogleStep'
+  >
 ): React.JSX.Element {
   const t = useTranslate()
+  const [step, setStep] = useState<BotAppsStep | null>(null)
+  const [googleStep, setGoogleStep] = useState(false)
+  const title = t('bots.apps.addAppsTitle', 'Add apps to {{bot}}', { bot: props.bot.name })
   return (
-    <BotDialogLoader
-      request={requestAddConnector}
-      title={t('bots.apps.addAppsTitle', 'Add apps to {{bot}}', { bot: props.bot.name })}
-      open={props.open}
-      onOpenChange={props.onOpenChange}
+    <BotDialogShell
+      size="flush"
+      aria-describedby={undefined}
+      showCloseButton={false}
+      data-step={step !== null || googleStep}
+      className="flex h-175 max-h-[calc(100vh-4rem)] flex-col overflow-hidden sm:max-w-[min(57.5rem,calc(100vw-4rem))] data-[step=true]:h-auto data-[step=true]:sm:max-w-115"
+      onClose={() => props.onOpenChange(false)}
     >
-      {(LoadedDialog) => <LoadedDialog {...props} />}
-    </BotDialogLoader>
+      {() => (
+        <AddConnector.WithFallback
+          {...props}
+          fallback={<PendingBody title={title} />}
+          step={step}
+          setStep={setStep}
+          googleStep={googleStep}
+          setGoogleStep={setGoogleStep}
+        />
+      )}
+    </BotDialogShell>
   )
 }

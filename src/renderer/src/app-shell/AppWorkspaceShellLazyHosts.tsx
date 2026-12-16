@@ -1,4 +1,4 @@
-import { memo, Suspense, useEffect, useRef, useState } from 'react'
+import { memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
@@ -241,12 +241,12 @@ export function RightSidebarLazyHost({
   )
   const [isFallbackResizing, setIsFallbackResizing] = useState(false)
 
-  useEffect(() => {
-    if (status !== 'loading') {
+  useLayoutEffect(() => {
+    if (status !== 'loading' || !layout.rightSidebarOpen) {
       return
     }
     let active = true
-    void RightSidebar.load().then(
+    void RightSidebar.load(() => active).then(
       () => {
         if (active) {
           setStatus('ready')
@@ -261,7 +261,7 @@ export function RightSidebarLazyHost({
     return () => {
       active = false
     }
-  }, [status])
+  }, [layout.rightSidebarOpen, status])
 
   if (status !== 'ready' || isFallbackResizing) {
     return layout.rightSidebarOpen ? (

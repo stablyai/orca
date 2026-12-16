@@ -16,15 +16,18 @@ export type BotSidebarEntryDrag = {
 /** One entry of the Bots section's reorder, a bot's or a group's; the drag measures this frame. */
 export function BotSidebarDragFrame({
   id,
+  rowRef,
   drag,
   children
 }: {
   id: string
+  rowRef?: React.Ref<HTMLDivElement>
   drag: BotSidebarEntryDrag | undefined
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <div
+      ref={rowRef}
       className={cn(
         'flex flex-col',
         // The floating copy is the affordance, as for a dragged workspace row.

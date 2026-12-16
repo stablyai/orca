@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SidebarActivityBadge, useSidebarActivitySummary } from './sidebar-activity-badge'
@@ -11,7 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { hasActivityThreadWorkspace } from '@/components/activity/thread-list/activity-thread-actions'
 import { useActivityThreadActionBindings } from '@/components/activity/thread-list/use-activity-thread-action-bindings'
 import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
-import { createSidebarActivityList } from './sidebar-activity-list-preload'
+import { SidebarActivityList } from './sidebar-activity-list-preload'
 import { useAgentPaneThreads } from '@/components/activity/threads/use-agent-pane-threads'
 import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
 import '@/components/activity/thread-list/activity-thread-controls'
@@ -110,7 +110,6 @@ function SidebarAgentsListBody({
   threads: ReturnType<typeof useAgentPaneThreads>
 }): React.JSX.Element {
   const t = useTranslate()
-  const [SidebarActivityList] = useState(createSidebarActivityList)
   const compactMode = useAppStoreKey('agentsCompactMode')
   const setCompactMode = appStoreActions.setAgentsCompactMode
   const showSearch = useAppStoreKey('agentsShowSearch')
@@ -202,41 +201,40 @@ function SidebarAgentsListBody({
           />
         </div>
       ) : null}
-      <React.Suspense fallback={<SidebarLoadingStatus section="activity" />}>
-        <SidebarActivityList
-          activityFilterInputRef={activityFilterInputRef}
-          query={query}
-          onQueryChange={setQuery}
-          groupBy={groupBy}
-          onGroupByChange={setGroupBy}
-          readFilter={readFilter}
-          onReadFilterChange={setReadFilter}
-          compactMode={compactMode}
-          showChildAgents={showChildAgents}
-          hasUnreadThreads={hasUnreadThreads}
-          onCompactModeChange={setCompactMode}
-          onShowChildAgentsChange={setShowChildAgents}
-          onMarkAllThreadsRead={markAllThreadsRead}
-          hasCompletedThreads={hasCompletedThreads}
-          onClearCompleted={handleClearCompleted}
-          visibleThreadGroups={visibleThreadGroups}
-          visibleThreadCount={visibleThreads.length}
-          selectedPaneKey={effectiveSelectedPaneKey}
-          onSelectThread={selectThread}
-          onJumpToWorkspace={jumpToWorkspace}
-          onMarkThreadRead={markThreadRead}
-          onMarkThreadUnread={markThreadUnread}
-          onMarkThreadsRead={markThreadsRead}
-          onMarkThreadsUnread={markThreadsUnread}
-          canJumpToWorkspace={canJumpToWorkspace}
-          allowMarkUnreadWhenSelected
-          showJumpAction={false}
-          showFilterControls={false}
-          showOptionsMenu={false}
-          showInlineActions={false}
-          scrollTopRef={scrollTopRef}
-        />
-      </React.Suspense>
+      <SidebarActivityList.WithFallback
+        fallback={<SidebarLoadingStatus section="activity" />}
+        activityFilterInputRef={activityFilterInputRef}
+        query={query}
+        onQueryChange={setQuery}
+        groupBy={groupBy}
+        onGroupByChange={setGroupBy}
+        readFilter={readFilter}
+        onReadFilterChange={setReadFilter}
+        compactMode={compactMode}
+        showChildAgents={showChildAgents}
+        hasUnreadThreads={hasUnreadThreads}
+        onCompactModeChange={setCompactMode}
+        onShowChildAgentsChange={setShowChildAgents}
+        onMarkAllThreadsRead={markAllThreadsRead}
+        hasCompletedThreads={hasCompletedThreads}
+        onClearCompleted={handleClearCompleted}
+        visibleThreadGroups={visibleThreadGroups}
+        visibleThreadCount={visibleThreads.length}
+        selectedPaneKey={effectiveSelectedPaneKey}
+        onSelectThread={selectThread}
+        onJumpToWorkspace={jumpToWorkspace}
+        onMarkThreadRead={markThreadRead}
+        onMarkThreadUnread={markThreadUnread}
+        onMarkThreadsRead={markThreadsRead}
+        onMarkThreadsUnread={markThreadsUnread}
+        canJumpToWorkspace={canJumpToWorkspace}
+        allowMarkUnreadWhenSelected
+        showJumpAction={false}
+        showFilterControls={false}
+        showOptionsMenu={false}
+        showInlineActions={false}
+        scrollTopRef={scrollTopRef}
+      />
       {optionsTarget
         ? createPortal(
             <ActivityThreadOptionsMenu

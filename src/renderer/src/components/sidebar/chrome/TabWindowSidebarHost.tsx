@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Archive, Bot as BotIcon, FolderX, Terminal } from 'lucide-react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import {
@@ -35,7 +35,7 @@ import { createHostScopedRepoOf } from '../../../../../shared/sidebar-list/feed/
 import { SidebarLoadingStatus } from '../SidebarLoadingStatus'
 import { ScopedWindowSidebarList } from './ScopedWindowSidebarList'
 
-const SidebarBotsSection = lazyWithRetry(() =>
+const SidebarBotsSection = lazyWithPreload(() =>
   import('@/components/bots/SidebarBotsSection').then((module) => ({
     default: module.SidebarBotsSection
   }))
@@ -258,14 +258,13 @@ export function TabWindowSidebarHost({
 
   if (scope.kind === 'bot' && botScopedClaims) {
     return (
-      <React.Suspense fallback={<SidebarLoadingStatus section="bots" />}>
-        <SidebarBotsSection
-          onOpenBot={onOpenBot}
-          windowScoped
-          tabScoped
-          scopedClaims={botScopedClaims}
-        />
-      </React.Suspense>
+      <SidebarBotsSection.WithFallback
+        fallback={<SidebarLoadingStatus section="bots" />}
+        onOpenBot={onOpenBot}
+        windowScoped
+        tabScoped
+        scopedClaims={botScopedClaims}
+      />
     )
   }
 

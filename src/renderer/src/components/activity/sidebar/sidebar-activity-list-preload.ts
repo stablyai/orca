@@ -1,6 +1,6 @@
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 
-const activityListChunk = lazyWithPreload(
+export const SidebarActivityList = lazyWithPreload(
   () =>
     import('../thread-list/activity-thread-list-pane').then((module) => ({
       default: module.ActivityThreadListPane
@@ -8,5 +8,4 @@ const activityListChunk = lazyWithPreload(
   { reloadKey: 'sidebar-activity-list' }
 )
 
-export const preloadSidebarActivityList = activityListChunk.preload
-export const createSidebarActivityList = activityListChunk.forMount
+export const preloadSidebarActivityList = SidebarActivityList.preload

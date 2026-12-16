@@ -1,12 +1,4 @@
-import {
-  Suspense,
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode
-} from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { observeElementOffset, observeElementRect, type Range } from '@tanstack/react-virtual'
 import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
@@ -49,7 +41,7 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
   draggingId: string | null
   revealId: string | undefined
   previewId?: string
-  renderEntry: (entry: Entry, index: number) => ReactNode
+  renderEntry: (entry: Entry, index: number, fallback: ReactNode) => ReactNode
 }): React.JSX.Element {
   const [focusedId, setFocusedId] = useState<string | null>(null)
   // Not the list's ref: when the list and rows mount together (sidebar reopen, or the first lazy
@@ -66,7 +58,12 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
     [indexById, draggingId, revealId, focusedId, previewId]
   )
   const getItemKey = useCallback((index: number) => entries[index]!.id, [entries])
-  const { virtualizer, totalSize, virtualRows } = useSidebarRowsVirtualizer<Element>({
+  const {
+    virtualizer,
+    totalSize,
+    virtualRows,
+    visibleRange: range
+  } = useSidebarRowsVirtualizer<Element>({
     count: entries.length,
     getScrollElement: getList,
     getItemKey,
@@ -127,13 +124,17 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
   // offset, a stale measure drew the next entry over those lines. In flow, the next entry always
   // starts below it, and a stale measure can only misjudge the spacers.
   const { gaps, tail } = flowSpacers(virtualRows, totalSize)
-  const firstBotIndex = virtualRows.find(({ index }) => entries[index]?.kind === 'bot')?.index
+  const firstBotIndex =
+    range &&
+    virtualRows.find(
+      ({ index }) =>
+        index >= range.startIndex && index <= range.endIndex && entries[index]?.kind === 'bot'
+    )?.index
   return (
     <div ref={rowsRef} className="shrink-0">
       {/* flatMap, not map: nested arrays would key rows by window position and remount them on scroll. */}
       {virtualRows.flatMap(({ key, index }, position) => {
         const entry = entries[index]!
-        const row = renderEntry(entry, index)
         const gap = gaps[position]!
         return [
           gap > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: gap }} /> : null,
@@ -152,18 +153,12 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
               }
             }}
           >
-            {entry.kind === 'bot' ? (
-              <Suspense
-                fallback={
-                  <div style={{ height: ESTIMATED_ENTRY_HEIGHT }}>
-                    {index === firstBotIndex ? <SidebarLoadingStatus section="bots" /> : null}
-                  </div>
-                }
-              >
-                {row}
-              </Suspense>
-            ) : (
-              row
+            {renderEntry(
+              entry,
+              index,
+              <div style={{ height: ESTIMATED_ENTRY_HEIGHT }}>
+                {index === firstBotIndex ? <SidebarLoadingStatus section="bots" /> : null}
+              </div>
             )}
           </div>
         ]

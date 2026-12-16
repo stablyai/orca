@@ -32,7 +32,7 @@ import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBo
 import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-workspace-reveal-body-redirect'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { SidebarLoadingStatus } from './SidebarLoadingStatus'
 import { SidebarActivityBody } from './sidebar-activity-body'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
@@ -62,19 +62,19 @@ import { SidebarModalHost } from './SidebarModalHost'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
 
-const MainSidebarBotsSection = lazyWithRetry(() =>
+const MainSidebarBotsSection = lazyWithPreload(() =>
   import('@/components/bots/SidebarBotsSectionContent').then((module) => ({
     default: module.SidebarBotsSectionContent
   }))
 )
 
-const SidebarBotsSection = lazyWithRetry(() =>
+const SidebarBotsSection = lazyWithPreload(() =>
   import('@/components/bots/SidebarBotsSection').then((module) => ({
     default: module.SidebarBotsSection
   }))
 )
 
-const AgentDashboardSidebarHost = lazyWithRetry(
+const AgentDashboardSidebarHost = lazyWithPreload(
   () => import('../dashboard/sidebar/AgentDashboardSidebarHost')
 )
 
@@ -229,9 +229,11 @@ function Sidebar({
       projectsCollapsed={projectsCollapsed}
       projectsFirst={projectsFirst}
     >
-      <React.Suspense fallback={<SidebarLoadingStatus section="bots" />}>
-        <MainSidebarBotsSection onOpenBot={closeWorkspaceBoard} reorderable />
-      </React.Suspense>
+      <MainSidebarBotsSection.WithFallback
+        fallback={<SidebarLoadingStatus section="bots" />}
+        onOpenBot={closeWorkspaceBoard}
+        reorderable
+      />
     </SidebarBotsSplit>
   ) : null
   const projectsSection = (
@@ -254,27 +256,23 @@ function Sidebar({
         </>
       )}
       {projectScoped ? null : (
-        <React.Suspense
-          fallback={sidebarBody === 'agents' ? <SidebarLoadingStatus section="activity" /> : null}
-        >
-          <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
-            <SidebarActivityBody
-              inbox={activityInbox}
-              active={sidebarBody === 'agents'}
-              readFilter={agentReadFilter}
-              setReadFilter={setAgentReadFilter}
-              groupBy={agentGroupBy}
-              setGroupBy={setAgentGroupBy}
-              query={agentQuery}
-              setQuery={setAgentQuery}
-              optionsTarget={agentOptionsTarget}
-              countTarget={activityCountTarget}
-              badgeTarget={agentBadgeTarget}
-              badgeTooltipTarget={agentBadgeTooltipTarget}
-              scrollTopRef={agentsScrollTopRef}
-            />
-          </ActivityThreadCollapseContext.Provider>
-        </React.Suspense>
+        <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
+          <SidebarActivityBody
+            inbox={activityInbox}
+            active={sidebarBody === 'agents'}
+            readFilter={agentReadFilter}
+            setReadFilter={setAgentReadFilter}
+            groupBy={agentGroupBy}
+            setGroupBy={setAgentGroupBy}
+            query={agentQuery}
+            setQuery={setAgentQuery}
+            optionsTarget={agentOptionsTarget}
+            countTarget={activityCountTarget}
+            badgeTarget={agentBadgeTarget}
+            badgeTooltipTarget={agentBadgeTooltipTarget}
+            scrollTopRef={agentsScrollTopRef}
+          />
+        </ActivityThreadCollapseContext.Provider>
       )}
       {sidebarBody !== 'agents' && (
         <>
@@ -342,9 +340,11 @@ function Sidebar({
               >
                 <SidebarContentViewport>
                   {botScoped ? (
-                    <React.Suspense fallback={<SidebarLoadingStatus section="bots" />}>
-                      <SidebarBotsSection onOpenBot={closeWorkspaceBoard} windowScoped />
-                    </React.Suspense>
+                    <SidebarBotsSection.WithFallback
+                      fallback={<SidebarLoadingStatus section="bots" />}
+                      onOpenBot={closeWorkspaceBoard}
+                      windowScoped
+                    />
                   ) : workspaceScoped || projectScoped ? (
                     <ScopedWindowSidebarHost
                       isTab={tabWindow}
@@ -415,15 +415,14 @@ function Sidebar({
         />
       ) : null}
       {showAgentDashboard ? (
-        <React.Suspense fallback={null}>
-          <AgentDashboardSidebarHost
-            sidebarOpen={sidebarOpen}
-            workspaceBoardOpen={workspaceBoardOpen}
-            closeWorkspaceBoard={closeWorkspaceBoard}
-            leftSidebarStyle={leftSidebarStyle}
-            statusBarVisible={statusBarVisible}
-          />
-        </React.Suspense>
+        <AgentDashboardSidebarHost.WithFallback
+          fallback={null}
+          sidebarOpen={sidebarOpen}
+          workspaceBoardOpen={workspaceBoardOpen}
+          closeWorkspaceBoard={closeWorkspaceBoard}
+          leftSidebarStyle={leftSidebarStyle}
+          statusBarVisible={statusBarVisible}
+        />
       ) : null}
     </TooltipProvider>
   )

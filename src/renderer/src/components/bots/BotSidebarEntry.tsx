@@ -57,6 +57,7 @@ export function BotSidebarEntry({
   isActive,
   onOpen,
   drag,
+  rowRef,
   beginRename = false,
   onBeginRenameConsumed,
   alwaysExpanded = false,
@@ -69,6 +70,7 @@ export function BotSidebarEntry({
   isActive: boolean
   onOpen: () => void
   drag?: BotSidebarEntryDrag
+  rowRef?: React.Ref<HTMLDivElement>
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   alwaysExpanded?: boolean
@@ -130,7 +132,7 @@ export function BotSidebarEntry({
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
   return (
-    <BotSidebarDragFrame id={botSidebarEntryKey(bot)} drag={frameDrag}>
+    <BotSidebarDragFrame id={entryKey} drag={frameDrag} rowRef={rowRef}>
       <BotRow
         bot={bot}
         home={home}

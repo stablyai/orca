@@ -1,12 +1,13 @@
 import React from 'react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { SidebarLoadingStatus } from './SidebarLoadingStatus'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store'
 import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
 import type { SidebarAgentsListProps } from '../activity/sidebar/SidebarAgentsList'
 
 // Load the shared Activity badge/list pipeline after the sidebar shell.
-const SidebarAgentsList = lazyWithRetry(() => import('../activity/sidebar/SidebarAgentsList'))
-const ActivityInbox = lazyWithRetry(() => import('../activity/inbox/ActivityInbox'))
+const SidebarAgentsList = lazyWithPreload(() => import('../activity/sidebar/SidebarAgentsList'))
+const ActivityInbox = lazyWithPreload(() => import('../activity/inbox/ActivityInbox'))
 
 /**
  * The sidebar's Activity body. Rail off: today's list, and its bell badge while closed. Rail on: the inbox, mounted
@@ -23,11 +24,13 @@ export function SidebarActivityBody({
   countTarget?: HTMLElement | null
 }): React.JSX.Element | null {
   const hiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
+  const fallback = props.active ? <SidebarLoadingStatus section="activity" /> : null
   if (!inbox) {
-    return <SidebarAgentsList {...props} />
+    return <SidebarAgentsList.WithFallback fallback={fallback} {...props} />
   }
   return props.active && !hiddenByRailPage ? (
-    <ActivityInbox
+    <ActivityInbox.WithFallback
+      fallback={fallback}
       actionsTarget={props.optionsTarget}
       countTarget={countTarget}
       readFilter={props.readFilter}

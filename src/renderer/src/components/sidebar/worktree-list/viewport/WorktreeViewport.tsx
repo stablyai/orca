@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useRef, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,7 +9,7 @@ import type { VirtualizedWorktreeViewportProps } from './viewport-props'
 import { useWorktreeViewportKeyboardNavigation } from './use-keyboard-navigation'
 import { useWorktreeSidebarScrollSuppression } from './use-scroll-suppression'
 
-const viewportChunk = lazyWithPreload(
+const Viewport = lazyWithPreload(
   () =>
     import('./VirtualizedWorktreeViewport').then((module) => ({
       default: module.VirtualizedWorktreeViewport
@@ -17,7 +17,7 @@ const viewportChunk = lazyWithPreload(
   { reloadKey: 'worktree-viewport' }
 )
 
-export const preloadWorktreeViewport = viewportChunk.preload
+export const preloadWorktreeViewport = Viewport.preload
 
 const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
   // TanStack Virtual owns scroll correction. Native overflow anchoring fights it and causes jumps.
@@ -35,7 +35,6 @@ export const WorktreeViewport = React.memo(function WorktreeViewport(
   props: VirtualizedWorktreeViewportProps
 ) {
   const t = useTranslate()
-  const [Viewport] = useState(viewportChunk.forMount)
   const scrollRef = useRef<HTMLDivElement>(null)
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const setScrollRootRef = useCallback((node: HTMLDivElement | null) => {
@@ -88,16 +87,15 @@ export const WorktreeViewport = React.memo(function WorktreeViewport(
         style={WORKTREE_SIDEBAR_SCROLL_STYLE}
       >
         {scrollElement && (
-          <Suspense fallback={<WorktreeViewportFallback />}>
-            <Viewport
-              viewport={props}
-              scrollRef={scrollRef}
-              scrollElement={scrollElement}
-              scrollSuppression={scrollSuppression}
-              keyboardPreview={keyboardNav.keyboardPreview}
-              nativeDragRef={nativeDragRef}
-            />
-          </Suspense>
+          <Viewport.WithFallback
+            fallback={<WorktreeViewportFallback />}
+            viewport={props}
+            scrollRef={scrollRef}
+            scrollElement={scrollElement}
+            scrollSuppression={scrollSuppression}
+            keyboardPreview={keyboardNav.keyboardPreview}
+            nativeDragRef={nativeDragRef}
+          />
         )}
       </div>
     </div>

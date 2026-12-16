@@ -19,7 +19,13 @@ import { pruneBotSidebarPaging } from './bot-sidebar-paging'
 import { pruneBotSidebarOlderChats } from './use-bot-sidebar-older-chats'
 import { revealBotSidebarRow } from './reveal-bot-sidebar-row'
 
+type RowFocusRequest = {
+  entryId: string
+  refFor: (id: string) => React.RefCallback<HTMLDivElement> | undefined
+}
+
 export type BotSidebarSearchState = {
+  focusRequest: RowFocusRequest | null
   open: boolean
   toggleOpen: () => void
   buttonRef: React.RefObject<HTMLButtonElement | null>
@@ -64,15 +70,20 @@ export function useBotSidebarSearch({
   const buttonRef = useRef<HTMLButtonElement>(null)
   const regionRef = useRef<HTMLDivElement>(null)
   const generation = useRef(0)
+  const [focusRequest, setFocusRequest] = useState<RowFocusRequest | null>(null)
   const savedCollapsed = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
     collapsedGroups.has(BOTS_GROUP_KEY)
   )
 
-  const endSession = useCallback((): number => {
+  const invalidate = useCallback((): number => {
     generation.current += 1
     return generation.current
   }, [])
-  useEffect(() => () => void endSession(), [endSession])
+  const endSession = useCallback((): number => {
+    setFocusRequest(null)
+    return invalidate()
+  }, [invalidate])
+  useEffect(() => () => void invalidate(), [invalidate])
 
   const hasEntries = savedEntries.length > 0
   const hasBots = useMemo(() => savedEntries.some((entry) => entry.kind === 'bot'), [savedEntries])
@@ -88,36 +99,50 @@ export function useBotSidebarSearch({
   if (!enabled && open) {
     setOpen(false)
   }
+  if (
+    focusRequest &&
+    (!enabled || !savedEntries.some((entry) => entry.id === focusRequest.entryId))
+  ) {
+    setFocusRequest(null)
+  }
   // In the same commit, so no result still opening can act once the search has gone.
   useLayoutEffect(() => {
     if (!enabled || !hasEntries || !hasBots) {
-      endSession()
+      invalidate()
     }
-  }, [enabled, hasEntries, hasBots, endSession])
+  }, [enabled, hasEntries, hasBots, invalidate])
 
   const complete = useCallback(
     (entryId: string): void => {
       const session = generation.current
       // Closing takes the field and results away; move focus to the row only if it would go with them.
-      const moveFocus = focusIsNowhere() || !!regionRef.current?.contains(document.activeElement)
+      const focused = document.activeElement
+      const moveFocus = focusIsNowhere() || !!regionRef.current?.contains(focused)
       flushSync(() => {
         const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
         if (collapsedGroups.has(BOTS_GROUP_KEY)) {
           toggleCollapsedGroup(BOTS_GROUP_KEY)
         }
         setOpen(false)
-      })
-      if (!moveFocus) {
-        return
-      }
-      revealBotSidebarRow({
-        sidebarKey: entryId,
-        isCurrent: () =>
-          session === generation.current &&
-          (focusIsNowhere() || !!regionRef.current?.contains(document.activeElement)),
-        focusName: true,
-        defer: false,
-        getList: () => listRef.current
+        if (moveFocus) {
+          // Pin the result through Suspense and reveal only once the real row is in the list.
+          const onMount = (row: HTMLDivElement | null): void => {
+            if (!row || session !== generation.current) {
+              return
+            }
+            setFocusRequest(null)
+            revealBotSidebarRow({
+              sidebarKey: entryId,
+              isCurrent: () =>
+                session === generation.current &&
+                (focusIsNowhere() || document.activeElement === focused),
+              focusName: true,
+              defer: false,
+              getList: () => listRef.current
+            })
+          }
+          setFocusRequest({ entryId, refFor: (id) => (id === entryId ? onMount : undefined) })
+        }
       })
     },
     [listRef]
@@ -188,8 +213,8 @@ export function useBotSidebarSearch({
 
   // No focus move: the reveal's own button keeps it, and the list it reveals in is where the eye goes.
   const endForReveal = useCallback((): void => {
+    endSession()
     if (listRef.current?.closest('[data-bot-sidebar-list-under-results]')) {
-      endSession()
       setOpen(false)
     }
   }, [endSession, listRef])
@@ -210,6 +235,7 @@ export function useBotSidebarSearch({
   }, [savedEntries])
 
   return {
+    focusRequest,
     open,
     toggleOpen: () => {
       endSession()

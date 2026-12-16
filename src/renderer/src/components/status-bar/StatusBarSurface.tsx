@@ -2,7 +2,7 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 import { PanelsTopLeft } from 'lucide-react'
 import React from 'react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { shouldOpenStatusBarContextMenu } from './composition/status-bar-context-menu-policy'
@@ -20,20 +20,20 @@ import { StatusBarVisibilityMenu } from './composition/StatusBarVisibilityMenu'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { GitBlameStatusSegment } from './GitBlameStatusSegment'
 
-const PetStatusSegment = lazyWithRetry(() =>
+const PetStatusSegment = lazyWithPreload(() =>
   import('./PetStatusSegment').then((module) => ({ default: module.PetStatusSegment }))
 )
-const ResourceUsageStatusSegment = lazyWithRetry(() =>
+const ResourceUsageStatusSegment = lazyWithPreload(() =>
   import('./resources/ResourceUsageStatusSegment').then((module) => ({
     default: module.ResourceUsageStatusSegment
   }))
 )
-const PortsStatusSegment = lazyWithRetry(() =>
+const PortsStatusSegment = lazyWithPreload(() =>
   import('./host-connections/PortsStatusSegment').then((module) => ({
     default: module.PortsStatusSegment
   }))
 )
-const SshStatusSegment = lazyWithRetry(() =>
+const SshStatusSegment = lazyWithPreload(() =>
   import('./host-connections/SshStatusSegment').then((module) => ({
     default: module.SshStatusSegment
   }))
@@ -45,11 +45,7 @@ function RemoteHostStatus(): React.JSX.Element | null {
     ({ sshTargetLabels, runtimeEnvironments }) =>
       sshTargetLabels.size > 0 || runtimeEnvironments.length > 0
   )
-  return hasHosts ? (
-    <React.Suspense fallback={null}>
-      <SshStatusSegment />
-    </React.Suspense>
-  ) : null
+  return hasHosts ? <SshStatusSegment.WithFallback fallback={null} /> : null
 }
 
 export type StatusBarProps = {
@@ -112,12 +108,10 @@ export function StatusBarSurface({
             </>
           ) : null}
           {showGitBlame ? <GitBlameStatusSegment /> : null}
-          <React.Suspense fallback={null}>
-            {petEnabled ? <PetStatusSegment /> : null}
-            {showResourceUsage ? <ResourceUsageStatusSegment /> : null}
-            {showPorts ? <PortsStatusSegment /> : null}
-            {showSsh ? <RemoteHostStatus /> : null}
-          </React.Suspense>
+          {petEnabled ? <PetStatusSegment.WithFallback fallback={null} /> : null}
+          {showResourceUsage ? <ResourceUsageStatusSegment.WithFallback fallback={null} /> : null}
+          {showPorts ? <PortsStatusSegment.WithFallback fallback={null} /> : null}
+          {showSsh ? <RemoteHostStatus /> : null}
           {showFloatingTerminalToggle && (
             <FloatingTerminalIconContextMenu currentLocation="status-bar" className="relative">
               <Tooltip>
