@@ -30,13 +30,15 @@ function AppMenuItems({
   onActivate: (activation: AppMenuActivation) => void
 }): React.JSX.Element[] {
   return items.map((item, index) => {
-    if (item.type === 'separator') {
-      return <DropdownMenuSeparator key={index} />
-    }
+    // The path is the item's identity: activation resolves it against the native menu.
     const itemPath = [...path, index]
+    const key = itemPath.join('.')
+    if (item.type === 'separator') {
+      return <DropdownMenuSeparator key={key} />
+    }
     if (item.type === 'submenu') {
       return (
-        <DropdownMenuSub key={index}>
+        <DropdownMenuSub key={key}>
           <DropdownMenuSubTrigger disabled={!item.enabled}>{item.label}</DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             <AppMenuItems items={item.submenu ?? []} path={itemPath} onActivate={onActivate} />
@@ -64,7 +66,7 @@ function AppMenuItems({
     )
     return item.type === 'checkbox' || item.type === 'radio' ? (
       <DropdownMenuCheckboxItem
-        key={index}
+        key={key}
         checked={item.checked}
         disabled={!item.enabled}
         onClick={onClick}
@@ -72,7 +74,7 @@ function AppMenuItems({
         {content}
       </DropdownMenuCheckboxItem>
     ) : (
-      <DropdownMenuItem key={index} disabled={!item.enabled} onClick={onClick}>
+      <DropdownMenuItem key={key} disabled={!item.enabled} onClick={onClick}>
         {content}
       </DropdownMenuItem>
     )
