@@ -52,6 +52,8 @@ export type PluginFrameHello = {
   theme: PluginFrameTheme
   /** Orca's UI locale (BCP-47); Chromium's `navigator.language` does not follow it. */
   locale?: string
+  /** The workspace a tab panel scoped to its workspace was opened in; absent for any other frame. */
+  workspaceId?: string
 }
 
 /** Per-plugin bridge budgets, enforced host-side. Why 120: a panel loading its storage atoms,

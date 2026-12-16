@@ -143,6 +143,7 @@ export type WindowLayoutCommand =
       createdAt?: number
       split?: NewGroupSplit
     }
+  | (Omit<CommandOf<'openPluginPanelTab'>, 'workspace'> & { tabId: string; groupId: string })
   | {
       type: 'openSimulatorTab'
       tabId: string

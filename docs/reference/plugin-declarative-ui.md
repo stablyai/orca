@@ -334,7 +334,7 @@ export default defineCheck({
 ```
 
 A scenario takes everything `mockHost()` does (`results`, `requests`, `storage`, `settings`,
-`secrets`, `capabilities`), plus `persisted` and `theme` as `mount()` takes them and `events`,
+`secrets`, `capabilities`), plus `persisted`, `theme` and `workspaceId` as `mount()` takes them and `events`,
 delivered in order after the first draw. `requests` stubs a request; any other name goes to the
 worker. The file is a plugin source like any other (it may import `orca/testing`) and is never
 loaded by Orca itself.

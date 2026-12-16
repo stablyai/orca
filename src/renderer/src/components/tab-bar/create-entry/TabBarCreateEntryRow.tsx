@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
+import { PluginPanelGlyph } from '../plugin-panel-tabs/PluginPanelGlyph'
 import { cn } from '@/lib/class-names'
 import {
   FilePathCursorTooltip,
@@ -290,6 +291,8 @@ function getActionPresentation(
           fallback={FilePlus}
           className="size-3.5 shrink-0"
         />
+      ) : option.option.kind === 'open-plugin-panel' ? (
+        <PluginPanelGlyph panel={option.option.pluginPanel} className="size-3.5 shrink-0" />
       ) : option.option.kind === 'open-markdown' ? (
         <FileText className="size-3.5 shrink-0" aria-hidden="true" />
       ) : option.option.kind === 'new-simulator' || option.option.kind === 'go-to-simulator' ? (

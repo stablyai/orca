@@ -86,6 +86,10 @@ declare module 'orca/frame' {
     ): Disposable
     /** Orca's UI language as a BCP-47 tag. */
     readonly locale: string
+    /** Panels only. `ready` resolves once Orca said where it placed the panel. `workspaceId`: for
+     *  a panel in a tab whose manifest sets `scope: "workspace"`, the workspace its tab was
+     *  opened in, which never changes while the tab lives; null for every other panel. */
+    readonly panel?: { readonly ready: Promise<{ readonly workspaceId: string | null }> }
     /** Your plugin's own worker: `request` its handlers, hear what it `post`s. */
     readonly plugin: PluginBridgeApi
     /** The plugin's own storage, the same its worker uses (`storage:own`). */

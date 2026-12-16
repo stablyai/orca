@@ -4,6 +4,7 @@ import { PLUGIN_DECLARATIVE_POST_GLOBAL, PLUGIN_FRAME_TRANSPORT_GLOBAL } from '.
 import { PLUGIN_HOST_API_MAJOR } from '../workers/plugin-host-api-major'
 import { PLUGIN_FRAME_FACADES_SCRIPT } from './plugin-panel-shell-facades'
 import { PLUGIN_FRAME_DOCUMENT_SCRIPT } from './plugin-panel-shell-document'
+import { PLUGIN_FRAME_PLACEMENT_SCRIPT } from './plugin-panel-shell-placement'
 import {
   PLUGIN_FRAME_USER_METHODS,
   pluginFrameMethodsFor,
@@ -172,6 +173,7 @@ function frameApiScript(surface: PluginFrameSurface, transport: FrameTransport):
       if (Array.isArray(m.payload.methods)) methods = m.payload.methods.slice()
       if (typeof m.payload.locale === 'string') locale = m.payload.locale.slice(0, 64)
       applyTheme(m.payload.theme)
+      receivePlacement(m.payload)
       helloSeen = true
       start()
     } else if (m.kind === 'evt' && m.event === E.theme) {
@@ -200,7 +202,7 @@ function frameApiScript(surface: PluginFrameSurface, transport: FrameTransport):
     }),
     on: on
   }
-${PLUGIN_FRAME_FACADES_SCRIPT}  if (C.user) {
+${PLUGIN_FRAME_FACADES_SCRIPT}${PLUGIN_FRAME_PLACEMENT_SCRIPT}  if (C.user) {
     orca.shell = Object.freeze({
       openExternal: function (url) { return userCall(C.user.openExternal, { url: String(url) }) }
     })

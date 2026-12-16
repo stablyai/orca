@@ -30,6 +30,15 @@ import {
 } from './plugin-view-panel-settle'
 import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
 import { pluginPanelNotShownReason } from './plugin-view-shown'
+import {
+  findPluginViewTabPanel,
+  PLUGIN_VIEW_TAB_PANEL_NOT_OPENED_MESSAGE,
+  PLUGIN_VIEW_TAB_PANEL_SHOT_MESSAGE
+} from './plugin-view-tab-panel'
+import {
+  leaveSettingsForPluginPanel,
+  openPluginPanelTabAndWait
+} from '@/lib/plugins/panels/show-plugin-panel'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
 import { showWorkspaceForFile } from './plugin-view-editor-workspace'
 import { captureOpenEditor } from './plugin-view-editor-capture'
@@ -56,12 +65,7 @@ const NO_WORKSPACE_MESSAGE =
 const NO_EDITOR_WORKSPACE_MESSAGE =
   'No workspace shows the file, and Orca could not open its folder as a folder workspace.'
 
-/** `open` may leave Settings for the workspace behind it; a capture never changes the view. */
-function showWorkspace(requestId: string, leaveSettings: boolean): Failure | null {
-  const state = useAppStore.getState()
-  if (leaveSettings && state.activeView === 'settings') {
-    state.closeSettingsPage()
-  }
+function showWorkspace(requestId: string): Failure | null {
   const shown = useAppStore.getState()
   const pick =
     canShowRightSidebarForView(shown.activeView) && !shown.activeWorktreeId
@@ -88,14 +92,24 @@ async function openPanel(
   // Why fetch first: a folder `dev load` just added is not in this window's list yet.
   await usePluginPanelsStore.getState().fetchPlugins()
   const tabKey = pluginPanelTabKey(pluginKey, panelId)
-  const known = usePluginPanelsStore
-    .getState()
-    .plugins.some(
-      (plugin) =>
-        plugin.pluginKey === pluginKey && plugin.panels.some((panel) => panel.tabKey === tabKey)
-    )
-  if (!known) {
+  const known = (): boolean =>
+    usePluginPanelsStore
+      .getState()
+      .plugins.some(
+        (plugin) =>
+          plugin.pluginKey === pluginKey && plugin.panels.some((panel) => panel.tabKey === tabKey)
+      )
+  if (!known()) {
     return fail(requestId, 'panel_unavailable', `This window does not list ${tabKey} yet.`)
+  }
+  if (!capture && useAppStore.getState().activeView === 'settings') {
+    if (!(await leaveSettingsForPluginPanel()) || !known()) {
+      return fail(requestId, 'panel_unavailable', 'The panel could not be opened from Settings.')
+    }
+  }
+  const tabPanel = findPluginViewTabPanel(tabKey)
+  if (tabPanel && capture) {
+    return fail(requestId, 'panel_unavailable', PLUGIN_VIEW_TAB_PANEL_SHOT_MESSAGE)
   }
   if (capture?.ifShown) {
     // Never open or switch: the person may have moved on to another tab.
@@ -104,9 +118,15 @@ async function openPanel(
       ? fail(requestId, PLUGIN_VIEW_NOT_SHOWN_CODE, away)
       : capturePanel(requestId, tabKey, capture)
   }
-  const blocked = showWorkspace(requestId, capture === undefined)
+  const blocked = showWorkspace(requestId)
   if (blocked) {
     return blocked
+  }
+  if (tabPanel) {
+    // Main can refuse the request or show an existing tab instead.
+    return (await openPluginPanelTabAndWait(tabPanel))
+      ? { requestId, ok: true }
+      : fail(requestId, 'panel_unavailable', PLUGIN_VIEW_TAB_PANEL_NOT_OPENED_MESSAGE)
   }
   const state = useAppStore.getState()
   state.setRightSidebarTab(tabKey)

@@ -8,7 +8,7 @@ import React, {
   useState
 } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { usePluginPanels } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { usePluginSidebarPanels } from '@/store/plugins/panel-tabs/plugin-tab-panels'
 import {
   moveFocusOutOfPluginFrames,
   refuseFocusWhile
@@ -94,7 +94,7 @@ export function RetainedPluginPanels({
   /** Monotonic milliseconds; injectable for tests. */
   now?: () => number
 }): React.JSX.Element | null {
-  const panels = usePluginPanels()
+  const panels = usePluginSidebarPanels()
   const retainable = useMemo(() => {
     const keys = new Set<string>(
       PLUGIN_PANEL_RETAIN_LIMIT > 0
