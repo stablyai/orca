@@ -95,7 +95,6 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
     hasRecoveredAfter?: (key: string, since: number) => boolean
   }
 ): Promise<T> {
-  let hasRecovered: ((key: string, since: number) => boolean) | undefined
   const explicitUpdates: Record<string, number> = {}
   const guessedUpdates: Record<string, number> = {}
   const skippedHomes = new Map<string, boolean>()
@@ -129,17 +128,21 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
       if (until > (explicitUpdates[key] ?? 0)) {
         explicitUpdates[key] = until
       }
-    } else {
-      hasRecovered ??= createProviderRecoveryCheck(
-        provider,
-        deps.rateLimits?.cachedAccountUsage(provider, true),
-        deps.hasRecoveredAfter
-      )
-      if (
-        !hasRecovered(key, until - DEFAULT_ACCOUNT_COOLDOWN_MS) &&
-        until > (guessedUpdates[key] ?? 0)
-      ) {
-        guessedUpdates[key] = until
+    } else if (until > (guessedUpdates[key] ?? 0)) {
+      guessedUpdates[key] = until
+    }
+  }
+  // Recheck synchronously after awaits so a concurrent turn completion cannot be overwritten.
+  const guessedEntries = Object.entries(guessedUpdates)
+  if (guessedEntries.length > 0) {
+    const recovered = createProviderRecoveryCheck(
+      provider,
+      deps.rateLimits?.cachedAccountUsage(provider, true),
+      deps.hasRecoveredAfter
+    )
+    for (const [key, until] of guessedEntries) {
+      if (recovered(key, until - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
+        delete guessedUpdates[key]
       }
     }
   }

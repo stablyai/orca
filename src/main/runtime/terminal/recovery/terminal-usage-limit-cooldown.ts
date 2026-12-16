@@ -8,15 +8,13 @@ import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalLimit
 } from '../../../providers/accounts/automatic-switch-adapter'
+type CooldownPatch = {
+  accountCooldowns?: AccountCooldowns
+  accountFallbackCooldowns?: AccountCooldowns
+}
 export type CooldownStore<T = unknown> = {
-  getSettings(): T & {
-    accountCooldowns?: AccountCooldowns
-    accountFallbackCooldowns?: AccountCooldowns
-  }
-  updateSettings?(patch: {
-    accountCooldowns?: AccountCooldowns
-    accountFallbackCooldowns?: AccountCooldowns
-  }): void
+  getSettings(): T & CooldownPatch
+  updateSettings?(patch: CooldownPatch): void
 }
 
 export function offHostLimitRecorder(

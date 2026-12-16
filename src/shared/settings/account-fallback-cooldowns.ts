@@ -34,7 +34,10 @@ const hostReading = (obs: UsageObs, p: MP, key: string) =>
       })
     : null
 const showsRoomAfter = (r: Reading, since: number) =>
-  r?.status === 'ok' && r.updatedAt > since && rateLimitShowsRoom(r)
+  r?.status === 'ok' &&
+  r.usageMetadata?.source !== 'live-session' &&
+  r.updatedAt > since &&
+  rateLimitShowsRoom(r)
 
 export const createProviderRecoveryCheck =
   (p: MP, obs: UsageObs, tracker?: (key: string, since: number) => boolean) =>
@@ -50,15 +53,12 @@ export const accountCooldownStands = (
   const start = isActive(until, now) ? fallbackStart(until, fb) : null
   return start !== null && (start === undefined || !showsRoomAfter(r, start))
 }
-
 export const cooldownHolds = (s: CooldownSettings, p: P, k: string, r: Reading, now: number) =>
   accountCooldownStands(s.accountCooldowns?.[p]?.[k], s.accountFallbackCooldowns?.[p]?.[k], r, now)
-
 export const hasActiveFallbackCooldown = (s: CooldownSettings, p: MP, now: number): boolean =>
   Object.entries(s.accountFallbackCooldowns?.[p] ?? {}).some(
     ([k, u]) => isActive(u, now) && s.accountCooldowns?.[p]?.[k] === u
   )
-
 export const activeCooldownKeys = (
   s: CooldownSettings,
   p: P,
@@ -79,7 +79,6 @@ export const activeCooldownKeys = (
     .map(([k]) => k)
     .sort()
 }
-
 const pack = (
   s: CooldownSettings,
   p: P,
@@ -163,7 +162,6 @@ export const clearFallbackCooldownAfterSuccess = (
   key: string,
   at: number
 ) => clearFallbackCooldownKeys(s, p, (k, start) => k === key && at > start)
-
 export const clearFallbackCooldownsAfterReadings = (s: CooldownSettings, p: MP, obs: UsageObs) =>
   obs
     ? clearFallbackCooldownKeys(s, p, (k, start) => showsRoomAfter(hostReading(obs, p, k), start))

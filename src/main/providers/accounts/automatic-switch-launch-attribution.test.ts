@@ -677,7 +677,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       ...cutA,
       cut: { turnItemId: 't-guess', chain: 0, fence: 1, turnEndedAt: NOW + 1_000 }
     }
-    const guess = NOW + 1_000 + DEFAULT_ACCOUNT_COOLDOWN_MS
+    const g1 = NOW + 1_000 + DEFAULT_ACCOUNT_COOLDOWN_MS
     state = { automaticAccountSwitching: true }
     await recordManagedSourceCooldowns(
       'codex',
@@ -688,7 +688,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       () => true,
       deps
     )
-    expect(state.accountFallbackCooldowns?.codex).toEqual({ 'acct-a': guess })
+    expect(state.accountFallbackCooldowns?.codex).toEqual({ 'acct-a': g1 })
     const chained = [1, 5].map((chain) => ({ ...cutA, cut: { ...cutA.cut, chain } }))
     const idOf = (c: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(c.id, c.cut)
     const pending = filterManagedSwitchCuts(
@@ -709,7 +709,6 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       hasRecoveredAfter: (k, s) => k === 'acct-a' && s < NOW + 1_500
     })
     expect(state.accountCooldowns?.codex).toBeUndefined()
-
     const g0 = NOW + DEFAULT_ACCOUNT_COOLDOWN_MS
     const marked = applyManagedCooldownUpdates({}, 'codex', {}, { a: g0 }, NOW)!
     expect(clearFallbackCooldownAfterSuccess(marked, 'codex', 'a', NOW - 1)).toBeNull()

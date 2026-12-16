@@ -96,32 +96,32 @@ export function restoreAutomaticSwitchStatePatch(
   latest: SwitchStatePatch,
   before: SwitchStatePatch,
   recorded: SwitchStatePatch,
-  provider: AutomaticAccountSwitchProvider
+  p: AutomaticAccountSwitchProvider
 ): SwitchStatePatch | null {
+  const restore = restoreAutomaticAccountSwitchProviderMap
   if (
-    latest.accountCooldowns?.[provider] !== recorded.accountCooldowns?.[provider] ||
-    latest.automaticAccountSwitchHandledCuts?.[provider] !==
-      recorded.automaticAccountSwitchHandledCuts?.[provider]
+    latest.automaticAccountSwitchHandledCuts?.[p] !==
+    recorded.automaticAccountSwitchHandledCuts?.[p]
   ) {
     return null
   }
-  const restore = <T>(
-    cur: Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined,
-    prev: T | undefined
-  ) => restoreAutomaticAccountSwitchProviderMap(cur, provider, prev)
   const patch: SwitchStatePatch = {
-    accountCooldowns: restore(latest.accountCooldowns, before.accountCooldowns?.[provider]),
     automaticAccountSwitchHandledCuts: restore(
       latest.automaticAccountSwitchHandledCuts,
-      before.automaticAccountSwitchHandledCuts?.[provider]
+      p,
+      before.automaticAccountSwitchHandledCuts?.[p]
     )
   }
-  const recFb = recorded.accountFallbackCooldowns?.[provider]
-  if (recFb !== undefined && latest.accountFallbackCooldowns?.[provider] === recFb) {
-    patch.accountFallbackCooldowns = restore(
-      latest.accountFallbackCooldowns,
-      before.accountFallbackCooldowns?.[provider]
-    )
+  if (latest.accountCooldowns?.[p] === recorded.accountCooldowns?.[p]) {
+    patch.accountCooldowns = restore(latest.accountCooldowns, p, before.accountCooldowns?.[p])
+    const fb = recorded.accountFallbackCooldowns?.[p]
+    if (fb !== undefined && latest.accountFallbackCooldowns?.[p] === fb) {
+      patch.accountFallbackCooldowns = restore(
+        latest.accountFallbackCooldowns,
+        p,
+        before.accountFallbackCooldowns?.[p]
+      )
+    }
   }
   return patch
 }

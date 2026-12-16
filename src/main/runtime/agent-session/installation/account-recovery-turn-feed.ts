@@ -25,7 +25,6 @@ export type AccountRecoveryOptions = {
   isNonSubscription?: (p: MP) => boolean
   rateLimitsSource?: RateLimitsSource
 }
-
 const setBounded = <V>(map: Map<string, V>, key: string, value: V, limit: number) => {
   map.delete(key)
   map.set(key, value)
@@ -61,7 +60,6 @@ export function createHostAccountRecovery(
     } satisfies AccountRecoveryOptions
   }
 }
-
 export function createAccountRecoveryDeps(
   settings: () => RecoverySettings,
   rateLimits: () => UsageReader | null,
@@ -70,31 +68,27 @@ export function createAccountRecoveryDeps(
 ) {
   return {
     noteTurnSucceeded: (
-      record: Pick<AgentSessionRecord, 'provider' | 'launchedAccount' | 'location'>,
-      startedAt: number
+      rec: Pick<AgentSessionRecord, 'provider' | 'launchedAccount' | 'location'>,
+      at: number
     ) => {
       try {
-        const { provider: p, launchedAccount: acc } = record
-        if (
-          (p !== 'claude' && p !== 'codex') ||
-          record.location.wslDistro !== null ||
-          options?.isNonSubscription?.(p)
-        ) {
+        const { provider: p, launchedAccount: acc } = rec
+        if ((p !== 'claude' && p !== 'codex') || rec.location.wslDistro !== null) {
           return
         }
-        const key =
-          acc?.route === 'managed' && acc.accountId
+        const key = options?.isNonSubscription?.(p)
+          ? undefined
+          : acc?.route === 'managed' && acc.accountId
             ? acc.accountId
             : acc?.route === 'system'
               ? HOST_SYSTEM_DEFAULT_USAGE_IDS[p]
               : undefined
-        if (key === undefined) {
-          return
-        }
-        options?.noteRecovered?.(p, key, startedAt)
-        const patch = clearFallbackCooldownAfterSuccess(settings(), p, key, startedAt)
-        if (patch) {
-          updateSettings?.(patch)
+        if (key !== undefined) {
+          options?.noteRecovered?.(p, key, at)
+          const patch = clearFallbackCooldownAfterSuccess(settings(), p, key, at)
+          if (patch) {
+            updateSettings?.(patch)
+          }
         }
       } catch (error) {
         console.warn('[accounts] Fallback cooldown recovery failed:', error)
@@ -145,27 +139,27 @@ export function subscribeAccountRecoveryFeed(
   const stopTurns = noteTurnSucceeded
     ? host.subscribeTurnCompletions({
         id: 'host-account-recovery',
-        onObserved: (id, isRunning) => {
-          const cur = seen.get(id)
-          if (isRunning && (!cur || cur.run === null)) {
-            put(id, cur ? Date.now() : 0, cur?.idle ?? 0, cur?.start ?? null, cur?.turn)
-          } else if (!isRunning && (!cur || cur.run !== null)) {
-            put(id, null, Date.now(), cur?.run ?? null, cur?.turn)
+        onObserved: (id, running) => {
+          const c = seen.get(id)
+          if (running && (!c || c.run === null)) {
+            put(id, c ? (c.start ?? Date.now()) : 0, c?.idle ?? 0, c?.start ?? null, c?.turn)
+          } else if (!running && (!c || c.run !== null)) {
+            put(id, null, c ? c.idle : Date.now(), c?.start ?? c?.run ?? null, c?.turn)
           }
         },
         onClosed: (id) => seen.delete(id),
         emit: (event) => {
-          if (event.type !== 'completion' || event.completion.outcome !== 'success') {
+          if (event.type !== 'completion') {
             return
           }
-          const { sessionId: id, turnId } = event.completion
+          const { sessionId: id, turnId, outcome } = event.completion
           const cur = seen.get(id)
           if (cur?.turn === turnId) {
             return
           }
           const observed = cur?.start ?? cur?.idle ?? 0
           put(id, cur?.run ?? null, cur && cur.run !== null ? cur.idle : Date.now(), null, turnId)
-          const record = store.getRecord(id)
+          const record = outcome === 'success' ? store.getRecord(id) : null
           const at =
             record?.location.executionHostId === store.hostId
               ? Math.max(observed, record.createdAt ?? 0)
