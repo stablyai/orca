@@ -16,7 +16,7 @@ import { CustomAcpAgentRow } from './CustomAcpAgentRow'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { reloadLocalHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
@@ -45,7 +45,7 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
   const t = useTranslate()
   // The throwing write: the store's updateSettings logs a failed save and resolves, which would
   // close the editor on a draft that was never saved.
-  const updateSettings = useAppStore((state) => state.updateSettingsOrThrow)
+  const updateSettings = appStoreActions.updateSettingsOrThrow
   const saved = normalizeCustomAcpAgents(settings.customAcpAgents)
   const [draft, setDraft] = useState<CustomAcpAgentDraft | null>(null)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle')

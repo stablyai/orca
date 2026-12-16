@@ -7,9 +7,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '@/store/index'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { customAcpDefaultAgentForWorktree } from '@/lib/agent-session/launch/shortcuts/custom-acp-default-agent'
+import { useCustomAcpDefaultAgentForWorktree } from '@/lib/agent-session/launch/shortcuts/custom-acp-default-agent'
 import { useTranslate } from '@/i18n/use-translate'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { launchCustomAcpAgentChat } from '@/lib/agent-session/launch/new-tab/launch-custom-acp-agent-chat'
@@ -62,8 +61,9 @@ export function CustomAcpAgentMenuItems({
   const t = useTranslate()
   const launch = useCustomAcpAgentMenuLaunch(target, disabled)
   // New Agent's shortcut opens the default, so its row shows the chord as a built-in default does.
-  const defaultId = useAppStore(
-    (state) => customAcpDefaultAgentForWorktree(state, target.worktreeId)?.id ?? null
+  const defaultId = useCustomAcpDefaultAgentForWorktree(
+    target.worktreeId,
+    (agent) => agent?.id ?? null
   )
   const newAgentShortcut = useOptionalShortcutLabel('tab.newAgent')
   return (

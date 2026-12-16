@@ -107,11 +107,10 @@ describe('evot background tasks on a custom ACP agent', () => {
 
 describe('evot background task stop', () => {
   const stop = CUSTOM_ACP_DIALECT.backgroundTaskStop!
-  const initialized = (meta?: Record<string, unknown>) =>
-    ({
-      protocolVersion: 1,
-      agentCapabilities: meta ? { _meta: meta } : {}
-    }) as InitializeResponse
+  const initialized = (meta?: Record<string, unknown>): InitializeResponse => ({
+    protocolVersion: 1,
+    agentCapabilities: meta ? { _meta: meta } : {}
+  })
 
   it('is probed only for an agent that announces it', () => {
     expect(stop.supported?.(initialized({ 'evot/backgroundTasks': {} }))).toBe(true)

@@ -35,7 +35,7 @@ import {
   resolveTerminalAgentTabShortcut
 } from '../../terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
 import { launchAgentTabShortcut } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
-import { customAcpDefaultAgentForWorktree } from '@/lib/agent-session/launch/shortcuts/custom-acp-default-agent'
+import { useCustomAcpDefaultAgentForWorktree } from '@/lib/agent-session/launch/shortcuts/custom-acp-default-agent'
 import {
   LandingItemShortcut,
   landingQueryMatches,
@@ -65,8 +65,9 @@ export function LandingDefaultAgentItem({
     readNewAgentTabDefault(state, worktreeId)
   )
   const shortcut = useOptionalShortcutLabel('tab.newAgent')
-  const customDefaultName = useAppStore(
-    (state) => customAcpDefaultAgentForWorktree(state, worktreeId)?.name ?? null
+  const customDefaultName = useCustomAcpDefaultAgentForWorktree(
+    worktreeId,
+    (agent) => agent?.name ?? null
   )
   const agentLabel = defaultAgent
     ? (getAgentCatalog().find((entry) => entry.id === defaultAgent)?.label ?? defaultAgent)
