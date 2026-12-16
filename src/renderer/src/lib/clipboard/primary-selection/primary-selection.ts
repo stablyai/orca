@@ -7,7 +7,8 @@ const PRIMARY_SELECTION_NATIVE_PASTE_SUPPRESSION_MS = 750
 
 let enabled = false
 let primarySelectionText = ''
-let primarySelectionRevision = 0
+let nextPrimarySelection = 0
+let publishedPrimarySelection = 0
 let nativePasteSuppressionUntil = 0
 
 type SelectionClipboardApi = {
@@ -49,7 +50,7 @@ export function setPrimarySelectionEnabled(nextEnabled: boolean): void {
   enabled = nextEnabled
   if (!enabled) {
     primarySelectionText = ''
-    primarySelectionRevision++
+    publishedPrimarySelection = ++nextPrimarySelection
     nativePasteSuppressionUntil = 0
   }
 }
@@ -79,25 +80,23 @@ export function getPrimarySelectionText(): string {
   return enabled ? primarySelectionText : ''
 }
 
-export function getPrimarySelectionRevision(): number {
-  return primarySelectionRevision
-}
+export type PrimarySelectionWriter = (text: string) => void
 
-export function setPrimarySelectionText(text: string): boolean {
-  if (!canStorePrimarySelectionText(text)) {
-    return false
+// Order captures by gesture. An empty or oversized selection never supersedes a valid one.
+export function beginPrimarySelectionWrite(): PrimarySelectionWriter {
+  const order = enabled ? ++nextPrimarySelection : 0
+  return (text) => {
+    if (order <= publishedPrimarySelection || !canStorePrimarySelectionText(text)) {
+      return
+    }
+    publishedPrimarySelection = order
+    primarySelectionText = text
+    if (shouldUseSystemPrimarySelectionClipboard()) {
+      void getSelectionClipboardApi()
+        ?.writeSelectionClipboardText(text)
+        .catch(() => {})
+    }
   }
-  primarySelectionText = text
-  primarySelectionRevision++
-  const selectionClipboardApi = shouldUseSystemPrimarySelectionClipboard()
-    ? getSelectionClipboardApi()
-    : null
-  if (selectionClipboardApi) {
-    void selectionClipboardApi.writeSelectionClipboardText(text).catch(() => {})
-    return true
-  }
-
-  return true
 }
 
 export async function readPrimarySelectionText(): Promise<string> {

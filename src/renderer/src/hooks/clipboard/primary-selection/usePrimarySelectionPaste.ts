@@ -4,7 +4,8 @@ import {
   consumePrimarySelectionNativePasteSuppression,
   readPrimarySelectionText,
   setPrimarySelectionEnabled,
-  setPrimarySelectionText
+  beginPrimarySelectionWrite,
+  type PrimarySelectionWriter
 } from '@/lib/clipboard/primary-selection/primary-selection'
 import {
   findEditablePrimarySelectionPasteTarget,
@@ -28,10 +29,10 @@ export function isDefaultPrimarySelectionMiddleClickPasteUserAgent(
   return isLinuxUserAgent(userAgent) || isMacUserAgent(userAgent)
 }
 
-function captureCurrentSelection(): void {
+function captureCurrentSelection(write: PrimarySelectionWriter): void {
   const text = readCurrentPrimarySelectionText()
   if (text) {
-    setPrimarySelectionText(text)
+    write(text)
   }
 }
 
@@ -157,9 +158,10 @@ export function usePrimarySelectionPaste(enabled: boolean): void {
       if (captureTimer !== null) {
         window.clearTimeout(captureTimer)
       }
+      const write = beginPrimarySelectionWrite()
       captureTimer = window.setTimeout(() => {
         captureTimer = null
-        captureCurrentSelection()
+        captureCurrentSelection(write)
       }, 100)
     }
 

@@ -1,5 +1,8 @@
 import type { Terminal } from '@xterm/xterm'
-import { getPrimarySelectionRevision } from '@/lib/clipboard/primary-selection/primary-selection'
+import {
+  beginPrimarySelectionWrite,
+  type PrimarySelectionWriter
+} from '@/lib/clipboard/primary-selection/primary-selection'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
 import { guardParserHandler } from '../../emulation/terminal-parser-handler-guard'
 import { terminalSelectionExceedsPrimaryLimit } from './terminal-primary-selection-limit'
@@ -32,7 +35,10 @@ type StableSelectionReader = (read: () => void) => void
 export function onStableTerminalSelectionChange(
   terminal: Terminal,
   getCopyTargets: () => AutomaticCopyTargets,
-  publish: (whenStable: StableSelectionReader, targets: AutomaticCopyTargets) => void
+  publish: (
+    whenStable: StableSelectionReader,
+    targets: { primary: PrimarySelectionWriter | undefined; clipboard: boolean }
+  ) => void
 ) {
   let disposed = false
   const subscription = terminal.onSelectionChange(() => {
@@ -48,7 +54,7 @@ export function onStableTerminalSelectionChange(
     if (!enabled.primary && !enabled.clipboard) {
       return
     }
-    const primaryRevision = getPrimarySelectionRevision()
+    const writePrimary = enabled.primary ? beginPrimarySelectionWrite() : undefined
     const clipboardRevision =
       prior && enabled.clipboard ? window.api.ui.getClipboardWriteRevision() : undefined
     let deferred = false
@@ -68,15 +74,8 @@ export function onStableTerminalSelectionChange(
     whenStable(() => {
       // A later opt-in cannot authorize an earlier gesture.
       const current = deferred ? getCopyTargets() : enabled
-      // An editor or an explicit Copy can publish without a new terminal selection.
-      const readPrimary: StableSelectionReader = (read) =>
-        whenStable(() => {
-          if (!deferred || primaryRevision === getPrimarySelectionRevision()) {
-            read()
-          }
-        })
-      publish(readPrimary, {
-        primary: enabled.primary && current.primary,
+      publish(whenStable, {
+        primary: current.primary ? writePrimary : undefined,
         clipboard:
           enabled.clipboard &&
           current.clipboard &&

@@ -11,7 +11,8 @@ import {
 import {
   PRIMARY_SELECTION_MAX_LENGTH,
   isPrimarySelectionEnabled,
-  setPrimarySelectionText
+  beginPrimarySelectionWrite,
+  type PrimarySelectionWriter
 } from '@/lib/clipboard/primary-selection/primary-selection'
 import { translate } from '@/i18n/i18n'
 import { createContextualCopyHintRefresh } from './contextual-copy-hint-refresh'
@@ -181,7 +182,7 @@ export function setupContextualCopy({
     })
   }
 
-  const updatePrimarySelectionBuffer = (): void => {
+  const updatePrimarySelectionBuffer = (write: PrimarySelectionWriter): void => {
     const model = editorInstance.getModel()
     const selections = editorInstance.getSelections()
     if (!isPrimarySelectionEnabled() || !model || !selections?.length) {
@@ -206,7 +207,7 @@ export function setupContextualCopy({
       }
     }
 
-    setPrimarySelectionText(
+    write(
       sortedSelections.map((selection) => model.getValueInRange(selection)).join(model.getEOL())
     )
   }
@@ -216,9 +217,10 @@ export function setupContextualCopy({
       window.clearTimeout(primarySelectionTimer)
     }
     // Debounce intermediate drag selections like the editor selection clipboard to avoid clipboard churn.
+    const write = beginPrimarySelectionWrite()
     primarySelectionTimer = window.setTimeout(() => {
       primarySelectionTimer = null
-      updatePrimarySelectionBuffer()
+      updatePrimarySelectionBuffer(write)
     }, 100)
   }
 

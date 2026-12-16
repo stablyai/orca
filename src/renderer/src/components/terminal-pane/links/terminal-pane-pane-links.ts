@@ -37,10 +37,7 @@ import { copyTerminalSelectionFromUserInput } from '../clipboard/terminal-select
 import { readTerminalClipboardSelection } from '../clipboard/terminal-clipboard-selection-text'
 import { installTerminalNativeCopyGutterTrim } from '../clipboard/terminal-native-copy-gutter'
 import { installMouseHideWhileTyping } from '../input/pointer/mouse-hide-while-typing'
-import {
-  isPrimarySelectionEnabled,
-  setPrimarySelectionText
-} from '@/lib/clipboard/primary-selection/primary-selection'
+import { isPrimarySelectionEnabled } from '@/lib/clipboard/primary-selection/primary-selection'
 import { formatTerminalUrlTooltip } from './terminal-url-tooltip'
 import { terminalSelectionExceedsPrimaryLimit } from '../input/selection/terminal-primary-selection-limit'
 import { onStableTerminalSelectionChange } from '../input/selection/terminal-snapshot-selection'
@@ -159,21 +156,21 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
         primary: isPrimarySelectionEnabled(),
         clipboard: settingsRef.current?.terminalClipboardOnSelect === true
       }),
-      (whenStable, { primary: shouldWritePrimarySelection, clipboard: shouldWriteClipboard }) => {
-        if (!shouldWritePrimarySelection && !shouldWriteClipboard) {
+      (whenStable, { primary: writePrimary, clipboard: shouldWriteClipboard }) => {
+        if (!writePrimary && !shouldWriteClipboard) {
           return
         }
         if (!pane.terminal.hasSelection()) {
           return
         }
         if (
-          shouldWritePrimarySelection &&
+          writePrimary &&
           !shouldWriteClipboard &&
           terminalSelectionExceedsPrimaryLimit(pane.terminal)
         ) {
           return
         }
-        if (shouldWritePrimarySelection) {
+        if (writePrimary) {
           const existingTimer = refs.selectionCaptureTimersRef.current.get(pane.id)
           if (existingTimer !== undefined) {
             window.clearTimeout(existingTimer)
@@ -189,7 +186,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
               }
               const selection = readTerminalClipboardSelection(pane.terminal)
               if (selection) {
-                setPrimarySelectionText(selection)
+                writePrimary(selection)
               }
             })
           }, 100)
