@@ -172,7 +172,8 @@
           "maximum": "最大",
           "pty": "pty",
           "capacity": "容量"
-        }
+        },
+        "deferred": "この上限を変更すると、ターミナルデーモンが起動します。"
       },
       "wordSeparators": {
         "description": "ダブルクリック時に、スペースを含むこれらの文字を単語の区切りとして扱います。",
@@ -181,6 +182,9 @@
       "fontSize": {
         "decrease": "フォントサイズを小さくする",
         "increase": "フォントサイズを大きくする"
+      },
+      "manageSessions": {
+        "degraded": "新しいローカルシェルは Orca を終了すると閉じます。Orca を終了してもターミナルを維持するには、デーモンを再起動してください。"
       }
     },
     "appearance": {
@@ -1217,8 +1221,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} が引き続きこれらのフックを使用しています。",
         "otherBuildUsesScripts": "{{otherBuild}} が引き続き使用しています。",
         "stillInstalledUnits": "まだインストールされています: {{units}}",
-        "stillUsedByAgents": "{{names}} が引き続き使用しています。"
-      }
+        "stillUsedByAgents": "{{names}} が引き続き使用しています。",
+        "unverifiedDaemon": "Orca はプロセス ID を確認できませんでした。ターミナルのバックグラウンドプロセスを手動で停止してください。"
+      },
+      "planChanged": "アンインストールの内容が変更されました。内容を確認し、もう一度確定してください。"
     },
     "notifications": {
       "perfNotices": {
@@ -2265,17 +2271,19 @@
       "bunAotRuntime": {
         "title": "Bun AOT ランタイム",
         "description": "ネイティブランタイムをダウンロードし、起動を高速化してメモリ使用量を減らします。",
-        "copy": "Bun AOT（約 88 MB）をダウンロードし、バックグラウンドヘルパーの起動を高速化してメモリ使用量を減らします。再起動後に適用します。オフにすると Electron に戻ります。",
+        "copy": "バックグラウンドヘルパーをネイティブの Bun AOT ランタイムで実行し、起動の高速化とメモリ使用量の削減を行います。オフにすると Electron に戻ります。この実験的スイッチは再起動後に非表示になります。",
         "active": "このセッションで有効です。",
         "toggleLabel": "Bun AOT ランタイムを切り替え",
         "restartBanner": "ランタイムの変更を適用するには Orca を再起動してください。",
+        "restartDisableBanner": "Electron に戻すには Orca を再起動してください。この実験的スイッチは再起動後に非表示になります。",
+        "hiddenOnCloseBanner": "この実験的機能は新規オプトインが一時停止されており、設定を閉じるとこのスイッチは非表示になります。",
         "restarting": "再起動中…",
         "restartNow": "今すぐ再起動",
         "dialog": {
           "disableTitle": "再起動して標準ランタイムに戻す",
           "readyTitle": "Bun AOT ランタイムの準備完了",
           "downloadTitle": "Bun AOT ランタイムをダウンロード中",
-          "disableDesc": "再起動後、標準の Electron ヘルパーランタイムに戻ります。",
+          "disableDesc": "再起動後、標準の Electron ヘルパーランタイムに戻ります。この実験的機能は新規オプトインが一時停止されており、再起動後にこのスイッチは非表示になります。",
           "readyDesc": "Orca を再起動すると、コンパイル済みの Bun AOT ランタイムでバックグラウンドヘルパーが起動します。",
           "downloadDesc": "このマシン用のネイティブ Bun AOT ヘルパーバイナリを取得しています。いつでもキャンセルして標準ランタイムのまま利用できます。"
         },
@@ -6666,7 +6674,7 @@
             "noUsageData": "使用量データなし",
             "detailed": "詳細",
             "compact": "コンパクト",
-            "notChecked": "未確認",
+            "notChecked": "使用量データはまだありません",
             "modelWeeklyLimit": "{{model}} の週間上限: {{usage}}",
             "resetsIn": "{{duration}}後にリセット",
             "resetsNow": "今リセット",
@@ -7731,7 +7739,6 @@
           "b100311784": "名前を付けると、Orca が適切な既定値で実際のプロジェクトを作成します。",
           "685b5eefe1": "{{parent}} の {{kind}}",
           "2a762f3b19": "このホストで Git を確認中…",
-          "fe1e616c5b": "プロジェクトを作成するには Git が必要です。",
           "c234df77f7": "作成する前に、ホストの親フォルダーを選択または入力してください。",
           "3a13f6e88b": "場所が選択されていません",
           "6ed14c0281": "ホストフォルダーが選択されていません"
@@ -7924,10 +7931,13 @@
           "issueCommandChangedBody": "<code>orca.yaml</code> は前回の承認後に変更されました。リンクされた Issue があるこのワークスペースの起動時に実行される前に、再確認してください。",
           "vmRecipeChangedBody": "<code>orca.yaml</code> は前回の承認後に変更されました。VM のプロビジョニングに先立って実行される前に、再確認してください。",
           "setupRunBody": "このリポジトリの <code>orca.yaml</code> は、このワークスペースの作成時にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
+          "setupRunOnHostBody": "このリポジトリの <code>orca.yaml</code> は、このワークスペースの作成時に <host/> で実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "archiveRunBody": "このリポジトリの <code>orca.yaml</code> は、このワークスペースの削除時にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
+          "archiveRunOnHostBody": "このリポジトリの <code>orca.yaml</code> は、このワークスペースの削除時に <host/> で実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "archiveSharedFolderRunBody": "このプロジェクトのすべてのワークスペースはフォルダー <folder/> を共有しています。このプロジェクトの <code>orca.yaml</code> のアーカイブスクリプトは、このワークスペースの削除時にそこで実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "archiveSharedFolderChangedBody": "<code>orca.yaml</code> は前回の承認後に変更されました。このプロジェクトのすべてのワークスペースはフォルダー <folder/> を共有しており、このワークスペースの削除時にアーカイブスクリプトがそこで実行されます。",
           "issueCommandRunBody": "このリポジトリの <code>orca.yaml</code> は、リンクされた Issue があるこのワークスペースの起動時にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
+          "issueCommandRunOnHostBody": "このリポジトリの <code>orca.yaml</code> は、リンクされた Issue があるこのワークスペースの起動時に <host/> で実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "vmRecipeRunBody": "このリポジトリの <code>orca.yaml</code> は、VM のプロビジョニング前にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "newSetupScript": "新しいセットアップスクリプト",
           "setupScript": "セットアップスクリプト",
@@ -8560,7 +8570,6 @@
                   "5f9ffac036": "リモート Git リポジトリのクローンを作成する",
                   "7edb8ebe24": "URL からクローン",
                   "serverSshTitle": "このサーバーの SSH ホスト上のプロジェクト",
-                  "serverSshAddOnThisComputer": "サーバーからは利用できません。プロジェクトを開くには、このコンピューターに SSH ホストを追加してください。",
                   "fb4fc5380e": "ローカルプロジェクト、Git リポジトリ、または多数のリポジトリを含むフォルダー",
                   "2281fdc8c7": "フォルダーを参照",
                   "runtimeBrowseDescription": "このホスト上の既存の Git リポジトリまたはフォルダー"
@@ -17864,6 +17873,7 @@
           "reconnectTitle": "Orca アカウントのセッションが期限切れになりました。",
           "reconnectBody": "もう一度サインインして Orca Relay を使用するか、LAN を使用して Tailscale または同じ Wi-Fi 経由でペアリングします。",
           "notEntitledTitle": "Orca Relay はこの Orca アカウントには含まれていません。",
+          "certificateBody": "Orca はサーバーの証明書を検証できませんでした。別のネットワークを試すか、LAN を選択して Tailscale または同じ Wi-Fi 経由でペアリングしてください。",
           "rateLimitedBody": "Orca Relay が混雑しています。1 分待って再試行するか、LAN を使用して Tailscale または同じ Wi‑Fi 経由でペアリングしてください。",
           "signInTitle": "Orca Relay には Orca アカウントが必要です。",
           "signInBody": "Orca Relay を使用するには「設定 > Orca アカウント」でサインインしてください。または LAN を使用して Tailscale や同じ Wi‑Fi 経由でペアリングできます。"
@@ -22343,7 +22353,10 @@
         "mentionChecking": "ボットのチャットを確認中…",
         "clearingHold": "このチャットを消去中…",
         "sendingPreviousMessage": "前のメッセージを送信中…",
-        "sendTemporarilyBlocked": "現在は送信できません。現在の処理が終わるまでお待ちください"
+        "sendTemporarilyBlocked": "現在は送信できません。現在の処理が終わるまでお待ちください",
+        "uploadNotSent": "送信されませんでした: {{host}} に接続できません。",
+        "uploadHostUnreachable": "{{host}} に接続できません。",
+        "uploadIncomplete": "{{name}} のアップロードが完了しませんでした。{{reason}}"
       },
       "tool": {
         "result": "結果",
@@ -23136,6 +23149,7 @@
         "settingsRejected": "Codex は選択したモデルと推論量を適用できませんでした。目標の変更は送信されていません。選択内容を確認して、もう一度お試しください。",
         "settingsUnconfirmed": "Codex は選択したモデルと推論量の適用を確認しませんでした。目標の変更は送信されていません。チャットを確認して、もう一度お試しください。",
         "pauseUnconfirmed": "Codex の実行は停止しましたが、目標の一時停止は確認されていません。続行する前に目標を確認してください。",
+        "workloadUnconfirmed": "Codex が停止要求を受け付けました。Orca はすべてのバックグラウンド処理の終了を確認できませんでした。続行する前に、実行中のコマンドがないか確認してください。",
         "stopUnconfirmed": "Codex の停止を確認できませんでした。続行する前にチャットを確認してください。",
         "noGoal": "このチャットには Codex の変更できる目標がありません。/goal の後に目的を続けて目標を設定してください。"
       },
@@ -23237,7 +23251,17 @@
         "renameSessionTerminal": "ターミナルでセッションの名前を変更",
         "timelineTerminal": "ターミナルでセッションのタイムラインを参照",
         "exportTerminal": "ターミナルでセッションをエクスポート",
-        "buildSwitch": "ビルドモードに切り替え"
+        "buildSwitch": "ビルドモードに切り替え",
+        "antigravityBoost": "複雑なタスク向けに Boost マルチ Agent オーケストレーターを呼び出す",
+        "antigravityBrowser": "Web タスク向けにブラウザ Agent を呼び出す",
+        "antigravityCompact": "今すぐ会話を圧縮（履歴を要約してコンテキストウィンドウを解放）",
+        "antigravityGoal": "指定された目標が完全に完了するまで実行",
+        "antigravityGrillMe": "質問を通じて計画の認識を合わせる",
+        "antigravityLearn": "最近の成功や修正を振り返り、再利用可能なスキルやルールとして記録",
+        "antigravityPlan": "タスクを実行する前に慎重に計画を立てる",
+        "antigravitySchedule": "定期スケジュールまたは 1 回限りのタイマーで指示を実行",
+        "antigravityTeamwork": "Agent チームを呼び出して大規模プロジェクトを自律的に進める",
+        "antigravityUsage": "セッションのトークン使用量とアカウントのクォータを表示"
       },
       "transcript": {
         "imageFallback": "画像"
@@ -24996,9 +25020,9 @@
           "archive": "アーカイブ",
           "delete": "削除",
           "merged": "マージ済みのワークスペースを削除",
-          "mergedDescription": "ワークスペースのすべての変更が、マージ済みの PR に含まれています。",
+          "mergedDescription": "すべての変更がマージ済みの PR に含まれているか、スカッシュまたはリベースでベースブランチに取り込まれています。",
           "unchanged": "変更のないワークスペースを削除",
-          "unchangedDescription": "デフォルトブランチに含まれないコミットや未コミットの変更がありません。",
+          "unchangedDescription": "未コミットの変更やベースブランチにないコミットがありません。PR なしの fast-forward も含みます。",
           "inactiveCleanUp": "非アクティブなワークスペースをクリーンアップ",
           "inactive": "非アクティブなワークスペースを削除",
           "automationRuns": "完了したオートメーションのワークスペースを削除",
@@ -25063,6 +25087,7 @@
           "delete": "削除",
           "automatic": "自動",
           "pullRequest": "PR",
+          "defaultBranch": "デフォルトブランチ",
           "inactiveDescription": "一定の日数アクティビティがありません。",
           "stale": "古い",
           "days": "日",
@@ -25608,6 +25633,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "ターミナルサービスを再起動できませんでした。",
+        "serviceChanged": "ターミナルサービスが変更されました。再起動の内容をもう一度確認してください。",
+        "relayDone": "Agent リレーの再起動が完了しました。",
+        "relayExpired": "リレーの再起動リクエストの有効期限が切れました。ターミナルサービスは再起動済みです。",
+        "relayFailed": "ターミナルサービスは再起動しましたが、Agent リレーは再起動できませんでした。",
+        "relayTitle": "Agent リレーを再起動しますか?",
+        "relayRetryFailed": "Agent リレーに接続できませんでした。もう一度お試しください。",
+        "relayReview": "ターミナルを再起動せずにリレーを再確認します。実行中の Agent を停止する前に、Orca が確認を求めます。",
+        "relayConfirm": "リレーを再起動すると、リレーで実行中の Agent が停止し、未保存の作業は失われます。ターミナルは開いたままです。",
+        "checkRelay": "リレーを確認",
+        "restartRelay": "リレーを再起動",
+        "checkingRelay": "確認中…",
+        "adoptedTitle": "実行中のターミナルサービスを再起動しますか?",
+        "adoptedDescription": "Orca は既存のターミナルサービスに接続しました。再起動すると、タブが開いていないものも含め、このサービスのすべてのターミナルと Agent が終了します。未保存の作業は失われます。",
         "killAllSessionsDescription": "すべてのターミナルセッションとその Agent を終了します（タブが開いていないものも含む）。未保存の作業は失われます。",
         "someSessionsUnchecked": "一部のセッションを確認できませんでした。"
       }
@@ -27995,6 +28033,7 @@
       "remove": "削除…"
     },
     "usageRead": {
+      "updatesOnRun": "{{agent}} の次回実行時に更新されます。",
       "reading": "使用量を読み取り中…",
       "failed": "このアカウントの使用量を読み取れませんでした",
       "signInHold": "使用量を読み取るには、このアカウントに再度サインインしてください",
@@ -28402,6 +28441,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub から取得した項目のうち、Orca で選択したリポジトリに一致するものはありません。"
+    },
     "layout": {
       "board": "ボード",
       "roadmap": "ロードマップ",
@@ -29318,6 +29360,10 @@
       "newerSchema": "このプロファイルは新しいバージョンの Orca で保存されています。そのバージョン以降の Orca で開いてください。プロファイルは変更されていません。",
       "revisionConflict": "Orca の起動中にアクティブなプロファイルが変更されました。このプロファイルを使用している他の Orca プロセスを終了し、Orca を再起動してください。",
       "writerUnavailable": "Orca はプロファイルの保存処理を開始できませんでした。Orca を再起動してください。問題が続く場合は、このビルドを修復するか再インストールしてください。",
+      "walDirectorySettings": "Orca CLI を使用する場合は {{cliSetting}} を、orcad を直接起動する場合は {{serverSetting}} を設定してください。",
+      "walLocalDirectory": "データが永続的に保存されるローカルディスク上で、自分だけがアクセスでき、書き込み可能なディレクトリを使用してください。空のディレクトリを使用すると、新しいプロファイルが作成されます。",
+      "walSharedMemoryUnavailable": "Orca は {{directory}} で SQLite WAL の共有メモリを使用できませんでした。",
+      "walUnsupportedMounts": "NFS、SMB、SSHFS、その他の FUSE マウント先で発生することがあります。データベースが破損しているとは限りません。",
       "publicationUnavailable": "Orca はプロファイル状態を {{directory}} に安全に保存できませんでした。",
       "publicationNeedsHardLinks": "この場所はハードリンクをサポートしている必要があり、Orca にはその作成権限が必要です。",
       "publicationMoveData": "フォルダーの権限を確認したり、Orca のデータディレクトリ全体を、APFS、NTFS、ext4 などのハードリンクをサポートする書き込み可能なローカルファイルシステムに移動したりする前に、Orca と orcad を終了してください。",
@@ -30274,7 +30320,10 @@
         "issuePermissionDenied": "この Issue を編集する権限がありません。GitLab トークンのスコープを確認してください。",
         "jobLogPermissionDenied": "このジョブのログを読む権限がありません。GitLab トークンのスコープを確認してください。",
         "jobProjectNotFound": "このジョブの GitLab プロジェクトが見つかりませんでした。",
-        "jobLogFailed": "ジョブログを読み込めませんでした: {{detail}}"
+        "jobLogFailed": "ジョブログを読み込めませんでした: {{detail}}",
+        "issueSearchUpdateRequired": "Issue を検索するには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
+        "mrInvolvementUpdateRequired": "自分が関わる MR で絞り込むには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
+        "readyForReviewUpdateRequired": "MR をレビュー準備完了にするには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。"
       }
     },
     "startPoint": {
@@ -33251,6 +33300,7 @@
       "pickTwo": "ボットを 2 つ以上選択してください",
       "sameComputer": "グループ内のボットは同じコンピュータ上にある必要があります。",
       "pairedComputersOnly": "グループに追加できるのは、ペアリングされたコンピュータのボットのみです。",
+      "relayedWslUnsupported": "別のコンピューターの WSL ホスト上のボットは、同じホスト上のボットとだけグループにできます。",
       "needsLocalBot": "このグループには、このコンピュータ上のボットが少なくとも 1 件必要です。",
       "pickLocalBot": "このコンピュータ上のボットを選択",
       "thisComputer": "このコンピュータ",
@@ -33839,6 +33889,7 @@
       "groupNameTaken": "{{name}} はすでにこのグループにいます。メンションを区別できるよう、メンバーには別々の名前が必要です。",
       "groupPostFromHost": "他のコンピューター上のボットがいるグループに投稿するには、{{host}} を使用してください。",
       "groupPeerTooOld": "{{host}} の Orca を更新すると、そのボットをグループに追加できます。",
+      "groupRelayedWslHost": "別のコンピューターの WSL ホスト上のボットは、同じホスト上のボットとだけグループにできます。",
       "attachmentUnreadable": "{{name}} を読み取れません。",
       "attachmentTooLarge": "{{name}} は {{maxMb}} MB を超えています。",
       "attachmentUploading": "{{name}} はまだアップロード中です。",
@@ -34479,7 +34530,7 @@
       },
       "manual": {
         "devConsole": "{{service}} Developer Console を開く",
-        "step1Tail": "<strong>Create Custom App</strong> をクリックし、名前を <strong>{{name}}</strong> にしてください。",
+        "step1Tail": "<strong>Create Custom App</strong> をクリックして名前を <strong>{{name}}</strong> にするか、既存のアプリを使ってください。",
         "step2": "<strong>Add Features</strong> で <strong>Bot</strong> を有効にします。<strong>Permissions & Scopes</strong> で次の権限 JSON を一括インポートしてください：",
         "copyPermissions": "権限 JSON をコピー",
         "step3": "<strong>Credentials & Basic Info</strong> で <strong>App ID</strong> と <strong>App Secret</strong> を下に貼り付け、<strong>接続</strong> をクリックしてください。",
@@ -35464,6 +35515,7 @@
     "antigravityKeychainUnanswered": "キーチェーンから応答がありませんでした。ロックを解除してからもう一度お試しください。",
     "antigravityKeychainDenied": "キーチェーン内の agy のログイン情報への Orca のアクセスが拒否されました。アカウントを表示または切り替えるには、確認時にアクセスを許可してください。",
     "antigravityMultipleSignInRequests": "Antigravity が複数の Google サインインリクエストを開始しました。",
+    "orcaAccountCertificateFailed": "Orca はサインインサーバーの証明書を検証できませんでした（{{code}}）。ネットワークまたはプロキシの設定を確認してください。",
     "orcaAccountOrgPolicyInvalid": "このデバイスの組織ポリシーが無効です（{{error}}）。IT 管理者に連絡してください。",
     "orcaAccountOrgNotApproved": "このデバイスは組織によって管理されています。承認された組織に属するアカウントでサインインしてください。",
     "gitAmInProgress": "コミットする前に、進行中の git am を完了するか中止してください。",
@@ -35504,5 +35556,14 @@
       "hostAsleep": "{{host}} はスリープ中です。スリープを解除すると、これらの転送は再び機能します。解除するには、そのホストでターミナルを開いてください。",
       "hostNeedsUpdate": "これらの転送を機能させるには、{{machine}} で {{host}} を更新する必要があります。"
     }
+  },
+  "projectSetup": {
+    "absolutePath": "プロジェクトのパスは絶対パスである必要があります",
+    "folderAlreadyLinked": "このフォルダーはすでに別のプロジェクトにリンクされています。",
+    "folderRequired": "フォルダープロジェクトは、選択したホスト上のフォルダーにリンクする必要があります。",
+    "ambiguousSourceFolder": "ソースフォルダーを 1 つに特定できません。プロジェクトをもう一度選択してください。",
+    "destinationLinkUnconfirmed": "移動先ホストでフォルダーのリンクを確認できませんでした。",
+    "sourceLinkUnconfirmed": "移動先は追加されましたが、ソース側のリンクを確認できませんでした。ソースに再接続して、このセットアップをやり直してください。",
+    "folderLinkUpdateRequired": "フォルダープロジェクトをリンクするには、このホストの Orca を更新してください。"
   }
 }

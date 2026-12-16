@@ -1,7 +1,11 @@
 import { app, type Event } from 'electron'
 import type { browserManager as BrowserManagerInstance } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
-import { markHostShuttingDown } from './host-shutdown-state'
+import {
+  clearHostQuitPending,
+  markHostQuitPending,
+  markHostShuttingDown
+} from './host-shutdown-state'
 import {
   finishQuitTeardown,
   quitDiagnosticsDeadlineMs,
@@ -36,6 +40,7 @@ import { installedBundleRestart } from './installed-bundle-restart'
 let daemonDisconnectDone = false
 
 export function abortMainProcessQuit(): void {
+  clearHostQuitPending()
   state.isQuitting = false
   quitAttemptCoordinator.abortAttempt()
   clearExpectedRendererReload()
@@ -57,6 +62,7 @@ function installBeforeQuitHandler(): void {
         message: 'before-quit allowed for update install'
       })
     }
+    markHostQuitPending()
     state.isQuitting = true
     if (isNativeUpdateInstallUnderWay() || isSystemSessionEnding()) {
       quitAttemptCoordinator.clearActiveAttempt()

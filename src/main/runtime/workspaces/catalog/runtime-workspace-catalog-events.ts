@@ -1,5 +1,7 @@
 import { markWorktreeCatalogRefreshAnnounced } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import { onMcpHostListSignInChanged } from '../../../mcp-servers/mcp-host-list-sign-in'
+// Keeps the host list's epoch following sign-ins while chat MCP launch code stays lazy.
+import '../../../mcp-servers/mcp-host-list-epoch-sync'
 import { noteMcpHostListChanged } from '../../../mcp-servers/mcp-host-list-changes'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
