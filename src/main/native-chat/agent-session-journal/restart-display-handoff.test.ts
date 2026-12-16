@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type {
+  AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -27,8 +28,11 @@ it('keeps restart attribution through replay without changing agent bytes or hid
   const success =
     'Orca asked this agent to continue after a restart. Your own prompt was not re-sent.'
   const { body, envelope } = restartContinuationEnvelope('s', 1, {}, 'resume')
-  const plain = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: prompt }] } as const
-  const untagged = { ...plain, blocks: [...plain.blocks] }
+  const untagged: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: prompt }]
+  }
   expect(agentSessionMessagePayload(body)).toEqual(untagged)
   expect(envelope.payloadFingerprint).toBe(agentSessionSendBodyFingerprint('s', untagged))
   const item = (
@@ -81,13 +85,30 @@ it('keeps restart attribution through replay without changing agent bytes or hid
     })
   )
   expect(older.items.map((row) => row.itemId)).toEqual(['orca:older', 'orca:resume', note.itemId])
+  const retained = reduce(
+    older,
+    wire({
+      type: 'event',
+      event: {
+        type: 'batch',
+        sessionId: 's',
+        batch: {
+          cursor: { ...cursor, sequence: 4 },
+          items: [],
+          removedItemIds: [note.itemId],
+          submissions: []
+        }
+      }
+    })
+  )
+  expect(retained.items.map((row) => row.itemId)).toEqual(['orca:older', 'orca:resume'])
   const desktop = createStructuredQuestionProjection(projectStructuredOrcaCardItem)
   const stream = createStructuredAgentSessionMessageProjection(desktop.messages)
-  for (const state of [snapshot, delta, older]) {
+  for (const state of [snapshot, delta, older, retained]) {
     const rows = stream(state.items, [], [])
     expect(rows[0]?.restartContinuation).toBe(true)
     expect(projectNativeChatTranscriptMessages(rows).map((row) => row.id)).toEqual(
-      state === snapshot ? [] : [note.itemId]
+      state === snapshot || state === retained ? [] : [note.itemId]
     )
   }
   const expected = `[user] ${prompt}\n\n[system] ${success}`

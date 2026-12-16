@@ -4,6 +4,7 @@ import {
   readAutomaticSwitchMove,
   type AutomaticSwitchMove
 } from '../../../agent-session/journal/automatic-switch-note'
+import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '../../../agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { readClaudeModelFallbackFrame } from './claude-model-fallback'
 import { readCodexModelRerouteFrame } from './codex-model-reroute'
 import {
@@ -170,6 +171,9 @@ export function nativeChatNoticeLook(
     (presentation === undefined || presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION) &&
     (block.tone === undefined || block.tone === 'notice')
   ) {
+    if (block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE) {
+      return { kind: 'line', tone: 'notice' }
+    }
     const modelFallback = readClaudeModelFallbackFrame(block.providerFrame)
     if (modelFallback) {
       return { kind: 'model-fallback', provider: 'claude', ...modelFallback }
