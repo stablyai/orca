@@ -467,7 +467,8 @@ it('updates an SSH-managed server over SSH, holds it for terminals, and sends Up
     candidateVersion: 'build-b',
     code: 'orcad_update_terminals_running',
     reason: 'terminals running',
-    forceable: true
+    forceable: true,
+    liveTerminals: 2
   })
   Reflect.set(window.api.runtimeEnvironments, 'managedOrcad', { getStatus: managedStatus, update })
 
@@ -484,7 +485,7 @@ it('updates an SSH-managed server over SSH, holds it for terminals, and sends Up
   expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
     phase: 'available',
     updateAnyway: { incumbentVersion: 'build-a' },
-    error: expect.stringContaining('Terminals keep running')
+    error: '2 live terminals will reconnect after restart.'
   })
 
   // Update all never grants the row's consent.

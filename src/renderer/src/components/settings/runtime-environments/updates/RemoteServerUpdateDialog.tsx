@@ -1,6 +1,6 @@
 import type React from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -252,10 +252,24 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   }, [needsCheck, openingId, runRefresh])
   const updatesBlocked = currentCheck === null || checking || running
 
+  // Sized to its rows when it opens, then held there so a row that grows scrolls in the list and
+  // the footer stays put. A first check that brings the rows in re-measures once.
+  const contentRef = useRef<HTMLDivElement>(null)
+  const hasEntries = entries.length > 0
+  useLayoutEffect(() => {
+    const content = contentRef.current
+    if (!open || !content) {
+      return
+    }
+    content.style.height = ''
+    content.style.height = `${content.offsetHeight}px`
+  }, [open, openingId, hasEntries])
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
-        className="flex h-[min(36rem,calc(100dvh-2rem))] flex-col sm:max-w-2xl"
+        ref={contentRef}
+        className="flex max-h-[min(36rem,calc(100dvh-2rem))] flex-col sm:max-w-2xl"
         onCloseAutoFocus={restoreUpdateDialogFocus}
       >
         <DialogHeader>

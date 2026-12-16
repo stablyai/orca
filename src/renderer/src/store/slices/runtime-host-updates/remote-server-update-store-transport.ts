@@ -109,7 +109,12 @@ export function createTransport(
             ),
           describeManagedOutcome: (result, held) =>
             held
-              ? forceUpdateMessage(undefined, orcadUpdateAnywayConfirmation(result) === 'uncounted')
+              ? forceUpdateMessage(
+                  undefined,
+                  orcadUpdateAnywayConfirmation(result) === 'uncounted'
+                    ? { uncounted: true }
+                    : { liveTerminals: result.liveTerminals }
+                )
               : managedServerOutcomeLabel(result)
         }
       : {})
