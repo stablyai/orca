@@ -3438,7 +3438,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "プロジェクトの場所が設定されていません",
         "hostLocalGitProject": "このプロジェクトには一致する Git リモートがありません",
-        "hostLocalFolderProject": "フォルダープロジェクトは他のホストにリンクできません",
         "pendingNotSetUp": "このホストで追跡中のプロジェクトですが、セットアップされていません",
         "pendingSettingUp": "プロジェクトをセットアップしています",
         "pendingError": "プロジェクトのセットアップに対応が必要です",
@@ -7925,10 +7924,13 @@
           "issueCommandChangedBody": "<code>orca.yaml</code> は前回の承認後に変更されました。リンクされた Issue があるこのワークスペースの起動時に実行される前に、再確認してください。",
           "vmRecipeChangedBody": "<code>orca.yaml</code> は前回の承認後に変更されました。VM のプロビジョニングに先立って実行される前に、再確認してください。",
           "setupRunBody": "このリポジトリの <code>orca.yaml</code> は、このワークスペースの作成時にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
+          "setupRunOnHostBody": "このリポジトリの <code>orca.yaml</code> は、このワークスペースの作成時に <host/> で実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "archiveRunBody": "このリポジトリの <code>orca.yaml</code> は、このワークスペースの削除時にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
+          "archiveRunOnHostBody": "このリポジトリの <code>orca.yaml</code> は、このワークスペースの削除時に <host/> で実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "archiveSharedFolderRunBody": "このプロジェクトのすべてのワークスペースはフォルダー <folder/> を共有しています。このプロジェクトの <code>orca.yaml</code> のアーカイブスクリプトは、このワークスペースの削除時にそこで実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "archiveSharedFolderChangedBody": "<code>orca.yaml</code> は前回の承認後に変更されました。このプロジェクトのすべてのワークスペースはフォルダー <folder/> を共有しており、このワークスペースの削除時にアーカイブスクリプトがそこで実行されます。",
           "issueCommandRunBody": "このリポジトリの <code>orca.yaml</code> は、リンクされた Issue があるこのワークスペースの起動時にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
+          "issueCommandRunOnHostBody": "このリポジトリの <code>orca.yaml</code> は、リンクされた Issue があるこのワークスペースの起動時に <host/> で実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "vmRecipeRunBody": "このリポジトリの <code>orca.yaml</code> は、VM のプロビジョニング前にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "newSetupScript": "新しいセットアップスクリプト",
           "setupScript": "セットアップスクリプト",
@@ -15197,16 +15199,12 @@
           "sources": "カタログのソース…"
         },
         "PluginManager": {
-          "verified": "検証済み",
-          "unverified": "未検証",
           "catalogLoading": "カタログ",
           "catalogFailedTitle": "プラグインカタログを読み込めませんでした。",
           "catalogFailedBody": "インストール済みのプラグインは引き続き動作します。",
           "retry": "再試行",
-          "sourceFailedTitle": "このカタログを読み込めませんでした。",
           "sourceFailedBody": "インストール済みのプラグインは引き続き動作します。",
           "sources": "ソース…",
-          "sourceStaleTitle": "このカタログを更新できませんでした。",
           "sourceStaleBody": "{{value0}} のコピーを表示しています。",
           "shownOf": "{{value1}} 件中 {{value0}} 件",
           "installed": "インストール済み",
@@ -17869,6 +17867,7 @@
           "reconnectTitle": "Orca アカウントのセッションが期限切れになりました。",
           "reconnectBody": "もう一度サインインして Orca Relay を使用するか、LAN を使用して Tailscale または同じ Wi-Fi 経由でペアリングします。",
           "notEntitledTitle": "Orca Relay はこの Orca アカウントには含まれていません。",
+          "certificateBody": "Orca はサーバーの証明書を検証できませんでした。別のネットワークを試すか、LAN を選択して Tailscale または同じ Wi-Fi 経由でペアリングしてください。",
           "rateLimitedBody": "Orca Relay が混雑しています。1 分待って再試行するか、LAN を使用して Tailscale または同じ Wi‑Fi 経由でペアリングしてください。",
           "signInTitle": "Orca Relay には Orca アカウントが必要です。",
           "signInBody": "Orca Relay を使用するには「設定 > Orca アカウント」でサインインしてください。または LAN を使用して Tailscale や同じ Wi‑Fi 経由でペアリングできます。"
@@ -21034,10 +21033,7 @@
           "clearSearch": "検索をクリア",
           "notInstalled": "未インストール"
         },
-        "PluginListGroup": {
-          "showAll": "さらに {{value0}} 件を表示",
-          "showAllTotal": "{{value0}} 個のプラグインをすべて表示"
-        },
+        "PluginListGroup": {},
         "PluginListRow": {
           "official": "公式"
         }
@@ -21514,11 +21510,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "たった今",
-          "added": "追加: {{value0}}",
-          "featured": "おすすめ",
-          "featuredDetail": "カテゴリーごとに最もインストールされているもの",
-          "newlyAdded": "新着",
-          "newlyAddedDetail": "すべてのカタログから"
+          "added": "追加: {{value0}}"
         },
         "PluginsPage": {
           "close": "プラグインを閉じる"
@@ -23148,6 +23140,7 @@
         "settingsRejected": "Codex は選択したモデルと推論量を適用できませんでした。目標の変更は送信されていません。選択内容を確認して、もう一度お試しください。",
         "settingsUnconfirmed": "Codex は選択したモデルと推論量の適用を確認しませんでした。目標の変更は送信されていません。チャットを確認して、もう一度お試しください。",
         "pauseUnconfirmed": "Codex の実行は停止しましたが、目標の一時停止は確認されていません。続行する前に目標を確認してください。",
+        "workloadUnconfirmed": "Codex が停止要求を受け付けました。Orca はすべてのバックグラウンド処理の終了を確認できませんでした。続行する前に、実行中のコマンドがないか確認してください。",
         "stopUnconfirmed": "Codex の停止を確認できませんでした。続行する前にチャットを確認してください。",
         "noGoal": "このチャットには Codex の変更できる目標がありません。/goal の後に目的を続けて目標を設定してください。"
       },
@@ -25008,9 +25001,9 @@
           "archive": "アーカイブ",
           "delete": "削除",
           "merged": "マージ済みのワークスペースを削除",
-          "mergedDescription": "ワークスペースのすべての変更が、マージ済みの PR に含まれています。",
+          "mergedDescription": "すべての変更がマージ済みの PR に含まれているか、スカッシュまたはリベースでベースブランチに取り込まれています。",
           "unchanged": "変更のないワークスペースを削除",
-          "unchangedDescription": "デフォルトブランチに含まれないコミットや未コミットの変更がありません。",
+          "unchangedDescription": "未コミットの変更やベースブランチにないコミットがありません。PR なしの fast-forward も含みます。",
           "inactiveCleanUp": "非アクティブなワークスペースをクリーンアップ",
           "inactive": "非アクティブなワークスペースを削除",
           "automationRuns": "完了したオートメーションのワークスペースを削除",
@@ -25075,6 +25068,7 @@
           "delete": "削除",
           "automatic": "自動",
           "pullRequest": "PR",
+          "defaultBranch": "デフォルトブランチ",
           "inactiveDescription": "一定の日数アクティビティがありません。",
           "stale": "古い",
           "days": "日",
@@ -28414,6 +28408,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub から取得した項目のうち、Orca で選択したリポジトリに一致するものはありません。"
+    },
     "layout": {
       "board": "ボード",
       "roadmap": "ロードマップ",
@@ -29072,7 +29069,8 @@
     },
     "chart": {
       "folderSizes": "フォルダーのサイズ",
-      "clickToZoom": "ワークスペースをクリックしてズームします"
+      "clickToZoom": "ワークスペースをクリックしてズームします",
+      "moreItems": "ほか {{value0}} 件"
     },
     "delete": {
       "unavailable": "このワークスペースは保護されているか、使用できません。",
@@ -29329,6 +29327,10 @@
       "newerSchema": "このプロファイルは新しいバージョンの Orca で保存されています。そのバージョン以降の Orca で開いてください。プロファイルは変更されていません。",
       "revisionConflict": "Orca の起動中にアクティブなプロファイルが変更されました。このプロファイルを使用している他の Orca プロセスを終了し、Orca を再起動してください。",
       "writerUnavailable": "Orca はプロファイルの保存処理を開始できませんでした。Orca を再起動してください。問題が続く場合は、このビルドを修復するか再インストールしてください。",
+      "walDirectorySettings": "Orca CLI を使用する場合は {{cliSetting}} を、orcad を直接起動する場合は {{serverSetting}} を設定してください。",
+      "walLocalDirectory": "データが永続的に保存されるローカルディスク上で、自分だけがアクセスでき、書き込み可能なディレクトリを使用してください。空のディレクトリを使用すると、新しいプロファイルが作成されます。",
+      "walSharedMemoryUnavailable": "Orca は {{directory}} で SQLite WAL の共有メモリを使用できませんでした。",
+      "walUnsupportedMounts": "NFS、SMB、SSHFS、その他の FUSE マウント先で発生することがあります。データベースが破損しているとは限りません。",
       "publicationUnavailable": "Orca はプロファイル状態を {{directory}} に安全に保存できませんでした。",
       "publicationNeedsHardLinks": "この場所はハードリンクをサポートしている必要があり、Orca にはその作成権限が必要です。",
       "publicationMoveData": "フォルダーの権限を確認したり、Orca のデータディレクトリ全体を、APFS、NTFS、ext4 などのハードリンクをサポートする書き込み可能なローカルファイルシステムに移動したりする前に、Orca と orcad を終了してください。",
@@ -35475,6 +35477,7 @@
     "antigravityKeychainUnanswered": "キーチェーンから応答がありませんでした。ロックを解除してからもう一度お試しください。",
     "antigravityKeychainDenied": "キーチェーン内の agy のログイン情報への Orca のアクセスが拒否されました。アカウントを表示または切り替えるには、確認時にアクセスを許可してください。",
     "antigravityMultipleSignInRequests": "Antigravity が複数の Google サインインリクエストを開始しました。",
+    "orcaAccountCertificateFailed": "Orca はサインインサーバーの証明書を検証できませんでした（{{code}}）。ネットワークまたはプロキシの設定を確認してください。",
     "orcaAccountOrgPolicyInvalid": "このデバイスの組織ポリシーが無効です（{{error}}）。IT 管理者に連絡してください。",
     "orcaAccountOrgNotApproved": "このデバイスは組織によって管理されています。承認された組織に属するアカウントでサインインしてください。",
     "gitAmInProgress": "コミットする前に、進行中の git am を完了するか中止してください。",

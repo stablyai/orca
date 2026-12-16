@@ -4485,7 +4485,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "尚未設定專案位置",
         "hostLocalGitProject": "此專案沒有相符的 Git 遠端儲存庫",
-        "hostLocalFolderProject": "資料夾專案無法連結到其他主機",
         "pendingNotSetUp": "已在此主機追蹤專案，但尚未設定",
         "pendingSettingUp": "專案設定進行中",
         "pendingError": "專案設定需要處理",
@@ -9022,10 +9021,13 @@
           "issueCommandChangedBody": "<code>orca.yaml</code> 自你上次核准後已變更。它會在啟動已連結議題的此工作區時執行，請在執行前重新審查。",
           "vmRecipeChangedBody": "<code>orca.yaml</code> 自你上次核准後已變更。它會在佈建虛擬機器前執行，請在執行前重新審查。",
           "setupRunBody": "此存放庫的 <code>orca.yaml</code> 會在建立此工作區時於你的電腦上執行。僅在信任 <repo/> 時執行。",
+          "setupRunOnHostBody": "此存放庫的 <code>orca.yaml</code> 會在建立此工作區時於 <host/> 上執行。僅在信任 <repo/> 時執行。",
           "archiveRunBody": "此存放庫的 <code>orca.yaml</code> 會在移除此工作區時於你的電腦上執行。僅在信任 <repo/> 時執行。",
+          "archiveRunOnHostBody": "此存放庫的 <code>orca.yaml</code> 會在移除此工作區時於 <host/> 上執行。僅在信任 <repo/> 時執行。",
           "archiveSharedFolderRunBody": "此專案的所有工作區共用資料夾 <folder/>。此專案 <code>orca.yaml</code> 中的封存指令碼會在移除此工作區時於該資料夾執行。僅在信任 <repo/> 時執行。",
           "archiveSharedFolderChangedBody": "<code>orca.yaml</code> 自你上次核准後已變更。此專案的所有工作區共用資料夾 <folder/>，封存指令碼會在移除此工作區時於該資料夾執行。",
           "issueCommandRunBody": "此存放庫的 <code>orca.yaml</code> 會在啟動已連結議題的此工作區時於你的電腦上執行。僅在信任 <repo/> 時執行。",
+          "issueCommandRunOnHostBody": "此存放庫的 <code>orca.yaml</code> 會在啟動已連結議題的此工作區時於 <host/> 上執行。僅在信任 <repo/> 時執行。",
           "vmRecipeRunBody": "此存放庫的 <code>orca.yaml</code> 會在佈建虛擬機器前於你的電腦上執行。僅在信任 <repo/> 時執行。",
           "newSetupScript": "新的設定指令碼",
           "setupScript": "設定指令碼",
@@ -16413,15 +16415,11 @@
           "notFromCatalog": "非目錄來源",
           "allInstalledTitle": "目錄中的外掛已全部安裝",
           "showInstalled": "顯示已安裝的外掛",
-          "verified": "已驗證",
-          "unverified": "未驗證",
           "catalogLoading": "目錄",
           "catalogFailedTitle": "無法載入外掛目錄。",
           "catalogFailedBody": "已安裝的外掛仍可正常運作。",
-          "sourceFailedTitle": "無法載入此目錄。",
           "sourceFailedBody": "已安裝的外掛仍可正常運作。",
           "sources": "來源…",
-          "sourceStaleTitle": "無法重新整理此目錄。",
           "sourceStaleBody": "顯示的是 {{value0}} 的副本。",
           "shownOf": "{{value0}} / {{value1}}"
         },
@@ -18931,6 +18929,7 @@
           "reconnectTitle": "你的 Orca 帳戶工作階段已過期。",
           "reconnectBody": "再次登入使用 Orca Relay，或使用 LAN 透過 Tailscale 或相同 Wi-Fi 進行配對。",
           "notEntitledTitle": "此 Orca 帳戶不包含 Orca Relay。",
+          "certificateBody": "Orca 無法驗證伺服器憑證。請嘗試其他網路，或選擇 LAN，透過 Tailscale 或相同的 Wi-Fi 進行配對。",
           "rateLimitedBody": "Orca Relay 正忙。請等待一分鐘再重試，或使用 LAN 透過 Tailscale 或同一 Wi‑Fi 配對。",
           "signInTitle": "Orca Relay 需要 Orca 帳戶。",
           "signInBody": "若要使用 Orca Relay，請到「設定 > Orca 帳戶」登入，或使用區域網路透過 Tailscale 或同一個 Wi‑Fi 配對。"
@@ -22105,10 +22104,7 @@
         "PluginListRow": {
           "official": "官方"
         },
-        "PluginListGroup": {
-          "showAll": "再顯示 {{value0}} 個",
-          "showAllTotal": "顯示全部 {{value0}} 個外掛"
-        }
+        "PluginListGroup": {}
       },
       "terminalPane": {
         "useManualTerminalWorktreeParking": {
@@ -22561,11 +22557,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "剛剛",
-          "added": "{{value0}}新增",
-          "featured": "精選",
-          "featuredDetail": "安裝次數最多，每個類別一個",
-          "newlyAdded": "最新加入",
-          "newlyAddedDetail": "來自你的所有外掛目錄"
+          "added": "{{value0}}新增"
         },
         "PluginsPage": {
           "close": "關閉外掛"
@@ -24206,6 +24198,7 @@
         "settingsRejected": "Codex 無法套用所選的模型與推理強度。此次目標變更未送出。請檢查選項後再試一次。",
         "settingsUnconfirmed": "Codex 未確認所選的模型與推理強度。此次目標變更未送出。請查看聊天後再試一次。",
         "pauseUnconfirmed": "Codex 已停止執行，但尚未確認目標已暫停。請先確認目標狀態再繼續。",
+        "workloadUnconfirmed": "Codex 已接受停止要求。Orca 無法確認所有背景工作是否都已結束。請檢查是否仍有指令在執行，再繼續操作。",
         "stopUnconfirmed": "Codex 無法確認「停止」操作。請先查看聊天再繼續。",
         "noGoal": "此聊天中 Codex 沒有可變更的目標。請輸入 /goal 並接上目標內容來設定。"
       },
@@ -25954,9 +25947,9 @@
           "archive": "封存",
           "delete": "刪除",
           "merged": "刪除已合併的工作區",
-          "mergedDescription": "所有工作區變更都已包含在已合併的 PR 中。",
+          "mergedDescription": "所有變更都已包含在已合併的 PR 中，或已透過壓縮合併或變基納入基底分支。",
           "unchanged": "刪除未變更的工作區",
-          "unchangedDescription": "沒有預設分支以外的提交，也沒有未提交的編輯。",
+          "unchangedDescription": "沒有未提交的變更，也沒有領先基底分支的提交。包含未經 PR 的快轉合併。",
           "inactiveCleanUp": "清理閒置的工作區",
           "inactive": "刪除閒置的工作區",
           "automationRuns": "刪除執行已結束的自動化工作區",
@@ -26066,6 +26059,7 @@
           "delete": "刪除",
           "automatic": "自動",
           "pullRequest": "PR",
+          "defaultBranch": "預設分支",
           "inactiveDescription": "數天沒有活動。",
           "stale": "過時",
           "days": "天",
@@ -28448,6 +28442,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub 傳回的項目中，沒有任何項目與 Orca 中選取的存放庫相符。"
+    },
     "layout": {
       "board": "看板",
       "roadmap": "路線圖",
@@ -28926,7 +28923,8 @@
     },
     "chart": {
       "folderSizes": "資料夾大小",
-      "clickToZoom": "點選工作區以放大檢視"
+      "clickToZoom": "點選工作區以放大檢視",
+      "moreItems": "另有 {{value0}} 項"
     },
     "window": {
       "errorTitle": "Space 發生錯誤。",
@@ -29424,6 +29422,10 @@
       "newerSchema": "此設定檔是由較新版的 Orca 儲存。請使用該版本或更新版本開啟。設定檔未經變更。",
       "revisionConflict": "Orca 啟動期間，目前使用的設定檔發生變更。請關閉使用此設定檔的其他 Orca 行程，然後重新啟動 Orca。",
       "writerUnavailable": "Orca 無法啟動設定檔儲存功能。請重新啟動 Orca；若問題持續發生，請修復或重新安裝此版本。",
+      "walDirectorySettings": "使用 Orca CLI 時，請設定 {{cliSetting}}。直接啟動 orcad 時，請設定 {{serverSetting}}。",
+      "walLocalDirectory": "請在能永久保存資料的本機磁碟上使用只有自己能存取且可寫入的目錄。使用空目錄會建立新的設定檔。",
+      "walSharedMemoryUnavailable": "Orca 無法在 {{directory}} 中使用 SQLite WAL 共用記憶體。",
+      "walUnsupportedMounts": "使用 NFS、SMB、SSHFS 或其他 FUSE 掛載時，可能會發生這種情況。這並不表示資料庫已損毀。",
       "publicationUnavailable": "Orca 無法將設定檔狀態安全地儲存至 {{directory}}。",
       "publicationNeedsHardLinks": "此位置必須支援硬連結，且 Orca 需要建立硬連結的權限。",
       "publicationMoveData": "在檢查資料夾權限，或將整個 Orca 資料目錄移至支援硬連結的可寫入本機檔案系統（例如 APFS、NTFS 或 ext4）之前，請關閉 Orca 和 orcad。",
@@ -35475,6 +35477,7 @@
     "antigravityKeychainUnanswered": "鑰匙圈沒有回應。請解鎖後再試一次。",
     "antigravityKeychainDenied": "Orca 被拒絕存取鑰匙圈中 agy 的登入資訊。系統詢問時請允許存取，以顯示或切換帳戶。",
     "antigravityMultipleSignInRequests": "Antigravity 發出了多個 Google 登入要求。",
+    "orcaAccountCertificateFailed": "Orca 無法驗證登入伺服器的憑證（{{code}}）。請檢查網路或代理伺服器設定。",
     "orcaAccountOrgPolicyInvalid": "此裝置的組織原則無效（{{error}}）。請聯絡你的 IT 管理員。",
     "orcaAccountOrgNotApproved": "此裝置由你的組織管理。請使用屬於已核准組織的帳戶登入。",
     "gitAmInProgress": "請先完成或中止進行中的 git am，再提交。",

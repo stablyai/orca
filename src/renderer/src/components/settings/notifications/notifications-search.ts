@@ -1,10 +1,12 @@
 import { translate } from '@/i18n/i18n'
+import type { SettingsSearchEntry } from '../search/settings-search'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
 import { getDesktopNotificationSearchEntries } from './notifications-desktop-search'
 
-const getNotificationsCatalog = createLocalizedCatalog(() => [
+const getNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate(
       'auto.components.settings.notifications.search.25f58f061f',
@@ -127,6 +129,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.notifications.search.mute', 'mute')
     ]
   },
+  createHiddenWorkspacesSearchEntry(),
   {
     title: translate(
       'auto.components.settings.notifications.search.8eeee85a4f',
@@ -271,7 +274,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
   }
 ])
 
-export function getNotificationsPaneSearchEntries(): ReturnType<typeof getNotificationsCatalog> {
+export function getNotificationsPaneSearchEntries(): SettingsSearchEntry[] {
   return isWebClientLocation()
     ? getNotificationsCatalog()
     : [...getNotificationsCatalog(), ...getDesktopNotificationSearchEntries()]

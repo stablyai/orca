@@ -2,7 +2,10 @@ import React from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
-import { SettingsGroupScrollRows } from '@/components/settings/section-layout/SettingsGroup'
+import {
+  SETTINGS_GROUP_BLOCK_CLASS,
+  SettingsGroupInsetList
+} from '@/components/settings/section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { useHostBots } from '@/lib/bot-catalog'
@@ -102,10 +105,10 @@ export function LinearAccountSettings({
   )
   if (view.status === 'failed') {
     return (
-      <section className="space-y-3">
+      <section className={SETTINGS_GROUP_BLOCK_CLASS}>
         {header}
         <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
             {botLinearErrorMessage(view.error, hostName)}
           </p>
           <Button size="sm" variant="outline" onClick={() => void refreshBotLinear(hostId)}>
@@ -117,57 +120,52 @@ export function LinearAccountSettings({
   }
   const { workspaces } = view.linear
   return (
-    <section className="space-y-3">
+    <section className={SETTINGS_GROUP_BLOCK_CLASS}>
       {header}
       {workspaces.length > 0 ? (
-        <div className="divide-y divide-border rounded-md border border-border">
-          <SettingsGroupScrollRows
-            rowCount={workspaces.length}
-            label={t('bots.linear.account.title', 'Linear')}
-            inset
-            rowsClassName="divide-y divide-border"
-          >
-            {workspaces.map((workspace) => (
-              <div key={workspace.workspaceId} className="flex items-center gap-3 px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
-                    {linearWorkspaceLabel(workspace.name, workspace.urlKey)}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {t('bots.linear.account.linkedAs', 'Linked as {{name}}', {
-                      name: workspace.userName || workspace.userId
-                    })}
-                  </p>
-                </div>
-                <DefaultBotPicker hostId={hostId} workspace={workspace} />
-                {isPairedWebClientWindow() || !pagesOpen ? null : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={connect.status === 'waiting'}
-                    onClick={() => reconnect(workspace.workspaceId)}
-                  >
-                    {t('bots.linear.account.reconnect', 'Reconnect')}
-                  </Button>
-                )}
+        <SettingsGroupInsetList
+          rowCount={workspaces.length}
+          label={t('bots.linear.account.title', 'Linear')}
+        >
+          {workspaces.map((workspace) => (
+            <div
+              key={workspace.workspaceId}
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2"
+            >
+              <div className="min-w-0 grow basis-40">
+                <p className="truncate text-sm font-medium">
+                  {linearWorkspaceLabel(workspace.name, workspace.urlKey)}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {t('bots.linear.account.linkedAs', 'Linked as {{name}}', {
+                    name: workspace.userName || workspace.userId
+                  })}
+                </p>
+              </div>
+              <DefaultBotPicker hostId={hostId} workspace={workspace} />
+              {isPairedWebClientWindow() || !pagesOpen ? null : (
                 <Button
                   size="sm"
-                  variant="ghost"
-                  onClick={() => void unlink(workspace.workspaceId)}
+                  variant="outline"
+                  disabled={connect.status === 'waiting'}
+                  onClick={() => reconnect(workspace.workspaceId)}
                 >
-                  {t('bots.linear.account.unlink', 'Unlink')}
+                  {t('bots.linear.account.reconnect', 'Reconnect')}
                 </Button>
-              </div>
-            ))}
-          </SettingsGroupScrollRows>
-        </div>
+              )}
+              <Button size="sm" variant="ghost" onClick={() => void unlink(workspace.workspaceId)}>
+                {t('bots.linear.account.unlink', 'Unlink')}
+              </Button>
+            </div>
+          ))}
+        </SettingsGroupInsetList>
       ) : null}
       {connect.status === 'failed' ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-xs text-destructive">
           {botLinearErrorMessage(connect.error, hostName)}
         </p>
       ) : null}
-      <p className="text-sm text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {isPairedWebClientWindow()
           ? t(
               'bots.linear.account.linkFromApp',

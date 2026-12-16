@@ -57,7 +57,59 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/codex/history/index/codex-state-db-backfill-recovery.ts',
   '/src/main/codex/configuration/homes/codex-home-paths.ts',
   '/src/main/mcp-servers/agent-files/mcp-agent-file-sync.ts',
-  '/src/main/theme/external-palette-watcher.ts'
+  '/src/main/theme/external-palette-watcher.ts',
+  // Desktop maintenance and worker recovery.
+  '/src/main/agent-hooks/installation/managed-agent-hook-controls.ts',
+  '/src/main/agent-cli-update/agent-cli-auto-update.ts',
+  '/src/main/acp/text-task/acp-text-task-homes-at-launch.ts',
+  '/src/main/memory/hydrate-local-pty-registry.ts',
+  '/src/main/pty/history/history-gc-worktree-ids.ts',
+  '/src/main/workspaces/catalog/repo-git-remote-identity-enrichment.ts',
+  '/src/main/workspaces/catalog/repo-git-username-enrichment.ts',
+  '/src/main/runtime/repositories/runtime-repository-fork-backfill.ts',
+  '/src/main/runtime/agent-session/lifecycle/pr-watch-workspace-sources.ts',
+  '/src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts',
+  '/src/main/runtime/orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-runner.ts',
+  '/src/main/runtime/orchestration/terminal-authority/release/stopped-worker-terminal-release.ts',
+  '/src/main/runtime/orchestration/federation/runtime-orchestration-federation.ts',
+  '/src/main/runtime/orchestration/federation/peer-mail/peer-mail-relay.ts',
+  // Initial renderer requests, including the empty workspace.
+  '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
+  // Shared with Windows move recovery before there is a browser client host.
+  '/src/main/browser/client-hosts/leases/paired-runtime-browser-authority-identity.ts',
+  '/src/main/ipc/mobile.ts',
+  '/src/main/ipc/preflight/preflight.ts',
+  '/src/main/linear/accounts/linear-account-client.ts',
+  '/src/main/jira/client.ts',
+  '/src/main/ipc/pty/ipc/pty-management.ts',
+  '/src/main/ipc/ephemeral-vm/ephemeral-vm.ts',
+  '/src/main/ipc/crash-reporting/crash-reporting.ts',
+  '/src/main/ipc/rate-limits.ts',
+  '/src/main/ipc/keybindings.ts',
+  '/src/main/ipc/onboarding.ts',
+  '/src/main/ipc/cli.ts',
+  '/src/main/ipc/source-control/github-account-handlers.ts',
+  '/src/main/ipc/worktrees/metadata/register-worktree-metadata-handlers.ts',
+  '/src/main/ipc/memory.ts',
+  '/src/main/avatar-generation/avatar-generation-ipc.ts',
+  '/src/main/runtime/integrations/skill/runtime-bundled-skill-install.ts',
+  '/src/main/runtime/rpc/methods/bots-list.ts',
+  '/src/main/runtime/rpc/methods/bot-groups.ts',
+  '/src/main/runtime/rpc/methods/bots-access.ts',
+  '/src/main/runtime/rpc/methods/mcp-stale-sessions.ts',
+  // A new profile opens the home folder and a terminal.
+  '/src/main/ipc/filesystem/watchers/filesystem-watcher-local-subscription.ts',
+  '/src/main/ipc/filesystem/reads/filesystem-read-handlers.ts',
+  '/src/main/ipc/ports/workspace-ports.ts',
+  '/src/main/ipc/accounts/codex-accounts.ts',
+  '/src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts',
+  '/src/main/runtime/rpc/methods/session-tabs/session-tabs.ts',
+  '/src/main/runtime/rpc/methods/session-tabs/session-tab-open-file-method.ts',
+  // Updater setup runs after first paint, even when no check is due.
+  '/src/main/updater/updater-service.ts',
+  '/src/main/updater/lifecycle/electron-updater-proxy-session.ts',
+  '/src/main/updater/releases/updater-emergency-policy.ts',
+  '/src/main/updater/releases/updater-release-policy.ts'
 ] as const
 
 // Core plugin startup + base IPC stay isolated from marketplace/skills/capture/misc lazy domains.
@@ -66,11 +118,19 @@ export const PLUGIN_STARTUP_ROOT_SUFFIXES = [
   '/src/main/ipc/plugins/plugins.ts'
 ] as const
 
-// Catalog/marketplace/management modules that must stay out of both startup/boot and plugin-startup closures.
-export const FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES = [
+// The delayed catalog seed and update check run even without installed plugins.
+export const PLUGIN_CATALOG_ROOT_SUFFIXES = [
   '/src/main/plugins/catalog/plugin-marketplace-service.ts',
   '/src/main/plugins/catalog/plugin-marketplace-installer.ts',
+  '/src/main/plugins/catalog/plugin-marketplace-fetch.ts',
   '/src/main/plugins/catalog/plugin-auto-updater.ts',
+  '/src/main/plugins/catalog/plugin-release-first-seen-store.ts',
+  '/src/main/plugins/catalog/plugin-update-review-notices.ts'
+] as const
+
+// Catalog/marketplace/management modules that must stay out of both startup/boot and plugin-startup closures.
+export const FORBIDDEN_PLUGIN_CATALOG_MODULE_SUFFIXES = [
+  ...PLUGIN_CATALOG_ROOT_SUFFIXES,
   '/src/main/plugins/catalog/required-team-plugin-installation.ts',
   '/src/main/ipc/plugins/plugin-marketplaces.ts',
   '/src/main/ipc/plugins/plugin-management-ipc.ts',

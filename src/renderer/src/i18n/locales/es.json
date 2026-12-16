@@ -3519,7 +3519,6 @@
       },
       "projectHostSetupOptions": {
         "hostLocalGitProject": "Este proyecto no tiene remoto de Git coincidente",
-        "hostLocalFolderProject": "Los proyectos de carpeta no pueden vincularse a otros hosts",
         "pendingNotSetUp": "Proyecto registrado en este host, pero sin configurar",
         "pendingSettingUp": "La configuración del proyecto está en curso",
         "pendingError": "La configuración del proyecto requiere atención",
@@ -8124,10 +8123,13 @@
           "issueCommandChangedBody": "<code>orca.yaml</code> cambió desde la última vez que lo aprobaste. Revísalo antes de que se ejecute al iniciar este espacio de trabajo con un issue vinculado.",
           "vmRecipeChangedBody": "<code>orca.yaml</code> cambió desde la última vez que lo aprobaste. Revísalo antes de que se ejecute previo al aprovisionamiento de una VM.",
           "setupRunBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en tu equipo al crear este espacio de trabajo. Ejecútalo solo si confías en <repo/>.",
+          "setupRunOnHostBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en <host/> al crear este espacio de trabajo. Ejecútalo solo si confías en <repo/>.",
           "archiveRunBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en tu equipo al eliminar este espacio de trabajo. Ejecútalo solo si confías en <repo/>.",
+          "archiveRunOnHostBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en <host/> al eliminar este espacio de trabajo. Ejecútalo solo si confías en <repo/>.",
           "archiveSharedFolderRunBody": "Todos los espacios de trabajo de este proyecto comparten la carpeta <folder/>. El script de archivado del <code>orca.yaml</code> de este proyecto se ejecuta allí al eliminar este espacio de trabajo. Ejecútalo solo si confías en <repo/>.",
           "archiveSharedFolderChangedBody": "<code>orca.yaml</code> cambió desde la última vez que lo aprobaste. Todos los espacios de trabajo de este proyecto comparten la carpeta <folder/>, y el script de archivado se ejecuta allí al eliminar este espacio de trabajo.",
           "issueCommandRunBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en tu equipo al iniciar este espacio de trabajo con un issue vinculado. Ejecútalo solo si confías en <repo/>.",
+          "issueCommandRunOnHostBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en <host/> al iniciar este espacio de trabajo con un issue vinculado. Ejecútalo solo si confías en <repo/>.",
           "vmRecipeRunBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en tu equipo antes de aprovisionar una VM. Ejecútalo solo si confías en <repo/>.",
           "newSetupScript": "Nuevo script de configuración",
           "setupScript": "Script de configuración",
@@ -15421,16 +15423,12 @@
           "sources": "Fuentes del catálogo…"
         },
         "PluginManager": {
-          "verified": "verificado",
-          "unverified": "sin verificar",
           "catalogLoading": "Catálogo",
           "catalogFailedTitle": "No se pudo cargar el catálogo de plugins.",
           "catalogFailedBody": "Tus plugins instalados siguen funcionando.",
           "retry": "Reintentar",
-          "sourceFailedTitle": "No se pudo cargar este catálogo.",
           "sourceFailedBody": "Tus plugins instalados siguen funcionando.",
           "sources": "Fuentes…",
-          "sourceStaleTitle": "No se pudo actualizar este catálogo.",
           "sourceStaleBody": "Se muestra la copia de {{value0}}.",
           "shownOf": "{{value0}} de {{value1}}",
           "installed": "Instalados",
@@ -18150,6 +18148,7 @@
           "reconnectTitle": "Tu sesión de la cuenta de Orca ha caducado.",
           "reconnectBody": "Inicia sesión de nuevo para usar Orca Relay, o usa LAN para emparejar mediante Tailscale o la misma red Wi‑Fi.",
           "notEntitledTitle": "Orca Relay no está incluido en esta cuenta de Orca.",
+          "certificateBody": "Orca no pudo verificar el certificado del servidor. Prueba con otra red o usa LAN para emparejar mediante Tailscale o la misma red Wi‑Fi.",
           "rateLimitedBody": "Orca Relay está ocupado. Espera un minuto y vuelve a intentarlo, o usa LAN para emparejar por Tailscale o la misma Wi‑Fi.",
           "signInTitle": "Orca Relay requiere una cuenta de Orca.",
           "signInBody": "Inicia sesión en Configuración > Cuenta de Orca para usar Orca Relay, o usa LAN para emparejar mediante Tailscale o la misma red Wi‑Fi."
@@ -21362,10 +21361,7 @@
           "clearSearch": "Borrar búsqueda",
           "notInstalled": "No instalado"
         },
-        "PluginListGroup": {
-          "showAll": "Mostrar {{value0}} más",
-          "showAllTotal": "Mostrar los {{value0}} plugins"
-        },
+        "PluginListGroup": {},
         "PluginListRow": {
           "official": "Oficial"
         }
@@ -21837,11 +21833,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "justo ahora",
-          "added": "Agregado {{value0}}",
-          "featured": "Destacados",
-          "featuredDetail": "los más instalados, uno por categoría",
-          "newlyAdded": "Agregados recientemente",
-          "newlyAddedDetail": "en todos tus catálogos"
+          "added": "Agregado {{value0}}"
         },
         "PluginsPage": {
           "close": "Cerrar plugins"
@@ -23417,6 +23409,7 @@
         "settingsRejected": "Codex no pudo aplicar el modelo y el esfuerzo seleccionados. No se envió este cambio de objetivo. Revisa la selección e inténtalo de nuevo.",
         "settingsUnconfirmed": "Codex no confirmó el modelo y el esfuerzo seleccionados. No se envió este cambio de objetivo. Revisa el chat e inténtalo de nuevo.",
         "pauseUnconfirmed": "Codex dejó de ejecutarse, pero no se confirmó la pausa del objetivo. Revisa el objetivo antes de continuar.",
+        "workloadUnconfirmed": "Codex aceptó la solicitud de detención. Orca no pudo verificar que todas las tareas en segundo plano terminaran. Comprueba si hay comandos en ejecución antes de continuar.",
         "stopUnconfirmed": "Codex no pudo confirmar la detención. Revisa el chat antes de continuar.",
         "noGoal": "Codex no tiene ningún objetivo que cambiar en este chat. Establece uno con /goal seguido del objetivo."
       },
@@ -25222,9 +25215,9 @@
           "archive": "Archivar",
           "delete": "Eliminar",
           "merged": "Eliminar espacios de trabajo fusionados",
-          "mergedDescription": "Todos los cambios del espacio de trabajo están en un pull request fusionado.",
+          "mergedDescription": "Todos los cambios están en un pull request fusionado o llegaron a la rama base mediante squash o rebase.",
           "unchanged": "Eliminar espacios de trabajo sin cambios",
-          "unchangedDescription": "Sin confirmaciones más allá de la rama predeterminada y sin ediciones.",
+          "unchangedDescription": "Sin ediciones ni commits por delante de la rama base. Incluye avances rápidos sin PR.",
           "inactiveCleanUp": "Limpiar espacios de trabajo inactivos",
           "inactive": "Eliminar espacios de trabajo inactivos",
           "automationRuns": "Eliminar espacios de trabajo de automatizaciones terminadas",
@@ -25336,6 +25329,7 @@
           "delete": "eliminar",
           "automatic": "automático",
           "pullRequest": "PR",
+          "defaultBranch": "rama predeterminada",
           "inactiveDescription": "Sin actividad durante un número de días.",
           "stale": "obsoleto",
           "days": "días",
@@ -29066,6 +29060,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Ninguno de los elementos que devolvió GitHub coincide con los repositorios seleccionados en Orca."
+    },
     "layout": {
       "board": "Tablero",
       "roadmap": "Hoja de ruta",
@@ -29613,7 +29610,8 @@
     },
     "chart": {
       "folderSizes": "Tamaños de carpeta",
-      "clickToZoom": "Haga clic en un espacio de trabajo para ampliar"
+      "clickToZoom": "Haga clic en un espacio de trabajo para ampliar",
+      "moreItems": "{{value0}} más"
     },
     "window": {
       "errorTitle": "Se produjo un error en Space.",
@@ -29874,6 +29872,10 @@
       "newerSchema": "Este perfil se guardó con una versión más reciente de Orca. Ábrelo con esa versión o una posterior. Tu perfil no se ha modificado.",
       "revisionConflict": "El perfil activo cambió mientras Orca se iniciaba. Cierra los demás procesos de Orca que usan este perfil y reinicia Orca.",
       "writerUnavailable": "Orca no pudo iniciar el guardado del perfil. Reinicia Orca; si el problema continúa, repara o reinstala esta versión.",
+      "walDirectorySettings": "Configura {{cliSetting}} para la CLI de Orca o {{serverSetting}} si inicias orcad directamente.",
+      "walLocalDirectory": "Usa un directorio privado con permiso de escritura en un disco local persistente. Si el directorio está vacío, se creará un perfil nuevo.",
+      "walSharedMemoryUnavailable": "Orca no pudo usar la memoria compartida del WAL de SQLite en {{directory}}.",
+      "walUnsupportedMounts": "Esto puede ocurrir en sistemas de archivos montados con NFS, SMB, SSHFS u otros sistemas FUSE y no implica que la base de datos esté dañada.",
       "publicationUnavailable": "Orca no pudo guardar el estado del perfil de forma segura en {{directory}}.",
       "publicationNeedsHardLinks": "Esta ubicación debe admitir enlaces duros y Orca necesita permiso para crearlos.",
       "publicationMoveData": "Cierra Orca y orcad antes de comprobar los permisos de la carpeta o mover todo el directorio de datos de Orca a un sistema de archivos local que permita la escritura y admita enlaces duros, como APFS, NTFS o ext4.",
@@ -36112,6 +36114,7 @@
     "antigravityKeychainUnanswered": "El llavero no respondió. Desbloquéalo e inténtalo de nuevo.",
     "antigravityKeychainDenied": "Se denegó a Orca el acceso al inicio de sesión de agy en el llavero. Permítelo cuando se solicite para mostrar o cambiar de cuenta.",
     "antigravityMultipleSignInRequests": "Antigravity inició más de una solicitud de inicio de sesión de Google.",
+    "orcaAccountCertificateFailed": "Orca no pudo verificar el certificado del servidor de inicio de sesión ({{code}}). Revisa la configuración de red o del proxy.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tiene una política de organización no válida ({{error}}). Ponte en contacto con tu administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo está administrado por tu organización. Inicia sesión con una cuenta que pertenezca a una organización aprobada.",
     "gitAmInProgress": "Finaliza o cancela el git am en curso antes de hacer commit.",
