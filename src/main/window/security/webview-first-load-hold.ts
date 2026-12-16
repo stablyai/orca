@@ -13,6 +13,7 @@ import {
 } from '../../browser/guest-lifecycle/browser-page-attach'
 import { observeBrowserPageHistoryRestore } from '../../browser/guest-lifecycle/browser-page-history-restore'
 import { pages } from '../../browser/guest-lifecycle/browser-page-memory-state'
+import { setBrowserGuestSessionHold } from '../../browser/guest-lifecycle/navigation/browser-guest-metadata'
 import {
   CookieClearInProgress,
   CookieRestoreTimeout
@@ -86,9 +87,29 @@ function holdGuestLoad(guest: Electron.WebContents): PromiseWithResolvers<void> 
 function discardStoppedAttach(guest: Electron.WebContents): void {
   const pageId = discardPendingBrowserPageAttach(guest)
   const page = pageId && pages.get(pageId)
-  if (pageId && page) {
-    // A retry must be able to commit over the saved history even without a first load.
+  if (!pageId || !page || !page.history) {
+    return
+  }
+  const snapshot = page.history
+  const { loadURL } = guest
+  guest.loadURL = (url, options) => {
+    guest.loadURL = loadURL
+    if (pages.get(pageId) !== page || page.guest !== guest || page.history !== snapshot) {
+      return guest.loadURL(url, options)
+    }
     observeBrowserPageHistoryRestore(pageId, page, guest)
+    let retry = guest.navigationHistory.restore(snapshot)
+    // Reloading the selected entry a second time would truncate its forward list.
+    if (url !== snapshot.entries[snapshot.index].url) {
+      void retry.catch(() => {})
+      retry = guest.loadURL(url, options)
+    }
+    guestLoads.set(guest, retry)
+    return retry.finally(() => {
+      if (guestLoads.get(guest) === retry) {
+        guestLoads.delete(guest)
+      }
+    })
   }
 }
 
@@ -98,6 +119,7 @@ function holdPageNavigation(
 ): (start: boolean, error?: unknown) => void {
   const { loadURL, stop } = guest
   let held: PromiseWithResolvers<void> | undefined = holdGuestLoad(guest)
+  setBrowserGuestSessionHold(guest, true)
   let queued:
     | (PromiseWithResolvers<void> & { url: string; options?: Electron.LoadURLOptions })
     | undefined
@@ -107,6 +129,7 @@ function holdPageNavigation(
     queued = undefined
     held?.reject(aborted())
     held = undefined
+    setBrowserGuestSessionHold(guest, false)
     stop.call(guest)
     // Chromium never started the request, so it won't report the stop to the reload control.
     guest.emit('did-stop-loading')
@@ -115,6 +138,7 @@ function holdPageNavigation(
     held ??= holdGuestLoad(guest)
     queued?.reject(aborted())
     queued = { url, options, ...Promise.withResolvers<void>() }
+    setBrowserGuestSessionHold(guest, true)
     return queued.promise
   }
   return (start, error) => {
@@ -124,17 +148,26 @@ function holdPageNavigation(
     guest.loadURL = request ? () => request.promise : loadURL
     try {
       if (!start || !held || !startBrowserPageAttach(guest, request?.url)) {
-        guestLoads.delete(guest)
         request?.reject(aborted())
         held?.reject(error ?? aborted())
-        if (start && !held) {
-          discardStoppedAttach(guest)
+        if (error && !guest.isDestroyed()) {
+          const failed = guestLoads.get(guest)
+          guest.once('did-navigate', () => {
+            if (guestLoads.get(guest) === failed) {
+              guestLoads.delete(guest)
+            }
+          })
+        } else {
+          guestLoads.delete(guest)
         }
         return
       }
       held.resolve(guestLoads.get(guest))
     } finally {
       guest.loadURL = loadURL
+      if (start && !held) {
+        discardStoppedAttach(guest)
+      }
     }
     request?.resolve(guest.loadURL(request.url, request.options))
   }
@@ -196,7 +229,10 @@ function holdWebviewFirstLoadUntilReady(
     const release = (start: boolean, error?: unknown): void => {
       guest.off('destroyed', cancelled.resolve)
       guest.off('did-start-navigation', onNavigate)
-      finishPageAttach?.(start, error)
+      if (finishPageAttach) {
+        finishPageAttach(start, error)
+        setBrowserGuestSessionHold(guest, false)
+      }
     }
     const attached = new Promise<void>((resolve) => {
       const onAttach = (

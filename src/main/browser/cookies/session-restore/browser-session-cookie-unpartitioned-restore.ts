@@ -6,16 +6,14 @@ import {
   cookieScopeKey,
   openCookieClearStore
 } from '../browser-cookie-clear-store'
-import {
-  mergeCdpCookiesIntoSession,
-  planBrowserPartitionCookieCopy
-} from '../browser-partition-cookie-copy'
+import { planBrowserPartitionCookieCopy } from '../browser-partition-cookie-copy'
 import { withCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import {
   exactCookieIdentity,
   exactCookieIdentitySet,
   liveCookieScopeKey
 } from './browser-session-cookie-scopes'
+import { admittedSessionCookieTracker } from './browser-session-cookie-tracker'
 
 const activeNativeRestoreWrites = new Set<Promise<unknown>>()
 const NATIVE_WRITE_DRAIN_DEADLINE_MS = 500
@@ -49,24 +47,8 @@ export async function restoreUnpartitionedCookies(
   if (!canContinue()) {
     return { leftovers: saved, aborted: true }
   }
-  // A routed page can start signing in before the batch finishes. Live changes win, including removals.
-  const observed = new Set<string>()
-  const removals = new Set<string>()
-  const onChanged = (
-    _event: Electron.Event,
-    cookie: Cookie,
-    cause: string,
-    removed: boolean
-  ): void => {
-    const key = liveCookieScopeKey(cookie)
-    if (key) {
-      observed.add(key)
-      if (removed && cause !== 'overwrite') {
-        removals.add(key)
-      }
-    }
-  }
-  target.cookies.on('changed', onChanged)
+  // The snapshot tracker observes routed pages across the native batch, CDP slot wait and retries.
+  const tracker = admittedSessionCookieTracker(target)
   return withCookieMutationLock(target, async () => {
     if (!canContinue()) {
       return { leftovers: saved, aborted: true }
@@ -88,7 +70,7 @@ export async function restoreUnpartitionedCookies(
         break
       }
       const key = cookieScopeKey(name, domain, path, hostOnly ?? false)
-      if (!key || present.has(key) || observed.has(key)) {
+      if (!key || present.has(key) || tracker?.changedScopes.has(key)) {
         continue
       }
       const writePromise = target.cookies.set({
@@ -117,10 +99,64 @@ export async function restoreUnpartitionedCookies(
     // Inserts may be partitioned twins. Let CDP check their identity without replaying sign-outs.
     const leftovers = saved.filter((cookie) => {
       const key = cdpCookieScopeKey(cookie)
-      return cookie.partitionKey || !key || (!restored.has(key) && !removals.has(key))
+      return (
+        !key ||
+        (tracker?.changedScopes.get(key) !== 'other' && (cookie.partitionKey || !restored.has(key)))
+      )
     })
     return { leftovers, aborted }
-  }).finally(() => target.cookies.off('changed', onChanged))
+  })
+}
+
+async function mergeRestoredCookies(
+  target: Session,
+  saved: CdpCookie[],
+  canRestore: (key: string) => boolean
+): Promise<number> {
+  return withCookieMutationLock(target, async () => {
+    const store = openCookieClearStore(target)
+    const changed = new Set<string>()
+    const onChanged = (_event: Electron.Event, cookie: Cookie): void => {
+      const key = liveCookieScopeKey(cookie)
+      if (key) {
+        changed.add(key)
+      }
+    }
+    target.cookies.on('changed', onChanged)
+    try {
+      const { writes } = planBrowserPartitionCookieCopy(saved, await store.readAllCdpCookies(), {
+        sameJar: true
+      })
+      let copied = 0
+      for (const identity of writes) {
+        const key = cdpCookieScopeKey(identity)
+        if (!key || !canRestore(key)) {
+          continue
+        }
+        // A new insert since the CDP read might be the live login or a partitioned twin.
+        if (changed.delete(key)) {
+          const live = exactCookieIdentitySet(await store.readAllCdpCookies())
+          if (
+            changed.has(key) ||
+            !canRestore(key) ||
+            live.has(exactCookieIdentity(identity) ?? '')
+          ) {
+            continue
+          }
+        }
+        try {
+          await store.writeCookieIdentity(identity)
+          copied++
+        } catch {
+          // Verify missing identities below, including a write whose reply was lost.
+        }
+      }
+      return copied
+    } finally {
+      target.cookies.off('changed', onChanged)
+      store.dispose()
+    }
+  })
 }
 
 /**
@@ -140,10 +176,11 @@ export async function restoreLeftoverCookies(
   if (isStopped()) {
     return []
   }
+  const tracker = admittedSessionCookieTracker(target)
+  const canRestore = (key: string): boolean =>
+    !isStopped() && tracker?.changedScopes.get(key) !== 'other'
   try {
-    const { copied } = await mergeCdpCookiesIntoSession(saved, target, {
-      sameJar: true
-    })
+    const copied = await mergeRestoredCookies(target, saved, canRestore)
     if (isStopped() || copied === saved.length) {
       return []
     }
@@ -156,7 +193,11 @@ export async function restoreLeftoverCookies(
   if (isStopped()) {
     return []
   }
-  const restorable = saved.filter((cookie) => exactCookieIdentity(cookie) !== null)
+  const restorable = (): CdpCookie[] =>
+    saved.filter(
+      (cookie) =>
+        canRestore(cdpCookieScopeKey(cookie) ?? '') && exactCookieIdentity(cookie) !== null
+    )
   try {
     const store = openCookieClearStore(target)
     const onAbort = (): void => store.dispose()
@@ -167,12 +208,12 @@ export async function restoreLeftoverCookies(
         return []
       }
       const present = exactCookieIdentitySet(live)
-      return restorable.filter((cookie) => !present.has(exactCookieIdentity(cookie) ?? ''))
+      return restorable().filter((cookie) => !present.has(exactCookieIdentity(cookie) ?? ''))
     } finally {
       signal?.removeEventListener('abort', onAbort)
       store.dispose()
     }
   } catch {
-    return isStopped() ? [] : restorable
+    return restorable()
   }
 }

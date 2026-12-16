@@ -10,7 +10,11 @@ import {
   prepareBrowserPageAttach,
   waitForBrowserPageReady
 } from '../../browser/guest-lifecycle/browser-page-memory'
-import { pages } from '../../browser/guest-lifecycle/browser-page-memory-state'
+import { pages, type History } from '../../browser/guest-lifecycle/browser-page-memory-state'
+import {
+  installBrowserGuestMetadata,
+  readBrowserGuestMetadata
+} from '../../browser/guest-lifecycle/navigation/browser-guest-metadata'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import { gateWebviewAttachForSessionInit } from './webview-first-load-hold'
 
@@ -30,6 +34,7 @@ function attachDuringClear(finishLoad?: Promise<void>) {
   const attachArgument = admitBrowserPageAttach(marker, 7, partition)
   const loads: string[] = []
   let committed = ''
+  let history: History | undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the attach event surface is used.
   const embedder = Object.assign(new EventEmitter(), {
     id: 7,
@@ -43,9 +48,22 @@ function attachDuringClear(finishLoad?: Promise<void>) {
     isDestroyed: () => false,
     getType: () => 'webview',
     getURL: () => committed,
+    getTitle: () => '',
     stop: () => {},
     isLoadingMainFrame: () => false,
-    navigationHistory: { restore: async () => {} },
+    navigationHistory: {
+      canGoBack: () => Boolean(history && history.index > 0),
+      canGoForward: () => Boolean(history && history.index < history.entries.length - 1),
+      restore: async (snapshot: History) => {
+        history = snapshot
+        if (finishLoad) {
+          await finishLoad
+        }
+        committed = snapshot.entries[snapshot.index].url
+        guest.emit('did-navigate', {}, committed)
+        guest.emit('did-finish-load')
+      }
+    },
     loadURL: async (address: string) => {
       loads.push(address)
       guest.emit('did-start-navigation', { url: address, isMainFrame: true, isSameDocument: false })
@@ -147,6 +165,89 @@ it('discards the held first load if its profile is deleted during the clear', as
     expect(loads).toEqual([])
   } finally {
     owner.mockRestore()
+    closeBrowserMemoryPage(pageId)
+  }
+})
+
+it('restores both sides of the selected history entry on retry after Stop', async () => {
+  const finish = Promise.withResolvers<void>()
+  const { guest, pageId, release, loads, url } = attachDuringClear(finish.promise)
+  const page = pages.get(pageId)!
+  page.history = {
+    entries: [
+      { url: 'https://example.com/back', title: 'Back' },
+      { url, title: 'Current' },
+      { url: 'https://example.com/forward', title: 'Forward' }
+    ],
+    index: 1
+  }
+  try {
+    guest.stop()
+    release?.()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(guest.getURL()).toBe('')
+    const retry = guest.loadURL(url)
+    const ready = waitForBrowserPageReady(pageId, guest).then(() => guest.getURL())
+    finish.resolve()
+    await retry
+    expect(await ready).toBe(url)
+    expect(guest.navigationHistory.canGoBack()).toBe(true)
+    expect(guest.navigationHistory.canGoForward()).toBe(true)
+    expect(loads).toEqual([])
+    expect(page.history).toBeNull()
+  } finally {
+    release?.()
+    closeBrowserMemoryPage(pageId)
+  }
+})
+
+it('rejects commands after a proxy timeout until a recovery navigation commits', async () => {
+  const ready = Promise.withResolvers<void>()
+  const pending = vi
+    .spyOn(browserSessionRegistry, 'whenSessionInitializing')
+    .mockReturnValueOnce(ready.promise)
+  const { guest, pageId, release, url } = attachDuringClear()
+  try {
+    const command = waitForBrowserPageReady(pageId, guest)
+    ready.reject(new Error('browser_session_proxy_timeout'))
+    await expect(command).rejects.toThrow('browser_session_proxy_timeout')
+    await expect(waitForBrowserPageReady(pageId, guest)).rejects.toThrow(
+      'browser_session_proxy_timeout'
+    )
+    release?.()
+    await waitForBrowserPageReady(pageId, guest, true)
+    await guest.loadURL(url)
+    await waitForBrowserPageReady(pageId, guest)
+  } finally {
+    pending.mockRestore()
+    release?.()
+    closeBrowserMemoryPage(pageId)
+  }
+})
+
+it('reports a held first load until cancellation and a queued retry until release', async () => {
+  const { guest, pageId, release, url } = attachDuringClear()
+  const loading: boolean[] = []
+  const dispose = installBrowserGuestMetadata({
+    guest,
+    resolveOwner: () => pageId,
+    readLoadError: () => null,
+    hasCertificateFailure: () => false,
+    reportErrorPage: () => {},
+    send: (metadata) => loading.push(metadata.loading)
+  })
+  try {
+    expect(readBrowserGuestMetadata(guest)?.loading).toBe(true)
+    guest.stop()
+    expect(loading.at(-1)).toBe(false)
+    const retry = guest.loadURL(url)
+    expect(loading.at(-1)).toBe(true)
+    release?.()
+    await retry
+    expect(loading.at(-1)).toBe(false)
+  } finally {
+    dispose()
+    release?.()
     closeBrowserMemoryPage(pageId)
   }
 })
