@@ -24,7 +24,12 @@ export function BotItemsReadFailed({
               ? t('bots.items.readFailedStale', "Couldn't refresh items. Showing the last read.")
               : t('bots.items.readFailed', "Couldn't read items.")}
       </span>
-      <Button variant="outline" size="xs" onClick={onRetry}>
+      <Button
+        variant="outline"
+        size="xs"
+        data-bot-item-earlier-retry={page === 'earlier' ? '' : undefined}
+        onClick={onRetry}
+      >
         {t('bots.items.retry', 'Retry')}
       </Button>
     </div>

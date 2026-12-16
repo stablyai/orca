@@ -107,6 +107,22 @@ export function revealBotItemComment(
   flash(target, readPrefersReducedMotion())
 }
 
+function isEarlierRetryInput(pane: HTMLElement, event: Event): boolean {
+  const retry = pane.querySelector('[data-bot-item-earlier-retry]')
+  const { target } = event
+  if (!retry || !(target instanceof Node)) {
+    return false
+  }
+  if (event instanceof KeyboardEvent) {
+    // Tabbing to Retry from the pane can pass through Home first.
+    if (event.key === 'Tab' && !event.shiftKey) {
+      return Boolean(target.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING)
+    }
+    return retry.contains(target) && (event.key === 'Enter' || event.key === ' ')
+  }
+  return event instanceof PointerEvent && event.button === 0 && retry.contains(target)
+}
+
 /** Loads earlier pages if needed and scrolls the active Needs you question card below the sticky header on open,
  *  or, when the card is taller than the room there, brings its end (the question and quick replies) into view.
  *  A reopened item paints from its last read first; if the fresh read names another question, it scrolls there once more.
@@ -141,16 +157,19 @@ export function useScrollToInitialBotItemQuestion(
     if (!scroller) {
       return
     }
-    const moved = (): void => {
-      readerMoved.current = true
-      pendingFit.current?.disconnect()
-      pendingFit.current = null
-    }
     // Presses and typing count anywhere in the item's pane, comment box included; scrolling only in the scroller.
     const pane =
       scroller.closest<HTMLElement>('[data-bot-item-pane]') ??
       scroller.closest<HTMLElement>('[data-bot-item-focus-home]') ??
       scroller
+    const moved = (event: Event): void => {
+      if (readerMoved.current || (questionUnread && isEarlierRetryInput(pane, event))) {
+        return
+      }
+      readerMoved.current = true
+      pendingFit.current?.disconnect()
+      pendingFit.current = null
+    }
     scroller.addEventListener('wheel', moved, { passive: true })
     scroller.addEventListener('touchstart', moved, { passive: true })
     pane.addEventListener('pointerdown', moved)
@@ -161,7 +180,7 @@ export function useScrollToInitialBotItemQuestion(
       pane.removeEventListener('pointerdown', moved)
       pane.removeEventListener('keydown', moved)
     }
-  }, [scrollRef])
+  }, [scrollRef, questionUnread])
   useLayoutEffect(() => {
     const done = settled.current
     // Resume only the unfinished fit when a refresh restarts this effect.
