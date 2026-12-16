@@ -3,7 +3,10 @@ import { stripHtmlComments } from './html-comments'
 // Why these: after them a `/` starts a regex literal, not a division.
 const REGEX_PRECEDERS = new Set('(,=:[!&|?{};+-*%<>~^')
 
-function skipRegexLiteral(text: string, start: number): number {
+export function skipScriptSlash(text: string, start: number, previous: string): number {
+  if (previous !== '' && !REGEX_PRECEDERS.has(previous)) {
+    return start + 1
+  }
   let inClass = false
   for (let i = start + 1; i < text.length; i++) {
     const ch = text[i]
@@ -63,8 +66,8 @@ export function stripScriptComments(text: string, html: boolean): string {
       last = ch
       continue
     }
-    if (ch === '/' && (last === '' || REGEX_PRECEDERS.has(last))) {
-      i = skipRegexLiteral(source, i)
+    if (ch === '/') {
+      i = skipScriptSlash(source, i, last)
       last = '/'
       continue
     }

@@ -1,12 +1,14 @@
 import { expect, it } from 'vitest'
 import { findNativeChatVisualImageRefs } from './native-chat-visual-images'
 
-it('keeps script image spans across escapes and comments and stops at an unfinished string', () => {
+it('keeps script image spans across regex literals, escapes and comments and stops at an unfinished string', () => {
   const html = `<script>
     // "file:///comment.png"
     const label = 'don\\'t'
     /* 'file:///ignored.png' */
-    const src = "file:///chart.png"
+    const re = /"/
+    const src = 'file:///chart.png'
+    const ratio = 10 / 2
     const markup = \`<img src='file:///legend.png'>\`
     const partial = "${'\\"'.repeat(260_000)}'file:///unfinished.png'
   </script><img src="next.png">`

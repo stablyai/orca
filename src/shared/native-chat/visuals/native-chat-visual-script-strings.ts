@@ -1,10 +1,13 @@
+import { skipScriptSlash } from '../../text/script-comment-stripping'
+
 /** Keep raw offsets and escapes. An unfinished string consumes the rest of the script without rescanning it. */
 export function* nativeChatVisualScriptStrings(
   script: string
 ): Generator<{ value: string; start: number }> {
+  let previous = ''
   let at = 0
   while (at < script.length) {
-    const quote = script[at++]
+    const quote = script.charAt(at++)
     if (quote === '/' && (script[at] === '/' || script[at] === '*')) {
       const stop = script[at] === '/' ? '\n' : '*/'
       const end = script.indexOf(stop, at + 1)
@@ -14,6 +17,15 @@ export function* nativeChatVisualScriptStrings(
       at = end + stop.length
       continue
     }
+    if (quote === '/') {
+      at = skipScriptSlash(script, at - 1, previous)
+      previous = '/'
+      continue
+    }
+    if (/\s/.test(quote)) {
+      continue
+    }
+    previous = quote
     if (quote !== '"' && quote !== "'" && quote !== '`') {
       continue
     }
