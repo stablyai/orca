@@ -115,7 +115,12 @@ export class ZcodeAcquisitions {
         recordStartFailure: (failure) => this.endings.record(sessionId, generation, failure)
       })
       this.sessions.set(sessionId, started.session)
-      return { process: started.process, acquisitionGeneration: generation }
+      return {
+        process: started.process,
+        acquisitionGeneration: generation,
+        // zcode chats carry no execution-account routing of their own.
+        launchAccount: { kind: 'untracked' }
+      }
     } catch (error) {
       this.endings.retire(sessionId, 'acquire')
       throw agentSessionAcquireFailure(error, zcodeStartAnswer)
