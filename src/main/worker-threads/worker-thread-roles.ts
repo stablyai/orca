@@ -30,6 +30,7 @@ export type WorkerThreadRole =
   | 'orca-profile-state-writer'
   | 'orca-row-cache-checkpoint'
   | 'orca-screenshot-stitch'
+  | 'orca-session-links'
   | 'orca-session-search'
   | 'orca-usage-scan'
   | 'orca-warp-theme-parser'

@@ -4507,7 +4507,8 @@
         "followedUp": "Follow-up",
         "handedOff": "Handed off",
         "task": "Task"
-      }
+      },
+      "sessionLink": "Link"
     },
     "fork": {
       "busy": "Another chat or terminal is opening. Wait, then fork the {{agent}} chat again.",

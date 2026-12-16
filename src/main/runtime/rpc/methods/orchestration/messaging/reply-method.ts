@@ -1,3 +1,4 @@
+import { assertSessionLinkMailBoundary } from '../../../../orchestration/session-links/session-link-mail-boundary'
 import { acceptedAnswerSender } from '../../../../orchestration/mailbox/senders/accepted-answer-sender'
 import { resolveTerminalAgentRecipient, type TerminalAgentRecipient } from './session-recipient'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -72,6 +73,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   ) => {
     const db = runtime.getOrchestrationDb()
     const { original } = access
+    await assertSessionLinkMailBoundary(
+      db,
+      orchestrationCaller?.orcaSessionId,
+      original.from_handle
+    )
     if (access.kind === 'helper') {
       const { question, answerer } = access
       const answered = db.answerQuestion({

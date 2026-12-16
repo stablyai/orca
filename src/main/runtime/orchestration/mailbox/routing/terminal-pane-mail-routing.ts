@@ -1,4 +1,10 @@
+import { scheduleSessionLinkDelivery } from '../../session-links/session-link-delivery'
+import {
+  pauseSessionLinkForSession,
+  readAvailableSessionLinkDb
+} from '../../session-links/session-link-lifecycle'
 import type { TerminalIdentityReadContext } from '../../../terminal/query/terminal-identity-read-context'
+import { repointRestoredMailboxes } from './restored-mailbox-repoints'
 import { ptyRecordForPaneKey } from '../../../terminal/query/pty-pane-record'
 import {
   captureMainSurfacesPtysForPane,
@@ -17,7 +23,6 @@ import {
   GENERIC_PROCESS_NAME_AGENTS,
   recognizeAgentProcess
 } from '../../../../../shared/agent-status/process/agent-process-recognition'
-import { resolveStructuredWorkerAuthority } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
@@ -32,7 +37,6 @@ import {
 } from './structured-session-mail-target'
 import { closedChatWorkersForSession } from '../../workers/lifecycle/chat-assignee'
 import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/terminal-identity-probe'
 import { observeChatWorkerWorking } from '../../workers/turn-stops/chat-worker-turn-stops'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 
@@ -163,18 +167,6 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     }
   }
 
-  /** Read-only live-agent identity in either lane, without terminal.show's writable-looking pane payload. */
-  resolveTerminalIdentity(handle: string) {
-    return resolveTerminalIdentityFromProbes(handle, {
-      isLiveStructuredWorker: () =>
-        Boolean(resolveStructuredWorkerAuthority(handle, this._orchestrationDb)),
-      hasLivePty: () => Boolean(this.getLivePtyForHandle(handle)),
-      assertLiveLeaf: () => {
-        this.getLiveLeafForHandle(handle)
-      }
-    })
-  }
-
   deliverPendingMessagesForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
     this.orchestrationMailboxNotifications.deliverForHandle(handle, reservedTypes)
   }
@@ -182,6 +174,10 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   /** The structured idle edge: any journal movement is a chance to redrive parked mail. */
   notifyStructuredSessionJournalActivity(sessionId: string): void {
     this.orchestrationStructuredMailboxPointerDelivery.onJournalActivity(sessionId)
+    scheduleSessionLinkDelivery(
+      readAvailableSessionLinkDb(() => this.getExistingOrchestrationDb()),
+      sessionId
+    )
   }
 
   /** Retry parked mail on working/idle edges; at idle re-derive owned mailboxes for workers and chats. */
@@ -232,6 +228,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   onStructuredSessionTabHidden(sessionId: string): void {
     try {
       const db = this.getExistingOrchestrationDb()
+      void pauseSessionLinkForSession(db, sessionId)
       for (const worker of db ? closedChatWorkersForSession(sessionId, db) : []) {
         this.failActiveDispatchOnExit(worker.handle, worker.paneKey, OPERATOR_CLOSE_EXIT_CAUSE)
       }
@@ -245,6 +242,10 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   /** Settlement drops anything parked for the session; nothing will ever redrive it again. */
   forgetStructuredSessionMail(sessionId: string): void {
     this.orchestrationStructuredMailboxPointerDelivery.forgetSession(sessionId)
+    void pauseSessionLinkForSession(
+      readAvailableSessionLinkDb(() => this.getExistingOrchestrationDb()),
+      sessionId
+    )
     this.chatWorkerModelWait.end(sessionId)
   }
 
@@ -292,38 +293,12 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   protected scheduleRestoredMessageRepoints(): void {
-    let handles: Set<string>
-    try {
-      const db = this._orchestrationDb
-      // Pointer-phase rows are excluded from the undelivered scan, so they need their own.
-      handles = new Set([
-        ...(db?.getUndeliveredUnreadMailboxHandles?.() ?? []),
-        ...(db?.getPendingMailboxPointerHandles?.() ?? []),
-        // Delivered mail a chat still holds: what became of it is read on this pass.
-        ...(db?.getStructuredMailSendMailboxes?.() ?? [])
-      ])
-    } catch (error) {
-      console.warn('[orchestration] failed to scan restored mailboxes', error)
-      return
-    }
-    for (const handle of handles) {
-      try {
-        if (handle.startsWith('run:') || handle.startsWith('dispatch:')) {
-          this.mailPointerRepointScheduler.schedule(handle)
-          continue
-        }
-        const routed = this.orchestrationMailboxOwner.routeDetachedDirectMessages(handle)
-        for (const mailbox of routed.mailboxes) {
-          this.mailPointerRepointScheduler.schedule(mailbox.mailboxHandle)
-        }
-        if (!routed.hasMore) {
-          this.mailPointerRepointScheduler.schedule(handle)
-        }
-      } catch (error) {
-        console.warn(`[orchestration] failed to restore mailbox ${handle}`, error)
-        this.mailPointerRepointScheduler.schedule(handle)
-      }
-    }
+    scheduleSessionLinkDelivery(this._orchestrationDb)
+    repointRestoredMailboxes(
+      this._orchestrationDb,
+      (handle) => this.mailPointerRepointScheduler.schedule(handle),
+      (handle) => this.orchestrationMailboxOwner.routeDetachedDirectMessages(handle)
+    )
   }
 
   protected repointPendingMessagesForHandle(handle: string): void {

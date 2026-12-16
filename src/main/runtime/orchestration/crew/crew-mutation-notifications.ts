@@ -2,6 +2,8 @@ import { scopedCrewChange, type CrewInvalidation } from './crew-changes'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
   collectDispatchWrites,
+  crewMutations as mutations,
+  crewTrafficMutations as trafficMutations,
   createdDispatchParties,
   dispatchMutations,
   dispatchOf,
@@ -9,83 +11,27 @@ import {
   progressMutations,
   runCoordinatorParties
 } from './crew-mutation-scopes'
+import type { MessageRow } from '../db/orchestration-records'
+
+export type CrewMessageFacts = Pick<
+  MessageRow,
+  'type' | 'delivery_contract' | 'from_handle' | 'to_handle'
+>
+
+/** What a stored message changes for Crew; a heartbeat changes nothing. */
+export function crewMessageInvalidation(message: CrewMessageFacts): CrewInvalidation | null {
+  if (message.type === 'heartbeat') {
+    return null
+  }
+  return message.delivery_contract === 'legacy_direct'
+    ? new Set(['topology'])
+    : Object.assign(new Set(['traffic'] as const), {
+        trafficAddresses: new Set([message.from_handle, message.to_handle])
+      })
+}
 
 type CrewMutationPrototype = Partial<OrchestrationDb>
 type CrewMutationInvocation = (this: OrchestrationDb, ...args: unknown[]) => unknown
-
-const mutations = [
-  'createRemoteDispatchAttachment',
-  'prepareRemoteAttachmentAuthority',
-  'markRemoteAttachmentReady',
-  'recordRemoteAttachmentStage',
-  'settleRemoteAttachmentInRelayTransaction',
-  'updateRemoteAttachmentSetupEvidence',
-  'failRemoteAttachment',
-  'beginRemoteAttachmentStop',
-  'settleRemoteAttachmentStop',
-  'markRemoteAttachmentStopUnknown',
-  'requestRemoteAttachmentTerminalRelease',
-  'routeDirectMessagePage',
-  'routeUnreadDispatchMailboxToRunMailbox',
-  'routeForeignDirectMessagesToOwnedMailboxes',
-  'registerFederatedQuestion',
-  'answerRemoteQuestion',
-  'convertLifecycleMessageToRejection',
-  'createWorkerTerminalResourceStatement',
-  'transferWorkerTerminalResourceStatement',
-  'rekeyWorkerTerminalResourcePaneKey',
-  'createDispatchContext',
-  'createStartingWorkerDispatch',
-  'prepareStartingWorkerAuthority',
-  'markWorkerDispatchReady',
-  'recordWorkerStage',
-  'recordWorkerProgress',
-  'retainWorkerLaunchObservation',
-  'completeDispatch',
-  'completeActiveDispatchesForTask',
-  'failActiveDispatchForTask',
-  'failDispatch',
-  'settleWorkerReport',
-  'settleWorkerReportInTransaction',
-  'reconcileFederatedWorkerStart',
-  'reconcileMissingWorkerTerminal',
-  'promoteReadyTasks',
-  'createRun',
-  'createQuestion',
-  'answerQuestion',
-  'closeQuestionsForDispatch',
-  'createGate',
-  'resolveGate',
-  'timeoutGate',
-  'updateTaskStatus',
-  'transitionLifecycle',
-  'abandonWorkerDispatch',
-  'failWorkerStart',
-  'markWorkerStartUnknown',
-  'beginWorkerStop',
-  'settleWorkerStop',
-  'settleDeadWorkerTerminalReleases',
-  'markWorkerStopUnknown',
-  'recordAttemptObservation',
-  'resetAll',
-  'resetTasks',
-  'resetMessages'
-] as const satisfies readonly (keyof OrchestrationDb)[]
-
-const trafficMutations: ReadonlySet<keyof OrchestrationDb> = new Set([
-  'routeDirectMessagePage',
-  'routeUnreadDispatchMailboxToRunMailbox',
-  'routeForeignDirectMessagesToOwnedMailboxes',
-  'registerFederatedQuestion',
-  'answerRemoteQuestion',
-  'convertLifecycleMessageToRejection',
-  'createQuestion',
-  'answerQuestion',
-  'closeQuestionsForDispatch',
-  'createGate',
-  'resolveGate',
-  'timeoutGate'
-])
 
 type MailboxScope = (args: unknown[], result: unknown) => string[] | undefined
 
@@ -199,13 +145,8 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
     if (result.type === 'worker_done' && result.to_handle.startsWith('orca_session_id:')) {
       this.workerDockSources?.invalidate(result.to_handle.slice('orca_session_id:'.length))
     }
-    if (result.type !== 'heartbeat') {
-      const notice: CrewInvalidation =
-        result.delivery_contract === 'legacy_direct'
-          ? new Set(['topology'])
-          : Object.assign(new Set(['traffic'] as const), {
-              trafficAddresses: new Set([result.from_handle, result.to_handle])
-            })
+    const notice = crewMessageInvalidation(result)
+    if (notice) {
       this.crewChanges.notify(notice)
     }
     return result

@@ -48,20 +48,30 @@ export type MessageInsert = {
   delegation?: boolean
 }
 
+type MessageInsertTarget = Pick<OrchestrationDb, 'db'> & { requireRun(runId: string): void }
+
 export function insertMessage(this: OrchestrationDb, msg: MessageInsert): MessageRow {
+  return insertMessageInto(this, msg, this)
+}
+
+export function insertMessageInto(
+  target: MessageInsertTarget,
+  msg: MessageInsert,
+  runtime?: OrchestrationDb
+): MessageRow {
   const type = msg.type ?? 'status'
   const id = msg.id ?? generateId('msg')
   // A handoff, its Run and sender rows, and the relation it records commit together: one savepoint around all.
-  const handoff = type === 'handoff'
+  const handoff = runtime !== undefined && type === 'handoff'
   if (handoff) {
-    this.db.exec(`SAVEPOINT ${HANDOFF_INSERT_SAVEPOINT}`)
+    target.db.exec(`SAVEPOINT ${HANDOFF_INSERT_SAVEPOINT}`)
   }
   let delegated: string | null = null
   try {
     // Unbound senders get a lazily created unbound Run; the legacy Run denotes pre-Runs data to skew probes.
     const runId = msg.runId ?? UNBOUND_RUN_ID
     if (msg.runId == null) {
-      this.db
+      target.db
         .prepare(
           `INSERT OR IGNORE INTO runs (id, objective, home_database, consumer_generation, legacy)
            VALUES (?, 'Mail from terminals in no Run', 'this_database', 0, 0)`
@@ -70,14 +80,14 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
     }
     const payload = callerMailProvenance(msg)
     const deliveryContract = msg.deliveryContract ?? 'current_delivery'
-    this.requireRun(runId)
+    target.requireRun(runId)
     // A heartbeat is never shown, so it names no one. Before the insert, whose trigger queues a peer Run's mail home with it.
-    if (msg.senderDispatchId && type !== 'heartbeat') {
-      recordMessageSenderDispatch(this, id, msg.senderDispatchId)
+    if (runtime && msg.senderDispatchId && type !== 'heartbeat') {
+      recordMessageSenderDispatch(runtime, id, msg.senderDispatchId)
     }
     // Heartbeats only record liveness: store them handled so they never reach a mailbox or wake it.
     const handled = type === 'heartbeat' ? 1 : 0
-    const stmt = this.db.prepare(`
+    const stmt = target.db.prepare(`
       INSERT INTO messages (
         id, run_id, delivery_contract, from_handle, to_handle, subject, body,
         type, priority, thread_id, payload, sender_pane_key, answer_sender_snapshot, reply_to, read,
@@ -104,26 +114,26 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
       handled
     )
     // A handoff to another chat is remembered with the mail, so the sender's island can show its work.
-    delegated = recordWorkerDockDelegation(this, { ...msg, type }, id)
     if (handoff) {
-      this.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
+      delegated = recordWorkerDockDelegation(runtime, { ...msg, type }, id)
+      target.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
     }
   } catch (error) {
     // An I/O error can end the whole transaction first; rolling back then would hide it.
-    if (handoff && this.db.isTransaction) {
-      this.db.exec(`ROLLBACK TO ${HANDOFF_INSERT_SAVEPOINT}`)
-      this.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
+    if (handoff && target.db.isTransaction) {
+      target.db.exec(`ROLLBACK TO ${HANDOFF_INSERT_SAVEPOINT}`)
+      target.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
     }
     throw error
   }
-  if (delegated) {
-    workerDockDelegationWake(this).queue(delegated, id)
+  if (runtime && delegated) {
+    workerDockDelegationWake(runtime).queue(delegated, id)
   }
   // Mail filed in a peer Run is queued home by trigger in this statement.
-  notifyPeerMailQueued(this.db)
+  notifyPeerMailQueued(target.db)
   return exposeMessageTimestamps(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
-    this.db
+    target.db
       .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id = ?`)
       .get(id) as MessageRow
   )

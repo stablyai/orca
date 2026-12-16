@@ -5,9 +5,9 @@ import { SortableTabContextMenu } from './SortableTabContextMenu'
 
 const noop = (): void => {}
 
-function makeMenuFixture(color: string | null) {
+function makeMenuFixture(color: string | null, workTogether = false) {
   return defineFixture({
-    width: 320,
+    width: workTogether ? 480 : 320,
     render: () => (
       <div className="relative h-[380px] overflow-hidden bg-background">
         <FixtureCodeBackdrop />
@@ -35,6 +35,9 @@ function makeMenuFixture(color: string | null) {
             onRenameOpen={noop}
             onSetTabColor={noop}
             onTogglePin={noop}
+            canSplitTerminal={!workTogether}
+            nativeChat={workTogether ? { sessionId: 'claude-review', agent: 'claude' } : undefined}
+            onWorkTogether={workTogether ? noop : undefined}
           />
         </ContextMenu>
       </div>
@@ -51,3 +54,5 @@ function makeMenuFixture(color: string | null) {
 
 export const open = makeMenuFixture(null)
 export const openWithSelectedEndColor = makeMenuFixture('#14b8a6')
+
+export const chatWorkTogether = makeMenuFixture(null, true)

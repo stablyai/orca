@@ -1,6 +1,6 @@
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import React, { useCallback, useEffect } from 'react'
+import React, { useCallback } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Minimize2 } from 'lucide-react'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
@@ -15,6 +15,7 @@ import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-i
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import { useSortableTabRename } from './use-sortable-tab-rename'
 import { useTabRenameReturnFocus } from './use-tab-rename-return-focus'
+import { useTabSessionLink } from '../use-tab-session-link'
 import { SortableTabCloseButton } from './SortableTabCloseButton'
 import { useSortableTabContextMenu } from './use-sortable-tab-context-menu'
 import { useSortableTabDrag } from './use-sortable-tab-drag'
@@ -162,20 +163,6 @@ export default function SortableTab({
     leadingIcon
   })
 
-  // Why: webview clicks miss the renderer pointerdown Radix uses for outside-click, so dismiss on blur too.
-  useEffect(() => {
-    if (!menuOpen) {
-      return
-    }
-    const dismiss = (): void => setMenuOpen(false)
-    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
-    window.addEventListener('blur', dismiss)
-    return () => {
-      window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
-      window.removeEventListener('blur', dismiss)
-    }
-  }, [menuOpen, setMenuOpen])
-
   // Why: while editing, drop drag listeners so typing can't start a drag; attributes stay spread to keep dnd-kit a11y.
   const dragListeners = isEditing ? undefined : listeners
   const handleActivate = useCallback(() => {
@@ -186,6 +173,7 @@ export default function SortableTab({
     onActivate: handleActivate,
     disabled: isEditing
   })
+  const sessionLink = useTabSessionLink(tab.worktreeId, unifiedTabId, menuOpen)
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
   const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
@@ -387,9 +375,11 @@ export default function SortableTab({
             onToggleViewMode={onToggleViewMode}
             canSplitTerminal={canSplitTerminal}
             nativeChat={nativeChat}
+            onWorkTogether={sessionLink.onOpen}
           />
         </React.Suspense>
       ) : null}
+      {sessionLink.dialog}
       {naming ? (
         <React.Suspense fallback={null}>
           <LazyNativeChatNamingFailedDialog naming={naming} chatName={displayTitle} />
