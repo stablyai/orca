@@ -4500,7 +4500,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "Project location not set",
         "hostLocalGitProject": "No matched Git remote for this project",
-        "hostLocalFolderProject": "Folder projects can't link to other hosts",
         "pendingNotSetUp": "Project tracked on this host but not set up",
         "pendingSettingUp": "Project setup is in progress",
         "pendingError": "Project setup needs attention",
