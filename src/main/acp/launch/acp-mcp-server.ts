@@ -65,7 +65,8 @@ export async function withAbsoluteMcpCommands(
         if (!isWindowsExtensionlessPath(process.platform, server.command)) {
           return server
         }
-        const command = await resolveExecutableCommandAsync(server.command, { homePath })
+        const target = resolve(cwd, server.command)
+        const command = await resolveExecutableCommandAsync(target, { homePath })
         return command ? { ...server, command } : server
       }
       const relative = /[\\/]/.test(server.command) && !/^~[\\/]/.test(server.command)
