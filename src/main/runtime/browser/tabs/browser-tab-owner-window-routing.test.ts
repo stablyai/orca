@@ -27,6 +27,7 @@ import {
   wsId,
   wt
 } from '../../../../shared/window-ownership/window-ownership.test-fixture'
+import { DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE } from '../../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { watchBrowserWindowReadiness } from '../../../browser/guest-lifecycle/browser-main-window-readiness'
 import { electronRendererWindows } from '../../../host/electron-renderer-windows'
 import {
@@ -35,6 +36,7 @@ import {
   type AppWindowKind
 } from '../../../window/app-window-registry'
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import { runInRemoteCliBrowserScope } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import { resolveBrowserTargetOwnerWindowKey } from '../../window-ownership/browser-target-window-owner'
 import { WindowOwnershipService } from '../../window-ownership/window-ownership'
 import { createNoopWindowOwnershipPorts } from '../../window-ownership/window-ownership-validation'
@@ -43,6 +45,8 @@ import {
   resolveReadyBrowserTargetWindowId,
   type BrowserTargetWindowHost
 } from './browser-target-window'
+import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
+import { closeBrowserTabInRenderer } from './browser-tab-renderer-close'
 
 const REMOTE_ENV = 'env-remote'
 const REMOTE_HOST = toRuntimeExecutionHostId(REMOTE_ENV)
@@ -253,5 +257,75 @@ describe('browser tab owner-window routing invariants', () => {
     } finally {
       restoreNow()
     }
+  })
+
+  it('does not dispatch a bridged create after sharing ends during the readiness wait', async () => {
+    const revoked = new AbortController()
+    const requestRenderer = vi.fn(async () => ({ requestId: 'r1', browserPageId: 'page-1' }))
+    setRuntimeDesktopSurface({
+      ...electronRendererWindows,
+      showNotification: () => false,
+      whenBrowserTabsReady: async () => {
+        revoked.abort()
+        return true
+      },
+      requestRenderer: requestRenderer as never
+    })
+    const host: BrowserTargetWindowHost = {
+      getAuthoritativeWindowId: () => 1,
+      ownerWindowKeyForBrowserTarget: () => null
+    }
+    await expect(
+      runInRemoteCliBrowserScope(
+        'ws-1',
+        () => createBrowserTabInRenderer(host, 'https://example.com', 'ws-1', undefined, undefined),
+        revoked.signal
+      )
+    ).rejects.toMatchObject({ code: DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE })
+    expect(requestRenderer).not.toHaveBeenCalled()
+  })
+
+  it('does not dispatch a bridged close after sharing ends during owner resolution', async () => {
+    const requestRenderer = vi.fn(async () => ({ requestId: 'r1' }))
+    setRuntimeDesktopSurface({
+      ...electronRendererWindows,
+      showNotification: () => false,
+      whenBrowserTabsReady: async () => true,
+      requestRenderer: requestRenderer as never
+    })
+    // Runtime close resolves the owner first (skipReadinessWait in the helper);
+    // sharing ends during that resolution, before the helper is entered.
+    const revokedDuringResolution = new AbortController()
+    await expect(
+      runInRemoteCliBrowserScope(
+        'ws-1',
+        async () => {
+          revokedDuringResolution.abort()
+          await closeBrowserTabInRenderer(1, 'page-1', 'ws-1', { skipReadinessWait: true })
+        },
+        revokedDuringResolution.signal
+      )
+    ).rejects.toMatchObject({ code: DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE })
+    expect(requestRenderer).not.toHaveBeenCalled()
+
+    // The helper's own readiness wait: sharing ends while it waits.
+    const revokedDuringWait = new AbortController()
+    setRuntimeDesktopSurface({
+      ...electronRendererWindows,
+      showNotification: () => false,
+      whenBrowserTabsReady: async () => {
+        revokedDuringWait.abort()
+        return true
+      },
+      requestRenderer: requestRenderer as never
+    })
+    await expect(
+      runInRemoteCliBrowserScope(
+        'ws-1',
+        () => closeBrowserTabInRenderer(1, 'page-1', 'ws-1'),
+        revokedDuringWait.signal
+      )
+    ).rejects.toMatchObject({ code: DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE })
+    expect(requestRenderer).not.toHaveBeenCalled()
   })
 })

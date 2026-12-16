@@ -108,6 +108,49 @@ describe('desktop browser bridge restricted dispatcher', () => {
     expect(tabCreate).not.toHaveBeenCalled()
   })
 
+  it('strips browserTabId from a bridged tab create', async () => {
+    const hostFiles = new DesktopBrowserBridgeHostFiles({
+      stagingRoot: path.join(tmpdir(), `orca-bridge-test-strip-${process.pid}`),
+      hostLabel: () => 'host'
+    })
+    const dispatch = vi.fn(async (_method: string, params: Record<string, unknown>) => ({
+      id: 'req',
+      ok: true as const,
+      result: params,
+      _meta: { runtimeId: 'rt-1' }
+    }))
+    const outcome = await executeDesktopBrowserBridgeRequest(
+      {
+        type: 'request',
+        requestId: 'r-strip',
+        method: 'browser.tabCreate',
+        workspaceId: 'wt-1',
+        params: { url: 'https://example.com', browserTabId: 'tab-joined' }
+      },
+      {
+        environmentId: 'env-1',
+        targetId: 'ssh-1',
+        hostLabel: 'host',
+        resolveWorkspace: async () => 'wt-1',
+        worktreeIdForPage: () => null,
+        markWorkspaceDriven: () => {},
+        isHostBrowsingRouted: () => true,
+        isGuestRoutedThroughHost: () => true,
+        dispatch,
+        hostFiles,
+        audit: () => {}
+      }
+    )
+    expect(outcome).toMatchObject({
+      ok: true,
+      result: expect.not.objectContaining({ browserTabId: expect.anything() })
+    })
+    expect(dispatch).toHaveBeenCalledWith(
+      'browser.tabCreate',
+      expect.not.objectContaining({ browserTabId: expect.anything() })
+    )
+  })
+
   it('resolves a copied workspace tab id to its page id without leaking out-of-scope pages', async () => {
     const { dispatch } = bridge()
     const hostFiles = new DesktopBrowserBridgeHostFiles({

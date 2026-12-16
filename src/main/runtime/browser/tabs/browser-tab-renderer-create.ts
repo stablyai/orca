@@ -1,4 +1,5 @@
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import { captureRemoteCliBrowserRevocation } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import { captureActiveRpcCall } from '../../rpc/callers/active-call'
 import { retainBrowserMemoryPageForAgent } from '../../../browser/guest-lifecycle/browser-page-memory'
 import { BrowserError } from '../../../browser/browser-error'
@@ -54,12 +55,16 @@ export async function createBrowserTabInRenderer(
   /** Layout owner: the tab the page joins, the tab a new tab follows, or routing hints. */
   place?: BrowserTabCreatePlace
 ): Promise<{ browserPageId: string }> {
+  // Capture before the readiness wait: sharing may end during it, and a revoked
+  // bridged caller must not commit a tab after the wait succeeds.
+  const assertNotRevoked = captureRemoteCliBrowserRevocation()
   const desktop = getRuntimeDesktopSurface()
   const windowId = await resolveReadyBrowserTargetWindowId(
     host,
     browserTabCreateOwnerTarget(worktreeId, split, clientHostedSourcePageId, place),
     TAB_CREATE_TIMEOUT_MS
   )
+  assertNotRevoked()
   // Deleted while the renderer became ready: revalidate like profile switching, so an explicit
   // profile's captured id/partition is never dispatched after the wait. Undefined keeps the
   // renderer's default-profile inheritance below.

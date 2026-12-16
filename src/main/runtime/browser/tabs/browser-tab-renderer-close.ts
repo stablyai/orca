@@ -1,5 +1,6 @@
 import { BrowserError } from '../../../browser/browser-error'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import { captureRemoteCliBrowserRevocation } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 
 /** Asks the renderer, which owns Orca's tab model, to close one browser page. */
 export async function closeBrowserTabInRenderer(
@@ -8,10 +9,14 @@ export async function closeBrowserTabInRenderer(
   worktreeId: string | undefined,
   options?: { allowClientHosted?: boolean; skipReadinessWait?: boolean }
 ): Promise<void> {
+  // Capture at entry so a revocation that landed during the caller's owner
+  // resolution (skipReadinessWait) is also seen at dispatch time.
+  const assertNotRevoked = captureRemoteCliBrowserRevocation()
   const desktop = getRuntimeDesktopSurface()
   if (!options?.skipReadinessWait && desktop.whenBrowserTabsReady) {
     await desktop.whenBrowserTabsReady(windowId, 10_000)
   }
+  assertNotRevoked()
   const reply = await desktop.requestRenderer<{
     requestId: string
     error?: string
