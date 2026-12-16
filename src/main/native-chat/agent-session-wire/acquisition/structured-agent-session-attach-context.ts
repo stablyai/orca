@@ -35,7 +35,7 @@ export type StructuredAgentSessionAttachContext = {
       sessionId: string,
       journal: AgentSessionJournal,
       activity?: AgentSessionTurnActivity | null,
-      renewActivity?: boolean
+      renewActivity?: boolean | 'queue-only'
     ) => void
   }
   tasks: StructuredAgentSessionTaskQueue

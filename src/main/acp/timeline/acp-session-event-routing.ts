@@ -116,7 +116,11 @@ export function routeAcpSessionEvent(
       : translator.sessionEvent(event, at)
   )
   if (!reattaching) {
-    session.turns?.syncQueueBoundary()
+    const kind = event.kind === 'known' ? event.notification.update.sessionUpdate : undefined
+    // Text/thought chunks never alter background-work trackers, and beforeUpdate already cleared any boundary.
+    if (kind !== 'agent_message_chunk' && kind !== 'agent_thought_chunk') {
+      session.turns?.syncQueueBoundary()
+    }
   }
   return steeringChanged
 }

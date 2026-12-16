@@ -6,6 +6,8 @@ import type { AcpStructuredChild } from './children/acp-structured-child'
 export class AcpSessionDispatchGates {
   private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
   private readonly preparingQueued = new WeakMap<AcpStructuredSession, number>()
+  /** Sessions where a queue check actually observed preparation gating, needing a wake on release. */
+  private readonly gated = new WeakSet<AcpStructuredSession>()
 
   async track<T>(session: AcpStructuredSession, mail: boolean, run: () => Promise<T>): Promise<T> {
     const map = mail ? this.preparingMail : this.preparingQueued
@@ -17,19 +19,22 @@ export class AcpSessionDispatchGates {
       map.set(session, remaining)
       if (
         remaining === 0 &&
-        !this.preparing(session) &&
+        !this.isPreparing(session) &&
+        this.gated.delete(session) &&
         !session.ended &&
-        session.journalClosed === null &&
-        (session.turns.queueBoundaryState === 'drain' ||
-          (session.turns.running && session.turns.steersMail && session.turns.takesSteerNow))
+        session.journalClosed === null
       ) {
-        session.events?.publish({ activity: false })
+        session.events?.publish({ queueOnly: true })
       }
     }
   }
 
   preparing(session: AcpStructuredSession): boolean {
-    return Boolean(this.preparingMail.get(session) || this.preparingQueued.get(session))
+    if (!this.isPreparing(session)) {
+      return false
+    }
+    this.gated.add(session)
+    return true
   }
 
   queueBoundaryState(session: AcpStructuredChild | undefined): 'drain' | 'hold' | undefined {
@@ -41,5 +46,9 @@ export class AcpSessionDispatchGates {
       return 'hold'
     }
     return state
+  }
+
+  private isPreparing(session: AcpStructuredSession): boolean {
+    return Boolean(this.preparingMail.get(session) || this.preparingQueued.get(session))
   }
 }

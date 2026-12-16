@@ -22,7 +22,7 @@ export function acpTurnsDialectDeps(
       ? {
           onQueueBoundary: () => {
             if (!child.ended && child.journalClosed === null) {
-              child.events?.publish({ activity: false })
+              child.events?.publish({ queueOnly: true })
             }
           }
         }
