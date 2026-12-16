@@ -376,6 +376,20 @@ it('requires the final assistant of each new exchange after step replacement', a
       reply(5, 'Done')
     ])
     expect(await focus()).not.toContain('retire')
+    const toolOnly = JSON.stringify({
+      step_index: 4,
+      source: 'MODEL',
+      type: 'PLANNER_RESPONSE',
+      status: 'DONE',
+      tool_calls: [{ name: 'inspect' }]
+    })
+    const unfinished = [...base, ...outside, toolOnly, base[1]!]
+    await write(mono, unfinished)
+    expect(await focus()).not.toContain('retire')
+    await write(mono, [...unfinished, outside[1]!, prompt(5, 'Next'), reply(6, 'Done')])
+    expect(await focus()).not.toContain('retire')
+    await write(mono, [...unfinished, reply(4, 'Finished')])
+    expect(await focus()).toContain('retire')
     await write(mono, [...base, outside[0]!, tool, base[1]!, reply(3, 'Done')])
     expect(await focus()).toContain('retire')
   } finally {

@@ -1,5 +1,6 @@
 // Non-mutating turn overlay and finalization for incremental Antigravity transcript reads.
 
+import { extractString } from '../../shared/text/trimmed-string'
 import {
   digestAntigravityText,
   normalizeAntigravityText
@@ -9,9 +10,16 @@ import type {
   DecodedAntigravityStep
 } from './antigravity-transcript-turn-matching'
 
+type PlannerProgress = {
+  recordId: string
+  role: 'progress'
+  finalReply: false
+  afterSystemMessage?: true
+}
+
 type RawTurn = {
   user: DecodedAntigravityStep | null
-  assistants: DecodedAntigravityStep[]
+  assistants: (DecodedAntigravityStep | PlannerProgress)[]
   sawSystemMessage?: true
   finalized?: AntigravityTranscriptTurn
 }
@@ -106,7 +114,7 @@ export function recordTranscriptSystemMessage(overlay: TranscriptReadOverlay): v
 
 export function recordTranscriptStep(
   overlay: TranscriptReadOverlay,
-  step: DecodedAntigravityStep
+  step: DecodedAntigravityStep | PlannerProgress
 ): void {
   const { base, appendedTurns, addedRecordIds } = overlay
   const baseCount = base.rawTurns.length
@@ -116,11 +124,16 @@ export function recordTranscriptStep(
     if (turn && existing.assistantIndex === undefined && step.role === 'user') {
       turn.user = step
       turn.finalized = undefined
-    } else if (turn && existing.assistantIndex !== undefined && step.role === 'assistant') {
+    } else if (turn && existing.assistantIndex !== undefined && step.role !== 'user') {
       const prev = turn.assistants[existing.assistantIndex]
-      turn.assistants[existing.assistantIndex] = prev?.afterSystemMessage
-        ? { ...step, afterSystemMessage: true }
-        : step
+      if (step.role === 'progress' && prev) {
+        // Preserve previously decoded text when only planner status changes.
+        turn.assistants[existing.assistantIndex] = { ...prev, finalReply: false }
+      } else {
+        turn.assistants[existing.assistantIndex] = prev?.afterSystemMessage
+          ? { ...step, afterSystemMessage: true }
+          : step
+      }
       turn.finalized = undefined
     }
     return
@@ -181,13 +194,17 @@ function materializeTranscriptTurns(overlay: TranscriptReadOverlay): Antigravity
       continue
     }
     if (!turn.finalized) {
+      const assistants = turn.assistants.filter(
+        (step): step is DecodedAntigravityStep => step.role !== 'progress'
+      )
       const join = (pick: (e: DecodedAntigravityStep) => string) =>
-        normalizeAntigravityText(turn.assistants.map(pick).filter(Boolean).join('\n'))
+        normalizeAntigravityText(assistants.map(pick).filter(Boolean).join('\n'))
       const fullAssist = join((e) => e.fullText)
       const boundedAssist = join((e) => e.boundedText)
       turn.finalized = {
         user: turn.user,
-        assistants: [...turn.assistants],
+        assistants,
+        finalReply: turn.assistants.at(-1)?.finalReply === true,
         hasAssistText: fullAssist.length > 0 || boundedAssist.length > 0,
         fullAssistDigest: fullAssist.length > 0 ? digestAntigravityText(fullAssist) : null,
         boundedAssistDigest: boundedAssist.length > 0 ? digestAntigravityText(boundedAssist) : null
@@ -215,6 +232,17 @@ export function observeProgress(
   }
   overlay.heapBytes += (overlay.pendingSteps.size - before) * (160 + 2 * (key?.length ?? 0))
   const tools = Array.isArray(calls) && calls.length > 0
+  if (
+    !role &&
+    key !== null &&
+    extractString(record.type) === 'PLANNER_RESPONSE' &&
+    extractString(record.source) === 'MODEL' &&
+    overlay.base.rawTurns.length + overlay.appendedTurns.length > 0
+  ) {
+    // Reserve its logical slot for replays and replacements without importing an empty message.
+    overlay.heapBytes += 256 + 2 * key.length
+    recordTranscriptStep(overlay, { recordId: `step:${key}`, role: 'progress', finalReply: false })
+  }
   const finalReply = role === 'assistant' && status === 'DONE' && !tools
   if (
     role ||

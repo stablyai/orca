@@ -36,6 +36,7 @@ export type DecodedAntigravityStep = {
 export type AntigravityTranscriptTurn = {
   user: DecodedAntigravityStep | null
   assistants: DecodedAntigravityStep[]
+  finalReply: boolean
   hasAssistText: boolean
   fullAssistDigest: string | null
   boundedAssistDigest: string | null
@@ -83,11 +84,8 @@ export function antigravityUserPromptsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
 ): boolean {
-  if (journalTurn.userItemId === null && transcriptTurn.user === null) {
-    return true
-  }
   if (journalTurn.userItemId === null || transcriptTurn.user === null) {
-    return false
+    return journalTurn.userItemId === null && transcriptTurn.user === null
   }
   if (journalTurn.hasNonText && journalTurn.userTextEmpty) {
     // Attachment-only prompt in Orca; avoid false-positive rewind.
