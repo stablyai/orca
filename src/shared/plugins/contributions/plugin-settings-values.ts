@@ -4,6 +4,8 @@ import type { PluginSettingContribution } from './plugin-settings-contribution'
 /** What Orca's Settings shows under a plugin. */
 export type PluginDeclaredSettingsSnapshot = {
   settings: readonly PluginSettingContribution[]
+  actions?: readonly { id: string; title: string }[]
+  configuredSecrets?: readonly string[]
   /** Every declared setting's current value: the person's, else its default. */
   values: Record<string, PluginJsonValue>
 }
@@ -19,4 +21,20 @@ export function pluginSettingDefaults(
     }
   }
   return defaults
+}
+
+export function pluginSettingState(
+  field: PluginSettingContribution,
+  values: Record<string, PluginJsonValue>
+) {
+  const matches = (test: PluginSettingContribution['visibleWhen']) =>
+    !test || (Object.hasOwn(values, test.key) && values[test.key] === test.equals)
+  return {
+    visible: matches(field.visibleWhen),
+    enabled:
+      matches(field.enabledWhen) &&
+      (field.dependsOn ?? []).every(
+        (key) => Object.hasOwn(values, key) && values[key] != null && values[key] !== ''
+      )
+  }
 }

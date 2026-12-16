@@ -1,3 +1,4 @@
+import { requestWorkerSettings } from '../../../../shared/plugins/workers/plugin-worker-setting-handlers'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -158,12 +159,12 @@ export function createPluginWorkerRuntime(
     }
     if (request.method === WORKER_METHODS.settingOptions) {
       try {
-        const handler =
-          typeof request.params === 'string' ? tables.settingOptions.get(request.params) : undefined
-        const value = handler ? await withCancelSignal(request.id, handler) : null
+        const value = await withCancelSignal(request.id, (signal) =>
+          requestWorkerSettings(tables.settingHandlers, request.params, signal)
+        )
         send(pluginResult(request.id, value))
       } catch {
-        send(pluginFailure(request.id, pluginError('action_failed', 'Setting choices unavailable')))
+        send(pluginFailure(request.id, pluginError('action_failed', 'Settings request failed')))
       }
       return
     }

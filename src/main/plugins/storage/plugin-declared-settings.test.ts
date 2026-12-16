@@ -28,3 +28,24 @@ it('keeps a retired override resettable without allowing offline writes to its s
     await rm(userDataPath, { recursive: true, force: true })
   }
 })
+
+it('keeps password inputs out of ordinary settings, including values left by older versions', async () => {
+  const userDataPath = await mkdtemp(join(tmpdir(), 'orca-settings-'))
+  try {
+    const plugin = 'acme.notes'
+    const field = { key: 'token', title: 'API key', type: 'string' } as const
+    const ordinary = {
+      userDataPath,
+      fields: [field],
+      findValidPlugin: () => null,
+      dataChanged() {}
+    }
+    const protectedField = { ...ordinary, fields: [{ ...field, secret: true }] }
+    expect(writePluginDeclaredSetting(ordinary, plugin, 'token', 'old-value').ok).toBe(true)
+    expect(readPluginDeclaredSettings(protectedField, plugin)?.values).toEqual({})
+    expect(writePluginDeclaredSetting(protectedField, plugin, 'token', 'new-value').ok).toBe(false)
+    expect(readPluginDeclaredSettings(ordinary, plugin)?.values).toEqual({ token: 'old-value' })
+  } finally {
+    await rm(userDataPath, { recursive: true, force: true })
+  }
+})

@@ -322,51 +322,123 @@ its Settings and checks every value against the declaration:
 `maximum`, `maxLength`, `multiline` and `placeholder` shape the control. A setting needs the
 `settings:own` capability, which is also how code reads it.
 
-#### Worker-provided settings choices
+#### Worker-provided settings forms
 
-To let a trusted worker populate a string picker when the user opens plugin settings, declare a single-line field in `contributes.settings` and request the existing `settings:own` capability. Use a v2 manifest with a trusted worker entry.
+An approved v2 trusted worker with `settings:own` can extend its desktop settings page. Set
+`engines.orca` to `>=1.4.311` or a compatible later range. Declare stable fields in
+`contributes.settings` so they stay available when the worker is offline. This example also
+requests `secrets:own` for the API key and `bots:read` for the optional bot list.
 
 ```json
 {
-  "key": "bank",
-  "type": "string",
-  "title": "Memory bank",
-  "dynamicOptions": true
+  "capabilities": [{ "kind": "settings:own" }, { "kind": "secrets:own" }, { "kind": "bots:read" }],
+  "contributes": {
+    "settings": [
+      {
+        "key": "service",
+        "type": "string",
+        "title": "Service",
+        "enum": ["local", "cloud"],
+        "default": "local",
+        "section": "Connection",
+        "order": 1
+      },
+      {
+        "key": "token",
+        "type": "string",
+        "title": "API key",
+        "secret": true,
+        "section": "Connection",
+        "order": 2,
+        "visibleWhen": { "key": "service", "equals": "cloud" }
+      },
+      {
+        "key": "project",
+        "type": "string",
+        "title": "Project",
+        "section": "Routing",
+        "group": "Destination",
+        "dynamicOptions": true,
+        "dependsOn": ["service"]
+      },
+      {
+        "key": "bank",
+        "type": "string",
+        "title": "Memory bank",
+        "section": "Routing",
+        "group": "Destination",
+        "dynamicOptions": true,
+        "dependsOn": ["project"]
+      }
+    ]
+  }
 }
 ```
 
-Register a handler in the worker. Return stable, nonsecret identifiers and display labels. Only include scopes known to this plugin. The host does not disclose the list of bots. Replace the synthetic choices and IDs here with your own data. Respect the cancellation signal when making a request.
+Register handlers in the default export. This example uses synthetic options. Replace the
+local check with a request to your service using the supplied abort signal. A handler must
+return `true` to report success. A false result or exception reports failure. Orca cancels
+a slow action after five seconds and shows a timeout. The worker can register up to eight
+buttons. Every registration returns a disposable.
 
 ```js
 export default function activate(orca) {
-  orca.settings.provideOptions('bank', async (signal) => {
+  orca.settings.provideFields(async () => [
+    {
+      key: 'limit',
+      type: 'integer',
+      title: 'Recall limit',
+      section: 'Routing',
+      group: 'Advanced',
+      minimum: 1,
+      maximum: 20,
+      enabledWhen: { key: 'service', equals: 'local' }
+    }
+  ])
+  orca.settings.provideOptions('project', async (signal) => {
+    const service = await orca.settings.get('service')
+    signal.throwIfAborted()
+    return { choices: [{ value: service + '-demo', label: 'Demo' }] }
+  })
+  orca.settings.provideOptions('bank', async (signal, { bots }) => {
+    const project = await orca.settings.get('project')
     signal.throwIfAborted()
     return {
-      choices: [
-        { value: 'general', label: 'General notes' },
-        { value: 'release', label: 'Release notes' }
-      ],
-      scopes: [
-        { id: 'nova', label: 'Nova' },
-        { id: 'sage', label: 'Sage' }
-      ]
+      choices: [{ value: project + '-general', label: 'General notes' }],
+      scopes: bots.slice(0, 60).map(({ id, name }) => ({ id, label: name }))
     }
+  })
+  orca.settings.registerAction({ id: 'ping', title: 'Test connection' }, async (signal) => {
+    const service = await orca.settings.get('service')
+    const ready = service === 'local' || Boolean(await orca.secrets.get('token'))
+    signal.throwIfAborted()
+    return ready
   })
 }
 ```
 
-A plugin can resolve a bot's override with the existing settings API.
-
-```js
-async function bankFor(orca, botId) {
-  const settings = await orca.settings.get()
-  return settings['bank/' + botId] ?? settings.bank
-}
-```
-
-Reset removes the override. Reserve the `bank/` prefix for these scoped keys. Scope IDs use up to 128 letters, digits, underscores, hyphens or dots. Choices and scopes must have distinct IDs within their lists. The host accepts up to 64 choices per field. Declared fields and saved overrides have priority within a 64-field budget. Settings will not create more overrides once that budget is full. Existing overrides beyond the limit remain accessible through Show more. The host requests options again before saving a new value and applies edits to the same key in order. Keep the handler fast and cache remote results where appropriate.
-
-If the worker is unavailable, the base string field stays editable. A saved override whose scope is missing remains visible and can be reset offline. When a previously selected choice disappears, the picker still offers current choices. Never reuse a scope ID for another bot. A choice list is a UI aid. Validate the selected ID again in your provider. Never put tokens or other credentials into values, choice labels or errors. Use the plugin secrets API and its separate permission for credentials.
+- `provideFields` and `provideOptions` receive the current host's bot IDs and display names in
+  their second argument only with an approved `bots:read` grant. Otherwise `bots` is empty.
+  Use a stable ID for each scope. No bot content or credentials are supplied.
+- Runtime fields follow the same strict schema as manifest fields. The host rejects an
+  invalid batch, including duplicate keys, cycles, missing parents and references to secrets.
+  Use `section`, `group` and numeric `order` for layout. Orca owns the controls and styling.
+  Use `visibleWhen` and `enabledWhen` for exact scalar comparisons.
+- `dependsOn` names the inputs to a dynamic string picker. Orca re-reads the form after
+  edits, checks parent choices before loading children and ignores superseded loads.
+  Keep providers quick. The form and the entire picker cascade each have a 1.5 second budget.
+  A saved selection that disappears can be replaced or reset. Validate IDs before use.
+- A `secret: true` field accepts a single-line string without a default, placeholder or
+  choices. The password control writes directly to the plugin vault. Read the key with
+  `orca.secrets.get`. The form only reports whether a value is set. A missing OS keyring
+  prevents saving. Never copy credentials into settings, labels, action messages or logs.
+- Read a per-bot value with `const values = await orca.settings.get()` followed by
+  `values['bank/' + botId] ?? values.bank`. Reserve the `bank/` prefix for overrides.
+  Scope IDs accept 1–128 letters, digits, underscores, dots or hyphens. Choices and scopes
+  each require unique IDs and allow up to 64 entries. The 64-field display budget gives
+  priority to declared fields and saved overrides. Older saved overrides remain reachable
+  through Show more. A missing worker or scope still permits resetting a stored override
+  of a manifest field. New selections require current choices. Edits run in order per plugin.
 
 #### Panel events
 

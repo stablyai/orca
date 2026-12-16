@@ -239,8 +239,8 @@ export async function startPluginWorker(
     commands,
     invokeCommand: (commandId, args) =>
       call(WORKER_METHODS.invokeCommand, { commandId, args }, invokeTimeoutMs, commandId),
-    settingOptions: (key, timeoutMs) =>
-      call(WORKER_METHODS.settingOptions, key, timeoutMs, WORKER_METHODS.settingOptions),
+    requestSettings: (request, timeoutMs) =>
+      call(WORKER_METHODS.settingOptions, request, timeoutMs, WORKER_METHODS.settingOptions),
     requestFromPanel({ name, input, panel, timeoutMs, signal }) {
       return sendPluginWorkerRequest(
         requests,

@@ -71,6 +71,10 @@ export class PluginSecretsStore {
     return empty
   }
 
+  configuredKeys(): string[] {
+    return Object.keys(this.read()?.ciphertexts ?? {})
+  }
+
   get(key: string): PluginSecretsResult<string | null> {
     const file = this.read()
     if (!file) {
@@ -121,15 +125,16 @@ export class PluginSecretsStore {
     return { ok: true, value: true }
   }
 
-  delete(key: string): void {
+  delete(key: string): boolean {
     const file = this.read()
     if (!file) {
       // Rewriting what we could not read would drop every other secret in the vault.
-      return
+      return false
     }
     if (Object.hasOwn(file.ciphertexts, key)) {
       delete file.ciphertexts[key]
       writeSecureFile(this.filePath, JSON.stringify(file, null, 2))
     }
+    return true
   }
 }

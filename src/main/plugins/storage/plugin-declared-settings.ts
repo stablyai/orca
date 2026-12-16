@@ -9,6 +9,7 @@ import {
   type PluginSettingContribution
 } from '../../../shared/plugins/contributions/plugin-settings-contribution'
 import {
+  pluginSettingState,
   pluginSettingDefaults,
   type PluginDeclaredSettingsSnapshot
 } from '../../../shared/plugins/contributions/plugin-settings-values'
@@ -23,7 +24,7 @@ type SettingsHost = {
   dataChanged: (pluginKey: string, key: string) => void
 }
 
-function store(host: SettingsHost, pluginKey: string): PluginKvStore {
+function store(host: Pick<SettingsHost, 'userDataPath'>, pluginKey: string): PluginKvStore {
   return new PluginKvStore(getPluginsDataDir(host.userDataPath), pluginKey, 'settings.json')
 }
 
@@ -77,7 +78,7 @@ function settingsWithSavedScopes(
 
 /** What Orca's Settings shows under a plugin; null when it declares none. */
 export function readPluginDeclaredSettings(
-  host: SettingsHost,
+  host: Omit<SettingsHost, 'dataChanged'>,
   pluginKey: string
 ): PluginDeclaredSettingsSnapshot | null {
   const settings =
@@ -89,7 +90,7 @@ export function readPluginDeclaredSettings(
   const visible = settingsWithSavedScopes(settings, stored)
   const values = pluginSettingDefaults(visible)
   for (const setting of visible) {
-    if (Object.hasOwn(stored, setting.key)) {
+    if (!setting.secret && Object.hasOwn(stored, setting.key)) {
       values[setting.key] = stored[setting.key]
     }
   }
@@ -120,10 +121,17 @@ export function writePluginDeclaredSetting(
   }
   const allowed = stored ? settingsWithSavedScopes(fields, stored) : fields
   const setting = allowed.find((entry) => entry.key === key)
-  if (!setting || (scoped && value !== null && !setting.enum)) {
+  if (!setting || setting.secret || (setting.dynamicOptions && value !== null && !setting.enum)) {
     return { ok: false, error: `the plugin declares no setting ${key}` }
   }
   if (value !== null) {
+    const state = pluginSettingState(setting, {
+      ...pluginSettingDefaults(fields),
+      ...settings.getAll()
+    })
+    if (!state.visible || !state.enabled) {
+      return { ok: false, error: 'Setting unavailable.' }
+    }
     const issue = pluginSettingValueIssue(setting, value)
     if (issue) {
       return { ok: false, error: `${setting.title} ${issue}` }

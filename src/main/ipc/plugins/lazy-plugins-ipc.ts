@@ -32,6 +32,8 @@ const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:editorSaveHook',
   'plugins:getSettings',
   'plugins:setSetting',
+  'plugins:runSettingAction',
+  'plugins:setSettingSecret',
   'plugins:readNewFileTemplate',
   'plugins:panelImage',
   'plugins:resolveGitSource',

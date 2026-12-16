@@ -1,3 +1,7 @@
+import {
+  validSettingDependencies,
+  type PluginSettingContribution
+} from '../contributions/plugin-settings-contribution'
 import type { RefinementCtx } from 'zod'
 import { isPluginCommandAliasActionId } from '../contributions/plugin-command-actions'
 import { getKeybindingConflictIdentity } from '../../keybindings/matching-key'
@@ -32,7 +36,7 @@ type ContributionValidationManifest = {
     syntaxes: (IdentifiedContribution & PluginFileMatch & { scopeName: string })[]
     customEditors: (IdentifiedContribution & PluginFileMatch)[]
     newFiles: IdentifiedContribution[]
-    settings: { key: string }[]
+    settings: PluginSettingContribution[]
     statusBarItems: { id: string; command?: string }[]
     mcpServers: { name: string }[]
   }
@@ -133,6 +137,23 @@ export function validatePluginManifestContributions(
     'setting key',
     ctx
   )
+  if (!validSettingDependencies(manifest.contributes.settings)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['contributes', 'settings'],
+      message: 'invalid or cyclic setting dependency'
+    })
+  }
+  if (
+    manifest.contributes.settings.some((field) => field.secret) &&
+    !manifest.capabilities.some((capability) => capability.kind === 'secrets:own')
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['contributes', 'settings'],
+      message: 'secret fields require secrets:own'
+    })
+  }
   if (
     manifest.contributes.settings.length > 0 &&
     !manifest.capabilities.some((capability) => capability.kind === 'settings:own')

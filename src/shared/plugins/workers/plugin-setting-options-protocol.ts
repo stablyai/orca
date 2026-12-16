@@ -23,3 +23,24 @@ export const pluginSettingOptionsSchema = lazyZodSchema(() => {
 })
 
 export type PluginSettingOptions = z.infer<typeof pluginSettingOptionsSchema>
+
+export const settingActionSchema = lazyZodSchema(() =>
+  z.strictObject({
+    id: z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/),
+    title: safePluginDisplayText(z.string().trim().min(1).max(80))
+  })
+)
+
+export const settingRequestSchema = lazyZodSchema(() => {
+  const context = z.strictObject({
+    bots: z.array(z.strictObject({ id: z.string(), name: z.string() }))
+  })
+  return z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('form'), context }),
+    z.strictObject({ kind: z.literal('options'), key: z.string(), context }),
+    z.strictObject({ kind: z.literal('action'), id: z.string() })
+  ])
+})
+export type SettingRequest = z.infer<typeof settingRequestSchema>
+export type PluginSettingContext = Extract<SettingRequest, { kind: 'form' }>['context']
+export type PluginSettingAction = z.infer<typeof settingActionSchema>
