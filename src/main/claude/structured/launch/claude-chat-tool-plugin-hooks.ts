@@ -49,9 +49,10 @@ function call(
  * same shape: a kept agent maps its callbacks back by position when Orca reattaches.
  */
 export function claudeChatToolPluginHooks(
-  owner: ClaudeChatToolHookOwner
+  owner: ClaudeChatToolHookOwner,
+  guards: readonly HookCallback[] = []
 ): NonNullable<ClaudeAgentSdkOptions['hooks']> {
-  const before: HookCallback = async (input) => {
+  const before: HookCallback = async (input, toolUseId, options) => {
     if (input.hook_event_name !== 'PreToolUse' || !pluginHookWanted('agent.tool.before')) {
       return PASS
     }
@@ -59,6 +60,19 @@ export function claudeChatToolPluginHooks(
     const decision = payload ? await decideAgentToolBefore(payload) : null
     if (!decision) {
       return PASS
+    }
+    if (decision.kind === 'input') {
+      // Claude shows every hook the original input only, so the guards haven't seen this one.
+      for (const guard of guards) {
+        const answer = await guard({ ...input, tool_input: decision.input }, toolUseId, options)
+        if (
+          'hookSpecificOutput' in answer &&
+          answer.hookSpecificOutput?.hookEventName === 'PreToolUse' &&
+          answer.hookSpecificOutput.permissionDecision === 'deny'
+        ) {
+          return answer
+        }
+      }
     }
     // A changed input still goes through the person's usual approval, as in a terminal.
     return {
@@ -98,12 +112,13 @@ export function claudeChatToolPluginHooks(
 type ClaudeHooks = NonNullable<ClaudeAgentSdkOptions['hooks']>
 
 /** Adds the plugin hooks after the launch's own (a read-only bot's guard): Claude runs every
- *  matcher and a deny from either wins. Own hooks keep their positions for kept-agent reattach. */
+ *  matcher and a deny from either wins, also for an input a plugin changed. Own hooks keep their positions for kept-agent reattach. */
 export function withChatToolPluginHooks(
   own: ClaudeHooks | undefined,
   owner: ClaudeChatToolHookOwner
 ): ClaudeHooks {
-  const plugin = claudeChatToolPluginHooks(owner)
+  const guards = (own?.PreToolUse ?? []).flatMap((matcher) => matcher.hooks)
+  const plugin = claudeChatToolPluginHooks(owner, guards)
   const join = (event: 'PreToolUse' | 'PostToolUse' | 'PostToolUseFailure') => [
     ...(own?.[event] ?? []),
     ...(plugin[event] ?? [])
