@@ -8341,7 +8341,8 @@
           "unknownColumn": "Unknown",
           "cacheReadColumn": "Cache read",
           "cacheWriteColumn": "Cache write",
-          "description": "Share of prompt tokens served from the provider cache. Runs under {{floor}} prompt tokens are left out of the rates and tokens saved; cache read and write count every measured run."
+          "description": "Share of prompt tokens served from the provider cache. Runs under {{floor}} prompt tokens are left out of the rates and tokens saved; cache read and write count every measured run.",
+          "otherAgents": "Other agents"
         },
         "promptCache": {
           "botRow": "{{name}} (bot)",
