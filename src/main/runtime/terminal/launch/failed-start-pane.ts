@@ -24,8 +24,7 @@ import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/run
 import {
   runLayoutPaneStarts,
   sleepLayoutCommandRun,
-  startsPanes,
-  stopReplacedTerminals
+  startsPanes
 } from '../recovery/layout-command-pane-starts'
 import { allocateTerminalPaneIdentity } from '../identity/runtime-terminal-pane-identity'
 import { OrcaRuntimeWithCreateTerminal } from './terminal-create'
@@ -123,24 +122,12 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           )
         }
       },
-      stopBeforeWrite: (ptyIds) =>
-        stopReplacedTerminals(ptyIds, (ptyId) => {
-          this.forgetRestoredPaneStart(ptyId)
-          // 'replaced': a late exit must leave the pane for the start that replaces this terminal.
-          const settleStop = this.intentionalPtyStops.mark(
-            ptyId,
-            'replaced',
-            this.ptysById.get(ptyId)?.incarnationId ?? null
-          )
-          const killed = this.ptyController?.kill(ptyId) ?? false
-          settleStop(killed)
-          return killed
-        }),
+      stopBeforeWrite: (ptyIds) => this.stopLayoutCommandTerminals(command, ptyIds),
       onEffects: (effects) =>
         runLayoutPaneStarts(
           command,
           effects,
-          (pane) => this.ensureRestoredPaneStarted(pane, { byLayoutCommand: true }),
+          (pane) => this.startLayoutCommandPane(command, pane),
           this.paneStartStatuses
         )
     }

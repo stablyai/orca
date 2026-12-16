@@ -205,7 +205,9 @@ export function NativeChatStructuredPrompts({
   response: ReturnType<typeof useStructuredPromptResponseHold>
   session: Pick<NativeChatLiveSession, 'messages' | 'readPhase'>
   transport: NativeChatStructuredComposerTransport
-  submits: { queuedMessages: { cards: readonly Pick<QueuedMessageCard, 'text'>[] } }
+  submits: {
+    queuedMessages: { cards: readonly Pick<QueuedMessageCard, 'text' | 'hold' | 'messageId'>[] }
+  }
   shouldFocus: boolean
   answerInputRef: RefObject<HTMLTextAreaElement | null>
 }): React.JSX.Element {
