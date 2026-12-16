@@ -1,7 +1,12 @@
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import { botItemsClosedInTimeOrder } from '../../../../shared/bots/bot-item-groups'
+import { botItemCursorPlace } from '../../../../shared/bots/bot-item-merge'
 import type { BotItem } from '../../../../shared/bots/bot-items'
+import {
+  acquireActiveScopedBotItemsRead,
+  scopedBotItemsReadKey
+} from './items/bot-items-kept-cache'
 import type { BotItemsClosedPage, BotItemsShownList } from './items/use-bot-items-shown-list'
 
 export type GroupClosedMemberRead = {
@@ -41,9 +46,11 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
         load: read.list.loadMoreClosed
       }))
     )
-    let scopeChanged = false
+    const changed = new Set<PageSlot>()
+    let refreshTimeout: ReturnType<typeof setTimeout> | undefined
     const fail = (reason: unknown): void => {
       if (activeLoads.delete(reconcile)) {
+        clearTimeout(refreshTimeout)
         reject(reason)
       }
     }
@@ -62,13 +69,17 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
         if (!scopes.has(slot.key)) {
           slots.delete(slot)
         } else if (scopes.get(slot.key) !== slot.scopeKey) {
-          // Peers can already have consumed their final cursor. Deliver their rows in this step.
           slots.delete(slot)
-          scopeChanged = true
+          changed.add(slot)
         } else if ('error' in slot) {
           failed ??= slot
         } else if (slot.load) {
           waiting = true
+        }
+      }
+      for (const slot of changed) {
+        if (!scopes.has(slot.key)) {
+          changed.delete(slot)
         }
       }
       if (waiting) {
@@ -80,17 +91,45 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
       }
       try {
         const pages = [...slots]
-        const items = botItemsClosedInTimeOrder(pages)
-        if (scopeChanged && items.length === 0) {
-          fail(new Error('group_closed_page_cancelled'))
-          return
+        // A peer may have spent the last cursor. Wait for the new thread scope in this step.
+        for (const slot of changed) {
+          const scopeKey = scopes.get(slot.key)!
+          if (
+            scopeKey === scopedBotItemsReadKey(slot.bot, [], 'default') ||
+            scopeKey === scopedBotItemsReadKey(slot.bot, null, 'default')
+          ) {
+            continue
+          }
+          const lease = acquireActiveScopedBotItemsRead(slot.key, scopeKey, null)
+          const read = lease.initial
+          lease.release(null)
+          if (!read) {
+            // A failed first read never populates the cache.
+            refreshTimeout ??= setTimeout(
+              () => fail(new Error('group_closed_page_cancelled')),
+              30_000
+            )
+            return
+          }
+          const closed = read.items.filter(
+            (item) => item.status === 'done' || item.status === 'canceled'
+          )
+          pages.push({
+            ...slot,
+            closed,
+            fetched: closed,
+            more: Boolean(read.nextClosedCursor),
+            endAt: botItemCursorPlace(read.nextClosedCursor)?.at ?? null
+          })
         }
-        const more = scopeChanged || pages.some((page) => page.more)
+        const items = botItemsClosedInTimeOrder(pages)
+        const more = pages.some((page) => page.more)
         const owners = new Map<string, Bot>()
         for (const page of pages) {
           page.fetched?.forEach((item) => owners.set(item.uid, page.bot))
         }
         owners.forEach((bot, uid) => pagedOwners.set(uid, bot))
+        clearTimeout(refreshTimeout)
         activeLoads.delete(reconcile)
         resolve({ items, more })
       } catch (error) {

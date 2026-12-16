@@ -6,7 +6,9 @@ import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items
 import { rereadBotItemView, useBotItemView } from './use-bot-item-view'
 
 type Page = { item: BotItem; events: BotItemEvent[]; earlierCursor: string | null }
-const showBotItem = vi.hoisted(() => vi.fn<() => Promise<Page>>())
+const showBotItem = vi.hoisted(() =>
+  vi.fn<(bot: { id: string }, uid: string, page: { before?: string }) => Promise<Page>>()
+)
 vi.mock('./use-bot-items', () => ({ showBotItem }))
 
 afterEach(cleanup)
@@ -34,14 +36,14 @@ it('stays unrefreshed while a change that arrived during the first read is still
   expect(result.current.refreshed).toBe(true)
 })
 
-it('keeps detail and merges an earlier page that lands during reassignment', async () => {
-  const item = makeTestBotItem(2, {
+async function reassignDuringEarlierRead(number: number) {
+  const item = makeTestBotItem(number, {
     owner: { botId: bot.id, name: null },
     description: 'Description',
     doneMeans: 'Reviewed',
     closeNote: 'Delivered'
   })
-  const listed = makeTestBotItem(2, { owner: { botId: 'next', name: 'Next' } })
+  const listed = makeTestBotItem(number, { owner: { botId: 'next', name: 'Next' } })
   const event = (id: string): BotItemEvent => ({
     id,
     kind: 'commented',
@@ -58,11 +60,16 @@ it('keeps detail and merges an earlier page that lands during reassignment', asy
     .mockReturnValueOnce(refresh.promise)
   const { result, rerender } = renderHook(
     (row) => useBotItemView({ ...bot, id: row.owner.botId }, row.uid, row),
-    { initialProps: makeTestBotItem(2, { owner: item.owner }) }
+    { initialProps: makeTestBotItem(number, { owner: item.owner }) }
   )
   await act(async () => first.resolve({ item, events: [event('e2')], earlierCursor: 'e2' }))
   act(() => result.current.loadEarlier())
   rerender(listed)
+  return { item, listed, event, earlier, refresh, result }
+}
+
+it('keeps detail and merges an earlier page that lands during reassignment', async () => {
+  const { item, listed, event, earlier, refresh, result } = await reassignDuringEarlierRead(2)
   await act(async () => earlier.resolve({ item, events: [event('e1')], earlierCursor: null }))
   expect(result.current.item).toEqual({ ...item, owner: listed.owner })
   expect(result.current.hasEarlier).toBe(false)
@@ -72,3 +79,30 @@ it('keeps detail and merges an earlier page that lands during reassignment', asy
   expect(result.current.item).toEqual(listed)
   expect(result.current.events.map((entry) => entry.id)).toEqual(['e1', 'e2', 'e3'])
 })
+
+it.each([false, true])(
+  'retries earlier activity after reassignment (retry fails: %s)',
+  async (fails) => {
+    const { listed, event, earlier, refresh, result } = await reassignDuringEarlierRead(
+      fails ? 3 : 4
+    )
+    if (fails) {
+      showBotItem.mockRejectedValueOnce(new Error('Earlier activity unavailable'))
+    }
+    showBotItem.mockImplementationOnce(async ({ id }, uid, { before }) => {
+      if (id !== 'next' || uid !== listed.uid || before !== 'e2') {
+        throw new Error('Wrong owner or cursor')
+      }
+      return { item: listed, events: [event('e1')], earlierCursor: null }
+    })
+    await act(async () => earlier.reject(new Error('Reassigned')))
+    await act(async () => refresh.resolve({ item: listed, events: [], earlierCursor: null }))
+    if (fails) {
+      expect(result.current.failed).toBe(true)
+      expect(result.current.hasEarlier).toBe(true)
+      await act(async () => result.current.retry())
+    }
+    expect(result.current.failed).toBe(false)
+    expect(result.current.events.map((entry) => entry.id)).toEqual(['e1', 'e2'])
+  }
+)
