@@ -1,6 +1,18 @@
 // An item's comment box draft, kept in chat's draft store so it outlives the box.
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { moveNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-move'
+import { moveNativeChatStagedFiles } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
+import {
+  botItemPendingCommentRecovery,
+  botItemPendingCommentText,
+  type BotItemPendingComment
+} from '../../../../../shared/bots/bot-item-pending-comments'
+import {
+  botItemClearDeliveredAnswers,
+  botItemHeldAnswersScope,
+  returnBotItemHeldAnswer
+} from './bot-item-held-answers'
+import { botItemClearDeliveredOtherDrafts, botItemOtherDraftsScope } from './bot-item-other-drafts'
 import { botItemEventAssignee } from '../../../../../shared/bots/bot-item-schema'
 import {
   botItemAssignee,
@@ -23,6 +35,29 @@ import {
 
 export function botItemCommentDraftScope(bot: BotRef, uid: string): string {
   return `bot-item-comment:${botRefKey(bot)}:${uid}`
+}
+
+export function botItemPendingCommentsKey(bot: BotRef, uid: string): string {
+  return `${botRefKey(bot)}\0${uid}`
+}
+
+/** Clear only answers still held as sent, under the bot that posted them. */
+export function botItemCommentDelivered(
+  bot: BotRef,
+  uid: string,
+  { intent }: BotItemPendingComment
+): void {
+  if (!intent) {
+    return
+  }
+  if (intent.shape.decisions.length > 1) {
+    botItemClearDeliveredAnswers(
+      botItemHeldAnswersScope(bot, uid, intent.askId),
+      intent,
+      botItemCommentDraftScope(bot, uid)
+    )
+  }
+  botItemClearDeliveredOtherDrafts(botItemOtherDraftsScope(bot, uid, intent.askId), intent)
 }
 
 /** What each box's draft replies to, in the same draft store beside it, so a restart keeps both. */
@@ -76,27 +111,39 @@ export function botItemDraftRecovery(
     }
     assignee = before
     if (before.kind === 'bot' && before.botId !== bot.id) {
-      sources.add(botItemCommentDraftScope({ hostId: bot.hostId, id: before.botId }, uid))
+      sources.add(before.botId)
     }
   }
   if (previous) {
-    sources.add(botItemCommentDraftScope(previous, uid))
+    sources.add(previous.id)
   }
   if (!sources.size) {
     return null
   }
-  const candidates = [...sources]
+  const candidates = [...sources].map((id) => {
+    const owner = { hostId: bot.hostId, id }
+    const scope = botItemCommentDraftScope(owner, uid)
+    const pending = botItemPendingCommentRecovery(
+      botItemPendingCommentsKey(owner, uid),
+      events,
+      (entry) => botItemCommentDelivered(owner, uid, entry)
+    )
+    return { scope, pending }
+  })
   const hasDraft = (key: string) => {
     const draft = readNativeChatComposerDraft(key)
     return draft.text !== '' || draft.images.length > 0
   }
-  const recoverable = () => !hasDraft(destination) && candidates.find(hasDraft)
+  const recoverable = () =>
+    !hasDraft(destination) &&
+    candidates.find(({ scope, pending }) => hasDraft(scope) || pending.available())
   return {
     available: () => Boolean(recoverable()),
     subscribe: (listener: () => void) => {
-      const stops = [destination, ...candidates].map((key) =>
-        subscribeToNativeChatComposerDraft(key, listener)
-      )
+      const stops = [subscribeToNativeChatComposerDraft(destination, listener)]
+      for (const { scope, pending } of candidates) {
+        stops.push(subscribeToNativeChatComposerDraft(scope, listener), pending.subscribe(listener))
+      }
       return () => stops.forEach((stop) => stop())
     },
     recover: () => {
@@ -104,10 +151,25 @@ export function botItemDraftRecovery(
       if (!source) {
         return
       }
+      const { scope, pending } = source
       // Recovered words must never answer a new question on the item.
       putBackBotItemReplyTarget(botItemReplyTargetDrafts, destination)
-      moveNativeChatComposerDraft(source, destination)
-      writeNativeChatDraftCache(botItemReplyTargetKey(source), '')
+      if (hasDraft(scope)) {
+        moveNativeChatComposerDraft(scope, destination)
+        writeNativeChatDraftCache(botItemReplyTargetKey(scope), '')
+        return
+      }
+      pending.recover((entry) => {
+        // Retain staged files in the destination before releasing the failed upload's lease.
+        if (entry.uploadState === 'failed') {
+          moveNativeChatStagedFiles(scope, destination)
+        }
+        return returnBotItemHeldAnswer(destination, {
+          words: botItemPendingCommentText(entry),
+          images: entry.paths,
+          skills: entry.skills ?? []
+        })
+      })
     }
   }
 }

@@ -58,14 +58,15 @@ export class BotItemsOwner extends BotItemsWrites {
     plain = false,
     skills: readonly BotItemCommentSkill[] = [],
     /** The answered ask's lines, by index, this answer skips: they close unanswered. */
-    skipped: readonly number[] = []
+    skipped: readonly number[] = [],
+    expectedBotId?: string
   ): BotItemWriteOutcome {
     assertBotItemText('text', commentText)
     if (!commentText.trim() && images.length === 0) {
       throw new BotItemError('invalid_argument', 'A comment needs its text.')
     }
     return this.transaction(() => {
-      const item = this.requireItem(uid)
+      const item = this.requireItem(uid, expectedBotId)
       const made = requestId === undefined ? null : this.ownerCommentByRequest(uid, requestId)
       if (made !== null) {
         return { uid, eventId: made }
@@ -150,15 +151,13 @@ export class BotItemsOwner extends BotItemsWrites {
   }
 
   ownerCommentByRequest(uid: string, requestId: string): number | null {
-    const row: unknown = this.db
+    const row = this.db
       .prepare(
         `SELECT id FROM item_events WHERE item_uid = ? AND kind = 'commented'
            AND json_extract(data, '$.requestId') = ? LIMIT 1`
       )
       .get(uid, requestId)
-    return typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'number'
-      ? row.id
-      : null
+    return typeof row?.id === 'number' ? row.id : null
   }
 
   private writeOwnerComment(

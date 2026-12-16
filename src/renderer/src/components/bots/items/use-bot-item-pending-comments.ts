@@ -1,7 +1,7 @@
 // The desktop's pending comments on an item: sent through the bot's host, a failure as a toast.
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botSharePersonName } from '../../../../../shared/bots/bot-home-of'
 import {
@@ -24,15 +24,19 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botErrorMessage } from '../bot-presentation'
 import { botHostTakes } from '../bot-host-capability'
 import { commentOnBotItem } from './use-bot-items'
-import { botItemCommentDraftScope, returnBotItemCommentDraft } from './bot-item-comment-draft'
+import {
+  botItemCommentDelivered,
+  botItemCommentDraftScope,
+  botItemPendingCommentsKey,
+  returnBotItemCommentDraft
+} from './bot-item-comment-draft'
 import {
   captureNativeChatStagedInput,
   hasNativeChatStagedFiles,
   hasRestoredNativeChatDraftPaths
 } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
-import { botItemClearDeliveredAnswers, botItemHeldAnswersScope } from './bot-item-held-answers'
-import { botItemClearDeliveredOtherDrafts, botItemOtherDraftsScope } from './bot-item-other-drafts'
+import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import { rereadBotItemView } from './use-bot-item-view'
 
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
@@ -99,7 +103,7 @@ export function useBotItemPendingComments(
         name: botSharePersonName({ shareViewer }, shareViewer.accountId)
       }
     : undefined
-  return usePendingComments(`${botRefKey(bot)}\0${uid}`, events, {
+  return usePendingComments(botItemPendingCommentsKey(bot, uid), events, {
     prepareAttachments: (entry) => {
       if (
         !attachSession?.runtimeEnvironmentId ||
@@ -158,20 +162,7 @@ export function useBotItemPendingComments(
     // The host has a question the item's view hasn't read: the view open now (maybe not the one this
     // was sent from, after Back and the item again) reads it, so its box stops naming the old one.
     refresh: () => rereadBotItemView(bot, uid),
-    // Its answers leave the ask's held picks and Other… words: the host has them.
-    delivered: ({ intent }) => {
-      if (!intent) {
-        return
-      }
-      if (intent.shape.decisions.length > 1) {
-        botItemClearDeliveredAnswers(
-          botItemHeldAnswersScope(bot, uid, intent.askId),
-          intent,
-          scopeKey
-        )
-      }
-      botItemClearDeliveredOtherDrafts(botItemOtherDraftsScope(bot, uid, intent.askId), intent)
-    },
+    delivered: (entry) => botItemCommentDelivered(bot, uid, entry),
     requestIds: botHostTakes(bot, BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY),
     questionIds: botHostTakes(bot, BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY),
     plain: botHostTakes(bot, BOTS_ITEM_COMMENT_PLAIN_RUNTIME_CAPABILITY),

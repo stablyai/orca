@@ -32,7 +32,8 @@ type BotItemNoting = {
   text?: string
 }
 
-type WaitDraft = { noting: BotItemNoting; text: string }
+type WaitDraft = { noting: BotItemNoting; text: string; submitting?: boolean }
+type WaitDialog = { noting: BotItemNoting; submitting?: boolean; error?: string }
 const WaitDraftContext = createContext<WaitDraft | null>(null)
 const SetWaitDraftContext = createContext<React.Dispatch<
   React.SetStateAction<WaitDraft | null>
@@ -62,7 +63,8 @@ export function useBotItemStatusNotes(
   clearSelection?: () => void
 ) {
   const t = useTranslate()
-  const [noting, setNoting] = useState<BotItemNoting | null>(null)
+  const [dialog, setDialog] = useState<WaitDialog | null>(null)
+  const noting = dialog?.noting ?? null
   const setDraft = useContext(SetWaitDraftContext)
   const discard = (opening: BotItemNoting | null) =>
     setDraft?.((draft) => (draft?.noting === opening ? null : draft))
@@ -71,14 +73,20 @@ export function useBotItemStatusNotes(
       items: readonly BotItem[],
       to: BotItemStatus,
       note?: string,
-      expected?: ReadonlyMap<string, string>
+      opening?: BotItemNoting
     ) => {
       try {
-        const groups = botItemsByBot(items, bot, expected)
+        const groups = botItemsByBot(items, bot, opening?.owners)
         if (to === 'waiting' && note === undefined) {
           const text = items.length === 1 ? items[0]?.wait?.text : undefined
-          setNoting({ items, owners: botItemOwnerKeys(groups), text })
+          setDialog({ noting: { items, owners: botItemOwnerKeys(groups), text } })
           return
+        }
+        if (opening) {
+          setDialog({ noting: opening, submitting: true })
+          setDraft?.((draft) =>
+            draft?.noting === opening ? { ...draft, submitting: true } : draft
+          )
         }
         await Promise.all(
           groups.map(([ref, mine]) =>
@@ -91,36 +99,46 @@ export function useBotItemStatusNotes(
           )
         )
         clearSelection?.()
-        if (to === 'waiting') {
-          discard(noting)
+        if (opening) {
+          discard(opening)
+          setDialog((current) => (current?.noting === opening ? null : current))
         }
       } catch (error) {
         if (error instanceof BotItemOwnerChanged) {
           clearSelection?.()
         }
-        toast.error(botItemWriteError(error, t))
+        const message = botItemWriteError(error, t)
+        if (opening) {
+          setDraft?.((draft) =>
+            draft?.noting === opening ? { ...draft, submitting: false } : draft
+          )
+          setDialog((current) =>
+            current?.noting === opening ? { noting: opening, error: message } : current
+          )
+        } else {
+          toast.error(message)
+        }
       }
     }
   )
+  const recover = (item: BotItem, text: string) => {
+    const items = [item]
+    const opening = { items, owners: botItemOwnerKeys(botItemsByBot(items, bot)), text }
+    setDialog({ noting: opening })
+    setDraft?.({ noting: opening, text })
+  }
   return {
     move,
-    recover: (item: BotItem, text: string) => {
-      const items = [item]
-      const opening = { items, owners: botItemOwnerKeys(botItemsByBot(items, bot)), text }
-      setNoting(opening)
-      setDraft?.({ noting: opening, text })
-    },
+    // A remount interrupts the dialog even if the item later returns to the same bot.
+    recover: noting ? null : recover,
     dialog: (
       <BotItemStatusNoteDialog
-        noting={noting}
+        dialog={dialog}
         onEdit={(opening, text) => setDraft?.({ noting: opening, text })}
-        onDone={({ items, owners }, note) => {
-          setNoting(null)
-          void move(items, 'waiting', note, owners)
-        }}
+        onDone={(opening, note) => void move(opening.items, 'waiting', note, opening)}
         onClose={() => {
           discard(noting)
-          setNoting(null)
+          setDialog(null)
         }}
       />
     )
@@ -128,18 +146,20 @@ export function useBotItemStatusNotes(
 }
 
 function BotItemStatusNoteDialog({
-  noting,
+  dialog,
   onEdit,
   onDone,
   onClose
 }: {
   /** Null while closed. */
-  noting: BotItemNoting | null
+  dialog: WaitDialog | null
   onEdit: (noting: BotItemNoting, text: string) => void
   onDone: (noting: BotItemNoting, note: string) => void
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const noting = dialog?.noting ?? null
+  const submitting = Boolean(dialog?.submitting)
   const [note, setNote] = useState('')
   // Each opening starts from its own line, never what an earlier one left; closing keeps its words.
   const [shown, setShown] = useState<BotItemNoting | null>(null)
@@ -150,9 +170,8 @@ function BotItemStatusNoteDialog({
   const count = shown?.items.length ?? 0
   const title = shown?.items[0]?.title ?? ''
   const submit = (): void => {
-    if (noting && note.trim()) {
+    if (noting && !submitting && note.trim()) {
       onDone(noting, note.trim())
-      setNote('')
     }
   }
   return (
@@ -174,6 +193,7 @@ function BotItemStatusNoteDialog({
           <Input
             autoFocus
             value={note}
+            readOnly={submitting}
             maxLength={BOT_ITEM_LIMITS.wait}
             placeholder={t('bots.items.wait.placeholder', 'Waiting on')}
             onChange={(event) => {
@@ -184,11 +204,16 @@ function BotItemStatusNoteDialog({
             }}
           />
         </form>
+        {dialog?.error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {dialog.error}
+          </p>
+        ) : null}
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={onClose}>
             {t('bots.items.wait.keep', 'Cancel')}
           </Button>
-          <Button size="sm" disabled={!note.trim()} onClick={submit}>
+          <Button size="sm" disabled={submitting || !note.trim()} onClick={submit}>
             {t('bots.items.wait.confirm', 'Set Waiting')}
           </Button>
         </DialogFooter>

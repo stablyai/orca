@@ -37,7 +37,7 @@ function addItem(
 }
 
 describe('passive ORCA:ITEMS wake suppression', () => {
-  it('rolls back Waiting and Snooze batches when a resolved item changes bots before the write', async () => {
+  it('rejects comments and rolls back Waiting and Snooze batches if a resolved item changes bots', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW })
     onTestFinished(() => {
       vi.useRealTimers()
@@ -51,6 +51,8 @@ describe('passive ORCA:ITEMS wake suppression', () => {
     } as never
     const status = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.status')!
     const snooze = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.snooze')!
+    const comment = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.comment')!
+    const posting = comment.handler({ item: uids[1]!, text: 'Private reply' }, context)
     const waiting = status.handler(
       { botId: BOT.botId, items: uids, status: 'waiting', note: 'Private note' },
       context
@@ -63,8 +65,9 @@ describe('passive ORCA:ITEMS wake suppression', () => {
       },
       context
     )
-    // Both handlers have read the original rows and yielded before entering their transactions.
+    // The handlers have read the original rows and yielded before entering their transactions.
     store.reassign(uids[1]!, { kind: 'bot', botId: 'bot-2', name: 'Release' }, OWNER)
+    await expect(posting).rejects.toMatchObject({ code: 'not_found' })
     await expect(waiting).rejects.toMatchObject({ code: 'not_found' })
     await expect(hiding).rejects.toMatchObject({ code: 'not_found' })
     for (const uid of uids) {

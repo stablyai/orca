@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { useSyncExternalStore } from 'react'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { botItemAskText, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
@@ -24,7 +25,7 @@ import {
   stageNativeChatDraftFile
 } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../../native-chat/drafts/native-chat-draft-scope'
-import { botItemCommentDraftScope } from './bot-item-comment-draft'
+import { botItemCommentDraftScope, botItemDraftRecovery } from './bot-item-comment-draft'
 import {
   botItemHeldAnswersScope,
   returnBotItemHeldAnswer,
@@ -272,6 +273,42 @@ it('reads the later ask in the same view, and leaves other failures to Retry', a
   hostAsks(uid, askEvent('e3', 'Merge PR #22 and #23?'))
   await act(async () => settle!.refuse('item_changed'))
   await shown(view, (read) => read.item?.waitingAsk === 'e3')
+})
+
+it('recovers a late failure once after reassignment and retires a send confirmed by the new read', async () => {
+  const uid = 'late-failure'
+  const next = { ...bot, id: 'next' }
+  const item = {
+    ...itemAsking(uid, askEvent('e2', 'Ship it?')),
+    owner: { botId: next.id, name: null }
+  }
+  const source = renderHook(() => useBotItemPendingComments(bot, uid, []))
+  await act(async () => {
+    source.result.current.send('Already sent', [], 'e2', 'e2')
+    source.result.current.send('Review screenshot', ['/check.png'], 'e2')
+  })
+  const [first] = source.result.current.shown
+  source.unmount()
+  const event = {
+    ...first!.event,
+    id: 'e3',
+    data: { text: 'Already sent', requestId: first!.requestId }
+  }
+  const recovery = botItemDraftRecovery(next, uid, item, [event], bot)!
+  const destination = botItemCommentDraftScope(next, uid)
+  const watch = renderHook(() => useSyncExternalStore(recovery.subscribe, recovery.available))
+  await act(async () => settle!.refuse('item_changed'))
+  expect(watch.result.current).toBe(false)
+  await act(async () => settle!.refuse('not_found'))
+  expect(watch.result.current).toBe(true)
+  expect(readNativeChatComposerDraft(destination).text).toBe('')
+  act(() => recovery.recover())
+  expect(readNativeChatComposerDraft(destination)).toMatchObject({
+    text: 'Review screenshot',
+    images: [{ path: '/check.png' }]
+  })
+  const reopened = renderHook(() => useBotItemPendingComments(bot, uid, []))
+  expect(reopened.result.current.shown).toEqual([])
 })
 
 it('stamps the shared viewer on optimistic pending comments so a teammate sees You instead of the owner name', async () => {

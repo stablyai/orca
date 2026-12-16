@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { BotRef } from '@/lib/bot-hosts'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { useBotItemWaitDraft } from './BotItemStatusNoteDialog'
 import { botItemDraftRecovery } from './bot-item-comment-draft'
@@ -27,7 +27,7 @@ export function BotItemViewNotice({
   uid: string
   view: BotItemViewRead
   previousBot?: BotRef
-  recoverWait: (item: BotItem, text: string) => void
+  recoverWait: ((item: BotItem, text: string) => void) | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const draft = useBotItemWaitDraft()
@@ -39,11 +39,10 @@ export function BotItemViewNotice({
     return null
   }
   const recovery = botItemDraftRecovery(bot, uid, item, view.events, previousBot)
-  const source = draft?.noting.owners.get(uid)
   return (
     <>
       {recovery ? <BotItemDraftRecovery recovery={recovery} /> : null}
-      {source && source !== botRefKey(bot) && draft?.text.trim() ? (
+      {recoverWait && draft?.noting.owners.has(uid) && !draft.submitting && draft.text.trim() ? (
         <DraftNotice onRecover={() => recoverWait(item, draft.text)}>
           {t(
             'bots.items.wait.previousDraft',
