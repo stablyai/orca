@@ -20,6 +20,7 @@ import {
 
 const INTERRUPTED_ATTACH_PROBE_MS = 1000
 const CLOSE_TARGET_TIMEOUT_MS = 5_000
+const HTTP_DISCOVERY_TIMEOUT_MS = 2_000
 const TARGET_CLOSE_POLL_MS = 50
 const closingByEndpoint = new Map<string, Promise<void>>()
 const TargetList = lazyZodSchema(() =>
@@ -27,6 +28,9 @@ const TargetList = lazyZodSchema(() =>
 )
 
 const BrowserVersion = lazyZodSchema(() => z.object({ webSocketDebuggerUrl: z.string() }))
+const BrowserTargetList = lazyZodSchema(() =>
+  z.array(z.object({ type: z.string().optional(), webSocketDebuggerUrl: z.string().optional() }))
+)
 
 export class AttachedChromiumTabs {
   private readonly ownedTargetIds = new Set<string>()
@@ -189,12 +193,8 @@ async function resolveConfiguredChromiumBrowserCdpUrl(
   signal?: AbortSignal
 ): Promise<string> {
   const endpoint = parseChromiumCdpEndpoint(cdpEndpoint)
-  const failure = new BrowserError(
-    'browser_error',
-    'Could not discover the browser DevTools connection.'
-  )
   if (!endpoint) {
-    throw failure
+    throw new BrowserError('browser_error', 'Could not discover the browser DevTools connection.')
   }
   if (endpoint.protocol === 'ws:' || endpoint.protocol === 'wss:') {
     return cdpEndpoint
@@ -206,28 +206,55 @@ async function resolveConfiguredChromiumBrowserCdpUrl(
     return endpoint.href
   }
   endpoint.port ||= '9222'
-  const discoveryUrl = new URL('/json/version', endpoint)
+  const version = BrowserVersion.safeParse(
+    await readChromiumDiscovery(endpoint, '/json/version', signal)
+  ).data
+  let socket = parseDiscoveredBrowserSocket(version?.webSocketDebuggerUrl)
+  if (!socket) {
+    const targets = BrowserTargetList.safeParse(
+      await readChromiumDiscovery(endpoint, '/json/list', signal)
+    ).data
+    const browser = targets?.find((target) => target.type === 'browser') ?? targets?.[0]
+    socket = parseDiscoveredBrowserSocket(browser?.webSocketDebuggerUrl)
+  }
+  signal?.throwIfAborted()
+  // Keep the configured authority behind proxies. Chrome's UI-based debugging can expose
+  // only /devtools/browser; cleanup verifies that connection with Target.getTargets.
+  const query = new URLSearchParams(endpoint.search)
+  endpoint.protocol = socketProtocol
+  endpoint.pathname = socket?.pathname ?? '/devtools/browser'
+  endpoint.search = socket?.search ?? ''
+  for (const [key, value] of query) {
+    endpoint.searchParams.append(key, value)
+  }
+  return endpoint.href
+}
+
+function parseDiscoveredBrowserSocket(value?: string): URL | null {
+  const socket = value ? parseChromiumCdpEndpoint(value) : null
+  return socket && (socket.protocol === 'ws:' || socket.protocol === 'wss:') ? socket : null
+}
+
+async function readChromiumDiscovery(
+  endpoint: URL,
+  path: '/json/version' | '/json/list',
+  signal?: AbortSignal
+): Promise<unknown> {
+  signal?.throwIfAborted()
+  const timeout = AbortSignal.timeout(HTTP_DISCOVERY_TIMEOUT_MS)
   try {
-    const response = await fetch(discoveryUrl, { signal, redirect: 'error' })
+    const response = await fetch(new URL(path, endpoint), {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      redirect: 'error'
+    })
     if (!response.ok) {
       await response.body?.cancel()
-      throw failure
+      return undefined
     }
-    const { webSocketDebuggerUrl } = BrowserVersion.parse(await response.json())
-    const socket = parseChromiumCdpEndpoint(webSocketDebuggerUrl)
-    if (!socket || (socket.protocol !== 'ws:' && socket.protocol !== 'wss:')) {
-      throw failure
-    }
-    // Chrome behind a proxy can report an internal authority. Keep the configured host and TLS.
-    const query = new URLSearchParams(endpoint.search)
-    endpoint.protocol = socketProtocol
-    endpoint.pathname = socket.pathname
-    endpoint.search = socket.search
-    for (const [key, value] of query) {
-      endpoint.searchParams.append(key, value)
-    }
-    return endpoint.href
+    return await response.json()
   } catch {
-    throw failure
+    // A failed or unsupported discovery route must not prevent trying the next one.
+    signal?.throwIfAborted()
+    return undefined
   }
 }

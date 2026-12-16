@@ -136,7 +136,12 @@ describe('AttachedChromiumTabs', () => {
     expect(vi.mocked(withExternalChromiumBrowserCdp).mock.lastCall?.[0]).toBe(endpoint)
   })
 
-  it.each(['WebSocket', 'HTTP discovery'] as const)(
+  it.each([
+    'WebSocket',
+    'HTTP version discovery',
+    'HTTP target discovery',
+    'HTTP socket fallback'
+  ] as const)(
     'uses configured %s to close a registered target when the driver cannot report its endpoint',
     async (connection) => {
       const { pages, send } = mockBrowser([target, ownerTarget])
@@ -147,13 +152,22 @@ describe('AttachedChromiumTabs', () => {
       const socketRequests: string[] = []
       const server = createServer((request, response) => {
         discoveryRequests.push(request.url ?? '')
-        if (request.url !== '/json/version') {
-          response.writeHead(404).end()
+        if (connection === 'HTTP version discovery' && request.url === '/json/version') {
+          response
+            .writeHead(200, { 'Content-Type': 'application/json' })
+            .end(JSON.stringify({ webSocketDebuggerUrl: discoveredSocketUrl }))
           return
         }
-        response
-          .writeHead(200, { 'Content-Type': 'application/json' })
-          .end(JSON.stringify({ webSocketDebuggerUrl: discoveredSocketUrl }))
+        if (connection === 'HTTP target discovery' && request.url === '/json/list') {
+          response.writeHead(200, { 'Content-Type': 'application/json' }).end(
+            JSON.stringify([
+              { type: 'page', webSocketDebuggerUrl: 'ws://chrome.internal/devtools/page/fixture' },
+              { type: 'browser', webSocketDebuggerUrl: discoveredSocketUrl }
+            ])
+          )
+          return
+        }
+        response.writeHead(404).end()
       })
       const sockets = new WebSocketServer({ server })
       sockets.on('connection', (socket, request) => {
@@ -170,7 +184,10 @@ describe('AttachedChromiumTabs', () => {
         throw new Error('Expected a listening TCP address')
       }
       const host = `127.0.0.1:${address.port}`
-      const socketPath = '/devtools/browser/fixture?profile=fixture&key=example'
+      const socketPath =
+        connection === 'HTTP socket fallback'
+          ? '/devtools/browser?key=example'
+          : '/devtools/browser/fixture?profile=fixture&key=example'
       const configuredEndpoint =
         connection === 'WebSocket' ? `ws://${host}${socketPath}` : `http://${host}?key=example`
       try {
@@ -184,7 +201,14 @@ describe('AttachedChromiumTabs', () => {
         await expect(tabs.start()).rejects.toThrow('Browser driver disconnected')
         await tabs.closeAll(1000)
         expect([...pages]).toEqual([ownerTarget])
-        expect(discoveryRequests).toEqual(connection === 'WebSocket' ? [] : ['/json/version'])
+        expect(discoveryRequests).toEqual(
+          {
+            WebSocket: [],
+            'HTTP version discovery': ['/json/version'],
+            'HTTP target discovery': ['/json/version', '/json/list'],
+            'HTTP socket fallback': ['/json/version', '/json/list']
+          }[connection]
+        )
         expect(socketRequests).toEqual([socketPath])
         expect(run).toHaveBeenCalledTimes(2)
       } finally {
