@@ -1,11 +1,12 @@
 import { translate } from '@/i18n/i18n'
+import type { SettingsSearchEntry } from '../search/settings-search'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { getHiddenWorkspacesSearchCatalog } from './hidden-workspaces-search'
+import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
 
-const getNotificationsCatalog = createLocalizedCatalog(() => [
+const getNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate(
       'auto.components.settings.notifications.search.25f58f061f',
@@ -128,6 +129,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.notifications.search.mute', 'mute')
     ]
   },
+  createHiddenWorkspacesSearchEntry(),
   {
     title: translate(
       'auto.components.settings.notifications.search.8eeee85a4f',
@@ -287,10 +289,9 @@ const getDockBadgeCatalog = createLocalizedCatalog(() => [
   }
 ])
 
-export function getNotificationsPaneSearchEntries(): ReturnType<typeof getNotificationsCatalog> {
-  const entries = [...getNotificationsCatalog(), ...getHiddenWorkspacesSearchCatalog()]
+export function getNotificationsPaneSearchEntries(): SettingsSearchEntry[] {
   // Only the macOS desktop app shows the Dock row.
   return getRendererAppPlatform() === 'darwin' && !isWebClientLocation()
-    ? [...entries, ...getDockBadgeCatalog()]
-    : entries
+    ? [...getNotificationsCatalog(), ...getDockBadgeCatalog()]
+    : getNotificationsCatalog()
 }
