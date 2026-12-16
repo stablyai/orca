@@ -1,7 +1,8 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { defaultRangeExtractor, elementScroll, type Range } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
+import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
@@ -51,6 +52,7 @@ export function BotGroupMessageList({
   roomRows,
   sessions,
   onStop,
+  replyBots,
   onReply,
   scrollMessageToTop
 }: {
@@ -74,9 +76,12 @@ export function BotGroupMessageList({
   roomRows: BotGroupTranscriptRows
   sessions: ReadonlyMap<string, BotGroupSession>
   onStop: (botId?: string) => void
+  replyBots: readonly Bot[]
   onReply: (botId: string) => void
   scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
 }): React.JSX.Element {
+  // A member can rejoin with a new session while their historical turns stay revoked.
+  const replyIds = useMemo(() => new Set(replyBots.map((bot) => bot.id)), [replyBots])
   const virtualizerScrollOffset = useRef<(() => number | null | undefined) | null>(null)
   const { scrollMargin, sizerRef, syncHistoryInset } = useNativeChatScrollMargin({
     scrollRef,
@@ -326,7 +331,7 @@ export function BotGroupMessageList({
                     roomRows={roomRows}
                     session={sessions.get(turn.sessionId)}
                     onStop={onStop}
-                    onReply={onReply}
+                    onReply={replyIds.has(turn.botId) ? onReply : undefined}
                     scrollMessageToTop={scrollMessageToTop}
                   />
                 ))}

@@ -17,6 +17,7 @@ import {
 } from '../editor/save/flush/editor-pending-flush'
 import { EditorRevealFlash } from './editor-reveal/EditorRevealFlash'
 import { PaneCard } from './panel/PaneCard'
+import { useUnparkedEditorSlotPresence } from '../terminal/workbench/unparked-editor-slot-presence'
 
 const EditorPanel = lazy(() => import('../editor/EditorPanel'))
 
@@ -40,6 +41,7 @@ function canSafelyParkHiddenEditor(fileId: string, viewStateId: string): boolean
 }
 
 type TabGroupEditorSlotProps = {
+  worktreeId: string
   activeFileId: string
   activeViewStateId: string
   isVisible: boolean
@@ -49,6 +51,7 @@ type TabGroupEditorSlotProps = {
 }
 
 export function TabGroupEditorSlot({
+  worktreeId,
   activeFileId,
   activeViewStateId,
   isVisible,
@@ -58,6 +61,8 @@ export function TabGroupEditorSlot({
 }: TabGroupEditorSlotProps): React.JSX.Element | null {
   const t = useTranslate()
   const [parked, setParked] = useState(!isVisible)
+  // Keep split-layout release blocked until parked Monaco model disposal settles on the next tick.
+  const [disposalSettled, setDisposalSettled] = useState(!isVisible)
   const hasMountedEditorRef = useRef(isVisible)
   const slotNodeRef = useRef<HTMLDivElement | null>(null)
   const attachSlotNode = useCallback(
@@ -92,9 +97,16 @@ export function TabGroupEditorSlot({
     'inactive' as const
   )
 
-  if (isVisible && parked) {
-    setParked(false)
+  if (isVisible && (parked || disposalSettled)) {
+    if (parked) {
+      setParked(false)
+    }
+    if (disposalSettled) {
+      setDisposalSettled(false)
+    }
   }
+
+  useUnparkedEditorSlotPresence(worktreeId, isVisible || !parked || !disposalSettled)
 
   useEffect(() => {
     if (!parked) {
@@ -128,12 +140,17 @@ export function TabGroupEditorSlot({
   }, [activeFileId, activeViewStateId, hasDiffCommentDraft, isVisible, parkPolicy, parked])
 
   useEffect(() => {
-    if (isVisible || !parked || !hasMountedEditorRef.current) {
+    if (isVisible || !parked) {
+      return
+    }
+    if (!hasMountedEditorRef.current) {
+      setDisposalSettled(true)
       return
     }
     // Defer until after MonacoEditor's unmount detaches its model; cancel if revealed first.
     const timer = window.setTimeout(() => {
       disposeParkedEditorModels(activeFileId)
+      setDisposalSettled(true)
     }, 0)
     return () => {
       window.clearTimeout(timer)

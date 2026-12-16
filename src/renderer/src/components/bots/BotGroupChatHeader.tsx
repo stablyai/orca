@@ -32,7 +32,7 @@ export function BotGroupChatHeader({
         '@container/bot-chat-header relative flex shrink-0 items-center gap-1.5',
         searching
           ? 'min-h-10 justify-end px-2 py-0.5 [&>[data-native-chat-find-bar]]:static [&>[data-native-chat-find-bar]]:max-w-[calc(100%-var(--spacing)*9)] [&>[data-native-chat-find-bar]]:shadow-none'
-          : 'h-10 justify-center px-11 [@container(height<15rem)]:h-8'
+          : 'h-10 before:min-w-10 before:flex-1 after:min-w-2 after:flex-1 [@container(height<15rem)]:h-8'
       )}
     >
       <NativeChatJumpTarget searching={searching} />
@@ -41,9 +41,16 @@ export function BotGroupChatHeader({
       ) : (
         <>
           {members.length ? (
-            <BotGroupFaces faces={botGroupFaces(members, botRefKey)} slot={24} className="size-6" />
+            <BotGroupFaces
+              faces={botGroupFaces(members, botRefKey)}
+              slot={24}
+              className="size-pane-card-header"
+            />
           ) : null}
-          <h2 className="truncate text-sm font-medium text-chat-foreground" title={title}>
+          <h2
+            className="truncate text-[length:min(var(--text-sm),var(--chat-ui-size))] font-medium text-chat-foreground @max-[20rem]/bot-chat-header:text-xs"
+            title={title}
+          >
             {title}
           </h2>
         </>

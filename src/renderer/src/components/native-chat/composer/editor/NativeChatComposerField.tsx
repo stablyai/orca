@@ -1,4 +1,5 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
+import { NativeChatPromptHint } from './NativeChatPromptHint'
 import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
@@ -127,19 +128,15 @@ export function NativeChatComposerField({
   const editorSelect = useLatestHandler(onTextareaSelect)
   // An open picker takes Tab first; another mode's hint outranks the suggestion.
   const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
-  const placeholderSuggestion =
+  const acceptsSuggestion =
     !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
-      ? suggestion
-      : undefined
-  // A disabled box already dims to half, so its hint keeps the faint tone.
-  const showsIdleHint =
-    idleHint != null &&
-    !disabled &&
-    !launchPrompt &&
-    !editSession &&
-    !goalMode?.active &&
-    placeholderHint == null &&
-    suggestion == null
+  const placeholderSuggestion = acceptsSuggestion ? suggestion : undefined
+  const idle = acceptsSuggestion && suggestion == null
+  const showsIdleHint = idle && idleHint != null
+  const compactHint =
+    idle && !isDictating && !afterStop && hasPty && canSend
+      ? (idleHint ?? t('bots.chat.mentionPlaceholder', 'Ask anything, @ or /'))
+      : null
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
@@ -296,7 +293,7 @@ export function NativeChatComposerField({
                 ))}
               </div>
             ) : null}
-            <div className="group/suggestion relative">
+            <NativeChatPromptHint compact={compactHint} room={showsIdleHint}>
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
                 positionTarget={positionTarget}
@@ -337,11 +334,10 @@ export function NativeChatComposerField({
                           nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
                 }
                 // Let layout handle wrapping and touch targets without JS measurement: docked chat caps the composer at 50% of the pane (8–20 lines, subtracting calc(var(--spacing)*25) for ~98px chrome, and yielding under 60cqh minus chrome/attachment height on short panes so NativeChatDock stays at level 0); launch prompt caps at 6 lines; queued edit at 8 lines.
-                // An empty launch prompt also grows to fit a wrapping placeholder: a paragraph-wide float that keeps its height, with a zero-width margin box so the caret line stays put.
                 className={cn(
                   'w-full bg-transparent px-2 py-1 text-sm outline-none',
                   launch
-                    ? 'min-h-7 max-h-[calc(6lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]'
+                    ? 'min-h-7 max-h-[calc(6lh+0.5rem)] text-foreground placeholder:text-muted-foreground'
                     : [
                         editSession
                           ? 'max-h-[calc(8lh+0.5rem)]'
@@ -357,6 +353,11 @@ export function NativeChatComposerField({
                     !editSession &&
                     imageAttachments.length > 0 &&
                     '[[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:not(:has([data-native-chat-question-card]))_&]:max-h-[max(4.5rem,calc(3lh+0.5rem))]',
+                  // A zero-width margin box keeps the caret put while a wrapping placeholder grows.
+                  (launch || compactHint) &&
+                    '[&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]',
+                  compactHint &&
+                    '@max-[21em]/composer-hint:h-full @max-[21em]/composer-hint:[&_p.is-editor-empty:only-child]:before:hidden',
                   // A room's own hint is a reminder, not a status, so it reads paler than faint text.
                   showsIdleHint && '[&_p.is-editor-empty:only-child]:before:!text-chat-hint',
                   !launch &&
@@ -374,7 +375,7 @@ export function NativeChatComposerField({
                   onAccept={acceptSuggestion}
                 />
               ) : null}
-            </div>
+            </NativeChatPromptHint>
             <div
               className={cn(
                 'flex flex-wrap items-center gap-2 pt-0.5',

@@ -68,7 +68,7 @@ type BotGroupTurnProps = {
   tabId: string
   isVisible: boolean
   onStop: (botId: string) => void
-  onReply: (botId: string) => void
+  onReply?: (botId: string) => void
   scrollMessageToTop: (element: HTMLElement) => void
 }
 
@@ -312,6 +312,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
         : savedEnded
           ? t('components.agentChildRow.ended', 'Ended')
           : undefined
+  const canStop = !turn.revoked && !rejection && (working || waiting)
+  const memberName = { value0: turn.botName }
   const noReplyKind =
     (!settledLifecycle || turn.continuedBy !== undefined) && !rejection && messages.length === 0
       ? botGroupSavedTurnNoReplyKind(turn)
@@ -355,32 +357,32 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
               lifecycle || savedStatus || (turn.revoked && groupId) ? toggleExpanded : undefined
             }
             actions={
-              turn.revoked ? null : (
+              canStop || onReply ? (
                 <>
-                  {!rejection && (working || waiting) ? (
+                  {canStop ? (
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      aria-label={t('bots.groups.stopValue', 'Stop {{value0}}', {
-                        value0: turn.botName
-                      })}
+                      className="pointer-coarse:size-11 @max-[13em]/turn:pointer-coarse:size-8"
+                      aria-label={t('bots.groups.stopValue', 'Stop {{value0}}', memberName)}
                       onClick={() => onStop(turn.botId)}
                     >
                       <Square className="size-3" />
                     </Button>
                   ) : null}
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t('bots.groups.replyToValue', 'Reply to {{value0}}', {
-                      value0: turn.botName
-                    })}
-                    onClick={() => onReply(turn.botId)}
-                  >
-                    <Reply className="size-3.5" />
-                  </Button>
+                  {onReply ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="pointer-coarse:size-11 @max-[13em]/turn:pointer-coarse:size-8"
+                      aria-label={t('bots.groups.replyToValue', 'Reply to {{value0}}', memberName)}
+                      onClick={() => onReply(turn.botId)}
+                    >
+                      <Reply className="size-3.5" />
+                    </Button>
+                  ) : null}
                 </>
-              )
+              ) : null
             }
           />
           {rejection ? (

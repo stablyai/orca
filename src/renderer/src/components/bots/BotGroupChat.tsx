@@ -339,6 +339,7 @@ export function BotGroupChat({
                       roomRows={rows}
                       sessions={sessions}
                       onStop={stop}
+                      replyBots={localBots}
                       onReply={reply}
                       scrollMessageToTop={scrollMessageToTop}
                     />
