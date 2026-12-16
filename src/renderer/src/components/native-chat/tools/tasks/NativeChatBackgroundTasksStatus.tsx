@@ -50,7 +50,6 @@ function workerChildren(row: AgentChildRowModel): AgentChildRowModel[] {
 export function NativeChatBackgroundTasksStatus(liveProps: {
   tasks: readonly AgentSessionBackgroundTask[]
   settledTasks: readonly AgentSessionBackgroundTask[]
-  /** The main agent's own running commands; listed as commands, never as workers. */
   foregroundCommands?: readonly StructuredSessionRunningCommand[]
   /** The host's child views, when it publishes them; rows then read these instead of the tasks. */
   childViews?: readonly AgentChildWorkView[]
@@ -135,7 +134,8 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       ...(liveProps.foregroundCommands ?? []).map((command) => ({
         id: command.id,
         kind: 'command',
-        state: 'running' as const
+        state: 'running' as const,
+        foreground: true as const
       })),
       ...countGroups.flatMap((group) =>
         group.tasks

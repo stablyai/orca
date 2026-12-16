@@ -24,11 +24,11 @@ export function useForegroundCommandPresence(
     setLast({ key, commands })
   }
   const [shown, setShown] = useState(false)
-  if (shown && !live) {
+  const running = commands.length > 0
+  if (shown && !(live && (visible || running))) {
     setShown(false)
   }
   const firstSeen = useRef(new Map<string, number>())
-  const running = commands.length > 0
   useEffect(() => {
     const seen = firstSeen.current
     const now = Date.now()

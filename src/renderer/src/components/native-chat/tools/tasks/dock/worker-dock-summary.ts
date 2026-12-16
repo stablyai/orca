@@ -10,6 +10,7 @@ import {
   workerDockWorkerCount
 } from './worker-dock-labels'
 import type { WorkerDockRowView } from './WorkerDockRow'
+import type { WorkerDockIdentity } from './worker-dock-groups'
 
 /** The tray's count in words. `chip` is the short form ("2 subagents · 1 command", "1 command
  *  running · 1 background command"); `spoken` always names commands in full ("2 subagents, 1
@@ -51,8 +52,8 @@ export function workerDockCountText(
 }
 
 export function workerDockSummary(
-  identities: readonly { id: string; state: WorkerDockRowView['state']; kind?: string }[],
-  rows: ReadonlyMap<string, Pick<WorkerDockRowView, 'kind' | 'foreground'>>,
+  identities: readonly WorkerDockIdentity[],
+  rows: ReadonlyMap<string, WorkerDockRowView>,
   t: Translate
 ) {
   let failures = 0
@@ -65,7 +66,7 @@ export function workerDockSummary(
   for (const row of identities) {
     const kind = row.kind ?? rows.get(row.id)?.kind ?? 'worker'
     kinds.add(kind)
-    foreground += rows.get(row.id)?.foreground ? 1 : 0
+    foreground += row.foreground ? 1 : 0
     // Orchestration workers, provider subagents, and background commands are counted apart.
     if (workerDockIsSubagentKind(kind)) {
       subagents++

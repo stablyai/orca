@@ -32,7 +32,6 @@ import {
 export type WorkerDockRowView = WorkerDockEntry & {
   /** The main agent's own command, listed only here: counted apart, with nothing to open. */
   foreground?: true
-  /** A command's title is the provider's description of it, not the command line. */
   proseTitle?: true
   retired?: boolean
   providerId?: string
@@ -98,7 +97,6 @@ export const WorkerDockRow = memo(function WorkerDockRow({
 }: {
   /** The identity's id, for a row whose details are still loading. */
   id?: string
-  /** A background command listed beside the main agent's own: line 2 says it runs in the background. */
   inBackground?: boolean
   row: WorkerDockRowView | undefined
   mixed: boolean
@@ -142,23 +140,22 @@ export const WorkerDockRow = memo(function WorkerDockRow({
       : ''
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
+  const background = inBackground
+    ? t('components.native-chat.workerDock.inBackground', 'In background')
+    : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
     row ? workerDockSpokenTitle(row.kind, title) : title,
     row?.kind === 'worker' ? workerDockAgentLabel(row.agent, t) : '',
     state,
-    progress,
+    progress || background,
     remote
   ]
     .filter(Boolean)
     .join(' · ')
   // Line 2 only when it says something the icon and title do not: a state other than plain running,
   // else its note (the label above also says when the note was written).
-  const detail =
-    row && row.state !== 'running'
-      ? state
-      : progressNote ||
-        (inBackground ? t('components.native-chat.workerDock.inBackground', 'In background') : '')
+  const detail = row && row.state !== 'running' ? state : progressNote || background
   return (
     <div
       data-worker-dock-row={rowId}

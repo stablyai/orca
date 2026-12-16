@@ -2,19 +2,17 @@ import { expect, it } from 'vitest'
 import { translate } from '@/i18n/i18n'
 import { workerDockSummary } from './worker-dock-summary'
 import { workerDockRegionLabel } from './worker-dock-labels'
-import type { WorkerDockRowView } from './WorkerDockRow'
 
-type Row = Pick<WorkerDockRowView, 'id' | 'kind' | 'foreground'>
+type Row = { id: string; kind: string; foreground?: true }
 const worker = (id: string): Row => ({ id, kind: 'worker' })
 const subagent = (id: string): Row => ({ id, kind: 'agent' })
 const own = (id: string): Row => ({ id, kind: 'command', foreground: true })
 const background = (id: string): Row => ({ id, kind: 'command' })
 
 function words(list: Row[]) {
-  const rows = new Map(list.map((row) => [row.id, row]))
   const summary = workerDockSummary(
-    list.map((row) => ({ id: row.id, kind: row.kind, state: 'running' as const })),
-    rows,
+    list.map((row) => ({ ...row, state: 'running' as const })),
+    new Map(),
     translate
   )
   return {

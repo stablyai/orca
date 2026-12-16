@@ -101,6 +101,13 @@ it('waits with no timer in a hidden pane and clears its timer on unmount', () =>
   advance(0)
   expect(view.result.current).toEqual(['build'])
 
+  // A command that ends while hidden drops the latch: the next one still waits its second.
+  view.rerender({ commands: NONE, visible: false })
+  view.rerender({ commands: [command('lint')], visible: true })
+  expect(view.result.current).toEqual([])
+  advance(1_000)
+  expect(view.result.current).toEqual(['lint'])
+
   view.rerender({ commands: NONE, visible: true })
   expect(vi.getTimerCount()).toBe(1)
   view.unmount()
