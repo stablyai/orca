@@ -59,6 +59,10 @@ const toContent = (c: string | LarkRawRecord): string =>
 const pageQuery = (base: Record<string, string>, pageToken?: string): string =>
   new URLSearchParams({ ...base, ...(pageToken ? { page_token: pageToken } : {}) }).toString()
 
+function firstDisplayName(id: string, ...values: unknown[]): string | undefined {
+  return values.map((value) => asLarkString(value)?.trim()).find((name) => name && name !== id)
+}
+
 function parseMessageResult(data: LarkRawRecord | null): LarkMessageResult {
   return {
     messageId: asLarkString(data?.message_id) ?? '',
@@ -273,6 +277,31 @@ export class LarkRestClient {
       const openId = asLarkString(rec.member_id)
       return openId ? { openId, name: asLarkString(rec.name) ?? openId } : null
     })
+  }
+
+  async getChatName(chatId: string, language: 'zh_cn' | 'en_us'): Promise<string | undefined> {
+    const response = await this.transport.authedJson('GET', `/open-apis/im/v1/chats/${enc(chatId)}`)
+    const data = asLarkRecord(response.data)
+    const names = asLarkRecord(data?.i18n_names)
+    return firstDisplayName(chatId, names?.[language], data?.name)
+  }
+
+  async getMessageSenderName(messageId: string, openId: string): Promise<string | undefined> {
+    const response = await this.transport.authedJson(
+      'GET',
+      `/open-apis/im/v1/messages/${enc(messageId)}?user_id_type=open_id&with_sender_name=true`
+    )
+    return mapPageItems(asLarkRecord(response.data), (item) => {
+      const sender = asLarkRecord(item.sender)
+      if (sender?.id !== openId) {
+        return null
+      }
+      const names = asLarkRecord(sender.sender_i18n_names)
+      return (
+        firstDisplayName(openId, names?.en_us, sender.sender_name, names?.zh_cn, names?.ja_jp) ??
+        null
+      )
+    }).items[0]
   }
 
   async getApplicationCreator(

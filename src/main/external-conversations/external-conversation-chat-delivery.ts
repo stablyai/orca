@@ -264,7 +264,12 @@ export class ChatDeliveries {
     } else {
       // Marked first, so a turn the link joins is the delivery's.
       this.delivered.add(chat.sessionId)
-      this.link(key, target, delivery.asker?.text ?? delivery.text, delivery.asker)
+      this.link(
+        key,
+        target,
+        delivery.initialTitle ?? delivery.asker?.text ?? delivery.text,
+        delivery.asker
+      )
     }
     return outcome
   }
