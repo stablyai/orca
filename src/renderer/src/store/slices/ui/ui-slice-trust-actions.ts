@@ -1,3 +1,4 @@
+import { findLastVisitedLiveWorkspaceId } from './workspace-navigation-history'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { getSetupScriptPromptDismissalKey } from '../../../runtime/repo-hooks/setup-script-prompt'
 import {
@@ -5,7 +6,7 @@ import {
   withOrcaHookScriptConfirmed
 } from '../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 
-export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
+export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
     trustedOrcaHooks: {},
     markOrcaHookScriptConfirmed: (repoId, kind, contentHash) =>
@@ -206,6 +207,66 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ worktreeCardsMinimalDisplayIntroSeen: true }).catch(console.error)
         return { worktreeCardsMinimalDisplayIntroSeen: true }
       }),
+    appRailIntroSeen: true,
+    markAppRailIntroSeen: () =>
+      set((s) => {
+        if (s.appRailIntroSeen) {
+          return s
+        }
+        window.api.ui.set({ appRailIntroSeen: true }).catch(console.error)
+        return { appRailIntroSeen: true }
+      }),
+    appRailIntroStage: null,
+    appRailPreview: null,
+    setAppRailIntroStage: (stage) =>
+      set((s) => ({
+        appRailIntroStage: stage,
+        appRailPreview:
+          stage === 'preview'
+            ? {
+                activeView: s.activeView,
+                sidebarOpen: s.sidebarOpen,
+                sidebarBody: s.sidebarBody,
+                workspaceIdAtCursor: findLastVisitedLiveWorkspaceId(
+                  s.worktreeNavHistory,
+                  s.worktreeNavHistoryIndex,
+                  s
+                ),
+                history: {
+                  worktreeNavHistory: s.worktreeNavHistory,
+                  worktreeNavHistoryIndex: s.worktreeNavHistoryIndex
+                },
+                page: {
+                  previousViewBeforeTasks: s.previousViewBeforeTasks,
+                  previousViewBeforeAutomations: s.previousViewBeforeAutomations,
+                  previousViewBeforeSettings: s.previousViewBeforeSettings,
+                  previousViewBeforeActivity: s.previousViewBeforeActivity,
+                  previousViewBeforeSpace: s.previousViewBeforeSpace,
+                  previousViewBeforeMobile: s.previousViewBeforeMobile,
+                  previousViewBeforeSkills: s.previousViewBeforeSkills,
+                  previousViewBeforePlugins: s.previousViewBeforePlugins,
+                  previousViewBeforeArtifacts: s.previousViewBeforeArtifacts,
+                  taskPageData: s.taskPageData,
+                  githubTaskDrawerWorkItem: s.githubTaskDrawerWorkItem,
+                  automationsPageBotFilterRequest: s.automationsPageBotFilterRequest,
+                  automationsPageLocationRequest: s.automationsPageLocationRequest,
+                  pendingAutomationRunNavigation: s.pendingAutomationRunNavigation
+                },
+                startedAt: Date.now(),
+                saving: false,
+                preferences: { appRailAutoHide: false }
+              }
+            : null
+      })),
+    updateAppRailPreferences: (updates) => {
+      const state = get()
+      const preview = state.appRailPreview
+      if (!preview) {
+        void state.updateSettings(updates)
+      } else if (!preview.saving) {
+        set({ appRailPreview: { ...preview, preferences: { ...preview.preferences, ...updates } } })
+      }
+    },
     worktreeCardsIntroChoice: null,
     setWorktreeCardsIntroChoice: (choice) => set({ worktreeCardsIntroChoice: choice }),
     worktreeCardsMinimalDisplayIntroOpen: false,
