@@ -2,12 +2,12 @@ import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store'
 import { createJsonSchemaCache, fetchJsonSchema } from './json-schema-cache'
 import {
-  manifestSchemaName,
   matchCatalogSchemaUrl,
   parseJsonSchemaCatalog,
   toJsonSchemaFileMatch,
   type JsonSchemaCatalog
 } from './json-schema-catalog'
+import { manifestSchemas, type ManifestSchemas } from './json-manifest-schema'
 import { readJsonSchemaFile } from './json-schema-file-reader'
 
 export {
@@ -19,14 +19,6 @@ export {
 
 const CATALOG_URI = 'https://www.schemastore.org/api/json/catalog.json'
 const LOCAL_SCHEMA_RESET_DEBOUNCE_MS = 400
-const MANIFEST_PATH = /(?:^|[/\\])manifest\.json$/i
-const MAX_MANIFEST_CHARS = 256 * 1024
-
-function readManifestName(model: Monaco.editor.ITextModel, previous?: string): string | undefined {
-  return model.getValueLength() <= MAX_MANIFEST_CHARS
-    ? manifestSchemaName(model.getValue(), previous)
-    : undefined
-}
 
 function downloadsEnabled(
   settings: { editorRemoteJsonSchemas?: boolean } | null | undefined
@@ -77,46 +69,50 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
   let disposed = false
   let lastConfiguration = ''
   let lastOptions: Monaco.json.DiagnosticsOptions | undefined
-  const manifestNames = new Map<Monaco.editor.ITextModel, string | undefined>()
-  // Retain closed tabs without binding a reopened manifest to two schemas.
-  const urlByMatch = new Map<string, string>()
+  // Accumulate matched `{ url -> Set<fileMatch> }` so closing a JSON tab never restarts the worker.
+  const manifests = new Map<string, ManifestSchemas>()
+  const matchedByUrl = new Map<string, Set<string>>()
   const contentSubs = new Map<
     string,
     { dispose: () => void; timer: ReturnType<typeof setTimeout> | null }
   >()
 
   const buildSchemasOption = (): { uri: string; fileMatch: string[] }[] => {
-    const grouped = new Map<string, string[]>()
-    for (const [match, url] of urlByMatch) {
-      const matches = grouped.get(url)
-      if (matches) {
-        matches.push(match)
-      } else {
-        grouped.set(url, [match])
-      }
+    const out: { uri: string; fileMatch: string[] }[] = []
+    for (const [uri, matches] of matchedByUrl) {
+      out.push({ uri, fileMatch: [...matches] })
     }
-    return Array.from(grouped, ([uri, fileMatch]) => ({ uri, fileMatch }))
+    return out
   }
 
-  const configure = (edited?: Monaco.editor.ITextModel): void => {
+  const configure = (): void => {
     if (disposed) {
       return
     }
-    const jsonModels = edited ? [edited] : monaco.editor.getModels().filter(isWorkspaceJsonModel)
+    const jsonModels = monaco.editor.getModels().filter(isWorkspaceJsonModel)
     const remoteOn = remoteEnabled()
     if (!remoteOn) {
-      urlByMatch.clear()
+      matchedByUrl.clear()
+      manifests.clear()
     } else if (catalog) {
       for (const model of jsonModels) {
-        if (MANIFEST_PATH.test(model.uri.path) && !manifestNames.has(model)) {
-          manifestNames.set(model, readManifestName(model))
+        if (/(?:^|[/\\])manifest\.json$/i.test(model.uri.path)) {
+          const uri = model.uri.toString()
+          if (!manifests.has(uri)) {
+            manifests.set(uri, manifestSchemas(catalog, model.uri.path))
+          }
+          continue
         }
-        const url = matchCatalogSchemaUrl(catalog, model.uri.path, manifestNames.get(model))
-        if (url) {
-          urlByMatch.set(toJsonSchemaFileMatch(model.uri), url)
-        } else if (manifestNames.has(model)) {
-          urlByMatch.delete(toJsonSchemaFileMatch(model.uri))
+        const url = matchCatalogSchemaUrl(catalog, model.uri.path)
+        if (!url) {
+          continue
         }
+        let set = matchedByUrl.get(url)
+        if (!set) {
+          set = new Set<string>()
+          matchedByUrl.set(url, set)
+        }
+        set.add(toJsonSchemaFileMatch(model.uri))
       }
     }
     // Keep strict JSON defaults here; JsoncAwareJSONWorker relaxes comments/trailing commas for JSONC config files.
@@ -126,7 +122,8 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
       trailingCommas: 'error',
       enableSchemaRequest: true,
       schemaValidation: 'error',
-      schemas: remoteOn ? buildSchemasOption() : []
+      schemas: remoteOn ? buildSchemasOption() : [],
+      ...(manifests.size ? { orcaManifests: Object.fromEntries(manifests) } : {})
     }
     const configuration = JSON.stringify([remoteOn, options])
     if (configuration !== lastConfiguration) {
@@ -166,14 +163,6 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
         if (disposed || model.isDisposed()) {
           return
         }
-        if (manifestNames.has(model)) {
-          const previous = manifestNames.get(model)
-          const next = readManifestName(model, previous)
-          if (next !== previous) {
-            manifestNames.set(model, next)
-            configure(model)
-          }
-        }
         void monaco.json
           .getWorker()
           .then((getWorker) => getWorker(model.uri))
@@ -209,7 +198,6 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
     if (entry) {
       entry.dispose()
       contentSubs.delete(key)
-      manifestNames.delete(model)
     }
   }
 
@@ -237,8 +225,8 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
       return
     }
     schemaCache.clear()
-    urlByMatch.clear()
-    manifestNames.clear()
+    matchedByUrl.clear()
+    manifests.clear()
     configure()
   })
   configure()
@@ -251,9 +239,9 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
     for (const entry of contentSubs.values()) {
       entry.dispose()
     }
-    manifestNames.clear()
     contentSubs.clear()
-    urlByMatch.clear()
+    matchedByUrl.clear()
+    manifests.clear()
     schemaCache.clear()
   }
 }
