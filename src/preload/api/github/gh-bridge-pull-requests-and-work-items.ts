@@ -118,7 +118,6 @@ export const ghPullRequestsAndWorkItemsApi = {
     number: number
     type: 'issue' | 'pr'
     preview?: boolean
-    budgeted?: boolean
   }) => ipcRenderer.invoke('gh:workItemByOwnerRepo', args),
   workItemDetails: (args: {
     expectedGhAccount?: GhAccountBinding | null

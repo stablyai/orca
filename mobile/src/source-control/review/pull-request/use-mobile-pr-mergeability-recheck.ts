@@ -59,21 +59,17 @@ export function useMobilePrMergeabilityRecheck(
     { enabled: key !== null, select: selectPrAutoRefresh }
   ).data
   const canRead = hostCadence !== undefined && hostCadence !== 'off'
-  const live = useRef({ client, repository, number: pr?.number ?? 0, visible: false, canRead })
+  const prNumber = pr?.number ?? 0
+  const visible = shown && appActive
+  const live = useRef({ client, repository, number: prNumber, visible, canRead })
   useLayoutEffect(() => {
-    live.current = {
-      client,
-      repository,
-      number: pr?.number ?? 0,
-      visible: shown && appActive,
-      canRead
-    }
+    live.current = { client, repository, number: prNumber, visible, canRead }
   })
   useEffect(() => {
-    if (shown && appActive && canRead) {
+    if (visible && canRead) {
       recheck.resume()
     }
-  }, [shown, appActive, canRead])
+  }, [visible, canRead])
   useEffect(() => {
     if (!key) {
       return

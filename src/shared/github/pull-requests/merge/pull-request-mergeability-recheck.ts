@@ -72,6 +72,15 @@ function adopt(
   }
 }
 
+function stopTimer(entry: Entry): void {
+  clearTimeout(entry.timer ?? undefined)
+  entry.timer = null
+}
+
+function expired(entry: Entry): boolean {
+  return !!entry.resolved && Date.now() - entry.resolved.at > MERGEABILITY_ANSWER_MAX_AGE_MS
+}
+
 function entryKey(key: string, headSha: string | null | undefined): string {
   return `${key}\u0000${headSha ?? ''}`
 }
@@ -105,10 +114,7 @@ export class GitHubPRMergeabilityRecheck {
   }
 
   private reset(entry: Entry, identity: GitHubPRMergeabilityIdentity): void {
-    if (entry.timer) {
-      clearTimeout(entry.timer)
-      entry.timer = null
-    }
+    stopTimer(entry)
     const hadAnswer = entry.resolved !== null
     entry.identity = identity
     entry.attempts = 0
@@ -133,10 +139,7 @@ export class GitHubPRMergeabilityRecheck {
       this.entries.delete(key)
       if (!sameMergeabilityIdentity(entry.identity, identity)) {
         this.reset(entry, identity)
-      } else if (
-        entry.resolved &&
-        Date.now() - entry.resolved.at > MERGEABILITY_ANSWER_MAX_AGE_MS
-      ) {
+      } else if (expired(entry)) {
         this.reset(entry, adopt(entry.identity, identity))
       } else {
         entry.identity = adopt(entry.identity, identity)
@@ -161,29 +164,15 @@ export class GitHubPRMergeabilityRecheck {
       if (!current?.surfaces.delete(surface) || current.surfaces.size > 0) {
         return
       }
-      if (current.timer) {
-        clearTimeout(current.timer)
-        current.timer = null
-      }
+      stopTimer(current)
       this.pruneIdle()
     }
   }
 
   private pruneIdle(): void {
-    let idle = 0
-    for (const entry of this.entries.values()) {
-      if (entry.surfaces.size === 0) {
-        idle += 1
-      }
-    }
-    for (const [key, entry] of this.entries) {
-      if (idle <= MERGEABILITY_RECHECK_IDLE_ENTRIES) {
-        return
-      }
-      if (entry.surfaces.size === 0) {
-        this.entries.delete(key)
-        idle -= 1
-      }
+    const idle = [...this.entries].filter(([, entry]) => entry.surfaces.size === 0)
+    for (const [key] of idle.slice(0, -MERGEABILITY_RECHECK_IDLE_ENTRIES)) {
+      this.entries.delete(key)
     }
   }
 
@@ -199,6 +188,9 @@ export class GitHubPRMergeabilityRecheck {
   /** Resumes entries that went idle while nothing showing them was visible or reads were off. */
   resume(): void {
     for (const [key, entry] of this.entries) {
+      if (expired(entry) && Array.from(entry.surfaces).some(readable)) {
+        this.reset(entry, entry.identity)
+      }
       this.arm(key, entry)
     }
   }
@@ -254,6 +246,7 @@ export class GitHubPRMergeabilityRecheck {
       return
     }
     entry.attempts += 1
+    entry.misses = 0
     // An answer for another head belongs to that head's surfaces, which read it themselves.
     if (
       !differs(answered.headSha, entry.identity.headSha) &&

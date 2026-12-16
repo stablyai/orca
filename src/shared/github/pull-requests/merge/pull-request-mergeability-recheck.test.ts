@@ -137,27 +137,45 @@ it("never resolves from an empty reply or another head's answer, and reads nothi
 it('keeps retrying refused reads with backoff until the host admits one, without spending attempts', async () => {
   const recheck = new GitHubPRMergeabilityRecheck()
   // A busy host budget refuses for several minutes, then admits the read.
-  const refused = surface(true, [...Array<null>(6).fill(null), { mergeable: 'MERGEABLE' }])
+  const refused = surface(true, [
+    ...Array<null>(6).fill(null),
+    { mergeable: 'UNKNOWN' },
+    { mergeable: 'MERGEABLE' }
+  ])
   recheck.subscribe(KEY, refused)
   await vi.advanceTimersByTimeAsync(5 * 60_000)
   expect(recheck.resolved(KEY)).toBeNull()
   // At 2.5s, then 10s, 20s, 40s and 80s apart; the next waits 160s, then the 5-minute cap.
   expect(refused.read).toHaveBeenCalledTimes(5)
+  // Once the host answers again, the next read is back on the 5s step, not the refusal backoff.
   await vi.advanceTimersByTimeAsync(5.5 * 60_000)
-  expect(refused.read).toHaveBeenCalledTimes(7)
+  expect(refused.read).toHaveBeenCalledTimes(8)
   expect(recheck.resolved(KEY)).toMatchObject({ mergeable: 'MERGEABLE' })
 })
 
-it('keeps a bounded number of closed PRs', () => {
+it('keeps answers for a bounded number of closed PRs, newest first', async () => {
   const recheck = new GitHubPRMergeabilityRecheck()
-  for (let i = 0; i <= MERGEABILITY_RECHECK_IDLE_ENTRIES + 10; i += 1) {
-    recheck.subscribe(
-      `${KEY}/${i}`,
-      surface(false, [], () => false)
-    )()
+  const total = MERGEABILITY_RECHECK_IDLE_ENTRIES + 10
+  for (let i = 0; i < total; i += 1) {
+    const close = recheck.subscribe(`${KEY}/${i}`, surface(true, [{ mergeable: 'MERGEABLE' }]))
+    await vi.advanceTimersByTimeAsync(2_500)
+    close()
   }
-  const entries: unknown = Reflect.get(recheck, 'entries')
-  expect(entries instanceof Map ? entries.size : -1).toBe(MERGEABILITY_RECHECK_IDLE_ENTRIES)
+  const kept = Array.from({ length: total }, (_, i) => recheck.resolved(`${KEY}/${i}`) !== null)
+  expect(kept.indexOf(true)).toBe(10)
+  expect(kept.filter(Boolean)).toHaveLength(MERGEABILITY_RECHECK_IDLE_ENTRIES)
+})
+
+it('reads again when a surface becomes visible with an expired answer', async () => {
+  const recheck = new GitHubPRMergeabilityRecheck()
+  const s = surface(true, [{ mergeable: 'MERGEABLE' }, { mergeable: 'CONFLICTING' }])
+  recheck.subscribe(KEY, s)
+  await vi.advanceTimersByTimeAsync(2_500)
+  vi.setSystemTime(Date.now() + 5 * 60_000 + 1)
+  recheck.resume()
+  expect(recheck.resolved(KEY)).toBeNull()
+  await vi.advanceTimersByTimeAsync(2_500)
+  expect(recheck.resolved(KEY)).toMatchObject({ mergeable: 'CONFLICTING' })
 })
 
 it('moves the next step from blocked to merge once the answer settles', () => {
