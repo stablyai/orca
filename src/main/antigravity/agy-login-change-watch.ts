@@ -39,7 +39,7 @@ let settle: ReturnType<typeof setTimeout> | null = null
 // When a change last read the keychain, by a clock that never goes back.
 let keychainReadAt: number | null = null
 const followers = new Set<(loginRevision: number) => void>()
-// Keeps the watches a while after the last follower leaves, so following again soon registers none.
+// Keeps quiet watches a while after the last follower leaves, so following again soon registers none.
 let linger: ReturnType<typeof setTimeout> | null = null
 // Moves when watching stops, so checks begun before then publish nothing.
 let generation = 0
@@ -85,7 +85,9 @@ const safeLoginTarget = (): { home: string; stores: AgyLoginStore[] } => {
 export async function reconcileAgyLoginWatchAfterInAppSignIn(): Promise<boolean> {
   await unifiedFlag.syncAgyUnifiedFlagSlot(safeLoginTarget().home)
   return reconcileInAppAgyDirectLogin((snapshots) => {
-    snapshots.forEach((snapshot, dir) => seen.has(dir) && seen.set(dir, snapshot))
+    if (followers.size > 0) {
+      snapshots.forEach((snapshot, dir) => seen.has(dir) && seen.set(dir, snapshot))
+    }
   })
 }
 
@@ -153,13 +155,11 @@ async function publishChanges(): Promise<void> {
 }
 
 function changed(store: AgyLoginStore): void {
-  if (followers.size > 0 || linger) {
-    pending.set(store.dir, store)
-  }
-  // A lingering watch reads once someone follows again: nothing reads for a watch nobody follows.
   if (followers.size === 0) {
-    return
+    // What a lingering watch read is stale now: the next follow reads afresh.
+    return linger ? stopWatching() : undefined
   }
+  pending.set(store.dir, store)
   clearTimeout(settle ?? undefined)
   const keychain = [...pending.values()].some((pended) => pended.keychain)
   const wait =
@@ -282,7 +282,7 @@ function stopWatching(): void {
 
 /** Calls `follower` with a new revision each time agy's stored login changes, watching every store
  *  not watched yet. `ready` settles once a change would be seen; `release` stops watching once the
- *  last follower leaves, or `lingerMs` later if nobody follows again by then. */
+ *  last follower leaves, or `lingerMs` later if nothing changes and nobody follows by then. */
 export function followAgyLoginChanges(
   follower: (loginRevision: number) => void,
   lingerMs = 0
@@ -291,11 +291,12 @@ export function followAgyLoginChanges(
   release: () => void
 } {
   followers.add(follower)
-  if (linger) {
-    clearTimeout(linger)
-    linger = null
-    pending.forEach(changed)
+  clearTimeout(linger ?? undefined)
+  // A store whose watch failed while lingering may have changed unseen.
+  if (linger && activeStores.some((store) => !watchers.has(store.dir))) {
+    stopWatching()
   }
+  linger = null
   const { home, stores } = safeLoginTarget()
   generationAbort ??= new AbortController()
   const at = generation
@@ -320,9 +321,7 @@ export function followAgyLoginChanges(
     }
   }
   watching = Promise.all(setups).then(async () => {
-    // Snapshots read by an earlier follow can trail a write their watch reports later, so only
-    // this follow's fresh reads reconcile.
-    if (at !== generation || newlyAttached.size === 0) {
+    if (at !== generation) {
       return
     }
     // Reconcile once initial snapshots settle so a switch that happened before the watcher
@@ -351,11 +350,11 @@ export function followAgyLoginChanges(
       if (followers.size > 0) {
         return
       }
-      if (lingerMs === 0) {
+      // Lingers only once nothing is left to read, so a lingering watch never reads.
+      if (lingerMs === 0 || checking || pending.size > 0) {
         return stopWatching()
       }
-      clearTimeout(settle ?? undefined)
-      ;[settle, linger] = [null, setTimeout(stopWatching, lingerMs)]
+      linger = setTimeout(stopWatching, lingerMs)
       linger.unref?.()
     }
   }

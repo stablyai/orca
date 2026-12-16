@@ -40,7 +40,8 @@ const state = vi.hoisted(
     spawns: number
     watches: number
     watchesOpen: number
-    watchEvents: number
+    manualWatch: boolean
+    notify: (name: string | null) => void
   } => ({
     home: '',
     forceFileStore: true,
@@ -52,7 +53,8 @@ const state = vi.hoisted(
     spawns: 0,
     watches: 0,
     watchesOpen: 0,
-    watchEvents: 0
+    manualWatch: false,
+    notify: () => {}
   })
 )
 
@@ -148,9 +150,11 @@ vi.mock('../filesystem/directory-entry-watch', async () => {
     ) => {
       state.watches += 1
       state.watchesOpen += 1
-      const releases = names.map((name) => {
+      state.notify = onChange
+      // Fed by hand when set, so no runtime's own polling reports a change the test didn't make.
+      const releases = (state.manualWatch ? [] : names).map((name) => {
         const path = join(dir, name)
-        const changed = () => ((state.watchEvents += 1), onChange(name))
+        const changed = () => onChange(name)
         watchFile(path, { persistent: false, interval: 25 }, changed)
         return () => unwatchFile(path, changed)
       })
@@ -215,6 +219,7 @@ beforeEach(async () => {
   state.keyring = {}
   state.onKeyringRead = undefined
   state.signInHoldReads = 0
+  state.manualWatch = false
   await mkdir(join(tempHome, '.gemini', 'antigravity-cli'), { recursive: true })
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   resetAgyUnifiedFlagWatchForTesting()
@@ -419,29 +424,26 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
   expect(agyDirectLoginRevision()).toBe(1)
 })
 
-it('keeps a released watch for its linger, reading a login written meanwhile on the next follow', async () => {
-  const tokenPath = join(tempHome, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
-  await writePrivateToken(tokenPath, loginA())
-  const revisions: number[] = []
-  const first = followAgyLoginChanges(() => {}, 5_000)
-  let second: ReturnType<typeof followAgyLoginChanges> | null = null
+it('keeps a quiet released watch for its linger, and drops it when a change arrives meanwhile', async () => {
+  state.manualWatch = true
+  const follows = [followAgyLoginChanges(() => {}, 5_000)]
   try {
-    await first.ready
-    const [registered, events] = [state.watches, state.watchEvents]
-    first.release()
-    await writePrivateToken(tokenPath, loginB())
-    await vi.waitFor(() => expect(state.watchEvents).toBeGreaterThan(events))
-    // A chat launch reads the new login before anyone follows again.
-    await reconcileAgyDirectLoginFromDisk()
-    second = followAgyLoginChanges((rev) => revisions.push(rev), 50)
-    await second.ready
+    await follows[0].ready
+    const registered = state.watches
+    follows[0].release()
+    follows.push(followAgyLoginChanges(() => {}, 5_000))
+    await follows[1].ready
     expect(state.watches).toBe(registered)
-    await vi.waitFor(() => expect(revisions).toHaveLength(1), { timeout: 3_000 })
-    expect(agyDirectLoginRevision()).toBe(1)
-    second.release()
+    follows[1].release()
+    state.notify(null)
+
+    follows.push(followAgyLoginChanges(() => {}, 50))
+    await follows[2].ready
+    expect(state.watches).toBeGreaterThan(registered)
+    follows[2].release()
     await vi.waitFor(() => expect(state.watchesOpen).toBe(0))
   } finally {
-    ;[first, second].forEach((follow) => follow?.release())
+    follows.forEach((follow) => follow.release())
     followAgyLoginChanges(() => {}).release()
   }
 })
