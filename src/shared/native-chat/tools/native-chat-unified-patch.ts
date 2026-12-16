@@ -1,3 +1,4 @@
+import { decodeGitCQuotedPath } from '../../git/paths/git-cquoted-path'
 import { FILE_SECTION_START, isFileHeaderPair } from './native-chat-diff'
 import { MAX_EDIT_LINES, splitEditContent, type NativeChatEditLine } from './native-chat-edit-model'
 
@@ -232,21 +233,37 @@ function sectionChangeKind(section: Section): UnifiedPatchSection['changeKind'] 
 /** `--- a/<path>` / `+++ b/<path>`, where the absent side is `/dev/null` and a
  *  trailing tab introduces the timestamp some producers append. */
 function sourceHeaderPath(line: string): string | null {
-  const value = (line.slice(4).split('\t')[0] ?? '').trim()
-  return value === '' || value === '/dev/null' ? null : value.replace(/^[ab]\//, '')
+  const value = line.slice(4)
+  const tab = value.indexOf('\t')
+  return patchHeaderPath(tab === -1 ? value.trim() : value.slice(0, tab))
+}
+
+function patchHeaderPath(value: string): string | null {
+  const path = decodeGitCQuotedPath(value)
+  return path === '' || path === '/dev/null' ? null : path.replace(/^[ab]\//, '')
+}
+
+function gitPathSeparator(paths: string): number {
+  // Git escapes embedded quotes. Spaces and even ' b/' can occur inside a quoted path.
+  const quotedDestination = paths.indexOf(' "b/')
+  if (quotedDestination !== -1) {
+    return quotedDestination
+  }
+  if (paths.startsWith('"')) {
+    return paths.lastIndexOf('" b/') + 1
+  }
+  return paths.lastIndexOf(' b/')
 }
 
 function gitHeaderPaths(line: string): { oldPath: string | null; newPath: string | null } {
   const rest = line.slice(GIT_DIFF_HEADER.length)
-  // Both halves carry the same path unless the file moved, so the second one
-  // starts at the last ` b/` rather than at the first space.
-  const split = rest.lastIndexOf(' b/')
-  if (split === -1) {
+  const split = gitPathSeparator(rest)
+  if (split <= 0) {
     return { oldPath: null, newPath: null }
   }
   return {
-    oldPath: rest.slice(0, split).replace(/^a\//, ''),
-    newPath: rest.slice(split + 1).replace(/^b\//, '')
+    oldPath: patchHeaderPath(rest.slice(0, split)),
+    newPath: patchHeaderPath(rest.slice(split + 1))
   }
 }
 
