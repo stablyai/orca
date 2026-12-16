@@ -35,10 +35,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
-import { WorktreeJumpPalette } from '../components/worktree-jump/worktree-jump-palette-preload'
-import { WorktreeJumpPaletteLoadingFallback } from '../components/worktree-jump/WorktreeJumpPaletteLoadingFallback'
-import { NewWorkspaceComposerModal } from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
-import { NewWorkspaceComposerLoadingFallback } from '../components/new-workspace/composer/NewWorkspaceComposerLoadingFallback'
+import WorktreeJumpPalette from '../components/worktree-jump/WorktreeJumpPalette'
+import NewWorkspaceComposerModal from '../components/new-workspace/composer/NewWorkspaceComposerModal'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
@@ -146,11 +144,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         </Suspense>
       ) : null}
       {activeModal === 'new-workspace-composer' ? (
-        <Suspense fallback={<NewWorkspaceComposerLoadingFallback />}>
-          <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
-            <NewWorkspaceComposerModal />
-          </ModalBoundary>
-        </Suspense>
+        <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
+          <NewWorkspaceComposerModal />
+        </ModalBoundary>
       ) : null}
       <Suspense fallback={null}>
         {shouldMountAddRepoDialog ? (
@@ -238,18 +234,12 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         ) : null}
       </Suspense>
       {mountedLazyModalIds.has('worktree-palette') ? (
-        <Suspense
-          fallback={
-            activeModal === 'worktree-palette' ? <WorktreeJumpPaletteLoadingFallback /> : null
-          }
+        <ModalBoundary
+          boundaryId="modal.worktree-palette"
+          resetKey={activeModal === 'worktree-palette'}
         >
-          <ModalBoundary
-            boundaryId="modal.worktree-palette"
-            resetKey={activeModal === 'worktree-palette'}
-          >
-            <WorktreeJumpPalette />
-          </ModalBoundary>
-        </Suspense>
+          <WorktreeJumpPalette />
+        </ModalBoundary>
       ) : null}
       {persistedUIReady && !isSecondaryAppWindow() && (
         <Suspense fallback={null}>

@@ -938,6 +938,7 @@
     "bots.discord.setup.tryIt",
     "bots.discord.setup.waitingInstall",
     "bots.discord.setup.workspaceCap",
+    "bots.discord.setupTitle",
     "bots.discord.signOut.many",
     "bots.discord.signOut.one",
     "bots.discord.signOut.title",
