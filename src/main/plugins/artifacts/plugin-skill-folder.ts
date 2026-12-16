@@ -26,6 +26,32 @@ import { DEV_FOLDER_SKIPPED_DIRECTORIES } from './plugin-content-hash'
 const SKILL_FILE = 'SKILL.md'
 const SKILL_FILE_MAX_BYTES = 256 * 1024
 
+// Why these codes: they say the folder could not be read now, not that its content changed.
+const TRANSIENT_READ_CODES = new Set([
+  'EACCES',
+  'EPERM',
+  'EBUSY',
+  'EMFILE',
+  'ENFILE',
+  'EAGAIN',
+  'EIO',
+  'ETIMEDOUT'
+])
+
+/** True when the error, or a `cause` it wraps, has one of those codes. Why never the message:
+ *  it can hold a path, and a rejected `skills/EIO` link is a content failure, not a read one. */
+export function isTransientReadError(error: unknown): boolean {
+  let current: unknown = error
+  for (let depth = 0; depth < 4 && typeof current === 'object' && current !== null; depth += 1) {
+    const code: unknown = 'code' in current ? current.code : undefined
+    if (typeof code === 'string' && TRANSIENT_READ_CODES.has(code)) {
+      return true
+    }
+    current = 'cause' in current ? current.cause : undefined
+  }
+  return false
+}
+
 /** One skill a plugin places: its name, and the folder Orca packages and installs. */
 export type PluginSkill = {
   name: string

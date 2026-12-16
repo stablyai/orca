@@ -4,7 +4,8 @@ import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
 import type * as PlacementModule from './plugin-skill-placement'
 import type { PluginSkillPlacementResult } from './plugin-skill-placement'
-import { installPluginSkillSync, isTransientReadError, pluginSkillPlan } from './plugin-skill-sync'
+import { isTransientReadError } from '../artifacts/plugin-skill-folder'
+import { installPluginSkillSync, pluginSkillPlan } from './plugin-skill-sync'
 
 const verify = vi.hoisted(() => vi.fn<() => Promise<void>>())
 const place = vi.hoisted(() =>

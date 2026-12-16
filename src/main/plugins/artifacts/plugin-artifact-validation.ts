@@ -12,6 +12,7 @@ import { validatePluginImageArtifacts } from '../media/plugin-image-artifact-val
 import { validatePluginFontArtifacts } from '../media/plugin-font-files'
 import { PLUGIN_FONT_FILE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-font-contribution'
 import {
+  isTransientReadError,
   resolvePluginSkills,
   validatePluginSkillArtifacts,
   type PluginSkill
@@ -267,6 +268,11 @@ export async function validateDiscoveredPluginFiles(
     const skills = await resolvePluginSkills(rootDir, manifest.contributes.skills)
     return { ok: true, skills: skills.map(({ name, providers }) => ({ name, providers })) }
   } catch (error) {
+    // Why valid: a folder that can't be read now has not changed, and failing here would remove
+    // its placed skills. The skill sync reads the folder again, keeps them and retries.
+    if (isTransientReadError(error)) {
+      return { ok: true }
+    }
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
 }
