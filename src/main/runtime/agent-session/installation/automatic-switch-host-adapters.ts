@@ -1,3 +1,6 @@
+import { switchTargetHold } from './switch-target-hold'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -23,6 +26,8 @@ import type { RuntimeAccountController } from '../environment/runtime-account-co
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
 import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-account-move'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { createPersistedPaneAccountOps } from '../../terminal/identity/terminal-pane-account-match'
 import {
   AutomaticPaneMover,
   type AutomaticPaneMoveDeps
@@ -81,9 +86,19 @@ export function createHostAutomaticSwitchAdapters(
 ): ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter> {
   const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
   const paneMover = deps.paneMover ?? new AutomaticPaneMover(deps.paneMove)
-  const claudeTerminal = createClaudeAutomaticTerminalAdapter(deps.terminalRuntime)
-  const codexTerminal = createCodexAutomaticTerminalAdapter(deps.terminalRuntime)
-  const agyTerminal = createAntigravityAutomaticTerminalAdapter(deps.terminalRuntime)
+  const terminalRuntime = deps.terminalRuntime.persistedPaneAccounts
+    ? deps.terminalRuntime
+    : {
+        ...deps.terminalRuntime,
+        persistedPaneAccounts: createPersistedPaneAccountOps(
+          deps.terminalRuntime.ptysById,
+          (pty) => deps.terminalRuntime.paneOfPty(pty),
+          agentHookServer
+        )
+      }
+  const claudeTerminal = createClaudeAutomaticTerminalAdapter(terminalRuntime)
+  const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime)
+  const agyTerminal = createAntigravityAutomaticTerminalAdapter(terminalRuntime)
 
   const managedAdapter = (
     provider: OrderedAccountProvider,
@@ -94,6 +109,12 @@ export function createHostAutomaticSwitchAdapters(
     let inFlightSwitch: Promise<void> | null = null
     return {
       provider,
+      targetHold: switchTargetHold(
+        provider,
+        deps.settings,
+        deps.usageRateLimits,
+        terminal.hostAccount
+      ),
       label,
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
@@ -193,6 +214,7 @@ export function createHostAutomaticSwitchAdapters(
   const antigravityAdapter: AutomaticSwitchAdapter = {
     provider: 'antigravity',
     label: 'Antigravity',
+    targetHold: switchTargetHold('antigravity', deps.settings, deps.usageRateLimits),
     after: () =>
       deps.isAgyHost() ? automaticAccountSwitchAfter(deps.settings(), 'antigravity') : Infinity,
     idle: () => true,
@@ -200,6 +222,7 @@ export function createHostAutomaticSwitchAdapters(
       deps.stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
     ...onwardAdapterMethods('antigravity', deps.settings, deps.launchAccountId),
     terminal: agyTerminal,
+    followHostMove: followAgyHostMove(deps, AGY_HOST_SELECTION.target),
     switch: async (input) => {
       const store = deps.requireStore()
       if (

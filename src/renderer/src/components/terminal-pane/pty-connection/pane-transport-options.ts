@@ -1,3 +1,4 @@
+import { measurePtyCellSize } from './geometry/pty-cell-size'
 import { useAppStore } from '@/store'
 import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
 import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
@@ -100,6 +101,7 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       )
     : session.shellOverride
   return {
+    getCellSize: () => measurePtyCellSize(session.pane.terminal),
     onDrivingInputAttempt: (ptyId) => session.noteTerminalInputForPty(ptyId),
     // Why mirrored only: the host owns those panes' resume, so it decides whether to use this.
     ...(isWebTerminalSurfaceTabId(session.deps.tabId)

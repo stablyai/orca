@@ -1,25 +1,27 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
-import type React from 'react'
+import { useLayoutEffect, useRef, type MouseEvent } from 'react'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
 
 const ENABLED_ITEM = '[cmdk-item]:not([aria-disabled="true"])'
 const MOVE_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End'])
 const VIM_MOVE_KEYS = new Set(['n', 'j', 'p', 'k'])
 
-/**
- * Keeps a keyboard-selected row in view. cmdk scrolls before our controlled value lands, so a
- * wrap left the new row off-screen. The first row shows the list from its top, heading included.
- */
-export function usePaletteKeyboardSelectionReveal(
-  listRef: RefObject<HTMLElement | null>,
-  selectedItemId: string
-): {
-  onKeyDown: (event: React.KeyboardEvent) => void
-  onPointerMove: () => void
-} {
+/** cmdk scrolls before the controlled selection lands. A rerank can also move the same row. */
+export function usePaletteKeyboardSelectionReveal({
+  listRef,
+  inputRef,
+  commandSelectedItemId: selectedItemId,
+  listEntryRenderKeys,
+  selectionMovedByUserRef
+}: WorktreeJumpPaletteController) {
   const keyboardMoveRef = useRef(false)
+  const previousId = useRef('')
+  const selectedIndex = listEntryRenderKeys.indexOf(selectedItemId)
   useLayoutEffect(() => {
     const list = listRef.current
-    if (!keyboardMoveRef.current || !list || !selectedItemId) {
+    const retained = previousId.current === selectedItemId && selectionMovedByUserRef.current
+    previousId.current = selectedItemId
+    if ((!keyboardMoveRef.current && !retained) || !list || !selectedItemId) {
       return
     }
     keyboardMoveRef.current = false
@@ -29,18 +31,25 @@ export function usePaletteKeyboardSelectionReveal(
     } else {
       selected?.scrollIntoView({ block: 'nearest' })
     }
-  }, [listRef, selectedItemId])
+  }, [listRef, selectedItemId, selectedIndex, selectionMovedByUserRef])
+
   return {
-    // Bubble phase on the cmdk root: keys the emoji picker or Filter menu claimed never get here.
-    onKeyDown: (event) => {
+    // Bubble phase skips keys claimed by the emoji picker or Filter menu.
+    onKeyDown: (event: React.KeyboardEvent) => {
       keyboardMoveRef.current =
+        event.target === inputRef.current &&
         !event.defaultPrevented &&
-        !event.nativeEvent.isComposing &&
+        !isImeCompositionKeyDown(event) &&
         (MOVE_KEYS.has(event.key) || (event.ctrlKey && VIM_MOVE_KEYS.has(event.key)))
+      if (keyboardMoveRef.current) {
+        selectionMovedByUserRef.current = true
+      }
     },
-    // A key that moved nothing must not make the next hover selection scroll the list.
-    onPointerMove: () => {
+    onPointerSelection: (event: MouseEvent) => {
       keyboardMoveRef.current = false
+      if (event.target instanceof Element && event.target.closest(ENABLED_ITEM)) {
+        selectionMovedByUserRef.current = true
+      }
     }
   }
 }

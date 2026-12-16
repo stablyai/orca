@@ -1,7 +1,7 @@
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
-  switchFreeIdentity as attemptIdentity,
+  attemptIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
@@ -60,6 +60,7 @@ export async function sendUsageLimitContinue(args: {
   eligible: (id: string, cut: HostUsageLimitCut) => cut is UsageLimitContinueSendCut
   id: string
   cut: UsageLimitContinueSendCut
+  switched?: boolean
   onAccepted?: () => void
   onTerminalFailure?: (reason: 'superseded' | 'failed') => Promise<void> | void
 }): Promise<void> {
@@ -91,7 +92,7 @@ export async function sendUsageLimitContinue(args: {
   try {
     const mutation = await usageLimitContinueMutation({
       sessionId: id,
-      cut,
+      cut: args.switched ? { ...cut, resetFromSwitch: true } : cut,
       at,
       expectedRuntimeFence: runtimeFence
     })
