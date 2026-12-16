@@ -21,6 +21,7 @@ type BrowserTabCreatePlace = {
   afterTabId?: string
   hostId?: ExecutionHostId
   ownerPageId?: string
+  targetGroupId?: string
 }
 
 export async function createBrowserTabInRenderer(
@@ -39,6 +40,8 @@ export async function createBrowserTabInRenderer(
   const assertNotRevoked = captureRemoteCliBrowserRevocation()
   const desktop = getRuntimeDesktopSurface()
   const ownerPageId = clientHostedSourcePageId ?? place?.browserTabId ?? place?.ownerPageId
+  // Joining an existing tab places the page there, never in a requested group.
+  const targetGroupId = place?.browserTabId ? undefined : place?.targetGroupId
   const totalTimeoutMs = clientHostedSourcePageId
     ? CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS
     : TAB_CREATE_TIMEOUT_MS
@@ -48,7 +51,8 @@ export async function createBrowserTabInRenderer(
       worktreeId,
       hostId: place?.hostId,
       browserPageId: ownerPageId,
-      tabId: ownerPageId ? undefined : (split?.fromTabId ?? place?.afterTabId)
+      tabId: ownerPageId ? undefined : (split?.fromTabId ?? place?.afterTabId),
+      groupId: ownerPageId ? undefined : targetGroupId
     },
     totalTimeoutMs
   )
@@ -73,7 +77,8 @@ export async function createBrowserTabInRenderer(
     ...(clientHostedSourcePageId ? { clientHostedSourcePageId } : {}),
     ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {}),
     ...(place?.browserTabId ? { browserTabId: place.browserTabId } : {}),
-    ...(place?.afterTabId ? { afterTabId: place.afterTabId } : {})
+    ...(place?.afterTabId ? { afterTabId: place.afterTabId } : {}),
+    ...(targetGroupId ? { targetGroupId } : {})
   }
   const reply = await desktop.requestRenderer<{
     requestId: string

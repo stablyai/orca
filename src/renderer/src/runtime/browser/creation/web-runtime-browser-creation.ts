@@ -60,6 +60,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
   environmentId: string
 ): Promise<boolean> {
   if (!isWebRuntimeSessionActive(environmentId)) {
+    if (args.clientTargetGroupCreated && args.clientTargetGroupId) {
+      useAppStore.getState().closeEmptyGroup(args.worktreeId, args.clientTargetGroupId)
+    }
     return false
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)

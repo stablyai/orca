@@ -203,11 +203,11 @@ export function createBrowserTabActions(
             worktreeId,
             environmentId: runtimeEnvironmentId,
             url: defaultUrl,
-            ...resolveWebRuntimeBrowserClientTargetGroup(
+            ...(await resolveWebRuntimeBrowserClientTargetGroup(
               get(),
               { workspaceId: worktreeId, targetGroupId: target.groupId, split },
               runtimeEnvironmentId
-            )
+            ))
           })
           if (created) {
             get().recordFeatureInteraction('browser-tab-created')

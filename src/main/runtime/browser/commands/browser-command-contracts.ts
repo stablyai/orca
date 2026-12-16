@@ -44,6 +44,8 @@ export type BrowserOwnerWindowTarget = {
   hostId?: ExecutionHostId
   tabId?: string
   browserPageId?: string
+  /** A tab group the new page is placed in; its claiming window takes the request. */
+  groupId?: string
 }
 
 export type RuntimeBrowserCommandHost = {

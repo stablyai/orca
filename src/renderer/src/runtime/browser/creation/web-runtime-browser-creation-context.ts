@@ -304,6 +304,10 @@ export function completeWebRuntimeBrowserCreation(context: WebRuntimeBrowserCrea
       worktreeId: args.worktreeId,
       groupId: args.clientTargetGroupId
     })
+    // An older windowed host can accept the create and ignore the requested group.
+    if (context.frameDrawn && args.targetGroupId && args.clientTargetGroupCreated) {
+      useAppStore.getState().closeEmptyGroup(args.worktreeId, args.clientTargetGroupId)
+    }
   }
   forgetWebSessionBrowserPlacement({
     environmentId,

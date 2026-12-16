@@ -259,11 +259,11 @@ export async function openWorkspaceBrowserTab(
       worktreeId: request.workspaceId,
       environmentId,
       url: request.url,
-      ...resolveWebRuntimeBrowserClientTargetGroup(
+      ...(await resolveWebRuntimeBrowserClientTargetGroup(
         state,
         { ...request, targetGroupId, ...(destination ? { split: placement.split } : {}) },
         environmentId
-      ),
+      )),
       ...(destination ? { profileId: destination.sessionProfileId } : {}),
       ...(request.linkContext ? { isCurrentRequest: request.linkContext.isCurrentRequest } : {}),
       initialNavigationSignal: request.linkContext?.initialNavigationSignal,
