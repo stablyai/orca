@@ -30,12 +30,16 @@ const reviewAccessResponse = lazyZodSchema(() =>
           reviewers: z
             .object({
               nodes: z.array(
-                z.object({
-                  id: z.string(),
-                  username: z.string(),
-                  avatarUrl: z.string().nullish(),
-                  mergeRequestInteraction: z.object({ reviewState: z.string().nullish() }).nullish()
-                })
+                z
+                  .object({
+                    id: z.string(),
+                    username: z.string(),
+                    avatarUrl: z.string().nullish(),
+                    mergeRequestInteraction: z
+                      .object({ reviewState: z.string().nullish() })
+                      .nullish()
+                  })
+                  .nullable()
               ),
               pageInfo: z.object({ hasNextPage: z.boolean() })
             })
@@ -57,15 +61,19 @@ const REVIEW_STATES: Record<string, HostedReviewReviewState> = {
 }
 
 function mapReviewers(
-  nodes: {
+  nodes: ({
     id: string
     username: string
     avatarUrl?: string | null
     mergeRequestInteraction?: { reviewState?: string | null } | null
-  }[]
+  } | null)[]
 ): HostedReviewReviewer[] | null {
   const out: HostedReviewReviewer[] = []
   for (const node of nodes) {
+    // A reviewer GitLab won't show still counts in its full-replacement writes, so the set is unknown.
+    if (!node) {
+      return null
+    }
     const id = Number(/^gid:\/\/gitlab\/User\/(\d+)$/.exec(node.id)?.[1])
     if (!Number.isSafeInteger(id) || id <= 0) {
       return null

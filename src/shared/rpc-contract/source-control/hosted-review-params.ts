@@ -98,7 +98,12 @@ export type HostedReviewPropertiesParams = z.infer<typeof HostedReviewProperties
 /** A provider label with its color as the provider sends it (GitHub hex without '#', GitLab with). */
 export type HostedReviewLabel = { name: string; color: string }
 
-export type HostedReviewReviewState = 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'PENDING'
+export type HostedReviewReviewState =
+  | 'APPROVED'
+  | 'CHANGES_REQUESTED'
+  | 'COMMENTED'
+  | 'DISMISSED'
+  | 'PENDING'
 
 /** People and teams on the review: current requests (removable) and everyone who reviewed. */
 export type HostedReviewReviewer =
@@ -124,6 +129,8 @@ export type HostedReviewPropertiesResult = {
   labels?: HostedReviewLabel[]
   /** One coherent reviewer snapshot; absent from older servers or when a list was incomplete. */
   reviewers?: HostedReviewReviewer[]
+  /** GitHub's overall decision, read with the reviewers so the two always agree. */
+  reviewDecision?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null
   author?: string | null
   canClose: boolean
   canReopen: boolean

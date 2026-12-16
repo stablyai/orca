@@ -237,6 +237,7 @@ export async function updateMRReviewers(
   projectRef?: ProjectRef | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabMRReviewersUpdateResult> {
+  const explicitProjectRef = Boolean(projectRef)
   return withProjectRef<GitLabMRReviewersUpdateResult>(
     repoPath,
     preference,
@@ -248,7 +249,10 @@ export async function updateMRReviewers(
         const { stdout } = await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            // An exact review project names its host; a local cwd remote may point elsewhere.
+            ...(explicitProjectRef
+              ? ['--hostname', projectRef.host]
+              : glabHostnameArgs(projectRef, connectionId)),
             '-X',
             'PUT',
             `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`,

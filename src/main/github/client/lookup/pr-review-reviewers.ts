@@ -6,6 +6,7 @@ import type {
 
 /** Requests, latest reviews and the author, read in the same query as access so they agree. */
 export const GITHUB_REVIEWER_FIELDS = `author { login }
+      reviewDecision
       reviewRequests(first: 100) {
         nodes { requestedReviewer {
           __typename
@@ -27,28 +28,33 @@ export function githubReviewerFields() {
   const page = z.object({ hasNextPage: z.boolean() })
   return {
     author: z.object({ login: z.string() }).nullish(),
+    reviewDecision: z.enum(['APPROVED', 'CHANGES_REQUESTED', 'REVIEW_REQUIRED']).nullish(),
     reviewRequests: z
       .object({
         nodes: z.array(
-          z.object({
-            requestedReviewer: z
-              .union([
-                z.object({
-                  __typename: z.literal('Team'),
-                  slug: z.string(),
-                  combinedSlug: z.string()
-                }),
-                person.extend({ __typename: z.string() })
-              ])
-              .nullish()
-          })
+          z
+            .object({
+              requestedReviewer: z
+                .union([
+                  z.object({
+                    __typename: z.literal('Team'),
+                    slug: z.string(),
+                    combinedSlug: z.string()
+                  }),
+                  person.extend({ __typename: z.string() }),
+                  // A reviewer kind added later must not fail the whole access read.
+                  z.object({ __typename: z.string() })
+                ])
+                .nullish()
+            })
+            .nullable()
         ),
         pageInfo: page
       })
       .nullish(),
     latestReviews: z
       .object({
-        nodes: z.array(z.object({ state: z.string(), author: person.nullish() })),
+        nodes: z.array(z.object({ state: z.string(), author: person.nullish() }).nullable()),
         pageInfo: page
       })
       .nullish()
@@ -59,6 +65,7 @@ const STATES: Record<string, HostedReviewReviewState> = {
   APPROVED: 'APPROVED',
   CHANGES_REQUESTED: 'CHANGES_REQUESTED',
   COMMENTED: 'COMMENTED',
+  DISMISSED: 'DISMISSED',
   PENDING: 'PENDING'
 }
 
@@ -73,15 +80,25 @@ export function mapGitHubReviewers(pr: Fields): HostedReviewReviewer[] | null {
     return null
   }
   const reviewed = new Map(
-    reviews.nodes.flatMap((r) => (r.author ? [[r.author.login.toLowerCase(), r] as const] : []))
+    reviews.nodes.flatMap((r) =>
+      r?.author
+        ? [[r.author.login.toLowerCase(), { state: r.state, author: r.author }] as const]
+        : []
+    )
   )
   const out: HostedReviewReviewer[] = []
   const seen = new Set<string>()
-  for (const { requestedReviewer: who } of requests.nodes) {
+  const teams = new Set<string>()
+  for (const node of requests.nodes) {
+    const who = node?.requestedReviewer
     if (!who) {
       continue
     }
     if (who.__typename === 'Team' && 'slug' in who) {
+      if (teams.has(who.combinedSlug.toLowerCase())) {
+        continue
+      }
+      teams.add(who.combinedSlug.toLowerCase())
       out.push({
         kind: 'team',
         slug: who.slug,
@@ -89,7 +106,7 @@ export function mapGitHubReviewers(pr: Fields): HostedReviewReviewer[] | null {
         requested: true,
         state: null
       })
-    } else if ('login' in who) {
+    } else if ('login' in who && !seen.has(who.login.toLowerCase())) {
       const key = who.login.toLowerCase()
       seen.add(key)
       // A re-requested reviewer keeps their last review as the badge.

@@ -175,6 +175,32 @@ async function fetchAssignees(
   return users
 }
 
+// Picker choices: enough to search a large organization, bounded so one open can't walk forever.
+const CANDIDATE_PAGES = 10
+const TEAM_PAGES = 3
+
+/** Up to `maxPages` pages of one REST list, one JSON value per row; throws rather than return junk. */
+async function fetchBoundedRows(
+  path: string,
+  jq: string,
+  maxPages: number,
+  ghOptions: Parameters<typeof ghExecFileAsync>[1]
+): Promise<unknown[]> {
+  const rows: unknown[] = []
+  for (let page = 1; page <= maxPages; page += 1) {
+    const { stdout } = await ghExecFileAsync(
+      ['api', `${path}?per_page=100&page=${page}`, '--jq', jq],
+      ghOptions
+    )
+    const lines = stdout.split('\n').filter((line) => line.trim())
+    rows.push(...lines.map((line) => JSON.parse(line)))
+    if (lines.length < 100) {
+      break
+    }
+  }
+  return rows
+}
+
 /**
  * Reviewer choices for one exact pull request's base repository. Listing repository teams needs
  * access many members lack; then people and already-requested teams stay usable without the list.
@@ -194,28 +220,35 @@ export async function readGitHubReviewerCandidates(
   if (!ownerRepo) {
     throw new Error('Could not resolve the GitHub pull request repository.')
   }
+  const base = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
   await acquire()
   try {
-    const users = await fetchAssignees(ownerRepo, ghOptions)
-    const teams = await ghExecFileAsync(
-      [
-        'api',
-        '--paginate',
-        `repos/${ownerRepo.owner}/${ownerRepo.repo}/teams?per_page=100`,
-        '--jq',
-        '.[] | .slug'
-      ],
-      ghOptions
-    ).then(
-      ({ stdout }) =>
-        stdout
-          .split('\n')
-          .map((slug) => slug.trim())
-          .filter(Boolean)
-          .map((slug) => ({ slug, combinedSlug: `${ownerRepo.owner}/${slug}` })),
-      () => null
-    )
-    return { users: users.map(({ login, avatarUrl }) => ({ login, avatarUrl })), teams }
+    const [people, teams] = await Promise.all([
+      fetchBoundedRows(
+        `${base}/assignees`,
+        '.[] | {login, avatar_url}',
+        CANDIDATE_PAGES,
+        ghOptions
+      ),
+      fetchBoundedRows(`${base}/teams`, '.[] | .slug', TEAM_PAGES, ghOptions).catch(() => null)
+    ])
+    const users = new Map<string, { login: string; avatarUrl: string }>()
+    for (const row of people) {
+      const login = row && typeof row === 'object' ? Reflect.get(row, 'login') : null
+      const avatar = row && typeof row === 'object' ? Reflect.get(row, 'avatar_url') : null
+      if (typeof login !== 'string' || !login) {
+        throw new Error('Could not read the repository reviewers.')
+      }
+      users.set(login.toLowerCase(), { login, avatarUrl: typeof avatar === 'string' ? avatar : '' })
+    }
+    return {
+      users: [...users.values()],
+      teams:
+        teams &&
+        [...new Set(teams.filter((slug): slug is string => typeof slug === 'string'))].map(
+          (slug) => ({ slug, combinedSlug: `${ownerRepo.owner}/${slug}` })
+        )
+    }
   } finally {
     release()
   }

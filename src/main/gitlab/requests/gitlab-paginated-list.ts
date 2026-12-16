@@ -9,7 +9,8 @@ const PAGE_SIZE = 100
 // Bound guessed pages when a proxy strips, garbles or stalls next-page headers.
 const MAX_PROBED_PAGES = 50
 
-type PageOptions = { pinHost?: boolean }
+/** maxPages: stop after this many pages and keep them, for bounded picker choices. */
+type PageOptions = { pinHost?: boolean; maxPages?: number }
 
 /** A page after the first failed, so the rows read so far are not the whole list. */
 export class GitLabIncompletePaginationError extends Error {}
@@ -81,6 +82,9 @@ export async function consumeGitLabPages<T>(
       throw error
     }
     consume(pageItems)
+    if (options?.maxPages && page >= options.maxPages) {
+      break
+    }
     // Follow only a header naming the next page after a non-empty one; a skip would hide rows.
     if (pageItems.length > 0 && nextPageHeader?.trim() === String(page + 1)) {
       page += 1

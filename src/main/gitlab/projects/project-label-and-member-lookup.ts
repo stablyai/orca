@@ -104,15 +104,17 @@ export async function readGitLabReviewerCandidates(
       connectionId,
       localGitOptions,
       undefined,
-      { pinHost: true }
+      { pinHost: true, maxPages: 10 }
     )
-    const users = members.flatMap((member) => {
+    // A member of both the project and a parent group is listed once per membership.
+    const users = new Map<number, { login: string; avatarUrl: string; id: number }>()
+    for (const member of members) {
       const user = mapGitLabUser(member)
-      return user && typeof user.id === 'number'
-        ? [{ login: user.username, avatarUrl: user.avatarUrl, id: user.id }]
-        : []
-    })
-    return { users, teams: null }
+      if (user && typeof user.id === 'number') {
+        users.set(user.id, { login: user.username, avatarUrl: user.avatarUrl, id: user.id })
+      }
+    }
+    return { users: [...users.values()], teams: null }
   } finally {
     release()
   }

@@ -263,14 +263,21 @@ it('reads one reviewer snapshot and lists teams only when the viewer may', async
             reviewRequests: {
               nodes: [
                 { requestedReviewer: { __typename: 'User', login: 'Maya', avatarUrl: 'a' } },
-                { requestedReviewer: { __typename: 'Team', slug: 'web', combinedSlug: 'acme/web' } }
+                {
+                  requestedReviewer: { __typename: 'Team', slug: 'web', combinedSlug: 'acme/web' }
+                },
+                // Null nodes and reviewer kinds added later are skipped, not fatal.
+                null,
+                { requestedReviewer: { __typename: 'FutureReviewer' } }
               ],
               pageInfo: { hasNextPage: false }
             },
             latestReviews: {
               nodes: [
                 { state: 'CHANGES_REQUESTED', author: { login: 'maya', avatarUrl: 'a' } },
-                { state: 'APPROVED', author: { login: 'li', avatarUrl: 'b' } }
+                { state: 'APPROVED', author: { login: 'li', avatarUrl: 'b' } },
+                { state: 'DISMISSED', author: { login: 'sam', avatarUrl: 'c' } },
+                null
               ],
               pageInfo: { hasNextPage: false }
             }
@@ -287,7 +294,8 @@ it('reads one reviewer snapshot and lists teams only when the viewer may', async
       reviewers: [
         { kind: 'user', login: 'Maya', requested: true, state: 'CHANGES_REQUESTED' },
         { kind: 'team', slug: 'web', combinedSlug: 'acme/web', requested: true },
-        { kind: 'user', login: 'li', requested: false, state: 'APPROVED' }
+        { kind: 'user', login: 'li', requested: false, state: 'APPROVED' },
+        { kind: 'user', login: 'sam', requested: false, state: 'DISMISSED' }
       ]
     }
   })

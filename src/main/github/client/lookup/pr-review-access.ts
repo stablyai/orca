@@ -87,6 +87,9 @@ export async function readGitHubReviewAccess(
     return {
       ...(reviewers ? { reviewers } : {}),
       author: pullRequest.author?.login ?? null,
+      ...(pullRequest.reviewDecision !== undefined
+        ? { reviewDecision: pullRequest.reviewDecision }
+        : {}),
       // A list that doesn't fit one page is left out rather than shown incomplete.
       ...(labels && !labels.pageInfo.hasNextPage ? { labels: labels.nodes } : {}),
       canClose: pullRequest.viewerCanClose,
