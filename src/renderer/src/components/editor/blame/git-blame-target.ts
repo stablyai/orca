@@ -5,7 +5,10 @@ import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-fi
 import { getFolderFileConnectionOwnerFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
+import {
+  normalizeRelativePath,
+  relativePathInsideRoot
+} from '../../../../../shared/file-access/cross-platform-path'
 import { stagedRenameSource } from '../../../../../shared/git/status/git-status-staged-rename-source'
 
 export type GitBlameTarget = { git: RuntimeGitContext; relativePath: string }
@@ -38,7 +41,9 @@ export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlame
       scope.folderWorkspaceId,
       file.filePath
     )?.repo
-    if (!repo || file.filePath.length <= repo.path.length) {
+    // Why: the root can be spelled differently from the file path, so compare segments, not length.
+    const relativePath = repo && relativePathInsideRoot(repo.path, file.filePath)
+    if (!repo || !relativePath) {
       return null
     }
     const { target, connectionId } = getEditorFileReadContext(state, file, repo.path)
@@ -49,18 +54,18 @@ export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlame
     if (!worktreeId && target.kind !== 'local') {
       return null
     }
-    const repoRelativePath = file.filePath.slice(repo.path.length + 1)
     // The child repo's status is keyed by its own worktree id and repo-relative paths.
     const renamedFrom =
       (stagedDiffOldPath &&
-        (
+        relativePathInsideRoot(
+          repo.path,
           file.filePath.slice(0, file.filePath.length - file.relativePath.length) +
-          stagedDiffOldPath
-        ).slice(repo.path.length + 1)) ||
-      (worktreeId && stagedRenameOldPath(state, worktreeId, repoRelativePath, file.filePath))
+            stagedDiffOldPath
+        )) ||
+      (worktreeId && stagedRenameOldPath(state, worktreeId, relativePath, file.filePath))
     return {
       git: { target, worktreeId, worktreePath: repo.path, connectionId },
-      relativePath: renamedFrom || repoRelativePath
+      relativePath: renamedFrom || relativePath
     }
   } catch {
     // The file's owner is unresolved or changed; blame stays hidden.

@@ -10,7 +10,6 @@ import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
 import { cutBotGroupThreadTitle } from '../../shared/bots/bot-group-schema'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   getAgentSessionAttachmentClaimer,
@@ -26,6 +25,7 @@ import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
+import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
@@ -108,6 +108,7 @@ export async function sendBotGroupMessage(
         ...(input.threadId ? { threadId: input.threadId } : {}),
         author: { kind: 'owner' },
         text: input.text,
+        ...(input.followUps ? { followUps: input.followUps } : {}),
         ...(images.length > 0 ? { images } : {}),
         createdAt: Date.now(),
         turns,
@@ -244,7 +245,7 @@ export async function deliverTurn(
       context,
       run
     })
-    const outcome = await sendAgentTurn({
+    const outcome = await sendGroupTurnInMode(groups, message, run, {
       kind: 'structured-session',
       host,
       sessionId: turn.sessionId,
@@ -254,7 +255,6 @@ export async function deliverTurn(
         operationId: turn.operationId,
         expectedRuntimeFence: host.deps.store.requireWritableRecord(turn.sessionId).lease
           .runtimeFence,
-        delivery: 'queue',
         personsMessage: true,
         beforeRun,
         ...botRunAdmission(run, beforeRun, turn.sessionId, turn.operationId, body)
@@ -285,7 +285,11 @@ export function resumePendingGroupDeliveries(groups: BotGroupRuntime): void {
   }
 }
 
-/** One room's latest page; its `group` carries that room's member sessions. */
+// Why: a page rides in one 4 MiB remote reply with the group record; the same scale as a replies batch.
+const BOT_GROUP_PAGE_BUDGET = 1024 * 1024
+
+/** One room's latest page: its newest posts that fit the page budget, at least one. Its `group`
+ *  carries that room's member sessions. */
 export function readBotGroup(
   groups: BotGroupRuntime,
   groupId: string,
@@ -298,11 +302,20 @@ export function readBotGroup(
     groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
   )
   settleDeadGroupMailTurns(groups, messages)
+  const page = presentPageAnswers(messages).map(presentBotGroupPageMessage)
+  let start = page.length
+  for (let bytes = 0; start > 0; start -= 1) {
+    bytes += Buffer.byteLength(JSON.stringify(page[start - 1])) + 1
+    if (bytes > BOT_GROUP_PAGE_BUDGET && start < page.length) {
+      break
+    }
+  }
   return {
     group,
-    messages: presentPageAnswers(messages).map(presentBotGroupPageMessage),
+    messages: page.slice(start),
     hasEarlier:
-      messages.length > 0 &&
-      groups.store.roomMessages(groupId, threadId, 1, messages[0].sequence).length > 0
+      start > 0 ||
+      (messages.length > 0 &&
+        groups.store.roomMessages(groupId, threadId, 1, messages[0].sequence).length > 0)
   }
 }

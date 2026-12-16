@@ -69,17 +69,29 @@ export function NativeChatBackgroundTaskRun({
   const failedLastLine = failed && !open ? row.commandOutputLastLine : null
   // Detail lines sit 4px under the title, 2px apart.
   const detailGap = (above: boolean) => (above ? 'mt-0.5' : 'mt-1')
+  const isWorking = row.dotState === 'working'
   const header = (
     <>
       {/* The status dot holds the transcript's 14px icon column, so the title meets the text column. */}
       <span className="flex w-3.5 shrink-0 justify-center">
-        <AgentStateDot state={row.dotState} size="sm" title={null} />
+        {isWorking ? (
+          <span
+            aria-hidden="true"
+            className="inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center"
+          >
+            <span className="block size-1.5 rounded-full bg-agent-working" />
+          </span>
+        ) : (
+          <AgentStateDot state={row.dotState} size="sm" title={null} />
+        )}
       </span>
-      <span className="min-w-0 truncate text-chat-foreground" title={row.label}>
-        {row.label}
-      </span>
-      <span className="ml-auto shrink-0 font-sans text-xs tabular-nums text-chat-foreground-faint">
-        {row.status}
+      <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+        <span className="min-w-0 truncate text-chat-foreground" title={row.label}>
+          {row.label}
+        </span>
+        <span className="ml-auto shrink-0 font-sans text-xs tabular-nums text-chat-foreground-faint">
+          {row.status}
+        </span>
       </span>
     </>
   )

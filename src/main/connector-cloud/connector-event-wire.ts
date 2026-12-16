@@ -16,7 +16,7 @@ import {
 import { CONNECTOR_LONG_ANSWER_BYTES } from '../../shared/connectors/connector-turn-activity-contract'
 import { SLACK_MIRROR_FEATURE } from '../../shared/connectors/connector-slack-mirror-contract'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
-import { capAnswer, jsonBytes, unsupported } from './connector-snapshot'
+import { capAnswer, jsonBytes, unsupported, wirePrompt } from './connector-snapshot'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
 import { isSlackConversation } from './connector-slack-text'
 
@@ -63,7 +63,7 @@ export function toConnectorEvent(
         kind: 'prompt',
         conversation,
         paneKey,
-        prompt: event.prompt,
+        prompt: wirePrompt(event.prompt),
         ...(event.answered
           ? { answered: true, ...(event.answeredWith ? { answeredWith: event.answeredWith } : {}) }
           : {})
@@ -107,7 +107,8 @@ export function toConnectorEvent(
             ...(event.resumes && cloudFeatures.has(CONNECTOR_REPLIES_PAUSED_FEATURE)
               ? { resumes: true }
               : {}),
-            ...(event.turnFor ? { turnFor: event.turnFor } : {})
+            ...(event.turnFor ? { turnFor: event.turnFor } : {}),
+            ...(event.answerDeliveryId ? { answerDeliveryId: event.answerDeliveryId } : {})
           }
     case 'workers':
       if (cloudFeatures.has(CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE)) {

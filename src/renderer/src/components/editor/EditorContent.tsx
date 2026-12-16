@@ -8,6 +8,7 @@ import type { GitStatusEntry } from '../../../../shared/git/status/git-status-ty
 import { CheckRunDetailsPanel } from './check-details/panel/CheckRunDetailsPanel'
 import { CombinedDiffViewer, MarkdownPreview } from './editor-lazy-views'
 import { EditorConflictReviewSurface } from './conflict-review/EditorConflictReviewSurface'
+import { getDiffViewerModelKey } from './diff/monaco-view/diff-monaco-model-disposal'
 import { EditorDiffFileSurface } from './panel/EditorDiffFileSurface'
 import { EditorEditFileSurface } from './panel/EditorEditFileSurface'
 import { EditorFileLoadErrorView } from './loading/EditorFileLoadErrorView'
@@ -116,8 +117,7 @@ export function EditorContent({
     viewStateScopeId === activeFile.id
       ? activeFile.id
       : `${activeFile.filePath}::${viewStateScopeId}`
-  const diffViewStateKey =
-    viewStateScopeId === activeFile.id ? activeFile.id : `${activeFile.id}::${viewStateScopeId}`
+  const diffViewStateKey = getDiffViewerModelKey(activeFile.id, viewStateScopeId)
   const markdownPreviewViewStateKey =
     viewStateScopeId === activeFile.id
       ? `${activeFile.id}:preview`

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
@@ -28,7 +28,7 @@ export function resolveKagiSessionLinkDraftState(
 
 export function KagiSessionLinkForm(): React.JSX.Element {
   const t = useTranslate()
-  const browserKagiSessionLink = useAppStore((s) => s.browserKagiSessionLink)
+  const browserKagiSessionLink = useAppStoreKey('browserKagiSessionLink')
   const setBrowserKagiSessionLink = appStoreActions.setBrowserKagiSessionLink
   const persistedDraft = browserKagiSessionLink ?? ''
   const [draftState, setDraftState] = useState(() =>
@@ -74,19 +74,19 @@ export function KagiSessionLinkForm(): React.JSX.Element {
 
   return (
     <form
-      className="flex flex-col items-end gap-1.5"
+      className="flex max-w-full flex-col gap-1.5"
       onSubmit={(e) => {
         e.preventDefault()
         save()
       }}
     >
-      <p className="max-w-72 text-right text-[11px] leading-snug text-muted-foreground">
+      <p className="max-w-72 text-[11px] leading-snug text-muted-foreground">
         {t(
           'auto.components.settings.KagiSessionLinkForm.81409d9362',
           'Optional private session link for Kagi auth.'
         )}
       </p>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Input
           type="password"
           value={draft}
@@ -103,31 +103,32 @@ export function KagiSessionLinkForm(): React.JSX.Element {
             'auto.components.settings.KagiSessionLinkForm.ff450194cd',
             'Kagi private session link'
           )}
-          className="h-7 w-72 text-xs"
+          className="min-w-0 grow basis-52"
         />
-        <Button type="submit" size="sm" variant="outline" className="h-7 text-xs">
-          {t('auto.components.settings.KagiSessionLinkForm.d5c8b94c5b', 'Save')}
-        </Button>
-        {browserKagiSessionLink ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-7 text-xs"
-            onClick={() => {
-              setBrowserKagiSessionLink(null)
-              setDraftState(createKagiSessionLinkDraftState(''))
-              toast.success(
-                t(
-                  'auto.components.settings.KagiSessionLinkForm.9f741627a7',
-                  'Kagi session link cleared.'
-                )
-              )
-            }}
-          >
-            {t('auto.components.settings.KagiSessionLinkForm.92f0b4e472', 'Clear')}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="sm" variant="outline">
+            {t('auto.components.settings.KagiSessionLinkForm.d5c8b94c5b', 'Save')}
           </Button>
-        ) : null}
+          {browserKagiSessionLink ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setBrowserKagiSessionLink(null)
+                setDraftState(createKagiSessionLinkDraftState(''))
+                toast.success(
+                  t(
+                    'auto.components.settings.KagiSessionLinkForm.9f741627a7',
+                    'Kagi session link cleared.'
+                  )
+                )
+              }}
+            >
+              {t('auto.components.settings.KagiSessionLinkForm.92f0b4e472', 'Clear')}
+            </Button>
+          ) : null}
+        </div>
       </div>
     </form>
   )

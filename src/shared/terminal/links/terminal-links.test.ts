@@ -13,18 +13,7 @@ import {
   resolveTerminalFileLink,
   toWorktreeRelativePath
 } from './terminal-links'
-
-// Every reading a host that checks files is offered.
-function allReadings(lineText: string) {
-  const { links, guesses } = extractTerminalFileLinkReadings(lineText)
-  return [...links, ...guesses]
-}
-
-function readingsAt(lineText: string, column: number) {
-  return allReadings(lineText)
-    .filter((link) => column >= link.startIndex && column < link.endIndex)
-    .map(({ pathText, line, column }) => ({ pathText, line, column }))
-}
+import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
 function pathTexts(lineText: string): string[] {
   return allReadings(lineText).map((link) => link.pathText)
@@ -181,8 +170,8 @@ describe('terminal path helpers', () => {
       expect(linksAt(11).links).toMatchObject([
         { pathText: 'notes.txt', line: 3, column: null, displayText: 'notes.txt:3' }
       ])
-      expect(linksAt(12)).toEqual({ links: [], guesses: [] })
-      expect(linksAt(13)).toEqual({ links: [], guesses: [] })
+      expect(linksAt(12)).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+      expect(linksAt(13)).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
     } finally {
       terminal.dispose()
     }
@@ -276,6 +265,53 @@ describe('terminal path helpers', () => {
   )
 
   it.each([
+    ['src/main.vala:12.5-12.9: error: bad', 3, 'src/main.vala', 12, 5],
+    ['C:\\src\\Main.vala:3.2-3.5: error', 5, 'C:\\src\\Main.vala', 3, 2],
+    ['src/parser.y:12.5-14: error: unexpected', 3, 'src/parser.y', 12, 5],
+    ['/home/u/app/grammar.yy:3.1-4.9: error', 10, '/home/u/app/grammar.yy', 3, 1],
+    ['src/main.sml:3.5-3.10 Error: unbound variable', 3, 'src/main.sml', 3, 5],
+    ['/home/u/app/Main.fun:12.7 Error: syntax error', 12, '/home/u/app/Main.fun', 12, 7],
+    ['see src/a.ts:12.5 here', 5, 'src/a.ts', 12, null],
+    ['src/main.vala:12,15: error', 3, 'src/main.vala', 12, null],
+    ['src/parser.y:12,15: error', 3, 'src/parser.y', 12, null]
+  ])(
+    'reads the column Vala, Bison and SML/NJ print after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['  src/a.scss 12:3  root stylesheet', 3, 'src/a.scss', 12, 3],
+    ['  src/a.sass 7:1  root stylesheet', 3, 'src/a.sass', 7, 1],
+    ['  src/a.ts 12:3  elsewhere', 3, 'src/a.ts', 12, null],
+    ['src/a.scss 12:3  root stylesheet'.padEnd(100), 3, 'src/a.scss', 12, 3],
+    ['ERROR in ./src/a.css 12:5'.padEnd(100), 12, './src/a.css', 12, null]
+  ])(
+    'reads the column Dart Sass prints after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['  At Foo.java:[line 12]', 6, 'Foo.java', 12, null],
+    [
+      'H C NP: Possible null pointer  At /home/u/app/Foo.java:[lines 12-14]',
+      48,
+      '/home/u/app/Foo.java',
+      12,
+      null
+    ],
+    ['  At Foo.java:[line x]', 6, 'Foo.java', null, null]
+  ])(
+    'reads the line SpotBugs prints after the path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
     ['[ERROR] /home/u/app/A.kt: (12, 5) Unresolved reference: x', 12, '/home/u/app/A.kt', 12, 5],
     ['e: C:\\src\\app\\A.kt: (3, 14): Unresolved reference: x', 8, 'C:\\src\\app\\A.kt', 3, 14],
     ['Changed src/a.ts: (12) files', 9, 'src/a.ts', null, null],
@@ -316,7 +352,9 @@ describe('terminal path helpers', () => {
   it.each([
     ['  File "src/a.ml", line 12, characters 5-10:', 8, 'src/a.ml', 12, 6],
     ['File "./src/a.v", line 3, characters 0-4:', 6, './src/a.v', 3, 1],
-    ['File "src/a.ml", line 12, characters 5x:', 8, 'src/a.ml', 12, null]
+    ['File "src/a.ml", line 12, characters 5x:', 8, 'src/a.ml', 12, null],
+    ['File "bin/main.ml", lines 5-7, characters 2-10:', 8, 'bin/main.ml', 5, 3],
+    ['File "bin/main.ml", lines 5-7:', 8, 'bin/main.ml', 5, null]
   ])(
     'reads the column OCaml, Reason and Coq print after the line in %s',
     (lineText, hoverColumn, pathText, line, column) => {
@@ -329,7 +367,11 @@ describe('terminal path helpers', () => {
     ['src/Main.hx:12: character 5 : error', 2, 'src/Main.hx', 12, 5],
     ['At C:\\src\\a.ps1:12 char:5', 5, 'C:\\src\\a.ps1', 12, 5],
     ['see src/a.ts:12: characters are cool', 5, 'src/a.ts', 12, null],
-    ['see src/a.ts:12 char:x', 5, 'src/a.ts', 12, null]
+    ['see src/a.ts:12 char:x', 5, 'src/a.ts', 12, null],
+    ['res/style.css:12: characters 5-10', 3, 'res/style.css', 12, 5],
+    ['At src/style.scss:12 char:5', 5, 'src/style.scss', 12, 5],
+    ['src/main.vala:12: characters 5-10', 3, 'src/main.vala', 12, 5],
+    ['src/parser.y:12 char:5', 3, 'src/parser.y', 12, 5]
   ])(
     'reads the column Haxe and PowerShell print after the line in %s',
     (lineText, hoverColumn, pathText, line, column) => {
@@ -383,6 +425,8 @@ describe('terminal path helpers', () => {
     ['boom at a.pl line 3.', 9, 'a.pl', 3],
     ['boom at /home/u/lib/Foo.pm line 42, <STDIN> line 1.', 12, '/home/u/lib/Foo.pm', 42],
     ['PHP Warning:  Undefined variable $y in /home/u/a.php on line 12', 41, '/home/u/a.php', 12],
+    ['Breakpoint 1 at 0x1155: file a.c, line 3.', 30, 'a.c', 3],
+    ['Assertion failed: (x > 0), function main, file a.c, line 12.', 48, 'a.c', 12],
     ['./deploy.sh: line 7: foo: command not found', 3, './deploy.sh', 7],
     ['/home/u/app/script.groovy: 5: unexpected token: }', 3, '/home/u/app/script.groovy', 5],
     ['script.groovy: 12: Apparent variable', 2, 'script.groovy', 12],
@@ -419,6 +463,16 @@ describe('terminal path helpers', () => {
     ['src/main.js (3:7)', 2, 'src/main.js', 3, 8],
     ['[plugin babel] src/a.js (12:5): Unexpected token', 15, 'src/a.js', 12, 6],
     ['/home/u/src/a.js (12:0)', 3, '/home/u/src/a.js', 12, 1],
+    // MSBuild's diagnostic origin may span a range; the link opens at its start.
+    ['C:\\src\\Program.cs(12-14): warning CS0168: unused', 4, 'C:\\src\\Program.cs', 12, null],
+    ['/home/u/src/Program.cs(12-14): warning CS0168', 3, '/home/u/src/Program.cs', 12, null],
+    ['C:\\src\\Program.cs(12-14,5): error CS1002', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12-14,5): error CS1002', 3, '/home/u/src/Program.cs', 12, 5],
+    ['C:\\src\\Program.cs(12,5-9): error CS1002', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12,5-9): error CS1002', 3, '/home/u/src/Program.cs', 12, 5],
+    ['C:\\src\\Program.cs(12,5,12,9): error CS0103', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12,5,12,9): error CS0103', 3, '/home/u/src/Program.cs', 12, 5],
+    ['see math.ts(12,5,12,9) for details', 5, 'math.ts', null, null],
     ['see a.js (12:x)', 5, 'a.js', null, null]
   ])(
     'reads the line and column MSVC, dotnet, VB, Bicep, Nim, FreePascal, GHC and Rollup print after %s',

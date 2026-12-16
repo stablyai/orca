@@ -305,6 +305,11 @@ export function cachedPersistedWindowsPathSegments(): string[] {
   return persistedWindowsPathCache ? [...persistedWindowsPathCache.segments] : []
 }
 
+/** Whether a persisted Windows registry PATH snapshot is currently cached in memory. */
+export function hasCachedPersistedWindowsPath(): boolean {
+  return persistedWindowsPathCache !== undefined
+}
+
 export function mergePersistedWindowsPath(
   env: NodeJS.ProcessEnv,
   options: ReadWindowsPathOptions = {}

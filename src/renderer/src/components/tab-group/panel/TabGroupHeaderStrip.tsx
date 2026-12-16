@@ -1,7 +1,9 @@
 import { useCallback } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import TabBar from '../../tab-bar/TabBar'
 import { TabGroupStripActions } from './TabGroupStripActions'
+import { TabWindowStripChips } from './TabWindowStripChips'
 import { useTabGroupWorkspaceModel } from '../workspace-model/useTabGroupWorkspaceModel'
 import { closeTerminalTab } from '../../terminal/tab-lifecycle/terminal-tab-actions'
 import { resolveGroupTabFromVisibleId } from '../workspace-model/tab-group-visible-id'
@@ -29,6 +31,8 @@ type TabGroupHeaderStripProps = {
   reservedRightWidth?: number
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
+  leading?: React.ReactNode
+  trailing?: React.ReactNode
   hoveredTabInsertion: HoveredTabInsertion | null
 }
 
@@ -48,10 +52,12 @@ export function TabGroupHeaderStrip({
   reservedRightWidth,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
+  leading,
+  trailing,
   hoveredTabInsertion
 }: TabGroupHeaderStripProps): React.JSX.Element {
-  const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const sidebarOpen = useAppStoreKey('sidebarOpen')
   const reserveRightTitlebarSpace = reserveClosedExplorerToggleSpace && !rightSidebarOpen
   const model = useTabGroupWorkspaceModel({ groupId, worktreeId })
   const {
@@ -64,11 +70,11 @@ export function TabGroupHeaderStrip({
     terminalTabs
   } = model
   // Why: one strip owns the worktree's client-hosted rows, or every split repeats them.
-  const ownsClientHostedRows = useAppStore(
-    (state) =>
-      resolveClientHostedBrowserRowStripGroupId(
-        state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS
-      ) === groupId
+  const ownsClientHostedRows = useAppStoreKey(
+    'groupsByWorktree',
+    (groupsByWorktree) =>
+      resolveClientHostedBrowserRowStripGroupId(groupsByWorktree[worktreeId] ?? EMPTY_GROUPS) ===
+      groupId
   )
   const worktreeClientHostedRows = useClientHostedBrowserRows(worktreeId)
   const clientHostedRows = ownsClientHostedRows
@@ -96,21 +102,15 @@ export function TabGroupHeaderStrip({
     >
       {/* Why: app regions apply in DOM order, ignoring z-index, so the floating header's drag area and no-drag
           buttons only survive when this strip's drag surface starts after the spacer. */}
-      {reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? (
-        <div
-          className="shrink-0"
-          style={{
-            width: 'var(--collapsed-sidebar-header-width)'
-          }}
-        />
-      ) : null}
+      {reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? <CollapsedSidebarHeaderSpacer /> : null}
+      {leading}
       <div
-        className="flex min-w-0 flex-1 items-stretch pr-1"
+        className="flex min-w-0 flex-1 items-stretch overflow-hidden pr-1"
         data-terminal-focus-release-surface="true"
       >
         {/* Why: the tab-strip container excludes reserved spacers, so width rules see only shared room. */}
-        <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center">
-          <div className="min-w-10 flex-1 h-full">
+        <div className="@container/tab-strip group/tab-strip-row flex h-pill min-w-0 flex-1 items-stretch self-center overflow-hidden">
+          <div className="min-w-0 flex-1 h-full overflow-hidden">
             <TabBar
               tabs={terminalTabs}
               activeTabId={
@@ -217,6 +217,7 @@ export function TabGroupHeaderStrip({
               hoveredTabInsertion={hoveredTabInsertion}
             />
           </div>
+          <TabWindowStripChips worktreeId={worktreeId} groupId={groupId} />
           {/* Why: preserve a window-drag handle in narrow strips without clipping controls. */}
           {reserveRightTitlebarSpace ? (
             <div className="workspace-tab-drag-handle w-10 min-w-0 @max-[203px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[243px]/tab-strip:hidden" />
@@ -239,6 +240,7 @@ export function TabGroupHeaderStrip({
           <div className="shrink-0" style={RIGHT_TITLEBAR_SPACER_STYLE} />
         ) : null}
       </div>
+      {trailing}
     </div>
   )
 }

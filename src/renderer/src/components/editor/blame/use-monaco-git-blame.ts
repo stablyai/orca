@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { editor } from 'monaco-editor'
 import { monaco } from '@/lib/editor/monaco/monaco-setup'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getRuntimeGitBlame } from '@/runtime/source-control/git/runtime-git-blame-client'
 import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
 import { isWorkspaceRelativeFile } from '../view-mode/editor-panel-file-mode'
@@ -41,11 +42,12 @@ export function useMonacoGitBlame(params: {
   siblingEditor?: editor.ICodeEditor | null
 }): void {
   const { mountedEditor, fileId, passiveMirror, inlineEnabled, siblingEditor } = params
-  const eligible = useAppStore((state) => {
-    const file = fileId ? openFileIndex(state.openFiles).get(fileId) : undefined
+  const eligible = useAppStoreKey('openFiles', (openFiles) => {
+    const file = fileId ? openFileIndex(openFiles).get(fileId) : undefined
     return !!file && showsHeadBlame(file) && isWorkspaceRelativeFile(file)
   })
-  const statusBarEnabled = useAppStore(
+  const statusBarEnabled = useAppStoreFields(
+    ['statusBarVisible', 'statusBarItems'],
     (state) => state.statusBarVisible && state.statusBarItems.includes('git-blame')
   )
   const enabled = eligible && !passiveMirror && (inlineEnabled || statusBarEnabled)

@@ -2,24 +2,34 @@
 // faces) opening its member list, its name, a counts-only line, then the filter, gear and more.
 import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { MoreHorizontal, Settings, Trash2, Users } from 'lucide-react'
+import { ChevronDown, MessageSquare, MoreHorizontal, Settings, Trash2, Users } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
+import {
+  BotGroupRoomUnavailableError,
+  openBotGroup,
+  selectActiveBotGroupRoomId
+} from '@/lib/bot-group-catalog'
+import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { BOT_GROUP_FACE_SLOT, botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
+import { botErrorMessage } from './bot-presentation'
 import { BotAvatar } from './BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
 import { botQuietLine } from './BotPanelHeader'
@@ -65,6 +75,43 @@ function MemberLine({
 }): React.JSX.Element | null {
   const { line, limit, now } = useBotRowLine(bot, home)
   return line || limit ? <BotRowLineText line={line} limit={limit} now={now} /> : null
+}
+
+/** The group's saved rooms, so a thread with no tab on this computer can still be opened. Mounted
+ *  only while the menu is open. */
+function GroupChats({ group, offline }: { group: BotGroup; offline: boolean }): React.JSX.Element {
+  const active = useAppStore(selectActiveBotGroupRoomId)
+  return (
+    <DropdownMenuRadioGroup
+      value={active ?? ''}
+      onValueChange={(roomId) =>
+        void openBotGroup(group, roomId === group.id ? undefined : roomId).catch(
+          (error: unknown) => {
+            const unavailable = error instanceof BotGroupRoomUnavailableError ? error : null
+            if (!unavailable?.userNotified) {
+              toast.error(unavailable?.message ?? botErrorMessage(error))
+            }
+          }
+        )
+      }
+    >
+      <DropdownMenuRadioItem value={group.id} indicator="check" disabled={offline}>
+        <Users />
+        <span className="truncate">{group.name}</span>
+      </DropdownMenuRadioItem>
+      {group.threads?.map((thread) => (
+        <DropdownMenuRadioItem
+          key={thread.id}
+          value={thread.id}
+          indicator="check"
+          disabled={offline}
+        >
+          <MessageSquare />
+          <span className="truncate">{botGroupRoomLabel(group, thread.id)}</span>
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  )
 }
 
 export function BotGroupPanelHeader({
@@ -131,6 +178,10 @@ export function BotGroupPanelHeader({
         <span className="hidden @max-[284px]:inline">{idle.short}</span>
       </>
     )
+  const groupName = (
+    <span className="block truncate text-sm font-semibold leading-5">{group.name}</span>
+  )
+  const chatsLabel = t('bots.chats.title', 'Chats')
   const fullLine =
     needsYou > 0 && working > 0
       ? `${needs} · ${workingText}`
@@ -182,7 +233,36 @@ export function BotGroupPanelHeader({
         </DropdownMenuContent>
       </DropdownMenu>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold leading-5">{group.name}</div>
+        {group.threads?.length ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="inline"
+                aria-label={`${group.name} · ${chatsLabel}`}
+                className="flex h-5 max-w-full"
+              >
+                {groupName}
+                <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              sideOffset={6}
+              className="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] w-72"
+            >
+              <DropdownMenuLabel className="flex items-center justify-between">
+                {chatsLabel}
+                {offline ? (
+                  <span className="font-normal">{t('bots.offline', 'Offline')}</span>
+                ) : null}
+              </DropdownMenuLabel>
+              <GroupChats group={group} offline={offline} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          groupName
+        )}
         <BotPanelHostLine hostId={group.hostId} offline={offline} title={fullLine}>
           {(compact) =>
             members.length > 0
