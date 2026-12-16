@@ -18,7 +18,12 @@ import {
   type WorkspaceReferenceRequest
 } from './workspace-reference-details'
 
-type Entry<T> = { data: T | null; fetchedAt: number; stale?: boolean }
+type Entry<T> = {
+  data: T | null
+  fetchedAt: number
+  stale?: boolean
+  bitbucketReadinessFailure?: { reviewNumber: number; reviewUrl: string }
+}
 const reads = new PrioritySemaphore(3)
 
 export const WORKSPACE_REFERENCE_CACHES = [
