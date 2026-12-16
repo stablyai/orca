@@ -1,3 +1,4 @@
+import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import {
   isRepoOnCatalogHost,
@@ -36,6 +37,23 @@ export async function preserveRegisteredMainWorktreePath(
   repo: Repo,
   worktrees: GitWorktreeInfo[]
 ): Promise<GitWorktreeInfo[]> {
+  const verify = createRegisteredMainWorktreeProbe(store, repo, worktrees)
+  if (!verify || !(await verify())) {
+    return worktrees
+  }
+  const rows = [...worktrees]
+  rows[0] = { ...worktrees[0], path: repo.path }
+  return rows
+}
+
+export type RegisteredMainWorktreeProbe = (signal?: AbortSignal) => Promise<string | null>
+
+/** PTY hydration can register Git's direct matches before waiting on these filesystem reads. */
+export function createRegisteredMainWorktreeProbe(
+  store: WorktreeIdentityStore,
+  repo: Repo,
+  worktrees: GitWorktreeInfo[]
+): RegisteredMainWorktreeProbe | null {
   const main = worktrees[0]
   if (
     process.platform !== 'darwin' ||
@@ -48,7 +66,7 @@ export async function preserveRegisteredMainWorktreePath(
     main.path.toLowerCase() !== repo.path.toLowerCase() ||
     !store?.peekWorktreeMetaForHost
   ) {
-    return worktrees
+    return null
   }
 
   // Older registrations can already use Git's spelling. Never switch those or merge two identities.
@@ -68,17 +86,18 @@ export async function preserveRegisteredMainWorktreePath(
   const instanceId = existingInstance()
   if (
     !instanceId ||
-    worktrees.some((row) => row !== main && areWorktreePathsEqual(row.path, repo.path)) ||
-    !(await withTimeout(
+    worktrees.some((row) => row !== main && areWorktreePathsEqual(row.path, repo.path))
+  ) {
+    return null
+  }
+  return async (signal) => {
+    throwIfSignalAborted(signal)
+    const same = await withTimeout(
       sameLocalCheckout(repo.path, main.path),
       LOCAL_WORKTREE_PATH_PROBE_TIMEOUT_MS,
       false
-    )) ||
-    existingInstance() !== instanceId
-  ) {
-    return worktrees
+    )
+    throwIfSignalAborted(signal)
+    return same && existingInstance() === instanceId ? registeredId : null
   }
-  const rows = [...worktrees]
-  rows[0] = { ...main, path: repo.path }
-  return rows
 }

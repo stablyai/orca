@@ -1,4 +1,7 @@
-import { preserveRegisteredMainWorktreePath } from '../workspaces/catalog/registered-main-worktree-path'
+import {
+  createRegisteredMainWorktreeProbe,
+  type RegisteredMainWorktreeProbe
+} from '../workspaces/catalog/registered-main-worktree-path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -7,7 +10,10 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../shared/concurrency/abort-signal-reason'
-import { mapSettledWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
+import {
+  mapSettledWithConcurrency,
+  mapWithConcurrency
+} from '../../shared/concurrency/map-with-concurrency'
 import { parsePtySessionId } from '../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
@@ -28,7 +34,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-worktrees'
-import { listRegisteredPtys, registerPty } from './pty-registry'
+import { isPtyRegistered, registerPty } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
 import { errorMessage } from '../../shared/errors/error-message'
 
@@ -101,25 +107,24 @@ async function hydrateLocalPtyRegistry(
   }
 
   const repoCatalog = getLocalRepoCatalog(store.getRepos())
-  const reposById = repoCatalog.byId
   const verifiedFolderWorktreeIds = getVerifiedFolderWorktreeIds(store, repoCatalog)
   const liveGitWorktreeIdsByKey = new Map<string, string | null>()
+  const pendingMainChecks: RegisteredMainWorktreeProbe[] = []
   const resolvedRepoIds = new Set<string>()
   let inventory = await collectSessionInfos(provider, signal)
   let complete = inventory.complete
-  let alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
 
   for (;;) {
     const referencedRepos = new Map<string, Repo>()
     for (const info of inventory.sessions) {
-      if (alreadyRegistered.has(info.sessionId)) {
+      if (isPtyRegistered(info.sessionId)) {
         continue
       }
       const parsed = splitWorktreeId(parsePtySessionId(info.sessionId).worktreeId ?? '')
       if (!parsed || resolvedRepoIds.has(parsed.repoId)) {
         continue
       }
-      const repo = reposById.get(parsed.repoId)
+      const repo = repoCatalog.byId.get(parsed.repoId)
       if (!repo || isFolderRepo(repo)) {
         resolvedRepoIds.add(parsed.repoId)
         continue
@@ -146,7 +151,7 @@ async function hydrateLocalPtyRegistry(
           signal
         )
         throwIfSignalAborted(signal)
-        return { repo, worktrees: await preserveRegisteredMainWorktreePath(store, repo, worktrees) }
+        return { repo, worktrees }
       }
     )
     throwIfSignalAborted(signal)
@@ -161,6 +166,10 @@ async function hydrateLocalPtyRegistry(
         continue
       }
       const { repo, worktrees } = result.value
+      const verify = createRegisteredMainWorktreeProbe(store, repo, worktrees)
+      if (verify) {
+        pendingMainChecks.push(verify)
+      }
       for (const worktree of worktrees) {
         const worktreeId = `${repo.id}::${worktree.path}`
         const key = worktreeIdentityKey(worktreeId)
@@ -174,7 +183,6 @@ async function hydrateLocalPtyRegistry(
 
     inventory = await collectSessionInfos(provider, signal)
     complete = complete && inventory.complete
-    alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
   }
 
   throwIfSignalAborted(signal)
@@ -183,29 +191,48 @@ async function hydrateLocalPtyRegistry(
     projectGroups: store.getProjectGroups(),
     repos: store.getRepos()
   })
-  for (const info of inventory.sessions) {
-    throwIfSignalAborted(signal)
-    if (alreadyRegistered.has(info.sessionId)) {
-      continue
+  registerVerifiedSessions(isVerifiedLocalWorktree)
+  if (pendingMainChecks.length) {
+    const verified = await mapWithConcurrency(
+      pendingMainChecks,
+      LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY,
+      (verify) => verify(signal)
+    )
+    const aliases = new Set(verified.filter((id) => id !== null))
+    if (aliases.size) {
+      inventory = await collectSessionInfos(provider, signal)
+      complete = complete && inventory.complete
+      registerVerifiedSessions((id) => aliases.has(id))
     }
-    const { worktreeId } = parsePtySessionId(info.sessionId)
-    if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
-      continue
-    }
-    onHydratedPty?.(info.sessionId, worktreeId)
-    registerPty({
-      ptyId: info.sessionId,
-      worktreeId,
-      sessionId: info.sessionId,
-      // Unmounted, so no pane owns it yet: pane-matching consumers keep seeing null.
-      paneKey: null,
-      // Lets the Resource Manager name the row by its tab and classify it before the pane mounts.
-      ...(info.paneKey && parsePaneKey(info.paneKey) ? { restoredPaneKey: info.paneKey } : {}),
-      pid:
-        typeof info.pid === 'number' && Number.isFinite(info.pid) && info.pid > 0 ? info.pid : null
-    })
   }
   return complete
+
+  function registerVerifiedSessions(verified: (worktreeId: string) => boolean): void {
+    for (const info of inventory.sessions) {
+      throwIfSignalAborted(signal)
+      if (isPtyRegistered(info.sessionId)) {
+        continue
+      }
+      const { worktreeId } = parsePtySessionId(info.sessionId)
+      if (!worktreeId || !verified(worktreeId)) {
+        continue
+      }
+      onHydratedPty?.(info.sessionId, worktreeId)
+      registerPty({
+        ptyId: info.sessionId,
+        worktreeId,
+        sessionId: info.sessionId,
+        // Unmounted, so no pane owns it yet: pane-matching consumers keep seeing null.
+        paneKey: null,
+        // Lets the Resource Manager name the row by its tab and classify it before the pane mounts.
+        ...(info.paneKey && parsePaneKey(info.paneKey) ? { restoredPaneKey: info.paneKey } : {}),
+        pid:
+          typeof info.pid === 'number' && Number.isFinite(info.pid) && info.pid > 0
+            ? info.pid
+            : null
+      })
+    }
+  }
 
   function isVerifiedLocalWorktree(worktreeId: string): boolean {
     if (isPersonWorkspaceKey(worktreeId)) {
@@ -288,14 +315,8 @@ async function collectSessionInfos(
       }
     })
   )
-  const sessions: SessionInfo[] = []
-  for (const result of results) {
-    for (const session of result.sessions) {
-      sessions.push(session)
-    }
-  }
   return {
     complete: results.length > 0 && results.every((result) => result.complete),
-    sessions
+    sessions: results.flatMap((result) => result.sessions)
   }
 }
