@@ -250,7 +250,7 @@ export function endBotTurnMemory(
           !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
         update(sessionId, {
           scannedThrough: scanned,
-          ...(wroteSoul ? { soul: fingerprint(soul) } : {}),
+          ...(wroteSoul && now.soul !== null ? { soul: fingerprint(soul) } : {}),
           ...(ownMemory
             ? {
                 memory,

@@ -21,6 +21,7 @@ import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-up
 import {
   type BotTurnGiven as Given,
   botTurnHomeUpdate,
+  clearedBotTurnFiles,
   createBotTurnEndWait,
   launchedBotTurnGiven,
   rewoundBotTurnFiles
@@ -96,7 +97,7 @@ export function createBotTurnContext(
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {
-    launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed) => {
+    launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, recordedKeys) => {
       if (!resumed) {
         turnEnd.clear(sessionId)
         firstRunEnd.clear(sessionId)
@@ -116,7 +117,8 @@ export function createBotTurnContext(
           ),
           orcaRules,
           prior: given.get(sessionId),
-          resumed
+          resumed,
+          recordedKeys
         })
       )
       // A resumed conversation keeps the memory/ it saw, so its first turn tells what changed since.
@@ -137,7 +139,15 @@ export function createBotTurnContext(
     // skills replacement must not wait for a person's words.
     launchedInstructions: (sessionId) => {
       const entry = given.get(sessionId)
-      return entry ? botLaunchedInstructions(entry.orcaRules) : null
+      return entry
+        ? { ...botLaunchedInstructions(entry.orcaRules), botContextKeys: entry.launchedHomeKeys }
+        : null
+    },
+    compacted: (sessionId) => {
+      const entry = given.get(sessionId)
+      if (entry) {
+        update(sessionId, clearedBotTurnFiles(entry))
+      }
     },
     launchUpdate: async (sessionId, message, held) => {
       const stored = await storedAfterTurn(sessionId)
@@ -159,16 +169,20 @@ export function createBotTurnContext(
         ...(entry.topics ? {} : { topics })
       })
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false)
-      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
       const skillsNow = skillsUpdate(entry)
-      const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
+      const text = [...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
       const taken = withNoteGiven(unanswered, () =>
         update(sessionId, { ...home.given(), ...(skillsNow ? { skills: skillsNow.skills } : {}) })
       )
       const plan =
         text.length === 0
           ? null
-          : { text: text.join('\n\n'), ...(home.note ? { note: home.note } : {}), given: taken }
+          : {
+              text: text.join('\n\n'),
+              ...(home.note ? { note: home.note } : {}),
+              ...(home.contextKeys ? { botContextKeys: home.contextKeys } : {}),
+              given: taken
+            }
       return withOrcaRules(sessionId, entry, held, plan)
     },
     plan: async (sessionId, message, held, clientMessageId) => {
@@ -194,8 +208,16 @@ export function createBotTurnContext(
       })
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, true)
       const skillsNow = skillsUpdate(entry)
-      const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
-      const others = recent && recent.key !== entry.recentChats ? recent.text : null
+      const rules =
+        message.memorySource || message.origin === 'connector'
+          ? null
+          : await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+      const recentKey = recent ? fingerprint(recent.key) : null
+      const others = recent && recentKey !== entry.recentChats ? recent.text : null
+      const nextRecent =
+        recentKey && recentKey !== entry.recentChats ? { recentChats: recentKey } : undefined
+      const botContextKeys =
+        home.contextKeys || nextRecent ? { ...home.contextKeys, ...nextRecent } : undefined
       const workNotes = [work, unanswered?.text].filter(Boolean)
       const updates = [...home.updates, skillsNow?.text, others].filter(Boolean)
       if (updates.length === 0 && !rules && workNotes.length === 0) {
@@ -204,10 +226,11 @@ export function createBotTurnContext(
       return withOrcaRules(sessionId, entry, held, {
         text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
         ...(home.note ? { note: home.note } : {}),
+        ...(botContextKeys ? { botContextKeys } : {}),
         given: withNoteGiven(unanswered, () =>
           update(sessionId, {
             ...home.given(),
-            ...(recent ? { recentChats: recent.key } : {}),
+            ...(recentKey ? { recentChats: recentKey } : {}),
             ...(skillsNow ? { skills: skillsNow.skills } : {})
           })
         )

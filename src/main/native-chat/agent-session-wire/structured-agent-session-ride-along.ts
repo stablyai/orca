@@ -186,10 +186,11 @@ export function structuredAgentSessionRideAlong(
         return
       }
       const key = plan.instructionsKey
+      const botContextKeys = plan.botContextKeys
       // At least once: a crash before this write sends them again, which is harmless.
       const instructionsRecorded =
-        key !== undefined && context !== null && writeReceipt
-          ? await writeReceipt(key, context)
+        (key !== undefined || botContextKeys !== undefined) && context !== null && writeReceipt
+          ? await writeReceipt(key, context, botContextKeys)
           : false
       plan.given({ instructionsRecorded })
       if (!plan.note) {

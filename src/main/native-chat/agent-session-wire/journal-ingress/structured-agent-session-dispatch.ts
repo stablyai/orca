@@ -1,4 +1,6 @@
+import { isAgentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type {
+  JournalStepOutcome,
   JournalWriterStep,
   JournalStepsResult
 } from '../../agent-session-journal/writing/journal-writer-step'
@@ -173,6 +175,7 @@ export class StructuredAgentSessionDispatch {
       const result = steps.length
         ? await bound.journal.appendSteps(steps)
         : await bound.journal.readInOrder((): JournalStepsResult => ({ outcomes: [] }))
+      notifyCompactedSteps(bound.journal, steps, result.outcomes)
       let offset = 0
       for (const { operation, steps: selected } of prepared) {
         if (selected) {
@@ -221,6 +224,34 @@ export function runStructuredAgentSessionSinkOperation(
     return Promise.resolve(operation.run?.(target))
   } catch (error) {
     return Promise.reject(error)
+  }
+}
+
+const compactionObservers = new WeakMap<StructuredAgentSessionEventTarget['journal'], () => void>()
+
+export function registerCompactionObserver(
+  journal: StructuredAgentSessionEventTarget['journal'],
+  observer: () => void
+): void {
+  compactionObservers.set(journal, observer)
+}
+
+export function notifyCompactedSteps(
+  journal: StructuredAgentSessionEventTarget['journal'],
+  steps: readonly JournalWriterStep[],
+  outcomes: readonly JournalStepOutcome[]
+): void {
+  const compacted = steps.some(
+    (step, i) =>
+      outcomes[i]?.kind === 'committed' &&
+      outcomes[i].wrote &&
+      ((step.kind === 'item' && isAgentSessionCompactionRow(step.body)) ||
+        (step.kind === 'resolved-item' &&
+          'body' in step.resolution &&
+          isAgentSessionCompactionRow(step.resolution.body)))
+  )
+  if (compacted) {
+    compactionObservers.get(journal)?.()
   }
 }
 

@@ -1,0 +1,351 @@
+// End-to-end bot turn context persistence across idle eviction, compaction, Orca restart, and firstRun.
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem
+} from '../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionMessagePayload } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { claudeCompactionRow } from '../claude/structured/journal/claude-journal-compactions'
+import {
+  HOST_TEST_LOCATION,
+  HOST_TEST_NOW,
+  HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD as THREAD,
+  hostTestOperationId
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
+  type QueuedMessageTestRig
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
+import { subscribeTurnContextFeeds } from '../runtime/agent-session/installation/structured-agent-session-turn-context-feeds'
+import { botFirstRun } from './bot-first-run'
+import { localBotHomeFilesystem } from './bot-home'
+import { BOT_APPEND_FIRST_RUN_RULES, BOT_FIRST_RUN_RULES } from './bot-preamble'
+import { botSessionInstructions } from './bot-session-instructions'
+import { createBotTurnContext } from './bot-turn-context'
+
+const HOME_ID = 'pip-home'
+const BOT_ID = 'bot-pip'
+const SOUL_V1 = '# Pip\n\nKeep status updates to three lines.\n'
+const SOUL_V2 = '# Pip\n\nInclude the deploy SHA in every update.\n'
+const MEMORY_V1 = '- 2026-11-01 canary runs on Tuesdays\n'
+const RECENT_DIGEST = {
+  text: '[Orca: your other chats active in the last 48 h]\nchat-tango  "Release check"',
+  key: 'digest-v1'
+}
+
+let rig: QueuedMessageTestRig | undefined
+
+afterEach(async () => {
+  await rig?.dispose()
+  rig = undefined
+})
+
+const sentText = (message: AgentJournalMessageItem): string =>
+  message.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('\n')
+
+/** Wire real botSessionInstructions + createBotTurnContext + StructuredAgentSessionHost together. */
+async function setupWiredBotChat(options?: {
+  soul?: string
+  firstRun?: boolean
+  legacyNoKeys?: boolean
+}) {
+  const soul = options?.soul ?? SOUL_V1
+  let botState: {
+    id: string
+    name: string
+    agent: 'claude'
+    folderWorkspaceId: string
+    chatSessionId: string
+    firstRun?: true
+  } = {
+    id: BOT_ID,
+    name: 'Pip',
+    agent: 'claude',
+    folderWorkspaceId: HOME_ID,
+    chatSessionId: SESSION,
+    ...(options?.firstRun ? { firstRun: true } : {})
+  }
+  const makeTurnContext = () =>
+    createBotTurnContext(
+      localBotHomeFilesystem,
+      botFirstRun(
+        () => botState,
+        async () => {
+          botState = { ...botState, firstRun: undefined }
+        }
+      ),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      async () => RECENT_DIGEST
+    )
+  let turnContext = makeTurnContext()
+  let homeDir = ''
+  let turnSeq = 0
+  let now = HOST_TEST_NOW
+
+  const location = {
+    ...HOST_TEST_LOCATION,
+    workspaceId: folderWorkspaceKey(HOME_ID),
+    workspaceKind: 'folder' as const
+  }
+  const launchedOnAcquire = async () => {
+    if (!homeDir) {
+      return
+    }
+    const record = rig?.store.getRecord(SESSION)
+    await botSessionInstructions(
+      turnContext,
+      [botState],
+      record
+        ? { ...record, instructionsEachStart: false }
+        : {
+            sessionId: SESSION,
+            provider: 'claude',
+            location,
+            providerHandleChain: [],
+            instructionsEachStart: false
+          },
+      homeDir
+    )
+  }
+
+  const wireFeeds = () =>
+    subscribeTurnContextFeeds(rig!.host, turnContext, (sessionId, clientMessageId, body) =>
+      writeStructuredAgentSessionOrcaNote(rig!.host, sessionId, clientMessageId, body)
+    )
+
+  rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    linksOnOpen: true,
+    idleSweep: { intervalMs: 3_600_000, idleMs: () => 30 * 60_000 },
+    now: () => now,
+    location,
+    attach: { providerHandle: undefined },
+    beforeAttach: (_host, root) => {
+      homeDir = join(root, 'pip-home')
+      mkdirSync(homeDir, { recursive: true })
+      writeFileSync(join(homeDir, 'SOUL.md'), soul)
+      writeFileSync(join(homeDir, 'MEMORY.md'), MEMORY_V1)
+    },
+    hostDeps: {
+      turnContext: {
+        plan: (...args) => turnContext.plan(...args),
+        launchUpdate: (...args) => turnContext.launchUpdate?.(...args) ?? Promise.resolve(null),
+        launchedInstructions: (id) => turnContext.launchedInstructions?.(id) ?? null,
+        compacted: (id) => turnContext.compacted?.(id),
+        handedOver: (id, msg) => turnContext.handedOver?.(id, msg),
+        turnEnded: (...args) => turnContext.turnEnded?.(...args),
+        turnReplied: (...args) => turnContext.turnReplied?.(...args)
+      }
+    },
+    wrapAdapter: (scripted) => ({
+      ...scripted,
+      acquire: async (input) => {
+        await launchedOnAcquire()
+        return scripted.acquire(input)
+      }
+    })
+  })
+  wireFeeds()
+
+  const sendAndComplete = async (
+    body: AgentJournalMessageItem,
+    { internal = false }: { internal?: boolean } = {}
+  ): Promise<string> => {
+    const beforeDispatches = rig!.dispatch.mock.calls.length
+    turnSeq += 1
+    const sendId = hostTestOperationId()
+    const fence = rig!.store.getRecord(SESSION)!.lease.runtimeFence
+    const fields = { body: agentSessionMessagePayload(body) }
+    const env = rig!.envelope(fields, 'agentSession.send', sendId)
+    const sent = await rig!.host.send(QUEUED_RIG_CALLER, {
+      envelope: { ...env, expectedRuntimeFence: fence },
+      body,
+      ...(internal ? {} : { userSend: true as const })
+    })
+    if (!sent.ok) {
+      throw new Error(`send refused: ${JSON.stringify(sent)}`)
+    }
+    await eventually(() => expect(rig!.dispatch.mock.calls.length).toBe(beforeDispatches + 1))
+    const dispatched = rig!.dispatch.mock.calls.at(-1)?.[0]
+    const turnId = `turn-${turnSeq}`
+    await rig!.settleAccepted(sendId, turnId)
+    rig!
+      .providerEvents()
+      .appendItem(
+        { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-open` },
+        { kind: 'turn', turnId, state: 'running', userItemId: `orca:${sendId}` },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    rig!
+      .providerEvents()
+      .appendItem(
+        { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-reply` },
+        { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Done.' }] },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    rig!.providerEvents().appendItem(
+      { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-open` },
+      {
+        kind: 'turn',
+        turnId,
+        state: 'completed',
+        outcome: 'success',
+        userItemId: `orca:${sendId}`
+      },
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    rig!.providerEvents().publish()
+    await rig!.host.flushStreamedEvents(SESSION)
+    return dispatched ? sentText(dispatched.body) : ''
+  }
+
+  const idleEvict = async () => {
+    now += 31 * 60_000
+    await rig!.host.collaboratorsForTests().lifetime.idleSweep.tick()
+    await eventually(() =>
+      expect(rig!.host.collaboratorsForTests().sessions.get(SESSION)?.child).toBeUndefined()
+    )
+  }
+
+  const restartOrca = async () => {
+    await rig!.crashRestartHostFromDisk()
+    turnContext = makeTurnContext()
+    wireFeeds()
+    const record = rig!.store.getRecord(SESSION)
+    expect(record).toBeDefined()
+    if (options?.legacyNoKeys) {
+      await rig!.store.updateRecord(SESSION, { kind: 'clear-bot-context-keys' })
+    }
+  }
+
+  return {
+    homeDir,
+    bot: () => botState,
+    sendAndComplete,
+    idleEvict,
+    restartOrca,
+    writeSoul: (text: string) => writeFile(join(homeDir, 'SOUL.md'), text),
+    emitCompaction: async () => {
+      rig!.providerEvents().appendItem(
+        { provider: 'claude', sessionId: THREAD, uuid: `compact-${++turnSeq}` },
+        claudeCompactionRow({
+          type: 'system',
+          subtype: 'compact_boundary',
+          compact_metadata: { pre_tokens: 180_000, post_tokens: 40_000 }
+        }),
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true }
+      )
+      rig!.providerEvents().publish()
+      await rig!.host.flushStreamedEvents(SESSION)
+    }
+  }
+}
+
+const textMsg = (
+  text: string,
+  extra: Partial<AgentJournalMessageItem> = {}
+): AgentJournalMessageItem => ({
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text }],
+  ...extra
+})
+
+it('skips unchanged SOUL.md/MEMORY.md/digest across idle eviction and Orca restart, sends edits once, and re-sends after compaction', async () => {
+  const chat = await setupWiredBotChat()
+
+  // Turn 1 (fresh start): launch preamble carried SOUL.md and MEMORY.md; turn carries digest once.
+  const first = await chat.sendAndComplete(textMsg('Check the build'))
+  expect(first).not.toContain('Your SOUL.md was updated')
+  expect(first).toContain(RECENT_DIGEST.text)
+  expect(rig!.store.getRecord(SESSION)?.botContextKeys).toMatchObject({
+    soul: expect.any(String),
+    memory: expect.any(String),
+    recentChats: expect.any(String)
+  })
+
+  // Resume after idle eviction with unchanged files: sends nothing extra.
+  await chat.idleEvict()
+  const afterIdle = await chat.sendAndComplete(textMsg('Any blockers?'))
+  expect(afterIdle).toBe('Any blockers?')
+
+  // Edit SOUL.md while stopped: sends updated SOUL.md once, then nothing on the next turn.
+  await chat.idleEvict()
+  await chat.writeSoul(SOUL_V2)
+  const afterEdit = await chat.sendAndComplete(textMsg('Ship it'))
+  expect(afterEdit).toContain('Your SOUL.md was updated')
+  expect(afterEdit).toContain(SOUL_V2.trim())
+  expect(afterEdit).not.toContain(RECENT_DIGEST.text)
+  expect(await chat.sendAndComplete(textMsg('Next question'))).toBe('Next question')
+
+  // Compaction through the real event sink clears memory + persisted keys -> next turn re-sends.
+  await chat.emitCompaction()
+  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
+  const afterCompact = await chat.sendAndComplete(textMsg('Post-compaction check'))
+  expect(afterCompact).toContain('Your SOUL.md was updated')
+  expect(afterCompact).toContain(SOUL_V2.trim())
+  expect(afterCompact).toContain('Your MEMORY.md changed')
+  expect(afterCompact).toContain(RECENT_DIGEST.text)
+  expect(await chat.sendAndComplete(textMsg('Steady state'))).toBe('Steady state')
+
+  // Orca restart from disk + resume with unchanged files: sends nothing extra.
+  await chat.restartOrca()
+  expect(await chat.sendAndComplete(textMsg('After restart'))).toBe('After restart')
+})
+
+it('treats legacy sessions saved without botContextKeys as unknown and sends once without crashing', async () => {
+  const chat = await setupWiredBotChat({ legacyNoKeys: true })
+  await chat.sendAndComplete(textMsg('Initial turn'))
+  await chat.restartOrca()
+
+  const resumed = await chat.sendAndComplete(textMsg('Legacy resume'))
+  expect(resumed).toContain('Your SOUL.md was updated')
+  expect(resumed).toContain(SOUL_V1.trim())
+  expect(await chat.sendAndComplete(textMsg('Following turn'))).toBe('Following turn')
+})
+
+it('clears firstRun after an automation-driven Home Chat turn, skips it on non-owner mail, and keeps #52989 onboarding', async () => {
+  const chat = await setupWiredBotChat({ soul: SOUL_V1, firstRun: true })
+
+  // Kickoff completes: firstRun stays active so #52989 onboarding still applies to a pre-written SOUL.md.
+  const kickoff = await chat.sendAndComplete(
+    textMsg('Orca: you were just created. Start your first-run setup.', { origin: 'bot-created' })
+  )
+  expect(kickoff).toContain(BOT_APPEND_FIRST_RUN_RULES)
+  expect(kickoff).not.toContain(BOT_FIRST_RUN_RULES)
+  expect(chat.bot().firstRun).toBe(true)
+
+  // Non-owner launchUpdate mail turn does not prepend first-run notice.
+  const mail = await chat.sendAndComplete(
+    textMsg('Worker completed check', {
+      from: { kind: 'agent', senders: [], orchestration: null }
+    }),
+    { internal: true }
+  )
+  expect(mail).not.toContain('## First run')
+  await eventually(() => expect(chat.bot().firstRun).toBeUndefined())
+
+  // Fresh firstRun bot driven by an automation run clears firstRun after the automation turn completes.
+  await rig!.dispose()
+  rig = undefined
+  const automated = await setupWiredBotChat({ soul: SOUL_V1, firstRun: true })
+  const autoTurn = await automated.sendAndComplete(
+    textMsg('Run morning triage', { memorySource: 'automation:morning-triage' })
+  )
+  expect(autoTurn).not.toContain('## First run')
+  await eventually(() => expect(automated.bot().firstRun).toBeUndefined())
+  const laterOwner = await automated.sendAndComplete(textMsg('Status?'))
+  expect(laterOwner).not.toContain('## First run')
+})

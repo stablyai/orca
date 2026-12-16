@@ -31,8 +31,10 @@ import {
 import { releaseAgentSessionOwnerAfterSurfaceClose } from '../ownership/agent-session-surface-release-transition'
 import {
   recordAgentSessionInstructionsKey,
+  withoutAgentSessionBotContextKeys,
   withOpenedAgentSessionInstructionsKey,
-  type AgentSessionInstructionsReceipt
+  type AgentSessionInstructionsReceipt,
+  type AgentSessionLaunchedInstructions
 } from './agent-session-instructions-receipt'
 import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
 import {
@@ -94,9 +96,10 @@ export type AgentSessionRecordCommand =
       kind: 'provider-handle'
       args: WithoutRecord<typeof recordAgentSessionProviderHandle>
       /** The launch's instructions, recorded when the open confirms the agent was given them. */
-      launched?: { key: string; rebuilt: boolean } | null
+      launched?: AgentSessionLaunchedInstructions | null
     }
   | { kind: 'instructions-key'; receipt: AgentSessionInstructionsReceipt }
+  | { kind: 'clear-bot-context-keys'; fence?: number }
   | { kind: 'resume-point'; args: WithoutRecord<typeof reviseAgentSessionProviderResumePoint> }
   | {
       kind: 'release-surface'
@@ -201,6 +204,9 @@ export function applyAgentSessionRecordCommand(
       break
     case 'instructions-key':
       next = recordAgentSessionInstructionsKey(record, command.receipt)
+      break
+    case 'clear-bot-context-keys':
+      next = withoutAgentSessionBotContextKeys(record, command.fence)
       break
     case 'resume-point':
       next = reviseAgentSessionProviderResumePoint({ ...command.args, record })

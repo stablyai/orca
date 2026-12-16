@@ -1,3 +1,4 @@
+import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   StructuredAgentSessionTurnContext,
   TurnEndedRows
@@ -15,7 +16,8 @@ export type BotTurnContext = StructuredAgentSessionTurnContext & {
     files: BotHomeFiles,
     delivered: boolean,
     rules: BotLaunchedRules,
-    resumed: boolean
+    resumed: boolean,
+    recordedKeys?: AgentSessionBotContextKeys
   ) => void
   /** The launch's linked-skills section; `delivered` when its instructions carried it. */
   linkedSkillsLaunched: (sessionId: string, section: string | null, delivered: boolean) => void

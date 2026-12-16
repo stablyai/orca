@@ -45,6 +45,25 @@ export function ownerOpened(
   )
 }
 
+/** The ended turn was a completed real turn (any sender): not Orca's kickoff or a command. */
+export function realTurnCompleted(journal: AgentJournalTurnOpenerRows, turnId: string): boolean {
+  const turn = journal.items.findLast(
+    ({ body }) => body.kind === 'turn' && body.turnId === turnId && body.state !== 'running'
+  )?.body
+  const ok =
+    turn?.kind === 'turn' &&
+    turn.state === 'completed' &&
+    (turn.outcome === undefined || turn.outcome === 'success')
+  const body = ok && turn.userItemId ? agentJournalTurnOpener(journal, turn.userItemId)?.body : null
+  return (
+    body?.kind === 'message' &&
+    body.role === 'user' &&
+    body.origin !== 'bot-created' &&
+    body.command === undefined &&
+    body.sentAs === undefined
+  )
+}
+
 /** When the ended turn was asked for; null when its row doesn't say. */
 export function turnOpenedAt(
   items: readonly AgentJournalRenderItem[],

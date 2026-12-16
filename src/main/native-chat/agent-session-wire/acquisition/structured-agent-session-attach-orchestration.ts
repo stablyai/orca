@@ -1,3 +1,4 @@
+import { registerCompactionObserver } from '../journal-ingress/structured-agent-session-dispatch'
 import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 import { withAttachAbort } from './structured-agent-session-acquisition'
 import { readAttachTelemetryCaller } from './structured-agent-session-attach-telemetry'
@@ -246,6 +247,12 @@ async function runAttachUnderAbort(
           })
         }
         const { journal } = attached
+        registerCompactionObserver(journal, () => {
+          context.deps.turnContext?.compacted?.(sessionId)
+          void context.deps.store
+            .updateRecord(sessionId, { kind: 'clear-bot-context-keys', fence })
+            .catch(() => {})
+        })
         eventSink.bind({
           journal,
           fence,
