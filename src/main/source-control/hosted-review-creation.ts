@@ -1,8 +1,6 @@
 import { boundBitbucketDraftCreation } from '../bitbucket/draft-creation-budget'
-import {
-  summarizeCreationReview,
-  verifyExistingDraftForCreation
-} from '../bitbucket/verify-existing-draft'
+import { verifyExistingDraftForCreation } from '../bitbucket/verify-existing-draft'
+import { supportsStackedCreation } from './hosted-review-creation-capabilities'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type {
   CreateHostedReviewInput,
@@ -30,11 +28,8 @@ import {
   stripRefPrefix,
   type HostedReviewBaseProbe
 } from './hosted-review-creation-git-state'
-import {
-  isProviderAuthenticated,
-  reviewCopy,
-  supportsStackedCreation
-} from './hosted-review-creation-provider'
+import { isProviderAuthenticated, reviewCopy } from './hosted-review-creation-provider'
+import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
@@ -190,10 +185,11 @@ export async function getHostedReviewCreationEligibility(
     : lookupFailed
       ? 'unavailable'
       : 'not_found'
-  const stackedCreationSupported = await supportsStackedCreation(provider, args)
+  const connectionId = hostedReviewSshConnectionId(args.executionHostId)
+  const stackedCreationSupported = await supportsStackedCreation(provider, args, connectionId)
   const baseResult = {
     provider,
-    review: summarizeCreationReview(provider, review),
+    review: review ? { number: review.number, url: review.url } : null,
     reviewLookupOutcome,
     defaultBaseRef,
     head: branch || null,
@@ -201,6 +197,10 @@ export async function getHostedReviewCreationEligibility(
       ? { bitbucketDraftCreationSupported: true, bitbucketDraftOptInSupported: true }
       : {}),
     ...(stackedCreationSupported ? { stackedCreationSupported: true } : {})
+  }
+
+  if (provider === 'bitbucket' && review && baseResult.review) {
+    Object.assign(baseResult.review, { state: review.state })
   }
 
   if (!branch || branch === 'HEAD') {

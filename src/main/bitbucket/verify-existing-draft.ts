@@ -49,16 +49,3 @@ export async function verifyExistingDraftForCreation(
     candidateReview: existing
   }
 }
-
-export function summarizeCreationReview(
-  provider: string,
-  review: (HostedReviewSummary & { number: number }) | null
-): HostedReviewSummary | null {
-  return review
-    ? {
-        number: review.number,
-        url: review.url,
-        ...(provider === 'bitbucket' ? { state: review.state } : {})
-      }
-    : null
-}

@@ -1,5 +1,3 @@
-import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
-import { isDefaultGitHubHost } from '../../shared/github/repositories/repository-identity-key'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { HostedReviewCreationProvider } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
@@ -151,19 +149,4 @@ export async function isProviderAuthenticated(
     return isGitLabAuthenticated(repoPath, connectionId, options)
   }
   return isGitHubAuthenticated(repoPath, connectionId, options)
-}
-
-export async function supportsStackedCreation(
-  provider: string,
-  args: { repoPath: string; executionHostId: ExecutionHostId } & HostedReviewExecutionOptions
-): Promise<boolean> {
-  const repository =
-    provider === 'github'
-      ? await getRepoSlug(
-          args.repoPath,
-          hostedReviewSshConnectionId(args.executionHostId),
-          args
-        ).catch(() => null)
-      : null
-  return Boolean(repository && isDefaultGitHubHost(repository.host))
 }
