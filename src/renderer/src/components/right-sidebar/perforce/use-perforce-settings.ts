@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   normalizePerforceSettings,
   type PerforceSettings
@@ -7,6 +7,6 @@ import {
 
 /** The user's Settings > Perforce values with defaults filled in. */
 export function usePerforceSettings(): PerforceSettings {
-  const raw = useAppStore((s) => s.settings?.perforce)
+  const raw = useAppStoreKey('settings', (settings) => settings?.perforce)
   return useMemo(() => normalizePerforceSettings(raw), [raw])
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { LoaderCircle, TriangleAlert } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isCopyPlatformUnsupported } from '../../../../shared/perforce/workspace-copy/workspace-copy-platform'
 import type { WorkspaceCopyReadiness } from '../../../../shared/perforce/workspace-copy/workspace-copy-types'
 import { isPerforceRepo } from '../../../../shared/repository/repo-kind'
@@ -102,8 +102,8 @@ export function PerforceCopyComposerOption({
   repoId: string
   hostId?: ExecutionHostId | null
 }) {
-  const isPerforce = useAppStore((s) => {
-    const repo = findPerforceProjectRow(s.repos, repoId, hostId)
+  const isPerforce = useAppStoreKey('repos', (repos) => {
+    const repo = findPerforceProjectRow(repos, repoId, hostId)
     return repo ? isPerforceRepo(repo) : false
   })
   const choiceKey = perforceCopyChoiceKey(repoId, hostId)

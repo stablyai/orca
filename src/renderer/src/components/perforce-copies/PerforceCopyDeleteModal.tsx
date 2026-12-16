@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { PerforceCopyDeleteDialog } from './PerforceCopyDeleteDialog'
 import type { PerforceCopyDeleteTarget } from './perforce-copy-target'
@@ -21,7 +21,7 @@ function readTarget(data: Record<string, unknown>): PerforceCopyDeleteTarget | n
 /** The `delete-perforce-copy` modal, opened from any sidebar delete of a Perforce copy. */
 export default function PerforceCopyDeleteModal() {
   const t = useTranslate()
-  const modalData = useAppStore((s) => s.modalData)
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
   // Why memo: the dialog starts over for a new target object, so a sidebar re-render must not make one.
   const target = useMemo(() => readTarget(modalData), [modalData])

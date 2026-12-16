@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { usePerforceCopySync } from './use-perforce-copy-sync'
 
@@ -20,7 +20,7 @@ export function PerforceSidebarModals(): React.JSX.Element {
 }
 
 function PerforceSidebarModal(): React.JSX.Element | null {
-  const activeModal = useAppStore((s) => s.activeModal)
+  const activeModal = useAppStoreKey('activeModal')
   // Why not a switch: every other modal belongs to another host (the copy delete: PerforceCopyDeleteHost).
   if (activeModal === 'copy-up-perforce-copy') {
     return <PerforceCopyUpModal />

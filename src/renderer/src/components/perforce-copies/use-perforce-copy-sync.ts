@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { PERFORCE_UPDATE_REQUIRED_MESSAGE } from '../../../../shared/perforce/perforce-runtime-capability'
@@ -14,7 +14,7 @@ const synced = new Set<string>()
  * ones leave it. The host that owns the project notifies the sidebar on change.
  */
 export function usePerforceCopySync(): void {
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   useEffect(() => {
     for (const repo of repos) {
       const hostId = getRepoExecutionHostId(repo)

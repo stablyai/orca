@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type {
   WorkspaceCopyListEntry,
@@ -52,9 +52,9 @@ export function copyProblem(copy: WorkspaceCopyListEntry, serverChecked: boolean
 /** Lists every copy of a Perforce project, including leftovers, each with Delete. */
 export default function PerforceCopiesModal() {
   const t = useTranslate()
-  const modalData = useAppStore((s) => s.modalData)
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const repo =
     typeof modalData.repoId === 'string'
       ? findPerforceProjectRow(

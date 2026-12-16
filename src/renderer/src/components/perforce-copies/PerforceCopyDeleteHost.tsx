@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
 const PerforceCopyDeleteModal = lazyWithRetry(() => import('./PerforceCopyDeleteModal'))
@@ -9,7 +9,7 @@ const PerforceCopyDeleteModal = lazyWithRetry(() => import('./PerforceCopyDelete
  * from surfaces that exist without the workspace sidebar, such as Resource Usage or the jump palette.
  */
 export function PerforceCopyDeleteHost(): React.JSX.Element | null {
-  const open = useAppStore((s) => s.activeModal === 'delete-perforce-copy')
+  const open = useAppStoreKey('activeModal', (modal) => modal === 'delete-perforce-copy')
   return open ? (
     <Suspense fallback={null}>
       <PerforceCopyDeleteModal />

@@ -1,5 +1,10 @@
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  workspaceOwnerKeys,
+  type WorktreeRuntimeOwnerState
+} from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -74,10 +79,10 @@ export function perforceTargetForWorktreeRow(
 export function usePerforceRepoConnectionId(
   worktree: Pick<Worktree, 'repoId' | 'hostId'> | null | undefined
 ): string | undefined {
-  return useAppStore((s) => {
+  return useAppStoreKey('repos', (repos) => {
     const hostId = worktree?.hostId ?? LOCAL_EXECUTION_HOST_ID
     const repo = worktree
-      ? s.repos.find((candidate) => repoMatchesHostIdentity(candidate, worktree.repoId, hostId))
+      ? repos.find((candidate) => repoMatchesHostIdentity(candidate, worktree.repoId, hostId))
       : undefined
     return (repo && getRepoSshConnectionId(repo)) ?? undefined
   })
@@ -93,12 +98,12 @@ export function usePerforceWorkspaceTarget(
   connectionId: string | null | undefined,
   hostId?: ExecutionHostId
 ): PerforceWorkspaceTarget | null {
-  const environmentId = useAppStore((s) =>
+  const environmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
     worktreeId ? runtimeEnvironmentIdOfRow(s, { id: worktreeId, hostId }) : null
   )
-  const perforce = useAppStore((s) => s.settings?.perforce)
-  const agentCmdOverrides = useAppStore((s) => s.settings?.agentCmdOverrides)
-  const defaultTuiAgent = useAppStore((s) => s.settings?.defaultTuiAgent)
+  const perforce = useAppStoreKey('settings', (settings) => settings?.perforce)
+  const agentCmdOverrides = useAppStoreKey('settings', (settings) => settings?.agentCmdOverrides)
+  const defaultTuiAgent = useAppStoreKey('settings', (settings) => settings?.defaultTuiAgent)
   return useMemo(
     () =>
       worktreeId && worktreePath
@@ -150,7 +155,7 @@ type FileWorkspace = {
 
 /** The paired server that owns this row, or null for this app; the row's host tells twins apart. */
 function runtimeEnvironmentIdOfRow(
-  state: AppState,
+  state: WorktreeRuntimeOwnerState,
   worktree: Pick<Worktree, 'id' | 'hostId'>
 ): string | null {
   const match = resolveOwnerOrLocal(state, {

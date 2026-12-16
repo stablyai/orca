@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Button } from '../ui/button'
 import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   perforceWorkspaceKey,
@@ -24,9 +26,7 @@ function testedKey(target: PerforceWorkspaceTarget, perforce: PerforceSettings):
 
 export function PerforceConnectionTest(): React.JSX.Element {
   const t = useTranslate()
-  const worktree = useAppStore((s) =>
-    s.activeWorktreeId ? (s.getKnownWorktreeById(s.activeWorktreeId) ?? null) : null
-  )
+  const worktree = useActiveWorktree()
   const connectionId = usePerforceRepoConnectionId(worktree)
   const target = usePerforceWorkspaceTarget(
     worktree?.id,
@@ -34,7 +34,7 @@ export function PerforceConnectionTest(): React.JSX.Element {
     connectionId,
     worktree?.hostId
   )
-  const stored = useAppStore((s) => s.settings?.perforce)
+  const stored = useAppStoreKey('settings', (settings) => settings?.perforce)
   const [pending, setPending] = useState(false)
   const [outcome, setOutcome] = useState<{ key: string; failed: boolean; text: string } | null>(
     null
