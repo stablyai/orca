@@ -258,7 +258,8 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   const updatesBlocked = currentCheck === null || checking || running
 
   // Sized to its rows when it mounts (each opening), then held there so a row that grows scrolls
-  // in the list and the footer stays put. A first check that brings the rows in re-measures once.
+  // in the list and the footer stays put. Re-measured once when this opening's check settles,
+  // since its results bring the restart warning and the Update all footer.
   const contentRef = useRef<HTMLDivElement | null>(null)
   const lockContentHeight = useCallback((content: HTMLDivElement | null): void => {
     contentRef.current = content
@@ -266,12 +267,12 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
       lockHeightToContent(content)
     }
   }, [])
-  const hasEntries = entries.length > 0
+  const checkSettled = currentCheck !== null || refreshFailed
   useLayoutEffect(() => {
-    if (contentRef.current) {
+    if (checkSettled && contentRef.current) {
       lockHeightToContent(contentRef.current)
     }
-  }, [hasEntries])
+  }, [checkSettled])
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

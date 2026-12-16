@@ -193,7 +193,9 @@ export function RemoteServerAboutRow({
             restingName={
               failed
                 ? t('settings.about.servers.retryOne', 'Retry {{name}}', { name: entry.name })
-                : t('settings.about.servers.updateOne', 'Update {{name}}', { name: entry.name })
+                : entry.updateAnyway
+                  ? undefined
+                  : t('settings.about.servers.updateOne', 'Update {{name}}', { name: entry.name })
             }
             describedBy={failed && help ? errorId : undefined}
             onArm={onArm}
