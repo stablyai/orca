@@ -323,7 +323,6 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'automation.runs': CALLERS_10,
   'automation.show': CALLERS_10,
   'automation.update': CALLERS_10,
-  'automation.workerPromptCache': CALLERS_0,
   'bitbucket.connect': CALLERS_0,
   'bitbucket.disconnect': CALLERS_0,
   'bitbucket.status': CALLERS_0,
