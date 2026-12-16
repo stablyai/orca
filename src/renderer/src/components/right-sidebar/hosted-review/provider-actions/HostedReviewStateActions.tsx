@@ -40,17 +40,20 @@ export const selectPullRequestAiActions = (
   // One action per blocker, conflicts first: CI waits on them anyway.
   resolve && (canRunAi(resolve) || !canRunAi(fix)) ? resolve : fix || address || null
 
-export function AiBlockerActionButton(p: { action: PullRequestPrimaryAiAction; inline?: boolean }) {
-  const { action: a, inline } = p
+export function AiBlockerActionButton(p: { action: PullRequestPrimaryAiAction }) {
+  const { action: a } = p
   const Icon = a.busy ? LoaderCircle : Sparkles
-  const v = inline ? 'outline' : 'default'
-  const sz = inline ? 'xs' : 'toolbar'
-  const ic = cn(inline ? 'size-3' : 'size-3.5', a.busy && 'animate-spin motion-reduce:animate-none')
   return (
     <TooltipProvider>
       <ActionTooltip disabled={a.disabled} text={a.disabledReason}>
-        <Button type="button" variant={v} size={sz} disabled={a.disabled} onClick={a.onClick}>
-          <Icon className={ic} />
+        <Button
+          type="button"
+          variant="default"
+          size="toolbar"
+          disabled={a.disabled}
+          onClick={a.onClick}
+        >
+          <Icon className={cn('size-3.5', a.busy && 'animate-spin motion-reduce:animate-none')} />
           <span>{a.label}</span>
         </Button>
       </ActionTooltip>
