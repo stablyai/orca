@@ -8,6 +8,9 @@ import {
 } from '../hosts/automation-host-catalog-types'
 import type { WorkerPromptCacheHost } from '../runs/automation-prompt-cache-model'
 
+const RECHECK_DELAY_MS = 5_000
+const MAX_RECHECKS = 3
+
 type Authority = { key: string; label: string; target: RuntimeClientTarget }
 
 /** Each answering host once: its workers run on that host's Orca, whatever host they work on. */
@@ -46,6 +49,16 @@ export function useWorkerPromptCache(
   // A string, so a re-listed catalog naming the same hosts does not fetch again.
   const authoritiesJson = JSON.stringify(workerAuthorities(entries))
   const [hosts, setHosts] = React.useState<readonly WorkerPromptCacheHost[]>([])
+  // A host still recording when it answered is asked again, a few times, without the popover open.
+  const [recheck, setRecheck] = React.useState(0)
+  const pending = hosts.some((host) => host.pending)
+  React.useEffect(() => {
+    if (!pending || recheck >= MAX_RECHECKS) {
+      return
+    }
+    const timer = setTimeout(() => setRecheck((count) => count + 1), RECHECK_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [pending, recheck])
   React.useEffect(() => {
     let cancelled = false
     const authorities: Authority[] = JSON.parse(authoritiesJson)
@@ -66,6 +79,6 @@ export function useWorkerPromptCache(
     return () => {
       cancelled = true
     }
-  }, [authoritiesJson, refreshKey])
+  }, [authoritiesJson, refreshKey, recheck])
   return hosts
 }
