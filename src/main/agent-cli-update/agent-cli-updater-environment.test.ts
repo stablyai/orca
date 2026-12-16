@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
+import { agentCliUpdateCommand, agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
 
 describe('agentCliUpdaterEnvironment', () => {
   it('puts System32 ahead of Git for Windows tools on Windows, once', () => {
@@ -30,5 +30,19 @@ describe('agentCliUpdaterEnvironment', () => {
   it('leaves other platforms alone', () => {
     const env = { PATH: '/usr/bin:/bin' }
     expect(agentCliUpdaterEnvironment('codex', env, 'linux')).toBe(env)
+  })
+})
+
+describe("the command shown for a CLI behind the user's own link", () => {
+  const cli = { command: 'omp', packageManagerLink: '/opt/a "$b"/bin/omp' }
+  it.each([
+    [{ runnable: true, args: ['update'] }, 'PATH="/opt/a \\"\\$b\\"/bin:$PATH" omp update'],
+    [
+      { runnable: false, command: 'npm install -g omp@latest' },
+      'PATH="/opt/a \\"\\$b\\"/bin:$PATH" npm install -g omp@latest'
+    ],
+    [{ runnable: false, command: 'https://example.com' }, 'https://example.com']
+  ] as const)('%j', (plan, command) => {
+    expect(agentCliUpdateCommand(cli, plan)).toBe(command)
   })
 })

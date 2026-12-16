@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   REAL_CODEX_CMD,
@@ -13,7 +13,7 @@ vi.mock('../../shared/shell/command-resolution/node-cli-command-async-resolution
   resolveCliCommandAsync
 }))
 vi.mock('../runtime/agent-session/launch/structured-agent-launch-support', () => ({
-  resolveHostStructuredAgentLaunchEnvironment: async () => ({ PATH: '' })
+  resolveHostStructuredAgentLaunchEnvironment: async () => ({ PATH: '/usr/bin' })
 }))
 vi.mock('../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => join(tmpdir(), 'orca-profile')
@@ -22,6 +22,7 @@ vi.mock('../acp/launch/acp-launch-registry', () => ({ acpLaunchSpecFor: () => nu
 
 import { findOwnAgentCli } from './agent-cli-own-install'
 import { agentCliUpdateDefinition } from './agent-cli-update-agents'
+import { agentCliUpdaterLaunch } from './agent-cli-updater-environment'
 
 describe('a Windows .cmd on PATH', () => {
   let dir: string
@@ -85,5 +86,75 @@ describe('a Volta shim on PATH', () => {
     const shim = join(dir, '.volta', 'bin', 'codex')
     await symlink(join(dir, '.volta', 'bin', 'volta-shim'), shim)
     expect(await codexPlan(shim)).toEqual(VOLTA_PLAN)
+  })
+})
+
+// Each layout as its installer writes it; only a user's link to npm's or bun's own link moves.
+describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
+  const PACKAGE = 'node_modules/@oh-my-pi/pi-coding-agent/dist/cli.js'
+  let dir: string
+  async function link(target: string, at: string): Promise<void> {
+    await mkdir(dirname(join(dir, at)), { recursive: true })
+    await symlink(target, join(dir, at))
+  }
+  async function file(at: string): Promise<void> {
+    await mkdir(dirname(join(dir, at)), { recursive: true })
+    await writeFile(join(dir, at), '')
+  }
+  beforeAll(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-links-')))
+    await file(`nvm/lib/${PACKAGE}`)
+    await link(`../lib/${PACKAGE}`, 'nvm/bin/omp')
+    await link(join(dir, 'nvm/bin/omp'), 'home/.local/bin/omp')
+    await link('../.local/bin/omp', 'home/two-links/omp')
+    await link(join(dir, `nvm/lib/${PACKAGE}`), 'home/to-the-file/omp')
+    await file(`bun/install/global/${PACKAGE}`)
+    await link(`../install/global/${PACKAGE}`, 'bun/bin/omp')
+    await link('../../bun/bin/omp', 'home/bin/omp')
+    await file(`brew/Cellar/omp/1.0/libexec/lib/${PACKAGE}`)
+    await link(`../lib/${PACKAGE}`, 'brew/Cellar/omp/1.0/libexec/bin/omp')
+    await link('../libexec/bin/omp', 'brew/Cellar/omp/1.0/bin/omp')
+    await link('../Cellar/omp/1.0/bin/omp', 'brew/bin/omp')
+    await link(join(dir, 'brew/bin/omp'), 'home/brew-link/omp')
+    await file(`brew/Cellar/pi/1.0/libexec/lib/${PACKAGE}`)
+    await link(`../libexec/lib/${PACKAGE}`, 'brew/Cellar/pi/1.0/bin/omp')
+    await link('../Cellar/pi/1.0', 'brew/opt/pi')
+    await link('../opt/pi/bin/omp', 'brew/pi-bin/omp')
+    await file(`nix/store/abc-omp/lib/${PACKAGE}`)
+    await link(`../lib/${PACKAGE}`, 'nix/store/abc-omp/bin/omp')
+    await link(join(dir, 'nix/store/abc-omp/bin/omp'), 'nix/profile/bin/omp')
+    await file(`yarn/global/${PACKAGE}`)
+    await link('../@oh-my-pi/pi-coding-agent/dist/cli.js', 'yarn/global/node_modules/.bin/omp')
+    await link('../global/node_modules/.bin/omp', 'yarn/bin/omp')
+    await file('native/versions/19.7.0')
+    await link('../versions/19.7.0', 'native/bin/omp')
+    await link(join(dir, 'native/bin/omp'), 'home/native-link/omp')
+  })
+  afterAll(() => rm(dir, { recursive: true, force: true }))
+
+  it.each([
+    ["the user's link to npm's link", 'home/.local/bin/omp', 'nvm/bin'],
+    ["the user's link to bun's link", 'home/bin/omp', 'bun/bin'],
+    ["the user's link to their link to npm's link", 'home/two-links/omp', 'nvm/bin'],
+    ["the user's link straight to the package file", 'home/to-the-file/omp', null],
+    ["npm's link", 'nvm/bin/omp', null],
+    ["Homebrew's link to a keg's npm link", 'brew/bin/omp', null],
+    ["the user's link to Homebrew's link", 'home/brew-link/omp', null],
+    ["Homebrew's link through opt/ to a keg link into the package", 'brew/pi-bin/omp', null],
+    ["a Nix profile's link to the store's npm link", 'nix/profile/bin/omp', null],
+    ["Yarn's link to its .bin link", 'yarn/bin/omp', null],
+    ["the user's link to an installer's link", 'home/native-link/omp', null]
+  ])('%s', async (_layout, found, movedTo) => {
+    const program = join(dir, found)
+    resolveCliCommandAsync.mockResolvedValue(program)
+    const cli = await findOwnAgentCli('omp', {})
+    expect(cli && agentCliUpdaterLaunch('omp', cli)).toEqual(
+      movedTo
+        ? {
+            program: join(dir, movedTo, 'omp'),
+            env: { PATH: `${join(dir, movedTo)}:/usr/bin` }
+          }
+        : { program, env: { PATH: '/usr/bin' } }
+    )
   })
 })

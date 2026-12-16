@@ -1,8 +1,8 @@
 // The user's own agent CLI on this host, as a new chat finds it; never Orca's copy.
 
-import { readFile, realpath } from 'node:fs/promises'
+import { readFile, readlink, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { delimiter, isAbsolute, join, win32 } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, join, resolve, win32 } from 'node:path'
 import { parseWindowsCmdShim } from '@orca/process-host/windows-cmd-shim-resolution'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
@@ -30,6 +30,8 @@ export type OwnAgentCli = {
   program: string
   /** The installed file behind any PATH link, which says how it was installed. */
   realPath: string
+  /** npm's or bun's own link to the installed file, when `program` reaches it through the user's link. */
+  packageManagerLink?: string
   env: Record<string, string>
   /** The command name the user types. */
   command: string
@@ -51,6 +53,36 @@ async function installedFile(program: string): Promise<string | null> {
     return realPath
   }
   return win32.resolve(win32.dirname(realPath), shim.kind === 'node' ? shim.script : shim.target)
+}
+
+const NODE_MODULES = /[/\\]node_modules[/\\]/
+// A link inside a package folder or Homebrew's or Nix's store belongs to what is installed there.
+const INSIDE_AN_INSTALL = /[/\\](?:node_modules|Cellar|Caskroom|(?:nix|gnu)[/\\]store)[/\\]/
+
+// Named by its real folder, so a linked folder (Homebrew's opt/) can't hide where the target is.
+async function linkTarget(link: string): Promise<string> {
+  const target = resolve(await realpath(dirname(link)), await readlink(link))
+  return join(await realpath(dirname(target)), basename(target))
+}
+
+// ~/.local/bin/omp -> <prefix>/bin/omp -> the installed file: the last link is npm's or bun's own.
+async function packageManagerLink(program: string, realPath: string): Promise<string | undefined> {
+  if (!NODE_MODULES.test(realPath)) {
+    return undefined
+  }
+  try {
+    let link = program
+    for (let hops = 0; hops < 8; hops++) {
+      const target = await linkTarget(link)
+      if (target === realPath) {
+        return link !== program && !INSIDE_AN_INSTALL.test(link) ? link : undefined
+      }
+      link = target
+    }
+  } catch {
+    // Not a chain of links (a script, a Windows shim): it starts as found.
+  }
+  return undefined
 }
 
 export async function findOwnAgentCli(
@@ -95,9 +127,11 @@ export async function findOwnAgentCli(
   ) {
     return null
   }
+  const link = await packageManagerLink(program, realPath)
   return {
     program,
     realPath,
+    ...(link ? { packageManagerLink: link } : {}),
     env,
     command,
     version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } }
