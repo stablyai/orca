@@ -248,8 +248,12 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       {t('components.native-chat.composer.imageUnavailable', 'Preview unavailable')}
     </span>
   )
+  const copySrc =
+    external || attachment || (localImageStatus === 'ready' && decodedSrc === displaySrc)
+      ? displaySrc
+      : undefined
   const copyAttributes = {
-    'data-native-chat-copy-image-src': copyableNativeChatImageSrc(displaySrc)
+    'data-native-chat-copy-image-src': copyableNativeChatImageSrc(copySrc)
   }
 
   return (
@@ -324,6 +328,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       }}
       dialogProps={{
         fallback,
+        canCopy: Boolean(copySrc),
         onCloseAutoFocus: (event) => {
           if (handingOff.current) {
             event.preventDefault()

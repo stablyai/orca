@@ -235,8 +235,9 @@ export function useNativeChatImageThumbnail(
   const { targetWidth, targetHeight, crop } = geometry
 
   const original = retained && !retained.blocked && !retained.url ? retained.src : undefined
-  const eligible =
-    active && (needsNativeChatImageInspection(src) || Boolean(cacheKey && !src && original))
+  const refreshing =
+    !src && retained !== null && retained.identity === cacheKey && !retained.blocked
+  const eligible = active && (needsNativeChatImageInspection(src) || refreshing)
   // A reread changes the blob URL, but the tile still owns its last thumbnail until the swap.
   if (retained !== null && (!eligible || retained.identity !== identity)) {
     setRetained(null)

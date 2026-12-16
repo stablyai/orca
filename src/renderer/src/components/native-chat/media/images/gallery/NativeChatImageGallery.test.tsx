@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { NativeChatImageAttachments } from '../NativeChatImageAttachments'
 import { NativeChatMarkdownImage } from '../NativeChatMarkdownImage'
+import * as thumbnailQueue from '../native-chat-image-thumbnail-queue'
 import { NativeChatMarkdownImageOwnerContext } from '../native-chat-markdown-image-owner'
 import {
   NativeChatGalleryCoveredFocusContext,
@@ -235,9 +236,90 @@ const PNG = {
   mimeType: 'image/png'
 }
 
-it('reuses a decoded Markdown blob across refocus and releases it when hidden', async () => {
+function delayReread() {
   const reread = Promise.withResolvers<typeof PNG>()
   vi.mocked(readLocalImagePreview).mockResolvedValueOnce(PNG).mockReturnValueOnce(reread.promise)
+  return reread
+}
+
+function expireOriginals(): void {
+  act(() => {
+    invalidateLocalImageCache()
+    revokeAllPendingBlobUrls()
+  })
+}
+
+function loadImage(image: HTMLImageElement): void {
+  Object.defineProperties(image, {
+    complete: { value: true },
+    currentSrc: { value: image.src },
+    naturalWidth: { value: 1 },
+    naturalHeight: { value: 1 }
+  })
+  fireEvent.load(image)
+}
+
+it('reuses the decoded gallery URL past expiry until stepping to another entry', async () => {
+  const reread = delayReread()
+  const { rerender } = render(
+    <Chat
+      messages={[
+        { id: 'first', images: [{ type: 'image-ref', path: '/w/shot.png' }] },
+        { id: 'second', images: [image('other.png')] }
+      ]}
+    />
+  )
+  await screen.findByRole('button', { name: 'View image: shot.png' })
+  open('shot.png')
+  const frame = dialog().querySelector('img')!
+  const url = frame.src
+  loadImage(frame)
+  // The captured images outlive their virtualized rows.
+  rerender(<Chat messages={[]} loaded={['first', 'second']} />)
+  expireOriginals()
+  expect(dialog().querySelector('img')).toBe(frame)
+  expect(dialog().hasAttribute('data-native-chat-copy-image-src')).toBe(false)
+  await act(async () => reread.resolve(PNG))
+  expect([...blobUrlCache.values()]).toEqual([url])
+  expect(dialog().getAttribute('data-native-chat-copy-image-src')).toBe(url)
+
+  right()
+  expireOriginals()
+  expect(resolveObjectURL(url)).toBeUndefined()
+})
+
+it('retains a generated thumbnail alone until a slow reread fails', async () => {
+  const reread = delayReread()
+  const thumbnail = URL.createObjectURL(new Blob(['thumbnail']))
+  // Exceed the cache budget so releasing the last handle immediately revokes the URL.
+  vi.spyOn(thumbnailQueue, 'generateThumbnailWithSlot').mockResolvedValueOnce({
+    url: thumbnail,
+    byteSize: 17 * 1024 * 1024,
+    blocked: false
+  })
+  render(
+    <NativeChatImageAttachments
+      blocks={[{ type: 'image-ref', path: '/w/shot.png' }]}
+      runtimeContext={LOCAL}
+    />
+  )
+  const tile = await screen.findByRole('button', { name: 'View image: shot.png' })
+  const preview = tile.querySelector('img')!
+  loadImage(preview)
+  const [original] = blobUrlCache.values()
+  expect(tile.getAttribute('data-native-chat-copy-image-src')).toBe(original)
+  expireOriginals()
+  expect(resolveObjectURL(original)).toBeUndefined()
+  expect(screen.getByRole('img')).toBe(preview)
+  expect(preview.src).toBe(thumbnail)
+  expect(tile.hasAttribute('data-native-chat-copy-image-src')).toBe(false)
+  expect(resolveObjectURL(thumbnail)).toBeDefined()
+  await act(async () => reread.reject(new Error('missing file')))
+  expect(resolveObjectURL(thumbnail)).toBeUndefined()
+})
+
+it('keeps a decoded Markdown preview through refocus but only exports current bytes', async () => {
+  const reread = delayReread()
   const markdown = (isVisible: boolean) => (
     <NativeChatMarkdownImageOwnerContext
       value={{
@@ -253,19 +335,28 @@ it('reuses a decoded Markdown blob across refocus and releases it when hidden', 
   const { rerender } = render(markdown(true))
   const preview = await screen.findByRole('img')
   const url = preview.getAttribute('src')!
+  const trigger = screen.getByRole('button', { name: 'View image: shot' })
+  expect(trigger.hasAttribute('data-native-chat-copy-image-src')).toBe(false)
   fireEvent.load(preview)
-  act(() => {
-    invalidateLocalImageCache()
-    revokeAllPendingBlobUrls()
-  })
-  expect(screen.getByRole('img')).toBe(preview)
+  fireEvent.click(trigger)
+  const expanded = dialog().querySelector('img')!
+  loadImage(expanded)
+  const expectCopy = (src: string | null) => {
+    expect(trigger.getAttribute('data-native-chat-copy-image-src')).toBe(src)
+    expect(dialog().getAttribute('data-native-chat-copy-image-src')).toBe(src)
+    expect(screen.getByRole('button', { name: 'Copy as PNG' }).hasAttribute('disabled')).toBe(!src)
+  }
+  expectCopy(url)
+  expireOriginals()
+  expect(trigger.querySelector('img')).toBe(preview)
+  expectCopy(null)
   await act(async () => reread.resolve(PNG))
   expect([...blobUrlCache.values()]).toEqual([url])
-  expect(screen.getByRole('img')).toBe(preview)
+  expect(dialog().querySelector('img')).toBe(expanded)
+  expectCopy(url)
 
   rerender(markdown(false))
-  act(() => invalidateLocalImageCache())
-  revokeAllPendingBlobUrls()
+  expireOriginals()
   expect(resolveObjectURL(url)).toBeUndefined()
 })
 

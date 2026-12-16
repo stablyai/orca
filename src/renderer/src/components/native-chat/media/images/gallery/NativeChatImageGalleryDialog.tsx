@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
+import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
 import {
   acquireLocalImageSrcLease,
   useLocalImageSrcResult
@@ -75,7 +76,7 @@ export function NativeChatImageGalleryDialog({
   const stepDirection = useRef<StepDirection | null>(null)
   const menuWasOpen = useRef(false)
   const { image } = entry
-  const local = image.source.kind === 'local' ? image.source : null
+  const local = open && image.source.kind === 'local' ? image.source : null
   const read = useLocalImageSrcResult(
     local?.rawSrc,
     local?.filePath ?? '',
@@ -85,9 +86,15 @@ export function NativeChatImageGalleryDialog({
     undefined,
     image.validatedSrc
   )
-  const original = image.source.kind === 'url' ? image.source.url : read.src
-  const previewOnly = local !== null && read.status !== 'ready'
-  const { src: readable, blocked } = useNativeChatImageOriginal(original, image.validatedSrc)
+  const [loaded, setLoaded] = useState<{ key: string; cacheKey: string | null; src: string }>()
+  const decodedSrc =
+    open && loaded?.key === entry.key && loaded.cacheKey === read.cacheKey ? loaded.src : undefined
+  const preview = read.status === 'loading' ? decodedSrc : undefined
+  const original = image.source.kind === 'url' ? image.source.url : (preview ?? read.src)
+  const { src: readable, blocked } = useNativeChatImageOriginal(
+    original,
+    decodedSrc ?? image.validatedSrc
+  )
   // The payload that would not decode, not the image: a reread brings a new URL and another try.
   const [undecodable, setUndecodable] = useState<string | null>(null)
   const decoded = !readable || readable !== undecodable
@@ -100,10 +107,17 @@ export function NativeChatImageGalleryDialog({
       onBlocked()
     }
   }, [onBlocked, open, rejected])
-  // Copy waits for this entry's image to load: a loading or failed image offers none.
-  const [loaded, setLoaded] = useState<{ key: string; src: string } | null>(null)
-  const loadedOriginal =
-    !previewOnly && loaded?.key === entry.key && loaded.src === src ? src : undefined
+  if (loaded && (!decodedSrc || decodedSrc !== src)) {
+    setLoaded(undefined)
+  }
+  // A key lease alone cannot keep the decoded blob alive through a slow reread.
+  useLayoutEffect(() => {
+    if (read.cacheKey && decodedSrc) {
+      return holdLocalImageUrl(decodedSrc)
+    }
+    return undefined
+  }, [decodedSrc, read.cacheKey])
+  const loadedOriginal = src === decodedSrc && (!local || read.status === 'ready') ? src : undefined
 
   // Pin the next image before the previous one lets go: releasing can prune and revoke it.
   const lease = useRef<(() => void) | undefined>(undefined)
@@ -143,8 +157,6 @@ export function NativeChatImageGalleryDialog({
 
   const step = (direction: StepDirection): void => {
     setMenuOpen(false)
-    // Stepping back to an image remounts it: its earlier load says nothing about the new one.
-    setLoaded(null)
     stepDirection.current = direction
     onStep(direction)
   }
@@ -214,7 +226,9 @@ export function NativeChatImageGalleryDialog({
       src={src}
       imageKey={entry.key}
       onImageError={() => setUndecodable(readable ?? null)}
-      onImageLoad={() => setLoaded(src ? { key: entry.key, src } : null)}
+      onImageLoad={() =>
+        setLoaded(src ? { key: entry.key, cacheKey: read.cacheKey, src } : undefined)
+      }
       title={image.title}
       showTitle
       fallback={
