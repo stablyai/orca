@@ -268,6 +268,7 @@ function BotSidebarSearchPanel({
           aria-label={label}
           placeholder={label}
           density="compact"
+          focusFeedback="border"
           inset="leadingIcon"
           adornment={hasQuery ? 'trailing' : 'none'}
           className="[&::-webkit-search-cancel-button]:hidden"
@@ -334,6 +335,7 @@ function BotSidebarSearchPanel({
             <BotSidebarFilterHint
               focusRef={inputRef}
               search={{
+                empty,
                 pausedMatches: result.hiddenPausedMatches,
                 hasOtherFilters: otherFilters && entries.length < allEntries.length,
                 clearSearch: clear

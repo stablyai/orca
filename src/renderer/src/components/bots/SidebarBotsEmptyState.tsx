@@ -59,32 +59,33 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
     </div>
   )
 
-  // Opaque fill (not alpha) so the faces' ring can match the card and leave no halo.
   const card = !pitch ? (
     quiet
   ) : (
-    <div className="@container mx-2 rounded-[10px] bg-(--bots-onboarding-card) p-2.5 shadow-xs ring-1 ring-foreground/[0.08] ring-inset [--bots-onboarding-card:var(--background)] dark:shadow-none dark:ring-foreground/10 dark:[--bots-onboarding-card:color-mix(in_srgb,var(--foreground)_7%,var(--sidebar))]">
-      {/* The title wraps beside the faces, and drops below them before it would split a word. */}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+    <div className="@container mx-2 rounded-xl border border-worktree-sidebar-border bg-card p-2.5 text-card-foreground shadow-xs dark:bg-worktree-sidebar-accent dark:shadow-none">
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 text-[13px] leading-5 font-semibold text-balance break-words">
+          {t('bots.section.emptyCardTitle', 'Your AI teammate')}
+        </span>
         <span className="flex shrink-0 -space-x-1 @max-[11rem]:hidden" aria-hidden="true">
           {FACES.map((src) => (
             <BotAvatarTile
               key={src}
               src={src}
               fallback=""
-              className="size-5 rounded-[5px] ring-2 ring-(--bots-onboarding-card)"
+              className="size-5 rounded-md ring-2 ring-card dark:ring-worktree-sidebar-accent"
             />
           ))}
         </span>
-        <div className="max-w-full grow basis-16 text-[13px] leading-tight font-semibold break-words text-foreground">
-          {t('bots.section.emptyCardTitle', 'Your AI teammate')}
-        </div>
       </div>
+      <p className="mt-1 text-xs leading-4 text-pretty text-muted-foreground">
+        {t('bots.section.emptyCardDetail', 'Assign tasks or schedule work.')}
+      </p>
       <div className="mt-2 flex flex-wrap items-center gap-1">
         <Button
           type="button"
           size="xs"
-          className="h-auto min-h-6 max-w-full whitespace-normal @max-[10rem]:grow"
+          className="h-auto min-h-6 max-w-full grow whitespace-normal @min-[18rem]:grow-0"
           onClick={onNewBot}
         >
           <Plus />

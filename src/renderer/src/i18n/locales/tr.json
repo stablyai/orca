@@ -31624,7 +31624,6 @@
       "onHost": "{{host}} üzerinde",
       "title": "Sohbetler",
       "search": "Sohbetlerde ve çalışanlarda ara",
-      "empty": "Yan sohbetler, Slack ve Linear yazışmaları ve otomasyon çalıştırmaları burada listelenir. Her birinin altında başlattığı çalışanları görebilirsiniz.",
       "handedOverInline": "devredildi",
       "fromClosedChatInline": "kapalı sohbetten",
       "newTag": "Yeni",
@@ -31652,7 +31651,8 @@
         "label": "Kişiye göre filtrele",
         "you": "Sen",
         "everyone": "Herkes"
-      }
+      },
+      "emptyHint": "Yeni sohbetler, otomasyon çalıştırmaları ve bunların çalışanları burada görünür."
     },
     "needs": {
       "chat": "{{name}} ile sohbetiniz",
@@ -32205,6 +32205,7 @@
       "settingsFailed": "Bot ayarları güncellenemedi.",
       "turnedOff": "Botlar kapatıldı",
       "turnOnAgain": "Ayarlar → Botlar bölümünden tekrar açabilirsiniz.",
+      "emptyCardDetail": "Görev verin veya işleri planlayın.",
       "skipHint": "Bu bilgisayarda botları kapat"
     },
     "settingsView": {

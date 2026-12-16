@@ -32632,7 +32632,6 @@
       "onHost": "em {{host}}",
       "title": "Chats",
       "search": "Buscar chats e workers",
-      "empty": "Chats laterais, threads do Slack e Linear e execuções de automação aparecem aqui, cada um com os workers que inicia.",
       "handedOverInline": "transferido",
       "fromClosedChatInline": "de chat fechado",
       "newTag": "Novo",
@@ -32657,7 +32656,8 @@
         "label": "Filtrar por pessoa",
         "you": "Você",
         "everyone": "Todos"
-      }
+      },
+      "emptyHint": "Novos chats, execuções de automações e seus workers aparecerão aqui."
     },
     "needs": {
       "chat": "Seu chat com {{name}}",
@@ -33421,6 +33421,7 @@
       "settingsFailed": "Não foi possível atualizar as configurações dos bots.",
       "turnedOff": "Bots desativados",
       "turnOnAgain": "Reative-os em Configurações → Bots.",
+      "emptyCardDetail": "Atribua ou agende tarefas.",
       "skipHint": "Desativar os bots neste computador"
     },
     "settingsView": {

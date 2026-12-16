@@ -32358,7 +32358,6 @@
       "onHost": "{{host}}에서",
       "title": "채팅",
       "search": "채팅 및 워커 검색",
-      "empty": "사이드 채팅, Slack 및 Linear 스레드, 자동화 실행이 각각 시작한 워커와 함께 여기에 표시됩니다.",
       "searchRetry": "다시 시도하세요",
       "showMoreWorkers_other": "워커 {{count}}개 더 보기",
       "runningCount": "{{count}}개 실행 중",
@@ -32386,7 +32385,8 @@
         "everyone": "모두"
       },
       "moreMatches_one": "일치하는 항목 {{count}}개 더 있음. 범위를 좁히려면 이름을 더 입력하세요.",
-      "showMoreWorkers_one": "워커 {{count}}개 더 보기"
+      "showMoreWorkers_one": "워커 {{count}}개 더 보기",
+      "emptyHint": "새 채팅, 자동화 실행 및 각 워커가 여기에 표시됩니다."
     },
     "needs": {
       "access": "{{person}}님이 접근 권한을 요청함",
@@ -32473,6 +32473,7 @@
       "settingsFailed": "봇 설정을 업데이트하지 못했습니다.",
       "turnedOff": "봇을 껐습니다",
       "turnOnAgain": "설정 → Bots에서 다시 켤 수 있습니다.",
+      "emptyCardDetail": "작업을 맡기거나 예약하세요.",
       "skipHint": "이 컴퓨터에서 봇 끄기"
     },
     "errors": {
