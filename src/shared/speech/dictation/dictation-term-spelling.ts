@@ -91,9 +91,13 @@ export function createDictationDictionary(
 ): ((text: string) => string) | null {
   const byKey = new Map<string, Spelling>()
   const unspacedAliases: [heardAs: string, term: string][] = []
+  let longestKey = 0
+  const keyEnds = new Set<number>()
   const add = (key: string, value: Spelling): void => {
     if (key && !byKey.has(key)) {
       byKey.set(key, value)
+      longestKey = Math.max(longestKey, key.length)
+      keyEnds.add(key.charCodeAt(key.length - 1))
     }
   }
   // A "heard as" is what the user asked for, so it beats another term spelled the same.
@@ -118,12 +122,7 @@ export function createDictationDictionary(
     return null
   }
   const nearMiss = createNearMissMatcher(typedTerms, languages)
-  const keys = [...byKey.keys()]
-  const dictionary: Dictionary = {
-    byKey,
-    longestKey: Math.max(0, ...keys.map((key) => key.length)),
-    keyEnds: new Set(keys.map((key) => key.charCodeAt(key.length - 1)))
-  }
+  const dictionary: Dictionary = { byKey, longestKey, keyEnds }
   return (text) => {
     for (const [alias, term] of unspacedAliases) {
       text = text.split(alias).join(term)
