@@ -30,6 +30,8 @@ export type GlobalSessionEventArgs = {
   expectedEnvironmentPairingRevision?: number
   expectedTrackingGeneration: number
   visibilityGeneration: number
+  /** A hidden window's wake opened this stream for an agent's attention. */
+  background?: boolean
   isCurrent: () => boolean
   event: unknown
   response: RuntimeRpcResponse<unknown>
@@ -72,6 +74,7 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
       expectedEnvironmentPairingRevision,
       expectedTrackingGeneration,
       visibilityGeneration,
+      background: args.background === true,
       isCurrent,
       event,
       replayed,

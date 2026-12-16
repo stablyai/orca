@@ -156,6 +156,24 @@ describe('window visibility subscription parking wake', () => {
     parking()
   })
 
+  it("leaves the user's park delay alone when the window comes back soon after a hold", async () => {
+    const { spec, unsubscribe } = liveSpec()
+    const parking = installWindowVisibilitySubscriptionParking([spec])
+    setVisible(false)
+    await vi.advanceTimersByTimeAsync(5_000)
+    parking.wakeWhileHidden([0], 10_000)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(unsubscribe).toHaveBeenCalledTimes(2)
+    // Back 1 s after the hold parked the stream; the user was away 16 s, so no backoff.
+    await vi.advanceTimersByTimeAsync(1_000)
+    setVisible(true)
+    await vi.advanceTimersByTimeAsync(0)
+    setVisible(false)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(unsubscribe).toHaveBeenCalledTimes(3)
+    parking()
+  })
+
   it('cancels a pending hold on dispose', async () => {
     const { spec, unsubscribe } = liveSpec()
     const parking = installWindowVisibilitySubscriptionParking([spec])

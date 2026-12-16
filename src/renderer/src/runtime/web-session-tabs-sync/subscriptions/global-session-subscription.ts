@@ -169,6 +169,7 @@ export function installGlobalSessionTabsSubscriptions({
                 expectedEnvironmentPairingRevision,
                 expectedTrackingGeneration,
                 visibilityGeneration,
+                background: background === true,
                 isCurrent,
                 event: response.ok
                   ? response.result
