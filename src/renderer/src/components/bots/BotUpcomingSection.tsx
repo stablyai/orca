@@ -262,13 +262,13 @@ export function BotUpcomingSection({
               <TooltipTrigger asChild>
                 <Button
                   ref={newButton}
-                  variant="ghost"
+                  variant="ghost-muted"
                   size="icon-xs"
                   aria-label={newLabel}
                   onBlur={() => setNewShown(false)}
                   onClick={createAutomation}
                 >
-                  <Plus />
+                  <Plus className="size-3.5" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom" sideOffset={6}>

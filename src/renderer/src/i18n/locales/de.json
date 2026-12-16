@@ -31865,7 +31865,7 @@
       },
       "empty": {
         "allClear": "Du musst gerade nichts tun",
-        "body": "Wenn {{bot}} etwas für dich übernimmt, siehst du hier, woran er arbeitet und was er von dir braucht.",
+        "body": "Bitte {{bot}} im Chat, eine Aufgabe zu verfolgen. Fortschritte und Fragen siehst du hier.",
         "filtered": "Keine passenden Elemente.",
         "needsYou": "Du musst gerade nichts tun.",
         "title": "Noch keine Elemente",
@@ -31974,7 +31974,6 @@
       "snooze": {
         "until": "Zurückgestellt bis {{when}}",
         "unsnooze": "Zurückstellung aufheben",
-        "rowUntil": "bis {{when}}",
         "menu": "Zurückstellen",
         "pick": "Zeit wählen…",
         "pickTitle": "Zurückstellen bis",

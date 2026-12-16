@@ -1,6 +1,6 @@
 // The Items tab's list part: the bot's items grouped, Orca's own asks leading Needs you whatever the item
 // read says, then what it says of items: all clear above them; loading, failed, a new bot or nothing matching below.
-import { ListChecks } from 'lucide-react'
+import { ListChecks, MessageSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -111,17 +111,15 @@ export function BotItemsSection({
           )}
         </p>
       ) : (
-        <div className="flex flex-col gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-          <div className="flex items-center gap-2">
-            <ListChecks className="size-4 shrink-0" />
-            <h3 className="text-[13px] font-medium text-foreground">
-              {t('bots.items.empty.title', 'No items yet')}
-            </h3>
-          </div>
-          <p className="[overflow-wrap:anywhere]">
+        <div className="@container/empty -mt-3.5 grid grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 px-2 py-1.5 text-xs text-muted-foreground">
+          <ListChecks className="size-4" />
+          <h3 className="text-[13px] font-medium text-foreground">
+            {t('bots.items.empty.title', 'No items yet')}
+          </h3>
+          <p className="col-start-2 [overflow-wrap:anywhere]">
             {t(
               'bots.items.empty.body',
-              'When {{bot}} takes on something for you, it shows up here with what it is doing and what it needs from you.',
+              'Ask {{bot}} to track a task in chat. Progress and questions appear here.',
               { bot: bot.name }
             )}
           </p>
@@ -129,9 +127,10 @@ export function BotItemsSection({
             <Button
               size="xs"
               variant="outline"
-              className="max-w-full self-start"
+              className="col-start-2 mt-1 max-w-full justify-self-start"
               onClick={() => openBotSession(bot, home)}
             >
+              <MessageSquare className="@max-[15rem]/empty:hidden" />
               <span className="truncate">{t('bots.items.empty.openHome', 'Open Home Chat')}</span>
             </Button>
           ) : null}

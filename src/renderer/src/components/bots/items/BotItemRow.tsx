@@ -1,6 +1,6 @@
 // Hover or keyboard focus swaps the age for Done, Snooze, and Cancel on open items.
 import { memo, useId } from 'react'
-import { Check, Clock, Ellipsis, X } from 'lucide-react'
+import { AlarmClock, Check, Clock, Ellipsis, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -160,9 +160,7 @@ function BotItemRowView({
   const actions = !closed && !checkbox
   const wake =
     snoozed && item.snoozedUntil !== null ? formatBotItemSnoozeTime(item.snoozedUntil, now) : null
-  const until = wake ? t('bots.items.snooze.rowUntil', 'until {{when}}', { when: wake }) : null
-  const detail =
-    until || person || place ? [until, person, place].filter(Boolean).join(' · ') : null
+  const detail = wake || person || place ? [wake, person, place].filter(Boolean).join(' · ') : null
   const { rowRef, triggerRef, ...menu } = useMenuPointerExitClose<
     HTMLDivElement,
     HTMLButtonElement
@@ -265,9 +263,10 @@ function BotItemRowView({
               {detail ? (
                 <span
                   title={detail}
-                  className="block truncate text-xs leading-4 text-muted-foreground"
+                  className="flex items-center gap-1 text-xs leading-4 text-muted-foreground"
                 >
-                  {detail}
+                  {wake ? <AlarmClock className="size-3 shrink-0" /> : null}
+                  <span className="truncate">{detail}</span>
                 </span>
               ) : null}
             </span>

@@ -32472,7 +32472,7 @@
       },
       "empty": {
         "allClear": "Rien à traiter",
-        "body": "Lorsque {{bot}} prend en charge quelque chose pour vous, cela apparaît ici avec ce qu’il fait et ce dont il a besoin de votre part.",
+        "body": "Demandez à {{bot}} de suivre une tâche dans le chat. Vous verrez ici les avancées et les questions.",
         "filtered": "Aucun élément ne correspond.",
         "needsYou": "Rien à traiter.",
         "title": "Aucun élément pour le moment",
@@ -32553,7 +32553,6 @@
       "snooze": {
         "until": "Reporté · reprise prévue : {{when}}",
         "unsnooze": "Annuler le report",
-        "rowUntil": "jusqu’à {{when}}",
         "menu": "Mettre en attente",
         "pick": "Choisir une heure…",
         "pickTitle": "Mettre en attente jusqu’à",

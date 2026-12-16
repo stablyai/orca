@@ -20,7 +20,7 @@ export const NeedRowPlace = createContext<string | null>(null)
 
 export type NeedKind = 'approval' | 'question' | 'sign-in' | 'access' | 'stopped'
 
-const GLYPH = 'size-3 stroke-[2.25]'
+const GLYPH = 'size-3.5'
 
 function NeedGlyph({ kind }: { kind: NeedKind }): React.JSX.Element {
   switch (kind) {

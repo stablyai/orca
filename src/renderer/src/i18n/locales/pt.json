@@ -32482,7 +32482,6 @@
         "menu": "Adiar",
         "pickCustom": "Horário personalizado",
         "pickTitle": "Adiar até",
-        "rowUntil": "até {{when}}",
         "time": "Horário",
         "week": "Em uma semana",
         "until": "Adiado até {{when}}",
@@ -32527,7 +32526,7 @@
       "chatFallback": "Chat",
       "empty": {
         "allClear": "Nada precisa de você",
-        "body": "Quando {{bot}} assume algo para você, aparece aqui o que está fazendo e o que precisa de você.",
+        "body": "Peça a {{bot}} no chat para acompanhar uma tarefa. Veja aqui o progresso e as dúvidas.",
         "filtered": "Nenhum item corresponde.",
         "needsYou": "Nada precisa de você.",
         "title": "Nenhum item ainda",

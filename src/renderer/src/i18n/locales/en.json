@@ -33672,7 +33672,7 @@
       },
       "empty": {
         "allClear": "Nothing needs you",
-        "body": "When {{bot}} takes on something for you, it shows up here with what it is doing and what it needs from you.",
+        "body": "Ask {{bot}} to track a task in chat. Progress and questions appear here.",
         "filtered": "No items match.",
         "needsYou": "Nothing needs you.",
         "title": "No items yet",
@@ -33803,7 +33803,6 @@
       "snooze": {
         "until": "Snoozed until {{when}}",
         "unsnooze": "Unsnooze",
-        "rowUntil": "until {{when}}",
         "menu": "Snooze",
         "pick": "Pick a time…",
         "pickTitle": "Snooze until",

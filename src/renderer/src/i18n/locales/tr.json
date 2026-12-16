@@ -31470,7 +31470,6 @@
         "menu": "Ertele",
         "pickCustom": "Özel zaman",
         "pickTitle": "Şu zamana kadar ertele",
-        "rowUntil": "{{when}} zamanına kadar",
         "time": "Saat",
         "week": "Bir hafta sonra",
         "until": "Şu zamana kadar ertelendi: {{when}}",
@@ -31498,7 +31497,7 @@
       "chatFallback": "Sohbet",
       "empty": {
         "allClear": "Sizi bekleyen bir şey yok",
-        "body": "{{bot}} sizin için bir iş üstlendiğinde o iş burada görünür. Botun ne yaptığını ve sizden ne beklediğini buradan takip edebilirsiniz.",
+        "body": "Sohbette {{bot}} adlı bottan bir görevi takip etmesini isteyin. İlerleme ve sorular burada görünür.",
         "filtered": "Eşleşen öğe yok.",
         "needsYou": "İlginizi bekleyen bir şey yok.",
         "title": "Henüz öğe yok",
