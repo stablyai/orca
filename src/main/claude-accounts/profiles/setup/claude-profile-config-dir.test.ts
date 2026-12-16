@@ -408,6 +408,33 @@ describe('Claude account config folder', () => {
       localOverride: 'keep-me'
     })
 
+    // Case 2b: Attempt created `env`; rollback drops its key but keeps the running Claude's key.
+    writeFileSync(settingsPath, JSON.stringify({ model: 'work' }))
+    writeFileSync(
+      join(personal, 'settings.json'),
+      JSON.stringify({ model: 'personal', env: { SHARED_FLAG: 'B' } })
+    )
+    const noEnvSnapshot = await snapshotClaudeProfileSettings(home)
+    let envWrite: ClaudeProfileSettingsWrite | null = null
+    syncClaudeProfileSettings(join(personal, 'settings.json'), settingsPath, syncPath, (entry) => {
+      envWrite = entry
+    })
+    const envAttempt = JSON.parse(readFileSync(settingsPath, 'utf8'))
+    expect(envAttempt.env).toEqual({ SHARED_FLAG: 'B' })
+    writeFileSync(
+      settingsPath,
+      JSON.stringify({ ...envAttempt, env: { ...envAttempt.env, LOCAL_FLAG: 'keep' } })
+    )
+    expect(await restoreClaudeProfileSettings(noEnvSnapshot, envWrite)).toBe(true)
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({
+      model: 'work',
+      env: { LOCAL_FLAG: 'keep' }
+    })
+    // With no concurrent key, the created `env` is dropped entirely.
+    writeFileSync(settingsPath, JSON.stringify(envAttempt))
+    expect(await restoreClaudeProfileSettings(noEnvSnapshot, envWrite)).toBe(true)
+    expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({ model: 'work' })
+
     // Case 3: Absent snapshot — never delete a file created by a running Claude.
     rmSync(settingsPath, { force: true })
     rmSync(syncPath, { force: true })

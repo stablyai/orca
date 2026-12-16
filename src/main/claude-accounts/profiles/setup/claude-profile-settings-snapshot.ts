@@ -76,15 +76,21 @@ function undoRecordChanges(
       continue
     }
     const hasLive = Object.hasOwn(live, key)
+    // A record this attempt created reconciles against {} so a running Claude's keys survive.
+    const beforeChild = hadBefore ? before[key] : {}
     if (
-      hadBefore &&
       hadAfter &&
       hasLive &&
-      isPlainRecord(before[key]) &&
+      isPlainRecord(beforeChild) &&
       isPlainRecord(after[key]) &&
       isPlainRecord(live[key])
     ) {
-      next[key] = undoRecordChanges(live[key], before[key], after[key])
+      const reconciled = undoRecordChanges(live[key], beforeChild, after[key])
+      if (!hadBefore && Object.keys(reconciled).length === 0) {
+        delete next[key]
+      } else {
+        next[key] = reconciled
+      }
       continue
     }
     const liveMatchesAfter =
