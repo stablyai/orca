@@ -64,10 +64,7 @@ export async function openEditorHtmlPreview(
       groups?.find((group) => group.id === tab.groupId)?.activeTabId === source.id
     return sourceIsSelected
   })
-  const unsubscribeRequests = subscribeLinkOpenRequests(() => {
-    reveal.dispose()
-    unsubscribeRequests()
-  })
+  const unsubscribeRequests = subscribeLinkOpenRequests(isCurrentRequest, () => reveal.dispose())
   try {
     if (
       !reveal.canReveal() ||

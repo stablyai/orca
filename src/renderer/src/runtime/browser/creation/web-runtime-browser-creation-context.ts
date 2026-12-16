@@ -225,11 +225,9 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
   }
   if (args.isCurrentRequest) {
     const unsubscribeState = context.unsubscribeFocusGuard
-    const unsubscribeRequests = subscribeLinkOpenRequests(() => {
-      if (args.isCurrentRequest?.() === false) {
-        clearWebSessionFocusIntentIfMatches(intentOwner, args.worktreeId, context.guardedPageId)
-        context.unsubscribeFocusGuard()
-      }
+    const unsubscribeRequests = subscribeLinkOpenRequests(args.isCurrentRequest, () => {
+      clearWebSessionFocusIntentIfMatches(intentOwner, args.worktreeId, context.guardedPageId)
+      context.unsubscribeFocusGuard()
     })
     context.unsubscribeFocusGuard = () => {
       unsubscribeState()

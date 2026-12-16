@@ -2,6 +2,8 @@ import { resolveNativeChatHttpLinkSourceOwner } from '@/components/native-chat/l
 import { canOpenRemoteLinkInWorkspaceBrowser } from '../workspace/workspace-browser-route-eligibility'
 import { getWorkspaceClientCreationActionPolicy } from '../../workspace/creation/surface-policy/client-creation-action-policy'
 import { openOwnedHttpLink } from './http-link-routing'
+import { beginJiraIssueLinkOpen } from './http-link-jira-routing'
+import type { JiraIssueLinkOpen } from './http-link-jira-routing'
 import type { HttpLinkDestination, HttpLinkSourceOwner } from './http-link-routing'
 import { getShortcutPlatform } from '../../keyboard/shortcut-platform'
 import type { AppState } from '@/store/types'
@@ -28,6 +30,8 @@ export type OpenAppHttpLinkOptions = {
   localSource?: boolean
   /** An "Open in Jira" action means a browser, so the Jira issue address is not opened in Tasks. */
   explicitBrowser?: boolean
+  /** The Jira request the click started before a wait, from `beginAppHttpLinkOpen`. */
+  jiraIssueOpen?: JiraIssueLinkOpen
 }
 
 function isEscapeModifierClick(event: AppHttpLinkClick | undefined): boolean {
@@ -58,7 +62,8 @@ export function openAppHttpLink(
       worktreeId: host?.worktreeId ?? null,
       sourceOwner: host?.owner ?? LOCAL_OWNER,
       forceSystemBrowser: true,
-      explicitBrowser: true
+      explicitBrowser: true,
+      jiraIssueOpen: options.jiraIssueOpen
     })
   }
   if (options.destination === 'orca') {
@@ -68,7 +73,8 @@ export function openAppHttpLink(
       allowRemoteInApp: Boolean(host),
       forceInApp: Boolean(host),
       forceSystemBrowser: !host,
-      explicitBrowser: true
+      explicitBrowser: true,
+      jiraIssueOpen: options.jiraIssueOpen
     })
   }
   return openOwnedHttpLink(url, {
@@ -79,9 +85,19 @@ export function openAppHttpLink(
     jiraSourceOwner: options.localSource ? LOCAL_OWNER : (linkOwner ?? LOCAL_OWNER),
     allowRemoteInApp: true,
     modifierHeld: isEscapeModifierClick(options.event),
+    jiraIssueOpen: options.jiraIssueOpen,
     ...(options.forceInApp ? { forceInApp: true } : {}),
     ...(options.explicitBrowser || options.forceInApp ? { explicitBrowser: true } : {})
   })
+}
+
+/** Starts the Jira request `openAppHttpLink(url, { event })` would start, for a click that reaches
+ *  it only after a wait, so the click keeps its place among this window's Jira opens. */
+export function beginAppHttpLinkOpen(
+  url: string,
+  event: AppHttpLinkClick
+): JiraIssueLinkOpen | null {
+  return beginJiraIssueLinkOpen(url, !isEscapeModifierClick(event))
 }
 
 const LOCAL_OWNER: HttpLinkSourceOwner = { kind: 'local' }
@@ -125,4 +141,22 @@ export function openAppHttpLinkFromAnchor(
   }
   event.preventDefault()
   openAppHttpLink(anchor.href, { worktreeId, event })
+}
+
+type AppHttpLinkAnchorAuxClick = Pick<MouseEvent, 'defaultPrevented'> &
+  Pick<AppHttpLinkAnchorClick, 'button' | 'preventDefault' | 'currentTarget'>
+
+/** A middle click opens an anchor in the system browser natively. A Jira issue address opens there
+ *  through Orca instead, so it takes its place among this window's Jira opens. Other addresses and a
+ *  click a handler already took keep the native open. */
+export function openJiraIssueLinkFromAnchorMiddleClick(event: AppHttpLinkAnchorAuxClick): void {
+  if (event.button !== 1 || event.defaultPrevented) {
+    return
+  }
+  const url = event.currentTarget.href
+  const jiraIssueOpen = beginJiraIssueLinkOpen(url, false)
+  if (jiraIssueOpen) {
+    event.preventDefault()
+    openAppHttpLink(url, { destination: 'system', jiraIssueOpen })
+  }
 }

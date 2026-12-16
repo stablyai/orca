@@ -13,6 +13,7 @@ import {
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import type { BrowserPageContextMenuState } from '../../describe-page/browser-page-types'
 import { BrowserPageExtensionMenuItems } from '../extensions/browser-page-extension-menu-items'
+import { beginPickedBrowserOpen } from '@/lib/browser/navigation/http-link-jira-routing'
 
 // Programmatic menu focus represents keyboard navigation, so use focus rather than focus-visible.
 const MENU_ITEM_CLASS =
@@ -37,7 +38,8 @@ export type BrowserPageContextMenuActions = {
   /** Left out where the page's spell checker is not on this machine. */
   replaceMisspelling?: (word: string) => void
   addWordToDictionary?: (word: string) => void
-  openInNewTab: (url: string, activate: boolean) => void
+  /** `isCurrentRequest` is the person's Jira open, when they picked this tab for a Jira issue link. */
+  openInNewTab: (url: string, activate: boolean, isCurrentRequest?: () => boolean) => void
   /** The address the OS browser should open, or null to leave the item out. */
   externalUrl: (url: string) => string | null
   /** Opens what externalUrl returned; the OS browser as is when left out. */
@@ -102,10 +104,17 @@ function buildMenuSections(
       actions.edit(command)
     }
   })
-  const externalItem = (label: string, url: string): MenuItem[] => {
+  const externalItem = (label: string, url: string, onOpen?: () => void): MenuItem[] => {
     const targetUrl = actions.externalUrl(url)
     const open = actions.openExternal ?? ((target: string) => void window.api.shell.openUrl(target))
-    return targetUrl ? [item(label, () => open(targetUrl))] : []
+    return targetUrl
+      ? [
+          item(label, () => {
+            onOpen?.()
+            open(targetUrl)
+          })
+        ]
+      : []
   }
   const { replaceMisspelling, addWordToDictionary, saveImage, copyImage, inspect } = actions
 
@@ -163,14 +172,16 @@ function buildMenuSections(
     ])
   }
   if (linkUrl) {
+    // Picking a browser for a Jira issue link replaces the Jira clicks still waiting in this window.
     sections.push([
       item(
         t('auto.components.browser.pane.BrowserPane.b5b87d6cbb', 'Open Link In Orca Browser'),
-        () => actions.openInNewTab(linkUrl, false)
+        () => actions.openInNewTab(linkUrl, false, beginPickedBrowserOpen(linkUrl))
       ),
       ...externalItem(
         t('auto.components.browser.pane.BrowserPane.8ce4f6b12e', 'Open Link In Default Browser'),
-        linkUrl
+        linkUrl,
+        () => beginPickedBrowserOpen(linkUrl)
       ),
       item(
         t('auto.components.browser.pane.BrowserPane.efb0e8f7f3', 'Copy Link Address'),

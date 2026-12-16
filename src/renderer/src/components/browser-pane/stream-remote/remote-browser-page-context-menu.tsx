@@ -228,11 +228,12 @@ export function RemoteBrowserPageContextMenu({
           canGoForward={history.canGoForward}
           actions={{
             ...actions,
-            openInNewTab: (url, activate) =>
+            openInNewTab: (url, activate, isCurrentRequest) =>
               openRemoteBrowserLinkInNewTab({
                 ...linkTab,
                 url,
                 activate,
+                isCurrentRequest,
                 setPaneNotice: pageMenuDeps.setPaneNotice
               }),
             ...remoteBrowserPageMenuActions(pageMenuDeps, contextMenu)

@@ -2,6 +2,7 @@ import React from 'react'
 import { isTrustedCompactImageSrc } from './comment-markdown-sanitize'
 import type { Components } from 'react-markdown'
 import { NATIVE_CHAT_FILE_HREF_PREFIX } from '../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { openJiraIssueLinkFromAnchorMiddleClick } from '@/lib/browser/navigation/app-http-link-open'
 import {
   CommentMarkdownDocumentCode,
   CommentMarkdownDocumentPre
@@ -97,6 +98,7 @@ function handleMarkdownAnchorAuxClick(
 ): void {
   if (event.button === 1) {
     handleMarkdownAnchorClick(event, href, onLinkClick)
+    openJiraIssueLinkFromAnchorMiddleClick(event)
   }
 }
 

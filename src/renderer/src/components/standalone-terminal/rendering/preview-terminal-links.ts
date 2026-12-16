@@ -3,6 +3,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { installGuardedLinkProviderRegistration } from '@/lib/pane-manager/terminal-input/terminal-link-provider-guard'
 import { isTerminalLinkDirectActivation as isTerminalHttpLinkActivation } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
 import { TERMINAL_HTTP_URL_REGEX } from '../../../../../shared/terminal/links/terminal-http-url-extraction'
+import { beginPickedBrowserOpen } from '@/lib/browser/navigation/http-link-jira-routing'
 
 export type PreviewTerminalLinkHandler = Omit<ILinkHandler, 'activate' | 'leave'> & {
   activate(event: MouseEvent, uri: string, range?: IBufferRange): void
@@ -23,6 +24,8 @@ export function installPreviewTerminalLinks(
       return
     }
     event.preventDefault()
+    // A Jira issue opened here replaces the Jira clicks still waiting in this window.
+    beginPickedBrowserOpen(uri)
     void window.api.shell.openUrl(uri).catch(() => undefined)
     terminal.clearSelection()
   }

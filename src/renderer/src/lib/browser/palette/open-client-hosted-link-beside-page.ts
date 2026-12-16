@@ -20,6 +20,7 @@ export async function createClientHostedTabBesideBrowserPage(args: {
   activate: boolean
   placementPreference?: 'auto' | 'client'
   onOpened?: (pageId: string) => void
+  isCurrentRequest?: () => boolean
 }): Promise<{ browserPageId: string; worktreeId: string }> {
   const store = useAppStore.getState()
   const sourcePage = findPage(store.browserPagesByWorkspace, args.sourcePageId)
@@ -59,7 +60,8 @@ export async function createClientHostedTabBesideBrowserPage(args: {
       selectWorktree: false,
       stagedTitle: redactKagiSessionToken(args.url),
       stagedFocusAddressBar: false,
-      failureLogMode: 'operation-only'
+      failureLogMode: 'operation-only',
+      isCurrentRequest: args.isCurrentRequest
     },
     environmentId
   )
@@ -75,6 +77,7 @@ export function openClientHostedUrlBesideBrowserPage(args: {
   url: string
   activate: boolean
   onOpened?: (pageId: string) => void
+  isCurrentRequest?: () => boolean
 }): void {
   const store = useAppStore.getState()
   const sourcePage = findPage(store.browserPagesByWorkspace, args.sourcePageId)
@@ -88,7 +91,12 @@ export function openClientHostedUrlBesideBrowserPage(args: {
   }
   // Why not createBrowserTab: that lands in the streamed pane, which a headless runtime cannot show.
   // Omit placementPreference so preparation uses the same auto choice as the new-tab button.
-  void createClientHostedTabBesideBrowserPage(args).catch(showClientCreationActionError)
+  void createClientHostedTabBesideBrowserPage(args).catch((error: unknown) => {
+    // A tab a newer Jira open stopped is not a failure.
+    if (args.isCurrentRequest?.() !== false) {
+      showClientCreationActionError(error)
+    }
+  })
 }
 
 /** Local pages keep createBrowserTab. Client-hosted pages on a paired server follow the new-tab route. */
@@ -97,6 +105,7 @@ export function openLinkInNewBrowserTab(args: {
   worktreeId: string
   url: string
   activate: boolean
+  isCurrentRequest?: () => boolean
 }): void {
   if (isClientHostedBrowserSourcePage(args.sourcePageId)) {
     openClientHostedUrlBesideBrowserPage(args)

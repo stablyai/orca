@@ -130,7 +130,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       })
     )
     context.createdPageId = created.browserPageId
-    assertCurrentNavigationRequest(args)
+    assertCurrentNavigationRequest(args, { urlSent: !navigateAfterCreate })
     if (navigateAfterCreate && !args.initialNavigationSignal) {
       void navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
     }

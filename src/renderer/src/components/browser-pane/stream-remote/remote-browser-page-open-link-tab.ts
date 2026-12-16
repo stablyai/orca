@@ -9,6 +9,7 @@ export function openRemoteBrowserLinkInNewTab({
   browserPageId,
   worktreeId,
   runtimeEnvironmentId,
+  isCurrentRequest,
   setPaneNotice
 }: {
   url: string
@@ -16,6 +17,7 @@ export function openRemoteBrowserLinkInNewTab({
   browserPageId: string
   worktreeId: string
   runtimeEnvironmentId: string
+  isCurrentRequest?: () => boolean
   setPaneNotice: (notice: RemoteBrowserPaneNotice | null) => void
 }): void {
   const sourceUnifiedTab = resolveBrowserSourceUnifiedTab(
@@ -31,8 +33,13 @@ export function openRemoteBrowserLinkInNewTab({
     selectWorktree: false,
     intent: { kind: 'url' },
     expectedRuntimeEnvironmentId: runtimeEnvironmentId,
-    placementPreference: 'server'
+    placementPreference: 'server',
+    isCurrentRequest
   }).catch((error) => {
+    // A tab a newer Jira open stopped is not a failure.
+    if (isCurrentRequest?.() === false) {
+      return
+    }
     setPaneNotice({
       kind: 'direct',
       text: error instanceof Error ? error.message : String(error)

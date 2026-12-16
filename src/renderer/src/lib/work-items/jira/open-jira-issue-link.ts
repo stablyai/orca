@@ -1,8 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { beginLinkOpenRequest, subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
+import { subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
 import { captureBrowserLinkReveal } from '@/lib/browser/navigation/browser-link-reveal'
-import { explicitJiraBrowserOpenSignal } from '@/lib/browser/navigation/http-link-jira-routing'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
@@ -11,7 +10,7 @@ import {
   getPreferredSite,
   resolveJiraIssueUrl
 } from '@/components/new-workspace/source-search/jira-issue-url-resolution'
-import { parseJiraIssueUrl } from '../../../../../shared/jira/jira-issue-url'
+import type { ParsedJiraIssueUrl } from '../../../../../shared/jira/jira-issue-url'
 import { resolveJiraSourceHostId } from '../../../../../shared/jira/jira-source-host'
 import {
   getConnectionExecutionHostId,
@@ -35,9 +34,9 @@ const REVEAL_SELECTION_KEYS = [
 ] as const
 
 export type OpenJiraIssueLinkOptions = {
-  /** Says whether this click is still the latest one. A caller that tracks its own click passes it,
-   *  usually from `beginLinkOpenRequest`; otherwise this starts a link-open request. */
-  isCurrentRequest?: () => boolean
+  /** Says whether this click is still the window's latest Jira request, from
+   *  `beginJiraLinkOpenRequest`. */
+  isCurrentRequest: () => boolean
   /** The click's own `canReveal`, when it has one. The guard `fallback` receives keeps it. */
   canReveal?: () => boolean
   /** Runs right after the issue opened in Tasks. */
@@ -51,21 +50,19 @@ export type OpenJiraIssueLinkOptions = {
  *  the click would have gone anyway: the issue is not a connected site's, the read fails, Jira is hidden
  *  in Tasks, or Tasks' own host has no Jira connection. A click that a newer request
  *  replaced opens nothing, neither in Tasks nor through `fallback`, and drops its loading toast.
- *  Every entry point that calls `beginLinkOpenRequest` replaces it, and so does a browser the person
- *  picks for a Jira issue address (`explicitBrowser` or a held modifier). Only the main
+ *  Every Jira issue address the person opens later replaces it, and so does every entry point that
+ *  calls `beginLinkOpenRequest` when the click has a link-open request. Only the main
  *  window opens Tasks with an issue: `openTaskPage` in another window sends the main window to its
  *  Tasks list and drops the issue, so a click in another window always takes `fallback`.
  *  The read takes time, so the person can move to another workspace before `fallback` opens a browser
  *  page. `fallback` gets a reveal guard captured here, before the read, and a browser opened with it
  *  does not select the clicked workspace after that move. */
 export async function openJiraIssueLinkInTasks(
-  url: string,
+  parsed: ParsedJiraIssueUrl,
   fallback: (canReveal: () => boolean) => void,
-  options: OpenJiraIssueLinkOptions = {}
+  options: OpenJiraIssueLinkOptions
 ): Promise<void> {
-  const isCurrentRequest = options.isCurrentRequest ?? beginLinkOpenRequest()
-  const replacedByBrowser = explicitJiraBrowserOpenSignal()
-  const isCurrent = (): boolean => !replacedByBrowser.aborted && isCurrentRequest()
+  const { isCurrentRequest } = options
   const reveal = captureBrowserLinkReveal(
     () => useAppStore.getState(),
     (listener) =>
@@ -73,7 +70,7 @@ export async function openJiraIssueLinkInTasks(
     options.canReveal
   )
   try {
-    if (!(await openInTasks(url, isCurrent, replacedByBrowser, options)) && isCurrent()) {
+    if (!(await openInTasks(parsed, options)) && isCurrentRequest()) {
       // Settled before the browser shows the workspace's tabs, so that switch is not read as the
       // person leaving; the browser's own guard watches from there, with the click's kept.
       const stayed = reveal.canReveal()
@@ -85,17 +82,14 @@ export async function openJiraIssueLinkInTasks(
 }
 
 async function openInTasks(
-  url: string,
-  isCurrentRequest: () => boolean,
-  replacedByBrowser: AbortSignal,
-  { onOpened, sourceOwner }: OpenJiraIssueLinkOptions
+  parsed: ParsedJiraIssueUrl,
+  { isCurrentRequest, onOpened, sourceOwner }: OpenJiraIssueLinkOptions
 ): Promise<boolean> {
   if (!isMainWindow()) {
     return false
   }
-  const parsed = parseJiraIssueUrl(url)
   // With Jira hidden, Tasks would show another provider, so the browser keeps the link without a read.
-  if (!parsed || !tasksShowJira() || sourceOwner?.kind === 'unknown') {
+  if (!tasksShowJira() || sourceOwner?.kind === 'unknown') {
     return false
   }
   const state = useAppStore.getState()
@@ -135,12 +129,7 @@ async function openInTasks(
     }
   }
   // A newer click does not wait for this read to end: its toast goes as soon as this click is replaced.
-  const unsubscribeRequests = subscribeLinkOpenRequests(() => {
-    if (!isCurrentRequest()) {
-      dropPendingToast()
-    }
-  })
-  replacedByBrowser.addEventListener('abort', dropPendingToast, { once: true })
+  const unsubscribeRequests = subscribeLinkOpenRequests(isCurrentRequest, dropPendingToast)
   try {
     const resolution = await resolveJiraIssueUrl({
       parsed,
@@ -195,7 +184,6 @@ async function openInTasks(
     return false
   } finally {
     unsubscribeRequests()
-    replacedByBrowser.removeEventListener('abort', dropPendingToast)
     dropPendingToast()
   }
 }

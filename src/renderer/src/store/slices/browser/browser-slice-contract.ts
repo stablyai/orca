@@ -38,6 +38,8 @@ export type CreateBrowserTabOptions = {
   /** Link-only guard, checked before records and again at the unified-tab mutation. */
   validateLinkPlacement?: (state: AppState) => void
   activate?: boolean
+  /** The opener's request. Once a newer one replaced it, the tab still opens but takes no selection. */
+  isCurrentRequest?: () => boolean
   browserPageId?: string
   title?: string
   sessionProfileId?: string | null

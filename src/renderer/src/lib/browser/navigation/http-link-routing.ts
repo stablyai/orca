@@ -26,7 +26,7 @@ import {
 } from './http-link-browser-placement'
 import type { HttpLinkBrowserTabState } from './http-link-browser-placement'
 import { resolveModifierRouting } from './http-link-modifier-routing'
-import { tryOpenJiraIssueLinkInTasks } from './http-link-jira-routing'
+import { openJiraIssueLink } from './http-link-jira-routing'
 import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
 import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -172,7 +172,7 @@ function executeHttpLink(
   }
   // Only the person's click passes the Jira gate; its Tasks fallback goes straight to a browser.
   const inBrowser = (o: OpenHttpLinkOptions) => openInBrowser(url, o, remoteRuntimeActive)
-  return tryOpenJiraIssueLinkInTasks(url, opts, inBrowser) ? 'none' : inBrowser(opts)
+  return openJiraIssueLink(url, opts, inBrowser) ?? inBrowser(opts)
 }
 
 function openInBrowser(url: string, opts: OpenHttpLinkOptions, remoteRuntimeActive: boolean) {

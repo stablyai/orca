@@ -20,7 +20,7 @@ import {
 } from './paired-browser-tab-creator'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import { openBrowserTabThroughLayoutOwner } from './browser-tab-open-through-layout-owner'
-import { browserTabOpenView } from './browser-tab-open-view'
+import { browserTabOpenActivates, browserTabOpenView } from './browser-tab-open-view'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 
@@ -113,7 +113,7 @@ export function createBrowserTabActions(
           (t) => t.contentType === 'browser' && t.entityId === workspaceId
         )
         if (!alreadyHasUnifiedTab) {
-          const shouldActivate = options?.activate ?? true
+          const shouldActivate = browserTabOpenActivates(options)
           let created
           try {
             created = state.createUnifiedTab(worktreeId, 'browser', {
@@ -164,7 +164,7 @@ export function createBrowserTabActions(
       // Why: activating by creation must reach main like a tab switch does, or main's active tab lags the UI.
       // Main ignores a page id it never registered, so a paired-runtime page needs no owner lookup.
       if (
-        (options?.activate ?? true) &&
+        browserTabOpenActivates(options) &&
         !page.browserRuntimeEnvironmentId &&
         typeof window !== 'undefined' &&
         window.api?.browser

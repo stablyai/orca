@@ -9,6 +9,7 @@ import { HoverScrollText } from '@/components/hover-scroll-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { openJiraIssueLinkFromAnchorMiddleClick } from '@/lib/browser/navigation/app-http-link-open'
 import {
   ReviewChecksIndicator,
   reviewStateLabel
@@ -122,7 +123,10 @@ export function WorktreeCardReferenceRow({
               event.stopPropagation()
               onOpen(url, event)
             }}
-            onAuxClick={(event) => event.stopPropagation()}
+            onAuxClick={(event) => {
+              event.stopPropagation()
+              openJiraIssueLinkFromAnchorMiddleClick(event)
+            }}
             onKeyDown={(event) => event.stopPropagation()}
           >
             <HoverScrollText>{title}</HoverScrollText>

@@ -8,8 +8,13 @@ import type {
   WebRuntimeBrowserCreationContext
 } from './web-runtime-browser-creation-context'
 
-export function assertCurrentNavigationRequest(args: CreateWebRuntimeSessionBrowserTabArgs): void {
-  if (args.initialNavigationSignal?.aborted || args.isCurrentRequest?.() === false) {
+/** Once the host has the URL, a newer request only drops the late focus and does not close the
+ *  page. The open's own signal still stops it. */
+export function assertCurrentNavigationRequest(
+  args: CreateWebRuntimeSessionBrowserTabArgs,
+  { urlSent = false }: { urlSent?: boolean } = {}
+): void {
+  if (args.initialNavigationSignal?.aborted || (!urlSent && args.isCurrentRequest?.() === false)) {
     throw new StagedWebRuntimeBrowserTabCancelledError()
   }
 }
@@ -33,9 +38,9 @@ export async function finishCreatedBrowserNavigation(
   })
   try {
     await Promise.race([navigation, cancelled])
-    assertCurrentNavigationRequest(args)
+    assertCurrentNavigationRequest(args, { urlSent: true })
   } catch (error) {
-    assertCurrentNavigationRequest(args)
+    assertCurrentNavigationRequest(args, { urlSent: true })
     // A lost response can leave a usable tab. A reported navigation failure can be cleaned up.
     if (!(error instanceof RuntimeRpcCallError && error.code === 'runtime_timeout')) {
       throw error

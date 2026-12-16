@@ -46,7 +46,7 @@ import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 
 export type WorkspaceBrowserTabIntent = { kind: 'url' } | { kind: 'search'; engine: SearchEngine }
 
-export type OpenWorkspaceBrowserTabRequest = {
+export type OpenWorkspaceBrowserTabRequest = Pick<BrowserLinkOpenContext, 'isCurrentRequest'> & {
   workspaceId: string
   linkContext?: BrowserLinkOpenContext
   onLinkOutcome?: (outcome: BrowserOpenOutcome) => void
@@ -100,7 +100,8 @@ async function createClientBrowserTab(
       targetGroupId: request.targetGroupId,
       ...(request.split ? { split: request.split } : {}),
       ...(request.afterTabId ? { afterTabId: request.afterTabId } : {}),
-      title: presentation.title
+      title: presentation.title,
+      isCurrentRequest: request.isCurrentRequest
     })
     return created.activePageId ?? null
   } catch (error) {
@@ -265,7 +266,7 @@ export async function openWorkspaceBrowserTab(
         environmentId
       ),
       ...(destination ? { profileId: destination.sessionProfileId } : {}),
-      ...(request.linkContext ? { isCurrentRequest: request.linkContext.isCurrentRequest } : {}),
+      isCurrentRequest: request.linkContext?.isCurrentRequest ?? request.isCurrentRequest,
       initialNavigationSignal: request.linkContext?.initialNavigationSignal,
       ...(destination
         ? {
