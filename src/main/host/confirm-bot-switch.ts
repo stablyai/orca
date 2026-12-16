@@ -2,13 +2,14 @@ import type { RuntimeDesktopHostPorts } from '../backend/runtime-desktop-host-po
 import { translateMain } from '../i18n/main-i18n'
 import { confirmPluginAction } from '../plugins/consent/plugin-action-confirmation'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
-import { mainWindow } from '../window/app-window-registry'
+import { focusedWindow } from '../window/app-window-registry'
 
 let asking = false
 export const confirmBotSwitch: NonNullable<RuntimeDesktopHostPorts['confirmBotSwitch']> = async (
   request
 ) => {
-  const window = mainWindow()
+  const focused = focusedWindow()
+  const window = focused?.trust === 'full' ? focused.window : null
   if (asking || isBackgroundLaunch() || !window?.isFocused()) {
     return false
   }

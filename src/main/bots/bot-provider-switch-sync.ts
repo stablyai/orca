@@ -31,7 +31,7 @@ export function createBotProviderSwitchSync(
   ): Promise<void> => {
     deps.onSessionObserved?.(record)
     const bot = deps.botOfRecord(record)
-    if (!bot || !isBotAgent(record.provider)) {
+    if (source === 'bot-chat-only' || !bot || !isBotAgent(record.provider)) {
       return
     }
     const rootOf = deps.rootOfSession ?? ((id: string) => id)

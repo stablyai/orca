@@ -1,3 +1,4 @@
+import { enterBotChat, waitForBotSwitch } from '../../../bots/bot-switch-journal'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
@@ -45,6 +46,8 @@ export function wireStructuredAgentSessionQueuedMessages(
   }
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
+    reserveChat: (id) => enterBotChat(context().deps.store, id),
+    waitForSwitch: (id) => waitForBotSwitch(context().deps.store, id),
     assertQueuedMessageAllowed: (sessionId, messageId) =>
       context().deps.assertQueuedMessageAllowed?.(sessionId, messageId),
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),

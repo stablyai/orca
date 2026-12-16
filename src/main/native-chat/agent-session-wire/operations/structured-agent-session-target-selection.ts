@@ -39,6 +39,16 @@ export function resolveAdmittedTargetSelection(
   targetSelection: StructuredAgentSessionTargetSelection | undefined
   inheritedFromStaged: boolean
 } {
+  // The composer echoes the public choice, without the host-only origin. A different choice
+  // remains explicit and must keep the normal Home default synchronization.
+  const staged = record?.stagedTargetSelection
+  if (
+    staged?.botChatOnly &&
+    params.targetSelection &&
+    structuredTargetSelectionsEqual(staged, { ...params.targetSelection, botChatOnly: true })
+  ) {
+    return { targetSelection: staged, inheritedFromStaged: false }
+  }
   const inheritedFromStaged =
     params.targetSelection === undefined &&
     !params.continuation &&
@@ -114,6 +124,7 @@ export async function setStructuredAgentSessionTargetSelection(
   caller: StructuredAgentSessionCaller,
   params: {
     switchOwner?: string
+    botChatOnly?: boolean
     acceptCurrent?: () => boolean
     envelope: AgentSessionMutationEnvelope
     targetSelection: StructuredAgentSessionTargetSelection | null
@@ -191,6 +202,7 @@ export async function setStructuredAgentSessionTargetSelection(
           )
           const staged: StructuredAgentSessionTargetSelection = {
             agent: target.agent,
+            ...(params.botChatOnly ? { botChatOnly: true } : {}),
             ...(filteredOptions ? { options: filteredOptions } : {}),
             ...(target.permissionMode ? { permissionMode: target.permissionMode } : {})
           }

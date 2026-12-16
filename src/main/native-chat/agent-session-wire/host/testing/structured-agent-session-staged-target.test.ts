@@ -100,7 +100,8 @@ async function stageTarget(
   current: QueuedMessageTestRig,
   targetSelection: StructuredAgentSessionTargetSelection | null,
   acceptCurrent?: () => boolean,
-  switchOwner?: string
+  switchOwner?: string,
+  botChatOnly?: boolean
 ) {
   const clientOperationId = hostTestOperationId()
   const fence = current.store.getConversation(SESSION)!.currentFence
@@ -115,7 +116,8 @@ async function stageTarget(
     },
     targetSelection,
     acceptCurrent,
-    switchOwner
+    switchOwner,
+    botChatOnly
   })
 }
 
@@ -160,6 +162,34 @@ describe('staged target selection for non-composer wakes', () => {
     expect((await stageTarget(current, null, () => false)).ok).toBe(false)
     expect(current.store.getConversation(SESSION)?.stagedTargetSelection?.agent).toBe('codex')
   })
+
+  it.each([true, false])(
+    'keeps the chat-only source through restart and Home handoff (composer echo=%s)',
+    async (echo) => {
+      const sources: (string | undefined)[] = []
+      const current = await createIdleRig({
+        probeOwner: async () => ({ outcome: 'pid-absent' }),
+        hostDeps: {
+          onProviderSwitched: async (_record, _previous, _by, source) => {
+            sources.push(source)
+          }
+        }
+      })
+      expect((await stageTarget(current, AGY_PICK, undefined, undefined, true)).ok).toBe(true)
+      await current.crashRestartHostFromDisk()
+      expect(current.store.getRecord(SESSION)?.stagedTargetSelection?.botChatOnly).toBe(true)
+      expect(
+        (
+          await current.send(
+            'Use staged chat provider',
+            undefined,
+            echo ? { targetSelection: AGY_PICK } : {}
+          ).result
+        ).ok
+      ).toBe(true)
+      await eventually(() => expect(sources).toEqual(['bot-chat-only']))
+    }
+  )
 
   it('blocks sends and competing picks until the bot switch is committed', async () => {
     const current = await createIdleRig()
@@ -233,6 +263,7 @@ describe('staged target selection for non-composer wakes', () => {
       expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual(
         committed ? AGY_PICK : previous
       )
+      await current.crashRestartHostFromDisk()
       await openBotSwitchJournal(current.store, current.root, () => undefined)
       expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual(
         committed ? AGY_PICK : previous

@@ -22377,6 +22377,7 @@
         "shrinkQueue": "Elimine un mensaje de la cola o espere a que se entregue uno y vuelva a intentarlo.",
         "messageTooLarge": "Supera el límite de 256 KB por mensaje.",
         "shortenMessage": "Acórtalo o divídelo y vuelve a enviarlo.",
+        "botSwitchPending": "Espera a que el bot termine de cambiar de proveedor y vuelve a intentarlo.",
         "optionRejected": "El agente no aceptó este ajuste.",
         "goalsUnsupported": "Este agente no admite objetivos.",
         "goalsDisabled": "Los objetivos están desactivados en la configuración de este agente, así que el objetivo no se cambió.",

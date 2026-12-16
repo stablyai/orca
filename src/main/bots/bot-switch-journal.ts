@@ -1,6 +1,7 @@
 import type { StructuredAgentSessionTargetSelection as Picked } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { randomUUID } from 'node:crypto'
-import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { renameDurable } from '../filesystem/durable-file-write'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -21,6 +22,9 @@ export type ConfirmBotSwitch = (request: {
 
 const Journal = lazyZodSchema(() => {
   const pick = SetTargetSelectionParams.shape.targetSelection
+    .unwrap()
+    .extend({ botChatOnly: z.literal(true).optional() })
+    .nullable()
   return z.strictObject({
     id: z.uuid(),
     bot: z.string().min(1),
@@ -42,6 +46,8 @@ type Pending = {
   sessions: Set<string>
   released: Promise<void>
   release: () => void
+  waiting?: boolean
+  retrying?: boolean
   recover?: () => Promise<void>
 }
 type Slot = { file: string; pending?: Pending; cleanup?: boolean; active: Map<string, number> }
@@ -76,10 +82,42 @@ export function enterBotChat(store: Store, session: string, owner?: string) {
 export async function waitForBotSwitch(store: Store, session: string) {
   const pending = slots.get(store)?.pending
   if (pending?.sessions.has(session)) {
-    if (pending.recover) {
-      void pending.recover().catch(() => undefined)
-    }
+    pending.waiting = true
+    retryWhileWaiting(pending)
     await pending.released
+  }
+}
+
+// One timer per transaction, even if multiple seats or resumed queues are waiting.
+function retryWhileWaiting(pending: Pending, delay = 250) {
+  if (!pending.waiting || !pending.recover || pending.retrying) {
+    return
+  }
+  pending.retrying = true
+  const timer = setTimeout(() => {
+    void pending.recover?.().catch(() => {
+      pending.retrying = false
+      retryWhileWaiting(pending, Math.min(delay * 2, 10_000))
+    })
+  }, delay)
+  timer.unref()
+}
+
+async function retire(slot: Slot, committed: boolean) {
+  // Never leave a rolled-back journal capable of undoing a later identical independent pick.
+  if (!committed) {
+    try {
+      await renameDurable(slot.file, `${slot.file}.retired`)
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        throw error
+      }
+    }
+  }
+  try {
+    await rm(committed ? slot.file : `${slot.file}.retired`, { force: true })
+  } catch {
+    slot.cleanup = true
   }
 }
 
@@ -130,14 +168,16 @@ async function initialize(
     }
     return null
   })
+  const slot: Slot = { file, active: new Map() }
   if (raw !== null) {
     const batch = Journal.parse(JSON.parse(raw))
-    if (committed(batch.bot) !== batch.id) {
+    const saved = committed(batch.bot) === batch.id
+    if (!saved) {
       await restore(store, batch)
     }
-    await rm(file)
+    await retire(slot, saved)
   }
-  slots.set(store, { file, active: new Map() })
+  slots.set(store, slot)
 }
 
 export function openBotSwitchJournal(...args: Parameters<typeof initialize>) {
@@ -173,6 +213,7 @@ export async function beginBotSwitch(
     sessions: new Set(rows.map((row) => row.session)),
     released: promise,
     release: () => {
+      pending.recover = undefined
       slot.pending = undefined
       resolve()
     }
@@ -182,10 +223,11 @@ export async function beginBotSwitch(
   try {
     if (slot.cleanup) {
       await rm(slot.file, { force: true })
+      await rm(`${slot.file}.retired`, { force: true })
       slot.cleanup = false
     }
     await writeFile(temp, JSON.stringify(batch), { mode: 0o600, flush: true, flag: 'wx' })
-    await rename(temp, slot.file)
+    await renameDurable(temp, slot.file)
   } catch (error) {
     pending.release()
     await rm(temp, { force: true }).catch(() => undefined)
@@ -198,11 +240,7 @@ export async function beginBotSwitch(
     for (const row of batch.rows) {
       publish(row.session)
     }
-    try {
-      await rm(slot.file, { force: true })
-    } catch {
-      slot.cleanup = true
-    }
+    await retire(slot, committed)
     pending.release()
   }
   return {
@@ -220,7 +258,11 @@ export async function beginBotSwitch(
         await recover()
       } catch {
         pending.recover = recover
-        await recover()
+        try {
+          await recover()
+        } finally {
+          retryWhileWaiting(pending)
+        }
       }
     }
   }

@@ -21,6 +21,8 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 export type QueuedMessageDrainDeps = {
+  reserveChat?: (id: string) => (() => void) | null
+  waitForSwitch?: (id: string) => Promise<void>
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
@@ -68,8 +70,17 @@ export class StructuredAgentSessionQueuedMessageDrain {
     this.scheduled.add(sessionId)
     void this.deps
       .serialize(sessionId, () => {
+        const leave = this.deps.reserveChat?.(sessionId)
+        if (leave === null && this.deps.waitForSwitch) {
+          // Give the session lane back to the switch. Keep this wake coalesced until release.
+          void this.deps.waitForSwitch(sessionId).then(() => {
+            this.scheduled.delete(sessionId)
+            this.schedule(sessionId)
+          })
+          return Promise.resolve()
+        }
         this.scheduled.delete(sessionId)
-        return this.step(sessionId)
+        return this.step(sessionId).finally(leave ?? undefined)
       })
       .catch((error: unknown) => {
         this.scheduled.delete(sessionId)

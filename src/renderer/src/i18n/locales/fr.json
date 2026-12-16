@@ -23000,6 +23000,7 @@
         "shrinkQueue": "Supprimez un message de la file, ou attendez qu'un message soit transmis, puis réessayez.",
         "messageTooLarge": "Votre message dépasse la limite de 256 Ko.",
         "shortenMessage": "Raccourcissez-le ou divisez-le, puis renvoyez-le.",
+        "botSwitchPending": "Attendez que le bot ait fini de changer de fournisseur, puis réessayez.",
         "optionRejected": "L'agent n'a pas accepté ce réglage.",
         "goalsUnsupported": "Cet agent ne prend pas en charge les objectifs.",
         "goalsDisabled": "Les objectifs sont désactivés dans la configuration de cet agent. L’objectif n’a pas été modifié.",

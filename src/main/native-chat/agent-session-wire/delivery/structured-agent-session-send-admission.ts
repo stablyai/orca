@@ -107,7 +107,7 @@ export async function admitStructuredAgentSessionSend(
       ok: false as const,
       refusal: refuse(
         'agent_session_operation_invalid',
-        { reason: 'pickUnavailable' },
+        { reason: 'botSwitchPending' },
         'Provider switch in progress. Retry this message after it completes.'
       )
     }

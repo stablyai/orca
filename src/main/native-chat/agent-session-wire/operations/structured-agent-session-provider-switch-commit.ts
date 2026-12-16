@@ -26,7 +26,7 @@ import {
   writeOwedProviderSwitchDivider
 } from './structured-agent-session-provider-handoff'
 
-export type ProviderSwitchSource = 'explicit' | 'default-follow'
+export type ProviderSwitchSource = 'explicit' | 'default-follow' | 'bot-chat-only'
 
 export type ProviderSwitchedHook = (
   record: AgentSessionRecord,

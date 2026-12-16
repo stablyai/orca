@@ -1,3 +1,4 @@
+import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { createHash } from 'node:crypto'
 import type { Bot } from '../../../../shared/bot-types'
 import type { RpcContext } from '../core'
@@ -8,10 +9,16 @@ import {
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
 import { readBotChatsNow } from './bots-chats'
-export function targets({ runtime }: RpcContext, only?: string) {
+export function targets({ runtime }: RpcContext, only?: string, ownerId?: string) {
   const store = readAgentSessionRecordStore()
-  const bots = runtime.bots.list()
+  const roster = runtime.bots.list()
   const groups = runtimeBotGroups(runtime).store
+  const owner =
+    ownerId ??
+    (only &&
+      (groups.memberOf?.(only)?.member.botId ??
+        botOfHomeWorkspace(roster, store?.getRecord?.(only)?.location.workspaceId)?.id))
+  const bots = owner ? roster.filter((bot) => bot.id === owner) : roster
   // A post belongs to its member before native admission, including during crash recovery.
   // Read reservations again on each mutation guard, even if the session fence hasn't moved.
   const reserved = new Set(groups.pending().map(({ turn }) => turn.sessionId))

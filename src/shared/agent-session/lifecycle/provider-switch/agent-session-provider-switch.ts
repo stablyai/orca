@@ -153,6 +153,7 @@ export function isStructuredAgentSessionTargetSelection(
   }
   return (
     isStructuredAgentId(value.agent) &&
+    (value.botChatOnly === undefined || value.botChatOnly === true) &&
     (value.options === undefined || isAgentSessionOptions(value.options)) &&
     (value.permissionMode === undefined ||
       (typeof value.permissionMode === 'string' &&
@@ -168,7 +169,13 @@ export function structuredTargetSelectionsEqual(
   if (a === b) {
     return true
   }
-  if (!a || !b || a.agent !== b.agent || a.permissionMode !== b.permissionMode) {
+  if (
+    !a ||
+    !b ||
+    a.agent !== b.agent ||
+    a.botChatOnly !== b.botChatOnly ||
+    a.permissionMode !== b.permissionMode
+  ) {
     return false
   }
   const aEntries = a.options ? Object.entries(a.options) : []

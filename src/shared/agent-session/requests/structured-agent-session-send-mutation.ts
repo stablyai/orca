@@ -27,6 +27,8 @@ export type StructuredAgentSessionSendControl = {
 }
 
 export type StructuredAgentSessionTargetSelection = {
+  /** Host-staged Home chat choice. Do not promote this handoff to bot defaults. */
+  botChatOnly?: true
   agent: StructuredAgentId
   options?: Readonly<Record<string, string>>
   permissionMode?: string

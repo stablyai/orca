@@ -80,7 +80,7 @@ export async function recordStructuredAgentSessionOptionIntent(
       ok: false,
       refusal: refuse(
         'agent_session_operation_invalid',
-        { reason: 'optionRejected' },
+        { reason: 'botSwitchPending' },
         'Wait for the bot provider switch to finish before changing options.'
       )
     }

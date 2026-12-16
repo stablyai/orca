@@ -255,7 +255,7 @@ export function createHostSwitchHandoverHooks(
           latest.permissionMode
         ),
         clientMessageId: submission.clientMessageId,
-        ...(derived ? { source: 'default-follow' as const } : {})
+        source: derived ? 'default-follow' : target.botChatOnly ? 'bot-chat-only' : 'explicit'
       })
       return 'ready'
     },

@@ -108,6 +108,7 @@ const REASON_WORDS = {
     promptGone: causeWords('questionChanged', 'nothingLeft'),
     // Name the agent that ended before an answer, with sending a message as the next step.
     promptOwnerEnded: { fact: 'providerExited', action: 'nothingLeft' },
+    botSwitchPending: causeWords('botSwitchPending', 'retry'),
     optionRejected: causeWords('optionRejected', 'retry'),
     pickDropsApprovals: causeWords('pickDropsApprovals', 'actFirst'),
     pickUnavailable: causeWords('pickUnavailable', 'actFirst'),

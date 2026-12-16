@@ -163,6 +163,8 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
     translate('components.native-chat.writeNotice.messageTooLarge', COPY.messageTooLarge),
   shortenMessage: () =>
     translate('components.native-chat.writeNotice.shortenMessage', COPY.shortenMessage),
+  botSwitchPending: () =>
+    translate('components.native-chat.writeNotice.botSwitchPending', COPY.botSwitchPending),
   optionRejected: () =>
     translate('components.native-chat.writeNotice.optionRejected', COPY.optionRejected),
   pickDropsApprovals: () =>
