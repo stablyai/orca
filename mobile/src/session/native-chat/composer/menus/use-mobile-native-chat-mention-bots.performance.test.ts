@@ -12,6 +12,7 @@ import {
   MOBILE_RELAY_HOSTS_LIST_METHOD,
   type MobileRelayHost
 } from '../../../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { PairedServerListItem } from '../../../../../../src/shared/rpc-contract/paired-server-asks-params'
 import {
   countIo,
   expectIoAtScale
@@ -20,6 +21,7 @@ import { publishHostBots } from '../../../../bots/host-bot-store'
 import { hostBotsKey } from '../../../../bots/host-bots-read'
 import type { PhoneBot } from '../../../../bots/host-bots-operations'
 import { HostStatusGatesContext } from '../../../../components/host-connection/host-protocol-gates-context'
+import type { HostCatalogEntry } from '../../../../host-catalog/host-profile'
 import {
   createFakeRpcClient,
   rpcSuccess,
@@ -50,8 +52,13 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: async () => {}
 }))
 
+const catalogState = vi.hoisted(() => {
+  const entries: HostCatalogEntry[] = []
+  return { entries }
+})
+
 vi.mock('../../../../host-catalog/host-store', () => ({
-  loadHostCatalog: async () => []
+  loadHostCatalog: async () => catalogState.entries
 }))
 
 vi.mock('../../../../i18n/use-mobile-translation', () => ({
@@ -109,7 +116,34 @@ function makeRelayHosts(count: number): MobileRelayHost[] {
   }))
 }
 
-function wireAutoResponses(client: FakeRpcClient, hosts: readonly MobileRelayHost[]): void {
+function makePairedCatalog(count: number): HostCatalogEntry[] {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `paired-${index}`,
+    name: `Paired ${index}`,
+    endpoint: `https://paired-${index}.example.test`,
+    publicKeyB64: Buffer.from(`paired-key-${index}`).toString('base64'),
+    lastConnected: 1,
+    credentialStatus: 'ready',
+    profile: null
+  }))
+}
+
+function makePairedServers(count: number): PairedServerListItem[] {
+  return Array.from({ length: count }, (_, index) => ({
+    environmentId: `srv-${index}`,
+    serverName: `Server ${index}`,
+    serverKey: `key-${index}`,
+    platform: 'linux',
+    access: 'allowed',
+    supported: true
+  }))
+}
+
+function wireAutoResponses(
+  client: FakeRpcClient,
+  hosts: readonly MobileRelayHost[],
+  pairedServers: readonly PairedServerListItem[]
+): void {
   const answer = (method: string, params: unknown): unknown => {
     if (
       method === 'mobileRelay.request' &&
@@ -141,7 +175,7 @@ function wireAutoResponses(client: FakeRpcClient, hosts: readonly MobileRelayHos
       return { bots: [{ id: 'bot-1', specialty: 'Reviews changes' }] }
     }
     if (method === 'pairedServerAsks.servers') {
-      return { servers: [] }
+      return { servers: pairedServers }
     }
     return {}
   }
@@ -174,8 +208,9 @@ describe('open @ menu operation-count contract (#69245)', () => {
         async (size) => {
           const pairedHostId = `host-mention-${size}`
           const hostKey = hostBotsKey(pairedHostId)
+          catalogState.entries.splice(0, catalogState.entries.length, ...makePairedCatalog(size))
           const client = createFakeRpcClient()
-          wireAutoResponses(client, makeRelayHosts(size))
+          wireAutoResponses(client, makeRelayHosts(size), makePairedServers(size))
           publishHostBots(hostKey, {
             bots: [makeBot('bot-1', 'Helper')],
             hideBotCreated: false
@@ -229,6 +264,7 @@ describe('open @ menu operation-count contract (#69245)', () => {
           ceiling: { fs: 0, rpc: 1, sql: 0 },
           io,
           cleanup: ({ renderer }) => {
+            catalogState.entries.length = 0
             act(() => {
               renderer.unmount()
             })

@@ -101,13 +101,11 @@ describe('PR mergeability recheck operation-count contract (#71654)', () => {
             ok: true,
             item: { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' }
           }))
-          Object.assign(window, {
-            api: {
-              gh: {
-                getWorkItem,
-                mergePR: async () => ({ ok: true }),
-                setPRAutoMerge: async () => ({ ok: true })
-              }
+          vi.stubGlobal('api', {
+            gh: {
+              getWorkItem,
+              mergePR: async () => ({ ok: true }),
+              setPRAutoMerge: async () => ({ ok: true })
             }
           })
           const state: { items: GitHubWorkItem[]; view: ReturnType<typeof render> | null } = {

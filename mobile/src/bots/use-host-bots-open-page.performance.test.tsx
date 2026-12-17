@@ -141,7 +141,7 @@ function wireAutoResponses(client: FakeRpcClient): void {
 async function flushPending(isDone?: () => boolean): Promise<void> {
   for (let i = 0; i < 60; i += 1) {
     await act(async () => {
-      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(0)
     })
     if (isDone?.()) {
       return
@@ -151,10 +151,12 @@ async function flushPending(isDone?: () => boolean): Promise<void> {
 
 describe('open phone host page operation-count contract (#69639)', () => {
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
   it('issues zero RPC reads when reopening the phone host page at N and 10N relayed servers', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
     const io = countIo()
     try {
       await expectIoAtScale(
