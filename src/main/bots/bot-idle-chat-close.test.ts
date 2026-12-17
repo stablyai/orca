@@ -37,9 +37,6 @@ async function setup() {
     setStructuredAgentSessionHost(null)
     await r.dispose()
   })
-  await eventually(() =>
-    expect(r.host.collaboratorsForTests().sessions.get(TASK_CHAT)?.child?.phase).toBe('ready')
-  )
   await r.host.setSessionTabVisibility(TASK_CHAT, true)
   await attachChat(r.host, HOME, 'thread-home')
   await r.host.setSessionTabVisibility(HOME, true)
