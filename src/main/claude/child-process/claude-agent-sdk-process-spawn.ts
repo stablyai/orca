@@ -95,6 +95,7 @@ export function createClaudeCodeProcessSpawn(
   spawnImpl: ProviderProcessSpawner = spawnProcess,
   platform: NodeJS.Platform = process.platform,
   launch?: {
+    artifactDisabledBySetting?: boolean
     pathToClaudeCodeExecutable: string
     prefixArgs?: readonly string[]
     /** The chat whose agent should run under the terminal daemon, so it outlives a restart. */
@@ -153,7 +154,8 @@ export function createClaudeCodeProcessSpawn(
               markers: CLAUDE_RELAY_WORK_MARKERS,
               keep: claudeRelayKeepFor(
                 args,
-                await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => '')
+                await claudeLaunchToolsKey(launch?.options?.mcpServers).catch(() => ''),
+                launch?.artifactDisabledBySetting
               ),
               inheritedEnv,
               only: 'spawn',
