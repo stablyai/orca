@@ -324,3 +324,48 @@ describe('host-agent-cli-updates RPC and subscription contracts', () => {
     expect(host.getCheckCount()).toBe(0)
   })
 })
+
+it.each(['event first', 'reply first'])(
+  'retries a shared check once on failure (%s)',
+  async (order) => {
+    const host = createFakeAgentCliHost()
+    const observer = createFakeAgentCliHost()
+    const stop = subscribeHostAgentCliUpdateEvents(order, host.client)
+    const other = subscribeHostAgentCliUpdateEvents('observer', observer.client)
+    const finish = () => {
+      const event = { type: 'agentCliUpdateFinished', agent: 'claude' }
+      host.emit(event)
+      observer.emit(event)
+    }
+    try {
+      const held = host.holdNextCheck()
+      const run = runHostAgentCliUpdate(order, host.client, 'claude')
+      await flushMicrotasks()
+      if (order === 'event first') {
+        finish()
+        await flushMicrotasks()
+      }
+      host.resolveRun('claude', { ok: true })
+      await run
+      if (order === 'reply first') {
+        finish()
+      }
+      await flushMicrotasks()
+      expect(host.getCheckCount()).toBe(1)
+      host.failNextCheck()
+      held.fail()
+      await flushMicrotasks()
+      expect(host.getCheckCount()).toBe(2)
+      expect(observer.getCheckCount()).toBe(1)
+      finish()
+      await flushMicrotasks()
+      expect(host.getCheckCount()).toBe(3)
+      expect(observer.getCheckCount()).toBe(2)
+    } finally {
+      stop()
+      other()
+      forgetHostAgentCliUpdates(order)
+      forgetHostAgentCliUpdates('observer')
+    }
+  }
+)

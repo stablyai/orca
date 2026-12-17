@@ -116,10 +116,10 @@ function checkEntry(
   entry: HostEntry,
   client: RpcClient,
   force: boolean,
-  queuedAttempt?: CheckAttempt
+  attempt: CheckAttempt = { phase: 'queued' }
 ): InFlightCheck {
   if (entries.get(hostId) !== entry) {
-    return { promise: Promise.resolve(), attempt: queuedAttempt ?? { failed: false } }
+    return { promise: Promise.resolve(), attempt }
   }
   entry.client = client
   if (entry.events.unanswered.size > 0) {
@@ -135,7 +135,6 @@ function checkEntry(
       return entry.check
     }
     if (!entry.forced) {
-      const attempt = queuedAttempt ?? { failed: false }
       const promise = entry.check.promise.then(() => {
         entry.forced = null
         return checkEntry(hostId, entry, entry.client ?? client, true, attempt).promise
@@ -145,9 +144,9 @@ function checkEntry(
     return entry.forced
   }
   if (!force && Date.now() - entry.checkedAt < CHECK_REUSE_MS) {
-    return { promise: Promise.resolve(), attempt: queuedAttempt ?? { failed: false } }
+    return { promise: Promise.resolve(), attempt }
   }
-  const attempt = queuedAttempt ?? { failed: false }
+  attempt.phase = 'reading'
   const sentClock = Date.now()
   entry.checkedAt = sentClock
   const sentAt = entry.revision
@@ -160,6 +159,7 @@ function checkEntry(
     )
     .then((reply) => {
       const answer = agentCliUpdatesCheck.interpret(reply)
+      attempt.phase = 'succeeded'
       const { updates, channelLags } = filterStaleCheckAnswer(answer, entry.updatedAt, sentAt)
       if (settleLostRunsAfterCheck(entry.events.unanswered, lost, answer.current, sentClock)) {
         stopFollowingLostRuns(entry.events)
@@ -170,7 +170,10 @@ function checkEntry(
     })
     .catch(() => {
       entry.checkedAt = 0
-      attempt.failed = true
+      attempt.phase = 'failed'
+      if (attempt.retryOnFailure) {
+        checkEntry(hostId, entry, entry.client ?? client, true)
+      }
     })
     .finally(() => {
       entry.check = null
@@ -184,16 +187,22 @@ function settleRun(
   entry: HostEntry,
   agent: AgentCliUpdateAgent,
   result: AgentCliUpdateRunResult,
-  target: string
+  target: string,
+  finishCheck: CheckAttempt | null
 ): AgentCliUpdateRun | null {
   const failed = agentCliUpdateRunAfter(result, Date.now())
   if (failed) {
     writeRun(hostId, entry, agent, failed)
     return failed
   }
-  entry.revision += 1
-  entry.updatedAt.set(agent, entry.revision)
-  write(hostId, entry, (host) => applyHostCliRunSuccess(host, agent, target))
+  // A check sent after the finish already observes the installed version, even if the RPC reply lags.
+  if (finishCheck?.phase !== 'reading' && finishCheck?.phase !== 'succeeded') {
+    entry.revision += 1
+    entry.updatedAt.set(agent, entry.revision)
+  }
+  write(hostId, entry, (host) =>
+    applyHostCliRunSuccess(host, agent, target, finishCheck?.phase === 'succeeded')
+  )
   return null
 }
 
@@ -234,7 +243,7 @@ export async function runHostAgentCliUpdate(
     dropActiveOwnRun(entry.events, agent, activeRun)
     return false
   }
-  const settled = settleRun(hostId, entry, agent, result, target)
+  const settled = settleRun(hostId, entry, agent, result, target, activeRun.finishEventCheck)
   if (late && settled) {
     markUnanswered(hostId, entry, client, agent, settled, activeRun.finishEventCheck !== null)
     void late.then((answer) => {
@@ -269,7 +278,7 @@ function settleAnswer(
   activeRun: ActiveOwnRun
 ): void {
   forgetUnansweredRun(entry.events, agent)
-  settleRun(hostId, entry, agent, answer.result, target)
+  settleRun(hostId, entry, agent, answer.result, target, activeRun.finishEventCheck)
   recheckAfterOwnRunAnswer(entry.events, agent, activeRun, forceCheckFor(hostId, entry, client))
 }
 

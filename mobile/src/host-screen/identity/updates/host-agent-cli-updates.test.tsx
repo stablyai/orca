@@ -364,3 +364,50 @@ describe('host-agent-cli-updates state machine', () => {
     forgetHostAgentCliUpdates(hostId)
   })
 })
+
+it.each(['event first', 'in flight', 'reply first', 'late answer'])(
+  'keeps a newer offer after updating to the original target (%s)',
+  async (order) => {
+    vi.useFakeTimers()
+    const hostId = order
+    const host = createFakeAgentCliHost()
+    const reader = mountStoreReader(hostId)
+    const stop = subscribeHostAgentCliUpdateEvents(hostId, host.client)
+    const newer = cliOffer('claude', '2.0.0', '3.0.0')
+    try {
+      await act(async () => {
+        host.setCheckReply({ updates: [cliOffer('claude', '1.0.0', '2.0.0')], current: [] })
+        await checkHostAgentCliUpdates(hostId, host.client)
+        const run = runHostAgentCliUpdate(hostId, host.client, 'claude')
+        await flushMicrotasks()
+        if (order === 'late answer') {
+          await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS + 1)
+        }
+        host.setCheckReply({ updates: [newer], current: [] })
+        const held = order === 'in flight' ? host.holdNextCheck() : null
+        const finish = () => host.emit({ type: 'agentCliUpdateFinished', agent: 'claude' })
+        if (order !== 'reply first') {
+          finish()
+          await flushMicrotasks()
+        }
+        host.resolveRun('claude', { ok: true })
+        await run
+        await flushMicrotasks()
+        if (order === 'reply first') {
+          finish()
+        }
+        held?.release()
+        await flushMicrotasks()
+      })
+      expect(reader.read().updates).toEqual([newer])
+      expect(reader.read().done.claude).toBe('2.0.0')
+      expect(reader.read().updated?.claude).toBeUndefined()
+      expect(reader.read().runs.claude).toBeUndefined()
+    } finally {
+      stop()
+      reader.unmount()
+      forgetHostAgentCliUpdates(hostId)
+      vi.useRealTimers()
+    }
+  }
+)

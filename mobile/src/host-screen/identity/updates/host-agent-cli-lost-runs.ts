@@ -12,7 +12,19 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 // Window to pair a phone-started run's RPC reply with its matching `agentCliUpdateFinished` event.
 const OWN_RUN_FINISH_COALESCE_MS = 5_000
 
-export type CheckAttempt = { failed: boolean }
+export type CheckAttempt = {
+  phase: 'queued' | 'reading' | 'succeeded' | 'failed'
+  retryOnFailure?: boolean
+}
+
+// Only a second signal sharing an unfinished check earns a retry. The retry starts unpaired.
+function shareCheck(check: CheckAttempt, forceCheck: () => CheckAttempt): void {
+  if (check.phase === 'failed') {
+    forceCheck()
+  } else if (check.phase !== 'succeeded') {
+    check.retryOnFailure = true
+  }
+}
 
 export type UnansweredRun = {
   row: AgentCliUpdateRun
@@ -143,7 +155,7 @@ export function followLostRuns(
     if (event.type === 'ready' && !('joined' in event)) {
       const initial = pendingInitialCheck
       pendingInitialCheck = null
-      if (initial && !('replayed' in event) && !initial.failed) {
+      if (initial && !('replayed' in event) && initial.phase !== 'failed') {
         return
       }
       forceCheck()
@@ -207,10 +219,7 @@ function handleAgentCliUpdateFinished(
     if (pending) {
       state.pendingOwnFinish.delete(agent)
       if (Date.now() <= pending.expiresAt) {
-        if (pending.check.failed) {
-          // Retry the failed check for the previous run without binding it to a newer active run.
-          forceCheck()
-        }
+        shareCheck(pending.check, forceCheck)
         return
       }
       if (pending.superseded) {
@@ -237,9 +246,7 @@ export function recheckAfterOwnRunAnswer(
   forceCheck: () => CheckAttempt
 ): void {
   if (activeRun.finishEventCheck) {
-    if (activeRun.finishEventCheck.failed) {
-      forceCheck()
-    }
+    shareCheck(activeRun.finishEventCheck, forceCheck)
     return
   }
   const attempt = forceCheck()

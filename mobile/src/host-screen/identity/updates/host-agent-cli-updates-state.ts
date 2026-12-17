@@ -181,15 +181,20 @@ export function filterStaleCheckAnswer(
 export function applyHostCliRunSuccess(
   host: HostAgentCliUpdates,
   agent: AgentCliUpdateAgent,
-  target: string
+  target: string,
+  refreshed: boolean
 ): HostAgentCliUpdates {
   const runs = { ...host.runs }
   delete runs[agent]
+  const done = { ...host.done, [agent]: target }
+  if (refreshed && host.updates.some((update) => update.agent === agent)) {
+    return { ...host, runs, done }
+  }
   return {
     updates: host.updates.filter((u) => u.agent !== agent),
     ...(host.channelLags?.length ? { channelLags: host.channelLags } : {}),
     runs,
-    done: { ...host.done, [agent]: target },
+    done,
     updated: { ...host.updated, [agent]: true }
   }
 }
