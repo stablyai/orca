@@ -1,4 +1,5 @@
 import { useDeferredValue, useMemo } from 'react'
+import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,6 +21,7 @@ export function LandingFileResults({
   worktreeId,
   worktreePath,
   targetGroupId,
+  isCurrent,
   onPicked,
   query,
   onResultsChange
@@ -27,7 +29,8 @@ export function LandingFileResults({
   worktreeId: string
   worktreePath: string
   targetGroupId?: string
-  onPicked?: () => void
+  isCurrent?: () => boolean
+  onPicked?: (mountedEditorTabId?: string) => void
   query: string
   onResultsChange: () => void
 }): React.JSX.Element | null {
@@ -67,13 +70,22 @@ export function LandingFileResults({
             value={`file:${path}`}
             selection="palette"
             onSelect={() => {
+              const tabIdBefore = useAppStore
+                .getState()
+                .groupsByWorktree[worktreeId]?.find(
+                  (group) => group.id === targetGroupId
+                )?.activeTabId
               void openQuickOpenFile(
                 path,
                 worktreeId,
                 worktreePath,
                 target,
                 deferredQuery,
-                undefined,
+                () => {
+                  if (isCurrent?.() === false) {
+                    throw new Error('Chooser selection was cancelled.')
+                  }
+                },
                 targetGroupId
               )
                 .then((fileId) => {
@@ -82,12 +94,14 @@ export function LandingFileResults({
                   }
                   const active = appStoreActions.getActiveTab(worktreeId)
                   if (active?.entityId === fileId && active.groupId === targetGroupId) {
-                    onPicked()
+                    onPicked(active.id === tabIdBefore ? active.id : undefined)
                   }
                 })
-                .catch((error: unknown) =>
-                  toast.error(error instanceof Error ? error.message : String(error))
-                )
+                .catch((error: unknown) => {
+                  if (isCurrent?.() !== false) {
+                    toast.error(error instanceof Error ? error.message : String(error))
+                  }
+                })
             }}
           >
             <FileTypeIcon filePath={path} className="size-4 text-muted-foreground" />

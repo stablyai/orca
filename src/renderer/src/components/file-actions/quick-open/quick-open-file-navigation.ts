@@ -172,7 +172,12 @@ export async function openQuickOpenFile(
   )
   if (!literalSelected && navigation.line !== undefined) {
     const fileId = typeof opened === 'string' ? opened : await opened
-    assertCurrent()
+    // Why: a chooser closes as its own tab lands; requireSelectionForResult covers lost selections.
+    if (targetGroupId) {
+      guard.assertCurrent()
+    } else {
+      assertCurrent()
+    }
     if (!fileId) {
       return
     }

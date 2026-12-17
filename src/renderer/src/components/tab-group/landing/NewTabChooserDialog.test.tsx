@@ -14,7 +14,7 @@ vi.mock('@/runtime/workspace-layout/commands/layout-apply-send', () => ({
   sendLayoutApply: () => false
 }))
 vi.mock('@/runtime/files/search/runtime-file-search-client', () => ({
-  listRuntimeFiles: async () => ['math.ts'],
+  listRuntimeFiles: async () => ['math.ts', 'caf\u00e9.ts'],
   cancelRuntimeFileList: () => {}
 }))
 vi.mock('@/lib/files/access/user-opened-local-path', () => ({ statUserOpenedPath: vi.fn() }))
@@ -68,7 +68,7 @@ function launch() {
       <NewTabChooserDialog />
     </TooltipProvider>
   )
-  const composer = screen.getByRole('textbox')
+  const composer = screen.getByLabelText('composer')
   composer.focus()
   const open = () => act(() => state().openModal('new-tab-chooser', { worktreeId, groupId }))
   open()
@@ -157,4 +157,72 @@ it('keeps split placement and reuses the active emulator across groups', async (
   await user.click(screen.getByText('Mobile emulator'))
   expect(state().activeModal).toBe('none')
   expect(state().getActiveTab(worktreeId)?.id).toBe(emulator?.id)
+})
+
+it('drops a pending file pick once its chooser is gone', async () => {
+  const { user, open } = launch()
+  const stat = Promise.withResolvers<Awaited<ReturnType<typeof statUserOpenedPath>>>()
+  vi.mocked(statUserOpenedPath).mockReturnValueOnce(stat.promise)
+  await user.type(screen.getByRole('combobox'), 'math')
+  await user.click(await screen.findByText('math.ts'))
+  act(() => state().closeModal())
+  open()
+  await act(async () => stat.resolve({ isDirectory: false, escapesWorktree: false }))
+  expect(state().openFiles).toEqual([])
+  expect(state().activeModal).toBe('new-tab-chooser')
+})
+
+it('drops a pending default agent once a later pick lands', async () => {
+  const detection = Promise.withResolvers<string[]>()
+  const detectAgents = vi.fn(() => detection.promise)
+  Object.assign(window.api.preflight, { detectAgents })
+  const { user } = launch()
+  await user.click(screen.getByText('New Agent'))
+  await user.click(screen.getByText('Terminal'))
+  await waitFor(() => expect(state().activeModal).toBe('none'))
+  const tabs = state().unifiedTabsByWorktree[worktreeId]?.map((tab) => tab.id)
+  await act(async () => detection.resolve(['claude']))
+  expect(detectAgents).toHaveBeenCalled()
+  expect(tabs).toHaveLength(1)
+  expect(state().unifiedTabsByWorktree[worktreeId]?.map((tab) => tab.id)).toEqual(tabs)
+})
+
+it('moves focus into the editor when the picked file is already active', async () => {
+  const groupId = state().ensureWorktreeRootGroup(worktreeId)
+  await state().openFile(file, { targetGroupId: groupId })
+  const tabId = state().getActiveTab(worktreeId)?.id
+  render(
+    <div data-editor-park-scope={tabId}>
+      <div className="monaco-editor">
+        <div className="native-edit-context" data-testid="editor" tabIndex={0} />
+        <textarea className="ime-text-area" aria-label="ime" tabIndex={-1} readOnly />
+      </div>
+    </div>
+  )
+  const { user } = launch()
+  await user.type(screen.getByRole('combobox'), 'math')
+  await user.click(await screen.findByText('math.ts'))
+  await waitFor(() => expect(state().activeModal).toBe('none'))
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('editor')))
+})
+
+it('still reveals the line of a file whose identity check delays the open', async () => {
+  Object.assign(window.api, {
+    platform: { get: () => ({ platform: 'darwin' }) },
+    fs: { stat: async () => ({ fileIdentity: '1:1' }) }
+  })
+  const groupId = state().ensureWorktreeRootGroup(worktreeId)
+  const decomposed = 'cafe\u0301.ts'
+  await state().openFile({
+    ...file,
+    filePath: `/repo/${decomposed}`,
+    relativePath: decomposed
+  })
+  state().createUnifiedTab(worktreeId, 'terminal', { targetGroupId: groupId })
+  const { user } = launch()
+  await user.type(screen.getByRole('combobox'), 'caf:7')
+  await user.click(await screen.findByText('caf\u00e9.ts'))
+  await waitFor(() => expect(state().activeModal).toBe('none'))
+  expect(state().openFiles).toHaveLength(1)
+  await waitFor(() => expect(state().pendingEditorReveal).toMatchObject({ line: 7 }))
 })

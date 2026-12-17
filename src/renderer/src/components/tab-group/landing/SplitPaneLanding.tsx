@@ -121,6 +121,7 @@ export function LandingChooser({
   groupId,
   autoFocus,
   requireEmptyGroup,
+  isCurrent,
   onPicked
 }: {
   worktreeId: string
@@ -128,7 +129,10 @@ export function LandingChooser({
   autoFocus: boolean
   /** A split's chooser drops a late default-agent launch once something else filled its pane. */
   requireEmptyGroup: boolean
-  onPicked?: () => void
+  /** A dialog's chooser drops its pending picks once it is dismissed or another pick lands. */
+  isCurrent?: () => boolean
+  /** Gets the tab id when the pick was an editor already showing in the group. */
+  onPicked?: (mountedEditorTabId?: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const listRef = useRef<HTMLDivElement>(null)
@@ -350,6 +354,7 @@ export function LandingChooser({
                   onPickerOpenChange={setAgentPickerOpen}
                   onPickerClosed={() => inputRef.current?.focus()}
                   requireEmptyGroup={requireEmptyGroup}
+                  isCurrent={isCurrent}
                 />
               )}
               {actions.map((action) => (
@@ -369,6 +374,7 @@ export function LandingChooser({
           {worktreePath ? (
             <LandingFileResults
               targetGroupId={requireEmptyGroup ? undefined : groupId}
+              isCurrent={isCurrent}
               onPicked={onPicked}
               worktreeId={worktreeId}
               worktreePath={worktreePath}
