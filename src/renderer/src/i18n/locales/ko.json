@@ -23041,6 +23041,7 @@
         "showLess": "접기"
       },
       "queuedMessages": {
+        "audioHeld": "다른 메시지를 보내기 전에 녹음 전송을 다시 시도하거나 녹음을 삭제하세요.",
         "audioModelUnsupported": "오디오 입력을 지원하는 모델로 전환한 후 다시 시도하세요.",
         "alreadySent": "이 메시지는 이미 전송되었습니다.",
         "listLabel": "대기 중인 메시지",

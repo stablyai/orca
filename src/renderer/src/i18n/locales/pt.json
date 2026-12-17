@@ -25427,6 +25427,7 @@
         "accept": "Aceitar sugestão"
       },
       "queuedMessages": {
+        "audioHeld": "Tente enviar a gravação novamente ou descarte-a antes de enviar outra mensagem.",
         "audioModelUnsupported": "Mude para um modelo que aceite áudio e tente novamente.",
         "steer": "Orientar",
         "send": "Enviar",

@@ -6,7 +6,13 @@ import { structuredAgentSessionSendWire } from '../../../../../../../shared/agen
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { StructuredAgentSessionSendRequest } from './structured-agent-session-send-slot'
-import { useCallback, useEffect, useEffectEvent, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useSyncExternalStore
+} from 'react'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -22,6 +28,8 @@ import {
 import {
   getStructuredAgentSessionPendingSends,
   getStructuredAgentSessionSendNotice,
+  hasFailedRecording,
+  attachAudioReaders,
   structuredAgentSessionSendsHeld,
   subscribeToStructuredAgentSessionPendingSends
 } from './structured-agent-session-pending-sends'
@@ -115,7 +123,13 @@ export function useStructuredAgentSessionSends(args: {
     }
   }, [recoverLegacy, sessionId, target])
 
-  const audioHeld = pending.some((entry) => entry.audio && entry.uploadState === 'failed')
+  // Pending recordings outlive the pane and its option refs. Refresh those
+  // readers on attach, including sends that may still receive a late refusal.
+  useLayoutEffect(
+    () => attachAudioReaders(sessionId, { audioAdmitted, audioSelection: sendSelection }),
+    [sessionId, audioAdmitted, sendSelection]
+  )
+  const audioHeld = hasFailedRecording(pending)
   /** Whether the message was taken; 'queued' when it waits as a queued card, not a bubble. */
   const send = useCallback(
     (
@@ -126,7 +140,7 @@ export function useStructuredAgentSessionSends(args: {
       if (!text.trim() && attachments.length === 0 && !request?.audioDataUrl) {
         return false
       }
-      if (audioHeld && request?.audioDataUrl) {
+      if (audioHeld) {
         return false
       }
       const wire = structuredAgentSessionSendWire({
@@ -141,7 +155,9 @@ export function useStructuredAgentSessionSends(args: {
         target,
         onCreated: request?.onCreated,
         audioDataUrl: request?.audioDataUrl,
-        ...(request?.audioDataUrl !== undefined && audioAdmitted ? { audioAdmitted } : {}),
+        ...(request?.audioDataUrl !== undefined
+          ? { audioAdmitted, audioSelection: sendSelection }
+          : {}),
         text,
         attachments,
         ...(request?.prepareAttachments ? { prepareAttachments: request.prepareAttachments } : {}),

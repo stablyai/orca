@@ -3,6 +3,7 @@ import type { AgentSessionWriteNoticePart } from '../../../../../../../shared/ag
 import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
 import {
   findStructuredAgentSessionPendingSend,
+  currentAudioReaders,
   publishStructuredAgentSessionSends,
   structuredAgentSessionSendsHeld,
   updateStructuredAgentSessionPendingSend,
@@ -57,9 +58,18 @@ export function holdAudioForRetry(
       ) {
         return
       }
+      const { audioAdmitted, audioSelection } = currentAudioReaders(current)
+      const selection = audioSelection?.()
       reservations.delete(clientMessageId)
       const next: StructuredAgentSessionPendingSend = {
         ...current,
+        audioAdmitted,
+        audioSelection,
+        ...(selection && {
+          options: selection.options,
+          selection: selection.selection,
+          optionsAgent: selection.optionsAgent
+        }),
         uploadState: undefined,
         uploadFailureReason: undefined,
         issued: false,

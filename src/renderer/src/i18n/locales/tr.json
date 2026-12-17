@@ -24132,6 +24132,7 @@
         "accept": "Öneriyi kullan"
       },
       "queuedMessages": {
+        "audioHeld": "Başka bir mesaj göndermeden önce kaydı göndermeyi yeniden deneyin veya kaydı silin.",
         "audioModelUnsupported": "Ses girişini destekleyen bir modele geçip tekrar deneyin.",
         "steer": "Yönlendir",
         "send": "Gönder",

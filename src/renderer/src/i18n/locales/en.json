@@ -24165,6 +24165,7 @@
         "accept": "Accept suggestion"
       },
       "queuedMessages": {
+        "audioHeld": "Retry or discard the recording before sending another message.",
         "audioModelUnsupported": "Switch to a model that accepts audio and retry.",
         "steer": "Steer",
         "send": "Send",

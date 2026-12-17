@@ -24148,6 +24148,7 @@
         "accept": "Vorschlag übernehmen"
       },
       "queuedMessages": {
+        "audioHeld": "Versuche die Aufnahme erneut zu senden oder verwirf sie, bevor du eine weitere Nachricht sendest.",
         "audioModelUnsupported": "Wechsle zu einem Modell mit Audioeingabe und versuche es erneut.",
         "steer": "Steuern",
         "send": "Senden",

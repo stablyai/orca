@@ -24151,6 +24151,7 @@
         "accept": "採用建議"
       },
       "queuedMessages": {
+        "audioHeld": "請先重試傳送或捨棄錄音，再傳送其他訊息。",
         "audioModelUnsupported": "請切換至支援音訊輸入的模型後重試。",
         "steer": "引導",
         "send": "傳送",

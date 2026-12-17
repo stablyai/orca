@@ -21,6 +21,7 @@ import {
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   getStructuredAgentSessionPendingSends,
+  hasFailedRecording,
   publishStructuredAgentSessionSends,
   structuredAgentSessionSendsHeld,
   type StructuredAgentSessionPendingSend
@@ -42,6 +43,7 @@ export type StructuredAgentSessionSendInput = {
   audioDataUrl?: string
   /** For a recording: whether the live selected model still takes audio, asked again on Retry. */
   audioAdmitted?: () => boolean
+  audioSelection?: StructuredAgentSessionPendingSend['audioSelection']
   prepareAttachments?: StructuredAgentSessionAttachmentPreparation
   text: string
   attachments?: readonly StructuredAgentSessionAttachment[]
@@ -118,7 +120,10 @@ export type StructuredAgentSessionCreateSend = StructuredAgentSessionSent & {
 export function takeStructuredAgentSessionSendSlot(
   input: StructuredAgentSessionSendInput
 ): StructuredAgentSessionPendingSend | null {
-  if (structuredAgentSessionSendsHeld(input.sessionId)) {
+  if (
+    structuredAgentSessionSendsHeld(input.sessionId) ||
+    hasFailedRecording(getStructuredAgentSessionPendingSends(input.sessionId))
+  ) {
     return null
   }
   const attachments = input.attachments ?? []
@@ -131,6 +136,7 @@ export function takeStructuredAgentSessionSendSlot(
     ...(input.audioDataUrl !== undefined
       ? {
           audio: true as const,
+          audioSelection: input.audioSelection,
           ...(input.audioAdmitted ? { audioAdmitted: input.audioAdmitted } : {})
         }
       : {}),
