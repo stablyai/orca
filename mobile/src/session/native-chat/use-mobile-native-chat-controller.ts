@@ -145,6 +145,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
   })
 
   const terminalTurn = useMobileNativeChatTerminalTurn({
+    ...args,
     status: nativeChatStatus,
     resolution: activeChatResolution,
     session: activeChatStructured ? null : nativeChatSession,
@@ -292,7 +293,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     ...prompts,
     handleNativeChatStop: activeChatStructured ? structuredNativeChat.cancel : terminalTurn.stop,
     nativeChatQueued: structuredNativeChat.queued,
-    nativeChatBackgroundTasks: activeChatStructured ? structuredNativeChat.backgroundTasks : null,
+    nativeChatBackgroundTasks: activeTurn.backgroundTasks,
     nativeChatContextUsage: activeChatStructured ? structuredNativeChat.contextUsage : null,
     nativeChatInterruptedContinue: activeChatStructured
       ? structuredNativeChat.interruptedContinue
