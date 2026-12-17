@@ -103,7 +103,7 @@ export function installGlobalSessionTabsSubscriptions({
     return undefined
   }
 
-  const awaitingWake = new Set<string>()
+  const awaitingWake = new Map<string, { worktreeId?: string }>()
   const subscriptionSpecs: WindowVisibilitySubscriptionSpec[] = []
   const environmentIdBySpec: string[] = []
   const coordinator = new VisibilityResumeCoordinator({
@@ -133,18 +133,14 @@ export function installGlobalSessionTabsSubscriptions({
     let requestedInitialLoad = false
     const expectedTrackingGeneration = getWebSessionTabsTrackingGeneration(environmentId)
     const specIndex = environmentIdBySpec.length
-    let replayInventory = false
     environmentIdBySpec.push(environmentId)
     subscriptionSpecs.push({
       subscribe: (
         isCurrent,
-        { visibilityGeneration, background, wakeHiddenSinceMs, wakeWorktreeId, ended }
+        { visibilityGeneration, background, wakeHiddenSinceMs, wakeWorktreeId, wakeReplay, ended }
       ) => {
-        let replayFirstFrame = replayInventory && background && !wakeWorktreeId
-        replayInventory = false
-        // An expired wake with no response leaves a gap for the next notice to repair.
         if (background) {
-          awaitingWake.add(environmentId)
+          awaitingWake.set(environmentId, { worktreeId: wakeWorktreeId })
         }
         const awaitingVisibilityResumeInventory = { value: visibilityGeneration > 0 }
         // A wake's stream answers with its own inventory; the bootstrap read would count as use.
@@ -178,17 +174,20 @@ export function installGlobalSessionTabsSubscriptions({
               }
               // A reconnect may have missed the final notice in a different workspace.
               if (wakeWorktreeId && isRuntimeSubscriptionReplayResponse(response)) {
-                replayInventory = true
                 dispose.wakeWhileHidden([specIndex], 'replay')
                 return
               }
-              const replay = replayFirstFrame
-              replayFirstFrame = false
+              const pending = awaitingWake.get(environmentId)
+              const replay =
+                wakeReplay?.pending &&
+                response.ok &&
+                typeof response.result === 'object' &&
+                response.result !== null &&
+                'type' in response.result &&
+                response.result.type === 'snapshots'
               // Why: an end frame never reaches onClose, and an error response leaves the stream dead.
               if (!response.ok || isSessionTabsStreamEnd(response.result)) {
                 ended()
-              } else {
-                awaitingWake.delete(environmentId)
               }
               handleGlobalSessionEvent({
                 environmentId,
@@ -202,6 +201,22 @@ export function installGlobalSessionTabsSubscriptions({
                   ? response.result
                   : ({ type: 'end' } satisfies SessionTabsStreamEvent),
                 response: replay ? tagRuntimeSubscriptionReplayResponse(response) : response,
+                onProcessed: (worktreeId) => {
+                  if (!isCurrent()) {
+                    return
+                  }
+                  if (replay) {
+                    wakeReplay.pending = false
+                  }
+                  // Recovery can finish after another notice has already advanced the chain.
+                  if (
+                    pending &&
+                    pending === awaitingWake.get(environmentId) &&
+                    (worktreeId === undefined || pending.worktreeId === worktreeId)
+                  ) {
+                    awaitingWake.delete(environmentId)
+                  }
+                },
                 awaitingVisibilityResumeInventory,
                 coordinator
               })
@@ -255,11 +270,9 @@ export function installGlobalSessionTabsSubscriptions({
       } else {
         lastNotice.delete(environmentId)
       }
-      dispose.wakeWhileHidden(
-        specIndexes,
-        SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS,
-        continuous ? notice.worktreeId : undefined
-      )
+      const worktreeId = continuous ? notice.worktreeId : undefined
+      awaitingWake.set(environmentId, { worktreeId })
+      dispose.wakeWhileHidden(specIndexes, SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS, worktreeId)
     }
   })
   return Object.assign(

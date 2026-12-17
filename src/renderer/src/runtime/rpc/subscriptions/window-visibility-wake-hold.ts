@@ -76,6 +76,7 @@ export function createWindowVisibilityWakes(deps: {
         const entry = deps.entries[index]
         entry.visibilityGeneration = visibilityGeneration
         entry.background = true
+        entry.wakeReplay = holdMs === 'replay' ? { pending: true } : undefined
         entry.wakeWorktreeId = promote ? undefined : worktreeId
         entry.wakeHiddenSinceMs = deps.hiddenSinceMs()
         entry.desired = true

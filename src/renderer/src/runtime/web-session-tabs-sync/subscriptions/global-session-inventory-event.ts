@@ -36,6 +36,7 @@ export type GlobalSessionInventoryEventArgs = {
   wakeHiddenSinceMs?: number
   isCurrent: () => boolean
   event: { type: 'snapshots'; snapshots: RuntimeMobileSessionTabsResult[]; authoritative?: boolean }
+  onProcessed?: () => void
   replayed: boolean
   runtimeId?: string
   awaitingVisibilityResumeInventory: { value: boolean }
@@ -51,6 +52,7 @@ export function handleGlobalSessionInventoryEvent({
   wakeHiddenSinceMs,
   isCurrent,
   event,
+  onProcessed,
   replayed,
   runtimeId,
   awaitingVisibilityResumeInventory,
@@ -177,6 +179,9 @@ export function handleGlobalSessionInventoryEvent({
         }
       }
       coordinator.recordInventory(environmentId, visibilityGeneration, inventoryFrame, missing)
+      if (onProcessed && !recovered.includes(null)) {
+        onProcessed()
+      }
     })
     .catch((error) => {
       if (isCurrent()) {

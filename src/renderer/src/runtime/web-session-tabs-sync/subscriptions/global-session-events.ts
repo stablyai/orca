@@ -33,6 +33,7 @@ export type GlobalSessionEventArgs = {
   /** A hidden window's wake opened this stream for an agent's attention: when it was hidden. */
   wakeHiddenSinceMs?: number
   isCurrent: () => boolean
+  onProcessed?: (worktreeId?: string) => void
   event: unknown
   response: RuntimeRpcResponse<unknown>
   awaitingVisibilityResumeInventory: { value: boolean }
@@ -77,6 +78,7 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
       wakeHiddenSinceMs: args.wakeHiddenSinceMs,
       isCurrent,
       event,
+      onProcessed: args.onProcessed,
       replayed,
       runtimeId,
       awaitingVisibilityResumeInventory,
@@ -190,6 +192,7 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
           }
         )
       }
+      args.onProcessed?.(recovered.worktree)
     })
     .catch((error) => {
       if (isCurrent()) {

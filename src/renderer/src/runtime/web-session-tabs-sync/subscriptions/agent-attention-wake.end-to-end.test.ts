@@ -328,7 +328,14 @@ describe('agent attention while the window is minimized', () => {
     await vi.advanceTimersByTimeAsync(6_000)
     scoped.onResponse(tagRuntimeSubscriptionReplayResponse(response))
     await vi.advanceTimersByTimeAsync(0)
-    const catchUp = mirrorStreams()[2]!
+    mirrorStreams()[2]!.onResponse({
+      id: 'failed-replacement',
+      ok: true,
+      result: { type: 'end' },
+      _meta: { runtimeId: RUNTIME_ID }
+    })
+    await vi.advanceTimersByTimeAsync(2_000)
+    const catchUp = mirrorStreams()[3]!
     const other = 'host-tab-2'
     const otherPane = `${toWebTerminalSurfaceTabId(other)}:${LEAF_ID}`
     const worktree = 'repo::/other'
@@ -361,7 +368,7 @@ describe('agent attention while the window is minimized', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(useAppStore.getState().agentStatusByPaneKey.get(otherPane)?.state).toBe('waiting')
     expect(observe).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(4_000)
+    await vi.advanceTimersByTimeAsync(2_000)
     expect(catchUp.closed).toBe(true)
     dispose()
   })

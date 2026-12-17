@@ -26,6 +26,7 @@ export type WindowVisibilitySubscriptionContext = {
   /** Opened by a wake, not by the user: the host must count neither it nor its end as use. */
   background?: boolean
   wakeWorktreeId?: string
+  wakeReplay?: { pending: boolean }
   /** With `background`: when the window was hidden, so the woken inventory announces only news. */
   wakeHiddenSinceMs?: number
   /** Resubscribe host-ended/error streams on backoff. Transport drops are reconnect replay’s responsibility; lost contact alone is no stream end. */
@@ -136,6 +137,7 @@ export function installWindowVisibilitySubscriptionParking(
       subscription = spec.subscribe(isCurrent, {
         visibilityGeneration: entry.visibilityGeneration,
         background: entry.background,
+        ...(entry.wakeReplay ? { wakeReplay: entry.wakeReplay } : {}),
         ...(entry.wakeWorktreeId ? { wakeWorktreeId: entry.wakeWorktreeId } : {}),
         ...(entry.background ? { wakeHiddenSinceMs: entry.wakeHiddenSinceMs } : {}),
         ended: () => endEntry(entry, spec, generation)
@@ -197,6 +199,7 @@ export function installWindowVisibilitySubscriptionParking(
       if (entry.wakeWorktreeId) {
         stopEntry(index)
       }
+      entry.wakeReplay = undefined
       entry.background = false
     })
     const restartingSpecIndexes = entries.flatMap((entry, index) => (entry.desired ? [] : [index]))

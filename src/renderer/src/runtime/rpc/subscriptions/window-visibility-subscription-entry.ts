@@ -8,6 +8,7 @@ export type SubscriptionEntry = {
   /** Started by a wake while hidden; its subscribe and cleanup are background traffic. */
   background: boolean
   wakeWorktreeId?: string
+  wakeReplay?: { pending: boolean }
   /** With `background`: when the window was hidden at the wake. */
   wakeHiddenSinceMs: number
   pending: Promise<void> | null
@@ -76,6 +77,7 @@ export function stopSubscriptionEntry(
     entry.pending = null
     entry.wakeWorktreeId = undefined
   }
+  entry.wakeReplay = undefined
   entry.desired = false
   entry.generation += 1
   entry.retryAttempt = 0
