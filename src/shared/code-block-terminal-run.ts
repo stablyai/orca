@@ -101,7 +101,9 @@ export function codeBlockRunOutput(
 }
 
 type CreatedRun = { terminal: { handle: string; ptyId?: string | null }; mark: string }
-type TerminalRead = { terminal: Pick<RuntimeTerminalRead, 'tail' | 'status'> }
+type TerminalRead = {
+  terminal: Pick<RuntimeTerminalRead, 'tail' | 'status' | 'truncated' | 'limited'>
+}
 
 export async function runCodeBlockScript(args: {
   call: CodeBlockRunCall
@@ -154,7 +156,9 @@ export async function runCodeBlockScript(args: {
     ) {
       await new Promise((resolve) => setTimeout(resolve, POLL_MS))
       const read = await call<TerminalRead>('terminal.read', { terminal: handle, limit: 1000 })
-      const result = codeBlockRunOutput(read.terminal.tail, mark, started)
+      // A read that dropped older lines of this fresh terminal lost the start mark to the run's own output.
+      const scrolled = read.terminal.limited === true || read.terminal.truncated === true
+      const result = codeBlockRunOutput(read.terminal.tail, mark, started || scrolled)
       if (result.output !== output) {
         changedAt = Date.now()
       }

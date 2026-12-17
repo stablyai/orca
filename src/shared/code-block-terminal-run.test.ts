@@ -1,6 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { describe, expect, it } from 'vitest'
-import { codeBlockRunCommand, codeBlockRunOutput } from './code-block-terminal-run'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  codeBlockRunCommand,
+  codeBlockRunOutput,
+  runCodeBlockScript,
+  type CodeBlockRunCall,
+  type CodeBlockRunState
+} from './code-block-terminal-run'
 
 const MARK = '__orca_run_test'
 
@@ -32,6 +38,46 @@ describe('codeBlockRunOutput', () => {
       exitCode: 0,
       started: true
     })
+  })
+})
+
+describe('runCodeBlockScript', () => {
+  it('reports the output of a run whose start mark scrolled out before the first read', async () => {
+    vi.useFakeTimers()
+    try {
+      const mark = `__orca_run_${'a'.repeat(32)}`
+      const replies: Record<string, unknown> = {
+        'terminal.runCodeBlock': { terminal: { handle: 'term-1' }, mark },
+        // Still running and quiet: neither mark is in the window.
+        'terminal.read': {
+          terminal: {
+            tail: ['line 999', 'line 1000'],
+            status: 'running',
+            truncated: false,
+            limited: true
+          }
+        }
+      }
+      // A JSON round trip stands in for the RPC boundary, which hands back untyped replies.
+      const call: CodeBlockRunCall = async (method) =>
+        JSON.parse(JSON.stringify(replies[method] ?? null))
+      const states: CodeBlockRunState[] = []
+      const run = runCodeBlockScript({
+        call,
+        worktreeId: 'wt',
+        block: { script: 'yes | head -5000; sleep 600', shell: 'bash' },
+        onUpdate: (state) => states.push(state)
+      })
+      await vi.advanceTimersByTimeAsync(61 * 60_000)
+      await run
+      expect(states.at(-1)).toEqual({
+        status: 'failed',
+        output: 'line 999\nline 1000',
+        reason: 'timeout'
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
