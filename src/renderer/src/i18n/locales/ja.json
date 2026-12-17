@@ -23012,6 +23012,7 @@
         "orcaBrowserFailed": "Orca ブラウザで {{value0}} を開けませんでした"
       },
       "contextUsage": {
+        "compactions": "圧縮回数",
         "label": "コンテキスト {{used}} / {{window}} トークン、{{percent}}% 使用済み",
         "percentLabel": "コンテキストを {{percent}}% 使用",
         "title": "コンテキスト",

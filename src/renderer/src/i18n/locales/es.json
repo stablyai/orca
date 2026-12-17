@@ -22951,6 +22951,7 @@
         "orcaBrowserFailed": "No se pudo abrir {{value0}} en el navegador de Orca"
       },
       "contextUsage": {
+        "compactions": "Compactaciones",
         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}} % usados",
         "percentLabel": "Contexto utilizado: {{percent}} %",
         "title": "Contexto",

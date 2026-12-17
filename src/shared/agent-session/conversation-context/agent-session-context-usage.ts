@@ -58,6 +58,11 @@ export type AgentSessionContextUsed =
   /** Compaction, a conversation reset or a model change: unknown until a response or report restates it. */
   | { kind: 'unknown'; capturedAt: number }
 
+/** Whole-journal totals include compactions outside the loaded transcript. */
+export type AgentJournalContextUsage = AgentSessionContextUsage & {
+  compactions?: { epoch: string; count: number; latestSequence: number }
+}
+
 /** Context facts on a turn row. An absent part says nothing. */
 export type AgentSessionContextUsage = {
   window?: AgentSessionContextWindow

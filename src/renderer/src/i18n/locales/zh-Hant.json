@@ -24119,6 +24119,7 @@
         "orcaBrowserFailed": "無法在 Orca 瀏覽器中開啟 {{value0}}"
       },
       "contextUsage": {
+        "compactions": "壓縮次數",
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
         "percentLabel": "已使用 {{percent}}% 的上下文",
         "title": "上下文",

@@ -7,6 +7,8 @@ import {
   type AgentSessionContextUsed,
   type AgentSessionContextWindow
 } from './agent-session-context-usage'
+import { isAgentSessionCompactionRow } from './agent-session-compaction'
+import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import type { AgentSessionOptionsResult } from '../options/protocol/agent-session-options-result'
 import { readAgentJournalTurn } from '../lifecycle/records/agent-session-turn-record'
@@ -16,6 +18,7 @@ import {
 } from './agent-session-context-clear'
 
 export type StructuredAgentContextUsage = {
+  compactionCount?: number
   /** Null, with the window, when the provider states only a percentage. */
   usedTokens: number | null
   windowTokens: number | null
@@ -77,6 +80,14 @@ export function selectStructuredAgentContextUsage(
   return summarizeStructuredAgentContextFacts(mergeLiveContextUsage(persisted, live))
 }
 
+function contextUsageFloor(
+  support: AgentSessionOptionsResult['contextUsage'],
+  journalEpoch?: string | null
+): number {
+  const floor = support?.contextFloor
+  return floor && (!journalEpoch || floor.epoch === journalEpoch) ? floor.sequence : 0
+}
+
 /** Fill missing loaded-window facts from the host's whole-journal answer; a floor from another epoch is ignored. */
 export function selectStructuredAgentSessionContextUsage(
   journalItems: readonly AgentJournalRenderItem[],
@@ -84,14 +95,42 @@ export function selectStructuredAgentSessionContextUsage(
   journalEpoch?: string | null,
   live?: AgentSessionContextUsage | null
 ): StructuredAgentContextUsage | null {
-  return selectStructuredAgentContextUsage(
-    journalItems,
-    support?.current,
-    support?.contextFloor && (!journalEpoch || support.contextFloor.epoch === journalEpoch)
-      ? support.contextFloor.sequence
-      : 0,
-    live
-  )
+  const floor = contextUsageFloor(support, journalEpoch)
+  return selectStructuredAgentContextUsage(journalItems, support?.current, floor, live)
+}
+
+export type CompactionsOnly = { percentage: null; compactionCount: number }
+export type StructuredAgentContextCard = StructuredAgentContextUsage | CompactionsOnly
+
+export function selectStructuredAgentSessionContextCard(
+  journalItems: readonly AgentJournalRenderItem[],
+  support: AgentSessionOptionsResult['contextUsage'],
+  journalEpoch?: string | null,
+  live?: AgentSessionContextUsage | null
+): StructuredAgentContextCard | null {
+  const floor = contextUsageFloor(support, journalEpoch)
+  const usage = selectStructuredAgentContextUsage(journalItems, support?.current, floor, live)
+  const saved = support?.current.compactions
+  const cleared = Math.max(floor, latestAgentSessionContextClearSequence(journalItems))
+  // Only add live completions newer than the host snapshot, even when older pages load.
+  const current =
+    saved && (!journalEpoch || saved.epoch === journalEpoch) && saved.latestSequence > cleared
+      ? saved
+      : undefined
+  let compactionCount = current?.count ?? 0
+  for (const item of journalItems) {
+    if (
+      item.sequence > (current?.latestSequence ?? cleared) &&
+      isAgentSessionCompactionRow(item.body) &&
+      isRootAgentJournalItem(item)
+    ) {
+      compactionCount++
+    }
+  }
+  if (usage) {
+    return { ...usage, compactionCount }
+  }
+  return compactionCount > 0 ? { percentage: null, compactionCount } : null
 }
 
 function mergeLiveContextUsage(
