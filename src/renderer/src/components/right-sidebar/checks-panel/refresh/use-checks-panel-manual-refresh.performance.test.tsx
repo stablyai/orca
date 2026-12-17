@@ -25,13 +25,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+// Guards #72410: the click's PR read writes the review card, so a second GitHub read must not follow.
 it('a GitHub Refresh click reads the PR from GitHub once and still refreshes the review card', async () => {
   const githubPRReads = vi.fn()
   vi.stubGlobal('api', {
     gh: {
       refreshPRNow: async () => {
         githubPRReads('refreshPRNow')
-        return { kind: 'found', pr: PR, fetchedAt: Date.now() }
+        return { kind: 'found', pr: PR, fetchedAt: 1 }
       }
     },
     hostedReview: {
