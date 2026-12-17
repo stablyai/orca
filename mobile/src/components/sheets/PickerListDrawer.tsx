@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode
+} from 'react'
 import { FlatList, StyleSheet, Text, View } from 'react-native'
 import { Plus } from 'lucide-react-native'
 
@@ -25,6 +33,8 @@ type PickerListSearch<T> = {
 type Props<T extends PickerListItem> = {
   visible: boolean
   title: string
+  subtitle?: string
+  trailing?: ComponentProps<typeof SheetHeader>['trailing']
   items: T[]
   selectedId: string
   /** Overrides id equality, e.g. for rows whose id adds a host to the project id. */
@@ -40,6 +50,8 @@ type Props<T extends PickerListItem> = {
 export function PickerListDrawer<T extends PickerListItem>({
   visible,
   title,
+  subtitle,
+  trailing,
   items,
   selectedId,
   isSelected,
@@ -114,7 +126,7 @@ export function PickerListDrawer<T extends PickerListItem>({
       contentScrollable={false}
     >
       <View style={styles.header}>
-        <SheetHeader title={title} />
+        <SheetHeader title={title} subtitle={subtitle} trailing={trailing} />
       </View>
       {searchable ? (
         <MobileSearchField

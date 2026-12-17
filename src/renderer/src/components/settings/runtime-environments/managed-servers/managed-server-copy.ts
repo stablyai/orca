@@ -73,9 +73,18 @@ export function terminalCensusLabel(
 }
 
 /** Copy for Update anyway; it states only what the forced update was verified to keep. */
-export function forceUpdateMessage(t: Translate = translate, uncounted = false): string {
-  if (uncounted) {
+export function forceUpdateMessage(
+  t: Translate = translate,
+  held: { uncounted?: true; liveTerminals?: number } = {}
+): string {
+  if (held.uncounted) {
     return uncountedForceUpdateMessage(t)
+  }
+  if (held.liveTerminals !== undefined) {
+    return t('localBuild.liveTerminals', '{{count}} live terminals will reconnect after restart.', {
+      count: held.liveTerminals,
+      defaultValue_one: '{{count}} live terminal will reconnect after restart.'
+    })
   }
   return t(
     'auto.components.settings.managedServers.row.forceUpdate',

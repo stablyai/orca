@@ -62,7 +62,7 @@ export async function buildSkillDeleteRootSet(input: {
         repos: cwd ? [] : [...input.repos],
         providerRootOverrides: input.providerRootOverrides
       }),
-      ...(cwd ? await discoverClaudePluginSkillSources({ homeDir: home, cwd }).catch(() => []) : [])
+      ...(await discoverClaudePluginSkillSources({ homeDir: home, cwd }).catch(() => []))
     ],
     semantics: nativeSkillPathSemantics(),
     toFilesystemPath: (path) => path
