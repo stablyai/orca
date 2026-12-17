@@ -7,6 +7,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useHeldWorkspaceRevealRequest } from '../navigation/use-workspace-reveal-body-redirect'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
 import { useSidebarWorktreeFilters } from './use-filters'
 import { setVisibleWorktreeShortcutTargets } from './visible-worktrees'
@@ -106,6 +107,7 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
       return
     }
     let cancelled = false
+    preloadWorktreeList()
     void Full.load(() => !cancelled && visibleRef.current).then(
       () => {
         if (!cancelled) {
@@ -130,20 +132,29 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
       return
     }
     restoreFocusIndexRef.current = null
-    const next = document.querySelector(LIST_CONTAINER_SELECTOR)?.querySelectorAll('button')[index]
+    const container = document.querySelector(LIST_CONTAINER_SELECTOR)
+    // Only the same empty state keeps button order; rows would put an unrelated button at that index.
+    if (!container || container.querySelector('[data-worktree-sidebar]')) {
+      return
+    }
+    const next = container.querySelectorAll('button')[index]
     if (next && document.activeElement !== next) {
       next.focus({ preventScroll: true })
     }
   }, [full])
 
-  // The mounted list publishes its rendered order; an empty one has none to cycle.
+  // The mounted list publishes its rendered order; an empty one has none to cycle. While rows
+  // load, stay null so shortcuts fall back to the store's order.
   useLayoutEffect(() => {
-    if (full) {
+    if (full || listed) {
       return
     }
     setVisibleWorktreeShortcutTargets([])
     return () => setVisibleWorktreeShortcutTargets(null)
-  }, [full])
+  }, [full, listed])
+
+  // The full list owns reveal/rename; hold requests that arrive while its chunk loads.
+  useHeldWorkspaceRevealRequest(listed && !full)
 
   useEffect(() => {
     if (listed || startupCompleted) {

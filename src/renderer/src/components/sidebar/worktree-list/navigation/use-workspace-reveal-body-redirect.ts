@@ -2,27 +2,26 @@ import { useEffect, useRef } from 'react'
 import { SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { appStoreActions } from '@/store/actions'
 
-/** Capture reveal requests while Agents hides the list; switch to Spaces and replay after the listener mounts. */
-export function useWorkspaceRevealBodyRedirect(agentsBodyShowing: boolean): void {
+/** Hold the latest reveal request while `holding`; replay it once the list's listener mounts. */
+export function useHeldWorkspaceRevealRequest(holding: boolean, onHold?: () => void): void {
   const pendingDetailRef = useRef<{ detail: unknown } | null>(null)
-  const setSidebarBody = appStoreActions.setSidebarBody
 
   useEffect(() => {
-    if (!agentsBodyShowing) {
+    if (!holding) {
       return
     }
     const onRequest = (event: Event): void => {
       pendingDetailRef.current = { detail: event instanceof CustomEvent ? event.detail : undefined }
-      setSidebarBody('workspaces')
+      onHold?.()
     }
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     return () => {
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     }
-  }, [agentsBodyShowing, setSidebarBody])
+  }, [holding, onHold])
 
   useEffect(() => {
-    if (agentsBodyShowing) {
+    if (holding) {
       return
     }
     const pending = pendingDetailRef.current
@@ -34,5 +33,14 @@ export function useWorkspaceRevealBodyRedirect(agentsBodyShowing: boolean): void
     window.dispatchEvent(
       new CustomEvent(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, { detail: pending.detail })
     )
-  }, [agentsBodyShowing])
+  }, [holding])
+}
+
+function showWorkspacesBody(): void {
+  appStoreActions.setSidebarBody('workspaces')
+}
+
+/** Capture reveal requests while Agents hides the list; switch to Spaces and replay after the listener mounts. */
+export function useWorkspaceRevealBodyRedirect(agentsBodyShowing: boolean): void {
+  useHeldWorkspaceRevealRequest(agentsBodyShowing, showWorkspacesBody)
 }
