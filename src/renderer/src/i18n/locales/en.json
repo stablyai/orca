@@ -494,6 +494,9 @@
       "details": "Details",
       "noBrowserTitle": "Can’t open this tab here",
       "noBrowserBody": "This server has no browser.",
+      "unsavedInOtherWindowTitle": "Unsaved changes in another window",
+      "unsavedInOtherWindowBody": "Move this tab back to keep your edits, or reopen it here to start fresh.",
+      "reopenHere": "Reopen here",
       "download": {
         "started": "Downloading {{filename}}…",
         "completed": "Downloaded {{filename}}",
@@ -35513,7 +35516,10 @@
       "moveFailedTitle": "Could not move workspace to window",
       "reparentedTitle": "{{name}} moved to {{window}} with its parent",
       "moveFailedNoActiveWorkspace": "Select a workspace before moving it to a new window",
-      "moveFailedArchived": "Archived workspaces cannot be opened in a new window"
+      "moveFailedArchived": "Archived workspaces cannot be opened in a new window",
+      "moveFailedUnsavedBrowserPage": "This window has unsaved browser changes",
+      "moveFailedOtherWindowUnsavedBrowserPage": "Another window has unsaved browser changes",
+      "moveAnywayAction": "Move anyway"
     }
   },
   "ownership": {
