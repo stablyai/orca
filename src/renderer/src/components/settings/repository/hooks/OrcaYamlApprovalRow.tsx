@@ -127,7 +127,7 @@ export function OrcaYamlApprovalRow({
         hasRuntimeRpcErrorCode(error, 'method_not_found')
           ? t(
               'components.settings.RepositoryHooksSection.orcaYamlLegacy',
-              'Server approval was not revoked. Update the server to revoke safely.'
+              'Approval remains active on the server. This server version cannot safely revoke it.'
             )
           : t(
               'components.settings.RepositoryHooksSection.orcaYamlRevokeFailed',

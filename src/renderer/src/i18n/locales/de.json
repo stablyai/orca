@@ -26006,7 +26006,7 @@
         "orcaYamlApprovalDescription": "Genehmige gemeinsam genutzte Repository-Skripte, damit sie ohne Rückfrage ausgeführt werden können.",
         "orcaYamlApprovalTitle": "Skripte aus orca.yaml",
         "orcaYamlApproved": "Genehmigt",
-        "orcaYamlLegacy": "Die Servergenehmigung wurde nicht widerrufen. Aktualisiere den Server für einen sicheren Widerruf.",
+        "orcaYamlLegacy": "Die Genehmigung bleibt auf dem Server aktiv. Diese Serverversion kann sie nicht sicher widerrufen.",
         "orcaYamlPartial": "Einige Skripte genehmigt",
         "orcaYamlRetry": "Server erneut prüfen",
         "orcaYamlRevokeFailed": "Widerruf auf dem Server nicht bestätigt. Verbindung und Serverversion prüfen und erneut versuchen.",

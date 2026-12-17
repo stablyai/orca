@@ -26049,7 +26049,7 @@
         "orcaYamlApprovalTitle": "orca.yaml scripts",
         "orcaYamlApprovalDescription": "Approve shared repository scripts to run without prompting.",
         "orcaYamlApproved": "Approved",
-        "orcaYamlLegacy": "Server approval was not revoked. Update the server to revoke safely.",
+        "orcaYamlLegacy": "Approval remains active on the server. This server version cannot safely revoke it.",
         "orcaYamlPartial": "Some scripts approved",
         "orcaYamlRetry": "Check server again",
         "orcaYamlRevokeFailed": "Server revocation not confirmed. Check the connection and server version, then retry.",
