@@ -74,8 +74,9 @@ export async function checkLocalDiskWritePrecondition(
       return 'changed'
     }
     const binary = isBinaryBuffer(buffer)
+    const utf8 = isUtf8(buffer)
     if ((await diskSignatureOfUtf8(buffer)) !== precondition.expectedSignature) {
-      if (isUtf8(buffer) || binary) {
+      if (utf8 || binary) {
         return 'changed'
       }
       const decoded = await decodeTextFileForViewer(buffer)
@@ -85,17 +86,18 @@ export async function checkLocalDiskWritePrecondition(
       ) {
         return 'changed'
       }
-      if (
-        decoded.content === content &&
-        !decoded.content.includes('\uFFFD') &&
-        precondition.requireLosslessUtf8
-      ) {
-        return 'identical'
+      if (!precondition.allowLegacyConversion) {
+        return decoded.content === content && !decoded.content.includes('\uFFFD')
+          ? 'identical'
+          : 'not-utf8'
       }
-      return precondition.requireLosslessUtf8 ? 'not-utf8' : null
+      return null
+    }
+    if (!utf8) {
+      return precondition.allowLegacyConversion ? 'changed' : 'not-utf8'
     }
     // UTF-16 without a BOM can pass UTF-8 validation while containing NUL bytes.
-    return precondition.requireLosslessUtf8 && (!isUtf8(buffer) || binary) ? 'not-utf8' : null
+    return precondition.requireLosslessUtf8 && binary ? 'not-utf8' : null
   } finally {
     await handle.close()
   }

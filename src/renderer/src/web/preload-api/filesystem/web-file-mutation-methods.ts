@@ -139,7 +139,7 @@ async function readWholeTextFile(
   if (paged.kind !== 'ok') {
     return undefined
   }
-  const text = pagedTextFileResult(paged.bytes)
+  const text = await pagedTextFileResult(paged.bytes)
   return text.isBinary
     ? undefined
     : {

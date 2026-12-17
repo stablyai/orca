@@ -88,6 +88,28 @@ export function decodeStrictUtf8Text(bytes: Uint8Array): string | undefined {
   }
 }
 
+async function decodeStrictUtf8TextAsync(
+  bytes: Uint8Array,
+  yieldToEventLoop: () => Promise<void>
+): Promise<string | undefined> {
+  if (bytes.length <= DECODE_CHUNK_BYTES) {
+    return decodeStrictUtf8Text(bytes)
+  }
+  try {
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+    const chunks: string[] = []
+    for (let offset = 0; offset < bytes.length; offset += DECODE_CHUNK_BYTES) {
+      await yieldToEventLoop()
+      const limit = Math.min(offset + DECODE_CHUNK_BYTES, bytes.length)
+      chunks.push(decoder.decode(bytes.subarray(offset, limit), { stream: true }))
+    }
+    chunks.push(decoder.decode())
+    return chunks.join('')
+  } catch {
+    return undefined
+  }
+}
+
 export function decodeUtf8TextLossy(bytes: Uint8Array): string {
   return new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
 }
@@ -148,9 +170,24 @@ export function decodeTextWithEncodingSync(
   const expandEuros = (whatwgLabel === 'gbk' || whatwgLabel === 'gb18030') && bytes.includes(0x80)
   let decoded: string
   try {
-    decoded = new TextDecoder(whatwgLabel, { fatal: true }).decode(
-      expandEuros ? expandLoneGbkEuros(bytes, 0, bytes.length).chunk : bytes
-    )
+    const decoder = new TextDecoder(whatwgLabel, { fatal: true })
+    if (bytes.length <= DECODE_CHUNK_BYTES) {
+      decoded = decoder.decode(
+        expandEuros ? expandLoneGbkEuros(bytes, 0, bytes.length).chunk : bytes
+      )
+    } else {
+      const chunks: string[] = []
+      for (let offset = 0; offset < bytes.length;) {
+        const limit = Math.min(offset + DECODE_CHUNK_BYTES, bytes.length)
+        const { chunk, end } = expandEuros
+          ? expandLoneGbkEuros(bytes, offset, limit)
+          : { chunk: bytes.subarray(offset, limit), end: limit }
+        chunks.push(decoder.decode(chunk, { stream: true }))
+        offset = end
+      }
+      chunks.push(decoder.decode())
+      decoded = chunks.join('')
+    }
   } catch {
     return undefined
   }
@@ -180,6 +217,25 @@ export function decodeTextFileBytesSync(bytes: Uint8Array): {
   return { content: decodeUtf8TextLossy(bytes), decodedLegacy: false }
 }
 
+/** Browser-safe fallback that yields while decoding large buffers. */
+export async function decodeTextFileBytes(
+  bytes: Uint8Array,
+  yieldToEventLoop: () => Promise<void>
+): Promise<{ content: string; decodedLegacy: boolean }> {
+  const utf8 = await decodeStrictUtf8TextAsync(bytes, yieldToEventLoop)
+  if (utf8 !== undefined) {
+    return { content: utf8, decodedLegacy: false }
+  }
+  const legacy =
+    beginsWithUtf8Bom(bytes) || utf16BomEncoding(bytes)
+      ? undefined
+      : await decodeTextWithEncoding(bytes, 'gb18030', yieldToEventLoop)
+  if (legacy !== undefined) {
+    return { content: legacy, decodedLegacy: true }
+  }
+  return { content: decodeUtf8TextLossy(bytes), decodedLegacy: false }
+}
+
 function decodeLatin1(bytes: Uint8Array): string | undefined {
   let decoded = ''
   for (const byte of bytes) {
@@ -191,6 +247,20 @@ function decodeLatin1(bytes: Uint8Array): string | undefined {
   return decoded
 }
 
+function gbkCharacterWidth(bytes: Uint8Array, index: number): number {
+  const byte = bytes[index]!
+  if (byte < 0x81 || byte === 0xff) {
+    return 1
+  }
+  const next = bytes[index + 1]
+  // A 0x30-0x39 second byte starts a four-byte sequence; 0x40-0xFE except 0x7F is a two-byte trail.
+  return next !== undefined && next >= 0x30 && next <= 0x39
+    ? 4
+    : next !== undefined && next >= 0x40 && next !== 0x7f && next !== 0xff
+      ? 2
+      : 1
+}
+
 // Electron's ICU rejects the lone 0x80 that CP936 and WHATWG read as the euro sign, so respell it as GB18030's A2 E3.
 // Walks whole characters so a 0x80 trail byte stays put; `end` is the first boundary at or past `limit`.
 function expandLoneGbkEuros(
@@ -198,41 +268,34 @@ function expandLoneGbkEuros(
   start: number,
   limit: number
 ): { chunk: Uint8Array; end: number } {
-  const euros: number[] = []
   let index = start
+  let euroCount = 0
   while (index < limit) {
+    if (bytes[index] === 0x80) {
+      euroCount++
+    }
+    index += gbkCharacterWidth(bytes, index)
+  }
+  const end = Math.min(index, bytes.length)
+  if (euroCount === 0) {
+    return { chunk: bytes.subarray(start, end), end }
+  }
+  const chunk = new Uint8Array(end - start + euroCount)
+  let written = 0
+  index = start
+  while (index < end) {
     const byte = bytes[index]!
     if (byte === 0x80) {
-      euros.push(index)
-    }
-    if (byte < 0x81 || byte === 0xff) {
+      chunk[written++] = 0xa2
+      chunk[written++] = 0xe3
       index++
       continue
     }
-    const next = bytes[index + 1]
-    // A 0x30-0x39 second byte starts a four-byte sequence; 0x40-0xFE except 0x7F is a two-byte trail.
-    index +=
-      next !== undefined && next >= 0x30 && next <= 0x39
-        ? 4
-        : next !== undefined && next >= 0x40 && next !== 0x7f && next !== 0xff
-          ? 2
-          : 1
-  }
-  const end = Math.min(index, bytes.length)
-  if (euros.length === 0) {
-    return { chunk: bytes.subarray(start, end), end }
-  }
-  const chunk = new Uint8Array(end - start + euros.length)
-  let written = 0
-  let nextEuro = 0
-  for (let read = start; read < end; read++) {
-    if (read === euros[nextEuro]) {
-      chunk[written++] = 0xa2
-      chunk[written++] = 0xe3
-      nextEuro++
-    } else {
-      chunk[written++] = bytes[read]!
+    const width = gbkCharacterWidth(bytes, index)
+    for (let offset = 0; offset < width && index + offset < end; offset++) {
+      chunk[written++] = bytes[index + offset]!
     }
+    index += width
   }
-  return { chunk, end }
+  return { chunk: chunk.subarray(0, written), end }
 }

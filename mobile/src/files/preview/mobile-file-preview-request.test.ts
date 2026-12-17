@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
 import { isEditableMobileFilePreview } from './mobile-file-preview-editability'
+import { normalizeMobileFilePreviewResult } from './mobile-file-preview-response'
 import { loadMobileFilePreview } from './mobile-file-preview-request'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 
@@ -61,5 +62,17 @@ describe('large mobile HTML preview', () => {
       readOnly: true
     })
     expect(isEditableMobileFilePreview(result)).toBe(false)
+  })
+
+  it('shows decoded legacy text read-only instead of offering an unconverted save', () => {
+    const preview = normalizeMobileFilePreviewResult('legacy.c', {
+      content: '// 中文注释\n',
+      truncated: false,
+      byteLength: 16,
+      decodedLegacy: true
+    })
+
+    expect(preview).toMatchObject({ status: 'ready', decodedLegacy: true })
+    expect(isEditableMobileFilePreview(preview)).toBe(false)
   })
 })

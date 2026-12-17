@@ -37,7 +37,7 @@ describe('disk write precondition', () => {
     expect(compareDiskWritePrecondition(precondition, current, decoded)).toBeNull()
   })
 
-  it('requires conversion consent when a matched baseline was decoded from legacy bytes', () => {
+  it('requires explicit conversion consent when a matched baseline was decoded from legacy bytes', () => {
     const decoded = '// 测试中文\n'
     const precondition = { expectedSignature: getDiskBaselineSignature(decoded) }
     expect(
@@ -48,7 +48,15 @@ describe('disk write precondition', () => {
         true
       )
     ).toBe('not-utf8')
-    expect(compareDiskWritePrecondition(precondition, decoded, '// 编辑\n', true)).toBeNull()
+    expect(compareDiskWritePrecondition(precondition, decoded, '// 编辑\n', true)).toBe('not-utf8')
+    expect(
+      compareDiskWritePrecondition(
+        { ...precondition, allowLegacyConversion: true },
+        decoded,
+        '// 编辑\n',
+        true
+      )
+    ).toBeNull()
     expect(
       compareDiskWritePrecondition(
         { ...precondition, requireLosslessUtf8: true },
@@ -57,8 +65,28 @@ describe('disk write precondition', () => {
         true
       )
     ).toBe('identical')
-    expect(compareDiskWritePrecondition(precondition, decoded, decoded, true)).toBeNull()
+    expect(
+      compareDiskWritePrecondition(
+        { ...precondition, allowLegacyConversion: true },
+        decoded,
+        decoded,
+        true
+      )
+    ).toBeNull()
     expect(compareDiskWritePrecondition(precondition, 'newer', '// 编辑\n', true)).toBe('changed')
+  })
+
+  it('never lets equal legacy text authorize a conversion over a different baseline', () => {
+    const decoded = '// legacy\n'
+    const precondition = { expectedSignature: getDiskBaselineSignature('older text') }
+    expect(
+      compareDiskWritePrecondition(
+        { ...precondition, allowLegacyConversion: true },
+        decoded,
+        decoded,
+        true
+      )
+    ).toBe('changed')
   })
 
   it.each([

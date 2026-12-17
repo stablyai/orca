@@ -80,15 +80,14 @@ export class RuntimeFileReads {
 
     const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
     const decoded = await readLocalMobileFile(filePath, store, options)
-    const truncated = truncateMobileFilePreview(decoded.content)
-
+    const clamped = truncateMobileFilePreview(decoded.content, decoded.complete)
     return {
       worktree: worktree.id,
       relativePath,
-      content: truncated.content,
-      truncated: truncated.truncated,
-      byteLength: truncated.byteLength,
-      ...(!truncated.truncated && decoded.decodedLegacy ? { decodedLegacy: true as const } : {})
+      content: clamped.content,
+      truncated: clamped.truncated,
+      byteLength: decoded.size,
+      ...(!clamped.truncated && decoded.decodedLegacy ? { decodedLegacy: true as const } : {})
     }
   }
 
@@ -292,9 +291,9 @@ async function readLocalMobileFile(
   filePath: string,
   store: RuntimeStore,
   options: { allowProjectFolderLinks?: boolean }
-): Promise<DecodedTextFileContent> {
+): Promise<DecodedTextFileContent & { complete: boolean; size: number }> {
   // Bound preview reads so large files cannot block the WebSocket.
-  const { bytes } = await readLocalRuntimeFilePrefix(
+  const { bytes, size, complete } = await readLocalRuntimeFilePrefix(
     filePath,
     store,
     MOBILE_FILE_READ_MAX_BYTES + 1,
@@ -304,7 +303,7 @@ async function readLocalMobileFile(
   if (isBinaryBuffer(bytes)) {
     throw new Error('binary_file')
   }
-  return decodeTextFileForViewer(bytes)
+  return { ...(await decodeTextFileForViewer(bytes)), complete, size }
 }
 
 export async function readLocalRuntimeFilePrefix(
@@ -312,13 +311,13 @@ export async function readLocalRuntimeFilePrefix(
   store: RuntimeStore,
   maxBytes: number,
   options: { allowProjectFolderLinks?: boolean } = {}
-): Promise<{ bytes: Buffer; size: number }> {
+): Promise<{ bytes: Buffer; size: number; complete: boolean }> {
   const { handle, stats } = await openLocalRegularFile(
     await authorizeRuntimeReadPath(filePath, store, options)
   )
   try {
     const bytes = await readLocalFilePrefix(handle, Math.min(stats.size, maxBytes))
-    return { bytes, size: stats.size }
+    return { bytes, size: stats.size, complete: bytes.length === stats.size }
   } finally {
     await handle.close()
   }

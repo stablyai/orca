@@ -62,6 +62,7 @@ async function diskHoldsWrittenContent(
     return (
       samePairing() &&
       !current.isBinary &&
+      !current.decodedLegacy &&
       getDiskBaselineSignature(current.content) === getWrittenContentDiskSignature(content)
     )
   } catch {

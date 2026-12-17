@@ -76,8 +76,14 @@ export function editorModelSiblingTabs(state: AppState, file: OpenFile): OpenFil
 
 /** Require a known baseline or explicit overwrite; older hosts fall back to client compare-before-write. */
 export type EditorSavePrecondition =
-  | { kind: 'guarded'; signature: string; allowMissing: boolean; requireLosslessUtf8?: boolean }
-  | { kind: 'explicit-overwrite' }
+  | {
+      kind: 'guarded'
+      signature: string
+      allowMissing: boolean
+      requireLosslessUtf8?: boolean
+      allowLegacyConversion?: true
+    }
+  | { kind: 'explicit-overwrite'; allowLegacyConversion?: true }
   | { kind: 'blocked'; reason: 'no-baseline' }
 
 export type EditorSaveWrite = Exclude<EditorSavePrecondition, { kind: 'blocked' }>
@@ -113,9 +119,11 @@ export function editorSavePrecondition(
   file: OpenFile,
   trigger: EditorSaveTrigger
 ): EditorSavePrecondition {
+  const allowLegacyConversion =
+    trigger === 'convert' ? ({ allowLegacyConversion: true } as const) : {}
   // Only banner Overwrite grants consent to replace a known disk change.
   if (trigger === 'overwrite') {
-    return { kind: 'explicit-overwrite' }
+    return { kind: 'explicit-overwrite', ...allowLegacyConversion }
   }
   const baseline = file.lastKnownDiskSignature
   if (baseline === undefined) {
@@ -127,7 +135,8 @@ export function editorSavePrecondition(
     signature: baseline,
     allowMissing: trigger !== 'autosave',
     // Only confirmed conversion may replace bytes that failed UTF-8 decoding.
-    requireLosslessUtf8: trigger !== 'convert'
+    requireLosslessUtf8: trigger !== 'convert',
+    ...allowLegacyConversion
   }
 }
 
@@ -193,7 +202,8 @@ export function writeEditorSave(
       ? {
           expectedSignature: write.signature,
           allowMissing: write.allowMissing,
-          ...(write.requireLosslessUtf8 ? { requireLosslessUtf8: true } : {})
+          ...(write.requireLosslessUtf8 ? { requireLosslessUtf8: true } : {}),
+          ...(write.allowLegacyConversion ? { allowLegacyConversion: true as const } : {})
         }
       : undefined
   if (grant) {
@@ -211,6 +221,7 @@ export function writeEditorSave(
         grantId: resolved.grantId,
         content,
         precondition,
+        allowLegacyConversion: write.allowLegacyConversion === true,
         beforeSend,
         onGrantRenewed: resolved.onRenewed,
         expectedEnvironmentPairingRevision: resolved.expectedEnvironmentPairingRevision

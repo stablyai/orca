@@ -9,7 +9,8 @@ export const filePreviewTextSchema = z.looseObject({
   content: z.string(),
   truncated: salvagedOptional('truncated', z.boolean()),
   byteLength: salvagedOptional('byteLength', z.number()),
-  isBinary: salvagedOptional('isBinary', z.boolean())
+  isBinary: salvagedOptional('isBinary', z.boolean()),
+  decodedLegacy: salvagedOptional('decodedLegacy', z.boolean())
 })
 
 // Salvage every member: the image normalizer guards them all and accepts host replies lacking mime or marking mobile’s guessed image as nonbinary.

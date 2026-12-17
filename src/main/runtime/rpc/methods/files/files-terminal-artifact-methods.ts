@@ -77,7 +77,8 @@ export const FILE_TERMINAL_ARTIFACT_METHODS = [
         params.grantId,
         params.absolutePath,
         params.content,
-        clientId
+        clientId,
+        params.allowLegacyConversion === true
       )
   })
 ]

@@ -20,7 +20,8 @@ export const TerminalArtifactFileWrite = lazyZodSchema(() =>
   TerminalArtifactFile.extend({
     content: z
       .unknown()
-      .refine((v): v is string => typeof v === 'string', { message: 'Missing file content' })
+      .refine((v): v is string => typeof v === 'string', { message: 'Missing file content' }),
+    allowLegacyConversion: z.literal(true).optional()
   })
 )
 

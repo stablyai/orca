@@ -85,7 +85,10 @@ export function useCombinedDiffSectionSave({
               content,
               undefined,
               mode === 'overwrite' || loaded === undefined
-                ? { kind: 'explicit-overwrite' }
+                ? {
+                    kind: 'explicit-overwrite',
+                    ...(mode === 'convert' ? { allowLegacyConversion: true as const } : {})
+                  }
                 : {
                     kind: 'guarded',
                     signature: utf8DiskSignature ?? getDiskBaselineSignature(loaded),
@@ -93,7 +96,8 @@ export function useCombinedDiffSectionSave({
                     // Why: text without U+FFFD decoded losslessly, so only U+FFFD needs the host's byte check.
                     requireLosslessUtf8:
                       mode !== 'convert' &&
-                      (utf8DiskSignature !== undefined || loaded.includes('\uFFFD'))
+                      (utf8DiskSignature !== undefined || loaded.includes('\uFFFD')),
+                    ...(mode === 'convert' ? { allowLegacyConversion: true as const } : {})
                   }
             )
           }

@@ -53,6 +53,16 @@ it('guards a legacy-decoded file by its decoded baseline and requires conversion
 
   await expect(
     writeLocalTextFileWithDiskPrecondition(path, '// 编辑\n', baseline)
+  ).resolves.toEqual({ ok: false, diskConflict: 'not-utf8' })
+  const stillUnchanged = await readFile(path)
+  expect(stillUnchanged.length).toBe(original.length)
+  expect(stillUnchanged.equals(original)).toBe(true)
+
+  await expect(
+    writeLocalTextFileWithDiskPrecondition(path, '// 编辑\n', {
+      ...baseline,
+      allowLegacyConversion: true
+    })
   ).resolves.toEqual({ ok: true })
   expect(await readFile(path, 'utf8')).toBe('// 编辑\n')
 })

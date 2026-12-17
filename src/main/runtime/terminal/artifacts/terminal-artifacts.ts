@@ -88,8 +88,10 @@ export class RuntimeTerminalArtifacts {
       throw new Error('binary_file')
     }
     let decoded: Awaited<ReturnType<typeof readLocalTerminalArtifactFileFromHandle>>
+    let rawSize: number
     const handle = await openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)
     try {
+      rawSize = (await handle.stat()).size
       decoded = await readLocalTerminalArtifactFileFromHandle(handle, grant)
     } finally {
       await handle.close()
@@ -102,7 +104,7 @@ export class RuntimeTerminalArtifacts {
       relativePath: grant.absolutePath,
       content: truncated.content,
       truncated: truncated.truncated,
-      byteLength: truncated.byteLength,
+      byteLength: rawSize,
       ...(!truncated.truncated && decoded.decodedLegacy ? { decodedLegacy: true as const } : {})
     }
   }
@@ -194,15 +196,17 @@ export class RuntimeTerminalArtifacts {
     grantId: string,
     absolutePath: string,
     content: string,
-    clientId?: string
-  ): Promise<{ ok: true }> {
+    clientId?: string,
+    allowLegacyConversion?: boolean
+  ) {
     return writeTerminalArtifactFile(
       this.grants,
       worktreeSelector,
       grantId,
       absolutePath,
       content,
-      clientId
+      clientId,
+      allowLegacyConversion
     )
   }
 }

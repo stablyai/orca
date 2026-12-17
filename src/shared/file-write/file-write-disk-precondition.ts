@@ -30,8 +30,10 @@ export type FileWriteDiskPrecondition = {
   expectedSignature: string
   /** A missing file is written (recreated) instead of refused. */
   allowMissing?: boolean
-  /** Refuse a file that isn't valid UTF-8 rather than convert it unasked. */
+  /** Refuse ambiguous replacement text rather than rewrite it unasked. */
   requireLosslessUtf8?: boolean
+  /** Explicit user consent to replace non-UTF-8 bytes with UTF-8. */
+  allowLegacyConversion?: true
   /** Permission bits (at most 0o777) for a file this write creates; an existing file keeps its own. */
   createMode?: number
 }
@@ -61,17 +63,23 @@ export function compareDiskWritePrecondition(
   if (current === undefined) {
     return 'changed'
   }
+  const allowLegacyConversion = precondition.allowLegacyConversion === true
   // Why: U+FFFD may stand for bytes a decode dropped, so decoded equality proves nothing.
   if (current === content && !current.includes('\uFFFD')) {
-    return currentDecodedLegacy && precondition.requireLosslessUtf8 !== true ? null : 'identical'
+    if (!currentDecodedLegacy || !allowLegacyConversion) {
+      return 'identical'
+    }
+    // A conversion writes UTF-8, so the requested baseline must still be verified.
+    return getDiskBaselineSignature(current) === precondition.expectedSignature ? null : 'changed'
   }
   if (getDiskBaselineSignature(current) !== precondition.expectedSignature) {
     return 'changed'
   }
+  if (currentDecodedLegacy && !allowLegacyConversion) {
+    return 'not-utf8'
+  }
   // Why: decoded text can't tell a real U+FFFD from replaced bytes, so a reader of text stays conservative.
-  return precondition.requireLosslessUtf8 && (currentDecodedLegacy || current.includes('\uFFFD'))
-    ? 'not-utf8'
-    : null
+  return precondition.requireLosslessUtf8 && current.includes('\uFFFD') ? 'not-utf8' : null
 }
 
 /** Why: old hosts answer `{ ok: true }` or nothing; only an explicit `ok: false` is a refusal. */

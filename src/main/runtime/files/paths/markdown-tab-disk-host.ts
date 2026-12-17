@@ -87,7 +87,7 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
           route.pairingRevision
         )
       }
-      const { bytes, size } = await readLocalRuntimeFilePrefix(
+      const { bytes, size, complete } = await readLocalRuntimeFilePrefix(
         file.filePath,
         runtime.requireStore(),
         maxBytes
@@ -96,7 +96,12 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
         throw new Error('binary_file')
       }
       const decoded = await decodeTextFileForViewer(bytes)
-      return { content: decoded.content, byteLength: size }
+      return {
+        content: decoded.content,
+        byteLength: size,
+        complete,
+        ...(decoded.decodedLegacy ? { decodedLegacy: true as const } : {})
+      }
     },
     writeFileIfUnchanged: async (worktreeId, file, content, precondition) => {
       const route = await routeFor(worktreeId, file)
@@ -184,13 +189,25 @@ async function readFileOnEnvironment(
     throw new Error('invalid_runtime_response')
   }
   const cut = utf8ByteLength(read.content)
+  const reportedSize =
+    typeof read.byteLength === 'number' && read.byteLength >= cut ? read.byteLength : cut
+  const decodedLegacy = read.decodedLegacy === true ? { decodedLegacy: true as const } : {}
   if (read.truncated !== true) {
-    return { content: read.content, byteLength: cut }
+    return {
+      content: read.content,
+      byteLength: reportedSize,
+      complete: true,
+      ...decodedLegacy
+    }
   }
-  // Truncated reads report their cut; stat separately for the phone's full-size label.
+  // Truncated reads may come from an older host that reports only a decoded cut; stat for raw size.
   const stat = await callEnvironment(call, environmentId, 'files.stat', address, pairingRevision)
   const size = isRecord(stat) && typeof stat.size === 'number' ? stat.size : 0
-  return { content: read.content, byteLength: Math.max(size, cut + 1) }
+  return {
+    content: read.content,
+    byteLength: Math.max(size, reportedSize, cut + 1),
+    complete: false
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

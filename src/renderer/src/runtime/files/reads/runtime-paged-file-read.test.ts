@@ -170,7 +170,8 @@ describe('remote reads larger than one RPC reply', () => {
     expect(result).toMatchObject({
       content: line.repeat(repeats),
       isBinary: false,
-      decodedLegacy: true
+      decodedLegacy: true,
+      readOnly: true
     })
   })
 })
