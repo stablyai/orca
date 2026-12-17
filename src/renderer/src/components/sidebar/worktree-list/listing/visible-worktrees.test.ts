@@ -7,13 +7,50 @@ import {
   makeFolderWorkspace,
   makeProjectGroup
 } from '../../workspace-creation/folder/folder-workspace-composer-submit-fixtures'
-import { repo, worktree } from '../grouping/worktree-list-groups-test-fixtures'
-import { getVisibleWorktreeShortcutTargets } from './visible-worktrees'
+import {
+  remoteRepo,
+  remoteWorktree,
+  repo,
+  worktree
+} from '../grouping/worktree-list-groups-test-fixtures'
+import { getRenderedProjectCollapseKeys, setAllProjectsCollapsed } from './project-collapse-all'
+import { computeUnmountedSidebarRows, getVisibleWorktreeShortcutTargets } from './visible-worktrees'
 
 afterEach(() => {
   setBotHostListing({ hosts: [], updateNeeded: [] })
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
+
+it.each(['flat', 'nested'])(
+  'expands %s local projects without losing saved SSH folds',
+  (layout) => {
+    const parent = makeProjectGroup()
+    const child = { ...parent, id: 'child', parentGroupId: parent.id }
+    const nested = layout === 'nested'
+    const collapsedGroups = new Set([
+      'project:repo:repo-1',
+      'project:repo:repo-remote',
+      ...(nested ? ['project-group:group-1', 'project-group:child'] : [])
+    ])
+    useAppStore.setState({
+      groupBy: 'repo',
+      showSleepingWorkspaces: true,
+      visibleWorkspaceHostIds: ['local'],
+      repos: [nested ? { ...repo, projectGroupId: child.id } : repo, remoteRepo],
+      projectGroups: nested ? [parent, child] : [],
+      worktreesByRepo: {
+        [repo.id]: [{ ...worktree, hostId: 'local' }],
+        [remoteRepo.id]: [{ ...remoteWorktree, hostId: 'ssh:gpu-vm' }]
+      },
+      collapsedGroups
+    })
+    const keys = getRenderedProjectCollapseKeys(computeUnmountedSidebarRows())
+    expect(keys).toEqual([nested ? 'project-group:group-1' : 'project:repo:repo-1'])
+    expect(setAllProjectsCollapsed(collapsedGroups, keys, false)).toEqual(
+      new Set(['project:repo:repo-remote'])
+    )
+  }
+)
 
 it('pending shortcuts skip other devices and bot workers, retaining top-level bot workspaces', () => {
   const bot = makeTestBot()

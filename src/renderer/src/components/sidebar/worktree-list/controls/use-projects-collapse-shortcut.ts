@@ -10,12 +10,11 @@ import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-pol
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
-import { isProjectGroupHeaderKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import {
   areAllProjectsCollapsed,
   getRenderedProjectCollapseKeys,
-  setProjectKeysCollapsed
+  setAllProjectsCollapsed
 } from '../listing/project-collapse-all'
 import { cancelPendingProjectsReveal } from '../navigation/pending-reveal-inputs'
 import { computeUnmountedSidebarRows } from '../listing/visible-worktrees'
@@ -54,20 +53,14 @@ function resolveProjectsToggle(mounted: Toggle | null | undefined): Toggle | nul
   if (!keys.length) {
     return null
   }
-  const { collapsedGroups } = state
-  const collapse = !areAllProjectsCollapsed(keys, collapsedGroups)
-  // Expand includes nested projects hidden by their parent, still within the current filters.
-  if (!collapse && keys.some(isProjectGroupHeaderKey)) {
-    const expanded = new Set([...collapsedGroups].filter((key) => !isProjectGroupHeaderKey(key)))
-    keys.push(...getRenderedProjectCollapseKeys(computeUnmountedSidebarRows(expanded)))
-  }
+  const collapse = !areAllProjectsCollapsed(keys, state.collapsedGroups)
   return () => {
     void appStoreActions.recordFeatureInteraction('projects-collapse-all')
     if (collapse) {
       cancelPendingProjectsReveal()
     }
     const current = useAppStore.getState().collapsedGroups
-    appStoreActions.setCollapsedGroups(setProjectKeysCollapsed(current, keys, collapse))
+    appStoreActions.setCollapsedGroups(setAllProjectsCollapsed(current, keys, collapse))
   }
 }
 
