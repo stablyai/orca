@@ -236,27 +236,38 @@ const meaningful = (words: readonly string[]): string =>
     .slice(0, 64)
 
 // A script's extension, and file or folder names that say nothing about which tool it is.
-const SCRIPT_EXTENSION = /\.(?:[cm]?[jt]s|py|rb|php|sh|jar|exe|cmd|bat)$/i
-const GENERIC_PATH_PART = new Set([
+const SCRIPT_EXTENSION = /\.(?:[cm]?[jt]s|py|pyz|rb|php|sh|jar|exe|cmd|bat)$/i
+const GENERIC_WORDS = [
   'index',
   'main',
   'cli',
+  'client',
   'server',
   'app',
   'run',
   'start',
-  'mcp',
   'tool',
-  'tools',
+  'tools'
+]
+const GENERIC_WORD = new Set(GENERIC_WORDS)
+const GENERIC_PATH_PART = new Set([
+  ...GENERIC_WORDS,
+  'mcp',
   'dist',
   'build',
   'out',
   'src',
   'bin',
-  'lib'
+  '.bin',
+  'lib',
+  'esm',
+  'cjs',
+  'umd',
+  'node_modules'
 ])
 const LOCAL_PATH_START = /^(?:\.{0,2}[\\/]|~[\\/]|[A-Za-z]:[\\/])/
-const DRIVE_OR_VERSION = /^(?:[A-Za-z]:|v?\d+(?:\.\d+)*)$/i
+const DRIVE_OR_VERSION = /^(?:[A-Za-z]:|v?\d+(?:\.\d+)*(?:-[\w.]+)?)$/i
+const DIRECTORY_FLAGS = new Set(['--directory', '--cwd'])
 
 // Why: a local script path (`node /Users/me/weather/build/index.js`) would otherwise squash every
 // folder into one name; take the script's own name, else the nearest folder that says more.
@@ -265,10 +276,16 @@ function nameFromLocalPath(path: string): string {
   const segments = path.split(/[\\/]/).filter(Boolean).toReversed()
   for (const [index, segment] of segments.entries()) {
     const part = index === 0 ? segment.replace(SCRIPT_EXTENSION, '') : segment
-    if (GENERIC_PATH_PART.has(part.toLowerCase()) || DRIVE_OR_VERSION.test(part)) {
+    if (
+      GENERIC_PATH_PART.has(part.toLowerCase()) ||
+      DRIVE_OR_VERSION.test(part) ||
+      part.startsWith('@')
+    ) {
       continue
     }
-    const name = meaningful(part.split(/[-_.]/))
+    const name = meaningful(
+      part.split(/[-_.]/).filter((word) => index > 0 || !GENERIC_WORD.has(word.toLowerCase()))
+    )
     if (name) {
       return name
     }
@@ -276,18 +293,18 @@ function nameFromLocalPath(path: string): string {
   return ''
 }
 
-// Why: the detail is joined on spaces, so a path with a space (`My Tools/index.js`) spans parts.
-function localPathAt(parts: readonly string[], start: number): string {
-  let end = start + 1
-  while (
-    end < parts.length &&
-    /[\\/]/.test(parts[end]) &&
-    !parts[end].startsWith('-') &&
-    !LOCAL_PATH_START.test(parts[end])
-  ) {
-    end += 1
-  }
-  return parts.slice(start, end).join(' ')
+// Why: only a script file, the command itself or a `--directory` value is surely the server's own
+// path; any other argument (a config file, a URL) says nothing about its name.
+function isServerPath(parts: readonly string[], index: number): boolean {
+  const part = parts[index] ?? ''
+  const next = parts[index + 1] ?? ''
+  // Why: the detail is joined on spaces, so `C:\\Program Files\\…` arrives cut; keep the old reading then.
+  const cutAtSpace = /[\\/]/.test(next) && !next.startsWith('-') && !LOCAL_PATH_START.test(next)
+  return (
+    LOCAL_PATH_START.test(part) &&
+    !cutAtSpace &&
+    (index === 0 || SCRIPT_EXTENSION.test(part) || DIRECTORY_FLAGS.has(parts[index - 1] ?? ''))
+  )
 }
 
 /** A short name from a URL's host or a command's package: mcp.notion.com → notion. */
@@ -302,9 +319,7 @@ export function botToolNameFrom(detail: string): string {
     // The package's own name, else its scope (@sentry/mcp-server → sentry); never its version.
     const [scope, base] = pkg.startsWith('@') ? pkg.slice(1).split('/') : [undefined, pkg]
     const words = (base ?? '').replace(/@[^@]*$/, '').split(/[-_.]/)
-    const fromPath = LOCAL_PATH_START.test(pkg)
-      ? nameFromLocalPath(localPathAt(parts, Math.max(pkgIndex, 0)))
-      : ''
+    const fromPath = isServerPath(parts, Math.max(pkgIndex, 0)) ? nameFromLocalPath(pkg) : ''
     name = fromPath || meaningful(words) || meaningful([scope ?? ''])
   }
   return BOT_TOOL_NAME_PATTERN.test(name) ? name : 'tool'
