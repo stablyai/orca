@@ -131,33 +131,37 @@ export function RightSidebarSplitBody({
         />
       ) : null}
 
-      {secondaryEffectiveTab !== null ? (
-        // Keep the lower slot mounted while the sidebar is closed so `whenHidden: "keep"` plugin webviews survive closing.
-        <div
-          data-right-sidebar-slot="secondary"
-          className={isSplit ? 'flex min-h-0 flex-col overflow-hidden' : 'hidden'}
-          style={isSplit ? { flex: `${1 - splitRatio} 1 0%` } : undefined}
-        >
-          {isSplit ? (
-            <>
-              <RightSidebarSecondaryHeader
-                items={visibleItems}
-                primaryTab={effectiveTab}
-                secondaryTab={secondaryEffectiveTab}
-                checksStatus={checksStatus}
-                onSelectSecondaryTab={onSelectSecondaryTab}
-                onSwap={onSwap}
-                onClose={onCloseSplit}
-              />
-              {secondaryPanelContent}
-            </>
-          ) : null}
-          <RetainedPluginPanels
-            shownTabKey={shownSecondaryPluginPanel}
-            excludeTabKey={shownPluginPanel}
-          />
-        </div>
-      ) : null}
+      {/* Keep the lower slot mounted so `whenHidden: "keep"` plugin webviews survive closing the sidebar or hiding the lower tab. */}
+      <div
+        data-right-sidebar-slot="secondary"
+        className={
+          isSplit && secondaryEffectiveTab !== null
+            ? 'flex min-h-0 flex-col overflow-hidden'
+            : 'hidden'
+        }
+        style={
+          isSplit && secondaryEffectiveTab !== null ? { flex: `${1 - splitRatio} 1 0%` } : undefined
+        }
+      >
+        {isSplit && secondaryEffectiveTab !== null ? (
+          <>
+            <RightSidebarSecondaryHeader
+              items={visibleItems}
+              primaryTab={effectiveTab}
+              secondaryTab={secondaryEffectiveTab}
+              checksStatus={checksStatus}
+              onSelectSecondaryTab={onSelectSecondaryTab}
+              onSwap={onSwap}
+              onClose={onCloseSplit}
+            />
+            {secondaryPanelContent}
+          </>
+        ) : null}
+        <RetainedPluginPanels
+          shownTabKey={shownSecondaryPluginPanel}
+          excludeTabKey={shownPluginPanel}
+        />
+      </div>
 
       <RightSidebarSplitDropZones
         activeDragTab={canSplit ? activeDragTab : null}

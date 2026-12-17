@@ -100,10 +100,13 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     setRightSidebarTab: (tab, options) =>
       set((s) => {
         // Selecting the tab already open in the lower split swaps slots instead of duplicating it.
+        const currentPrimary = s.rightSidebarEffectiveTab ?? s.rightSidebarTab
         const swap = s.rightSidebarSecondaryTab !== null && s.rightSidebarSecondaryTab === tab
         return {
           rightSidebarTab: tab,
-          ...(swap ? { rightSidebarSecondaryTab: s.rightSidebarTab } : {}),
+          ...(swap
+            ? { rightSidebarSecondaryTab: currentPrimary === tab ? null : currentPrimary }
+            : {}),
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
           rightSidebarRouteFocusesVaultSearch:
             tab === 'vault' && options?.focusVaultSearch === true,
@@ -115,8 +118,9 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
         if (tab === null) {
           return s.rightSidebarSecondaryTab === null ? {} : { rightSidebarSecondaryTab: null }
         }
-        if (tab === s.rightSidebarTab) {
-          return s.rightSidebarSecondaryTab !== null
+        const currentPrimary = s.rightSidebarEffectiveTab ?? s.rightSidebarTab
+        if (tab === currentPrimary) {
+          return s.rightSidebarSecondaryTab !== null && s.rightSidebarSecondaryTab !== tab
             ? {
                 rightSidebarTab: s.rightSidebarSecondaryTab,
                 rightSidebarSecondaryTab: tab,
@@ -148,16 +152,18 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
           : { rightSidebarSplitRatio: clamped }
       }),
     swapRightSidebarSplitTabs: () =>
-      set((s) =>
-        s.rightSidebarSecondaryTab === null
-          ? {}
-          : {
-              rightSidebarTab: s.rightSidebarSecondaryTab,
-              rightSidebarSecondaryTab: s.rightSidebarTab,
-              rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-              rightSidebarRouteFocusesVaultSearch: false
-            }
-      ),
+      set((s) => {
+        const currentPrimary = s.rightSidebarEffectiveTab ?? s.rightSidebarTab
+        if (s.rightSidebarSecondaryTab === null || s.rightSidebarSecondaryTab === currentPrimary) {
+          return {}
+        }
+        return {
+          rightSidebarTab: s.rightSidebarSecondaryTab,
+          rightSidebarSecondaryTab: currentPrimary,
+          rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          rightSidebarRouteFocusesVaultSearch: false
+        }
+      }),
     showRightSidebarFiles: () =>
       set((s) => {
         const id = s.activeWorktreeId
