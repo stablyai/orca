@@ -14,6 +14,10 @@
   animation-delay: 0s !important;
 }
 
+:root.window-hidden details::details-content {
+  transition: none !important;
+}
+
 /* Even zero-duration animations queue events that retain detached targets until the next paint. */
 :root.window-hidden,
 :root.window-hidden

@@ -4,6 +4,7 @@ const NON_OWNING_SURFACES =
   '[data-focus-behavior="page"], [data-focus-behavior="composer-suggestions"]'
 const overlayParents = new WeakMap<HTMLElement, () => HTMLElement | null>()
 const dismissedOwners = new WeakSet<HTMLElement>()
+const interruptedExits = new WeakSet<Element>()
 const listeners = new Set<() => void>()
 
 type FocusEventHandler = (event: Event) => void
@@ -119,12 +120,29 @@ export function registerOverlayFocusOwner(
     overlayParents.delete(owner)
   }
   dismissedOwners.delete(owner)
+  interruptedExits.delete(owner)
   queueMicrotask(() => listeners.forEach((listener) => listener()))
+}
+
+export function markOverlayExitInterrupted(owner: Element): void {
+  interruptedExits.add(owner)
 }
 
 export function handleOverlayCloseAutoFocus(event: Event, handler?: FocusEventHandler): void {
   const owner = event.target
   handler?.(event)
+  // A freeze can defer Radix's unmount autofocus until another surface has claimed focus.
+  if (owner instanceof HTMLElement && interruptedExits.delete(owner)) {
+    const { activeElement, body, documentElement } = owner.ownerDocument
+    if (
+      activeElement?.isConnected &&
+      activeElement !== body &&
+      activeElement !== documentElement &&
+      !overlayFocusContains(owner, activeElement)
+    ) {
+      event.preventDefault()
+    }
+  }
   // Radix restores the trigger after this callback returns; deliver the handoff afterward.
   queueMicrotask(() => {
     if (owner instanceof HTMLElement) {

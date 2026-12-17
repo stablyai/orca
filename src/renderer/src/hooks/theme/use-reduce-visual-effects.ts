@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect } from 'react'
+import { markOverlayExitInterrupted } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import {
   isWindowAnimationSuppressed,
   subscribeWindowParkVisibility
@@ -63,6 +64,7 @@ function settlePendingExits(): void {
       effect.target?.getAttribute('data-state') === 'closed' &&
       Number.isFinite(effect.getTiming().iterations)
     ) {
+      markOverlayExitInterrupted(effect.target)
       effect.target.dispatchEvent(
         new AnimationEvent('animationcancel', { animationName: animation.animationName })
       )
