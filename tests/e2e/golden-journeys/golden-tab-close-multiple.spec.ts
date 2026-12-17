@@ -7,6 +7,7 @@ import {
   waitForSessionReady
 } from '../desktop/renderer-probes/store'
 
+// Cold Windows runs can exceed two minutes when seeding Electron and opening mixed tabs.
 test.setTimeout(240_000)
 
 async function openWorkspace(page: Page) {
