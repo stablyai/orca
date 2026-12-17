@@ -1,5 +1,13 @@
 import type { BrowserWindow } from 'electron'
-import { onAppWindowsChanged } from '../../window/app-window-registry'
+import {
+  applyBackgroundActivationPolicy,
+  applyServeDesktopWindowActivationPolicy
+} from '../../window/activation/foreground-activation-policy'
+import {
+  fullAppWindows,
+  hasFullTrustWindow,
+  onAppWindowsChanged
+} from '../../window/app-window-registry'
 import { installDesktopWindowOwnershipAdapter } from '../../window/ownership/desktop-window-ownership-adapter'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import { mainProcessState as state } from '../main-process-state'
@@ -50,5 +58,22 @@ export function installWindowOwnershipOnFirstServeWindow(
     // Install inside this dispatch: listeners added now still see main's registration, as on desktop.
     installDesktopWindowOwnership(runtime, profileDirectory)
     restoreSecondaryWindowsAfterPrimary(event.entry.window)
+    syncServeActivationPolicyWithSecondaryWindows()
+  })
+}
+
+/** Serve keeps its Dock tile while any desktop window is open; main's opener and close handler cover main itself. */
+function syncServeActivationPolicyWithSecondaryWindows(): void {
+  onAppWindowsChanged(({ type, entry }) => {
+    if (entry.trust !== 'full' || entry.kind === 'main') {
+      return
+    }
+    if (type === 'registered') {
+      if (fullAppWindows().length === 1) {
+        applyServeDesktopWindowActivationPolicy({ warn: console.warn })
+      }
+    } else if (!hasFullTrustWindow()) {
+      applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
+    }
   })
 }
