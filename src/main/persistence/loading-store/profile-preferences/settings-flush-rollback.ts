@@ -74,6 +74,14 @@ export function createSettingsFlushRollback(
         { deleteOrcaChatsWithWorkspace: restoredSettings.deleteOrcaChatsWithWorkspace }
       ).deleteChatHistoryWithWorkspace
     }
+    if (
+      !('computerAwakeMode' in restoredUpdates) &&
+      'keepComputerAwakeWhileAgentsRun' in restoredUpdates &&
+      restoredSettings.computerAwakeMode !== undefined
+    ) {
+      restoredSettings.keepComputerAwakeWhileAgentsRun =
+        restoredSettings.computerAwakeMode !== 'off'
+    }
     createAgentModelCatalogSettingsExpiry(agentModelCatalogStore, runtime.state.settings)(
       restoredUpdates,
       restoredSettings

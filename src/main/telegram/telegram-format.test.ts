@@ -80,6 +80,15 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('***bold italic***')).toBe('<i><b>bold italic</b></i>')
   })
 
+  it('keeps unspaced globs and exponents literal', () => {
+    const literal =
+      'Rename src/**/*.test.ts to e2e/**/*.spec.ts, src/**.ts and lib/**.tsx, 2**3 = 8 and 2**4 = 16'
+    expect(markdownToTelegramHtml(literal)).toBe(literal)
+    expect(markdownToTelegramHtml('**src/**/x** and **1**st, x**2, **https://x.com/**.')).toBe(
+      '<b>src/**/x</b> and <b>1</b>st, x**2, <b>https://x.com/</b>.'
+    )
+  })
+
   it('splits long HTML under 4,096 chars and balances open <pre><code> tags across chunks', () => {
     const codeLines = Array.from({ length: 120 }, (_, i) => `line_${i} = "value_${i}_abcdef"`).join(
       '\n'
