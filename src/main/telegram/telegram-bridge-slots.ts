@@ -26,7 +26,6 @@ export type TelegramSlotMeta = {
   replyToMessageId: number
   typingTimer?: ReturnType<typeof setTimeout>
   admitted?: boolean
-  cancelRequested?: boolean
 }
 export type TelegramTurnSlot = ActiveTurnSlot<TelegramSlotMeta, TelegramStatusRef>
 export type TelegramTurnUi = LocalTurnUi<TelegramSlotMeta, TelegramStatusRef>
@@ -160,23 +159,8 @@ export function createTelegramTurnUi(p: {
 export async function finishTelegramTurns(
   ui: TelegramTurnUi,
   externalId: string,
-  count: number,
-  deliveryIds?: readonly string[]
+  count: number
 ): Promise<TelegramTurnSlot | undefined> {
-  if (deliveryIds?.length) {
-    const ids = new Set(deliveryIds)
-    const matched = (ui.turns.get(externalId) ?? []).filter((s) =>
-      s.deliveryIds.some((id) => ids.has(id))
-    )
-    if (matched.length > 0) {
-      let first: TelegramTurnSlot | undefined
-      for (const slot of matched) {
-        const finished = await ui.finishSlot(externalId, slot)
-        first ??= finished
-      }
-      return first
-    }
-  }
   const first = await ui.finishSlot(externalId)
   for (let i = 1; i < count; i += 1) {
     await ui.finishSlot(externalId)

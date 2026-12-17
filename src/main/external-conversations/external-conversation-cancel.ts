@@ -1,12 +1,5 @@
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import {
-  callerFor,
-  currentChat,
-  envelope,
-  stopChat,
-  type ConversationChat
-} from './external-conversation-chat'
+import { currentChat, stopChat } from './external-conversation-chat'
 import type { ConversationChain } from './external-conversation-chain'
 import { findLink } from './external-conversation-links'
 import type { ExternalConversationHost } from './external-conversation-host'
@@ -65,50 +58,4 @@ export async function cancelConversation(
     throw new Error('external_conversation_not_found')
   }
   return stopChat(currentChat(host.chat), linked.link, signal)
-}
-
-/** Drops one queued chat message without stopping the conversation's running turn. */
-export async function cancelQueuedDelivery(
-  host: ExternalConversationHost,
-  store: ExternalConversationSeamDeps['store'],
-  deliveries: {
-    queuedMessageId: (key: ConversationKey, deliveryId: string) => string | undefined
-    forgetQueued: (key: ConversationKey, deliveryId: string) => void
-  },
-  key: ConversationKey,
-  deliveryId: string,
-  signal?: AbortSignal
-): Promise<'dropped' | 'not_queued'> {
-  const messageId = deliveries.queuedMessageId(key, deliveryId)
-  const linked = messageId ? findLink(store, key) : null
-  if (!messageId || !linked) {
-    return 'not_queued'
-  }
-  const res = await cancelQueuedChatMessage(currentChat(host.chat), linked.link, messageId, signal)
-  deliveries.forgetQueued(key, deliveryId)
-  return res
-}
-
-async function cancelQueuedChatMessage(
-  chat: ConversationChat | null,
-  link: Pick<ExternalConversationLink, 'sessionId'>,
-  messageId: string,
-  signal?: AbortSignal
-): Promise<'dropped' | 'not_queued'> {
-  if (!chat?.queuedMessageDelete || signal?.aborted) {
-    return 'not_queued'
-  }
-  const mutation = envelope(chat, link, 'agentSession.queuedMessageDelete', { messageId })
-  if (!mutation || signal?.aborted) {
-    return 'not_queued'
-  }
-  try {
-    const result = await chat.queuedMessageDelete(callerFor(link), {
-      envelope: mutation,
-      messageId
-    })
-    return result.ok && result.value.deleted ? 'dropped' : 'not_queued'
-  } catch {
-    return 'not_queued'
-  }
 }

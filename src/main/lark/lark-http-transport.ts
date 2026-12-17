@@ -21,7 +21,6 @@ const TOKEN_REFRESH_LEAD_MS = 300_000
 
 const TOKEN_EXPIRED_CODES = new Set([99991661, 99991663, 99991664])
 const RATE_LIMIT_CODE = 99991400
-const IM_FREQUENCY_LIMIT_CODE = 230020
 const MAX_RATE_LIMIT_WAIT_SEC = 30
 const AUTH_ERROR_CODES = new Set([10003, 10014, 20001, 99991660, 99991665])
 const PERMISSION_PENDING_CODES = new Set([99991672, 99991679, 99991668, 230027, 10012])
@@ -70,7 +69,6 @@ export const isLarkTransientError = (error: unknown): boolean =>
   !(error instanceof LarkApiError) ||
   error.httpStatus >= 500 ||
   error.httpStatus === 408 ||
-  error.code === IM_FREQUENCY_LIMIT_CODE ||
   isLarkRateLimitError(error)
 
 export const isLarkAuthErrorCode = (code: number): boolean => AUTH_ERROR_CODES.has(code)

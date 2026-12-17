@@ -19,7 +19,7 @@ import {
   linkedChat,
   type LinkableChat
 } from './external-conversation-chat-delivery'
-import { cancelConversation, cancelQueuedDelivery } from './external-conversation-cancel'
+import { cancelConversation } from './external-conversation-cancel'
 import { resumeRefusal } from './external-conversation-resume'
 import { ConversationChain, type QueuedWork } from './external-conversation-chain'
 import { GoneChats } from './external-conversation-gone-chats'
@@ -139,21 +139,6 @@ export class ExternalConversationSeam {
         : refused('turn_not_running')
     )
   }
-
-  /** Drops one queued delivery from the chat queue without stopping the running turn. */
-  cancelQueued = (
-    host: ExternalConversationHost,
-    key: ConversationKey,
-    deliveryId: string
-  ): Promise<'dropped' | 'not_queued'> =>
-    cancelQueuedDelivery(
-      host,
-      this.deps.store,
-      this.chatDeliveries,
-      key,
-      deliveryId,
-      this.abort.signal
-    )
 
   /** Whether the chat's running turn is its conversation's, so workers it starts report there too: a
    *  turn the owner typed that the Slack mirror posted to the thread is the thread's ask as well. */

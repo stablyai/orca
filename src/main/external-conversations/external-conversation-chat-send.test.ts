@@ -18,7 +18,6 @@ import {
   hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { cancelQueuedDelivery } from './external-conversation-cancel'
 import { ChatDeliveries, type LinkableChat } from './external-conversation-chat-delivery'
 import type { ConversationChat, ConversationChatHost } from './external-conversation-chat'
 
@@ -266,58 +265,4 @@ it('keeps agent_not_reachable for other send refusals', async () => {
   ).toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
   expect(link).not.toHaveBeenCalled()
   expect(deliveries.waiting(SESSION)).toBe(false)
-})
-
-it('cancelQueuedDelivery drops only a queued follow-up while the running turn keeps going', async () => {
-  rig = await createQueuedMessageTestRig({ starting: true })
-  const deliveries = new ChatDeliveries(vi.fn())
-  const chats = chatHost(rig.host)
-  const store = {
-    getRepos: () => [],
-    getAllWorktreeMeta: () => ({
-      'wt-1': {
-        externalConversations: [
-          {
-            source: KEY.source,
-            externalId: KEY.externalId,
-            paneKey: `chat:${SESSION}`,
-            sessionId: SESSION,
-            agent: CHAT.agent,
-            createdAt: 1
-          }
-        ]
-      }
-    })
-  }
-  const first = await deliveries.deliver(chats, KEY, CHAT, {
-    text: 'turn A',
-    deliveryId: 'd-a',
-    signal: new AbortController().signal
-  })
-  expect(first).toEqual({ outcome: 'accepted' })
-  const second = await deliveries.deliver(chats, KEY, CHAT, {
-    text: 'turn B',
-    deliveryId: 'd-b',
-    signal: new AbortController().signal
-  })
-  expect(second).toEqual({ outcome: 'accepted' })
-  const queuedId = deliveries.queuedMessageId(KEY, 'd-b')
-  expect(queuedId).toBeTruthy()
-  expect(await (await journal()).queuedMessages.get(queuedId!)).toMatchObject({ state: 'waiting' })
-
-  const cancelSpy = vi.spyOn(rig.host, 'cancel')
-  const outcome = await cancelQueuedDelivery(
-    { chat: chats },
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow store double implementing getRepos and getAllWorktreeMeta for findLink
-    store as never,
-    deliveries,
-    KEY,
-    'd-b'
-  )
-  expect(outcome).toBe('dropped')
-  expect(cancelSpy).not.toHaveBeenCalled()
-  expect(await (await journal()).queuedMessages.get(queuedId!)).toMatchObject({
-    state: 'withdrawn'
-  })
-  expect(deliveries.queuedMessageId(KEY, 'd-b')).toBeUndefined()
 })
