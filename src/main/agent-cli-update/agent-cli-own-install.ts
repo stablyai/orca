@@ -18,6 +18,7 @@ import {
 } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+import { agentCliPackageManager, type AgentCliPackageManager } from './agent-cli-package-manager'
 import { systemPackageFor } from './agent-cli-system-package'
 import {
   isMiseBinary,
@@ -46,6 +47,8 @@ export type OwnAgentCli = {
   program: string
   /** The installed file behind any PATH link, which says how it was installed. */
   realPath: string
+  /** The npm or bun that owns it, when its own link leads to it. */
+  packageManager?: AgentCliPackageManager
   env: Record<string, string>
   /** The command name the user types. */
   command: string
@@ -144,9 +147,11 @@ export async function findOwnAgentCli(
     volta?.managedPackage ??
     (await miseToolFor(realPath, findMise, env)) ??
     (await systemPackageOf(realPath))
+  const packageManager = await agentCliPackageManager(program, realPath, env)
   return {
     program,
     realPath,
+    ...(packageManager ? { packageManager } : {}),
     env,
     command,
     version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },

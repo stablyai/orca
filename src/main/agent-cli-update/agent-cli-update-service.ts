@@ -32,12 +32,12 @@ import {
   type AgentCliModelRequirementList
 } from './agent-cli-model-requirements'
 import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
-import { latestReleaseFor, planCommand, updatePlan } from './agent-cli-update-plan'
+import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
 import { checkThroughGate, updateThroughGate } from './agent-cli-update-gate'
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
-import { agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
+import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-updater-environment'
 import { watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
@@ -111,7 +111,7 @@ async function readAgentCliUpdate(
         agent,
         installedVersion: version,
         latestVersion: latest,
-        command: planCommand(cli, plan),
+        command: agentCliUpdateCommand(cli, plan),
         runnable: plan.runnable,
         ...(!plan.runnable && plan.message ? { message: plan.message } : {}),
         ...(models ? { models } : {})
@@ -218,10 +218,10 @@ async function updateAgentCli(
   }
   // An unread version compares equal to every gate, so the agent's own update still runs.
   const plan = updatePlan(agent, cli, version ?? '')
+  const command = agentCliUpdateCommand(cli, plan)
   if (!plan.runnable) {
-    return { ok: false, output: plan.message ?? `Run this to update:\n${plan.command}` }
+    return { ok: false, output: plan.message ?? `Run this to update:\n${command}` }
   }
-  const command = planCommand(cli, plan)
   // Where a manual update's npm runs log, for its failure to read what npm reported.
   const npm: NpmRunLogs = {}
   let result: UpdaterRun
@@ -232,20 +232,17 @@ async function updateAgentCli(
     if (auto && (!version || !valid() || !(await auto.admit(cli, version)) || !valid())) {
       return { ok: false, output: 'Update deferred' }
     }
+    const launch = await agentCliUpdaterLaunch(agent, cli)
     result = await runAgentCliUpdater({
       valid,
       onStart: () => {
         run.started = true
         run.auto?.onStart()
       },
-      program: cli.program,
+      program: launch.program,
       args: plan.args,
       cwd: homedir(),
-      env: await watchNpmRuns(
-        auto ? null : npm,
-        agent,
-        await agentCliUpdaterEnvironment(agent, cli)
-      ),
+      env: await watchNpmRuns(auto ? null : npm, agent, launch.env),
       ...agentCliUpdaterLimits(agent, cli.realPath)
     })
   } catch (error) {
