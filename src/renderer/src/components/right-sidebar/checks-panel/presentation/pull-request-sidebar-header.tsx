@@ -9,7 +9,6 @@ import {
   LoaderCircle,
   Pencil,
   RefreshCw,
-  Sparkles,
   X
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -41,7 +40,7 @@ import { resolveChecksPanelHostedReviewModifierDestination } from '../review-act
 import type { PullRequestHeaderOverflowAction } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
 import { HostedReviewActionError } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import {
-  HeaderActionFitProvider,
+  HeaderActionGroup,
   HeaderActionProbe,
   useHeaderActionFit
 } from '../../hosted-review/provider-actions/header-action-fit'
@@ -164,18 +163,15 @@ export function PullRequestSidebarHeader(props: {
     hint ? `${openLabel}. ${hint}` : openLabel
   ].join(' · ')
   const actionGroup = (
-    <div data-fit-action className="flex shrink-0 items-center gap-1.5">
-      <HeaderActionFitProvider fit={fit}>{props.inlineActions}</HeaderActionFitProvider>
-    </div>
+    <HeaderActionGroup fit={fit} data-fit-action>
+      {props.inlineActions}
+    </HeaderActionGroup>
   )
   return (
     <div className="relative flex flex-col px-4 pt-1 pb-[14px]">
-      <HeaderActionProbe
-        onProbe={onProbe}
-        icon={<Sparkles className="size-3.5" />}
-        label={t('pullRequestSidebar.resolveConflictsWithAi', 'Resolve conflicts with AI')}
-        short={t('pullRequestSidebar.resolveConflicts', 'Resolve conflicts')}
-      />
+      <HeaderActionProbe onProbe={onProbe} refreshIcon={<RefreshCw className="size-3.5" />}>
+        {props.inlineActions}
+      </HeaderActionProbe>
       <div ref={rowRef} className="flex min-h-7 items-center gap-2">
         {props.onBack && (
           <Button

@@ -1,39 +1,39 @@
 import { describe, expect, it } from 'vitest'
 import { pickHeaderActionFit } from './header-action-fit'
 
-// Widths measured in the app for "Resolve conflicts with AI": full, short, text only; Refresh is 28.
-const WIDTHS = [177.7, 135, 119]
+// Widths measured in the app per form (full, text only); Refresh is 28.
+const RESOLVE = [135, 119]
+// Merge's split chevron counts toward both forms.
+const MERGE = [103, 85]
 const REFRESH = 28
 const GAP = 8
 const LINE = 248
 
+const step = (widths: number[], room: number) => {
+  const pick = pickHeaderActionFit(widths, REFRESH, room, GAP, LINE)
+  return `${pick.fit}${pick.refreshInMenu ? 'm' : 'r'}${pick.wrapped ? 'w' : ''}`
+}
+
 describe('pickHeaderActionFit', () => {
-  it('steps full, short, text only with Refresh, then short and text only in the menu, then its own line, never icon only', () => {
+  it('steps full, text only with Refresh, then full and text only in the menu, then its own line, never icon only', () => {
     const steps: string[] = []
     for (let room = 260; room >= 20; room -= 1) {
-      const pick = pickHeaderActionFit(WIDTHS, REFRESH, room, GAP, LINE)
-      const step = `${pick.fit}${pick.refreshInMenu ? 'm' : 'r'}${pick.wrapped ? 'w' : ''}`
-      if (steps.at(-1) !== step) {
-        steps.push(step)
+      const next = step(RESOLVE, room)
+      if (steps.at(-1) !== next) {
+        steps.push(next)
       }
     }
-    expect(steps).toEqual(['0r', '1r', '2r', '1m', '2m', '0rw', '0mw'])
+    expect(steps).toEqual(['0r', '1r', '0m', '1m', '0rw', '0mw'])
   })
 
-  it('moves to its own line when text only is 1px too wide, as at 280 with a classic scrollbar', () => {
-    expect(pickHeaderActionFit(WIDTHS, REFRESH, 118, GAP, LINE)).toEqual({
-      fit: 0,
-      refreshInMenu: false,
-      wrapped: true
-    })
-    expect(pickHeaderActionFit(WIDTHS, REFRESH, 119, GAP, LINE)).toEqual({
-      fit: 2,
-      refreshInMenu: true,
-      wrapped: false
-    })
+  it('fits each action against its own width: Merge stays on the row where Resolve conflicts wraps', () => {
+    // 118 is the room at 280 with a classic scrollbar.
+    expect(step(RESOLVE, 118)).toBe('0rw')
+    expect(step(MERGE, 118)).toBe('0m')
+    expect(step(MERGE, 139)).toBe('0r')
   })
 
-  it('keeps a label on its own line even when the line is narrower than every form', () => {
-    expect(pickHeaderActionFit(WIDTHS, REFRESH, 20, GAP, 100).fit).toBe(2)
+  it('drops the icon on its own line only when the full label is wider than the line', () => {
+    expect(pickHeaderActionFit(RESOLVE, REFRESH, 20, GAP, 130).fit).toBe(1)
   })
 })
