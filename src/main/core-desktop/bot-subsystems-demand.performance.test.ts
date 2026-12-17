@@ -22,13 +22,15 @@ function stub<T>(value: unknown): T {
 it('bounds startup metadata reads independently of host count', async () => {
   for (const hosts of [1, 20]) {
     let reads = 0
+    let linkAt = -1
+    let hostId = 'local'
     const worktreeMeta = {}
     for (let i = 0; i < 500; i++) {
       Object.defineProperty(worktreeMeta, `repo::${i}`, {
         enumerable: true,
         get() {
           reads++
-          return {}
+          return i === linkAt ? { hostId, externalConversations: [{}] } : {}
         }
       })
     }
@@ -42,19 +44,23 @@ it('bounds startup metadata reads independently of host count', async () => {
         getRepos: () => Array.from({ length: hosts - 1 }, (_, i) => ({ connectionId: String(i) }))
       }
     )
-    for (const mode of ['empty', 'signed', 'linked', 'bot']) {
-      auth.signedIn = mode === 'signed'
+    const demand = async (expected: boolean, budget: number): Promise<void> => {
       reads = 0
-      if (mode === 'linked') {
-        Object.assign(worktreeMeta, { linked: { externalConversations: [{}] } })
-      }
-      if (mode === 'bot') {
-        Object.assign(store, { getBots: () => [{}] })
-      }
-      expect(await profileUsesBotSubsystems(stub(store))).toBe(mode !== 'empty')
-      if (mode !== 'linked') {
-        expect(reads).toBe(mode === 'empty' ? 500 : 0)
-      }
+      expect(await profileUsesBotSubsystems(stub(store))).toBe(expected)
+      expect(reads).toBeLessThanOrEqual(budget)
     }
+    await demand(false, 500)
+    auth.signedIn = true
+    await demand(true, 0)
+    auth.signedIn = false
+    for (linkAt of [0, 499]) {
+      hostId = 'local'
+      await demand(true, 500)
+      hostId = 'ssh:18'
+      await demand(hosts === 20, 500)
+    }
+    linkAt = -1
+    Object.assign(store, { getBots: () => [{}] })
+    await demand(true, 0)
   }
 })

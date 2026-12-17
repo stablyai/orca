@@ -158,3 +158,42 @@ export function listAllWorktreeMetaEntries(runtime: {
   }
   return entries
 }
+
+export function hasWorktreeConversationLinks(
+  source: WorktreeMetaState,
+  getHosts: () => ReadonlySet<ExecutionHostId>
+): boolean {
+  const { worktreeMeta, worktreeMetaByIdentity, worktreeIdentityAliases } = source
+  const linked = (meta: WorktreeMeta): boolean =>
+    Array.isArray(meta?.externalConversations) && meta.externalConversations.length > 0
+  const candidates: Record<string, WorktreeMeta> = Object.create(null)
+  let found = false
+  for (const id in worktreeMeta) {
+    if (Object.hasOwn(worktreeMeta, id)) {
+      const meta = worktreeMeta[id]
+      if (linked(meta)) {
+        candidates[id] = meta
+        found = true
+      }
+    }
+  }
+  if (!found && worktreeMetaByIdentity && worktreeIdentityAliases) {
+    for (const key in worktreeMetaByIdentity) {
+      if (Object.hasOwn(worktreeMetaByIdentity, key) && linked(worktreeMetaByIdentity[key])) {
+        found = true
+        break
+      }
+    }
+  }
+  if (!found) {
+    return false
+  }
+  // Keep all identity rows because an unlinked alias can shadow a linked legacy row.
+  const state = { worktreeMeta: candidates, worktreeMetaByIdentity, worktreeIdentityAliases }
+  for (const host of getHosts()) {
+    if (Object.values(getAllWorktreeMetaForHost({ state }, host)).some(linked)) {
+      return true
+    }
+  }
+  return false
+}

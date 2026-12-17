@@ -1,3 +1,4 @@
+import { hasWorktreeConversationLinks } from '../worktree-metadata/worktree-host-meta-projection'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 
@@ -92,18 +93,11 @@ export class MetadataLineageOperations {
     )
   }
 
-  hasStoredWorktreeConversationLinks(): boolean {
-    const { worktreeMeta, worktreeMetaByIdentity } =
-      this[metadataLineageOperationsContext].runtime.state
-    const linked = (rows: Record<string, WorktreeMeta>): boolean => {
-      for (const id in rows) {
-        if (Object.hasOwn(rows, id) && rows[id]?.externalConversations?.length) {
-          return true
-        }
-      }
-      return false
-    }
-    return linked(worktreeMeta) || (!!worktreeMetaByIdentity && linked(worktreeMetaByIdentity))
+  hasWorktreeConversationLinks(getHosts: () => ReadonlySet<ExecutionHostId>): boolean {
+    return hasWorktreeConversationLinks(
+      this[metadataLineageOperationsContext].runtime.state,
+      getHosts
+    )
   }
 
   listAllWorktreeMetaEntries() {
