@@ -1,0 +1,305 @@
+import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
+import {
+  discoverRetiredMacPrimaries,
+  recoverConfirmedMacPrimaries
+} from '../../executable-host/macos/macos-retired-primary'
+import {
+  sameRetiredMacPrimaries,
+  type RestartDaemonResult,
+  type RestartOptions
+} from './daemon-restart-state'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fallback-shutdown'
+import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { recoverRetiredMacDaemonOwner } from '../../executable-host/macos/macos-retired-daemon-recovery'
+import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
+import { isIdleCleanupDisconnectError, readPidRecord } from '../../launch/daemon-cleanup-probes'
+import { DaemonProtocolError } from '../../protocol/daemon-errors'
+import { DaemonHelloTimeoutError } from '../../transport/client/daemon-client-hello-handshake'
+import { hasErrorCode } from '../../endpoint/identity/daemon-process-inspection'
+import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import {
+  adoptExistingLazyRelayClients,
+  currentLazyRelayClient,
+  isCurrentRelayAdoptionIncomplete,
+  releaseCurrentLazyRelayClient,
+  relayRuntimeDirFor
+} from '../../provider-relay/lazy-relay-daemon-host'
+import {
+  providerRelayChannel,
+  providerRelayChannelBound
+} from '../../../provider-relay/provider-relay-channel'
+import type { DaemonClient } from '../../transport/client/daemon-client'
+import {
+  getDaemonSpawner,
+  canStartDeferredDaemonForManualRestart,
+  getInFlightDaemonProviderInit,
+  startDeferredDaemonForManualRestart,
+  waitForDrainingDaemonInits
+} from './daemon-provider-state'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
+import {
+  assertDaemonEndpointOwner,
+  DaemonEndpointOwnershipError
+} from '../../launch/daemon-endpoint-adoption'
+import { reclaimPreviousBootDaemonPid } from '../../launch/daemon-replacement-preflight'
+import {
+  getDaemonPidPath,
+  getDaemonSocketPath,
+  type DaemonProcessHandle
+} from '../../launch/daemon-spawner'
+import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+
+export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
+  if (client && providerRelayChannelBound(client)) {
+    providerRelayChannel(client).hostStopped()
+  }
+}
+
+export function currentRestartRelay() {
+  const client = currentLazyRelayClient()
+  const identity = client?.getDaemonIdentity()
+  return client && identity ? { client, identity } : null
+}
+
+type RestartRelay = ReturnType<typeof currentRestartRelay>
+
+export async function discoverRestartRelay(runtimeDir: string) {
+  try {
+    await adoptExistingLazyRelayClients(runtimeDir)
+    return { relay: currentRestartRelay(), incomplete: isCurrentRelayAdoptionIncomplete() }
+  } catch {
+    return { relay: null, incomplete: true }
+  }
+}
+
+export async function verifyRestartRelay(
+  runtimeDir: string,
+  relay: RestartRelay,
+  confirmed?: DaemonEndpointIdentity
+): Promise<boolean> {
+  if (!confirmed || !relay || !sameEndpointIdentity(confirmed, relay.identity)) {
+    throw new DaemonEndpointOwnershipError('The provider relay changed before restart')
+  }
+  try {
+    await assertDaemonEndpointOwner(relayRuntimeDirFor(runtimeDir), confirmed, false)
+    return true
+  } catch (error) {
+    if (
+      error instanceof DaemonHelloTimeoutError ||
+      isIdleCleanupDisconnectError(error) ||
+      hasErrorCode(error, 'ETIMEDOUT') ||
+      (error instanceof DaemonProtocolError && error.message === 'Connection timed out')
+    ) {
+      const current = currentRestartRelay()
+      if (current && !sameEndpointIdentity(confirmed, current.identity)) {
+        throw new DaemonEndpointOwnershipError('The provider relay changed before restart')
+      }
+      return false
+    }
+    throw error
+  }
+}
+
+/** Check before retiring other approved jobs. Cleanup independently verifies the process before signaling. */
+export async function verifyRestartPrimary(
+  runtimeDir: string,
+  owner: DaemonEndpointIdentity,
+  endpointMayBeGone: boolean,
+  ownedLaunchNonce?: string
+): Promise<void> {
+  try {
+    await assertDaemonEndpointOwner(runtimeDir, owner, endpointMayBeGone)
+  } catch (error) {
+    if (!(error instanceof DaemonHelloTimeoutError) || ownedLaunchNonce !== owner.launchNonce) {
+      throw error
+    }
+    const record = await readPidRecord(getDaemonPidPath(runtimeDir))
+    if (!record || !sameEndpointIdentity(owner, record.owner)) {
+      throw new DaemonEndpointOwnershipError('Terminal restart could not verify the hung daemon')
+    }
+  }
+}
+
+/** Stops only the current protocol relay generation while preserving older kept relay clients. */
+export async function cleanupCurrentProtocolRelayDaemon(
+  runtimeDir: string,
+  isCanceled: () => boolean,
+  approved: RestartRelay
+): Promise<{ killedCount: number; failure?: 'stale' | 'partial' }> {
+  const relayDir = relayRuntimeDirFor(runtimeDir)
+  if (!approved) {
+    await reclaimPreviousBootDaemonPid(
+      getDaemonPidPath(relayDir),
+      getDaemonSocketPath(relayDir),
+      isCanceled
+    )
+  }
+  const relayCleanup = await cleanupDaemonForProtocol(
+    relayDir,
+    PROTOCOL_VERSION,
+    approved?.identity,
+    { isCanceled, idleOnly: !approved }
+  ).catch((error: unknown) => {
+    console.warn(
+      `[daemon] Provider-relay daemon cleanup failed during restart: ${error instanceof Error ? error.message : String(error)}`
+    )
+    return error instanceof DaemonEndpointOwnershipError ? ('stale' as const) : ('partial' as const)
+  })
+  if (typeof relayCleanup === 'string') {
+    return { killedCount: 0, failure: relayCleanup }
+  }
+  if (!approved && !relayCleanup.cleaned) {
+    return {
+      killedCount: 0,
+      failure:
+        relayCleanup.idleOutcome === 'busy' || relayCleanup.idleOutcome === 'replaced'
+          ? 'stale'
+          : 'partial'
+    }
+  }
+  const killedCount = relayCleanup.killedRelayCount ?? 0
+  if (approved) {
+    const connected = approved.client.getDaemonIdentity()
+    const current = currentRestartRelay()
+    if (
+      !relayCleanup.cleaned ||
+      (connected && !sameEndpointIdentity(connected, approved.identity))
+    ) {
+      return { killedCount: 0, failure: 'stale' }
+    }
+    releaseCurrentLazyRelayClient(approved.client)
+    endProviderRelaysOfStoppedHost(approved.client)
+    if (current && !sameEndpointIdentity(current.identity, approved.identity)) {
+      return { killedCount, failure: 'stale' }
+    }
+  }
+  return { killedCount }
+}
+
+export async function retryRelayRestart(
+  runtimeDir: string,
+  confirmed: DaemonEndpointIdentity | undefined,
+  isCanceled: () => boolean
+): Promise<RestartDaemonResult> {
+  const { relay, incomplete } = await discoverRestartRelay(runtimeDir)
+  if (incomplete || isCanceled()) {
+    return { status: 'partial', killedCount: 0 }
+  }
+  if (relay && (!confirmed || !sameEndpointIdentity(confirmed, relay.identity))) {
+    return {
+      status: 'confirmation-required',
+      adopted: relay.identity,
+      adoptedRelay: relay.identity,
+      killedCount: 0
+    }
+  }
+  if (relay && !(await verifyRestartRelay(runtimeDir, relay, confirmed))) {
+    return { status: 'partial', killedCount: 0 }
+  }
+  const { killedCount, failure } = await cleanupCurrentProtocolRelayDaemon(
+    runtimeDir,
+    isCanceled,
+    relay
+  )
+  return { status: failure ?? 'restarted', killedCount }
+}
+
+export function requireFreshDaemonLaunch(handle: DaemonProcessHandle | null): string {
+  if (handle?.adopted || handle?.inheritedSessions) {
+    throw new DaemonEndpointOwnershipError(
+      'A different terminal daemon was discovered during restart'
+    )
+  }
+  if (!handle?.launchNonce || handle.mode) {
+    throw new Error('Terminal daemon restart failed to launch a fresh daemon')
+  }
+  return handle.launchNonce
+}
+
+export async function recoverRetiredJobsForRestart(
+  runtimeDir: string,
+  owner: DaemonEndpointIdentity,
+  isCanceled: () => boolean
+): Promise<void> {
+  await recoverRetiredMacDaemonOwner(runtimeDir, { owner, isCanceled }).catch((error: unknown) => {
+    console.warn(
+      `[daemon] Retired macOS terminal service recovery failed: ${error instanceof Error ? error.message : String(error)}`
+    )
+  })
+}
+
+export async function prepareDaemonRestart(
+  installed: boolean,
+  options: RestartOptions,
+  isRestartCanceled: () => boolean
+): Promise<
+  | Extract<RestartDaemonResult, { status: 'confirmation-required' }>
+  | { started: boolean; deferredKills: number; retired: RestartOptions['confirmedRetired'] }
+> {
+  if (!installed) {
+    await getInFlightDaemonProviderInit()
+  }
+  const targeted = options.expectedDaemonPid !== undefined
+  const start =
+    !installed && !targeted && !options.confirmedDaemon && canStartDeferredDaemonForManualRestart()
+  if (start && !(await waitForDrainingDaemonInits())) {
+    throw new Error('Previous terminal daemon startup is still stopping; try again in a moment')
+  }
+  if (isRestartCanceled()) {
+    throw new Error('Daemon restart canceled during shutdown')
+  }
+  let retired = targeted ? undefined : await discoverRetiredMacPrimaries()
+  if (
+    (options.confirmedRetired || options.confirmedDaemon) &&
+    !sameRetiredMacPrimaries(retired, options.confirmedRetired)
+  ) {
+    throw new DaemonEndpointOwnershipError(
+      'The retired macOS terminal service changed before restart'
+    )
+  }
+  if (!start) {
+    if (options.confirmedRetired && !options.confirmedDaemon) {
+      throw new DaemonEndpointOwnershipError('Terminal service changed during restart')
+    }
+    return { started: false, deferredKills: 0, retired }
+  }
+  if (retired && !options.confirmedRetired) {
+    return { status: 'confirmation-required', killedCount: 0, adopted: undefined, retired }
+  }
+  if (options.confirmedRetired) {
+    const recovery = await recoverConfirmedMacPrimaries(
+      getDaemonRuntimeDirPath(),
+      options.confirmedRetired,
+      isRestartCanceled
+    )
+    retired = recovery.preserved
+  }
+  if (isRestartCanceled()) {
+    throw new Error('Daemon restart canceled during shutdown')
+  }
+  const local = getLocalPtyProvider()
+  const fallbackKilledCount =
+    local instanceof LocalPtyProvider
+      ? await shutdownDegradedFallbackSessions(new Map(), local, isRestartCanceled)
+      : 0
+  if (isRestartCanceled()) {
+    throw new Error('Daemon restart canceled during shutdown')
+  }
+  const provider = await startDeferredDaemonForManualRestart()
+  if (isRestartCanceled()) {
+    throw new Error('Daemon restart canceled during shutdown')
+  }
+  if (!provider) {
+    throw new Error('Failed to start terminal daemon')
+  }
+  const handle = getDaemonSpawner()?.getHandle() ?? null
+  if (!handle?.adopted && !handle?.inheritedSessions) {
+    if (provider instanceof DegradedDaemonPtyProvider) {
+      throw new Error('The terminal daemon is still in degraded mode')
+    }
+    requireFreshDaemonLaunch(handle)
+  }
+  return { started: true, deferredKills: fallbackKilledCount, retired }
+}

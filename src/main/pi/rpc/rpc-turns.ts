@@ -6,8 +6,10 @@ import type {
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import { PiRpcCompaction } from './rpc-compaction'
 import { PiRpcContextUsage } from './rpc-context-usage'
+import { PiRpcUsageReadBack } from './rpc-usage-read-back'
 import { PiRpcMessages, piRpcSkippedEventNotice } from './rpc-messages'
-import { PiRpcPromptDelivery, piRpcFailureFact } from './prompts/rpc-prompt-delivery'
+import { PiRpcPromptDelivery } from './prompts/rpc-prompt-delivery'
+import { piAssistantFailure } from './prompts/rpc-assistant-failure'
 import { PiRpcIdleCheck } from './rpc-idle-check'
 import { piRpcRetryActivity, piRpcRetryFailure } from './rpc-retry-activity'
 import { piRpcSkippedEvent, type PiRpcMessage } from './rpc-protocol'
@@ -17,7 +19,7 @@ import { interpretReplayedPiPromptReply, piTurnEndEvents } from './relay/pi-rela
 
 /** Prompt replies can be idless and arrive after dialogs; they have no elapsed-time deadline. */
 export class PiRpcTurns {
-  readonly context = new PiRpcContextUsage()
+  readonly usage: PiRpcUsageReadBack
   private readonly messages: PiRpcMessages
   private readonly delivery: PiRpcPromptDelivery
   private readonly idleCheck: PiRpcIdleCheck
@@ -26,22 +28,28 @@ export class PiRpcTurns {
   private active?: string
   private settling = false
   private turnSettling = false
-  readonly compaction = new PiRpcCompaction(this.context)
+  readonly compaction: PiRpcCompaction
   private stopped = false
   private ended = false
   private adopted?: 'idle' | 'ended'
   private failure?: AgentSessionFailureFact
+  /** Settles once the failure's credential source is known. */
+  private failureSource?: Promise<void>
   private opening = false
 
   constructor(private readonly deps: PiRpcTurnDeps) {
-    this.messages = new PiRpcMessages(deps.generation, this.context)
+    const context = new PiRpcContextUsage(deps, () => (this.stopped ? undefined : this.active))
+    this.compaction = new PiRpcCompaction(context, deps)
+    this.messages = new PiRpcMessages(deps.generation, context)
+    this.usage = new PiRpcUsageReadBack(context, deps, () => this.ended)
     this.idleCheck = new PiRpcIdleCheck({
-      request: () => deps.request('get_state'),
+      request: async () => (await Promise.all([deps.request('get_state'), this.failureSource]))[0],
       prepareObservation: deps.prepareStateObservation,
       current: (revision) =>
         !this.ended && this.settling && !this.compaction.running && revision === this.revision,
       settled: (state) => {
-        this.deps.lane.apply(this.context.setModel(state.model ?? undefined, Date.now()))
+        deps.onStateObserved?.(state)
+        this.usage.modelInForce(state.model ?? undefined)
         this.finish()
       },
       failed: deps.failed
@@ -155,7 +163,7 @@ export class PiRpcTurns {
         this.deps.lane.apply(this.messages.tool(frame))
         return
       case 'turn_end':
-        this.refreshUsage()
+        this.usage.refresh()
         break
       case 'agent_end':
         if (this.active && this.adopted === 'idle' && !this.deps.endedReplay) {
@@ -176,7 +184,7 @@ export class PiRpcTurns {
         if (frame.willRetry === true) {
           this.failure = undefined
         }
-        this.refreshUsage()
+        this.usage.refresh()
         if (this.settling) {
           this.idleCheck.schedule(this.revision)
         }
@@ -205,6 +213,7 @@ export class PiRpcTurns {
 
   stop(): void {
     this.stopped = true
+    this.deps.onInterrupt?.()
   }
 
   beginCommand(command: StructuredAgentSessionCommandRun): void {
@@ -284,7 +293,7 @@ export class PiRpcTurns {
     this.deps.claimHistory?.()
   }
 
-  private messageEnded({ role, stopReason, errorMessage }: PiRpcMessage): void {
+  private messageEnded({ role, stopReason, errorMessage, provider }: PiRpcMessage): void {
     if (role !== 'system') {
       // A run's first message is the prompt that started it; later user echoes consume queued inputs.
       if (role === 'user' && !this.awaitingRunTrigger) {
@@ -293,26 +302,19 @@ export class PiRpcTurns {
       this.awaitingRunTrigger = false
     }
     if (role === 'assistant') {
-      this.failure =
+      const failed =
         stopReason === 'error'
-          ? piRpcFailureFact(errorMessage || 'Pi request failed', 'providerResponseFailed')
+          ? piAssistantFailure(errorMessage || 'Pi request failed', provider, this.deps.accountDir)
           : undefined
+      this.failure = failed?.failure
+      this.failureSource = failed?.checked?.then((fact) => {
+        if (this.failure === failed.failure) {
+          this.failure = fact
+        }
+      })
     }
   }
 
-  private refreshUsage(): void {
-    if (this.deps.endedReplay) {
-      return
-    }
-    void this.deps
-      .request('get_session_stats')
-      .then((value) => {
-        if (!this.ended) {
-          this.deps.lane.apply(this.context.stats(value, Date.now()))
-        }
-      })
-      .catch((error: unknown) => this.deps.diagnostic?.(error))
-  }
   private touch(): void {
     this.revision++
     this.settling = false

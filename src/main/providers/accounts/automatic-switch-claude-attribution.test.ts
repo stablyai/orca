@@ -15,8 +15,15 @@ function claudeLimitCut(): AutomaticAccountSwitchCut {
   const record = { accountHome: home, providerHandleChain: [{}] } as unknown as AgentSessionRecord
   const launchedAccount = launchedAgentSessionAccount(record, {
     fence: 10,
-    launchedAccountHome: home,
-    accountAcquisition: { recipe: { route: 'managed', accountId: 'limited', home: home.path } }
+    launchAccount: {
+      kind: 'fresh',
+      route: 'managed',
+      accountHome: home,
+      accountAcquisition: {
+        generation: 'gen-1',
+        recipe: { route: 'managed', accountId: 'limited', home: home.path }
+      }
+    }
   })
   const launch = usageLimitCutLaunch(launchedAccount, 10)
   return {

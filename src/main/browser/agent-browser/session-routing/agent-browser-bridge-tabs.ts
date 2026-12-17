@@ -138,10 +138,12 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
     audible?: true
     audioMuted?: true
     agentDriving?: true
+    agentDrivingActivityId?: string
   } {
+    const agentDrivingActivityId = this.browserManager.getAgentActivityId(browserPageId)
     return {
       ...this.browserManager.getBrowserPageAudioRowFields(browserPageId),
-      ...(this.isAgentUsingPage(browserPageId) && { agentDriving: true as const })
+      ...(agentDrivingActivityId && { agentDriving: true as const, agentDrivingActivityId })
     }
   }
   onTabChanged(webContentsId: number, worktreeId?: string): void {

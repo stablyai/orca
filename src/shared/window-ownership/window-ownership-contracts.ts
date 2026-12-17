@@ -45,6 +45,7 @@ export type WindowMoveTabsRequest = {
   readonly workspaceKey: string
   readonly tabIds: readonly string[]
   readonly target: { readonly windowKey: string }
+  readonly discardUnsavedBrowserPages?: boolean
 }
 
 export type ClaimTarget = { readonly windowKey: string } | 'new-window'
@@ -63,6 +64,7 @@ export type TabsMoveRequest = {
   readonly workspaceKey: string
   readonly tabIds: readonly string[]
   readonly target: { readonly windowKey: string }
+  readonly discardUnsavedBrowserPages?: boolean
 }
 
 export type WindowDropPoint = { readonly x: number; readonly y: number }
@@ -72,6 +74,7 @@ export type ClaimOptions = {
   readonly cause: ClaimCause
   readonly select?: boolean
   readonly bounds?: WindowBoundsRect | null
+  readonly discardUnsavedBrowserPages?: boolean
 }
 
 export type ClaimRefusalCode =
@@ -136,10 +139,34 @@ export type OwnershipMovedNotice = {
   readonly tabIds?: readonly string[]
 }
 
+export type OwnershipMoveFailedRetry =
+  | {
+      readonly kind: 'release'
+      readonly windowKey: string
+      readonly item?: WindowClaim
+    }
+  | {
+      readonly kind: 'releaseItems'
+      readonly items: readonly WindowClaim[]
+    }
+  | {
+      readonly kind: 'claim'
+      readonly items: readonly WindowClaim[]
+      readonly target: ClaimTarget
+      readonly dropPoint?: WindowDropPoint
+    }
+  | {
+      readonly kind: 'moveTabs'
+      readonly workspace: WorkspaceIdentity
+      readonly tabIds: readonly string[]
+      readonly target: ClaimTarget
+    }
+
 export type OwnershipMoveFailedNotice = {
   readonly workspaces: readonly WorkspaceIdentity[]
   readonly targetWindowKey: string
   readonly reason: string
+  readonly retry?: OwnershipMoveFailedRetry
 }
 
 export const OWNERSHIP_CREATED_ELSEWHERE_CHANNEL = 'ownership:createdElsewhere'
