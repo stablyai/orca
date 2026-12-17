@@ -22,6 +22,7 @@ import {
 import { createPreservedDaemonHandle } from '../../launch/daemon-preserved-handle'
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from '../../launch/daemon-respawn-throttle'
 import { DaemonSpawner, type DaemonProcessHandle } from '../../launch/daemon-spawner'
+import { replaceStaleOrMismatchedDaemon } from '../../launch/daemon-stale-replacement'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import {
   createCurrentDaemonAdapter,
@@ -423,6 +424,150 @@ describe('daemon death tracker recovery edge cases', () => {
       expect(
         takeLastDaemonExit(undefined, { pid: 4242, launchNonce: 'old-A', startedAtMs: 1_000 })?.code
       ).toBe(9)
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('preserves newer raw hello arriving mid-preflight, retires on replaced/retiring-timeout/handover-retiring, and distinguishes accepted vs refused disconnectOnly shutdownIfIdle', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-death-ack-'))
+    dirs.push(dir)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      // 1) Newer raw hello B arrives DURING intentional preflight that fails before stop -> B is NOT overwritten with A.
+      const idA = id(8401, 1_000, 'mid-A')
+      const idB = id(8402, 2_000, 'mid-B')
+      let phase: 'init' | 'mid-fail' | 'retry' = 'init'
+      let midAdapter!: ReturnType<typeof createCurrentDaemonAdapter>
+      const spawner = new DaemonSpawner({
+        runtimeDir: dir,
+        respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 10, windowMs: 60_000 }),
+        launcher: async () => {
+          if (phase === 'init') {
+            return { launchNonce: idA.launchNonce, observedIdentity: idA, shutdown: async () => {} }
+          }
+          if (phase === 'mid-fail') {
+            vi.spyOn(midAdapter['client'], 'getDaemonIdentity').mockReturnValue(idB)
+            midAdapter['client'].connectedListeners.eachIsolated((listener) => listener())
+            throw new Error('preflight failed mid-way')
+          }
+          throw new Error('retry failed')
+        }
+      })
+      const info = await spawner.ensureRunning()
+      midAdapter = createCurrentDaemonAdapter(spawner, info, dir, join(dir, 'history'))
+      const childB = new EventEmitter()
+      watchLaunchedDaemonExit(childB, idB)
+      childB.emit('exit', 22, null)
+      const respawn = createCurrentDaemonRespawnHandler(spawner, () => idA)
+      phase = 'mid-fail'
+      await expect(respawn('stale_bundle')).rejects.toThrow('preflight failed mid-way')
+      midAdapter.dispose()
+      warnSpy.mockClear()
+      phase = 'retry'
+      await expect(respawn('daemon_died')).rejects.toThrow('retry failed')
+      expect(trackMock).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 8402, code 22) — respawning'
+      )
+
+      // 2) replaceStaleOrMismatchedDaemon notifies onIncumbentReplaced on replaced, retiring-timeout, and handover onIncumbentRetiring before failure.
+      const replacedCalls: unknown[] = []
+      const owner = id(8501, 1_000, 'stale-owner')
+      await replaceStaleOrMismatchedDaemon(
+        {
+          runtimeDir: dir,
+          stalePackagedBundle: true,
+          expectedOwner: owner,
+          releaseAdoptionClient: () => {},
+          preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
+          onIncumbentReplaced: (inc) => replacedCalls.push(['replaced', inc])
+        },
+        {
+          cleanupIdleDaemon: async () => ({
+            cleaned: false,
+            killedCount: 0,
+            idleOutcome: 'replaced'
+          })
+        }
+      )
+      await expect(
+        replaceStaleOrMismatchedDaemon(
+          {
+            runtimeDir: dir,
+            stalePackagedBundle: true,
+            expectedOwner: owner,
+            releaseAdoptionClient: () => {},
+            preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
+            onIncumbentReplaced: (inc) => replacedCalls.push(['timeout', inc])
+          },
+          {
+            cleanupIdleDaemon: async () => ({
+              cleaned: false,
+              killedCount: 0,
+              idleOutcome: 'retiring-timeout'
+            })
+          }
+        )
+      ).rejects.toThrow('did not exit in time')
+      await expect(
+        replaceStaleOrMismatchedDaemon(
+          {
+            runtimeDir: dir,
+            stalePackagedBundle: true,
+            expectedOwner: owner,
+            releaseAdoptionClient: () => {},
+            preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
+            tryLiveHandover: async (opts) => {
+              opts?.onIncumbentRetiring?.()
+              throw new Error('rebind failed after completeHandoverRetirement')
+            },
+            onIncumbentReplaced: (inc) => replacedCalls.push(['handover', inc])
+          },
+          {
+            cleanupIdleDaemon: async () => ({ cleaned: false, killedCount: 0, idleOutcome: 'busy' })
+          }
+        )
+      ).rejects.toThrow('rebind failed')
+      expect(replacedCalls).toEqual([
+        ['replaced', owner],
+        ['timeout', owner],
+        ['handover', owner]
+      ])
+
+      // 3) disconnectOnly shutdownIfIdle accepted retires successor B (0 died_respawn); refused keeps B reportable (1 died_respawn).
+      const runDisconnectOnly = async (retiring: boolean) => {
+        trackMock.mockClear()
+        const idSucc = id(8601, 2_000, `succ-${retiring}`)
+        let fail = false
+        const s = new DaemonSpawner({
+          runtimeDir: dir,
+          respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 10, windowMs: 60_000 }),
+          launcher: async () => {
+            if (fail) {
+              throw new Error('down')
+            }
+            return {
+              launchNonce: idSucc.launchNonce,
+              observedIdentity: idSucc,
+              shutdown: async () => {}
+            }
+          }
+        })
+        const sInfo = await s.ensureRunning()
+        const succAdapter = createCurrentDaemonAdapter(s, sInfo, dir, join(dir, 'history'))
+        vi.spyOn(succAdapter['client'], 'isConnected').mockReturnValue(true)
+        vi.spyOn(succAdapter['client'], 'getDaemonIdentity').mockReturnValue(idSucc)
+        vi.spyOn(succAdapter['client'], 'request').mockResolvedValue({ retiring })
+        vi.spyOn(succAdapter['client'], 'disconnect').mockImplementation(() => {})
+        await succAdapter.disconnectOnly()
+        fail = true
+        const retry = createCurrentDaemonRespawnHandler(s, () => idSucc)
+        await expect(retry('daemon_died')).rejects.toThrow('down')
+        return trackMock.mock.calls.length
+      }
+      expect(await runDisconnectOnly(true)).toBe(0)
+      expect(await runDisconnectOnly(false)).toBe(1)
     } finally {
       warnSpy.mockRestore()
     }

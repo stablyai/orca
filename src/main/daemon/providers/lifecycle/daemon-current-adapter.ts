@@ -24,6 +24,7 @@ import {
   markKeyRetired,
   markPendingEligibleForFlush,
   observeDirectAuthenticatedLive,
+  pickNewerCandidate,
   recordPendingDeath,
   retireAttributedIncumbents,
   retireProvenIncarnation,
@@ -162,7 +163,14 @@ export function createCurrentDaemonRespawnHandler(
             activeBefore &&
             !tracker.retiredKeys.has(activeBefore.key ?? '')
           ) {
-            tracker.lastObservedLive = activeBefore
+            const currentLive =
+              tracker.lastObservedLive &&
+              !tracker.retiredKeys.has(tracker.lastObservedLive.key ?? '')
+                ? tracker.lastObservedLive
+                : null
+            tracker.lastObservedLive = currentLive
+              ? pickNewerCandidate(activeBefore, currentLive)
+              : activeBefore
           }
           throw error
         }
@@ -256,7 +264,8 @@ export function createCurrentDaemonAdapter(
     packagedAppVersion: spawner.staleDaemonRecycleVersion,
     historyPath,
     respawn,
-    onAuthenticatedIdentity: (identity) => noteDaemonIncarnationObservedLive(spawner, identity)
+    onAuthenticatedIdentity: (identity) => noteDaemonIncarnationObservedLive(spawner, identity),
+    onIdleRetirementAccepted: (identity) => noteDaemonIncarnationRetiredByRestart(spawner, identity)
   })
   return adapter
 }

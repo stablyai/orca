@@ -12,7 +12,12 @@ import {
   type ObservedIncarnation
 } from './daemon-incarnation-match'
 
-export { incarnationFromHandle, incarnationFromIdentity, sameObservedIncarnation }
+export {
+  incarnationFromHandle,
+  incarnationFromIdentity,
+  pickNewerCandidate,
+  sameObservedIncarnation
+}
 export type { ObservedIncarnation }
 
 const MAX_RETIRED_INCARNATIONS = 64

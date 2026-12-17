@@ -96,6 +96,7 @@ export abstract class DaemonPtyRuntimeState {
   protected historyReader: HistoryReader | null
   protected respawnFn: DaemonPtyAdapterOptions['respawn'] | null
   protected onAuthenticatedIdentity: DaemonPtyAdapterOptions['onAuthenticatedIdentity'] | null
+  protected onIdleRetirementAccepted: DaemonPtyAdapterOptions['onIdleRetirementAccepted'] | null
   protected runtimeDir: string | null
   protected packagedAppVersion: string | null
   protected pendingRespawnAdoptionRelease: (() => void) | null = null
@@ -246,6 +247,7 @@ export abstract class DaemonPtyRuntimeState {
     this.historyReader = opts.historyPath ? new HistoryReader(opts.historyPath) : null
     this.respawnFn = opts.respawn ?? null
     this.onAuthenticatedIdentity = opts.onAuthenticatedIdentity ?? null
+    this.onIdleRetirementAccepted = opts.onIdleRetirementAccepted ?? null
     this.readRunningWslDistros = opts.readRunningWslDistros
     this.wslBridgeBootIdentity = opts.wslBridgeBootIdentity ?? new WslBridgeBootIdentity()
     this.runtimeDir = opts.runtimeDir ?? opts.profileScope ?? null

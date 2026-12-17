@@ -32,16 +32,23 @@ export { tryCrossProtocolDaemonHandover } from './daemon-cross-protocol-handover
 const INCUMBENT_EXIT_DRAIN_WAIT_MS = 2_500
 const timeouts = { connectTimeoutMs: 5_000, rpcTimeoutMs: 15_000 }
 
-export function createSameProtocolHandoverAttempt(
-  params: Omit<
-    Parameters<typeof trySameProtocolDaemonHandover>[0],
-    'incumbentIdentity' | 'incumbentPid' | 'incumbentClient' | 'onIncumbentExitedBeforeConnect'
-  > & { leaseHandle: (handle: DaemonProcessHandle) => Promise<DaemonProcessHandle> }
-): (options?: {
+export type SameProtocolHandoverAttemptFn = (options?: {
   incumbentIdentity?: DaemonEndpointIdentity
   incumbentPid?: number
   incumbentClient?: DaemonClient
-}) => Promise<LiveHandoverAttemptResult> {
+  onIncumbentRetiring?: () => void
+}) => Promise<LiveHandoverAttemptResult>
+
+export function createSameProtocolHandoverAttempt(
+  params: Omit<
+    Parameters<typeof trySameProtocolDaemonHandover>[0],
+    | 'incumbentIdentity'
+    | 'incumbentPid'
+    | 'incumbentClient'
+    | 'onIncumbentExitedBeforeConnect'
+    | 'onIncumbentRetiring'
+  > & { leaseHandle: (handle: DaemonProcessHandle) => Promise<DaemonProcessHandle> }
+): SameProtocolHandoverAttemptFn {
   return async (options) => {
     let incumbentExited = false
     const handle = await trySameProtocolDaemonHandover({
@@ -51,7 +58,8 @@ export function createSameProtocolHandoverAttempt(
       ...(options?.incumbentClient ? { incumbentClient: options.incumbentClient } : {}),
       onIncumbentExitedBeforeConnect: () => {
         incumbentExited = true
-      }
+      },
+      onIncumbentRetiring: options?.onIncumbentRetiring
     })
     if (!handle) {
       return incumbentExited ? { status: 'incumbent-exited' } : { status: 'declined' }
@@ -88,6 +96,7 @@ export async function trySameProtocolDaemonHandover(params: {
   /** Reuse a connected adoption client so busy-to-handover/preservation has no zero-client gap. */
   incumbentClient?: DaemonClient
   onIncumbentExitedBeforeConnect?: () => void
+  onIncumbentRetiring?: () => void
   launchStaged: StagedDaemonLaunchFn
 }): Promise<DaemonProcessHandle | null> {
   const { runtimeDir, socketPath, tokenPath, pidPath } = params
@@ -234,6 +243,7 @@ export async function trySameProtocolDaemonHandover(params: {
     }
 
     incumbentRetired = true
+    params.onIncumbentRetiring?.()
     await incumbent.request('completeHandoverRetirement', undefined, 5_000).catch(() => {})
     incumbent.disconnect()
 
@@ -260,6 +270,7 @@ export async function trySameProtocolDaemonHandover(params: {
         onIncumbentRetiring: () => {
           incumbentRetired = true
           exportedBundlePath = null
+          params.onIncumbentRetiring?.()
         }
       }))
     ) {
