@@ -1962,6 +1962,14 @@
         "title": "Preview tabs",
         "description": "Single-click to reuse a preview tab until you edit or pin it."
       },
+      "tabFolders": {
+        "title": "Tab groups",
+        "description": "Show named groups of tabs as a row above the tab strip. Off shows all tabs in one strip and keeps the groups.",
+        "keyword": {
+          "group": "group",
+          "folder": "folder"
+        }
+      },
       "autoSave": {
         "title": "Auto save",
         "description": "Save edits after a short pause."

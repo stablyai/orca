@@ -40,9 +40,12 @@ describe('tab folder buckets', () => {
     expect([...build.hidden]).toEqual(['a'])
     expect(shownTabFolderId(state('b'), 'w', 'g')).toBe('f1')
     expect(shownTabFolderId(state('a'), 'w', 'g')).toBeNull()
-    // A drop takes the row it lands in.
+    expect(shownTabFolderBuckets(state('b', false), 'w', 'g')).toBeNull()
+    // A drop takes the row it lands in; with the setting off, the tab keeps its own folder.
     expect(droppedTabFolderId(state('b'), 'w', 'a', 'g')).toEqual({ tabFolderId: 'f1' })
     expect(droppedTabFolderId(state('a'), 'w', 'c', 'g')).toEqual({ tabFolderId: null })
+    expect(droppedTabFolderId(state('a', false), 'w', 'c', 'g')).toEqual({ tabFolderId: 'f1' })
+    expect(droppedTabFolderId(state('a', false), 'w', 'c', 'other')).toEqual({ tabFolderId: null })
     expect(droppedTabFolderId(state('a'), 'w', 'a', 'other')).toEqual({})
   })
 })

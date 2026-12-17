@@ -19,6 +19,7 @@ import {
   tabToOpenInBucket,
   withoutTabFolderPrefix
 } from './tab-folder-buckets'
+import { useTabFoldersEnabled } from './tab-folders-setting'
 import type { TabFolderRailBucket } from './TabFolderRail'
 import {
   tabFolderRollup,
@@ -74,7 +75,8 @@ export function useTabFolderView({
   const group = useAppStoreEntry('groupsByWorktree', worktreeId, (groups): TabGroup | undefined =>
     groups?.find((entry) => entry.id === groupId)
   )
-  const folders = hasRail ? group?.folders : undefined
+  const foldersEnabled = useTabFoldersEnabled()
+  const folders = foldersEnabled && hasRail ? group?.folders : undefined
   const activeTabId = group?.activeTabId ?? null
   // The same rows as shownTabFolderBuckets, which closes, digits, drops and new tabs act on.
   const buckets = useMemo(

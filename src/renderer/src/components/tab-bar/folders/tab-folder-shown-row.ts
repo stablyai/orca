@@ -1,12 +1,15 @@
+import type { AppState } from '@/store/types'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   buildTabFolderBuckets,
   UNGROUPED_BUCKET,
   type TabFolderBuckets
 } from './tab-folder-buckets'
+import { areTabFoldersEnabled } from './tab-folders-setting'
 
 /** The store fields the row reads; any app state is one. */
 type ShownRowState = {
+  settings: Pick<NonNullable<AppState['settings']>, 'tabFoldersEnabled'> | null
   groupsByWorktree: Record<string, readonly Pick<TabGroup, 'id' | 'activeTabId' | 'folders'>[]>
   unifiedTabsByWorktree: Record<string, readonly Pick<Tab, 'id' | 'groupId' | 'isPinned'>[]>
 }
@@ -21,7 +24,7 @@ export function shownTabFolderBuckets(
   groupId: string
 ): TabFolderBuckets | null {
   const group = state.groupsByWorktree[worktreeId]?.find((entry) => entry.id === groupId)
-  if (!group?.folders?.length) {
+  if (!group?.folders?.length || !areTabFoldersEnabled(state)) {
     return null
   }
   const tabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).filter(
@@ -47,8 +50,9 @@ export function shownTabFolderId(
 
 /**
  * A tab dropped on a group's strip takes the folder of the row it shows, not that of the stored
- * neighbors it lands between (the row hides other rows' tabs). Empty where no folder is involved,
- * so main places it as it always has.
+ * neighbors it lands between (the row hides other rows' tabs). With the setting off, a drop within
+ * the group keeps the tab's folder and one into another group joins none. Empty where no folder is
+ * involved, so main places it as it always has.
  */
 export function droppedTabFolderId(
   state: ShownRowState,
@@ -57,12 +61,16 @@ export function droppedTabFolderId(
   groupId: string
 ): { tabFolderId?: string | null } {
   const groups = state.groupsByWorktree[worktreeId] ?? []
-  const inFolder = groups.some((entry) =>
+  const source = groups.find((entry) =>
     entry.folders?.some((folder) => folder.tabIds.includes(tabId))
   )
+  const ownFolder = source?.folders?.find((folder) => folder.tabIds.includes(tabId))
   const target = groups.find((entry) => entry.id === groupId)
-  if (!inFolder && !target?.folders?.length) {
+  if (!ownFolder && !target?.folders?.length) {
     return {}
+  }
+  if (!areTabFoldersEnabled(state)) {
+    return { tabFolderId: source?.id === groupId ? (ownFolder?.id ?? null) : null }
   }
   return { tabFolderId: shownTabFolderId(state, worktreeId, groupId) }
 }

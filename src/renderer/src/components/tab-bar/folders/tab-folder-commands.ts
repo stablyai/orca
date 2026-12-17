@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { areTabFoldersEnabled } from './tab-folders-setting'
 import {
   isOwnWorkspaceKey,
   ownWorkspaceEntries
@@ -102,7 +103,11 @@ export function readTabFolderMenuTarget(
   unifiedTabId: string,
   groupId: string
 ): TabFolderMenuTarget | null {
-  const { unifiedTabsByWorktree, groupsByWorktree } = useAppStore.getState()
+  const state = useAppStore.getState()
+  if (!areTabFoldersEnabled(state)) {
+    return null
+  }
+  const { unifiedTabsByWorktree, groupsByWorktree } = state
   // A teammate's viewed workspace is theirs to group, not this window's.
   for (const [worktreeId, tabs] of ownWorkspaceEntries(unifiedTabsByWorktree)) {
     if (!tabs.some((tab) => tab.id === unifiedTabId && tab.groupId === groupId)) {

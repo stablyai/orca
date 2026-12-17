@@ -3,6 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import TabBar from '../../tab-bar/TabBar'
 import { TabFolderRailHost } from '../../tab-bar/folders/tab-folder-rail-host'
+import { useTabFoldersEnabled } from '../../tab-bar/folders/tab-folders-setting'
 import { TabGroupStripActions } from './TabGroupStripActions'
 import { TabWindowStripChips } from './TabWindowStripChips'
 import { useTabGroupWorkspaceModel } from '../workspace-model/useTabGroupWorkspaceModel'
@@ -93,9 +94,11 @@ export function TabGroupHeaderStrip({
     holdTabStripPointerGestureUntilRelease(targetWindow, event.pointerId, revealsSelectedTab)
   }, [])
 
-  const hasFolders = useAppStoreKey('groupsByWorktree', (groupsByWorktree) =>
-    Boolean(groupsByWorktree[worktreeId]?.find((group) => group.id === groupId)?.folders?.length)
-  )
+  const foldersEnabled = useTabFoldersEnabled()
+  const hasFolders =
+    useAppStoreKey('groupsByWorktree', (groupsByWorktree) =>
+      Boolean(groupsByWorktree[worktreeId]?.find((group) => group.id === groupId)?.folders?.length)
+    ) && foldersEnabled
   const [railHost, setRailHost] = useState<HTMLDivElement | null>(null)
 
   // Why: the tab-strip container excludes reserved spacers, so width rules see only shared room.
