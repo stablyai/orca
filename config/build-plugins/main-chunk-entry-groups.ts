@@ -94,8 +94,17 @@ export const ZOD_LIGHT_WORKER_ENTRY_NAMES = [
 export const PACKED_LAZY_CHUNK_PREFIX = 'main-lazy-'
 export const PACKED_BACKEND_LAZY_CHUNK_PREFIX = 'packed-backend-lazy-'
 
+const REPLY_SCAN = /\/src\/shared\/terminal\/protocol\/queries\/terminal-reply-query-scan\.ts$/
+const TERMINAL_RPC =
+  /\/src\/main\/runtime\/(?:rpc\/methods\/terminal\/terminal|terminal\/query\/runtime-terminal-list)\.ts$/
+const CHAT_STARTUP = /\/src\/main\/runtime\/agent-session\/installation\//
+
 export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}pdf`, pattern: /\/node_modules\/pdfjs-dist\// },
+  // SSH replay and the terminal RPCs both use this scanner. Neither should load the other.
+  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}terminal-queries`, pattern: REPLY_SCAN },
+  // Keep both roots together so terminal.list never loads misc through the second import.
+  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}terminal-rpc`, pattern: TERMINAL_RPC },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}agents`,
     pattern:
@@ -154,7 +163,9 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`,
     pattern: /\/src\/main\/ipc\/wsl\//
-  }
+  },
+  // Opening the saved chat journal should leave unrelated methods in misc.
+  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}chat-startup`, pattern: CHAT_STARTUP }
 ]
 
 export const PACKED_BACKEND_LAZY_DOMAIN_CHUNKS: readonly string[] = MAIN_LAZY_DOMAIN_RULES.map(
@@ -224,7 +235,8 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
     (name) => name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`
   ).map((name, index) => ({
     name,
-    priority: 23.9 - index * 0.1
+    // Keep every domain above misc as the list grows.
+    priority: 23.9 - index / PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length
   })),
   { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`, priority: 22.5 },
   // Keep plugin chunks below misc so shared helpers never get pulled into plugins and force non-plugin chunks to require them.
