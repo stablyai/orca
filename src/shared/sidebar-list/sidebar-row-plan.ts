@@ -138,7 +138,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const groupIndex = indexHostProjectGroups(inputs)
   const renderableFolderWorkspaces = getRenderableFolderWorkspaces(
     folderWorkspaces,
-    groupIndex.groups,
+    projectGroups,
     groupIndex
   )
   const pendingByRepo = groupPendingCreationsByRepo(pendingCreations)

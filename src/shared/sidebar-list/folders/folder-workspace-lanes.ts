@@ -26,7 +26,9 @@ export function getRenderableFolderWorkspaces(
   projectGroups: readonly ProjectGroup[],
   groupIndex?: HostProjectGroups
 ): RenderableFolderWorkspace[] {
-  const projectGroupsById = new Map(projectGroups.map((group) => [group.id, group]))
+  const projectGroupsById = new Map(
+    (groupIndex?.groups ?? projectGroups).map((group) => [group.id, group])
+  )
   const renderable: RenderableFolderWorkspace[] = []
   for (const folderWorkspace of folderWorkspaces) {
     const placementGroupId =
