@@ -3,6 +3,10 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { useAppStore } from '@/store'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { ORCA_EDITOR_SAVE_FILE_EVENT } from '@/components/editor/autosave/editor-autosave'
 import type { EditorSaveFileDetail } from '@/components/editor/autosave/editor-autosave'
 import {
@@ -13,11 +17,25 @@ import {
 import { useFileDeletion } from './useFileDeletion'
 import type { TreeNode } from '../tree/file-explorer-types'
 
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 vi.mock('@/components/dismiss/confirmation/confirmation-dialog-context', () => ({
   useConfirmationDialog: () => async () => true
 }))
 
+let mainLayout: TabsDrawnFromMain | null = null
+
 afterEach(() => {
+  mainLayout?.close()
+  mainLayout = null
   clearFileExplorerUndoHistory()
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.unstubAllGlobals()
@@ -145,6 +163,7 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
   await deleteFile('notes.md')
   await undoFileExplorer()
 
+  mainLayout = await drawTabsFromMain(useAppStore)
   const store = useAppStore.getState()
   store.openFile({
     filePath: '/repo/notes.md',
@@ -153,6 +172,7 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
     language: 'markdown',
     mode: 'edit'
   })
+  await mainLayout.settle()
   const tabId = useAppStore.getState().openFiles[0].id
   await expect(redoFileExplorer()).resolves.toBe(true)
   expect(disk.has('/repo/notes.md')).toBe(false)

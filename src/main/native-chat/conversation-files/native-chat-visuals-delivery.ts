@@ -9,12 +9,12 @@ import {
   resolveNativeChatVisualsSkillLocation,
   type NativeChatVisualsSkillLocation
 } from './native-chat-visuals-skill-location'
+import {
+  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
+  NATIVE_CHAT_SCRATCH_DIR_ENV
+} from './native-chat-scratch-env'
 
-/** Keep the per-chat path in the child environment rather than generated skill text. */
-export const NATIVE_CHAT_SCRATCH_DIR_ENV = 'ORCA_CHAT_SCRATCH_DIR'
-
-/** Strip the legacy name so launching Orca from a chat cannot leak that folder to new agents. */
-export const LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV = 'ORCA_CHAT_VISUALS_DIR'
+export { LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV, NATIVE_CHAT_SCRATCH_DIR_ENV }
 
 export type NativeChatVisualsLaunch = {
   folder: string
@@ -104,5 +104,16 @@ export function nativeChatVisualsSection(
     '',
     `Orca can show a chart, diagram, table, report or mockup inline in this chat as an HTML page. When a visual would help, read ${file} first and follow it.`,
     ...(scratchFolder ? [nativeChatVisualsScratchNote(scratchFolder)] : [])
+  ].join('\n')
+}
+
+/** Standing instructions for a shared tool process whose per-session env sets ORCA_CHAT_SCRATCH_DIR. */
+export function nativeChatSharedToolVisualsSection(
+  skill: NativeChatVisualsSkillLocation,
+  scratchFolder: string
+): string {
+  return [
+    nativeChatVisualsSection(skill),
+    `Save inline visual HTML files directly in this chat's scratch folder: \`${scratchFolder}\` (also set in tool shells as \`${NATIVE_CHAT_SCRATCH_DIR_ENV}\`).`
   ].join('\n')
 }

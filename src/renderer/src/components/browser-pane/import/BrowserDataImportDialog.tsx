@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type {
   BrowserDataImportCategoryResults,
@@ -92,8 +93,12 @@ function BrowserDataImportDialogOpen({
     document.activeElement instanceof HTMLElement ? document.activeElement : null
   )
 
-  const storeBrowsers = useAppStore((s) => (propBrowsers ? null : s.detectedBrowsers))
-  const storeLoaded = useAppStore((s) => (propBrowsers ? true : s.detectedBrowsersLoaded))
+  const storeBrowsers = useAppStoreKey('detectedBrowsers', (detectedBrowsers) =>
+    propBrowsers ? null : detectedBrowsers
+  )
+  const storeLoaded = useAppStoreKey('detectedBrowsersLoaded', (detectedBrowsersLoaded) =>
+    propBrowsers ? true : detectedBrowsersLoaded
+  )
   const activeProfileAccount = useAppStore(resolveActiveOrcaProfileAccountEmail)
   const detectedBrowsers = propBrowsers ?? storeBrowsers ?? EMPTY_BROWSERS
   const detectedBrowsersLoaded = propLoaded ?? storeLoaded
@@ -258,7 +263,7 @@ function BrowserDataImportDialogOpen({
                   : t('browser.import.completeSubtitleGeneric', 'Review the import results below')}
               </DialogDescription>
             </DialogHeader>
-            {topError ? <p className="text-xs text-destructive">{topError}</p> : null}
+            {topError ? <p className="text-xs text-destructive wrap-anywhere">{topError}</p> : null}
             <BrowserDataImportResultsCard
               results={results}
               historyMergedCount={historyMergedCount}
@@ -322,9 +327,20 @@ function BrowserDataImportDialogOpen({
                     />
                   ) : null
                 }
+                cookiesSummary={
+                  siteScope.scope.mode === 'chosen'
+                    ? t('browser.cookieRefresh.rowSiteCount', '{{count}} sites', {
+                        count: siteScope.scope.sites.length,
+                        defaultValue_one: '{{count}} site'
+                      })
+                    : ((siteScope.scope.mode === 'page' ? siteScope.pageSite : null) ??
+                      t('browser.import.sites.all', 'All sites'))
+                }
               />
 
-              {topError ? <p className="text-xs text-destructive">{topError}</p> : null}
+              {topError ? (
+                <p className="text-xs text-destructive wrap-anywhere">{topError}</p>
+              ) : null}
             </div>
 
             <DialogFooter className="flex-row items-center justify-between sm:justify-between">

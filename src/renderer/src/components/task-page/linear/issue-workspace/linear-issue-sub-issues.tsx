@@ -16,13 +16,14 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { linearCreateSubIssue } from '@/runtime/linear/runtime-linear-issue-client'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   LinearIssue,
   LinearIssueChildSummary
 } from '../../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { appStoreActions } from '@/store/actions'
 
 function mergeLinearSubIssues(
   serverSubIssues: LinearIssueChildSummary[] | undefined,
@@ -46,9 +47,9 @@ export function LinearIssueSubIssues({
   sourceContext?: TaskSourceContext | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
-  const fetchLinearIssue = useAppStore((state) => state.fetchLinearIssue)
+  const fetchLinearIssue = appStoreActions.fetchLinearIssue
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [createdSubIssues, setCreatedSubIssues] = useState<LinearIssueChildSummary[]>([])

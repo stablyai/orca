@@ -9,6 +9,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isWorktreeCardStyleInSettings,
   selectDrawsNewWorktreeCards
@@ -34,6 +35,10 @@ import {
   getWorkspaceCardLayoutEntry
 } from './appearance-sidebar-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
+import {
+  getPluginIconThemeSearchEntry,
+  getThemeSlotSearchEntries
+} from './appearance-theme-slot-search'
 import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
 import { TerminalAppearanceSection } from '../terminal/appearance/TerminalAppearanceSection'
 import type { UseTerminalConfigImportReturn } from '../terminal/configuration/useTerminalConfigImport'
@@ -48,6 +53,8 @@ import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
 } from '../host-scope/settings-host-scope'
+import { appStoreActions } from '@/store/actions'
+import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 
 type AppearancePaneProps = {
   settings: GlobalSettings
@@ -75,11 +82,9 @@ export function AppearancePane({
   hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: AppearancePaneProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const appearanceAccordionDeepLink = useAppStore((state) => state.appearanceAccordionDeepLink)
-  const clearAppearanceAccordionDeepLink = useAppStore(
-    (state) => state.clearAppearanceAccordionDeepLink
-  )
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const appearanceAccordionDeepLink = useAppStoreKey('appearanceAccordionDeepLink')
+  const clearAppearanceAccordionDeepLink = appStoreActions.clearAppearanceAccordionDeepLink
   const isWebClient = isWebClientLocation()
   // Web clients have no local system tray; require desktop Electron.
   const supportsSystemTray = ['win32', 'linux'].includes(getRendererAppPlatform()) && !isWebClient
@@ -92,6 +97,7 @@ export function AppearancePane({
   const worktreeCardStyleEntry = isWorktreeCardStyleInSettings(settings)
     ? getWorktreeCardStyleEntry()
     : undefined
+  const hasPluginIconThemes = usePluginIconThemeStore((state) => state.entries.length > 0)
 
   useLayoutEffect(() => {
     if (!appearanceAccordionDeepLink) {
@@ -121,6 +127,8 @@ export function AppearancePane({
   const interfaceSearchEntries = [
     { title: interfaceTitle },
     ...getThemeEntries(),
+    ...Object.values(getThemeSlotSearchEntries()),
+    ...(hasPluginIconThemes ? [getPluginIconThemeSearchEntry()] : []),
     ...getCodeEditorThemeEntries(),
     ...getZoomEntries(),
     ...getTypographyEntries(),
@@ -214,7 +222,7 @@ export function AppearancePane({
             title={t('auto.components.settings.AppearancePane.907888cd09', 'App icon')}
             description={t(
               'auto.components.settings.AppearancePane.0cd9b8228f',
-              'Choose the app icon shown in the Dock and window switcher.'
+              'Appears in the Dock and window switcher.'
             )}
             keywords={getAppIconEntries().flatMap((entry) => [
               entry.title,

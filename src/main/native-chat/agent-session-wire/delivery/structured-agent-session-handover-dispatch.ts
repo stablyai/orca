@@ -4,7 +4,11 @@ import { isWorkspaceRestoreWaitTimeoutError } from '../../checkpoints/rewind-che
 import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
-import type { AgentSessionPrependedContext } from '../providers/structured-agent-session-dispatch-input'
+import {
+  refuseLiveInput,
+  type AgentSessionPrependedContext,
+  type StructuredAgentSessionDispatchInput
+} from '../providers/structured-agent-session-dispatch-input'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { messageWords } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { isBoundProviderChildExitedError } from '../startup/structured-agent-session-acquire-aborts'
@@ -18,7 +22,10 @@ import {
 /** Adapter throws may be lost replies; never resend. Only explicit rejection proves non-delivery. */
 export async function dispatchSafely(
   ctx: AgentSessionHandoverContext,
-  clientMessageId: string,
+  {
+    clientMessageId,
+    liveTurnId
+  }: Pick<StructuredAgentSessionDispatchInput, 'clientMessageId' | 'liveTurnId'>,
   body: AgentJournalMessageItem,
   own: AgentJournalMessageItem,
   requestedAt: number,
@@ -29,19 +36,25 @@ export async function dispatchSafely(
   signal?: AbortSignal
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
-  const prependedContext = prependedContextOf(own, body)
   try {
     const outcome = await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
       clientMessageId,
-      body,
-      ...(prependedContext ? { prependedContext } : {}),
+      ...(liveTurnId !== undefined ? { liveTurnId } : {}),
+      ...dispatchedBody(own, body),
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),
       ...(admitFreshInput
         ? {
-            admitFreshInput: (enqueue, _signal, kind) =>
-              admitFreshInput(enqueue, signal, prepare, kind)
+            admitFreshInput: (enqueue, _signal, kind) => {
+              const pending = admitFreshInput(enqueue, signal, prepare, kind)
+              if (liveTurnId === undefined) {
+                return pending
+              }
+              return pending.then((result) =>
+                result.kind === 'acquire' ? refuseLiveInput() : result
+              )
+            }
           }
         : {}),
       isCurrent,
@@ -71,6 +84,23 @@ export async function dispatchSafely(
     }
     return { state: 'unknown', reason: error instanceof Error ? error.message : String(error) }
   }
+}
+
+/** `sent`, and where Orca's context ends in it. Its `quoted` spans place the quotes in `own`'s
+ *  words, so they go only where those words can be found in `sent`. */
+export function dispatchedBody(
+  own: AgentJournalMessageItem,
+  sent: AgentJournalMessageItem
+): Pick<StructuredAgentSessionDispatchInput, 'body' | 'prependedContext'> {
+  const prependedContext = prependedContextOf(own, sent)
+  if (prependedContext) {
+    return { body: sent, prependedContext }
+  }
+  if (sent === own) {
+    return { body: sent }
+  }
+  const { quoted: _quoted, ...unplaced } = sent
+  return { body: unplaced }
 }
 
 /** Where Orca's context ends in `sent`: every prepend keeps the person's own blocks after it, or
@@ -123,6 +153,17 @@ export function cancelledDispatch(
       { surface: 'rejection' }
     )
   }
+}
+
+export function effectiveHandoverExecutionOptions(
+  record: { providerSwitchedAtFence?: number } | null | undefined,
+  submission: { fence: number; targetSelection?: unknown; options?: AgentSessionExecutionOptions }
+): AgentSessionExecutionOptions | undefined {
+  return record?.providerSwitchedAtFence !== undefined &&
+    submission.fence < record.providerSwitchedAtFence &&
+    !submission.targetSelection
+    ? undefined
+    : submission.options
 }
 
 /** Run pre-dispatch baseline capture/restore-fence wait; fail closed with a rejected outcome on fence timeout. */

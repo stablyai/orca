@@ -1,3 +1,4 @@
+import type { DragPointerSession } from './drag-pointer-match'
 import type { RootProjectHeaderDrag } from './root-project-header-drop'
 import type { PointerEvent } from 'react'
 
@@ -32,6 +33,7 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
   getScrollContainer: () => HTMLElement | null
   /** Drag a floating copy of the row, as workspace rows do, rather than lifting it in place. */
   floatingPreview?: boolean
+  onWindowDrop?: (event: globalThis.PointerEvent, groupId: string) => boolean
 }
 
 export type ProjectGroupHeaderDragController = {
@@ -39,15 +41,12 @@ export type ProjectGroupHeaderDragController = {
   onHandlePointerDown: (event: PointerEvent<HTMLElement>, groupId: string) => void
 }
 
-export type ProjectGroupHeaderDragSession = {
+export type ProjectGroupHeaderDragSession = DragPointerSession & {
   groupId: string
   bucketKey: ProjectGroupHeaderDragBucketKey
   sidebarProjectGroupHeaderIds: readonly string[]
   rootProjectHeaderKeys?: readonly string[]
   rootProjectHeaderHostId?: string
-  pointerId: number
-  pointerType: string
-  aliasedPointerId: number | null
   headerRects: ProjectGroupHeaderDragRect[]
   handleEl: HTMLElement
   startX: number

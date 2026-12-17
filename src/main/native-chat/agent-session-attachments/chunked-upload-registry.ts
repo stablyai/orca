@@ -30,24 +30,25 @@ export class ChunkedUploadRegistry<T> {
     return this.entries.size
   }
 
-  create(build: (uploadId: string) => T): string {
+  /** Staging starts I/O immediately. The first idle period begins when it settles. */
+  createWorking(build: (uploadId: string) => T): { uploadId: string; upload: T } {
     this.pruneExpired()
     if (this.entries.size >= this.options.maxConcurrent) {
       throw new Error(this.options.tooManyMessage)
     }
     const uploadId = randomUUID()
+    const upload = build(uploadId)
     this.entries.set(uploadId, {
-      value: build(uploadId),
-      expiresAt: Date.now() + this.options.ttlMs,
-      ttlTimer: this.scheduleExpiry(uploadId),
-      working: false,
+      value: upload,
+      expiresAt: Number.POSITIVE_INFINITY,
+      ttlTimer: undefined,
+      working: true,
       retired: false
     })
-    return uploadId
+    return { uploadId, upload }
   }
 
   require(uploadId: string): T {
-    this.pruneExpired()
     const value = this.peek(uploadId)
     if (value === undefined) {
       throw new Error(this.options.notFoundMessage)

@@ -41,6 +41,8 @@ export type DetachedRustPtyHostOptions = {
   }) => unknown
   commitHostOwnership?: () => Promise<void>
   isOwnedByAnotherDaemon?: () => Promise<boolean>
+  /** True once a host another daemon owned is stopped, so the caller launches a fresh one. */
+  retireOrphanedHost?: (hostPid: number, shutdownHost: () => Promise<void>) => Promise<boolean>
 }
 
 export type DetachedRustPtySessionSummary = {
@@ -214,6 +216,8 @@ export async function ensureDetachedRustPtyHostServer(
     endpoint.tokenPath,
     '--pid-file',
     endpoint.pidPath,
+    // Keep pre- and post-handover Windows PTY descendants bound to orca-terminal-host's own kill-on-close job.
+    ...(process.platform === 'win32' ? ['--kill-on-close-job'] : []),
     ...(options?.idleTimeoutMs ? ['--idle-timeout-ms', String(options.idleTimeoutMs)] : [])
   ]
   if (options?.wrapLaunch) {

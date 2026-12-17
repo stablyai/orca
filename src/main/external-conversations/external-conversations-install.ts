@@ -7,7 +7,7 @@ import {
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import type { AgentTransitionDetector } from '../agent-hooks/observations/agent-transition-detector'
 import type { RuntimeWorktreeLifecycleEvent } from '../runtime/workspaces/lifecycle/worktree-lifecycle-event'
-import { isRefOf } from '../../shared/connector-place-names'
+import { createRuntimePlaceNamer, type LarkPlaceNameResolver } from './external-conversation-place'
 import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
 import type { Bot } from '../../shared/bot-types'
 import {
@@ -49,6 +49,7 @@ import {
 } from '../../shared/connector-cloud-features'
 import { ownsHostReadMarks } from '../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
+import { wakeReplyDrainers } from './connector-replies-filled'
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
 export function installExternalConversations(
@@ -81,7 +82,7 @@ export function installExternalConversations(
     telegramHost?: {
       repliesFilled(): void
     } | null
-    larkHost?: { repliesFilled(): void } | null
+    larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
   }
 ): {
   current(): ExternalConversationSeam | null
@@ -120,7 +121,13 @@ export function installExternalConversations(
       store,
       cloud: () => runtime.getConnectorCloud?.() ?? null,
       ...(store.flushPendingOrThrowAsync
-        ? { flush: () => store.flushPendingOrThrowAsync!({ drainToStableGeneration: false }) }
+        ? {
+            flush: () =>
+              store.flushPendingOrThrowAsync!({
+                drainToStableGeneration: false,
+                trackedOnly: true
+              })
+          }
         : {}),
       answerPending: (link, turnId) =>
         // At startup the chat host may not be in yet: read the outbox only once it is. A read that
@@ -155,15 +162,11 @@ export function installExternalConversations(
       readHookRow: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
       onAgentPaneChange: (listener) => runtime.agentTransitions.subscribe(listener),
       onLinked: () => runtime.onConversationLinked?.(),
+      chatHost: getStructuredAgentSessionHost,
       askerImages: connectorTurnImages({
         cloud: () => runtime.getConnectorCloud?.() ?? null
       }),
-      // An older cloud without refs names no channel; the row then shows Slack's name.
-      nameChannel: async (botId, channelId) => {
-        const resolve = runtime.getConnectorCloud?.()?.refResolver()
-        const label = resolve ? (await resolve(botId, 'slack', 'place', channelId)).label : null
-        return label && !isRefOf('slack', label) ? label : null
-      },
+      namePlace: createRuntimePlaceNamer(runtime),
       // Keyed by the chat's /clear root, as it was recorded.
       actsForOf: (sessionId) => {
         const recorded = readBotConversationActsFor(
@@ -210,16 +213,13 @@ function connectorReplyOutbox(
   runtime: {
     getConnectorCloud?: () => { repliesFilled(): void } | null
     telegramHost?: { repliesFilled(): void } | null
-    larkHost?: { repliesFilled(): void } | null
+    larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
     structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
   },
   signal: AbortSignal
 ): { fill: ConversationReplyFill; admitted: (sessionId: string) => void } {
   const journal = () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
-  const filled = () =>
-    [runtime.getConnectorCloud?.(), runtime.telegramHost, runtime.larkHost].forEach((c) =>
-      c?.repliesFilled()
-    )
+  const filled = () => wakeReplyDrainers(runtime)
   const usageLimitDisposition = async (sessionId: string, turnItemId: string) =>
     getStructuredAgentSessionHost()?.usageLimitContinue.disposition(sessionId, turnItemId)
   const { retry, settleWith } = liveEmptyTurnRetry(journal, getStructuredAgentSessionHost, signal)
@@ -239,7 +239,10 @@ function connectorReplyOutbox(
     chat: getStructuredAgentSessionHost,
     hasSession: (id) => getStructuredAgentSessionHost()?.deps.store.getConversation(id) != null,
     isBot: (id) => findLinksForSession(store, id).some(({ link }) => Boolean(link.bot)),
-    agentOf: (sessionId) => findLinkForSession(store, sessionId)?.link.agent ?? '',
+    agentOf: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.provider ??
+      findLinkForSession(store, sessionId)?.link.agent ??
+      '',
     fillTurn: fill,
     filled,
     usageLimitDisposition,

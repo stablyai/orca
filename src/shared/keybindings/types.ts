@@ -106,6 +106,7 @@ export type KeybindingActionId =
   | 'editor.nextChange'
   | 'editor.navigateBack'
   | 'editor.navigateForward'
+  | 'editor.goToSymbolInWorkspace'
   | 'editor.addReviewNote'
   | 'sourceControl.sendReviewNotes'
   | 'fileExplorer.undo'

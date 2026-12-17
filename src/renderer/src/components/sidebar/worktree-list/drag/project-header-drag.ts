@@ -21,9 +21,10 @@ import {
 import { createProjectHeaderDragSession } from './project-header-drag-start'
 import { getWorktreeSidebarDragAutoscroll } from './worktree-sidebar-drag-autoscroll'
 import { hasPointerBeenReleased } from './header-drag-pointer-release'
-import { attachHeaderDragWindowListeners } from './header-drag-pointer-match'
+import { attachDragPointerWindowListeners } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { useHeaderDragBodyCursor } from './header-drag-body-cursor'
+import { dropProjectOutsideWindow } from './sidebar-window-drop'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 // Virtualized rows can unmount during drag; pointer events and cached header geometry avoid stale drop targets.
@@ -220,7 +221,7 @@ export function useRepoHeaderDrag({
     if (!sessionArmed) {
       return
     }
-    const detachListeners = attachHeaderDragWindowListeners({
+    const detachListeners = attachDragPointerWindowListeners({
       getSession: () => dragSessionRef.current,
       onMove: (session, e) => {
         if (hasPointerBeenReleased(e)) {
@@ -251,7 +252,11 @@ export function useRepoHeaderDrag({
         applyDrop(session.repo.id, computeDrop(e.clientY))
         ensureAutoscroll()
       },
-      onEnd: (commit) => endDrag(commit),
+      onEnd: (commit, event) => {
+        const session = dragSessionRef.current
+        const moved = commit && session?.promoted && dropProjectOutsideWindow(event, session.repo)
+        endDrag(commit && !moved)
+      },
       onCancel: () => endDrag(false)
     })
     return () => {

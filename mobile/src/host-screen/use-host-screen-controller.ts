@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useLocalSearchParams, usePathname } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -35,7 +35,8 @@ import { useRetryTooLargeServers } from './catalog/use-retry-too-large-servers'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { classifyConnection } from '../transport/connection/connection-health'
 import { useHostBots } from '../bots/use-host-bots'
-import type { BotsChangeScope } from '../worktree/execution-hosts/host-worktree-refresh'
+import { useQueryClient } from '@tanstack/react-query'
+import { refreshBotListing } from '../bots/host-bot-listing-query'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 
 export type HostScreenProps = {
@@ -100,14 +101,7 @@ export function useHostScreenController({
 
   useHostScreenIdentity({ client, hostId, state })
   const sidebarFeed = useSwitchedHostSidebarFeed(client, hostId, !hidden)
-  // The host's botsChanged re-reads its own bots; a reconnect or the foreground, every host's.
-  const [botsChangeKeys, noteBotsChanged] = useReducer(
-    (keys: Record<BotsChangeScope, number>, scope: BotsChangeScope) => ({
-      ...keys,
-      [scope]: keys[scope] + 1
-    }),
-    { host: 0, 'host-threads': 0, 'host-own-work': 0, 'every-host': 0 }
-  )
+  const queryClient = useQueryClient()
   // The computer New bot starts on, while it is open.
   const [newBotHostId, setNewBotHostId] = useState<ExecutionHostId | null>(null)
   // Close sidebar-owned sheets if the sidebar collapses (e.g. flattening out of book posture).
@@ -142,8 +136,7 @@ export function useHostScreenController({
     hostId,
     sidebarFeed: sidebarFeed?.triggers ?? null,
     state,
-    syncViewSettingsFromDesktop: settings.syncViewSettingsFromDesktop,
-    onBotsChanged: noteBotsChanged
+    syncViewSettingsFromDesktop: settings.syncViewSettingsFromDesktop
   })
   // Opening a desktop's screen reads its too-large servers once more.
   useRetryTooLargeServers(catalog.subscribed ? client : null, hostId, hostCapabilities)
@@ -174,6 +167,10 @@ export function useHostScreenController({
     router,
     state
   })
+  const { navigationSeqRef } = actions
+  useEffect(() => {
+    navigationSeqRef.current += 1
+  }, [navigationSeqRef, pathname])
 
   const hostPlatform = useResolvedHostPlatform(state, hostId)
   const { worktrees: displayWorktrees, hostContextOf } = useHostDisplayWorktrees(
@@ -181,26 +178,27 @@ export function useHostScreenController({
     state,
     hostPlatform
   )
-  // Row identities, so a workspace swapped for another of the same count still rereads the bots.
-  const botRowsKey = useMemo(
-    () => displayWorktrees.map((row) => `${row.hostId ?? ''}|${row.worktreeId}`).join('\n'),
-    [displayWorktrees]
-  )
-  const bots = useHostBots({
+  const hostBots = useHostBots({
     client,
     pairedHostId: hostId,
     connState,
     hostCapabilities,
     hostLabel: state.hostName,
     serverHosts: state.serverWorkspaces.hosts,
-    rowsKey: botRowsKey,
-    changeKey: botsChangeKeys['every-host'],
-    pairedChangeKey:
-      botsChangeKeys.host + botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work'],
-    pairedThreadsKey: botsChangeKeys['host-threads'],
-    pairedOwnWorkKey: botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work'],
+    confirmedServerHosts: catalog.relayHostsSnapshot,
+    refreshGeneration: catalog.refreshGeneration,
     paused: hidden
   })
+  const bots = hostBots.listings
+  const botsLoading =
+    !hidden &&
+    connState === 'connected' &&
+    !hostBots.botsOff &&
+    (hostBots.pending ||
+      catalog.relayDiscoveryPending ||
+      (catalog.initialCatalogPending && !hostBots.localConfirmedEmpty))
+  const botsDiscoveryFailed =
+    !hidden && connState === 'connected' && !hostBots.botsOff && catalog.relayDiscoveryFailed
   const sectionsResult = useHostListSections({
     client,
     connected: connState === 'connected',
@@ -213,6 +211,8 @@ export function useHostScreenController({
     hostCapabilities,
     state,
     bots,
+    botsLoading,
+    botsDiscoveryFailed,
     capBots: !embedded && !isWideLayout,
     refreshGeneration: catalog.refreshGeneration,
     hidden
@@ -284,8 +284,10 @@ export function useHostScreenController({
       hostId: newBotHostId,
       open: setNewBotHostId,
       // Its Home is a new row too; hosts that don't push rows would leave it to the backstop poll.
-      created: () => {
-        noteBotsChanged('every-host')
+      created: (exec: ExecutionHostId) => {
+        if (hostId) {
+          refreshBotListing(queryClient, hostId, exec)
+        }
         void catalog.fetchWorktrees()
       }
     }

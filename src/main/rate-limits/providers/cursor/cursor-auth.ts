@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { readKeychainPassword } from '../../../macos-keychain/generic-password'
 import { readCursorLinuxKeyringSecret } from './cursor-linux-keyring'
+import type { CursorKeychainPrompt } from './cursor-keychain-prompt'
 import { decodeCursorIdeToken, readCursorWindowsDpapiSecret } from './cursor-windows-safe-storage'
 import {
   getCursorCliAuthPath,
@@ -39,7 +40,7 @@ export type CursorAuthSession = CursorIdentity & {
 
 export type CursorAuthReadResult =
   | { status: 'missing' }
-  | { status: 'error'; error: string }
+  | { status: 'error'; error: string; failureKind?: 'keychain-unavailable' }
   | { status: 'ok'; session: CursorAuthSession }
 
 const EMPTY_IDENTITY: CursorIdentity = {
@@ -223,6 +224,7 @@ function desktopIdentity(profile: CursorDesktopProfile): CursorIdentity {
 }
 
 export type CursorAuthReadOptions = {
+  prompt?: CursorKeychainPrompt
   cliAuthPath?: string
   cliConfigPath?: string
   desktopStateDbPath?: string
@@ -308,8 +310,13 @@ export async function readCursorAuthSession(
     const ideToken = await decodeCursorIdeToken(
       stored,
       desktopDbPath,
-      options.retryLinuxKeyringError === true
+      options.retryLinuxKeyringError === true,
+      options.prompt
     )
+    if (process.platform === 'darwin' && ideToken.status !== 'ok') {
+      const error = 'error' in ideToken ? ideToken.error : 'Unable to decrypt the Cursor IDE login'
+      return { status: 'error', error, failureKind: 'keychain-unavailable' }
+    }
     if (ideToken.status === 'error') {
       return { status: 'error', error: ideToken.error }
     }

@@ -20,7 +20,6 @@ import {
   type SourceControlAiActionDefaults
 } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { Label } from '../../ui/label'
-import { useAppStore } from '@/store/index'
 import { useRepos } from '@/store/repos/use-repository-catalog'
 import {
   summarizeReposOverridingActionRecipe,
@@ -37,6 +36,7 @@ import { useSourceControlActionRecipeDraftState } from './source-control-action-
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSourceControlActionAgentInventory } from './use-source-control-action-agent'
+import { appStoreActions } from '@/store/actions'
 
 type SourceControlAiActionRecipeDefaultsProps = {
   config: SourceControlAiSettings
@@ -118,8 +118,8 @@ export function SourceControlAiActionRecipeDefaults({
       ) as Record<SourceControlActionId, SourceControlActionRecipeOverrideSummary>,
     [repos]
   )
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const {
     actionRecipeDraftState,
     savingActionTemplateIds,
@@ -218,7 +218,7 @@ export function SourceControlAiActionRecipeDefaults({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.SourceControlAiActionRecipeDefaults.bf84dea6af',
-            'Use variables only when you want Orca to inject context. Leave the agent as default to follow your normal agent preference.'
+            'Use variables to include context. Default follows your preferred agent.'
           )}
         </p>
       </div>

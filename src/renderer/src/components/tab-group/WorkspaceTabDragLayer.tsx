@@ -46,10 +46,12 @@ export function WorkspaceTabDragLayer({
           hoveredTabInsertion: dragSplit.hoveredTabInsertion,
           setDragRootNode: dragSplit.setDragRootNode
         })}
-        {/* Keep the source tab anchored while a portal ghost follows the cursor beyond the clipped strip. */}
-        <DragOverlay dropAnimation={null}>
-          {dragSplit.activeDrag ? <TabDragPreview drag={dragSplit.activeDrag} /> : null}
-        </DragOverlay>
+        {/* Unmount DragOverlay with activeDrag so dnd-kit's AnimationManager does not clone-and-teardown across extra commits when dropAnimation is null. */}
+        {dragSplit.activeDrag ? (
+          <DragOverlay dropAnimation={null}>
+            <TabDragPreview drag={dragSplit.activeDrag} />
+          </DragOverlay>
+        ) : null}
         {dragSplit.hoveredDropTarget &&
         dragSplit.hoveredDropTarget.zone !== 'center' &&
         dragSplit.hoveredDropTarget.panelRect ? (
