@@ -289,7 +289,10 @@ function ActivityThreadHoverCardContent({
 
         {/* Ports */}
         {foundation.workspacePorts.length > 0 && (
-          <WorktreeCardPortsDetails ports={foundation.workspacePorts} />
+          <WorktreeCardPortsDetails
+            ports={foundation.workspacePorts}
+            runtimeTarget={foundation.workspacePortTarget}
+          />
         )}
       </SelectedTextCopyMenu>
     </HoverCardContent>

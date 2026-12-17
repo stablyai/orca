@@ -1,6 +1,5 @@
 import { useAppStore } from '@/store/index'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   ClaudeAccountSelectResult,
@@ -17,14 +16,13 @@ import {
   warnUncheckedSessions
 } from './claude-account-switch-toasts'
 import { getClaudeAccountLabel } from './claude-account-label'
+import { applySmartSwitchSessions } from './account-switch-smart-sessions'
 import {
-  applySmartSwitchSessions,
-  createAccountSwitchPromptStore,
-  currentPtyIds,
-  pickedSwitchSessions,
-  type AccountSwitchPrompt,
-  type AccountSwitchPromptAnswer
-} from './account-switch-prompt'
+  claudeAccountSwitchPromptStore,
+  queueClaudeRestarts,
+  readClaudeRunningSessionsPolicy,
+  type ClaudeAccountSwitchPromptSessions
+} from './claude-account-switch-prompt'
 import { moveUnheldClaudeSessions } from './claude-account-switch-unheld-sessions'
 import {
   claudeLaunchAccountId,
@@ -32,28 +30,22 @@ import {
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   findClaudeSwitchSessions,
-  findQueuedClaudeRestartsOnAccount,
-  type ClaudeSessionMoveCandidate,
-  type ClaudeSwitchSessions
+  findQueuedClaudeRestartsOnAccount
 } from '../agent-session/accounts/claude/claude-session-account-move'
 
-export type ClaudeAccountSwitchPromptSessions = {
-  onAccount: ClaudeSessionMoveCandidate[]
-  elsewhere: (ClaudeSessionMoveCandidate & { accountLabel: string })[]
-  cantMove: ClaudeSwitchSessions['cantMove']
-}
-
-export type ClaudeAccountSwitchPrompt = Omit<AccountSwitchPrompt, 'sessions'> & {
-  sessions: ClaudeAccountSwitchPromptSessions
-}
+export {
+  answerClaudeAccountSwitchPrompt,
+  getClaudeAccountSwitchPrompt,
+  readClaudeRunningSessionsPolicy,
+  subscribeClaudeAccountSwitchPrompt,
+  type ClaudeAccountSwitchPrompt,
+  type ClaudeAccountSwitchPromptSessions
+} from './claude-account-switch-prompt'
 
 const HELD_TOAST_ID = 'claude-account-switch-held'
 let switchGeneration = 0
 const hostAskGenerationByOwner = new Map<string, number>()
-const promptStore = createAccountSwitchPromptStore<ClaudeAccountSwitchPrompt>()
-const setPrompt = promptStore.set
-export const getClaudeAccountSwitchPrompt = promptStore.get
-export const subscribeClaudeAccountSwitchPrompt = promptStore.subscribe
+const setPrompt = claudeAccountSwitchPromptStore.set
 
 function hostOwnerKey(owner: RuntimeClientTarget): string {
   return owner.kind === 'local' ? 'local' : `environment:${owner.environmentId}`
@@ -68,28 +60,6 @@ function nextHostAskGeneration(ownerKey: string): number {
   hostAskGenerationByOwner.set(ownerKey, next)
   dismissHostAskToast(hostAskToastId(ownerKey))
   return next
-}
-
-function queueClaudeRestarts(ptyIds: string[]): void {
-  useAppStore.getState().queuePaneAccountRestarts(ptyIds, 'claude')
-}
-
-/** Answers the open dialog. "Don't ask again" only turns restarts on, as native chat's resume prompt does. */
-export const answerClaudeAccountSwitchPrompt: AccountSwitchPromptAnswer = (
-  answer,
-  options = {}
-) => {
-  const request = promptStore.get()
-  if (!request) {
-    return
-  }
-  setPrompt(null)
-  if (answer === 'restart') {
-    queueClaudeRestarts(currentPtyIds(pickedSwitchSessions(request.sessions, options.ptyIds)))
-  }
-  if (options.dontAskAgain) {
-    void useAppStore.getState().updateSettings({ claudeAccountSwitchRunningSessions: 'restart' })
-  }
 }
 
 export type ClaudeAccountSnapshot = {
@@ -288,12 +258,4 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     announceHostMove(hostMove, before, after, restartUnheld, toastId)
   }
   return 'handled'
-}
-
-export function readClaudeRunningSessionsPolicy(
-  madeElsewhere?: true
-): ClaudeAccountSwitchRunningSessions {
-  const policy = useAppStore.getState().settings?.claudeAccountSwitchRunningSessions ?? 'ask'
-  // Why: no one at the phone sees a dialog here.
-  return policy === 'ask' && madeElsewhere ? 'restart' : policy
 }
