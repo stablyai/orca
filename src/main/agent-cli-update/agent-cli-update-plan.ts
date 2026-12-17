@@ -87,12 +87,13 @@ export function updatePlan(
 export async function latestReleaseFor(
   agent: AgentCliUpdateAgent,
   cli: OwnAgentCli,
-  installed: string
+  installed: string,
+  afterUpdate = false
 ): Promise<string | null> {
   const managedPackage = managedPackageOf(agent, cli, installed)
   const definition = agentCliUpdateDefinition(agent)
   if (!managedPackage) {
-    return latestAgentCliRelease(definition.latest(installed, cli.realPath, cli.env))
+    return latestAgentCliRelease(definition.latest(installed, cli.realPath, cli), afterUpdate)
   }
   const offered = await managedPackage.candidateVersion(installed)
   const latest = offered && asCliReports(agent, offered)

@@ -260,7 +260,7 @@ async function updateAgentCli(
     }
     return { ok: true }
   }
-  const latest = after ? await latestReleaseFor(agent, updated, after) : null
+  const latest = after ? await latestReleaseFor(agent, updated, after, true) : null
   return manualUpdateResult(agent, updated, after, latest, result, command)
 }
 

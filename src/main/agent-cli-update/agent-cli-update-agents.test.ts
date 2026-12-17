@@ -213,33 +213,38 @@ describe('cursor and grok unified CLI release sources', () => {
       '/Users/a/.local/share/cursor-agent/versions/2026.12.04-3564be9/cursor-agent',
       { kind: 'acp-registry', id: 'cursor' }
     ],
+    // Native, npm and unified installs each follow another feed, which only Grok's own check knows.
     [
       'grok',
-      '2.0.15',
-      '/Users/a/.grok/downloads/agent-host-2.0.15-macos-aarch64',
-      { kind: 'grok-unified' }
+      '1.0.110',
+      '/Users/a/.grok/downloads/grok-macos-aarch64',
+      { kind: 'grok-update-check' }
     ],
+    ['grok', '1.0.100', 'C:\\Users\\a\\.grok\\bin\\grok.exe', { kind: 'grok-update-check' }],
+    // Homebrew's cask is the unified build, and can trail the feed Grok's own check reads.
     [
       'grok',
-      '2.0.15',
-      'C:\\Users\\a\\.grok\\bin\\grok.exe',
-      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
-    ],
-    ['grok', '1.0.106', '/Users/a/.grok/bin/grok', { kind: 'npm', package: '@xai-official/grok' }],
-    [
-      'grok',
-      '2.0.0',
-      '/usr/local/lib/node_modules/@xai-official/grok/bin/grok',
-      { kind: 'npm', package: '@xai-official/grok' }
-    ],
-    [
-      'grok',
-      '2.0.0',
-      '/opt/homebrew/bin/grok',
-      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
+      '2.0.21',
+      '/opt/homebrew/Caskroom/grok-build/2.0.21/agent-host-2.0.21-macos-aarch64',
+      { kind: 'homebrew-cask', cask: 'grok-build' }
     ]
   ] as const)('%s %s at %s', (agent, installed, realPath, expected) => {
     expect(agentCliUpdateDefinition(agent).latest(installed, realPath)).toMatchObject(expected)
+  })
+
+  // `grok update` changes nothing on these installs.
+  it.each([
+    [
+      '/opt/homebrew/Caskroom/grok-build/2.0.21/agent-host-2.0.21-macos-aarch64',
+      { runnable: false, command: 'brew upgrade --cask grok-build' }
+    ],
+    [
+      'C:\\Users\\a\\AppData\\Local\\Microsoft\\WinGet\\Packages\\xAI.GrokBuild_Microsoft.Winget.Source_8wekyb3d8bbwe\\grok.exe',
+      { runnable: false, command: 'winget upgrade --id xAI.GrokBuild -e' }
+    ],
+    ['/Users/a/.grok/downloads/grok-macos-aarch64', SELF_UPDATE]
+  ])('grok at %s updates through its owner', (realPath, plan) => {
+    expect(agentCliUpdateDefinition('grok').plan('1.0.110', realPath)).toEqual(plan)
   })
 
   it('strips calendar commit hashes while preserving unified semver prereleases', () => {
