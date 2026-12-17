@@ -3,7 +3,7 @@ import { unlink } from 'node:fs/promises'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import {
   updatePendingCookieImports,
-  readBrowserSessionStartupMeta,
+  readBrowserSessionSnapshot,
   type BrowserSessionSnapshot,
   type PendingBrowserCookieImport
 } from '../../sessions/profiles/browser-session-meta-store'
@@ -82,7 +82,11 @@ export async function clearPendingBrowserCookieImport({
   defaultPartition,
   partition
 }: PendingCookieImportTarget & { partition: string }): Promise<void> {
-  const snapshot = await readBrowserSessionStartupMeta(metadataPath, defaultPartition)
+  const snapshot = await readBrowserSessionSnapshot(
+    metadataPath,
+    defaultPartition,
+    'cookie-cleanup'
+  )
   const pending = snapshot.meta.pendingCookieImports[partition]
   if (!pending) {
     return

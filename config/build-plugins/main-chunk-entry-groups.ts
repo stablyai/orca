@@ -4,7 +4,7 @@ import {
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
   PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK,
-  WSL_CLI_RECONCILIATION_ROOT
+  WSL_STARTUP_ROOT_SUFFIXES
 } from './main-chunk-classification-rules'
 
 // Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
@@ -296,9 +296,7 @@ export function classifyMainLazyChunk(id: string): string {
   // Windows host and automatic move recovery run independently of drive conversion requests.
   if (
     /\/src\/main\/ipc\/wsl\/(?!wsl-drive-)/.test(normalized) ||
-    normalized.endsWith(WSL_CLI_RECONCILIATION_ROOT) ||
-    normalized.endsWith('/wsl-move-main-startup.ts') ||
-    normalized.endsWith('/wsl-usage-reporter.ts')
+    WSL_STARTUP_ROOT_SUFFIXES.some((suffix) => normalized.endsWith(suffix))
   ) {
     return `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`
   }

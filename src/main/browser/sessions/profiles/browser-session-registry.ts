@@ -15,7 +15,7 @@ import {
   getCachedBrowserExtensionIds,
   loadBrowserSessionMeta,
   persistBrowserSessionMeta,
-  readBrowserSessionStartupMeta,
+  readBrowserSessionSnapshot,
   type BrowserExtensionIdLists,
   type BrowserSessionMeta,
   type BrowserSessionMetaUpdate
@@ -109,7 +109,7 @@ class BrowserSessionRegistry {
   // Restore persisted profile metadata without eagerly materializing Chromium StoragePartitions.
   async initializeBrowserSessionsFromPersistedState(): Promise<boolean> {
     const { metadataPath, defaultPartition, activeOrcaProfileId } = this
-    const snapshot = await readBrowserSessionStartupMeta(metadataPath, defaultPartition)
+    const snapshot = await readBrowserSessionSnapshot(metadataPath, defaultPartition, 'startup')
     const { meta, profilesRead } = snapshot
     // Replay cookies before Chromium opens the live DB via session.fromPartition.
     if (Object.keys(meta.pendingCookieImports).length > 0) {

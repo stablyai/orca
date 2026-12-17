@@ -40,8 +40,16 @@ export const WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES = [
   '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts'
 ] as const
 
-export const WSL_CLI_RECONCILIATION_ROOT =
-  '/src/main/cli/wsl/wsl-cli-registration-reconciliation.ts'
+export const WSL_STARTUP_ROOT_SUFFIXES = [
+  '/src/main/cli/wsl/wsl-cli-registration-reconciliation.ts',
+  '/src/main/persistence/moving-wsl-projects/startup/wsl-move-main-startup.ts',
+  '/src/main/telemetry/wsl-usage-reporter.ts',
+  // A restored WSL editor starts its watcher before any workspace command.
+  '/src/main/ipc/filesystem/watchers/filesystem-watcher-wsl.ts',
+  '/src/main/ipc/filesystem/watchers/filesystem-watcher-wsl-root-stat-retry.ts',
+  '/src/main/ipc/filesystem/watchers/wsl-watcher-process-exit.ts',
+  '/src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts'
+] as const
 
 export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-foundation.ts',
@@ -57,6 +65,13 @@ export const DESKTOP_BOOT_ROOT_SUFFIXES = [
 
 // Post-first-paint startup maintenance, recovery, and push helpers stay isolated from heavy lazy domains.
 export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
+  // Diagnostics and restart hooks can run without ever opening a browser.
+  '/src/main/crash-reporting/capture/gpu-crash-diagnostics.ts',
+  '/src/main/crash-reporting/process-exits/process-gone-recorder.ts',
+  '/src/main/crash-reporting/minidumps/minidump-file-source.ts',
+  '/src/main/crash-reporting/minidumps/minidump-crash-signature.ts',
+  '/src/main/providers/accounts/agent-auth-restart-preservation.ts',
+  '/src/main/core-desktop/update-restart-preservation.ts',
   '/src/main/startup/profile-startup/dev-education-suppression.ts',
   '/src/main/startup/quit/installed-bundle-replaced-prompt.ts',
   '/src/main/startup/pty-startup/legacy-worker-renderer-recovery.ts',

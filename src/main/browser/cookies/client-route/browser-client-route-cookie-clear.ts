@@ -9,8 +9,13 @@ export async function clearClientRouteProfileCookies(
   environmentId: string,
   profileId: string
 ): Promise<boolean | null> {
-  await whenBrowserRoutePartitionsReady()
   const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(environmentId)
+  const isCurrent = () =>
+    getPairedRuntimeBrowserClientRouteIdentity(environmentId) === routeIdentity
+  await whenBrowserRoutePartitionsReady()
+  if (!isCurrent()) {
+    return false
+  }
   if (!routeIdentity) {
     return null
   }
@@ -21,5 +26,5 @@ export async function clearClientRouteProfileCookies(
   if (partition !== null) {
     await clearRoutePartitionCookies(partition)
   }
-  return true
+  return isCurrent()
 }

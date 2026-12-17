@@ -100,7 +100,6 @@ function isPendingBrowserCookieImport(entry: unknown): entry is PendingBrowserCo
 
 function parseBrowserSessionMeta(
   raw: string,
-  path: string,
   defaultPartition: string,
   strict = false,
   revision?: string
@@ -146,7 +145,6 @@ function parseBrowserSessionMeta(
     enabledExtensionIdsByProfileId: parseEnabledExtensionIds(data?.enabledExtensionIdsByProfileId),
     pinnedExtensionIdsByProfileId: parseEnabledExtensionIds(data?.pinnedExtensionIdsByProfileId)
   }
-  cacheExtensionIds(path, meta)
   return { meta, profilesRead, revision: valid ? revision : undefined }
 }
 
@@ -155,27 +153,33 @@ async function metadataRevision(path: string): Promise<string> {
   return `${file.dev}:${file.ino}:${file.size}:${file.mtimeNs}:${file.ctimeNs}`
 }
 
-export async function readBrowserSessionStartupMeta(
+export async function readBrowserSessionSnapshot(
   path: string,
-  defaultPartition: string
+  defaultPartition: string,
+  purpose: 'startup' | 'cookie-cleanup'
 ): Promise<BrowserSessionSnapshot> {
+  const previous = extensionIdsByPath.get(path)
+  let snapshot: BrowserSessionSnapshot
   try {
     const revision = await metadataRevision(path)
-    return parseBrowserSessionMeta(
+    snapshot = parseBrowserSessionMeta(
       await readFile(path, 'utf8'),
-      path,
       defaultPartition,
       false,
       revision
     )
   } catch (error) {
-    const meta = emptyBrowserSessionMeta()
+    snapshot = { meta: emptyBrowserSessionMeta(), profilesRead: false }
     // A lock or a corrupt file should still allow a later read to recover the extension lists.
-    if (isMissingMetaError(error)) {
-      cacheExtensionIds(path, meta)
+    if (!isMissingMetaError(error)) {
+      return snapshot
     }
-    return { meta, profilesRead: false }
   }
+  // A synchronous edit during startup has already published newer lists.
+  if (purpose === 'startup' && extensionIdsByPath.get(path) === previous) {
+    cacheExtensionIds(path, snapshot.meta)
+  }
+  return snapshot
 }
 
 const snapshotWrites = new Map<string, Promise<void>>()
@@ -222,7 +226,7 @@ export async function updatePendingCookieImports(
       if (attempt >= 2) {
         throw new Error('browser_session_meta_changed')
       }
-      current = await readBrowserSessionStartupMeta(path, defaultPartition)
+      current = await readBrowserSessionSnapshot(path, defaultPartition, 'cookie-cleanup')
     }
   })
 }
@@ -237,7 +241,9 @@ export function loadBrowserSessionMeta(
   try {
     path = resolveMetadataPath()
     const raw = readFileSync(path, 'utf-8')
-    return parseBrowserSessionMeta(raw, path, defaultPartition, options?.strict).meta
+    const { meta } = parseBrowserSessionMeta(raw, defaultPartition, options?.strict)
+    cacheExtensionIds(path, meta)
+    return meta
   } catch (error) {
     if (options?.strict && (path === null || !isMissingMetaError(error))) {
       throw error
