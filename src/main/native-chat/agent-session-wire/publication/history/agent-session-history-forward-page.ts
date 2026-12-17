@@ -6,6 +6,7 @@ import { projectJournalBatch } from './agent-session-journal-batch'
 import { buildAgentSessionHistoryPage } from './agent-session-history-page-result'
 import {
   historyContentBytes,
+  historyFormBytes,
   type HistoryReader,
   measureHistoryItem,
   oversizedHistoryItem,
@@ -88,7 +89,7 @@ export function readAgentSessionForwardHistory(
   let items = projected.batch.items
   if (contentBytes > reader.budgetBytes) {
     items = items.map((formed) => {
-      const bytes = formed.bytes + (submissionBytes.get(formed.item.itemId) ?? 0)
+      const bytes = historyFormBytes(formed) + (submissionBytes.get(formed.item.itemId) ?? 0)
       return bytes > reader.budgetBytes
         ? measureHistoryItem(oversizedHistoryItem(formed.item))
         : formed

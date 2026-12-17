@@ -64,7 +64,11 @@ function projectItems(
     submissionBytesByItemId(content.submissions)
   )
   // Display metadata must not consume the envelope reserve or displace existing history.
-  return bytes <= budgetBytes ? items : content.items
+  if (bytes <= budgetBytes) {
+    return items
+  }
+  // Admission already reserved owner labels. Only the optional device names may be discarded.
+  return ctx.clientKind === 'runtime' ? content.items.map(pairedAutomationCard) : content.items
 }
 
 function projectPage(
