@@ -1,13 +1,15 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { Row } from '../row-types'
+import type { SidebarHostPlacement } from '../sections/sidebar-project-node'
 
 /** A project header's copy for one host: that host's registration, count and workspaces. */
 export function localizeProjectHeader(
   row: Extract<Row, { type: 'header' }>,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  placement?: SidebarHostPlacement
 ): Extract<Row, { type: 'header' }> {
   const { hostRepos, ...projectHeader } = row
-  const repo = hostRepos?.get(hostId)
+  const repo = placement?.repo ?? hostRepos?.get(hostId)
   if (!repo) {
     return row
   }
@@ -16,8 +18,8 @@ export function localizeProjectHeader(
     repo,
     anchorRepo: row.repo,
     hostId,
-    count: row.hostWorktreeCounts?.get(hostId) ?? 0,
-    worktreeIds: row.hostWorktreeIds?.get(hostId) ?? []
+    count: placement ? placement.worktreeCount : (row.hostWorktreeCounts?.get(hostId) ?? 0),
+    worktreeIds: placement ? placement.worktreeIds : (row.hostWorktreeIds?.get(hostId) ?? [])
   }
 }
 

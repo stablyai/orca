@@ -4,6 +4,7 @@ import {
 } from '../drag/root-project-header-drop'
 import React from 'react'
 import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
+import { ProjectHeaderHostSummaryLabel } from './ProjectHeaderHostSummary'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
@@ -149,6 +150,8 @@ export function renderWorktreeSectionHeaderRow(
   )
   const hostContext =
     ctx.groupBy === 'repo' ? ctx.projectHeaderHostContexts?.get(row.key) : undefined
+  const hostSummary =
+    ctx.groupBy === 'repo' ? ctx.projectHeaderHostSummaries?.get(row.key) : undefined
   const repoHeaderColor = resolveProjectGroupHeaderColor({
     groupBy: ctx.groupBy,
     headerKey: row.key,
@@ -352,6 +355,7 @@ export function renderWorktreeSectionHeaderRow(
                   </div>
                   {isPinnedHeader ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
+                  {hostSummary ? <ProjectHeaderHostSummaryLabel summary={hostSummary} /> : null}
                   <RepoForkIndicator upstream={row.repo?.upstream} />
                   <FolderPathStatusIndicator status={projectGroupPathStatus} />
                   <FolderGroupWslBridgeOfflineIndicator

@@ -14,11 +14,7 @@ import {
 import { ALL_GROUP_KEY, PINNED_GROUP_KEY } from './sections/group-keys'
 import { appendOrderedGroups, type SectionAppendContext } from './sections/group-sections'
 
-import {
-  getLaneHostWorktreeScope,
-  getMixedWorktreeHostContextLabels,
-  getNoticeHostContextLabels
-} from './hosts/host-labels'
+import { getLaneHostWorktreeScope, getMixedWorktreeHostContextLabels } from './hosts/host-labels'
 import {
   buildProjectGroupingIndex,
   getProjectGroupingForRepo,
@@ -33,6 +29,10 @@ import {
   appendProjectGroupSections,
   getProjectGroupOccurrencePaths
 } from './sections/project-group-sections'
+import {
+  buildNoticeHostContextLabelByRepoId,
+  buildSidebarProjectNodes
+} from './sections/sidebar-project-node'
 import { getSidebarLineageChildren } from './lineage/pinned-section-worktrees'
 import { emitPinnedGroup } from './sections/pinned-group-rows'
 import { appendWorktreeRows, buildPendingCreationRow } from './sections/row-builders'
@@ -198,6 +198,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       orderedGroups.push([section.key, section.group])
     }
   }
+  const projectNodes = buildSidebarProjectNodes(inputs, orderedGroups, repoOf, pendingByRepo)
   const render = (collapsedGroups: Set<string>): Row[] => {
     const result: Row[] = []
     if (groupBy !== 'repo') {
@@ -214,23 +215,13 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       defaultHostId
     )
     // Project ambiguity is independent of section/host filters; repoMap decides it, candidate maps gate notice eligibility.
-    let noticeHostContextLabelByRepoId: ReturnType<typeof getNoticeHostContextLabels>
-    if (importedWorktreesByRepo.size > 0 || newExternalWorktreesInboxByRepo.size > 0) {
-      const noticeRepoIds = new Set<string>()
-      for (const repoId of importedWorktreesByRepo.keys()) {
-        noticeRepoIds.add(repoId)
-      }
-      for (const repoId of newExternalWorktreesInboxByRepo.keys()) {
-        noticeRepoIds.add(repoId)
-      }
-      noticeHostContextLabelByRepoId = getNoticeHostContextLabels(
-        noticeRepoIds,
-        repoMap.keys(),
-        repoMap,
-        projectIndex,
-        hostLabelById
-      )
-    }
+    const noticeHostContextLabelByRepoId = buildNoticeHostContextLabelByRepoId({
+      importedWorktreesByRepo,
+      newExternalWorktreesInboxByRepo,
+      repoMap,
+      projectIndex,
+      hostLabelById
+    })
     emitPinnedGroup(
       pinnedSectionWorktrees,
       repoOf,
@@ -293,6 +284,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       mixedWorktreeHostContextLabels,
       noticeHostContextLabelByRepoId,
       occurrencePlan,
+      projectNodes,
       folderPairByIdentity: folders.pairByIdentity
     }
 
@@ -317,5 +309,5 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   }
   // Only host sections read it, to place an empty group; built once per plan, on first use.
   const getProjectGroupHostIds = createProjectGroupHostLookup(repos, projectGroups, defaultHostId)
-  return { occurrencePlan, render, getProjectGroupHostIds }
+  return { occurrencePlan, render, getProjectGroupHostIds, projectNodes }
 }

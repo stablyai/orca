@@ -1,5 +1,4 @@
 import {
-  ALL_EXECUTION_HOSTS_SCOPE,
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostIdOrDefault,
   getWorktreeExecutionHostId,
@@ -24,6 +23,7 @@ import {
 import { getProjectGroupExecutionHostIdForRows, getVisibleSidebarHostIds } from './host-filtering'
 import { summarizeHostRows } from './host-section-workspace-count'
 import { localizeProjectHeader, localizeRowsToHost } from './project-header-localization'
+import type { SidebarProjectNode } from '../sections/sidebar-project-node'
 
 export type HostSectionOption = {
   id: ExecutionHostId
@@ -84,6 +84,7 @@ function getFallbackHost(hostId: ExecutionHostId, localHostLabel: string): HostS
   }
 }
 
+/** Callers gate this on `hostLayout.hostScoped`; the default view stays project-first. */
 export function addHostSectionRows(args: {
   rows: readonly Row[]
   hostOptions: readonly HostSectionOption[]
@@ -95,8 +96,8 @@ export function addHostSectionRows(args: {
   // Reuse persisted host:<hostId> collapsed-group keys across restarts.
   collapsedHostKeys?: ReadonlySet<string>
   forceCollapseHosts?: boolean
-  // Projects remain primary in the default view; explicit host filters retain operational host headers.
-  preferProjectGrouping?: boolean
+  /** Logical project nodes: host layout reads each host's registration and local counts from them. */
+  projectNodes?: ReadonlyMap<string, SidebarProjectNode>
   /** Places a project group with no rows of its own in its projects' host sections. */
   getProjectGroupHostIds?: (groupId: string) => readonly ExecutionHostId[]
 }): HostSectionRow[] {
@@ -104,13 +105,6 @@ export function addHostSectionRows(args: {
     args.visibleWorkspaceHostIds,
     args.workspaceHostScope
   )
-  if (
-    args.preferProjectGrouping &&
-    args.workspaceHostScope === ALL_EXECUTION_HOSTS_SCOPE &&
-    !args.visibleWorkspaceHostIds
-  ) {
-    return [...args.rows]
-  }
   if (visibleHostIds && visibleHostIds.length <= 1) {
     return localizeRowsToHost(args.rows, visibleHostIds[0])
   }
@@ -222,8 +216,11 @@ export function addHostSectionRows(args: {
     }
     if (row.type === 'header' && row.hostRepos) {
       // A project on several hosts heads each host's own rows, including when collapsed.
-      for (const hostId of row.hostRepos.keys()) {
-        pushHostRow(localizeProjectHeader(row, hostId), hostId)
+      const node = args.projectNodes?.get(row.key)
+      const placements = node ? [...node.hostPlacements.values()].filter((p) => p.repo) : null
+      const hostIds = placements ? placements.map((p) => p.hostId) : [...row.hostRepos.keys()]
+      for (let i = 0; i < hostIds.length; i += 1) {
+        pushHostRow(localizeProjectHeader(row, hostIds[i], placements?.[i]), hostIds[i])
       }
       continue
     }

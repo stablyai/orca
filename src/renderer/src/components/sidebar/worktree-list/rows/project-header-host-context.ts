@@ -29,15 +29,20 @@ export type ProjectHeaderHostContext = {
   detail: string
 }
 
-export function getProjectHeaderHostContexts(args: {
-  rows: readonly HostSectionRow[]
-  visibleProjectRepoIdsBySection?: ReadonlyMap<string, ReadonlySet<string>>
+export type ProjectHeaderHostSummaryEntry = ProjectHeaderHostContext & {
+  count: number
+}
+
+export type ProjectHeaderHostSummary = {
+  hosts: readonly ProjectHeaderHostSummaryEntry[]
+  total: number
+}
+
+function createHostContextLookup(args: {
   hosts: readonly ExecutionHostRegistryEntry[]
   runtimeEnvironments?: readonly ManagedOrcadEnvironmentSummary[]
   sshConnectionStates?: ReadonlyMap<string, Pick<SshConnectionState, 'managedServer'>>
-  repoMap: Map<string, Repo>
-  projectGrouping?: ProjectGroupingModel
-}): ReadonlyMap<string, ProjectHeaderHostContext> {
+}) {
   const hostRegistry = new Map(args.hosts.map((host) => [host.id, host]))
   annotateManagedOrcadExecutionHosts({
     hosts: hostRegistry,
@@ -55,6 +60,19 @@ export function getProjectHeaderHostContexts(args: {
     executionHostRouteId(hostsById, hostId)
   const hostOf = (hostId: ExecutionHostId) =>
     isRelayedWslExecutionHostId(hostId) ? hostRegistry.get(hostId) : hostsById.get(hostId)
+  return { hostRegistry, hostsById, canonicalHostId, hostOf }
+}
+
+export function getProjectHeaderHostContexts(args: {
+  rows: readonly HostSectionRow[]
+  visibleProjectRepoIdsBySection?: ReadonlyMap<string, ReadonlySet<string>>
+  hosts: readonly ExecutionHostRegistryEntry[]
+  runtimeEnvironments?: readonly ManagedOrcadEnvironmentSummary[]
+  sshConnectionStates?: ReadonlyMap<string, Pick<SshConnectionState, 'managedServer'>>
+  repoMap: Map<string, Repo>
+  projectGrouping?: ProjectGroupingModel
+}): ReadonlyMap<string, ProjectHeaderHostContext> {
+  const { canonicalHostId, hostOf } = createHostContextLookup(args)
   const projectIndex = buildProjectGroupingIndex(args.projectGrouping)
   const repoHostId = (repo: Repo): ExecutionHostId =>
     canonicalHostId(
@@ -137,4 +155,61 @@ export function getProjectHeaderHostContexts(args: {
   return new Map(
     [...candidates].filter(([key]) => (hostsByLabel.get(sectionLabels.get(key)!)?.size ?? 0) > 1)
   )
+}
+
+/** Host distribution for project-first headers spanning several hosts. */
+export function getProjectHeaderHostSummaries(args: {
+  rows: readonly HostSectionRow[]
+  hosts: readonly ExecutionHostRegistryEntry[]
+  runtimeEnvironments?: readonly ManagedOrcadEnvironmentSummary[]
+  sshConnectionStates?: ReadonlyMap<string, Pick<SshConnectionState, 'managedServer'>>
+}): ReadonlyMap<string, ProjectHeaderHostSummary> {
+  const { canonicalHostId, hostOf } = createHostContextLookup(args)
+  const orderByHostId = new Map<ExecutionHostId, number>()
+  for (let i = 0; i < args.hosts.length; i += 1) {
+    orderByHostId.set(canonicalHostId(args.hosts[i].id), i)
+  }
+  const summaries = new Map<string, ProjectHeaderHostSummary>()
+  for (const row of args.rows) {
+    if (row.type === 'host-header') {
+      break
+    }
+    if (row.type !== 'header' || row.icon.kind !== 'project' || !row.repo) {
+      continue
+    }
+    if (!row.hostRepos || row.hostRepos.size <= 1) {
+      continue
+    }
+    const byHost = new Map<ExecutionHostId, ProjectHeaderHostSummaryEntry>()
+    for (const rawHostId of row.hostRepos.keys()) {
+      const hostId = canonicalHostId(rawHostId)
+      const count = row.hostWorktreeCounts?.get(rawHostId) ?? 0
+      const existing = byHost.get(hostId)
+      if (existing) {
+        existing.count += count
+        continue
+      }
+      const host = hostOf(hostId)
+      const label = host?.label ?? getHostContextLabel(hostId)
+      byHost.set(hostId, {
+        hostId,
+        label,
+        detail: host?.detail ?? label,
+        count
+      })
+    }
+    if (byHost.size <= 1) {
+      continue
+    }
+    const hosts = [...byHost.values()].sort(
+      (a, b) =>
+        (orderByHostId.get(a.hostId) ?? Number.MAX_SAFE_INTEGER) -
+        (orderByHostId.get(b.hostId) ?? Number.MAX_SAFE_INTEGER)
+    )
+    summaries.set(row.key, {
+      hosts,
+      total: hosts.reduce((total, host) => total + host.count, 0)
+    })
+  }
+  return summaries
 }
