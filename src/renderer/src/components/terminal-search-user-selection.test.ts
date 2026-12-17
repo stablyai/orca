@@ -89,6 +89,20 @@ describe('terminal search refresh after output', () => {
 
     expect(terminal.getSelection()).toBe('plain')
   })
+  it('keeps the active match when output trims a row above separated matches', async () => {
+    terminal.reset()
+    terminal.resize(80, 2)
+    terminal.options.scrollback = 3
+    await writeAndFlush(terminal, 'header\r\nneedle first\r\nplain text\r\nneedle second\r\ntail')
+    const results: { resultIndex: number; resultCount: number }[] = []
+    search.onDidChangeResults((event) => results.push(event))
+    search.findNext('needle', { decorations: SEARCH_DECORATIONS, incremental: true })
+    expect(results.at(-1)).toEqual({ resultIndex: 0, resultCount: 2 })
+    terminal.select(0, 2, 5)
+    await writeAndFlush(terminal, '\r\nmore')
+    expect(results.at(-1)).toEqual({ resultIndex: 0, resultCount: 2 })
+    expect(terminal.getSelection()).toBe('plain')
+  })
 
   it('leaves the selection empty after the user clears it', async () => {
     terminal.clearSelection()
@@ -97,4 +111,16 @@ describe('terminal search refresh after output', () => {
 
     expect(terminal.getSelection()).toBe('')
   })
+  it.each([65, 75])(
+    'retains the search selection when a resize reflows %s leading cells',
+    async (length) => {
+      terminal.reset()
+      await writeAndFlush(terminal, `${'A'.repeat(length)}needle\r\n`)
+      search.findNext('needle', { decorations: SEARCH_DECORATIONS, incremental: true })
+      expect(terminal.getSelection()).toBe('needle')
+      terminal.resize(60, 24)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(terminal.getSelection()).toBe('needle')
+    }
+  )
 })
