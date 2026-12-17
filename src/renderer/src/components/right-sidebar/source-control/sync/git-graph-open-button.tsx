@@ -19,8 +19,6 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 export type GitGraphSupport = {
   /** Whether this worktree's host can open Git Graph: null while the first probe runs or when disabled. */
   support: boolean | null
-  /** 当前宿主的能力探测是否已有结论，供面板在图谱不可挂载时回收图谱选择。 */
-  settled?: boolean
   /** Probes again, e.g. when a control that was hidden while unsupported is shown. */
   recheck: () => void
 }
@@ -43,42 +41,27 @@ export function useGitGraphSupport(
       .runtimeEnvironmentId
     return environmentId ? runtimeHostStatusEntry(statuses, environmentId) : undefined
   })
-  const [probe, setProbe] = useState<{
-    owner: string
-    support: boolean | null
-    settled: boolean
-  }>()
+  const [probe, setProbe] = useState<{ owner: string; support: boolean | null }>()
   const [recheckCount, setRecheckCount] = useState(0)
   const recheck = useCallback(() => setRecheckCount((count) => count + 1), [])
   useEffect(() => {
     if (!enabled) {
-      setProbe(undefined)
       return
     }
     let current = true
-    const cached = gitGraphSupport(worktreeId, executionHostId)
-    setProbe({ owner, support: cached, settled: false })
+    setProbe({ owner, support: gitGraphSupport(worktreeId, executionHostId) })
     void probeGitGraphSupport(worktreeId, executionHostId)
       .then((value) => {
         if (current) {
-          setProbe({ owner, support: value, settled: true })
+          setProbe({ owner, support: value })
         }
       })
-      .catch(() => {
-        if (current) {
-          setProbe({ owner, support: cached, settled: true })
-        }
-      })
+      .catch(() => {})
     return () => {
       current = false
     }
   }, [enabled, executionHostId, worktreeId, owner, status, recheckCount])
-  const ownedProbe = enabled && probe?.owner === owner ? probe : undefined
-  return {
-    support: ownedProbe?.support ?? null,
-    settled: ownedProbe?.settled ?? false,
-    recheck
-  }
+  return { support: enabled && probe?.owner === owner ? probe.support : null, recheck }
 }
 
 export function GitGraphOpenButton({

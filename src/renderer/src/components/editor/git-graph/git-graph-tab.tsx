@@ -22,30 +22,19 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 const sameGroup = () => undefined
 // About 200px of rows, so scrolling fetches before the end shows.
 const PAGE_AHEAD_ROWS = 8
 
-export function GitGraphTab({
-  worktreeId,
-  tabId,
-  fileId,
-  executionHostId
-}: {
-  worktreeId: string
-  tabId: string
-  fileId: string
-  executionHostId?: ExecutionHostId
-}) {
+export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: string }) {
   const t = useTranslate()
   // A folder workspace can show a child worktree's graph; its diffs belong next to it.
   const placementWorkspaceId = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
     editorTabWorkspace(unifiedTabsByWorktree, tabId)
   )
   const intlLocale = useIntlLocale()
-  const history = useGitGraphHistory(worktreeId, fileId, executionHostId)
+  const history = useGitGraphHistory(worktreeId)
   const { result, scope, selectedId, revealId, controller, loading } = history
   const commitActionSupport = useGitCommitActionsSupport(
     scope?.target ?? null,
@@ -112,8 +101,8 @@ export function GitGraphTab({
     () =>
       useAppStore
         .getState()
-        .openFiles.some((file) => file.id === fileId && file.mode === 'git-graph'),
-    [fileId]
+        .openFiles.some((file) => file.worktreeId === worktreeId && file.mode === 'git-graph'),
+    [worktreeId]
   )
   const actions = useGitHistoryCommitActions({
     activeWorktreeId: worktreeId,

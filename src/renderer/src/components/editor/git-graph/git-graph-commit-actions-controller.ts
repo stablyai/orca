@@ -180,13 +180,7 @@ export class GitGraphCommitActionsController {
       const shouldApplyStatus = () =>
         useAppStore.getState().activeWorktreeId === this.history.worktreeId &&
         this.owns(scope) &&
-        gitGraphOwnerKey(
-          gitGraphScope(
-            this.history.worktreeId,
-            useAppStore.getState(),
-            this.history.executionHostId
-          )
-        ) === gitGraphOwnerKey(scope)
+        gitGraphOwnerKey(gitGraphScope(this.history.worktreeId)) === gitGraphOwnerKey(scope)
       const statusRefresh = shouldApplyStatus()
         ? refreshGitStatusForWorktree({
             target: scope.target,

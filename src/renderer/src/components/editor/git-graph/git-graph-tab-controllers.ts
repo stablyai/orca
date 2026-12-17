@@ -3,18 +3,13 @@ import {
   disposeRegisteredGitGraphHistory,
   registerGitGraphHistoryDisposer
 } from './git-graph-disposer-registry'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 const controllers = new Map<string, GitGraphHistoryController>()
-export function gitGraphHistoryForTab(
-  fileId: string,
-  worktreeId: string,
-  executionHostId?: ExecutionHostId
-): GitGraphHistoryController {
-  const id = fileId
+export function gitGraphHistoryForTab(worktreeId: string): GitGraphHistoryController {
+  const id = `${worktreeId}::git-graph`
   let controller = controllers.get(id)
   if (!controller) {
-    controller = new GitGraphHistoryController(worktreeId, { executionHostId })
+    controller = new GitGraphHistoryController(worktreeId)
     const created = controller
     controllers.set(id, created)
     registerGitGraphHistoryDisposer(id, () => {

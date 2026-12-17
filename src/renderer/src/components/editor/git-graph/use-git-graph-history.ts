@@ -2,34 +2,24 @@ import { useEffect } from 'react'
 import { useStore } from 'zustand'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  gitGraphTabExecutionHostId,
-  useGitGraphScope
-} from '@/lib/source-control/graph/git-graph-tab'
+import { useGitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { gitGraphHistoryForTab } from './git-graph-tab-controllers'
 import type {
   GitHistoryRefs,
   GitHistoryResult
 } from '../../../../../shared/git/history/git-history-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 export function gitGraphFilterSupported(result?: GitHistoryResult): boolean | undefined {
   return result ? result.refs !== undefined : undefined
 }
 
-export function useGitGraphHistory(
-  worktreeId: string,
-  fileId: string,
-  executionHostId?: ExecutionHostId
-) {
+export function useGitGraphHistory(worktreeId: string) {
   const filter = useAppStoreKey(
     'gitGraphFiltersByWorktree',
     (gitGraphFiltersByWorktree) => gitGraphFiltersByWorktree?.[worktreeId] ?? 'all'
   )
-  const resolvedHostId =
-    executionHostId ?? gitGraphTabExecutionHostId(fileId, worktreeId) ?? undefined
-  const controller = gitGraphHistoryForTab(fileId, worktreeId, resolvedHostId)
-  const scope = useGitGraphScope(worktreeId, controller.executionHostId ?? resolvedHostId)
+  const controller = gitGraphHistoryForTab(worktreeId)
+  const scope = useGitGraphScope(worktreeId, controller.executionHostId)
   const view = useStore(controller.view)
   useEffect(() => controller.attach(), [controller])
 
