@@ -81,6 +81,7 @@ export const BotMigrationResultsTargetSchema = lazyZodSchema(() =>
   z.union([
     z.literal('chat'),
     z.literal('none'),
+    z.literal('owner'),
     z.literal('thread'),
     z.object({
       kind: z.enum(['slack', 'linear']),

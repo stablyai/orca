@@ -557,4 +557,92 @@ describe('Orca-to-Orca bot export & import', () => {
     )
     expect(deleted).toEqual(['bot_target_status_1'])
   })
+
+  it('exports owner DM resultsTo and remaps it to bot chat on dry-run and import', async () => {
+    const sourceRoot = await makeTempDir('orca-bot-src-owner-')
+    const targetRoot = await makeTempDir('orca-bot-dst-owner-')
+    const sourceBot = makeSourceBot({ id: 'bot_owner_src', folder: 'owner-bot' })
+    const sourceHome = join(sourceRoot, sourceBot.folder)
+    await mkdir(sourceHome, { recursive: true })
+    await writeBotHome(localBotHomeFilesystem, sourceHome, sourceBot)
+
+    const bundle = await exportBotMigrationBundle({
+      bot: sourceBot,
+      home: sourceHome,
+      automations: [
+        makeAutomation({
+          id: 'auto_owner_dm',
+          name: 'Owner DM digest',
+          bot: { botId: sourceBot.id, runsIn: 'new', resultsTo: 'owner' as never }
+        })
+      ]
+    })
+    expect(bundle.automations).toHaveLength(1)
+    expect(bundle.automations[0]?.resultsTo).toBe('owner')
+
+    const createdAutomations: { id: string; input: unknown }[] = []
+    const deps = {
+      bots: {
+        create: async (params: { name: string; agent?: Bot['agent'] }) => {
+          const newBot: Bot = {
+            ...sourceBot,
+            id: 'bot_target_owner_1',
+            name: params.name,
+            folder: 'owner-bot',
+            agent: params.agent ?? 'claude',
+            slackApps: [],
+            github: null,
+            google: false,
+            members: []
+          }
+          const folder = join(targetRoot, newBot.folder)
+          await mkdir(folder, { recursive: true })
+          await writeBotHome(localBotHomeFilesystem, folder, newBot)
+          return newBot
+        },
+        delete: async () => ({ deleted: true }),
+        setAvatarImage: async () => sourceBot
+      },
+      botsRoot: () => targetRoot,
+      createAutomation: async (input: unknown) => {
+        const id = `auto_target_${createdAutomations.length + 1}`
+        createdAutomations.push({ id, input })
+        return { id }
+      }
+    }
+
+    const dryReport = await importBotMigrationBundle(deps, bundle, { dryRun: true })
+    expect(dryReport.migrated.automations).toEqual([
+      {
+        bundleId: 'a1',
+        id: null,
+        name: 'Owner DM digest',
+        enabled: false,
+        resultsRemappedToChat: true
+      }
+    ])
+    expect(dryReport.skipped).toContainEqual(
+      expect.objectContaining({
+        kind: 'automation',
+        name: 'Owner DM digest',
+        reason: expect.stringContaining('owner DM')
+      })
+    )
+
+    const report = await importBotMigrationBundle(deps, bundle)
+    expect(report.migrated.automations).toEqual([
+      {
+        bundleId: 'a1',
+        id: 'auto_target_1',
+        name: 'Owner DM digest',
+        enabled: false,
+        resultsRemappedToChat: true
+      }
+    ])
+    expect(createdAutomations).toHaveLength(1)
+    expect(createdAutomations[0]?.input).toMatchObject({
+      name: 'Owner DM digest',
+      bot: { botId: 'bot_target_owner_1', runsIn: 'new', resultsTo: 'chat' }
+    })
+  })
 })

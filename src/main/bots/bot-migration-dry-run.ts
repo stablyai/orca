@@ -23,6 +23,15 @@ export function resolveTargetResultsTo(
       })
       return { resultsTo: 'chat', remappedToChat: true }
     }
+    if (automation.resultsTo === 'owner') {
+      skipped.push({
+        kind: 'automation',
+        name: automation.name,
+        reason:
+          'owner DM delivery target requires a paired messaging connector on target; remapped to bot chat'
+      })
+      return { resultsTo: 'chat', remappedToChat: true }
+    }
     return { resultsTo: automation.resultsTo, remappedToChat: false }
   }
   skipped.push({
