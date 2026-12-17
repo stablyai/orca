@@ -28,15 +28,20 @@ const STORED_SERVERS = [
   { name: 'fake', command: 'fake-mcp', args: ['serve'] },
   { name: 'missing', command: 'no-such-mcp-57745', args: [] },
   { name: 'local', command: join('tools', 'local-mcp'), args: [] },
+  { name: 'home-backslash', command: '~\\bin/home-mcp', args: [] },
   { name: 'own-path', command: 'own-mcp', args: [], env: { PATH: 'own-bin' } }
 ]
 
 /** Launches `spec` in a session folder whose PATH holds `fake-mcp` only through a relative entry,
  *  with `tools/local-mcp` and `own-bin/own-mcp` (on its server's own PATH only) in the folder, and
  *  returns what reaches session/new. */
-async function launchedMcpServers(
-  spec: AcpLaunchSpec
-): Promise<{ mcpServers: unknown; onPath: string; inFolder: string; onOwnPath: string }> {
+async function launchedMcpServers(spec: AcpLaunchSpec): Promise<{
+  mcpServers: unknown
+  onPath: string
+  inFolder: string
+  inHomeBackslash: string
+  onOwnPath: string
+}> {
   const home = tempDir('dsh-mcp-home-')
   const bin = tempDir('dsh-mcp-bin-')
   const cwd = join(home, 'workspace')
@@ -48,6 +53,8 @@ async function launchedMcpServers(
   const onPath = script(join(bin, 'fake-mcp'))
   mkdirSync(join(cwd, 'tools'))
   const inFolder = script(join(cwd, 'tools', 'local-mcp'))
+  mkdirSync(join(home, 'bin'))
+  const inHomeBackslash = script(join(home, 'bin', 'home-mcp'))
   mkdirSync(join(cwd, 'own-bin'))
   const onOwnPath = script(join(cwd, 'own-bin', 'own-mcp'))
   // Relative, so it finds `fake-mcp` only from the session folder, not from Orca's own cwd.
@@ -95,17 +102,19 @@ async function launchedMcpServers(
     agent: 'dsh',
     providerHandle: null
   })
-  return { mcpServers: launch.mcpServers, onPath, inFolder, onOwnPath }
+  return { mcpServers: launch.mcpServers, onPath, inFolder, inHomeBackslash, onOwnPath }
 }
 
 describe('a dsh chat’s MCP servers', () => {
   // dsh's ACP server refuses `session/new` when a stdio server's command is not an absolute path.
   it('reach session/new as absolute commands, without one nothing finds', async () => {
-    const { mcpServers, onPath, inFolder, onOwnPath } = await launchedMcpServers(DSH_LAUNCH_SPEC)
+    const { mcpServers, onPath, inFolder, inHomeBackslash, onOwnPath } =
+      await launchedMcpServers(DSH_LAUNCH_SPEC)
 
     expect(mcpServers).toEqual([
       { name: 'fake', command: onPath, args: ['serve'], env: [] },
       { name: 'local', command: inFolder, args: [], env: [] },
+      { name: 'home-backslash', command: inHomeBackslash, args: [], env: [] },
       { name: 'own-path', command: onOwnPath, args: [], env: [{ name: 'PATH', value: 'own-bin' }] }
     ])
   })

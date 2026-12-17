@@ -621,7 +621,7 @@
       "explanation": "Continuez, et l'agent vérifiera d'abord si sa dernière étape s'est terminée."
     },
     "restartNote": {
-      "continued": "Orca a demandé à cet agent de poursuivre après un redémarrage. Votre propre message n'a pas été renvoyé.",
+      "continued": "Orca a demandé à l’agent de poursuivre après le redémarrage.",
       "refused": "Orca n'a pas pu poursuivre ce chat après le redémarrage. Envoyez un message pour le poursuivre.",
       "unconfirmed": "Orca a demandé à cet agent de poursuivre après le redémarrage, mais n'a pas pu confirmer qu'il l'a fait. Vérifiez sa dernière réponse avant d'envoyer un autre message.",
       "notConnected": "Orca n'a pas pu reconnecter ce chat après le redémarrage et n'a donc pas demandé à l'agent de poursuivre."
@@ -973,14 +973,7 @@
       "windowWeeklyModel": "hebdomadaire du modèle",
       "switchAccount": "Changer de compte",
       "accounts": "Comptes",
-      "accountUnavailable": "Ce chat ne peut pas passer à un autre compte. Transférez-le plutôt à un autre agent.",
-      "autoContinueCancelFailed": "Impossible d’annuler la reprise automatique. Réessayez.",
-      "autoContinueCancel": "Ne pas reprendre",
-      "statusResetAt": "Réinitialisé à {{time}}",
-      "statusResetsAt": "Réinitialisation à {{time}}",
-      "statusContinuesShortly": "Orca reprendra sous peu",
-      "statusContinuesThen": "Orca reprendra à ce moment-là",
-      "statusWontContinue": "Orca ne reprendra pas automatiquement"
+      "accountUnavailable": "Ce chat ne peut pas passer à un autre compte. Transférez-le plutôt à un autre agent."
     },
     "useImageUpload": {
       "attachFailed": "Échec de l'ajout",
@@ -1588,7 +1581,8 @@
       "openOnComputer": "Ce type de fichier ne peut pas être prévisualisé sur le téléphone. Ouvrez {{name}} sur votre ordinateur.",
       "hostUpdateFeature": "L’aperçu des pièces jointes nécessite une version plus récente.",
       "loading": "Chargement de la pièce jointe…",
-      "markdownTruncated": "Affichage des {{loaded}} premiers sur {{total}}. Appuyez sur Source pour le reste."
+      "markdownTruncated": "Affichage des {{loaded}} premiers sur {{total}}. Appuyez sur Source pour le reste.",
+      "changed": "La pièce jointe a changé pendant son chargement."
     },
     "agentSession": {
       "launchFailed": "Impossible d'ouvrir le chat {{agent}}.",
@@ -2266,7 +2260,17 @@
         "model": "Choisir le modèle",
         "effort": "Choisir l'effort de raisonnement",
         "planSwitch": "Passer en mode Plan",
-        "buildSwitch": "Passer en mode Build"
+        "buildSwitch": "Passer en mode Build",
+        "antigravityBoost": "Invoquer l’orchestrateur multi-agent Boost pour les tâches complexes",
+        "antigravityBrowser": "Invoquer un agent navigateur pour les tâches web",
+        "antigravityCompact": "Compacter la conversation maintenant (résumer l’historique pour libérer la fenêtre de contexte)",
+        "antigravityGoal": "Exécuter jusqu’à ce que l’objectif indiqué soit entièrement atteint",
+        "antigravityGrillMe": "Me poser des questions pour nous aligner sur un plan",
+        "antigravityLearn": "Analyser les réussites ou corrections récentes pour enregistrer des skills ou des règles réutilisables",
+        "antigravityPlan": "Planifier soigneusement avant d’exécuter une tâche",
+        "antigravitySchedule": "Exécuter une instruction selon une planification récurrente ou un minuteur unique",
+        "antigravityTeamwork": "Invoquer une équipe d’agents pour traiter de grands projets de façon autonome",
+        "antigravityUsage": "Afficher l’utilisation des tokens de la session et le quota du compte"
       },
       "turnDiff": {
         "changed_many": "{{count}} fichiers modifiés",
@@ -2329,7 +2333,36 @@
       "slackMirror": {
         "retry": "Réessayer",
         "switch": "Publier ce chat dans Slack",
-        "delete": "Supprimer de Slack"
+        "delete": "Supprimer de Slack",
+        "channel": "Publie aussi dans le fil de {{channel}}",
+        "detailChannel": "Vos messages et les réponses envoyées par {{bot}}. Tous les membres de {{channel}} peuvent les voir. Les appels d’outils et les workers restent dans Orca.",
+        "detailExternal": "Vos messages et les réponses envoyées par {{bot}}. Tous les membres de {{channel}} peuvent les voir, y compris les personnes extérieures à votre espace de travail. Les appels d’outils et les workers restent dans Orca.",
+        "detailFallback": "Publie en tant que {{bot}} avec votre nom. Mettez à jour dans Slack pour publier sous votre nom.",
+        "detailOwnDm": "Vos messages et les réponses envoyées par {{bot}}. Vous seul voyez ce DM. Les appels d’outils et les workers restent dans Orca.",
+        "detailRemoved": "{{bot}} a été retiré du canal.",
+        "detailRemovedFrom": "{{bot}} a été retiré de {{channel}}.",
+        "detailSomeonesDm": "Vos messages et les réponses envoyées par {{bot}}. La personne de ce DM les voit. Les appels d’outils et les workers restent dans Orca.",
+        "detailTheirDm": "Vos messages et les réponses envoyées par {{bot}}. {{name}} les voit dans son DM. Les appels d’outils et les workers restent dans Orca.",
+        "detailThread": "Vos messages et les réponses envoyées par {{bot}}. Tous les membres du canal peuvent les voir. Les appels d’outils et les workers restent dans Orca.",
+        "detailUnavailable": "Ce fil Slack a été supprimé ou son canal a été archivé.",
+        "failed": "Non publié dans Slack",
+        "failedEmpty": "Non publié dans Slack · rien à publier",
+        "failedFile": "Non publié dans Slack · fichier trop volumineux",
+        "failedTooLong": "Non publié dans Slack · message trop long",
+        "headingChannel": "Fil Slack dans {{channel}}",
+        "headingDm": "DM Slack",
+        "headingThread": "Fil Slack",
+        "off": "Uniquement dans Orca",
+        "offNotInChannel": "Uniquement dans Orca · absent du canal",
+        "offUnavailable": "Uniquement dans Orca · fil indisponible",
+        "ownDm": "Publie aussi dans votre DM avec {{bot}}",
+        "posting": "Publication dans Slack…",
+        "shortChannel": "Fil de {{channel}}",
+        "shortDm": "DM Slack",
+        "shortThread": "Fil Slack",
+        "someonesDm": "Publie aussi dans un DM avec {{bot}}",
+        "theirDm": "Publie aussi dans le DM entre {{name}} et {{bot}}",
+        "thread": "Publie aussi dans le fil Slack"
       },
       "dismissDeliveryNotice": "Ignorer",
       "typedBy": {
@@ -2371,17 +2404,7 @@
         "failed": "Échec",
         "unexpected": "Arrêté de manière inattendue",
         "stopping": "Arrêt en cours…",
-        "workerCount_many": "{{count}} workers",
-        "workerCount_one": "{{count}} worker",
-        "workerCount_other": "{{count}} workers",
-        "taskCount_many": "{{count}} tâches",
-        "taskCount_one": "{{count}} tâche",
-        "taskCount_other": "{{count}} tâches",
-        "failedCount": "{{count}} en échec",
-        "needsYouCount": "{{count}} à traiter",
-        "runningCount": "{{count}} en cours",
-        "workersRegion": "Workers",
-        "stopOnComputer": "Arrêtez ou effacez les workers sur l'ordinateur où ils s'exécutent"
+        "unavailable": "État inconnu"
       },
       "steer": {
         "notAnswered": "Sans réponse",
@@ -2874,7 +2897,8 @@
       "loading": "Chargement du média…",
       "needsNewerOrca": "L’aperçu des médias nécessite une version plus récente.",
       "updateRequired": "Mettez Orca Mobile à jour pour lire les médias dans cet espace de travail",
-      "unsupportedCodec": "Impossible de lire ce fichier média. Son codec n’est peut-être pas pris en charge sur cet appareil."
+      "unsupportedCodec": "Impossible de lire ce fichier média. Son codec n’est peut-être pas pris en charge sur cet appareil.",
+      "changed": "Le fichier a changé pendant le téléchargement. Relancez l'aperçu"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "Impossible de vérifier la connexion SSH. Reconnectez l'hôte et réessayez."
@@ -3052,6 +3076,7 @@
     },
     "activeAgents": {
       "heading": "Actifs",
+      "nothingRunning": "Rien en cours",
       "seeAll": "Voir tous les agents"
     },
     "bots": {
@@ -3094,6 +3119,21 @@
       "workspaceCount_other": "{{count}} espaces de travail",
       "workspaceListUnavailable": "Liste des espaces de travail indisponible",
       "workspaceCount_many": "{{count}} espaces de travail"
+    },
+    "search": {
+      "placeholder": "Rechercher ou démarrer",
+      "start": "Démarrer",
+      "newWorkspace": "Nouvel espace de travail",
+      "newBot": "Nouveau bot",
+      "workspaces": "Espaces de travail",
+      "agents": "Agents",
+      "noResults": "Aucun bot, espace de travail ou agent ne correspond à « {{query}} ».",
+      "hint": "Recherchez des bots, des espaces de travail et des agents sur tous vos ordinateurs."
+    },
+    "start": {
+      "title": "Démarrer",
+      "sideChatWith": "Chat annexe avec",
+      "allBots": "Tous les bots"
     }
   },
   "hooks": {
@@ -4736,7 +4776,6 @@
       "badge": "Worker",
       "badgeTooltip": "Worker d’orchestration",
       "keepOpen": "Garder ouvert",
-      "running": "Ferme 2 min après la fin",
       "finished": "Ferme dans {{countdown}}"
     },
     "terminalLayoutSheet": {
@@ -5007,6 +5046,11 @@
         "heading": "POURCENTAGES D'UTILISATION",
         "description": "Les barres d'utilisation de l'Accueil et des Comptes indiquent la part utilisée ou restante de chaque limite. Enregistré sur ce téléphone."
       },
+      "files": {
+        "compactFolders": "Dossiers compacts",
+        "heading": "Fichiers",
+        "compactFoldersDescription": "Affiche les dossiers imbriqués sur une seule ligne, comme src/main/kotlin."
+      },
       "theme": {
         "dark": "Sombre",
         "description": "L'option Système utilise le thème clair ou sombre de cet appareil.",
@@ -5179,7 +5223,27 @@
         "yesterday": "Hier",
         "undoAction": "Annuler",
         "nothingToUndo": "Plus rien à annuler : ces lignes ont changé depuis.",
-        "empty": "Aucune modification pour l’instant."
+        "empty": "Aucune modification pour l’instant.",
+        "aChat": "Un chat",
+        "added": "Ajouté : {{fact}}",
+        "addedMany": "{{count}} lignes ajoutées",
+        "bot": "Oubli, depuis {{chat}}",
+        "changedMany": "{{count}} lignes modifiées",
+        "chat": "Chat « {{title}} »",
+        "chatFrom": "{{chat}} · depuis {{source}}",
+        "edited": "Modifié : {{fact}}",
+        "forgot": "Oublié : {{fact}}",
+        "forgotMany": "{{count}} lignes oubliées",
+        "kept": "Orca · {{chat}} l'a écrasée",
+        "keptMany": "{{count}} lignes écrasées par d'autres chats ont été conservées",
+        "keptOne": "Une ligne écrasée par un autre chat a été conservée",
+        "owner": "Vous, dans les paramètres",
+        "secret": "{{author}} · Annulation impossible : une ligne contenait un secret",
+        "tidied_one": "{{count}} ligne rangée",
+        "tidied_other": "{{count}} lignes rangées",
+        "tidied_many": "{{count}} lignes rangées",
+        "tidyUp": "Rangement · Annuler remet MEMORY.md dans son état d’avant le rangement",
+        "undo": "Annuler"
       },
       "githubStatus": {
         "notInstalled": "Orca non installé",
@@ -6600,6 +6664,10 @@
       "update": "Orca nécessite iOS {{version}} ou version ultérieure. Mettez-le à jour dans Réglages > Général > Mise à jour logicielle.",
       "cannotUpdate": "Orca nécessite iOS {{version}} ou version ultérieure, que cet appareil ne peut pas installer.",
       "noUpdateOffered": "Si aucune mise à jour n'est proposée, Orca ne peut pas fonctionner sur cet appareil."
+    },
+    "shellTooOld": {
+      "title": "Mettez Orca à jour pour ouvrir cet espace de travail",
+      "body": "Cette version de l'application ne peut pas ouvrir l'espace de travail qu'elle a téléchargé."
     }
   },
   "workspace": {
@@ -7600,7 +7668,11 @@
       "peerNeedsNewerOrca": "Ajouter ses bots à un groupe nécessite une version plus récente.",
       "stoppedBeforeReply": "Arrêté avant de répondre",
       "noReply": "Terminé sans réponse",
-      "continuedInNextMessage": "Poursuivi avec votre message suivant"
+      "continuedInNextMessage": "Poursuivi avec votre message suivant",
+      "allBotsCount": "Tous les bots · {{count}}",
+      "correctMention": "Corriger la mention",
+      "mentionedCount": "Mentionnés : {{count}}",
+      "unavailableBot": "Bot indisponible"
     },
     "templates": {
       "title": "Modèles de bots",
@@ -8128,7 +8200,8 @@
         "needsYou": "À traiter uniquement",
         "label": "Filtrer les éléments",
         "clear": "Effacer le filtre",
-        "clearAll": "Réinitialiser les filtres"
+        "clearAll": "Réinitialiser les filtres",
+        "owner": "Propriétaire"
       },
       "tab": "Éléments",
       "field": {
@@ -8173,7 +8246,9 @@
         "startedAfterActor": "a démarré :",
         "answeredSummary": "{{summary}} · {{count}} questions",
         "expandAnsweredAsk": "Afficher la question répondue : {{summary}}",
-        "expandPreviousAsk": "Afficher la question précédente : {{summary}}"
+        "expandPreviousAsk": "Afficher la question précédente : {{summary}}",
+        "anotherAgent": "Un autre agent",
+        "you": "Vous"
       },
       "comment": {
         "offline": "{{host}} est hors ligne. Votre commentaire est conservé ; Commenter fonctionnera de nouveau à son retour.",
@@ -8275,7 +8350,11 @@
         "until": "Reporté · reprise prévue : {{when}}",
         "pickTitle": "Reporter jusqu’à",
         "pickDay": "Reporter jusqu’à quel jour ?",
-        "pickHour": "À quelle heure ?"
+        "pickHour": "À quelle heure ?",
+        "later": "Plus tard aujourd’hui",
+        "monday": "Lundi",
+        "week": "Dans une semaine",
+        "inHours": "Dans {{count}} heures"
       },
       "readFailedTitle": "Impossible de charger les éléments",
       "readFailedClosedPage": "Impossible de lire davantage d’éléments fermés.",
@@ -8952,7 +9031,8 @@
       "needsYouCount": "{{count}} à traiter",
       "open": "Ouvrir",
       "delete": "Supprimer le chat",
-      "noMessages": "Aucun message pour l’instant"
+      "noMessages": "Aucun message pour l’instant",
+      "kindConnector": "Chat {{source}}"
     },
     "panel": {
       "needYou_many": "{{count}} à traiter",
@@ -9033,6 +9113,7 @@
       "groupNameTaken": "{{name}} est déjà dans ce groupe. Les membres doivent avoir des noms différents pour que les mentions restent sans ambiguïté.",
       "groupPostFromHost": "Pour publier dans un groupe avec des bots sur d’autres ordinateurs, utilisez {{host}}.",
       "groupPeerTooOld": "Mettez à jour Orca sur {{host}} pour ajouter ses bots à un groupe.",
+      "groupRelayedWslHost": "Les bots de l’hôte WSL d’un autre ordinateur ne peuvent être dans un groupe qu’avec des bots de ce même hôte.",
       "attachmentUnreadable": "Impossible de lire {{name}}.",
       "attachmentTooLarge": "{{name}} dépasse {{maxMb}} Mo.",
       "attachmentUploading": "{{name}} est encore en cours d’envoi.",
@@ -9891,10 +9972,16 @@
     "list": {
       "updateOrcaOn": "Mettre à jour Orca sur {{host}}",
       "cantReach": "Impossible de joindre {{host}}. Ses bots s’afficheront une fois la connexion rétablie.",
+      "waitingFor": "En attente de {{host}}…",
+      "notConnected": "{{host}} n’est pas connecté. Vérifiez-le sur votre ordinateur.",
+      "checkOnComputer": "Vérifiez {{host}} sur votre ordinateur.",
+      "wslStopped": "{{host}} est arrêté. Démarrez-le sur votre ordinateur.",
+      "wslUnavailable": "{{host}} n’est pas connecté. Ouvrez-le sur votre ordinateur.",
+      "discoveryFailed": "Impossible de vérifier les serveurs. Tirez vers le bas pour réessayer.",
       "noBotsYet": "Aucun bot pour l’instant.",
       "offline": "Hors ligne",
       "offEnd": "Les bots sont désactivés sur {{host}}.",
-      "readFailed": "Impossible de charger les bots de {{host}}.",
+      "readFailed": "Impossible de charger les bots de {{host}}. Tirez vers le bas pour réessayer.",
       "updateToSee": "Mettez à jour Orca sur {{host}} pour voir ses bots.",
       "showMore": "Afficher {{count}} de plus",
       "showMoreBots_one": "Afficher {{count}} bot de plus",
@@ -9912,6 +9999,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}} · bots : {{total}} · à traiter : {{attention}} · non lus : {{unread}} · en activité : {{working}}",
+      "loadingStatus": "Chargement des bots…",
+      "loadingShort": "Chargement…",
       "newBot": "Nouveau bot",
       "reorderTitle": "Réordonner les bots",
       "reorder": "Réordonner…"

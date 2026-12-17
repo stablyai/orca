@@ -926,14 +926,7 @@
       "windowWeeklyModel": "haftalık model",
       "switchAccount": "Hesap değiştir",
       "accounts": "Hesaplar",
-      "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
-      "autoContinueCancelFailed": "Otomatik devam iptal edilemedi. Tekrar deneyin.",
-      "autoContinueCancel": "Devam etme",
-      "statusResetAt": "{{time}} saatinde sıfırlandı",
-      "statusResetsAt": "{{time}} saatinde sıfırlanır",
-      "statusContinuesShortly": "Orca birazdan devam edecek",
-      "statusContinuesThen": "Orca o zaman devam edecek",
-      "statusWontContinue": "Orca otomatik olarak devam etmeyecek"
+      "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin."
     },
     "useImageUpload": {
       "attachFailed": "Eklenemedi",
@@ -1105,7 +1098,7 @@
       "pasteHintCopyLink": "Tarayıcı otomatik olarak açılamadı. “Bağlantıyı kopyala” düğmesine dokunun, bağlantıyı tarayıcınızda açın, ardından son adresi buraya yapıştırın."
     },
     "restartNote": {
-      "continued": "Orca, yeniden başlatmanın ardından bu ajandan devam etmesini istedi. İsteminiz yeniden gönderilmedi.",
+      "continued": "Orca, yeniden başlatmanın ardından ajandan devam etmesini istedi.",
       "refused": "Orca yeniden başlatmanın ardından bu sohbeti sürdüremedi. Devam etmek için bir mesaj gönderin.",
       "unconfirmed": "Orca yeniden başlatmanın ardından ajandan devam etmesini istedi ancak devam ettiğini doğrulayamadı. Yeni bir mesaj göndermeden önce son yanıtını kontrol edin.",
       "notConnected": "Orca yeniden başlatmanın ardından bu sohbete yeniden bağlanamadığı için ajandan devam etmesini istemedi."
@@ -1542,7 +1535,8 @@
       "openOnComputer": "Bu dosya türü telefonda önizlenemiyor. {{name}} dosyasını bilgisayarınızda açın.",
       "hostUpdateFeature": "Ek önizlemeleri için daha yeni bir sürüm gerekiyor.",
       "loading": "Ek yükleniyor…",
-      "markdownTruncated": "{{total}} öğeden ilk {{loaded}} tanesi gösteriliyor. Kalanını görmek için Kaynak sekmesine dokunun."
+      "markdownTruncated": "{{total}} öğeden ilk {{loaded}} tanesi gösteriliyor. Kalanını görmek için Kaynak sekmesine dokunun.",
+      "changed": "Ek yüklenirken değişti."
     },
     "agentSession": {
       "launchFailed": "{{agent}} sohbeti açılamadı.",
@@ -2186,7 +2180,17 @@
         "model": "Modeli seç",
         "effort": "Akıl yürütme düzeyini seç",
         "planSwitch": "Plan moduna geç",
-        "buildSwitch": "Build moduna geç"
+        "buildSwitch": "Build moduna geç",
+        "antigravityBoost": "Karmaşık görevler için Boost çoklu ajan orkestratörünü çağır",
+        "antigravityBrowser": "Web görevleri için bir tarayıcı ajanı çağır",
+        "antigravityCompact": "Sohbeti şimdi sıkıştır (bağlam penceresini boşaltmak için geçmişi özetle)",
+        "antigravityGoal": "Belirtilen hedef tamamen bitene kadar çalıştır",
+        "antigravityGrillMe": "Bir plan üzerinde uzlaşmak için bana sorular sor",
+        "antigravityLearn": "Yeniden kullanılabilir beceri veya kurallar çıkarmak için son başarıları ya da düzeltmeleri değerlendir",
+        "antigravityPlan": "Bir görevi yürütmeden önce dikkatlice planla",
+        "antigravitySchedule": "Bir talimatı yinelenen bir zamanlamayla veya tek seferlik zamanlayıcı olarak çalıştır",
+        "antigravityTeamwork": "Büyük projeleri otonom olarak üstlenmek için bir ajan ekibi çağır",
+        "antigravityUsage": "Oturum token kullanımını ve hesap kotasını göster"
       },
       "composer": {
         "clearDescription": "Konuşma bağlamını temizle",
@@ -2247,7 +2251,36 @@
       "slackMirror": {
         "retry": "Yeniden dene",
         "switch": "Bu sohbeti Slack’te paylaş",
-        "delete": "Slack’ten sil"
+        "delete": "Slack’ten sil",
+        "channel": "{{channel}} kanalındaki yazışmaya da gönderilir",
+        "detailChannel": "{{channel}} kanalındaki herkes mesajlarınızı ve {{bot}} botunun yanıtlarını görebilir. Araç çağrıları ve alt ajanlar Orca’da kalır.",
+        "detailExternal": "Çalışma alanınızın dışından katılanlar dâhil, {{channel}} kanalındaki herkes mesajlarınızı ve {{bot}} botunun yanıtlarını görebilir. Araç çağrıları ve alt ajanlar Orca’da kalır.",
+        "detailFallback": "Mesajlar adınız belirtilerek {{bot}} hesabından gönderilir. Kendi hesabınızdan göndermek için Slack’te ayarı güncelleyin.",
+        "detailOwnDm": "Mesajlarınız ve {{bot}} botunun yanıtları bu özel yazışmada görünür. Yazışmayı yalnızca siz görebilirsiniz. Araç çağrıları ve alt ajanlar Orca’da kalır.",
+        "detailRemoved": "{{bot}} kanaldan kaldırıldı.",
+        "detailRemovedFrom": "{{bot}}, {{channel}} kanalından kaldırıldı.",
+        "detailSomeonesDm": "Mesajlarınız ve {{bot}} botunun yanıtları, bu özel yazışmadaki kişi tarafından görülebilir. Araç çağrıları ve alt ajanlar Orca’da kalır.",
+        "detailTheirDm": "Mesajlarınız ve {{bot}} botunun yanıtları, {{name}} tarafından özel yazışmada görülebilir. Araç çağrıları ve alt ajanlar Orca’da kalır.",
+        "detailThread": "Kanaldaki herkes mesajlarınızı ve {{bot}} botunun yanıtlarını görebilir. Araç çağrıları ve alt ajanlar Orca’da kalır.",
+        "detailUnavailable": "Bu Slack yazışması silinmiş veya kanalı arşivlenmiş.",
+        "failed": "Slack’e gönderilmedi",
+        "failedEmpty": "Slack’e gönderilmedi · Gönderilecek içerik yok",
+        "failedFile": "Slack’e gönderilmedi · Dosya çok büyük",
+        "failedTooLong": "Slack’e gönderilmedi · Mesaj çok uzun",
+        "headingChannel": "{{channel}} kanalındaki Slack yazışması",
+        "headingDm": "Slack özel iletisi",
+        "headingThread": "Slack konuşma dizisi",
+        "off": "Yalnızca Orca’da",
+        "offNotInChannel": "Yalnızca Orca’da · Kanalda değil",
+        "offUnavailable": "Yalnızca Orca’da · Yazışmaya erişilemiyor",
+        "ownDm": "{{bot}} ile özel yazışmanıza da gönderilir",
+        "posting": "Slack’e gönderiliyor…",
+        "shortChannel": "{{channel}} ileti dizisi",
+        "shortDm": "Slack özel iletisi",
+        "shortThread": "Slack konuşma dizisi",
+        "someonesDm": "{{bot}} ile özel yazışmaya da gönderilir",
+        "theirDm": "{{name}} ile {{bot}} arasındaki özel yazışmaya da gönderilir",
+        "thread": "Slack yazışmasına da gönderilir"
       },
       "dismissDeliveryNotice": "Kapat",
       "typedBy": {
@@ -2289,15 +2322,7 @@
         "failed": "Başarısız oldu",
         "unexpected": "Beklenmedik şekilde durdu",
         "stopping": "Durduruluyor…",
-        "workerCount_one": "{{count}} alt ajan",
-        "workerCount_other": "{{count}} alt ajan",
-        "taskCount_one": "{{count}} görev",
-        "taskCount_other": "{{count}} görev",
-        "failedCount": "{{count}} başarısız",
-        "needsYouCount": "{{count}} sizi bekliyor",
-        "runningCount": "{{count}} çalışıyor",
-        "workersRegion": "Alt ajanlar",
-        "stopOnComputer": "Alt ajanları çalıştıkları bilgisayardan durdurun veya temizleyin"
+        "unavailable": "Durum bilinmiyor"
       },
       "steer": {
         "notAnswered": "Yanıtlanmadı",
@@ -2803,7 +2828,8 @@
       "loading": "Medya yükleniyor…",
       "needsNewerOrca": "Medya önizlemesi daha yeni bir sürüm gerektirir.",
       "updateRequired": "Bu çalışma alanındaki medyaları oynatmak için Orca Mobile'ı güncelleyin",
-      "unsupportedCodec": "Bu medya dosyası oynatılamıyor. Codec'i bu cihazda desteklenmiyor olabilir."
+      "unsupportedCodec": "Bu medya dosyası oynatılamıyor. Codec'i bu cihazda desteklenmiyor olabilir.",
+      "changed": "Dosya indirme sırasında değişti. Önizlemeyi yeniden deneyin"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH bağlantısı doğrulanamadı. Sunucuya yeniden bağlanın ve tekrar deneyin."
@@ -2981,6 +3007,7 @@
     },
     "activeAgents": {
       "heading": "Etkin",
+      "nothingRunning": "Çalışan bir şey yok",
       "seeAll": "Tüm ajanları gör"
     },
     "bots": {
@@ -3018,6 +3045,21 @@
       "workspaceCount_one": "{{count}} çalışma alanı",
       "workspaceCount_other": "{{count}} çalışma alanı",
       "workspaceListUnavailable": "Çalışma alanı listesi kullanılamıyor"
+    },
+    "search": {
+      "placeholder": "Ara veya yeni başlat",
+      "start": "Başlat",
+      "newWorkspace": "Yeni çalışma alanı",
+      "newBot": "Yeni bot",
+      "workspaces": "Çalışma alanları",
+      "agents": "Ajanlar",
+      "noResults": "“{{query}}” ile eşleşen bot, çalışma alanı veya ajan yok.",
+      "hint": "Tüm bilgisayarlardaki botları, çalışma alanlarını ve ajanları arayın."
+    },
+    "start": {
+      "title": "Başlat",
+      "sideChatWith": "Yan sohbet başlat",
+      "allBots": "Tüm botlar"
     }
   },
   "hooks": {
@@ -4611,7 +4653,6 @@
       "badge": "Çalışan",
       "badgeTooltip": "Orkestrasyon çalışanı",
       "keepOpen": "Açık tut",
-      "running": "Bitince 2 dk sonra kapanır",
       "finished": "{{countdown}} sonra kapanır"
     },
     "terminalLayoutSheet": {
@@ -4882,6 +4923,11 @@
         "remaining": "Kalan",
         "heading": "Kullanım yüzdeleri",
         "description": "Ana Sayfa ve Hesaplar’daki kullanım çubukları, her sınırın ne kadarının kullanıldığını veya kaldığını gösterir. Bu ayar telefona kaydedilir."
+      },
+      "files": {
+        "compactFolders": "Kompakt klasörler",
+        "heading": "Dosyalar",
+        "compactFoldersDescription": "İç içe klasörleri src/main/kotlin gibi tek satırda gösterir."
       }
     },
     "browserSettingsScreen": {
@@ -5044,7 +5090,26 @@
         "yesterday": "Dün",
         "undoAction": "Geri al",
         "nothingToUndo": "Geri alınacak bir şey kalmadı: O satırlar bu arada değişti.",
-        "empty": "Henüz değişiklik yok."
+        "empty": "Henüz değişiklik yok.",
+        "aChat": "Bir sohbet",
+        "added": "Eklendi: {{fact}}",
+        "addedMany": "{{count}} satır eklendi",
+        "bot": "Unutma işlemi · {{chat}} sohbetinden",
+        "changedMany": "{{count}} satır değiştirildi",
+        "chat": "“{{title}}” sohbeti",
+        "chatFrom": "{{chat}} · Kaynak: {{source}}",
+        "edited": "Düzenlendi: {{fact}}",
+        "forgot": "Unutuldu: {{fact}}",
+        "forgotMany": "{{count}} satır unutuldu",
+        "kept": "Orca · {{chat}} bunun üzerine yazdı",
+        "keptMany": "Başka sohbetlerin üzerine yazdığı {{count}} satır korundu",
+        "keptOne": "Başka bir sohbetin üzerine yazdığı satır korundu",
+        "owner": "Siz, Ayarlar üzerinden",
+        "secret": "{{author}} · Gizli bilgi içerdiği için geri alınamaz",
+        "tidied_one": "{{count}} satır düzenlendi",
+        "tidied_other": "{{count}} satır düzenlendi",
+        "tidyUp": "Temizlik · Geri al işlemi, MEMORY.md dosyasında bu temizlikle yapılan tüm değişiklikleri geri alır",
+        "undo": "Geri al"
       },
       "githubStatus": {
         "notInstalled": "Orca kurulu değil",
@@ -6435,6 +6500,10 @@
       "update": "Orca için iOS {{version}} veya daha yeni bir sürüm gerekir. Ayarlar > Genel > Yazılım Güncelleme bölümünden güncelleyin.",
       "cannotUpdate": "Orca için iOS {{version}} veya daha yeni bir sürüm gerekir ancak bu cihaz bunu yükleyemez.",
       "noUpdateOffered": "Güncelleme sunulmuyorsa Orca bu cihazda çalışamaz."
+    },
+    "shellTooOld": {
+      "title": "Bu çalışma alanını açmak için Orca’yı güncelleyin",
+      "body": "Uygulamanın bu sürümü indirdiği çalışma alanını açamıyor."
     }
   },
   "workspace": {
@@ -7066,6 +7135,8 @@
     "section": {
       "title": "Botlar",
       "summary": "{{title}}: {{total}} bot; {{attention}} bot sizden işlem bekliyor, {{unread}} okunmamış, {{working}} bot çalışıyor",
+      "loadingStatus": "Botlar yükleniyor…",
+      "loadingShort": "Yükleniyor…",
       "newBot": "Yeni bot",
       "reorderTitle": "Botları yeniden sırala",
       "reorder": "Yeniden sırala…"
@@ -7073,10 +7144,16 @@
     "list": {
       "updateOrcaOn": "{{host}} üzerindeki Orca'yı güncelle",
       "cantReach": "{{host}} yanıt vermiyor. Yeniden bağlandığında botları görünür.",
+      "waitingFor": "{{host}} bekleniyor…",
+      "notConnected": "{{host}} bağlı değil. Bilgisayarınızda kontrol edin.",
+      "checkOnComputer": "Bilgisayarınızda {{host}} durumunu kontrol edin.",
+      "wslStopped": "{{host}} durduruldu. Bilgisayarınızda başlatın.",
+      "wslUnavailable": "{{host}} bağlı değil. Bilgisayarınızda açın.",
+      "discoveryFailed": "Sunucular kontrol edilemedi. Yeniden denemek için aşağı çekin.",
       "noBotsYet": "Henüz bot yok.",
       "offline": "Çevrimdışı",
       "offEnd": "{{host}} üzerinde botlar kapalı.",
-      "readFailed": "{{host}} üzerindeki botlar yüklenemedi.",
+      "readFailed": "{{host}} üzerindeki botlar yüklenemedi. Yeniden denemek için aşağı çekin.",
       "updateToSee": "Botlarını görmek için {{host}} üzerinde Orca’yı güncelleyin.",
       "showMore": "{{count}} tane daha göster",
       "showMoreBots_one": "{{count}} bot daha göster",
@@ -7910,7 +7987,11 @@
       "peerNeedsNewerOrca": "Botlarını bir gruba eklemek için daha yeni bir sürüm gerekiyor.",
       "stoppedBeforeReply": "Yanıt vermeden önce durduruldu",
       "noReply": "Yanıt vermeden sona erdi",
-      "continuedInNextMessage": "Sonraki mesajınızla devam etti"
+      "continuedInNextMessage": "Sonraki mesajınızla devam etti",
+      "allBotsCount": "Tüm botlar · {{count}}",
+      "correctMention": "Bahsi düzelt",
+      "mentionedCount": "{{count}} bottan bahsedildi",
+      "unavailableBot": "Bot kullanılamıyor"
     },
     "templates": {
       "title": "Bot şablonları",
@@ -8380,7 +8461,8 @@
         "clearAll": "Filtreleri temizle",
         "needsYou": "Yalnızca sizi bekleyenler",
         "label": "Öğeleri filtrele",
-        "clear": "Filtreyi temizle"
+        "clear": "Filtreyi temizle",
+        "owner": "Sahip"
       },
       "tab": "Öğeler",
       "activity": {
@@ -8416,7 +8498,9 @@
         "startedAfterActor": "başlattı:",
         "answeredSummary": "{{summary}} · {{count}} soru",
         "expandAnsweredAsk": "Yanıtlanan soruyu göster: {{summary}}",
-        "expandPreviousAsk": "Önceki soruyu göster: {{summary}}"
+        "expandPreviousAsk": "Önceki soruyu göster: {{summary}}",
+        "anotherAgent": "Başka bir ajan",
+        "you": "Siz"
       },
       "comment": {
         "replyingTo": "Şunu yanıtlıyor:",
@@ -8618,7 +8702,11 @@
         "until": "Şu zamana kadar ertelendi: {{when}}",
         "pickTitle": "Şu zamana kadar ertele",
         "pickDay": "Hangi güne kadar ertelensin?",
-        "pickHour": "Saat kaçta?"
+        "pickHour": "Saat kaçta?",
+        "later": "Bugün ilerleyen saatlerde",
+        "monday": "Pazartesi",
+        "week": "Bir hafta sonra",
+        "inHours": "{{count}} saat sonra"
       },
       "readFailedTitle": "Öğeler yüklenemedi",
       "ask": {
@@ -9119,7 +9207,8 @@
       "needsYouCount": "{{count}} sizi bekliyor",
       "open": "Aç",
       "delete": "Sohbeti sil",
-      "noMessages": "Henüz mesaj yok"
+      "noMessages": "Henüz mesaj yok",
+      "kindConnector": "{{source}} sohbeti"
     },
     "panel": {
       "backTo": "{{name}} ekranına dön",
@@ -9199,6 +9288,7 @@
       "groupNameTaken": "{{name}} zaten bu grupta. Bahsetmelerin karışmaması için üyelerin farklı adları olmalı.",
       "groupPostFromHost": "Başka bilgisayarlarda botları olan bir gruba göndermek için {{host}} kullanın.",
       "groupPeerTooOld": "Botlarını bir gruba eklemek için {{host}} üzerindeki Orca'yı güncelleyin.",
+      "groupRelayedWslHost": "Başka bir bilgisayarın WSL ana bilgisayarındaki botlar yalnızca aynı ana bilgisayardaki botlarla bir grupta olabilir.",
       "attachmentUnreadable": "{{name}} okunamıyor.",
       "attachmentTooLarge": "{{name}}, {{maxMb}} MB'tan büyük.",
       "attachmentUploading": "{{name}} hâlâ yükleniyor.",
