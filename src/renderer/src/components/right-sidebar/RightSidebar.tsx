@@ -98,7 +98,8 @@ function RightSidebarInner(): React.JSX.Element {
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
-    isBotPage
+    isBotPage,
+    botBadgeSource
   } = useRightSidebarBotActivityItems({ rightSidebarOpen })
   const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting({
     visibleItems: availableItems,
@@ -413,6 +414,7 @@ function RightSidebarInner(): React.JSX.Element {
             />
           </ContextMenu>
         )}
+        {botBadgeSource}
       </div>
     </DndContext>
   )
