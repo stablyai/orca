@@ -22,7 +22,8 @@ import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
 import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
 
-export type GitDiffReadOptions = GitRuntimeOptions & GitDiffEncodingOptions
+export type GitDiffContentOptions = GitDiffEncodingOptions & { maxContentBytes?: number }
+export type GitDiffReadOptions = GitRuntimeOptions & GitDiffContentOptions
 
 export type GitBlobReadResult = {
   content: string
@@ -32,7 +33,7 @@ export type GitBlobReadResult = {
   /** Unknown presence: never cache a diff whose empty side came from an incomplete read. */
   failed?: boolean
   /** Fetching or pruning an object changes the preview without changing the index or HEAD. */
-  usesLfsStorage?: true
+  lfsPointer?: string
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
 }
@@ -185,18 +186,16 @@ async function readGitBlob(
     pointer.size > 0n &&
     pointer.size <= MAX_GIT_SHOW_BYTES
   ) {
-    const image = await readCachedLfsImage(worktreePath, pointer, options)
-    if (image) {
-      return {
-        content: image.toString('base64'),
-        isBinary: true,
-        exists: true,
-        usesLfsStorage: true
-      }
-    }
+    const fallback = await bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
+    const maxBytes = options.maxContentBytes
+    const image =
+      maxBytes === undefined || 4 * Math.ceil(Number(pointer.size) / 3) <= maxBytes
+        ? await readCachedLfsImage(worktreePath, pointer, options)
+        : null
     return {
-      ...(await bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)),
-      usesLfsStorage: true
+      ...fallback,
+      lfsPointer: fallback.content,
+      ...(image ? { content: image.toString('base64'), isBinary: true } : {})
     }
   }
   if (!useDriver) {

@@ -5,9 +5,9 @@ import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { detectImageFileSignature } from '../../../../shared/file-content/image-file-signature'
+import { readRasterImageDimensions } from '../../../../shared/file-preview/raster-image-dimensions'
 import { readNodeFileHandleWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
-import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
+import { isRasterImagePreviewDimensions } from '../../../../shared/file-preview/raster-image-preview-limits'
 import {
   resolveGitPathValue,
   resolveWorktreeHostPath
@@ -132,7 +132,7 @@ async function readObject(
     )
     if (
       buffer.length !== Number(size) ||
-      (!isBinaryBuffer(buffer) && !detectImageFileSignature(buffer))
+      !isRasterImagePreviewDimensions(readRasterImageDimensions(buffer))
     ) {
       return null
     }

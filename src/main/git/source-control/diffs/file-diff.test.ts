@@ -51,21 +51,32 @@ it('previews a cached LFS image only once the object matches the pointer digest'
   const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
   await git(['init', '-q'])
   await git(['config', 'lfs.storage', 'custom-lfs'])
-  const oid = '3d5ccb0cef4d3fd8b2474faf2038fbbb654c5c4e992aef8df4a48e8a3372d362'
-  const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 10\n`
+  const oid = '679458e4159b1bfa625a46a9604da805d57da5f6e9f5ca7e4c0aebceaf52a9c4'
+  const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 69\n`
   await writeFile(join(dir, 'image.png'), pointer)
   await git(['add', '--', 'image.png'])
   await commitFixture(git)
-  await writeFile(join(dir, 'image.png'), Buffer.alloc(20))
-  const folder = join(dir, '.git', 'custom-lfs', 'objects', '3d', '5c')
+  const modified = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPYIRIBAAKsASUITZvHAAAAAElFTkSuQmCC',
+    'base64'
+  )
+  await writeFile(join(dir, 'image.png'), modified)
+  const folder = join(dir, '.git', 'custom-lfs', 'objects', '67', '94')
   await mkdir(folder, { recursive: true })
-  await writeFile(join(folder, oid), Buffer.alloc(10))
+  await writeFile(join(folder, oid), modified)
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 })
 
   expect((await getDiff(dir, 'image.png', false)).originalContent).toBe(pointer)
-  await writeFile(join(folder, oid), Buffer.from('89504e470d0a1a0a0000', 'hex'))
+  await writeFile(
+    join(folder, oid),
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPgj+oBAAFxAPbk18OvAAAAAElFTkSuQmCC',
+      'base64'
+    )
+  )
   expect(await getDiff(dir, 'image.png', false)).toMatchObject({
-    originalContent: 'iVBORw0KGgoAAA==',
+    originalContent:
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPgj+oBAAFxAPbk18OvAAAAAElFTkSuQmCC',
     originalIsBinary: true
   })
   await unlink(join(folder, oid))
