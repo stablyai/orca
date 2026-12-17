@@ -6,6 +6,7 @@ import {
   agentSessionProviderHandleChainHead,
   type AgentSessionProviderHandleLink
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { piConversationFiles } from './rpc-launch-conversation-files'
 import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -247,6 +248,8 @@ export function piRpcLaunchPart(
       launch: {
         command,
         prefixArgs,
+        // A copy's chat runs its saved Arguments; the agent's own chat keeps none, as before.
+        ...(basis.copy?.launchArgs.length ? { extraArgs: basis.copy.launchArgs } : {}),
         fullAccess: deps.resolveFullAccess?.() ?? true,
         previous,
         ...(sessionFile || forkFile

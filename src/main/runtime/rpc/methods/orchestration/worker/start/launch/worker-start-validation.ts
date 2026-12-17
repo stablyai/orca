@@ -7,6 +7,11 @@ import { listedAgentIds } from '../../../../../../../../shared/agent-launch/pick
 import type { AgentLaunchSurface } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import {
+  findAgentCopy,
+  isAgentCopyId,
+  type AgentCopy
+} from '../../../../../../../../shared/agent-launch/catalog/agent-copies'
+import {
   assertAgentDetectionHostRunning,
   detectAgentsOnHost,
   HOST_DEFAULT_AGENT_DETECTION,
@@ -21,6 +26,7 @@ import {
   createWorkerLaunchReceipt,
   resolveWorkerLaunchPreferences
 } from './worker-launch-preferences'
+import { refuseChatOnRemoteAttachment } from './worker-start-remote-surface'
 import type { WorkerStartInput } from '../worker-start-input'
 
 type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
@@ -59,6 +65,7 @@ export function validateFederatedWorkerStartPlacement(
   params: WorkerStartInput,
   createsWorktree: boolean
 ): void {
+  refuseChatOnRemoteAttachment(params, params.on ?? '')
   if (createsWorktree && !params.repo) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -182,11 +189,14 @@ async function resolveWorkerStartAgent(args: {
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
-  const agent = args.agent
-    ? isTuiAgent(args.agent)
-      ? args.agent
-      : args.runtime.resolveOrchestrationAgentLauncher?.(args.agent)
-    : undefined
+  const copy = args.agent ? workerAgentCopy(args.runtime, args.agent) : undefined
+  const agent = copy
+    ? copy.agent
+    : args.agent
+      ? isTuiAgent(args.agent)
+        ? args.agent
+        : args.runtime.resolveOrchestrationAgentLauncher?.(args.agent)
+      : undefined
   if (!args.terminal && !agent) {
     const { disabledTuiAgents } = args.runtime.getClientSettings()
     const enabled = TUI_AGENT_AUTO_PICK_ORDER.filter((id) =>
@@ -212,17 +222,20 @@ async function resolveWorkerStartAgent(args: {
   }
   if (agent) {
     args.runtime.validateOrchestrationAgentLauncher(agent)
+    const launch = resolveWorkerLaunchPreferences({
+      agent,
+      openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
+      createsWorktree: args.createsWorktree,
+      ...(args.surface ? { surface: args.surface } : {}),
+      model: args.model,
+      effort: args.effort,
+      inheritedLaunchPreferences: args.inheritedLaunchPreferences
+    })
     return {
       agent,
-      launch: resolveWorkerLaunchPreferences({
-        agent,
-        openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
-        createsWorktree: args.createsWorktree,
-        ...(args.surface ? { surface: args.surface } : {}),
-        model: args.model,
-        effort: args.effort,
-        inheritedLaunchPreferences: args.inheritedLaunchPreferences
-      })
+      launch: copy
+        ? { ...launch, preferences: { ...launch.preferences, agentCopy: copy.id } }
+        : launch
     }
   }
   return {
@@ -232,4 +245,16 @@ async function resolveWorkerStartAgent(args: {
       receipt: createWorkerLaunchReceipt({ agent: null })
     }
   }
+}
+
+/** A copy id names a saved agent copy; one this host lacks refuses instead of starting its base agent. */
+function workerAgentCopy(runtime: OrcaRuntimeService, selector: string): AgentCopy | undefined {
+  if (!isAgentCopyId(selector)) {
+    return undefined
+  }
+  const copy = findAgentCopy(runtime.requireStore().getSettings(), selector)
+  if (!copy) {
+    throw new OrchestrationError('agent_unconfigured', `Unknown agent copy "${selector}".`)
+  }
+  return copy
 }

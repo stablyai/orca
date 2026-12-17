@@ -16,7 +16,13 @@ import {
   useAntigravityChatSignInStrip,
   type NativeChatSignInStripState
 } from './NativeChatSignInStrip'
-import { useStructuredAgentSessionOwnLogin } from '../session/status/structured-agent-session-status-hooks'
+import {
+  useStructuredAgentSessionAgentCopy,
+  useStructuredAgentSessionOwnLogin
+} from '../session/status/structured-agent-session-status-hooks'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { findAgentCopy } from '../../../../../shared/agent-launch/catalog/agent-copies'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import type { NativeChatAntigravityAuthTarget } from '../antigravity-auth/native-chat-antigravity-auth'
 import type { NativeChatHarnessSwitchControl } from '../session/options/structured/use-native-chat-harness-switch'
@@ -60,13 +66,31 @@ export function useNativeChatInstallSlot(
   const installAgent = harnessSwitch?.pendingSwitch?.agent ?? props.agent
   const agentLabel = structuredAgentLabel(installAgent)
   const observation = useManagedRuntimeInstall(props.target, installAgent, props.isVisible)
-  const slot = nativeChatInstallSlotState(observation, layout)
-  // The chat's own Antigravity keeps its auth chip and recovery rows while another agent is picked.
+  const ownCommand = useAgentCopyOwnCommand(
+    props.agent,
+    useStructuredAgentSessionAgentCopy(props.sessionId, props.target),
+    props.target
+  )
+  const slot =
+    ownCommand && installAgent === props.agent
+      ? NONE
+      : nativeChatInstallSlotState(observation, layout)
+  const signInForPick = chatTakesAntigravitySignIn({
+    agent: installAgent,
+    visible: props.isVisible,
+    ownCommand: ownCommand && installAgent === props.agent
+  })
+  // Keep the current chat's auth controls while a different agent is selected.
   const antigravity =
-    (props.agent === 'antigravity' || installAgent === 'antigravity') && props.isVisible
+    signInForPick ||
+    chatTakesAntigravitySignIn({
+      agent: props.agent,
+      visible: props.isVisible,
+      ownCommand
+    })
   // Advisory, as the host's other verdicts: a login agy gets elsewhere isn't seen at once.
   const signIn = useAntigravityChatSignInStrip(
-    installAgent === 'antigravity' && props.isVisible && slot.kind === 'none' ? props.target : null,
+    signInForPick && slot.kind === 'none' ? props.target : null,
     installAgent,
     // The running session is the chat's own agent; it doesn't vouch for a picked one.
     sessionActive && installAgent === props.agent
@@ -84,6 +108,29 @@ export function useNativeChatInstallSlot(
     unavailableHint,
     antigravityAuth: antigravity ? { host: props.target, ownLogin } : null
   }
+}
+
+/** Only a chat that runs agy signs in to Antigravity: never a copy with its own Command, which
+ *  runs neither Orca's agy nor the host's. */
+export function chatTakesAntigravitySignIn(args: {
+  agent: string
+  visible: boolean
+  ownCommand: boolean
+}): boolean {
+  return args.agent === 'antigravity' && args.visible && !args.ownCommand
+}
+
+/** Whether this computer's chat runs as an agent copy with a Command of its own, which the host
+ *  starts as it does an agent's own Command, so Orca's runtime is not needed. */
+export function useAgentCopyOwnCommand(
+  agent: string,
+  copyId: string | null,
+  target: RuntimeClientTarget
+): boolean {
+  return useAppStoreKey('settings', (settings) => {
+    const copy = copyId && target.kind === 'local' ? findAgentCopy(settings, copyId) : undefined
+    return Boolean(copy?.command && copy.agent === agent)
+  })
 }
 
 /** An agent Orca downloads needs an install until the host reports one. */

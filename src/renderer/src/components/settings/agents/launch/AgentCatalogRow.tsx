@@ -11,6 +11,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
@@ -37,11 +38,12 @@ import type { AgentOpensAs } from '../../../../lib/agent-session/launch/native-c
 import { useAgentCatalogRowExpansion } from './agent-catalog-row-expansion'
 import { AgentOpensAsControl } from '../../../agent/launch-settings/AgentChatChoiceControls'
 import { AgentRowDetailsToggle } from './AgentRowDetailsToggle'
+import { AgentCopyBadge, AgentCopyMenuItems, type AgentCopyCardProps } from './AgentCopyCardParts'
 import { acpChatCommandIgnoringTerminal } from '../../../../../../shared/agent-launch/catalog/acp-chat-command-display'
 
 const OPENS_AS_PLACEHOLDER: AgentOpensAs = { value: 'chat', cliMissing: false, onChange: () => {} }
 
-export type AgentCatalogRowProps = {
+export type AgentCatalogRowProps = AgentCopyCardProps & {
   agentId: TuiAgent
   label: string
   homepageUrl: string
@@ -109,6 +111,8 @@ export function AgentCatalogRow({
   reserveOpensAsSlot = false,
   chatRuntime,
   cliUpdate,
+  onDuplicate,
+  copy,
   expanded: cmdOpen,
   onExpandedChange: setCmdOpen
 }: AgentCatalogRowViewProps): React.JSX.Element {
@@ -175,6 +179,7 @@ export function AgentCatalogRow({
             >
               {label}
             </button>
+            {copy && <AgentCopyBadge baseLabel={copy.baseLabel} />}
             {permissionChoice?.source === 'agent' && (
               <button
                 type="button"
@@ -272,6 +277,8 @@ export function AgentCatalogRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-44">
+              <AgentCopyMenuItems label={label} onDuplicate={onDuplicate} copy={copy} />
+              <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
                 <a
                   href={homepageUrl}
@@ -297,6 +304,7 @@ export function AgentCatalogRow({
       </div>
       {cmdOpen && (
         <div id={panelId} ref={panelRef} className="mt-3 space-y-3 @sm/agent-row:pl-10">
+          {copy?.identity}
           {chatRuntime}
           {!launchChoiceEditor && permissionChoice && (
             <div ref={permissionRef}>
@@ -311,15 +319,80 @@ export function AgentCatalogRow({
             />
           )}
           {!isDetected && launchChoiceEditor?.(permissionRef)}
-          {!isDetected && (
-            <div>
-              <AgentCommandOverrideInput
-                key={cmdOverride ?? defaultCmd}
-                defaultCmd={defaultCmd}
-                cmdOverride={cmdOverride}
-                onSaveOverride={onSaveOverride}
-                note={chatCommandNote}
-              />
+          <div>
+            <AgentCommandOverrideInput
+              key={cmdOverride ?? defaultCmd}
+              defaultCmd={defaultCmd}
+              cmdOverride={cmdOverride}
+              onSaveOverride={onSaveOverride}
+              disabled={isDetected && chatCommand !== undefined}
+              note={chatCommandNote}
+            />
+            {isDetected ? (
+              <>
+                <div className="mt-2">
+                  {launchChoiceEditor?.(permissionRef) ?? (
+                    <AgentDefaultArgsInput
+                      key={agentId}
+                      defaultArgs={defaultArgs}
+                      argsOverride={argsOverride}
+                      onSaveArgs={onSaveArgs}
+                      choiceChips={
+                        permissionChoice?.flag && !permissionChoice.argsSetPermission
+                          ? [
+                              {
+                                key: 'permissionMode',
+                                label,
+                                flag: permissionChoice.flag,
+                                onRemove: (text) => {
+                                  const lifted = liftAgentPermissionArgs(agentId, text)
+                                  permissionChoice.onSelect('own')
+                                  return lifted.choice !== null ? lifted.args : text
+                                }
+                              }
+                            ]
+                          : undefined
+                      }
+                      note={
+                        permissionChoice?.argsSetPermission
+                          ? t(
+                              'settings.agents.permissionArgsTerminalOnly',
+                              'These arguments may set {{agent}} permissions, so Orca adds no CLI flag. Chats use Permissions above.',
+                              { agent: label }
+                            )
+                          : undefined
+                      }
+                    />
+                  )}
+                </div>
+                {environmentEditor ?? (
+                  <div className="mt-2">
+                    <AgentDefaultEnvInput
+                      key={agentId}
+                      defaultEnv={defaultEnv}
+                      envOverride={envOverride}
+                      onSaveEnv={onSaveEnv}
+                    />
+                  </div>
+                )}
+                {sessionSourceHome && (
+                  <div className="mt-2">
+                    <AgentSessionSourceHomeInput
+                      key={`${agentId}:${sessionSourceHome.runtimeLabel}:${sessionSourceHome.value}`}
+                      runtimeLabel={sessionSourceHome.runtimeLabel}
+                      value={sessionSourceHome.value}
+                      onSave={sessionSourceHome.onSave}
+                    />
+                  </div>
+                )}
+                <p className="mt-2 text-2xs text-muted-foreground">
+                  {t(
+                    'auto.components.settings.AgentsPane.f9f127d664',
+                    'Customize the executable, launch arguments and environment.'
+                  )}
+                </p>
+              </>
+            ) : (
               <p className="mt-2 text-2xs text-muted-foreground">
                 {t(
                   'settings.agents.undetectedCommandHint',
@@ -327,81 +400,8 @@ export function AgentCatalogRow({
                   { agent: label }
                 )}
               </p>
-            </div>
-          )}
-          {isDetected && (
-            <div>
-              <AgentCommandOverrideInput
-                key={cmdOverride ?? defaultCmd}
-                defaultCmd={defaultCmd}
-                cmdOverride={cmdOverride}
-                onSaveOverride={onSaveOverride}
-                disabled={chatCommand !== undefined}
-                note={chatCommandNote}
-              />
-              <div className="mt-2">
-                {launchChoiceEditor?.(permissionRef) ?? (
-                  <AgentDefaultArgsInput
-                    key={agentId}
-                    defaultArgs={defaultArgs}
-                    argsOverride={argsOverride}
-                    onSaveArgs={onSaveArgs}
-                    choiceChips={
-                      permissionChoice?.flag && !permissionChoice.argsSetPermission
-                        ? [
-                            {
-                              key: 'permissionMode',
-                              label,
-                              flag: permissionChoice.flag,
-                              onRemove: (text) => {
-                                const lifted = liftAgentPermissionArgs(agentId, text)
-                                permissionChoice.onSelect('own')
-                                return lifted.choice !== null ? lifted.args : text
-                              }
-                            }
-                          ]
-                        : undefined
-                    }
-                    note={
-                      permissionChoice?.argsSetPermission
-                        ? t(
-                            'settings.agents.permissionArgsTerminalOnly',
-                            'These arguments may set {{agent}} permissions, so Orca adds no CLI flag. Chats use Permissions above.',
-                            { agent: label }
-                          )
-                        : undefined
-                    }
-                  />
-                )}
-              </div>
-              {environmentEditor ?? (
-                <div className="mt-2">
-                  <AgentDefaultEnvInput
-                    key={agentId}
-                    defaultEnv={defaultEnv}
-                    envOverride={envOverride}
-                    onSaveEnv={onSaveEnv}
-                  />
-                </div>
-              )}
-              {sessionSourceHome && (
-                <div className="mt-2">
-                  <AgentSessionSourceHomeInput
-                    key={`${agentId}:${sessionSourceHome.runtimeLabel}:${sessionSourceHome.value}`}
-                    runtimeLabel={sessionSourceHome.runtimeLabel}
-                    value={sessionSourceHome.value}
-                    onSave={sessionSourceHome.onSave}
-                  />
-                </div>
-              )}
-              <p className="mt-2 text-2xs text-muted-foreground">
-                {t(
-                  'auto.components.settings.AgentsPane.f9f127d664',
-                  'Customize the executable, launch arguments and environment.'
-                )}
-              </p>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
     </div>

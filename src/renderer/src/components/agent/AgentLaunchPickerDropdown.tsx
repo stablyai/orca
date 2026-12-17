@@ -71,6 +71,8 @@ export type AgentLaunchPickerDropdownProps = {
   modelListHeader?: ReactNode
   onPick: AgentLaunchPickerDropdownPick
   onClose: () => void
+  /** Where the form's agent opens when the form decides it; Enter on a model keeps it. */
+  shownSurface?: AgentPickerSurface
   /** Rows under the card that are not agents; `leading` ones go over the agent rail instead. */
   choices?: readonly AgentPickerChoice[]
   /** A tile atop the agent rail, also listed by search; current when the form holds no agent. */

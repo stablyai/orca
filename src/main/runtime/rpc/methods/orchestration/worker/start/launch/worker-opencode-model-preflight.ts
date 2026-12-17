@@ -12,20 +12,34 @@ import {
   type WorkerStartSelectorLabel
 } from '../worker-start-selector-refusal'
 import type { WorkerStartInput } from '../worker-start-input'
+import {
+  agentCopyBase,
+  selectsAgent
+} from '../../../../../../../../shared/agent-launch/catalog/agent-copies'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { OPENCODE_RESUME_PREFERENCES_REFUSAL } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
 export async function probeWorkerOpenCodeModelLaunchSupport(
-  runtime: OrcaRuntimeService,
+  runtime: Pick<
+    OrcaRuntimeService,
+    'resolveOrchestrationAgentLauncher' | 'probeOrchestrationOpenCodeModelLaunchSupport'
+  >,
   params: { agent?: string; model?: string },
   target: { worktree?: string }
 ): Promise<boolean> {
+  // An OpenCode copy is probed on the route it launches with: its own command and env.
+  const copyBase = params.agent ? agentCopyBase(params.agent) : null
+  const agent = copyBase ?? params.agent
   return Boolean(
     params.model &&
-    params.agent &&
-    runtime.resolveOrchestrationAgentLauncher(params.agent) === 'opencode' &&
-    (await runtime.probeOrchestrationOpenCodeModelLaunchSupport({ ...target, model: params.model }))
+    agent &&
+    runtime.resolveOrchestrationAgentLauncher(agent) === 'opencode' &&
+    (await runtime.probeOrchestrationOpenCodeModelLaunchSupport({
+      ...target,
+      model: params.model,
+      ...(copyBase ? { agentCopy: params.agent } : {})
+    }))
   )
 }
 
@@ -46,7 +60,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
   let probeDropWarning: string | undefined
   if (
     args.reopensTerminal &&
-    launchParams.agent === 'opencode' &&
+    selectsAgent(launchParams.agent, 'opencode') &&
     (launchParams.model || launchParams.effort)
   ) {
     // A follow-up's model and effort are always inherited, so they drop rather than refuse.
@@ -54,7 +68,11 @@ export async function resolveLocalWorkerStartLaunch(args: {
       launchParams,
       OPENCODE_RESUME_PREFERENCES_REFUSAL
     )
-  } else if (!createsWorktree && launchParams.agent === 'opencode' && launchParams.model) {
+  } else if (
+    !createsWorktree &&
+    selectsAgent(launchParams.agent, 'opencode') &&
+    launchParams.model
+  ) {
     try {
       openCodeModelLaunchSupported = await refuseUnmatchedWorkerSelector(targetLabel, () =>
         probeWorkerOpenCodeModelLaunchSupport(runtime, launchParams, { worktree: existingWorktree })

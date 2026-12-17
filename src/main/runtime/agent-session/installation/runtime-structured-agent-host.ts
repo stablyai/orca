@@ -13,6 +13,7 @@ import { resolveStructuredCodexAccountKind } from '../environment/structured-age
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { claudeStructuredAuthPolicyForSettings } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import { resolveStructuredAgentCommandAsync } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
+import { resolveStructuredAgentCopyLaunch } from './structured-agent-copy-launch-resolver'
 import { structuredAgentConfiguredArgs } from '../../../native-chat/agent-launch/structured-agent-configured-args'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -84,7 +85,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   }
 
   /** Apply the host-owning desktop's account overlay to configured agent environment. */
-  protected structuredAgentLaunchEnv(
+  structuredAgentLaunchEnv(
     agent: StructuredAgentId,
     settings: Partial<StructuredAgentLaunchEnvSettings>
   ) {
@@ -93,6 +94,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
 
   protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps &
     Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits'> {
+    const settings = () => this.requireStore().getSettings()
     return {
       stateDirectory: getProfileUserDataPath(),
       // Resolve plain folder workspaces as well as git worktrees (using TaskFolder root for multi-repo workspaces).
@@ -101,22 +103,17 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         return resolved.worktree.taskFolderRoot ?? resolved.worktree.path
       },
       resolveClaudeCommand: (options) =>
-        resolveStructuredAgentCommandAsync('claude', this.requireStore().getSettings(), options),
+        resolveStructuredAgentCommandAsync('claude', settings(), options),
       resolveCodexCommand: (options) =>
-        resolveStructuredAgentCommandAsync('codex', this.requireStore().getSettings(), options),
-      resolveLaunchArgs: (agent) =>
-        structuredAgentConfiguredArgs(agent, this.requireStore().getSettings()),
-      resolveShellEnvironmentPolicy: () =>
-        nativeChatShellEnvironmentPolicy(this.requireStore().getSettings()),
-      resolveClaudeAuthPolicy: () =>
-        claudeStructuredAuthPolicyForSettings(this.requireStore().getSettings()),
+        resolveStructuredAgentCommandAsync('codex', settings(), options),
+      resolveLaunchArgs: (agent) => structuredAgentConfiguredArgs(agent, settings()),
+      resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings()),
+      resolveClaudeAuthPolicy: () => claudeStructuredAuthPolicyForSettings(settings()),
       resolveAgentLaunchEnv: (agent) =>
-        isTuiAgent(agent)
-          ? this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings())
-          : {},
-      resolveAgentCommandSettings: () => this.requireStore().getSettings(),
-      resolveCodexAccountKind: (home) =>
-        resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),
+        isTuiAgent(agent) ? this.structuredAgentLaunchEnv(agent, settings()) : {},
+      resolveAgentCommandSettings: settings,
+      resolveAgentCopyLaunch: (agent, id) => resolveStructuredAgentCopyLaunch(this, agent, id),
+      resolveCodexAccountKind: (home) => resolveStructuredCodexAccountKind(home, settings()),
       bindClaudeRateLimits: (home, accountId) =>
         this.accounts.usageRateLimits()?.bindClaudeRateLimits(home, accountId),
       resolveAgentAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent, 'catalog'),
