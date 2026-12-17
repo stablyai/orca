@@ -19,6 +19,7 @@ import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { isTerminalBackgroundLight } from '../../../../../shared/terminal-themes/terminal-title-contrast'
 import { useSystemPrefersDark } from '../../../hooks/theme/use-system-prefers-dark'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { CHAT_CANVAS_MIX } from '@/app-shell/appearance/chat-hint-mix'
 import {
   applyTerminalChatColors,
   applyTerminalChatFocusRing
@@ -234,7 +235,9 @@ export function nativeChatAppearanceStyle(
     } else if (appMatchesTerminal) {
       // Match Terminal app theme paints chat without matchTerminalInterface; still raise the ring.
       // Do not touch terminal font — only the adaptive focus ring against the painted tokens.
-      applyTerminalChatFocusRing(style, { foreground, background }, light ? 'light' : 'dark')
+      // Include the app theme's canvas lift (dark 5%) so the search matches what CSS paints.
+      const mode = light ? 'light' : 'dark'
+      applyTerminalChatFocusRing(style, { foreground, background }, mode, CHAT_CANVAS_MIX[mode])
     }
   }
   const bodyMix = matching ? 100 : nativeChatContrastMix(appearance.contrast, light)

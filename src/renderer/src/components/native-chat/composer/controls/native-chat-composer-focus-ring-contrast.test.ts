@@ -7,6 +7,7 @@ import {
   type Rgba
 } from '../../../../../../shared/color/rgba-contrast'
 import {
+  CHAT_CANVAS_MIX,
   TERMINAL_CHAT_FOCUS_RING_BASE_MIX,
   terminalChatFocusRingMix
 } from '@/app-shell/appearance/chat-hint-mix'
@@ -23,6 +24,14 @@ const SOLARIZED_LIGHT_BACKGROUND = '#fdf6e3'
 
 const MIN_NON_TEXT_CONTRAST = 3
 
+/** Match chat-hint-mix / browser 8-bit channel rounding. */
+const paintedChannels = ([r, g, b, a]: Rgba): Rgba => [
+  Math.round(r),
+  Math.round(g),
+  Math.round(b),
+  a
+]
+
 /**
  * How a focus ring paints on the composer when the shared Button applies `ring-ring`
  * at the given opacity (Button's default is 50%).
@@ -35,9 +44,9 @@ function paintedChatFocusRingContrast(args: {
   ringMixPercent: number
   ringOpacity: number
 }): number {
-  const canvas = mix(args.foreground, args.background, args.canvasMixPercent)
-  const composer = mix(args.foreground, canvas, args.composerMixPercent)
-  const ring = mix(args.foreground, canvas, args.ringMixPercent)
+  const canvas = paintedChannels(mix(args.foreground, args.background, args.canvasMixPercent))
+  const composer = paintedChannels(mix(args.foreground, canvas, args.composerMixPercent))
+  const ring = paintedChannels(mix(args.foreground, canvas, args.ringMixPercent))
   const painted = over([ring[0], ring[1], ring[2], args.ringOpacity], composer)
   return contrastRatio(painted, composer)
 }
@@ -166,6 +175,57 @@ describe('chat composer focus-ring contrast (#71821)', () => {
     expect(fixedHalf).toBeCloseTo(2.06, 1)
     expect(fixedHalf).toBeLessThan(MIN_NON_TEXT_CONTRAST)
     expect(checkedMix).toBeGreaterThan(TERMINAL_CHAT_FOCUS_RING_BASE_MIX)
+    expect(checkedContrast).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST)
+  })
+
+  it('includes the dark canvas lift for Match Terminal app-theme focus rings', () => {
+    // CodeRabbit repro: dark Match Terminal without matchTerminalInterface.
+    const foregroundHex = '#d0d0d0'
+    const backgroundHex = '#484848'
+    const fg = hexToRgb(foregroundHex)
+    const bg = hexToRgb(backgroundHex)
+    const probe = (value: string): Rgba | null => {
+      if (value === foregroundHex) {
+        return fg
+      }
+      if (value === backgroundHex) {
+        return bg
+      }
+      return null
+    }
+    const canvasMix = CHAT_CANVAS_MIX.dark
+    const naiveMix = terminalChatFocusRingMix(
+      { foreground: foregroundHex, background: backgroundHex },
+      'dark',
+      probe,
+      0
+    )
+    const naiveContrast = paintedChatFocusRingContrast({
+      foreground: fg,
+      background: bg,
+      canvasMixPercent: canvasMix,
+      composerMixPercent: 4,
+      ringMixPercent: naiveMix,
+      ringOpacity: 1
+    })
+    const checkedMix = terminalChatFocusRingMix(
+      { foreground: foregroundHex, background: backgroundHex },
+      'dark',
+      probe,
+      canvasMix
+    )
+    const checkedContrast = paintedChatFocusRingContrast({
+      foreground: fg,
+      background: bg,
+      canvasMixPercent: canvasMix,
+      composerMixPercent: 4,
+      ringMixPercent: checkedMix,
+      ringOpacity: 1
+    })
+
+    expect(naiveContrast).toBeCloseTo(2.76, 1)
+    expect(naiveContrast).toBeLessThan(MIN_NON_TEXT_CONTRAST)
+    expect(checkedMix).toBeGreaterThan(naiveMix)
     expect(checkedContrast).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST)
   })
 })

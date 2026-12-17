@@ -6,6 +6,8 @@ export const CHAT_HINT_MIX_TOKEN = '--chat-hint-mix'
 const CHAT_HINT_MIX = { light: 72, dark: 67 } as const
 // Keep in sync with --chat-composer-mix in main.css.
 const COMPOSER_MIX = { light: 0, dark: 4 } as const
+/** Keep in sync with --chat-canvas-mix in main.css (Match Terminal interface zeros this). */
+export const CHAT_CANVAS_MIX = { light: 0, dark: 5 } as const
 // Keep in sync with --chat-faint-mix in main.css; a chat's own appearance paints these too.
 export const CHAT_FAINT_MIX = { light: 100, dark: 83 } as const
 /** How much of the terminal's foreground a terminal-colored chat's muted text mixes into its canvas. */
@@ -90,21 +92,25 @@ let lastTerminalFocusRingMix: { key: string; mix: number } | null = null
 /**
  * How much terminal foreground the chat focus ring mixes into the canvas so an opaque ring
  * keeps 3:1 on the composer (Solarized Light needs ~88%; the fixed 44%/50% mixes fall short).
+ * `canvasMixPercent` is the painted `--chat-canvas-mix` lift (dark app themes keep 5%).
  */
 export function terminalChatFocusRingMix(
   colors: { foreground: string; background: string },
   chatBase: 'light' | 'dark',
-  probe: ColorProbe = browserColorProbe
+  probe: ColorProbe = browserColorProbe,
+  canvasMixPercent = 0
 ): number {
-  const key = `${colors.foreground}|${colors.background}|${chatBase}|focus-ring`
+  const key = `${colors.foreground}|${colors.background}|${chatBase}|focus-ring|${canvasMixPercent}`
   if (lastTerminalFocusRingMix?.key === key && probe === browserColorProbe) {
     return lastTerminalFocusRingMix.mix
   }
   const foreground = probe(colors.foreground)
-  const canvas = probe(colors.background)
-  if (!foreground || !canvas || foreground[3] < 1 || canvas[3] < 1) {
+  const background = probe(colors.background)
+  if (!foreground || !background || foreground[3] < 1 || background[3] < 1) {
     return TERMINAL_CHAT_FOCUS_RING_BASE_MIX
   }
+  // Why: dark Match Terminal app theme keeps the 5% canvas lift; searching against raw bg undershoots.
+  const canvas = painted(mix(foreground, background, canvasMixPercent))
   const composer = painted(mix(foreground, canvas, COMPOSER_MIX[chatBase]))
   for (let percent = TERMINAL_CHAT_FOCUS_RING_BASE_MIX; percent <= 100; percent++) {
     if (contrastRatio(painted(mix(foreground, canvas, percent)), composer) >= FOCUS_RING_CONTRAST) {

@@ -7,6 +7,7 @@ import {
   terminalChatFocusRingMix,
   terminalChatHintMix
 } from '@/app-shell/appearance/chat-hint-mix'
+import { browserColorProbe } from '@/app-shell/appearance/plugin-theme-tokens'
 
 type TerminalChatStyle = CSSProperties & Record<`--${string}`, string | number>
 
@@ -14,9 +15,10 @@ type TerminalChatStyle = CSSProperties & Record<`--${string}`, string | number>
 export function applyTerminalChatFocusRing(
   style: TerminalChatStyle,
   surface: { foreground: string; background: string },
-  mode: 'light' | 'dark'
+  mode: 'light' | 'dark',
+  canvasMixPercent = 0
 ): void {
-  const mix = terminalChatFocusRingMix(surface, mode)
+  const mix = terminalChatFocusRingMix(surface, mode, browserColorProbe, canvasMixPercent)
   style['--chat-focus-ring'] =
     `color-mix(in srgb, var(--chat-source-foreground) ${mix}%, var(--chat-canvas))`
   style['--ring'] = 'var(--chat-focus-ring)'
