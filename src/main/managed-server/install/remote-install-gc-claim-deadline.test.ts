@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { createLocalOrcadHostTransport } from './orcad-local-host-transport'
@@ -50,5 +50,16 @@ describeOnPosix('GC-claim wait deadline', () => {
         busyError: () => new RemoteInstallLockBusyError('/slot/.install-lock', 0)
       })
     ).rejects.toBeInstanceOf(RemoteInstallLockBusyError)
+  })
+
+  it('reports the held claim with the time left before it gives up', async () => {
+    const onClaimed = vi.fn()
+    await expect(
+      waitForRelayGcClaimRelease(unreadableHost(), relayDir(), host, undefined, {
+        deadlineAt: 0,
+        onClaimed
+      })
+    ).rejects.toBeInstanceOf(RelayGcClaimBusyError)
+    expect(onClaimed.mock.calls).toEqual([[0]])
   })
 })
