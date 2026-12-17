@@ -281,6 +281,8 @@ export async function resolveSymbolHoverPreview(
   let targetText: string | null = null
   if (isSameFile) {
     targetText = request.sourceText
+  } else if (primary.sourcePreview) {
+    targetText = primary.sourcePreview.content
   } else {
     const cached = cachedContents?.get(primary.filePath)
     if (cached !== undefined) {

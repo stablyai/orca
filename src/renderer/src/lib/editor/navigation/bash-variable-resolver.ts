@@ -33,11 +33,11 @@ export async function resolveBashVariable(
   }
   const directory = relativePath.replace(/[^/\\]*$/, '')
   const source = normalizePosixUnderRoot(directory + binding.source)
-  if (!worktreePath || !source || source === relativePath) {
+  if (!worktreePath || !source || source === relativePath || !host.readSourceFile) {
     return []
   }
   const path = joinWorktreePath(worktreePath, source)
-  const file = await host.readFile(path).catch(() => null)
+  const file = await host.readSourceFile(path).catch(() => null)
   if (!file || file.isBinary || file.content.length > MAX_PARSE_BYTES || signal?.aborted) {
     return []
   }
@@ -46,7 +46,7 @@ export async function resolveBashVariable(
     return []
   }
   if ('site' in result) {
-    return [{ filePath: path, relativePath: source, ...result.site }]
+    return [{ filePath: path, relativePath: source, ...result.site, sourcePreview: file }]
   }
   return 'absent' in result && binding.fallback
     ? [{ filePath, relativePath, ...binding.fallback }]

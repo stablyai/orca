@@ -28,7 +28,10 @@ import {
   readLocalFilePrefix
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  assertWslUncPathRunning,
+  guardWslUncPathAccess
+} from '../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-file-access-resolution'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import {
@@ -186,6 +189,9 @@ export class RuntimeFileReads {
     )
     const implicitRoot = implicitRootRelativePath === null ? null : authorityRoots[0]
     const authorizedRoots = authorityRoots.slice(implicitRoot === null ? 0 : 1)
+    const provider = requireRuntimeFileProvider(target, this.host)
+    // Even realpath can wake a stopped distro during passive navigation.
+    await assertWslUncPathRunning(target.path)
     return {
       target: {
         boundaryPath: boundary.path,
@@ -194,7 +200,7 @@ export class RuntimeFileReads {
         authorizedRootPaths: authorizedRoots.map((root) => root.path),
         targetPath: target.path
       },
-      provider: requireRuntimeFileProvider(target, this.host)
+      provider
     }
   }
 

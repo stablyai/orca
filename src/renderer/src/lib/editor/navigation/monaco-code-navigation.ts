@@ -208,6 +208,7 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
             const isSameFile =
               areSameFilePaths(target.filePath, filePath, ctx?.worktreePath) ||
               areSameFilePaths(target.relativePath, relativePath, ctx?.worktreePath)
+            const owner = target.sourcePreview?.owner
             const targetUri =
               isSameFile || !ctx
                 ? model.uri
@@ -215,15 +216,18 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
                     monaco,
                     target.filePath,
                     ctx.worktreePath,
-                    ctx.worktreeId,
-                    ctx.runtimeEnvironmentId
+                    owner?.worktreeId ?? ctx.worktreeId,
+                    owner?.runtimeEnvironmentId ?? ctx.runtimeEnvironmentId
                   )
             if (!isSameFile && ctx) {
+              if (target.sourcePreview) {
+                ctx.readCache.set(target.filePath, target.sourcePreview.content)
+              }
               rememberCrossFileTarget(targetUri.toString(), {
                 filePath: target.filePath,
                 relativePath: target.relativePath,
-                worktreeId: ctx.worktreeId,
-                runtimeEnvironmentId: ctx.runtimeEnvironmentId,
+                worktreeId: owner?.worktreeId ?? ctx.worktreeId,
+                runtimeEnvironmentId: owner?.runtimeEnvironmentId ?? ctx.runtimeEnvironmentId,
                 line: target.line,
                 column: target.column,
                 matchLength:

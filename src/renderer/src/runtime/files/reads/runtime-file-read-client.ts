@@ -30,6 +30,7 @@ import { readRuntimeAttachmentPreview } from './runtime-attachment-preview-read'
 import { downloadRemoteRuntimeFile } from './runtime-remote-file-download'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { FILE_CANONICAL_PREVIEW_CAPABILITY } from '../../../../../shared/file-access/files-runtime-capabilities'
 
 /** Preview reads check the canonical path and the opened file on the owning host. */
 export async function readWorktreeScopedText(
@@ -42,12 +43,24 @@ export async function readWorktreeScopedText(
   if (!relativePath || !worktreeId || (connectionId && target.kind !== 'environment')) {
     return null
   }
-  return callRuntimeRpc<RuntimeReadableFileContent>(target, 'files.readDocPreview', {
-    worktree: toRuntimeWorktreeSelector(worktreeId),
-    relativePath,
-    entryRelativePath: relativePath,
-    implicitRootRelativePath: null,
-    authorizedRootRelativePaths: []
+  return callRuntimeRpc<RuntimeReadableFileContent>(target, 'files.readDocPreview', undefined, {
+    background: true,
+    expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
+    paramsForStatus: (status) => {
+      if (
+        target.kind === 'environment' &&
+        !status?.capabilities?.includes(FILE_CANONICAL_PREVIEW_CAPABILITY)
+      ) {
+        throw new Error('Worktree-scoped previews require a newer Orca server')
+      }
+      return {
+        worktree: toRuntimeWorktreeSelector(worktreeId),
+        relativePath,
+        entryRelativePath: relativePath,
+        implicitRootRelativePath: null,
+        authorizedRootRelativePaths: []
+      }
+    }
   })
 }
 

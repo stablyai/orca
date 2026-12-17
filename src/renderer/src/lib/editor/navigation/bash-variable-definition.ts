@@ -103,9 +103,13 @@ function findBinding(root: Node, name: string, use?: Node | null): BashBinding |
       continue
     }
     if (node.type === 'command_name') {
+      // Arguments expand before the command can change bindings.
+      if (use && parent.endIndex > use.startIndex) {
+        continue
+      }
       const command = node.text
       if (command === 'source' || command === '.') {
-        if (!use || parent.parent?.type !== 'program' || parent.endIndex > use.startIndex) {
+        if (!use || parent.parent?.type !== 'program') {
           return null
         }
         const source = literalArgument(parent.childForFieldName('argument'))
@@ -135,7 +139,10 @@ function findBinding(root: Node, name: string, use?: Node | null): BashBinding |
     if (isReference(node, parent)) {
       continue
     }
-    if (parent.type === 'declaration_command' && parent.firstChild?.type === 'export') {
+    if (
+      parent.type === 'declaration_command' &&
+      (parent.firstChild?.type === 'export' || parent.firstChild?.type === 'readonly')
+    ) {
       continue
     }
     if (parent.type !== 'variable_assignment') {

@@ -27,6 +27,11 @@ import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
+type SourcePreview = {
+  content: string
+  owner?: { worktreeId: string; runtimeEnvironmentId: string }
+}
+
 export type SymbolDefinitionTarget = {
   filePath: string
   relativePath: string
@@ -40,11 +45,14 @@ export type SymbolDefinitionTarget = {
   endColumn: number
   /** True when the target is the start of a whole module rather than a declaration. */
   isModule?: boolean
+  /** Reuse the authorized bytes for hover and peek without an ordinary file read. */
+  sourcePreview?: SourcePreview
 }
 
 export type DefinitionSearchHost = {
   searchFiles: (options: SearchOptions, signal?: AbortSignal) => Promise<SearchResult>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
+  readSourceFile?: (filePath: string) => Promise<(SourcePreview & { isBinary?: boolean }) | null>
   pathsExist: (filePaths: string[]) => Promise<boolean[]>
   listDir?: (dirPath: string) => Promise<readonly { name: string; isDirectory: boolean }[]>
   findDefinitions?: (

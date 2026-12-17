@@ -18,7 +18,8 @@ const ISSUE_SCRIPT = [
 const host: DefinitionSearchHost = {
   searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
   pathsExist: async (paths) => paths.map(() => false),
-  readFile: async (path) =>
+  readFile: async () => null,
+  readSourceFile: async (path) =>
     path === '/repo/env.sh' ? { content: 'export CONFIG_DIR=/srv/app\n' } : null
 }
 
@@ -54,6 +55,7 @@ it('resolves Bash expansions against the script and a directly sourced file', as
 })
 
 it.each([
+  'readonly CONFIG_DIR\necho "$CONFIG_DIR"',
   'helper() { read -r CONFIG_DIR; for CONFIG_DIR in *; do :; done; source ./env.sh; }\necho "$CONFIG_DIR"',
   'read -p CONFIG_DIR OTHER\necho "$CONFIG_DIR"',
   'mapfile -C CONFIG_DIR OTHER\necho "$CONFIG_DIR"',
@@ -66,6 +68,55 @@ it.each([
   ])
 })
 
+it.each([
+  'read -p "$CONFIG_DIR" CONFIG_DIR',
+  'readarray -C "$CONFIG_DIR" CONFIG_DIR',
+  'mapfile -C "$CONFIG_DIR" CONFIG_DIR',
+  'source ./env.sh "$CONFIG_DIR"'
+])('expands arguments before running %s', async (statement) => {
+  const request = usage(`CONFIG_DIR=/etc\n${statement}`)
+  request.column = statement.indexOf('CONFIG_DIR') + 1
+  expect(await resolveSymbolDefinitions(request, host)).toMatchObject([
+    { relativePath: 'start.sh', line: 1 }
+  ])
+})
+
+it('resolves cross-file functions without a source preview provider', async () => {
+  const request = usage('CONFIG_DIR')
+  const targets = await resolveSymbolDefinitions(request, {
+    ...host,
+    readSourceFile: undefined,
+    readFile: async () => ({ content: 'CONFIG_DIR() { :; }' }),
+    searchFiles: async () => ({
+      files: [{ filePath: '/repo/lib.sh', relativePath: 'lib.sh', matches: [] }],
+      totalMatches: 1,
+      truncated: false
+    })
+  })
+  expect(targets).toMatchObject([{ relativePath: 'lib.sh', line: 1 }])
+})
+
+it('never uses ordinary file access for source-directed navigation', async () => {
+  const request = usage('source ./env.sh\necho "$CONFIG_DIR"')
+  const ordinary = { ...host, readFile: async () => ({ content: 'CONFIG_DIR=/outside' }) }
+  expect(await resolveSymbolHoverPreview(request, ordinary, () => 'shell')).toMatchObject({
+    signature: 'export CONFIG_DIR=/srv/app'
+  })
+  expect(
+    await resolveSymbolDefinitions(request, { ...ordinary, readSourceFile: undefined })
+  ).toEqual([])
+  expect(
+    await resolveSymbolHoverPreview(
+      request,
+      {
+        ...ordinary,
+        readSourceFile: async () => null
+      },
+      () => 'shell'
+    )
+  ).toBeNull()
+})
+
 it('prefers the sourced binding and only falls back after a successful scan without a write', async () => {
   const request = usage('CONFIG_DIR=/etc\n. ./env.sh\necho "$CONFIG_DIR"')
   expect(await resolveSymbolDefinitions(request, host)).toMatchObject([{ relativePath: 'env.sh' }])
@@ -74,16 +125,19 @@ it('prefers the sourced binding and only falls back after a successful scan with
   })
   for (const content of ['unset CONFIG_DIR', 'read CONFIG_DIR', 'if']) {
     expect(
-      await resolveSymbolDefinitions(request, { ...host, readFile: async () => ({ content }) })
+      await resolveSymbolDefinitions(request, {
+        ...host,
+        readSourceFile: async () => ({ content })
+      })
     ).toEqual([])
   }
-  expect(await resolveSymbolDefinitions(request, { ...host, readFile: async () => null })).toEqual(
-    []
-  )
+  expect(
+    await resolveSymbolDefinitions(request, { ...host, readSourceFile: async () => null })
+  ).toEqual([])
   expect(
     await resolveSymbolDefinitions(request, {
       ...host,
-      readFile: async () => ({ content: 'OTHER=1' })
+      readSourceFile: async () => ({ content: 'OTHER=1' })
     })
   ).toMatchObject([{ relativePath: 'start.sh', line: 1 }])
 })
@@ -92,6 +146,8 @@ it.each([
   'local CONFIG_DIR',
   'read -r "CONFIG_DIR"',
   'read -p prompt CONFIG_DIR',
+  'readarray -C callback CONFIG_DIR',
+  'mapfile -C callback CONFIG_DIR',
   'read -a CONFIG_DIR',
   'read -rp prompt -- CONFIG_DIR',
   '((CONFIG_DIR++))',
