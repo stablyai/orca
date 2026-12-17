@@ -26,4 +26,32 @@ describe('mapIssueWorkItem', () => {
     )
     expect(mapIssueWorkItem(issue, { owner: 'o', repo: 'r' }).apiHost).toBe(undefined)
   })
+
+  it('normalizes REST state_reason and GraphQL stateReason while omitting unknown or absent values', () => {
+    expect(
+      mapIssueWorkItem({ ...issue, state: 'closed', state_reason: 'completed' }).stateReason
+    ).toBe('completed')
+    expect(
+      mapIssueWorkItem({ ...issue, state: 'closed', state_reason: 'not_planned' }).stateReason
+    ).toBe('not_planned')
+    expect(
+      mapIssueWorkItem({ ...issue, state: 'closed', state_reason: 'duplicate' }).stateReason
+    ).toBe('duplicate')
+    expect(
+      mapIssueWorkItem({ ...issue, state: 'open', state_reason: 'reopened' }).stateReason
+    ).toBe('reopened')
+    const cliIssue = mapIssueWorkItem({ ...issue, state: 'CLOSED', stateReason: 'COMPLETED' })
+    expect(cliIssue).toMatchObject({ state: 'closed', stateReason: 'completed' })
+    expect(
+      mapIssueWorkItem({ ...issue, state: 'closed', stateReason: 'NOT_PLANNED' }).stateReason
+    ).toBe('not_planned')
+    expect(
+      mapIssueWorkItem({ ...issue, state: 'closed', stateReason: 'DUPLICATE' }).stateReason
+    ).toBe('duplicate')
+    expect(mapIssueWorkItem({ ...issue, state: 'open', state_reason: null }).stateReason).toBeNull()
+    expect(mapIssueWorkItem({ ...issue, state: 'closed' })).not.toHaveProperty('stateReason')
+    expect(
+      mapIssueWorkItem({ ...issue, state: 'closed', stateReason: 'UNKNOWN_FUTURE_REASON' })
+    ).not.toHaveProperty('stateReason')
+  })
 })

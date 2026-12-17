@@ -4,6 +4,7 @@ import type {
 } from '../../../../../shared/window-ownership/window-claims'
 import { isValidOwnershipSnapshot } from './window-ownership-snapshot-queries'
 import type {
+  WindowDropPoint,
   ClaimResult,
   ClaimTarget
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
@@ -15,7 +16,11 @@ const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 export async function claimWindowItem(
   item: WindowClaim,
   target: ClaimTarget,
-  options?: { readonly select?: boolean }
+  options?: {
+    readonly select?: boolean
+    readonly dropPoint?: WindowDropPoint
+    readonly discardUnsavedBrowserPages?: boolean
+  }
 ): Promise<ClaimResult> {
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return { ok: false, code: 'target_failed' }
@@ -24,6 +29,8 @@ export async function claimWindowItem(
     item,
     target,
     cause: 'user',
+    ...(options?.dropPoint ? { dropPoint: options.dropPoint } : {}),
+    ...(options?.discardUnsavedBrowserPages ? { discardUnsavedBrowserPages: true } : {}),
     select: options?.select ?? true
   })
 }
@@ -31,7 +38,11 @@ export async function claimWindowItem(
 export async function claimWindowItems(
   items: readonly WindowClaim[],
   target: ClaimTarget,
-  options?: { readonly select?: boolean }
+  options?: {
+    readonly select?: boolean
+    readonly dropPoint?: WindowDropPoint
+    readonly discardUnsavedBrowserPages?: boolean
+  }
 ): Promise<ClaimResult> {
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return { ok: false, code: 'target_failed' }
@@ -46,22 +57,32 @@ export async function claimWindowItems(
     items,
     target,
     cause: 'user',
+    ...(options?.dropPoint ? { dropPoint: options.dropPoint } : {}),
+    ...(options?.discardUnsavedBrowserPages ? { discardUnsavedBrowserPages: true } : {}),
     select: options?.select ?? true
   })
 }
 
-export async function releaseWindowItem(windowKey: string, item?: WindowClaim): Promise<boolean> {
+export async function releaseWindowItem(
+  windowKey: string,
+  item?: WindowClaim,
+  options?: { readonly discardUnsavedBrowserPages?: boolean }
+): Promise<boolean> {
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return false
   }
   const result = await callRuntimeRpc<{ ok: boolean }>(LOCAL_TARGET, 'window.release', {
     windowKey,
-    ...(item ? { item } : {})
+    ...(item ? { item } : {}),
+    ...(options?.discardUnsavedBrowserPages ? { discardUnsavedBrowserPages: true } : {})
   })
   return result.ok === true
 }
 
-export async function releaseWindowItems(items: readonly WindowClaim[]): Promise<boolean> {
+export async function releaseWindowItems(
+  items: readonly WindowClaim[],
+  options?: { readonly discardUnsavedBrowserPages?: boolean }
+): Promise<boolean> {
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return false
   }
@@ -69,7 +90,8 @@ export async function releaseWindowItems(items: readonly WindowClaim[]): Promise
     return true
   }
   const result = await callRuntimeRpc<{ ok: boolean }>(LOCAL_TARGET, 'window.release', {
-    items
+    items,
+    ...(options?.discardUnsavedBrowserPages ? { discardUnsavedBrowserPages: true } : {})
   })
   return result.ok === true
 }

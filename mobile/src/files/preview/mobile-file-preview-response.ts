@@ -31,6 +31,8 @@ export type MobileFilePreviewResult =
       content: string
       truncated: boolean
       byteLength: number
+      /** Loaded past the single-read cap, so the phone can show it but not edit it. */
+      readOnly?: true
     }
   | {
       status: 'empty'

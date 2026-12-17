@@ -1,11 +1,35 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { NativeChatBackgroundTaskRun } from './NativeChatBackgroundTaskRun'
+
+/** The chat root's type and colours, so rows read as they do in a transcript. */
+const CHAT_FRAME = {
+  className: 'native-chat-appearance flex flex-col gap-2 bg-chat-canvas p-4',
+  style: nativeChatAppearanceStyle({})
+}
 
 const STDOUT = `{ "id": "item-001", "status": "ok", "owner": { "name": "example-user" },
   "note": "synthetic fixture output for layout only" },
 { "id": "item-002", "status": "ok", "owner": { "name": "example-user" } }
 ]`
+
+const FAILED_COMMAND =
+  'cd /home/example/projects/app/mobile && CI=1 pnpm start --dev-client --port 8082 > /tmp/example-metro.log 2>&1'
+
+/** A provider-reported task: its only outcome is the provider's sentence. */
+const REPORTED_FAILURE: NativeChatBackgroundTaskBlock = {
+  type: 'background-task',
+  taskId: 'bg-7',
+  parentToolUseId: 'toolu_7',
+  kind: 'command',
+  label: FAILED_COMMAND,
+  state: 'blocked',
+  startedAt: 0,
+  settledAt: 0,
+  summary: `Background command "${FAILED_COMMAND}" failed with exit code 1`,
+  outputFile: '/tmp/example-tasks/bg-7.output'
+}
 
 // ACP handoff tasks are keyed by their call id; that is what marks the report as stdout.
 const handoff = (
@@ -25,11 +49,11 @@ const handoff = (
   ...fields
 })
 
-/** agy command rows: done and collapsed, failed with its last line, and a provider sentence kept inline. */
+/** agy command rows (done, failed) and a provider-reported failure that names its exit code. */
 export const agyCommandRows = defineFixture({
   width: 640,
   render: () => (
-    <div className="bg-background p-4">
+    <div {...CHAT_FRAME}>
       <NativeChatBackgroundTaskRun
         block={handoff('call-1', 'example-cli items list --owner example-user --limit 20 --json', {
           settledAt: 45_000
@@ -42,17 +66,7 @@ export const agyCommandRows = defineFixture({
           error: 'Fetching user…\nerror: user_not_found (example-user)'
         })}
       />
-      <NativeChatBackgroundTaskRun
-        block={{
-          type: 'background-task',
-          taskId: 'bg-7',
-          parentToolUseId: 'toolu_7',
-          kind: 'command',
-          label: 'Run the unit tests',
-          state: 'done',
-          summary: 'Background command "Run the unit tests" completed (exit code 0)'
-        }}
-      />
+      <NativeChatBackgroundTaskRun block={REPORTED_FAILURE} />
     </div>
   )
 })
@@ -61,10 +75,27 @@ export const agyCommandRows = defineFixture({
 export const agyCommandExpanded = defineFixture({
   width: 640,
   render: () => (
-    <div className="bg-background p-4">
+    <div {...CHAT_FRAME}>
       <NativeChatBackgroundTaskRun
         block={handoff('call-3', 'example-cli items list --limit 30 | grep -i status')}
       />
+    </div>
+  ),
+  interact: async (frame) => {
+    const toggle = frame.querySelector('button[aria-expanded]')
+    if (toggle instanceof HTMLButtonElement) {
+      toggle.click()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400))
+  }
+})
+
+/** The reported failure opened: the full command and where its log lives. */
+export const reportedFailureExpanded = defineFixture({
+  width: 640,
+  render: () => (
+    <div {...CHAT_FRAME}>
+      <NativeChatBackgroundTaskRun block={REPORTED_FAILURE} />
     </div>
   ),
   interact: async (frame) => {
