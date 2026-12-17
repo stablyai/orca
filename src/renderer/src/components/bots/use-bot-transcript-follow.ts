@@ -14,6 +14,7 @@ import {
   useNativeChatMessageRevealAnswer,
   type NativeChatRevealMessage
 } from '../native-chat/composer/reply/native-chat-reply-context'
+import { interruptBotTranscriptReveal } from './bot-transcript-reveal'
 import { useBotTranscriptReaderAnchor } from './use-bot-transcript-reader-anchor'
 import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 
@@ -132,7 +133,7 @@ export function useBotTranscriptFollow({
     [followScroll, recordAnchor]
   )
   const reader = useNativeChatReaderScrollInput(scrollRef, {
-    onReaderScroll: noop,
+    onReaderScroll: useCallback(() => interruptBotTranscriptReveal(scrollRef.current), []),
     onLeaveEnd: scroll.readerLeavesEnd,
     onScrollGesture: scroll.forwardedGesture
   })

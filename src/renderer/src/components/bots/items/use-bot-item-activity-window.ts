@@ -29,7 +29,7 @@ type Drawn = { near: ReadonlySet<string>; heights: ReadonlyMap<string, number> }
 
 const NOTHING_NEAR: Drawn = { near: new Set(), heights: new Map() }
 
-function scrollerOf(node: HTMLElement): HTMLElement | null {
+export function scrollerOf(node: HTMLElement): HTMLElement | null {
   for (let parent = node.parentElement; parent; parent = parent.parentElement) {
     const overflow = getComputedStyle(parent).overflowY
     if (overflow === 'auto' || overflow === 'scroll') {

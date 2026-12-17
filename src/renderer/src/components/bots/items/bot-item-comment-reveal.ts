@@ -1,11 +1,13 @@
 // Brings an Activity comment card into view: centred, so the sticky header never covers it. A quote's
 // jump focuses the card; the comment box's "Replying to" only lights it, so typing stays in the box.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { trySmoothBotTranscriptReveal } from '../bot-transcript-reveal'
 import type { BotItemViewRead } from './use-bot-item-view'
 import { useScrollPaddingBelow } from './use-bot-item-scroll-padding'
 import {
   BOT_ITEM_ACTIVITY_DRAW_EVENT,
-  BOT_ITEM_COMMENT_SLOT_ATTRIBUTE
+  BOT_ITEM_COMMENT_SLOT_ATTRIBUTE,
+  scrollerOf
 } from './use-bot-item-activity-window'
 
 /** Marks a card so a jump can find it. */
@@ -60,9 +62,8 @@ export function revealBotItemComment(
     return
   }
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (drawn) {
-    target.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' })
-  } else {
+  const scroller = drawn && !still ? scrollerOf(target) : null
+  if (!scroller || !trySmoothBotTranscriptReveal(scroller, target)) {
     // Rows drawn around it take their real heights over the next frames: centred again after each.
     const centre = (frames: number): void => {
       if (target.isConnected) {
