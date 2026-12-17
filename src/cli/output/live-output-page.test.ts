@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { runCliMain } from '../cli-main'
 import { RuntimeClient } from '../runtime/client'
@@ -164,8 +165,8 @@ it.each([
         ? full
             .replaceAll('9m ago', 'at 2026-01-01T00:00:00.000Z')
             .replace('10m ago', 'at 2025-12-31T23:59:00.000Z')
-        : json && read === 'worktree.ps'
-          ? full.replace('"id": "call"', '"id": "worktree.ps"')
+        : json
+          ? full.replace('"id": "call"', `"id": "${read}"`)
           : full
       expect(Buffer.byteLength(full)).toBeGreaterThan(4096)
       expect(full).toContain(tail)
@@ -183,16 +184,14 @@ it.each([
             text: string
             nextOffset: number | null
             nextAt?: number
-            nextOutputOffset?: string | null
+            nextOutputOffset: string | null
           } = JSON.parse(output)
           fragments.push(page.text)
-          offset = page.nextOffset === null ? null : String(page.nextOffset)
-          if (offset !== null && read === 'worktree.ps') {
-            expect(page.nextAt).toBe(NOW + 10 * 60_000)
-            expect(page.nextOutputOffset).toMatch(/^\d+:\d+:[a-f0-9]{64}$/)
-            offset = page.nextOutputOffset!
-          } else {
-            expect(page.nextAt).toBeUndefined()
+          offset = page.nextOutputOffset
+          expect(offset === null).toBe(page.nextOffset === null)
+          if (offset !== null) {
+            expect(offset).toMatch(/^\d+:\d+:[a-f0-9]{64}$/)
+            expect(page.nextAt).toBe(read === 'worktree.ps' ? NOW + 10 * 60_000 : NOW)
           }
         } else {
           const footer =
@@ -452,7 +451,7 @@ it.each([false, true])(
     ] as const) {
       await run(present, first.next!)
       expect(process.exitCode).toBe(1)
-      const restart = 'Listing changed; discard previous pages and restart with --output-offset 0'
+      const restart = 'Output changed; discard previous pages and restart with --output-offset 0'
       if (json) {
         expect(stdout).toHaveBeenCalledTimes(1)
         const response = JSON.parse(String(stdout.mock.calls[0][0]))
@@ -466,6 +465,116 @@ it.each([false, true])(
       }
       await collect(present)
     }
+  }
+)
+
+it.each([false, true])(
+  'rejects item details changed after the first page (JSON: %s)',
+  async (json) => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', '')
+    const comments = Array.from({ length: 60 }, (_, i) => ({
+      ...itemView.events[0],
+      id: `e${i + 2}`,
+      data: { text: `activity-${i} ${'abc'.repeat(20)}` }
+    }))
+    const before: { item: BotItem; events: unknown[] } = {
+      item: { ...item, status: 'waiting', chat: { id: 'chat-a', kind: 'chat', title: 'Chat A' } },
+      events: comments
+    }
+    // Same-length words keep the old byte offset valid after the change.
+    const after: typeof before = {
+      item: {
+        ...before.item,
+        status: 'planned',
+        chat: { id: 'chat-b', kind: 'chat', title: 'Chat B' },
+        version: 3
+      },
+      events: [
+        ...comments,
+        {
+          ...comments[0],
+          id: 'e62',
+          kind: 'status',
+          data: { from: 'waiting', to: 'planned', note: 'ITEM_CHANGE_MARKER' }
+        }
+      ]
+    }
+    let current = before
+    vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async (method) => {
+      if (method !== 'bots.items.show') {
+        throw new Error(`unexpected RPC: ${method}`)
+      }
+      return { id: randomUUID(), ok: true, result: current, _meta: { runtimeId: 'fixture' } }
+    })
+    const stdout = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const args = ['bot', 'item', 'show', '1', '--after', 'e1', ...(json ? ['--json'] : [])]
+    async function run(cursor?: string) {
+      stdout.mockClear()
+      stderr.mockClear()
+      process.exitCode = 0
+      await runCliMain(
+        cursor === undefined ? args : [...args, '--output-offset', cursor],
+        process.cwd()
+      )
+    }
+    async function page(cursor: string) {
+      await run(cursor)
+      expect(stderr).not.toHaveBeenCalled()
+      expect(process.exitCode).toBe(0)
+      expect(stdout).toHaveBeenCalledTimes(1)
+      const output = String(stdout.mock.calls[0][0])
+      expect(Buffer.byteLength(`${output}\n`)).toBeLessThan(4096)
+      if (json) {
+        const result: { text: string; nextOutputOffset: string | null } = JSON.parse(output)
+        return { text: result.text, next: result.nextOutputOffset }
+      }
+      const footer = /\n\n(?:More: --output-offset (\S+)|End of output\.)$/.exec(output)
+      expect(footer).not.toBeNull()
+      return { text: output.slice(0, footer!.index), next: footer![1] ?? null }
+    }
+    async function collect(view: typeof before) {
+      current = view
+      const first = await page('0')
+      const pages = [first.text]
+      let next = first.next
+      while (next !== null) {
+        expect(pages.length).toBeLessThan(64)
+        const result = await page(next)
+        pages.push(result.text)
+        next = result.next
+      }
+      const full = pages.join('')
+      expect(pages.length).toBeGreaterThan(1)
+      expect(full.split('activity-59 ')).toHaveLength(2)
+      await run()
+      const baseline = String(stdout.mock.calls[0][0])
+      if (json) {
+        expect(JSON.parse(full)).toEqual({ ...JSON.parse(baseline), id: 'bots.items.show' })
+      } else {
+        expect(full).toBe(baseline)
+      }
+      return first
+    }
+    const first = await collect(before)
+    expect(first.text).toContain(json ? '"waiting"' : 'Waiting')
+    await collect(after)
+    current = after
+    await run(first.next!)
+    const restart = 'Output changed; discard previous pages and restart with --output-offset 0'
+    expect(process.exitCode).toBe(1)
+    if (json) {
+      expect(stdout).toHaveBeenCalledTimes(1)
+      const response = JSON.parse(String(stdout.mock.calls[0][0]))
+      expect(response.ok).toBe(false)
+      expect(response.error.message).toBe(restart)
+      expect(response).not.toHaveProperty('text')
+    } else {
+      expect(stdout).not.toHaveBeenCalled()
+      expect(stderr).toHaveBeenCalledWith(restart)
+    }
+    await collect(after)
   }
 )
 

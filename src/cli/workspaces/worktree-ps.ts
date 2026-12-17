@@ -7,7 +7,7 @@ import { callerChat } from '../automations/automation-caller-chat'
 import { getOptionalPositiveIntegerFlag } from '../arguments/flags'
 import { formatWorktreePs } from './worktree-ps-format'
 import { printResult } from '../output/command-result-output'
-import { outputPosition, printWorktreeOutputPage } from '../output/live-output-page'
+import { outputPosition, printLiveOutputPage } from '../output/live-output-page'
 import {
   annotateOmittedHostScope,
   type WithAnnotatedHostScope
@@ -22,7 +22,7 @@ import {
 } from './worktree-ps-recent'
 
 export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => {
-  const position = outputPosition(flags, true)
+  const position = outputPosition(flags)
   const since = getOptionalDurationFlag(flags, 'since')
   const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
   const params = {
@@ -59,7 +59,7 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
       otherBots
     )
   if (position) {
-    printWorktreeOutputPage(
+    printLiveOutputPage(
       // The per-request RPC ID changes even when the listing is identical.
       json ? JSON.stringify({ ...response, id: 'worktree.ps' }, null, 2) : format(),
       { ...position, at },

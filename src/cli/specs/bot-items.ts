@@ -178,8 +178,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     path: ['bot', 'item', 'show'],
     hidden: true,
     summary: 'Show one item and its activity',
-    usage:
-      'orca bot item show <id> [--after <eventId>] [--output-offset <bytes[:timestamp-ms]>] [--json]',
+    usage: 'orca bot item show <id> [--after <eventId>] [--output-offset <cursor>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'after', OUTPUT_OFFSET_FLAG],
     positionalArgs: ['id'],
     notes: [

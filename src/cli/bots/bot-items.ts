@@ -251,12 +251,17 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('after', getOptionalStringFlag(flags, 'after'))
     })
     if (position) {
-      const at = json ? undefined : (position.at ?? Date.now())
+      const at = position.at ?? Date.now()
       printLiveOutputPage(
         json
-          ? JSON.stringify({ ...result, result: botItemJsonView(result.result) }, null, 2)
+          ? // The per-request RPC ID changes even when the item is identical.
+            JSON.stringify(
+              { ...result, id: 'bots.items.show', result: botItemJsonView(result.result) },
+              null,
+              2
+            )
           : formatBotItemShow(result.result, at),
-        { offset: position.offset, at },
+        { ...position, at },
         json
       )
       return

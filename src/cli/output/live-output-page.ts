@@ -7,18 +7,12 @@ const PAGE_BYTES = 3 * 1024
 
 export const OUTPUT_OFFSET_FLAG = 'output-offset'
 export const OUTPUT_OFFSET_NOTE =
-  '--output-offset 0 starts bounded live output pages. Repeat the same query with the offset from the footer. With --json, use nextOffset (append :nextAt in milliseconds if present) and concatenate the text fields before parsing the original JSON. The timestamp fixes time-based filtering and display only; each page rereads live data, not a snapshot.'
+  '--output-offset 0 starts bounded live output pages. Repeat the same query with the full offset from the footer or nextOutputOffset in JSON. Concatenate the JSON text fields before parsing. If the output changes, discard the collected pages and restart with --output-offset 0.'
 
-export const WORKTREE_OUTPUT_OFFSET_NOTE =
-  '--output-offset 0 starts bounded live output pages. Repeat the same query with the full offset from the footer or nextOutputOffset in JSON. Concatenate the JSON text fields before parsing. If the listing changes, discard the collected pages and restart with --output-offset 0.'
-
-const RESTART_LISTING = 'Listing changed; discard previous pages and restart with --output-offset 0'
+const RESTART = 'Output changed; discard previous pages and restart with --output-offset 0'
 type OutputPosition = { offset: number; at?: number; fingerprint?: string }
 
-export function outputPosition(
-  flags: Map<string, string | boolean>,
-  verifyListing = false
-): OutputPosition | undefined {
+export function outputPosition(flags: Map<string, string | boolean>): OutputPosition | undefined {
   const raw = getPresentStringFlag(flags, OUTPUT_OFFSET_FLAG)
   if (raw === undefined) {
     return undefined
@@ -27,42 +21,26 @@ export function outputPosition(
   const offset = Number(bytes)
   const at = timestamp === undefined ? undefined : Number(timestamp)
   if (
-    !(verifyListing ? /^\d+(?::\d+:[a-f0-9]{64})?$/ : /^\d+(?::\d+)?$/).test(raw) ||
+    !/^\d+(?::\d+:[a-f0-9]{64})?$/.test(raw) ||
     !Number.isSafeInteger(offset) ||
-    (at !== undefined && !Number.isSafeInteger(at))
+    (at !== undefined && !Number.isSafeInteger(at)) ||
+    (offset !== 0 && !fingerprint)
   ) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      verifyListing
-        ? RESTART_LISTING
-        : '--output-offset must be a non-negative byte offset, optionally followed by :<timestamp-ms>'
-    )
-  }
-  if (verifyListing && offset !== 0 && !fingerprint) {
-    throw new RuntimeClientError('invalid_argument', RESTART_LISTING)
+    throw new RuntimeClientError('invalid_argument', RESTART)
   }
   return { offset, at, fingerprint }
 }
 
-export function printWorktreeOutputPage(
+export function printLiveOutputPage(
   text: string,
-  position: OutputPosition & { at: number },
+  { offset, at, fingerprint: expected }: OutputPosition & { at: number },
   json: boolean
 ): void {
   const output = Buffer.from(text)
   const fingerprint = createHash('sha256').update(output).digest('hex')
-  if (position.offset !== 0 && position.fingerprint !== fingerprint) {
-    throw new RuntimeClientError('invalid_argument', RESTART_LISTING)
+  if (offset !== 0 && expected !== fingerprint) {
+    throw new RuntimeClientError('invalid_argument', RESTART)
   }
-  printLiveOutputPage(output, { ...position, fingerprint }, json)
-}
-
-export function printLiveOutputPage(
-  text: string | Buffer,
-  { offset, at, fingerprint }: OutputPosition,
-  json: boolean
-): void {
-  const output = typeof text === 'string' ? Buffer.from(text) : text
   const page = lookAroundOutputPage(output, offset, json ? PAGE_BYTES / 2 : PAGE_BYTES)
   if (!page) {
     throw new RuntimeClientError(
@@ -71,17 +49,14 @@ export function printLiveOutputPage(
     )
   }
   const { nextOffset } = page
-  const continuation =
-    nextOffset === undefined
-      ? undefined
-      : [nextOffset, at, fingerprint].filter((part) => part !== undefined).join(':')
+  const continuation = nextOffset === undefined ? undefined : `${nextOffset}:${at}:${fingerprint}`
   if (json) {
     console.log(
       JSON.stringify({
         text: page.text,
         nextOffset: nextOffset ?? null,
         nextAt: nextOffset === undefined ? undefined : at,
-        nextOutputOffset: fingerprint ? (continuation ?? null) : undefined
+        nextOutputOffset: continuation ?? null
       })
     )
     return
