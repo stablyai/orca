@@ -148,11 +148,13 @@ export class McpAppPreviews {
       // A reader may have already consumed the fallback after cache eviction.
       return finished
     })
+    // Readers of the previous guest must still get a terminal state if recapture rejects.
+    const alias = completion.catch(() => null)
     if (preview.app?.revision) {
-      completions.set(preview.app.revision, completion)
+      completions.set(preview.app.revision, alias)
     }
     if (revision) {
-      completions.set(revision, completion)
+      completions.set(revision, alias)
     }
     return completion
   }

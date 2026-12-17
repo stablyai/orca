@@ -91,7 +91,7 @@ export function mergeMcpAppItem(item: CodexThreadItem, active?: CodexThreadItem)
 export class CodexMcpAppCapture {
   // One capture at a time, so a burst of results holds one document in memory, not one each.
   private queue: Promise<unknown> = Promise.resolve()
-  private queued = 0
+  private readonly queued = { preview: 0, completion: 0 }
 
   private readonly previews = new McpAppPreviews()
   trackPreview(threadId: string, turnId: string | null, item: CodexThreadItem) {
@@ -166,10 +166,11 @@ export class CodexMcpAppCapture {
         : value
     const cancelled = running || result ? undefined : 'The tool ended without a result.'
     const run = (): Promise<AgentJournalMcpApp | null> => {
-      if (!request || this.queued >= MAX_QUEUED_CAPTURES) {
+      const kind = running ? 'preview' : 'completion'
+      if (!request || this.queued[kind] >= MAX_QUEUED_CAPTURES) {
         return Promise.resolve(null)
       }
-      this.queued++
+      this.queued[kind]++
       const capture = this.queue.then(() =>
         codexMcpTool(request, threadId, server, tool)
           .catch(() => null)
@@ -188,7 +189,7 @@ export class CodexMcpAppCapture {
             )
           )
       )
-      this.queue = capture.catch(() => null).finally(() => this.queued--)
+      this.queue = capture.catch(() => null).finally(() => this.queued[kind]--)
       return capture
     }
     const target = JSON.stringify([server, tool, resourceUri])
