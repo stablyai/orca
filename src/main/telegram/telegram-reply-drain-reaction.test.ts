@@ -401,9 +401,10 @@ describe('Telegram reply drain reaction clearing', () => {
       at: FIXED_NOW_MS
     })
 
-    await vi.waitFor(() => expect(sentChats).toContain(500002), { timeout: 500 })
-    expect(sentChats).toEqual([500001, 500002])
-    expect(owedRows).toHaveLength(0)
+    await vi.waitFor(() => {
+      expect(sentChats).toEqual([500001, 500002])
+      expect(owedRows).toHaveLength(0)
+    })
 
     // Non-prose turn-ended slot trim and slot finish also clear 👀 out-of-band without blocking settlement.
     const slotTarget = { kind: 'dm' as const, telegramBotId: BOT_ID, chatId: 500005 }
