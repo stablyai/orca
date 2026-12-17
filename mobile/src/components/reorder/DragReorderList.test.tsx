@@ -34,7 +34,7 @@ type ReactionEntry = {
 }
 
 const activeReactions = new Set<ReactionEntry>()
-let deferredJsCalls: Array<() => void> | null = null
+let deferredJsCalls: (() => void)[] | null = null
 
 function flushReactions(): void {
   for (const entry of activeReactions) {
@@ -509,7 +509,7 @@ describe('DragReorderList mixed movable and non-movable items', () => {
     })
 
     // Queue runOnJS from finalize under session-1, then switch catalog before JS drains it.
-    const queued: Array<() => void> = []
+    const queued: (() => void)[] = []
     deferredJsCalls = queued
     try {
       act(() => {
