@@ -33,3 +33,8 @@ it('drops the header title and JSON results, and keeps every other code block', 
     ].join('\n')
   )
 })
+
+it('keeps a block whose inner fence is shorter than its own', () => {
+  const nested = ['````md', '```json', '{"a":1}', '```', '````'].join('\n')
+  expect(mobileAgentMessageSheetText(nested, null)).toBe(nested)
+})

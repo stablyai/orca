@@ -195,7 +195,8 @@ export function mobileNativeChatTurnSummaries(
     if (turnKey === undefined || (settledTurnKeys !== undefined && !settledTurnKeys.has(turnKey))) {
       continue
     }
-    if (row.agentStart) {
+    // A handoff starts an agent of its own, not a worker.
+    if (row.agentStart && !row.agentHandoff) {
       const started = workersByTurn.get(turnKey) ?? new Set<string>()
       started.add(row.agentStartDispatchId ?? row.id)
       workersByTurn.set(turnKey, started)

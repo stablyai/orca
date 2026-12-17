@@ -46,6 +46,7 @@ import {
 import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
 import { MobileFoldedMailCard } from './MobileFoldedMailCard'
 import { MobileAgentMessageSheetBody } from './MobileAgentMessageSheetBody'
+import { mobileAgentMessageSheetTitle } from './mobile-agent-message-sheet-text'
 import {
   mobileAgentMessageKind,
   mobileAgentMessageLead,
@@ -135,6 +136,8 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
     () => mobileNativeChatWithoutLeadingName(agentMessagePreviewLine(text).line, senderName),
     [text, senderName]
   )
+  // The sheet's header takes the preview only when the message opens with it as a heading.
+  const sheetTitle = useMemo(() => mobileAgentMessageSheetTitle(text, preview), [text, preview])
   const items = message.agentStartItems ?? []
   const merged = message.mergedEvents ?? []
   const canCopy = agentMessageCanCopy(text)
@@ -192,13 +195,13 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
       fontScale={fontScale}
       onLongPress={onLongPress}
       sheetTitle={isItemMail ? itemUpdateLabel : senderName}
-      sheetSubtitle={preview ?? undefined}
+      sheetSubtitle={sheetTitle ?? undefined}
       details={
         expandable
           ? (close: (after?: () => void) => void) => (
               <MobileAgentMessageSheetBody
                 text={text}
-                title={preview}
+                title={sheetTitle}
                 senders={
                   several ? (
                     <View style={styles.senders}>
