@@ -170,7 +170,7 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
     ...getLocalTaskFolderRoots(store)
   ]
   let uncachedWslMirror = false
-  let pendingWslProbes = 0
+  let usedDeadlineFallback = false
   const mirroredWslHomes = new Map<string, string>()
   if (settings.workspaceDir) {
     if (localRepos.length === 0) {
@@ -181,18 +181,13 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
     } else {
       const projectRuntimeByRepoId = resolveLocalProjectRuntimesForRepos(store, localRepos)
       const readWslHome = async (distro: string): Promise<string | null> => {
-        pendingWslProbes += 1
-        try {
-          const home = await wslHomeUnlessStopped(distro)
-          if (home && getCachedWslHome(distro) === home) {
-            mirroredWslHomes.set(distro, home)
-          } else {
-            uncachedWslMirror = true
-          }
-          return home
-        } finally {
-          pendingWslProbes -= 1
+        const home = await wslHomeUnlessStopped(distro)
+        if (home && getCachedWslHome(distro) === home) {
+          mirroredWslHomes.set(distro, home)
+        } else {
+          uncachedWslMirror = true
         }
+        return home
       }
       const workspaceRoots = await Promise.all(
         localRepos.map((repo) =>
@@ -206,7 +201,10 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
             ),
             ALLOWED_ROOT_WSL_HOME_DEADLINE_MS,
             // An uncached home is only probed while its distro runs (E9).
-            readWslHome
+            readWslHome,
+            () => {
+              usedDeadlineFallback = true
+            }
           )
         )
       )
@@ -214,7 +212,7 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
     }
   }
   const frozenRoots = Object.freeze(roots)
-  if (!uncachedWslMirror && pendingWslProbes === 0) {
+  if (!uncachedWslMirror && !usedDeadlineFallback) {
     storeCachedAllowedRoots(cache, store, {
       startRevision,
       settings,
