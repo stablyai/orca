@@ -26,7 +26,12 @@ const work = (id: string): NativeChatMessage => ({
   blocks: [{ type: 'tool-call', name: 'Read', input: { file_path: 'src/dates.ts' } }]
 })
 
-const emptyDiff: NativeChatTurnDiff = { files: [], added: 0, removed: 0, truncated: false }
+const emptyDiff: Omit<NativeChatTurnDiff, 'turnKey'> = {
+  files: [],
+  added: 0,
+  removed: 0,
+  truncated: false
+}
 
 /** A turn keyed by its prompt's id draws its settled bar under that prompt; any other key draws
  *  it above the turn's first row. */
@@ -51,7 +56,7 @@ function slotsOf(
     liveTurnKey: undefined,
     receipts: new Map(),
     turnStatuses: { active: null, completedByTurn },
-    turnDiffs: new Map(diffTurn ? [[diffTurn, emptyDiff]] : []),
+    turnDiffs: new Map(diffTurn ? [[diffTurn, { ...emptyDiff, turnKey: diffTurn }]] : []),
     // Settled turns fold their work until opened.
     expandedTurnKeys: new Set(open ? turnKeys : []),
     isWorking: false,
