@@ -1,7 +1,7 @@
 import { announceAgentCliUpdatesFinished } from '../agent-cli-update/agent-cli-update-events'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { chatMailPlace } from '../external-conversations/external-conversation-links'
-import { loadBotSubsystems, whenBotSubsystemsLoaded } from './construction/bot-subsystems-slot'
+import { loadBotSubsystems } from './construction/bot-subsystems-slot'
 import * as BotHosts from './construction/lazy-bot-runtime-hosts'
 import { chatReplyFollowUp } from './rpc/methods/orchestration/messaging/reply-follow-up'
 import type { SessionOptionValue } from '../../shared/native-chat/input/native-chat-session-options'
@@ -81,7 +81,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   }
 
   protected override botGroupRoomMailArrived(groupId: string): void {
-    BotHosts.takeBotGroupRoomMail(this, groupId, () => this.isFrozenForQuit())
+    BotHosts.takeBotGroupRoomMail(this, groupId, () => this._orchestrationDb)
   }
 
   protected override async leaveBotGroups(botId: string): Promise<void> {
@@ -198,7 +198,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithWindowOwnership>) {
     super(...args)
     // Bot hosts install with the bot subsystems: at once for a profile that loaded them.
-    const withBotHosts = BotHosts.botHostInstaller(() => this.isFrozenForQuit())
+    const withBotHosts = BotHosts.botHostInstaller(this)
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()
     registerWorktreeChangeInvalidator((repoId) => this.invalidateWorktreeCatalog(repoId))
@@ -307,8 +307,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
   protected continueRestoredWorkerMail(db: OrchestrationDb): void {
     const isCurrent = () => this._orchestrationDb === db
     startRestoredWorkerMailLazy(this, db, isCurrent)
-    // It may run while the runtime constructs; the soon-start skips a database closed by then.
-    whenBotSubsystemsLoaded((bots) => bots.startBotGroupsSoon(this, isCurrent))
+    BotHosts.restoreBotGroups(this, () => isCurrent() && !db.isClosed)
     this.startQuestionReconciler(db, (taker, ids, chat) =>
       notifyAgentQuestionLazy(this, taker, ids, chat)
     )

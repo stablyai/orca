@@ -16,6 +16,15 @@ const RECEIPT_ONLY_AND_MARKER_TABLES: ReadonlySet<string> = new Set([
   'paired_server_access_migration'
 ])
 
+/** Includes rooms awaiting home migration. Receipt-only databases may have no group tables. */
+export function hasBotGroupRecords(db: OrchestrationDb): boolean {
+  return (
+    !!db.db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_groups'")
+      .get() && !!db.db.prepare('SELECT 1 FROM bot_groups LIMIT 1').get()
+  )
+}
+
 /** Whether the database holds any durable orchestration/relay state beyond receipts and schema markers. */
 export function hasOrchestrationState(db: OrchestrationDb): boolean {
   if (db.db.prepare('SELECT 1 FROM runs WHERE legacy = 0 LIMIT 1').get()) {

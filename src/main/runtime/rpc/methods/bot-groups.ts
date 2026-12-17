@@ -10,12 +10,11 @@ import {
   BotGroupRenameThread,
   BotGroupReorder
 } from '../../../../shared/bots/bot-group'
-import { loadedBotGroups } from '../../../bots/bot-group-runtime-registry'
+import { loadStoredBotGroups } from '../../../bots/bot-group-runtime-registry'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
 
-/** A room exists only once the bot subsystems load, so the sidebar's list never loads them. */
 async function botGroups(runtime: OrcaRuntimeService) {
   return (await loadBotSubsystems()).runtimeBotGroups(runtime)
 }
@@ -48,13 +47,10 @@ export const BOT_GROUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: (_params, { runtime }) => ({
-      // A profile without orchestration.db has no rooms; creating it here costs boot a checkpoint thread.
-      groups:
-        runtime.bots.enabled() && runtime.getExistingOrchestrationDbForReceipts()
-          ? (loadedBotGroups(runtime)?.store.listing() ?? [])
-          : []
-    })
+    handler: async (_params, { runtime }) => {
+      const groups = runtime.bots.enabled() ? await loadStoredBotGroups(runtime) : null
+      return { groups: groups?.store.listing() ?? [] }
+    }
   }),
   defineMethod({
     name: 'bots.groups.create',

@@ -117,7 +117,7 @@ export function narrowGroupMailBatch<
 >(groups: BotGroupRuntime, sessionId: string, messages: T[]): { messages: T[]; ended: string[] } {
   const found = groups.store.memberOf(sessionId)
   if (!found) {
-    return { messages, ended: [] }
+    return { messages: isBotGroupMemberSession(sessionId) ? [] : messages, ended: [] }
   }
   const live: { mail: T; root: BotGroupPeerScope }[] = []
   const ended: string[] = []

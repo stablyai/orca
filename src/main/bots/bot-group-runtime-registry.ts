@@ -1,15 +1,35 @@
-// Readers of a runtime's bot groups that never make them, so they stay off the boot bundle.
 import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { loadBotSubsystems, loadedBotSubsystems } from '../runtime/construction/bot-subsystems-slot'
+import { hasBotGroupRecords } from '../runtime/orchestration/db/orchestration-state-probe'
+import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 export const botGroupRuntimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
 
-/** Null until the bot subsystems load; a profile with a group room loads them before its runtime. */
+/** Null until the bot subsystems load, including during discovery of stored rooms. */
 export function loadedBotGroups(runtime: OrcaRuntimeService): BotGroupRuntime | null {
   return botGroupRuntimes.get(runtime) ?? loadedBotSubsystems()?.runtimeBotGroups(runtime) ?? null
+}
+
+/** Startup and the sidebar share the existing handle. Only a saved room needs recovery. */
+export async function loadStoredBotGroups(
+  runtime: OrcaRuntimeService
+): Promise<BotGroupRuntime | null> {
+  const db = runtime.getExistingOrchestrationDbForReceipts()
+  if (!db || !hasBotGroupRecords(db)) {
+    return null
+  }
+  const bots = loadedBotSubsystems() ?? (await loadBotSubsystems())
+  if (
+    isHostShuttingDown() ||
+    db.isClosed ||
+    runtime.getExistingOrchestrationDbForReceipts() !== db
+  ) {
+    return null
+  }
+  return bots.runtimeBotGroups(runtime)
 }
 
 /** A group member session with its room's runtime, loading the bot subsystems; null for any other. */

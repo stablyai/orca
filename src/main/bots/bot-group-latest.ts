@@ -144,17 +144,22 @@ async function settleReply(
   const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
   const wakeOperation = endedAt === 0 ? turnId.slice(5) : undefined
   // The turn this end names, and the rows that place it: a later turn may have ended since.
-  const read = async () =>
-    (await (await requireStructuredHost(groups.runtime)).journalReads(sessionId)).operationWindow({
+  const read = async () => {
+    const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
+    return (await host.journalReads(sessionId)).operationWindow({
       ...(wakeOperation ? { operationIds: [wakeOperation] } : { turnIds: [turnId] }),
       withoutToolOutput: true
     })
+  }
   const { snapshot } = await read().catch((error: unknown) => {
-    if (!saved || isHostShuttingDown()) {
+    if (!saved || !current(groups)) {
       throw error
     }
     return read()
   })
+  if (!current(groups)) {
+    return
+  }
   const row = snapshot.items.find(
     (item) =>
       item.body.kind === 'turn' &&
@@ -184,7 +189,6 @@ async function settleReply(
   if (
     !operationId ||
     !ended ||
-    !current(groups) ||
     !message ||
     !turn ||
     message.groupId !== groupId ||

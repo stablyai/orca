@@ -29,7 +29,7 @@ import {
 import {
   assertGroupQueuedMessageAllowed,
   readBotGroup,
-  resumePendingGroupDeliveries,
+  deliverTurn,
   sendBotGroupMessage,
   type SendBotGroupMessageOptions
 } from './bot-group-delivery'
@@ -118,13 +118,14 @@ export function markBotGroupRoomUnread(runtime: OrcaRuntimeService, sessionId: s
     .catch((error: unknown) => console.warn('[bot-groups] could not mark a room unread', error))
 }
 
-/** After the open returns: give groups saved before homes their own, then resume the group turns a
- *  restart left between reservation and native admission. */
 /** Bot rules for a chat's mail: group rules for group members, and a paused bot's chats hold
  *  theirs; other sessions pass through. */
 export function botMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
   return {
-    mailHeld: (sessionId) => pausedBotChatHoldsMail(runtime, sessionId),
+    mailHeld: (sessionId) =>
+      (isBotGroupMemberSession(sessionId) &&
+        !runtimeBotGroups(runtime).store.memberOf(sessionId)) ||
+      pausedBotChatHoldsMail(runtime, sessionId),
     beforeSend: (input) =>
       isBotGroupMemberSession(input.sessionId) && runtimeBotGroups(runtime).reserveMailTurn(input),
     narrowBatch: (sessionId, messages) =>
@@ -177,14 +178,20 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
         const groups = runtimeBotGroups(runtime)
         settleStoredRoomMail(groups)
         void import('./bot-group-latest')
-          .then(({ resumeBotGroupReplies }) => resumeBotGroupReplies(groups, isCurrent))
+          .then(({ resumeBotGroupReplies }) =>
+            isCurrent() ? resumeBotGroupReplies(groups, isCurrent) : undefined
+          )
           .catch(warn)
-        void migrateBotGroupHomes(groups)
+        void migrateBotGroupHomes(groups, isCurrent)
           .catch(warn)
-          .then(() => groups.resumePending())
+          .then(() => groups.resumePending(isCurrent))
           .catch(warn)
           // Chats made before member chats were named after their room.
-          .then(() => nameBotGroupMemberChats(groups, undefined, { kept: true }))
+          .then(() =>
+            isCurrent()
+              ? nameBotGroupMemberChats(groups, undefined, { kept: true, isCurrent })
+              : undefined
+          )
           .catch(warn)
       }
     } catch (error) {
@@ -284,7 +291,16 @@ export class BotGroupRuntime {
     readBotGroupTurnRows(this, params.groupId, params.operationId, params.threadId, signal)
   stop = (groupId: string, botId?: string, threadId?: string) =>
     stopBotGroup(this, groupId, botId, threadId)
-  resumePending = () => resumePendingGroupDeliveries(this)
+  /** Replay the reserved operation id so a crash after admission never duplicates the turn. */
+  resumePending(isCurrent: () => boolean): void {
+    if (!isCurrent() || !this.runtime.bots.enabled()) {
+      return
+    }
+    for (const { message, turn } of this.store.pending()) {
+      void deliverTurn(this, message, turn, undefined, isCurrent)
+    }
+  }
+
   assertQueuedMessageAllowed = (sessionId: string, operationId: string) =>
     assertGroupQueuedMessageAllowed(this, sessionId, operationId)
   peerScope = (
