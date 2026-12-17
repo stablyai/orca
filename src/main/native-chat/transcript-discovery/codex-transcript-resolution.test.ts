@@ -2,7 +2,8 @@ import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as foreignReads from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { resolveSessionFilePath } from '../session-file-resolver'
 import { nativeChatLineDecoderForAgent } from '../transcript-decoding/transcript-line-decoder-for-agent'
 import { readZstdNativeChatTranscriptTailFile } from '../transcript-streaming/transcript-zstd-tail-reader'
@@ -29,6 +30,30 @@ const turn = (i: number, tag = 'a', t = 1_796_558_401_000 + i * 2_000) =>
 const rollout = (n: number, tag = 'a') => Array.from({ length: n }, (_, i) => turn(i, tag)).join('')
 const csv = (msgs: { blocks: { type: string; text?: string }[] }[]) =>
   msgs.map((m) => (m.blocks[0]?.type === 'text' ? (m.blocks[0].text ?? '') : '')).join(',')
+
+it('follows an indexed Codex continuation only while its metadata matches the thread', async () => {
+  const root = join(fs.realpathSync(mkDir()), 'sessions')
+  const stem = `2026/12/06/rollout-2026-12-06T12-00-00-${ID}`
+  const suffix = `${stem}_019b1234-5678-7abc-def0-123456789abd.jsonl`
+  const original = join(root, `${stem}.jsonl`)
+  const continuation = join(root, suffix)
+  fs.mkdirSync(join(root, '2026/12/06'), { recursive: true })
+  const meta = (id: string) => `${JSON.stringify({ type: 'session_meta', payload: { id } })}\n`
+  write(original, meta(ID) + turn(0))
+  write(continuation, meta(ID) + turn(1))
+  const index = vi
+    .spyOn(foreignReads, 'readCodexGoneRunRolloutFromWorker')
+    .mockResolvedValue({ status: 'found', suffix })
+  const lookup = () =>
+    resolveSessionFilePath('codex', ID, { codexSessionsDirs: [root], includeCompressedCodex: true })
+  try {
+    expect(await lookup()).toBe(continuation)
+    write(continuation, meta('another-thread') + turn(1))
+    expect(await lookup()).toBe(original)
+  } finally {
+    index.mockRestore()
+  }
+})
 
 describe('Codex compressed rollout reads and resolution', () => {
   it('decodes .jsonl.zst tail paging, invalidates cache on inode change, and caps size', async () => {
