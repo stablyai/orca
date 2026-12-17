@@ -25,6 +25,7 @@ import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layo
 import type { OrchestrationMailboxPointerSubmitTarget } from '../mailbox/terminal-pointer/mailbox-pointer-submit'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { mainPaneVerdict } from '../../terminal/surface/main-pane-verdict'
+import { sizeField } from '../../../../shared/terminal/runtime/runtime-terminal-size-field'
 import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tail-state'
 import { unshownPtyTitle } from '../../terminal/query/unshown-pty-title'
 
@@ -187,6 +188,8 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
             ? readTerminalTailPreview(slept)
             : ''
           : readTerminalTailPreview(leaf),
+      // A slept agent's process is gone, so it has no grid to report.
+      ...sizeField(leaf.ptyId ? this.getTerminalSize(leaf.ptyId) : null),
       ...(leaf.lastExitCause ? { exitCause: leaf.lastExitCause } : {}),
       ...this.terminalExecutionHostField(leaf.ptyId, leaf.worktreeId),
       ...this.resolvePaneAgentIdentityField(
