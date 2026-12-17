@@ -176,6 +176,12 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     paddingLeft: 0,
     gap: 6
   },
+  // Matches DragReorderRow's plain grip footprint (18pt icon + 2 * spacing.xs) so text stays at 32pt.
+  gripSpacer: {
+    width: 18 + spacing.xs * 2,
+    flexShrink: 0,
+    pointerEvents: 'none'
+  },
   divided: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.composerBorder

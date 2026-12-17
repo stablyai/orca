@@ -127,14 +127,19 @@ function QueuedMessageCardContents({
     headLight?.subscribe ?? subscribeNever,
     () => headLight?.get() === true
   )
+  const leadingSlot =
+    dragHandle ??
+    (card.automationRun ? (
+      <View style={styles.gripSpacer} importantForAccessibility="no-hide-descendants" aria-hidden />
+    ) : null)
   return (
     <View
       testID="queued-card-row"
       style={[styles.card, divided && styles.divided, lit && styles.lit]}
       onLayout={onRowHeight && ((event) => onRowHeight(event.nativeEvent.layout.height))}
     >
-      <View style={[styles.row, dragHandle ? styles.rowWithHandle : null]}>
-        {dragHandle}
+      <View style={[styles.row, leadingSlot ? styles.rowWithHandle : null]}>
+        {leadingSlot}
         <View style={styles.textColumn}>
           <View style={styles.metaLine}>
             {card.needsAttention ? (

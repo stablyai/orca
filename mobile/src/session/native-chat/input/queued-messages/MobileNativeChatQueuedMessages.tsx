@@ -322,12 +322,13 @@ export function MobileNativeChatQueuedMessages({
             newestIsPersons={!cards.at(-1)?.from}
             inlineEditorActive={editor !== undefined}
           >
-            {(reveal, drag, show) => {
-              // Order matters only with two or more cards in view, so the grip shows only then.
-              return onMove && !editor && cards.length > 1 ? (
+            {(reveal, drag, show) =>
+              // Order matters only with two or more cards and at least one movable card.
+              onMove && !editor && cards.length > 1 && cards.some((card) => !card.automationRun) ? (
                 <DragReorderList
                   items={cards}
                   itemKey={(card) => card.messageId}
+                  canMove={(card) => !card.automationRun}
                   isMoveDisabled={(card) => busyIds.has(MOVE_KEY) || busyIds.has(card.messageId)}
                   rowPresentation="plain"
                   liftFromRow
@@ -338,7 +339,7 @@ export function MobileNativeChatQueuedMessages({
               ) : (
                 cards.map((card) => renderRow(card, reveal, show))
               )
-            }}
+            }
           </MobileQueuedMessageScrollList>
         ) : null}
       </MobileNativeChatQueueFrame>

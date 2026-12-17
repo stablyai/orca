@@ -144,7 +144,6 @@ export function DragReorderRow({
             return
           }
           activeKey.value = null
-          lift.value = liftTo(0)
           if (success) {
             const orderedKeys = orderedKeysFromDragReorderPositions(positions.value)
             runOnJS(triggerEdgeBump)()
@@ -183,6 +182,10 @@ export function DragReorderRow({
       top: activeKey.value === rowKey ? activeTop.value : (layout.value.tops[rowKey] ?? 0)
     }),
     (current, previous) => {
+      // Ease off lift whenever active clears, including catalog cleanup before finalize.
+      if (!current.active && (previous?.active || (!previous && lift.value > 0))) {
+        lift.value = liftTo(0)
+      }
       const placement =
         !current.placed || !previous?.placed || current.measurementKey !== previous.measurementKey
       if (placement || current.active || reduceMotion) {
@@ -191,7 +194,7 @@ export function DragReorderRow({
         rowTop.value = withSpring(current.top, ROW_SPRING)
       }
     },
-    [ready, layout, measurementKey, activeKey, rowKey, activeTop, rowTop, reduceMotion]
+    [ready, layout, measurementKey, activeKey, rowKey, activeTop, rowTop, lift, reduceMotion]
   )
   // Rows sit at the top and move by transform, so a drag never lays the list out per frame.
   const rowStyle = useAnimatedStyle(() => {

@@ -1,0 +1,511 @@
+import { createElement, useEffect, useRef } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import type Animated from 'react-native-reanimated'
+import { useAnimatedRef, useSharedValue } from 'react-native-reanimated'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { translate } from '../../i18n/mobile-i18n'
+import { DragReorderList } from './DragReorderList'
+import type { DragReorderMove } from './drag-reorder-positions'
+
+type MockPanGesture = {
+  _enabled: boolean
+  _onStart?: (event: { absoluteY: number }) => void
+  _onUpdate?: (event: { translationY: number; absoluteY: number }) => void
+  _onFinalize?: (event: unknown, success: boolean) => void
+  enabled: (value: boolean) => MockPanGesture
+  activateAfterLongPress: () => MockPanGesture
+  failOffsetY: () => MockPanGesture
+  shouldCancelWhenOutside: () => MockPanGesture
+  onStart: (fn: (event: { absoluteY: number }) => void) => MockPanGesture
+  onUpdate: (fn: (event: { translationY: number; absoluteY: number }) => void) => MockPanGesture
+  onFinalize: (fn: (event: unknown, success: boolean) => void) => MockPanGesture
+}
+
+type ReactionEntry = {
+  prepare: () => unknown
+  react: (current: unknown, previous: unknown) => void
+  prev: unknown
+}
+
+const activeReactions = new Set<ReactionEntry>()
+
+function flushReactions(): void {
+  for (const entry of activeReactions) {
+    const next = entry.prepare()
+    if (JSON.stringify(next) !== JSON.stringify(entry.prev)) {
+      const previous = entry.prev
+      entry.prev = next
+      entry.react(next, previous)
+    }
+  }
+}
+
+vi.mock('react-native', () => ({
+  View: 'View',
+  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+  Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
+  Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove() {} }) },
+  useColorScheme: () => 'light'
+}))
+
+vi.mock('react-native-gesture-handler', () => ({
+  GestureDetector: 'GestureDetector',
+  Gesture: {
+    Pan: () => {
+      const gesture: MockPanGesture = {
+        _enabled: true,
+        enabled(value) {
+          this._enabled = value
+          return this
+        },
+        activateAfterLongPress() {
+          return this
+        },
+        failOffsetY() {
+          return this
+        },
+        shouldCancelWhenOutside() {
+          return this
+        },
+        onStart(fn) {
+          this._onStart = fn
+          return this
+        },
+        onUpdate(fn) {
+          this._onUpdate = fn
+          return this
+        },
+        onFinalize(fn) {
+          this._onFinalize = fn
+          return this
+        }
+      }
+      return gesture
+    }
+  }
+}))
+
+vi.mock('react-native-reanimated', () => ({
+  default: { View: 'AnimatedView' },
+  Easing: { out: (fn: (v: number) => number) => fn, cubic: (v: number) => v },
+  interpolateColor: () => '#000',
+  measure: () => null,
+  scrollTo: () => {},
+  runOnJS:
+    <Args extends unknown[], Result>(fn: (...args: Args) => Result) =>
+    (...args: Args) =>
+      fn(...args),
+  runOnUI:
+    <Args extends unknown[], Result>(fn: (...args: Args) => Result) =>
+    (...args: Args) => {
+      const result = fn(...args)
+      flushReactions()
+      return result
+    },
+  useAnimatedRef: () => ({ current: null }),
+  useSharedValue: <T,>(initial: T) => {
+    const ref = useRef<{ value: T } | null>(null)
+    if (!ref.current) {
+      ref.current = { value: initial }
+    }
+    return ref.current
+  },
+  useDerivedValue: <T,>(updater: () => T) => ({
+    get value() {
+      return updater()
+    }
+  }),
+  useAnimatedStyle: (updater: () => Record<string, unknown>) => updater(),
+  useAnimatedReaction: (
+    prepare: () => unknown,
+    react: (current: unknown, previous: unknown) => void,
+    deps: unknown[]
+  ) => {
+    useEffect(() => {
+      const entry: ReactionEntry = { prepare, react, prev: null }
+      activeReactions.add(entry)
+      const initial = prepare()
+      entry.prev = initial
+      react(initial, null)
+      return () => {
+        activeReactions.delete(entry)
+      }
+    }, deps)
+  },
+  useFrameCallback: () => ({ setActive: () => {} }),
+  withSpring: <T,>(value: T) => value,
+  withTiming: <T,>(value: T) => value
+}))
+
+vi.mock('lucide-react-native', () => ({ GripVertical: 'GripVertical' }))
+vi.mock('../../i18n/use-mobile-translation', () => ({ useMobileTranslation: () => translate }))
+vi.mock('../../platform/haptics/haptics', () => ({
+  triggerEdgeBump: () => {},
+  triggerMediumImpact: () => {},
+  triggerSelection: () => {}
+}))
+vi.mock('../../platform/accessibility/use-reduced-motion', () => ({ useReduceMotion: () => false }))
+vi.mock('./drag-reorder-scroll-lock', () => ({ attachDragReorderTouchScrollLock: () => undefined }))
+
+type TestItem = { id: string; fixed?: boolean }
+
+function applyHostMove(ids: string[], move: DragReorderMove): string[] {
+  const remaining = ids.filter((id) => id !== move.movedId)
+  const anchor = 'beforeId' in move ? move.beforeId : move.afterId
+  const at = remaining.indexOf(anchor)
+  expect(at).toBeGreaterThanOrEqual(0)
+  remaining.splice(at + ('afterId' in move ? 1 : 0), 0, move.movedId)
+  return remaining
+}
+
+const ROW_HEIGHT = 50
+
+let renderer: ReactTestRenderer | null = null
+
+afterEach(() => {
+  if (renderer) {
+    act(() => renderer!.unmount())
+    renderer = null
+  }
+  activeReactions.clear()
+})
+
+function TestListHarness(args: {
+  items: TestItem[]
+  scopeKey?: string
+  onMove?: (move: DragReorderMove) => boolean | void
+  onReorder?: (keys: string[]) => void
+}) {
+  const scrollRef = useAnimatedRef<Animated.ScrollView>()
+  const scrollOffsetY = useSharedValue(0)
+  const scrollContentHeight = useSharedValue(400)
+  return createElement(DragReorderList<TestItem>, {
+    items: args.items,
+    itemKey: (item) => item.id,
+    canMove: (item) => !item.fixed,
+    rowHeight: ROW_HEIGHT,
+    scopeKey: args.scopeKey,
+    rowPresentation: 'plain',
+    liftFromRow: true,
+    renderRow: (item, handle) =>
+      createElement('View', { testID: `row-${item.id}`, key: item.id }, handle),
+    onMove: args.onMove,
+    onReorder: args.onReorder,
+    scrollRef,
+    scrollOffsetY,
+    scrollContentHeight
+  })
+}
+
+function renderList(args: {
+  items: TestItem[]
+  scopeKey?: string
+  onMove?: (move: DragReorderMove) => boolean | void
+  onReorder?: (keys: string[]) => void
+}): ReactTestRenderer {
+  const element = createElement(TestListHarness, args)
+  if (!renderer) {
+    act(() => {
+      renderer = create(element)
+    })
+  } else {
+    act(() => {
+      renderer!.update(element)
+    })
+  }
+  return renderer!
+}
+
+function isMockPanGesture(value: unknown): value is MockPanGesture {
+  return typeof value === 'object' && value !== null && 'onStart' in value && 'onFinalize' in value
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function getRowHandle(tree: ReactTestRenderer, id: string) {
+  const row = tree.root.findByProps({ testID: `row-${id}` })
+  return row.findAll((node) => Array.isArray(node.props.accessibilityActions))[0] ?? null
+}
+
+function getRowGesture(tree: ReactTestRenderer, id: string): MockPanGesture | null {
+  const detectors = tree.root.findAll((node) => String(node.type) === 'GestureDetector')
+  for (const detector of detectors) {
+    if (detector.findAllByProps({ testID: `row-${id}` }).length > 0) {
+      const gesture: unknown = detector.props.gesture
+      return isMockPanGesture(gesture) ? gesture : null
+    }
+  }
+  return null
+}
+
+describe('DragReorderList mixed movable and non-movable items', () => {
+  it('places A right after B and before Automation in [A, B, Automation, C] on drag and a11y move', () => {
+    const items: TestItem[] = [
+      { id: 'A' },
+      { id: 'B' },
+      { id: 'Automation', fixed: true },
+      { id: 'C' }
+    ]
+    const moves: DragReorderMove[] = []
+    const orders: string[][] = []
+    const tree = renderList({
+      items,
+      onMove: (move) => {
+        moves.push(move)
+      },
+      onReorder: (order) => {
+        orders.push(order)
+      }
+    })
+
+    // Non-movable row has no grip handle, no move actions, and no GestureDetector.
+    expect(getRowHandle(tree, 'Automation')).toBeNull()
+    expect(getRowGesture(tree, 'Automation')).toBeNull()
+
+    // Accessibility moveDown on A moves it one slot to index 1 (before Automation, never after it).
+    const handleA = getRowHandle(tree, 'A')!
+    act(() => {
+      handleA.props.onAccessibilityAction({ nativeEvent: { actionName: 'moveDown' } })
+    })
+    expect(moves).toEqual([{ movedId: 'A', beforeId: 'Automation' }])
+    expect(orders).toEqual([['B', 'A', 'Automation', 'C']])
+    expect(applyHostMove(['A', 'B', 'Automation', 'C'], moves[0]!)).toEqual([
+      'B',
+      'A',
+      'Automation',
+      'C'
+    ])
+
+    // Dragging A down 1 row (50px) lands at index 1; dragging down 2 rows (100px) crosses Automation.
+    moves.length = 0
+    orders.length = 0
+    renderList({ items, scopeKey: 'drag-1', onMove: (move) => void moves.push(move) })
+    const gestureA = getRowGesture(tree, 'A')!
+    act(() => {
+      gestureA._onStart?.({ absoluteY: 25 })
+      gestureA._onUpdate?.({ translationY: 50, absoluteY: 75 })
+      flushReactions()
+      gestureA._onFinalize?.({}, true)
+      flushReactions()
+    })
+    expect(moves).toEqual([{ movedId: 'A', beforeId: 'Automation' }])
+    expect(applyHostMove(['A', 'B', 'Automation', 'C'], moves[0]!)).toEqual([
+      'B',
+      'A',
+      'Automation',
+      'C'
+    ])
+
+    // Now drag A past Automation to index 2 ([B, Automation, A, C]) and to tail ([B, Automation, C, A]).
+    moves.length = 0
+    renderList({ items, scopeKey: 'drag-2', onMove: (move) => void moves.push(move) })
+    act(() => {
+      const g = getRowGesture(tree, 'A')!
+      g._onStart?.({ absoluteY: 25 })
+      g._onUpdate?.({ translationY: 100, absoluteY: 125 })
+      flushReactions()
+      g._onFinalize?.({}, true)
+      flushReactions()
+    })
+    expect(moves).toEqual([{ movedId: 'A', beforeId: 'C' }])
+    expect(applyHostMove(['A', 'B', 'Automation', 'C'], moves[0]!)).toEqual([
+      'B',
+      'Automation',
+      'A',
+      'C'
+    ])
+
+    moves.length = 0
+    renderList({ items, scopeKey: 'drag-3', onMove: (move) => void moves.push(move) })
+    act(() => {
+      const g = getRowGesture(tree, 'A')!
+      g._onStart?.({ absoluteY: 25 })
+      g._onUpdate?.({ translationY: 150, absoluteY: 175 })
+      flushReactions()
+      g._onFinalize?.({}, true)
+      flushReactions()
+    })
+    expect(moves).toEqual([{ movedId: 'A', afterId: 'C' }])
+    expect(applyHostMove(['A', 'B', 'Automation', 'C'], moves[0]!)).toEqual([
+      'B',
+      'Automation',
+      'C',
+      'A'
+    ])
+  })
+
+  it('steps across multiple held cards in both directions, respects head/tail bounds, and swaps [A, X] <-> [X, A]', () => {
+    let stepCount = 0
+    const runStep = (order: TestItem[], id: string, action: 'moveUp' | 'moveDown') => {
+      const moves: DragReorderMove[] = []
+      const orders: string[][] = []
+      const tree = renderList({
+        items: order,
+        scopeKey: `step-${++stepCount}`,
+        onMove: (move) => void moves.push(move),
+        onReorder: (next) => void orders.push(next)
+      })
+      act(() => {
+        getRowHandle(tree, id)!.props.onAccessibilityAction({ nativeEvent: { actionName: action } })
+      })
+      return { move: moves[0] ?? null, order: orders[0] ?? null }
+    }
+
+    const fixed = (id: string): TestItem => ({ id, fixed: true })
+    const movable = (id: string): TestItem => ({ id })
+
+    // Forward across two held cards: [A, X, Y, B] -> [X, A, Y, B] -> [X, Y, A, B] -> [X, Y, B, A]
+    const s1 = runStep([movable('A'), fixed('X'), fixed('Y'), movable('B')], 'A', 'moveDown')
+    expect(s1).toEqual({
+      move: { movedId: 'A', beforeId: 'Y' },
+      order: ['X', 'A', 'Y', 'B']
+    })
+    expect(applyHostMove(['A', 'X', 'Y', 'B'], s1.move!)).toEqual(['X', 'A', 'Y', 'B'])
+
+    const s2 = runStep([fixed('X'), movable('A'), fixed('Y'), movable('B')], 'A', 'moveDown')
+    expect(s2).toEqual({
+      move: { movedId: 'A', beforeId: 'B' },
+      order: ['X', 'Y', 'A', 'B']
+    })
+    expect(applyHostMove(['X', 'A', 'Y', 'B'], s2.move!)).toEqual(['X', 'Y', 'A', 'B'])
+
+    const s3 = runStep([fixed('X'), fixed('Y'), movable('A'), movable('B')], 'A', 'moveDown')
+    expect(s3).toEqual({
+      move: { movedId: 'A', afterId: 'B' },
+      order: ['X', 'Y', 'B', 'A']
+    })
+    expect(applyHostMove(['X', 'Y', 'A', 'B'], s3.move!)).toEqual(['X', 'Y', 'B', 'A'])
+
+    // Reverse back across both held cards
+    const r1 = runStep([fixed('X'), fixed('Y'), movable('A'), movable('B')], 'A', 'moveUp')
+    expect(r1).toEqual({
+      move: { movedId: 'A', beforeId: 'Y' },
+      order: ['X', 'A', 'Y', 'B']
+    })
+    const r2 = runStep([fixed('X'), movable('A'), fixed('Y'), movable('B')], 'A', 'moveUp')
+    expect(r2).toEqual({
+      move: { movedId: 'A', beforeId: 'X' },
+      order: ['A', 'X', 'Y', 'B']
+    })
+
+    // Head and tail bounds are no-ops
+    expect(runStep([movable('A'), fixed('X'), movable('B')], 'A', 'moveUp')).toEqual({
+      move: null,
+      order: null
+    })
+    expect(runStep([movable('A'), fixed('X'), movable('B')], 'B', 'moveDown')).toEqual({
+      move: null,
+      order: null
+    })
+
+    // Single movable card crossing single held card: [A, X] <-> [X, A]
+    const pairDown = runStep([movable('A'), fixed('X')], 'A', 'moveDown')
+    expect(pairDown).toEqual({ move: { movedId: 'A', afterId: 'X' }, order: ['X', 'A'] })
+    expect(applyHostMove(['A', 'X'], pairDown.move!)).toEqual(['X', 'A'])
+
+    const pairUp = runStep([fixed('X'), movable('A')], 'A', 'moveUp')
+    expect(pairUp).toEqual({ move: { movedId: 'A', beforeId: 'X' }, order: ['A', 'X'] })
+    expect(applyHostMove(['X', 'A'], pairUp.move!)).toEqual(['A', 'X'])
+  })
+
+  it('rejects non-movable source admission, synchronous onMove refusal, and unchanged drops', () => {
+    const onMove = vi.fn(() => true)
+    const onReorder = vi.fn()
+    const tree = renderList({
+      items: [{ id: 'A' }, { id: 'X', fixed: true }],
+      onMove,
+      onReorder
+    })
+
+    // Start dragging A, then A becomes non-movable before finalize -> rejected cleanly.
+    const gestureA = getRowGesture(tree, 'A')!
+    act(() => {
+      gestureA._onStart?.({ absoluteY: 25 })
+      gestureA._onUpdate?.({ translationY: 50, absoluteY: 75 })
+      flushReactions()
+    })
+    renderList({
+      items: [
+        { id: 'A', fixed: true },
+        { id: 'X', fixed: true }
+      ],
+      onMove,
+      onReorder
+    })
+    act(() => {
+      gestureA._onFinalize?.({}, true)
+      flushReactions()
+    })
+    expect(onMove).not.toHaveBeenCalled()
+    expect(onReorder).not.toHaveBeenCalled()
+
+    // Synchronous refusal from onMove invokes no onReorder.
+    const refuseMove = vi.fn(() => false)
+    renderList({
+      items: [{ id: 'A' }, { id: 'X', fixed: true }],
+      onMove: refuseMove,
+      onReorder
+    })
+    act(() => {
+      getRowHandle(tree, 'A')!.props.onAccessibilityAction({
+        nativeEvent: { actionName: 'moveDown' }
+      })
+    })
+    expect(refuseMove).toHaveBeenCalledWith({ movedId: 'A', afterId: 'X' })
+    expect(onReorder).not.toHaveBeenCalled()
+
+    // Unchanged drop calls neither callback.
+    onMove.mockClear()
+    renderList({
+      items: [{ id: 'A' }, { id: 'X', fixed: true }],
+      onMove,
+      onReorder
+    })
+    act(() => {
+      const g = getRowGesture(tree, 'A')!
+      g._onStart?.({ absoluteY: 25 })
+      g._onUpdate?.({ translationY: 0, absoluteY: 25 })
+      flushReactions()
+      g._onFinalize?.({}, true)
+      flushReactions()
+    })
+    expect(onMove).not.toHaveBeenCalled()
+    expect(onReorder).not.toHaveBeenCalled()
+  })
+
+  it('clears raised zIndex when catalog cleanup cancels an active drag before finalize', () => {
+    const tree = renderList({
+      items: [{ id: 'A' }, { id: 'X', fixed: true }, { id: 'B' }]
+    })
+
+    const getRowZIndex = (id: string) => {
+      const animatedViews = tree.root.findAll((node) => String(node.type) === 'AnimatedView')
+      const wrapper = animatedViews.find(
+        (view) =>
+          Array.isArray(view.props.style) && view.findAllByProps({ testID: `row-${id}` }).length > 0
+      )
+      const styles: unknown = wrapper?.props.style
+      const last = Array.isArray(styles) ? styles.at(-1) : undefined
+      return isRecord(last) ? last.zIndex : undefined
+    }
+
+    expect(getRowZIndex('A')).toBe(0)
+    const gestureA = getRowGesture(tree, 'A')!
+    act(() => {
+      gestureA._onStart?.({ absoluteY: 25 })
+      flushReactions()
+    })
+    renderList({ items: [{ id: 'A' }, { id: 'X', fixed: true }, { id: 'B' }] })
+    expect(getRowZIndex('A')).toBe(2)
+
+    // Catalog changes (B disappears) while drag is active; activeKey clears before finalize.
+    renderList({ items: [{ id: 'A' }, { id: 'X', fixed: true }] })
+    act(() => {
+      flushReactions()
+    })
+    renderList({ items: [{ id: 'A' }, { id: 'X', fixed: true }] })
+    expect(getRowZIndex('A')).toBe(0)
+  })
+})
