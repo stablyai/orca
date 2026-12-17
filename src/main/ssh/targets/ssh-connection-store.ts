@@ -167,7 +167,10 @@ export class SshConnectionStore {
    * Sync config-managed targets in place, including rotated ports; reserve manual aliases untouched.
    * Skips a new alias whose resolved route an existing target already has. Returns its own readoptions.
    */
-  importFromSshConfig(options?: { reAdopt?: boolean }): Promise<SshConfigImportResult> {
+  importFromSshConfig(
+    options?: { reAdopt?: boolean },
+    requesterAlive?: () => boolean
+  ): Promise<SshConfigImportResult> {
     // A removal while queued or reading must win, even after a re-add of the same alias.
     const restoredAliases = new Set(
       options?.reAdopt ? this.store.getDeletedSshConfigAliases().map(normalizeSshConfigAlias) : []
@@ -185,6 +188,10 @@ export class SshConnectionStore {
         snapshot = await this.buildSshRouteSnapshot(config)
       } finally {
         untrack?.()
+      }
+      // Only a live requester can receive the exact workspace transfers consumed by reconciliation.
+      if (requesterAlive && !requesterAlive()) {
+        throw new Error('SSH import cancelled because the requesting window closed.')
       }
       const routeDuplicates = new Set(snapshot.duplicateOf.keys())
       // Restore asked for these hosts by name, so it brings them back even when another target shares the route.

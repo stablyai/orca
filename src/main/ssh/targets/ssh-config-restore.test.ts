@@ -322,3 +322,23 @@ it.each(['existing', 'removed', 'new'])(
     expect(registry.listTargets()).toEqual(before)
   }
 )
+
+it('leaves a restore for the next requester when its window closes during the read', async () => {
+  const store = createProfile()
+  const registry = new SshConnectionStore(store)
+  store.addDeletedSshConfigAlias('alpha')
+  const held = holdFirstRead('Host alpha', 'Host alpha')
+  let alive = true
+  const pending = registry.importFromSshConfig({ reAdopt: true }, () => alive)
+  await held.started
+  alive = false
+  held.resume()
+  await expect(pending).rejects.toThrow('cancelled')
+  expect(registry.listTargets()).toEqual([])
+  expect(registry.listSuppressedSshConfigAliases()).toEqual(['alpha'])
+  const next = new SshConnectionStore(store)
+  expect(await next.importFromSshConfig({ reAdopt: true }, () => true)).toMatchObject({
+    targets: [{ configHost: 'alpha' }]
+  })
+  await next.refreshSshRouteSnapshot()
+})

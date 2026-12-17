@@ -53,7 +53,10 @@ export async function registerSshHandlers(
     runtime,
     hostInitialization,
     register: (channel, operation) =>
-      ipcMain.handle(channel, (_event, args: unknown) => operation(args)),
+      ipcMain.handle(channel, (event, args: unknown) => {
+        const frame = event.senderFrame
+        return operation(args, () => !event.sender.isDestroyed() && frame?.detached === false)
+      }),
     beforeReady: () => {
       // COMPAT(legacy-relay-bridge): terminals an older Orca's relay still runs.
       installLegacyRelayBridgeApplication({
