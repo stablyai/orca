@@ -3,9 +3,15 @@ import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import {
   isTargetDaemonProcessExited,
+  waitForDaemonEndpointAndProcessDeadStatus,
   waitForShutdownExitOrTakeover,
   waitForTargetProcessExit
 } from './daemon-endpoint-exit-wait'
+import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../endpoint/publication/daemon-endpoint-probe'
 import { getDaemonExitClassification, takeLastDaemonExit } from './daemon-exit-record'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
@@ -23,7 +29,6 @@ import type {
 export type { CleanupDaemonForProtocolOptions }
 
 export const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
-const LOST_REPLY_TAKEOVER_EXIT_WAIT_MS = 1_500
 const OWNERSHIP_CHANGED_ERROR =
   'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
 
@@ -46,6 +51,7 @@ export async function verifyUnackedShutdownExit(params: {
   if (params.observedPid === undefined) {
     throw params.error
   }
+  const waitStartedAt = Date.now()
   const waitResult = await waitForShutdownExitOrTakeover(
     params.socketPath,
     params.pidPath,
@@ -59,12 +65,9 @@ export async function verifyUnackedShutdownExit(params: {
   let targetExited =
     waitResult.targetExited || isTargetDaemonProcessExited(params.observedPid, params.target)
   if (!targetExited && waitResult.status === 'replaced') {
-    // On lost-reply takeover, A may still be draining after unlinking its endpoint; wait boundedly for exit proof.
-    targetExited = await waitForTargetProcessExit(
-      params.observedPid,
-      params.target,
-      LOST_REPLY_TAKEOVER_EXIT_WAIT_MS
-    )
+    // On lost-reply takeover, honor the full shutdown drain budget so a draining incumbent still completes teardown.
+    const remainingMs = Math.max(0, DAEMON_SELF_SHUTDOWN_WAIT_MS - (Date.now() - waitStartedAt))
+    targetExited = await waitForTargetProcessExit(params.observedPid, params.target, remainingMs)
   }
   if (!targetExited) {
     if (waitResult.status === 'replaced') {
@@ -149,6 +152,68 @@ export async function settleNonIdleShutdownExit(params: {
     safeCallback(params.options?.onShutdownAccepted)
   }
   safeCallback(params.options?.onTargetStopped)
+}
+
+export async function probePreConnectCleanupResult(params: {
+  socketPath: string
+  pidPath: string
+  idleOnly: boolean
+  idleErrorExitWaitMs: number
+  expectedOwner?: number | DaemonEndpointIdentity
+  expectedOwnerPid?: number
+  observedPid?: number
+  preProbeLegacyPid: { owner: { pid: number }; contents: string } | null
+  options?: CleanupDaemonForProtocolOptions
+}): Promise<OrphanedDaemonCleanupResult | null> {
+  const probe = await probeSocketConnect(params.socketPath)
+  if (
+    params.idleOnly ||
+    (params.options?.waitForProcessExit && params.expectedOwnerPid !== undefined)
+  ) {
+    if (endpointIsProvenDead(probe)) {
+      const waitStatus = await waitForDaemonEndpointAndProcessDeadStatus(
+        params.socketPath,
+        params.pidPath,
+        params.observedPid,
+        params.idleOnly ? params.idleErrorExitWaitMs : DAEMON_SELF_SHUTDOWN_WAIT_MS
+      )
+      if (waitStatus === 'exited') {
+        safeCallback(params.options?.onTargetStopped)
+      }
+      return toUnackedExitResult(waitStatus)
+    }
+    return probe !== 'connected' ? { cleaned: false, killedCount: 0 } : null
+  }
+  if (probe === 'connected') {
+    return null
+  }
+  if (!endpointIsProvenDead(probe)) {
+    throw new DaemonEndpointOwnershipError(
+      'Daemon cleanup aborted: could not verify the terminal daemon endpoint'
+    )
+  }
+  if (
+    params.preProbeLegacyPid &&
+    (params.expectedOwnerPid === undefined ||
+      params.preProbeLegacyPid.owner.pid === params.expectedOwnerPid)
+  ) {
+    await claimAndUnlinkDaemonPidFile(
+      params.pidPath,
+      (contents) =>
+        contents === params.preProbeLegacyPid!.contents && !params.options?.isCanceled?.()
+    )
+  }
+  if (
+    params.expectedOwnerPid !== undefined &&
+    isTargetDaemonProcessExited(
+      params.observedPid,
+      typeof params.expectedOwner === 'object' ? params.expectedOwner : null
+    )
+  ) {
+    safeCallback(params.options?.onTargetStopped)
+    return { cleaned: true, killedCount: 0 }
+  }
+  return { cleaned: false, killedCount: 0 }
 }
 
 export function toUnackedExitResult(

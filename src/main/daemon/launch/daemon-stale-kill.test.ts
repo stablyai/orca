@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -301,6 +301,36 @@ describe('killStaleDaemon signal errors', () => {
     ensureDaemonSocketDir(socketPath)
     const ownerA = { pid: daemonPid, startedAtMs: 1, launchNonce: 'owned-A' }
     writeFileSync(tokenPath, 'test-token', { mode: 0o600 })
+    const createControlServer = (
+      onShutdown: (sock: Socket, id: string, server: Server) => void,
+      onConnect?: (sock: Socket, server: Server) => boolean
+    ) => {
+      const server = createServer((sock) => {
+        if (onConnect?.(sock, server)) {
+          return
+        }
+        let buf = ''
+        sock.on('data', (chunk) => {
+          buf += chunk.toString('utf8')
+          for (;;) {
+            const nl = buf.indexOf('\n')
+            if (nl === -1) {
+              break
+            }
+            const msg = JSON.parse(buf.slice(0, nl))
+            buf = buf.slice(nl + 1)
+            if (msg.type === 'hello') {
+              sock.write(`${JSON.stringify({ ok: true, daemonIdentity: ownerA })}\n`)
+            } else if (msg.type === 'listSessions') {
+              sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { sessions: [] } })}\n`)
+            } else if (msg.type === 'shutdown') {
+              onShutdown(sock, msg.id, server)
+            }
+          }
+        })
+      })
+      return server
+    }
 
     // 1) Non-idle shutdown RPC: reconcile watched clean code-0 exit on lost reply, preserve code-139 crash,
     //    and fire onTargetStopped on every confirmed stop.
@@ -327,40 +357,21 @@ describe('killStaleDaemon signal errors', () => {
         }
         return true
       })
-      const server = createServer((sock) => {
-        let buf = ''
-        sock.on('data', (chunk) => {
-          buf += chunk.toString('utf8')
-          for (;;) {
-            const nl = buf.indexOf('\n')
-            if (nl === -1) {
-              break
-            }
-            const line = buf.slice(0, nl)
-            buf = buf.slice(nl + 1)
-            const msg = JSON.parse(line)
-            if (msg.type === 'hello') {
-              sock.write(`${JSON.stringify({ ok: true, daemonIdentity: ownerA })}\n`)
-            } else if (msg.type === 'listSessions') {
-              sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { sessions: [] } })}\n`)
-            } else if (msg.type === 'shutdown') {
-              if (mode === 'acked') {
-                sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: {} })}\n`)
-              } else {
-                sock.destroy()
-              }
-              processAlive = false
-              if (mode === 'unacked-crash-139') {
-                child.emit('exit', 139, null)
-              } else if (mode === 'unacked-clean-0') {
-                child.emit('exit', 0, null)
-              }
-              server.close()
-              rmSync(socketPath, { force: true })
-              rmSync(pidPath, { force: true })
-            }
-          }
-        })
+      const server = createControlServer((sock, id, srv) => {
+        if (mode === 'acked') {
+          sock.write(`${JSON.stringify({ id, ok: true, payload: {} })}\n`)
+        } else {
+          sock.destroy()
+        }
+        processAlive = false
+        if (mode === 'unacked-crash-139') {
+          child.emit('exit', 139, null)
+        } else if (mode === 'unacked-clean-0') {
+          child.emit('exit', 0, null)
+        }
+        srv.close()
+        rmSync(socketPath, { force: true })
+        rmSync(pidPath, { force: true })
       })
       await new Promise<void>((resolve) => server.listen(socketPath, resolve))
       try {
@@ -395,32 +406,28 @@ describe('killStaleDaemon signal errors', () => {
     clearDaemonExitRecords()
     const liveOwnerB = { pid: daemonPid + 2, startedAtMs: 3, launchNonce: 'live-B' }
     publishDaemonPidFile(pidPath, ownerA)
-    const liveServerA = createServer((sock) => {
-      let buf = ''
-      sock.on('data', (chunk) => {
-        buf += chunk.toString('utf8')
-        for (;;) {
-          const nl = buf.indexOf('\n')
-          if (nl === -1) {
-            break
-          }
-          const line = buf.slice(0, nl)
-          buf = buf.slice(nl + 1)
-          const msg = JSON.parse(line)
-          if (msg.type === 'hello') {
-            sock.write(`${JSON.stringify({ ok: true, daemonIdentity: ownerA })}\n`)
-          } else if (msg.type === 'listSessions') {
-            sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { sessions: [] } })}\n`)
-          } else if (msg.type === 'shutdown') {
-            rmSync(pidPath, { force: true })
-            publishDaemonPidFile(pidPath, liveOwnerB)
-            sock.destroy()
-          }
-        }
-      })
+    let m1PidReplaced = false
+    const liveServerA = createControlServer((sock) => {
+      rmSync(pidPath, { force: true })
+      publishDaemonPidFile(pidPath, liveOwnerB)
+      m1PidReplaced = true
+      sock.destroy()
     })
     await new Promise<void>((resolve) => liveServerA.listen(socketPath, resolve))
-    const m1KillSpy = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    let m1SawLiveB = false
+    let m1TargetPolls = 0
+    const m1WaitEntered = Promise.withResolvers<void>()
+    const m1KillSpy = vi.spyOn(process, 'kill').mockImplementation((pid) => {
+      if (m1PidReplaced && pid === liveOwnerB.pid) {
+        m1SawLiveB = true
+      } else if (m1SawLiveB && pid === daemonPid) {
+        m1TargetPolls++
+        if (m1TargetPolls === 3) {
+          m1WaitEntered.resolve()
+        }
+      }
+      return true
+    })
     let m1Accepted = 0
     let m1Stopped = 0
     try {
@@ -433,9 +440,8 @@ describe('killStaleDaemon signal errors', () => {
         }
       })
       const m1Rejection = expect(m1Promise).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      await vi.advanceTimersByTimeAsync(2_000)
+      await m1WaitEntered.promise
+      await vi.advanceTimersByTimeAsync(6_000)
       await m1Rejection
       expect(m1Accepted).toBe(0)
       expect(m1Stopped).toBe(0)
@@ -455,39 +461,25 @@ describe('killStaleDaemon signal errors', () => {
     publishDaemonPidFile(pidPath, ownerA)
     let m2Alive = true
     let m2ShutdownSeen = false
-    const m2Server = createServer((sock) => {
-      if (m2ShutdownSeen) {
+    const m2Server = createControlServer(
+      (sock) => {
+        m2ShutdownSeen = true
+        sock.destroy()
+      },
+      (sock, srv) => {
+        if (!m2ShutdownSeen) {
+          return false
+        }
         // First exit probe connects, then A crashes with 139 and removes its endpoint before re-probe.
         m2Alive = false
         m2Child.emit('exit', 139, null)
         sock.destroy()
-        m2Server.close()
+        srv.close()
         rmSync(socketPath, { force: true })
         rmSync(pidPath, { force: true })
-        return
+        return true
       }
-      let buf = ''
-      sock.on('data', (chunk) => {
-        buf += chunk.toString('utf8')
-        for (;;) {
-          const nl = buf.indexOf('\n')
-          if (nl === -1) {
-            break
-          }
-          const line = buf.slice(0, nl)
-          buf = buf.slice(nl + 1)
-          const msg = JSON.parse(line)
-          if (msg.type === 'hello') {
-            sock.write(`${JSON.stringify({ ok: true, daemonIdentity: ownerA })}\n`)
-          } else if (msg.type === 'listSessions') {
-            sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { sessions: [] } })}\n`)
-          } else if (msg.type === 'shutdown') {
-            m2ShutdownSeen = true
-            sock.destroy()
-          }
-        }
-      })
-    })
+    )
     await new Promise<void>((resolve) => m2Server.listen(socketPath, resolve))
     const m2KillSpy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
       if (pid === daemonPid && signal === 0 && !m2Alive) {
@@ -524,31 +516,12 @@ describe('killStaleDaemon signal errors', () => {
     const l1Child = new EventEmitter()
     watchLaunchedDaemonExit(l1Child, ownerA)
     publishDaemonPidFile(pidPath, ownerA)
-    const l1Server = createServer((sock) => {
-      let buf = ''
-      sock.on('data', (chunk) => {
-        buf += chunk.toString('utf8')
-        for (;;) {
-          const nl = buf.indexOf('\n')
-          if (nl === -1) {
-            break
-          }
-          const line = buf.slice(0, nl)
-          buf = buf.slice(nl + 1)
-          const msg = JSON.parse(line)
-          if (msg.type === 'hello') {
-            sock.write(`${JSON.stringify({ ok: true, daemonIdentity: ownerA })}\n`)
-          } else if (msg.type === 'listSessions') {
-            sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { sessions: [] } })}\n`)
-          } else if (msg.type === 'shutdown') {
-            l1Child.emit('exit', 0, null)
-            sock.destroy()
-            l1Server.close()
-            rmSync(socketPath, { force: true })
-            rmSync(pidPath, { force: true })
-          }
-        }
-      })
+    const l1Server = createControlServer((sock, _id, srv) => {
+      l1Child.emit('exit', 0, null)
+      sock.destroy()
+      srv.close()
+      rmSync(socketPath, { force: true })
+      rmSync(pidPath, { force: true })
     })
     await new Promise<void>((resolve) => l1Server.listen(socketPath, resolve))
     // PID reused immediately by an unrelated live process: kill(daemonPid, 0) keeps succeeding!
@@ -624,7 +597,18 @@ describe('killStaleDaemon signal errors', () => {
     const m1BServer = createServer((sock) => sock.resume())
     await new Promise<void>((resolve) => m1BServer.listen(socketPath, resolve))
     let m1AAlive = true
+    let lostSawLiveB = false
+    let lostTargetPolls = 0
+    let lostWaitEntered: PromiseWithResolvers<void> | null = null
     const m1DrainKillSpy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (lostWaitEntered && pid === daemonPid + 3) {
+        lostSawLiveB = true
+      } else if (lostWaitEntered && lostSawLiveB && pid === daemonPid && signal === 0) {
+        lostTargetPolls++
+        if (lostTargetPolls === 3) {
+          lostWaitEntered.resolve()
+        }
+      }
       if (pid === daemonPid && signal === 0 && !m1AAlive) {
         throw errno('ESRCH')
       }
@@ -662,12 +646,15 @@ describe('killStaleDaemon signal errors', () => {
       expect(m1DrainAccepted).toBe(1)
       expect(m1DrainStopped).toBe(1)
 
-      // 1g) Round 29 M1a: Lost shutdown reply + B takeover while A drains for 95ms then exits code 0:
-      //     verifyUnackedShutdownExit waits boundedly, retires A, runs onTargetStopped, and keeps takeover guard.
+      // 1g) Round 30 M3 + L4: Lost shutdown reply + B takeover while A drains for 1,900ms (within 5s budget):
+      //     gate fake timer advance on actual entry into waitForTargetProcessExit.
       clearDaemonExitRecords()
       const lostChild = new EventEmitter()
       watchLaunchedDaemonExit(lostChild, ownerA)
       m1AAlive = true
+      lostSawLiveB = false
+      lostTargetPolls = 0
+      lostWaitEntered = Promise.withResolvers<void>()
       let lostAccepted = 0
       let lostStopped = 0
       const lostPromise = verifyUnackedShutdownExit({
@@ -686,9 +673,10 @@ describe('killStaleDaemon signal errors', () => {
         }
       })
       const lostRejection = expect(lostPromise).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      await vi.advanceTimersByTimeAsync(95)
+      await lostWaitEntered.promise
+      await vi.advanceTimersByTimeAsync(1_900)
+      expect(lostAccepted).toBe(0)
+      expect(lostStopped).toBe(0)
       m1AAlive = false
       lostChild.emit('exit', 0, null)
       await vi.advanceTimersByTimeAsync(100)
@@ -702,6 +690,31 @@ describe('killStaleDaemon signal errors', () => {
       rmSync(socketPath, { force: true })
     }
 
+    // 1h) Round 30 M4: Initially missing socket for targeted adopted A with ESRCH returns cleaned:true
+    //     and runs onTargetStopped without firing onShutdownAccepted.
+    rmSync(socketPath, { force: true })
+    rmSync(pidPath, { force: true })
+    const m4KillSpy = vi.spyOn(process, 'kill').mockImplementation(() => {
+      throw errno('ESRCH')
+    })
+    let m4Accepted = 0
+    let m4Stopped = 0
+    try {
+      const m4Res = await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, ownerA, {
+        onShutdownAccepted: () => {
+          m4Accepted++
+        },
+        onTargetStopped: () => {
+          m4Stopped++
+        }
+      })
+      expect(m4Res).toEqual({ cleaned: true, killedCount: 0 })
+      expect(m4Accepted).toBe(0)
+      expect(m4Stopped).toBe(1)
+    } finally {
+      m4KillSpy.mockRestore()
+    }
+
     // 2) Acknowledged A exits cleanly, but successor B claims socketPath before the first exit probe:
     //    must fire both onShutdownAccepted and onTargetStopped BEFORE throwing DaemonEndpointOwnershipError.
     rmSync(socketPath, { force: true })
@@ -712,33 +725,14 @@ describe('killStaleDaemon signal errors', () => {
     const takeoverServerB = createServer((sock) => {
       sock.resume()
     })
-    const takeoverServerA = createServer((sock) => {
-      let buf = ''
-      sock.on('data', (chunk) => {
-        buf += chunk.toString('utf8')
-        for (;;) {
-          const nl = buf.indexOf('\n')
-          if (nl === -1) {
-            break
-          }
-          const line = buf.slice(0, nl)
-          buf = buf.slice(nl + 1)
-          const msg = JSON.parse(line)
-          if (msg.type === 'hello') {
-            sock.write(`${JSON.stringify({ ok: true, daemonIdentity: ownerA })}\n`)
-          } else if (msg.type === 'listSessions') {
-            sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { sessions: [] } })}\n`)
-          } else if (msg.type === 'shutdown') {
-            aAlive = false
-            takeoverServerA.close()
-            rmSync(socketPath, { force: true })
-            rmSync(pidPath, { force: true })
-            publishDaemonPidFile(pidPath, ownerB)
-            takeoverServerB.listen(socketPath, () => {
-              sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: {} })}\n`)
-            })
-          }
-        }
+    const takeoverServerA = createControlServer((sock, id, srv) => {
+      aAlive = false
+      srv.close()
+      rmSync(socketPath, { force: true })
+      rmSync(pidPath, { force: true })
+      publishDaemonPidFile(pidPath, ownerB)
+      takeoverServerB.listen(socketPath, () => {
+        sock.write(`${JSON.stringify({ id, ok: true, payload: {} })}\n`)
       })
     })
     await new Promise<void>((resolve) => takeoverServerA.listen(socketPath, resolve))

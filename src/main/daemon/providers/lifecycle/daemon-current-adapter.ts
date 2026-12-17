@@ -35,6 +35,7 @@ import {
   type ObservedIncarnation
 } from './daemon-incarnation-match'
 import {
+  clearUnackedPendingRestartStop,
   emitPendingReplacements,
   markPendingEligibleForFlush,
   promoteConfirmedUncertainPredecessors,
@@ -43,13 +44,7 @@ import {
   recheckAbnormalIncarnations,
   reconcilePendingRestartStops
 } from './daemon-recovery-reconciliation'
-export {
-  createRestartCleanupHooks,
-  hasWatchedDaemonExit,
-  noteDaemonIncarnationLeasedAtInit,
-  noteDaemonIncarnationStoppedByRestart,
-  noteDaemonShutdownDispatched
-} from './daemon-recovery-reconciliation'
+export * from './daemon-recovery-reconciliation'
 import { runIntentionalDaemonReplacement } from './daemon-replacement-settlement'
 import {
   isDaemonRestartInFlight,
@@ -160,6 +155,7 @@ export function reconcilePendingDeathsOnRestartCommit(
   promoteConfirmedUncertainPredecessors(tracker, { eligibleForFlush: true })
   markPendingEligibleForFlush(tracker)
   flushOrDeferEligibleTelemetry(tracker, { ignoreRestartFence: true })
+  clearUnackedPendingRestartStop(spawner, replacedTarget)
   reviveObservedIncarnation(tracker, nextInc)
 }
 

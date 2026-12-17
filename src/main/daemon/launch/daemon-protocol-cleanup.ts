@@ -22,12 +22,12 @@ import {
 import { DaemonConnectionLostError } from '../protocol/daemon-errors'
 import {
   isIdleCleanupDisconnectError,
+  probePreConnectCleanupResult,
   readPidRecord,
   safeCallback,
   settleNonIdleShutdownExit,
   toUnackedExitResult,
   verifyUnackedShutdownExit,
-  DAEMON_SELF_SHUTDOWN_WAIT_MS,
   type CleanupDaemonForProtocolOptions
 } from './daemon-cleanup-probes'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
@@ -70,38 +70,19 @@ export async function cleanupDaemonForProtocol(
   const preProbeLegacyPid = protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION ? beforeProbe : null
 
   if (!reusableClient) {
-    const probe = await probeSocketConnect(socketPath)
-    if (idleOnly || (options?.waitForProcessExit && expectedOwnerPid !== undefined)) {
-      if (endpointIsProvenDead(probe)) {
-        const waitStatus = await waitForDaemonEndpointAndProcessDeadStatus(
-          socketPath,
-          pidPath,
-          observedPid,
-          idleOnly ? IDLE_ERROR_EXIT_WAIT_MS : DAEMON_SELF_SHUTDOWN_WAIT_MS
-        )
-        return toUnackedExitResult(waitStatus)
-      }
-      if (probe !== 'connected') {
-        return { cleaned: false, killedCount: 0 }
-      }
-    } else {
-      if (probe !== 'connected') {
-        if (!endpointIsProvenDead(probe)) {
-          throw new DaemonEndpointOwnershipError(
-            'Daemon cleanup aborted: could not verify the terminal daemon endpoint'
-          )
-        }
-        if (
-          preProbeLegacyPid &&
-          (expectedOwnerPid === undefined || preProbeLegacyPid.owner.pid === expectedOwnerPid)
-        ) {
-          await claimAndUnlinkDaemonPidFile(
-            pidPath,
-            (contents) => contents === preProbeLegacyPid.contents && !options?.isCanceled?.()
-          )
-        }
-        return { cleaned: false, killedCount: 0 }
-      }
+    const preConnect = await probePreConnectCleanupResult({
+      socketPath,
+      pidPath,
+      idleOnly,
+      idleErrorExitWaitMs: IDLE_ERROR_EXIT_WAIT_MS,
+      expectedOwner,
+      expectedOwnerPid,
+      observedPid,
+      preProbeLegacyPid,
+      options
+    })
+    if (preConnect) {
+      return preConnect
     }
   }
 

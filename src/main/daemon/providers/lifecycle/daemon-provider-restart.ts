@@ -266,8 +266,11 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     }
   } finally {
     if (!committed) {
-      // Always recheck exact unretired target on failure even if one-time teardown ran before its exit arrived.
+      // Clear unacked shutdown tracking if the target survived; otherwise recheck exact target exit and teardown.
       const targetWatchedExited = lifecycle.hasWatchedDaemonExit(expectedOwner)
+      if (!notified && !targetWatchedExited) {
+        lifecycle.clearUnackedPendingRestartStop(currentSpawner, expectedOwner)
+      }
       noteStopped()
       if (targetWatchedExited) {
         endPrimaryStoppedHost()

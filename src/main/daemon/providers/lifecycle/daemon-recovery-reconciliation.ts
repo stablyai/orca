@@ -63,13 +63,14 @@ export function reconcilePendingRestartStops(tracker: DaemonDeathTracker): void 
         : null)
     if (entry.acknowledged) {
       const hasPending = tracker.pending.some((item) => sameObservedIncarnation(item, entry.target))
-      if (kind !== 'unknown' || hasPending) {
-        if (kind === 'clean') {
-          takeLastDaemonExit(undefined, match)
-        }
+      if (kind !== 'unknown') {
+        takeLastDaemonExit(undefined, match)
         if (owner) {
           retireProvenIncarnation(tracker, owner, { matchOnly: true })
         }
+      } else if (hasPending && owner) {
+        // Retire overlapping pending death immediately, but keep ack tracking until exit arrives to consume it.
+        retireProvenIncarnation(tracker, owner, { matchOnly: true, keepRestartStop: true })
       }
       continue
     }
@@ -160,6 +161,21 @@ export function noteDaemonShutdownDispatched(
   options?: { acknowledged?: boolean }
 ): void {
   recordPendingRestartStop(getDeathTracker(spawner), identity, options?.acknowledged === true)
+}
+
+/** Drop an unacknowledged shutdown dispatch once the target is proven to have survived or restart settled. */
+export function clearUnackedPendingRestartStop(
+  spawner: DaemonSpawner,
+  identity: DaemonEndpointIdentity | null | undefined
+): void {
+  const target = incarnationFromIdentity(identity ?? null)
+  if (!target) {
+    return
+  }
+  const tracker = getDeathTracker(spawner)
+  tracker.pendingRestartStops = tracker.pendingRestartStops.filter(
+    (item) => item.acknowledged || !sameObservedIncarnation(item.target, target)
+  )
 }
 
 export function noteDaemonIncarnationLeasedAtInit(

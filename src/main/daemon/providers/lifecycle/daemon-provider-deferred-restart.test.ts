@@ -1,8 +1,10 @@
+import { EventEmitter } from 'node:events'
 import * as fsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import * as systemBoot from '../../../system/system-boot'
 import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
@@ -25,6 +27,18 @@ import { relayRuntimeDirFor } from '../../provider-relay/lazy-relay-daemon-host'
 import { DaemonRelayServer } from '../../server/daemon-relay-server'
 import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 import { DaemonServer } from '../../server/daemon-server'
+import {
+  clearDaemonExitRecords,
+  takeLastDaemonExit,
+  watchLaunchedDaemonExit
+} from '../../launch/daemon-exit-record'
+import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
+import { DaemonPtyAdapterSubscriptionFanout } from '../routing/daemon-pty-adapter-subscription-fanout'
+import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import {
+  createCurrentDaemonRespawnHandler,
+  noteDaemonIncarnationObservedLive
+} from './daemon-current-adapter'
 import { initDaemonPtyProvider } from './daemon-provider-init'
 import { cleanupCurrentProtocolRelayDaemon } from './daemon-provider-deferred-restart'
 import { restartDaemon } from './daemon-provider-restart'
@@ -32,6 +46,7 @@ import {
   canStartDeferredDaemonForManualRestart,
   ensureDaemonPtyProviderInitialized,
   getDaemonProvider,
+  getDaemonSpawner,
   registerDeferredDaemonProviderInitializer,
   shutdownDaemon
 } from './daemon-provider-state'
@@ -394,5 +409,152 @@ it('rejects a changed handover start before recovering any confirmed launchd job
   } finally {
     discovery.mockRestore()
     await shutdownDaemon()
+  }
+})
+
+it('retains initial leased handle identity in initDaemonPtyProvider if B answers the first hello', async () => {
+  const fallback = getLocalPtyProvider()
+  const initA = { pid: 711, startedAtMs: 1_000, launchNonce: 'init-provider-A' }
+  const initB = { pid: 712, startedAtMs: 2_000, launchNonce: 'init-provider-B' }
+  const cInitA = new EventEmitter()
+  const cInitB = new EventEmitter()
+  watchLaunchedDaemonExit(cInitA, initA)
+  watchLaunchedDaemonExit(cInitB, initB)
+  const servers: DaemonServer[] = []
+  let launchSeq = 0
+  const launch = vi
+    .spyOn(launcher, 'createOutOfProcessLauncher')
+    .mockImplementation(() => async (socketPath, tokenPath) => {
+      launchSeq++
+      if (launchSeq > 1) {
+        throw new Error('init-B respawn failed')
+      }
+      const server = new DaemonServer({
+        socketPath,
+        tokenPath,
+        launchNonce: initB.launchNonce,
+        spawnSubprocess: () => {
+          throw new Error('Unexpected session')
+        },
+        ptySpawnHealthCheck: async () => {}
+      })
+      servers.push(server)
+      await server.start()
+      // Simulate A crashing before the adapter's first hello while B answers at socketPath.
+      cInitA.emit('exit', 139, null)
+      return {
+        launchNonce: initA.launchNonce,
+        observedIdentity: initA,
+        shutdown: () => server.shutdown()
+      }
+    })
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    await initDaemonPtyProvider()
+    const spawner = getDaemonSpawner()
+    expect(spawner).not.toBeNull()
+    noteDaemonIncarnationObservedLive(spawner!, initB)
+    cInitB.emit('exit', 139, null)
+    warnSpy.mockClear()
+    const respawn = createCurrentDaemonRespawnHandler(spawner!, () => initB)
+    await expect(respawn('daemon_died')).rejects.toThrow('init-B respawn failed')
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[daemon] Daemon process died (pid 711, code 139) — respawning'
+    )
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[daemon] Daemon process died (pid 712, code 139) — respawning'
+    )
+    expect(takeLastDaemonExit(undefined, initA)).toBeNull()
+    expect(takeLastDaemonExit(undefined, initB)).toBeNull()
+  } finally {
+    warnSpy.mockRestore()
+    launch.mockRestore()
+    clearDaemonExitRecords()
+    await shutdownDaemon()
+    setLocalPtyProvider(fallback)
+    await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
+
+it('isolates throwing exit listeners across direct adapter, router fanout, and degraded provider during restart teardown', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-fanout-isolate-'))
+  class TestFanoutAdapter extends DaemonPtyAdapter {
+    seedActive(ids: string[]): void {
+      for (const id of ids) {
+        this.activeSessionIds.add(id)
+      }
+    }
+  }
+  const makeAdapter = (name: string) =>
+    new TestFanoutAdapter({
+      socketPath: join(dir, `${name}.sock`),
+      tokenPath: join(dir, `${name}.tok`),
+      historyPath: join(dir, 'history'),
+      respawn: async () => undefined
+    })
+  const realAdapter = makeAdapter('fanout')
+  const degCurrent = makeAdapter('deg-cur')
+  const degFallback = makeAdapter('deg-fb')
+  const routedFanout = new DaemonPtyAdapterSubscriptionFanout([realAdapter], () => {})
+  const degradedProvider = new DegradedDaemonPtyProvider({
+    current: degCurrent,
+    legacy: [],
+    fallback: degFallback
+  })
+  try {
+    const directSeen1: string[] = []
+    const directSeen2: string[] = []
+    realAdapter.onExit((event) => {
+      directSeen1.push(event.id)
+      if (event.id === 'pane-1') {
+        throw new Error('direct first listener failed')
+      }
+    })
+    realAdapter.onExit((event) => directSeen2.push(event.id))
+
+    const routedSeen1: string[] = []
+    const routedSeen2: string[] = []
+    routedFanout.onExit((event) => {
+      routedSeen1.push(event.id)
+      if (event.id === 'pane-1') {
+        throw new Error('first routed listener failed')
+      }
+    })
+    routedFanout.onExit((event) => routedSeen2.push(event.id))
+
+    realAdapter.seedActive(['pane-1', 'pane-2'])
+    realAdapter.fanoutSyntheticExits(-1, {
+      replacedByRestart: true,
+      cause: HOST_LOST_EXIT_CAUSE
+    })
+    expect(directSeen1).toEqual(['pane-1', 'pane-2'])
+    expect(directSeen2).toEqual(['pane-1', 'pane-2'])
+    expect(routedSeen1).toEqual(['pane-1', 'pane-2'])
+    expect(routedSeen2).toEqual(['pane-1', 'pane-2'])
+
+    const degSeen1: string[] = []
+    const degSeen2: string[] = []
+    degradedProvider.onExit((event) => {
+      degSeen1.push(event.id)
+      if (event.id === 'pane-1') {
+        throw new Error('first degraded listener failed')
+      }
+    })
+    degradedProvider.onExit((event) => degSeen2.push(event.id))
+
+    degCurrent.seedActive(['pane-1', 'pane-2'])
+    degCurrent.fanoutSyntheticExits(-1, {
+      replacedByRestart: true,
+      cause: HOST_LOST_EXIT_CAUSE
+    })
+    expect(degSeen1).toEqual(['pane-1', 'pane-2'])
+    expect(degSeen2).toEqual(['pane-1', 'pane-2'])
+  } finally {
+    degradedProvider.dispose()
+    routedFanout.dispose()
+    realAdapter.dispose()
+    degCurrent.dispose()
+    degFallback.dispose()
+    await rm(dir, { recursive: true, force: true })
   }
 })

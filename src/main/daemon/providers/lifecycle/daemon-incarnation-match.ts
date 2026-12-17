@@ -208,7 +208,8 @@ export function markKeyRetired(tracker: DaemonDeathTracker, key: string | null):
 
 export function dropIncarnationFromQueues(
   tracker: DaemonDeathTracker,
-  target: ObservedIncarnation
+  target: ObservedIncarnation,
+  options?: { keepRestartStops?: boolean }
 ): void {
   tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, target))
   tracker.uncertainPredecessors = tracker.uncertainPredecessors.filter(
@@ -217,9 +218,11 @@ export function dropIncarnationFromQueues(
   tracker.pendingReplacements = tracker.pendingReplacements.filter(
     (item) => !item.incumbent || !sameObservedIncarnation(item.incumbent, target)
   )
-  tracker.pendingRestartStops = tracker.pendingRestartStops.filter(
-    (item) => !sameObservedIncarnation(item.target, target)
-  )
+  if (!options?.keepRestartStops) {
+    tracker.pendingRestartStops = tracker.pendingRestartStops.filter(
+      (item) => !sameObservedIncarnation(item.target, target)
+    )
+  }
 }
 
 export function recordUncertainPredecessor(

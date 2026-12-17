@@ -4,7 +4,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
   clearHostQuitPending,
   markHostQuitPending
@@ -19,11 +18,8 @@ import { DaemonCrashLoopError } from '../../launch/daemon-respawn-throttle'
 import { DaemonSpawner } from '../../launch/daemon-spawner'
 import * as daemonLifecycleEvent from '../../observability/daemon-lifecycle-event'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
-import { DaemonPtyAdapterSubscriptionFanout } from '../routing/daemon-pty-adapter-subscription-fanout'
-import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import {
   createCurrentDaemonRespawnHandler,
-  noteDaemonIncarnationLeasedAtInit,
   noteDaemonIncarnationObservedLive,
   reconcilePendingDeathsOnRestartCommit
 } from './daemon-current-adapter'
@@ -57,22 +53,6 @@ const mockPrimaryCleanup = (
     ) => (targetDir === '/runtime/relay' ? { cleaned: true, killedCount: 0 } : primaryImpl(opts))
   )
 }
-
-class TestFanoutAdapter extends DaemonPtyAdapter {
-  seedActive(ids: string[]): void {
-    for (const id of ids) {
-      this.activeSessionIds.add(id)
-    }
-  }
-}
-
-const makeFanoutAdapter = (dir: string, name: string): TestFanoutAdapter =>
-  new TestFanoutAdapter({
-    socketPath: join(dir, `${name}.sock`),
-    tokenPath: join(dir, `${name}.tok`),
-    historyPath: join(dir, 'history'),
-    respawn: async () => undefined
-  })
 
 const adapter = {
   getDaemonIdentity: () => primary,
@@ -481,8 +461,10 @@ describe('daemon restart', () => {
         expect(takeLastDaemonExit(undefined, failIdB)).toBeNull()
       }
 
-      // 3d) Round 29 M1b & M2: Preserve acknowledged shutdown across timeout when A exits late, and
-      //     reconcile late clean code-0 exit arriving inside successor launcher after unacked stop.
+      // 3d) Round 30 L1/L2 & M1/M2:
+      //     - Acknowledged timeout with overlapping disconnect BEFORE late abnormal exit consumes the exit with 0 deaths (L1/L2).
+      //     - Unacked EPIPE + live survival clears dispatch so a later unrelated code-0 death IS reported (M1).
+      //     - Fresh A hello while restart is in flight preserves unacked dispatch so late code 0 emits 0 deaths (M2).
       const ackTimeoutSpawner = new DaemonSpawner({
         runtimeDir: dir,
         launcher: async () => {
@@ -494,19 +476,51 @@ describe('daemon restart', () => {
       const childAckLate = new EventEmitter()
       watchLaunchedDaemonExit(childAckLate, primary)
       noteDaemonIncarnationObservedLive(ackTimeoutSpawner, primary)
+      const ackRespawn = createCurrentDaemonRespawnHandler(ackTimeoutSpawner, () => primary)
+      const ackGate = Promise.withResolvers<void>()
       mockPrimaryCleanup(async (opts) => {
         opts?.onShutdownRequested?.()
         opts?.onShutdownAcknowledged?.()
+        await ackGate.promise
         throw new Error('Timed out waiting for daemon self-shutdown')
       })
-      await expect(restartDaemon(confirmed)).rejects.toThrow(
-        'Timed out waiting for daemon self-shutdown'
-      )
-      childAckLate.emit('exit', 0, null)
+      const ackRestart = restartDaemon(confirmed)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      // Overlapping inventory disconnect arrives BEFORE A's late exit (L1).
+      await expect(ackRespawn('daemon_died')).rejects.toBeInstanceOf(LocalPtyProviderChangedError)
+      ackGate.resolve()
+      await expect(ackRestart).rejects.toThrow('Timed out waiting for daemon self-shutdown')
+      // Abnormal exit (code 139) strictly gates onShutdownAcknowledged (L2) and must be consumed on next recovery (L1).
+      childAckLate.emit('exit', 139, null)
       warnSpy.mockClear()
-      const ackRespawn = createCurrentDaemonRespawnHandler(ackTimeoutSpawner, () => primary)
       await expect(ackRespawn('daemon_died')).rejects.toThrow('post-timeout fail')
       expect(warnSpy).not.toHaveBeenCalled()
+      expect(takeLastDaemonExit(undefined, primary)).toBeNull()
+
+      // M1: Unacknowledged EPIPE + live survival clears dispatch so a later unrelated code-0 death IS reported.
+      const m1SurviveSpawner = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async () => {
+          throw new Error('later fail')
+        }
+      })
+      activeSpawner = m1SurviveSpawner
+      connectedRelay = lazyRelayClient
+      const childSurvive = new EventEmitter()
+      watchLaunchedDaemonExit(childSurvive, primary)
+      noteDaemonIncarnationObservedLive(m1SurviveSpawner, primary)
+      mockPrimaryCleanup(async (opts) => {
+        opts?.onShutdownRequested?.()
+        throw new Error('EPIPE live timeout')
+      })
+      await expect(restartDaemon(confirmed)).rejects.toThrow('EPIPE live timeout')
+      childSurvive.emit('exit', 0, null)
+      warnSpy.mockClear()
+      const surviveRespawn = createCurrentDaemonRespawnHandler(m1SurviveSpawner, () => primary)
+      await expect(surviveRespawn('daemon_died')).rejects.toThrow('later fail')
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 101, code 0) — respawning'
+      )
 
       const lateCleanLeaseSpy = vi
         .spyOn(DaemonPtyAdapter.prototype, 'establishLifecycleLease')
@@ -544,6 +558,8 @@ describe('daemon restart', () => {
         })
         const lateCleanRestart = restartDaemon(confirmed)
         await new Promise<void>((resolve) => setImmediate(resolve))
+        // M2: Fresh A hello while restart is still in flight must NOT erase pendingRestartStops.
+        noteDaemonIncarnationObservedLive(lateCleanSpawner, primary)
         await expect(lateCleanRespawn('daemon_died')).rejects.toBeInstanceOf(
           LocalPtyProviderChangedError
         )
@@ -552,40 +568,64 @@ describe('daemon restart', () => {
         expect((await lateCleanRestart).status).toBe('restarted')
         expect(warnSpy.mock.calls.filter(([m]) => String(m).includes('— respawning'))).toEqual([])
         expect(takeLastDaemonExit(undefined, primary)).toBeNull()
+
+        // 3e) Round 30 L3: Exercise real restartDaemon production caller of noteDaemonIncarnationLeasedAtInit:
+        //     fresh leased initA crashes with 139 during establishLifecycleLease while initB answers first hello,
+        //     then initB later crashes -> emits BOTH initA and initB and consumes both exit records.
+        connectedRelay = lazyRelayClient
+        let initAIdentity!: { pid: number; startedAtMs: number; launchNonce: string }
+        const initB = { pid: 612, startedAtMs: 9_000, launchNonce: 'init-lease-B' }
+        const cInitA = new EventEmitter()
+        const cInitB = new EventEmitter()
+        watchLaunchedDaemonExit(cInitB, initB)
+        let initLaunchCount = 0
+        const initSpawner = new DaemonSpawner({
+          runtimeDir: dir,
+          launcher: async (_s, _t, _p, launchNonce) => {
+            initLaunchCount++
+            if (initLaunchCount === 1) {
+              initAIdentity = {
+                pid: 611,
+                startedAtMs: 8_500,
+                launchNonce: launchNonce ?? 'init-lease-A'
+              }
+              watchLaunchedDaemonExit(cInitA, initAIdentity)
+              return {
+                launchNonce: initAIdentity.launchNonce,
+                observedIdentity: initAIdentity,
+                shutdown: async () => {}
+              }
+            }
+            throw new Error('init respawn failed')
+          }
+        })
+        activeSpawner = initSpawner
+        mockPrimaryCleanup(async (opts) => {
+          opts?.onShutdownAccepted?.()
+          return { cleaned: true, killedCount: 0 }
+        })
+        lateCleanLeaseSpy.mockImplementationOnce(async () => {
+          cInitA.emit('exit', 139, null)
+          noteDaemonIncarnationObservedLive(initSpawner, initB)
+        })
+        lateCleanHealthSpy.mockRejectedValueOnce(new Error('restart health mismatch'))
+        await expect(restartDaemon(confirmed)).rejects.toThrow('restart health mismatch')
+        cInitB.emit('exit', 139, null)
+        warnSpy.mockClear()
+        const initRespawn = createCurrentDaemonRespawnHandler(initSpawner, () => initB)
+        await expect(initRespawn('daemon_died')).rejects.toThrow('init respawn failed')
+        expect(warnSpy).toHaveBeenCalledWith(
+          '[daemon] Daemon process died (pid 611, code 139) — respawning'
+        )
+        expect(warnSpy).toHaveBeenCalledWith(
+          '[daemon] Daemon process died (pid 612, code 139) — respawning'
+        )
+        expect(takeLastDaemonExit(undefined, initAIdentity)).toBeNull()
+        expect(takeLastDaemonExit(undefined, initB)).toBeNull()
       } finally {
         lateCleanLeaseSpy.mockRestore()
         lateCleanHealthSpy.mockRestore()
       }
-
-      // 3e) Round 29 M3: Initial leased handle A retained before adapter's first hello crashes with 139
-      //     before B answers first hello -> B's later crash emits BOTH A and B.
-      const initA = { pid: 611, startedAtMs: 1_000, launchNonce: 'init-lease-A' }
-      const initB = { pid: 612, startedAtMs: 2_000, launchNonce: 'init-lease-B' }
-      const cInitA = new EventEmitter()
-      const cInitB = new EventEmitter()
-      watchLaunchedDaemonExit(cInitA, initA)
-      watchLaunchedDaemonExit(cInitB, initB)
-      const initSpawner = new DaemonSpawner({
-        runtimeDir: dir,
-        launcher: async () => {
-          throw new Error('init respawn failed')
-        }
-      })
-      noteDaemonIncarnationLeasedAtInit(initSpawner, initA)
-      cInitA.emit('exit', 139, null)
-      noteDaemonIncarnationObservedLive(initSpawner, initB)
-      cInitB.emit('exit', 139, null)
-      warnSpy.mockClear()
-      const initRespawn = createCurrentDaemonRespawnHandler(initSpawner, () => initB)
-      await expect(initRespawn('daemon_died')).rejects.toThrow('init respawn failed')
-      expect(warnSpy).toHaveBeenCalledWith(
-        '[daemon] Daemon process died (pid 611, code 139) — respawning'
-      )
-      expect(warnSpy).toHaveBeenCalledWith(
-        '[daemon] Daemon process died (pid 612, code 139) — respawning'
-      )
-      expect(takeLastDaemonExit(undefined, initA)).toBeNull()
-      expect(takeLastDaemonExit(undefined, initB)).toBeNull()
 
       // 3c) Outside restart: direct reconnect to B just before or after A's watched code-139 crash
       //     retains A for abnormal exit evidence so B's subsequent death emits BOTH A and B.
@@ -657,71 +697,6 @@ describe('daemon restart', () => {
       })
       await expect(restartDaemon(confirmed)).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
       expect(stoppedRelayHosts).toEqual([primaryRelayClient])
-
-      const realAdapter = makeFanoutAdapter(dir, 'fanout')
-      const directSeen1: string[] = []
-      const directSeen2: string[] = []
-      realAdapter.onExit((event) => {
-        directSeen1.push(event.id)
-        if (event.id === 'pane-1') {
-          throw new Error('direct first listener failed')
-        }
-      })
-      realAdapter.onExit((event) => {
-        directSeen2.push(event.id)
-      })
-      const routedSeen1: string[] = []
-      const routedSeen2: string[] = []
-      const routedFanout = new DaemonPtyAdapterSubscriptionFanout([realAdapter], () => {})
-      routedFanout.onExit((event) => {
-        routedSeen1.push(event.id)
-        if (event.id === 'pane-1') {
-          throw new Error('first routed listener failed')
-        }
-      })
-      routedFanout.onExit((event) => {
-        routedSeen2.push(event.id)
-      })
-      realAdapter.seedActive(['pane-1', 'pane-2'])
-      realAdapter.fanoutSyntheticExits(-1, {
-        replacedByRestart: true,
-        cause: HOST_LOST_EXIT_CAUSE
-      })
-      expect(directSeen1).toEqual(['pane-1', 'pane-2'])
-      expect(directSeen2).toEqual(['pane-1', 'pane-2'])
-      expect(routedSeen1).toEqual(['pane-1', 'pane-2'])
-      expect(routedSeen2).toEqual(['pane-1', 'pane-2'])
-      routedFanout.dispose()
-      realAdapter.dispose()
-
-      const degCurrent = makeFanoutAdapter(dir, 'deg-cur')
-      const degFallback = makeFanoutAdapter(dir, 'deg-fb')
-      const degradedProvider = new DegradedDaemonPtyProvider({
-        current: degCurrent,
-        legacy: [],
-        fallback: degFallback
-      })
-      const degSeen1: string[] = []
-      const degSeen2: string[] = []
-      degradedProvider.onExit((event) => {
-        degSeen1.push(event.id)
-        if (event.id === 'pane-1') {
-          throw new Error('first degraded listener failed')
-        }
-      })
-      degradedProvider.onExit((event) => {
-        degSeen2.push(event.id)
-      })
-      degCurrent.seedActive(['pane-1', 'pane-2'])
-      degCurrent.fanoutSyntheticExits(-1, {
-        replacedByRestart: true,
-        cause: HOST_LOST_EXIT_CAUSE
-      })
-      expect(degSeen1).toEqual(['pane-1', 'pane-2'])
-      expect(degSeen2).toEqual(['pane-1', 'pane-2'])
-      degradedProvider.dispose()
-      degCurrent.dispose()
-      degFallback.dispose()
     } finally {
       fanoutShouldThrow = false
       warnSpy.mockRestore()

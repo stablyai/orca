@@ -18,6 +18,7 @@ import {
   type ObservedIncarnation,
   type PendingReplacementTelemetry
 } from './daemon-incarnation-match'
+import { isDaemonRestartInFlight } from './daemon-restart-state'
 
 export { markKeyRetired, type DaemonDeathTracker, type PendingReplacementTelemetry }
 
@@ -76,7 +77,7 @@ export function observeDirectAuthenticatedLive(
   ) {
     recordUncertainPredecessor(tracker, prevLive, { eligibleForFlush: false })
   }
-  dropIncarnationFromQueues(tracker, live)
+  dropIncarnationFromQueues(tracker, live, { keepRestartStops: isDaemonRestartInFlight() })
   reviveObservedIncarnation(tracker, live)
   const observed = tracker.observedDuringRecovery
   if (observed && !observed.some((item) => sameObservedIncarnation(item, live))) {
@@ -102,28 +103,20 @@ function retireNonPendingKeys(tracker: DaemonDeathTracker, keys?: readonly strin
 export function retireProvenIncarnation(
   tracker: DaemonDeathTracker,
   identity: DaemonPidOwner,
-  options?: { matchOnly?: boolean; supersededCandidates?: readonly (ObservedIncarnation | null)[] }
+  options?: {
+    matchOnly?: boolean
+    keepRestartStop?: boolean
+    supersededCandidates?: readonly (ObservedIncarnation | null)[]
+  }
 ): void {
   const retired = incarnationFromOwner(identity)
   markKeyRetired(tracker, retired.key)
-  const remaining: ObservedIncarnation[] = []
   for (const item of tracker.pending) {
     if (sameObservedIncarnation(item, retired)) {
       retireNonPendingKeys(tracker, item.supersededKeys)
-      continue
     }
-    remaining.push(item)
   }
-  tracker.pending = remaining
-  tracker.uncertainPredecessors = tracker.uncertainPredecessors.filter(
-    (item) => !sameObservedIncarnation(item, retired)
-  )
-  tracker.pendingReplacements = tracker.pendingReplacements.filter(
-    (item) => !item.incumbent || !sameObservedIncarnation(item.incumbent, retired)
-  )
-  tracker.pendingRestartStops = tracker.pendingRestartStops.filter(
-    (item) => !sameObservedIncarnation(item.target, retired)
-  )
+  dropIncarnationFromQueues(tracker, retired, { keepRestartStops: options?.keepRestartStop })
   if (options?.matchOnly) {
     if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, retired)) {
       tracker.lastObservedLive = null
