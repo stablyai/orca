@@ -14,7 +14,21 @@ export type WslGuestEnvironment = {
   home: string
   /** Absolute path to `env`, used to run programs without a shell. */
   envBinary: string
+  /** Proxy variables exported by the guest login shell, when present. */
+  proxyEnv?: Readonly<Record<string, string>>
 }
+
+const MAX_GUEST_PROXY_VALUE_LENGTH = 4_096
+const GUEST_PROXY_ENV_KEYS = [
+  'HTTPS_PROXY',
+  'https_proxy',
+  'ALL_PROXY',
+  'all_proxy',
+  'HTTP_PROXY',
+  'http_proxy',
+  'NO_PROXY',
+  'no_proxy'
+] as const
 
 const PROBE_TIMEOUT_MS = 10_000
 const PROBE_MAX_OUTPUT_BYTES = 64 * 1024
@@ -34,12 +48,12 @@ const retryAfter = new Map<string, number>()
 // A later caller with materially more budget deserves a retry after a starved probe.
 const probedWithBudget = new Map<string, number>()
 
-/** A payload that is not three absolute, single-line POSIX values is a failed probe. */
+/** A payload whose first three fields are not absolute, single-line POSIX values is a failed probe. */
 function parseProbePayload(payload: string | null): WslGuestEnvironment | null {
   if (payload === null) {
     return null
   }
-  const [path = '', home = '', envBinary = ''] = payload.split('\0')
+  const [path = '', home = '', envBinary = '', ...proxyValues] = payload.split('\0')
   const isCleanAbsolute = (value: string): boolean =>
     value.startsWith('/') && !value.includes('\n') && !value.includes('\r')
   if (!path.includes('/') || path.length > 32_768 || /[\n\r]/.test(path)) {
@@ -48,7 +62,16 @@ function parseProbePayload(payload: string | null): WslGuestEnvironment | null {
   if (!isCleanAbsolute(home) || !isCleanAbsolute(envBinary)) {
     return null
   }
-  return { path, home, envBinary }
+  const proxyEntries: [string, string][] = []
+  for (const [index, key] of GUEST_PROXY_ENV_KEYS.entries()) {
+    const value = proxyValues[index]?.trim() ?? ''
+    if (value && value.length <= MAX_GUEST_PROXY_VALUE_LENGTH && !/[\n\r]/.test(value)) {
+      proxyEntries.push([key, value])
+    }
+  }
+  return proxyEntries.length > 0
+    ? { path, home, envBinary, proxyEnv: Object.fromEntries(proxyEntries) }
+    : { path, home, envBinary }
 }
 
 async function probeGuestEnvironment(
@@ -56,10 +79,12 @@ async function probeGuestEnvironment(
   budgetMs: number
 ): Promise<ProbeOutcome> {
   // Resolve env instead of assuming /usr/bin/env so relocated installs remain usable.
+  const proxyFormat = GUEST_PROXY_ENV_KEYS.map(() => '%s').join('\\0')
+  const proxyArgs = GUEST_PROXY_ENV_KEYS.map((key) => `"\${${key}:-}"`).join(' ')
   const script = [
     '_orca_env=$(command -v env 2>/dev/null || true)',
     'case "$_orca_env" in /*) [ -x "$_orca_env" ] || exit 127 ;; *) exit 127 ;; esac',
-    `printf '%s\\0%s\\0%s' "$PATH" "$HOME" "$_orca_env"`
+    `printf '%s\\0%s\\0%s\\0${proxyFormat}' "$PATH" "$HOME" "$_orca_env" ${proxyArgs}`
   ].join('\n')
   const captured = buildWslCapturedLoginShellCommand(script)
   const result = await runProcess({
@@ -178,7 +203,7 @@ export function invalidateWslGuestEnvironment(distro?: string, all = false): voi
   probedWithBudget.delete(key)
 }
 
-/** Test-only: the cached value without probing. */
+/** The cached guest login environment without probing. */
 export function peekWslGuestEnvironment(
   distro: string | undefined
 ): WslGuestEnvironment | undefined {

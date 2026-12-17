@@ -19,7 +19,6 @@ import {
   DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS,
   resolveConfiguredOrSystemProxyEnv
 } from '../../../network/system-proxy-child-env'
-import { shouldRetrySystemProxyConnectionFailure } from '../../../network/system-proxy-pac-rules'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
@@ -32,14 +31,17 @@ import {
 } from './antigravity-usage-command'
 import {
   ANTIGRAVITY_CONFLICTING_SYSTEM_PROXY_REASON,
-  ANTIGRAVITY_UNSUPPORTED_SYSTEM_PROXY_REASON,
-  stderrShowsInteractiveSignIn
+  ANTIGRAVITY_UNSUPPORTED_SYSTEM_PROXY_REASON
 } from './antigravity-usage-error'
-import { parseAntigravityUsageStdout, stdoutShowsModelTurn } from './antigravity-usage-response'
+import {
+  emptyAntigravityProbeResult,
+  runAntigravityUsageAttempts,
+  type AntigravityVersionProbeResult
+} from './antigravity-usage-proxy-attempts'
+
+export type { AntigravityVersionProbeResult }
 
 const MAX_CACHED_HOST_VERSIONS = 16
-// Warm agy /usage reads take ~2.1–2.6s; skip failover spawns that cannot finish before the deadline.
-const MIN_PROXY_FAILOVER_REMAINING_MS = 3_000
 
 // Keyed by runner so production `runProcess` shares one bounded cache while test mocks stay isolated.
 const verifiedHostVersionsByRunner = new WeakMap<typeof runProcess, Map<string, string>>()
@@ -149,22 +151,6 @@ async function hostBinaryFingerprint(program: string): Promise<string | null> {
   } catch {
     return null
   }
-}
-
-export type AntigravityVersionProbeResult = {
-  code: number | null
-  signal?: NodeJS.Signals | null
-  stdout: string
-  stderr: string
-  timedOut: boolean
-  proxyError?: string
-  sawModelTurn?: boolean
-}
-
-function emptyProbeResult(
-  overrides: Partial<AntigravityVersionProbeResult> = {}
-): AntigravityVersionProbeResult {
-  return { code: null, signal: null, stdout: '', stderr: '', timedOut: false, ...overrides }
 }
 
 export type AntigravityVersionCheck =
@@ -282,38 +268,26 @@ export async function prepareHostAntigravityRunner(
       resolveTimeoutMs: Math.min(DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS, Math.max(0, timeoutMs))
     })
     if (options.signal?.aborted) {
-      return emptyProbeResult()
+      return emptyAntigravityProbeResult()
     }
     if (resolved.source === 'unsupported-system-proxy') {
-      return emptyProbeResult({ proxyError: ANTIGRAVITY_UNSUPPORTED_SYSTEM_PROXY_REASON })
+      return emptyAntigravityProbeResult({
+        proxyError: ANTIGRAVITY_UNSUPPORTED_SYSTEM_PROXY_REASON
+      })
     }
     if (resolved.source === 'conflicting-system-proxy') {
-      return emptyProbeResult({ proxyError: ANTIGRAVITY_CONFLICTING_SYSTEM_PROXY_REASON })
+      return emptyAntigravityProbeResult({
+        proxyError: ANTIGRAVITY_CONFLICTING_SYSTEM_PROXY_REASON
+      })
     }
-    const attempts = [resolved.env ?? baseRunEnv, ...resolved.fallbackEnvs]
-    let result = emptyProbeResult({ timedOut: true })
-    let sawModelTurn = false
-    for (let i = 0; i < attempts.length; i += 1) {
-      const remainingMs = deadline - now()
-      if (i === 0 ? remainingMs <= 0 : remainingMs < MIN_PROXY_FAILOVER_REMAINING_MS) {
-        break
-      }
-      result = await runWithEnv(args, remainingMs, attempts[i]!, runOptions?.cwd)
-      sawModelTurn ||= stdoutShowsModelTurn(result.stdout)
-      const done =
-        i + 1 === attempts.length ||
-        options.signal?.aborted ||
-        result.timedOut ||
-        result.code === 0 ||
-        sawModelTurn ||
-        parseAntigravityUsageStdout(result.stdout) !== null ||
-        stderrShowsInteractiveSignIn(result.stderr) ||
-        !shouldRetrySystemProxyConnectionFailure(`${result.stdout}\n${result.stderr}`)
-      if (done) {
-        break
-      }
-    }
-    return sawModelTurn ? { ...result, sawModelTurn: true } : result
+    return runAntigravityUsageAttempts({
+      attempts: [resolved.env ?? baseRunEnv, ...resolved.fallbackEnvs],
+      deadline,
+      now,
+      signal: options.signal,
+      runAttempt: (attemptEnv, remainingMs) =>
+        runWithEnv(args, remainingMs, attemptEnv, runOptions?.cwd)
+    })
   }
   const verifyVersion = () =>
     verifyHostAntigravityVersion(program, runCommand, () =>
