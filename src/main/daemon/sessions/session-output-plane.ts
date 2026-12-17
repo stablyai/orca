@@ -10,6 +10,7 @@ import type { PtyIngressEmission } from '../../../shared/terminal/pty/ingress/pt
 import type { PendingOutputRecord, TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type {
   TerminalSnapshot,
+  TerminalSnapshotReadOptions,
   TerminalVisibleProjectionSnapshot
 } from '../protocol/terminal-snapshot'
 import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
@@ -204,14 +205,18 @@ export class SessionOutputPlane {
     return this.disposed ? Promise.resolve() : this.emulatorSlot.flushParsedWrites()
   }
 
-  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
+  getSnapshot(opts: TerminalSnapshotReadOptions = {}): TerminalSnapshot | null {
     const base = this.disposed ? null : this.emulatorSlot.getSnapshot(opts)
     if (!base) {
       return null
     }
     const terminalOwner = this.readTerminalOwner?.()
+    const pending = this.pendingOutput
     return {
       ...base,
+      ...(opts.includePendingOutputSeq && !pending.overflowed && pending.records.length === 0
+        ? { pendingOutputSeqIfEmpty: pending.seq }
+        : {}),
       ...(terminalOwner ? { terminalOwner } : {}),
       ...(this.historySeedShellPosition
         ? { historySeedShellPosition: this.historySeedShellPosition }

@@ -29,7 +29,7 @@ import type {
   ShellReadyState,
   TakePendingOutputResult
 } from '../protocol/daemon-rpc-contract'
-import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
+import type { TerminalSnapshot, TerminalSnapshotReadOptions } from '../protocol/terminal-snapshot'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 export class Session extends SessionProcessInspection {
@@ -211,7 +211,7 @@ export class Session extends SessionProcessInspection {
     this.producerPause.release({ resume: true, reason: 'released' })
   }
 
-  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
+  getSnapshot(opts: TerminalSnapshotReadOptions = {}): TerminalSnapshot | null {
     this.startupIngress.snapshotBarrier()
     return this.output.getSnapshot(opts)
   }

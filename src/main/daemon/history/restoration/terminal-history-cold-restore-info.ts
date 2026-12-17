@@ -135,9 +135,12 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
       if (
         !(await replay.write(checkpoint.scrollbackAnsi ?? '')) ||
         !(await replay.write(checkpoint.rehydrateSequences)) ||
-        !(await replay.write(checkpoint.snapshotAnsi)) ||
-        !(await replay.write(checkpoint.pendingEscapeTailAnsi ?? ''))
+        !(await replay.write(checkpoint.snapshotAnsi))
       ) {
+        return { restoreInfo: null, readFailed: true }
+      }
+      await emulator.applyKittyKeyboardFlags(checkpoint.modes.kittyKeyboardFlags ?? 0)
+      if (!(await replay.write(checkpoint.pendingEscapeTailAnsi ?? ''))) {
         return { restoreInfo: null, readFailed: true }
       }
       emulator.setRestoredOscLinks(checkpoint.oscLinks)
@@ -165,16 +168,22 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
     }
     const snapshot = emulator.getSnapshot()
     const cwd = snapshot.cwd ?? meta.lastProbedCwd ?? checkpoint?.cwd ?? null
+    const restoreInfo = coldRestoreInfoFromSnapshot(
+      { ...snapshot, pendingOutputSeq: lastBatch.seq },
+      cwd,
+      meta
+    )
     return {
-      restoreInfo: coldRestoreInfoFromSnapshot(
-        { ...snapshot, pendingOutputSeq: lastBatch.seq },
-        cwd,
-        meta
-      ),
+      restoreInfo,
       readFailed: log.truncatedTail,
       matchesLive:
         log.truncatedTail && opts.liveScrollbackRows !== undefined
-          ? emulator.captureLiveComparison(snapshot, opts.liveScrollbackRows)
+          ? emulator.captureLiveComparison(
+              snapshot,
+              opts.liveScrollbackRows,
+              lastBatch.seq,
+              restoreInfo.cwd
+            )
           : undefined,
       ...(cwd === null ? { cwdFromSpawn: true } : {})
     }

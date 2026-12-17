@@ -216,7 +216,7 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
         // Taking pending output here would lose it on a failed verification.
         const { snapshot } = await this.client.request<GetSnapshotResult>(
           'getSnapshot',
-          { sessionId },
+          { sessionId, includePendingOutputSeq: true },
           remainingDaemonRequestTimeoutMs(deadlineMs)
         )
         if (recovery.matchesLive(snapshot)) {

@@ -13,14 +13,19 @@ export type NormalBufferHead = {
 export class DurableHistoryReplayEmulator extends HeadlessEmulator {
   captureLiveComparison(
     snapshot: TerminalSnapshot,
-    scrollbackRows: number
+    scrollbackRows: number,
+    lastBatchSeq: number,
+    recoveredCwd: string
   ): (live: TerminalSnapshot | null) => boolean {
     // getSnapshot trims the ANSI but still counts every row in the source buffer.
     const prefix =
       snapshot.scrollbackLines <= scrollbackRows
         ? snapshot
         : { ...this.getSnapshot({ scrollbackRows }), scrollbackLines: scrollbackRows }
-    return (live) => replayedPrefixMatchesLive(prefix, live)
+    // Repeated rows can hide newer output beyond the live scrollback window.
+    return (live) =>
+      live?.pendingOutputSeqIfEmpty === lastBatchSeq &&
+      replayedPrefixMatchesLive(prefix, live, recoveredCwd)
   }
 
   /** Serialize older normal-buffer rows even while the alternate buffer is active. */
@@ -43,10 +48,10 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
 
 function replayedPrefixMatchesLive(
   prefix: TerminalSnapshot,
-  live: TerminalSnapshot | null
+  live: TerminalSnapshot,
+  recoveredCwd: string
 ): boolean {
   return (
-    !!live &&
     live.cols === prefix.cols &&
     live.rows === prefix.rows &&
     live.scrollbackLines === prefix.scrollbackLines &&
@@ -56,7 +61,7 @@ function replayedPrefixMatchesLive(
     live.frameRestoreAnsi === prefix.frameRestoreAnsi &&
     live.pendingEscapeTailAnsi === prefix.pendingEscapeTailAnsi &&
     live.lastTitle === prefix.lastTitle &&
-    live.cwd === prefix.cwd &&
+    (live.cwd === prefix.cwd || (prefix.cwd === null && live.cwd === recoveredCwd)) &&
     isDeepStrictEqual(live.modes, prefix.modes) &&
     isDeepStrictEqual(live.oscLinks, prefix.oscLinks)
   )

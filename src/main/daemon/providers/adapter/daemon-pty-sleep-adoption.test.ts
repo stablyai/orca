@@ -13,6 +13,7 @@ import { TERMINAL_MULTIPLEX_METHODS } from '../../../runtime/rpc/methods/termina
 import { HeadlessEmulator } from '../../emulation/headless-emulator'
 import * as emulatorLoader from '../../emulation/headless-emulator-loader'
 import { HistoryReader } from '../../history/restoration/history-reader'
+import type { TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { registerDaemonPtyAdapterHarness } from '../testing/daemon-pty-adapter-harness.test-fixture'
 
@@ -201,53 +202,73 @@ it.each(['reattach', 'Sleep'])(
   }
 )
 
-it.each(['matching', 'newer'])(
+it.each(['matching', 'newer', 'repeating', 'checkpoint'])(
   'protects a torn resize log when retrying Sleep with %s live output',
   async (state) => {
     const { adapter, options, subprocess } = harness
     const history = adapter.getHistoryManager()!
-    const first = `OLDEST\r\n${'saved\r\n'.repeat(1_499)}`
-    const last = 'COMPLETE\r\n'
-    await history.openSession(id, { cwd: '', ...grid })
-    await history.appendIncrements(id, 1, [{ kind: 'output', data: first }])
-    await history.appendIncrements(id, 2, [
-      { kind: 'output', data: last },
-      { kind: 'resize', ...grid }
-    ])
-    history.suspendSession(id)
-    const path = join(options.historyPath, id, 'output.log')
-    const prefix = (await readFile(path)).subarray(0, -1)
-    await truncate(path, prefix.length)
-
+    const first =
+      state === 'checkpoint'
+        ? '\x1b]7;file://host/workspace/repo\x07\x1b[>1uOLDEST\r\n'
+        : 'OLDEST\r\n'
+    const last = `${'same\r\n'.repeat(1_499)}${state === 'repeating' ? '' : 'COMPLETE\r\n'}`
     const client = new DaemonClient(options)
     const sleep = () => adapter.shutdown(id, { keepHistory: true, immediate: true })
+    const take = (includeSnapshot = false) =>
+      client.request<TakePendingOutputResult>('takePendingOutput', {
+        sessionId: id,
+        includeSnapshot
+      })
     try {
       await client.ensureConnected()
       subprocess.emitData(first)
-      await client.request('takePendingOutput', { sessionId: id })
+      const initial = await take(state === 'checkpoint')
+      await history.openSession(id, { cwd: '', ...grid })
+      if (state === 'checkpoint') {
+        expect(initial.snapshot).toMatchObject({
+          cwd: '/workspace/repo',
+          modes: { kittyKeyboardFlags: 1 }
+        })
+        await history.checkpoint(id, initial.snapshot!, { pendingOutputSeq: initial.seq })
+      } else {
+        await history.appendIncrements(id, initial.seq, initial.records)
+      }
       subprocess.emitData(last)
       await client.request('resize', { sessionId: id, ...grid })
-      await client.request('takePendingOutput', { sessionId: id })
+      const batch = await take()
+      await history.appendIncrements(id, batch.seq, batch.records)
+      history.suspendSession(id)
+      const path = join(options.historyPath, id, 'output.log')
+      const prefix = (await readFile(path)).subarray(0, -1)
+      await truncate(path, prefix.length)
+
       await expect(sleep()).rejects.toThrow()
       expect(await adapter.probePtyLiveness(id)).toBe(true)
 
       vi.mocked(emulatorLoader.loadHeadlessEmulator).mockResolvedValue(
         await import('../../emulation/headless-emulator-entry')
       )
-      if (state === 'newer') {
-        subprocess.emitData('UNSAVED\r\n')
-        await expect(sleep()).rejects.toThrow()
+      if (state === 'newer' || state === 'repeating') {
+        const data = `UNSAVED\r\n${state === 'repeating' ? 'same\r\n'.repeat(1_030) : ''}`
+        subprocess.emitData(data)
+        await expect(sleep()).rejects.toThrow('Cannot checkpoint terminal before Sleep')
         expect(await adapter.probePtyLiveness(id)).toBe(true)
-        expect(await client.request('takePendingOutput', { sessionId: id })).toMatchObject({
+        expect(await take()).toMatchObject({
           seq: 3,
-          records: [{ kind: 'output', data: 'UNSAVED\r\n' }]
+          records: [{ kind: 'output', data }]
         })
+        // The queue is now empty, but batch 3 never made it to disk.
+        await expect(sleep()).rejects.toThrow('Cannot checkpoint terminal before Sleep')
+        expect(await adapter.probePtyLiveness(id)).toBe(true)
       } else {
         await sleep()
         expect(await adapter.probePtyLiveness(id)).toBe(false)
         const wake = await adapter.spawn({ sessionId: id, ...grid })
         expect(wake.coldRestore?.scrollback).toContain('OLDEST')
         expect(wake.coldRestore?.scrollback).toContain('COMPLETE')
+        if (state === 'checkpoint') {
+          expect(wake.coldRestore?.cwd).toBe('/workspace/repo')
+        }
       }
       expect(history.hasWriter(id)).toBe(false)
       const preserved = await readFile(path)
