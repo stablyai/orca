@@ -2514,8 +2514,8 @@
       "move": {
         "title": "Déplacer {{name}} vers Orca ?",
         "allTitle": "Déplacer {{count}} serveurs vers Orca ?",
-        "line": "Ajoute ou réutilise l’entrée serveur de cet hôte. Orca sauvegarde les paramètres de {{agents}} avant de tenter de supprimer les copies éligibles.",
-        "allLine": "Déplace les serveurs un par un et s’arrête en cas d’échec. Orca ajoute ou réutilise chaque entrée d’hôte et sauvegarde les paramètres de {{agents}} avant de tenter de supprimer les copies éligibles.",
+        "line": "Ajoute ou réutilise l’entrée serveur de cet hôte. Orca tente de supprimer les copies éligibles des paramètres de {{agents}}. Orca sauvegarde chaque fichier avant de le modifier.",
+        "allLine": "Déplace les serveurs un par un et s’arrête en cas d’échec. Orca ajoute ou réutilise chaque entrée d’hôte et tente de supprimer les copies éligibles des paramètres de {{agents}}. Orca sauvegarde chaque fichier avant de le modifier.",
         "confirm": "Déplacer",
         "allTitle_one": "Déplacer {{count}} serveur vers Orca ?",
         "allTitle_other": "Déplacer {{count}} serveurs vers Orca ?",

@@ -3979,8 +3979,8 @@
       "move": {
         "title": "Mover {{name}} para o Orca?",
         "allTitle": "Mover {{count}} servidores para o Orca?",
-        "line": "Adicione ou reutilize a entrada de servidor deste host. O Orca faz backup das configurações de {{agents}} antes de tentar remover cópias elegíveis.",
-        "allLine": "Mova um servidor por vez, parando se houver falha. O Orca adiciona ou reutiliza cada entrada de host e faz backup das configurações de {{agents}} antes de tentar remover cópias elegíveis.",
+        "line": "Adicione ou reutilize a entrada de servidor deste host. O Orca tenta remover cópias elegíveis das configurações de {{agents}}. Antes de editar cada arquivo, o Orca faz backup dele.",
+        "allLine": "Mova um servidor por vez, parando se houver falha. O Orca adiciona ou reutiliza cada entrada de host e tenta remover cópias elegíveis das configurações de {{agents}}. Antes de editar cada arquivo, o Orca faz backup dele.",
         "confirm": "Mover",
         "allTitle_one": "Mover {{count}} servidor para o Orca?",
         "allTitle_other": "Mover {{count}} servidores para o Orca?",

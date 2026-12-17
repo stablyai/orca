@@ -2885,8 +2885,8 @@
       "move": {
         "title": "Move {{name}} to Orca?",
         "allTitle": "Move {{count}} servers to Orca?",
-        "line": "Add or reuse this host’s server entry. Orca backs up settings for {{agents}} before trying to remove eligible copies.",
-        "allLine": "Move one server at a time, stopping on failure. Orca adds or reuses each host entry and backs up settings for {{agents}} before trying to remove eligible copies.",
+        "line": "Add or reuse this host’s server entry. Orca tries to remove eligible copies from the settings for {{agents}}. It backs up each file before editing it.",
+        "allLine": "Move one server at a time, stopping on failure. Orca adds or reuses each host entry and tries to remove eligible copies from the settings for {{agents}}. It backs up each file before editing it.",
         "confirm": "Move",
         "allTitle_one": "Move {{count}} server to Orca?",
         "allTitle_other": "Move {{count}} servers to Orca?"
