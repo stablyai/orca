@@ -11,7 +11,7 @@ import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/re
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 
-/** A failed start returns only the person's direct text; dispatch still owns its rejection. */
+/** A failed start returns the person's text and room posts; dispatch owns its rejection. */
 export function applyJournalDomainLifecycleDispatches(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
@@ -55,15 +55,16 @@ export function applyJournalDomainLifecycleDispatches(
     if (input.keepFailedStart && dispatch.state === 'rejected') {
       const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
       const body = attempt && readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
-      const personal =
+      // A senderless room post (origin null) is kept as unattended work, like an automation run.
+      const kept =
         attempt &&
         (attempt.admission.sourceKind === 'user' ||
-          (attempt.admission.sourceKind === null && attempt.admission.origin === 'client'))
+          (attempt.admission.sourceKind === null && attempt.admission.origin !== 'host'))
       if (
         attempt &&
         attempt.admission.familyId === null &&
         body?.kind === 'message' &&
-        (personal || body.origin === 'automation-run') &&
+        (kept || body.origin === 'automation-run') &&
         !body.command &&
         !journalDomainQueueRow(db, target, dispatch.clientMessageId)
       ) {
