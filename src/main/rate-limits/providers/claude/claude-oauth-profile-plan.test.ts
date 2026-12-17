@@ -58,3 +58,10 @@ it('skips an unsettled proxy without a retry pause and never prepares the proxy'
   expect(readClaudeProfilePlanType('token-e')).toBe('pro')
   expect(request.mock.calls[0][2]).toMatchObject({ requireSettledProxy: true })
 })
+
+it('leaves a Max profile without a tier to the credential plan', async () => {
+  request.mockImplementation(async () => profile('claude_max', ''))
+  readClaudeProfilePlanType('token-f')
+  await claudeProfilePlanLookupsForTest()
+  expect(readClaudeProfilePlanType('token-f')).toBeUndefined()
+})

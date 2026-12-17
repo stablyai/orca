@@ -9,7 +9,8 @@ const PROFILE_TTL_MS = 24 * 60 * 60 * 1000
 const FAILED_PROFILE_RETRY_MS = 10 * 60 * 1000
 const MAX_CACHED_PROFILES = 64
 // An unrecognised organization type must not displace the plan stored beside the token.
-const KNOWN_PROFILE_PLAN = /^(pro|team|enterprise|max(_\d+x)?)$/i
+// Bare "max" is left to the credential plan, which keeps Ultra (max_20x) when the profile omits the tier.
+const KNOWN_PROFILE_PLAN = /^(pro|team|enterprise|max_\d+x)$/i
 
 type CachedPlan = { planType: string; expiresAt: number }
 // Keyed by token digest: a re-login changes the token, so a stale plan is never reused.
@@ -61,22 +62,27 @@ async function lookupProfilePlan(
   }
 }
 
+function evictOldest(map: Map<string, unknown>): void {
+  if (map.size >= MAX_CACHED_PROFILES) {
+    for (const key of map.keys()) {
+      map.delete(key)
+      break
+    }
+  }
+}
+
 function rememberPlan(digest: string, planType: string | 'skip' | undefined, now: number): void {
   if (planType === 'skip') {
     return
   }
   if (planType) {
-    if (planByTokenDigest.size >= MAX_CACHED_PROFILES) {
-      for (const key of planByTokenDigest.keys()) {
-        planByTokenDigest.delete(key)
-        break
-      }
-    }
+    evictOldest(planByTokenDigest)
     planByTokenDigest.set(digest, { planType, expiresAt: now + PROFILE_TTL_MS })
     retryAfterByTokenDigest.delete(digest)
     return
   }
   // A failure only schedules a retry; it never replaces a plan that is still fresh.
+  evictOldest(retryAfterByTokenDigest)
   retryAfterByTokenDigest.set(digest, now + FAILED_PROFILE_RETRY_MS)
 }
 
