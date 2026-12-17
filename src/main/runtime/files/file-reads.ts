@@ -46,12 +46,9 @@ import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import type {
   DocPreviewFileAccessResult,
   DocPreviewFileChunk,
+  DocPreviewFileChunkRequest,
   DocPreviewFileTarget
 } from '../../../shared/document-preview/doc-preview-file-access'
-import type {
-  DocPreviewFileReadParams,
-  DocPreviewFileReadChunkParams
-} from '../../../shared/rpc-contract/filesystem/files-params'
 import type { LocalFilesystemProvider } from '../../providers/filesystem/local-provider'
 
 const CHAT_IMAGE_ACCESS: LocalFileAccess = { kind: 'chat-image' }
@@ -121,48 +118,65 @@ export class RuntimeFileReads {
   }
 
   async readDocPreviewFile(
-    params: DocPreviewFileReadParams,
-    maxContentBytes?: number
+    worktreeSelector: string,
+    relativePath: string,
+    entryRelativePath: string,
+    implicitRootRelativePath: string | null,
+    authorizedRootRelativePaths: string[],
+    maxContentBytes?: number,
+    passiveSource?: boolean
   ): Promise<DocPreviewFileAccessResult> {
-    const { target, provider, wake } = await this.resolveDocPreviewTarget(params)
-    const read = provider.readDocPreviewFile
-    if (!read) {
-      throw new Error('Secure document previews require a newer SSH relay')
-    }
-    return assertPreviewWithinTransportBudget(
-      await guardWslUncPathAccess(
-        target.targetPath,
-        () =>
-          read({
-            ...target,
-            maxTextBytes: MOBILE_FILE_READ_MAX_BYTES,
-            maxBinaryBytes: binaryPreviewMaxBytes(maxContentBytes)
-          }),
-        { wake }
-      ),
-      maxContentBytes
-    )
-  }
-
-  async readDocPreviewChunk(params: DocPreviewFileReadChunkParams): Promise<DocPreviewFileChunk> {
-    const { target, provider, wake } = await this.resolveDocPreviewTarget(params)
-    const { media, streamHtml, offset, length } = params
-    return guardWslUncPathAccess(
-      target.targetPath,
-      () => provider.readDocPreviewFileChunk({ ...target, media, streamHtml }, offset, length),
-      { wake }
-    )
-  }
-
-  private async resolveDocPreviewTarget(
-    params: DocPreviewFileReadParams
-  ): Promise<{ target: DocPreviewFileTarget; provider: LocalFilesystemProvider; wake: boolean }> {
-    const {
+    const { target, provider } = await this.resolveDocPreviewTarget(
+      worktreeSelector,
       relativePath,
       entryRelativePath,
       implicitRootRelativePath,
       authorizedRootRelativePaths
-    } = params
+    )
+    const read = provider.readDocPreviewFile?.bind(provider)
+    if (!read) {
+      throw new Error('Secure document previews require a newer SSH relay')
+    }
+    const access = () =>
+      read({
+        ...target,
+        passiveSource,
+        maxTextBytes: MOBILE_FILE_READ_MAX_BYTES,
+        maxBinaryBytes: binaryPreviewMaxBytes(maxContentBytes)
+      })
+    const result = await (passiveSource
+      ? guardWslUncPathAccess(target.targetPath, access)
+      : access())
+    return assertPreviewWithinTransportBudget(result, maxContentBytes)
+  }
+
+  async readDocPreviewChunk(
+    worktreeSelector: string,
+    relativePath: string,
+    entryRelativePath: string,
+    implicitRootRelativePath: string | null,
+    authorizedRootRelativePaths: string[],
+    offset: number,
+    length: number,
+    options: Pick<DocPreviewFileChunkRequest, 'media' | 'streamHtml'> = {}
+  ): Promise<DocPreviewFileChunk> {
+    const { target, provider } = await this.resolveDocPreviewTarget(
+      worktreeSelector,
+      relativePath,
+      entryRelativePath,
+      implicitRootRelativePath,
+      authorizedRootRelativePaths
+    )
+    return provider.readDocPreviewFileChunk({ ...target, ...options }, offset, length)
+  }
+
+  private async resolveDocPreviewTarget(
+    worktreeSelector: string,
+    relativePath: string,
+    entryRelativePath: string,
+    implicitRootRelativePath: string | null,
+    authorizedRootRelativePaths: string[]
+  ): Promise<{ target: DocPreviewFileTarget; provider: LocalFilesystemProvider }> {
     const relativePaths = [
       '',
       entryRelativePath,
@@ -172,7 +186,7 @@ export class RuntimeFileReads {
     ]
     const [boundary, entry, target, ...authorityRoots] = await resolveFileExplorerPaths(
       this.host,
-      params.worktree,
+      worktreeSelector,
       relativePaths
     )
     const implicitRoot = implicitRootRelativePath === null ? null : authorityRoots[0]
@@ -185,8 +199,7 @@ export class RuntimeFileReads {
         authorizedRootPaths: authorizedRoots.map((root) => root.path),
         targetPath: target.path
       },
-      provider: requireRuntimeFileProvider(target, this.host),
-      wake: params.wakeWslDistro === true && relativePath === entryRelativePath
+      provider: requireRuntimeFileProvider(target, this.host)
     }
   }
 

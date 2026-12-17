@@ -60,24 +60,11 @@ describe('doc preview grant wake', () => {
     const opened = mint(relayedId, true)
     // A subresource before the entry, then the entry: only the entry carries the open.
     expect(takeDocPreviewReadIntent(opened, 'docs/style.css')).toEqual(passive)
-    expect(takeDocPreviewReadIntent(opened, 'docs/a.md')).toEqual({
-      wake: true,
-      wakeWslDistro: true
-    })
+    expect(takeDocPreviewReadIntent(opened, 'docs/a.md')).toEqual({ wake: true })
     // A page's timer, auto-refresh or location.reload() re-reads the entry later: background.
     expect(takeDocPreviewReadIntent(opened, 'docs/a.md')).toEqual(passive)
     expect(takeDocPreviewReadIntent(mint(relayedId, false), 'docs/a.md')).toEqual(passive)
     expect(takeDocPreviewReadIntent(mint(relayedId), 'docs/a.md')).toEqual(passive)
-  })
-
-  it('only lets an explicit entry load wake the distro behind a Windows host', () => {
-    const grant = mint('windows', true)
-    expect(takeDocPreviewReadIntent(grant, 'docs/style.css')).toEqual({ wake: true })
-    expect(takeDocPreviewReadIntent(grant, 'docs/a.md')).toEqual({
-      wake: true,
-      wakeWslDistro: true
-    })
-    expect(takeDocPreviewReadIntent(grant, 'docs/a.md')).toEqual({ wake: true })
   })
 
   it('keeps waking any other host, as before', () => {

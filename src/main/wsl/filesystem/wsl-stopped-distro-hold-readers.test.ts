@@ -39,7 +39,7 @@ afterEach(() => {
 })
 
 describe('passive readers of a stopped bridge project, refocused every 3 s for a minute', () => {
-  it('refuses a sourced file before preview path resolution can wake the distro', async () => {
+  it('refuses a passive source read before the filesystem can wake the distro', async () => {
     const files = new RuntimeFileReads({
       requireStore: () => partialRuntimeStore({}),
       resolveRuntimeFileTarget: async () => ({
@@ -48,21 +48,9 @@ describe('passive readers of a stopped bridge project, refocused every 3 s for a
         executionHostId: 'local'
       })
     })
-    const params = {
-      worktree: 'id:wt',
-      relativePath: 'env.sh',
-      entryRelativePath: 'env.sh',
-      implicitRootRelativePath: null,
-      authorizedRootRelativePaths: []
-    }
-    const stopped = { code: 'WSL_DISTRO_STOPPED' }
-    await expect(files.readDocPreviewFile(params)).rejects.toMatchObject(stopped)
     await expect(
-      files.readDocPreviewChunk({ ...params, offset: 0, length: 10 })
-    ).rejects.toMatchObject(stopped)
-    await expect(
-      files.readDocPreviewFile({ ...params, entryRelativePath: 'other.sh', wakeWslDistro: true })
-    ).rejects.toMatchObject(stopped)
+      files.readDocPreviewFile('id:wt', 'env.sh', 'env.sh', null, [], undefined, true)
+    ).rejects.toMatchObject({ code: 'WSL_DISTRO_STOPPED' })
   })
 
   it('skill discovery with repo roots makes one gate read', async () => {

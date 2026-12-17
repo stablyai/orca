@@ -7,7 +7,7 @@ import {
   readAuthorizedDocPreviewFile
 } from './doc-preview-file-access'
 
-it('contains a preview entry even through directory links and Unicode-equivalent sibling names', async () => {
+it('keeps passive source reads inside the worktree through links and Unicode-equivalent siblings', async () => {
   const scratch = await mkdtemp(join(await realpath(tmpdir()), 'orca-preview-'))
   try {
     const root = join(scratch, 'café')
@@ -21,6 +21,7 @@ it('contains a preview entry even through directory links and Unicode-equivalent
     await symlink(other, join(root, 'external'), 'junction')
     const read = (path: string) =>
       readAuthorizedDocPreviewFile({
+        passiveSource: true,
         boundaryPath: root,
         entryPath: path,
         targetPath: path,

@@ -122,13 +122,31 @@ export const FILE_METHODS = [
     ...notShared('workspace'),
     params: DocPreviewFileRead,
     handler: async (params, { runtime, clientKind, requestId }) =>
-      runtime.readDocPreviewFile(params, remoteFileContentBudget(clientKind, requestId))
+      runtime.readDocPreviewFile(
+        params.worktree,
+        params.relativePath,
+        params.entryRelativePath,
+        params.implicitRootRelativePath,
+        params.authorizedRootRelativePaths,
+        remoteFileContentBudget(clientKind, requestId),
+        params.passiveSource
+      )
   }),
   defineMethod({
     name: 'files.readDocPreviewChunk',
     ...notShared('workspace'),
     params: DocPreviewFileReadChunk,
-    handler: async (params, { runtime }) => runtime.readDocPreviewChunk(params)
+    handler: async (params, { runtime }) =>
+      runtime.readDocPreviewChunk(
+        params.worktree,
+        params.relativePath,
+        params.entryRelativePath,
+        params.implicitRootRelativePath,
+        params.authorizedRootRelativePaths,
+        params.offset,
+        params.length,
+        { media: params.media, streamHtml: params.streamHtml }
+      )
   }),
   defineMethod({
     name: 'files.resolveTerminalPath',

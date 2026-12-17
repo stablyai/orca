@@ -145,7 +145,7 @@ function toOutcome(source: PreviewFileBytes, contentType: string): DocPreviewRea
 
 async function readRuntimeDocPreviewFile(
   environmentId: string,
-  params: RuntimeDocPreviewReadParams & { wakeWslDistro?: boolean },
+  params: RuntimeDocPreviewReadParams,
   intent: DocPreviewReadIntent
 ): Promise<PreviewFileBytes> {
   const response = await callRuntimeEnvironment(
@@ -231,7 +231,7 @@ export async function readDocPreviewFile(
   const contentType = docPreviewContentType(relativePath)
   const media = isDocPreviewMediaPath(relativePath)
   const streamHtml = relativePath === grant.entryRelativePath && isDocPreviewHtmlPath(relativePath)
-  const { wakeWslDistro, ...intent } = takeDocPreviewReadIntent(grant, relativePath)
+  const intent = takeDocPreviewReadIntent(grant, relativePath)
   try {
     const runtimeOwner = grant.owner
     const terminalRead =
@@ -283,8 +283,7 @@ export async function readDocPreviewFile(
         runtimeOwner.environmentId,
         params,
         mediaRequest,
-        intent,
-        wakeWslDistro
+        intent
       ).catch((error: unknown) => {
         // Hosts before media previews refuse it by size or lack ranged reads.
         if (isTooLargeReadError(error)) {
@@ -296,11 +295,7 @@ export async function readDocPreviewFile(
     }
     try {
       return toOutcome(
-        await readRuntimeDocPreviewFile(
-          runtimeOwner.environmentId,
-          { ...params, wakeWslDistro },
-          intent
-        ),
+        await readRuntimeDocPreviewFile(runtimeOwner.environmentId, params, intent),
         contentType
       )
     } catch (error) {
@@ -313,8 +308,7 @@ export async function readDocPreviewFile(
         params,
         mediaRequest.signal,
         streamHtml,
-        intent,
-        wakeWslDistro
+        intent
       )
       return toPagedOutcome(paged, contentType)
     }

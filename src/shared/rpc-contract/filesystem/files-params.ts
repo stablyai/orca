@@ -97,13 +97,16 @@ export const FileOpenDiff = lazyZodSchema(() =>
   })
 )
 
-export const DocPreviewFileRead = lazyZodSchema(() =>
+const DocPreviewFileBase = lazyZodSchema(() =>
   FileOpen.extend({
-    wakeWslDistro: z.boolean().optional(),
     entryRelativePath: z.string().min(1),
     implicitRootRelativePath: z.string().nullable(),
     authorizedRootRelativePaths: z.array(z.string())
   })
+)
+
+export const DocPreviewFileRead = lazyZodSchema(() =>
+  DocPreviewFileBase.extend({ passiveSource: z.literal(true).optional() })
 )
 
 export const FileTreePath = lazyZodSchema(() =>
@@ -147,15 +150,12 @@ export const FileChunkRange = {
 export const FileReadChunk = lazyZodSchema(() => FileOpen.extend(FileChunkRange))
 
 export const DocPreviewFileReadChunk = lazyZodSchema(() =>
-  DocPreviewFileRead.extend(FileChunkRange).extend({
+  DocPreviewFileBase.extend(FileChunkRange).extend({
     /** Streams audio/video past the whole-read caps; older hosts drop it and keep refusing media. */
     media: z.boolean().optional(),
     streamHtml: z.boolean().optional()
   })
 )
-
-export type DocPreviewFileReadParams = z.infer<typeof DocPreviewFileRead>
-export type DocPreviewFileReadChunkParams = z.infer<typeof DocPreviewFileReadChunk>
 
 export const FileSearch = lazyZodSchema(() =>
   WorktreeSelector.extend({

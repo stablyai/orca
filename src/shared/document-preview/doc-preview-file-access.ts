@@ -2,6 +2,7 @@ import { constants, type Stats } from 'node:fs'
 import { open, realpath, stat, type FileHandle } from 'node:fs/promises'
 import { extname, sep } from 'node:path'
 import { isBinaryBuffer } from '../file-preview/binary-buffer'
+import { isPathInsideOrEqual } from '../file-access/cross-platform-path'
 import { IMAGE_FILE_MIME_TYPES } from '../file-preview/image-mime-types'
 import { FONT_FILE_MIME_TYPES } from '../file-preview/font-file-extensions'
 import { MEDIA_FILE_MIME_TYPES } from '../file-preview/media-mime-types'
@@ -16,6 +17,7 @@ export const DOC_PREVIEW_FILE_CHANGED_MESSAGE =
   'This document changed while it was loading. Reload the preview to see the latest version.'
 
 export type DocPreviewFileTarget = {
+  passiveSource?: boolean
   boundaryPath: string
   entryPath: string
   implicitRootPath: string | null
@@ -86,11 +88,6 @@ export function isDocPreviewHtmlPath(filePath: string): boolean {
   return extension === '.html' || extension === '.htm'
 }
 
-// realpath already resolved the native spelling. Unicode or case folding can merge distinct roots.
-function containsCanonicalPath(root: string, target: string): boolean {
-  return target === root || target.startsWith(root.endsWith(sep) ? root : root + sep)
-}
-
 export async function openAuthorizedDocPreviewTarget(
   request: DocPreviewFileTarget
 ): Promise<{ handle: FileHandle; canonicalTarget: string; stats: Stats }> {
@@ -105,18 +102,28 @@ export async function openAuthorizedDocPreviewTarget(
     request.authorizedRootPaths.map((root) => realpath(root))
   )
 
-  const entryAuthorized = canonicalTarget === canonicalEntry
+  // A script can name a source without user interaction. Don't fold distinct realpath spellings.
+  if (
+    request.passiveSource &&
+    !canonicalTarget.startsWith(
+      canonicalBoundary.endsWith(sep) ? canonicalBoundary : canonicalBoundary + sep
+    )
+  ) {
+    throw authorizationError()
+  }
+  const entryAuthorized =
+    isPathInsideOrEqual(canonicalBoundary, canonicalEntry) && canonicalTarget === canonicalEntry
   const implicitRootAuthorized =
     canonicalImplicitRoot !== null &&
     canonicalImplicitRoot !== canonicalBoundary &&
-    containsCanonicalPath(canonicalBoundary, canonicalImplicitRoot) &&
-    containsCanonicalPath(canonicalImplicitRoot, canonicalTarget)
+    isPathInsideOrEqual(canonicalBoundary, canonicalImplicitRoot) &&
+    isPathInsideOrEqual(canonicalImplicitRoot, canonicalTarget)
   const explicitRootAuthorized = canonicalAuthorizedRoots.some(
     (root) =>
-      containsCanonicalPath(canonicalBoundary, root) && containsCanonicalPath(root, canonicalTarget)
+      isPathInsideOrEqual(canonicalBoundary, root) && isPathInsideOrEqual(root, canonicalTarget)
   )
   if (
-    !containsCanonicalPath(canonicalBoundary, canonicalTarget) ||
+    !isPathInsideOrEqual(canonicalBoundary, canonicalTarget) ||
     (!entryAuthorized && !implicitRootAuthorized && !explicitRootAuthorized)
   ) {
     throw authorizationError()
