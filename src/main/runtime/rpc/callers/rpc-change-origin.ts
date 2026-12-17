@@ -1,5 +1,5 @@
 // Authoritative host provenance extraction for target-selection and bot-setup changes.
-import * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection as TargetSel } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { botOfCaller, botOfToken, type BotCallerRuntime } from '../../../bots/bot-of-caller'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -66,56 +66,8 @@ export const botUpdateChangeOriginOf = (
   opts?: Opts
 ) => resolveOrigin(ctx, 'settings', params.botToken, opts)
 
-export type AdmittedTargetOrigin = {
-  defaultFollow: boolean
-  changedBy?: ps.AgentSessionChangeOrigin
-}
-type OriginRec = {
-  sessionId?: string
-  stagedTargetSelection?: ps.StructuredAgentSessionStagedTargetSelection
-}
-const admittedOrigins = new Map<string, AdmittedTargetOrigin>()
-
 export const stripTargetMeta = (t: TargetSel): TargetSel => ({
   agent: t.agent,
   ...(t.options && { options: t.options }),
   ...(t.permissionMode && { permissionMode: t.permissionMode })
 })
-
-export function recordAdmittedTargetOrigin(
-  rec: OriginRec | null | undefined,
-  opId?: string,
-  target?: TargetSel
-): void {
-  if (!rec?.sessionId || !opId || !target) {
-    return
-  }
-  const st = rec.stagedTargetSelection
-  const k = `${rec.sessionId}\0${opId}`
-  const match = st !== undefined && ps.structuredTargetSelectionsEqual(target, st)
-  admittedOrigins.delete(k)
-  admittedOrigins.set(k, {
-    defaultFollow: match && ps.isExternalStagedTarget(st),
-    ...(match && st.changedBy ? { changedBy: st.changedBy } : {})
-  })
-  if (admittedOrigins.size > 512) {
-    admittedOrigins.delete(admittedOrigins.keys().next().value!)
-  }
-}
-
-export function takeAdmittedTargetOrigin(
-  sid: string,
-  sub?: { clientMessageId: string; queuedMessageId?: string }
-): AdmittedTargetOrigin | undefined {
-  for (const id of [sub?.queuedMessageId, sub?.clientMessageId]) {
-    const hit = id ? admittedOrigins.get(`${sid}\0${id}`) : undefined
-    if (hit) {
-      admittedOrigins.delete(`${sid}\0${id}`)
-      return hit
-    }
-  }
-  return undefined
-}
-
-export const clearAdmittedTargetOrigins = (sid: string): void =>
-  admittedOrigins.forEach((_, k) => void (k.startsWith(`${sid}\0`) && admittedOrigins.delete(k)))

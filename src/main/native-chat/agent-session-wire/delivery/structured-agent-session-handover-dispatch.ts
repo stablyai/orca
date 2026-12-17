@@ -1,4 +1,8 @@
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import {
+  isExternalStagedTarget,
+  isStructuredAgentSessionTargetSelection
+} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import { isWorkspaceRestoreWaitTimeoutError } from '../../checkpoints/rewind-checkpoint-workspace-scope'
 import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
@@ -147,9 +151,13 @@ export function effectiveHandoverExecutionOptions(
   record: { providerSwitchedAtFence?: number } | null | undefined,
   submission: { fence: number; targetSelection?: unknown; options?: AgentSessionExecutionOptions }
 ): AgentSessionExecutionOptions | undefined {
-  return record?.providerSwitchedAtFence !== undefined &&
-    submission.fence < record.providerSwitchedAtFence &&
-    !submission.targetSelection
+  const ext =
+    isStructuredAgentSessionTargetSelection(submission.targetSelection) &&
+    isExternalStagedTarget(submission.targetSelection)
+  return ext ||
+    (record?.providerSwitchedAtFence !== undefined &&
+      submission.fence < record.providerSwitchedAtFence &&
+      !submission.targetSelection)
     ? undefined
     : submission.options
 }

@@ -385,9 +385,9 @@ describe('bot launch settings apply on the next turn', () => {
       getSettings: () => settings
     })
     const homeOf = async (t: string) =>
-      t === 'codex'
-        ? { variable: 'CODEX_HOME' as const, path: '/p/codex' }
-        : { variable: 'CLAUDE_CONFIG_DIR' as const, path: '/p/claude' }
+      t === 'claude'
+        ? { variable: 'CLAUDE_CONFIG_DIR' as const, path: '/p/claude' }
+        : { variable: 'CODEX_HOME' as const, path: `/p/${t}` }
     const baseReg = claudeAndCodexDeclared()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub adapter unused by rig.
     const adapter = {} as never
@@ -405,6 +405,7 @@ describe('bot launch settings apply on the next turn', () => {
       agent: 'claude',
       sessionId: sid,
       restartable: true,
+      probeOwner: async () => ({ outcome: 'pid-absent' }),
       location: { ...HOST_TEST_LOCATION, workspaceId: ws, workspaceKind: 'folder' },
       attach: { options: { model: sonnet } },
       hostDeps: {
@@ -524,78 +525,86 @@ describe('bot launch settings apply on the next turn', () => {
       await turn('no-dup', 't-3')
       eq((await statusRows(msPres)).length, 1)
 
+      const stg = () => rec()?.stagedTargetSelection
+      const lastHs = async () => {
+        const b = (await statusRows(hsPres)).at(-1)?.body
+        return b?.kind === 'status' ? b.harnessSwitch : undefined
+      }
+      const wait = (a: string[]) => eventually(() => eq(dispatched, a))
+      const pick = { targetSelection: { agent: 'codex' as const, options: { model: 'gpt-5.4' } } }
+      const pickS = { targetSelection: { agent: 'claude' as const, options: { model: sonnet } } }
       dispatched.length = 0
       const activeId = await cur.workingSend()
       await save({ agent: 'codex', launch: { model: 'gpt-5.4' } })
-      const st = rec()?.stagedTargetSelection
-      eq(
-        [rec()?.provider, st?.agent, st?.changedBy?.via, typeof st?.modelLabel],
-        ['claude', 'codex', 'cli', 'string']
-      )
-      eq(st?.options, { model: 'gpt-5.4' })
-      // P1-1(a): queued send admitted on CLI-staged Codex, then re-staged to Gemini before commit.
-      const pick = { targetSelection: { agent: 'codex' as const, options: { model: 'gpt-5.4' } } }
+      eq([rec()?.provider, stg()?.agent, stg()?.changedBy?.via], ['claude', 'codex', 'cli'])
+      // Cross-agent refresh: queued send on CLI-staged Codex refreshes to newer Gemini.
       eq((await cur.send('Queued', 'queue-if-active', pick).result).ok, true)
       await save({ agent: 'gemini' })
-      eq(rec()?.stagedTargetSelection?.agent, 'gemini')
       await cur.settleAccepted(activeId, 't-4')
-      await eventually(() => eq(rec()?.provider, 'codex'))
-      eq([saved.agent, saved.chatAgent, ...dispatched], ['gemini', 'codex', 'claude', 'codex'])
-      eq(rec()?.stagedTargetSelection?.agent, 'gemini')
-      const div = (await statusRows(hsPres))[0]
-      const hs = div?.body.kind === 'status' ? div.body.harnessSwitch : undefined
-      eq(
-        [hs?.fromAgent, hs?.toAgent, hs?.fromModel, hs?.toModel],
-        ['claude', 'codex', haiku, 'gpt-5.4']
-      )
-      eq(
-        [typeof hs?.fromModelLabel, typeof hs?.toModelLabel, hs?.changedBy?.via],
-        ['string', 'string', 'cli']
-      )
+      await wait(['claude', 'gemini'])
+      eq([saved.agent, saved.chatAgent, stg()], ['gemini', 'gemini', undefined])
+      const hs = await lastHs()
+      eq([hs?.fromAgent, hs?.toAgent, hs?.changedBy?.via], ['claude', 'gemini', 'cli'])
+      // Audit P2-1 + Repro B (restart): queued claude/sonnet updated to opus survives restart.
+      await save({ agent: 'claude', launch: { model: sonnet } })
+      eq((await cur.send('QueuedSonnet', 'queue-if-active', pickS).result).ok, true)
+      await save({ launch: { model: opus } })
+      await cur.crashRestartHostFromDisk()
+      setStructuredAgentSessionHost(cur.host)
+      const rp = await cur.host.history({ sessionId: sid, direction: 'tail' })
+      const qId = rp.ok ? rp.page.queuedMessages![0]!.messageId : ''
+      eq((await cur.sendNow(qId)).ok, true)
+      await wait(['claude', 'gemini', 'claude'])
+      eq([rec()?.options, saved.launch, stg()], [{ model: opus }, { model: opus }, undefined])
+      eq(cur.dispatch.mock.calls.at(-1)![0].executionOptions, undefined)
+      eq([(await lastHs())?.toModel, (await lastHs())?.changedBy?.via], [opus, 'cli'])
       // P1-1(b): Cancel after queueing must not pin Agents-settings defaults into bot.launch.
-      settings = { agentLaunchChoices: { claude: { model: sonnet } } }
-      await save({ agent: 'claude', launch: null })
-      const pickCl = { targetSelection: { agent: 'claude' as const, options: { model: sonnet } } }
-      eq((await cur.send('AfterCancel', 'queue-if-active', pickCl).result).ok, true)
+      settings = { agentLaunchChoices: { codex: { model: 'gpt-5.4' } } }
+      await save({ agent: 'codex', launch: null })
+      eq((await cur.send('AfterCancel', 'queue-if-active', pick).result).ok, true)
       await stagePick(null)
-      eq(rec()?.stagedTargetSelection, undefined)
       await settleLast('t-5')
-      await eventually(() => eq(dispatched, ['claude', 'codex', 'claude']))
-      eq([rec()?.provider, saved.agent, saved.launch], ['claude', 'claude', undefined])
+      await wait(['claude', 'gemini', 'claude', 'codex'])
+      eq([rec()?.provider, saved.agent, saved.launch], ['codex', 'codex', undefined])
       settings = {}
       await settleLast('t-5b')
-      // P2-4: setTargetSelection with no active RPC caller omits `via`.
+      // Audit P1-1 Repro A: stale Desktop send echoing sonnet after opus update commits opus.
+      await save({ agent: 'claude', launch: { model: sonnet } })
+      await save({ launch: { model: opus } })
+      const fence = cur.store.getConversation(sid)!.currentFence
+      eq((await cur.send('StaleDesktop', undefined, { fence, ...pickS }).result).ok, true)
+      await wait(['claude', 'gemini', 'claude', 'codex', 'claude'])
+      const hsA = await lastHs()
+      eq([rec()?.options, saved.launch], [{ model: opus }, { model: opus }])
+      eq([hsA?.toModel, hsA?.changedBy?.via], [opus, 'cli'])
+      await settleLast('t-5c')
+      dispatched.length = 0
+      // P2-4 & P2-1: missing caller omits `via`; A -> B -> A revert keeps composer pick C.
       await stagePick({ agent: 'codex' }, false)
-      eq(rec()?.stagedTargetSelection?.changedBy?.via, undefined)
-      // P2-1: A -> B -> A revert preserves owner's composer pick to third agent C.
+      eq(stg()?.changedBy?.via, undefined)
       await save({ agent: 'codex' })
       await stagePick({ agent: 'gemini' })
       await save({ agent: 'claude' })
-      const st2 = rec()?.stagedTargetSelection
-      eq([st2?.agent, st2?.changedBy?.via], ['gemini', 'composer'])
+      eq([stg()?.agent, stg()?.changedBy?.via], ['gemini', 'composer'])
       await stagePick(null)
       await save({ agent: 'codex' })
-      eq(rec()?.stagedTargetSelection?.changedBy?.via, 'cli')
       await save({ agent: 'claude' })
-      eq(rec()?.stagedTargetSelection, undefined)
+      eq(stg(), undefined)
       // P1-2: Cancel survives unrelated bot.updatedAt bump (rename), cleared by setup edit.
       await save({ agent: 'codex' }, DESKTOP_RPC_CALLER)
-      eq(rec()?.stagedTargetSelection?.changedBy?.via, 'settings')
+      eq(stg()?.changedBy?.via, 'settings')
       await stagePick(null)
-      eq(rec()?.stagedTargetSelection, undefined)
       const dismissedAt = rec()?.defaultSwitchDismissedAt
       expect(dismissedAt).toBeDefined()
       await save({ name: 'Renamed Bot' }, DESKTOP_RPC_CALLER)
       expect(saved.updatedAt).toBeGreaterThan(dismissedAt!)
       await mail('Stay', 1)
-      await eventually(() => eq(dispatched, ['claude', 'codex', 'claude', 'claude']))
+      await wait(['claude'])
       await mail('Prequeued', 2)
       await save({ launch: { model: 'gpt-5.4' } }, DESKTOP_RPC_CALLER)
-      eq(rec()?.defaultSwitchDismissedAt, undefined)
-      eq(rec()?.stagedTargetSelection?.changedBy?.via, 'settings')
+      eq([rec()?.defaultSwitchDismissedAt, stg()?.changedBy?.via], [undefined, 'settings'])
       await settleLast('t-6')
-      await eventually(() => eq(rec()?.provider, 'codex'))
-      eq(dispatched, ['claude', 'codex', 'claude', 'claude', 'codex'])
+      await wait(['claude', 'codex'])
     } finally {
       vi.restoreAllMocks()
       setStructuredAgentSessionHost(null)

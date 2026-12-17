@@ -40,7 +40,6 @@ type StageOpts = {
 
 export function resolveAdmittedTargetSelection(
   params: {
-    envelope?: { clientOperationId?: string }
     targetSelection?: StructuredAgentSessionTargetSelection
     continuation?: true
     usageLimitContinuation?: unknown
@@ -48,24 +47,34 @@ export function resolveAdmittedTargetSelection(
     failedTurnContinuationOfTurnItemId?: string
   },
   record:
-    | { sessionId?: string; stagedTargetSelection?: ps.StructuredAgentSessionStagedTargetSelection }
+    | { stagedTargetSelection?: ps.StructuredAgentSessionStagedTargetSelection }
     | null
     | undefined
 ): {
-  targetSelection: StructuredAgentSessionTargetSelection | undefined
+  targetSelection: ps.StructuredAgentSessionStagedTargetSelection | undefined
   inheritedFromStaged: boolean
 } {
+  const incoming = params.targetSelection
+    ? origin.stripTargetMeta(params.targetSelection)
+    : undefined
+  const staged = record?.stagedTargetSelection
+  const extStaged = staged && ps.isExternalStagedTarget(staged) ? staged : undefined
   const inheritedFromStaged =
-    params.targetSelection === undefined &&
+    incoming === undefined &&
     !params.continuation &&
     !params.usageLimitContinuation &&
     params.usageLimitContinuationOfTurnItemId === undefined &&
     params.failedTurnContinuationOfTurnItemId === undefined &&
-    record?.stagedTargetSelection !== undefined
-  const picked =
-    params.targetSelection ?? (inheritedFromStaged ? record.stagedTargetSelection : undefined)
-  const targetSelection = picked ? origin.stripTargetMeta(picked) : undefined
-  origin.recordAdmittedTargetOrigin(record, params.envelope?.clientOperationId, targetSelection)
+    staged !== undefined
+  const targetSelection = incoming
+    ? extStaged && incoming.agent === extStaged.agent
+      ? { ...extStaged }
+      : incoming
+    : inheritedFromStaged
+      ? extStaged
+        ? { ...extStaged }
+        : origin.stripTargetMeta(staged)
+      : undefined
   return { targetSelection, inheritedFromStaged }
 }
 
@@ -238,10 +247,8 @@ export async function flushPendingModelChange(
   host: FlushHost,
   sessionId: string,
   session: hostTypes.StructuredAgentSessionHostSession,
-  cur: AgentSessionRecord,
-  sub?: { clientMessageId: string; queuedMessageId?: string }
+  cur: AgentSessionRecord
 ): Promise<void> {
-  origin.takeAdmittedTargetOrigin(sessionId, sub)
   const p = cur.pendingModelChange
   const idle = cur.lease.claimStatus === 'released' && cur.lease.ownerProcess === null
   const work = { store: host.deps.store, sessions: host.sessions }
