@@ -137,7 +137,10 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
   mayReplace: () => boolean
   ownershipError: (message: string) => DaemonEndpointOwnershipError
   reclaimPreviousBoot: (owner: DaemonPidOwner) => Promise<boolean>
-  killStale: (onOwnerConfirmedAbsent: () => void) => Promise<StaleDaemonKillOutcome>
+  killStale: (
+    expectedOwner: DaemonPidOwner | null,
+    onOwnerConfirmedAbsent: () => void
+  ) => Promise<StaleDaemonKillOutcome>
   reprobeOwner: () => Promise<DaemonProcessHandle>
   onIncumbentReplaced?: OnIncumbentReplacedCallback
 }): Promise<DaemonProcessHandle | null> {
@@ -153,7 +156,7 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
     throw ownershipError('Terminal daemon recovery requires a new confirmation')
   }
   let ownerAbsent = prevBootReclaimed
-  const killOutcome = await params.killStale(() => {
+  const killOutcome = await params.killStale(prevBootReclaimed ? null : incumbent, () => {
     ownerAbsent = true
   })
   if (killOutcome.killed) {

@@ -285,11 +285,11 @@ export async function prepareDaemonReplacement(
     ownershipError,
     reclaimPreviousBoot: (owner) =>
       reclaimPreviousBootDaemonPid(pidPath, socketPath, isAborted, owner),
-    killStale: (onOwnerConfirmedAbsent) =>
+    killStale: (expectedOwner, onOwnerConfirmedAbsent) =>
       killStaleDaemon(runtimeDir, socketPath, tokenPath, undefined, {
         isCanceled: isAborted,
         maySignal: mayReplace,
-        expectedOwner: incumbent,
+        expectedOwner,
         onOwnerConfirmedAbsent
       }),
     reprobeOwner,

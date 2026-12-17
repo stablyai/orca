@@ -174,13 +174,11 @@ export async function inspectDaemonProcessIdentity(
     if (!cmdMatches) {
       return 'mismatch'
     }
-    if (requireStart && (actualStartedAtMs === null || startedAtMs === null)) {
-      // Unavailable required OS start time cannot verify ownership or prove process absence.
-      return 'unknown'
+    if (startTimesWithinTolerance(actualStartedAtMs, startedAtMs, toleranceMs, requireStart)) {
+      return 'match'
     }
-    return startTimesWithinTolerance(actualStartedAtMs, startedAtMs, toleranceMs, requireStart)
-      ? 'match'
-      : 'mismatch'
+    // Matching live PID and argv with unavailable or skewed start time cannot authorize a kill or prove exit.
+    return 'unknown'
   }
 
   if (process.platform === 'win32') {

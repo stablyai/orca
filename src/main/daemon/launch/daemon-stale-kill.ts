@@ -83,20 +83,34 @@ export async function killStaleDaemon(
   }
   let ownerAbsenceNotified = false
   const notifyOwnerAbsent = (): void => {
-    if (ownerAbsenceNotified) {
-      return
+    if (!ownerAbsenceNotified) {
+      ownerAbsenceNotified = true
+      safeCallback(options?.onOwnerConfirmedAbsent)
     }
-    ownerAbsenceNotified = true
-    safeCallback(options?.onOwnerConfirmedAbsent)
   }
   const notifyOwnerAbsentIfExited = (pid: number): void => {
-    if (!options?.onOwnerConfirmedAbsent || ownerAbsenceNotified) {
-      return
-    }
-    if (isPidExited(pid)) {
+    if (options?.onOwnerConfirmedAbsent && !ownerAbsenceNotified && isPidExited(pid)) {
       notifyOwnerAbsent()
     }
   }
+  const expected = options?.expectedOwner
+  const mustPreserveMissingOrTorn = (forceGuard: boolean): boolean => {
+    const exited = expected ? isPidExited(expected.pid) : false
+    if (exited) {
+      notifyOwnerAbsent()
+    }
+    return forceGuard || options?.requiredLaunchNonce !== undefined || Boolean(expected && !exited)
+  }
+  const inspectOwner = (owner: NonNullable<ReturnType<typeof parseDaemonPidOwner>>) =>
+    inspectDaemonProcessIdentity(
+      owner.pid,
+      socketPath,
+      tokenPath,
+      owner.startedAtMs,
+      owner.launchSocketPath,
+      owner.launchTokenPath,
+      options?.requiredLaunchNonce
+    )
   let killedDaemon = false
   let confirmedAbsent = false
   let liveOwnerSurvived = false
@@ -106,17 +120,13 @@ export async function killStaleDaemon(
   try {
     record = await readFile(pidPath, 'utf8')
   } catch (error) {
-    if (!hasErrorCode(error, 'ENOENT') || options?.requiredLaunchNonce !== undefined) {
+    if (mustPreserveMissingOrTorn(!hasErrorCode(error, 'ENOENT'))) {
       return { killed: false, liveOwnerSurvived: true }
-    }
-    if (options?.expectedOwner) {
-      notifyOwnerAbsentIfExited(options.expectedOwner.pid)
     }
   }
   if (record !== undefined) {
     try {
       const parsedPid = parseDaemonPidOwner(record)
-      const expected = options?.expectedOwner
       if (
         parsedPid &&
         expected !== undefined &&
@@ -128,17 +138,10 @@ export async function killStaleDaemon(
         return { killed: false, liveOwnerSurvived: true }
       }
       malformedRecord = parsedPid === null
-      const identity = parsedPid
-        ? await inspectDaemonProcessIdentity(
-            parsedPid.pid,
-            socketPath,
-            tokenPath,
-            parsedPid.startedAtMs,
-            parsedPid.launchSocketPath,
-            parsedPid.launchTokenPath,
-            options?.requiredLaunchNonce
-          )
-        : 'mismatch'
+      if (malformedRecord && expected && mustPreserveMissingOrTorn(false)) {
+        return { killed: false, liveOwnerSurvived: true }
+      }
+      const identity = parsedPid ? await inspectOwner(parsedPid) : 'mismatch'
       if (parsedPid && identity === 'mismatch') {
         notifyOwnerAbsent()
       }
@@ -156,16 +159,7 @@ export async function killStaleDaemon(
       }
       if (parsedPid && identity === 'match') {
         const { pid, startedAtMs } = parsedPid
-        const recheckIdentity = () =>
-          inspectDaemonProcessIdentity(
-            pid,
-            socketPath,
-            tokenPath,
-            startedAtMs,
-            parsedPid.launchSocketPath,
-            parsedPid.launchTokenPath,
-            options?.requiredLaunchNonce
-          )
+        const recheckIdentity = () => inspectOwner(parsedPid)
         const checkStillOwned = async (): Promise<'owned' | 'absent' | 'unverified'> => {
           const current = await readDaemonPidRecordAsync(pidPath)
           if (current === null || !sameEndpointIdentity(parsedPid, current)) {
@@ -300,6 +294,9 @@ export async function killStaleDaemon(
       }
     } catch {
       // Any unexpected error after reading a PID record must preserve the PID claim.
+      if (expected) {
+        notifyOwnerAbsentIfExited(expected.pid)
+      }
       return { killed: false, liveOwnerSurvived: true }
     }
   }
