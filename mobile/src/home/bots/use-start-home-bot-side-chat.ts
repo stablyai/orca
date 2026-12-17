@@ -51,7 +51,8 @@ export function useStartHomeBotSideChat(active: boolean): (row: HomeSideChatBotR
       }
       const client = botPlaceClient(paired, row)
       void botSessionStart
-        .request(client, { botId: row.bot.id })
+        // A computer that dropped after its row drew fails now instead of holding every start.
+        .request(client, { botId: row.bot.id }, { failWhenDisconnected: true })
         .then((reply) => {
           const { sessionId } = botSessionStart.interpret(reply)
           if (pending.current === request) {

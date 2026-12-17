@@ -1065,7 +1065,7 @@
       "workspaceListUnavailable": "Workspace list unavailable"
     },
     "search": {
-      "placeholder": "Search or start a new session",
+      "placeholder": "Search or start new",
       "start": "Start",
       "newWorkspace": "New workspace",
       "newBot": "New bot",

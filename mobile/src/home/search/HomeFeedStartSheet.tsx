@@ -1,5 +1,5 @@
 import { feedStartActions } from './feed-start-actions'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { BottomDrawer, PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
@@ -33,9 +33,16 @@ export function HomeFeedStartSheet(props: {
     props.onClose()
     setAllBots(false)
   }
+  // Runs once Start's Modal is gone: iOS won't present New bot's over one still closing.
+  const afterClose = useRef<(() => void) | null>(null)
   const pick = (action: () => void) => () => {
+    afterClose.current = action
     close()
-    action()
+  }
+  const runAfterClose = () => {
+    const action = afterClose.current
+    afterClose.current = null
+    action?.()
   }
   const startByKey = (picked: { key: string }) => {
     const row = props.bots.find((bot) => bot.key === picked.key)
@@ -48,7 +55,7 @@ export function HomeFeedStartSheet(props: {
   const starts = feedStartActions(t, props)
   const sideChatWith = t('home.start.sideChatWith', 'Side chat with')
   return (
-    <BottomDrawer visible={props.visible} onClose={close}>
+    <BottomDrawer visible={props.visible} onClose={close} onAfterClose={runAfterClose}>
       <PushLevels level={allBots ? 'all' : 'start'} depth={allBots ? 1 : 0}>
         {allBots ? (
           <>

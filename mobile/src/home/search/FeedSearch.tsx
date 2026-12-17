@@ -135,7 +135,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
     <BottomSearchBar
       value={query}
       onChangeText={changeQuery}
-      placeholder={t('home.search.placeholder', 'Search or start a new session')}
+      placeholder={t('home.search.placeholder', 'Search or start new')}
       // The tab bar under it already keeps clear of the home indicator.
       bottomInset={0}
       grouped
