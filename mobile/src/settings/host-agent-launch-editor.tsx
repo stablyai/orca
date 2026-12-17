@@ -29,10 +29,11 @@ const AUTO = 'auto'
 const BLANK = 'blank'
 
 type Sheet =
-  | { kind: 'default-agent' | 'agent' | 'environment-name' }
+  | { kind: 'default-agent' | 'agent' }
   // Agent and draft are fixed at open, so a late save reply can't retarget or replace them.
   | { kind: 'arguments'; agent: TuiAgent; initial: string }
-  | { kind: 'environment-actions' | 'environment-value'; name: string }
+  | { kind: 'environment-name'; agent: TuiAgent }
+  | { kind: 'environment-actions' | 'environment-value'; agent: TuiAgent; name: string }
   | null
 
 function defaultAgentLabel(agent: HostDefaultAgent, t: Translate): string {
@@ -231,6 +232,7 @@ export function useHostAgentLaunchEditor({
   const valueSheet = openValueSheet ?? closingValueSheet
   const actionsSheet = sheet?.kind === 'environment-actions' ? sheet : null
   const argumentsSheet = sheet?.kind === 'arguments' ? sheet : null
+  const nameSheet = sheet?.kind === 'environment-name' ? sheet : null
 
   const sections = (
     <>
@@ -278,13 +280,13 @@ export function useHostAgentLaunchEditor({
               title={name}
               value={t('settings.hostAgentLaunch.savedValue', 'Saved')}
               navigates
-              onPress={() => setSheet({ kind: 'environment-actions', name })}
+              onPress={() => setSheet({ kind: 'environment-actions', agent, name })}
             />
           ))}
           <ListRow
             title={t('settings.hostAgentLaunch.addVariable', 'Add environment variable')}
             accent
-            onPress={() => setSheet({ kind: 'environment-name' })}
+            onPress={() => setSheet({ kind: 'environment-name', agent })}
             testID="host-agent-launch-add-variable"
           />
         </SettingsSection>
@@ -336,26 +338,26 @@ export function useHostAgentLaunchEditor({
         onCancel={() => setSheet(null)}
       />
       <TextInputModal
-        visible={sheet?.kind === 'environment-name'}
+        visible={nameSheet !== null}
         title={t('settings.hostAgentLaunch.variableNameTitle', 'Environment variable name')}
-        subtitle={agentLabel}
+        subtitle={nameSheet ? mobileTuiAgentLabel(nameSheet.agent) : agentLabel}
         placeholder={t('settings.hostAgentLaunch.variableNamePlaceholder', 'Variable name')}
         onSubmit={(value) => {
-          if (isNativeChatShellEnvironmentName(value)) {
-            setSheet({ kind: 'environment-value', name: value })
+          if (nameSheet && isNativeChatShellEnvironmentName(value)) {
+            setSheet({ kind: 'environment-value', agent: nameSheet.agent, name: value })
           }
         }}
         onCancel={() => setSheet(null)}
         submitLabel={t('settings.hostAgentLaunch.next', 'Next')}
       />
       <TextInputModal
-        visible={openValueSheet !== null && agent !== null}
+        visible={openValueSheet !== null}
         title={t('settings.hostAgentLaunch.variableValueTitle', 'Value for {{name}}', {
           name: valueSheet?.name ?? ''
         })}
-        subtitle={agentLabel}
+        subtitle={valueSheet ? mobileTuiAgentLabel(valueSheet.agent) : agentLabel}
         placeholder={
-          valueSheet && names.includes(valueSheet.name)
+          valueSheet && (launch.environmentNames[valueSheet.agent] ?? []).includes(valueSheet.name)
             ? t('settings.hostAgentLaunch.replaceValue', 'Saved value · enter to replace')
             : t('settings.hostAgentLaunch.value', 'Value')
         }
@@ -363,10 +365,10 @@ export function useHostAgentLaunchEditor({
         allowEmpty
         keepWhitespace
         onSubmit={(value) => {
-          if (agent && openValueSheet) {
+          if (openValueSheet) {
             void mutateAndClose({
               type: 'environment-set',
-              agent,
+              agent: openValueSheet.agent,
               name: openValueSheet.name,
               value
             })
@@ -378,21 +380,22 @@ export function useHostAgentLaunchEditor({
       <PickerModal<string>
         visible={actionsSheet !== null}
         title={actionsSheet?.name ?? ''}
-        subtitle={agentLabel}
+        subtitle={actionsSheet ? mobileTuiAgentLabel(actionsSheet.agent) : agentLabel}
         options={[
           { value: 'replace', label: t('settings.hostAgentLaunch.replace', 'Replace value') },
           { value: 'remove', label: t('settings.hostAgentLaunch.remove', 'Remove') }
         ]}
         selected=""
         onSelect={(value) => {
-          if (!actionsSheet || !agent) {
+          if (!actionsSheet) {
             return
           }
+          const { agent: sheetAgent, name } = actionsSheet
           if (value === 'replace') {
-            setSheet({ kind: 'environment-value', name: actionsSheet.name })
+            setSheet({ kind: 'environment-value', agent: sheetAgent, name })
             return
           }
-          void mutateAndClose({ type: 'environment-remove', agent, name: actionsSheet.name })
+          void mutateAndClose({ type: 'environment-remove', agent: sheetAgent, name })
         }}
         onClose={() =>
           setSheet((current) => (current?.kind === 'environment-actions' ? null : current))

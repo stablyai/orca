@@ -157,14 +157,18 @@ export default function HostChatSettingsScreen({
         // A write replied with newer settings after this read started.
         if (writesAtStart !== writesLanded.current) {
           setReload('current')
+        } else if (!verdict.accepted) {
+          // A refused read confirms nothing, so keep what's shown and offer Retry when nothing is.
+          setReadFailed(settingsRef.current === null)
+          setReload('stale')
         } else {
-          const read: HostChatSettings = verdict.accepted ? (verdict.value ?? {}) : {}
+          const read: HostChatSettings = verdict.value ?? {}
           const pending = inFlight.current
           if (pending) {
             pending.hostValue = read[pending.key]
           }
           showSettings(pending ? { ...read, [pending.key]: pending.value } : read)
-          setReload(verdict.accepted ? 'current' : 'stale')
+          setReload('current')
         }
       })
       .catch(() => {
