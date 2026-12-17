@@ -38,7 +38,7 @@ export function nativeChatStructuredStopControls(
       isStopping: stopInFlight,
       onStop: controller.canStop ? () => void (stopInFlight || controller.stop()) : undefined,
       // A stray Escape (closing the New bot dialog, say) must not stop a new bot's first words.
-      escapeStops: !(controller.canStop && kickoff?.live === true),
+      escapeStops: controller.canStop && kickoff?.live !== true,
       steerHead: stopping ? undefined : controller.queuedMessages.steerHead,
       afterStop: stopping ? (controller.sendsQueue ? 'queue' : 'send') : undefined
     }
