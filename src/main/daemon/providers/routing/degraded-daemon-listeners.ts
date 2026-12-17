@@ -21,10 +21,18 @@ export class DegradedDaemonListeners {
     this.dataListeners.forEach((listener) => listener(payload))
   }
 
-  emitExit(payload: ExitEvent): void {
+  emitExit(payload: ExitEvent, options?: { isolateErrors?: boolean }): void {
     // Listeners may unsubscribe during iteration.
     for (const listener of Array.from(this.exitListeners)) {
-      listener(payload)
+      if (!options?.isolateErrors) {
+        listener(payload)
+        continue
+      }
+      try {
+        listener(payload)
+      } catch {
+        // Keep restart teardown fanout best-effort across remaining listeners and panes.
+      }
     }
   }
 }

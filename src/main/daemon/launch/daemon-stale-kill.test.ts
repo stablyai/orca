@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -8,10 +8,15 @@ import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import type { SocketProbeOutcome } from '../endpoint/publication/daemon-endpoint-probe'
-import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
+import {
+  ensureDaemonSocketDir,
+  SHORT_DAEMON_SOCKET_DIR_PREFIX,
+  shortDaemonSocketDir
+} from '../endpoint/publication/daemon-socket-endpoint-path'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonHelloTimeoutError } from '../transport/client/daemon-client-hello-handshake'
+import { verifyUnackedShutdownExit } from './daemon-cleanup-probes'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import {
   clearDaemonExitRecords,
@@ -90,6 +95,7 @@ describe('killStaleDaemon signal errors', () => {
   const daemonPid = 4_242_424
   let dir = ''
   beforeEach(() => {
+    dir = ''
     dir = mkdtempSync(join(tmpdir(), 'orca-stale-kill-'))
     publishDaemonPidFile(getDaemonPidPath(dir), { pid: daemonPid, startedAtMs: 1 })
     vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
@@ -98,11 +104,27 @@ describe('killStaleDaemon signal errors', () => {
     clearDaemonExitRecords()
     vi.useRealTimers()
     vi.restoreAllMocks()
-    const relocatedDir = dirname(getDaemonSocketPath(dir))
-    if (relocatedDir !== dir) {
-      rmSync(relocatedDir, { recursive: true, force: true })
+    if (!dir) {
+      return
+    }
+    const uid = process.getuid?.()
+    if (process.platform !== 'win32' && uid !== undefined) {
+      const socketPath = getDaemonSocketPath(dir)
+      const relocatedDir = dirname(socketPath)
+      if (
+        socketPath.startsWith(`${SHORT_DAEMON_SOCKET_DIR_PREFIX}${uid}/`) &&
+        relocatedDir === shortDaemonSocketDir(dir, uid)
+      ) {
+        rmSync(socketPath, { force: true })
+        try {
+          rmdirSync(relocatedDir)
+        } catch {
+          // Ignore ENOENT/ENOTEMPTY when another socket or no relocated dir exists.
+        }
+      }
     }
     rmSync(dir, { recursive: true, force: true })
+    dir = ''
   })
 
   it('preserves a replacement published during process inspection even when the PID is reused', async () => {
@@ -547,6 +569,45 @@ describe('killStaleDaemon signal errors', () => {
       l1KillSpy.mockRestore()
       l1Server.close()
       rmSync(socketPath, { force: true })
+    }
+
+    // 1e) Round 27 M2: PID reuse leaves A's stale PID record while watched clean exit 0 arrived:
+    //     verifyUnackedShutdownExit retains launch guard (rethrows original error) AND fires
+    //     onShutdownAccepted + onTargetStopped + consumes exit 0.
+    rmSync(socketPath, { force: true })
+    rmSync(pidPath, { force: true })
+    clearDaemonExitRecords()
+    const m2TimeoutChild = new EventEmitter()
+    watchLaunchedDaemonExit(m2TimeoutChild, ownerA)
+    publishDaemonPidFile(pidPath, ownerA)
+    m2TimeoutChild.emit('exit', 0, null)
+    const m2TimeoutKillSpy = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    let m2TimeoutAccepted = 0
+    let m2TimeoutStopped = 0
+    try {
+      const verifyPromise = verifyUnackedShutdownExit({
+        socketPath,
+        pidPath,
+        observedPid: daemonPid,
+        target: ownerA,
+        error: new Error('shutdown write epipe'),
+        options: {
+          onShutdownAccepted: () => {
+            m2TimeoutAccepted++
+          },
+          onTargetStopped: () => {
+            m2TimeoutStopped++
+          }
+        }
+      })
+      const rejection = expect(verifyPromise).rejects.toThrow('shutdown write epipe')
+      await vi.advanceTimersByTimeAsync(6_000)
+      await rejection
+      expect(m2TimeoutAccepted).toBe(1)
+      expect(m2TimeoutStopped).toBe(1)
+      expect(takeLastDaemonExit(undefined, ownerA)).toBeNull()
+    } finally {
+      m2TimeoutKillSpy.mockRestore()
     }
 
     // 2) Acknowledged A exits cleanly, but successor B claims socketPath before the first exit probe:

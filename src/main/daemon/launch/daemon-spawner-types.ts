@@ -96,6 +96,28 @@ export type OrphanedDaemonCleanupResult = {
   idleOutcome?: IdleDaemonCleanupOutcome
 }
 
+export type CleanupDaemonForProtocolOptions = {
+  isCanceled?: () => boolean
+  /** Only a manual restart of this app's own authenticated launch can recover a hung hello. */
+  ownedLaunchNonce?: string
+  waitForProcessExit?: boolean
+  onShutdownRequested?: () => void
+  /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */
+  idleOnly?: boolean
+  /** Reuse an already-connected adoption client so disconnecting it does not race idle self-retirement. */
+  existingClient?: DaemonClient
+  /** Leave a reused adoption client connected when shutdownIfIdle declines (busy) so handover/preservation has no zero-client gap. */
+  keepClientOnBusy?: boolean
+  /** Known incumbent PID used to verify process exit before treating an unconfirmed dead socket as retired. */
+  observedPid?: number
+  /** Override idle-retire process exit wait (testing). */
+  idleRetireWaitMs?: number
+  /** Invoked once deliberate retirement is proven (shutdownIfIdle accepted, shutdown acknowledged/cleanly exited, or stale-kill signal confirmed). */
+  onShutdownAccepted?: () => void
+  /** Invoked once the target daemon is verified exited/stopped (for one-time local PTY/relay teardown). */
+  onTargetStopped?: () => void
+}
+
 export type ReplacementPreflightOptions = {
   runtimeDir: string
   socketPath: string

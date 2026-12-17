@@ -1,9 +1,11 @@
 import type { DaemonReplaceReason } from '../../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { getDaemonExitClassification, takeLastDaemonExit } from '../../launch/daemon-exit-record'
 import { trackDaemonReplaced } from '../../observability/daemon-lifecycle-event'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { emitPendingDeaths, recordPendingDeath } from './daemon-death-tracker'
 import {
   exitMatchForIncarnation,
+  incarnationFromIdentity,
   recordUncertainPredecessor,
   sameObservedIncarnation,
   type DaemonDeathTracker,
@@ -61,6 +63,23 @@ export function promoteConfirmedUncertainPredecessors(
     }
   }
   tracker.uncertainPredecessors = stillUncertain
+}
+
+/** Queue a verified abnormal death for an unretired restart target (distinct from any committed successor). */
+export function queueUnretiredAbnormalTarget(
+  tracker: DaemonDeathTracker,
+  identity: DaemonEndpointIdentity | null | undefined,
+  options?: { exclude?: ObservedIncarnation | null; eligibleForFlush?: boolean }
+): void {
+  const targetInc = incarnationFromIdentity(identity ?? null)
+  if (
+    targetInc &&
+    (!options?.exclude || !sameObservedIncarnation(targetInc, options.exclude)) &&
+    (!targetInc.key || !tracker.retiredKeys.has(targetInc.key)) &&
+    getDaemonExitClassification(exitMatchForIncarnation(targetInc)) === 'abnormal'
+  ) {
+    recordPendingDeath(tracker, targetInc, { eligibleForFlush: options?.eligibleForFlush })
+  }
 }
 
 /** Re-enable flush eligibility for pending deaths that inherited it from an uncertain predecessor once abnormal exit arrives. */

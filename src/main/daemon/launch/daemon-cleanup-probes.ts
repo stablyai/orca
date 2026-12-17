@@ -16,7 +16,6 @@ import {
 } from './daemon-endpoint-exit-wait'
 import { getDaemonExitClassification, takeLastDaemonExit } from './daemon-exit-record'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
-import type { DaemonClient } from '../transport/client/daemon-client'
 import {
   DAEMON_UNAVAILABLE_RECONNECT_MESSAGE,
   DaemonConnectionLostError,
@@ -24,31 +23,16 @@ import {
   DaemonRequestTimeoutError
 } from '../protocol/daemon-errors'
 
-import type { OrphanedDaemonCleanupResult } from './daemon-spawner-types'
+import type {
+  CleanupDaemonForProtocolOptions,
+  OrphanedDaemonCleanupResult
+} from './daemon-spawner-types'
+
+export type { CleanupDaemonForProtocolOptions }
 
 export const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
-
-export type CleanupDaemonForProtocolOptions = {
-  isCanceled?: () => boolean
-  /** Only a manual restart of this app's own authenticated launch can recover a hung hello. */
-  ownedLaunchNonce?: string
-  waitForProcessExit?: boolean
-  onShutdownRequested?: () => void
-  /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */
-  idleOnly?: boolean
-  /** Reuse an already-connected adoption client so disconnecting it does not race idle self-retirement. */
-  existingClient?: DaemonClient
-  /** Leave a reused adoption client connected when shutdownIfIdle declines (busy) so handover/preservation has no zero-client gap. */
-  keepClientOnBusy?: boolean
-  /** Known incumbent PID used to verify process exit before treating an unconfirmed dead socket as retired. */
-  observedPid?: number
-  /** Override idle-retire process exit wait (testing). */
-  idleRetireWaitMs?: number
-  /** Invoked once deliberate retirement is proven (shutdownIfIdle accepted, shutdown acknowledged/cleanly exited, or stale-kill signal confirmed). */
-  onShutdownAccepted?: () => void
-  /** Invoked once the target daemon is verified exited/stopped (for one-time local PTY/relay teardown). */
-  onTargetStopped?: () => void
-}
+const OWNERSHIP_CHANGED_ERROR =
+  'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
 
 export function safeCallback(fn?: () => void): void {
   try {
@@ -76,16 +60,16 @@ export async function verifyUnackedShutdownExit(params: {
     params.target,
     { waitForProcessExit: true }
   )
-  if (waitResult.status === 'timeout') {
+  // Let any already-reaped local child 'exit' callback fire before refreshing exit proof and classification.
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  const targetExited =
+    waitResult.targetExited || isTargetDaemonProcessExited(params.observedPid, params.target)
+  if (!targetExited) {
+    if (waitResult.status === 'replaced') {
+      throw new DaemonEndpointOwnershipError(OWNERSHIP_CHANGED_ERROR)
+    }
     throw params.error
   }
-  if (!waitResult.targetExited) {
-    throw new DaemonEndpointOwnershipError(
-      'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
-    )
-  }
-  // Let any already-reaped local child 'exit' callback fire before classifying clean shutdown vs crash.
-  await new Promise<void>((resolve) => setImmediate(resolve))
   const exitMatch = {
     pid: params.observedPid,
     launchNonce: params.target?.launchNonce ?? null,
@@ -96,14 +80,16 @@ export async function verifyUnackedShutdownExit(params: {
     takeLastDaemonExit(undefined, exitMatch)
     shutdownAccepted = true
   }
-  if (waitResult.status === 'replaced') {
+  if (waitResult.status !== 'exited') {
     if (shutdownAccepted) {
       safeCallback(params.options?.onShutdownAccepted)
     }
     safeCallback(params.options?.onTargetStopped)
-    throw new DaemonEndpointOwnershipError(
-      'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
-    )
+    if (waitResult.status === 'replaced') {
+      throw new DaemonEndpointOwnershipError(OWNERSHIP_CHANGED_ERROR)
+    }
+    // Retain the launch guard when endpoint/PID absence is still unconfirmed despite proven target exit.
+    throw params.error
   }
   return { shutdownAccepted }
 }
@@ -131,18 +117,19 @@ export async function settleNonIdleShutdownExit(params: {
         acceptUnlinkedAfterRetire: params.observedPid === process.pid
       }
     )
-    if (waitResult.status === 'replaced') {
-      if (waitResult.targetExited) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    const targetExited =
+      waitResult.targetExited || isTargetDaemonProcessExited(params.observedPid, params.target)
+    if (waitResult.status !== 'exited') {
+      if (targetExited) {
         if (params.shutdownAccepted) {
           safeCallback(params.options?.onShutdownAccepted)
         }
         safeCallback(params.options?.onTargetStopped)
       }
-      throw new DaemonEndpointOwnershipError(
-        'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
-      )
-    }
-    if (waitResult.status !== 'exited') {
+      if (waitResult.status === 'replaced') {
+        throw new DaemonEndpointOwnershipError(OWNERSHIP_CHANGED_ERROR)
+      }
       // Require endpoint shutdown before replacement; the old daemon may still be disposing terminals.
       throw new Error('Timed out waiting for daemon self-shutdown')
     }
@@ -278,12 +265,11 @@ export async function waitForShutdownExitOrTakeover(
     ) {
       return { status: 'exited', targetExited: true }
     }
-    const targetExited = isTargetDaemonProcessExited(observedPid, target)
     if (await hasDifferentLiveOwnerInPidFile(pidPath, observedPid, target)) {
-      return { status: 'replaced', targetExited }
+      return { status: 'replaced', targetExited: isTargetDaemonProcessExited(observedPid, target) }
     }
     if (
-      targetExited &&
+      isTargetDaemonProcessExited(observedPid, target) &&
       (await isDaemonProcessConfirmedExited(pidPath, undefined, {
         acceptUnlinkedAfterRetire: true
       }))
@@ -308,7 +294,10 @@ export async function waitForShutdownExitOrTakeover(
         return recheck === 'connected' ? { status: 'replaced', targetExited: true } : null
       }
       if (await hasDifferentLiveOwnerInPidFile(pidPath, observedPid, target)) {
-        return { status: 'replaced', targetExited: false }
+        return {
+          status: 'replaced',
+          targetExited: isTargetDaemonProcessExited(observedPid, target)
+        }
       }
     }
     return null
@@ -321,5 +310,10 @@ export async function waitForShutdownExitOrTakeover(
     }
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
-  return (await checkOnce()) ?? { status: 'timeout', targetExited: false }
+  return (
+    (await checkOnce()) ?? {
+      status: 'timeout',
+      targetExited: isTargetDaemonProcessExited(observedPid, target)
+    }
+  )
 }

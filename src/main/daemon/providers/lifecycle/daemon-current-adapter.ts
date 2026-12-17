@@ -5,7 +5,6 @@ import {
   pendingHostUninstallValidation
 } from '../../../startup/quit/host-shutdown-state'
 import { takeDaemonAdoptionLeaseRelease } from '../../launch/daemon-endpoint-adoption'
-import { getDaemonExitClassification } from '../../launch/daemon-exit-record'
 import { DaemonCrashLoopError } from '../../launch/daemon-respawn-throttle'
 import {
   getDaemonPidPath,
@@ -27,7 +26,6 @@ import {
   type DaemonDeathTracker
 } from './daemon-death-tracker'
 import {
-  exitMatchForIncarnation,
   incarnationFromHandle,
   incarnationFromIdentity,
   incarnationFromOwner,
@@ -41,6 +39,7 @@ import {
   markPendingEligibleForFlush,
   promoteConfirmedUncertainPredecessors,
   promoteEligibleAbnormalPending,
+  queueUnretiredAbnormalTarget,
   recheckAbnormalIncarnations
 } from './daemon-recovery-reconciliation'
 import { runIntentionalDaemonReplacement } from './daemon-replacement-settlement'
@@ -121,6 +120,14 @@ export function noteDaemonIncarnationRetiredByRestart(
   retireProvenIncarnation(getDeathTracker(spawner), identity)
 }
 
+/** Queue a verified abnormal death for a stopped restart target if it was not deliberately retired. */
+export function noteDaemonIncarnationStoppedByRestart(
+  spawner: DaemonSpawner,
+  identity: DaemonEndpointIdentity
+): void {
+  queueUnretiredAbnormalTarget(getDeathTracker(spawner), identity)
+}
+
 /** Revive a daemon observed live on direct authenticated reconnect so future exits are never suppressed. */
 export function noteDaemonIncarnationObservedLive(
   spawner: DaemonSpawner,
@@ -137,15 +144,10 @@ export function reconcilePendingDeathsOnRestartCommit(
   const tracker = getDeathTracker(spawner)
   promoteConfirmedUncertainPredecessors(tracker)
   const nextInc = incarnationFromHandle(spawner.getHandle())
-  const targetInc = incarnationFromIdentity(replacedTarget ?? null)
-  if (
-    targetInc &&
-    (!nextInc || !sameObservedIncarnation(targetInc, nextInc)) &&
-    (!targetInc.key || !tracker.retiredKeys.has(targetInc.key)) &&
-    getDaemonExitClassification(exitMatchForIncarnation(targetInc)) === 'abnormal'
-  ) {
-    recordPendingDeath(tracker, targetInc, { eligibleForFlush: true })
-  }
+  queueUnretiredAbnormalTarget(tracker, replacedTarget, {
+    exclude: nextInc,
+    eligibleForFlush: true
+  })
   if (nextInc) {
     // A late timeout from the outgoing adapter must never emit or retire the newly committed successor.
     tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, nextInc))

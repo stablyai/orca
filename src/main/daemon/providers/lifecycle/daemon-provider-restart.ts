@@ -29,6 +29,7 @@ import { adoptRetainedRelay } from '../routing/daemon-legacy-adapters'
 import {
   createCurrentDaemonAdapter,
   noteDaemonIncarnationRetiredByRestart,
+  noteDaemonIncarnationStoppedByRestart,
   reconcilePendingDeathsOnRestartCommit
 } from './daemon-current-adapter'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
@@ -198,6 +199,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       return
     }
     notified = true
+    safeCallback(() => noteDaemonIncarnationStoppedByRestart(currentSpawner, expectedOwner))
     const restartExit = { replacedByRestart: true as const, cause: HOST_LOST_EXIT_CAUSE }
     safeCallback(() => currentOnly.fanoutSyntheticExits(-1, restartExit))
     if (currentAdapter instanceof DegradedDaemonPtyProvider) {
