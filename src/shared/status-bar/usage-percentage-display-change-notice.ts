@@ -7,6 +7,9 @@ export function resolveUsagePercentageDisplayChangeNoticeDismissed(args: {
   if (args.rawDismissed === true) {
     return true
   }
+  if (args.rawDismissed === false) {
+    return false
+  }
   if (!args.isExistingProfile) {
     return true
   }

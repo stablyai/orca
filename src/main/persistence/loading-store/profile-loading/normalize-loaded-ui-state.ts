@@ -12,6 +12,7 @@ import {
 } from '../../../../shared/worktree/row-display/card-properties'
 import { isExistingPersistedProfile } from '../../../../shared/sidebar-list/sections/project-order-manual-default-notice'
 import { resolveUsagePercentageDisplayChangeNoticeDismissed } from '../../../../shared/status-bar/usage-percentage-display-change-notice'
+import { DEFAULT_USAGE_PERCENTAGE_DISPLAY } from '../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizePersistedWorkspaceStatuses } from '../../../../shared/workspace/status/workspace-statuses'
 import {
   normalizeNotificationsMutedByWorktree,
@@ -173,6 +174,12 @@ export function normalizeLoadedUiState(
   ) {
     markNeedsSave()
   }
+  const migrateUsagePercentageDisplayToRemaining =
+    parsed.ui?._usagePaceRemainingDefaultMigrated !== true &&
+    parsed.ui?.usagePercentageDisplay === 'used'
+  if (parsed.ui?._usagePaceRemainingDefaultMigrated !== true) {
+    markNeedsSave()
+  }
   // Only upgraded profiles on the new default need the usage-display notice.
   const percentageNoticeDismissed = resolveUsagePercentageDisplayChangeNoticeDismissed({
     rawDismissed: parsed.ui?.usagePercentageDisplayChangeNoticeDismissed,
@@ -228,6 +235,9 @@ export function normalizeLoadedUiState(
     rightSidebarOpen,
     rightSidebarTab: normalizeRightSidebarTab(parsed.ui?.rightSidebarTab),
     rightSidebarExplorerView,
+    ...(migrateUsagePercentageDisplayToRemaining
+      ? { usagePercentageDisplay: DEFAULT_USAGE_PERCENTAGE_DISPLAY }
+      : {}),
     setupGuideSidebarDismissed,
     usagePercentageDisplayChangeNoticeDismissed,
     statusBarCompactChangeNoticeDismissed,

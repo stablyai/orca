@@ -193,6 +193,8 @@ export type PersistedUIState = {
   statusBarVisible: boolean
   /** Why: this is client-side presentation, not a provider/account or execution-host setting. */
   usagePercentageDisplay?: UsagePercentageDisplay
+  /** One-shot migration moving pre-pace profiles from legacy 'used' default to 'remaining' headroom. */
+  _usagePaceRemainingDefaultMigrated?: boolean
   /** Client-side footer presentation; verbose preserves the pre-roster all-window default. */
   statusBarUsageMode?: StatusBarUsageMode
   /** Machine the usage popover shows; null or absent follows the focused workspace. */

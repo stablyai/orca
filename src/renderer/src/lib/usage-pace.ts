@@ -8,7 +8,7 @@ import type { UsagePercentageDisplay } from '../../../shared/agent-usage/display
 
 const MINUTE_MS = 60_000
 const EXHAUSTED_REMAINING_THRESHOLD = 0.5
-const WARNING_DELTA_THRESHOLD = 8
+const WARNING_DELTA_THRESHOLD = 5
 const CRITICAL_DELTA_THRESHOLD = 18
 
 export type UsagePaceBand =
@@ -62,17 +62,19 @@ type ColorStop = {
 }
 
 // Continuous HSL spectrum over surplusDelta = remainingPercent - remainingTimePercent:
-// Deep Red (strong deficit) -> Red-Orange -> Orange -> Amber -> Yellow-Green (on pace) -> Lime -> Green -> Emerald -> Turquoise (strong surplus).
+// Deep Red (strong deficit) -> Red-Orange -> Orange -> Amber -> Warm Yellow-Green (on pace) -> Lime -> Clear Green -> Emerald-Turquoise (strong surplus).
+// Tuned so small deficits (-5% to -7%) read clearly orange and strong surpluses (+20% to +25%) read clear green.
 export const SURPLUS_DELTA_STOPS: readonly ColorStop[] = [
-  { value: -38, h: 0, s: 84, l: 49 },
-  { value: -24, h: 14, s: 90, l: 51 },
-  { value: -14, h: 30, s: 94, l: 51 },
-  { value: -6, h: 47, s: 92, l: 50 },
-  { value: 0, h: 66, s: 74, l: 47 },
-  { value: 3, h: 96, s: 66, l: 46 },
-  { value: 10, h: 134, s: 68, l: 45 },
-  { value: 22, h: 156, s: 74, l: 44 },
-  { value: 40, h: 172, s: 78, l: 42 }
+  { value: -30, h: 0, s: 84, l: 50 },
+  { value: -18, h: 12, s: 90, l: 52 },
+  { value: -10, h: 22, s: 95, l: 53 },
+  { value: -5, h: 30, s: 95, l: 54 },
+  { value: -2, h: 42, s: 92, l: 50 },
+  { value: 0, h: 58, s: 82, l: 48 },
+  { value: 5, h: 102, s: 68, l: 46 },
+  { value: 15, h: 138, s: 70, l: 45 },
+  { value: 25, h: 146, s: 72, l: 45 },
+  { value: 45, h: 168, s: 76, l: 43 }
 ]
 
 // Fallback continuous spectrum when no reset schedule exists, indexed by remainingPercent (0..100).
@@ -137,8 +139,8 @@ function makeHslPalette(h: number, s: number, l: number): Omit<UsagePaceColor, '
   const sr = Math.round(s)
   const lr = Math.round(l)
   const endLight = Math.round(clampRange(l + 6, 32, 66))
-  // Tuned for legible contrast on both dark and light surfaces.
-  const darkL = hr >= 42 && hr <= 100 ? 70 : 72
+  // Tuned for legible contrast and vibrant hue recognition on both dark and light surfaces.
+  const darkL = hr < 15 ? 66 : hr <= 45 ? 63 : hr <= 100 ? 64 : 60
   const lightL = hr >= 42 && hr <= 85 ? 30 : 34
   const lightS = Math.min(92, Math.max(58, sr))
 
@@ -177,7 +179,7 @@ export function computeUsagePaceColor(
       band = 'critical'
     } else if (surplusDelta <= -WARNING_DELTA_THRESHOLD) {
       band = 'warning'
-    } else if (surplusDelta <= -4) {
+    } else if (surplusDelta <= -2) {
       band = 'elevated'
     } else if (surplusDelta < 3) {
       band = 'on-pace'

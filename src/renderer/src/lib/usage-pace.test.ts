@@ -73,7 +73,7 @@ describe('evaluateUsagePace', () => {
     expect(unused.remainingTimePercent).toBe(40)
     expect(unused.surplusDelta).toBe(60)
     expect(unused.color.band).toBe('strong-surplus')
-    expect(unused.color.hue).toBe(172)
+    expect(unused.color.hue).toBe(168)
 
     const exhausted = evaluateUsagePace(
       { usedPercent: 100, windowMinutes: 300, resetsAt: NOW + 2 * HOUR_MS },
@@ -117,7 +117,9 @@ describe('evaluateUsagePace', () => {
 
 describe('computeUsagePaceColor continuous spectrum', () => {
   it('interpolates hue monotonically across all deficit, on-pace, and surplus zones', () => {
-    const deltas = [-45, -38, -30, -24, -18, -14, -10, -6, -3, 0, 3, 7, 10, 16, 22, 31, 40, 55]
+    const deltas = [
+      -45, -30, -24, -18, -14, -10, -7, -6.3, -5, -2, 0, 3, 5, 10, 15, 20.4, 24, 25, 35, 45, 60
+    ]
     const hues = deltas.map((delta) => computeUsagePaceColor(50, delta).hue)
 
     for (let i = 1; i < hues.length; i++) {
@@ -125,17 +127,80 @@ describe('computeUsagePaceColor continuous spectrum', () => {
     }
 
     // Check exact anchor hues at key stops
-    expect(computeUsagePaceColor(50, -38).hue).toBe(SURPLUS_DELTA_STOPS[0]!.h)
-    expect(computeUsagePaceColor(50, 0).hue).toBe(66)
-    expect(computeUsagePaceColor(50, 40).hue).toBe(172)
+    expect(computeUsagePaceColor(50, -30).hue).toBe(SURPLUS_DELTA_STOPS[0]!.h)
+    expect(computeUsagePaceColor(50, -5).hue).toBe(30)
+    expect(computeUsagePaceColor(50, 0).hue).toBe(58)
+    expect(computeUsagePaceColor(50, 25).hue).toBe(146)
+    expect(computeUsagePaceColor(50, 45).hue).toBe(168)
 
     // Verify bands across zones
     expect(computeUsagePaceColor(50, -20).band).toBe('critical')
-    expect(computeUsagePaceColor(50, -10).band).toBe('warning')
-    expect(computeUsagePaceColor(50, -5).band).toBe('elevated')
+    expect(computeUsagePaceColor(50, -6.3).band).toBe('warning')
+    expect(computeUsagePaceColor(50, -3).band).toBe('elevated')
     expect(computeUsagePaceColor(50, 0).band).toBe('on-pace')
     expect(computeUsagePaceColor(50, 10).band).toBe('surplus')
-    expect(computeUsagePaceColor(50, 25).band).toBe('strong-surplus')
+    expect(computeUsagePaceColor(50, 24).band).toBe('strong-surplus')
+  })
+
+  it('matches live Mission Control pace scenarios (Codex 7d, Claude 7d/F7d, Claude 5h, 20% left, reset countdown)', () => {
+    // Codex 7d: 51% used -> 49% remaining, 48h left (28.6%) -> +20.4% surplus -> clear green, bar right of marker
+    const codex7d = evaluateUsagePace(
+      { usedPercent: 51, windowMinutes: 10_080, resetsAt: NOW + 48 * HOUR_MS },
+      NOW
+    )
+    expect(codex7d.remainingPercent).toBe(49)
+    expect(codex7d.remainingTimePercent).toBeCloseTo(28.6, 1)
+    expect(codex7d.surplusDelta).toBeCloseTo(20.4, 1)
+    expect(codex7d.remainingPercent).toBeGreaterThan(codex7d.remainingTimePercent!)
+    expect(codex7d.color.band).toBe('strong-surplus')
+    expect(codex7d.color.hue).toBeGreaterThanOrEqual(138)
+    expect(codex7d.color.hue).toBeLessThanOrEqual(150)
+
+    // Claude 7d / F7d: 48% used -> 52% remaining, 4d 2h (98h) left (58.3%) -> -6.3% deficit -> vivid orange, bar left of marker
+    const claude7d = evaluateUsagePace(
+      { usedPercent: 48, windowMinutes: 10_080, resetsAt: NOW + 98 * HOUR_MS },
+      NOW
+    )
+    expect(claude7d.remainingPercent).toBe(52)
+    expect(claude7d.remainingTimePercent).toBeCloseTo(58.3, 1)
+    expect(claude7d.surplusDelta).toBeCloseTo(-6.3, 1)
+    expect(claude7d.remainingPercent).toBeLessThan(claude7d.remainingTimePercent!)
+    expect(claude7d.color.band).toBe('warning')
+    expect(claude7d.color.hue).toBeGreaterThanOrEqual(24)
+    expect(claude7d.color.hue).toBeLessThanOrEqual(32)
+
+    // Claude 5h: 32% used -> 68% remaining, 2h 12m (132m) left (44%) -> +24% surplus -> clear green, bar right of marker
+    const claude5h = evaluateUsagePace(
+      { usedPercent: 32, windowMinutes: 300, resetsAt: NOW + 132 * 60_000 },
+      NOW
+    )
+    expect(claude5h.remainingPercent).toBe(68)
+    expect(claude5h.remainingTimePercent).toBe(44)
+    expect(claude5h.surplusDelta).toBe(24)
+    expect(claude5h.remainingPercent).toBeGreaterThan(claude5h.remainingTimePercent!)
+    expect(claude5h.color.band).toBe('strong-surplus')
+    expect(claude5h.color.hue).toBeGreaterThanOrEqual(140)
+    expect(claude5h.color.hue).toBeLessThanOrEqual(150)
+
+    // Last 20% remaining -> 20% left-aligned bar width
+    const lowTank = evaluateUsagePace(
+      { usedPercent: 80, windowMinutes: 300, resetsAt: NOW + 60 * 60_000 },
+      NOW
+    )
+    expect(lowTank.remainingPercent).toBe(20)
+    expect(getUsagePaceBarFillStyle(lowTank.color, lowTank.remainingPercent).width).toBe('20%')
+
+    // Reset approaching -> marker moves strictly right-to-left down to 0% at reset
+    const markers = [300, 180, 132, 30, 0].map((minsLeft) =>
+      getUsagePaceBarMarkerPercent(
+        evaluateUsagePace(
+          { usedPercent: 30, windowMinutes: 300, resetsAt: NOW + minsLeft * 60_000 },
+          NOW
+        ),
+        'remaining'
+      )
+    )
+    expect(markers).toEqual([100, 60, 44, 10, 0])
   })
 
   it('produces valid CSS custom properties and bar fill styles', () => {
