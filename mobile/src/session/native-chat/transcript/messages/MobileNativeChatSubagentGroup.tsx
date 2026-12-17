@@ -71,7 +71,7 @@ function SubagentRow({
 }): React.JSX.Element {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const [sheetOpen, setSheetOpen] = useState(false)
+  const [sheet, setSheet] = useState<'closed' | 'open' | 'closing'>('closed')
   const state = normalizeSubagentState(agent.state)
   const details = subagentDetails(agent, t)
   const result =
@@ -110,14 +110,15 @@ function SubagentRow({
         valueTone={state === 'failed' ? 'failed' : undefined}
         disclosureKey={`subagent:${groupId}:${agent.id}`}
         fontScale={fontScale}
-        onOpen={details ? () => setSheetOpen(true) : undefined}
+        onOpen={details ? () => setSheet('open') : undefined}
       >
         <MobileNativeChatEventName>{agent.label}</MobileNativeChatEventName>
       </MobileNativeChatEventRow>
-      {details ? (
+      {details && sheet !== 'closed' ? (
         <MobileNativeChatSubagentSheet
-          visible={sheetOpen}
-          onClose={() => setSheetOpen(false)}
+          visible={sheet === 'open'}
+          onClose={() => setSheet('closing')}
+          onAfterClose={() => setSheet((current) => (current === 'closing' ? 'closed' : current))}
           title={agent.label}
           subtitle={[
             state === 'failed'

@@ -19,7 +19,8 @@ import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-d
 import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
 
-type InstalledRecords = LoadedAgentSessionStoreState & Pick<JournalSqlStoredRecords, 'deletedChats'>
+type InstalledRecords = LoadedAgentSessionStoreState &
+  Pick<JournalSqlStoredRecords, 'deletedChats' | 'hasSavedChats'>
 
 /** The runtime owns workers, never a writable connection or a retained chat projection. */
 type JournalSqlDatabaseOptions = {
@@ -71,6 +72,7 @@ export class JournalSqlDatabase {
       options,
       this.readOnly ? null : stateDirectory
     )
+    writer.isBusy = () => this.activity.active || this.sending.active || this.maintenance.active
   }
 
   static async open(
@@ -218,23 +220,23 @@ export class JournalSqlDatabase {
   }
 
   openSession(
-    identity: AgentSessionJournalIdentity,
+    { sessionId, workspaceId }: AgentSessionJournalIdentity,
     savedAt = Date.now(),
     recover?: JournalOpenRecovery,
     signal?: AbortSignal
   ) {
     signal?.throwIfAborted()
-    return this.serialize(identity.sessionId, async () => {
+    return this.serialize(sessionId, async () => {
       signal?.throwIfAborted()
       assertJournalChatReadable(this.readOnly)
-      let epoch = await this.conversions.ensure(identity.sessionId)
+      let epoch = await this.conversions.ensure(sessionId)
       if (epoch === null) {
         signal?.throwIfAborted()
         const founded = await this.writer.maintain({
           kind: 'import-finish',
           header: {
-            sessionId: identity.sessionId,
-            workspaceId: identity.workspaceId,
+            sessionId,
+            workspaceId,
             epoch: randomUUID(),
             head: {
               lastSequence: 0,
@@ -252,10 +254,10 @@ export class JournalSqlDatabase {
           throw new Error('founded journal has no physical epoch')
         }
         epoch = founded
-        this.conversions.rememberReady(identity.sessionId, epoch)
+        this.conversions.rememberReady(sessionId, epoch)
       }
       signal?.throwIfAborted()
-      const target = { sessionId: identity.sessionId, epoch, ownerToken: randomUUID() }
+      const target = { sessionId, epoch, ownerToken: randomUUID() }
       try {
         const operation = { kind: 'open' as const, recover }
         return { target, commit: await this.writer.write({ target, operation, savedAt }) }
@@ -264,10 +266,7 @@ export class JournalSqlDatabase {
           throw error
         }
       }
-      const head = await this.readers.point({
-        sessionId: identity.sessionId,
-        operation: { kind: 'metadata' }
-      })
+      const head = await this.readers.point({ sessionId, operation: { kind: 'metadata' } })
       if (head.kind !== 'metadata') {
         throw new Error('journal reader returned no opening head')
       }

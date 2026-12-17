@@ -281,7 +281,12 @@ export const takeOverWorkspace = (
     ({ sessionId }) => sessionId
   )
 
-export { readBotAvatarPng, readBotGenerationRevision, uploadBotAvatar } from './bot-avatar-rpc'
+export {
+  readBotAvatarPng,
+  readBotAvatarUpload,
+  readBotGenerationRevision,
+  uploadBotAvatar
+} from './bot-avatar-rpc'
 
 export const deleteBot = async (
   bot: BotRef,

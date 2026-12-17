@@ -276,16 +276,14 @@ export function createStructuredAgentSessionConversationLifetime(
     signal: shutdown.signal,
     /** Reuse open handles without waiting for startup; serialize new opens. Use before await because close may drop them. */
     conversation: async (sessionId: string): Promise<StructuredAgentSessionHostSession> => {
+      shutdown.signal.throwIfAborted()
       const open = sessions.get(sessionId)
       if (open) {
         readRefusals.forget(sessionId)
         return open
       }
-      const record = deps().store.getConversation(sessionId)
-      if (!record) {
-        throw agentSessionRefusalError('agent_session_identity_required', {
-          reason: 'recordMissing'
-        })
+      if (!deps().store.getConversation(sessionId)) {
+        throw missingRecord()
       }
       return serialize(sessionId, async () => {
         // Recheck at execution: queued reads may run after quit.
@@ -295,9 +293,7 @@ export function createStructuredAgentSessionConversationLifetime(
         })
         shutdown.signal.throwIfAborted()
         if (!session) {
-          throw agentSessionRefusalError('agent_session_identity_required', {
-            reason: 'recordMissing'
-          })
+          throw missingRecord()
         }
         readRefusals.forget(sessionId)
         return session
@@ -325,4 +321,8 @@ export function createStructuredAgentSessionConversationLifetime(
       })
     }
   }
+}
+
+function missingRecord(): AgentSessionRefusalError {
+  return agentSessionRefusalError('agent_session_identity_required', { reason: 'recordMissing' })
 }
