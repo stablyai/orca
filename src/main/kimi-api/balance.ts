@@ -1,27 +1,19 @@
 import { createHash } from 'node:crypto'
 import {
   canPollKimi,
+  emptyKimiBalance as empty,
+  type KimiReplaceArgs,
+  type KimiReplaceResult,
   type KimiBalance,
   type KimiRefreshArgs,
   type KimiRefreshResult
 } from '../../shared/agent-usage/kimi-api'
 import type { MainHttpClient } from '../network/http-client'
-import { requestBalance } from './balance-request'
+import { startBalanceRequest, type PendingBalanceRequest } from './balance-request'
 import { createRetryDeadlines } from './retry-deadlines'
 import type { createKimiVault } from './vault'
 
 type Vault = ReturnType<typeof createKimiVault>
-const empty: KimiBalance = {
-  configured: false,
-  hidden: false,
-  automatic: false,
-  preferenceRevision: 0,
-  pendingAutomatic: null,
-  entry: null,
-  updatedAt: null,
-  retryAt: null,
-  error: null
-}
 const pollMs = 15 * 60_000
 
 /** Serialize credential changes, but never block clear or replace on the network. */
@@ -30,9 +22,7 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
   let identity: string | null = null
   let confirmedIdentity: string | null = null
   let legacyHidden = false
-  let pending:
-    | { controller: AbortController; result: Promise<KimiBalance>; denied: boolean }
-    | undefined
+  let pending: PendingBalanceRequest | undefined
   const limits = createRetryDeadlines()
   let lastAttempt: number | null = null
   let failedChange: { requested: string | null } | undefined
@@ -68,6 +58,11 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
     return state
   }
   function publishPreference(value: KimiBalance) {
+    if (pending?.revokedBy(value)) {
+      pending.controller.abort()
+      lastAttempt = pending.previousAttempt
+      pending = undefined
+    }
     return publish({ ...value, preferenceRevision: state.preferenceRevision + 1 })
   }
   function reset(
@@ -165,12 +160,8 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
         stale ||
         (manual && previous !== requestedIdentity && (previous !== null || failedChange))
       ) {
-        return {
-          result: Promise.resolve({
-            ...limits.apply(identity, state),
-            refreshSkipped: 'stale' as const
-          })
-        }
+        const snapshot = limits.apply(identity, state)
+        return { result: Promise.resolve({ ...snapshot, refreshSkipped: 'stale' as const }) }
       }
       if (pending) {
         return pending
@@ -185,10 +176,11 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
       ) {
         return { result: Promise.resolve(limits.apply(identity, state)) }
       }
+      const previousAttempt = lastAttempt
       lastAttempt = now
-      const controller = new AbortController()
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)])
-      const result = requestBalance(client, key, signal).then((response) => {
+      const request = startBalanceRequest(client, key, manual)
+      const { controller } = request
+      const result = request.response.then((response) => {
         // A refresh may already be queued behind a slow replacement. Block it on receipt.
         if (response.retryAt) {
           limits.record(requestedIdentity, response.retryAt)
@@ -202,7 +194,7 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
             if (response.retryAt && identity === requestedIdentity && state.configured) {
               return publish(state)
             }
-            return state
+            return { ...state, refreshSkipped: 'stale' as const }
           }
           // Detect a second process changing the file while the request was in flight.
           const current = await currentKey()
@@ -230,7 +222,7 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
           return publish({ ...state, ...response, updatedAt: Date.now() })
         })
       })
-      pending = { controller, result, denied: false }
+      pending = { ...request, previousAttempt, result, denied: false }
       return pending
     }).then((task) => task.result)
   }
@@ -280,9 +272,16 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
         }
         return state
       }),
-    replace: (key: string | null) =>
+    replace: (...[key, revision]: KimiReplaceArgs): Promise<KimiReplaceResult> =>
       ordered(async () => {
-        if (key !== null && (typeof key !== 'string' || !/^[!-~]{1,4096}$/.test(key.trim()))) {
+        if (key === null) {
+          if (revision === state.preferenceRevision) {
+            await currentKey()
+          }
+          if (revision !== state.preferenceRevision) {
+            return { ...state, removalSkipped: 'stale' as const }
+          }
+        } else if (typeof key !== 'string' || !/^[!-~]{1,4096}$/.test(key.trim())) {
           throw new Error('Invalid API key')
         }
         const requested = key ? createHash('sha256').update(key.trim()).digest('hex') : null

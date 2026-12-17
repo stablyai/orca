@@ -27,7 +27,7 @@ export function KimiAccountsSection() {
   const [saving, setSaving] = useState(false)
   const manual = useKimiRefresh(balance?.preferenceRevision, balance?.updatedAt)
   const busy = saving || manual.busy
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<'stale' | 'failed' | null>(null)
   const api = window.api?.kimiApi
   if (!api) {
     return null
@@ -35,11 +35,11 @@ export function KimiAccountsSection() {
   async function update(action: () => Promise<unknown>, clearDraft = false) {
     manual.clear()
     setSaving(true)
-    setFailed(false)
+    setFailure(null)
     if (clearDraft) {
       setDraft('')
     }
-    await runWithFinally(action, () => setSaving(false)).catch(() => setFailed(true))
+    await runWithFinally(action, () => setSaving(false)).catch(() => setFailure('failed'))
   }
   const configured = balance?.configured === true
   const pendingAutomatic = balance?.pendingAutomatic
@@ -94,7 +94,7 @@ export function KimiAccountsSection() {
             variant="outline"
             disabled={busy || !canRefreshKimi(balance)}
             onClick={() => {
-              setFailed(false)
+              setFailure(null)
               void manual.refresh()
             }}
           >
@@ -154,7 +154,14 @@ export function KimiAccountsSection() {
               size="xs"
               variant="ghost"
               disabled={busy}
-              onClick={() => void update(() => api.replace(null), true)}
+              onClick={() =>
+                void update(async () => {
+                  const result = await api.replace(null, balance.preferenceRevision)
+                  if (result.removalSkipped === 'stale') {
+                    setFailure('stale')
+                  }
+                }, true)
+              }
             >
               {t('kimiApi.remove', 'Remove local key')}
             </Button>
@@ -165,9 +172,14 @@ export function KimiAccountsSection() {
             {changeErrors[balance.keyChangeError]}
           </p>
         )}
-        {failed && (
+        {failure && (
           <p role="alert" className="text-destructive">
-            {t('kimiApi.failed', 'Change failed. Check the key and OS keychain.')}
+            {failure === 'stale'
+              ? t(
+                  'kimiApi.removalSkipped',
+                  'Settings changed. This removal was skipped. Check the current status before retrying.'
+                )
+              : t('kimiApi.failed', 'Change failed. Check the key and OS keychain.')}
           </p>
         )}
         <KimiRefreshError error={manual.error} />

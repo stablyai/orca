@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { canPollKimi, canRefreshKimi } from '../../shared/agent-usage/kimi-api'
-import { manualRefresh, marker, sample, setAutomatic, setup } from './balance-service-fixture'
+import {
+  changeKey,
+  manualRefresh,
+  marker,
+  sample,
+  setAutomatic,
+  setup
+} from './balance-service-fixture'
 
 describe('Kimi mainland account balance', () => {
   it('defaults to offline, coalesces windows, only sends to the fixed CN endpoint and emits empty events', async () => {
@@ -84,7 +91,7 @@ describe('Kimi mainland account balance', () => {
     })
     const first = manualRefresh(service)
     await started.promise
-    await service.replace(next)
+    await changeKey(service, next)
     late.resolve(Response.json(sample()))
     expect((await first).entry).toBeNull()
     expect((await service.read()).configured).toBe(next !== null)
@@ -146,7 +153,7 @@ it('restores explicit opt-in across restarts without restoring a balance or shar
   await restored.replace('next')
   expect((await restart().read()).automatic).toBe(false)
   await setAutomatic(restored, true)
-  await restored.replace(null)
+  await changeKey(restored, null)
   expect((await restart().read()).configured).toBe(false)
 })
 
@@ -236,7 +243,7 @@ it('can manually retry an initially inaccessible vault but never queries without
     error: null,
     entry: { total: 42.5 }
   })
-  await service.replace(null)
+  await changeKey(service, null)
   expect(canRefreshKimi(await service.read())).toBe(false)
   expect((await manualRefresh(service)).entry).toBeNull()
 })
@@ -292,12 +299,12 @@ it('honors Retry-After by key across resets, failed changes, removal and switchi
     const writes = vi.spyOn(vault, 'replace')
     for (const next of ['other', null]) {
       writes.mockRejectedValueOnce(new Error(marker))
-      expect((await service.replace(next)).keyChangeError).toBe('different')
+      expect((await changeKey(service, next)).keyChangeError).toBe('different')
       expect(await manualRefresh(service)).toMatchObject(limited)
     }
     await service.replace('other')
     expect((await manualRefresh(service)).entry?.total).toBe(42.5)
-    await service.replace(null)
+    await changeKey(service, null)
     await service.replace(marker)
     await setAutomatic(service, true)
     clock.mockReturnValue(1_119_999)
@@ -401,7 +408,7 @@ it.each([marker, 'other', null])(
     const first = manualRefresh(service)
     await started.promise
     const prior = await service.read()
-    const mutation = service.replace(next)
+    const mutation = changeKey(service, next)
     await writing.promise
     const queued = service.refresh(true, prior.preferenceRevision)
     response.resolve(new Response(null, { status: 429, headers: { 'Retry-After': '120' } }))
@@ -515,7 +522,7 @@ it.each(['read', 'replace', 'remove'])(
         expect((await service.read()).error).toBe('storage')
       } else {
         vi.spyOn(vault, 'replace').mockRejectedValueOnce(new Error(marker))
-        await service.replace(operation === 'remove' ? null : 'other')
+        await changeKey(service, operation === 'remove' ? null : 'other')
       }
       clock.mockReturnValue(899_999)
       await service.refresh(false)
@@ -602,7 +609,7 @@ it.each([true, false])(
 
 it('reports when no key can be found after a failed save', async () => {
   const { service, vault } = setup(async () => Response.json(sample()))
-  await service.replace(null)
+  await changeKey(service, null)
   vi.spyOn(vault, 'replace').mockRejectedValueOnce(new Error(marker))
   expect(await service.replace('new-secret')).toMatchObject({
     configured: false,
@@ -666,13 +673,13 @@ it('drops old visibility on removal and ignores the legacy hint when no key rema
   const { service, restart } = setup(async () => Response.json(sample()))
   const hidden = await service.read('legacy-hidden')
   await service.visibility(true, hidden.preferenceRevision)
-  await service.replace(null)
+  await changeKey(service, null)
   expect((await service.read('legacy-hidden')).hidden).toBe(false)
   const next = await service.replace('second')
   expect(next.hidden).toBe(false)
   await service.visibility(false, next.preferenceRevision)
   expect((await service.replace('third')).hidden).toBe(true)
-  expect((await service.replace(null)).hidden).toBe(false)
+  expect((await changeKey(service, null)).hidden).toBe(false)
   expect((await restart().read('legacy-hidden')).hidden).toBe(false)
 })
 

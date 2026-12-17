@@ -47,9 +47,12 @@ export function registerKimiHandlers(ipc: IpcHandleRegistrar) {
     }
     return service.refresh(manual, revision)
   })
-  ipc.handle('kimiApi:replace', (event, key: unknown) => {
+  ipc.handle('kimiApi:replace', (event, key: unknown, revision: unknown) => {
     check(event)
-    if (key !== null && typeof key !== 'string') {
+    if (key === null && typeof revision === 'number' && Number.isSafeInteger(revision)) {
+      return service.replace(null, revision)
+    }
+    if (typeof key !== 'string') {
       throw new Error('Invalid API key')
     }
     return service.replace(key)

@@ -24,6 +24,18 @@ export type KimiBalance = {
     | null
 }
 
+export const emptyKimiBalance: KimiBalance = {
+  configured: false,
+  hidden: false,
+  automatic: false,
+  preferenceRevision: 0,
+  pendingAutomatic: null,
+  entry: null,
+  updatedAt: null,
+  retryAt: null,
+  error: null
+}
+
 // An unconfirmed write pauses polling even when the new value is already readable.
 export function canPollKimi(balance: KimiBalance | null): boolean {
   return (
@@ -43,11 +55,14 @@ export function canRefreshKimi(balance: KimiBalance | null): boolean {
 export type KimiRefreshResult = KimiBalance & { refreshSkipped?: 'stale' }
 export type KimiRefreshArgs = [manual: false] | [manual: true | 'shared', revision: number]
 
+export type KimiReplaceArgs = [key: string] | [key: null, revision: number]
+export type KimiReplaceResult = KimiBalance & { removalSkipped?: 'stale' }
+
 export type KimiDesktopApi = {
   read: (mode?: 'snapshot' | 'legacy-hidden') => Promise<KimiBalance>
   refresh: (...args: KimiRefreshArgs) => Promise<KimiRefreshResult>
   visibility: (visible: boolean, revision: number) => Promise<KimiBalance>
-  replace: (key: string | null) => Promise<KimiBalance>
+  replace: (...args: KimiReplaceArgs) => Promise<KimiReplaceResult>
   automatic: (enabled: boolean, preferenceRevision: number) => Promise<KimiBalance>
   onChange: (listener: () => void) => () => void
 }

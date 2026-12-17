@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import type { MainHttpClient } from '../network/http-client'
 import { createBalanceService } from './balance'
 
 export const sample = (cash = 36, voucher = 6.5, total = 42.5) => ({
@@ -7,7 +8,7 @@ export const sample = (cash = 36, voucher = 6.5, total = 42.5) => ({
   data: { cash_balance: cash, voucher_balance: voucher, available_balance: total }
 })
 export const marker = 'SYNTHETIC_KIMI_SECRET'
-export function setup(fetch: (url: string, init?: RequestInit) => Promise<Response>) {
+export function setup(fetch: MainHttpClient['fetch']) {
   let stored: { key: string; automatic: boolean; hidden?: boolean } | null = {
     key: marker,
     automatic: false
@@ -26,6 +27,15 @@ export function setup(fetch: (url: string, init?: RequestInit) => Promise<Respon
     changed,
     vault
   }
+}
+
+export async function changeKey(
+  service: ReturnType<typeof createBalanceService>,
+  next: string | null
+) {
+  return next === null
+    ? service.replace(null, (await service.read()).preferenceRevision)
+    : service.replace(next)
 }
 
 export async function manualRefresh(service: ReturnType<typeof createBalanceService>) {

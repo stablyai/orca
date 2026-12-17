@@ -11,6 +11,7 @@
     "replace": "Replace",
     "save": "Save",
     "remove": "Remove local key",
+    "removalSkipped": "Settings changed. This removal was skipped. Check the current status before retrying.",
     "failed": "Change failed. Check the key and OS keychain.",
     "visible": "Show in the local status bar and Usage",
     "unconfirmed": "The entered key is active, but saving it could not be confirmed. Enter it again to retry.",

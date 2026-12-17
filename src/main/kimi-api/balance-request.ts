@@ -1,6 +1,11 @@
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { z } from 'zod'
-import type { KimiBalance } from '../../shared/agent-usage/kimi-api'
+import {
+  canPollKimi,
+  type KimiBalance,
+  type KimiRefreshArgs,
+  type KimiRefreshResult
+} from '../../shared/agent-usage/kimi-api'
 import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
 import type { MainHttpClient } from '../network/http-client'
 import { parseUsageRetryAfterMs } from '../rate-limits/providers/usage-retry-after'
@@ -34,10 +39,36 @@ export function parseBalance(payload: unknown): KimiBalance['entry'] {
   return { currencyCode: 'CNY', total, toppedUp, granted }
 }
 
-export async function requestBalance(
+export type PendingBalanceRequest = ReturnType<typeof startBalanceRequest> & {
+  result: Promise<KimiRefreshResult>
+  denied: boolean
+  previousAttempt: number | null
+}
+
+export function startBalanceRequest(
   client: MainHttpClient,
   key: string,
-  signal: AbortSignal
+  manual: KimiRefreshArgs[0]
+) {
+  const controller = new AbortController()
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)])
+  let dispatched = false
+  const response = requestBalance(client, key, signal, () => {
+    // The proxy wait may finish after permission was revoked.
+    signal.throwIfAborted()
+    dispatched = true
+  })
+  function revokedBy(next: KimiBalance) {
+    return !dispatched && (manual === 'shared' ? next.hidden : !manual && !canPollKimi(next))
+  }
+  return { controller, response, revokedBy }
+}
+
+async function requestBalance(
+  client: MainHttpClient,
+  key: string,
+  signal: AbortSignal,
+  beforeSend: () => void
 ): Promise<Pick<KimiBalance, 'error' | 'entry' | 'retryAt'>> {
   const failure = (error: KimiBalance['error'], retryAt: number | null = null) => ({
     error,
@@ -51,7 +82,8 @@ export async function requestBalance(
       credentials: 'omit',
       cache: 'no-store',
       headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
-      signal
+      signal,
+      beforeSend
     })
     if (!response.ok) {
       void response.body?.cancel().catch(() => undefined)
