@@ -53,6 +53,8 @@ export type MobileNativeChatLaunchedTaskValue = {
   /** "working" or "stopped · 1m 2s": the task's state in the row's value column. */
   words: string
   running: boolean
+  /** Stopped before it finished: its step reads as stopped, not done. */
+  stopped: boolean
   /** How it ended, its output, and where the output was saved: the task row's sheet, told here. */
   result: { sentence: string | null; output: string | null; path: string | null }
 }
@@ -74,6 +76,7 @@ export function useMobileNativeChatLaunchedTask(
     : {
         words: run.status,
         running: run.dotState === 'working',
+        stopped: run.dotState === 'idle',
         result: { sentence: run.sentence, output: run.commandOutput, path: run.output }
       }
 }
