@@ -4945,7 +4945,7 @@ const ORCHESTRATION_COORDINATOR_LOOP_REFERENCE_MARKDOWN = [
   "",
   "A process with no Orca terminal or chat, such as a systemd unit, cron job or script, names itself with `--from automation:<id>` on `run-create`, `worker-start`, `task-create` and `send`, and with `--terminal automation:<id>` on `check`. `<id>` is 1-64 letters, digits, `.`, `_` or `-`, starting with a letter. Each id is its own coordinator, fenced like any other.",
   "",
-  "Orca cannot wake it, so it waits for reports with `orchestration check --terminal automation:<id> --run <run-id> --wait`, naming the Run its receipt gave, since a check without `--run` reads its newest Run. It has no workspace, so `worker-start` needs `--worktree new-top-level --repo <selector>` or an explicit `--worktree <selector>`. Anything running inside Orca is refused `automation:` and acts as itself.",
+  "Orca cannot wake it, so it waits for reports with `orchestration check --terminal automation:<id> --run <run-id> --wait`, naming the Run its receipt gave, since a check without `--run` reads its newest Run. It has no workspace, so `worker-start` needs `--worktree new-top-level --repo <selector>` or an explicit `--worktree <selector>`. Anything running inside Orca is refused `automation:` and acts as itself. Run one process per automation id at a time: two live processes with the same id share its Runs and take each other's reports, so start a replacement job only after the previous one has exited.",
   "",
 ].join('\n')
 
