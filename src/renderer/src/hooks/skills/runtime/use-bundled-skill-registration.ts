@@ -7,6 +7,7 @@ import {
   isRuntimeEnvironmentContinuationPending,
   resolveContinuedRuntimeEnvironmentRevision,
   runtimeEnvironmentLifetime,
+  sharesRuntimeHostKey,
   type RuntimeEnvironmentRegistration,
   onRuntimeEnvironmentRevisionsPublished
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
@@ -32,8 +33,12 @@ export function captureSkillUpdateHost(target: BundledSkillTarget): (() => boole
   if (revision === undefined) {
     return
   }
+  const registration = getRuntimeEnvironmentRegistration(id)
   const { signal } = runtimeEnvironmentLifetime(id)
   return () => {
+    if (registration && sharesRuntimeHostKey(registration, getRuntimeEnvironmentRegistration(id))) {
+      return true
+    }
     const continued = resolveContinuedRuntimeEnvironmentRevision(id, revision)
     return (
       !signal.aborted &&

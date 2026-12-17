@@ -55,6 +55,8 @@ type RunSlot = {
 const IDLE: SkillUpdateRun = Object.freeze({ state: 'idle' })
 // Why per target: a run on one host must never overwrite, or be overwritten by, another's.
 const slots = new Map<string, RunSlot>()
+// A saved address can return to its first machine before that machine replies.
+const detached = new Set<RunSlot>()
 const listeners = new Set<() => void>()
 // The status bar reports the run the user started last, whichever host it ran on.
 let latestTargetKey: string | null = null
@@ -122,8 +124,11 @@ function retireStaleRun(key: string, slot: RunSlot): boolean {
   if (!slot.isCurrent || slot.isCurrent()) {
     return false
   }
-  if (slot.run.state === 'running' && slot.holdsHost?.()) {
-    return false
+  if (slot.run.state === 'running' && slot.holdsHost) {
+    if (slot.holdsHost()) {
+      return false
+    }
+    detached.add(slot)
   }
   removeRun(key, slot)
   reportRetiredRun(slot)
@@ -133,6 +138,14 @@ function retireStaleRun(key: string, slot: RunSlot): boolean {
 onRuntimeEnvironmentRevisionsPublished(() => {
   for (const [key, slot] of slots) {
     retireStaleRun(key, slot)
+  }
+  for (const slot of detached) {
+    const { run } = slot
+    if (run.state === 'running' && !slots.has(run.targetKey) && slot.holdsHost?.()) {
+      detached.delete(slot)
+      slots.set(run.targetKey, slot)
+      emit()
+    }
   }
 })
 
@@ -241,6 +254,7 @@ export async function startSkillUpdateRun(request: {
       message: readIpcErrorDetail(error) ?? String(error)
     })
   )
+  detached.delete(slot)
   if (slots.get(targetKey) !== slot) {
     reportRetiredRun(slot)
   } else if (!slot.holdsHost || !retireStaleRun(targetKey, slot)) {
@@ -268,6 +282,7 @@ export async function runAutomaticSkillUpdate<T>(
   try {
     return slots.get(targetKey) === slot ? { value: await run() } : null
   } finally {
+    detached.delete(slot)
     if (slots.get(targetKey) === slot) {
       removeRun(targetKey, slot)
     }
@@ -294,6 +309,7 @@ export function _resetSkillUpdateRunStore(): void {
     clearSuccessTimer(slot)
   }
   slots.clear()
+  detached.clear()
   listeners.clear()
   latestTargetKey = null
 }
