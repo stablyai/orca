@@ -23,6 +23,7 @@ export type CmdJUnavailableReason =
   | 'ssh-disconnected'
   | 'no-active-group'
   | 'no-active-chat'
+  | 'no-recent-chats'
   | 'client-action-unsupported'
 
 export type CmdJQuickActionAvailability =
@@ -50,6 +51,7 @@ export type CmdJQuickActionContext = {
   openCreateWorkspace: () => void
   deleteActiveWorkspace: () => void
   openAddQuickCommand: () => void
+  recentWorkspaces?: readonly Worktree[]
   canSplitActiveChat?: boolean
   splitActiveChat?: (direction: NativeChatSplitDirection) => boolean
   /** The active group's editor file that Reload File from Disk would act on, if any. */
@@ -150,6 +152,7 @@ export function getCurrentWorkspaceActionAvailability(
 
 export function buildCmdJQuickActionContext(args: {
   state: AppState
+  recentWorkspaces?: readonly Worktree[]
   activeGroupSnapshot: CmdJActiveGroupSnapshot | null
   openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
   openBrowserUrl: (groupId: string, target: string | LocalFileUrl) => Promise<void>
@@ -201,6 +204,7 @@ export function buildCmdJQuickActionContext(args: {
     openCreateWorkspace: args.openCreateWorkspace,
     deleteActiveWorkspace: args.deleteActiveWorkspace,
     openAddQuickCommand: args.openAddQuickCommand,
+    recentWorkspaces: args.recentWorkspaces,
     canSplitActiveChat: canRunNativeChatSplitTarget(args.state, activeChatTarget),
     splitActiveChat: (direction) =>
       runActiveNativeChatSplit(activeWorktreeId, activeGroupId, direction),
@@ -242,6 +246,11 @@ export function getUnavailableQuickActionMessage(
         'auto.components.cmdJ.quickActionUnavailable.noTabGroup',
         'Can’t run “{{action}}” — no tab group is available.',
         options
+      )
+    case 'no-recent-chats':
+      return translate(
+        'workspaceChatSplit.noRecent',
+        'No other recent chats are available for this grid.'
       )
     case 'no-active-chat':
       return translate(

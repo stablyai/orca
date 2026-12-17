@@ -52,6 +52,7 @@ import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { useDeleteBot } from './use-delete-bot'
+import { WorkspaceChatSplitMenuItem } from '@/components/sidebar/workspace-actions/context-menu/WorkspaceChatSplitMenuItem'
 import { appStoreActions } from '@/store/actions'
 
 export function BotRowWindowMenuItems({
@@ -210,6 +211,7 @@ export function BotRowMenuItems({
   onShare?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const shared = useSharedBotHostOf(bot.hostId) !== null
   const run = (work: Promise<unknown>): void => {
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
@@ -232,6 +234,14 @@ export function BotRowMenuItems({
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>
+      {!shared && (
+        <WorkspaceChatSplitMenuItem
+          worktreeId={folderWorkspaceKey(home.id)}
+          owner={bot.hostId}
+          disabled={offline}
+          Item={ContextMenuItem}
+        />
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => void copyPathText(home.folderPath)}>
         <Copy className="size-3.5" />
