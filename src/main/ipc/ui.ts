@@ -1,3 +1,4 @@
+import { withSetupScriptPromptDismissals } from '../../shared/workspace-setup/setup-script-prompt-dismissals'
 import { ipcMain, type WebContents } from 'electron'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
@@ -160,13 +161,9 @@ export function registerUIHandlers(
       return false
     }
     const saved = store.getUI().setupScriptPromptDismissedRepoIds
-    const next = new Set<string>(Array.isArray(saved) ? saved : [])
-    const previousSize = next.size
-    for (const key of keys) {
-      next.add(key)
-    }
-    if (next.size !== previousSize) {
-      store.updateUI({ setupScriptPromptDismissedRepoIds: [...next] })
+    const next = withSetupScriptPromptDismissals(saved, keys)
+    if (next !== saved) {
+      store.updateUI({ setupScriptPromptDismissedRepoIds: next })
     }
     return true
   })

@@ -52,6 +52,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'runtime.clientEvents.unsubscribe',
   'diagnostics.memory',
   'stats.summary',
+  'ui.addSetupScriptPromptDismissals',
   'ui.get',
   'ui.recordFeatureInteraction',
   'ui.set',

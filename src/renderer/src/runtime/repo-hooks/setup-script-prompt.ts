@@ -1,3 +1,4 @@
+import { SETUP_SCRIPT_PROMPT_DISMISSAL_PREFIX } from '../../../../shared/workspace-setup/setup-script-prompt-dismissals'
 import { getDefaultRepoHookSettings } from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import type { SetupScriptImportCandidate } from '../../../../shared/workspace-setup/setup-script-imports'
@@ -11,7 +12,6 @@ import { hasEffectiveSetupCommand } from './setup-script-status'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-const SETUP_SCRIPT_PROMPT_DISMISSAL_PREFIX = 'generation-v1:'
 const RECIPE_DISMISSAL_PREFIX = `${SETUP_SCRIPT_PROMPT_DISMISSAL_PREFIX}recipe\0`
 
 export type SetupScriptPromptInspection =

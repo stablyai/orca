@@ -433,7 +433,11 @@ import {
 } from './client-ui/client-settings-params'
 import { UiMutateOrcaHookTrust } from './client-ui/client-ui-hook-trust-params'
 import { UiSetWorkspaceNotificationMuted } from './client-ui/client-ui-notification-mute-params'
-import { FeatureInteractionIdParam, UiUpdate } from './client-ui/client-ui-params'
+import {
+  FeatureInteractionIdParam,
+  UiAddSetupScriptPromptDismissals,
+  UiUpdate
+} from './client-ui/client-ui-params'
 import { ClientWorkspaceViewParams } from './client-ui/client-workspace-view-params'
 import { SidebarSessionBeginParams } from './client-ui/sidebar-session-params'
 import {
@@ -2565,6 +2569,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
+  'ui.addSetupScriptPromptDismissals': UiAddSetupScriptPromptDismissals,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

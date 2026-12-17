@@ -1,9 +1,11 @@
+import { addWebSetupScriptPromptDismissals } from './web-setup-script-prompt-dismissals'
 import { subscribeWebWorkspaceSleep } from '../workspaces/web-workspace-sleep-notices'
 import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-text-upload'
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
+import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   readWebClipboardPasteContent,
@@ -66,8 +68,11 @@ export function createWebUiApi(): WebUiApi {
     }
   }
   let zoomLevel = readLocalWebUIState().uiZoomLevel
-  const persistLocalUpdates = (updates: UIUpdates): void => {
-    const next = mergeWebUIState(readLocalWebUIState(), updates)
+  const persistLocalUpdates = (
+    updates: UIUpdates | ((local: PersistedUIState) => UIUpdates)
+  ): void => {
+    const local = readLocalWebUIState()
+    const next = mergeWebUIState(local, typeof updates === 'function' ? updates(local) : updates)
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
   }
@@ -92,6 +97,8 @@ export function createWebUiApi(): WebUiApi {
   }
   return {
     ...createWebJiraFilterStateApi(),
+    addSetupScriptPromptDismissals: (keys) =>
+      addWebSetupScriptPromptDismissals(keys, persistLocalUpdates),
     /** Hydrates from the active host after replaying pending roots, falling back to local state on failure or host changes. */
     get: async () => {
       try {
