@@ -3,8 +3,9 @@ import {
   AI_VAULT_TITLE_FIT,
   aiVaultTitleFit,
   aiVaultTitleMatchesTerms,
-  aiVaultTitleSearchTerms,
+  aiVaultTitleQuery,
   aiVaultTitleTermStartsWords,
+  closerAiVaultTitleFit,
   type AiVaultTitleFit
 } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
@@ -69,25 +70,28 @@ export function sessionsMatchedByTitle(
   sessionsFound: readonly SessionRow[]
 ): TitleMatches {
   const named = request.namedSessions ?? []
-  const namedKeys = new Set(named.map((session) => `${session.agent}\0${session.sessionId}`))
-  const terms =
+  const namedKey = (session: NarrowRow): string => `${session.agent}\0${session.session_id}`
+  // A name matched every word, so a caller that does not grade it leaves it at words anywhere.
+  const namedFits = new Map<string, AiVaultTitleFit>()
+  for (const { agent, sessionId, fit } of named) {
+    const key = `${agent}\0${sessionId}`
+    const known = namedFits.get(key) ?? AI_VAULT_TITLE_FIT.words
+    namedFits.set(key, closerAiVaultTitleFit(fit ?? AI_VAULT_TITLE_FIT.words, known))
+  }
+  const titleQuery = aiVaultTitleQuery(
     request.titles === false
-      ? []
-      : aiVaultTitleSearchTerms(
-          sliceAtCodeUnitLimit(request.query, SESSION_SEARCH_QUERY_MAX_LENGTH)
-        )
-  const isNamed = (session: NarrowRow): boolean =>
-    namedKeys.has(`${session.agent}\0${session.session_id}`)
+      ? ''
+      : sliceAtCodeUnitLimit(request.query, SESSION_SEARCH_QUERY_MAX_LENGTH)
+  )
+  const { terms } = titleQuery
   // SQL only narrows: the word-start rule and full Unicode case folding are decided here.
   const matches = (session: NarrowRow): boolean =>
-    isNamed(session) || aiVaultTitleMatchesTerms(session.title, terms)
-  // A name outside the index matched every word, but only the index title can say how closely.
-  const fit = (session: SessionRow): AiVaultTitleFit => {
-    const byTitle = aiVaultTitleFit(session.title, terms)
-    return isNamed(session) && byTitle === AI_VAULT_TITLE_FIT.none
-      ? AI_VAULT_TITLE_FIT.words
-      : byTitle
-  }
+    namedFits.has(namedKey(session)) || aiVaultTitleMatchesTerms(session.title, terms)
+  const fit = (session: SessionRow): AiVaultTitleFit =>
+    closerAiVaultTitleFit(
+      aiVaultTitleFit(session.title, titleQuery),
+      namedFits.get(namedKey(session)) ?? AI_VAULT_TITLE_FIT.none
+    )
   const { conditions, values } = scope.filter
   const limit = Math.ceil(scope.candidateLimit / TITLE_SHARE)
   const read = (
@@ -128,10 +132,10 @@ export function sessionsMatchedByTitle(
             where: ['session_id IN (SELECT value FROM json_each(?))', ...conditions]
           },
           [JSON.stringify(named.map((session) => session.sessionId)), ...values],
-          namedKeys.size,
+          namedFits.size,
           (session) => {
-            const key = `${session.agent}\0${session.session_id}`
-            if (!namedKeys.has(key) || taken.has(key)) {
+            const key = namedKey(session)
+            if (!namedFits.has(key) || taken.has(key)) {
               return false
             }
             taken.add(key)

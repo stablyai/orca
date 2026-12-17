@@ -3,6 +3,7 @@ import {
   AI_VAULT_TITLE_FIT,
   aiVaultTitleFit,
   aiVaultTitleMatchesTerms,
+  aiVaultTitleQuery,
   aiVaultTitleSearchTerms,
   aiVaultTitleTermStartsWords
 } from './ai-vault-search-title-match'
@@ -48,7 +49,7 @@ it('sends a term to the word index only when the index can narrow it', () => {
 
 it('says whether the query is the whole title, its first words, or words anywhere in it', () => {
   const fit = (title: string, query: string): number =>
-    aiVaultTitleFit(title, aiVaultTitleSearchTerms(query))
+    aiVaultTitleFit(title, aiVaultTitleQuery(query))
   const { none, words, start, whole } = AI_VAULT_TITLE_FIT
 
   expect(fit('Agecom', 'agecom')).toBe(whole)
@@ -60,5 +61,8 @@ it('says whether the query is the whole title, its first words, or words anywher
   expect(fit('AI Elements', 'ai elem')).toBe(start)
   expect(fit('DPA for agecom', 'agecom')).toBe(words)
   expect(fit('AI Elements', 'elements ai')).toBe(words)
+  // A repeated word is still typed twice.
+  expect(fit('go go', 'go go')).toBe(whole)
+  expect(fit('go', 'go go')).toBe(words)
   expect(fit('Email digest', 'ai')).toBe(none)
 })

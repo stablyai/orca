@@ -7,16 +7,18 @@ const TERM_EDGES = /^[^\p{L}\p{N}\p{M}+#]+|[^\p{L}\p{N}\p{M}+#]+$/gu
 const UNSPACED_SCRIPT =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
 
-/** One session a search names because its name matches the query somewhere the index cannot see. */
-export type AiVaultSearchNamedSession = { agent: string; sessionId: string }
+/** One session a search names because its name matches the query somewhere the index cannot see; `fit` grades that name, and older callers leave it out. */
+export type AiVaultSearchNamedSession = { agent: string; sessionId: string; fit?: AiVaultTitleFit }
 
 export const AI_VAULT_SEARCH_NAMED_SESSIONS_MAX = 512
 
 /** The query's free-text words, folded; a title matches when it has every one at a word start. */
 export function aiVaultTitleSearchTerms(query: string): string[] {
-  const terms = splitAiVaultSearchQuery(query).terms.map((term) =>
-    term.replace(TERM_EDGES, '').toLowerCase()
-  )
+  return titleSearchTerms(splitAiVaultSearchQuery(query).terms)
+}
+
+function titleSearchTerms(split: readonly string[]): string[] {
+  const terms = split.map((term) => term.replace(TERM_EDGES, '').toLowerCase())
   return [...new Set(terms.filter(Boolean))]
 }
 
@@ -39,16 +41,28 @@ export const AI_VAULT_TITLE_FIT = { none: 0, words: 1, start: 2, whole: 3 } as c
 
 export type AiVaultTitleFit = (typeof AI_VAULT_TITLE_FIT)[keyof typeof AI_VAULT_TITLE_FIT]
 
+/** A query as titles are graded against it: the terms a title must start words with, and the words in the order typed, repeats kept, so "go go" is the whole of "go go", not of "go". */
+export type AiVaultTitleQuery = { terms: string[]; typed: string[] }
+
+export function aiVaultTitleQuery(query: string): AiVaultTitleQuery {
+  const split = splitAiVaultSearchQuery(query).terms
+  return {
+    terms: titleSearchTerms(split),
+    typed: split.flatMap((term) => titleWords(term.toLowerCase()))
+  }
+}
+
 /** "agecom" is the whole of "Agecom" and the start of "Agecom listing page"; "ai elem" starts "AI Elements". */
-export function aiVaultTitleFit(title: string, terms: readonly string[]): AiVaultTitleFit {
+export function aiVaultTitleFit(
+  title: string,
+  { terms, typed }: AiVaultTitleQuery
+): AiVaultTitleFit {
   if (!aiVaultTitleMatchesTerms(title, terms)) {
     return AI_VAULT_TITLE_FIT.none
   }
   const words = titleWords(title.toLowerCase())
-  const typed = terms.flatMap(titleWords)
   const last = typed.length - 1
   const starts =
-    typed.length > 0 &&
     typed.length <= words.length &&
     typed.every((word, at) => (at < last ? words[at] === word : words[at]!.startsWith(word)))
   if (!starts) {
@@ -57,6 +71,13 @@ export function aiVaultTitleFit(title: string, terms: readonly string[]): AiVaul
   return typed.length === words.length && words[last] === typed[last]
     ? AI_VAULT_TITLE_FIT.whole
     : AI_VAULT_TITLE_FIT.start
+}
+
+export function closerAiVaultTitleFit(
+  left: AiVaultTitleFit,
+  right: AiVaultTitleFit
+): AiVaultTitleFit {
+  return left > right ? left : right
 }
 
 function titleWords(text: string): string[] {

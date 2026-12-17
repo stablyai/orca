@@ -1,6 +1,7 @@
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   AI_VAULT_TITLE_FIT,
+  closerAiVaultTitleFit,
   type AiVaultTitleFit
 } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { isCollapsibleContentHash } from '../storage/session-search-content-hash'
@@ -65,8 +66,8 @@ export function rankSessionHits(
       }
     })
   )
-  // Closest title first, then message hits before none and by score; newer sessions win ties
-  // and row ids make cursor order deterministic.
+  // Closest title first, then within each closeness message hits before none and by score; newer
+  // sessions win ties and row ids make cursor order deterministic.
   scored.sort(
     (left, right) =>
       (sort === 'newest' ? 0 : relevance(left, right)) ||
@@ -77,15 +78,8 @@ export function rankSessionHits(
 }
 
 function relevance(left: Candidate, right: Candidate): number {
-  if (left.titleFit !== right.titleFit) {
-    return right.titleFit - left.titleFit
-  }
-  // Why: a name is the user's own label, and how often its words recur in the messages says
-  // nothing about which chat they mean; among equally close names the newest is likeliest.
-  if (left.titleFit !== AI_VAULT_TITLE_FIT.none) {
-    return 0
-  }
   return (
+    right.titleFit - left.titleFit ||
     Number(right.message !== null) - Number(left.message !== null) ||
     // Without a message the score is only the length prior, which would list short sessions first.
     (left.message ? right.score - left.score : 0)
@@ -115,9 +109,7 @@ function collapseDuplicates(scored: Candidate[]): Candidate[] {
     collapsed.push({
       ...winner,
       duplicateCount: group.length,
-      titleFit: group
-        .map((entry) => entry.titleFit)
-        .reduce((best, fit) => (fit > best ? fit : best))
+      titleFit: group.map((entry) => entry.titleFit).reduce(closerAiVaultTitleFit)
     })
   }
   return collapsed
