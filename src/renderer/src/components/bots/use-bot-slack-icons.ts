@@ -25,6 +25,7 @@ import {
 import { BOTS_SLACK_ICON_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { wornBotOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import { botSlackIconLegacyLook, botSlackIconLook } from '../../../../shared/bots/bot-slack-icon'
+import { botHasSyncedConnector } from '../../../../shared/bots/bot-synced-connector'
 import { allowOutfitReadsAgain } from './bot-outfit-art'
 import { drawBotSlackIcon } from './bot-slack-icon-raster'
 import { botSlackIconWanted, uploadBotSlackIcon } from './bot-slack-icon-rpc'
@@ -62,10 +63,6 @@ let lastListed: readonly Bot[] | null = null
 const seenHosts = new Map<ExecutionHostId, readonly Bot[]>()
 const seen = new Map<string, string>()
 
-function hasSyncedConnector(bot: Pick<Bot, 'slack' | 'github' | 'discordServers'>): boolean {
-  return Boolean(bot.slack || bot.github || bot.discordServers?.length)
-}
-
 // A bot record by its save time, picture fields and links: plain fields, so a list rebuilt around a deleted
 // bot costs one string per moved bot, with no look worked out.
 function recordSeen(bot: Bot): string {
@@ -74,7 +71,7 @@ function recordSeen(bot: Bot): string {
     bot.avatar,
     bot.avatarColor,
     bot.avatarOutfit,
-    hasSyncedConnector(bot)
+    botHasSyncedConnector(bot)
   ].join('|')
 }
 
@@ -179,7 +176,7 @@ export function publishBotSlackIcon(bot: Bot): void {
   // An outfit from a newer Orca is left to a window that can draw it.
   const drawable = !bot.avatarOutfit || wornBotOutfit(bot.avatarOutfit) !== null
   // A shared agent's icon is its owner's window's to draw.
-  if (!look || !drawable || !hasSyncedConnector(bot) || bot.shareViewer) {
+  if (!look || !drawable || !botHasSyncedConnector(bot) || bot.shareViewer) {
     return
   }
   const key = botRefKey(bot)

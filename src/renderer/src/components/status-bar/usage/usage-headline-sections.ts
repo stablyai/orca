@@ -21,7 +21,8 @@ import {
   getUsageWindowSections,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { formatCursorUsageBucketLabel, getWindowSections } from './provider-usage-panel'
+import { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+import { getWindowSections } from './provider-usage-labels'
 import { USAGE_URGENT_PERCENT } from './usage-health-tone'
 import { formatPoolRosterLabel } from './usage-pool-label'
 

@@ -1,6 +1,7 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
+import { botHasSyncedConnector } from '../../../shared/bots/bot-synced-connector'
 import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/bot-list-waits'
 import {
@@ -82,6 +83,15 @@ const readNoBots = (): readonly Bot[] => NO_BOTS
 /** Every listed host's bots; `enabled: false` reads nothing, for shared surfaces that only need bots on a bot's page. */
 export function useBots(enabled = true): readonly Bot[] {
   const read = enabled ? readBots : readNoBots
+  return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
+}
+
+const readHasSyncedBot = (): boolean => readBots().some(botHasSyncedConnector)
+const readNoSyncedBot = (): boolean => false
+
+/** Whether any listed bot is synced to Slack, GitHub or Discord; reads nothing while disabled. */
+export function useHasSyncedConnectorBot(enabled: boolean): boolean {
+  const read = enabled ? readHasSyncedBot : readNoSyncedBot
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
 

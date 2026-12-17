@@ -7,7 +7,7 @@ import { RemoteHostBrowserControlNoticeHost } from '../components/browser-pane/r
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ActiveWorkspaceSyncGate } from './ActiveWorkspaceSyncGate'
 import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devices'
-import { useBotsEnabled } from '../lib/bot-catalog'
+import { useBotsEnabled, useHasSyncedConnectorBot } from '../lib/bot-catalog'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 
 const DashboardPopoutBridge = lazy(
@@ -70,6 +70,8 @@ export function AppBackgroundServices(): React.JSX.Element {
   const { hasPairedDevice } = usePairedMobileDevices({ enabled: canPublishAgentList })
   // A Slack-linked bot's colored or dressed mascot is drawn here, from the bots list once anything loads it.
   const botsEnabled = useBotsEnabled()
+  // Bots with no synced connector have no icon to draw, so the publisher stays unloaded until one is listed.
+  const hasSyncedBot = useHasSyncedConnectorBot(botsEnabled)
   const agentHibernationEnabled = useAppStoreKey(
     'settings',
     (settings) => settings?.experimentalAgentHibernation === true
@@ -106,7 +108,7 @@ export function AppBackgroundServices(): React.JSX.Element {
           <AgentHibernationGate />
         </LazyBackgroundService>
       ) : null}
-      {botsEnabled ? (
+      {botsEnabled && hasSyncedBot ? (
         <LazyBackgroundService boundaryId="app.background.bot-slack-icons-publisher">
           <BotSlackIconsPublisher />
         </LazyBackgroundService>
