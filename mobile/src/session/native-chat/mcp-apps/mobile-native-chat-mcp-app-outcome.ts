@@ -185,31 +185,33 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
           publish(readWarning(marker))
         }
       }),
-    recover: (token: Warning, inspect: () => Promise<Warning | undefined>) =>
+    recover: (token: Warning, inspect: () => Promise<Warning | null | undefined>) =>
       serialize(async () => {
-        if (active || token.receipt || !(await restore()) || token !== pending || !marker) {
-          return
+        if (active || token.receipt || !(await restore()) || token !== pending) {
+          return false
         }
         const expectedValue = marker
         const notice = await inspect()
-        if (
-          !notice?.receipt ||
-          !(await restore()) ||
-          marker !== expectedValue ||
-          token !== pending
-        ) {
-          return
+        if (!(await restore()) || marker !== expectedValue || token !== pending) {
+          return false
+        }
+        if (!notice?.receipt) {
+          return notice === null
         }
         const value = encodeDeviceStoreValue({ id: randomV4Uuid(), ...notice })
-        const saved = await store
-          ?.write('draft', [{ key, value, expectedValue }])
-          .catch(() => undefined)
-        if (saved?.written) {
-          marker = value
-        } else if (!(await restore()) || marker !== expectedValue) {
-          return
+        const written =
+          expectedValue && expectedValue === unsettled
+            ? await settle(expectedValue, value)
+            : (await store?.write('draft', [{ key, value, expectedValue }]).catch(() => undefined))
+                ?.written
+        if (!written) {
+          // Another page may still own the claim. Only trust what the shell actually stored.
+          await restore()
+          return false
         }
+        marker = value
         publish(notice)
+        return false
       }),
     acknowledge: (token: Warning, send: (receipt: string) => Promise<boolean>) =>
       serialize(async () => {

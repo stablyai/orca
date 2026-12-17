@@ -39,7 +39,11 @@ export function attachMcpAppDocumentLink(
   const anchors = new Map<number, AnchorClick>()
   let synchronousClick: number | undefined
   let deferredClick: number | undefined
-  const unconfirmed = new Map<number, { data: unknown; click?: AnchorClick }>()
+  let cancellationProbes = 0
+  const unconfirmed = new Map<
+    number,
+    { data: unknown; click?: AnchorClick; cancellation: boolean }
+  >()
 
   const dispose = (): void => {
     disposed = true
@@ -67,13 +71,28 @@ export function attachMcpAppDocumentLink(
     }
   }
   function probeDocument(data: unknown, click?: AnchorClick): void {
-    if (!port || unconfirmed.size >= MAX_UNCONFIRMED_MESSAGES) {
+    if (!port) {
+      return
+    }
+    const cancellation =
+      typeof data === 'object' &&
+      data !== null &&
+      'method' in data &&
+      data.method === 'notifications/cancelled'
+    if (cancellation) {
+      // Never confirm delivery past a dropped cancellation. Fail closed if both queues flood.
+      if (cancellationProbes >= MAX_UNCONFIRMED_MESSAGES) {
+        stop('missing')
+        return
+      }
+      cancellationProbes++
+    } else if (unconfirmed.size - cancellationProbes >= MAX_UNCONFIRMED_MESSAGES) {
       return
     }
     if (click) {
       click.pending++
     }
-    unconfirmed.set(nextProbe, { data, click })
+    unconfirmed.set(nextProbe, { data, click, cancellation })
     port.postMessage({ alive: nextProbe++ })
   }
   function receive(event: MessageEvent): void {
@@ -135,6 +154,9 @@ export function attachMcpAppDocumentLink(
           return
         }
         unconfirmed.delete(probe)
+        if (message.cancellation) {
+          cancellationProbes--
+        }
         const { click } = message
         if (!click) {
           deliver(message.data)

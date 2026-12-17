@@ -179,8 +179,15 @@ export async function inspectMobileMcpAppCall(
     { ...appRow(source, itemId, viewId), inspectOutcome: true },
     { timeoutMs: 5000, budgetSpansConnect: true }
   )
+  // Only a completed inspection or a legacy host without this parameter permits local clearance.
+  if (!response.ok && response.error.code === 'invalid_argument') {
+    return null
+  }
   const reply = viewToolCall.interpret(response)
-  return reply && !reply.ok && reply.unknownOutcome && reply.receipt
+  if (reply?.ok) {
+    return null
+  }
+  return reply?.unknownOutcome && reply.receipt
     ? { receipt: reply.receipt, tool: reply.previousTool }
     : undefined
 }

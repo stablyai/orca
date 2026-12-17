@@ -104,8 +104,8 @@ async function rowAccess(
     const supported = proof
       ? proof.supported
       : (await ensureLocalRuntimeCapabilities())?.includes(capability)
-    if (operation === 'inspect' && supported === undefined) {
-      throw new Error('App context capabilities unavailable.')
+    if (strict && supported === undefined) {
+      throw new Error('App host capabilities unavailable.')
     }
     const bound = supported || (tool && boundRows.has(row))
     return {

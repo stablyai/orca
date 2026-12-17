@@ -84,6 +84,21 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
         .catch(() => {})
     }
   }, [uncertain, pending, source, callId, app.viewId])
+  async function checkPending() {
+    if (!pending) {
+      return
+    }
+    // A recovered receipt needs its own explicit confirmation, with the actual tool visible.
+    if (
+      !pending.receipt &&
+      !(await uncertain.recover(pending, () => inspectMobileMcpAppCall(source, callId, app.viewId)))
+    ) {
+      return
+    }
+    await uncertain.acknowledge(pending, (receipt) =>
+      acknowledgeMobileMcpAppCall(source, callId, app.viewId, receipt)
+    )
+  }
   const [opened, setOpened] = useState(!props.collapsed)
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -116,16 +131,7 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
               : mobileNativeChatMcpAppViewCallFailureText('unknown', t)}
             {pending.tool ? '\n' + pending.tool : null}
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() =>
-              void uncertain
-                .acknowledge(pending, (receipt) =>
-                  acknowledgeMobileMcpAppCall(source, callId, app.viewId, receipt)
-                )
-                .catch(() => {})
-            }
-          >
+          <Pressable accessibilityRole="button" onPress={() => void checkPending().catch(() => {})}>
             <Text style={styles.header}>
               {pending.delivered
                 ? t('session.nativeChatMcpApp.retryReceipt', 'Retry confirmation')

@@ -147,6 +147,11 @@ it('blocks another page from acknowledging until the sender receives its reply',
   if (!warning) {
     throw new Error('Missing warning')
   }
+  await other.recover(warning, async () => ({
+    tool: 'send',
+    receipt: 'ebfd0c82-5333-437d-b874-85baac519b43'
+  }))
+  expect(other.snapshot()).toBe(warning)
   await other.acknowledge(warning, async () => true)
   expect(rows.size).toBe(1)
   expect(await other.begin()).toBe('unknown')
@@ -238,7 +243,9 @@ it('recovers the actual host receipt when the attempted tool never settled on th
   }
   expect(token.tool).toBeUndefined()
   const notice = { tool: 'previous', receipt: 'ebfd0c82-5333-437d-b874-85baac519b43' }
-  await reopened.recover(token, async () => notice)
+  expect(await reopened.recover(token, async () => undefined)).toBe(false)
+  expect(reopened.snapshot()).toBe(token)
+  expect(await reopened.recover(token, async () => notice)).toBe(false)
   await reopened.acknowledge(token, async () => true)
   reopened.close()
   const reader = mount(rows)
