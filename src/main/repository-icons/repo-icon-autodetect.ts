@@ -1,4 +1,3 @@
-import { readFile, stat } from 'node:fs/promises'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { GitHubRepositoryIdentity } from '../../shared/github/repositories/repository-identity'
 import type { RepoKind } from '../../shared/repository/repo-types'
@@ -15,8 +14,7 @@ import {
   resolveGitRouteForHost
 } from '../providers/execution-host-provider-dispatch'
 import { detectGitRemoteIdentity } from '../workspaces/catalog/repo-git-remote-identity'
-import { detectRepoFileIcon } from './repo-icon-file-detection'
-import { joinWorktreeRelativePath } from '../runtime/files/paths/runtime-relative-paths'
+import { detectRepoFileIcon, readLocalIconFile } from './repo-icon-file-detection'
 
 const WEBSITE_HOSTS_TO_SKIP = new Set([
   'github.com',
@@ -50,14 +48,10 @@ function packageHomepageIcon(packageJson: unknown): RepoIcon | null {
 
 async function detectLocalPackageHomepageIcon(repoPath: string): Promise<RepoIcon | null> {
   try {
-    const packageJsonPath = joinWorktreeRelativePath(repoPath, 'package.json')
-    const info = await stat(packageJsonPath)
-    if (!info.isFile() || info.size > 128 * 1024) {
-      return null
-    }
-    return packageHomepageIcon(
-      JSON.parse(withoutByteOrderMark(await readFile(packageJsonPath, 'utf8')))
-    )
+    const bytes = await readLocalIconFile(repoPath, 'package.json', 128 * 1024)
+    return bytes
+      ? packageHomepageIcon(JSON.parse(withoutByteOrderMark(bytes.toString('utf8'))))
+      : null
   } catch {
     return null
   }

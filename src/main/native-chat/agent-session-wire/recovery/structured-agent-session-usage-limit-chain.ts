@@ -5,6 +5,8 @@ import type { AgentSessionJournal } from '../../agent-session-journal/journal-st
 import { readWholeAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionProvenUnwritten } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionLeaseReleasedFrom } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalSubmission
@@ -118,13 +120,19 @@ export function failedContinueFence(
   // The host rejects a queued continue at the release fence, after its failed launch has exited.
   const { lease, launchedAccount } = record
   const owner = lease.deathEvidence?.ownerFence
-  return lease.claimStatus === 'released' &&
-    lease.runtimeFence === failure.fence &&
-    owner !== undefined &&
-    cut.fence !== undefined &&
-    owner > cut.fence &&
-    launchedAccount?.route === 'managed' &&
-    launchedAccount.fence === owner
+  if (
+    owner === undefined ||
+    cut.fence === undefined ||
+    owner <= cut.fence ||
+    lease.runtimeFence !== failure.fence ||
+    !agentSessionLeaseReleasedFrom(lease, owner)
+  ) {
+    return undefined
+  }
+  return launchedAccount?.fence === owner &&
+    launchedAccount.route === 'managed' &&
+    launchedAccount.accountId &&
+    !isUnnamedAgyLogin(record.provider, launchedAccount.accountId)
     ? owner
     : undefined
 }
@@ -217,9 +225,13 @@ export const attemptIdentity = (cut: HostUsageLimitCut & SwitchReset) =>
 export async function repairRunningUsageLimitTurn(
   journal: AgentSessionJournal,
   fence: number,
-  root?: Awaited<ReturnType<AgentSessionJournal['reads']['runningTurn']>>
+  root?: Awaited<ReturnType<AgentSessionJournal['reads']['runningTurn']>>,
+  onObservedRoot?: (
+    running: Awaited<ReturnType<AgentSessionJournal['reads']['runningTurn']>>
+  ) => void
 ): Promise<boolean> {
   const running = root === undefined ? await journal.reads.runningTurn({ root: true }) : root
+  onObservedRoot?.(running)
   const turn = readAgentJournalTurn(running?.item.body)
   if (!running || turn?.state !== 'running') {
     return false

@@ -1,4 +1,7 @@
-import type { AgentSessionOwnerObservation } from './agent-session-conversation-view'
+import type {
+  AgentSessionObservedLease,
+  AgentSessionOwnerObservation
+} from './agent-session-conversation-view'
 /**
  * Single-writer lease adjudication.
  *
@@ -121,7 +124,7 @@ export function agentSessionOwnerObservationVerdict(
 }
 
 /** Founding is not an observed death; every reservation/recovery leaves a different tuple. */
-export function agentSessionLeaseNeverAcquired(lease: AgentSessionLease): boolean {
+export function agentSessionLeaseNeverAcquired(lease: AgentSessionObservedLease): boolean {
   return (
     lease.runtimeKind === 'native' &&
     lease.runtimeFence === 1 &&
@@ -149,6 +152,14 @@ export function agentSessionLeasePossiblyWriting(
 /** Nothing holds this lease: released, no handoff in flight, and reconciled since the last restart. */
 export function agentSessionLeaseIsReleased(lease: AgentSessionLease): boolean {
   return !lease.unreconciled && lease.claimStatus === 'released' && lease.handoffStage === null
+}
+
+export function agentSessionLeaseReleasedFrom(lease: AgentSessionLease, fence: number): boolean {
+  return (
+    agentSessionLeaseIsReleased(lease) &&
+    lease.ownerProcess === null &&
+    lease.runtimeFence === nextAgentSessionFence({ ...lease, runtimeFence: fence })
+  )
 }
 
 /** False only for a lease restart adjudication would free unchanged: no owner, reservation or handoff. */

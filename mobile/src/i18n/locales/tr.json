@@ -467,6 +467,7 @@
     "hostStatus": {
       "continuedOutside": "Bu sohbetin dışında devam edildi.",
       "continuedOutsideRewound": "Bu sohbetin dışında devam edildi. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
+      "continuedInNewHome": "Yeni bir ana sohbette devam edildi.",
       "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.15'ten eski. Bu sohbet boşta kaldığında arka plandaki bir alt aracı durdurulabilir ve biten bir arka plan komutu bir sonraki mesajınıza kadar görünmeyebilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
       "antigravityUpdated": "Antigravity CLI güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
       "historyItemTooLarge": "Sohbetin bu bölümü gösterilemeyecek kadar büyüktü.",
@@ -571,6 +572,10 @@
       "accountSwitch": "Bu tur {{from}} hesabıyla tamamlanıyor. Sonraki mesajınızda {{to}} kullanılacak.",
       "antigravityNativeAccountChanged": "Antigravity’nin kendi hesabı değişti. agy’yi başlatmadan önce hesabı “Hesaplar” bölümünden yeniden seçin.",
       "accountNotMoved": "Bu sohbet {{to}} hesabına taşınamadı: {{reason}}",
+      "accountSwitchFromUnknown": "Bu tur önceki hesapla tamamlanıyor. Sonraki mesajınızda {{to}} kullanılacak.",
+      "accountSwitchToUnknown": "Bu tur {{from}} ile tamamlanıyor. Sonraki mesajınızda seçilen hesap kullanılacak.",
+      "accountSwitchBothUnknown": "Bu tur önceki hesapla tamamlanıyor. Sonraki mesajınızda seçilen hesap kullanılacak.",
+      "accountNotMovedToUnknown": "Bu sohbet seçilen hesaba taşınamadı: {{reason}}",
       "modelFallback": "Claude model değiştirdi: {{from}} → {{to}}.",
       "signIn": "Oturum aç",
       "signInHint": "Bu sohbeti çalıştıran bilgisayarda bir terminal açar",
@@ -926,14 +931,7 @@
       "windowWeeklyModel": "haftalık model",
       "switchAccount": "Hesap değiştir",
       "accounts": "Hesaplar",
-      "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
-      "autoContinueCancelFailed": "Otomatik devam iptal edilemedi. Tekrar deneyin.",
-      "autoContinueCancel": "Devam etme",
-      "statusResetAt": "{{time}} saatinde sıfırlandı",
-      "statusResetsAt": "{{time}} saatinde sıfırlanır",
-      "statusContinuesShortly": "Orca birazdan devam edecek",
-      "statusContinuesThen": "Orca o zaman devam edecek",
-      "statusWontContinue": "Orca otomatik olarak devam etmeyecek"
+      "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin."
     },
     "useImageUpload": {
       "attachFailed": "Eklenemedi",
@@ -1105,7 +1103,7 @@
       "pasteHintCopyLink": "Tarayıcı otomatik olarak açılamadı. “Bağlantıyı kopyala” düğmesine dokunun, bağlantıyı tarayıcınızda açın, ardından son adresi buraya yapıştırın."
     },
     "restartNote": {
-      "continued": "Orca, yeniden başlatmanın ardından bu ajandan devam etmesini istedi. İsteminiz yeniden gönderilmedi.",
+      "continued": "Orca, yeniden başlatmanın ardından ajandan devam etmesini istedi.",
       "refused": "Orca yeniden başlatmanın ardından bu sohbeti sürdüremedi. Devam etmek için bir mesaj gönderin.",
       "unconfirmed": "Orca yeniden başlatmanın ardından ajandan devam etmesini istedi ancak devam ettiğini doğrulayamadı. Yeni bir mesaj göndermeden önce son yanıtını kontrol edin.",
       "notConnected": "Orca yeniden başlatmanın ardından bu sohbete yeniden bağlanamadığı için ajandan devam etmesini istemedi."
@@ -2329,15 +2327,7 @@
         "failed": "Başarısız oldu",
         "unexpected": "Beklenmedik şekilde durdu",
         "stopping": "Durduruluyor…",
-        "workerCount_one": "{{count}} alt ajan",
-        "workerCount_other": "{{count}} alt ajan",
-        "taskCount_one": "{{count}} görev",
-        "taskCount_other": "{{count}} görev",
-        "failedCount": "{{count}} başarısız",
-        "needsYouCount": "{{count}} sizi bekliyor",
-        "runningCount": "{{count}} çalışıyor",
-        "workersRegion": "Alt ajanlar",
-        "stopOnComputer": "Alt ajanları çalıştıkları bilgisayardan durdurun veya temizleyin"
+        "unavailable": "Durum bilinmiyor"
       },
       "steer": {
         "notAnswered": "Yanıtlanmadı",
@@ -3060,6 +3050,21 @@
       "workspaceCount_one": "{{count}} çalışma alanı",
       "workspaceCount_other": "{{count}} çalışma alanı",
       "workspaceListUnavailable": "Çalışma alanı listesi kullanılamıyor"
+    },
+    "search": {
+      "placeholder": "Ara veya yeni başlat",
+      "start": "Başlat",
+      "newWorkspace": "Yeni çalışma alanı",
+      "newBot": "Yeni bot",
+      "workspaces": "Çalışma alanları",
+      "agents": "Ajanlar",
+      "noResults": "“{{query}}” ile eşleşen bot, çalışma alanı veya ajan yok.",
+      "hint": "Tüm bilgisayarlardaki botları, çalışma alanlarını ve ajanları arayın."
+    },
+    "start": {
+      "title": "Başlat",
+      "sideChatWith": "Yan sohbet başlat",
+      "allBots": "Tüm botlar"
     }
   },
   "hooks": {
@@ -3149,6 +3154,8 @@
       "terminals_other": "{{count}} terminal",
       "upToDate": "Güncel",
       "alreadyCurrent": "Orca güncel",
+      "olderThanClient": "Bu uygulamadan daha eski",
+      "olderThanHost": "{{host}} sürümünden daha eski",
       "serverUpdateAnyway": "{{server}} yine de güncellensin mi?",
       "updateAnyway": "Yine de güncelle",
       "notNow": "Şimdi değil",
@@ -4653,7 +4660,6 @@
       "badge": "Çalışan",
       "badgeTooltip": "Orkestrasyon çalışanı",
       "keepOpen": "Açık tut",
-      "running": "Bitince 2 dk sonra kapanır",
       "finished": "{{countdown}} sonra kapanır"
     },
     "terminalLayoutSheet": {
@@ -4924,6 +4930,11 @@
         "remaining": "Kalan",
         "heading": "Kullanım yüzdeleri",
         "description": "Ana Sayfa ve Hesaplar’daki kullanım çubukları, her sınırın ne kadarının kullanıldığını veya kaldığını gösterir. Bu ayar telefona kaydedilir."
+      },
+      "files": {
+        "compactFolders": "Kompakt klasörler",
+        "heading": "Dosyalar",
+        "compactFoldersDescription": "İç içe klasörleri src/main/kotlin gibi tek satırda gösterir."
       }
     },
     "browserSettingsScreen": {
@@ -5097,7 +5108,7 @@
         "edited": "Düzenlendi: {{fact}}",
         "forgot": "Unutuldu: {{fact}}",
         "forgotMany": "{{count}} satır unutuldu",
-        "kept": "Orca · {{chat}} üzerine yazdı",
+        "kept": "Orca · {{chat}} bunun üzerine yazdı",
         "keptMany": "Başka sohbetlerin üzerine yazdığı {{count}} satır korundu",
         "keptOne": "Başka bir sohbetin üzerine yazdığı satır korundu",
         "owner": "Siz, Ayarlar üzerinden",
@@ -7131,6 +7142,8 @@
     "section": {
       "title": "Botlar",
       "summary": "{{title}}: {{total}} bot; {{attention}} bot sizden işlem bekliyor, {{unread}} okunmamış, {{working}} bot çalışıyor",
+      "loadingStatus": "Botlar yükleniyor…",
+      "loadingShort": "Yükleniyor…",
       "newBot": "Yeni bot",
       "reorderTitle": "Botları yeniden sırala",
       "reorder": "Yeniden sırala…"
@@ -7138,10 +7151,16 @@
     "list": {
       "updateOrcaOn": "{{host}} üzerindeki Orca'yı güncelle",
       "cantReach": "{{host}} yanıt vermiyor. Yeniden bağlandığında botları görünür.",
+      "waitingFor": "{{host}} bekleniyor…",
+      "notConnected": "{{host}} bağlı değil. Bilgisayarınızda kontrol edin.",
+      "checkOnComputer": "Bilgisayarınızda {{host}} durumunu kontrol edin.",
+      "wslStopped": "{{host}} durduruldu. Bilgisayarınızda başlatın.",
+      "wslUnavailable": "{{host}} bağlı değil. Bilgisayarınızda açın.",
+      "discoveryFailed": "Sunucular kontrol edilemedi. Yeniden denemek için aşağı çekin.",
       "noBotsYet": "Henüz bot yok.",
       "offline": "Çevrimdışı",
       "offEnd": "{{host}} üzerinde botlar kapalı.",
-      "readFailed": "{{host}} üzerindeki botlar yüklenemedi.",
+      "readFailed": "{{host}} üzerindeki botlar yüklenemedi. Yeniden denemek için aşağı çekin.",
       "updateToSee": "Botlarını görmek için {{host}} üzerinde Orca’yı güncelleyin.",
       "showMore": "{{count}} tane daha göster",
       "showMoreBots_one": "{{count}} bot daha göster",
@@ -9195,7 +9214,8 @@
       "needsYouCount": "{{count}} sizi bekliyor",
       "open": "Aç",
       "delete": "Sohbeti sil",
-      "noMessages": "Henüz mesaj yok"
+      "noMessages": "Henüz mesaj yok",
+      "kindConnector": "{{source}} sohbeti"
     },
     "panel": {
       "backTo": "{{name}} ekranına dön",
