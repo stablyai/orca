@@ -28,6 +28,7 @@ import type {
   gcStandaloneOrcadSlots,
   stageAndPreflightOrcadRelease
 } from './orcad-remote-updater-staging'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { setRemoteServerUpdaterUnavailable } from '../../runtime/hosts/management/remote-server-updater'
 import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
 import {
@@ -104,7 +105,9 @@ export async function classifyStandaloneOrcadInstall(
     (await real(dirname(parentDir))) ===
     (await real(resolve(join(userDataPath, 'orcad-artifacts'))))
   ) {
-    return 'package-template'
+    return (await stat(join(installRoot, ORCAD_STANDALONE_POSIX_EXECUTABLE)).catch(() => null))
+      ? 'standalone-bun'
+      : 'package-template'
   }
   if ((await real(parentDir)) !== (await real(remoteRoot))) {
     return 'none'

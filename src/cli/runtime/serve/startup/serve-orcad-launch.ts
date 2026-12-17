@@ -84,7 +84,7 @@ export async function resolveLocalServeRuntime(
     return { kind: 'orcad', runtime: process.execPath, entry: '', version }
   }
   const entry = join(options.appRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
-  const selectionEnv: NodeJS.ProcessEnv = { ...process.env }
+  const selectionEnv: NodeJS.ProcessEnv = { ...(options.env ?? process.env) }
   deleteEnvKeys(selectionEnv, ['BUN_OPTIONS'])
   try {
     const result = await run({

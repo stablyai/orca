@@ -239,8 +239,11 @@ export async function createSupervisedOrcadUpdateForLaunch(
     ) => Promise<number>
   }
 ): Promise<SupervisedOrcadUpdate | null> {
-  const base = await readSupervisedOrcadBase(options.appRoot, options.userDataPath)
-  if (!base || base.runtime === 'standalone-bun') {
+  // Unreadable means a package mid-install: each generation waits for it instead of skipping the slot.
+  const base = await readSupervisedOrcadBase(options.appRoot, options.userDataPath).catch(
+    () => 'package' as const
+  )
+  if (!base || (base !== 'package' && base.runtime === 'standalone-bun')) {
     return null
   }
   const spawnChild = shouldRedactSupervisedStdout(true)
@@ -252,6 +255,8 @@ export async function createSupervisedOrcadUpdateForLaunch(
     host: getRemoteHostPlatform(`linux-${options.arch}`),
     spawnChild,
     // A package's supervisor stays put: apt cannot swap its copy, and an AppImage's mount must stay open.
-    ...(base.kind === 'package' ? { reexec: () => ({ kind: 'in-slot' as const }) } : {})
+    ...(base === 'package' || base.kind === 'package'
+      ? { reexec: () => ({ kind: 'in-slot' as const }) }
+      : {})
   })
 }

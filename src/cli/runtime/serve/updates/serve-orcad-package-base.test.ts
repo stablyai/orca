@@ -17,9 +17,7 @@ async function createPackageProfile(packageVersion: string) {
   const resources = join(profile.appRoot, '..', 'Orca', 'resources')
   const appRoot = join(resources, 'app.asar.unpacked')
   await mkdir(join(appRoot, 'out'), { recursive: true })
-  await mkdir(join(resources, 'orcad-template'), { recursive: true })
   await writeFile(join(appRoot, 'out', 'package.json'), JSON.stringify({ version: packageVersion }))
-  await writeFile(join(resources, 'orcad-template', 'orcad-template.json'), '{"schemaVersion":3}')
   const targetRoot = join(profile.userDataPath, 'orcad-artifacts', 'linux-x64-glibc')
   const buildDir = join(targetRoot, PACKAGE_BUILD)
   await mkdir(join(buildDir, 'out', 'cli'), { recursive: true })
@@ -52,10 +50,20 @@ async function createPackageProfile(packageVersion: string) {
       conn: profile.conn,
       host: HOST
     })
-  return { ...profile, buildDir, buildHash, select }
+  return { ...profile, appRoot, buildDir, buildHash, select }
 }
 
 describe('a supervised server whose base is the desktop package', () => {
+  it('waits for a package it cannot read instead of booting it over the active slot', async () => {
+    const profile = await createPackageProfile('1.4.290')
+    await writeFile(join(profile.appRoot, 'out', 'package.json'), '{')
+    await expect(profile.select()).resolves.toMatchObject({
+      kind: 'blocked',
+      code: 'orcad_boot_base_unreadable',
+      retry: true
+    })
+  })
+
   it('boots a strictly newer package over the active slot, and the slot otherwise', async () => {
     const newer = await createPackageProfile('1.4.301')
     await expect(newer.select()).resolves.toEqual({ kind: 'base', reason: 'newer-base' })

@@ -25,7 +25,7 @@ import {
 import type { RemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { isFile, resolveOrcadSlotRuntime } from './serve-orcad-pinned-runtime'
-import { readSupervisedOrcadBase, type SupervisedOrcadBase } from './serve-orcad-supervised-base'
+import { readBootBase, type SupervisedOrcadBase } from './serve-orcad-supervised-base'
 import {
   rememberSupervisorFenceTokens,
   supervisedOrcadRecoveryOptions,
@@ -242,9 +242,9 @@ export async function selectSupervisedOrcadBoot(
   options: BootOptions
 ): Promise<SupervisedOrcadBoot> {
   rememberSupervisorFenceTokens(options.userDataPath)
-  const base = await readSupervisedOrcadBase(options.appRoot, options.userDataPath)
-  if (!base) {
-    return { kind: 'base', reason: 'not-node-tarball' }
+  const base = await readBootBase(options.appRoot, options.userDataPath)
+  if (!base || base.kind === 'blocked') {
+    return base ?? { kind: 'base', reason: 'not-node-tarball' }
   }
   let record: OrcadActivationRecord
   const target = { conn: options.conn, host: options.host, remoteHome: options.userDataPath }
