@@ -1769,7 +1769,9 @@
       "noProjectsYet": "No projects yet"
     },
     "newWorktreeModal": {
-      "remoteRepository": "Remote repository"
+      "remoteRepository": "Remote repository",
+      "agentDetectionFailed": "Couldn’t check installed agents",
+      "agentDetectionPending": "Checking installed agents…"
     },
     "newWorktreeModalDrawers": {
       "project": "Project",
@@ -4344,6 +4346,10 @@
     "nativeChatProse": {
       "attachedImage": "Attached image",
       "openImageHint": "Opens the image full size",
+      "imageUnavailable": "Couldn't load image",
+      "imageRetry": "Couldn't load image · Tap to retry",
+      "imageLoading": "Loading image…",
+      "retryImageHint": "Tries to load it again",
       "pastedImage": "Pasted image",
       "imageCount": "{{count}} images"
     },
@@ -4512,7 +4518,11 @@
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Auto-continue",
       "autoContinueAt": "Auto-continue at {{time}}",
-      "autoContinueFailed": "Couldn't change auto-continue. Try again."
+      "autoContinueFailed": "Couldn't change auto-continue. Try again.",
+      "providerAccounts": "{{agent}} account",
+      "providerAccountsNote": "Changes the account for every {{agent}} chat on this computer.",
+      "accountOutUntil": "Out until {{time}}",
+      "accountPercentUsed": "{{value}}% used"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Waiting for terminal…"
@@ -5290,7 +5300,8 @@
       "copyAnswer": "Copy answer",
       "headOnly": "Showing the start only. Reopen to load the rest.",
       "asked": "Asked",
-      "answer": "Answer"
+      "answer": "Answer",
+      "taskResult": "Background task"
     },
     "liveRail": {
       "title": "Running now",
@@ -5313,6 +5324,12 @@
       "taskCount_other": "{{count}} tasks",
       "workerCount_one": "{{count}} worker",
       "workerCount_other": "{{count}} workers"
+    },
+    "liveLine": {
+      "waitingOnCommands_one": "Waiting on {{count}} command",
+      "waitingOnCommands_other": "Waiting on {{count}} commands",
+      "waitingOnTasks_one": "Waiting on {{count}} background task",
+      "waitingOnTasks_other": "Waiting on {{count}} background tasks"
     }
   },
   "sourceControl": {
@@ -7755,6 +7772,7 @@
         "copyLink": "Copy link",
         "copyPath": "Copy path",
         "fileOutside": "{{path}} isn't in this bot's folder",
+        "fileInOtherWorkspace": "{{path}} isn't in this bot's folder. Open it from its workspace's Files.",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
         "watchingPr": "Watching PR #{{number}}"

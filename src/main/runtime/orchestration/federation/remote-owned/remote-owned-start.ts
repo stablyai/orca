@@ -106,11 +106,7 @@ function adoptedTaskId(key: string): string {
   return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
 }
 
-/**
- * worker-start --on a server that owns its workers: the Task stays in this Orca's graph, and the
- * server starts an ordinary worker for it as the Run's coordinator. Synchronous, launch then
- * record: the Task is reserved for the server first, and becomes its attempt once it answers.
- */
+/** Reserve the Task locally before launching on the server, then record the attempt on reply. */
 export async function startRemoteOwnedWorker(
   runtime: OrcaRuntimeService,
   startParams: StartParams,
@@ -140,6 +136,7 @@ export async function startRemoteOwnedWorker(
     ctx.orchestrationCaller
   )
   const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
+  const startCard = await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const { run } = bindRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
@@ -191,7 +188,6 @@ export async function startRemoteOwnedWorker(
     },
     (sessionId) => botOfSession(runtime.bots, sessionId) !== null
   )
-  const startCard = prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const baseParams = {
     ...options,
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.

@@ -11,7 +11,7 @@ import {
   ensureClaudeAgentTeamsShimDir,
   resolveClaudeAgentTeamsShimBin
 } from './claude-agent-teams-shim-env'
-import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/environment'
+import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
 import { LAUNCH_ACCOUNT_GRANT_ENV } from '../../../../shared/agent-accounts/launch-account-pin'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { splitPanePendingError } from './terminal-split-retry'
@@ -143,7 +143,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
     paneKey: string
     baseEnv?: Record<string, string>
     prepareAuth?: boolean
-  }): Promise<{ env: Record<string, string> }> {
+  }): Promise<{ env: Record<string, string>; envToDelete: string[] }> {
     const handle = this.getTerminalHandleForPaneKey(args.paneKey)
     if (!handle) {
       throw new Error('claude_agent_teams_requires_orca_terminal')
@@ -159,7 +159,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
     handle: string
     baseEnv?: Record<string, string>
     prepareAuth?: boolean
-  }): Promise<{ env: Record<string, string>; envToDelete?: string[] }> {
+  }): Promise<{ env: Record<string, string>; envToDelete: string[] }> {
     const baseEnv = {
       ...process.env,
       ...args.baseEnv
@@ -169,9 +169,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
       args.prepareAuth && this.prepareClaudeAuth && !baseEnv[LAUNCH_ACCOUNT_GRANT_ENV]
         ? await this.prepareClaudeAuth()
         : null
-    if (auth) {
-      applyClaudeEnvPatch(baseEnv, auth.envPatch)
-    }
+    const envToDelete = auth ? applyClaudeLaunchPreparation(baseEnv, auth) : []
     const shimDir = await ensureClaudeAgentTeamsShimDir()
     const shimBin = resolveClaudeAgentTeamsShimBin(baseEnv)
     const launch = this.claudeAgentTeams.createLaunchEnv({
@@ -181,7 +179,7 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
       shimBin
     })
     const env = auth ? { ...auth.envPatch, ...launch.env } : launch.env
-    return { env }
+    return { env, envToDelete }
   }
 
   shareClaudeAgentTeamsLeadMcpEnv(leadEnv: Readonly<Record<string, string>>): void {
