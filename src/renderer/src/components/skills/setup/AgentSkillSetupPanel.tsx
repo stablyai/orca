@@ -34,6 +34,7 @@ function BundledAgentSkillSetupPanel({
   skillNames,
   target,
   installedSkillNames,
+  refreshTarget,
   installed,
   loading,
   error,
@@ -53,7 +54,9 @@ function BundledAgentSkillSetupPanel({
   footer,
   onRecheck,
   freshnessSkillName
-}: AgentSkillSetupPanelProps): React.JSX.Element {
+}: AgentSkillSetupPanelProps & {
+  refreshTarget: AgentSkillSetupPanelProps['target']
+}): React.JSX.Element {
   const checklist = variant === 'checklist'
   const isRow = variant === 'row' || checklist
   const t = useTranslate()
@@ -63,8 +66,8 @@ function BundledAgentSkillSetupPanel({
     installedInstallLabel ??
     t('auto.components.settings.AgentSkillSetupPanel.updateLabel', 'Update')
   const recheckAfterInstall = useCallback(
-    () => recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName),
-    [freshnessSkillName, onRecheck]
+    () => recheckSurfacesAfterAgentSkillInstall(onRecheck, refreshTarget),
+    [onRecheck, refreshTarget]
   )
   const skillInstall = useBundledSkillInstall({
     onFinished: recheckAfterInstall,
@@ -163,7 +166,7 @@ function BundledAgentSkillSetupPanel({
           className="gap-1.5"
           onClick={() => {
             void Promise.resolve(onRecheck()).then(() => {
-              syncSurfacesAfterAgentSkillRecheck(freshnessSkillName)
+              syncSurfacesAfterAgentSkillRecheck(refreshTarget)
             })
           }}
           disabled={loading}
@@ -345,5 +348,11 @@ export function AgentSkillSetupPanel(props: AgentSkillSetupPanelProps): React.JS
       />
     )
   }
-  return <BundledAgentSkillSetupPanel {...props} />
+  const target = props.target === undefined ? activeRuntime.bundledSkillTarget : props.target
+  return (
+    <BundledAgentSkillSetupPanel
+      {...props}
+      refreshTarget={props.freshnessSkillName ? target : null}
+    />
+  )
 }

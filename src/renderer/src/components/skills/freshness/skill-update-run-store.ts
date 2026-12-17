@@ -10,7 +10,10 @@ import {
   type BundledSkillTarget
 } from '@/lib/skills/runtime/bundled-skill-target'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { onRuntimeEnvironmentRevisionsPublished } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { executeBundledSkillsOnTarget } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
+import { reportPreservedEdits, reportUncertainOutcome } from './skill-update-backup-warnings'
 import {
   getSkillFreshnessUpdateDialogRequest,
   subscribeSkillFreshnessUpdateDialog
@@ -38,9 +41,12 @@ export type SkillUpdateRun =
   /** The request itself failed; nothing says what reached the disk. */
   | { state: 'error'; targetKey: string; names: string[]; finishedAt: number; message: string }
 
+type RemoteBackup = { host: string; homeDirectory: string }
+
 type RunSlot = {
   run: SkillUpdateRun
-  token: number
+  remoteBackup?: RemoteBackup
+  isCurrent?: () => boolean
   successTimer: ReturnType<typeof setTimeout> | null
 }
 
@@ -48,7 +54,6 @@ const IDLE: SkillUpdateRun = Object.freeze({ state: 'idle' })
 // Why per target: a run on one host must never overwrite, or be overwritten by, another's.
 const slots = new Map<string, RunSlot>()
 const listeners = new Set<() => void>()
-let nextToken = 0
 // The status bar reports the run the user started last, whichever host it ran on.
 let latestTargetKey: string | null = null
 
@@ -61,14 +66,61 @@ function emit(): void {
   }
 }
 
-function slotFor(targetKey: string): RunSlot {
-  let slot = slots.get(targetKey)
-  if (!slot) {
-    slot = { run: IDLE, token: 0, successTimer: null }
-    slots.set(targetKey, slot)
+function beginRun(target: BundledSkillTarget, names: string[], background = false): RunSlot {
+  const targetKey = bundledSkillTargetKey(target)
+  const previous = slots.get(targetKey)
+  if (previous) {
+    clearSuccessTimer(previous)
   }
+  const slot: RunSlot = {
+    run: {
+      state: 'running',
+      targetKey,
+      names,
+      startedAt: Date.now(),
+      background
+    },
+    isCurrent:
+      target.kind === 'environment' ? captureRuntimeTargetPairing(target).isCurrent : undefined,
+    successTimer: null
+  }
+  slots.set(targetKey, slot)
+  if (!background) {
+    latestTargetKey = targetKey
+  }
+  emit()
   return slot
 }
+
+function removeRun(key: string, slot: RunSlot): void {
+  clearSuccessTimer(slot)
+  slots.delete(key)
+  if (latestTargetKey === key) {
+    latestTargetKey = null
+  }
+  emit()
+}
+
+function reportRetiredRun({ remoteBackup, run }: RunSlot): void {
+  if (!remoteBackup) {
+    return
+  }
+  if (run.state === 'done') {
+    reportPreservedEdits(run.result, remoteBackup.host)
+  } else if (run.state === 'error') {
+    reportUncertainOutcome(remoteBackup.host, remoteBackup.homeDirectory)
+  }
+}
+
+// A replacement pairing cannot inherit the previous host's result or its in-flight update.
+onRuntimeEnvironmentRevisionsPublished(() => {
+  for (const [key, slot] of slots) {
+    if (slot.isCurrent && !slot.isCurrent()) {
+      removeRun(key, slot)
+      reportRetiredRun(slot)
+    }
+  }
+})
 
 function isSuccess(run: SkillUpdateRun): boolean {
   return run.state === 'done' && run.summary.ok && !run.needsAttention
@@ -83,7 +135,10 @@ function clearSuccessTimer(slot: RunSlot): void {
 
 /** Let visible success linger briefly; keep problems until acknowledged, and let an open dialog own acknowledgment. */
 function scheduleSuccessLinger(targetKey: string): void {
-  const slot = slotFor(targetKey)
+  const slot = slots.get(targetKey)
+  if (!slot) {
+    return
+  }
   clearSuccessTimer(slot)
   if (!isSuccess(slot.run) || getSkillFreshnessUpdateDialogRequest()) {
     return
@@ -100,12 +155,6 @@ subscribeSkillFreshnessUpdateDialog(() => {
     scheduleSuccessLinger(targetKey)
   }
 })
-
-function setRun(targetKey: string, run: SkillUpdateRun): void {
-  slotFor(targetKey).run = run
-  scheduleSuccessLinger(targetKey)
-  emit()
-}
 
 export function subscribeSkillUpdateRun(listener: () => void): () => void {
   listeners.add(listener)
@@ -138,20 +187,26 @@ export async function startSkillUpdateRun(request: {
   names: string[]
   planDigest: string
   force: string[]
+  /** A late reply still belongs to the server the user reviewed. */
+  remoteBackup?: RemoteBackup
 }): Promise<void> {
   const { target, names } = request
   const targetKey = bundledSkillTargetKey(target)
-  const slot = slotFor(targetKey)
-  if (slot.run.state === 'running') {
+  if (getSkillUpdateRun(targetKey).state === 'running') {
     return
   }
-  const token = ++nextToken
-  slot.token = token
-  latestTargetKey = targetKey
-  setRun(targetKey, { state: 'running', targetKey, names, startedAt: Date.now() })
-  const settled = await executeBundledSkillsOnTarget(target, request.planDigest, {
-    force: request.force
-  }).then(
+  const slot = beginRun(target, names)
+  if (slots.get(targetKey) !== slot) {
+    return
+  }
+  slot.run = await executeBundledSkillsOnTarget(
+    target,
+    request.planDigest,
+    { force: request.force },
+    () => {
+      slot.remoteBackup = request.remoteBackup
+    }
+  ).then(
     (result): SkillUpdateRun => {
       const summary = summarizeBundledSkillOutcomes(result)
       return {
@@ -172,11 +227,12 @@ export async function startSkillUpdateRun(request: {
       message: readIpcErrorDetail(error) ?? String(error)
     })
   )
-  // Why: a completion for a run that was acknowledged or replaced is stale.
-  if (slots.get(targetKey)?.token !== token) {
-    return
+  if (slots.get(targetKey) === slot) {
+    scheduleSuccessLinger(targetKey)
+    emit()
+  } else {
+    reportRetiredRun(slot)
   }
-  setRun(targetKey, settled)
   // A run of any outcome may have changed the disk, so every skills surface re-reads it.
   notifyInstalledAgentSkillsChanged()
 }
@@ -191,39 +247,25 @@ export async function runAutomaticSkillUpdate<T>(
   run: () => Promise<T>
 ): Promise<{ value: T } | null> {
   const targetKey = bundledSkillTargetKey(target)
-  const slot = slotFor(targetKey)
-  // Never replace a running update or a result the user has not acknowledged yet.
-  if (slot.run.state !== 'idle') {
+  if (slots.has(targetKey)) {
     return null
   }
-  const token = ++nextToken
-  slot.token = token
-  // Why no latestTargetKey: a silent update never claims the status bar.
-  setRun(targetKey, {
-    state: 'running',
-    targetKey,
-    names,
-    startedAt: Date.now(),
-    background: true
-  })
+  const slot = beginRun(target, names, true)
   try {
-    return { value: await run() }
+    return slots.get(targetKey) === slot ? { value: await run() } : null
   } finally {
-    if (slots.get(targetKey)?.token === token) {
-      slot.token = ++nextToken
-      setRun(targetKey, IDLE)
+    if (slots.get(targetKey) === slot) {
+      removeRun(targetKey, slot)
     }
   }
 }
 
 export function acknowledgeSkillUpdateRun(targetKey: string): void {
   const slot = slots.get(targetKey)
-  if (!slot || slot.run.state === 'idle' || slot.run.state === 'running') {
+  if (!slot || slot.run.state === 'running') {
     return
   }
-  clearSuccessTimer(slot)
-  slot.token = ++nextToken
-  setRun(targetKey, IDLE)
+  removeRun(targetKey, slot)
 }
 
 export function acknowledgeLatestSkillUpdateRun(): void {

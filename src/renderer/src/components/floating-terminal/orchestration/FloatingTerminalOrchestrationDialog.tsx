@@ -53,7 +53,7 @@ export function FloatingTerminalOrchestrationDialog({
   const recheckOrchestrationSkill = async (): Promise<boolean> => {
     const installed = await refreshOrchestrationSkill()
     if (activeSkillRuntime.bundledSkillTarget) {
-      await refreshSkillFreshness()
+      await refreshSkillFreshness(activeSkillRuntime.bundledSkillTarget)
     }
     return installed
   }
