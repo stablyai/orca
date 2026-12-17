@@ -72,7 +72,7 @@ function environmentCall(platform: WorkspaceSleepPlatform | null, environmentId:
     if (response.ok) {
       return response.result
     }
-    // Code (and lost-contact data) survive so hostGone can tell a dial failure from a refusal.
+    // Keep code + lostContact data so hostGone can tell dial failure from refusal.
     throw Object.assign(new Error(response.error.message), {
       code: response.error.code,
       ...(response.error.data !== undefined ? { data: response.error.data } : {})
@@ -81,14 +81,11 @@ function environmentCall(platform: WorkspaceSleepPlatform | null, environmentId:
   return call
 }
 
-/** A sleep that kept the workspace open, left a chat unconfirmed, or left its VM running. */
+/** Toast when sleep kept the workspace open, left a chat unconfirmed, or left its VM running. */
 function needsWindowToast(outcome: WorkspaceSleepOutcome): boolean {
-  // A delete that cancelled the sleep removed the workspace; nothing was kept open.
-  return (
-    (outcome.failure !== undefined && outcome.failure !== WORKSPACE_DELETED_ERROR) ||
-    outcome.chatFailed ||
-    outcome.vmSuspendFailure !== undefined
-  )
+  // Delete-cancelled sleep removed the workspace; nothing was kept open.
+  const keptOpen = outcome.failure !== undefined && outcome.failure !== WORKSPACE_DELETED_ERROR
+  return keptOpen || outcome.chatFailed || outcome.vmSuspendFailure !== undefined
 }
 
 export class WorkspaceSleepCoordinator {
@@ -131,8 +128,12 @@ export class WorkspaceSleepCoordinator {
       )
       return { worktreeId }
     }
-    // Return failures (including unverifiable) so RPC clients can offer Sleep anyway.
-    return (await sleeping)[0] ?? { worktreeId }
+    const slept = (await sleeping)[0] ?? { worktreeId }
+    // Ordinary refusals stay on the error envelope; unverifiable returns for Sleep anyway.
+    if (slept.failure !== undefined && slept.unverifiable !== true) {
+      throw new Error(slept.failure)
+    }
+    return slept
   }
 
   noteReopened(worktreeId: string): void {

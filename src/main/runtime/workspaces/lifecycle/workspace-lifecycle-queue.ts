@@ -16,7 +16,12 @@ import {
   WorkspaceLifecycleCreations,
   type WorkspaceCreationHandle
 } from './workspace-lifecycle-creations'
-import { blocksForcedHostGoneSleep, cancelQueuedEntries } from './workspace-lifecycle-queue-cancel'
+import {
+  blocksForcedHostGoneSleep,
+  canBypassLifecyclePause,
+  cancelQueuedEntries,
+  enqueueLifecycleEntry
+} from './workspace-lifecycle-queue-cancel'
 
 type Entry = {
   kind: WorkspaceLifecycleKind
@@ -198,9 +203,7 @@ export class WorkspaceLifecycleQueue {
       reply,
       settle
     }
-    // Late lookup results retain arrival order among queued entries.
-    const after = queue.entries.findIndex((queued) => queued.state === 'queued' && queued.seq > seq)
-    queue.entries.splice(after === -1 ? queue.entries.length : after, 0, entry)
+    enqueueLifecycleEntry(queue.entries, entry, command.kind === 'sleep' && command.force === true)
     this.revision.bump()
     if (command.delete?.force || command.force) {
       queue.wake?.()
@@ -266,7 +269,7 @@ export class WorkspaceLifecycleQueue {
           await Promise.race([this.resolved.promise, this.retryDelay(waitMs)])
           continue
         }
-        if (queue.paused && !head.command.delete?.force && !head.command.force) {
+        if (queue.paused && !canBypassLifecyclePause(queue.paused.kind, head.command)) {
           await this.awaitOwner(queue, queue.paused)
           continue
         }
