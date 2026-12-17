@@ -21,6 +21,7 @@ export function orcadWebClientFilenames(filesText: string): string[] {
   if (
     !Array.isArray(files) ||
     !files.every(isWebClientFilePath) ||
+    new Set(files).size !== files.length ||
     !files.includes('web-index.html')
   ) {
     throw new Error(`${ORCAD_WEB_CLIENT_FILES} is not a valid web client file list`)

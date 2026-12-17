@@ -873,10 +873,10 @@ jobs:
           retention-days: 7
           overwrite: true
 
-  # The template ships the browser client the desktop serves, built the same way; only templates need it.
+  # The Node template ships the browser client the desktop serves, built the same way; Bun slots don't carry it.
   orcad_web_client:
     needs: changes
-    if: ${{ !cancelled() && inputs.build_template }}
+    if: ${{ !cancelled() && inputs.build_template && !inputs.standalone_bun }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -919,7 +919,7 @@ jobs:
       ${{ !cancelled() && inputs.build_template &&
       needs.persistence.result == 'success' &&
       needs.mobile_web_bundle.result == 'success' &&
-      needs.orcad_web_client.result == 'success' &&
+      (needs.orcad_web_client.result == 'success' || inputs.standalone_bun) &&
       needs.linux_glibc_floor.result == 'success' &&
       needs.linux_glibc217_compat.result == 'success' &&
       needs.linux_musl.result == 'success' }}
@@ -972,7 +972,7 @@ jobs:
         with:
           name: orcad-mobile-web-bundle
           path: out/mobile-web
-      - if: hashFiles('config/scripts/orcad-distribution/server-bundle/orcad-web-client-bundle.mjs') != ''
+      - if: ${{ !inputs.standalone_bun && hashFiles('config/scripts/orcad-distribution/server-bundle/orcad-web-client-bundle.mjs') != '' }}
         uses: actions/download-artifact@v8
         with:
           name: orcad-web-client
