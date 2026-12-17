@@ -17,7 +17,7 @@ function assertInstallLockOwnerStatement(slotDir: string, owner: InstallLockOwne
   const escapedOwnerPath = quotePosixShell(
     `${slotDir.replace(/\/+$/u, '')}/${RELAY_INSTALL_LOCK_NAME}/${owner.fileName}`
   )
-  return `[ "$(cat ${escapedOwnerPath} 2>/dev/null)" = ${quotePosixShell(owner.token)} ] || exit ${INSTALL_LOCK_FENCE_EXIT_CODE}`
+  return `matches_token ${escapedOwnerPath} ${quotePosixShell(owner.token)} || exit ${INSTALL_LOCK_FENCE_EXIT_CODE}`
 }
 
 /** Acquire the same `.install-lock.steal.<gen>` mutex used by `posixStealInstallLockCommand` and define `rv` to verify/renew the lease. */
@@ -31,6 +31,8 @@ function acquireInstallStealMutexStatements(
   )
   const escapedToken = quotePosixShell(owner.token)
   return [
+    // Tokens are written without a newline. Fall back to cat for newline-terminated or multiline input.
+    'matches_token() { token_value=; if IFS= read -r token_value 2>/dev/null < "$1"; then token_value=$(cat "$1" 2>/dev/null); fi; [ "$token_value" = "$2" ]; };',
     `${assertOwner};`,
     `steal_root=${escapedStealPrefix};`,
     'owns_steal=0; steal_generation=0; steal="$steal_root.$steal_generation";',
@@ -50,7 +52,7 @@ function acquireInstallStealMutexStatements(
     `steal_id=${escapedToken}-"$$";`,
     'if ! printf \'%s\' "$steal_id" > "$steal/.holder" 2>/dev/null; then rm -rf -- "$steal" 2>/dev/null || true; exit 1; fi;',
     'release_steal() {',
-    '  if [ "$(cat "$steal/.holder" 2>/dev/null)" = "$steal_id" ] && [ ! -e "$next_steal" ] && [ ! -L "$next_steal" ] && steal_em=$(stat -c %Y "$steal" 2>/dev/null || stat -f %m "$steal" 2>/dev/null) && steal_en=$(date +%s) && [ "$((steal_en - steal_em))" -le 100 ] 2>/dev/null; then',
+    '  if matches_token "$steal/.holder" "$steal_id" && [ ! -e "$next_steal" ] && [ ! -L "$next_steal" ] && steal_em=$(stat -c %Y "$steal" 2>/dev/null || stat -f %m "$steal" 2>/dev/null) && steal_en=$(date +%s) && [ "$((steal_en - steal_em))" -le 100 ] 2>/dev/null; then',
     '    rm -rf -- "$steal" 2>/dev/null || true;',
     '  fi;',
     '};',
@@ -58,12 +60,12 @@ function acquireInstallStealMutexStatements(
     // Define `rv` once so scripts stay well under gateway exec budgets, re-checking ownership and successor generation after `touch`.
     'rv() {',
     `  ${assertOwner};`,
-    `  [ "$(cat "$steal/.holder" 2>/dev/null)" = "$steal_id" ] || exit ${STAGE_MUTEX_LEASE_LOST_EXIT_CODE};`,
+    `  matches_token "$steal/.holder" "$steal_id" || exit ${STAGE_MUTEX_LEASE_LOST_EXIT_CODE};`,
     `  [ ! -e "$next_steal" ] && [ ! -L "$next_steal" ] || exit ${STAGE_MUTEX_LEASE_LOST_EXIT_CODE};`,
     `  steal_m=$(stat -c %Y "$steal" 2>/dev/null || stat -f %m "$steal" 2>/dev/null) && steal_n=$(date +%s) && [ "$((steal_n - steal_m))" -le 90 ] 2>/dev/null || exit ${STAGE_MUTEX_LEASE_LOST_EXIT_CODE};`,
     '  touch -c "$steal" 2>/dev/null || true;',
     `  ${assertOwner};`,
-    `  [ "$(cat "$steal/.holder" 2>/dev/null)" = "$steal_id" ] && [ ! -e "$next_steal" ] && [ ! -L "$next_steal" ] || exit ${STAGE_MUTEX_LEASE_LOST_EXIT_CODE};`,
+    `  matches_token "$steal/.holder" "$steal_id" && [ ! -e "$next_steal" ] && [ ! -L "$next_steal" ] || exit ${STAGE_MUTEX_LEASE_LOST_EXIT_CODE};`,
     '};',
     'rv;'
   ].join(' ')
@@ -231,7 +233,7 @@ export function promoteStagedRemoteInstallCommand(
     '      rm -rf -- "$prev" && mv -- "$dst" "$prev" || exit 1;',
     '      rv; mv -- "$e" "$dst" || exit 1;',
     '    else',
-    '      add="$stage/.added/$p"; mkdir -p -- "${add%/*}" || exit 1;',
+    '      add="$stage/.added/$p"; [ -z "$3" ] || mkdir -p -- "${add%/*}" || exit 1;',
     '      { (: > "$add") && mv -- "$e" "$dst"; } || { rm -f -- "$add" 2>/dev/null || true; exit 1; };',
     '    fi;',
     '  done;',
