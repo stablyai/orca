@@ -65,7 +65,7 @@ export function useChecksPanelManualRefreshFailure(
 }
 
 /** The click's own review read: it never joins a read that began before the click. */
-export function refreshHostedReviewForClick(
+function refreshHostedReviewForClick(
   model: ChecksPanelManualRefreshInput,
   repo: NonNullable<ChecksPanelManualRefreshInput['repo']>,
   branch: string,
