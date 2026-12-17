@@ -14,10 +14,17 @@ import { SettingsNote, SettingsSection } from './settings-screen-frame'
 import type { HostChatSettingKey, HostChatSettings } from './host-chat-settings-model'
 
 type BranchPrefix = HostOwnedSettings['branchPrefix']
-type DeletionKey =
-  | 'deleteOrcaChatsWithWorkspace'
-  | 'deleteAgentTranscriptsWithWorkspace'
-  | 'deleteChatHistoryWithWorkspace'
+const DELETION_KEYS = [
+  'deleteOrcaChatsWithWorkspace',
+  'deleteAgentTranscriptsWithWorkspace',
+  'deleteChatHistoryWithWorkspace'
+] as const
+type DeletionKey = (typeof DELETION_KEYS)[number]
+
+/** Turning cleanup off deletes nothing and repeats safely, so even a lost reply may resend it. */
+export function isCleanupOptOut(key: HostChatSettingKey, value: unknown): boolean {
+  return value === false && (DELETION_KEYS as readonly string[]).includes(key)
+}
 type Write = <K extends HostChatSettingKey>(key: K, value: HostChatSettings[K]) => void
 
 const BRANCH_PREFIXES: readonly BranchPrefix[] = ['git-username', 'custom', 'none']

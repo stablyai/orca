@@ -29,7 +29,10 @@ import {
 } from './host-chat-settings-model'
 import { hostChatSettingsRead, hostChatSettingWrite } from './host-chat-settings-operations'
 import { useHostChatQueueFollowUps } from './host-chat-queue-follow-ups'
-import { useHostWorkspaceSettingsSections } from './host-workspace-settings-sections'
+import {
+  isCleanupOptOut,
+  useHostWorkspaceSettingsSections
+} from './host-workspace-settings-sections'
 
 function idleStopLabel(minutes: number, t: Translate): string {
   if (minutes === NATIVE_CHAT_IDLE_STOP_NEVER) {
@@ -118,7 +121,7 @@ export default function HostChatSettingsScreen({
   const [readAttempt, setReadAttempt] = useState(0)
   const [readFailed, setReadFailed] = useState(false)
   const [writeNotice, setWriteNotice] = useState<'failed' | 'unconfirmed' | null>(null)
-  // Resends a refused change: after a reread shows it applied, the control can only reverse it.
+  // Resends a refused change or a lost cleanup opt-out: a reread showing Off can't establish it.
   const [retryWrite, setRetryWrite] = useState<{
     key: HostChatSettingKey
     value: HostChatSettings[HostChatSettingKey]
@@ -197,6 +200,9 @@ export default function HostChatSettingsScreen({
         if (isRpcDeliveryUnknown(error)) {
           // The host may have saved it; show what it kept rather than guessing.
           setWriteNotice('unconfirmed')
+          if (isCleanupOptOut(key, value)) {
+            setRetryWrite({ key, value })
+          }
           setReadAttempt((attempt) => attempt + 1)
           return
         }
@@ -350,8 +356,16 @@ export default function HostChatSettingsScreen({
             </SettingsSection>
           ) : null}
           {workspace.sections}
-          {writeNotice === 'failed' && retryWrite ? (
-            <SettingsSection footer={<WriteFailedNote t={t} />}>
+          {writeNotice !== null && retryWrite ? (
+            <SettingsSection
+              footer={
+                writeNotice === 'failed' ? (
+                  <WriteFailedNote t={t} />
+                ) : (
+                  <WriteUnconfirmedNote t={t} stale={readFailed} />
+                )
+              }
+            >
               <ListRow
                 title={t('common.retry', 'Retry')}
                 accent
@@ -363,17 +377,7 @@ export default function HostChatSettingsScreen({
           ) : writeNotice === 'failed' ? (
             <WriteFailedNote t={t} />
           ) : writeNotice === 'unconfirmed' ? (
-            <SettingsNote error>
-              {readFailed
-                ? t(
-                    'settings.hostChatSettings.writeUnconfirmedStale',
-                    'This computer didn’t confirm the change, and its settings couldn’t be reloaded. Reopen this screen to check.'
-                  )
-                : t(
-                    'settings.hostChatSettings.writeUnconfirmed',
-                    'This computer didn’t confirm the change. Showing the settings it reports now.'
-                  )}
-            </SettingsNote>
+            <WriteUnconfirmedNote t={t} stale={readFailed} />
           ) : null}
         </>
       )}
@@ -388,6 +392,22 @@ function WriteFailedNote({ t }: { t: Translate }) {
         'settings.hostChatSettings.writeFailed',
         'This computer didn’t save the change. Try again.'
       )}
+    </SettingsNote>
+  )
+}
+
+function WriteUnconfirmedNote({ t, stale }: { t: Translate; stale: boolean }) {
+  return (
+    <SettingsNote error>
+      {stale
+        ? t(
+            'settings.hostChatSettings.writeUnconfirmedStale',
+            'This computer didn’t confirm the change, and its settings couldn’t be reloaded. Reopen this screen to check.'
+          )
+        : t(
+            'settings.hostChatSettings.writeUnconfirmed',
+            'This computer didn’t confirm the change. Showing the settings it reports now.'
+          )}
     </SettingsNote>
   )
 }
