@@ -109,6 +109,7 @@ export async function sendLocalFiles(input: {
     larkHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
     telegramHost?: SenderHost | null
     telegramHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
+    imessageHost?: SenderHost | null
   }
   journal: ConnectorReplyJournal | null | undefined
   paneKey: string
@@ -156,7 +157,7 @@ export async function sendLocalFiles(input: {
       ? [runtime.larkHost, runtime.larkHostLifecycle]
       : source === 'telegram'
         ? [runtime.telegramHost, runtime.telegramHostLifecycle]
-        : [null, null]
+        : [runtime.imessageHost, null]
   const host = liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
   if (!host) {
     throw refusalFor(source, prepared[0]!.name, 'unreachable', false, [])

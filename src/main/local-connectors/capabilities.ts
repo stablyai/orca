@@ -31,6 +31,7 @@ const LARK_MAX_FILE_OUT_BYTES = 30 * 1024 * 1024
 const LARK_MAX_IMAGE_OUT_BYTES = 10 * 1024 * 1024
 const TELEGRAM_MAX_FILE_OUT_BYTES = 50 * 1024 * 1024
 const TELEGRAM_MAX_IMAGE_OUT_BYTES = 10 * 1024 * 1024
+const IMESSAGE_MAX_FILE_OUT_BYTES = 50 * 1024 * 1024
 
 export const LOCAL_CONNECTOR_CAPABILITIES: Record<LocalConnectorSource, ChatCapabilities> = {
   lark: {
@@ -113,8 +114,8 @@ export const LOCAL_CONNECTOR_CAPABILITIES: Record<LocalConnectorSource, ChatCapa
     postFirst: true,
     // Local chat.db stores attachments; skipped by our query in chat-db-reader.ts (tracked as gap).
     fileIn: { maxBytes: MAX_DESKTOP_FILE_BYTES },
-    // Outbound files on iMessage land in a follow-up stage after live macOS sandbox checks.
-    fileOut: null,
+    // Conservative cap under Apple's ~100 MB iMessage server ceiling; Messages sends all files via AppleScript `send`.
+    fileOut: { maxBytes: IMESSAGE_MAX_FILE_OUT_BYTES, maxImageBytes: IMESSAGE_MAX_FILE_OUT_BYTES },
     sendIdempotency: 'key',
     textLimit: 4_096,
     // Platform rule: Messages.app has no bot slash command menu.

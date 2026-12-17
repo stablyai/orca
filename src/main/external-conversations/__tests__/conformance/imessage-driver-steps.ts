@@ -1,17 +1,28 @@
 // Step execution for the iMessage conformance driver.
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ConnectorPrompt } from '../../../../shared/connectors/connector-cloud-contract'
+import type { createIMessageBridge } from '../../../imessage/imessage-bridge'
 import type { OwnerPlaceTarget } from '../../../local-connectors/chat-adapter'
+import { sendLocalFiles } from '../../../local-connectors/outbound-files'
 import { queueLocalReply } from '../../local-connector-replies'
 import { runPostToOwnerStep } from './post-to-owner-step'
 import type { ActorId, ScenarioStep } from './contract'
 import type { StubSeamController } from './stub-seam'
 
+const VALID_PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1,
+  0, 0, 0, 1, 8, 2, 0, 0, 0, 0x90, 0x77, 0x53, 0xde
+])
+
 export type IMessageStepContext = {
   readonly runId: number
+  readonly dir: string
   readonly account: string
   readonly externalId: string
   readonly seamCtrl: StubSeamController
+  getBridge(): ReturnType<typeof createIMessageBridge>
   readonly typedPromptCodes: Map<string, string>
   readonly promptOptionsById: Map<string, readonly { id: string; label: string }[]>
   readonly slowStarted: Map<string, boolean>
@@ -137,8 +148,26 @@ export async function runIMessageStep(ctx: IMessageStepContext, step: ScenarioSt
       break
     }
     case 'inbound_stop_action':
-    case 'agent_bot_reply_files':
       break
+    case 'agent_bot_reply_files': {
+      ctx.advanceNow(2_500)
+      const files = step.files.map((f, i) => {
+        const filePath = join(ctx.dir, `${step.replyId}-${i}-${f.name}`)
+        writeFileSync(filePath, f.kind === 'image' ? VALID_PNG : Buffer.from(f.content, 'utf-8'))
+        return { path: filePath, name: f.name }
+      })
+      const bridge = ctx.getBridge()
+      await sendLocalFiles({
+        runtime: { imessageHost: { bridge, repliesFilled: () => void bridge.drain() } },
+        journal: ctx.seamCtrl.journal,
+        paneKey: `pane:im_${ctx.runId}`,
+        replyId: step.replyId,
+        target: { key: { source: 'imessage', externalId: ctx.externalId }, turnId: step.turnId },
+        text: step.text,
+        files
+      })
+      break
+    }
     case 'agent_bot_reply':
       await queueLocalReply(ctx.seamCtrl.journal, {
         paneKey: `pane:im_${ctx.runId}`,

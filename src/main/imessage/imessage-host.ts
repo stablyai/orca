@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import type { ConnectorHostOptions } from '../connector-cloud/connector-host-install'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { createIMessageSession } from './imessage-session'
 import { imessageConnectorOn } from './imessage-switch'
 import type { Probe, Setup, Transport } from './imessage-transport'
@@ -32,7 +33,8 @@ export function installIMessageHost(options: ConnectorHostOptions) {
     if (!enabled() || !queue) {
       throw new Error('IMESSAGE_UNAVAILABLE')
     }
-    const result = await queue.dispatch((id) => ({ id, command }), 20_000)
+    const timeout = command.kind === 'reply' && command.reply.file ? 100_000 : 20_000
+    const result = await queue.dispatch((id) => ({ id, command }), timeout)
     if (result.error) {
       throw new Error(result.error)
     }
@@ -272,6 +274,15 @@ export function installIMessageHost(options: ConnectorHostOptions) {
     },
     repliesFilled() {
       void bridge?.drain().catch(() => undefined)
+    },
+    bridge: {
+      sendFiles: async (id: string, replyId: string, files: readonly OutboundFileItem[]) => {
+        await restored
+        const active = enabled() ? bridge : undefined
+        await active?.ready()
+        const sent = active?.bridge()?.sendFiles(id, replyId, files)
+        return sent ?? { sent: 0, failed: 'unreachable' as const }
+      }
     },
     disconnect,
 
