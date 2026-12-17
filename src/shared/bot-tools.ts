@@ -5,6 +5,7 @@ import type { BotToolSignInStatus } from './bot-tool-sign-in'
 import type { BotAgent } from './bot-types'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
+import { isServerPath, meaningful, nameFromLocalPath } from './bot-tool-name-words'
 
 export const BOT_TOOL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const BotToolName = lazyZodSchema(() => z.string().regex(BOT_TOOL_NAME_PATTERN))
@@ -213,99 +214,6 @@ export type BotTools = {
 
 export const botToolDetail = (server: BotToolServer): string =>
   'url' in server ? server.url : [server.command, ...server.args].join(' ')
-
-// Words a package or host name carries that say nothing about which tool it is.
-const NAME_NOISE = new Set([
-  'mcp',
-  'server',
-  'servers',
-  'api',
-  'www',
-  'app',
-  'com',
-  'io',
-  'dev',
-  'ai'
-])
-
-const meaningful = (words: readonly string[]): string =>
-  words
-    .map((word) => word.toLowerCase().replace(/[^a-z0-9]/g, ''))
-    .filter((word) => word && !NAME_NOISE.has(word))
-    .join('-')
-    .slice(0, 64)
-
-// A script's extension, and file or folder names that say nothing about which tool it is.
-const SCRIPT_EXTENSION = /\.(?:[cm]?[jt]s|py|pyz|rb|php|sh|jar|exe|cmd|bat)$/i
-const GENERIC_WORDS = [
-  'index',
-  'main',
-  'cli',
-  'client',
-  'server',
-  'app',
-  'run',
-  'start',
-  'tool',
-  'tools'
-]
-const GENERIC_WORD = new Set(GENERIC_WORDS)
-const GENERIC_PATH_PART = new Set([
-  ...GENERIC_WORDS,
-  'mcp',
-  'dist',
-  'build',
-  'out',
-  'src',
-  'bin',
-  '.bin',
-  'lib',
-  'esm',
-  'cjs',
-  'umd',
-  'node_modules'
-])
-const LOCAL_PATH_START = /^(?:\.{0,2}[\\/]|~[\\/]|[A-Za-z]:[\\/])/
-const DRIVE_OR_VERSION = /^(?:[A-Za-z]:|v?\d+(?:\.\d+)*(?:-[\w.]+)?)$/i
-const DIRECTORY_FLAGS = new Set(['--directory', '--cwd'])
-
-// Why: a local script path (`node /Users/me/weather/build/index.js`) would otherwise squash every
-// folder into one name; take the script's own name, else the nearest folder that says more.
-// Returns '' when no part says more, so the caller keeps the old reading.
-function nameFromLocalPath(path: string): string {
-  const segments = path.split(/[\\/]/).filter(Boolean).toReversed()
-  for (const [index, segment] of segments.entries()) {
-    const part = index === 0 ? segment.replace(SCRIPT_EXTENSION, '') : segment
-    if (
-      GENERIC_PATH_PART.has(part.toLowerCase()) ||
-      DRIVE_OR_VERSION.test(part) ||
-      part.startsWith('@')
-    ) {
-      continue
-    }
-    const name = meaningful(
-      part.split(/[-_.]/).filter((word) => index > 0 || !GENERIC_WORD.has(word.toLowerCase()))
-    )
-    if (name) {
-      return name
-    }
-  }
-  return ''
-}
-
-// Why: only a script file, the command itself or a `--directory` value is surely the server's own
-// path; any other argument (a config file, a URL) says nothing about its name.
-function isServerPath(parts: readonly string[], index: number): boolean {
-  const part = parts[index] ?? ''
-  const next = parts[index + 1] ?? ''
-  // Why: the detail is joined on spaces, so `C:\\Program Files\\…` arrives cut; keep the old reading then.
-  const cutAtSpace = /[\\/]/.test(next) && !next.startsWith('-') && !LOCAL_PATH_START.test(next)
-  return (
-    LOCAL_PATH_START.test(part) &&
-    !cutAtSpace &&
-    (index === 0 || SCRIPT_EXTENSION.test(part) || DIRECTORY_FLAGS.has(parts[index - 1] ?? ''))
-  )
-}
 
 /** A short name from a URL's host or a command's package: mcp.notion.com → notion. */
 export function botToolNameFrom(detail: string): string {

@@ -245,8 +245,10 @@ describe('parseBotToolPaste', () => {
     expect(name('uv --directory /Users/alice/code/weather run weather.py')).toBe('weather')
     expect(name('python3 /home/alice/notes/server.py')).toBe('notes')
     expect(name('node /opt/maps/v2/cli.js')).toBe('maps')
-    // A bare package name keeps its old reading.
+    expect(name('node /opt/maps/dist/stdio.min.js')).toBe('maps')
+    // A bare package name or an option's value keeps its old reading.
     expect(name('uvx weather.py')).toBe('weather-py')
+    expect(name('weather --config /opt/weather/config.js')).toBe('optweatherconfig-js')
     expect(name('node C:\\Users\\alice\\weather\\build\\index.js', 'win32')).toBe('weather')
   })
 
