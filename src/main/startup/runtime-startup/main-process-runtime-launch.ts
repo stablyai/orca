@@ -25,14 +25,16 @@ import {
   installMainProcessConnectorCloud
 } from '../cloud-startup/main-process-connector-startup'
 import { mainProcessState as state } from '../main-process-state'
-import { abortMainProcessQuit } from '../quit/main-process-quit'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
-import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
-import { installDesktopWindowOwnershipAdapter } from '../../window/ownership/desktop-window-ownership-adapter'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
 import { beginChatJournalStartup, chatJournalHostServing } from './chat-journal-startup'
+import {
+  installDesktopWindowOwnership,
+  installWindowOwnershipOnFirstServeWindow,
+  restoreSecondaryWindowsAfterPrimary
+} from './desktop-window-ownership-startup'
 
 type RuntimeService = NonNullable<typeof state.core.runtime>
 
@@ -177,17 +179,7 @@ async function launchDesktopMode(
       )
   ])
   scheduleAgentLaunchRecordWarmup(win)
-  // Restore filters and secondary openers were registered before launch; drop claims for any window that did not open.
-  void appWindowList
-    .restoreSecondaryWindowsAfterPrimary(win, {
-      onComplete: async () => {
-        await state.core.runtime?.windowOwnership.finishRestore()
-      }
-    })
-    .catch((error) => {
-      console.warn('[window-list] Secondary window restore failed:', error)
-      void state.core.runtime?.windowOwnership.finishRestore()
-    })
+  restoreSecondaryWindowsAfterPrimary(win)
   chatJournalHostServing()
   if (!runtimeRpcStartResult.ok) {
     // Await i18n only for the failure dialog; parallel launch must not show English fallback to non-English users.
@@ -261,17 +253,13 @@ export async function initializeMainProcessRuntimeLaunch(
       logStartupMilestone('install-dir-acl-repair-blocking-done', { mode: aclGate })
     }
   }
-  if (!serveOptions && state.activeOrcaProfile) {
-    installDesktopWindowOwnershipAdapter({
-      runtime,
-      nativeSettings: state.nativeSettings,
-      isQuitting: () => state.isQuitting,
-      onQuitAborted: abortMainProcessQuit,
-      getKeybindings: () => state.core.keybindings?.getOverrides()
-    })
-    // Subscribe synchronously and start the async read off the primary window's critical path.
-    const windowListReady = appWindowList.initialize(state.activeOrcaProfile.profileDirectory)
-    void runtime.windowOwnership.beginRestore(windowListReady)
+  if (state.activeOrcaProfile) {
+    const { profileDirectory } = state.activeOrcaProfile
+    if (serveOptions) {
+      installWindowOwnershipOnFirstServeWindow(runtime, profileDirectory)
+    } else {
+      installDesktopWindowOwnership(runtime, profileDirectory)
+    }
   }
   let desktopWindow: BrowserWindow | null = null
   if (process.platform === 'win32' && app.isPackaged && !serveOptions) {
