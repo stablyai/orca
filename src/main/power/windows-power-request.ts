@@ -15,7 +15,7 @@ type WindowsAwakeHoldOptions = {
 }
 
 let addonUnavailable = false
-let traditionalSleep = false
+let confirmedModernStandby = false
 let lastAcquireFailure: string | null = null
 
 /**
@@ -36,7 +36,7 @@ export function holdWindowsAwake(
     native = (options.loadAddon ?? loadWindowsPowerAddon)()
     // First native call: it loads the binary, so a throw here means the addon is missing.
     modernStandby = native.isModernStandbyCapable()
-    traditionalSleep = modernStandby === false
+    confirmedModernStandby = modernStandby ?? confirmedModernStandby
   } catch (error) {
     addonUnavailable = true
     logger.warn('[agent-awake] Windows power requests are unavailable', { error })
@@ -66,9 +66,9 @@ function loadWindowsPowerAddon(): WindowsPowerAddon {
   return requireFromMain('@orca/windows-power')
 }
 
-/** Electron's blocker when no native request is held. App suspension is a system request only on Windows S3, known once the addon has run. */
+/** Electron holds only one request type, so only confirmed Modern Standby falls back to display sleep; unknown or missing-addon hosts keep app suspension for disconnected RDP (#63214). */
 export function windowsFallbackBlockerType(): 'prevent-app-suspension' | 'prevent-display-sleep' {
-  return traditionalSleep ? 'prevent-app-suspension' : 'prevent-display-sleep'
+  return confirmedModernStandby ? 'prevent-display-sleep' : 'prevent-app-suspension'
 }
 
 /** holdWindowsAwake, taken again whenever Windows may have ended it: on sleep entry, and on battery after the sleep timeout. */
