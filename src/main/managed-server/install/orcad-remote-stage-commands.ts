@@ -225,7 +225,8 @@ export function promoteStagedRemoteInstallCommand(
     '      rv; mv -- "$e" "$dst" || exit 1;',
     '    else',
     '      add="$stage/.added/$p"; [ -z "$3" ] || mkdir -p -- "${add%/*}" || exit 1;',
-    '      { (: > "$add") && mv -- "$e" "$dst"; } || { rm -f -- "$add" 2>/dev/null || true; exit 1; };',
+    // A failed cross-device mv can leave a partial destination that rollback must quarantine.
+    '      (: > "$add") && mv -- "$e" "$dst" || exit 1;',
     '    fi;',
     '  done;',
     '};',
