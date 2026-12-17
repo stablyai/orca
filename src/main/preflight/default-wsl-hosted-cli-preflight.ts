@@ -3,15 +3,15 @@ import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-de
 import { prunePreflightWslCache } from '../wsl/discovery/preflight-wsl-cache'
 import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
 import type { PreflightStatus, ProviderCliStatus } from './preflight-status'
-import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
+import { probeGhAuthentication, isGlabAuthenticated } from './hosted-cli-auth-probe'
 
 type HostedCliCommand = 'gh' | 'glab'
 type NativeHostedCliStatus = Pick<PreflightStatus, 'gh' | 'glab'>
 type HostedCliFullEntry = { result: NativeHostedCliStatus; expiresAt: number }
 
-const AUTH_PROBES = { gh: isGhAuthenticated, glab: isGlabAuthenticated } satisfies Record<
+const AUTH_PROBES = { gh: probeGhAuthentication, glab: isGlabAuthenticated } satisfies Record<
   HostedCliCommand,
-  (probe: { wslTarget: WslPreflightTarget }) => Promise<boolean>
+  (probe: { wslTarget: WslPreflightTarget }) => Promise<boolean | null>
 >
 
 // Cache per distro and CLI; a short TTL recovers unreachable distros whose failures appear as missing tooling.
@@ -48,10 +48,10 @@ async function probeHostedCliInDistro(
   if (!(await isCommandAvailable(command, wslTarget))) {
     return { installed: false, authenticated: false }
   }
-  return {
-    installed: true,
-    authenticated: await AUTH_PROBES[command]({ wslTarget })
-  }
+  const authenticated = await AUTH_PROBES[command]({ wslTarget })
+  return authenticated === null
+    ? { installed: true, authenticated: true, authRateLimited: true }
+    : { installed: true, authenticated }
 }
 
 function freshHostedCliOnlyEntry(cacheKey: string) {
