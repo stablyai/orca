@@ -395,7 +395,7 @@ describe('TerminalUsageLimit', () => {
       outcome: 'moved',
       continued: true
     })
-    expect(h.cooldowns()).toEqual({ 'acc-a': Date.UTC(2026, 11, 8, 20) })
+    expect(h.cooldowns()).toEqual({ 'v1:m:acc-a:all': Date.UTC(2026, 11, 8, 20) })
     expect(h.restarted).toEqual([
       { ptyId: PTY_ID, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }
     ])
@@ -423,7 +423,7 @@ describe('TerminalUsageLimit', () => {
   })
 
   it('keeps a longer cooldown and does not restart onto another limited Claude login', async () => {
-    const cooldowns = { 'acc-a': NOW + 4 * 3600_000, 'acc-b': NOW + 3600_000 }
+    const cooldowns = { 'v1:m:acc-a:all': NOW + 4 * 3600_000, 'v1:m:acc-b:all': NOW + 3600_000 }
     const h = makeClaudeHarness({ hostAccount: 'acc-b', cooldowns })
     h.trigger.observe(movedToDone())
     expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({ outcome: 'unmoved' })

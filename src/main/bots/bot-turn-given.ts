@@ -38,6 +38,8 @@ export type BotTurnGiven = BotTurnSkills & {
   topicsAtStart: string | null
   /** The other chats' section the agent was given (its key); null: none yet. */
   recentChats: string | null
+  /** Persisted idle-item memo (`JSON.stringify([[number, lastEventId], ...])`); null: none yet. */
+  idleItems: string | null
   /** The record's version when `memory` was set: a change since by another writer is outside. */
   memoryRecord: number
   /** MEMORY.md when the running turn started; null: unchecked, so nothing it holds is the turn's. */
@@ -96,6 +98,7 @@ export function launchedBotTurnGiven(launch: {
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
     recentChats: resumedKey('recentChats'),
+    idleItems: resumedKey('idleItems'),
     memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,
@@ -115,6 +118,7 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     memory: null,
     memoryText: null,
     recentChats: null,
+    idleItems: null,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory

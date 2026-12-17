@@ -310,7 +310,7 @@ describe('where memories came from', () => {
     const solo = conversation('solo')
     await solo.started()
     write('- base\n- ext1\n')
-    await solo.ended(said('hello'))
+    await solo.ended(said('hello'), tool('Read', { file_path: 'notes.md' }))
     expect(await authors(history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
     expect(await solo.started()).toContain('ext1')
     await solo.ended(said('ok'))
