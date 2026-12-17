@@ -846,6 +846,12 @@ impl PtySession {
         max_pending_bytes: usize,
         priority_front: bool,
     ) -> Result<(), String> {
+        if self.disposed.load(Ordering::Acquire)
+            || self.input_closed.load(Ordering::Acquire)
+            || !self.is_alive.load(Ordering::Acquire)
+        {
+            return Err("PTY input is closed".to_string());
+        }
         let query_headroom_cap = MAX_PENDING_WRITE_BYTES + QUERY_REPLY_HEADROOM_BYTES;
         let need_spawn = {
             let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());

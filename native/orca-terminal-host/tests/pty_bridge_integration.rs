@@ -556,7 +556,6 @@ fn early_ctrl_c_still_interrupts_ping_and_silent_sleep_at_zero_delay() {
     );
 
     // 2. Silent command (`Start-Sleep`): bounded 5s startup grace still releases Ctrl+C and stops it.
-    let sleep_started = Instant::now();
     let spawned_sleep = host.call(json!({
         "op": "spawn",
         "ptyId": 2,
@@ -566,6 +565,7 @@ fn early_ctrl_c_still_interrupts_ping_and_silent_sleep_at_zero_delay() {
         "rows": 24
     }));
     assert_eq!(spawned_sleep["ok"], true, "spawn failed: {spawned_sleep}");
+    let sleep_started = Instant::now();
     host.write_pty(2, b"\x03");
     let (sleep_code, _) = host.wait_for_exit(2, Duration::from_secs(12));
     let sleep_elapsed = sleep_started.elapsed();
