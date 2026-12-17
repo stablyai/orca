@@ -4,8 +4,7 @@ import type { AgentJournalRenderItem } from '../../../shared/agent-session/journ
 import type { JournalEpochCommit } from '../agent-session-journal/context-epochs/journal-epoch-replacements'
 import {
   type AgentJournalMcpApp,
-  journalMcpApp,
-  mcpAppLegacyRow
+  journalMcpApp
 } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
   hasMcpAppActions,
@@ -13,7 +12,7 @@ import {
   pauseMcpAppActions,
   replacingMcpAppEpoch
 } from './mcp-app-action-guard'
-import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
+import { type CurrentView, currentView, reconcileContextView } from './mcp-app-context-view'
 import { randomUUID } from 'node:crypto'
 import type { McpAppContextInspection } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 
@@ -28,28 +27,6 @@ export type McpAppModelContextUpdate = {
   server: string
   tool: string
   text: string
-}
-
-type CurrentView = (
-  sessionId: string,
-  itemId: string,
-  viewId?: string,
-  legacyRow?: string
-) => Promise<boolean>
-
-const currentView: CurrentView = async (sessionId, itemId, viewId, legacyRow) => {
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    throw new Error('No active host')
-  }
-  const item = await host.historyItem(sessionId, itemId)
-  const app = item?.body.kind === 'tool-call' ? journalMcpApp(item.body) : undefined
-  return (
-    host === getStructuredAgentSessionHost() &&
-    !!app &&
-    app.viewId === viewId &&
-    (viewId !== undefined || (!!item && legacyRow === mcpAppLegacyRow(item)))
-  )
 }
 
 function canEvict(entry: { writers: number; validating: number }): boolean {
@@ -137,30 +114,9 @@ class McpAppModelContext {
 
   reconcile(itemId: string, row: AgentJournalRenderItem | undefined): void {
     const entry = this.latest.get(itemId)
-    const saved = entry?.capture
-    const app = row?.body.kind === 'tool-call' ? journalMcpApp(row.body) : undefined
-    if (app?.viewId && entry?.viewId === app.viewId && !app.cancelled) {
-      return
+    if (entry && !reconcileContextView(entry, row)) {
+      this.latest.delete(itemId)
     }
-    if (
-      entry &&
-      saved &&
-      row &&
-      saved.sequence === row.sequence &&
-      app &&
-      !app.viewId &&
-      !app.cancelled &&
-      !app.previewState &&
-      saved.snapshotPath === app.snapshotPath &&
-      saved.documentPath === app.documentPath &&
-      saved.server === app.server &&
-      saved.tool === app.tool &&
-      saved.resourceUri === app.resourceUri
-    ) {
-      entry.legacyRow = mcpAppLegacyRow(row)
-      return
-    }
-    this.latest.delete(itemId)
   }
 
   evictable(): boolean {
@@ -178,11 +134,13 @@ class McpAppModelContext {
       [...read.values()].map(async (entry) => {
         entry.validating++
         try {
-          const generation = entry.legacyRow
-          const valid = await owns(sessionId, entry.itemId, entry.viewId, generation)
-          return generation === entry.legacyRow
-            ? valid
-            : await owns(sessionId, entry.itemId, entry.viewId, entry.legacyRow)
+          let generation = entry.legacyRow
+          let valid = await owns(sessionId, entry.itemId, entry.viewId, generation)
+          if (generation !== entry.legacyRow) {
+            generation = entry.legacyRow
+            valid = await owns(sessionId, entry.itemId, entry.viewId, generation)
+          }
+          return { generation, valid }
         } catch {
           return null
         }
@@ -196,15 +154,12 @@ class McpAppModelContext {
     }
     let index = 0
     for (const [key, entry] of read) {
-      const valid = current[index++]
-      if (this.latest.get(key) !== entry) {
+      const checked = current[index++]
+      if (this.latest.get(key) !== entry || !checked || checked.generation !== entry.legacyRow) {
         read.delete(key)
-      } else if (!valid) {
+      } else if (!checked.valid) {
         read.delete(key)
-        // A failed lookup prevents delivery but keeps the entry for a later turn.
-        if (valid === false) {
-          this.latest.delete(key)
-        }
+        this.latest.delete(key)
       }
     }
     if (read.size === 0) {
