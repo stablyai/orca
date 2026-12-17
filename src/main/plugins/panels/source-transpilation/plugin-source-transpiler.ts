@@ -8,8 +8,8 @@ export function transpilePluginSource(
   source: string
 ): PluginSourceTranspiled {
   try {
-    const { code, mappings } = transformPluginSourceWithMappings(relativePath, source)
-    const imports = parse(code)[0].flatMap((entry) =>
+    const { code, rawCode, mappings } = transformPluginSourceWithMappings(relativePath, source)
+    const imports = parse(rawCode)[0].flatMap((entry) =>
       // `specifier` is absent (or a template glob) for `import(expression)`, which resolves at run time like a URL.
       entry.type === 'import-meta' ||
       entry.specifier === undefined ||

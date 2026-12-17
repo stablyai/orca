@@ -9,7 +9,6 @@ import type {
 } from '../host/structured-agent-session-host-types'
 
 export type StructuredAgentSessionConversationLifetimeHost = {
-  cancelStartRetry?: (id: string, cause?: 'evict' | 'user-close') => void
   /** Resolve lazily because host collaborators are assigned after construction. */
   context: () => StructuredAgentSessionLifetimeContext
   sessions: StructuredAgentSessionConversations

@@ -3,7 +3,11 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../plugin-service'
 import { createPluginAppearanceService } from './plugin-appearance-service'
 
-export function createDesktopPluginAppearance(store: Store, plugins: () => PluginService | null) {
+export function createDesktopPluginAppearance(
+  store: Store,
+  plugins: () => PluginService | null,
+  registerCleanup?: (cleanup: () => void) => void
+) {
   // Why here: desktop settings writes must also retarget Electron's native theme source.
   const appearance = createPluginAppearanceService(
     {
@@ -16,6 +20,7 @@ export function createDesktopPluginAppearance(store: Store, plugins: () => Plugi
     app.getPath('userData'),
     plugins
   )
-  store.onSettingsChanged((updates) => appearance.settingsChanged(updates))
+  const unsubscribe = store.onSettingsChanged((updates) => appearance.settingsChanged(updates))
+  registerCleanup?.(unsubscribe)
   return appearance
 }

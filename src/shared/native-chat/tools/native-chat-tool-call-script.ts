@@ -71,6 +71,10 @@ export function nativeChatToolCallScript(name: string, input: unknown): string |
   }
   // Only a whole line that is one launch is unwrapped: any other line
   // is analyzed as written, its comments, heredocs and other commands kept as they are.
+  // All supported launchers contain “sh”. Quoting or escapes can split the program name.
+  if (!/^[^ \t]*?(?:sh|['"\\])/iu.test(command)) {
+    return command
+  }
   const words = posixShellWords(command)
   const launched = words ? launchedScript(words) : undefined
   return launched !== undefined ? launched : command

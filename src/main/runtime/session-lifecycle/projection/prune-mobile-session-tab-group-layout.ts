@@ -1,4 +1,3 @@
-import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import {
   collectReturnedSessionTabIds,
   sanitizeMobileSessionTabGroups
@@ -185,8 +184,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     const mainWrites = this.captureMainOwnership()
     const engineTabs = createLazyRuntimeBrowserEngineSessionTabsReader()
     return {
-      getRendererStatus: (paneKey) =>
-        this.authoritativeWindowId ? windowStatusReplicaPool(this).get(paneKey) : undefined,
+      getRendererStatus: (paneKey) => this.mobileRendererStatus(paneKey),
       tabs: this.tabs,
       leaves: this.leaves,
       ptysById: this.ptysById,

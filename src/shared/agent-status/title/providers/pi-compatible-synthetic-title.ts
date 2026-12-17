@@ -13,6 +13,9 @@ const LEGACY_PI_COMPATIBLE_TITLE_RE = /^\s*(?:[\u2800-\u28ff]\s+)?\u03C0(?:\s*[-
 const PI_COMPATIBLE_SEPARATOR_RE =
   /^\s*(?:[\u2800-\u28ff]\s+(?=\S+\s+-(?:\s|$)))?(\u03C0|Pi|OMP)(?::|\s+([!>:\-\u2800-\u28ff]))(?=\s|$)/u
 
+// Only Orca's leading spinner distinguishes maintenance from a native session named "~ ...".
+export const PI_IDLE_COMPACTION_TITLE_RE = /^\s*[\u2800-\u28ff] (\u03C0|Pi|OMP) ~ /u
+
 const PI_COMPATIBLE_LEADING_BRAND_RE = /^(\s*(?:[\u2800-\u28ff]\s+)?)(?:\u03C0|Pi|OMP)/u
 
 function containsBrailleSpinner(title: string): boolean {
@@ -85,7 +88,8 @@ export function getPiCompatibleTitleSeparatorStatus(
 
 /** Brand a π/Pi/OMP title leads with, so owner-rebranded frames (`⠋ OMP - session - cwd`) keep their identity. */
 export function getPiCompatibleTitleBrand(title: string): PiCompatibleSyntheticAgentLabel | null {
-  const brand = PI_COMPATIBLE_SEPARATOR_RE.exec(title)?.[1]
+  const brand =
+    PI_COMPATIBLE_SEPARATOR_RE.exec(title)?.[1] ?? PI_IDLE_COMPACTION_TITLE_RE.exec(title)?.[1]
   if (!brand) {
     return null
   }

@@ -34,6 +34,13 @@ function splitFocusEligibilityMapsEqual(
   return true
 }
 
+export function switchRecentTabFromShortcut(): void {
+  if (isModalBackdropShown()) {
+    return
+  }
+  dispatchWorkspaceTabCommand({ type: 'previous-recent' })
+}
+
 export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
   let lastReportedSplitFocus: Record<string, BrowserSplitFocusEligibility> | null = null
   const publishSplitFocusEligibility = (state: ReturnType<typeof useAppStore.getState>): void => {
@@ -106,12 +113,5 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
     })
   )
 
-  unsubs.push(
-    window.api.ui.onSwitchRecentTab(() => {
-      if (isModalBackdropShown()) {
-        return
-      }
-      dispatchWorkspaceTabCommand({ type: 'previous-recent' })
-    })
-  )
+  unsubs.push(window.api.ui.onSwitchRecentTab(switchRecentTabFromShortcut))
 }
