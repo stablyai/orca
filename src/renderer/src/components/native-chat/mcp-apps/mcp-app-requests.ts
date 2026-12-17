@@ -211,17 +211,22 @@ async function request<T>(
   return answer.value
 }
 
+const pendingAcks = new WeakMap<McpAppRow, Promise<unknown>>()
+
 /** `confirm` asks the person about a call the agent would run unasked; a refusal declines it. */
 export async function callMcpAppTool(
   row: McpAppRow,
   name: string,
   args: Record<string, unknown>,
   confirm: (tool: string, checkOutcome?: boolean) => Promise<boolean>,
-  afterDelivery: AfterMcpAppDelivery
+  afterDelivery: AfterMcpAppDelivery,
+  signal: AbortSignal
 ): Promise<McpAppToolResult> {
+  await pendingAcks.get(row)
   const access = await rowAccess(row)
-  const call = (confirmed?: true) =>
-    callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
+  const call = (confirmed?: true) => {
+    signal.throwIfAborted()
+    return callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
       row.target,
       'agentSession.mcpAppCallTool',
       {
@@ -232,6 +237,7 @@ export async function callMcpAppTool(
       },
       access.options()
     )
+  }
   let answer = await call()
   if (!answer.ok && 'confirm' in answer) {
     if (!(await confirm(answer.confirm.tool))) {
@@ -254,7 +260,10 @@ export async function callMcpAppTool(
     afterDelivery((received) => {
       if (received) {
         // A lost acknowledgement leaves the host warning in place for the next attempt.
-        void request(row, 'agentSession.mcpAppCallTool', { acknowledge: receipt }).catch(() => {})
+        pendingAcks.set(
+          row,
+          request(row, 'agentSession.mcpAppCallTool', { acknowledge: receipt }).catch(() => {})
+        )
       }
     })
   }

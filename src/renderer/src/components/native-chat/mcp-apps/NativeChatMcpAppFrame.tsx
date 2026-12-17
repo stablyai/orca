@@ -273,7 +273,8 @@ export function NativeChatMcpAppFrame({
                 mcpAppToolPrompt(live.current.t, live.current.app.server, tool, args, checkOutcome),
                 signal
               ),
-            afterDelivery
+            afterDelivery,
+            signal
           ),
         readResource: (uri) => readMcpAppResource(row, uri),
         openLink: async (url) => {

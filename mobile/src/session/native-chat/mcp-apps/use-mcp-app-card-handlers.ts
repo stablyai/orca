@@ -36,22 +36,18 @@ export function useMcpAppCardHandlers(
           throw signal.reason
         }
         const reply = await callMobileNativeChatMcpAppViewTool(source, callId, viewId, name, args)
-        if (reply.ok && reply.receipt) {
-          const receipt = reply.receipt
+        if (reply.ok) {
+          const { receipt } = reply
           afterDelivery((received) => {
-            const settle = async () => {
-              if (
-                received &&
-                (await acknowledgeMobileMcpAppCall(source, callId, viewId, receipt))
-              ) {
-                await uncertain.finish()
-              } else {
-                await uncertain.finish({ tool: name, receipt, delivered: received })
-              }
-            }
-            void settle().catch(() => onCallOutcome('storage'))
+            const confirmDelivery =
+              received && receipt
+                ? () => acknowledgeMobileMcpAppCall(source, callId, viewId, receipt)
+                : undefined
+            const warning =
+              received && !receipt ? undefined : { tool: name, receipt, delivered: received }
+            void uncertain.finish(warning, confirmDelivery).catch(() => onCallOutcome('storage'))
           })
-        } else if (!reply.ok && reply.code === 'unknown') {
+        } else if (reply.code === 'unknown') {
           await uncertain.finish({
             tool: reply.receipt ? reply.previousTool : name,
             receipt: reply.receipt

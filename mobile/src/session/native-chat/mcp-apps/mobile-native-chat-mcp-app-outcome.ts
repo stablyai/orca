@@ -151,10 +151,14 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         unsettled = null
         return 'started' as const
       }),
-    finish: (notice?: Warning) =>
+    finish: (notice?: Warning, confirmDelivery?: () => Promise<boolean>) =>
       serialize(async () => {
         if (!active) {
           return
+        }
+        // A follow-up call must wait for the receipt and the conditional write together.
+        if (confirmDelivery && (await confirmDelivery().catch(() => false))) {
+          notice = undefined
         }
         const expectedValue = active
         active = null

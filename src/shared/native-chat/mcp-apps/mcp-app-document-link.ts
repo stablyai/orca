@@ -32,11 +32,11 @@ export function attachMcpAppDocumentLink(
   let handshakeTimer: ReturnType<typeof setTimeout> | undefined
   let nextProbe = 0
   let nextDelivery = 0
-  const deliveries = new Map<number, McpAppDelivery>()
+  const deliveries = new Map<number, { finish: McpAppDelivery; dispatched: boolean }>()
   const anchors = new Map<number, AnchorClick>()
   let synchronousClick: number | undefined
   let deferredClick: number | undefined
-  const unconfirmed = new Map<number, { data: unknown; click?: AnchorClick }>()
+  const unconfirmed = new Map<number, { data: unknown; click?: AnchorClick; delivery?: number }>()
 
   const dispose = (): void => {
     disposed = true
@@ -48,7 +48,7 @@ export function attachMcpAppDocumentLink(
       port.close()
       port = undefined
     }
-    for (const finish of deliveries.values()) {
+    for (const { finish } of deliveries.values()) {
       finish(false)
     }
     anchors.clear()
@@ -63,14 +63,14 @@ export function attachMcpAppDocumentLink(
       probeDocument({ reader: click.fallback, proof })
     }
   }
-  function probeDocument(data: unknown, click?: AnchorClick): void {
+  function probeDocument(data: unknown, click?: AnchorClick, delivery?: number): void {
     if (!port || unconfirmed.size >= MAX_UNCONFIRMED_MESSAGES) {
       return
     }
     if (click) {
       click.pending++
     }
-    unconfirmed.set(nextProbe, { data, click })
+    unconfirmed.set(nextProbe, { data, click, delivery })
     port.postMessage({ alive: nextProbe++ })
   }
   function receive(event: MessageEvent): void {
@@ -106,7 +106,10 @@ export function attachMcpAppDocumentLink(
           return
         }
         if ('delivered' in answer && typeof answer.delivered === 'number') {
-          deliveries.get(answer.delivered)?.(true)
+          const delivery = deliveries.get(answer.delivered)
+          if (delivery) {
+            delivery.dispatched = true
+          }
           return
         }
         if ('reader' in answer) {
@@ -122,6 +125,11 @@ export function attachMcpAppDocumentLink(
           return
         }
         unconfirmed.delete(probe)
+        if (message.delivery !== undefined) {
+          const delivery = deliveries.get(message.delivery)
+          delivery?.finish(delivery.dispatched)
+          return
+        }
         const { click } = message
         if (!click) {
           deliver(message.data)
@@ -154,6 +162,16 @@ export function attachMcpAppDocumentLink(
       return
     }
     if (typeof data === 'object' && data) {
+      if (
+        'proof' in data &&
+        data.proof === proof &&
+        'delivery' in data &&
+        typeof data.delivery === 'number'
+      ) {
+        // The window marker follows earlier cancellations. Its port probe follows dispatch.
+        probeDocument(data, undefined, data.delivery)
+        return
+      }
       if ('method' in data && data.method === 'ui/open-link') {
         const activeClick = synchronousClick ?? deferredClick
         probeDocument(data, activeClick === undefined ? undefined : anchors.get(activeClick))
@@ -231,7 +249,7 @@ export function attachMcpAppDocumentLink(
         }
       }
       const timeout = setTimeout(() => finish(false), DELIVERY_TIMEOUT_MS)
-      deliveries.set(delivery, finish)
+      deliveries.set(delivery, { finish, dispatched: false })
       try {
         port.postMessage({ message, origin, delivery })
       } catch {

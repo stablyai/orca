@@ -203,6 +203,7 @@ port.onmessage=function(event){
   else{
     var theme=data.message&&(data.message.params&&data.message.params.theme||data.message.result&&data.message.result.hostContext&&data.message.result.hostContext.theme);
     if(theme==="light"||theme==="dark")document.documentElement.style.colorScheme=theme;
+    if(typeof data.delivery==="number")sendToHost({delivery:data.delivery,proof:${JSON.stringify(proof)}},"*");
     dispatch(new HostMessage("message",{data:data.message,origin:data.origin,source:host}));
     if(live&&typeof data.delivery==="number")post({delivered:data.delivery});
   }

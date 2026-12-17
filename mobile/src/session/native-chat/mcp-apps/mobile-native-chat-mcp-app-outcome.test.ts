@@ -256,6 +256,25 @@ it('keeps long tool names and their receipts clearable across a page restart', a
   await reopened.finish()
 })
 
+it('queues a follow-up behind delivery and blocks it if the receipt is lost', async () => {
+  const rows = new Map<string, string>()
+  const sender = mount(rows)
+  const warning = { tool: 'send', receipt: 'ebfd0c82-5333-437d-b874-85baac519b43', delivered: true }
+  expect(await sender.begin('send')).toBe('started')
+  for (const received of [true, false]) {
+    const ack = Promise.withResolvers<boolean>()
+    const finished = sender.finish(warning, () => ack.promise)
+    const next = sender.begin('send')
+    ack.resolve(received)
+    await finished
+    expect(await next).toBe(received ? 'started' : 'unknown')
+  }
+  sender.close()
+  const reopened = mount(rows)
+  expect(await reopened.begin('send')).toBe('unknown')
+  expect(reopened.snapshot()).toEqual(warning)
+})
+
 it('preserves the delivered action through a lost acknowledgement and a page restart', async () => {
   const rows = new Map<string, string>()
   const sender = mount(rows)
