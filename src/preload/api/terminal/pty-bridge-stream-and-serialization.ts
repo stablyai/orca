@@ -126,6 +126,7 @@ export const ptyStreamAndSerializationApi = {
       rows: number
       seq?: number
       lastTitle?: string
+      pendingEscapeTailAnsi?: string
       kittyKeyboardFlags?: number
     } | null
   ): void => {

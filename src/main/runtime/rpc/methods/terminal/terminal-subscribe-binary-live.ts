@@ -58,10 +58,10 @@ export function activateTerminalSubscribeBinaryLive(
           source: recovery.source,
           truncated: false,
           truncatedByByteBudget: recovery.truncatedByByteBudget,
-          data: recovery.data
+          data: recovery.data + (recovery.pendingEscapeTailAnsi ?? '')
         })
         if (typeof recovery.seq === 'number') {
-          outputCredit?.dropOutputCoveredBySnapshot(recovery.seq)
+          outputCredit?.dropOutputCoveredBySnapshot(recovery.seq, recovery.pendingEscapeTailAnsi)
         }
         state.lastResizeCols = recovery.cols
         console.log('[mobile-terminal-stream] recovery snapshot', {

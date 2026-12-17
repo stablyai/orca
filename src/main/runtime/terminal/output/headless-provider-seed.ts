@@ -6,6 +6,8 @@ export abstract class HeadlessProviderSeed extends OrcaRuntimeWithMaybeHydrateHe
     ptyId: string,
     retryLateSeed = true
   ): void {
+    const grid = this.getTerminalSize(ptyId)
+    const prior = this.providerBufferAcquisitionsByPtyId.get(ptyId)?.ansi
     const boundary = this.getPtyOutputSequence(ptyId)
     const tail = this.ptyEscapeTailByPtyId.get(ptyId)?.tail
     const generation = this.getPtyLifecycleGeneration(ptyId)
@@ -24,9 +26,11 @@ export abstract class HeadlessProviderSeed extends OrcaRuntimeWithMaybeHydrateHe
           if (!current()) {
             return
           }
+          let shared = prior && this.providerBufferAcquisitionsByPtyId.get(ptyId)?.ansi === prior
           let capture = await this.awaitProviderTerminalBuffer(ptyId)
           // A shared capture may predate bytes the discarded mirror alone received.
           if (current() && capture.snapshot && capture.snapshot.seq < boundary) {
+            shared = false
             capture = await this.awaitProviderTerminalBuffer(ptyId)
           }
           if (!current()) {
@@ -54,6 +58,14 @@ export abstract class HeadlessProviderSeed extends OrcaRuntimeWithMaybeHydrateHe
           // Absolute cursor moves are meaningful only on the grid that produced the image.
           state.emulator.resize(snapshot.cols, snapshot.rows)
           await state.emulator.write(data)
+          if (snapshot.kittyKeyboardFlags !== undefined) {
+            await state.emulator.applyKittyKeyboardFlags(snapshot.kittyKeyboardFlags)
+          }
+          const size = this.getTerminalSize(ptyId)
+          // An older shared frame must return to the correction grid before later queued resizes.
+          if (grid && (shared || size?.cols !== snapshot.cols || size.rows !== snapshot.rows)) {
+            state.emulator.resize(grid.cols, grid.rows)
+          }
           if (!current()) {
             return
           }

@@ -23,6 +23,10 @@ import {
   detectAgentStatusFromTitle,
   normalizeTerminalTitle
 } from '../../../../shared/agent-status/title/agent-title-status'
+import {
+  scanTerminalReplyQuerySequences,
+  EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+} from '../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
 import { outputBeyondHeadlessSeed } from './headless-seed-coverage'
 
 export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends HeadlessRendererSeed {
@@ -134,6 +138,23 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends He
       state.ownership.scan(data)
       if (state.seedCoverage) {
         const suffix = outputBeyondHeadlessSeed(state, data, outputSequence, preScanned)
+        // A snapshot paints cells but cannot answer live queries main owned at ingestion.
+        if (forwardQueryReplies && suffix !== 'unmappable') {
+          const covered = suffix === 'covered' ? data.length : data.length - suffix.data.length
+          if (covered > 0) {
+            const prefix = (preScanned?.escapeTail?.before ?? '') + data.slice(0, covered)
+            const { queries } = scanTerminalReplyQuerySequences(
+              prefix,
+              0,
+              EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+            )
+            if (queries.length) {
+              await state.emulator.write(queries.map((query) => query.data).join(''), {
+                forwardQueryReplies
+              })
+            }
+          }
+        }
         if (suffix === 'covered') {
           return
         }

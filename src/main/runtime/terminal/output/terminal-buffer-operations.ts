@@ -132,7 +132,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     ptyId: string,
     data: string,
     size?: { cols: number; rows: number },
-    metadata: HeadlessSeedMetadata = {}
+    metadata: HeadlessSeedMetadata & { seq?: number; pendingEscapeTailAnsi?: string } = {}
   ): void {
     if (!data) {
       return
@@ -146,7 +146,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
       return
     }
     const model = this.getOrCreateHeadlessTerminal(ptyId, size)
-    const seededSequence = this.getPtyOutputSequence(ptyId)
+    const seededSequence = metadata.seq ?? this.getPtyOutputSequence(ptyId)
     const offset = this.providerSequenceOffsetByPtyId.get(ptyId)
     this.recordOsc7MetadataForPty(ptyId, data)
     this.recordRecentPtyOutput(ptyId, data)
@@ -160,6 +160,12 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
             await state.emulator.write(data)
             // Why only now: a reader comparing sequences must not take the unseeded grid as current.
             state.outputSequence = seededSequence
+            if (metadata.pendingEscapeTailAnsi) {
+              state.seedCoverage = {
+                seq: seededSequence,
+                escapeTail: metadata.pendingEscapeTailAnsi
+              }
+            }
             // Replay kitty flags after seed data for deterministic parsing; both must remain silent to historical queries.
             if (typeof metadata.kittyKeyboardFlags === 'number') {
               await state.emulator.applyKittyKeyboardFlags(metadata.kittyKeyboardFlags)

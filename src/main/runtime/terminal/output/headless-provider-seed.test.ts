@@ -1,3 +1,7 @@
+import {
+  markHiddenRendererPty,
+  unmarkHiddenRendererPty
+} from '../../../ipc/pty/delivery/pty-hidden-delivery-gate'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import { expect, it } from 'vitest'
 import { coldRuntime, firstPhoneScreen, grid, osc7 } from './headless-emulator-gate.test-fixture'
@@ -166,4 +170,86 @@ it('keeps a normal-screen trust question authoritative after losing a cold WSL p
     source: 'prompt-text',
     reason: 'agent-trust-workspace'
   })
+})
+
+it('keeps readers that joined a provider capture late at their own live boundary', async () => {
+  const image = Promise.withResolvers<PtyProviderBufferSnapshot>()
+  const { runtime } = await coldRuntime({
+    canProvideAuthoritativeBufferSnapshot: () => true,
+    serializeProviderBuffer: () => image.promise
+  })
+  runtime.onPtyData('p', 'old', 1)
+  await runtime.screen('p')
+  const early = runtime.serializeAuthoritativeTerminalBuffer('p', { scrollbackRows: 5000 })
+  runtime.onPtyData('p', 'NEW', 2)
+  const phone = firstPhoneScreen(runtime)
+  const desktop = runtime.serializeHiddenOutputRecoveryBuffer('p', { scrollbackRows: 100 })
+  image.resolve({ ...grid, data: 'old', source: 'headless', seq: 3 })
+  expect((await early)?.data).toBe('old')
+  expect(await phone).toContain('oldNEW')
+  expect(await desktop).toMatchObject({ seq: 6, data: expect.stringContaining('oldNEW') })
+})
+
+it('restores the correction grid after parsing an older image at the same sequence', async () => {
+  let size = grid
+  const image = Promise.withResolvers<PtyProviderBufferSnapshot>()
+  const { runtime } = await coldRuntime({
+    getSize: () => size,
+    serializeProviderBuffer: () => image.promise
+  })
+  runtime.onPtyData('p', 'old', 1)
+  await runtime.screen('p')
+  const capture = runtime.serializeAuthoritativeTerminalBuffer('p')
+  size = { cols: 132, rows: 44 }
+  runtime.resizeHeadlessTerminalToPtyGrid('p', 132, 44)
+  runtime.preparePtyExecutionContext('p', 'Ubuntu')
+  runtime.onPtyData('p', '\x1b[1;100HX', 2)
+  image.resolve({ ...grid, data: '\x1b[?1049h', source: 'headless', seq: 3 })
+  await capture
+  expect(await runtime.screen('p')).toEqual(['X'.padStart(100)])
+})
+
+it('recovers from a failed WSL correction on the first new renderer registration', async () => {
+  let generation = 0
+  const { runtime } = await coldRuntime({
+    hasRendererSerializer: () => generation > 0,
+    getRendererSerializerGeneration: () => generation,
+    serializeBuffer: async () => ({ ...grid, data: 'old', seq: 3 }),
+    serializeProviderBuffer: async () => null
+  })
+  runtime.onPtyData('p', 'old', 1)
+  runtime.preparePtyExecutionContext('p', 'Ubuntu')
+  await runtime.screen('p')
+  generation++
+  runtime.onPtyData('p', 'NEW', 2)
+  expect(await runtime.screen('p')).toEqual(['oldNEW'])
+})
+
+it('answers the owned query once when a WSL seed covers its completion and Kitty mode', async () => {
+  const replies: string[] = []
+  const { runtime } = await coldRuntime({
+    write: (_pty, data) => {
+      replies.push(data)
+      return true
+    },
+    serializeProviderBuffer: async () => ({
+      ...grid,
+      data: 'abc',
+      source: 'headless',
+      seq: 12,
+      kittyKeyboardFlags: 3
+    })
+  })
+  runtime.onPtyData('p', 'abc', 1)
+  runtime.preparePtyExecutionContext('p', 'Ubuntu')
+  markHiddenRendererPty('p')
+  try {
+    runtime.onPtyData('p', '\x1b[>3u\x1b[6', 2)
+    runtime.onPtyData('p', 'n!', 3)
+  } finally {
+    unmarkHiddenRendererPty('p')
+  }
+  expect(await runtime.screen('p')).toEqual(['abc!'])
+  expect(replies).toEqual(['\x1b[1;4R'])
+  expect(await runtime.serializeMainTerminalBuffer('p')).toMatchObject({ kittyKeyboardFlags: 3 })
 })

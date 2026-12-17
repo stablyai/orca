@@ -78,6 +78,26 @@ it('reads the pending Claude question before admitting a mailbox Enter', async (
   expect(runtime['isPtyBlockedForMailDelivery']('p')).toBe(false)
 })
 
+it('withholds Claude mail during a synchronized frame or an unrepainted reflow', async () => {
+  let size = grid
+  const { runtime } = await coldRuntime({ getSize: () => size })
+  runtime.registerAgent('p')
+  runtime.onPtyData(
+    'p',
+    '\x1b[?2026hWhich?\r\n❯ 1. Red\r\n  2. Blue\r\nEnter to select · Esc to cancel',
+    1
+  )
+  await runtime['preparePtyScreenBeforeEnter']('p')
+  expect(runtime['isPtyBlockedForMailDelivery']('p')).toBe(true)
+  runtime.onPtyData('p', '\x1b[2J\x1b[HReady\x1b[?2026l', 2)
+  await runtime['preparePtyScreenBeforeEnter']('p')
+  expect(runtime['isPtyBlockedForMailDelivery']('p')).toBe(false)
+  size = { cols: 100, rows: 24 }
+  runtime.reflowHeadlessTerminalToPtyGrid('p', size.cols, size.rows)
+  await runtime['preparePtyScreenBeforeEnter']('p')
+  expect(runtime['isPtyBlockedForMailDelivery']('p')).toBe(true)
+})
+
 it('withholds Enter if neither the pending mirror nor a provider can rule out a dialog', async () => {
   const { runtime } = await coldRuntime({ getForegroundProcess: async () => 'claude' })
   const handle = runtime.registerAgent('p')

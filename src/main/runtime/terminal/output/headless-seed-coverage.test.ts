@@ -197,3 +197,74 @@ it('keeps a wide alternate image at the renderer grid until the PTY has a size',
   expect(await runtime.serializeMainTerminalBuffer('p')).toMatchObject({ cols: 132, rows: 44 })
   expect(await runtime.screen('p')).toEqual(['X'.padStart(100)])
 })
+
+it('rejects a renderer from an exited process that leads the reused PTY', async () => {
+  const { runtime } = await coldRuntime({
+    hasRendererSerializer: () => true,
+    getRendererSerializerGeneration: () => 1,
+    serializeBuffer: async () => ({ ...grid, data: 'OLD', seq: 100 })
+  })
+  runtime.onPtyData('p', 'x'.repeat(100), 1)
+  await runtime.screen('p')
+  await runtime.onPtyExit('p', 0)
+  runtime.onPtyData('p', 'NEW', 2)
+  runtime.onPtyData('p', '!', 3)
+  expect(await runtime.screen('p')).toEqual(['NEW!'])
+  expect(await firstPhoneScreen(runtime)).toContain('NEW!')
+})
+
+it('rejects a capture that changed serializer generation while the renderer answered', async () => {
+  let generation = 1
+  const { runtime } = await coldRuntime({
+    hasRendererSerializer: () => true,
+    getRendererSerializerGeneration: () => generation,
+    serializeBuffer: async () => {
+      generation++
+      return { ...grid, data: 'OLD', seq: 3 }
+    }
+  })
+  runtime.onPtyData('p', 'NEW', 1)
+  expect(await runtime.screen('p')).toEqual(['NEW'])
+})
+
+it('keeps current history and phone output over stale and empty renderer answers', async () => {
+  let frame: { data: string; seq?: number } = { data: 'old' }
+  const { runtime } = await coldRuntime({
+    hasRendererSerializer: () => true,
+    serializeBuffer: async () => ({ ...grid, ...frame })
+  })
+  runtime.onPtyData('p', 'oldNEW', 1)
+  await runtime.screen('p')
+  frame = { data: 'old', seq: 3 }
+  const history = await runtime.serializeAuthoritativeTerminalBuffer('p', { scrollbackRows: 100 })
+  expect(history?.data).toContain('oldNEW')
+  frame = { data: '', seq: 6 }
+  expect(await firstPhoneScreen(runtime)).toContain('oldNEW')
+})
+
+it('carries the live parser state and Kitty mode through a phone recovery seed', async () => {
+  let reads = 0
+  const { runtime } = await coldRuntime({
+    hasRendererSerializer: () => true,
+    serializeBuffer: async () =>
+      ++reads <= 2 ? null : { ...grid, data: 'abc', seq: 5, kittyKeyboardFlags: 3 }
+  })
+  runtime.onPtyData('p', 'abc\x1b[', 1)
+  await runtime.screen('p')
+  expect(await firstPhoneScreen(runtime)).toBe('abc\x1b[')
+  runtime.onPtyData('p', '31mRED', 2)
+  expect(await runtime.screen('p')).toEqual(['abcRED'])
+  expect(await runtime.serializeMainTerminalBuffer('p')).toMatchObject({ kittyKeyboardFlags: 3 })
+})
+
+it('recovers unsequenced history once when its final lines match the complete live stream', async () => {
+  const { runtime } = await coldRuntime({
+    hasRendererSerializer: () => true,
+    serializeBuffer: async () => ({ ...grid, data: 'HISTORY\r\nabc' })
+  })
+  runtime.onPtyData('p', 'abc', 1)
+  await runtime.screen('p')
+  expect(await firstPhoneScreen(runtime)).toContain('HISTORY\r\nabc')
+  runtime.onPtyData('p', '!', 2)
+  expect(await runtime.screen('p')).toEqual(['HISTORY', 'abc!'])
+})

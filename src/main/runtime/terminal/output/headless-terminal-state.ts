@@ -217,8 +217,11 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Head
   // mirror or a resubscribing mobile client resurrects the cleared scrollback.
   async clearHeadlessTerminalBuffer(ptyId: string): Promise<void> {
     return this.headlessEmulatorGate.run(ptyId, (state) => {
-      // Queue clears after earlier output so it cannot repopulate cleared mobile scrollback.
-      state.writeChain = state.writeChain.then(() => state.emulator.clearScrollback())
+      // Clear any older renderer history only once earlier captures have settled.
+      state.writeChain = state.writeChain.then(() => {
+        this.unsequencedHistory.delete(state)
+        state.emulator.clearScrollback()
+      })
       return state.writeChain
     })
   }
@@ -231,6 +234,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Head
     return this.headlessEmulatorGate.run(ptyId, (state) => {
       // Why on the chain: the ground must land after every PTY chunk already queued.
       const completion = state.writeChain.then(async () => {
+        this.unsequencedHistory.delete(state)
         await state.emulator.write(state.ownership.groundInputModes())
         if (state.seedCoverage) {
           state.seedCoverage.escapeTail = ''

@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithAgentPromptRequestCorrelation } from '../input/orca-runtime-agent-prompt-request-correlation'
+import { TerminalMailDeliveryGuard } from './terminal-mail-delivery-guard'
 import type { RuntimeTerminalAgentStatusSnapshot } from '../query/runtime-terminal-agent-status-query'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -27,7 +27,6 @@ import {
   retainedTailIncludes,
   type TuiIdleHookTurn
 } from './tui-idle-hook-lane'
-import { isPtyActivelyTyping, type PtyDeliveryHold } from './terminal-delivery-hold'
 import { isShellInFront } from '../input/terminal-command-paint-record'
 
 export type TerminalWaitPermissionInputs = ReturnType<
@@ -45,7 +44,7 @@ export type TerminalInteractiveWaitEvidence = {
   unconfirmed: boolean
 }
 
-export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission extends OrcaRuntimeWithAgentPromptRequestCorrelation {
+export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission extends TerminalMailDeliveryGuard {
   readOpenCodeStartupPromptOwner(ptyId: string, incarnationId: string, launchToken: string) {
     const pty = this.ptysById.get(ptyId)
     if (!pty || pty.incarnationId !== incarnationId) {
@@ -175,70 +174,6 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
       resolveBlockedText: (state, row) =>
         this.resolveTuiIdleHookBlockedText(ptyId, join.handles, state, row)
     })
-  }
-
-  protected hasOpenApproval(_paneKey?: string): boolean {
-    return false
-  }
-
-  protected hasOpenApprovalForPty(ptyId: string): boolean {
-    if (!this.hasOpenApproval()) {
-      return false
-    }
-    for (const paneKey of this.collectPaneKeysForPty(ptyId)) {
-      if (this.hasOpenApproval(paneKey)) {
-        return true
-      }
-    }
-    const ptyPaneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
-    return Boolean(ptyPaneKey && this.hasOpenApproval(ptyPaneKey))
-  }
-
-  protected isPtyAwaitingUserInput(ptyId: string): boolean {
-    return (
-      this.hasOpenApprovalForPty(ptyId) ||
-      this.isClaudeDialogHoldingPty(ptyId) ||
-      this.isAntigravityAwaitingUserInput(ptyId)
-    )
-  }
-
-  /** Single-pass delivery input hold: O(1) approval hold, Claude dialog, or fail-closed agy signal/screen. */
-  protected readPtyDeliveryInputHold(ptyId: string): Exclude<PtyDeliveryHold, 'draft'> {
-    return this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId)
-      ? 'prompt'
-      : this.readAntigravityDeliveryScreenHold(ptyId)
-  }
-
-  protected isPtyBlockedForMailDelivery(ptyId: string): boolean {
-    return (
-      this.readPtyDeliveryInputHold(ptyId) !== null ||
-      (this.getPaneAgentForTuiIdle(ptyId) === 'claude' &&
-        (this.providerSnapshotPreferredPtys.has(ptyId)
-          ? !this.readCurrentProviderVisibleState(ptyId)
-          : this.isHeadlessScreenLagging(ptyId)))
-    )
-  }
-
-  protected canResumeDeferredMailEnter(ptyId: string): boolean {
-    // A retry must reach screen catch-up. The deferred composer check still requires a readable frame.
-    return (
-      this.readPtyDeliveryInputHold(ptyId) === null &&
-      !isPtyActivelyTyping(this.terminalRunFacts, ptyId)
-    )
-  }
-
-  protected async preparePtyScreenBeforeEnter(
-    ptyId: string,
-    options?: { deferred?: boolean }
-  ): Promise<void> {
-    if (
-      !this.isPtyAwaitingUserInput(ptyId) &&
-      (options?.deferred === true ||
-        this.isAntigravityMailGuardTarget(ptyId) ||
-        this.getPaneAgentForTuiIdle(ptyId) === 'claude')
-    ) {
-      await this.catchUpTrustedScreen(ptyId)
-    }
   }
 
   private resolveTuiIdleHookBlockedText(

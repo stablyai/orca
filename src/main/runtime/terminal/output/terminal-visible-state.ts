@@ -202,11 +202,11 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends ProviderVisi
     try {
       // Raw tails can be blank while full-screen TUIs paint visible cells; ask renderer for the active screen.
       const snapshot = await withTimeout(
-        controller.serializeBuffer(ptyId, { scrollbackRows: 0 }),
+        this.serializeRendererTerminalBuffer(ptyId, { scrollbackRows: 0 }),
         VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS,
         null
       )
-      if (!snapshot || snapshot.data.length === 0) {
+      if (!snapshot?.data || (snapshot.seq ?? 0) !== this.getPtyOutputSequence(ptyId)) {
         return { lines: [] }
       }
       return (await this.parseVisibleSnapshot(snapshot)) ?? { lines: [] }

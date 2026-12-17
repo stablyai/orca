@@ -46,35 +46,39 @@ export async function applyRendererSeed(
     rows: number
     seq?: number
     pendingEscapeTailAnsi?: string
+    kittyKeyboardFlags?: number
   },
   grid: { cols: number; rows: number } | null,
-  replacing: boolean
-): Promise<void> {
+  current: () => boolean
+): Promise<boolean> {
   const escapeTail =
     rendered.pendingEscapeTailAnsi ??
     (rendered.seq === state.outputSequence
       ? (state.seedCoverage?.escapeTail ?? state.emulator.partialEscapeTailAnsi)
       : undefined)
-  const emulator = replacing ? state.createEmulator(rendered.cols, rendered.rows) : state.emulator
+  const emulator = state.createEmulator(rendered.cols, rendered.rows)
   try {
-    emulator.resize(rendered.cols, rendered.rows)
     await emulator.write(rendered.data)
+    if (rendered.seq !== undefined && rendered.kittyKeyboardFlags !== undefined) {
+      await emulator.applyKittyKeyboardFlags(rendered.kittyKeyboardFlags)
+    }
+    if (!current()) {
+      emulator.dispose()
+      return false
+    }
     if (grid) {
       emulator.resize(grid.cols, grid.rows)
     }
   } catch (error) {
-    if (replacing) {
-      emulator.dispose()
-    }
+    emulator.dispose()
     throw error
   }
-  if (replacing) {
-    state.emulator.dispose()
-    state.emulator = emulator
-    state.launchUnexpectedComposerCache = undefined
-    state.unrepaintedReflowGrid = undefined
-  }
+  state.emulator.dispose()
+  state.emulator = emulator
+  state.launchUnexpectedComposerCache = undefined
+  state.unrepaintedReflowGrid = undefined
   state.seedCoverage = rendered.seq === undefined ? undefined : { seq: rendered.seq, escapeTail }
   state.outputSequence = rendered.seq ?? 0
   state.ownership.seedOwner(undefined, { alternateScreen: emulator.isAlternateScreen })
+  return true
 }

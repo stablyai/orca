@@ -238,6 +238,7 @@ export type RuntimePtyController = {
     rows: number
     seq?: number
     lastTitle?: string
+    pendingEscapeTailAnsi?: string
     kittyKeyboardFlags?: number
   } | null>
   /** Authoritative provider-owned snapshot for restored PTYs with no mounted renderer. */

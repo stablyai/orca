@@ -230,3 +230,27 @@ describe('phone terminal snapshot cut inside an escape', () => {
     await expectPhoneMatchesDesktop(phone, `${beforeCut}nok`)
   })
 })
+
+it('replays only the query completed after credit ran out across a recovery reset', async () => {
+  const sent: string[] = []
+  const resumed = Promise.withResolvers<void>()
+  const window = `\x1b[5n${' '.repeat(512 * 1024 - 7)}\x1b[6`
+  const held = `n${' '.repeat(2 * 1024 * 1024)}`
+  const seq = window.length + held.length
+  const credit = createTerminalOutputCredit({
+    send: (data) => {
+      sent.push(data)
+      if (data === 'live') {
+        resumed.resolve()
+      }
+    },
+    sendRecoverySnapshot: async () => ({ seq, escapeTail: '' })
+  })
+  credit.deliver(window, { seq: window.length, rawLength: window.length })
+  credit.deliver(held, { seq, rawLength: held.length })
+  credit.deliver('live', { seq: seq + 4, rawLength: 4 })
+  credit.acknowledge(window.length)
+  await resumed.promise
+  expect(sent.slice(1)).toEqual(['\x1b[6n', 'live'])
+  credit.dispose()
+})

@@ -92,38 +92,36 @@ async function publishSnapshot(
   // Missing model state, unlike blank text, means never-attached; null renderer answers fall back to mount wait even for stale host flags.
   const needsRendererScreen =
     seedsFromRenderer() && !hydratedFromRenderer && serialized?.source !== 'renderer'
-  let rendererReady =
-    needsRendererScreen &&
-    (await runtime.serializeRendererTerminalBuffer(ptyId, { scrollbackRows: 0 })) !== null
-  if (state.closed) {
-    return
-  }
-  const mountRequested =
-    needsRendererScreen &&
-    !rendererReady &&
-    seedsFromRenderer() &&
-    (rendererMountRequestedBeforePty || runtime.requestRendererTerminalTabMount(params.terminal))
-  if (mountRequested) {
-    rendererReady = await waitForMobileRenderer(args, state)
-    if (state.closed || registration.signal.aborted) {
-      return
-    }
-  }
-  let rendererCandidate: SerializedSnapshot = null
-  if (rendererReady && seedsFromRenderer()) {
-    if (!sendBinary && publication.isCurrent()) {
-      read = await runtime.readTerminal(params.terminal)
-    }
-    rendererCandidate = await serializeStableMobileRendererSnapshot(
+  const captureRenderer = () =>
+    serializeStableMobileRendererSnapshot(
       runtime,
       ptyId,
-      // Budget the scrollback frame actually sent below.
       mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, scrollbackFrame),
       publication.isCurrent
     )
-    if (state.closed) {
+  let rendererCandidate: SerializedSnapshot = needsRendererScreen ? await captureRenderer() : null
+  if (state.closed) {
+    return
+  }
+  if (
+    needsRendererScreen &&
+    !rendererCandidate &&
+    seedsFromRenderer() &&
+    (rendererMountRequestedBeforePty || runtime.requestRendererTerminalTabMount(params.terminal))
+  ) {
+    const ready = await waitForMobileRenderer(args, state)
+    if (state.closed || registration.signal.aborted) {
       return
     }
+    if (ready && seedsFromRenderer()) {
+      rendererCandidate = await captureRenderer()
+    }
+  }
+  if (rendererCandidate && !sendBinary && publication.isCurrent()) {
+    read = await runtime.readTerminal(params.terminal)
+  }
+  if (state.closed) {
+    return
   }
   let initialOutputOverflowed = false
   if (state.pendingOutputOverflowed) {

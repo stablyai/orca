@@ -1,6 +1,5 @@
 import { PendingHeadlessTerminal, type HeadlessTerminalModel } from './headless-emulator-gate'
 import { OrcaRuntimeWithCreatePtyHeadlessTerminalState } from './headless-terminal-state'
-import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type {
   PtyHistorySeed,
   PtyProviderBufferSnapshot,
@@ -34,11 +33,11 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
   ): Promise<RuntimeTerminalBufferSnapshot | null> {
     const rendererFrame = async () => {
       const frame = await this.serializeRendererTerminalBuffer(ptyId, opts)
-      if (!frame || !requireRendererCoverage) {
-        return frame
+      // A history request must never erase a newer live screen.
+      if (!frame || (frame.seq ?? 0) !== this.getPtyOutputSequence(ptyId)) {
+        return null
       }
-      // Stream replay has no cut point for an unsequenced image overlapping live output.
-      return (frame.seq ?? 0) === this.getPtyOutputSequence(ptyId) ? frame : null
+      return frame.data || (!model && !requireRendererCoverage) ? frame : null
     }
     const model = this.readableHeadlessTerminal(ptyId)
     const headless = () => this.serializeHeadlessTerminalBuffer(ptyId, { ...opts, includeEmpty })
@@ -123,63 +122,17 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
     return !renderer || provider?.data || provider?.scrollbackAnsi ? provider : renderer
   }
 
-  async serializeRendererTerminalBuffer(
-    ptyId: string,
-    opts: { scrollbackRows?: number } = {}
-  ): Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    seq?: number
-    cwd?: string | null
-    lastTitle?: string
-    source?: 'renderer'
-    oscLinks?: TerminalOscLinkRange[]
-    pendingEscapeTailAnsi?: string
-    kittyKeyboardFlags?: number
-  } | null> {
-    if (this.ptyController?.hasRendererSerializer?.(ptyId) === false) {
-      return null
-    }
-    let rendererSnapshot: {
-      data: string
-      cols: number
-      rows: number
-      seq?: number
-      cwd?: string | null
-      lastTitle?: string
-      oscLinks?: TerminalOscLinkRange[]
-      pendingEscapeTailAnsi?: string
-      kittyKeyboardFlags?: number
-    } | null = null
-    try {
-      rendererSnapshot = await (this.ptyController?.serializeBuffer?.(ptyId, {
-        scrollbackRows: opts.scrollbackRows
-      }) ?? Promise.resolve(null))
-    } catch {
-      // Why: terminal snapshots should not depend on a mounted renderer pane.
-      // If renderer serialization races reload/unmount, callers can still use
-      // their existing null fallback paths.
-    }
-    return rendererSnapshot
-      ? this.preferTrackedLastTitle(ptyId, {
-          ...rendererSnapshot,
-          cwd: rendererSnapshot.cwd ?? this.terminalCwdByPtyId.get(ptyId),
-          source: 'renderer' as const,
-          ...(rendererSnapshot.pendingEscapeTailAnsi
-            ? { pendingEscapeTailAnsi: rendererSnapshot.pendingEscapeTailAnsi }
-            : {})
-        })
-      : null
-  }
-
   protected async serializeProviderTerminalBuffer(
     ptyId: string,
     opts: PtyProviderBufferSnapshotOptions = {},
     wait: { timeoutMs?: number; retireOnTimeout?: boolean } = {}
   ): Promise<PtyProviderBufferSnapshot | null> {
-    return (await this.awaitProviderTerminalBuffer(ptyId, opts, wait)).snapshot
+    const minimum = this.getPtyOutputSequence(ptyId)
+    const { snapshot } = await this.awaitProviderTerminalBuffer(ptyId, opts, wait)
+    // A shared capture can predate output this reader never buffered.
+    return snapshot && Number.isSafeInteger(snapshot.seq) && snapshot.seq >= minimum
+      ? snapshot
+      : null
   }
 
   /** `late` is the capture still running when the bounded wait gave up, so a caller can act once it lands. */

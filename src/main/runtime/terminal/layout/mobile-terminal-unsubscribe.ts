@@ -8,7 +8,7 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
       return
     }
     const subscriber = inner.get(clientId)
-    if (!subscriber || (presenceId !== undefined && subscriber.presenceId !== presenceId)) {
+    if (!subscriber || subscriber.presenceId !== presenceId) {
       return
     }
     const wasResizedToPhone = subscriber.wasResizedToPhone

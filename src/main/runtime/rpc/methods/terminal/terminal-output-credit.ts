@@ -21,7 +21,7 @@ export type TerminalOutputCredit = {
   /** Units are UTF-16 code units of Output text the client has parsed since its previous ack. */
   acknowledge: (units: number) => void
   /** A snapshot just sent shows this held output already; drop it instead of replaying it. */
-  dropOutputCoveredBySnapshot: (snapshotSeq: number) => void
+  dropOutputCoveredBySnapshot: (snapshotSeq: number, escapeTail?: string) => void
   /** A snapshot of unknown seq was sent; a recovery replaces held output it may already show. */
   recoverHeldOutput: () => void
   /** Before the final flush. A PTY exit sends held output and later deliveries at once, since no ack or
@@ -48,23 +48,35 @@ export function createTerminalOutputCredit(options: {
   let droppedQueriesOverflowed = false
   let queryScanState = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
 
+  // Advance on both paths. Only a query completed in the discarded span needs replay.
+  const scanOutput = (data: string, meta: TerminalOutputMeta | undefined, sent: boolean) => {
+    if (meta?.seq === undefined || meta.rawLength !== data.length || meta.transformed) {
+      queryScanState = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+      return []
+    }
+    // Only a trailing escape can continue into held output.
+    const start = sent && !queryScanState.pending ? data.lastIndexOf('\x1b') : 0
+    if (start === -1) {
+      return []
+    }
+    const scan = scanTerminalReplyQuerySequences(
+      data.slice(start),
+      meta.seq - data.length + start,
+      queryScanState
+    )
+    queryScanState = scan.state
+    return scan.queries
+  }
+  const send = (data: string, meta?: TerminalOutputMeta): void => {
+    scanOutput(data, meta, true)
+    options.send(data, meta)
+  }
   const collectDroppedQueries = (chunks: TerminalOutputChunk[]): void => {
     for (const chunk of chunks) {
       if (droppedQueriesOverflowed) {
         return
       }
-      const seq = chunk.meta?.seq
-      if (typeof seq !== 'number' || chunk.meta?.rawLength !== chunk.data.length) {
-        queryScanState = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
-        continue
-      }
-      const scan = scanTerminalReplyQuerySequences(
-        chunk.data,
-        seq - chunk.data.length,
-        queryScanState
-      )
-      queryScanState = scan.state
-      for (const query of scan.queries) {
+      for (const query of scanOutput(chunk.data, chunk.meta, false)) {
         if (droppedQueries.length + query.data.length > TERMINAL_QUERY_REPLAY_MAX_CHARS) {
           droppedQueriesOverflowed = true
           break
@@ -164,7 +176,7 @@ export function createTerminalOutputCredit(options: {
         inFlightUnits += chunk.data.length
         heldBytes -= chunk.bytes
         sent += 1
-        options.send(chunk.data, chunk.meta)
+        send(chunk.data, chunk.meta)
       }
       held.splice(0, sent)
     }
@@ -183,7 +195,7 @@ export function createTerminalOutputCredit(options: {
       }
       if (!overflowed && !recovering && held.length === 0 && fits(data.length)) {
         inFlightUnits += data.length
-        options.send(data, meta)
+        send(data, meta)
         return
       }
       const bytes = terminalStreamByteLength(data)
@@ -196,11 +208,11 @@ export function createTerminalOutputCredit(options: {
       inFlightUnits -= Math.min(inFlightUnits, units)
       pump()
     },
-    dropOutputCoveredBySnapshot(snapshotSeq) {
+    dropOutputCoveredBySnapshot(snapshotSeq, escapeTail) {
       if (disposed) {
         return
       }
-      dropCovered(snapshotSeq)
+      dropCovered(snapshotSeq, escapeTail)
       pump()
     },
     recoverHeldOutput() {
