@@ -1,11 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { posixSetupStep } from '../../shared/workspace-setup/posix-setup-step'
-import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
+import {
+  isProjectGroupHookTrustKey,
+  type WorkspaceHookOwner
+} from '../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
 
 export type DevcontainerSetup = {
   before: string
   commands: string[]
+  directory: 'ORCA_ROOT_PATH' | 'ORCA_WORKTREE_PATH'
   after: string
 }
 
@@ -39,19 +43,29 @@ export function devcontainerSetup(
   }
   const before = anchor.slice(0, -local.length)
   const after = script.slice(anchor.length)
-  return commands.length > 1 || before || after ? { before, commands, after } : undefined
+  if (commands.length === 1 && !before && !after) {
+    return
+  }
+  // Group hooks run in the parent, while ORCA_WORKTREE_PATH identifies the child workspace.
+  const directory = isProjectGroupHookTrustKey(repo.id) ? 'ORCA_ROOT_PATH' : 'ORCA_WORKTREE_PATH'
+  return { before, commands, after, directory }
 }
 
-export function posixDevcontainerSetup({ before, commands, after }: DevcontainerSetup): string {
+export function posixDevcontainerSetup({
+  before,
+  commands,
+  after,
+  directory
+}: DevcontainerSetup): string {
   const blocks = commands.map((run) =>
-    posixSetupStep({ run, workingDirectory: '"${ORCA_WORKTREE_PATH}"' }, true)
+    posixSetupStep({ run, workingDirectory: `"$${directory}"` }, true)
   )
   return before + blocks.join('\n') + after
 }
 
 // cmd's parentheses share the directory and environment. A subroutine also contains exit /b.
 export function windowsDevcontainerSetup(
-  { before, commands, after }: DevcontainerSetup,
+  { before, commands, after, directory }: DevcontainerSetup,
   body: (script: string) => string,
   check: string
 ): string {
@@ -65,7 +79,7 @@ export function windowsDevcontainerSetup(
       `goto ${label}_done`,
       label,
       'setlocal',
-      'cd /d "%ORCA_WORKTREE_PATH%"',
+      `cd /d "%${directory}%"`,
       check,
       body(command),
       'exit /b',
