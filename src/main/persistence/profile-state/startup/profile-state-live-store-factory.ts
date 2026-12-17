@@ -60,7 +60,7 @@ export async function createLiveProfileStateStore(
     // Newly created and migrated databases were just validated. Existing files still need
     // the worker's off-main integrity check, schema upgrades and writable revision fence.
     if (prepared.classification === 'sqlite-only' || prepared.classification === 'both') {
-      await authority.assertCurrentRevision()
+      await authority.startForAdmission()
     }
     admitted = true
     // COMPAT(profile-pre-migration-backup): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
