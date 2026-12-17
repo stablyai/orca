@@ -118,6 +118,8 @@ const BROWSER_HUB_IPC_CHANNELS = [
   'browserPasswords:removeNever',
   'browserPasswords:importCsv',
   'browserPasswords:importFromBrowser',
+  'browserPasswords:setAgentAccess',
+  'browserPasswords:listAgentAudit',
   'browser:listSignInImportOffers',
   'browser:respondSignInImportOffer'
 ] as const
