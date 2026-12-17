@@ -26,20 +26,48 @@ export const WORKTREE_SECTION_HEADER_PADDING_LEFT = PROJECT_GROUP_HEADER_BASE_PA
 // Why: Pinned has no leading icon, so its label must line up with the "Projects" section title
 // (px-2 + pl-2 = 16px) after the viewport's 4px pl-1 gutter.
 export const PINNED_SECTION_HEADER_PADDING_LEFT = 12
+// Why: shared with Settings project nav, which renders without vertical indent guides.
 export const PROJECT_GROUP_HEADER_INDENT = 10
+// Why: a full tree step leaves room for the parent level's indent guide left of each sidebar card edge.
+export const SIDEBAR_PROJECT_GROUP_HEADER_INDENT = SIDEBAR_TREE_INDENT
 export const MAX_PROJECT_GROUP_HEADER_DEPTH = 6
+// Matches the header icon slot (`size-4`) so a level's guide drops from the center of its icon.
+const PROJECT_GROUP_HEADER_ICON_SIZE = 16
 
 function clampDepth(depth: number): number {
   return Math.max(0, Math.floor(Number.isFinite(depth) ? depth : 0))
 }
 
-export function getProjectGroupHeaderPaddingLeft(depth: number): number {
+function getCardHeaderPaddingLeft(depth: number): number {
+  // Why: allow cards one step past the header depth cap so max-depth guides never cross a card.
   return (
     PROJECT_GROUP_HEADER_BASE_PADDING +
-    Math.min(clampDepth(depth), MAX_PROJECT_GROUP_HEADER_DEPTH) * PROJECT_GROUP_HEADER_INDENT
+    Math.min(clampDepth(depth), MAX_PROJECT_GROUP_HEADER_DEPTH + 1) *
+      SIDEBAR_PROJECT_GROUP_HEADER_INDENT
   )
 }
 
+/** Left padding for a project or project-group header at `depth`. */
+export function getProjectGroupHeaderPaddingLeft(depth: number): number {
+  return (
+    PROJECT_GROUP_HEADER_BASE_PADDING +
+    Math.min(clampDepth(depth), MAX_PROJECT_GROUP_HEADER_DEPTH) *
+      SIDEBAR_PROJECT_GROUP_HEADER_INDENT
+  )
+}
+
+/** X-offset of the 1px vertical indent guide centered under a header icon at `level`. */
+export function getIndentGuideOffset(level: number): number {
+  return getProjectGroupHeaderPaddingLeft(level) + PROJECT_GROUP_HEADER_ICON_SIZE / 2
+}
+
+/** Rows in a project tree sit one level below their header, so their surface clears its guide. */
+export function getProjectTreeCardDepth(isProjectTree: boolean, groupDepth: number): number {
+  const depth = clampDepth(groupDepth)
+  return isProjectTree ? depth + 1 : depth
+}
+
+/** Content indent for a workspace card before subtracting its surface inset. */
 export function getWorktreeCardContentIndentDirect(
   isGrouped: boolean,
   groupDepth: number,
@@ -47,9 +75,7 @@ export function getWorktreeCardContentIndentDirect(
 ): number {
   const lineageIndent = clampDepth(lineageDepth) * SIDEBAR_TREE_INDENT
   return isGrouped
-    ? getProjectGroupHeaderPaddingLeft(groupDepth) +
-        GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET +
-        lineageIndent
+    ? getCardHeaderPaddingLeft(groupDepth) + GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET + lineageIndent
     : lineageIndent
 }
 
@@ -61,85 +87,10 @@ export function getWorktreeCardContentIndent(args: {
   return getWorktreeCardContentIndentDirect(args.isGrouped, args.groupDepth, args.lineageDepth)
 }
 
-export function getFolderWorkspaceCardContentIndent(args: { groupDepth: number }): number {
-  const parentGroupDepth = Math.max(0, clampDepth(args.groupDepth) - 1)
-  // Why: folder workspaces are direct children of their folder group, so they align to its label.
-  return getProjectGroupHeaderPaddingLeft(parentGroupDepth) + GROUPED_CARD_TITLE_HEADER_LABEL_OFFSET
-}
-
-export function getFolderWorkspaceCardSurfaceInset(args: {
-  isGrouped: boolean
-  groupDepth: number
-}): number {
-  const contentAnchor = getFolderWorkspaceCardContentIndent({ groupDepth: args.groupDepth })
-  const genericSurfaceInset = getWorktreeCardSurfaceInset(args)
-  const maxSurfaceInset =
-    contentAnchor - WORKTREE_CARD_SURFACE_MARGIN - FLUSH_CARD_MIN_CONTENT_INSET
-
-  // Why: caps deep surfaces so flush-card margin plus minimum padding keep the anchor compact.
-  return Math.min(genericSurfaceInset, Math.max(0, maxSurfaceInset))
-}
-
-export function getFolderWorkspaceRowGeometry(args: {
-  experimentalNewWorktreeCardStyle: boolean
-  isFolderBackedWorkspaceChild: boolean
-  isGrouped: boolean
-  groupDepth: number
-  lineageDepth: number
-}): {
-  surfaceInset: number
-  cardContentIndent: number
-} {
-  if (args.experimentalNewWorktreeCardStyle && args.isFolderBackedWorkspaceChild) {
-    // Why: standalone rows get no lineage wrapper offset, so align to the grouped repo-card anchor.
-    const parentGroupDepth = Math.max(0, clampDepth(args.groupDepth) - 1)
-    const contentAnchor = getWorktreeCardContentIndent({
-      isGrouped: true,
-      groupDepth: parentGroupDepth,
-      lineageDepth: 0
-    })
-    const surfaceInset = getWorktreeCardSurfaceInset({
-      isGrouped: true,
-      groupDepth: parentGroupDepth
-    })
-
-    return {
-      surfaceInset,
-      cardContentIndent: Math.max(0, contentAnchor - surfaceInset)
-    }
-  }
-
-  const contentIndent = args.isFolderBackedWorkspaceChild
-    ? getFolderWorkspaceCardContentIndent({
-        groupDepth: args.groupDepth
-      })
-    : getWorktreeCardContentIndent({
-        isGrouped: args.isGrouped,
-        groupDepth: args.groupDepth,
-        lineageDepth: args.lineageDepth
-      })
-  // Why: legacy folder-scanned workspaces keep the compact anchor; other rows use the normal path.
-  const surfaceInset = args.isFolderBackedWorkspaceChild
-    ? getFolderWorkspaceCardSurfaceInset({
-        isGrouped: true,
-        groupDepth: args.groupDepth
-      })
-    : getWorktreeCardSurfaceInset({
-        isGrouped: args.isGrouped,
-        groupDepth: args.groupDepth
-      })
-
-  return {
-    surfaceInset,
-    cardContentIndent: Math.max(0, contentIndent - surfaceInset)
-  }
-}
-
+/** Outer left inset for a workspace card surface so it steps cleanly with its owning header. */
 export function getWorktreeCardSurfaceInsetDirect(isGrouped: boolean, groupDepth: number): number {
   // Why: steps with group headers so each card edge keeps the same offset from its header icon.
-  return isGrouped
-    ? getProjectGroupHeaderPaddingLeft(groupDepth) - PROJECT_GROUP_HEADER_BASE_PADDING
-    : 0
+  return isGrouped ? getCardHeaderPaddingLeft(groupDepth) - PROJECT_GROUP_HEADER_BASE_PADDING : 0
 }
 
 export function getWorktreeCardSurfaceInset(args: {

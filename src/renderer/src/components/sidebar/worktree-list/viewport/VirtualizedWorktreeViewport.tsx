@@ -292,7 +292,6 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     settings,
     ownershipIndex,
     projectActions,
-    newCardStyle,
     newCardStyleV2,
     projectGroups,
     session,

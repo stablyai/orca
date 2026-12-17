@@ -36,7 +36,6 @@ type BuildArgs = {
   settings: AppState['settings']
   ownershipIndex: WindowOwnershipLookup
   projectActions: RepoHeaderProjectActions
-  newCardStyle: boolean
   newCardStyleV2: boolean
   session: WorktreeDragSession
   runtime: WorktreeDragRuntime
@@ -139,7 +138,6 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     },
     folderWorkspace: {
       groupBy: props.groupBy,
-      newCardStyle: args.newCardStyle,
       settings: args.settings,
       ownershipIndex: args.ownershipIndex,
       activeWorktreeId: props.activeWorktreeId,
