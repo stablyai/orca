@@ -144,21 +144,25 @@ host.postMessage({orca:${JSON.stringify(MCP_APP_DOCUMENT_HANDSHAKE)},proof:${JSO
 // Declarative roots bypass attachShadow. Locate real templates in an inert parse so that
 // marker elements never rewrite script text, comments or the app's original serialization.
 function markClosedTemplates(html: string): { html: string; marker?: string } {
-  if (!/shadowrootmode/i.test(html) || typeof document === 'undefined') return { html }
-  const marker = 'orca-shadow-' + crypto.getRandomValues(new Uint32Array(4)).join('-')
+  if (!/shadowrootmode/i.test(html) || typeof document === 'undefined') {
+    return { html }
+  }
+  const marker = `orca-shadow-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`
   const fragment = document.createElement('template')
   fragment.innerHTML = html.replace(
     /<template(?=[\s/>])(?:[^<"'>]|"[^"]*"|'[^']*')*>/gi,
     (tag: string, start: number) =>
       /shadowrootmode/i.test(tag)
-        ? tag + '<' + marker + ' data-at="' + (start + tag.length) + '"></' + marker + '>'
+        ? `${tag}<${marker} data-at="${start + tag.length}"></${marker}>`
         : tag
   )
   const pending = [fragment.content]
   const offsets: number[] = []
   for (let root = pending.pop(); root; root = pending.pop()) {
     for (const template of root.querySelectorAll('template')) {
-      if (!template.content) continue
+      if (!template.content) {
+        continue
+      }
       const first = template.content.firstElementChild
       if (
         first?.localName === marker &&
@@ -169,11 +173,13 @@ function markClosedTemplates(html: string): { html: string; marker?: string } {
       pending.push(template.content)
     }
   }
-  if (!offsets.length) return { html }
+  if (!offsets.length) {
+    return { html }
+  }
   let from = 0
   const chunks: string[] = []
   for (const offset of offsets.sort((a, b) => a - b)) {
-    chunks.push(html.slice(from, offset), '<' + marker + '></' + marker + '>')
+    chunks.push(html.slice(from, offset), `<${marker}></${marker}>`)
     from = offset
   }
   return { html: chunks.join('') + html.slice(from), marker }
