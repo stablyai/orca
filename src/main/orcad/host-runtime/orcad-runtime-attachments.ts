@@ -5,6 +5,7 @@ import type { OrcadRelay } from '../orcad-relay'
 import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { bindAgentModelRouteStore } from '../../agent-launch/model-routes/agent-model-route-store'
 import { installOrcadRelayAndAccount } from '../orcad-orca-account'
 import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
 import { admitOrcadProviderRelaySpawn } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
@@ -33,6 +34,8 @@ export async function attachOrcadRuntimeServices(args: {
   attachAccounts: () => void
 }): Promise<OrcadRelay> {
   const { runtime, store, userDataPath, registerCleanup } = args
+  // Bind live local-model route sync so orcad populates routed models in catalogs, Look around, and launches.
+  registerCleanup(bindAgentModelRouteStore(store))
   // Agent detection answers RPC before release reclaim, and must count Orca's copies then too.
   const { provideManagedAgentDetection } =
     await import('../../runtime/rpc/methods/host-management/managed-copy-detection')

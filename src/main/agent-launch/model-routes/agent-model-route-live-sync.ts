@@ -136,54 +136,86 @@ async function liveModels(source: AgentModelRouteSource): Promise<AgentModelRout
 export function createAgentModelRouteLiveSync(deps: LiveSyncDeps) {
   let live = new Set<string>()
   let checkedAt = 0
+  let lastSourcesKey: string | null = null
   let pending: Promise<ReadonlySet<string>> | null = null
-  const refresh = async (): Promise<ReadonlySet<string>> => {
-    const settings = deps.settings()
-    const sources = normalizeAgentModelRouteSources(settings.agentModelRouteSources)
-    const answers = await Promise.all(
-      sources.map(async (source) => ({
-        source,
-        models: await liveModels(source).catch(() => null)
-      }))
-    )
-    const saved = normalizeAgentModelRoutes(settings.agentModelRoutes)
-    const reached = answers.flatMap((answer) =>
-      answer.models ? [{ ...answer, models: answer.models }] : []
-    )
-    const next = routesFromLiveModels(reached)
-    // Routes of sources that did not answer stay as saved.
-    const unreached = new Set(
-      answers.filter((answer) => !answer.models).map((answer) => answer.source)
-    )
-    for (const source of unreached) {
-      for (const agent of source.agents) {
-        const kept = (saved[agent] ?? []).filter(
-          (route) => !next[agent]?.some((r) => r.model === route.model)
-        )
-        if (kept.length) {
-          next[agent] = [...(next[agent] ?? []), ...kept]
+  let pendingSourcesKey: string | null = null
+  let generation = 0
+
+  const currentSourcesKey = (): string =>
+    JSON.stringify(normalizeAgentModelRouteSources(deps.settings().agentModelRouteSources))
+
+  const runRefresh = (sourcesKey: string): Promise<ReadonlySet<string>> => {
+    const gen = ++generation
+    const request = (async (): Promise<ReadonlySet<string>> => {
+      const settings = deps.settings()
+      const sources = normalizeAgentModelRouteSources(settings.agentModelRouteSources)
+      const answers = await Promise.all(
+        sources.map(async (source) => ({
+          source,
+          models: await liveModels(source).catch(() => null)
+        }))
+      )
+      if (gen !== generation) {
+        return pending ?? live
+      }
+      const saved = normalizeAgentModelRoutes(deps.settings().agentModelRoutes)
+      const reached = answers.flatMap((answer) =>
+        answer.models ? [{ ...answer, models: answer.models }] : []
+      )
+      const next = routesFromLiveModels(reached)
+      // Routes of sources that did not answer stay as saved.
+      const unreached = new Set(
+        answers.filter((answer) => !answer.models).map((answer) => answer.source)
+      )
+      for (const source of unreached) {
+        for (const agent of source.agents) {
+          const kept = (saved[agent] ?? []).filter(
+            (route) => !next[agent]?.some((r) => r.model === route.model)
+          )
+          if (kept.length) {
+            next[agent] = [...(next[agent] ?? []), ...kept]
+          }
         }
       }
-    }
-    if (JSON.stringify(next) !== JSON.stringify(saved)) {
-      deps.saveRoutes(next)
-    }
-    live = new Set(reached.flatMap((answer) => answer.models.map((model) => model.id)))
-    checkedAt = Date.now()
-    return live
+      if (JSON.stringify(next) !== JSON.stringify(saved)) {
+        deps.saveRoutes(next)
+      }
+      live = new Set(reached.flatMap((answer) => answer.models.map((model) => model.id)))
+      checkedAt = Date.now()
+      lastSourcesKey = sourcesKey
+      return live
+    })()
+      .catch(() => live)
+      .finally(() => {
+        if (pending === request) {
+          pending = null
+          pendingSourcesKey = null
+        }
+      })
+    pending = request
+    pendingSourcesKey = sourcesKey
+    return request
   }
+
   return {
-    /** The routed models live now, re-read when the last answer is older than the TTL. */
+    /** The routed models live now, re-read when sources changed or the last answer is older than the TTL. */
     liveModels(): Promise<ReadonlySet<string>> {
-      if (Date.now() - checkedAt < LIVE_TTL_MS) {
+      const sourcesKey = currentSourcesKey()
+      if (sourcesKey === lastSourcesKey && Date.now() - checkedAt < LIVE_TTL_MS) {
         return Promise.resolve(live)
       }
-      pending ??= refresh()
-        .catch(() => live)
-        .finally(() => {
-          pending = null
-        })
-      return pending
+      if (pending && pendingSourcesKey === sourcesKey) {
+        return pending
+      }
+      return runRefresh(sourcesKey)
+    },
+    /** Forces a fresh poll of the current sources (joining an in-flight poll for the same sources). */
+    refresh(): Promise<ReadonlySet<string>> {
+      const sourcesKey = currentSourcesKey()
+      if (pending && pendingSourcesKey === sourcesKey) {
+        return pending
+      }
+      return runRefresh(sourcesKey)
     },
     /** The last answer, for synchronous reads. */
     lastLiveModels: (): ReadonlySet<string> => live

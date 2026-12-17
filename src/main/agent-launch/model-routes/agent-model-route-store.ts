@@ -7,19 +7,42 @@ import { createAgentModelRouteLiveSync } from './agent-model-route-live-sync'
 type RouteStore = {
   getSettings(): AgentModelRouteSettings
   updateSettings(updates: { agentModelRoutes: AgentModelRoutes }): unknown
+  onSettingsChanged?(listener: (updates: Partial<AgentModelRouteSettings>) => void): () => void
 }
 
 let sync: ReturnType<typeof createAgentModelRouteLiveSync> | null = null
 let settingsRef: (() => AgentModelRouteSettings) | null = null
 
-/** Desktop startup binds the settings store the live route list is saved into. */
-export function bindAgentModelRouteStore(store: RouteStore): void {
-  settingsRef = () => store.getSettings()
-  sync = createAgentModelRouteLiveSync({
-    settings: settingsRef,
-    saveRoutes: (agentModelRoutes) => store.updateSettings({ agentModelRoutes })
+/** Binds the settings store the live route list is saved into; returns a cleanup that unbinds it. */
+export function bindAgentModelRouteStore(store: RouteStore): () => void {
+  let active = true
+  const readSettings = (): AgentModelRouteSettings => (active ? store.getSettings() : {})
+  const boundSync = createAgentModelRouteLiveSync({
+    settings: readSettings,
+    saveRoutes: (agentModelRoutes) => {
+      if (active) {
+        store.updateSettings({ agentModelRoutes })
+      }
+    }
   })
-  void sync.liveModels()
+  settingsRef = readSettings
+  sync = boundSync
+  const unsubscribe = store.onSettingsChanged?.((updates) => {
+    if (active && 'agentModelRouteSources' in updates) {
+      void boundSync.refresh()
+    }
+  })
+  void boundSync.liveModels()
+  return () => {
+    active = false
+    unsubscribe?.()
+    if (sync === boundSync) {
+      sync = null
+    }
+    if (settingsRef === readSettings) {
+      settingsRef = null
+    }
+  }
 }
 
 export function agentModelRouteSettings(): AgentModelRouteSettings | undefined {
