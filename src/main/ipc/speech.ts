@@ -13,7 +13,7 @@ import { dictationTextSettingsFor } from '../../shared/speech/dictation/dictatio
 import { SPEECH_MODEL_CATALOG } from '../speech/model-catalog'
 import { deleteLocalSpeechModel } from '../speech/speech-model-deletion'
 import { getSpeechModelManager, getSpeechSttService } from '../speech/speech-runtime-service'
-import { getSupportedSpeechModels } from '../speech/speech-platform-support'
+import { getAvailableSpeechModels } from '../speech/speech-platform-support'
 import { reconcileUnsupportedSpeechSettings } from '../speech/speech-platform-settings'
 import {
   clearOpenAiSpeechApiKey,
@@ -80,7 +80,7 @@ export function registerSpeechHandlers(
     }
   })
 
-  ipc.handle('speech:getCatalog', () => getSupportedSpeechModels(SPEECH_MODEL_CATALOG))
+  ipc.handle('speech:getCatalog', () => getAvailableSpeechModels(SPEECH_MODEL_CATALOG))
   ipc.handle('speech:getModelStates', () => getSpeechModelManager(store).getModelStates())
   ipc.handle('speech:getOpenAiApiKeyStatus', async () => ({
     configured: await hasOpenAiSpeechApiKey(),

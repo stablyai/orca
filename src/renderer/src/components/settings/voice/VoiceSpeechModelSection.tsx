@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type {
   SpeechModelManifest,
@@ -63,6 +63,39 @@ export function VoiceSpeechModelSection({
     () => new Set()
   )
   const rows = voiceSpeechModelRows(catalog, modelStates, tab, ratingLanguage)
+  const selectionGeneration = useRef(0)
+  const [preparingModelId, setPreparingModelId] = useState<string | null>(null)
+
+  useEffect(() => {
+    selectionGeneration.current += 1
+    setPreparingModelId(null)
+    return () => {
+      selectionGeneration.current += 1
+    }
+  }, [voiceSettings.sttModel, voiceSettings.enabled])
+
+  const selectModel = async (modelId: string): Promise<void> => {
+    const generation = ++selectionGeneration.current
+    setPreparingModelId(null)
+    if (catalog.find((model) => model.id === modelId)?.provider === 'macos-native') {
+      setPreparingModelId(modelId)
+      try {
+        await window.api.speech.downloadModel(modelId)
+      } catch (error) {
+        if (generation === selectionGeneration.current) {
+          toast.error(error instanceof Error ? error.message : String(error))
+          setPreparingModelId(null)
+        }
+        return
+      }
+      if (generation === selectionGeneration.current) {
+        setPreparingModelId(null)
+      }
+    }
+    if (generation === selectionGeneration.current) {
+      onUpdateVoiceSettings({ sttModel: modelId })
+    }
+  }
 
   const setDeletePending = (modelId: string, pending: boolean): void =>
     setPendingDeleteModelIds((prev) => {
@@ -134,14 +167,23 @@ export function VoiceSpeechModelSection({
               recommended={setUpModelId === row.manifest.id}
               setUpPending={setUpPending}
               deletePending={pendingDeleteModelIds.has(row.manifest.id)}
-              onUse={(modelId) => onUpdateVoiceSettings({ sttModel: modelId })}
+              preparationPending={preparingModelId === row.manifest.id}
+              onUse={(modelId) => void selectModel(modelId)}
               onDownload={(modelId) => startSpeechModelDownload(modelId, onRefreshModelStates)}
               onCancelDownload={(modelId) =>
                 cancelSpeechModelDownload(modelId, onRefreshModelStates)
               }
               onDelete={deleteModel}
-              onSetUpCloud={onOpenCloudSetup}
-              onSetUp={onSetUp}
+              onSetUpCloud={(modelId) => {
+                selectionGeneration.current += 1
+                setPreparingModelId(null)
+                onOpenCloudSetup(modelId)
+              }}
+              onSetUp={() => {
+                selectionGeneration.current += 1
+                setPreparingModelId(null)
+                onSetUp()
+              }}
             />
           ))}
         </div>

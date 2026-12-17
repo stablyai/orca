@@ -6,6 +6,12 @@ export function speechModelDescription(
   manifest: SpeechModelManifest,
   t: Translate
 ): string | undefined {
+  if (manifest.provider === 'macos-native') {
+    return t(
+      'components.settings.voice.models.about.macosNative',
+      'On-device Apple speech recognition using the system language. Managed by macOS.'
+    )
+  }
   if (manifest.provider === 'openai') {
     return t('components.settings.voice.models.sendsToOpenAi', 'Sends your audio to OpenAI.')
   }

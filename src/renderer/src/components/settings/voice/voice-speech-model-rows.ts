@@ -23,7 +23,7 @@ export function isSpeechModelDownloading(state: SpeechModelState | undefined): b
 }
 
 export function speechModelTab(manifest: SpeechModelManifest): VoiceSpeechModelTab {
-  return manifest.provider === 'local' ? 'local' : 'cloud'
+  return manifest.provider === 'local' || manifest.provider === 'macos-native' ? 'local' : 'cloud'
 }
 
 /** A tab's rows: models for the language first, then ones that can't handle it, then retired downloads. */
@@ -48,7 +48,10 @@ export function voiceSpeechModelRows(
       }
       continue
     }
-    const quality = speechModelQuality(manifest, language)
+    const quality: SpeechModelQuality =
+      manifest.provider === 'macos-native'
+        ? { kind: 'unmeasured' }
+        : speechModelQuality(manifest, language)
     ;(quality.kind === 'unsupported' ? unsupported : supported).push({ manifest, state, quality })
   }
   return [...supported, ...unsupported, ...retired]
