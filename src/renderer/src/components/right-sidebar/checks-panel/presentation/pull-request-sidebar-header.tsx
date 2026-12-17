@@ -168,7 +168,7 @@ export function PullRequestSidebarHeader(props: {
     </HeaderActionGroup>
   )
   return (
-    <div className="relative flex flex-col px-4 pt-1 pb-[14px]">
+    <div className="relative flex flex-col px-4 pt-2 pb-[14px]">
       <HeaderActionProbe onProbe={onProbe} refreshIcon={<RefreshCw className="size-3.5" />}>
         {props.inlineActions}
       </HeaderActionProbe>
