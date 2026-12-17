@@ -8,7 +8,7 @@ export function registerAppRestartRequestIpcBridge(unsubs: (() => void)[]): void
       if (canRecover?.() === false) {
         return
       }
-      window.api.app.restart(canRecover).catch((error: unknown) => {
+      window.api.app.restart(canRecover, chunkRecovery).catch((error: unknown) => {
         console.error('[app] Restart requested by another Orca window failed:', error)
       })
     })

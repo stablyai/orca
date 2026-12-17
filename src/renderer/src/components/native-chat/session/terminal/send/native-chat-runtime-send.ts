@@ -66,7 +66,7 @@ export function sendNativeChatMessage(
   return enqueueNativeChatPtySend(
     ptyId,
     NATIVE_CHAT_SUBMIT_DELAY_MS + clearConfirmDurationMs(options),
-    ({ isCancelled, delay, markSubmitted, markWriteStarted }) => {
+    ({ isCancelled, beforeSend, delay, markSubmitted, markWriteStarted }) => {
       if (isCancelled()) {
         return
       }
@@ -74,6 +74,7 @@ export function sendNativeChatMessage(
         ptyId,
         options,
         delay,
+        beforeSend,
         () => {
           if (isCancelled()) {
             return
@@ -99,7 +100,7 @@ export function sendNativeChatMessage(
       )
     },
     {
-      onCancelUnsubmitted: () => clearUnsubmittedAgentInput(ptyId, options)
+      onCancelUnsubmitted: (beforeClear) => clearUnsubmittedAgentInput(ptyId, options, beforeClear)
     }
   )
 }
@@ -116,7 +117,9 @@ export async function typeNativeChatCommand(
     command,
     signal,
     write: async (key) =>
-      (await sendRuntimePtyInputVerified(ptyId, key, 'driving', undefined, pairing))
+      (await sendRuntimePtyInputVerified(ptyId, key, 'driving', undefined, pairing, () =>
+        signal?.throwIfAborted()
+      ))
         ? 'accepted'
         : 'rejected'
   })
@@ -134,10 +137,11 @@ export function sendNativeChatTypedCommand(
   return enqueueNativeChatPtySend(
     ptyId,
     (command.length + 1) * AGENT_TUI_COMMAND_KEY_INTERVAL_MS + clearConfirmDurationMs(options),
-    ({ isCancelled, delay, markSubmitted }) => {
+    ({ isCancelled, beforeSend, delay, markSubmitted, markWriteStarted, markSubmitDispatched }) => {
+      let submitDispatched = false
       const finish = (outcome: 'accepted' | 'rejected' | 'unknown'): void => {
-        if (!isCancelled() && outcome !== 'accepted') {
-          clearUnsubmittedAgentInput(ptyId, { pairing })
+        if (!isCancelled() && outcome !== 'accepted' && !submitDispatched) {
+          clearUnsubmittedAgentInput(ptyId, { pairing }, beforeSend)
         }
         markSubmitted(
           outcome === 'accepted'
@@ -155,14 +159,33 @@ export function sendNativeChatTypedCommand(
             if (isCancelled()) {
               return 'rejected'
             }
-            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', undefined, pairing))
-              ? 'accepted'
-              : 'rejected'
+            const dispatch = (): void => {
+              beforeSend()
+              markWriteStarted()
+              if (key === NATIVE_CHAT_SUBMIT) {
+                submitDispatched = true
+                markSubmitDispatched()
+              }
+            }
+            try {
+              return (await sendRuntimePtyInputVerified(
+                ptyId,
+                key,
+                'driving',
+                undefined,
+                pairing,
+                dispatch
+              ))
+                ? 'accepted'
+                : 'rejected'
+            } catch {
+              return submitDispatched ? 'unknown' : 'rejected'
+            }
           }
         }).then(finish, () => finish('rejected'))
       }
       if (options?.clearInput !== undefined && options.clearInput !== '') {
-        clearThenWrite(ptyId, { ...options, pairing }, delay, typeCommand, () =>
+        clearThenWrite(ptyId, { ...options, pairing }, delay, beforeSend, typeCommand, () =>
           markSubmitted('not-submitted')
         )
       } else {
@@ -170,9 +193,9 @@ export function sendNativeChatTypedCommand(
       }
     },
     {
-      onCancelUnsubmitted: () => {
+      onCancelUnsubmitted: (beforeClear) => {
         controller.abort()
-        clearUnsubmittedAgentInput(ptyId, { pairing })
+        clearUnsubmittedAgentInput(ptyId, { pairing }, beforeClear)
       }
     }
   )

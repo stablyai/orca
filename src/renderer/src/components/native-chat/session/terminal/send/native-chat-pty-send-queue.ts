@@ -19,11 +19,13 @@ export type NativeChatPtySendQueueHandle = {
 
 export type EnqueueNativeChatPtySendOptions = {
   /** Clear leftover TUI input only if cancellation follows start but precedes submission. */
-  onCancelUnsubmitted?: () => void
+  onCancelUnsubmitted?: (beforeClear: () => void) => void
+  canStartOrdered?: () => boolean
 }
 
 type PtyQueueState = {
   tail: Promise<void>
+  orderedTail?: Promise<string | undefined>
   freeAt: number
   depth: number
   handles: Set<NativeChatPtySendQueueHandle>
@@ -64,10 +66,12 @@ export function enqueueNativeChatPtySend(
   durationMs: number,
   start: (ctx: {
     isCancelled: () => boolean
+    beforeSend: () => void
+    after?: string
     delay: (ms: number, fn: () => void) => void
     markWriteStarted: () => void
     /** Input belongs to the next prompt as soon as Enter can have landed. */
-    markSubmitDispatched: () => void
+    markSubmitDispatched: (id?: string) => void
     markSubmitted: (outcome?: NativeChatPtySubmissionOutcome) => void
   }) => void,
   options?: EnqueueNativeChatPtySendOptions
@@ -79,7 +83,10 @@ export function enqueueNativeChatPtySend(
   state.freeAt = Math.max(now, state.freeAt) + Math.max(0, durationMs)
   state.depth += 1
 
+  const previous = state.tail
+  const ordered = options?.canStartOrdered ? Promise.withResolvers<string | undefined>() : undefined
   let cancelled = false
+  let preserveInput = false
   let bodyStarted = false
   let finished = false
   let submitDispatched = false
@@ -116,7 +123,7 @@ export function enqueueNativeChatPtySend(
     finishEntry()
   }
 
-  const execute = (): Promise<void> =>
+  const execute = (after?: string): Promise<void> =>
     new Promise<void>((resolve) => {
       release = resolve
       if (cancelled) {
@@ -128,10 +135,19 @@ export function enqueueNativeChatPtySend(
       bodyStarted = true
       start({
         isCancelled: () => cancelled,
+        beforeSend: () => {
+          if (cancelled) {
+            throw new Error('Chat send cancelled')
+          }
+        },
+        after,
         delay,
         markSubmitted,
-        markSubmitDispatched: () => {
+        markSubmitDispatched: (id) => {
           submitDispatched = true
+          if (id) {
+            ordered?.resolve(id)
+          }
         },
         markWriteStarted: () => {
           writeStarted = true
@@ -142,8 +158,15 @@ export function enqueueNativeChatPtySend(
       }
     })
 
+  const afterReceipt = (): Promise<void> => previous.then(() => execute())
   const runPromise =
-    state.depth === 1 && waitMs === 0 ? execute() : state.tail.then(() => execute())
+    state.depth === 1 && waitMs === 0
+      ? execute()
+      : ordered && state.orderedTail
+        ? state.orderedTail.then((id) =>
+            id && !cancelled && options?.canStartOrdered?.() ? execute(id) : afterReceipt()
+          )
+        : afterReceipt()
 
   const dropHandle = (): void => {
     state.handles.delete(handle)
@@ -161,24 +184,36 @@ export function enqueueNativeChatPtySend(
   }
 
   const settled = runPromise.then(settleQueueEntry, settleQueueEntry)
-  state.tail = settled
+  // Only writes carrying the host's dependency may start before the preceding Enter receipt.
+  state.tail = ordered
+    ? Promise.all([previous, settled]).then(() => ordered.resolve(undefined))
+    : settled
+  state.orderedTail = ordered?.promise
 
   const handle: NativeChatPtySendQueueHandle = {
     cancel: (keepInput = false) => {
-      if (cancelled) {
+      preserveInput ||= keepInput
+      if (cancelled || finished) {
         return
       }
       cancelled = true
       for (const timer of timers) {
         clearTimeout(timer)
       }
-      const shouldClear = bodyStarted && !finished && !submitDispatched
+      if (!submitDispatched) {
+        result = 'not-submitted'
+      }
+      const shouldClear = writeStarted && !submitDispatched
       // Refund only this sequence’s window; later queued Enters still hold the line and their cards.
       state.freeAt = Math.max(Date.now(), state.freeAt - Math.max(0, durationMs))
       finishEntry()
       dropHandle()
       if (shouldClear && !keepInput) {
-        options?.onCancelUnsubmitted?.()
+        options?.onCancelUnsubmitted?.(() => {
+          if (preserveInput || submitDispatched) {
+            throw new Error('Chat input no longer belongs to this send')
+          }
+        })
       }
     },
     settleAfterMs,

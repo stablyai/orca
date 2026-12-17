@@ -17,6 +17,8 @@ import type { KeyboardLayoutSnapshot } from '../../shared/keybindings/keyboard-l
 import type { KeyboardLayoutChangeEvent } from '../../shared/keybindings/keyboard-layout-events'
 import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
 
+export type ChunkRecoveryRequester = { id: string; requesterId: number }
+
 export type AppApi = {
   getSystemLanguageDetection?: (
     browserPreferences?: readonly string[]
@@ -41,7 +43,7 @@ export type AppApi = {
   /** Desktop only. One hold per document while any in-memory recovery is outstanding. */
   setChunkRecoveryHeld?: (held: boolean) => void
   /** Automatic chunk recovery must still be safe after the restart checkpoint. */
-  restart: (canRecover?: () => boolean) => Promise<void>
+  restart: (canRecover?: () => boolean, forwarded?: ChunkRecoveryRequester) => Promise<void>
   /** On-demand Bun AOT helper runtime manager (desktop only; optional for web clients). */
   bunAotRuntime?: {
     /** True when this desktop session booted with the Bun AOT helper runtime active. */
@@ -55,7 +57,7 @@ export type AppApi = {
   /** Whether the installed app bundle differs from the one this process launched from. */
   isInstalledBundleReplaced: () => Promise<boolean>
   /** Main window only: a space or pop-out window asked to restart. */
-  onRestartRequested: (callback: (chunkRecovery: boolean) => void) => () => void
+  onRestartRequested: (callback: (chunkRecovery?: ChunkRecoveryRequester) => void) => () => void
   /** Ordinary user quit, like the app menu Quit; close guards may cancel it. */
   quit: () => Promise<void>
   /** Main classifies teardown before Electron emits process-gone events. */

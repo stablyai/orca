@@ -16,7 +16,7 @@ export function isOrcaAppWindowRenderer(sender: WebContents): boolean {
  */
 export function routeAppRestartRequest(
   sender: WebContents,
-  chunkRecovery = false
+  chunkRecovery?: { id: string; requesterId: number }
 ): 'restart' | 'handed-to-main-window' {
   if (!isOrcaAppWindowRenderer(sender)) {
     throw new Error('Unauthorized app restart request')
@@ -29,7 +29,7 @@ export function routeAppRestartRequest(
     return 'restart'
   }
   if (chunkRecovery) {
-    mainWindowRenderer.send('app:restartRequested', true)
+    mainWindowRenderer.send('app:restartRequested', chunkRecovery)
   } else {
     mainWindowRenderer.send('app:restartRequested')
   }

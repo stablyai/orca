@@ -24,9 +24,13 @@ export async function restartApp(reason: AppRelaunchReason): Promise<void> {
   await quitForRegisteredRelaunch()
 }
 
+export function runRegisteredRelaunchCleanup(): Promise<void> {
+  return runBeforeRelaunchCleanup(beforeRelaunchHook)
+}
+
 /** Second half of restartApp, for callers that registered their relaunch already. */
 export async function quitForRegisteredRelaunch(): Promise<void> {
-  await runBeforeRelaunchCleanup(beforeRelaunchHook)
+  await runRegisteredRelaunchCleanup()
   await announceRuntimeRelaunch()
   // Normal quit flushes daemon checkpoints and telemetry.
   setTimeout(quitProcess, 150)

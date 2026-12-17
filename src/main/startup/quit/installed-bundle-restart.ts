@@ -6,6 +6,7 @@ import {
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { mainProcessState as state } from '../main-process-state'
 import { quitForRegisteredRelaunch, relaunchApp } from './app-relaunch'
+import { automaticRestart } from './automatic-restart-guard'
 import { createInstalledBundleRestartGate } from './installed-bundle-restart-gate'
 import { isInstalledBundleReplaced } from './installed-bundle-replacement'
 
@@ -22,6 +23,7 @@ export const installedBundleRestart = createInstalledBundleRestartGate({
   isInstalledBundleReplaced: () => isInstalledBundleReplaced(),
   isQuitting: isQuittingOrUpdating,
   registerRelaunch: () => relaunchApp('installed-bundle-replaced'),
+  restartAfterExit: (register) => automaticRestart.restart(register),
   // Late-bound so modules that only import the quit path do not read app-relaunch at load.
   quitForRelaunch: () => quitForRegisteredRelaunch(),
   recordRendererExitBreadcrumb: () =>

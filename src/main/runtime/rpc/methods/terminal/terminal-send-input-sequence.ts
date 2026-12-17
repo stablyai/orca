@@ -13,6 +13,7 @@ import {
   type TerminalInputSessionBinding
 } from '../../../../../shared/terminal/input/terminal-ordered-input'
 import { defineMethod, type RpcContext } from '../../core'
+import { sendOrderedChatWrite } from './terminal-chat-write'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 
 type SendParams = z.infer<typeof TerminalSend>
@@ -57,6 +58,26 @@ export function withTerminalInputSequence(
 ): (params: SendParams, context: RpcContext) => Promise<{ send: RuntimeTerminalSend }> {
   return (params, context) => {
     const { runtime, signal } = context
+    if (params.chatWrite) {
+      if (
+        params.client?.type !== 'desktop' ||
+        params.inputSequence ||
+        params.inputKind ||
+        !params.text ||
+        params.enter ||
+        params.interrupt ||
+        params.agentPrompt
+      ) {
+        return Promise.resolve(refused(params.terminal))
+      }
+      return sendOrderedChatWrite(
+        context,
+        params.terminal,
+        params.chatWrite,
+        params.text.length,
+        (assertBinding) => send(params, context, assertBinding)
+      )
+    }
     const owner = mobileOwner(params, context)
     const ledger = getTerminalInputSequenceLedger(runtime)
     if (!params.inputSequence) {

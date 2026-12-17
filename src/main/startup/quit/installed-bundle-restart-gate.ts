@@ -1,15 +1,18 @@
+export type AutomaticRestart = (register: () => void) => Promise<void>
+
 export type InstalledBundleRestartGateDeps = {
   isInstalledBundleReplaced: () => Promise<boolean>
   isQuitting: () => boolean
   /** Registers the relaunch synchronously; throws when it could not be registered. */
   registerRelaunch: () => void
   quitForRelaunch: () => Promise<void>
+  restartAfterExit: AutomaticRestart
   recordRendererExitBreadcrumb: () => void
 }
 
 export type InstalledBundleRestartGate = {
   onRendererExit: () => Promise<void>
-  requestRestart: () => Promise<void>
+  requestRestart: (automatic?: AutomaticRestart) => Promise<void>
   /** Releases the reload hold and wakes held-back renderer recovery. */
   onQuitAborted: () => void
   onReloadHoldReleased: (listener: () => void) => () => void
@@ -41,23 +44,33 @@ export function createInstalledBundleRestartGate(
     }
   }
 
-  const requestRestart = async (): Promise<void> => {
+  const register = (): void => {
+    if (!relaunchRegistered) {
+      deps.registerRelaunch()
+      relaunchRegistered = true
+    }
+  }
+
+  const requestRestart = async (automatic?: AutomaticRestart): Promise<void> => {
     if (quitting) {
+      if (automatic) {
+        throw new Error('Restart already in progress')
+      }
       return
     }
     quitting = true
-    if (!relaunchRegistered) {
-      try {
-        deps.registerRelaunch()
-      } catch (error) {
-        // Nothing registered and no quit started, so a later attempt may try again.
-        quitting = false
-        throw error
+    try {
+      // Automatic recovery may lose its requester or acquire a hold during cleanup.
+      if (automatic) {
+        await automatic(register)
+      } else {
+        register()
+        await deps.quitForRelaunch()
       }
-      relaunchRegistered = true
+    } catch (error) {
+      quitting = false
+      throw error
     }
-    // Stays latched until the quit is vetoed: cleanup can resolve long before the quit lands.
-    await deps.quitForRelaunch()
   }
 
   return {
@@ -75,7 +88,7 @@ export function createInstalledBundleRestartGate(
         }
         reloadSuppressed = true
         deps.recordRendererExitBreadcrumb()
-        await requestRestart()
+        await requestRestart(deps.restartAfterExit)
       } catch (error) {
         // A restart that failed to start must hand recovery back to the reload path.
         releaseReloadHold()

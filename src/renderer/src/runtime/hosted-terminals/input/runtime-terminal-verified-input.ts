@@ -1,3 +1,7 @@
+import {
+  TERMINAL_CHAT_WRITE_CAPABILITY,
+  type TerminalChatWrite
+} from '../../../../../shared/terminal/input/terminal-ordered-input'
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { TerminalInputKind } from '../../../../../shared/terminal/input/terminal-input-kind'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
@@ -25,9 +29,13 @@ export async function sendRuntimePtyInputVerified(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options?: { requireWriteSettlement?: true; requireStartupDialog?: string },
+  options?: {
+    requireWriteSettlement?: true
+    requireStartupDialog?: string
+    chatWrite?: TerminalChatWrite
+  },
   pairing = captureRuntimePtyPairing(ptyId),
-  beforeRemoteSend?: () => void
+  beforeSend?: (ordered: boolean) => void
 ): Promise<boolean> {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (typeof tooLarge === 'boolean' ? tooLarge : await tooLarge) {
@@ -38,6 +46,7 @@ export async function sendRuntimePtyInputVerified(
     noteTerminalWebglAtlasTyping()
   }
   if (!pairing) {
+    beforeSend?.(false)
     if (!options?.requireWriteSettlement && isOwnershipReleaseHeld(ptyId)) {
       const accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
       if (accepted) {
@@ -62,6 +71,7 @@ export async function sendRuntimePtyInputVerified(
       if (isPtyDetachedFromWindow(ptyId)) {
         return false
       }
+      beforeSend?.(false)
       if (isOwnershipReleaseHeld(ptyId)) {
         const heldAccepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
         if (heldAccepted) {
@@ -80,24 +90,36 @@ export async function sendRuntimePtyInputVerified(
 
   const { target, terminal } = pairing
   try {
+    const params = {
+      terminal,
+      text: data,
+      client: DESKTOP_RUNTIME_CLIENT,
+      ...(options?.requireWriteSettlement ? { requireWriteSettlement: true } : {}),
+      ...(options?.requireStartupDialog !== undefined
+        ? { requireStartupDialog: options.requireStartupDialog }
+        : {})
+    }
+    const order = options?.chatWrite
+    let ordered = false
     const result = await callRuntimeRpc<{ send: RuntimeTerminalSend }>(
       target,
       'terminal.send',
+      params,
       {
-        terminal,
-        text: data,
-        client: DESKTOP_RUNTIME_CLIENT,
-        ...(options?.requireWriteSettlement ? { requireWriteSettlement: true } : {}),
-        ...(options?.requireStartupDialog !== undefined
-          ? { requireStartupDialog: options.requireStartupDialog }
-          : {})
-      },
-      {
+        paramsForStatus: order
+          ? (status) => {
+              ordered = status?.capabilities?.includes(TERMINAL_CHAT_WRITE_CAPABILITY) === true
+              if (order.after && !ordered) {
+                throw new Error('Host no longer supports ordered chat writes')
+              }
+              return ordered ? { ...params, chatWrite: order } : params
+            }
+          : undefined,
         timeoutMs: 15_000,
         expectedEnvironmentPairingRevision: pairing.revision,
         beforeSend: () => {
           pairing.assertCurrent()
-          beforeRemoteSend?.()
+          beforeSend?.(ordered)
         }
       }
     )
@@ -105,7 +127,10 @@ export async function sendRuntimePtyInputVerified(
       recordRuntimeTerminalInputForPtyId(ptyId)
     }
     const acknowledgment = readTerminalSendAcknowledgment(result)
-    if (acknowledgment === 'unverifiable') {
+    if (
+      acknowledgment === 'unverifiable' ||
+      (acknowledgment === 'refused' && result.send.bytesWritten > 0)
+    ) {
       throw new Error('PTY write acknowledgment unavailable')
     }
     return acknowledgment === 'accepted'

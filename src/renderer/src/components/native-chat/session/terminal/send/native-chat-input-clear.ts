@@ -21,11 +21,34 @@ export type NativeChatSendOptions = {
 }
 
 /** Clear a cancelled send's own body; the pre-send clear is sized for the old line, not the body. */
-export function clearUnsubmittedAgentInput(ptyId: string, options?: NativeChatSendOptions): void {
+export function clearUnsubmittedAgentInput(
+  ptyId: string,
+  options: NativeChatSendOptions | undefined,
+  beforeClear: () => void
+): void {
   if (options?.clearInput === '' || options?.clearInput === null) {
     return
   }
-  sendRuntimePtyInput(ptyId, AGENT_TUI_CLEAR_INPUT_MAX, 'driving', options?.pairing)
+  if (options?.pairing) {
+    void sendRuntimePtyInputVerified(
+      ptyId,
+      AGENT_TUI_CLEAR_INPUT_MAX,
+      'driving',
+      undefined,
+      options.pairing,
+      beforeClear
+    ).catch(() => {})
+  } else {
+    beforeClear()
+    sendRuntimePtyInput(ptyId, AGENT_TUI_CLEAR_INPUT_MAX, 'driving')
+  }
+}
+
+export function canSkipNativeChatClear(options?: NativeChatSendOptions): boolean {
+  return (
+    options?.clearInput !== null &&
+    (options?.clearInput === '' || readNativeChatInputLine(options?.readInputLine) === '')
+  )
 }
 
 /** Clear before body. Agent TUIs take a clear that arrives with the body as pasted text and drop
@@ -34,6 +57,7 @@ export function clearThenWrite(
   ptyId: string,
   options: NativeChatSendOptions | undefined,
   delay: (ms: number, fn: () => void) => void,
+  beforeSend: () => void,
   writeBody: () => void,
   rejectClear: () => void
 ): void {
@@ -46,13 +70,20 @@ export function clearThenWrite(
     return
   }
   // Nothing typed means nothing to clear; cancellation still clears this send's own body.
-  if (options?.clearInput === '' || readNativeChatInputLine(options?.readInputLine) === '') {
+  if (canSkipNativeChatClear(options)) {
     writeBody()
     return
   }
   // Time the gap from the host's acknowledgment so transport latency cannot rejoin clear and body.
   const clearAlone = (bytes: string, then: () => void): void => {
-    void sendRuntimePtyInputVerified(ptyId, bytes, 'driving', undefined, options?.pairing).then(
+    void sendRuntimePtyInputVerified(
+      ptyId,
+      bytes,
+      'driving',
+      undefined,
+      options?.pairing,
+      beforeSend
+    ).then(
       // Through delay so a send cancelled meanwhile stays silent.
       (accepted) => delay(accepted ? NATIVE_CHAT_CLEAR_CONFIRM_MS : 0, accepted ? then : refuse),
       () => delay(NATIVE_CHAT_CLEAR_CONFIRM_MS, then)

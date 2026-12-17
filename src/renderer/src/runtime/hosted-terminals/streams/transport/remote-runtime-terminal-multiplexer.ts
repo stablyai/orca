@@ -1,4 +1,7 @@
-import { throwIfSignalAborted } from '../../../../../../shared/concurrency/abort-signal-reason'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../../../shared/concurrency/abort-signal-reason'
 import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
@@ -148,7 +151,8 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
     }
 
     try {
-      await this.ensureConnected()
+      throwIfSignalAborted(args.signal)
+      await waitForPromiseWithSignal(this.ensureConnected(), args.signal)
       throwIfSignalAborted(args.signal)
       args.beforeSubscribe?.()
       if (this.streams.get(streamId) !== state) {
@@ -187,6 +191,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
       const terminalError = error instanceof Error ? error : new Error(String(error))
       if (this.streams.get(streamId) === state) {
         this.streams.delete(streamId)
+        disposeRemoteTerminalStreamState(state, terminalError.message)
         this.closeIfIdle()
       }
       throw terminalError

@@ -71,7 +71,7 @@ export function sendNativeChatMessageWithImageAttachments(
   return enqueueNativeChatPtySend(
     ptyId,
     durationMs,
-    ({ isCancelled, delay, markSubmitted, markWriteStarted }) => {
+    ({ isCancelled, beforeSend, delay, markSubmitted, markWriteStarted }) => {
       if (isCancelled()) {
         return
       }
@@ -79,6 +79,7 @@ export function sendNativeChatMessageWithImageAttachments(
         ptyId,
         options,
         delay,
+        beforeSend,
         () => {
           if (isCancelled()) {
             return
@@ -123,7 +124,7 @@ export function sendNativeChatMessageWithImageAttachments(
       )
     },
     {
-      onCancelUnsubmitted: () => clearUnsubmittedAgentInput(ptyId, options)
+      onCancelUnsubmitted: (beforeClear) => clearUnsubmittedAgentInput(ptyId, options, beforeClear)
     }
   )
 }

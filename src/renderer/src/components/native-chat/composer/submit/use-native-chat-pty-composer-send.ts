@@ -38,7 +38,10 @@ import type { NativeChatPickerState } from '../pickers/use-native-chat-picker-st
 import type { NativeChatSendClassification } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import type { NativeChatSendLifecycle } from '../../session/terminal/send/use-native-chat-send-lifecycle'
 import type { NativeChatPtySessionOptionsSurface } from '../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
-import type { NativeChatOptimisticSendOutcome } from '../../session/terminal/delivery/native-chat-optimistic-send-outcome'
+import {
+  settleChatEcho,
+  type NativeChatOptimisticSendOutcome
+} from '../../session/terminal/delivery/native-chat-optimistic-send-outcome'
 import {
   answerNativeChatCommandInComposer,
   type NativeChatLocalCommandAnswer
@@ -157,14 +160,8 @@ export function useNativeChatPtyComposerSend(args: {
           : undefined
       if (pendingHandle) {
         args.trackPendingSend(pendingHandle, pendingId)
-        if (pendingId) {
-          void pendingHandle.outcome?.then((outcome) => {
-            if (outcome === 'not-submitted') {
-              args.optimisticSendOutcome?.reject(pendingId)
-            } else if (outcome === 'uncertain') {
-              args.optimisticSendOutcome?.holdUnconfirmed(pendingId)
-            }
-          })
+        if (pendingId && pendingHandle.outcome && args.optimisticSendOutcome) {
+          void settleChatEcho(pendingId, pendingHandle.outcome, args.optimisticSendOutcome)
         }
       }
       if (classification === 'command') {

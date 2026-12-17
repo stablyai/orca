@@ -21,7 +21,15 @@ import {
   invokeRendererRequestedReload,
   startupDiagnosticsEnabled
 } from '../renderer/renderer-runtime'
+import type { ChunkRecoveryRequester } from './app-api'
 import type { PreloadApi } from '../api-types'
+
+const recoveryRequests = new Map<string, () => boolean>()
+ipcRenderer.on('app:confirmChunkRecovery', (_event, id: string) => {
+  const canRecover = recoveryRequests.get(id)
+  recoveryRequests.delete(id)
+  ipcRenderer.send('app:chunkRecoveryConfirmed', id, canRecover?.() === true)
+})
 
 let chunkRecoveryHeld = false
 function guardAutomaticQuit(event: Event): void {
@@ -73,14 +81,37 @@ export const appApi = {
     chunkRecoveryHeld = held
     ipcRenderer.send('app:chunkRecoveryHeld', held)
   },
-  restart: async (canRecover?: () => boolean): Promise<void> => {
+  restart: async (
+    canRecover?: () => boolean,
+    forwarded?: ChunkRecoveryRequester
+  ): Promise<void> => {
     await prepareAndInvokeAppRestart(
       window,
-      () => {
-        if (canRecover && !canRecover()) {
+      async () => {
+        if (!canRecover) {
+          return ipcRenderer.invoke('app:restart')
+        }
+        if (!canRecover() || (forwarded && !forwarded.id)) {
           throw new Error('Automatic chunk recovery withdrawn')
         }
-        return ipcRenderer.invoke('app:restart', canRecover !== undefined)
+        if (forwarded) {
+          return ipcRenderer.invoke('app:restart', forwarded.id, forwarded.requesterId)
+        }
+        const id = crypto.randomUUID()
+        recoveryRequests.set(id, canRecover)
+        let handedOff = false
+        try {
+          const disposition = await ipcRenderer.invoke('app:restart', id)
+          handedOff = disposition === 'handed-to-main-window'
+          return disposition
+        } finally {
+          // A forwarded request stays revocable through the caller's navigation grace period.
+          if (handedOff) {
+            setTimeout(() => recoveryRequests.delete(id), 10_000)
+          } else {
+            recoveryRequests.delete(id)
+          }
+        }
       },
       awaitBeforeUnloadCheckpoint,
       (disposition) => disposition !== 'handed-to-main-window'
@@ -101,9 +132,11 @@ export const appApi = {
   },
   isInstalledBundleReplaced: (): Promise<boolean> =>
     ipcRenderer.invoke('app:isInstalledBundleReplaced'),
-  onRestartRequested: (callback: (chunkRecovery: boolean) => void): (() => void) => {
-    const listener = (_event: unknown, chunkRecovery: unknown): void =>
-      callback(chunkRecovery === true)
+  onRestartRequested: (
+    callback: (chunkRecovery?: ChunkRecoveryRequester) => void
+  ): (() => void) => {
+    const listener = (_event: unknown, chunkRecovery?: ChunkRecoveryRequester): void =>
+      callback(chunkRecovery)
     return subscribeToIpc('app:restartRequested', listener)
   },
   quit: (): Promise<void> => ipcRenderer.invoke('app:quit'),

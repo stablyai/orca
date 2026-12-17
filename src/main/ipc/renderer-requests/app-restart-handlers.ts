@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { ipcMain, webContents } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   announceRuntimeRelaunch,
@@ -13,7 +13,8 @@ import {
 } from '../../startup/quit/installed-bundle-replacement'
 import { quitProcess } from '../../startup/quit/process-quit-request'
 import { destroySystemTray } from '../../tray/system-tray'
-import { createAutomaticRestartGuard } from './automatic-restart-guard'
+import { automaticRestart } from '../../startup/quit/automatic-restart-guard'
+import { installedBundleRestart } from '../../startup/quit/installed-bundle-restart'
 import { isOrcaAppWindowRenderer, routeAppRestartRequest } from './app-restart-request'
 
 export type AppRestartOptions = {
@@ -45,28 +46,39 @@ export function registerAppRestartHandlers(store: Store, options: AppRestartOpti
     (event) => isOrcaAppWindowRenderer(event.sender) && isInstalledBundleReplaced()
   )
 
-  const recovery = createAutomaticRestartGuard()
   ipcMain.on('app:chunkRecoveryHeld', (event, held: unknown) => {
     if (
       isOrcaAppWindowRenderer(event.sender) &&
       event.senderFrame === event.sender.mainFrame &&
       typeof held === 'boolean'
     ) {
-      recovery.setHeld(event.sender, held)
+      automaticRestart.setHeld(event.sender, held)
     }
   })
 
-  ipcMain.handle('app:restart', async (event, chunkRecovery: unknown) => {
-    const automatic = chunkRecovery === true
-    if (automatic) {
-      recovery.assertAvailable()
+  ipcMain.handle('app:restart', async (event, id: unknown, requesterId: unknown) => {
+    const { sender } = event
+    let automatic
+    if (id !== undefined) {
+      if (typeof id !== 'string' || !id || event.senderFrame !== sender.mainFrame) {
+        throw new Error('Invalid recovery request')
+      }
+      automaticRestart.assertAvailable()
+      automatic = { id, requesterId: typeof requesterId === 'number' ? requesterId : sender.id }
     }
-    const disposition = routeAppRestartRequest(event.sender, automatic)
+    const disposition = routeAppRestartRequest(sender, automatic)
     if (disposition === 'handed-to-main-window') {
       return disposition
     }
     if (automatic) {
-      await recovery.restart(event.sender, options.onBeforeRelaunch)
+      const { id, requesterId } = automatic
+      const requester = requesterId === sender.id ? sender : webContents.fromId(requesterId)
+      if (!requester || !isOrcaAppWindowRenderer(requester)) {
+        throw new Error('Automatic chunk recovery withdrawn')
+      }
+      await installedBundleRestart.requestRestart((register) =>
+        automaticRestart.restart(register, { sender, requester, id })
+      )
     } else {
       relaunchApp('admin-restart')
       await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
