@@ -22,6 +22,7 @@ vi.mock('@/runtime/hosts/installation/use-managed-runtime-install', () => ({
 }))
 
 vi.mock('../session/status/structured-agent-session-status-hooks', () => ({
+  useStructuredAgentSessionAgentCopy: () => null,
   useStructuredAgentSessionOwnLogin: () => false
 }))
 

@@ -72,19 +72,25 @@ export function useNativeChatInstallSlot(
     props.target
   )
   const slot =
-    ownCommand && !harnessSwitch?.pendingSwitch
+    ownCommand && installAgent === props.agent
       ? NONE
       : nativeChatInstallSlotState(observation, layout)
+  const signInForPick = chatTakesAntigravitySignIn({
+    agent: installAgent,
+    visible: props.isVisible,
+    ownCommand: ownCommand && installAgent === props.agent
+  })
+  // Keep the current chat's auth controls while a different agent is selected.
   const antigravity =
+    signInForPick ||
     chatTakesAntigravitySignIn({
       agent: props.agent,
       visible: props.isVisible,
       ownCommand
-    }) ||
-    (installAgent === 'antigravity' && Boolean(harnessSwitch?.pendingSwitch) && props.isVisible)
+    })
   // Advisory, as the host's other verdicts: a login agy gets elsewhere isn't seen at once.
   const signIn = useAntigravityChatSignInStrip(
-    antigravity && installAgent === 'antigravity' && slot.kind === 'none' ? props.target : null,
+    signInForPick && slot.kind === 'none' ? props.target : null,
     installAgent,
     // The running session is the chat's own agent; it doesn't vouch for a picked one.
     sessionActive && installAgent === props.agent
