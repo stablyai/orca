@@ -182,7 +182,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           }
           return { result: { content: [] }, receipt: undefined }
         }
-        using admission = reserveMcpAppAdmission(viewKey())
+        using _admission = reserveMcpAppAdmission(viewKey())
         using action = guardMcpAppAction(sessionId, itemId, viewId)
         const { app, agent, legacyRow } = await actionableApp(
           ctx,

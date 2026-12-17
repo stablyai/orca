@@ -133,7 +133,7 @@ it('blocks inspection and retries through validation and identifies malformed ou
   const key = 'admission'
   const attempt = 'e140344e-3e77-49f1-b614-4456cec26d81'
   {
-    using validation = reserveMcpAppAdmission(key)
+    using _validation = reserveMcpAppAdmission(key)
     expect(() => checkMcpAppAdmission(key)).toThrow(/still running/)
     expect(() => reserveMcpAppAdmission(key)).toThrow(/still running/)
     expect(() => checkMcpAppAdmission('another view')).not.toThrow()
