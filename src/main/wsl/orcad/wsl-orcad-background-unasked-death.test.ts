@@ -11,17 +11,23 @@ const reads = vi.hoisted(
   (): {
     states: ('running' | 'stopped' | 'unverifiable')[]
     startedAfter: (number | undefined)[]
+    /** Each read's `retryUnverifiable`: whether it may bypass the list's failure backoff. */
+    retries: (boolean | undefined)[]
     sleptUntil: number[]
     /** When set, the next read waits for it (a read still in flight). */
     hold: Promise<void> | null
-  } => ({ states: [], startedAfter: [], sleptUntil: [], hold: null })
+  } => ({ states: [], startedAfter: [], retries: [], sleptUntil: [], hold: null })
 )
 
 // The running list and the confirm-window sleep are faked: no wsl.exe, no wall-clock wait.
 vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
-  readWslDistroRunningState: async (_distro: string, options: { startedAfter?: number } = {}) => {
+  readWslDistroRunningState: async (
+    _distro: string,
+    options: { startedAfter?: number; retryUnverifiable?: boolean } = {}
+  ) => {
     reads.startedAfter.push(options.startedAfter)
+    reads.retries.push(options.retryUnverifiable)
     const hold = reads.hold
     reads.hold = null
     await hold
@@ -43,6 +49,7 @@ import {
 } from '../discovery/wsl-background-distro-gate'
 import { confirmWslDistroRunsPastDeath } from './wsl-orcad-background-death-check'
 import {
+  _resetWslBackgroundStopFencesForTests,
   assertBackgroundStillRunning,
   gateTransportOnBackgroundStops,
   holdBackgroundStopFence,
@@ -56,16 +63,20 @@ import {
 } from './wsl-orcad-connection-errors'
 
 function reset(states: ('running' | 'stopped' | 'unverifiable')[]): void {
+  _resetWslBackgroundStopFencesForTests()
   reads.states = [...states]
   reads.startedAfter.length = 0
+  reads.retries.length = 0
   reads.sleptUntil.length = 0
   reads.hold = null
 }
 
+const FIRST = { retryUnverifiable: true }
+
 describe('the running read after an unasked wsl.exe death', () => {
   it('answers stopped from a first list that no longer names the distro', async () => {
     reset(['stopped'])
-    expect(await confirmWslDistroRunsPastDeath('Ubuntu', 100)).toBe('stopped')
+    expect(await confirmWslDistroRunsPastDeath('Ubuntu', 100, FIRST)).toBe('stopped')
     expect(reads.startedAfter).toEqual([100])
     expect(reads.sleptUntil).toEqual([])
   })
@@ -73,11 +84,12 @@ describe('the running read after an unasked wsl.exe death', () => {
   it('takes a list naming it as running only past the confirm window', async () => {
     // WSL lists a distro until its terminate is done: the first "running" proves nothing.
     reset(['running', 'stopped'])
-    expect(await confirmWslDistroRunsPastDeath('Ubuntu', 100)).toBe('stopped')
+    expect(await confirmWslDistroRunsPastDeath('Ubuntu', 100, FIRST)).toBe('stopped')
     reset(['running', 'running'])
-    expect(await confirmWslDistroRunsPastDeath('Ubuntu', 100)).toBe('running')
+    expect(await confirmWslDistroRunsPastDeath('Ubuntu', 100, FIRST)).toBe('running')
     expect(reads.sleptUntil).toEqual([100 + WSL_STOP_CONFIRM_MS])
     expect(reads.startedAfter).toEqual([100, 100 + WSL_STOP_CONFIRM_MS])
+    expect(reads.retries).toEqual([true, true])
   })
 })
 
@@ -184,7 +196,7 @@ describe('an unasked death mark', () => {
     )
     first.fence.dispose()
     // The retry's own fence: the death still has to be proven past before it spawns.
-    reset(['stopped'])
+    reads.states = ['stopped']
     const retry = gatedDials('RetryDistro')
     try {
       await expect(retry.gated.exec('bridge')).rejects.toBeInstanceOf(WslDistroNotRunningError)
@@ -194,18 +206,47 @@ describe('an unasked death mark', () => {
     }
   })
 
-  it('is cleared by a stop note, which the next fence hears on its own terms', async () => {
-    reset([])
+  it("moves to a stop note's time rather than clearing, so a list past the note must prove it", async () => {
+    reset(['running', 'running'])
+    let clock = 1_000
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => clock)
     const { gated, fence } = gatedDials('NotedDistro')
-    ;(await gated.exec('bridge')).emit('exit', 1, null)
-    noteWslDistroMayHaveStopped('NotedDistro')
-    fence.dispose()
-    const next = gatedDials('NotedDistro')
     try {
-      await next.gated.exec('bridge')
-      expect(reads.startedAfter).toEqual([])
+      ;(await gated.exec('bridge')).emit('exit', 1, null)
+      clock = 2_000
+      noteWslDistroMayHaveStopped('NotedDistro')
+      fence.dispose()
+      clock = 3_000
+      const next = gatedDials('NotedDistro')
+      try {
+        await next.gated.exec('bridge')
+        // A stopping distro still lists: only a read started a window past the note proves it runs.
+        expect(reads.startedAfter).toEqual([2_000, 2_000 + WSL_STOP_CONFIRM_MS])
+      } finally {
+        next.fence.dispose()
+      }
     } finally {
-      next.fence.dispose()
+      now.mockRestore()
+      fence.dispose()
+    }
+  })
+
+  it('bypasses the failure backoff only on its first unverifiable confirm', async () => {
+    reset(['unverifiable', 'unverifiable', 'unverifiable'])
+    const { gated, fence } = gatedDials('MuteDistro')
+    try {
+      ;(await gated.exec('bridge')).emit('exit', 1, null)
+      for (let dial = 0; dial < 2; dial += 1) {
+        await expect(gated.exec('bridge')).rejects.toBeInstanceOf(WslDistroUnverifiableConnectError)
+      }
+      // Each dial against a mute WSL would otherwise force one more list probe past the backoff.
+      expect(reads.retries).toEqual([true, false])
+      // A newer death earns its own bypass.
+      noteBackgroundSpawnDiedUnasked('MuteDistro')
+      await expect(gated.exec('bridge')).rejects.toBeInstanceOf(WslDistroUnverifiableConnectError)
+      expect(reads.retries).toEqual([true, false, true])
+    } finally {
+      fence.dispose()
     }
   })
 
@@ -329,6 +370,22 @@ describe("a terminate-killed dial through the listener's teardown", () => {
     } finally {
       fence.dispose()
       await forward.close()
+    }
+  })
+
+  it('does not count when the desktop disposed the listener first', async () => {
+    reset([])
+    const { guest, fence, forward } = await bridged('DisposeDistro')
+    try {
+      // The connection's dispose closes the listener, which closes each dial it carries.
+      await forward.close()
+      expect(guest.closes).toBeGreaterThan(0)
+      guest.push(null)
+      guest.emit('exit', null, 'SIGTERM')
+      await assertBackgroundStillRunning('DisposeDistro')
+      expect(reads.startedAfter).toEqual([])
+    } finally {
+      fence.dispose()
     }
   })
 })

@@ -1,7 +1,7 @@
 /** D2c/C6 classify watch exits against fresh running lists and guest incarnation, publishing through onChange. Boot only for visible demand; background work waits for running evidence. Use monotonic timers and reverify after resume. */
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import { settleExitedDistroRunning } from './wsl-orcad-liveness-stopping-poll'
-import { isNoBootRefusal } from './wsl-orcad-connection-errors'
+import { settleFailedSupervisedConnect } from './wsl-orcad-liveness-connect-failure'
 import type { WslOrcadConnectIntent, WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { recoverWslOrcad, type WslOrcadRecoveryReason } from './wsl-orcad-liveness-recovery'
@@ -19,12 +19,12 @@ import {
   subscribeWake
 } from './wsl-orcad-liveness-monitor'
 import {
-  deferSupervisedUntilRunning,
   disarmSupervised,
   isSupervisedSettling,
   isWatchOrHolderExit,
   noteSupervisedExit,
   newSupervised,
+  retireStoppedSupervised,
   WSL_ORCAD_HEARTBEAT_MS,
   type Supervised,
   type Trigger,
@@ -80,15 +80,14 @@ export class WslOrcadLivenessSupervisor {
         await this.arm(entry, connection, recheck)
       }
     } catch (error) {
-      // Rejected updates may leave the incumbent serving; keep it watched.
-      const incumbent = this.deps.manager.get(entry.distro)
-      if (isNoBootRefusal(error) && entry.generation === generation) {
-        // Refused before arming, or by its arm past the deploy: liveness, not the refused poll,
-        // gives the verdict, so a server a refused arm left unwatched is verified, never orphaned.
-        this.trigger(entry, { source: 'verify' })
-      } else if (incumbent && !deployed && entry.generation === generation) {
-        await this.arm(entry, incumbent, recheck)
-      }
+      await settleFailedSupervisedConnect(error, {
+        current: () => entry.generation === generation,
+        deployed,
+        incumbent: this.deps.manager.get(entry.distro),
+        armIncumbent: (incumbent) => this.arm(entry, incumbent, recheck),
+        onStopped: () => this.onDistroStopped(entry),
+        verify: () => this.trigger(entry, { source: 'verify' })
+      })
       throw error
     }
     if (reportReady && entry.generation === generation) {
@@ -312,19 +311,10 @@ export class WslOrcadLivenessSupervisor {
     }
   }
 
-  private async onDistroStopped(entry: Supervised): Promise<void> {
-    disarmSupervised(entry)
-    // Holder and watch exit together; publish distro-stop once.
-    if (entry.state !== 'distro-stopped') {
-      this.publish(entry, { state: 'distro-stopped', terminals: 'exited', recovering: false })
-    }
-    // Read before the retire: a connect starting during it must make the deferred verify a no-op.
-    const { generation } = entry
-    await this.deps.manager.retireListener(entry.distro)
-    // A confirmed stop stays down, even with visible work, until the user or a running distro (E9).
-    const verify = () =>
-      entry.generation === generation && this.trigger(entry, { source: 'verify' })
-    deferSupervisedUntilRunning(entry, this.deps, verify)
+  private onDistroStopped(entry: Supervised): Promise<void> {
+    const publish = (status: WslOrcadConnectionStatus) => this.publish(entry, status)
+    const verify = () => this.trigger(entry, { source: 'verify' })
+    return retireStoppedSupervised(entry, this.deps, publish, verify)
   }
 
   private async recover(entry: Supervised, reason: WslOrcadRecoveryReason): Promise<void> {

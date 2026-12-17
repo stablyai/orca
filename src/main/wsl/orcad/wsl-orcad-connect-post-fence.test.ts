@@ -514,6 +514,9 @@ describe('a background wsl.exe killed before its stop note', () => {
     expect(run.connectError).toBeInstanceOf(WslDistroNotRunningError)
     expect(run.watches).toBe(0)
     expect(run.holders).toBe(0)
+    // The stop is liveness's verdict too: published, and the deployed listener retired.
+    expect(run.published).toContain('distro-stopped')
+    expect(run.retires).toBe(1)
   })
 })
 
@@ -548,8 +551,9 @@ async function killDuringArm(
     watches: number
     watchCloses: number
     holders: number
+    retires: number
     connectError: unknown
-  } = { killed: false, watches: 0, watchCloses: 0, holders: 0, connectError: null }
+  } = { killed: false, watches: 0, watchCloses: 0, holders: 0, retires: 0, connectError: null }
   let exitWatch: (code: number | null) => void = () => {}
   const published: WslOrcadConnectionStatus['state'][] = []
   const kill = (): void => {
@@ -563,9 +567,15 @@ async function killDuringArm(
       get: () => connection,
       publish: (_distro, status) => published.push(status.state),
       close: async () => {},
-      retireListener: async () => {}
+      retireListener: async () => {
+        run.retires += 1
+      }
     },
-    readRunning: async () => ({ status: 'confirmed', distros: run.killed ? [] : [distro] }),
+    // A no-boot connect's refused arm gives the verdict itself, with no further liveness read.
+    readRunning: () =>
+      arming && via === 'no-boot connect'
+        ? new Promise<never>(() => {})
+        : Promise.resolve({ status: 'confirmed', distros: run.killed ? [] : [distro] }),
     readIdentity: async () => {
       if (arming && via === 'recovery' && !replaced) {
         // The verify after the watch fired: orcad was replaced, so liveness recovers.
@@ -644,7 +654,7 @@ async function killDuringArm(
 }
 
 /** A supervisor whose background arm's rechecks the test answers, one by one. */
-function supervisedWithRechecks(distro: string) {
+function supervisedWithRechecks(distro: string, ensureError?: Error) {
   const connection: WslOrcadConnection = {
     distro,
     environmentId: `wsl:${distro}`,
@@ -663,9 +673,17 @@ function supervisedWithRechecks(distro: string) {
   const watches: { closes: number; exit: (code: number | null) => void }[] = []
   const rechecks: PromiseWithResolvers<void>[] = []
   let runningReads = 0
+  let ensures = 0
   const supervisor = new WslOrcadLivenessSupervisor({
     manager: {
-      ensure: async () => connection,
+      // Only the first connect deploys when `ensureError` is set; later ones fail with it.
+      ensure: async () => {
+        ensures += 1
+        if (ensureError && ensures > 1) {
+          throw ensureError
+        }
+        return connection
+      },
       get: () => connection,
       publish: () => {},
       close: async () => {},
@@ -757,6 +775,22 @@ describe("a background arm's refused recheck", () => {
     await expect(connect).rejects.toBeInstanceOf(WslDistroUnverifiableConnectError)
     // The refused arm dropped its watch, and liveness verifies rather than leave orcad unwatched.
     expect(run.watches[0].closes).toBe(1)
+    await vi.waitFor(() => expect(run.runningReads()).toBeGreaterThan(reads))
+    await run.supervisor.dispose()
+  })
+
+  it("rethrows a failed update's own error when the incumbent's re-arm is refused", async () => {
+    const updateError = new Error('update rejected')
+    const run = supervisedWithRechecks('IncumbentDistro', updateError)
+    await run.supervisor.connect('IncumbentDistro')
+    const connect = run.supervisor.connect('IncumbentDistro', {
+      requireRunning: async () => true
+    })
+    // The incumbent's arm rechecks past its identity read, and comes back unverifiable.
+    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
+    const reads = run.runningReads()
+    run.rechecks[0].reject(new WslDistroUnverifiableConnectError('IncumbentDistro'))
+    await expect(connect).rejects.toBe(updateError)
     await vi.waitFor(() => expect(run.runningReads()).toBeGreaterThan(reads))
     await run.supervisor.dispose()
   })

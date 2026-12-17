@@ -126,6 +126,26 @@ export function deferSupervisedUntilRunning(
     : (deps.deferUntilRunning(entry.distro, `wsl-orcad-liveness:${entry.key}`, verify) ?? null)
 }
 
+/**
+ * A confirmed stop: publish it once (holder and watch exit together), retire the listener, and
+ * stay down, even with visible work, until the user or a running distro (E9).
+ */
+export async function retireStoppedSupervised(
+  entry: Supervised,
+  deps: Pick<WslOrcadLivenessDependencies, 'manager' | 'wasIdleStopped' | 'deferUntilRunning'>,
+  publish: (status: WslOrcadConnectionStatus) => void,
+  verify: () => unknown
+): Promise<void> {
+  disarmSupervised(entry)
+  if (entry.state !== 'distro-stopped') {
+    publish({ state: 'distro-stopped', terminals: 'exited', recovering: false })
+  }
+  // Read before the retire: a connect starting during it must make the deferred verify a no-op.
+  const { generation } = entry
+  await deps.manager.retireListener(entry.distro)
+  deferSupervisedUntilRunning(entry, deps, () => entry.generation === generation && verify())
+}
+
 // Covers the exit settle and the re-read after it, with room for a slow running-list read.
 const EXIT_VERDICT_WINDOW_MS = EXIT_SETTLE_MS * 10
 

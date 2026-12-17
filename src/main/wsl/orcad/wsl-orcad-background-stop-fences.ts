@@ -28,19 +28,32 @@ const heldBackgroundFences = new Map<string, Set<HeldBackgroundStopFence>>()
 // When a held sequence's wsl.exe last died unasked, per distro: `wsl --terminate` kills it before any
 // stop note lands, so later background spawns first prove the distro runs. Kept past the fences
 // (a retry after an unverifiable read must not deploy into a terminating distro) until a confirm
-// proves it runs past that death, or a stop is noted (every fence then hears the stop itself).
+// proves it runs past that death; a stop note only moves it to the note's time.
 const unaskedDeaths = new Map<string, number>()
 const confirming = new Map<string, Promise<void>>()
+// The death whose last confirm was unverifiable, per distro: its next confirms respect the list's
+// failure backoff instead of bypassing it, so dials against a mute WSL refuse fast.
+const unverifiedDeaths = new Map<string, number>()
 let unsubscribeStopNotes: (() => void) | null = null
 
-function forgetDeathsOnStopNotes(): void {
+function refreshDeathsOnStopNotes(): void {
   unsubscribeStopNotes ??= onWslDistroGateNote((note) => {
-    // Any stop note clears the mark, a guest shell's own exit (shellExit) too: every held fence
-    // hears it, and later background reads wait out its settle window, so nothing relies on it.
-    if (note.kind === 'stopped') {
-      unaskedDeaths.delete(wslDistroHolderKey(note.distro))
+    // A stop note (a guest shell's own exit too) is no proof the distro runs: a running list must
+    // still start a confirm window after it, so the mark moves forward, never away.
+    const key = wslDistroHolderKey(note.distro)
+    if (note.kind === 'stopped' && unaskedDeaths.has(key)) {
+      unaskedDeaths.set(key, performance.now())
     }
   })
+}
+
+/** Clears the marks and the stop-note subscription, so the next mark subscribes again. */
+export function _resetWslBackgroundStopFencesForTests(): void {
+  unaskedDeaths.clear()
+  confirming.clear()
+  unverifiedDeaths.clear()
+  unsubscribeStopNotes?.()
+  unsubscribeStopNotes = null
 }
 
 /** Until `fence` is disposed, every spawn gated by `assertNoHeldBackgroundStop` checks it. */
@@ -108,7 +121,7 @@ export function assertNoHeldBackgroundStop(distro: string): void {
 export function noteBackgroundSpawnDiedUnasked(distro: string): void {
   const key = wslDistroHolderKey(distro)
   if (heldBackgroundFences.has(key)) {
-    forgetDeathsOnStopNotes()
+    refreshDeathsOnStopNotes()
     unaskedDeaths.set(key, performance.now())
   }
 }
@@ -145,20 +158,22 @@ export async function assertBackgroundStillRunning(distro: string): Promise<void
 }
 
 async function confirmRunningPastDeath(distro: string, key: string, diedAt: number): Promise<void> {
-  const state = await confirmWslDistroRunsPastDeath(distro, diedAt)
-  if (state === 'running') {
-    // A later death keeps its own claim on the next spawn.
-    if (unaskedDeaths.get(key) === diedAt) {
-      unaskedDeaths.delete(key)
-    }
-    return
+  const retryUnverifiable = unverifiedDeaths.get(key) !== diedAt
+  const state = await confirmWslDistroRunsPastDeath(distro, diedAt, { retryUnverifiable })
+  if (state === 'unverifiable') {
+    // No answer is no stop: no note, and the death stays marked for the next spawn's read.
+    unverifiedDeaths.set(key, diedAt)
+    throw new WslDistroUnverifiableConnectError(distro)
   }
+  unverifiedDeaths.delete(key)
   if (state === 'stopped') {
     noteWslDistroMayHaveStopped(distro)
     throw new WslDistroNotRunningError(distro)
   }
-  // No answer is no stop: no note, and the death stays marked for the next spawn's read.
-  throw new WslDistroUnverifiableConnectError(distro)
+  // A later death keeps its own claim on the next spawn.
+  if (unaskedDeaths.get(key) === diedAt) {
+    unaskedDeaths.delete(key)
+  }
 }
 
 /**
