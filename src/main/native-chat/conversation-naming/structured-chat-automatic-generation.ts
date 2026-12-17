@@ -23,6 +23,7 @@ const CHAT_AGENT_NAMING_HISTORY_PROVIDERS: ReadonlySet<string> = new Set([
   'cline',
   'devin',
   'codebuddy',
+  'mistral-vibe',
   'dsh',
   'qoder-cn'
 ])

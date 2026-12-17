@@ -19,6 +19,7 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
+import type { AcpEffortDialect } from './acp-effort-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
 import type {
   StructuredAgentListedSelection,
@@ -442,7 +443,7 @@ export type AcpDialect = AcpHiddenCommands & {
   interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
   /** Translate ACP `plan`, `plan_update` and `plan_removed` into structured task lists. */
   structuredPlanTasks?: true
-}
+} & AcpEffortDialect
 
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }
 

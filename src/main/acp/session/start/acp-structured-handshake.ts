@@ -34,7 +34,7 @@ import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-res
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { acpSessionOpenFields } from '../../launch/acp-session-meta'
-import { withAcpSessionOpen } from '../../launch/acp-instructions'
+import { withAcpSessionOpen } from '../../launch/acp-session-open'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
@@ -80,7 +80,7 @@ type AcpHandshakeInput = {
 export async function initializeAcpStructuredSession(
   input: AcpHandshakeInput
 ): Promise<StructuredAgentSessionProviderOpenResult> {
-  const { acquire, deps, launch, connection, options, prompts, child, onSettled } = input
+  const { acquire, deps, launch, connection, options, prompts, child, onSettled, signal } = input
   const { spec, cwd, env, resume } = launch
   const authSnapshot = launch.authSnapshot ?? spec.captureAuthSnapshot?.(launch)
   const backend = spec.conversationBackend
@@ -165,7 +165,8 @@ export async function initializeAcpStructuredSession(
         launch,
         launchedAtMs
       )
-    return connection.kept ? open() : withAcpSessionOpen(launch, openCwd, open)
+    // A kept relay is already open; reattaching must not place opening rules again.
+    return connection.kept ? open() : withAcpSessionOpen(launch, openCwd, open, { signal })
   }
   if (resume && !takeover) {
     const reopenIn = (cwd: string) =>

@@ -1,3 +1,4 @@
+import { compareCodeUnits } from '../text/code-unit-order'
 import { comparePaletteSemanticRank, type PaletteDocumentRank } from './palette-document'
 
 const HOUR_MS = 60 * 60 * 1000
@@ -61,10 +62,6 @@ export function maxValidPaletteActivityTimestamp(
     }
   }
   return maximum
-}
-
-function compareCodeUnits(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0
 }
 
 /** Length-prefixing keeps identities collision-safe even when parts contain separators. */
