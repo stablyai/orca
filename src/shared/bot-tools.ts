@@ -235,24 +235,59 @@ const meaningful = (words: readonly string[]): string =>
     .join('-')
     .slice(0, 64)
 
-// A script's extension, and the file and folder names nearly every project has.
+// A script's extension, and file or folder names that say nothing about which tool it is.
 const SCRIPT_EXTENSION = /\.(?:[cm]?[jt]s|py|rb|php|sh|jar|exe|cmd|bat)$/i
-const PATH_NOISE = new Set(['index', 'main', 'dist', 'build', 'out', 'src', 'bin', 'lib'])
+const GENERIC_PATH_PART = new Set([
+  'index',
+  'main',
+  'cli',
+  'server',
+  'app',
+  'run',
+  'start',
+  'mcp',
+  'tool',
+  'tools',
+  'dist',
+  'build',
+  'out',
+  'src',
+  'bin',
+  'lib'
+])
+const LOCAL_PATH_START = /^(?:\.{0,2}[\\/]|~[\\/]|[A-Za-z]:[\\/])/
+const DRIVE_OR_VERSION = /^(?:[A-Za-z]:|v?\d+(?:\.\d+)*)$/i
 
 // Why: a local script path (`node /Users/me/weather/build/index.js`) would otherwise squash every
 // folder into one name; take the script's own name, else the nearest folder that says more.
-function nameFromPath(path: string): string {
+// Returns '' when no part says more, so the caller keeps the old reading.
+function nameFromLocalPath(path: string): string {
   const segments = path.split(/[\\/]/).filter(Boolean).toReversed()
   for (const [index, segment] of segments.entries()) {
-    const words = (index === 0 ? segment.replace(SCRIPT_EXTENSION, '') : segment)
-      .split(/[-_.]/)
-      .filter((word) => segments.length === 1 || !PATH_NOISE.has(word.toLowerCase()))
-    const name = meaningful(words)
+    const part = index === 0 ? segment.replace(SCRIPT_EXTENSION, '') : segment
+    if (GENERIC_PATH_PART.has(part.toLowerCase()) || DRIVE_OR_VERSION.test(part)) {
+      continue
+    }
+    const name = meaningful(part.split(/[-_.]/))
     if (name) {
       return name
     }
   }
   return ''
+}
+
+// Why: the detail is joined on spaces, so a path with a space (`My Tools/index.js`) spans parts.
+function localPathAt(parts: readonly string[], start: number): string {
+  let end = start + 1
+  while (
+    end < parts.length &&
+    /[\\/]/.test(parts[end]) &&
+    !parts[end].startsWith('-') &&
+    !LOCAL_PATH_START.test(parts[end])
+  ) {
+    end += 1
+  }
+  return parts.slice(start, end).join(' ')
 }
 
 /** A short name from a URL's host or a command's package: mcp.notion.com → notion. */
@@ -262,14 +297,15 @@ export function botToolNameFrom(detail: string): string {
     name = meaningful(new URL(detail).hostname.split('.'))
   } catch {
     const parts = detail.trim().split(/\s+/)
-    const pkg = parts.find((part, index) => index > 0 && !part.startsWith('-')) ?? parts[0] ?? ''
+    const pkgIndex = parts.findIndex((part, index) => index > 0 && !part.startsWith('-'))
+    const pkg = parts[pkgIndex] ?? parts[0] ?? ''
     // The package's own name, else its scope (@sentry/mcp-server → sentry); never its version.
     const [scope, base] = pkg.startsWith('@') ? pkg.slice(1).split('/') : [undefined, pkg]
-    const unversioned = (base ?? '').replace(/@[^@]*$/, '')
-    name =
-      nameFromPath(unversioned) ||
-      meaningful(unversioned.split(/[-_.]/)) ||
-      meaningful([scope ?? ''])
+    const words = (base ?? '').replace(/@[^@]*$/, '').split(/[-_.]/)
+    const fromPath = LOCAL_PATH_START.test(pkg)
+      ? nameFromLocalPath(localPathAt(parts, Math.max(pkgIndex, 0)))
+      : ''
+    name = fromPath || meaningful(words) || meaningful([scope ?? ''])
   }
   return BOT_TOOL_NAME_PATTERN.test(name) ? name : 'tool'
 }
