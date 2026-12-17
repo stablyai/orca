@@ -54,6 +54,13 @@ import { getTerminalHandle } from './terminal-selector'
 import { revealPairedTerminalOnLocalDesktop } from './paired-terminal-desktop-reveal'
 import { terminalCloseHandler } from './terminal-close'
 import { terminalSendHandler } from './terminal-send'
+import {
+  formatTabGroupSet,
+  groupCreatedTab,
+  readGroupFlag,
+  requireTabGroupSupport,
+  setTabGroup
+} from './tab-group-cli'
 
 // Long terminal waits must outlive the ordinary transport timeout.
 const DEFAULT_TERMINAL_WAIT_RPC_TIMEOUT_MS = 5 * 60 * 1000
@@ -158,6 +165,14 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
     )
     printResult(result, json, formatTerminalSetPaneTitle)
   },
+  'terminal set-group': async ({ flags, client, cwd, json }) => {
+    const result = await setTabGroup(
+      client,
+      { terminal: await getTerminalHandle(flags, cwd, client) },
+      readGroupFlag(flags) ?? null
+    )
+    printResult(result, json, formatTabGroupSet)
+  },
   'terminal create': async ({ flags, client, cwd, json }) => {
     if (client.isRemote && !flags.has('worktree')) {
       throw new RuntimeClientError(
@@ -165,39 +180,43 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         'Remote terminal create requires --worktree because the client cwd cannot identify a server worktree.'
       )
     }
+    const group = readGroupFlag(flags)
     // An empty --command/--shell from an unset variable must fail: the host would run nothing or its default shell.
     const command = getPresentStringFlag(flags, 'command')
     const useRendererBackedInteractiveTerminal =
       !client.isRemote && shouldUseRendererBackedInteractiveTerminal(command)
     const focus = flags.get('focus') === true
     const shell = getPresentStringFlag(flags, 'shell')
+    if (shell !== undefined && !isSupportedWindowsShellOverride(shell)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `--shell must be one of: ${listSupportedWindowsShellOverrides().join(', ')}`
+      )
+    }
     let preflightRuntimeId: string | null | undefined
-    if (shell !== undefined) {
-      if (!isSupportedWindowsShellOverride(shell)) {
-        throw new RuntimeClientError(
-          'invalid_argument',
-          `--shell must be one of: ${listSupportedWindowsShellOverrides().join(', ')}`
-        )
-      }
-      // Older hosts ignore shell and successfully create the wrong default shell; check support first.
+    // Older hosts ignore --shell and --group and create anyway; check support first.
+    if (shell !== undefined || group !== undefined) {
       const status = await readReachableCliStatus(client)
       preflightRuntimeId = status.result.runtime.runtimeId
-      // An unreachable host reports no capabilities at all; that is not evidence it lacks --shell.
+      // An unreachable host reports no capabilities at all; that is not evidence it lacks them.
       if (!status.result.runtime.reachable) {
         throw new RuntimeClientError(
           'runtime_unavailable',
-          'Orca could not verify --shell support on the execution host, so no terminal was created. Wait for the execution host to become reachable and retry.'
+          `Orca could not verify ${shell !== undefined ? '--shell' : '--group'} support on the execution host, so no terminal was created. Wait for the execution host to become reachable and retry.`
         )
       }
+      const capabilities = status.result.runtime.capabilities ?? []
       if (
-        status.result.runtime.capabilities?.includes(
-          TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY
-        ) !== true
+        shell !== undefined &&
+        !capabilities.includes(TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY)
       ) {
         throw new RuntimeClientError(
           'incompatible_runtime',
           'This Orca host does not support --shell, and would silently create a terminal running its default shell instead. No terminal was created; update Orca on the execution host.'
         )
+      }
+      if (group !== undefined) {
+        requireTabGroupSupport(capabilities)
       }
     }
     // The pane key, not ORCA_TAB_ID: a pane dragged to another tab keeps only its leaf id.
@@ -225,7 +244,16 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
         'The host returned no usable terminal handle. The terminal may exist. Check `orca terminal list` on the same host before retrying.'
       )
     }
-    printResult(result, json, formatTerminalCreate)
+    if (group === undefined) {
+      printResult(result, json, formatTerminalCreate)
+      return
+    }
+    const tabGroup = await groupCreatedTab(client, flags, { terminal: handle }, group)
+    printResult(
+      { ...result, result: { ...result.result, tabGroup } },
+      json,
+      (value) => `${formatTerminalCreate(value)}\ngroup: ${tabGroup.group}`
+    )
   },
   'terminal switch': terminalFocusHandler,
   'terminal close': terminalCloseHandler,

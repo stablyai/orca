@@ -1016,6 +1016,7 @@
     "layout.getRemoteSnapshots",
     "layout.reopenHeldPanes",
     "layout.reportView",
+    "layout.setTabGroup",
     "layout.startWslHeldPanes",
     "linear.addIssueComment",
     "linear.agentIssueList",

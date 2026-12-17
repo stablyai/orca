@@ -15,5 +15,20 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
       'orca chat rename --name "Migrate auth to OAuth"',
       'orca chat rename --session <sessionId> --name "Release notes" --json'
     ]
+  },
+  {
+    path: ['chat', 'set-group'],
+    summary: 'Put a chat tab in a named tab group, or take it out',
+    usage: 'orca chat set-group [--session <id>] [--group <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'session', 'group'],
+    notes: [
+      'A tab group is a named set of tabs in one pane, shown as a chip above its tab strip. The chat joins the group with this name in its pane, which is made when the pane has none.',
+      'Omit --group to take the chat out of its group.',
+      '--session takes the chat session id `orca agent launch` prints. Run inside a chat, it defaults to that chat.'
+    ],
+    examples: [
+      'orca chat set-group --session <sessionId> --group "Review run 7"',
+      'orca chat set-group --session <sessionId> --json'
+    ]
   }
 ]
