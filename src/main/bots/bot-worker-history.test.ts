@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import type { BotChatHostTree } from '../../shared/bots/bot-chat-tree-model'
-import { botChatTreeForViewer } from './bot-chat-tree-viewer'
+import { NO_HOME_CHAT_ID, type BotChatHostTree } from '../../shared/bots/bot-chat-tree-model'
+import { botChatTreeForViewer, OWNER_UNMADE_HOME_ID } from './bot-chat-tree-viewer'
 import { workerLaunchSelections } from '../runtime/orchestration/workers/launch/worker-launch-observation'
 import { BotChatTreeReadSchema } from '../../shared/bots/bot-chat-tree-schema'
 import { workerHistory } from '../../renderer/src/components/bots/bot-worker-history'
@@ -114,3 +114,71 @@ it('keeps host failure diagnostics out of both shared worker history views', () 
   }
   expect(read(viewerAlice, false).chats[0].finished[0].summary).toBe(summary)
 })
+
+it.each(['empty', 'failed', 'completed'] as const)(
+  'projects an unmade owner Home with %s history correctly for both share modes',
+  (outcome) => {
+    const summary = 'Synthetic owner-only diagnostic'
+    const worker = {
+      key: 'worker:fallback',
+      dispatchId: 'fallback',
+      title: 'Fallback worker',
+      state: outcome === 'failed' ? ('failed' as const) : ('done' as const),
+      startedAt: 1,
+      settledAt: 2,
+      attempt: {
+        taskId: 'fallback',
+        outcome: outcome === 'failed' ? ('failed' as const) : ('completed' as const)
+      }
+    }
+    const failed = outcome === 'failed'
+    const finished = outcome === 'empty' ? [] : [{ ...worker, ...(failed ? { summary } : {}) }]
+    const tree: BotChatHostTree = {
+      workspaceChats: {},
+      chats: [
+        {
+          chatId: NO_HOME_CHAT_ID,
+          whoseHome: 'owner',
+          title: 'Home',
+          origin: 'home',
+          live: 'idle',
+          lastActiveAt: 2,
+          unread: false,
+          closed: false,
+          running: [],
+          runningTotal: 0,
+          finished,
+          finishedTotal: finished.length,
+          failedTotal: Number(failed)
+        }
+      ]
+    }
+    const member = { bot: {}, person: { accountId: 'alice' } }
+    const asOwner = { bot: {}, person: 'owner' as const, teammateReads: true as const }
+    const options = { page: false, workerHistory: true }
+    const project = (viewer: typeof member | typeof asOwner, history = true) =>
+      botChatTreeForViewer(tree, viewer, { ...options, workerHistory: history })
+    const ordinary = project(member, false)
+    expect(ordinary.chats.some((chat) => chat.chatId === OWNER_UNMADE_HOME_ID)).toBe(false)
+    for (const [viewer, ownerHomeId] of [
+      [member, OWNER_UNMADE_HOME_ID],
+      [asOwner, NO_HOME_CHAT_ID]
+    ] as const) {
+      const result = project(viewer)
+      const home = result.chats.find(({ chatId }) => chatId === ownerHomeId)
+      expect(JSON.stringify(result)).not.toContain(summary)
+      if (outcome === 'empty' && viewer === member) {
+        expect(home).toBeUndefined()
+      } else {
+        expect(home).toMatchObject({
+          finished: outcome === 'empty' ? [] : [worker],
+          finishedTotal: finished.length,
+          failedTotal: Number(failed)
+        })
+      }
+      expect(workerHistory(result.chats, { kind: 'everyone' }, 0).completed).toBe(
+        Number(outcome === 'completed')
+      )
+    }
+  }
+)

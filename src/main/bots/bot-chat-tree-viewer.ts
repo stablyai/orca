@@ -117,8 +117,12 @@ export function botChatTreeForViewer(
     if (sameBotHome(of, viewer.person)) {
       return [{ ...wire, origin: 'home', title: HOME_CHAT_TITLE }]
     }
-    // Another's Home not made yet shows only while a closed chat's worker runs under it.
-    if (isUnmadeHome(chat.chatId) && chat.runningTotal === 0) {
+    // History also shows an unmade Home when it holds settled attempts.
+    if (
+      isUnmadeHome(chat.chatId) &&
+      chat.runningTotal === 0 &&
+      !(workerHistory && chat.finished.length > 0)
+    ) {
       return []
     }
     const name = personName(viewer, of)
