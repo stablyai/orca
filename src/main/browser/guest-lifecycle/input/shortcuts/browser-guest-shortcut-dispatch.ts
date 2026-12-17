@@ -100,7 +100,7 @@ export function forwardGuestShortcutInput(
   }
   if (input.isAutoRepeat) {
     if (
-      action?.type === 'quit' ||
+      (action?.type === 'quit' && resolveRenderer(browserTabId) !== null) ||
       forwardsDictation ||
       matchesPlugins ||
       action?.type === 'toggleLeftSidebar' ||
