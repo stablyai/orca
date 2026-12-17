@@ -168,8 +168,12 @@ export class AgentSessionSubscribers {
     sessionId: string,
     journal: AgentSessionJournal,
     activity?: AgentSessionTurnActivity | null,
-    renewActivity = true
+    renewActivity: boolean | 'queue-only' = true
   ): void {
+    if (renewActivity === 'queue-only') {
+      this.hooks.onQueueWake?.(sessionId)
+      return
+    }
     rememberLatestPerSession(this.activityBySession, sessionId, activity)
     this.deliverFrames(sessionId, journal, activity)
     if (activity === undefined) {

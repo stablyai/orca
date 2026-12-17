@@ -1,6 +1,6 @@
 import { useCallback, useMemo, type RefObject } from 'react'
 import { toast } from 'sonner'
-import { useProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/project-group-header-drag'
+import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
 import { getProjectGroupHeaderDragBucketKey } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { updateBot } from '@/lib/bot-catalog'
@@ -26,7 +26,7 @@ import {
 } from '../../../../shared/window-ownership/window-claims'
 import type { getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import type { useBotSidebarFolderRows } from './use-bot-sidebar-folder-rows'
-import type { BotSidebarEntryDrag } from './BotSidebarEntry'
+import type { BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { botErrorMessage } from './bot-presentation'
 import { entryBodyAt } from './bot-sidebar-drag-geometry'
 import {
@@ -90,7 +90,9 @@ export function useBotSidebarDragging({
     },
     [rowById, manualOrder]
   )
-  const entryDrag = useProjectGroupHeaderDrag({
+  const slideRows = manualOrder && !rows.hasFolders && rows.treeRows.every((row) => row.depth === 0)
+  const entryDrag = useFloatingProjectGroupHeaderDrag({
+    slideRows,
     sidebarProjectGroupHeaderIdsByBucket: rows.botIdsByBucket,
     projectGroupById: rows.dragItemById,
     onCommitProjectGroupTabOrder: commitOrder,
@@ -266,6 +268,8 @@ export function useBotSidebarDragging({
       index: row.kind === 'entry' ? row.bucketIndex : undefined,
       dragging: draggingEntryId === row.id,
       sectionBottom,
+      settling: slideRows && draggingEntryId !== null,
+      offset: entryDrag.state.previewOffsetsById?.get(row.id),
       onPointerDown: canDrag ? (event) => entryDrag.onHandlePointerDown(event, row.id) : undefined
     } satisfies BotSidebarEntryDrag
   }

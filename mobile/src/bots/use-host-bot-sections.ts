@@ -20,6 +20,10 @@ import { usePublishedBotStatuses } from './use-published-bot-statuses'
 import { useMobileBotSidebarFolds } from './bot-sidebar-fold-store'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { HOST_BOTS_PAUSED_OPEN_KEY, useHostBotListOpens } from './host-bot-list-opens-store'
+import { useSlowPendingKeys } from '../host-screen/workspace-list/use-slow-pending-keys'
+
+const BOTS_LOADING_DELAY_MS = 200
+const NO_PENDING_KEYS: ReadonlySet<string> = new Set()
 
 /** The host list's Bots section, drawn from every host's bots, their chats and the list's search. */
 export function useHostBotSections(args: {
@@ -29,6 +33,10 @@ export function useHostBotSections(args: {
   hostId: string | undefined
   hostCapabilities: readonly string[]
   listings: readonly HostBotListing[]
+  /** First bot reads or relay discovery are still in flight for this screen. */
+  loading?: boolean
+  /** Relay discovery completed with no fresh snapshot for this connection. */
+  discoveryFailed?: boolean
   rows: readonly Worktree[]
   collapsedGroups: ReadonlySet<string>
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
@@ -40,6 +48,8 @@ export function useHostBotSections(args: {
 }): HostBotSections {
   const {
     listings,
+    loading = false,
+    discoveryFailed = false,
     rows,
     collapsedGroups,
     repoHostIdByRepoId,
@@ -48,6 +58,12 @@ export function useHostBotSections(args: {
     lastVisited,
     paused = false
   } = args
+  const loadingKey = `bots:loading:${args.hostId ?? ''}`
+  const pendingLoadingKeys = useMemo(
+    () => (loading && !paused ? new Set([loadingKey]) : NO_PENDING_KEYS),
+    [loading, paused, loadingKey]
+  )
+  const showLoading = useSlowPendingKeys(pendingLoadingKeys, BOTS_LOADING_DELAY_MS).has(loadingKey)
   const opens = useHostBotListOpens(args.hostId)
   const pausedOpen = opens.has(HOST_BOTS_PAUSED_OPEN_KEY)
   const searching = search.trim() !== ''
@@ -81,6 +97,9 @@ export function useHostBotSections(args: {
       buildHostBotSections({
         rows,
         listings,
+        loading: loading && !paused,
+        showLoading,
+        discoveryFailed: discoveryFailed && !paused,
         collapsedGroups: folds,
         repoHostIdByRepoId,
         search,
@@ -96,6 +115,10 @@ export function useHostBotSections(args: {
     [
       rows,
       listings,
+      loading,
+      paused,
+      showLoading,
+      discoveryFailed,
       folds,
       repoHostIdByRepoId,
       search,

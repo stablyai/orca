@@ -1223,11 +1223,15 @@
           "maximum": "Maximum",
           "pty": "pty",
           "capacity": "Kapazität"
-        }
+        },
+        "deferred": "Wenn du dieses Limit änderst, startet der Terminal-Daemon."
       },
       "fontSize": {
         "decrease": "Schrift verkleinern",
         "increase": "Schrift vergrößern"
+      },
+      "manageSessions": {
+        "degraded": "Neue lokale Shells werden beim Beenden von Orca geschlossen. Starte den Daemon neu, damit deine Terminals auch nach dem Beenden von Orca weiterlaufen."
       }
     },
     "appearance": {
@@ -2247,8 +2251,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} verwendet diese Hooks noch.",
         "otherBuildUsesScripts": "{{otherBuild}} verwendet sie noch.",
         "stillInstalledUnits": "Noch installiert: {{units}}",
-        "stillUsedByAgents": "Noch verwendet von {{names}}."
-      }
+        "stillUsedByAgents": "Noch verwendet von {{names}}.",
+        "unverifiedDaemon": "Orca konnte die Prozess-ID nicht überprüfen. Beende den Hintergrundprozess des Terminals manuell."
+      },
+      "planChanged": "Der Deinstallationsplan hat sich geändert. Prüfe und bestätige ihn erneut."
     },
     "notifications": {
       "perfNotices": {
@@ -3312,17 +3318,19 @@
       "bunAotRuntime": {
         "title": "Bun-AOT-Laufzeit",
         "description": "Eine native Laufzeit für schnelleren Start und geringeren Speicherverbrauch herunterladen.",
-        "copy": "Bun AOT (~88 MB) herunterladen, um Hintergrund-Hilfsprozesse schneller und mit weniger Speicher zu starten. Zum Anwenden neu starten. Deaktivieren, um wieder Electron zu verwenden.",
+        "copy": "Hintergrund-Hilfsprozesse in der nativen Bun-AOT-Laufzeit ausführen, um schneller und mit weniger Speicher zu starten. Zum Wechseln zurück zu Electron deaktivieren; dieser experimentelle Schalter wird nach dem Neustart ausgeblendet.",
         "active": "In dieser Sitzung aktiv.",
         "toggleLabel": "Bun-AOT-Laufzeit umschalten",
         "restartBanner": "Starte Orca neu, um die Laufzeitänderung anzuwenden.",
+        "restartDisableBanner": "Starte Orca neu, um zu Electron zurückzukehren. Dieser experimentelle Schalter wird nach dem Neustart ausgeblendet.",
+        "hiddenOnCloseBanner": "Dieses Experiment ist für neue Aktivierungen pausiert und dieser Schalter wird ausgeblendet, nachdem du die Einstellungen schließt.",
         "restarting": "Wird neu gestartet…",
         "restartNow": "Jetzt neu starten",
         "dialog": {
           "disableTitle": "Neu starten, um Standard-Laufzeit wiederherzustellen",
           "readyTitle": "Bun-AOT-Laufzeit bereit",
           "downloadTitle": "Bun-AOT-Laufzeit wird heruntergeladen",
-          "disableDesc": "Orca wechselt beim Neustart zurück zur Standard-Electron-Hilfslaufzeit.",
+          "disableDesc": "Orca wechselt beim Neustart zurück zur Standard-Electron-Hilfslaufzeit. Dieses Experiment ist für neue Aktivierungen pausiert und der Schalter wird nach dem Neustart ausgeblendet.",
           "readyDesc": "Starte Orca neu, um Hintergrund-Hilfsprozesse mit der kompilierten Bun-AOT-Laufzeit zu starten.",
           "downloadDesc": "Die native Bun-AOT-Hilfsdatei für dein System wird geladen. Du kannst jederzeit abbrechen, um bei der Standard-Laufzeit zu bleiben."
         },
@@ -7723,7 +7731,7 @@
             "noUsageData": "Keine Nutzungsdaten",
             "detailed": "Detailliert",
             "compact": "Kompakt",
-            "notChecked": "Nicht geprüft",
+            "notChecked": "Noch keine Nutzungsdaten",
             "modelWeeklyLimit": "Wöchentliches {{model}}-Limit: {{usage}}",
             "resetsIn": "Zurücksetzung in {{duration}}",
             "resetsNow": "Zurücksetzung jetzt",
@@ -8805,7 +8813,6 @@
           "b100311784": "Einen Namen vergeben und Orca erstellt ein echtes Projekt mit sinnvollen Standardeinstellungen.",
           "685b5eefe1": "{{kind}} in {{parent}}",
           "2a762f3b19": "Git wird auf diesem Host geprüft…",
-          "fe1e616c5b": "Zum Erstellen eines Projekts ist Git erforderlich.",
           "c234df77f7": "Vor dem Erstellen einen übergeordneten Ordner auf dem Host auswählen oder eingeben.",
           "3a13f6e88b": "Kein Speicherort ausgewählt",
           "6ed14c0281": "Kein Host-Ordner ausgewählt",
@@ -9640,7 +9647,6 @@
                   "5f9ffac036": "Entferntes Git-Repository klonen",
                   "7edb8ebe24": "Von URL klonen",
                   "serverSshTitle": "Projekt auf dem SSH-Host dieses Servers",
-                  "serverSshAddOnThisComputer": "Von einem Server aus nicht verfügbar. Den SSH-Host auf diesem Computer hinzufügen, um seine Projekte zu öffnen.",
                   "fb4fc5380e": "Lokales Projekt, Git-Repo oder Ordner mit mehreren Repos",
                   "2281fdc8c7": "Ordner auswählen",
                   "runtimeBrowseDescription": "Vorhandenes Git-Repository oder Ordner auf diesem Host"
@@ -18926,6 +18932,7 @@
           "reconnectTitle": "Die Sitzung des Orca-Kontos ist abgelaufen.",
           "reconnectBody": "Erneut anmelden, um Orca Relay zu nutzen, oder LAN verwenden, um über Tailscale oder dasselbe Wi‑Fi-Netzwerk zu koppeln.",
           "notEntitledTitle": "Orca Relay ist in diesem Orca-Konto nicht enthalten.",
+          "certificateBody": "Orca konnte das Serverzertifikat nicht überprüfen. Versuche es mit einem anderen Netzwerk oder verwende LAN, um über Tailscale oder dasselbe Wi‑Fi-Netzwerk zu koppeln.",
           "rateLimitedBody": "Orca Relay ist ausgelastet. Eine Minute warten und erneut versuchen oder LAN verwenden, um über Tailscale oder dasselbe Wi‑Fi-Netzwerk zu koppeln.",
           "signInTitle": "Orca Relay erfordert ein Orca-Konto.",
           "signInBody": "Melde dich unter Einstellungen > Orca-Konto an, um Orca Relay zu nutzen, oder nutze LAN zum Koppeln über Tailscale oder dasselbe WLAN."
@@ -23491,7 +23498,10 @@
         "mentionChecking": "Chat des Bots wird geprüft…",
         "clearingHold": "Chat wird geleert…",
         "sendingPreviousMessage": "Vorherige Nachricht wird gesendet…",
-        "sendTemporarilyBlocked": "Senden ist gerade nicht möglich – warte, bis der laufende Vorgang abgeschlossen ist"
+        "sendTemporarilyBlocked": "Senden ist gerade nicht möglich – warte, bis der laufende Vorgang abgeschlossen ist",
+        "uploadNotSent": "Nicht gesendet: {{host}} ist nicht erreichbar.",
+        "uploadHostUnreachable": "{{host}} ist nicht erreichbar.",
+        "uploadIncomplete": "{{name}} wurde nicht vollständig hochgeladen. {{reason}}"
       },
       "tool": {
         "exitCode": "Rückgabecode {{value0}}",
@@ -24296,7 +24306,17 @@
         "renameSessionTerminal": "Sitzung im Terminal umbenennen",
         "timelineTerminal": "Sitzungsverlauf im Terminal durchsuchen",
         "exportTerminal": "Sitzung im Terminal exportieren",
-        "buildSwitch": "In den Build-Modus wechseln"
+        "buildSwitch": "In den Build-Modus wechseln",
+        "antigravityBoost": "Boost-Multi-Agenten-Orchestrator für komplexe Aufgaben aufrufen",
+        "antigravityBrowser": "Browser-Agenten für Webaufgaben aufrufen",
+        "antigravityCompact": "Gespräch jetzt komprimieren (Verlauf zusammenfassen, um das Kontextfenster freizugeben)",
+        "antigravityGoal": "Ausführen, bis das angegebene Ziel vollständig erreicht ist",
+        "antigravityGrillMe": "Durch Rückfragen gemeinsam einen Plan abstimmen",
+        "antigravityLearn": "Aktuelle Erfolge oder Korrekturen auswerten, um wiederverwendbare Skills oder Regeln festzuhalten",
+        "antigravityPlan": "Vor dem Ausführen einer Aufgabe sorgfältig planen",
+        "antigravitySchedule": "Anweisung nach wiederkehrendem Zeitplan oder als einmaligen Timer ausführen",
+        "antigravityTeamwork": "Ein Agenten-Team aufrufen, um große Projekte eigenständig zu bearbeiten",
+        "antigravityUsage": "Token-Nutzung der Sitzung und Kontokontingent anzeigen"
       },
       "transcript": {
         "imageFallback": "Bild"
@@ -25968,9 +25988,9 @@
           "archive": "Archivieren",
           "delete": "Löschen",
           "merged": "Gemergte Arbeitsbereiche löschen",
-          "mergedDescription": "Alle Änderungen des Arbeitsbereichs sind in einem gemergten Pull Request enthalten.",
+          "mergedDescription": "Alle Änderungen sind in einem gemergten Pull Request oder per Squash oder Rebase im Basis-Branch.",
           "unchanged": "Unveränderte Arbeitsbereiche löschen",
-          "unchangedDescription": "Keine Commits über den Standard-Branch hinaus und keine Bearbeitungen.",
+          "unchangedDescription": "Keine lokalen Änderungen. Alle Commits sind im Basis-Branch enthalten. Auch Fast-Forwards ohne PR zählen.",
           "inactiveCleanUp": "Inaktive Arbeitsbereiche bereinigen",
           "inactive": "Inaktive Arbeitsbereiche löschen",
           "automationRuns": "Abgeschlossene Automatisierungs-Arbeitsbereiche löschen",
@@ -26076,6 +26096,7 @@
           "delete": "löschen",
           "automatic": "automatisch",
           "pullRequest": "PR",
+          "defaultBranch": "Standard-Branch",
           "inactiveDescription": "Seit einer Anzahl von Tagen keine Aktivität.",
           "stale": "veraltet",
           "days": "Tage",
@@ -26656,6 +26677,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "Der Terminaldienst konnte nicht neu gestartet werden.",
+        "serviceChanged": "Der Terminaldienst hat sich geändert. Prüfe noch einmal, ob du ihn neu starten möchtest.",
+        "relayDone": "Das Agenten-Relay wurde neu gestartet.",
+        "relayExpired": "Die Anfrage zum Neustart des Relays ist abgelaufen. Der Terminaldienst wurde bereits neu gestartet.",
+        "relayFailed": "Der Terminaldienst wurde neu gestartet, das Agenten-Relay jedoch nicht.",
+        "relayTitle": "Agenten-Relay neu starten?",
+        "relayRetryFailed": "Das Agenten-Relay ist nicht erreichbar. Versuche es erneut.",
+        "relayReview": "Prüfe das Relay erneut, ohne deine Terminals neu zu starten. Orca fragt nach, bevor es laufende Agenten stoppt.",
+        "relayConfirm": "Beim Neustart des Relays werden die darüber laufenden Agenten gestoppt. Nicht gespeicherte Arbeit geht verloren. Deine Terminals bleiben geöffnet.",
+        "checkRelay": "Relay prüfen",
+        "restartRelay": "Relay neu starten",
+        "checkingRelay": "Wird geprüft…",
+        "adoptedTitle": "Laufenden Terminaldienst neu starten?",
+        "adoptedDescription": "Orca hat sich mit einem bestehenden Terminaldienst verbunden. Ein Neustart beendet alle zugehörigen Terminals und Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
         "killAllSessionsDescription": "Beendet jede Terminalsitzung und ihre Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
         "someSessionsUnchecked": "Einige Sitzungen konnten nicht geprüft werden."
       }
@@ -28218,6 +28252,7 @@
       "remove": "Entfernen…"
     },
     "usageRead": {
+      "updatesOnRun": "Wird aktualisiert, wenn {{agent}} das nächste Mal ausgeführt wird.",
       "reading": "Nutzung wird gelesen…",
       "failed": "Orca konnte die Nutzung dieses Kontos nicht lesen",
       "signInHold": "Melde dich erneut bei diesem Konto an, um die Nutzung zu lesen",
@@ -28437,6 +28472,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Orca konnte keines der von GitHub zurückgegebenen Elemente den ausgewählten Repositorys zuordnen."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Roadmap",
@@ -30230,7 +30268,10 @@
         "issuePermissionDenied": "Keine Berechtigung zum Bearbeiten dieses Issues. GitLab-Token-Berechtigungen prüfen.",
         "jobLogPermissionDenied": "Keine Berechtigung zum Lesen dieses Job-Protokolls. GitLab-Token-Berechtigungen prüfen.",
         "jobProjectNotFound": "GitLab-Projekt dieses Jobs konnte nicht gefunden werden.",
-        "jobLogFailed": "Job-Protokoll konnte nicht geladen werden: {{detail}}"
+        "jobLogFailed": "Job-Protokoll konnte nicht geladen werden: {{detail}}",
+        "issueSearchUpdateRequired": "Zum Suchen von Issues ist ein neuerer Orca-Server erforderlich. Aktualisiere den Server und versuche es erneut.",
+        "mrInvolvementUpdateRequired": "Zum Filtern von Merge Requests nach deiner Beteiligung ist ein neuerer Orca-Server erforderlich. Aktualisiere den Server und versuche es erneut.",
+        "readyForReviewUpdateRequired": "Zum Markieren eines Merge Requests als bereit ist ein neuerer Orca-Server erforderlich. Aktualisiere den Server und versuche es erneut."
       }
     },
     "startPoint": {
@@ -32612,7 +32653,6 @@
       "there": "dort",
       "executionComputer": "dem Computer, auf dem dieser Agent läuft",
       "yourComputer": "deinem Computer",
-      "confirmRoleWarning": "Alle mit den Rollen {{roles}} auf {{server}} können {{name}} Anfragen stellen und dessen Tools verwenden. Das gilt auch für Personen, die später hinzugefügt werden. Genehmigungen erfordern weiterhin deine Zustimmung.",
       "reachDiscord": "Als {{name}} in Discord posten",
       "reachTelegram": "Als {{name}} in Telegram posten",
       "reachLark": "Als {{name}} in Feishu / Lark posten"
@@ -32953,6 +32993,7 @@
       "pickTwo": "Wähle mindestens 2 Bots aus",
       "sameComputer": "Bots in einer Gruppe müssen auf demselben Computer sein.",
       "pairedComputersOnly": "Du kannst einer Gruppe nur Bots von gekoppelten Computern hinzufügen.",
+      "relayedWslUnsupported": "Bots auf dem WSL-Host eines anderen Computers können nur mit Bots auf demselben Host in einer Gruppe sein.",
       "needsLocalBot": "Diese Gruppe braucht mindestens einen Bot auf diesem Computer.",
       "pickLocalBot": "Wähle einen Bot auf diesem Computer",
       "thisComputer": "Dieser Computer",
@@ -33646,6 +33687,7 @@
       "groupNameTaken": "{{name}} ist bereits in dieser Gruppe. Mitglieder brauchen unterschiedliche Namen, damit Erwähnungen eindeutig bleiben.",
       "groupPostFromHost": "Um in einer Gruppe mit Bots auf anderen Computern zu posten, verwende {{host}}.",
       "groupPeerTooOld": "Aktualisiere Orca auf {{host}}, um dessen Bots einer Gruppe hinzuzufügen.",
+      "groupRelayedWslHost": "Bots auf dem WSL-Host eines anderen Computers können nur mit Bots auf demselben Host in einer Gruppe sein.",
       "attachmentUnreadable": "{{name}} kann nicht gelesen werden.",
       "attachmentTooLarge": "{{name}} ist größer als {{maxMb}} MB.",
       "attachmentUploading": "{{name}} wird noch hochgeladen.",
@@ -34286,7 +34328,7 @@
       },
       "manual": {
         "devConsole": "{{service}} Developer Console öffnen",
-        "step1Tail": "und klicke auf <strong>Create Custom App</strong> mit dem Namen <strong>{{name}}</strong>.",
+        "step1Tail": "und klicke auf <strong>Create Custom App</strong> mit dem Namen <strong>{{name}}</strong> oder verwende eine vorhandene App.",
         "step2": "Aktiviere unter <strong>Add Features</strong> die Option <strong>Bot</strong>. Importiere unter <strong>Permissions & Scopes</strong> dieses Berechtigungs-JSON im Batch:",
         "copyPermissions": "Berechtigungs-JSON kopieren",
         "step3": "Füge unter <strong>Credentials & Basic Info</strong> unten <strong>App ID</strong> und <strong>App Secret</strong> ein und klicke auf <strong>Verbinden</strong>.",
@@ -34334,13 +34376,9 @@
         "appAlreadyLinked": "Diese {{service}}-App ist bereits auf einem anderen Computer verbunden. Trenne sie dort oder verwende eine separate App."
       },
       "whoCanAsk": {
-        "searchIn": "Personen in {{org}} suchen",
         "peopleIn": "Personen in {{org}}",
-        "noMatch": "Keine Person für „{{query}}“ gefunden",
-        "noMatchDetail": "Personen, die {{name}} in {{org}} gesehen hat, erscheinen hier.",
         "outsiders": "Alle anderen in {{org}} erhalten den Hinweis, dass nur der Eigentümer oder eingeladene Personen anfragen können.",
-        "notYet": "Verbinde {{service}} erneut, um Personen aus {{org}} hinzuzufügen.",
-        "loadFailed": "Personen aus {{service}} konnten nicht geladen werden. Erneut versuchen."
+        "notYet": "Verbinde {{service}} erneut, um Personen aus {{org}} hinzuzufügen."
       },
       "connection": {
         "diagnosticsCopied": "Diagnosedaten in die Zwischenablage kopiert",
@@ -35469,6 +35507,7 @@
     "antigravityKeychainUnanswered": "Der Schlüsselbund hat nicht geantwortet. Entsperre ihn und versuche es erneut.",
     "antigravityKeychainDenied": "Orca wurde der Zugriff auf die agy-Anmeldung im Schlüsselbund verweigert. Erlaube den Zugriff bei Nachfrage, um Konten anzuzeigen oder zu wechseln.",
     "antigravityMultipleSignInRequests": "Antigravity hat mehr als eine Google-Anmeldeanfrage gestartet.",
+    "orcaAccountCertificateFailed": "Orca konnte das Zertifikat des Anmeldeservers nicht überprüfen ({{code}}). Prüfe deine Netzwerk- oder Proxy-Einstellungen.",
     "orcaAccountOrgPolicyInvalid": "Dieses Gerät hat eine ungültige Organisationsrichtlinie ({{error}}). Wende dich an deinen IT-Administrator.",
     "orcaAccountOrgNotApproved": "Dieses Gerät wird von deiner Organisation verwaltet. Melde dich mit einem Konto an, das zu einer genehmigten Organisation gehört.",
     "gitAmInProgress": "Schließe das laufende git am ab oder brich es ab, bevor du committest.",
@@ -35509,5 +35548,14 @@
       "hostAsleep": "{{host}} befindet sich im Ruhezustand. Diese Weiterleitungen funktionieren wieder, sobald er aufgeweckt wird: Öffne ein Terminal darauf, um ihn aufzuwecken.",
       "hostNeedsUpdate": "{{host}} benötigt ein Update auf {{machine}}, bevor diese Weiterleitungen funktionieren."
     }
+  },
+  "projectSetup": {
+    "absolutePath": "Projektpfad muss ein absoluter Pfad sein",
+    "folderAlreadyLinked": "Dieser Ordner ist bereits mit einem anderen Projekt verknüpft.",
+    "folderRequired": "Ein Ordnerprojekt muss mit einem Ordner auf dem ausgewählten Host verknüpft werden.",
+    "ambiguousSourceFolder": "Der Quellordner ist nicht eindeutig. Wähle das Projekt erneut aus.",
+    "destinationLinkUnconfirmed": "Die Ordnerverknüpfung auf dem Zielhost konnte nicht bestätigt werden.",
+    "sourceLinkUnconfirmed": "Das Ziel wurde hinzugefügt, aber die Verknüpfung der Quelle konnte nicht bestätigt werden. Verbinde die Quelle erneut und wiederhole diese Einrichtung.",
+    "folderLinkUpdateRequired": "Aktualisiere Orca auf diesem Host, um Ordnerprojekte zu verknüpfen."
   }
 }

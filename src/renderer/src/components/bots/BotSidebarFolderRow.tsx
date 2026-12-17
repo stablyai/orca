@@ -35,7 +35,7 @@ import { AttentionDot } from './AttentionDot'
 import { BotAvatar } from './BotAvatar'
 import type { BotFolderDialogState } from './BotFolderDialogs'
 import type { BotSidebarFolderSummary } from './bot-sidebar-folder-summary'
-import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarEntry'
+import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
 
 /** One folder in the Bots tree: its fold, its name, and the menu that edits only this folder. */
 export function BotSidebarFolderRow({

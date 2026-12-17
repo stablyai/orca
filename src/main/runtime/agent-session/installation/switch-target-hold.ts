@@ -5,6 +5,7 @@ import type {
 import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { cooldownHolds } from '../../../../shared/settings/account-fallback-cooldowns'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
@@ -61,7 +62,8 @@ export function switchTargetHold(
           : cooldown
     }
     const selected = account === undefined ? (launchAccount?.() ?? null) : account
-    const until = cooldowns?.[hostCooldownAccountKey(provider, selected)]
+    const key = hostCooldownAccountKey(provider, selected)
+    let until = cooldowns?.[key]
     if (service) {
       const revision = service.cachedUsageRevision()
       if (cached?.service !== service || cached.revision !== revision) {
@@ -72,6 +74,9 @@ export function switchTargetHold(
         runtime: 'host',
         wslDistro: null
       })
+      if (!cooldownHolds(state, provider, key, reading, now)) {
+        until = undefined
+      }
       if (
         reading &&
         !overageCarriesTurns(reading.extraUsage) &&

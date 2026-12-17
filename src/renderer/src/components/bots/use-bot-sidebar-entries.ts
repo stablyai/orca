@@ -71,5 +71,5 @@ export function useBotSidebarEntries(
     const factById = new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
     return entries.flatMap((entry) => factById.get(entry.id) ?? [])
   }, [savedFacts, entries])
-  return { entries, facts }
+  return { entries, facts, savedHomeWorkers }
 }

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { ComponentProps, CSSProperties, ReactNode, Ref } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -16,7 +16,8 @@ import type { BotFolderDialogState } from './BotFolderDialogs'
 import { BotAvatar } from './BotAvatar'
 import { BotGroupRow } from './BotGroupRow'
 import { openBotFromSidebar } from './BotRow'
-import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
+import type { BotSidebarEntry } from './BotSidebarEntry'
+import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { BotSidebarFolderRow } from './BotSidebarFolderRow'
 import type { BotSidebarTreeRow } from '../../../../shared/bots/bot-sidebar-folder-rows'
 import type { BotSidebarFolderSummary } from './bot-sidebar-folder-summary'
@@ -52,7 +53,9 @@ export function BotSidebarTreeEntry({
   onShortcutWorkersChange,
   folderDrag,
   dropTarget,
-  bodyLocationByBotKey
+  bodyLocationByBotKey,
+  rowRef,
+  renderBot
 }: {
   row: TreeRow
   drag?: BotSidebarEntryDrag
@@ -78,6 +81,8 @@ export function BotSidebarTreeEntry({
   folderDrag?: BotSidebarEntryDrag
   dropTarget?: boolean
   bodyLocationByBotKey: ReadonlyMap<string, BotSidebarBodyLocation>
+  rowRef?: Ref<HTMLDivElement>
+  renderBot: (props: ComponentProps<typeof BotSidebarEntry>) => ReactNode
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (row.kind === 'folder') {
@@ -113,7 +118,7 @@ export function BotSidebarTreeEntry({
     })
     return (
       <div style={style}>
-        <BotSidebarDragFrame id={row.id} drag={drag} dropTarget={dropTarget}>
+        <BotSidebarDragFrame id={row.id} drag={drag} rowRef={rowRef} dropTarget={dropTarget}>
           <ContextMenu>
             <ContextMenuTrigger asChild>
               <Button
@@ -174,7 +179,7 @@ export function BotSidebarTreeEntry({
     const { group } = entry
     return (
       <div style={style}>
-        <BotSidebarDragFrame id={row.id} drag={drag} dropTarget={dropTarget}>
+        <BotSidebarDragFrame id={row.id} drag={drag} rowRef={rowRef} dropTarget={dropTarget}>
           <BotGroupRow
             group={group}
             home={entry.home}
@@ -198,23 +203,24 @@ export function BotSidebarTreeEntry({
   const linkGroup = row.parentId ? groupsByKey.get(row.parentId) : undefined
   return (
     <div style={style}>
-      <BotSidebarEntry
-        bot={entry.bot}
-        home={entry.home}
-        isActive={isActiveHome(entry.bot, entry.home.id)}
-        onOpen={onOpen}
-        drag={drag}
-        dropTarget={dropTarget}
-        selection={selection}
-        alwaysExpanded={alwaysExpanded}
-        ignoreSleepingWorkers={ignoreSleepingWorkers}
-        onShortcutWorkersChange={onShortcutWorkersChange}
-        beginRename={pendingRenameKey === entry.id}
-        onBeginRenameConsumed={() => onRenameConsumed(entry.id)}
-        onNewFolder={onNewFolder}
-        linkGroup={linkGroup}
-        onRemoveLink={onRemoveLink}
-      />
+      {renderBot({
+        bot: entry.bot,
+        home: entry.home,
+        isActive: isActiveHome(entry.bot, entry.home.id),
+        onOpen,
+        drag,
+        dropTarget,
+        rowRef,
+        selection,
+        alwaysExpanded,
+        ignoreSleepingWorkers,
+        onShortcutWorkersChange,
+        beginRename: pendingRenameKey === entry.id,
+        onBeginRenameConsumed: () => onRenameConsumed(entry.id),
+        onNewFolder,
+        linkGroup,
+        onRemoveLink
+      })}
     </div>
   )
 }

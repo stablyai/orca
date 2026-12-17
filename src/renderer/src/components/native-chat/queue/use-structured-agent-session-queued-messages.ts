@@ -65,6 +65,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   isWorking: boolean
   /** The chat's current agent, used to tag cards that switch to another agent. */
   chatAgent?: string
+  nextWhileMonitoring?: string | null
   steerInterrupts: boolean
   stopping: boolean
   /** The pane draws a transcript, where other agents' waiting mail is drawn. */
@@ -79,6 +80,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
 }) {
   const { composerScopeKey, enabled, hasPendingPrompt, mutate, submissions } = args
   const { admit, capturePresentation, isWorking, queuePause, steerInterrupts } = args
+  const { chatAgent, nextWhileMonitoring } = args
   const { sessionId } = args.editTransport
   const queueSource = useMemo(() => createQueueBatchCardSource(), [])
   const queuedMessages = queueSource(args.queuedMessages)
@@ -90,7 +92,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
       ...projectQueuedMessageCards(queuedMessages, submissions, {
         // A command or cross-agent card offers no send while the agent works.
         agentWorking: isWorking,
-        chatAgent: args.chatAgent,
+        chatAgent,
+        nextWhileMonitoring,
         queuePaused,
         steersInTranscript: true
       }),
@@ -101,10 +104,10 @@ export function useStructuredAgentSessionQueuedMessages(args: {
           isWorking,
           submissions
         ),
-        args.chatAgent
+        chatAgent
       )
     ],
-    [args.chatAgent, isWorking, sending, queuePaused, queuedMessages, submissions]
+    [chatAgent, nextWhileMonitoring, isWorking, sending, queuePaused, queuedMessages, submissions]
   )
   const editing = useStructuredAgentSessionQueuedEdit({
     transport: args.editTransport,

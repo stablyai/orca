@@ -1,4 +1,7 @@
 import type * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
+import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-provider-turn-start'
+import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
+import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { MobileNativeChatTurnSummary } from '../turn-state/mobile-native-chat-turn-summary'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
@@ -20,6 +23,8 @@ export type MobileNativeChatMessageProps = {
   turnStatusLive?: boolean
   /** What the turn did, said by its settled line. */
   turnSummary?: MobileNativeChatTurnSummary
+  /** Drawn between the reply and its copy and ⋯: the turn's changes. */
+  beforeActions?: React.ReactNode
   /** The list's gap between the turn line and the rest of the row. */
   turnStatusGap?: number
   turnExpanded?: boolean
@@ -48,4 +53,20 @@ export type MobileNativeChatMessageProps = {
   onToggleUserMessage?: (messageId: string) => void
   /** No copy and ⋯: a group room draws one time line per turn, and a chat only under a settled turn's last words. */
   withoutMeta?: boolean
+  /** Pre-resolved by the row wrapper so a row subscribes to folded bot mail at most once. */
+  foldedIntoRequest?: boolean
+}
+
+/** A row that draws only its turn line: a member of a work run, folded work, or a turn mark. */
+export function mobileNativeChatRowIsBarOnly(
+  props: Pick<MobileNativeChatMessageProps, 'message' | 'joinsWorkRun' | 'foldedAway' | 'receipt'>
+): boolean {
+  const { message } = props
+  return (
+    props.joinsWorkRun === true ||
+    (props.foldedAway === true && !props.receipt) ||
+    isNativeChatProviderTurnStart(message) ||
+    isAgentSessionReplyBoundary(message) ||
+    isTaskListControlFrameMessage(message)
+  )
 }

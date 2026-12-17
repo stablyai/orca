@@ -7,7 +7,12 @@ import type { Bot } from '../../../../shared/bot-types'
 import { canRemoveBotGroupMember, type BotGroup } from '../../../../shared/bots/bot-group'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { groupMemberKeys, mixable, remoteRoster } from './bot-group-members-dialog-roster'
+import {
+  blocksPick,
+  groupMemberKeys,
+  mixable,
+  remoteRoster
+} from './bot-group-members-dialog-roster'
 
 const rosterWrites = new Map<string, Promise<void>>()
 
@@ -15,7 +20,11 @@ export function canCreateSidebarBotGroup(source: Bot, target: Bot): boolean {
   return (
     botRefKey(source) !== botRefKey(target) &&
     mixable(source.hostId) &&
-    mixable(target.hostId) &&
+    !blocksPick(target.hostId, {
+      picked: false,
+      pickHosts: new Set([source.hostId]),
+      roomHere: false
+    }) &&
     (source.hostId === target.hostId ||
       (!isPairedWebClientWindow() &&
         (source.hostId === LOCAL_EXECUTION_HOST_ID || target.hostId === LOCAL_EXECUTION_HOST_ID)))
@@ -29,7 +38,11 @@ export function canAddSidebarGroupMember(group: BotGroup, bot: Bot): boolean {
       (!isPairedWebClientWindow() &&
         group.hostId === LOCAL_EXECUTION_HOST_ID &&
         group.members.length > 0 &&
-        mixable(bot.hostId)))
+        !blocksPick(bot.hostId, {
+          picked: false,
+          pickHosts: new Set([group.hostId]),
+          roomHere: true
+        })))
   )
 }
 

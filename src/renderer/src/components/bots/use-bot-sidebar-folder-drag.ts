@@ -1,13 +1,13 @@
 import { useMemo, type RefObject } from 'react'
 import { toast } from 'sonner'
-import { useProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/project-group-header-drag'
+import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
 import { getProjectGroupHeaderDragBucketKey } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { canMoveBotSidebarFolder } from '../../../../shared/bots/bot-sidebar-folders'
 import { botSidebarFolderRowId } from '../../../../shared/bots/bot-sidebar-folder-rows'
 import { isRowCenter } from './bot-sidebar-drag-geometry'
 import { BOT_SIDEBAR_FOLDER_ROOT_TARGET } from './bot-sidebar-drop-targets'
 import { botErrorMessage } from './bot-presentation'
-import type { BotSidebarEntryDrag } from './BotSidebarEntry'
+import type { BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { useBotSidebarFolderOrder } from './use-bot-sidebar-folder-order'
 import type { getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import type { useBotSidebarFolderRows } from './use-bot-sidebar-folder-rows'
@@ -29,7 +29,8 @@ export function useBotSidebarFolderDrag({
   folderRootTargetRef: RefObject<HTMLElement | null>
 }) {
   const rowById = useMemo(() => new Map(rows.treeRows.map((row) => [row.id, row])), [rows.treeRows])
-  const folderDrag = useProjectGroupHeaderDrag({
+  const folderDrag = useFloatingProjectGroupHeaderDrag({
+    slideRows: false,
     sidebarProjectGroupHeaderIdsByBucket: rows.folderIdsByBucket,
     projectGroupById: rows.folderDragItemById,
     onCommitProjectGroupTabOrder: useBotSidebarFolderOrder(),

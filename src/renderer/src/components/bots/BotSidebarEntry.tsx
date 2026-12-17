@@ -5,7 +5,7 @@ import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCard
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -17,6 +17,7 @@ import {
   capBotWorkspaceLines,
   countLiveBotWorkspaces
 } from '../../../../shared/bots/bot-sidebar-workspaces'
+import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
@@ -48,18 +49,9 @@ export const BOT_WORKSPACE_LINE_INDENT = 19
 // The new card style's wider lane; the line itself is always a Compact card.
 const BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE = 27
 
-/** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
-/** The Bots section's reorder, which measures each entry, workspaces included, by these attributes. */
-export type BotSidebarEntryDrag = {
-  bucket: string
-  index?: number
-  dragging: boolean
-  sectionBottom?: number
-  onPointerDown?: (event: React.PointerEvent<HTMLElement>) => void
-}
-
 export { useBotSidebarEntryWorkspaces }
 
+/** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
 export function BotSidebarEntry({
   bot,
   home,
@@ -67,6 +59,7 @@ export function BotSidebarEntry({
   onOpen,
   drag,
   dropTarget,
+  rowRef,
   beginRename = false,
   onBeginRenameConsumed,
   onNewFolder,
@@ -83,6 +76,7 @@ export function BotSidebarEntry({
   onOpen: () => void
   drag?: BotSidebarEntryDrag
   dropTarget?: boolean
+  rowRef?: React.Ref<HTMLDivElement>
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   onNewFolder?: (entryKeys: readonly string[]) => void
@@ -103,7 +97,10 @@ export function BotSidebarEntry({
   )
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
+  const newCardStyle = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    selectDrawsNewWorktreeCards
+  )
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
   // The fold lists every worker; its counts are the viewer's own work alone.
@@ -145,7 +142,7 @@ export function BotSidebarEntry({
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
   return (
-    <BotSidebarDragFrame id={entryKey} drag={drag} dropTarget={dropTarget}>
+    <BotSidebarDragFrame id={entryKey} drag={drag} rowRef={rowRef} dropTarget={dropTarget}>
       <BotRow
         bot={bot}
         home={home}
@@ -336,37 +333,5 @@ export function BotSidebarList({
         </Button>
       ) : null}
     </>
-  )
-}
-
-/** One entry of the Bots section's reorder, a bot's or a group's; the drag measures this frame. */
-export function BotSidebarDragFrame({
-  id,
-  drag,
-  dropTarget,
-  children
-}: {
-  id: string
-  drag: BotSidebarEntryDrag | undefined
-  dropTarget?: boolean
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div
-      className={cn(
-        'flex flex-col',
-        drag?.dragging && 'pointer-events-none opacity-60',
-        dropTarget &&
-          '[&>[data-bot-sidebar-drop-row]]:bg-sidebar-accent [&>[data-bot-sidebar-drop-row]]:ring-1 [&>[data-bot-sidebar-drop-row]]:ring-sidebar-ring [&>[data-bot-sidebar-drop-row]]:ring-inset'
-      )}
-      data-bot-sidebar-entry={id}
-      data-project-group-header-id={drag?.index === undefined ? undefined : id}
-      data-project-group-header-index={drag?.index}
-      data-project-group-header-bucket={drag?.bucket}
-      data-project-group-header-section-end={drag?.sectionBottom}
-      onPointerDown={drag?.onPointerDown}
-    >
-      {children}
-    </div>
   )
 }
