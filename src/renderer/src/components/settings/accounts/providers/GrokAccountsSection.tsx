@@ -3,7 +3,7 @@ import { ExternalLink, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import type { GrokAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -18,7 +18,7 @@ const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
 export function GrokAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const refreshGrokRateLimits = appStoreActions.refreshGrokRateLimits
-  const grokUsage = useAppStore((s) => s.rateLimits.grok)
+  const grokUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.grok)
   const [status, setStatus] = useState<GrokAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)

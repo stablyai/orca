@@ -1,6 +1,11 @@
 import { app, type Event } from 'electron'
-import { disposeDesktopBrowserBridgeControl } from '../../ipc/browser/desktop-browser-bridge-reconcile'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import type { browserManager as BrowserManagerInstance } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
+import {
+  clearHostQuitPending,
+  markHostQuitPending,
+  markHostShuttingDown
+} from './host-shutdown-state'
 import {
   finishQuitTeardown,
   quitDiagnosticsDeadlineMs,
@@ -29,17 +34,21 @@ import { appWindowList } from '../../window/window-list/app-window-list-coordina
 import { quitAttemptCoordinator } from '../../window/quit-attempt-coordinator'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { stopQuitService } from './quit-service-stop'
+import { installedBundleRestart } from './installed-bundle-restart'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
 
 export function abortMainProcessQuit(): void {
+  clearHostQuitPending()
   state.isQuitting = false
   quitAttemptCoordinator.abortAttempt()
   clearExpectedRendererReload()
   appWindowList.resumeAfterQuitAborted()
   state.core.runtime?.windowOwnership?.resumeAfterQuitAborted()
   state.store?.resumeAfterQuitAborted?.()
+  // A vetoed replaced-bundle restart held back renderer recovery; hand it back.
+  installedBundleRestart.onQuitAborted()
 }
 
 function installBeforeQuitHandler(): void {
@@ -53,6 +62,7 @@ function installBeforeQuitHandler(): void {
         message: 'before-quit allowed for update install'
       })
     }
+    markHostQuitPending()
     state.isQuitting = true
     if (isNativeUpdateInstallUnderWay() || isSystemSessionEnding()) {
       quitAttemptCoordinator.clearActiveAttempt()
@@ -88,7 +98,7 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   disposeUnreadDockBadge()
 }
 
-function retireBrowsers(): NamedQuitTeardown[] {
+function retireBrowsers(browserManager: typeof BrowserManagerInstance | null): NamedQuitTeardown[] {
   const browserSessionCookieFlush =
     import('../../browser/cookies/session-restore/browser-session-cookie-restore').then(
       ({ flushBrowserSessionCookiesOnQuit }) => flushBrowserSessionCookiesOnQuit()
@@ -103,10 +113,12 @@ function retireBrowsers(): NamedQuitTeardown[] {
     import('../../browser/routing/local-host-partitions/local-ssh-browser-route')
       .then((routes) => routes.closeAllLocalSshBrowserRoutes())
       .catch(() => {})
-  browserManager.setBrowserGuestStateChangedListener(null)
-  browserManager.setWindowPageRowChangedListener(null)
-  browserManager.setOffscreenTabOpener(null)
-  browserManager.setServerPagePopupPresenter(null)
+  if (browserManager) {
+    browserManager.setBrowserGuestStateChangedListener(null)
+    browserManager.setWindowPageRowChangedListener(null)
+    browserManager.setOffscreenTabOpener(null)
+    browserManager.setServerPagePopupPresenter(null)
+  }
   return [
     { name: 'browser', promise: browserShutdown },
     { name: 'browser-session-cookies', promise: browserSessionCookieFlush },
@@ -131,54 +143,81 @@ function installWillQuitHandler(): void {
     state.unsubscribeAgentAwakeStatusChanges = null
     stopQuitService('keep-awake', () => state.agentAwakeService?.dispose())
     state.agentAwakeService = null
-    // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
-    void import('../../plugins/installation/plugin-git-repository')
-      .then(({ abortPluginGitForShutdown }) => abortPluginGitForShutdown())
-      .catch(() => {})
-    void import('../../git/source-control/diffs/git-cat-file-batch-pool')
-      .then(({ shutdownGitCatFileBatchPool }) => shutdownGitCatFileBatchPool())
-      .catch(() => {})
     const updateQuitInProgress = isQuittingForUpdate()
+    const isBackendOwned = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode
+    const hasDesktopCore = !isBackendOwned && Boolean(state.core.runtime || state.store)
+    // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
+    if (hasDesktopCore && (state.core.pluginService || state.core.pendingPluginInitialization)) {
+      void import('../../plugins/installation/plugin-git-repository')
+        .then(({ abortPluginGitForShutdown }) => abortPluginGitForShutdown())
+        .catch(() => {})
+    }
+    if (hasDesktopCore) {
+      void import('../../git/source-control/diffs/git-cat-file-batch-pool')
+        .then(({ shutdownGitCatFileBatchPool }) => shutdownGitCatFileBatchPool())
+        .catch(() => {})
+    }
     void (async () => {
       try {
-        const { beginDesktopCoreShutdown } =
-          await import('../../core-desktop/desktop-core-shutdown')
-        const coreTeardowns = beginDesktopCoreShutdown(
-          state.core,
-          {
-            store: state.store,
-            releaseAdmission: () => {
-              state.profileStateAdmission?.release()
-              state.profileStateAdmission = undefined
-            }
-          },
-          updateQuitInProgress ? 'update' : 'quit',
-          {
-            afterPushStopped: () => stopNativeObserversAndTray(updateQuitInProgress),
-            retireBrowsers,
-            stopUsageBackend: () => state.backend?.stop(),
-            retireBrowserClientHosts: () => {
-              disposeDesktopBrowserBridgeControl()
-              return [
-                {
-                  name: 'browser-client-hosts',
-                  promise:
-                    import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime').then(
-                      ({ shutdownPairedRuntimeBrowserClientHosts }) =>
-                        shutdownPairedRuntimeBrowserClientHosts()
-                    )
-                },
-                {
-                  name: 'paired-port-forwards',
-                  promise: import('../../ports/paired-forwards/paired-port-forwards').then(
-                    ({ closeAllPairedPortForwards }) => closeAllPairedPortForwards()
-                  )
-                }
-              ]
+        const browserManagerMod =
+          await import('../../browser/guest-lifecycle/manager/browser-manager').catch(() => null)
+        const browserManager = browserManagerMod?.browserManager ?? null
+        let coreTeardowns: NamedQuitTeardown[]
+        if (hasDesktopCore) {
+          const [browserBridgeMod, { beginDesktopCoreShutdown }] = await Promise.all([
+            import('../../ipc/browser/desktop-browser-bridge-reconcile').catch(() => null),
+            import('../../core-desktop/desktop-core-shutdown')
+          ])
+          const disposeDesktopBrowserBridgeControl =
+            browserBridgeMod?.disposeDesktopBrowserBridgeControl ?? null
+          coreTeardowns = beginDesktopCoreShutdown(
+            state.core,
+            {
+              store: state.store,
+              releaseAdmission: () => {
+                state.profileStateAdmission?.release()
+                state.profileStateAdmission = undefined
+              }
             },
-            isDevParentShutdown: isDevParentShutdownRequested
+            updateQuitInProgress ? 'update' : 'quit',
+            {
+              afterPushStopped: () => stopNativeObserversAndTray(updateQuitInProgress),
+              retireBrowsers: () => retireBrowsers(browserManager),
+              stopUsageBackend: () => state.backend?.stop(),
+              retireBrowserClientHosts: () => {
+                disposeDesktopBrowserBridgeControl?.()
+                return [
+                  {
+                    name: 'browser-client-hosts',
+                    promise:
+                      import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime').then(
+                        ({ shutdownPairedRuntimeBrowserClientHosts }) =>
+                          shutdownPairedRuntimeBrowserClientHosts()
+                      )
+                  },
+                  {
+                    name: 'paired-port-forwards',
+                    promise: import('../../ports/paired-forwards/paired-port-forwards').then(
+                      ({ closeAllPairedPortForwards }) => closeAllPairedPortForwards()
+                    )
+                  }
+                ]
+              },
+              isDevParentShutdown: isDevParentShutdownRequested
+            }
+          )
+        } else {
+          // Backend-owned or early pre-store quit: avoid desktop-core chunks and keep any startup admission held until exit.
+          markHostShuttingDown()
+          stopNativeObserversAndTray(updateQuitInProgress)
+          if (browserManager) {
+            browserManager.setBrowserGuestStateChangedListener(null)
+            browserManager.setWindowPageRowChangedListener(null)
+            browserManager.setOffscreenTabOpener(null)
+            browserManager.setServerPagePopupPresenter(null)
           }
-        )
+          coreTeardowns = [{ name: 'backend', promise: state.backend?.stop() ?? Promise.resolve() }]
+        }
         // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.
         const { teardownsFulfilled } = await finishQuitTeardown({
           teardowns: [
@@ -225,7 +264,7 @@ function installWillQuitHandler(): void {
         // Last: nothing reads the orchestration database again. Returns free pages (about 0.1 s), and on a
         // normal desktop quit converts a small legacy file (2.5 s at most, 3 tries per file); skipped during
         // update restarts so the update exit watchdog has room and the updating bundle is not re-spawned.
-        if (teardownsFulfilled && !isDevParentShutdownRequested()) {
+        if (teardownsFulfilled && !isDevParentShutdownRequested() && state.core.runtime) {
           const { maintainOrchestrationDbAtQuit } =
             await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
           await maintainOrchestrationDbAtQuit(state.core.runtime, {

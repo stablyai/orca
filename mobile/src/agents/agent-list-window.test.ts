@@ -308,4 +308,43 @@ describe('Agents tab load order at owner scale', () => {
     const reopened = toggleAgentListSection(settle(null, [section]), { ...entry, open: false })
     expect(reopened.shown.constructor).toBe(25)
   })
+
+  it('assigns unique keys when a surfaced worker is also expanded under its coordinator', () => {
+    const mac = input.worktreeInfo.mac
+    const [lead] = mac.agents ?? []
+    const worker = mac.agents?.find((entry) => entry.agent.parentPaneKey === COORDINATOR)
+    if (!lead || !worker || !worker.agent.activity?.listed) {
+      throw new Error('missing coordinator or worker fixture')
+    }
+    const surfaced: AgentListInput = {
+      ...input,
+      hosts: [{ id: 'mac' }],
+      worktreeInfo: {
+        mac: {
+          ...mac,
+          agents: [
+            lead,
+            {
+              ...worker,
+              agent: {
+                ...worker.agent,
+                activity: { ...worker.agent.activity, status: 'waiting', sortAt: LARGE_LIST_NOW }
+              }
+            }
+          ]
+        }
+      }
+    }
+    const view = windowFor(listFor('desktop', '', surfaced), 'desktop', {
+      disclosure: (key) =>
+        key === agentWorkersDisclosureKey(`mac:${COORDINATOR}`) ? true : undefined
+    })
+    const keys = view.sections.flatMap((section) => section.data.map((item) => item.key))
+    expect(keys).toEqual([
+      `mac:${worker.agent.paneKey}`,
+      `mac:${COORDINATOR}`,
+      `mac:${COORDINATOR}>mac:${worker.agent.paneKey}`
+    ])
+    expect(new Set(keys).size).toBe(keys.length)
+  })
 })

@@ -5,7 +5,7 @@ import type {
 } from '../../shared/ai-vault/search/ai-vault-search-types'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { formatSessionSearchResponse } from './agent-session-search-format'
-import { nextPageServerFlag } from './search'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 
 const results = {
   kind: 'results',
@@ -60,7 +60,7 @@ describe('session search output', () => {
   it('repeats an explicit local pin so an inherited pairing does not reroute the next page', () => {
     const output = formatSessionSearchResponse(results, {
       request: { query: 'blank' },
-      serverFlag: nextPageServerFlag(new Map([['environment', 'Local']]))
+      serverFlag: followUpServerFlag(new Map([['environment', 'Local']]))
     })
 
     expect(output).toContain(' search --query blank --environment local --cursor opaque-cursor')

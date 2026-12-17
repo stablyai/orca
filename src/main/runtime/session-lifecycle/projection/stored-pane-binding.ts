@@ -20,6 +20,18 @@ export function storedPaneBindingIn(
   return layout ? layout.ptyIdsByLeafId?.[leafId] : (row.ptyId ?? undefined)
 }
 
+/** Resolves the tab's holding partition first (matching layout apply), falling back to the workspace session. */
+export function storedPaneBindingForTab(
+  pane: RestoredPane,
+  hostIdsForTab: (worktreeId: string, tabId: string) => readonly string[],
+  sessionForHost: (hostId: string) => WorkspaceSessionState | null | undefined,
+  sessionForWorktree: (worktreeId: string) => WorkspaceSessionState | null | undefined
+): string | null | undefined {
+  const hostId = hostIdsForTab(pane.worktreeId, pane.tabId)[0]
+  const session = (hostId ? sessionForHost(hostId) : null) ?? sessionForWorktree(pane.worktreeId)
+  return storedPaneBindingIn(session, pane)
+}
+
 /** The pane keeps a sleep or resume record: it resumes from that, whatever its last terminal did. */
 export function storedPaneResumeRecordIn(
   session: WorkspaceSessionState | null | undefined,

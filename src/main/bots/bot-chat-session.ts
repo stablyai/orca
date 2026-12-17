@@ -28,7 +28,7 @@ export { botMessageBody, type BotChatSender, type BotRunFields } from './bot-cha
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { StructuredAgentTurnHost } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
-import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
+import { createStructuredAgentSessionForWorktreeLazily } from '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create-lazy'
 import { createBackgroundStructuredAgentSession } from '../runtime/rpc/methods/structured-agent-session-create-background'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import type { StructuredAgentSessionCloseOutcome } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
@@ -148,13 +148,14 @@ export function botChatSessions(deps: BotChatDependencies) {
     )
 
   /** Starts a new Home for that person; the old conversation stops and leaves the tab bar but stays
-   *  in history. Holds the retired Home's session key too, so a send into it can't race the close. */
-  const reset = (botId: string, of: BotHomeOf): Promise<string> =>
+   *  in history. Holds the retired Home's session key too, so a send into it can't race the close.
+   *  `requestedBy`: the chat whose agent asked, when one did. */
+  const reset = (botId: string, of: BotHomeOf, requestedBy?: string): Promise<string> =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
-      const sessionId = await runKeyedSerializedOperation(queues, key, () => replace(host, bot, of))
-      return shown(host, bot, of, sessionId)
+      const replaceHome = () => replace(host, bot, of, requestedBy)
+      return shown(host, bot, of, await runKeyedSerializedOperation(queues, key, replaceHome))
     })
 
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
@@ -286,7 +287,7 @@ export async function startBotSession(
     input.actsFor?.listHolder !== undefined ||
     !opensHostTab(input.actsFor?.actsFor)
       ? createBackgroundStructuredAgentSession
-      : createStructuredAgentSessionForWorktree
+      : createStructuredAgentSessionForWorktreeLazily
   const created = await create({
     runtime,
     ensureHost: host,
