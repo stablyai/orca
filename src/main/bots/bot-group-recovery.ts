@@ -36,22 +36,27 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, owns: () => bool
         failedStarts.set(db, start)
         return
       }
+      const retry = (error: unknown) => {
+        if (isCurrent()) {
+          failedStarts.set(db, start)
+        }
+        warn(error)
+      }
       settleStoredRoomMail(groups)
-      void import('./bot-group-latest')
-        .then(({ resumeBotGroupReplies }) =>
-          isCurrent() ? resumeBotGroupReplies(groups, isCurrent) : undefined
-        )
-        .catch(warn)
       void migrateBotGroupHomes(groups, isCurrent)
-        .catch(warn)
-        .then(() => groups.resumePending(isCurrent))
-        .catch(warn)
-        .then(() =>
-          isCurrent()
-            ? nameBotGroupMemberChats(groups, undefined, { kept: true, isCurrent })
-            : undefined
-        )
-        .catch(warn)
+        .then(() => {
+          if (!isCurrent()) {
+            return
+          }
+          groups.resumePending(isCurrent)
+          void import('./bot-group-latest')
+            .then(({ resumeBotGroupReplies }) =>
+              isCurrent() ? resumeBotGroupReplies(groups, isCurrent) : undefined
+            )
+            .catch(retry)
+          return nameBotGroupMemberChats(groups, undefined, { kept: true, isCurrent })
+        })
+        .catch(retry)
     } catch (error) {
       warn(error)
     }

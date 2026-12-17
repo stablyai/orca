@@ -8,6 +8,7 @@ import type {
 import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { OrchestrationError } from '../../orchestration-error'
 import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import {
   sessionCallerOf,
@@ -92,15 +93,17 @@ export function prepareWorkerStartCard(
 ): (args: WorkerStarted) => void {
   // A paired Orca has no chat here to show the card in, and is no bot here.
   const callerSession = sessionCallerOf(caller)
-  const publish = prepareAgentCreationCard(callerSession?.sessionId)
-  const groups =
-    callerSession && isBotGroupMemberSession(callerSession.sessionId)
-      ? loadedBotGroups(runtime)
-      : null
-  const groupWork =
-    callerSession && groups
-      ? { groups, operation: groups.captureLiveOperation(callerSession.sessionId) }
-      : null
+  const sessionId = callerSession?.sessionId
+  const member = isBotGroupMemberSession(sessionId)
+  const groups = member ? loadedBotGroups(runtime, sessionId) : null
+  if (member && !groups) {
+    throw new OrchestrationError(
+      'runtime_unavailable',
+      'Could not verify the group room. Retry the worker start when the room is available.'
+    )
+  }
+  const publish = prepareAgentCreationCard(sessionId)
+  const groupWork = groups && sessionId ? groups.captureLiveOperation(sessionId) : null
   const botWork = prepareBotWorkerStart(
     {
       bots: runtime.bots,
@@ -124,10 +127,8 @@ export function prepareWorkerStartCard(
         ...(args.followUp ? { followUp: args.followUp } : {})
       }))
     }
-    if (groupWork) {
-      void groupWork.groups
-        .recordWorker(groupWork.operation, args.dispatchId)
-        .catch(logStartCardFailure)
+    if (groups && groupWork) {
+      void groups.recordWorker(groupWork, args.dispatchId).catch(logStartCardFailure)
     }
     if (!args.reusedTerminal) {
       void botWork(args)

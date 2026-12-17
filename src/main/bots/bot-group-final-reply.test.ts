@@ -72,7 +72,8 @@ function snapshot(
 
 function room() {
   const directory = mkdtempSync(join(tmpdir(), 'orca-room-final-reply-'))
-  const db = new OrchestrationDb(join(directory, 'orchestration.db'))
+  const path = join(directory, 'orchestration.db')
+  let db = new OrchestrationDb(path)
   onTestFinished(() => {
     db.close()
     rmSync(directory, { recursive: true, force: true })
@@ -119,7 +120,12 @@ function room() {
       createdAt: 0,
       turns: [{ ...TURN, operationId: id }]
     })
-  return { groups, store, groupId, append }
+  const restart = () => {
+    db.close()
+    db = new OrchestrationDb(path)
+    return runtimeBotGroups(groups.runtime)
+  }
+  return { groups, store, groupId, append, restart }
 }
 
 it('publishes final room prose while keeping legacy archived answers in context', async () => {
@@ -156,7 +162,7 @@ it('replays an ordinary reply at its original place and hands it off once on vet
   markHostQuitPending()
   onTestFinished(clearHostQuitPending)
   await noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
-  expect(store.pendingReplyIntents(0)).toEqual([])
+  expect(store.pendingReplyIntents(0)).toMatchObject([{ turnId: 'original', after: 1 }])
   expect(store.message('original')?.turns[0].reply).toBeUndefined()
   const later = store.append({
     id: 'later',
@@ -174,6 +180,29 @@ it('replays an ordinary reply at its original place and hands it off once on vet
   })
   expect(store.messages(groupId).filter((line) => line.mentioned)).toHaveLength(1)
   expect(store.listing()[0].latest?.text).toBe('Newer post')
+})
+
+it('recovers a completed owner turn and both peer handoffs once after restart', async () => {
+  const { groups, groupId, append, restart } = room()
+  append('original')
+  markHostQuitPending()
+  onTestFinished(clearHostQuitPending)
+  await noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
+  const restored = restart()
+  clearHostQuitPending()
+  journal.mockResolvedValueOnce({
+    snapshot: snapshot('original', 'success', say('@Bob @Eve finish'))
+  })
+  await resumeBotGroupReplies(restored, () => true)
+  await resumeBotGroupReplies(restored, () => true)
+  expect(restored.store.listing()[0].latest?.text).toBe('@Bob @Eve finish')
+  expect(restored.store.messages(groupId).map((line) => line.id)).toEqual([
+    'original',
+    'handoff:original:bot-1',
+    'handoff:original:bot-2'
+  ])
+  expect(restored.store.pendingReplyIntents(0)).toEqual([])
+  await vi.waitFor(() => expect(restored.deliveries.size).toBe(0))
 })
 
 it('keeps a recovered mention replayable if ownership ends while the room queue is held', async () => {

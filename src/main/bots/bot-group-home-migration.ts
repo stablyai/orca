@@ -9,7 +9,7 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 import { requireStructuredHost } from './bot-chat-session'
 
 /** Gives each group saved before groups had homes its own home, and closes the spare bot session
- *  its room hung on. Runs once a runtime opens its database; a failure is retried next start. */
+ *  its room hung on. */
 export async function migrateBotGroupHomes(
   groups: BotGroupRuntime,
   isCurrent: () => boolean
@@ -20,6 +20,11 @@ export async function migrateBotGroupHomes(
   const legacyGroups = groups.store.legacy()
   if (legacyGroups.length === 0) {
     return
+  }
+  for (const { reservedHome } of legacyGroups) {
+    if (reservedHome) {
+      groups.trackHomeFolderId(reservedHome.folderWorkspaceId)
+    }
   }
   // Startup runs before the native-chat host is installed; closing without it closes nothing.
   await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
@@ -32,25 +37,40 @@ export async function migrateBotGroupHomes(
         return
       }
       const legacy = groups.store.legacy().find((room) => room.id === id)
-      if (!legacy || legacy.revision !== revision) {
+      if (!legacy) {
         return
+      }
+      if (legacy.revision !== revision) {
+        throw new Error('The group changed while its home was being restored.')
       }
       const agent =
         groups.runtime.bots.list().find((bot) => bot.id === legacy.members[0]?.botId)?.agent ??
         'claude'
       const { anchorSessionId, reservedHome, ...group } = legacy
-      const home = reservedHome ?? (await groups.runtime.bots.createGroupHome(legacy.name, agent))
+      let reserved = reservedHome
+      if (reservedHome) {
+        const folders = groups.runtime.requireStore().getFolderWorkspaces?.()
+        if (!folders) {
+          throw new Error('Could not verify the reserved group home.')
+        }
+        if (!folders.some((folder) => folder.id === reservedHome.folderWorkspaceId)) {
+          groups.untrackHomeFolderId(reservedHome.folderWorkspaceId)
+          reserved = undefined
+        }
+      }
+      const home = reserved ?? (await groups.runtime.bots.createGroupHome(legacy.name, agent))
       try {
         if (!isCurrent() || pendingBotWorkResume(groups.runtime) || isHostShuttingDown()) {
           // Keep the anchor until a veto or the next process can finish the migration.
-          if (!reservedHome) {
+          if (!reserved) {
             groups.db.putBotGroup({ ...legacy, reservedHome: home })
+            groups.trackHomeFolderId(home.folderWorkspaceId)
           }
           return
         }
         groups.store.put({ ...group, ...home, revision: revision + 1 })
       } catch (error) {
-        if (!reservedHome) {
+        if (!reserved) {
           await removeBotGroupHome(groups.runtime, home)
         }
         throw error
@@ -72,9 +92,11 @@ export function isBotGroupHomeFolderWorkspace(
   if (!orchestration) {
     return false
   }
-  return new BotGroupStore(orchestration)
-    .list()
-    .some((group) => group.folderWorkspaceId === folderWorkspaceId)
+  const store = new BotGroupStore(orchestration)
+  return (
+    store.list().some((group) => group.folderWorkspaceId === folderWorkspaceId) ||
+    store.legacy().some((group) => group.reservedHome?.folderWorkspaceId === folderWorkspaceId)
+  )
 }
 
 export function assertNotBotGroupHomeFolderWorkspace(

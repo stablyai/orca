@@ -38,7 +38,7 @@ export async function noteBotGroupMemberReply(
   if (!groups || !owner) {
     return
   }
-  const intent: BotGroupReplyIntent = {
+  const intent = groups.store.reserveReplyIntent({
     sessionId,
     turnId,
     groupId: owner.group.id,
@@ -46,37 +46,28 @@ export async function noteBotGroupMemberReply(
     after: groups.store.messages(owner.group.id, 1)[0]?.sequence ?? 0,
     reply: groups.store.reserveReplyOrder(),
     endedAt: Date.now()
+  })
+  if (!intent) {
+    return
   }
-  const db = runtime.getOrchestrationDb()
-  const saved = groups.store.reserveReplyIntent(intent)
-  // Only mail wakes have durable recovery. Keep the original turn and its place across a veto.
+  const db = groups.db
   const settle = async (retry: boolean): Promise<void> => {
     const allowed = botWorkAllowed(runtime, () => settle(true))
     const isCurrent = botWorkAttempt(() => current(groups), allowed)
     if (!isCurrent() || db.isClosed) {
       return
     }
-    if (retry) {
-      if (runtime.getExistingOrchestrationDbForReceipts() !== db) {
-        return
-      }
-      const found = groups.store.memberOf(sessionId)
-      if (
-        found?.group.id !== intent.groupId ||
-        found.threadId !== intent.threadId ||
-        found.member.botId !== owner.member.botId
-      ) {
-        return
-      }
+    if (retry && runtime.getExistingOrchestrationDbForReceipts() !== db) {
+      return
     }
     try {
-      await settleReply(groups, saved ?? intent, !!saved, false, isCurrent)
-      if (saved && isCurrent()) {
-        groups.store.deleteReplyIntent(saved.reply)
+      await settleReply(groups, intent, retry, isCurrent)
+      if (isCurrent()) {
+        groups.store.deleteReplyIntent(intent.reply)
       }
     } catch (error) {
       const owner = owners.get(groups)
-      if (saved && owner) {
+      if (owner) {
         void resumeBotGroupReplies(groups, owner, false).catch(console.warn)
       }
       throw error
@@ -145,7 +136,7 @@ async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promis
       try {
         if (intent) {
           const isCurrent = botWorkAttempt(() => current(groups))
-          await settleReply(groups, intent, true, true, isCurrent)
+          await settleReply(groups, intent, true, isCurrent)
           if (isCurrent()) {
             groups.store.deleteReplyIntent(intent.reply)
           }
@@ -163,11 +154,14 @@ async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promis
 async function settleReply(
   groups: BotGroupRuntime,
   intent: BotGroupReplyIntent,
-  saved: boolean,
   restoring: boolean,
   isCurrent: () => boolean
 ): Promise<void> {
   const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
+  const owner = restoring ? groups.store.memberOf(sessionId) : null
+  if (restoring && (owner?.group.id !== groupId || owner.threadId !== threadId)) {
+    return
+  }
   const wakeOperation = endedAt === 0 ? turnId.slice(5) : undefined
   // The turn this end names, and the rows that place it: a later turn may have ended since.
   const read = async () => {
@@ -178,7 +172,7 @@ async function settleReply(
     })
   }
   const { snapshot } = await read().catch((error: unknown) => {
-    if (!isCurrent() || !saved) {
+    if (!isCurrent()) {
       throw error
     }
     return read()
@@ -219,7 +213,9 @@ async function settleReply(
     !turn ||
     message.groupId !== groupId ||
     message.threadId !== threadId ||
-    (restoring && !message.mailFollowUp)
+    turn.revoked ||
+    (owner && owner.member.botId !== turn.botId) ||
+    (wakeOperation && !message.mailFollowUp)
   ) {
     return
   }

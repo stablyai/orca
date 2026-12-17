@@ -85,20 +85,20 @@ export function takeBotGroupRoomMail(
     if (!db || db.isClosed || db !== getDb() || !allowed()) {
       return
     }
-    const bots = loadedBotSubsystems()
-    if (bots) {
-      const groups = loadedBotGroups(runtime)
-      if (groups) {
-        bots.remoteRoomMailArrived(groups, groupId)
-      }
-      return
-    }
     try {
       if (db.retireDeletedBotGroupMail(groupId)) {
         return
       }
     } catch (error) {
       console.warn('[bot-groups] could not take room mail', error)
+      return
+    }
+    const bots = loadedBotSubsystems()
+    if (bots) {
+      const groups = loadedBotGroups(runtime)
+      if (groups) {
+        bots.remoteRoomMailArrived(groups, groupId)
+      }
       return
     }
     whenBotSubsystemsLoaded(take)

@@ -10,6 +10,7 @@ import * as attachments from '../native-chat/agent-session-attachments/agent-ses
 import { hasAttachmentStoreReference } from './bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
 import { botWorkAttempt, pendingBotWorkResume } from '../runtime/construction/bot-work-allowed'
+import { AutomationLaunchWithdrawnError } from '../automations/launch/automation-launch-gate'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { requireStructuredHost } from './bot-chat-session'
 import { botRunAdmission, type BotRunFields } from './bot-run-message-body'
@@ -108,12 +109,8 @@ export async function sendBotGroupMessage(
         turns,
         ...(remote ? { remoteAsks: remote.asks } : {})
       },
-      contexts
-    )
-    groups.store.setLatest(
-      group.id,
-      { authorName: null, text: botGroupMessageSummary(stored), at: stored.createdAt },
-      { post: stored.sequence }
+      contexts,
+      botGroupMessageSummary
     )
     if (input.threadId) {
       titleThread(groups, input.threadId, stored)
@@ -156,38 +153,30 @@ export async function deliverTurn(
   run?: BotRunFields,
   owns: () => boolean = groups.ownsDatabase
 ): Promise<string | undefined> {
-  if (isHostShuttingDown() || groups.db?.isClosed || groups.deliveries.has(turn.operationId)) {
+  if (groups.deliveries.has(turn.operationId)) {
     return undefined
   }
-  const context = groups.store.pendingContext(turn.operationId)
-  if (context === null) {
-    return undefined
-  }
-  let resume: Promise<void> | undefined
-  const isCurrent = botWorkAttempt(() => {
-    if (isHostShuttingDown()) {
-      return false
-    }
-    resume = pendingBotWorkResume(groups.runtime)
-    return !resume && (owns?.() ?? true)
-  })
-  groups.deliveries.add(turn.operationId)
-  try {
-    if (!isCurrent()) {
-      return undefined
-    }
+  async function submit(context: string, isCurrent: () => boolean): Promise<string | undefined> {
     const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
     const journal = isCurrent() && (await host.journalReads(turn.sessionId))
     if (!journal || (await journal.operationSent(turn.operationId))) {
       return undefined
     }
-    const assertCurrent = () => {
+    const beforeRun = () => {
       if (!isCurrent()) {
         throw new Error('Group delivery stopped.')
       }
-    }
-    const beforeRun = () => {
-      assertCurrent()
+      if (!run && (message.automationRun || message.memorySource)) {
+        const replay = message.automationRun
+        const saved =
+          replay &&
+          groups.runtime
+            .listAutomationRuns(replay.automation.id)
+            .find((entry) => entry.id === replay.runId)
+        if (saved?.status !== 'dispatching' && saved?.status !== 'dispatched') {
+          throw new AutomationLaunchWithdrawnError()
+        }
+      }
       assertTurnActive(groups, message, turn, run)
     }
     beforeRun()
@@ -215,7 +204,7 @@ export async function deliverTurn(
           .runtimeFence,
         personsMessage: true,
         beforeRun,
-        admitting: assertCurrent,
+        admitting: beforeRun,
         ...botRunAdmission(run, beforeRun, turn.sessionId, turn.operationId, body)
       }
     })
@@ -223,22 +212,51 @@ export async function deliverTurn(
       throw new Error(outcome.refusal.message)
     }
     return agentSessionSendBodyFingerprint(turn.sessionId, body)
-  } catch (error) {
-    if (isCurrent()) {
-      recordTurnError(groups, message.id, turn.operationId, error)
+  }
+
+  groups.deliveries.add(turn.operationId)
+  try {
+    while (!isHostShuttingDown() && !groups.db?.isClosed) {
+      const context = groups.store.pendingContext(turn.operationId)
+      if (context === null) {
+        return undefined
+      }
+      let resume: Promise<void> | undefined
+      const isCurrent = botWorkAttempt(() => {
+        if (isHostShuttingDown()) {
+          return false
+        }
+        resume = pendingBotWorkResume(groups.runtime)
+        return !resume && (owns?.() ?? true)
+      })
+      let fingerprint: string | undefined
+      try {
+        if (isCurrent()) {
+          fingerprint = await submit(context, isCurrent)
+        }
+      } catch (error) {
+        if (isCurrent()) {
+          recordTurnError(groups, message.id, turn.operationId, error)
+        }
+      }
+      if (isCurrent()) {
+        groups.store.delivered([turn.operationId])
+        groups.changed(message.groupId)
+      } else if (resume) {
+        // Keep the live launch gate and operation until the launcher receives the retry's result.
+        if (run && !fingerprint) {
+          await resume
+          continue
+        }
+        void resume
+          .then(() => deliverTurn(groups, message, turn, run, owns))
+          .catch((error: unknown) => console.warn('[bot-groups] could not resume a turn', error))
+      }
+      return fingerprint
     }
     return undefined
   } finally {
     groups.deliveries.delete(turn.operationId)
-    if (isCurrent()) {
-      groups.store.delivered([turn.operationId])
-      groups.changed(message.groupId)
-    } else if (resume) {
-      // A veto can race the journal refusal. Retry only after releasing this operation.
-      void resume
-        .then(() => deliverTurn(groups, message, turn, run, owns))
-        .catch((error: unknown) => console.warn('[bot-groups] could not resume a turn', error))
-    }
   }
 }
 

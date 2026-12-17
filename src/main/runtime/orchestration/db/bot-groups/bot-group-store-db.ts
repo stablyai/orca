@@ -188,11 +188,12 @@ export function setBotGroupLatest(
   const result = this.db
     .prepare(
       `INSERT INTO bot_group_sidebar(group_id, latest) VALUES (?, ?) ON CONFLICT(group_id) DO UPDATE SET latest = excluded.latest
-       WHERE latest IS NULL
-         OR coalesce(json_extract(latest, '$.sequence'), -1) < json_extract(excluded.latest, '$.sequence')
+       WHERE CASE WHEN json_valid(latest) THEN
+         coalesce(json_extract(latest, '$.sequence'), -1) < json_extract(excluded.latest, '$.sequence')
          OR (coalesce(json_extract(latest, '$.sequence'), -1) = json_extract(excluded.latest, '$.sequence')
              AND (coalesce(json_extract(latest, '$.tie'), -1), coalesce(json_extract(latest, '$.replyTie'), 0))
-              < (json_extract(excluded.latest, '$.tie'), coalesce(json_extract(excluded.latest, '$.replyTie'), 0)))`
+              < (json_extract(excluded.latest, '$.tie'), coalesce(json_extract(excluded.latest, '$.replyTie'), 0)))
+       ELSE 1 END`
     )
     .run(groupId, JSON.stringify({ ...latest, text, sequence, tie, replyTie }))
   return Number(result.changes) > 0
@@ -286,6 +287,10 @@ const botGroupStoreDbMethods = {
 }
 
 export type BotGroupStoreDbMethods = typeof botGroupStoreDbMethods
+
+export function botGroupStoreConnection(db: OrchestrationDbConnection['db']) {
+  return { db, ...botGroupStoreDbMethods }
+}
 
 export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, botGroupStoreDbMethods)

@@ -89,8 +89,8 @@ export function runtimeBotGroups(runtime: OrcaRuntimeService): BotGroupRuntime {
   if (!groups?.ownsDatabase()) {
     groups = new BotGroupRuntime(runtime)
     botGroupRuntimes.set(runtime, groups)
-    retryBotGroupRecovery(groups)
   }
+  retryBotGroupRecovery(groups)
   return groups
 }
 
