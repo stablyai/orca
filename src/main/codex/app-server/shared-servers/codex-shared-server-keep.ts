@@ -72,6 +72,10 @@ export class CodexSharedServerKeep
     super()
   }
 
+  get missingMcpApps(): boolean {
+    return this.server.physicalConnection?.relay?.missingMcpApps === true
+  }
+
   get relayId(): string | undefined {
     return this.server.physicalConnection?.relay?.relayId
   }
