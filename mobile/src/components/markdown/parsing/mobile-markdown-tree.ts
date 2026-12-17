@@ -30,6 +30,11 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
 endLinkifyUrlsAtProsePunctuation(markdown.linkify)
+// Like desktop's GFM autolinks, a host without a scheme links only after `www.`, so README.md and
+// setup.py stay words. linkify-it's fuzzyLink: false would drop www. links too.
+const linkifyMatch = markdown.linkify.match.bind(markdown.linkify)
+markdown.linkify.match = (text) =>
+  (linkifyMatch(text) ?? []).filter((link) => link.schema !== '' || /^www\./i.test(link.raw))
 
 const PATH_FLANK = /[\w\\/]/
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i
@@ -320,15 +325,4 @@ export function parseMobileMarkdownTree(
 /** markdown-it's tokens for the text, as every parse here reads them. */
 export const markdownTokens = (source: string, env: MathEnv): Token[] => markdown.parse(source, env)
 
-/** The 0-based lines markdown-it reads as code, at any depth. */
-export function mobileMarkdownCodeLines(source: string): Set<number> {
-  const lines = new Set<number>()
-  for (const token of markdown.parse(source, {})) {
-    if ((token.type === 'fence' || token.type === 'code_block') && token.map) {
-      for (let line = token.map[0]; line < token.map[1]; line += 1) {
-        lines.add(line)
-      }
-    }
-  }
-  return lines
-}
+export { mobileMarkdownCodeLines } from './mobile-markdown-code-lines'

@@ -3,6 +3,8 @@ import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../agent-accounts/automatic-switch-providers'
+import { mergeAutomaticAccountSwitchHandledCuts } from './automatic-switch-walk-cuts'
+export * from './automatic-switch-walk-cuts'
 import {
   ProviderAccountOrderSchema,
   ProviderAccountOrderUpdateSchema
@@ -32,6 +34,8 @@ export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitch
 export type AutomaticAccountSwitchSettings = {
   automaticAccountSwitching?: AutomaticAccountSwitching
   accountCooldowns?: AccountCooldowns
+  // The cooldowns Orca guessed because the limit named no reset, each as the value it wrote.
+  accountFallbackCooldowns?: AccountCooldowns
   automaticAccountSwitchHandledCuts?: AutomaticAccountSwitchHandledCuts
   // When a person last picked the host account or turned switching off; earlier quota stops never switch.
   automaticAccountSwitchFloors?: AutomaticAccountSwitchFloors
@@ -40,8 +44,7 @@ export type AutomaticAccountSwitchSettings = {
     Record<AutomaticAccountSwitchProvider, { through?: unknown }>
   >
 }
-export const DEFAULT_ACCOUNT_COOLDOWN_MS = 5 * 60 * 60 * 1000
-const MAX_HANDLED_SWITCH_CUTS = 64
+export { DEFAULT_ACCOUNT_COOLDOWN_MS, cutCooldownResetAt } from './account-fallback-cooldowns'
 
 export function automaticAccountSwitchAfter(
   settings: AutomaticAccountSwitchSettings,
@@ -78,14 +81,6 @@ export function dismissAutomaticAccountSwitchCuts(
     }
   }
   return { automaticAccountSwitchFloors: floors }
-}
-export function cutCooldownResetAt(
-  cut: { resetsAt?: number; turnEndedAt: number },
-  now: number
-): number {
-  return cut.resetsAt !== undefined
-    ? cut.resetsAt
-    : Math.min(cut.turnEndedAt, now) + DEFAULT_ACCOUNT_COOLDOWN_MS
 }
 export function readAutomaticAccountSwitchHandledCuts(
   settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>,
@@ -132,14 +127,11 @@ export function nextAutomaticAccountSwitchState(
     }
   }
   const seen = readAutomaticAccountSwitchHandledCuts(settings, provider)
-  for (const id of handledCutIds) {
-    seen.add(id)
-  }
   return {
     accountCooldowns: { ...settings.accountCooldowns, [provider]: nextCooldowns },
     automaticAccountSwitchHandledCuts: {
       ...settings.automaticAccountSwitchHandledCuts,
-      [provider]: [...seen].slice(-MAX_HANDLED_SWITCH_CUTS)
+      [provider]: mergeAutomaticAccountSwitchHandledCuts(seen, handledCutIds)
     }
   }
 }
@@ -148,6 +140,7 @@ export function nextAutomaticAccountSwitchState(
 const HostOwnedSettingsSchema = z.object({
   branchPrefix: z.enum(['git-username', 'custom', 'none']),
   branchPrefixCustom: z.string(),
+  workspaceDir: z.string(),
   nestWorkspaces: z.boolean(),
   refreshLocalBaseRefOnWorktreeCreate: z.boolean(),
   localBaseRefSuggestionDismissed: z.boolean(),
@@ -192,6 +185,7 @@ export type HostOwnedSettingKey = keyof HostOwnedSettings
 const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   branchPrefix: 'git-username',
   branchPrefixCustom: '',
+  workspaceDir: '',
   nestWorkspaces: true,
   refreshLocalBaseRefOnWorktreeCreate: false,
   localBaseRefSuggestionDismissed: false,

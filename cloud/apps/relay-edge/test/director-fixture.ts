@@ -55,6 +55,19 @@ export function fakeObjectState() {
   let open = false
   const storage = {
     sql: nodeObjectSql(db),
+    transactionSync<T>(operation: () => T): T {
+      const savepoint = `_cf_sync_savepoint_${open ? 'nested' : 'root'}`
+      db.exec(`SAVEPOINT ${savepoint}`)
+      try {
+        const result = operation()
+        db.exec(`RELEASE ${savepoint}`)
+        return result
+      } catch (error) {
+        db.exec(`ROLLBACK TO ${savepoint}`)
+        db.exec(`RELEASE ${savepoint}`)
+        throw error
+      }
+    },
     async transaction<T>(operation: () => Promise<T>): Promise<T> {
       if (open) { throw new Error('nested storage transaction') }
       open = true

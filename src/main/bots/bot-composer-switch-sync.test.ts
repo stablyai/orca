@@ -73,6 +73,7 @@ async function createBotHarness(initial: Bot) {
     bots,
     chats: {
       sourcesAfter: async () => ({ places: [], urls: [] }),
+      latestTurn: async () => [],
       turnRanSince: async () => false
     },
     work: {
@@ -411,7 +412,8 @@ describe('stale bot.agent and connector link.agent fixes', () => {
       expect.anything(),
       true,
       expect.objectContaining({ delivered: true }),
-      false
+      false,
+      undefined
     )
   })
 
@@ -451,7 +453,7 @@ describe('stale bot.agent and connector link.agent fixes', () => {
           dtstart: 0,
           bot: { botId: 'bot-1', runsIn: 'chat', resultsTo: 'none' }
         },
-        run: { id: 'r1', trigger: 'scheduled' },
+        run: { id: 'r1', trigger: 'scheduled', createdAt: 0 },
         bot,
         target: { runsIn: 'chat', resultsTo: 'none' },
         sessionId: 'home-1',
@@ -503,6 +505,7 @@ describe('stale bot.agent and connector link.agent fixes', () => {
       readHookRow: () => null,
       onAgentPaneChange: () => () => {},
       pendingPrompt: () => null,
+      pendingPrompts: () => [],
       promptStanding: () => 'unknown',
       onChatNews: () => () => {},
       chatTurnOrigin: () => 'local',

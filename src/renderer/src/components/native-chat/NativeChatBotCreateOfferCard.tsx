@@ -3,7 +3,6 @@
 import { Suspense, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { ArrowUpRight, ChevronRight, Pencil } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -106,7 +105,6 @@ function OfferCard({
 }: OfferCardProps): React.JSX.Element {
   const t = useTranslate()
   const say = botCreateOfferSay(t)
-  useTranslation()
   const { offer, proposer } = props
   const { proposal } = offer
   const answering = useNativeChatOffer(proposer.id, messageId)

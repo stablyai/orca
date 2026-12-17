@@ -56,6 +56,7 @@ import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
+import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { appStoreActions } from '@/store/actions'
 
@@ -180,14 +181,13 @@ function QuickTabBody({
     Boolean(cardProps.agentRows),
     cardProps.agentRows?.detectionTarget
   )
-  // The rows' host list governs picks; until a paired server states it, preselect by this client's list.
   const { disabledTuiAgents: hostDisabled } = observation.preferences
-  const disabled = observation.preferencesInherited ? settings?.disabledTuiAgents : hostDisabled
+  const agentPreferences = useComposerAgentPreferences(observation, settings)
   // Pending discovery preserves the existing catalog fallback; current facts settle the default.
   const preferredQuickAgent = pickQuickWorkspaceAgent(
-    settings?.defaultTuiAgent,
+    agentPreferences.defaultTuiAgent,
     cardProps.detectedAgentIds,
-    disabled,
+    agentPreferences.disabledTuiAgents,
     offeredAgentIds,
     choicePending
   )
@@ -363,7 +363,7 @@ function QuickTabBody({
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
         agentPickerDraft={pickerDraft}
-        disabledTuiAgents={disabled}
+        {...agentPreferences}
         agentSetupDisabled={
           observation.model.state !== 'settled' ||
           !composerAgentSetupAvailable({

@@ -1,5 +1,8 @@
 // Attachments of the message a Lark reply quotes: one same-chat parent lookup on its own budget, then author checks.
+import type { Bot } from '../../shared/bot-types'
+import { localSenderRole } from '../external-conversations/local-connector-admission'
 import type { InboundAttachmentItem } from '../external-conversations/connector-inbound-attachments'
+import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkRecord, asLarkString } from './lark-http-transport'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
@@ -12,6 +15,18 @@ const LOOKUP_FAILED =
   'Could not check the quoted message. Check group message access or send the file in a DM.'
 
 export type LarkQuote = { items: InboundAttachmentItem[]; author?: string; notice?: string }
+
+export function canAskLarkBot(
+  app: Pick<LarkAppCredential, 'botId' | 'ownerOpenId'> | undefined,
+  bots: readonly Bot[],
+  appId: string,
+  botId: string,
+  openId: string
+): boolean {
+  // A rebind hands the app to another bot while this turn still targets the first one.
+  const bot = app?.botId === botId && bots.find((b) => b.id === botId)
+  return Boolean(bot && localSenderRole(bot, 'lark', appId, app.ownerOpenId, openId))
+}
 
 async function withinBudget<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const signal = AbortSignal.timeout(QUOTE_LOOKUP_MS)
