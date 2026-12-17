@@ -3,6 +3,7 @@ import { structuredAgentSessionHostKey } from '../../../runtime/native-chat/host
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import type { useStructuredAgentSession } from '../session/structured/use-structured-agent-session'
 import { nativeChatAskDismissKey } from '../../../../../shared/native-chat/input/questions/native-chat-ask-dismiss-key'
+import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import { useEffect, useMemo } from 'react'
 import {
   KEPT_PROMPT_VIEWS,
@@ -32,6 +33,10 @@ const NO_SUBMISSIONS: readonly AgentJournalSubmission[] = []
 const useNativeChatAnswerGivenBack = createNativeChatAnswerGivenBackHook({ useEffect, useMemo })
 
 type PromptAnswerOperation = NativeChatAnswerOperation & { promptKey: string }
+
+function questionKey(ownerKey: string, prompt: AskPrompt): string {
+  return JSON.stringify([ownerKey, nativeChatAskDismissKey(prompt)])
+}
 
 /** Async questions leave the composer usable; the next ordinary send answers them, and Skip hides
  *  them on every device where the host saves it, else on this screen only. */
@@ -69,7 +74,14 @@ export function NativeChatStructuredAsyncQuestion({
     KEPT_PROMPT_VIEWS
   )
   const queuedTexts = useMemo(() => queuedCards?.map((card) => card.text), [queuedCards])
-  const { prompt, dismiss, ownerKey, answerPending, heldSteers } = useNativeChatAsyncQuestions({
+  const {
+    prompt: visible,
+    promptForQueue,
+    dismiss,
+    ownerKey,
+    answerPending,
+    heldSteers
+  } = useNativeChatAsyncQuestions({
     paneKey,
     sourceKey,
     sourceScope,
@@ -89,10 +101,24 @@ export function NativeChatStructuredAsyncQuestion({
     queuedCards: answerCards,
     working
   })
+  const prompt = useMemo(() => {
+    if (!queuedCards || !operation?.inFlight || givenBack) {
+      return visible
+    }
+    // A local sending row can vanish before the host publishes its queue. Keep only the same ask.
+    const others = queuedCards.filter(
+      (card) => card.hold !== 'sending' || card.messageId !== operation.clientMessageId
+    )
+    if (others.length === queuedCards.length) {
+      return visible
+    }
+    const pending = promptForQueue(others.map((card) => card.text))
+    return pending && questionKey(ownerKey, pending) === operation.promptKey ? pending : visible
+  }, [givenBack, operation, ownerKey, promptForQueue, queuedCards, visible])
   if (!prompt) {
     return null
   }
-  const promptKey = JSON.stringify([ownerKey, nativeChatAskDismissKey(prompt)])
+  const promptKey = questionKey(ownerKey, prompt)
   return (
     <NativeChatQuestionCard
       key={promptKey}
