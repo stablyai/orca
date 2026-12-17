@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../orchestration-db'
+import { installRecordedReviewCloneSources } from '../../../../agent-launch/trust/review-clone-trust-source'
 import { readDispatchPlacement } from '../hosts/host-work-needs-store'
 import { WORKER_DISPATCH_WORKTREE_EXPR } from './worker-created-worktrees'
 import {
@@ -152,4 +153,10 @@ export function reviewerCloneSourceWorktree(
     )
     .get(folderWorkspaceId)
   return typeof row?.worktree_id === 'string' ? row.worktree_id : undefined
+}
+
+/** Lets a reviewer's clone take the trust of the worker repo it copies, from this db's attachments. */
+export function withReviewerCloneSources(db: OrchestrationDb): OrchestrationDb {
+  installRecordedReviewCloneSources((folderId) => reviewerCloneSourceWorktree(db, folderId))
+  return db
 }

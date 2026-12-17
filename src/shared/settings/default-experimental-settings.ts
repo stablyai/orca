@@ -20,6 +20,7 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalWslHostsDefaultedOn: true,
   wslDriveLegacyGitRepoIds: [],
   experimentalOrchestrationPanel: false,
+  experimentalSlackQuestionCards: false,
   experimentalFleetDashboard: false,
   experimentalWorkerFleet: false,
   fleetOfferComputerUse: false

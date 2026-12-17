@@ -39,6 +39,7 @@ import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-wor
 import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 import { remoteOwnedDockNotice } from '../dock/worker-dock-remote-owned'
+import { registerOrchestrationDbClass } from './orchestration-db-class'
 
 class OrchestrationDbCore {
   readonly crewChanges = new CrewChanges()
@@ -273,3 +274,5 @@ attachOrchestrationDbMethods(OrchestrationDbCore)
 export const OrchestrationDb = OrchestrationDbCore as new (
   dbPath: (string & {}) | ':memory:'
 ) => OrchestrationDb
+
+registerOrchestrationDbClass(OrchestrationDb)

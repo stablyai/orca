@@ -1,3 +1,4 @@
+import { useSubmitAttempt } from '@/components/ui/field-error'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import type { AutomationRunsOn } from '../../../../../shared/automations/automation-runs-on'
 import React from 'react'
@@ -157,6 +158,7 @@ export function AutomationEditorDialog({
   onApplyTemplate,
   onSave
 }: AutomationEditorDialogProps): React.JSX.Element {
+  const [attempted, setAttempted] = useSubmitAttempt(open)
   const [templateOpen, setTemplateOpen] = React.useState(false)
   const dialogContentRef = React.useRef<HTMLDivElement>(null)
   const isCreateMode = !isEditing
@@ -254,11 +256,13 @@ export function AutomationEditorDialog({
 
         <div className="flex min-h-0 flex-1 flex-col scrollbar-sleek @max-[35rem]:overflow-y-auto @min-[35rem]:flex-row">
           <AutomationEditorPromptSection
+            invalid={attempted && !draft.prompt.trim()}
             draft={draft}
             onDraftChange={handleDraftChange}
             onDismiss={() => onOpenChange(false)}
           />
           <AutomationEditorSettingsSidebar
+            attempted={attempted}
             launchWorkspace={launchWorkspace}
             launchAuthority={launchAuthority}
             destination={destination}
@@ -299,7 +303,12 @@ export function AutomationEditorDialog({
           canSave={canSave && (surface !== 'chat' || chatSupported === true)}
           hasProjects={repos.length > 0 || draft.bot !== null}
           onOpenChange={onOpenChange}
-          onSave={onSave}
+          onSave={() => {
+            setAttempted(true)
+            if (draft.prompt.trim()) {
+              onSave()
+            }
+          }}
         />
       </DialogContent>
     </Dialog>

@@ -22,7 +22,7 @@ import {
   getUsageProviderAccountsSectionId,
   usageRowSignInOpensSettings
 } from '../usage/usage-provider-settings-target'
-import { useStatusBarMenuFocusHandoff } from '../usage/ProviderDetailsMenu'
+import { useStatusBarMenuFocusHandoff } from '../usage/status-bar-menu-handoff'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import {
   getUsageOwnerHostScope,

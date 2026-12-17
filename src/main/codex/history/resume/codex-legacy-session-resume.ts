@@ -14,7 +14,7 @@ import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   appendCodexSessionHealAuditRecord,
   createCodexSessionBackfillAuditWriter
-} from '../backfill/codex-session-backfill-audit'
+} from '../rollouts/codex-session-ledger-stream'
 import {
   AtomicNoReplaceUnsupportedError,
   copyCodexRolloutWithoutOverwrite
