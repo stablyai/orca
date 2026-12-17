@@ -1,3 +1,4 @@
+import { capturePtyInputTarget } from '../input-queue'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import {
@@ -79,14 +80,18 @@ export function writeHeldInputAfterMove(
   previousSlot: PtyWindowDeliverySlot | null,
   nextSlot: PtyWindowDeliverySlot | null,
   onHeldInputRefused?: (notice: HeldInputRefusedNotice) => void
-): void {
+): void | Promise<void> {
   if (heldInput.length === 0) {
     return
   }
+  const isCurrent = capturePtyInputTarget(ptyId)
   const writeSegment = (segment: MainHeldPtyInputSegment): boolean | Promise<boolean> => {
+    if (!isCurrent()) {
+      return false
+    }
     const args = { id: ptyId, data: segment.data, inputKind: segment.inputKind }
     if (segment.ackId !== undefined && ptyOwnership.get(ptyId) === LOCAL_EXECUTION_HOST_ID) {
-      return (session.writePtyInputAccepted ?? session.writePtyInput)(args)
+      return session.writePtyInputAccepted(args)
     }
     return session.writePtyInput(args)
   }
@@ -107,14 +112,6 @@ export function writeHeldInputAfterMove(
       )
     }
     segment.onSettled?.(accepted)
-  }
-  const trackTail = (tail: Promise<void>): void => {
-    session.pendingHeldInputWriteByPty.set(ptyId, tail)
-    void tail.finally(() => {
-      if (session.pendingHeldInputWriteByPty.get(ptyId) === tail) {
-        session.pendingHeldInputWriteByPty.delete(ptyId)
-      }
-    })
   }
   const drainRemainingAsync = async (
     firstPending: Promise<boolean>,
@@ -137,36 +134,18 @@ export function writeHeldInputAfterMove(
   }
 
   // Small held input writes synchronously; large pastes chain asynchronously to preserve order.
-  const priorTail = session.pendingHeldInputWriteByPty.get(ptyId)
-  if (!priorTail) {
-    for (let index = 0; index < heldInput.length; index += 1) {
-      const segment = heldInput[index]
-      let result: boolean | Promise<boolean>
-      try {
-        result = writeSegment(segment)
-      } catch (error) {
-        finishSegment(segment, false, error)
-        continue
-      }
-      if (typeof result === 'boolean') {
-        finishSegment(segment, result)
-        continue
-      }
-      trackTail(drainRemainingAsync(result, segment, index + 1))
-      return
+  for (let index = 0; index < heldInput.length; index += 1) {
+    const segment = heldInput[index]
+    let result: boolean | Promise<boolean>
+    try {
+      result = writeSegment(segment)
+    } catch (error) {
+      finishSegment(segment, false, error)
+      continue
     }
-    return
+    if (typeof result !== 'boolean') {
+      return drainRemainingAsync(result, segment, index + 1)
+    }
+    finishSegment(segment, result)
   }
-
-  trackTail(
-    priorTail.then(async () => {
-      for (const segment of heldInput) {
-        try {
-          finishSegment(segment, await writeSegment(segment))
-        } catch (error) {
-          finishSegment(segment, false, error)
-        }
-      }
-    })
-  )
 }

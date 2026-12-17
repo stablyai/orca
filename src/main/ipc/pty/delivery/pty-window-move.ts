@@ -122,63 +122,34 @@ export function setDefaultPtyWindow(
   return nextSlot
 }
 
-/** Moves a PTY to targetWindow (or main when null) using attach-before-detach ordering. */
-export function movePtyToWindow(
+export function completePtyWindowMove(
   session: PtyIpcSession,
-  ptyId: string,
-  targetWindow: PtyRendererDelivery | null,
+  id: string,
+  previous: PtyWindowDeliverySlot | null,
+  next: PtyWindowDeliverySlot | null,
   options?: MovePtyToWindowOptions
-): boolean {
-  let detachedFromSlot: PtyWindowDeliverySlot | null = null
-  let attachedToSlot: PtyWindowDeliverySlot | null = null
-  let moved = session.ptyWindowHolders.movePty(
-    ptyId,
-    targetWindow,
-    (id, previousSlot, nextSlot) => {
-      detachedFromSlot = previousSlot
-      attachedToSlot = nextSlot
-      if (!nextSlot.dispatcherReady && !nextSlot.dispatcherReadyWatchdogTimer) {
-        session.armDispatcherReadyWatchdog(nextSlot)
-      }
-      const releasedInFlight = detachPtyFromSlot(session, id, previousSlot, 'window-move', true)
-      if (releasedInFlight > 0) {
-        notifyCreditReleased(session)
-      }
-    }
-  )
-  if (
-    !moved &&
-    ptyId &&
-    targetWindow === null &&
-    options?.allowUnheldFallback &&
-    !session.ptyWindowHolders.getDefaultWindow()
-  ) {
-    detachedFromSlot = session.ptyWindowHolders.resolveSlot(ptyId)
-    session.ptyWindowHolders.clearHolder(ptyId)
-    let releasedInFlight = 0
-    if (detachedFromSlot) {
-      releasedInFlight = detachPtyFromSlot(session, ptyId, detachedFromSlot, 'window-move', false)
-    }
-    session.producerFlowControl.release(ptyId)
-    session.deletePendingPtyData(ptyId)
-    session.pendingOverflowMarkedPtys.delete(ptyId)
-    session.rendererDeliveryRestoreNeededPtys.delete(ptyId)
-    if (releasedInFlight > 0) {
+): void | Promise<void> {
+  if (previous !== next) {
+    const released = detachPtyFromSlot(session, id, previous, 'window-move', next !== null)
+    if (released > 0) {
       notifyCreditReleased(session)
     }
-    clearFlushTimerIfIdle(session)
-    moved = true
   }
-  if (moved && options?.heldInput && options.heldInput.length > 0) {
-    attachedToSlot ??= session.ptyWindowHolders.resolveLiveSlot(ptyId)
-    writeHeldInputAfterMove(
+  if (!next) {
+    session.producerFlowControl.release(id)
+    session.deletePendingPtyData(id)
+    session.pendingOverflowMarkedPtys.delete(id)
+    session.rendererDeliveryRestoreNeededPtys.delete(id)
+    clearFlushTimerIfIdle(session)
+  }
+  if (options?.heldInput?.length) {
+    return writeHeldInputAfterMove(
       session,
-      ptyId,
+      id,
       options.heldInput,
-      detachedFromSlot,
-      attachedToSlot,
+      previous,
+      next,
       options.onHeldInputRefused
     )
   }
-  return moved
 }

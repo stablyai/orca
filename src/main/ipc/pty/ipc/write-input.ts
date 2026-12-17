@@ -1,5 +1,5 @@
+import { capturePtyInputTarget } from '../input-queue'
 import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
-import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -35,10 +35,6 @@ export function createPtyWriteInput(deps: {
 }): {
   writePtyInput: (args: PtyWritePayload) => boolean | Promise<boolean>
   writePtyInputAccepted: (args: PtyWritePayload) => boolean | Promise<boolean>
-  isPtyWritePayload: (value: unknown) => value is PtyWritePayload
-  isPtyViewportClaimPayload: (value: unknown) => value is PtyViewportClaimPayload
-  isHoldingWindowForPty: (event: IpcMainEvent | IpcMainInvokeEvent, ptyId: string) => boolean
-  isTrustedPtyWindowEvent: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean
 } {
   const { ptyWindowHolders, runtime } = deps
 
@@ -130,9 +126,10 @@ export function createPtyWriteInput(deps: {
       if (typeof tooLarge === 'boolean') {
         return tooLarge ? false : writePtyProviderInputWithinLimit(provider, args, verify)
       }
+      const isCurrent = capturePtyInputTarget(id)
       return tooLarge
         .then((result) => {
-          if (result) {
+          if (result || !isCurrent()) {
             return false
           }
           return writePtyProviderInputWithinLimit(provider, args, verify)
@@ -156,9 +153,10 @@ export function createPtyWriteInput(deps: {
     try {
       let chunk: IteratorResult<string> = { done: false, value: firstChunk }
       let nextChunk: IteratorResult<string> = { done: false, value: secondChunk }
+      const isCurrent = capturePtyInputTarget(id)
       let wroteChunk = false
       while (!chunk.done) {
-        const accepted = writeChunk(provider, id, chunk.value, verify)
+        const accepted = isCurrent() && writeChunk(provider, id, chunk.value, verify)
         if (!(typeof accepted === 'boolean' ? accepted : await accepted)) {
           if (wroteChunk) {
             // An accepted prefix is already in the PTY, so this is not a clean refusal.
@@ -179,36 +177,6 @@ export function createPtyWriteInput(deps: {
       return failedWrite(id, error, verify)
     }
   }
-
-  const isPtyWritePayload = (value: unknown): value is PtyWritePayload =>
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as { id?: unknown }).id === 'string' &&
-    (value as { id: string }).id.length > 0 &&
-    typeof (value as { data?: unknown }).data === 'string' &&
-    (!('requireStartupDialog' in value) ||
-      value.requireStartupDialog === undefined ||
-      typeof value.requireStartupDialog === 'string')
-
-  const isPtyViewportClaimPayload = (value: unknown): value is PtyViewportClaimPayload =>
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as { id?: unknown }).id === 'string' &&
-    (value as { id: string }).id.length > 0 &&
-    typeof (value as { cols?: unknown }).cols === 'number' &&
-    Number.isFinite((value as { cols: number }).cols) &&
-    typeof (value as { rows?: unknown }).rows === 'number' &&
-    Number.isFinite((value as { rows: number }).rows) &&
-    (value as { cols: number }).cols > 0 &&
-    (value as { rows: number }).rows > 0
-
-  const isHoldingWindowForPty = (
-    event: IpcMainEvent | IpcMainInvokeEvent,
-    ptyId: string
-  ): boolean => ptyWindowHolders.isHoldingWindowEvent(event, ptyId)
-
-  const isTrustedPtyWindowEvent = (event: IpcMainEvent | IpcMainInvokeEvent): boolean =>
-    ptyWindowHolders.resolveSlotForSender(event.sender) !== null
 
   const noteRendererPtyInput = (args: PtyWritePayload): void => {
     lastInputAtByPty.set(args.id, performance.now())
@@ -282,12 +250,5 @@ export function createPtyWriteInput(deps: {
     }
   }
 
-  return {
-    writePtyInput,
-    writePtyInputAccepted,
-    isPtyWritePayload,
-    isPtyViewportClaimPayload,
-    isHoldingWindowForPty,
-    isTrustedPtyWindowEvent
-  }
+  return { writePtyInput, writePtyInputAccepted }
 }

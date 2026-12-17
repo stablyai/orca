@@ -6,6 +6,7 @@ import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { setPtyHostBindings, type PtyIpcSurface } from '../pty-host-bindings'
 import { createPtyIpcSession, type PtyIpcSession, type PtyRendererDelivery } from '../session'
 import { wirePtyIpcSession } from './wire-session'
+import { installPtyRendererInput } from '../ipc/renderer-input'
 import { installPtyWriteIpcHandlers } from '../ipc/write'
 import { installPtyResizeVisibilityIpc } from '../ipc/resize-visibility'
 import { installPtySerializeBufferIpc } from '../ipc/serialize-buffer'
@@ -230,11 +231,8 @@ export function setupHarness(
     runtime: options?.runtime
   })
   wirePtyIpcSession(session)
-  installPtyWriteIpcHandlers({
-    ptyWindowHolders: session.ptyWindowHolders,
-    pendingHeldInputWriteByPty: session.pendingHeldInputWriteByPty,
-    runtime: options?.runtime
-  })
+  installPtyRendererInput(session, () => session)
+  installPtyWriteIpcHandlers(session)
   installPtyResizeVisibilityIpc(session)
   installPtySerializeBufferIpc(session)
 

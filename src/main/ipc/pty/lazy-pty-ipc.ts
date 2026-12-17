@@ -1,3 +1,5 @@
+import { PtyInputQueue } from './input-queue'
+import { installPtyRendererInput } from './ipc/renderer-input'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { installIdlePtyWindows } from './delivery/idle-pty-windows'
 import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
@@ -24,14 +26,14 @@ async function loadHandlers() {
     attachMainPtyWindow,
     detachMainPtyWindow,
     createPtyProviderListeners,
-    writeHeldInputAfterMove
+    completePtyWindowMove
   } = await import('./register-handlers')
   return {
     installPtySession,
     attachMainPtyWindow,
     detachMainPtyWindow,
     createPtyProviderListeners,
-    writeHeldInputAfterMove
+    completePtyWindowMove
   }
 }
 
@@ -48,47 +50,79 @@ function reportError(error: unknown): void {
 }
 
 function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTerminalCliShim) {
-  const windows = installIdlePtyWindows(load, reportError)
-  const { holders } = windows
-  const startup = installPtyBootstrap(args, installCliShim)
   let loaded: Loaded | undefined
   let loading: Promise<Loaded> | undefined
+  let failed = false
+  const inputQueue = new PtyInputQueue(() => (loaded ? undefined : load()))
+  const windows = installIdlePtyWindows(
+    inputQueue,
+    () => !loading,
+    (...params) => loaded!.handlers.completePtyWindowMove(loaded!.session, ...params)
+  )
+  const { holders } = windows
+  const startup = installPtyBootstrap(args, installCliShim, () =>
+    loaded || failed ? undefined : loading
+  )
+  installPtyRendererInput(
+    { runtime: args.runtime, ptyWindowHolders: holders, inputQueue },
+    () => loaded!.session
+  )
   const channels = createLazyPtyChannels(windows, args, load, () => !!loading, reportError)
 
   function load(): Promise<Loaded> {
-    loading ??= loadHandlers().then((handlers) => {
-      if (isHostShuttingDown()) {
-        throw new LocalPtyHostShuttingDownError()
-      }
-      let controller!: PtySessionController
-      const session = channels.register(() =>
-        handlers.installPtySession(args, startup, {
-          windowState: {
-            ptyWindowHolders: holders,
-            retiredRejectedPtyIds: providerDeps.retiredRejectedPtyIds
-          },
-          publish(deps, methods) {
-            channels.publish()
-            controller = methods
-            Object.assign(providerDeps, deps)
-            Object.assign(runtimeController, methods)
-          }
-        })
-      )
-      windows.adopt(session)
-      const main = holders.getDefaultWindow()
-      if (main) {
-        handlers.attachMainPtyWindow(main)
-      }
-      loaded = {
-        handlers,
-        session,
-        controller,
-        listeners: handlers.createPtyProviderListeners(session)
-      }
-      return loaded
-    })
+    if (isHostShuttingDown()) {
+      return Promise.reject(new LocalPtyHostShuttingDownError())
+    }
+    if (!loading) {
+      failed = false
+      // Only import failures are retryable. Installation can already have bound process-wide listeners.
+      loading = loadHandlers().then(install, (error) => {
+        loading = undefined
+        throw error
+      })
+      void loading.catch((error) => {
+        failed = true
+        reportError(error)
+      })
+    }
     return loading
+  }
+
+  function install(handlers: Handlers): Loaded {
+    if (isHostShuttingDown()) {
+      throw new LocalPtyHostShuttingDownError()
+    }
+    let controller!: PtySessionController
+    let dependencies!: PtyRuntimeControllerDeps
+    const session = channels.register(() =>
+      handlers.installPtySession(args, startup, {
+        windowState: {
+          ptyWindowHolders: holders,
+          inputQueue,
+          retiredRejectedPtyIds: providerDeps.retiredRejectedPtyIds
+        },
+        publish(deps, methods) {
+          dependencies = deps
+          controller = methods
+        }
+      })
+    )
+    windows.adopt(session)
+    const main = holders.getDefaultWindow()
+    if (main) {
+      handlers.attachMainPtyWindow(main)
+    }
+    const live = {
+      handlers,
+      session,
+      controller,
+      listeners: handlers.createPtyProviderListeners(session)
+    }
+    channels.publish()
+    Object.assign(providerDeps, dependencies)
+    Object.assign(runtimeController, controller)
+    loaded = live
+    return live
   }
 
   function dispatch(run: (live: Loaded) => void): void {
@@ -104,6 +138,7 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
     runtime: args.runtime,
     store: args.store,
     ...startup,
+    inputQueue,
     finishPtyShutdown,
     shutdownProviderAndDetectExit,
     retiredRejectedPtyIds: new Map<string, NodeJS.Timeout>(),
@@ -111,7 +146,7 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
       dispatch(({ session }) => session.rememberSyntheticKillExit(id, incarnation)),
     sendPtyExitToRenderer: (event) =>
       dispatch(({ session }) => session.sendPtyExitToRenderer(event))
-  } satisfies Partial<PtyRuntimeControllerDeps>
+  } satisfies Partial<PtyRuntimeControllerDeps> & Pick<PtyIpcSession, 'inputQueue'>
   const runtimeController = installPtyProviderController(
     providerDeps,
     {
@@ -158,10 +193,15 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
       }
     }
   }
-  function onLiveSessions(): void {
-    if (!loading && !isHostShuttingDown()) {
-      void load().catch(reportError)
+  function onLiveSessions(): boolean {
+    if (isHostShuttingDown()) {
+      return false
     }
+    const admitted = !failed
+    if (!loading) {
+      void load()
+    }
+    return admitted
   }
   return { attach, onLiveSessions }
 }

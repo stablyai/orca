@@ -1,6 +1,7 @@
 import type { PtyIpcSurface } from '../pty-host-bindings'
 
-const PTY_INSPECTION_CHANNELS = [
+const PTY_BOOTSTRAP_HANDLES = [
+  'pty:writeAccepted',
   'pty:listSessions',
   'pty:hasPty',
   'pty:hasChildProcesses',
@@ -36,13 +37,11 @@ export const PTY_IPC_HANDLE_CHANNELS = [
   'pty:getRendererDeliveryDebugSnapshot',
   'pty:resetRendererDeliveryDebug',
   'pty:reportRendererDeliveryState',
-  'pty:writeAccepted',
   'pty:evaluateDraftHook'
 ] as const
 
 export const PTY_IPC_ON_CHANNELS = [
   'pty:noteUserInput',
-  'pty:claimViewport',
   'pty:resize',
   'pty:reportGeometry',
   'pty:setActiveRendererPty',
@@ -53,7 +52,6 @@ export const PTY_IPC_ON_CHANNELS = [
   'pty:clearBuffer',
   'pty:resetInputModes',
   'pty:rendererDispatcherReady',
-  'pty:write',
   'pty:ackColdRestore',
   'pty:hiddenOutputRestoreApplied',
   'pty:ackData',
@@ -62,10 +60,10 @@ export const PTY_IPC_ON_CHANNELS = [
 ] as const
 
 export function clearPtyIpcChannels(ipcMain: PtyIpcSurface): void {
-  for (const channel of [...PTY_INSPECTION_CHANNELS, ...PTY_IPC_HANDLE_CHANNELS]) {
+  for (const channel of [...PTY_BOOTSTRAP_HANDLES, ...PTY_IPC_HANDLE_CHANNELS]) {
     ipcMain.removeHandler(channel)
   }
-  for (const channel of PTY_IPC_ON_CHANNELS) {
+  for (const channel of [...PTY_IPC_ON_CHANNELS, 'pty:claimViewport', 'pty:write']) {
     ipcMain.removeAllListeners(channel)
   }
 }

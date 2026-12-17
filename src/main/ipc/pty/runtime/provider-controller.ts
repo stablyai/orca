@@ -1,3 +1,4 @@
+import type { PtyIpcSession } from '../session'
 import type { RuntimePtyController } from '../../../runtime/terminal/lifecycle/runtime-pty-controller-contract'
 import {
   getLocalPtyProvider,
@@ -48,16 +49,14 @@ import { observeInProcessWorkerExits } from './in-process-exit-observer'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
 type ProviderDeps = PtyRuntimeKillDeps &
-  Pick<
-    PtyRuntimeControllerDeps,
-    'getLocalPtyStartupPromise' | 'pendingHeldInputWriteByPty' | 'invalidateHiddenRendererPtyTail'
-  >
+  Pick<PtyIpcSession, 'inputQueue'> &
+  Pick<PtyRuntimeControllerDeps, 'getLocalPtyStartupPromise' | 'invalidateHiddenRendererPtyTail'>
 
 // Inventory and synchronous writes must work before a renderer or a terminal exists.
 export function installPtyProviderController(
   deps: ProviderDeps,
   session: PtySessionController,
-  onActivity?: () => void
+  onActivity?: () => boolean
 ): RuntimePtyController {
   observeInProcessWorkerExits(deps.runtime)
   const controller: RuntimePtyController = {
@@ -85,11 +84,12 @@ export function installPtyProviderController(
       return resumeLocalAutomaticWork(getLocalPtyProvider(), preview)
     },
     write: (ptyId, data, inputKind) => {
-      onActivity?.()
+      if (onActivity?.() === false) {
+        return false
+      }
       return writePtyFromRuntimeController(deps, ptyId, data, inputKind)
     },
     writeWithSettlement: (ptyId, data, inputKind) => {
-      onActivity?.()
       return writePtyFromRuntimeController(deps, ptyId, data, inputKind, {
         waitForSettlement: true
       })

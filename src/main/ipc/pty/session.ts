@@ -1,3 +1,4 @@
+import { PtyInputQueue } from './input-queue'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -70,7 +71,7 @@ export type PtyIpcSession = {
   pendingDataDropWarnedPtys: Set<string>
   producerFlowControl: PtyProducerFlowController
   backgroundedDeliverySyncByPty: Map<string, boolean>
-  pendingHeldInputWriteByPty: Map<string, Promise<void>>
+  inputQueue: PtyInputQueue
   announcedSpawnedIncarnationByPty: Map<
     string,
     {
@@ -178,7 +179,7 @@ export type PtyIpcSession = {
   ) => boolean
   setDefaultWindow: (window: PtyRendererDelivery | null | undefined) => PtyWindowDeliverySlot | null
   writePtyInput: (args: PtyWritePayload) => boolean | Promise<boolean>
-  writePtyInputAccepted?: (args: PtyWritePayload) => boolean | Promise<boolean>
+  writePtyInputAccepted: (args: PtyWritePayload) => boolean | Promise<boolean>
 }
 
 const unsetSessionFn = (): never => {
@@ -188,6 +189,7 @@ const unsetSessionFn = (): never => {
 export function createPtyIpcSession(args: {
   mainWindow?: PtyRendererDelivery
   ptyWindowHolders?: PtyWindowHolderRegistry
+  inputQueue?: PtyInputQueue
   retiredRejectedPtyIds?: Map<string, NodeJS.Timeout>
   runtime?: OrcaRuntimeService
   store?: Store
@@ -228,7 +230,7 @@ export function createPtyIpcSession(args: {
       resumeProducer: (id) => tryGetProviderForPty(id)?.resumeProducer?.(id)
     }),
     backgroundedDeliverySyncByPty: new Map(),
-    pendingHeldInputWriteByPty: new Map(),
+    inputQueue: args.inputQueue ?? new PtyInputQueue(),
     announcedSpawnedIncarnationByPty: new Map(),
     syntheticKillExitPtyIds: new Map(),
     retiredRejectedPtyIds: args.retiredRejectedPtyIds ?? new Map(),
@@ -265,7 +267,8 @@ export function createPtyIpcSession(args: {
     getRendererInFlightCharsForPty: unsetSessionFn,
     movePtyToWindow: unsetSessionFn,
     setDefaultWindow: unsetSessionFn,
-    writePtyInput: unsetSessionFn
+    writePtyInput: unsetSessionFn,
+    writePtyInputAccepted: unsetSessionFn
   }
 
   session.pendingData = new PtyPendingDataDrainQueue(

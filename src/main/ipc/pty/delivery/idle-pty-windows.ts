@@ -10,18 +10,17 @@ import {
 import {
   PtyWindowHolderRegistry,
   setActivePtyWindowHolderBridges,
-  settleHeldPtyInput,
   type PtyWindowDeliverySlot
 } from './pty-window-holder'
 import type { PtyIpcSession, PtyRendererDelivery } from '../session'
-import type { writeHeldInputAfterMove } from './pty-held-input-drain'
-
-type Handlers = { writeHeldInputAfterMove: typeof writeHeldInputAfterMove }
+import type { PtyInputQueue } from '../input-queue'
+import { createPtyWindowMoveHandler, type CompletePtyWindowMove } from './commit-pty-window-move'
 
 // Window identity, readiness and ownership exist even when there is no terminal to deliver to.
 export function installIdlePtyWindows(
-  load: () => Promise<{ session: PtyIpcSession; handlers: Handlers }>,
-  reportError: (error: unknown) => void
+  inputQueue: PtyInputQueue,
+  isIdle: () => boolean,
+  complete: CompletePtyWindowMove
 ) {
   const holders = new PtyWindowHolderRegistry()
   const counters = { rendererLifecycleResetCount: 0, rendererDispatcherReadyForcedCount: 0 }
@@ -70,45 +69,7 @@ export function installIdlePtyWindows(
     clearHolder: (id) => holders.clearHolder(id),
     setDefaultWindow,
     dispose: () => holders.dispose(),
-    movePtyToWindow(id, window, options) {
-      const previous = holders.resolveSlot(id)
-      let moved = holders.movePty(id, window, (_id, _previous, next) => {
-        if (!next.dispatcherReady && !next.dispatcherReadyWatchdogTimer) {
-          watch(next)
-        }
-      })
-      if (
-        !moved &&
-        id &&
-        window === null &&
-        options?.allowUnheldFallback &&
-        !holders.getDefaultWindow()
-      ) {
-        holders.clearHolder(id)
-        moved = true
-      }
-      const input = options?.heldInput
-      if (moved && input?.length) {
-        const next = holders.resolveLiveSlot(id)
-        // The synchronous move already committed. Never overwrite a later move on import completion.
-        void load()
-          .then(({ handlers, session }) =>
-            handlers.writeHeldInputAfterMove(
-              session,
-              id,
-              input,
-              previous,
-              next,
-              options?.onHeldInputRefused
-            )
-          )
-          .catch((error) => {
-            settleHeldPtyInput(input, false)
-            reportError(error)
-          })
-      }
-      return moved
-    }
+    movePtyToWindow: createPtyWindowMoveHandler(holders, inputQueue, watch, complete, isIdle)
   })
 
   return {

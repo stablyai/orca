@@ -104,14 +104,11 @@ async function hydrateLocalPtyRegistry(
   const verifiedFolderWorktreeIds = getVerifiedFolderWorktreeIds(store, repoCatalog)
   const liveGitWorktreeIdsByKey = new Map<string, string | null>()
   const resolvedRepoIds = new Set<string>()
-  let inventory = await collectSessionInfos(provider, signal)
+  let inventory = await collectSessionInfos(provider, signal, onLiveSessions)
   let complete = inventory.complete
   let alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
 
   for (;;) {
-    if (inventory.sessions.length) {
-      onLiveSessions?.()
-    }
     const referencedRepos = new Map<string, Repo>()
     for (const info of inventory.sessions) {
       if (alreadyRegistered.has(info.sessionId)) {
@@ -265,7 +262,8 @@ function getVerifiedFolderWorktreeIds(store: Store, repoCatalog: LocalRepoCatalo
 
 async function collectSessionInfos(
   provider: DaemonProvider,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onLiveSessions?: () => void
 ): Promise<DaemonInventory> {
   const results = await Promise.all(
     getAllDaemonAdapters(provider).map(async (adapter) => {
@@ -276,6 +274,10 @@ async function collectSessionInfos(
           signal
         )
         throwIfSignalAborted(signal)
+        if (sessions.length && onLiveSessions) {
+          onLiveSessions()
+          onLiveSessions = undefined
+        }
         return { complete: true, sessions }
       } catch (error) {
         throwIfSignalAborted(signal)
@@ -287,14 +289,8 @@ async function collectSessionInfos(
       }
     })
   )
-  const sessions: SessionInfo[] = []
-  for (const result of results) {
-    for (const session of result.sessions) {
-      sessions.push(session)
-    }
-  }
   return {
     complete: results.length > 0 && results.every((result) => result.complete),
-    sessions
+    sessions: results.flatMap((result) => result.sessions)
   }
 }

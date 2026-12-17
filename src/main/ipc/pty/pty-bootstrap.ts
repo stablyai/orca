@@ -24,7 +24,7 @@ export type InstallPtyIpcArgs = {
 }
 
 export type DesktopPtyBootstrap = {
-  windowState: Pick<PtyIpcSession, 'ptyWindowHolders' | 'retiredRejectedPtyIds'>
+  windowState: Pick<PtyIpcSession, 'ptyWindowHolders' | 'retiredRejectedPtyIds' | 'inputQueue'>
   publish(deps: PtyRuntimeControllerDeps, controller: PtySessionController): void
 }
 
@@ -32,7 +32,8 @@ export type InstallTerminalCliShim = typeof ensureLinuxTerminalOrcaCliShimDir
 
 export function installPtyBootstrap(
   args: InstallPtyIpcArgs,
-  installCliShim: InstallTerminalCliShim
+  installCliShim: InstallTerminalCliShim,
+  pendingDispatch?: () => Promise<unknown> | undefined
 ) {
   if (process.platform === 'linux') {
     const appEnvironment = getAppEnvironment()
@@ -47,6 +48,7 @@ export function installPtyBootstrap(
   installTerminalViewAttributesIpc(args)
   installPowerSignalBreadcrumbs()
   installPtyInspectIpcHandlers({
+    pendingDispatch,
     getLocalPtyProviderStartupPromise: startupPromises.getLocalPtyProviderStartupPromise,
     ptyRecordOf: (ptyId) => args.runtime?.ptyRecordOf(ptyId)
   })

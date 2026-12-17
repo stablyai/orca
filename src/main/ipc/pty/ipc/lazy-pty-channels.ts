@@ -87,7 +87,7 @@ export function createLazyPtyChannels(
         listeners.get(channel)!(event, ...args)
         return
       }
-      if (channel === 'pty:rendererDispatcherReady' && !isLoading()) {
+      if (channel === 'pty:rendererDispatcherReady') {
         windows.markReady(event.sender)
         return
       }
