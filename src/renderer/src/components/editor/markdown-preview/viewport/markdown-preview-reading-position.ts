@@ -1,9 +1,20 @@
+// Keep the tab marker bounded even in a document made entirely of repeated blocks.
+const PASSAGE_RADIUS = 16
+
+type ReadingPassage = {
+  signatures: string[]
+  offset: number
+  index: number
+  blockCount: number
+}
+
 export type MarkdownReadingPosition = {
   signature: string
   previous: string | undefined
   next: string | undefined
   occurrence: number
   copies: number
+  passage: ReadingPassage | null
 }
 
 export function recordMarkdownReadingPosition<T>(
@@ -33,7 +44,8 @@ export function recordMarkdownReadingPosition<T>(
     previous: index > 0 ? signatureOf(rows[index - 1]) : undefined,
     next: index + 1 < rows.length ? signatureOf(rows[index + 1]) : undefined,
     occurrence,
-    copies
+    copies,
+    passage: copies > 1 ? recordPassage(rows, index, signatureOf) : null
   }
 }
 
@@ -42,6 +54,13 @@ export function findMarkdownReadingPosition<T>(
   position: MarkdownReadingPosition,
   signatureOf: (row: T) => string | undefined
 ): number | null {
+  // Moving one copy past another changes the reader’s ordinal without changing the count.
+  if (position.passage) {
+    const index = findPassage(rows, position.passage, signatureOf)
+    if (index !== null) {
+      return index
+    }
+  }
   let occurrence = 0
   let sameOccurrence: number | null = null
   let sameContext: number | null = null
@@ -67,4 +86,81 @@ export function findMarkdownReadingPosition<T>(
   }
   // An added or removed copy makes the ordinal unreliable. Only follow unique neighbors.
   return ambiguous ? null : sameContext
+}
+
+function uniqueIndices<T>(
+  rows: readonly T[],
+  candidates: readonly (string | undefined)[],
+  signatureOf: (row: T) => string | undefined
+): Map<string, number> {
+  const indices = new Map<string, number>()
+  for (const key of candidates) {
+    if (key) {
+      indices.set(key, -1)
+    }
+  }
+  for (let i = 0; i < rows.length && indices.size > 0; i++) {
+    const key = signatureOf(rows[i])
+    if (!key) {
+      continue
+    }
+    const previous = indices.get(key)
+    if (previous === -1) {
+      indices.set(key, i)
+    } else if (previous !== undefined) {
+      indices.delete(key)
+    }
+  }
+  return indices
+}
+
+function recordPassage<T>(
+  rows: readonly T[],
+  index: number,
+  signatureOf: (row: T) => string | undefined
+): ReadingPassage | null {
+  const first = Math.max(index - PASSAGE_RADIUS, 0)
+  const keys = rows.slice(first, index + PASSAGE_RADIUS + 1).map(signatureOf)
+  const unique = uniqueIndices(rows, keys, signatureOf)
+  const center = index - first
+  const start = keys.findLastIndex((key, i) => i < center && key && unique.has(key))
+  const end = keys.findIndex((key, i) => i > center && key && unique.has(key))
+  if (start === -1 || end === -1) {
+    return null
+  }
+  const signature = keys[center]
+  const signatures = keys.slice(start, end + 1)
+  if (
+    !signature ||
+    !signatures.every((key): key is string => !!key) ||
+    signatures.indexOf(signature) !== signatures.lastIndexOf(signature)
+  ) {
+    return null
+  }
+  return { signatures, index, offset: center - start, blockCount: rows.length }
+}
+
+function findPassage<T>(
+  rows: readonly T[],
+  passage: ReadingPassage,
+  signatureOf: (row: T) => string | undefined
+): number | null {
+  const { signatures, index, offset, blockCount } = passage
+  const first = signatures[0]
+  const last = signatures.at(-1)
+  if (!first || !last) {
+    return null
+  }
+  const unique = uniqueIndices(rows, [first, last], signatureOf)
+  const start = unique.get(first)
+  if (start === undefined || start < 0 || unique.get(last) !== start + signatures.length - 1) {
+    return null
+  }
+  // Don't chase a matching passage across the document when the edits cannot explain that shift.
+  const shift = start + offset - index
+  const delta = rows.length - blockCount
+  if (shift < Math.min(0, delta) || shift > Math.max(0, delta)) {
+    return null
+  }
+  return signatures.every((key, i) => signatureOf(rows[start + i]) === key) ? start + offset : null
 }
