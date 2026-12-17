@@ -157,7 +157,7 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     return { drain, clock, requests, notes }
   }
 
-  it('keeps cards disabled by default and redacts local paths across every modal field', () => {
+  it('defaults cards off and redacts local paths across every modal field', () => {
     expect(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED).toBe(false)
     const q = {
       prompt: 'Edit /Users/alice/repo/config/prod.yaml?',
@@ -479,5 +479,102 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     await flush(60)
     expect([r3.length, store.slackIntentsDirtyPage('acct-1', 'host-1').length]).toEqual([5, 0])
     ;[drain, d2, d3, store].forEach((x) => x.dispose())
+  })
+
+  it('defaults off, enables live on toggle without retroactive spam, and retires open intents with continue_in_orca on disable', async () => {
+    const { store } = openDb()
+    // Default OFF: asking an item creates zero intents.
+    const earlierUid = addItem(store, 'Asked while off', ORIGIN, 1500)
+    store.set(earlierUid, { status: 'needs_you', comment: 'Should stay in Orca?' }, BOT, 1600)
+    expect(store.slackIntentsDirty()).toEqual([])
+
+    // Toggle OFF -> ON: new ask creates an intent; older already-open item is not retroactively spammed.
+    let cloudHasFeature = false
+    let enabled = true
+    store.setSlackIntentsEnabled(true)
+    const uid = addItem(store, 'Gated activation', ORIGIN, 1900)
+    store.set(uid, { status: 'needs_you', comment: 'Ready to ship?' }, BOT, 2000)
+    expect(store.slackIntentsForItem(earlierUid)).toEqual([])
+
+    const { drain, requests } = makeDrain(() => store, {
+      enabled: () => enabled,
+      cloudFeatures: () =>
+        cloudHasFeature ? new Set([CONNECTOR_ITEM_ASK_CARD_FEATURE]) : new Set()
+    })
+
+    // Without cloud advertisement, opted-in host sends nothing.
+    drain.nudge()
+    await flush()
+    expect(requests).toEqual([])
+
+    // Once both peers advertise item.ask.card and hello answers, the open sync proceeds immediately.
+    cloudHasFeature = true
+    drain.onHello()
+    await flush()
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toMatchObject({ itemUid: uid, state: 'open' })
+
+    // Toggle ON -> OFF: stops new intents and immediately retires currently open intents with continue_in_orca.
+    enabled = false
+    store.setSlackIntentsEnabled(false)
+    await drain.onDisabled()
+    await flush()
+    expect(requests).toHaveLength(2)
+    expect(requests[1]).toMatchObject({
+      itemUid: uid,
+      state: 'terminal',
+      reason: 'continue_in_orca'
+    })
+    expect(store.slackIntentsDirty()).toEqual([])
+
+    const uid2 = addItem(store, 'Suppressed open', ORIGIN, 2500)
+    store.set(uid2, { status: 'needs_you', comment: 'Should not open?' }, BOT, 2600)
+    drain.nudge()
+    await flush()
+    expect(store.slackIntentsForItem(uid2)).toEqual([])
+    expect(requests).toHaveLength(2)
+    ;[drain, store].forEach((x) => x.dispose())
+  })
+
+  it('retires leftover open intents with continue_in_orca on startup recovery when disabled', async () => {
+    const { path, store } = openDb({ slackIntentsEnabled: true })
+    const postedUid = addItem(store, 'Posted before crash', ORIGIN, 1000)
+    store.set(postedUid, { status: 'needs_you', comment: 'Ship now?' }, BOT, 1100)
+    const postedCycle = store.get(postedUid)!.questionEvent!
+    store.ackSlackIntent(postedUid, postedCycle, 1)
+    const unackedUid = addItem(store, 'In-flight before crash', ORIGIN, 1200)
+    store.set(unackedUid, { status: 'needs_you', comment: 'Also check this?' }, BOT, 1300)
+    const otherHostUid = addItem(store, 'Another host card', { ...ORIGIN, hostId: 'host-2' }, 1400)
+    store.set(otherHostUid, { status: 'needs_you', comment: 'Other host?' }, BOT, 1500)
+    store.dispose()
+
+    const reopened = BotItemsStore.open(path, { slackIntentsEnabled: false })
+    const { drain, requests } = makeDrain(() => reopened, { enabled: () => false })
+    await drain.startRecovery()
+    await flush()
+
+    expect(requests).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          itemUid: postedUid,
+          cycle: postedCycle,
+          state: 'terminal',
+          reason: 'continue_in_orca'
+        }),
+        expect.objectContaining({
+          itemUid: unackedUid,
+          state: 'terminal',
+          reason: 'continue_in_orca'
+        })
+      ])
+    )
+    expect(requests).toHaveLength(2)
+    expect(reopened.slackIntentsDirtyPage('acct-1', 'host-1')).toEqual([])
+    expect(reopened.slackIntentsForItem(otherHostUid)[0]?.state).toBe('open')
+
+    await drain.startRecovery()
+    await flush()
+    expect(requests).toHaveLength(2)
+    ;[drain, reopened].forEach((x) => x.dispose())
   })
 })
