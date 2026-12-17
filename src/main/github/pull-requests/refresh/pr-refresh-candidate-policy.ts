@@ -1,5 +1,6 @@
 import { shouldAcceptMergedFallbackPR } from '../../../../shared/github/pull-requests/refresh/pr-branch-fallback-rule'
 import {
+  isMergeabilityPending,
   settledForegroundAgeMs,
   reviewRefreshIntervalMs,
   scaleReviewRefreshInterval,
@@ -20,7 +21,6 @@ import type { readTimedPROutcome } from '../../client/lookup/pr-last-outcome'
 import { cachedPRBranchOutcome, type prBranchReadKeys } from '../../client/lookup/pr-read-identity'
 import type { PRBranchReadRequest } from '../../client/lookup/pr-branch-read-resources'
 
-export const MANUAL_MERGEABILITY_PENDING_REFRESH_MS = 2_500
 export const POST_PUSH_DELAY_MS = 2_500
 
 type PRBranchLookupCandidate = Pick<
@@ -247,7 +247,15 @@ export function refreshIntervalForCandidate(
   candidate: GitHubPRRefreshCandidate,
   cadence?: PRAutoRefreshCadence
 ): number {
-  if (candidate.cachedFetchedAt != null && !hasStaleHead(candidate)) {
+  const fresh = candidate.cachedFetchedAt != null && !hasStaleHead(candidate)
+  const mergeabilityPending =
+    fresh &&
+    isMergeabilityPending({
+      state: candidate.cachedPRState,
+      mergeable: candidate.cachedMergeable,
+      mergeStateStatus: candidate.cachedMergeStateStatus
+    })
+  if (fresh && !mergeabilityPending) {
     const quiet = quietPRIntervalForCandidate(candidate)
     if (quiet !== null) {
       return scaleReviewRefreshInterval(quiet, cadence) ?? Number.POSITIVE_INFINITY
@@ -259,7 +267,8 @@ export function refreshIntervalForCandidate(
         state: candidate.cachedPRState,
         checksStatus: candidate.cachedChecksStatus,
         hasReview: candidate.cachedHasPR,
-        selected: candidate.isSelected
+        selected: candidate.isSelected,
+        mergeabilityPending
       },
       cadence
     ) ?? Number.POSITIVE_INFINITY
@@ -275,14 +284,16 @@ export function freshTimedPROutcome(
     return null
   }
   const outcome = cached.outcome
+  const mergeabilityPending = outcome.kind === 'found' && isMergeabilityPending(outcome.pr)
   const interval =
-    cached.quietIntervalMs !== null
+    cached.quietIntervalMs !== null && !mergeabilityPending
       ? scaleReviewRefreshInterval(cached.quietIntervalMs)
       : reviewRefreshIntervalMs({
           state: outcome.kind === 'found' ? outcome.pr.state : null,
           checksStatus: outcome.kind === 'found' ? outcome.pr.checksStatus : null,
           hasReview: outcome.kind === 'found',
-          selected: true
+          selected: true,
+          mergeabilityPending
         })
   return interval === null || Date.now() - outcome.fetchedAt < interval ? outcome : null
 }
@@ -307,19 +318,6 @@ export function foregroundExposureAgeMs(
   return foreground && defaultInterval < refreshIntervalForCandidate(candidate)
     ? defaultInterval
     : null
-}
-
-function hasResolvedMergeStateStatus(status: string | null | undefined): boolean {
-  return status === 'CLEAN' || status === 'BEHIND' || status === 'BLOCKED'
-}
-
-export function isMergeabilityPendingOutcome(outcome: PRRefreshOutcome): boolean {
-  return (
-    outcome.kind === 'found' &&
-    outcome.pr.state === 'open' &&
-    outcome.pr.mergeable === 'UNKNOWN' &&
-    !hasResolvedMergeStateStatus(outcome.pr.mergeStateStatus)
-  )
 }
 
 export function sameAliasRequestIdentity(

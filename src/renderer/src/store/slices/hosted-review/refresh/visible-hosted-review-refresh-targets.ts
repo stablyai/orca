@@ -6,7 +6,10 @@ import {
   getSettingsFocusedExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { reviewRefreshIntervalMs } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+import {
+  isMergeabilityPending,
+  reviewRefreshIntervalMs
+} from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
   buildPRRefreshCandidate,
   findWorktreeReviewOwner,
@@ -187,7 +190,12 @@ export function getVisibleHostedReviewRefreshTargets(
       state: review?.state,
       checksStatus: usePR ? prEntry.data?.checksStatus : hostedEntry?.data?.status,
       hasReview: review ? true : fetchedAt !== null ? false : null,
-      selected
+      selected,
+      // Other providers always report UNKNOWN, so only GitHub's pending answer shortens the interval.
+      mergeabilityPending:
+        !!review &&
+        (usePR || hostedEntry?.data?.provider === 'github') &&
+        isMergeabilityPending(review)
     }
     const target = withBridgeFlag(repo, {
       key,
