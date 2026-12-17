@@ -13,10 +13,9 @@ import type {
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { Delivery } from '../external-conversations/external-conversation-types'
 import { FakeLarkServer, type FakeLarkAppConfig } from './__tests__/fake-lark-server'
-import { larkReplyAccount } from './lark-bridge'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
-import { larkConversationExternalId } from './lark-message-text'
+import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import { LarkStateStore } from './lark-state-store'
 
 const APP_SCOUT = 'cli_c1d2e3f4a5b60001'
