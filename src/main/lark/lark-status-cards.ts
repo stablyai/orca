@@ -9,7 +9,7 @@ import {
 } from './lark-bridge-delivery'
 import { buildStatusCard, type LarkCardStep } from './lark-cards'
 import { doneLarkTurnStepFields, type LarkTurnActivityState } from './lark-turn-progress'
-import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
+import { parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import {
@@ -18,6 +18,7 @@ import {
   isStatusCardRecalling,
   isStatusCardUpdating
 } from './lark-status-card-patch'
+import { sweepLarkOrphanStatusCards } from './lark-status-card-updater'
 
 export type LarkTurnContext = LarkDeliveryTarget &
   LarkTurnActivityState & { inboundMessageId: string }
@@ -101,24 +102,31 @@ export async function openLarkTurn(
   turnUi: LarkTurnUi,
   stateStore: LarkStateStore,
   client: LarkRestClient,
-  input: Parameters<LarkTurnUi['open']>[0]
+  input: Parameters<LarkTurnUi['open']>[0],
+  onRecallFailed?: (appId: string) => void
 ): Promise<LarkTurnSlot> {
   const slot = await turnUi.open(input)
   if (!slot.active || !slot.statusRef) {
     return slot
   }
+  const recall = (appId: string, messageId: string) =>
+    void deletePendingStatusCard(client, stateStore, appId, messageId).then((settled) => {
+      if (!settled) {
+        onRecallFailed?.(appId)
+      }
+    })
   for (const prev of turnUi.turns.get(slot.externalId) ?? []) {
     if (prev !== slot && prev.statusRef && prev.statusRef !== slot.statusRef) {
       const old = prev.statusRef
       prev.statusRef = undefined
       clearTrailingPatchTimer(prev.meta)
       turnUi.detachStatusStop(prev.accountId, old, prev.turnId, true)
-      void deletePendingStatusCard(client, stateStore, prev.accountId, old)
+      recall(prev.accountId, old)
     }
   }
   for (const c of stateStore.listPendingStatusCards(slot.accountId, slot.externalId)) {
     if (c.messageId !== slot.statusRef) {
-      void deletePendingStatusCard(client, stateStore, slot.accountId, c.messageId)
+      recall(slot.accountId, c.messageId)
     }
   }
   return slot
@@ -128,7 +136,12 @@ export async function releaseLarkTurn(
   turnUi: LarkTurnUi,
   externalId: string,
   slot: LarkTurnSlot,
-  merge: boolean
+  merge: boolean,
+  cleanup?: {
+    client: LarkRestClient
+    stateStore: LarkStateStore
+    onRecallFailed?: (appId: string) => void
+  }
 ): Promise<void> {
   const q = turnUi.turns.get(externalId)
   const idx = q ? q.indexOf(slot) : -1
@@ -141,11 +154,28 @@ export async function releaseLarkTurn(
     turnUi.stopSlot(slot, false)
     running.deliveryIds.push(...slot.deliveryIds)
     if (slot.statusRef) {
+      const replaced =
+        running.statusRef && running.statusRef !== slot.statusRef ? running.statusRef : undefined
       clearTrailingPatchTimer(running.meta)
       running.statusRef = slot.statusRef
       running.lastUpdatedAt = slot.lastUpdatedAt
       turnUi.bindStatusStop(running, running.statusRef)
       await turnUi.persist(running)
+      if (replaced) {
+        turnUi.detachStatusStop(running.accountId, replaced, running.turnId, true)
+        if (cleanup) {
+          void deletePendingStatusCard(
+            cleanup.client,
+            cleanup.stateStore,
+            running.accountId,
+            replaced
+          ).then((settled) => {
+            if (!settled) {
+              cleanup.onRecallFailed?.(running.accountId)
+            }
+          })
+        }
+      }
     }
     return
   }
@@ -227,7 +257,11 @@ export async function recallAnsweredTurnCards(
   }
 }
 
-export function bindStatusCardDrainerCallbacks(turnUi: LarkTurnUi, stateStore: LarkStateStore) {
+export function bindStatusCardDrainerCallbacks(
+  turnUi: LarkTurnUi,
+  stateStore: LarkStateStore,
+  onRecallFailed?: (appId: string) => void
+) {
   return {
     claimStatusCard: async (
       client: LarkRestClient,
@@ -243,9 +277,25 @@ export function bindStatusCardDrainerCallbacks(turnUi: LarkTurnUi, stateStore: L
         return undefined
       }
       const release = acquireStatusCardUpdate(stateStore, primary.appId, primary.messageId)
-      for (const s of cards) {
-        if (s.messageId !== primary.messageId) {
-          await deletePendingStatusCard(client, stateStore, s.appId, s.messageId)
+      const liveRefs = new Set(
+        (turnUi.turns.get(extId) ?? []).flatMap((s) => (s.statusRef ? [s.statusRef] : []))
+      )
+      const superseded = new Set<string>(
+        cards.filter((s) => s.messageId !== primary.messageId).map((s) => s.messageId)
+      )
+      for (const c of stateStore.listPendingStatusCards(primary.appId, extId)) {
+        if (
+          c.messageId !== primary.messageId &&
+          !liveRefs.has(c.messageId) &&
+          !c.patchedAnswerDeliveryId &&
+          !isStatusCardUpdating(stateStore, primary.appId, c.messageId)
+        ) {
+          superseded.add(c.messageId)
+        }
+      }
+      for (const cardId of superseded) {
+        if (!(await deletePendingStatusCard(client, stateStore, primary.appId, cardId))) {
+          onRecallFailed?.(primary.appId)
         }
       }
       const { appId: _appId, ...claimed } = primary
@@ -254,6 +304,6 @@ export function bindStatusCardDrainerCallbacks(turnUi: LarkTurnUi, stateStore: L
     recallStatusCard: (client: LarkRestClient, extId: string, ids: readonly string[]) =>
       recallAnsweredTurnCards(turnUi, client, extId, ids, stateStore),
     sweepOrphanStatusCards: (journal: ConnectorReplyJournal, _c: LarkRestClient, appId: string) =>
-      turnUi.sweepOrphans(appId, journal, larkReplyAccount(appId))
+      sweepLarkOrphanStatusCards(turnUi, stateStore, journal, appId)
   }
 }

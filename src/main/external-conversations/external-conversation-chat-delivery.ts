@@ -24,7 +24,16 @@ import {
 } from './external-conversation-chat'
 import { deliverToChat } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
-import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
+import {
+  conversationId,
+  type ConnectorMessage,
+  type ConversationKey,
+  type Delivery
+} from './external-conversation-types'
+
+const MAX_TRACKED_QUEUED = 500
+const queuedKey = (key: ConversationKey, deliveryId: string): string =>
+  `${conversationId(key)}\0${deliveryId}`
 
 export type BotThreadSwitch = {
   resolve: (record: ConversationSwitchRecord) => StructuredAgentSessionTargetSelection | null
@@ -82,6 +91,7 @@ export class ChatDeliveries {
   private readonly unstarted = new Map<string, { deliveryId: string; sentAt: number }[]>()
   // Each chat's told turn starts (by their start) that no turn end has followed yet, oldest first.
   private readonly openTurns = new Map<string, number[]>()
+  private readonly queuedByDelivery = new Map<string, string>()
   private releaseUnwatched: (() => void) | null = null
 
   constructor(
@@ -100,6 +110,24 @@ export class ChatDeliveries {
     this.delivered.clear()
     this.unstarted.clear()
     this.openTurns.clear()
+    this.queuedByDelivery.clear()
+  }
+
+  queuedMessageId(key: ConversationKey, deliveryId: string): string | undefined {
+    return this.queuedByDelivery.get(queuedKey(key, deliveryId))
+  }
+
+  forgetQueued(key: ConversationKey, deliveryId: string): void {
+    this.queuedByDelivery.delete(queuedKey(key, deliveryId))
+  }
+
+  private recordQueued(key: ConversationKey, deliveryId: string, messageId: string): void {
+    const k = queuedKey(key, deliveryId)
+    this.queuedByDelivery.delete(k)
+    this.queuedByDelivery.set(k, messageId)
+    if (this.queuedByDelivery.size > MAX_TRACKED_QUEUED) {
+      this.queuedByDelivery.delete(this.queuedByDelivery.keys().next().value!)
+    }
   }
 
   /** Unwatched, a delivered turn keeps its thread until it ends; an end or close no watch hears still ends it. */
@@ -256,7 +284,12 @@ export class ChatDeliveries {
     const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, target), {
       ...delivery,
       ...(target.botSwitch ? { resolveSwitch: target.botSwitch.resolve } : {}),
-      admitted
+      admitted,
+      onQueued: (messageId) => {
+        if (current()) {
+          this.recordQueued(key, delivery.deliveryId, messageId)
+        }
+      }
     }).finally(() => {
       sending.delete(attempt)
       if (this.sending.get(chat.sessionId) === sending && sending.size === 0) {

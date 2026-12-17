@@ -117,8 +117,12 @@ export class LocalTurnUi<M, R = string> {
     }
   }
 
+  findStopByToken(token: string): ActiveTurnSlot<M, R> | undefined {
+    return this.stops.get(`t:${token}`)
+  }
+
   resolveStopByToken(token: string): StopTarget | undefined {
-    const s = this.stops.get(`t:${token}`)
+    const s = this.findStopByToken(token)
     return s ? { externalId: s.externalId, turnId: s.turnId } : undefined
   }
 
@@ -172,6 +176,15 @@ export class LocalTurnUi<M, R = string> {
       await this.retireSlot(slot)
     }
     return slot
+  }
+
+  /** Removes a slot from live tracking without deleting its status message (e.g. edited in place). */
+  removeSlot(extId: string, only: ActiveTurnSlot<M, R>): boolean {
+    const slot = this.pop(extId, only)
+    if (slot) {
+      this.stopSlot(slot, true)
+    }
+    return Boolean(slot)
   }
 
   shiftTurn(extId: string): ActiveTurnSlot<M, R> | undefined {

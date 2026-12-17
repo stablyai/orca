@@ -24,8 +24,7 @@ import {
 } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
-import { settleTurnEndStatusCard } from './lark-status-card-patch'
-import { buildLarkStatusCardUpdater } from './lark-status-card-updater'
+import { buildLarkStatusCardUpdater, settleTurnEndStatusCard } from './lark-status-card-updater'
 import type { ClaimedLarkStatusCard } from './lark-status-cards'
 import { recordLarkSentReply } from './lark-topic-history'
 
@@ -298,6 +297,8 @@ export class LarkReplyDrainer {
       await this.drain(appId)
     }
   }
+
+  scheduleOrphanRetry = (appId: string): void => this.scheduleRetry(appId)
 
   private scheduleRetry(appId: string): void {
     if (this.retryTimers.has(appId)) {

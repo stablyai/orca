@@ -49,7 +49,8 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'currentWork'
     | 'publishedWork'
     | 'conversation'
-  > & {
+  > &
+  Partial<Pick<StructuredAgentSessionHost, 'queuedMessageDelete'>> & {
     deps: {
       store: {
         getConversation(sessionId: string): { currentFence: number; provider?: string } | null

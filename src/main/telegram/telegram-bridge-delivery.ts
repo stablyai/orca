@@ -9,7 +9,6 @@ import type {
   PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
 import { canActOnLocalConversation } from '../local-connectors/admission'
-import type { StopTarget } from '../local-connectors/turn-ui'
 import {
   isPrivateTelegramChatId,
   type TelegramConversationTarget,
@@ -128,11 +127,11 @@ export async function resolveTelegramCallback(params: {
   client: TelegramBotApiClient
   seam: ExternalConversationSeam | null
   host: () => ExternalConversationHost
-  resolveStop: (token: string) => StopTarget | undefined
+  onStop: (token: string, queryId: string) => Promise<string>
   prompts: ConnectorPromptCards<PendingTelegramPrompt>
   answering: Set<string>
 }): Promise<void> {
-  const { cb, client, seam, host, resolveStop, prompts, answering } = params
+  const { cb, client, seam, host, onStop, prompts, answering } = params
   const answer = (text?: string, showAlert?: boolean) =>
     client.answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
   const allowed = canActOnLocalConversation(
@@ -147,12 +146,7 @@ export async function resolveTelegramCallback(params: {
       await answer('Only the owner or invited people can stop this.', true)
       return
     }
-    await answer('Stopping…')
-    const target = resolveStop(cb.token)
-    if (target && seam) {
-      const key = { source: 'telegram' as const, externalId: target.externalId }
-      await seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
-    }
+    await answer(await onStop(cb.token, cb.query.id))
     return
   }
   if (!allowed) {

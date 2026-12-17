@@ -33,6 +33,7 @@ export async function deliverToChat(
   delivery: ConnectorMessage & {
     signal: AbortSignal
     admitted?: () => (() => void) | void
+    onQueued?: (messageId: string) => void
     deliveryId?: string
     images?: readonly string[]
     resolveSwitch?: BotThreadSwitch['resolve']
@@ -84,6 +85,9 @@ export async function deliverToChat(
             ? 'disk_full'
             : 'agent_not_reachable'
         )
+      }
+      if (outcome.kind === 'queued') {
+        delivery.onQueued?.(outcome.clientMessageId)
       }
       const dispatched = outcome.kind === 'sent' ? outcome.submission?.dispatchState : 'accepted'
       if (dispatched === 'rejected') {

@@ -498,4 +498,250 @@ describe('TelegramTurnSlots', () => {
     expect(deletes()).toHaveLength(deletesAfterSweep)
     restarted.stopWatching()
   })
+
+  it('Stop on a queued Telegram message cancels only B and keeps running turn A alive', async () => {
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const baseUrl = await fake.start()
+    fake.registerBot(FAKE_TOKEN, {
+      id: Number(BOT_ID),
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_a8f29c10fe_bot'
+    })
+    const dir = mkdtempSync(join(tmpdir(), 'orca-tg-qstop-'))
+    dirs.push(dir)
+    const store = new TelegramStateStore(join(dir, 'state.json'))
+    const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: baseUrl })
+    const nowMs = 1_770_000_000_000
+    const bot: Bot = BotSchema.parse({
+      id: 'bot-1',
+      name: 'Scout',
+      hostId: 'local',
+      folder: 'scout',
+      folderWorkspaceId: 'ws-scout',
+      agent: 'codex',
+      avatar: null,
+      paused: false,
+      notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+      members: [],
+      slack: null,
+      linear: null,
+      github: null,
+      createdAt: nowMs,
+      updatedAt: nowMs
+    })
+    const cred: TelegramBotCredential = {
+      telegramBotId: BOT_ID,
+      botToken: FAKE_TOKEN,
+      botUsername: 'scout_a8f29c10fe_bot',
+      botName: 'Scout',
+      botId: bot.id,
+      ownerUserId: '500001',
+      ownerName: 'Maya Lin',
+      ownerUsername: 'mayalin',
+      updatedAt: '2026-12-09T00:00:00.000Z'
+    }
+    const router = new TelegramRouter({
+      stateStore: store,
+      recentContext: new TelegramRecentContext(),
+      getBot: () => bot,
+      now: () => nowMs
+    })
+    const extId = `telegram:${BOT_ID}:500001:dm`
+    const listeners = new Set<(e: ConversationEvent | ConversationSnapshot) => void>()
+    const cancelSpy = vi.fn(async () => ({ outcome: 'accepted' as const }))
+    const queued = new Set<string>()
+    const cancelQueuedSpy = vi.fn(async (_h: unknown, _k: unknown, deliveryId: string) =>
+      queued.delete(deliveryId) ? ('dropped' as const) : ('not_queued' as const)
+    )
+    let sendCount = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow seam double for queued Stop test
+    const seamStub = {
+      receipts: { known: () => false },
+      watch: (_h: unknown, cb: (e: ConversationEvent | ConversationSnapshot) => void) => {
+        listeners.add(cb)
+        return () => {
+          listeners.delete(cb)
+        }
+      },
+      linkedChat: () => ({ sessionId: 'sess-1', worktreeId: 'ws-scout' }),
+      send: async (_h: unknown, _k: unknown, deliveryId: string) => {
+        sendCount += 1
+        if (sendCount >= 2) {
+          queued.add(deliveryId)
+        }
+        return { outcome: 'accepted' as const }
+      },
+      start: async (_h: unknown, key: { source: 'telegram'; externalId: string }) => ({
+        conversation: key,
+        initial: { outcome: 'accepted' as const }
+      }),
+      cancel: cancelSpy,
+      cancelQueued: cancelQueuedSpy
+    } as unknown as ExternalConversationSeam
+
+    const owed: JournalConnectorReplyRow[] = []
+    const acked = new Set<string>()
+    const journal: ConnectorReplyJournal = {
+      read: async () => owed.filter((r) => !acked.has(r.deliveryId)),
+      readOwed: async () => owed.filter((r) => !acked.has(r.deliveryId)),
+      fillOutcomes: async () => true,
+      sent: async (keys) => keys.forEach((k) => acked.add(k.deliveryId))
+    }
+    const bridge = new TelegramBridge({
+      seam: () => seamStub,
+      host: () => ({}),
+      stateStore: store,
+      getClient: (id) => (id === BOT_ID ? client : null),
+      listConnectedBotIds: () => [BOT_ID],
+      getBotForTelegramId: () => bot,
+      replyJournal: () => journal,
+      now: () => 1_770_000_000_000
+    })
+
+    const sendMsg = async (updateId: number, msgId: number, text: string) => {
+      const routed = await router.routeUpdate(cred, {
+        update_id: updateId,
+        message: {
+          message_id: msgId,
+          chat: { id: 500001, type: 'private' },
+          from: { id: 500001, is_bot: false, first_name: 'Maya' },
+          date: 1_770_000_000,
+          text
+        }
+      })
+      if (routed.kind === 'message') {
+        await bridge.dispatchInbound(routed)
+      }
+    }
+    const stopTokenOf = (idx: number) => {
+      const msg = fake.recordedCalls.filter((c) => c.method === 'sendMessage')[idx]
+      const markup = msg?.body.reply_markup
+      const kb =
+        markup && typeof markup === 'object' && 'inline_keyboard' in markup
+          ? markup.inline_keyboard
+          : undefined
+      const firstRow = Array.isArray(kb) ? kb[0] : undefined
+      const firstBtn = Array.isArray(firstRow) ? firstRow[0] : undefined
+      return firstBtn &&
+        typeof firstBtn === 'object' &&
+        'callback_data' in firstBtn &&
+        typeof firstBtn.callback_data === 'string'
+        ? firstBtn.callback_data
+        : ''
+    }
+
+    // Turn A starts and binds its turnId; message B queues behind A; message C is not queued (already steered).
+    await sendMsg(1, 101, 'run turn A')
+    for (const listener of listeners) {
+      listener({
+        kind: 'turn-started',
+        conversation: { source: 'telegram', externalId: extId },
+        worktreeId: 'ws-scout',
+        paneKey: 'pane-1',
+        at: 1001,
+        deliveryId: `tg:${BOT_ID}:500001:101`
+      })
+    }
+    await sendMsg(2, 102, 'queued B')
+    await sendMsg(3, 103, 'steered C')
+    queued.delete(`tg:${BOT_ID}:500001:103`)
+
+    // Tap Stop on queued B: drops only B, updates B's card (no Stop button), clears B's ack, keeps A running.
+    const stopB = await router.routeUpdate(cred, {
+      update_id: 4,
+      callback_query: {
+        id: 'cb-stop-b',
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        data: stopTokenOf(1)
+      }
+    })
+    expect(stopB.kind).toBe('callback')
+    if (stopB.kind === 'callback') {
+      await bridge.handleCallback(stopB)
+    }
+    expect(cancelSpy).not.toHaveBeenCalled()
+    expect(cancelQueuedSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      { source: 'telegram', externalId: extId },
+      `tg:${BOT_ID}:500001:102`
+    )
+    const edits = fake.recordedCalls.filter((c) => c.method === 'editMessageText')
+    expect(edits).toHaveLength(1)
+    expect(edits[0]?.body.text).toBe('Cancelled.')
+    expect(edits[0]?.body.reply_markup).toBeUndefined()
+    expect(
+      fake.recordedCalls.some(
+        (c) =>
+          c.method === 'setMessageReaction' &&
+          c.body.message_id === 102 &&
+          Array.isArray(c.body.reaction) &&
+          c.body.reaction.length === 0
+      )
+    ).toBe(true)
+
+    // Draining B's withdrawn journal row must neither pop A's status card nor post a duplicate notice.
+    owed.push({
+      account: telegramReplyAccount(BOT_ID),
+      deliveryId: `tg:${BOT_ID}:500001:102`,
+      conversation: { source: 'telegram', externalId: extId },
+      sessionId: 'sess-1',
+      epoch: 'e-1',
+      messageId: 'm-102',
+      queued: false,
+      fill: {
+        answerDeliveryId: `tg:${BOT_ID}:500001:102`,
+        outcome: 'withdrawn',
+        filledAt: 1_770_000_000_000
+      }
+    })
+    const sendsBeforeDrain = fake.recordedCalls.filter((c) => c.method === 'sendMessage').length
+    const deletesBeforeDrain = fake.recordedCalls.filter((c) => c.method === 'deleteMessage').length
+    await bridge.drainReplies(BOT_ID)
+    expect(fake.recordedCalls.filter((c) => c.method === 'sendMessage').length).toBe(
+      sendsBeforeDrain
+    )
+    expect(fake.recordedCalls.filter((c) => c.method === 'deleteMessage').length).toBe(
+      deletesBeforeDrain
+    )
+
+    // Tap Stop on non-head C whose queue entry was already dispatched: still must NOT cancel Turn A.
+    const stopC = await router.routeUpdate(cred, {
+      update_id: 5,
+      callback_query: {
+        id: 'cb-stop-c',
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        data: stopTokenOf(2)
+      }
+    })
+    if (stopC.kind === 'callback') {
+      await bridge.handleCallback(stopC)
+    }
+    expect(cancelSpy).not.toHaveBeenCalled()
+    expect(fake.recordedCalls.findLast((c) => c.method === 'editMessageText')?.body.text).toBe(
+      'Already sent.'
+    )
+
+    // Turn A itself is still stoppable by its own bound turnId.
+    const stopA = await router.routeUpdate(cred, {
+      update_id: 6,
+      callback_query: {
+        id: 'cb-stop-a',
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        data: stopTokenOf(0)
+      }
+    })
+    if (stopA.kind === 'callback') {
+      await bridge.handleCallback(stopA)
+    }
+    expect(cancelSpy).toHaveBeenCalledTimes(1)
+    expect(cancelSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      { source: 'telegram', externalId: extId },
+      'tg-stop:cb-stop-a',
+      1001
+    )
+    bridge.stopWatching()
+  })
 })
