@@ -196,12 +196,13 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
     if (!needsAdoption && !needsPaneKey) {
       return
     }
-    const result = await this.client.request<ListSessionsResult>(
+    const listing = this.client.request<ListSessionsResult>(
       'listSessions',
       undefined,
       remainingDaemonRequestTimeoutMs(deadlineMs)
     )
-    const session = result.sessions.find((entry) => entry.sessionId === sessionId && entry.isAlive)
+    const result = await (needsAdoption ? listing : listing.catch(() => null))
+    const session = result?.sessions.find((entry) => entry.sessionId === sessionId && entry.isAlive)
     if (session && needsAdoption) {
       await this.adoptLiveSession(session, { activeOnlyIfReconciled: true })
     } else if (session?.wslDistro && session.paneKey) {
@@ -213,9 +214,9 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
     session: SessionInfo,
     opts: { activeOnlyIfReconciled?: boolean } = {}
   ): Promise<void> {
-    await loadHeadlessEmulator()
-    // Include background sessions in the final disconnect checkpoint.
+    // Sleep takes a daemon snapshot without attaching an output stream.
     if (!opts.activeOnlyIfReconciled) {
+      await loadHeadlessEmulator()
       this.activeSessionIds.add(session.sessionId)
     }
     // Sleep reads a WSL shell's folder by what only the daemon still knows about the pane.
@@ -229,7 +230,10 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
       console.warn('[history] live-session reconciliation failed:', session.sessionId, err)
     )
     // Why after: an exit seen during the reconcile closed the writer; that session is not live.
-    if (opts.activeOnlyIfReconciled && this.historyManager?.hasWriter(session.sessionId)) {
+    if (opts.activeOnlyIfReconciled) {
+      if (!this.historyManager?.hasWriter(session.sessionId)) {
+        throw new Error(`Cannot checkpoint terminal before Sleep: ${session.sessionId}`)
+      }
       this.activeSessionIds.add(session.sessionId)
     }
   }

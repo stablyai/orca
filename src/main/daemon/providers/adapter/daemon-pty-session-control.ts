@@ -119,7 +119,7 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     const shutdown = Promise.resolve().then(async () => {
       // Outside the spawn lock, which adopting the session's history takes itself.
       await this.ensureConnected(opts.deadlineMs)
-      await this.adoptListedSessionForSleep(id, opts.deadlineMs).catch(() => {})
+      await this.adoptListedSessionForSleep(id, opts.deadlineMs)
       await this.withHistorySpawnLock(id, () => this.shutdownWithHistoryLock(id, opts))
     })
     this.keepHistoryShutdowns.add(shutdown)
