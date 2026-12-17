@@ -52,10 +52,30 @@ export function localSenderRole(
     return 'owner'
   }
   return bot.members.some(
-    (m) => botMemberSource(m) === source && m.id === sender && m.workspaceId === workspaceId
+    (m) =>
+      botMemberSource(m) === source &&
+      m.kind !== 'group' &&
+      m.id === sender &&
+      m.workspaceId === workspaceId
   )
     ? 'member'
     : null
+}
+
+/** Whether `chatId` is explicitly listed as an allowed group on this connector workspace. */
+export function localGroupAllowed(
+  bot: Pick<Bot, 'members'>,
+  source: ConnectorSource,
+  workspaceId: string,
+  chatId: string
+): boolean {
+  return bot.members.some(
+    (m) =>
+      botMemberSource(m) === source &&
+      m.kind === 'group' &&
+      m.id === chatId &&
+      m.workspaceId === workspaceId
+  )
 }
 
 // Matches Slack/Discord (owner-controls.ts): owner or invited Who-can-ask members may answer prompts or stop turns.
@@ -136,7 +156,12 @@ export class LocalConnectorAdmission {
     ) {
       return IGNORED
     }
-    const rawRole = localSenderRole(bot, this.adapter.source, accountId, ownerId, author.id)
+    const personalRole = localSenderRole(bot, this.adapter.source, accountId, ownerId, author.id)
+    const rawRole =
+      personalRole ??
+      (isGroup && mentioned && localGroupAllowed(bot, this.adapter.source, accountId, place.chatId)
+        ? 'member'
+        : null)
     const role = this.adapter.ownerOnly && rawRole !== 'owner' ? null : rawRole
     if (!role) {
       if (bot.paused) {

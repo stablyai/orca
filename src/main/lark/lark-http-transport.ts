@@ -156,7 +156,12 @@ export class LarkHttpTransport {
     }
   }
 
-  authedJson(method: string, path: string, body?: unknown): Promise<LarkRawRecord> {
+  authedJson(
+    method: string,
+    path: string,
+    body?: unknown,
+    options?: { maxRateLimitRetries?: number }
+  ): Promise<LarkRawRecord> {
     return this.executeWithAuthRetry(async (token) => {
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
       if (body !== undefined) {
@@ -168,7 +173,7 @@ export class LarkHttpTransport {
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
       }
       return this.request(path, init, (response) => this.readJsonResponse(path, response))
-    })
+    }, options?.maxRateLimitRetries)
   }
 
   authedMultipart(path: string, body: FormData): Promise<LarkRawRecord> {
@@ -230,7 +235,10 @@ export class LarkHttpTransport {
     return token
   }
 
-  private async executeWithAuthRetry<T>(work: (token: string) => Promise<T>): Promise<T> {
+  private async executeWithAuthRetry<T>(
+    work: (token: string) => Promise<T>,
+    maxRateLimitRetries: number = this.maxRateLimitRetries
+  ): Promise<T> {
     let tokenRefreshed = false
     for (let rateAttempt = 0; ; rateAttempt += 1) {
       try {
@@ -245,7 +253,7 @@ export class LarkHttpTransport {
         if (
           error instanceof LarkApiError &&
           isLarkRateLimitError(error) &&
-          rateAttempt < this.maxRateLimitRetries
+          rateAttempt < maxRateLimitRetries
         ) {
           // A server-sent reset is capped too: a large one would park the send and its caller.
           const waitSec = Math.min(MAX_RATE_LIMIT_WAIT_SEC, error.retryAfterSec ?? 2 ** rateAttempt)

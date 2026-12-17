@@ -59,6 +59,16 @@ export class AcpBackgroundTaskTimeline {
   }
 
   /** Tasks still running, by the id their agent names them. */
+  /** True when at least one background task is live in the active turn (excludes demoted daemons). */
+  get hasLiveRunning(): boolean {
+    for (const id of this.running.keys()) {
+      if (!this.hidesFromChildWork(id)) {
+        return true
+      }
+    }
+    return false
+  }
+
   get runningIds(): string[] {
     return [...this.running.keys()]
   }

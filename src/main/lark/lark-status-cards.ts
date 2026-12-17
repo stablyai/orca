@@ -1,12 +1,14 @@
 // Lark adapter over shared LocalTurnUi: Thinking/Stop cards, OnIt ack reactions, in-place claim, and orphan sweep.
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
+import { clearTrailingPatchTimer } from './lark-activity-patch'
 import {
   deliverLarkMessage,
   type ActiveLarkTurnUi,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
-import { buildStatusCard } from './lark-cards'
+import { buildStatusCard, type LarkCardStep } from './lark-cards'
+import { doneLarkTurnStepFields, type LarkTurnActivityState } from './lark-turn-progress'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
@@ -26,12 +28,17 @@ export {
   settleTurnEndStatusCard,
   updateOrRecallStatusCard
 }
-export type LarkTurnContext = LarkDeliveryTarget & { inboundMessageId: string }
+export type LarkTurnContext = LarkDeliveryTarget &
+  LarkTurnActivityState & { inboundMessageId: string }
 export type LarkTurnSlot = ActiveTurnSlot<LarkTurnContext, string>
 export type LarkTurnUi = LocalTurnUi<LarkTurnContext, string>
 export type ClaimedLarkStatusCard = {
   messageId: string
   alreadyPatched: boolean
+  createdAt?: number
+  steps?: LarkCardStep[]
+  stepCount?: number
+  stepCountCapped?: boolean
   release: () => void
 }
 
@@ -43,8 +50,8 @@ export const toActiveLarkTurnUi = (s: LarkTurnSlot): ActiveLarkTurnUi => ({
   startedAt: s.startedAt
 })
 
-const cardFor = (botName: string, externalId: string, statusText: string) =>
-  buildStatusCard({ statusText, botName, canStop: true, stopValue: { action: 'stop', externalId } })
+const cardFor = (externalId: string, statusText: string) =>
+  buildStatusCard({ statusText, canStop: true, stopValue: { action: 'stop', externalId } })
 
 export function createLarkTurnUi(p: {
   stateStore: LarkStateStore
@@ -57,9 +64,10 @@ export function createLarkTurnUi(p: {
   return new LocalTurnUi<LarkTurnContext, string>({
     now,
     activityThrottleMs: patchThrottleMs,
+    onSlotStop: (s) => clearTrailingPatchTimer(s.meta),
     postStatus: async (s) => {
       const client = getClient(s.accountId)
-      const card = cardFor(s.meta.botName, s.externalId, 'Thinking…')
+      const card = cardFor(s.externalId, 'Thinking…')
       return client
         ? (
             await deliverLarkMessage(client, s.meta, 'interactive', card, {
@@ -71,7 +79,7 @@ export function createLarkTurnUi(p: {
     updateStatus: async (s, text) => {
       const client = getClient(s.accountId)
       if (client && s.statusRef) {
-        const card = cardFor(s.meta.botName, s.externalId, text)
+        const card = cardFor(s.externalId, text)
         await patchLiveStatusCard(client, stateStore, s.accountId, s.statusRef, card)
       }
     },
@@ -94,7 +102,8 @@ export function createLarkTurnUi(p: {
         externalId: s.externalId,
         messageId,
         deliveryIds: [...s.deliveryIds],
-        createdAt: s.startedAt
+        createdAt: s.startedAt,
+        ...doneLarkTurnStepFields(s.meta)
       }),
     listPersistedStatuses: (appId) =>
       stateStore
@@ -117,6 +126,7 @@ export async function openLarkTurn(
     if (prev !== slot && prev.statusRef && prev.statusRef !== slot.statusRef) {
       const old = prev.statusRef
       prev.statusRef = undefined
+      clearTrailingPatchTimer(prev.meta)
       turnUi.detachStatusStop(prev.accountId, old, prev.turnId, true)
       void deletePendingStatusCard(client, stateStore, prev.accountId, old)
     }
@@ -140,11 +150,13 @@ export async function releaseLarkTurn(
   if (q && idx !== -1) {
     q.splice(idx, 1)
   }
+  clearTrailingPatchTimer(slot.meta)
   const running = merge ? q?.at(-1) : undefined
   if (running) {
     turnUi.stopSlot(slot, false)
     running.deliveryIds.push(...slot.deliveryIds)
     if (slot.statusRef) {
+      clearTrailingPatchTimer(running.meta)
       running.statusRef = slot.statusRef
       running.lastUpdatedAt = slot.lastUpdatedAt
       turnUi.bindStatusStop(running, running.statusRef)
@@ -158,52 +170,64 @@ export async function releaseLarkTurn(
   await turnUi.retireSlot(slot)
 }
 
+type CollectedStatusCard = Omit<ClaimedLarkStatusCard, 'release'> & { appId: string }
+
 function collectAnswered(
   turnUi: LarkTurnUi,
   externalId: string,
   deliveryIds: readonly string[],
   stateStore?: LarkStateStore,
   answerId?: string
-) {
+): CollectedStatusCard[] {
   const answered = new Set(deliveryIds)
-  const seen = new Set<string>()
+  const byId = new Map<string, CollectedStatusCard>()
   const parsed = parseLarkConversationExternalId(externalId)
-  const cards = (
-    parsed && stateStore ? stateStore.listPendingStatusCards(parsed.appId, externalId) : []
-  )
-    .filter(
-      (c) =>
-        c.deliveryIds.some((id) => answered.has(id)) &&
-        (!c.patchedAnswerDeliveryId || c.patchedAnswerDeliveryId === answerId)
-    )
-    .map((c) => {
-      seen.add(c.messageId)
-      return {
-        appId: c.appId,
-        messageId: c.messageId,
-        alreadyPatched: Boolean(
-          c.patchConfirmed && answerId && c.patchedAnswerDeliveryId === answerId
-        )
-      }
-    })
-  for (const s of Array.from(turnUi.turns.get(externalId) ?? [])) {
-    if (!s.deliveryIds.some((id) => answered.has(id))) {
-      continue
-    }
-    if (s.statusRef) {
-      if (!seen.has(s.statusRef)) {
-        seen.add(s.statusRef)
-        cards.push({
-          appId: parsed?.appId ?? s.accountId,
-          messageId: s.statusRef,
-          alreadyPatched: false
+  if (parsed && stateStore) {
+    for (const card of stateStore.listPendingStatusCards(parsed.appId, externalId)) {
+      if (
+        card.deliveryIds.some((id) => answered.has(id)) &&
+        (!card.patchedAnswerDeliveryId || card.patchedAnswerDeliveryId === answerId)
+      ) {
+        byId.set(card.messageId, {
+          appId: card.appId,
+          messageId: card.messageId,
+          alreadyPatched: Boolean(
+            card.patchConfirmed && answerId && card.patchedAnswerDeliveryId === answerId
+          ),
+          createdAt: card.createdAt,
+          ...(card.steps?.length ? { steps: card.steps } : {}),
+          ...(card.stepCount !== undefined ? { stepCount: card.stepCount } : {}),
+          ...(card.stepCountCapped ? { stepCountCapped: true } : {})
         })
       }
-      turnUi.detachStatusStop(s.accountId, s.statusRef, s.turnId, true)
-      s.statusRef = undefined
     }
   }
-  return cards
+  // Clear in-memory statusRef synchronously before any await so live activity or turn-ended won't race it.
+  for (const s of Array.from(turnUi.turns.get(externalId) ?? [])) {
+    const cardId = s.statusRef
+    if (!cardId || !s.deliveryIds.some((id) => answered.has(id))) {
+      continue
+    }
+    turnUi.detachStatusStop(s.accountId, cardId, s.turnId, true)
+    s.statusRef = undefined
+    clearTrailingPatchTimer(s.meta)
+    const live = doneLarkTurnStepFields(s.meta)
+    const existing = byId.get(cardId)
+    if (existing) {
+      if (live.steps) {
+        Object.assign(existing, live)
+      }
+      continue
+    }
+    byId.set(cardId, {
+      appId: parsed?.appId ?? s.accountId,
+      messageId: cardId,
+      alreadyPatched: false,
+      createdAt: s.startedAt,
+      ...live
+    })
+  }
+  return [...byId.values()]
 }
 
 export async function recallAnsweredTurnCards(
@@ -239,7 +263,8 @@ export function bindStatusCardDrainerCallbacks(turnUi: LarkTurnUi, stateStore: L
           await deletePendingStatusCard(client, stateStore, s.appId, s.messageId)
         }
       }
-      return { messageId: primary.messageId, alreadyPatched: primary.alreadyPatched, release }
+      const { appId: _appId, ...claimed } = primary
+      return { ...claimed, release }
     },
     recallStatusCard: (client: LarkRestClient, extId: string, ids: readonly string[]) =>
       recallAnsweredTurnCards(turnUi, client, extId, ids, stateStore),

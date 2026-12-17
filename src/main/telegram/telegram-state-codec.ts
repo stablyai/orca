@@ -91,6 +91,7 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
     if (!isObjectRecord(entry)) {
       continue
     }
+    const pendingStatusMessages = parsePendingStatusMessages(entry.pendingStatusMessages)
     bots[id] = {
       updateOffset: typeof entry.updateOffset === 'number' ? entry.updateOffset : 0,
       threads: parseThreads(entry.threads),
@@ -100,7 +101,7 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
         ? entry.knownGroupChatIds.filter((v): v is number => typeof v === 'number')
         : [],
       sentAnswers: parseSentAnswers(entry.sentAnswers),
-      pendingStatusMessages: parsePendingStatusMessages(entry.pendingStatusMessages)
+      ...(pendingStatusMessages.length > 0 ? { pendingStatusMessages } : {})
     }
   }
   return { ok: true, state: { version: 1, bots } }
@@ -214,7 +215,6 @@ function parseSeenMessages(raw: unknown): Record<string, number> {
   }
   return out
 }
-
 export function upsertPendingStatusMessage(
   bot: TelegramBotRuntimeState,
   entry: TelegramPendingStatusMessage
@@ -235,21 +235,58 @@ export function removePendingStatusMessage(
   if (!bot || !prev?.length) {
     return false
   }
-  bot.pendingStatusMessages = prev.filter((e) => e.messageId !== messageId)
-  return bot.pendingStatusMessages.length !== prev.length
+  const next = prev.filter((e) => e.messageId !== messageId)
+  if (next.length === prev.length) {
+    return false
+  }
+  bot.pendingStatusMessages = next.length > 0 ? next : undefined
+  return true
 }
 
-const isPendingStatus = (v: unknown): v is TelegramPendingStatusMessage =>
-  isObjectRecord(v) &&
-  typeof v.externalId === 'string' &&
-  typeof v.chatId === 'number' &&
-  typeof v.messageId === 'number' &&
-  Array.isArray(v.deliveryIds) &&
-  v.deliveryIds.every((id) => typeof id === 'string') &&
-  typeof v.createdAt === 'number'
+export function migrateBotThreads(
+  bot: TelegramBotRuntimeState,
+  oldChatId: number,
+  newChatId: number
+): { oldConversationId: string; newConversationId: string }[] {
+  const migrated: { oldConversationId: string; newConversationId: string }[] = []
+  const nextThreads: Record<string, TelegramTrackedThread> = {}
+  const oldToken = `:${oldChatId}:`
+  const newToken = `:${newChatId}:`
+  for (const [key, thread] of Object.entries(bot.threads)) {
+    if (thread.chatId === oldChatId) {
+      const nextId = key.replace(oldToken, newToken)
+      nextThreads[nextId] = { ...thread, conversationId: nextId, chatId: newChatId }
+      migrated.push({ oldConversationId: key, newConversationId: nextId })
+    } else {
+      nextThreads[key] = thread
+    }
+  }
+  bot.threads = nextThreads
+  bot.knownGroupChatIds = bot.knownGroupChatIds.map((id) => (id === oldChatId ? newChatId : id))
+  return migrated
+}
 
-const parsePendingStatusMessages = (raw: unknown): TelegramPendingStatusMessage[] =>
-  Array.isArray(raw) ? raw.filter(isPendingStatus) : []
+function parsePendingStatusMessages(raw: unknown): TelegramPendingStatusMessage[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  return raw.flatMap((v) => {
+    if (!isObjectRecord(v) || typeof v.chatId !== 'number' || typeof v.messageId !== 'number') {
+      return []
+    }
+    return [
+      {
+        externalId: typeof v.externalId === 'string' ? v.externalId : '',
+        chatId: v.chatId,
+        messageId: v.messageId,
+        deliveryIds: Array.isArray(v.deliveryIds)
+          ? v.deliveryIds.filter((id): id is string => typeof id === 'string')
+          : [],
+        createdAt: typeof v.createdAt === 'number' ? v.createdAt : 0
+      }
+    ]
+  })
+}
 
 function parseSentAnswers(raw: unknown): Record<string, TelegramSentAnswerProgress> {
   if (!isObjectRecord(raw)) {

@@ -1,6 +1,7 @@
 // HTTP Open API routes for FakeLarkServer (auth, bot info, messages, reactions, files, chats).
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { FakeLarkHttpState } from './fake-lark-http-types'
+import { handleFakeHistoryHttp } from './fake-lark-messages'
 
 export type {
   FakeLarkAppConfig,
@@ -254,17 +255,19 @@ export function handleFakeLarkHttp(
     const items = (app.chats ?? []).map((c) => ({ chat_id: c.chatId, name: c.name }))
     return sendJson(res, 200, { code: 0, data: { items, has_more: false } })
   }
-  const membersMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)\/members$/.exec(path)
-  if (membersMatch && req.method === 'GET') {
-    const chat = (app.chats ?? []).find((c) => c.chatId === membersMatch[1])
-    const items = (chat?.members ?? []).map((m) => ({ member_id: m.openId, name: m.name }))
-    return sendJson(res, 200, { code: 0, data: { items, has_more: false } })
-  }
-  if (path === '/open-apis/im/v1/messages' && req.method === 'GET') {
-    if (app.groupMsgMissing) {
-      return sendJson(res, 403, { code: 99991672, msg: 'missing im:message.group_msg' })
-    }
-    return sendJson(res, 200, { code: 0, data: { items: [], has_more: false } })
+  if (
+    handleFakeHistoryHttp({
+      app,
+      path,
+      method: req.method,
+      url: new URL(req.url ?? '/', state.baseUrl),
+      listMessagesRequests: state.listMessagesRequests,
+      chatMemberRequests: state.chatMemberRequests,
+      res,
+      sendJson
+    })
+  ) {
+    return
   }
   sendJson(res, 404, { code: 404, msg: `unhandled ${req.method} ${path}` })
 }

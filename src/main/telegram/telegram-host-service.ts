@@ -19,7 +19,7 @@ import {
   TelegramCredentialStore,
   type TelegramBotCredential
 } from './telegram-credential-store'
-import { disableTelegramGroupPrivacy } from './telegram-group-privacy'
+import { applyTelegramDefaultSettings } from './telegram-group-privacy'
 import { TelegramPollerManager } from './telegram-poller'
 import { telegramOwnerEdit, toTelegramBotStatus } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
@@ -143,10 +143,7 @@ export class TelegramHostService {
     }
     this.started = true
     await this.stateStore.load()
-    if (!this.started) {
-      return
-    }
-    const saved = await this.credentialStore.listBots()
+    const saved = this.started ? await this.credentialStore.listBots() : []
     if (!this.started) {
       return
     }
@@ -156,7 +153,7 @@ export class TelegramHostService {
       if (known.has(cred.botId)) {
         this.activateCredential(cred)
         if (cred.canReadAllGroupMessages !== true) {
-          this.disableGroupPrivacy(cred.telegramBotId)
+          this.applyDefaultSettings(cred.telegramBotId, false)
         }
       }
     }
@@ -176,19 +173,24 @@ export class TelegramHostService {
       this.recentContext.clearBot(id)
       this.router.clearTeammateContext(id)
     }
+    void this.stateStore.flush().catch(() => undefined)
   }
 
-  disableGroupPrivacy(telegramBotId: string): void {
+  applyDefaultSettings(telegramBotId: string, includePrivateTopics = false): void {
     const client = this.clients.get(telegramBotId)
     if (!client || !this.started) {
       return
     }
-    disableTelegramGroupPrivacy({
+    const isActive = () =>
+      this.started &&
+      this.clients.get(telegramBotId) === client &&
+      this.botsCache.has(telegramBotId)
+    applyTelegramDefaultSettings({
       client,
-      isActive: () => this.started && this.botsCache.has(telegramBotId),
-      needsMetadataUpdate: () =>
-        this.botsCache.get(telegramBotId)?.canReadAllGroupMessages !== true,
-      markDisabled: () => this.updateBotMetadata(telegramBotId, { canReadAllGroupMessages: true }),
+      includePrivateTopics,
+      isActive,
+      getCurrent: () => this.botsCache.get(telegramBotId),
+      updateMetadata: (patch) => this.updateBotMetadata(telegramBotId, patch),
       recordError: (err) => this.poller.recordApiError(telegramBotId, err)
     })
   }

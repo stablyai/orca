@@ -1,4 +1,5 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
+import type { Bot } from '../../shared/bot-types'
 import { canActOnLocalConversation, LocalConnectorAdmission } from '../local-connectors/admission'
 import { LOCAL_CHAT_ADAPTERS } from '../local-connectors/chat-adapter'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
@@ -8,13 +9,9 @@ import { buildResolvedPromptCard } from './lark-cards'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkString } from './lark-http-transport'
 import { extractLarkMessageText, parseLarkConversationExternalId } from './lark-message-text'
-import {
-  DEFAULT_PAIRING_CODE_TTL_MS,
-  LarkPairingCodeBook,
-  MAX_PAIRING_ATTEMPTS_PER_CODE,
-  MAX_PAIRING_ATTEMPTS_PER_SENDER
-} from './lark-pairing-codes'
+import { LarkPairingCodeBook } from './lark-pairing-codes'
 import type { LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
+import { runSerializedByKey } from './lark-topic-turn'
 import type {
   LarkCardActionEvent,
   LarkCardActionResponse,
@@ -32,7 +29,7 @@ export {
   DEFAULT_PAIRING_CODE_TTL_MS,
   MAX_PAIRING_ATTEMPTS_PER_CODE,
   MAX_PAIRING_ATTEMPTS_PER_SENDER
-}
+} from './lark-pairing-codes'
 
 const toast = (type: 'info' | 'success' | 'warning', content: string): LarkCardActionResponse => ({
   toast: { type, content }
@@ -47,6 +44,7 @@ export class LarkRouter {
   private readonly deps: LarkRouterDeps
   private readonly now: () => number
   private readonly admission: LocalConnectorAdmission
+  private readonly topicQueues = new Map<string, Promise<void>>()
   private readonly pairingCodes: LarkPairingCodeBook
   readonly promptCards = new ConnectorPromptCards<LarkPendingPrompt>(
     (card) => `${card.appId}:${card.openMessageId}`
@@ -59,26 +57,21 @@ export class LarkRouter {
     this.pairingCodes = new LarkPairingCodeBook(this.now)
   }
 
-  setPairingCode(appId: string, code: string): void {
-    this.pairingCodes.set(appId, code)
-  }
-
-  getActivePairingCode(appId: string): string | undefined {
-    return this.pairingCodes.getActive(appId)
-  }
-
-  ensurePairingCode(appId: string): string | undefined {
-    return this.pairingCodes.ensure(appId)
-  }
-
-  clearPairingCode(appId: string): void {
-    this.pairingCodes.clear(appId)
-  }
+  setPairingCode = (appId: string, code: string): void => this.pairingCodes.set(appId, code)
+  getActivePairingCode = (appId: string): string | undefined => this.pairingCodes.getActive(appId)
+  ensurePairingCode = (appId: string): string | undefined => this.pairingCodes.ensure(appId)
+  clearPairingCode = (appId: string): void => this.pairingCodes.clear(appId)
 
   clearAppMemory(appId: string): void {
+    const prefix = `${appId}:`
     this.pairingCodes.clear(appId)
     this.admission.clearAccount(appId)
-    this.promptCards.clear(`${appId}:`)
+    for (const key of this.topicQueues.keys()) {
+      if (key.startsWith(prefix)) {
+        this.topicQueues.delete(key)
+      }
+    }
+    this.promptCards.clear(prefix)
   }
 
   async handleMessage(event: LarkInboundMessageEvent): Promise<void> {
@@ -94,10 +87,29 @@ export class LarkRouter {
       if (text !== null && !bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {
         return
       }
-    } else if (event.chatType !== 'group') {
+      await this.routeAdmitted(app, bot, event, author, text, false)
       return
     }
-    const isGroup = event.chatType === 'group'
+    if (event.chatType !== 'group') {
+      return
+    }
+    const run = () => this.routeAdmitted(app, bot, event, author, text, true)
+    await (event.threadId
+      ? runSerializedByKey(this.topicQueues, `${app.appId}:${event.threadId}`, run)
+      : run())
+  }
+
+  private async routeAdmitted(
+    app: LarkAppCredential,
+    bot: Bot,
+    event: LarkInboundMessageEvent,
+    author: { id: string; fromBot: boolean },
+    text: string | null,
+    isGroup: boolean
+  ): Promise<void> {
+    const mentionedBot = Boolean(
+      app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)
+    )
     const thread = isGroup
       ? this.deps.stateStore.findThread(app.appId, {
           threadId: event.threadId,
@@ -113,7 +125,7 @@ export class LarkRouter {
       author,
       text,
       hasContent: text !== null || attachments.some((a) => a.kind !== 'unsupported'),
-      mentioned: Boolean(app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId)),
+      mentioned: mentionedBot,
       bufferTeammate: Boolean(thread)
     })
     if (decision.kind === 'notice') {
@@ -139,6 +151,7 @@ export class LarkRouter {
         text: text ?? '',
         role: decision.role,
         isGroup,
+        ...(isGroup && (thread || mentionedBot) ? { mentionedBot } : {}),
         ...(thread
           ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
           : {}),

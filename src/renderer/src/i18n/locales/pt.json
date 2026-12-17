@@ -15530,7 +15530,6 @@
           "b100311784": "Dê um nome e o Orca vai criar um projeto real com padrões sensatos.",
           "685b5eefe1": "{{kind}} em {{parent}}",
           "2a762f3b19": "Verificando o Git neste host...",
-          "fe1e616c5b": "O Git é necessário para criar um projeto.",
           "c234df77f7": "Escolha ou digite uma pasta pai do host antes de criar.",
           "3a13f6e88b": "local não selecionado",
           "6ed14c0281": "pasta do host não selecionada",
@@ -15732,8 +15731,7 @@
                   "fb4fc5380e": "Projeto local, repositório Git, ou pasta com vários repositórios",
                   "2281fdc8c7": "Navegar pela pasta",
                   "runtimeBrowseDescription": "Repositório Git ou pasta existente neste host",
-                  "serverSshTitle": "Projeto no host SSH deste servidor",
-                  "serverSshAddOnThisComputer": "Indisponível a partir de um servidor. Adicione o host SSH neste computador para abrir os projetos dele."
+                  "serverSshTitle": "Projeto no host SSH deste servidor"
                 }
               }
             }
@@ -32874,7 +32872,6 @@
       "reachGoogleDrive": "Usar seus arquivos do Drive",
       "reachGoogleDocs": "Ler e editar seus Docs",
       "reachGoogleSheets": "Ler e editar suas Planilhas",
-      "confirmRoleWarning": "Qualquer pessoa com {{roles}} em {{server}} — incluindo quem for adicionado depois — pode fazer solicitações a {{name}} e usar suas ferramentas. As aprovações ainda dependem de você.",
       "reachDiscord": "Publicar no Discord como {{name}}",
       "reachTelegram": "Publicar no Telegram como {{name}}",
       "reachLark": "Publicar no Feishu / Lark como {{name}}"
@@ -35049,13 +35046,9 @@
         "appAlreadyLinked": "Este app do {{service}} já está conectado em outro computador. Desconecte-o lá ou use outro app."
       },
       "whoCanAsk": {
-        "searchIn": "Buscar pessoas em {{org}}",
         "peopleIn": "Pessoas em {{org}}",
-        "noMatch": "Nenhuma pessoa corresponde a “{{query}}”",
-        "noMatchDetail": "As pessoas que {{name}} viu em {{org}} aparecem aqui.",
         "outsiders": "Todos os outros em {{org}} são informados de que apenas o proprietário ou pessoas convidadas podem fazer solicitações.",
-        "notYet": "Reconecte o {{service}} para adicionar pessoas de {{org}}.",
-        "loadFailed": "Não foi possível carregar pessoas do {{service}}. Tente novamente."
+        "notYet": "Reconecte o {{service}} para adicionar pessoas de {{org}}."
       },
       "connection": {
         "diagnosticsCopied": "Diagnóstico copiado para a área de transferência",

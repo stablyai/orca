@@ -7739,7 +7739,6 @@
           "b100311784": "为它命名，Orca 会使用合理的默认设置创建一个真实项目",
           "685b5eefe1": "{{parent}} 中的 {{kind}}",
           "2a762f3b19": "正在检查此主机上的 Git...",
-          "fe1e616c5b": "创建项目需要 Git",
           "c234df77f7": "创建前请选择或输入服务器父文件夹",
           "3a13f6e88b": "未选择位置",
           "6ed14c0281": "未选择服务器文件夹"
@@ -8566,7 +8565,6 @@
                   "5f9ffac036": "克隆远程 Git 存储库",
                   "7edb8ebe24": "从 URL 克隆",
                   "serverSshTitle": "此服务器 SSH 主机上的项目",
-                  "serverSshAddOnThisComputer": "无法从服务器使用，请在此电脑上添加该 SSH 主机以打开其项目",
                   "fb4fc5380e": "本地项目、Git 仓库或包含多个仓库的文件夹",
                   "2281fdc8c7": "浏览文件夹",
                   "runtimeBrowseDescription": "此主机上的现有 Git 仓库或文件夹"
@@ -33382,7 +33380,6 @@
       "executionComputer": "运行此智能体的电脑",
       "yourComputer": "你的电脑",
       "actsAsYou": "他们会以你的身份在 {{computer}} 上操作",
-      "confirmRoleWarning": "在 {{server}} 中拥有 {{roles}} 角色的任何人（包括以后添加的人）都可以向 {{name}} 提出请求并使用其工具。审批仍需由你完成。",
       "reachDiscord": "以 {{name}} 的身份在 Discord 中发送消息",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
       "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息"
@@ -34443,13 +34440,9 @@
         "appAlreadyLinked": "此 {{service}} 应用已在另一台电脑上连接。请先在那里断开连接，或使用单独的应用。"
       },
       "whoCanAsk": {
-        "searchIn": "搜索 {{org}} 中的用户",
         "peopleIn": "{{org}} 中的用户",
-        "noMatch": "未找到与“{{query}}”匹配的用户",
-        "noMatchDetail": "{{name}} 在 {{org}} 中见到过的用户会显示在这里。",
         "outsiders": "{{org}} 中的其他用户会收到提示，告知只有所有者或受邀人员才能提问。",
-        "notYet": "重新连接 {{service}} 以添加 {{org}} 中的用户。",
-        "loadFailed": "无法从 {{service}} 加载用户列表。请重试。"
+        "notYet": "重新连接 {{service}} 以添加 {{org}} 中的用户。"
       },
       "connection": {
         "diagnosticsCopied": "诊断信息已复制到剪贴板",

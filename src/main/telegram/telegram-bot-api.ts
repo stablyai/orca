@@ -81,13 +81,19 @@ export class TelegramBotApiClient {
 
   setMySettings(params: {
     canReadAllGroupMessages?: boolean
+    hasTopicsEnabled?: boolean
+    allowsUsersToCreateTopics?: boolean
+    hasTopicSidebar?: boolean
     signal?: AbortSignal
     timeoutMs?: number
   }): Promise<boolean> {
     return this.transport.callJson(
       'setMySettings',
       stripUndefined({
-        can_read_all_group_messages: params.canReadAllGroupMessages
+        can_read_all_group_messages: params.canReadAllGroupMessages,
+        has_topics_enabled: params.hasTopicsEnabled,
+        allows_users_to_create_topics: params.allowsUsersToCreateTopics,
+        has_topic_sidebar: params.hasTopicSidebar
       }),
       params.signal,
       params.timeoutMs
@@ -277,20 +283,17 @@ export class TelegramBotApiClient {
     return this.transport.callMultipart('sendDocument', 'document', params.document, params)
   }
 
-  getFile(fileId: string, signal?: AbortSignal): Promise<TelegramFile> {
-    return this.transport.callJson('getFile', { file_id: fileId }, signal)
-  }
+  getFile = (fileId: string, signal?: AbortSignal): Promise<TelegramFile> =>
+    this.transport.callJson('getFile', { file_id: fileId }, signal)
 
-  downloadFile(filePath: string, signal?: AbortSignal, maxBytes?: number): Promise<Uint8Array> {
-    return this.transport.downloadFile(filePath, signal, maxBytes)
-  }
+  downloadFile = (filePath: string, signal?: AbortSignal, maxBytes?: number): Promise<Uint8Array> =>
+    this.transport.downloadFile(filePath, signal, maxBytes)
 
-  getChatAdministrators(
+  getChatAdministrators = (
     chatId: number | string,
     signal?: AbortSignal
-  ): Promise<TelegramChatMember[]> {
-    return this.transport.callJson('getChatAdministrators', { chat_id: chatId }, signal)
-  }
+  ): Promise<TelegramChatMember[]> =>
+    this.transport.callJson('getChatAdministrators', { chat_id: chatId }, signal)
 
   getUserProfilePhotos(params: {
     userId: number

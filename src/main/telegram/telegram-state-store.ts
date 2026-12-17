@@ -5,6 +5,7 @@ import { connectorStateFolder } from '../bots/profile-state-root'
 import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
+  migrateBotThreads,
   parsePersistedTelegramState,
   pruneSeenMessages,
   recordSentAnswerProgress,
@@ -214,21 +215,7 @@ export class TelegramStateStore {
     if (!bot) {
       return []
     }
-    const migrated: { oldConversationId: string; newConversationId: string }[] = []
-    const nextThreads: Record<string, TelegramTrackedThread> = {}
-    const oldToken = `:${oldChatId}:`
-    const newToken = `:${newChatId}:`
-    for (const [key, thread] of Object.entries(bot.threads)) {
-      if (thread.chatId === oldChatId) {
-        const nextId = key.replace(oldToken, newToken)
-        nextThreads[nextId] = { ...thread, conversationId: nextId, chatId: newChatId }
-        migrated.push({ oldConversationId: key, newConversationId: nextId })
-      } else {
-        nextThreads[key] = thread
-      }
-    }
-    bot.threads = nextThreads
-    bot.knownGroupChatIds = bot.knownGroupChatIds.map((id) => (id === oldChatId ? newChatId : id))
+    const migrated = migrateBotThreads(bot, oldChatId, newChatId)
     this.schedulePersist()
     return migrated
   }
@@ -247,8 +234,9 @@ export class TelegramStateStore {
     this.schedulePersist()
   }
 
-  listPendingStatusMessages = (telegramBotId: string): TelegramPendingStatusMessage[] =>
-    this.state.bots[telegramBotId]?.pendingStatusMessages ?? []
+  listPendingStatusMessages = (telegramBotId: string): TelegramPendingStatusMessage[] => [
+    ...(this.state.bots[telegramBotId]?.pendingStatusMessages ?? [])
+  ]
 
   async savePendingStatusMessage(
     telegramBotId: string,

@@ -70,6 +70,8 @@ export type AgentSessionAcquisition = {
   launchAccount: AgentSessionLaunchAccountProof
   /** Operational saved-account key when the home alone can't say (see `launchAccountKey`). */
   accountKey?: string
+  /** Selection the launch was prepared for, when a failed restore leaves `accountKey` elsewhere. */
+  accountTarget?: string
 }
 
 /** The host creates the command’s running turn; the child translator ends it and writes its result. */
@@ -152,6 +154,9 @@ export type StructuredAgentSessionAcquireInput = Pick<
   'identity' | 'fence' | 'spawnToken'
 > &
   Partial<Omit<StructuredAgentSessionStartupAttempt, 'identity' | 'fence' | 'spawnToken'>> & {
+    restartAccountCurrent?: RestartAccountCheck
+    startedFor?: string | undefined
+    passiveRelayRebind?: boolean | undefined
     recordPhase?: AgentSessionCreatePhaseRecorder
     /** Persist process identity before handshake so mid-start crashes leave a recoverable owner; returned process must match. */
     onSpawned?: (process: AgentSessionProcessIdentity) => Promise<void>
@@ -257,6 +262,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The live agent takes another send now though earlier ones are still unread: it reads every
    *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
   takesSendNow?(sessionId: string): boolean
+  /** Model-step queue boundary while background work keeps a prompt open: `'drain'` drains queued
+   *  follow-ups now; `'hold'` keeps later mail behind boundary-eligible follow-ups until it settles. */
+  queueBoundaryState?(sessionId: string): 'drain' | 'hold' | undefined
   /** The live child opened in another approval mode than requested and this input picks another model. */
   requiresModelTransitionRestart?(input: {
     sessionId: string
@@ -380,3 +388,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Acknowledge only after dead-child, lease and journal ownership release. */
   acknowledgeSessionRelease?(sessionId: string, acquisition?: AcquisitionReceipt): void
 }
+
+export type RestartAccountCheck = (key: string | undefined, apiKey?: boolean) => boolean
+/** `cardId`: the queued card a restart send became, which keeps it through each redelivery. */
+export type RestartSelection = { messageId: string; cardId?: string; current: RestartAccountCheck }

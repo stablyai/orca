@@ -50,9 +50,8 @@ export class TelegramRouter {
     this.admission = new LocalConnectorAdmission(LOCAL_CHAT_ADAPTERS.telegram, deps.now)
   }
 
-  clearTeammateContext(telegramBotId: string): void {
+  clearTeammateContext = (telegramBotId: string): void =>
     this.admission.clearTeammateContext(telegramBotId)
-  }
 
   async routeUpdate(
     cred: TelegramBotCredential,
@@ -139,8 +138,10 @@ export class TelegramRouter {
         this.privateTopics.set(topicKey, { threadId: msg.message_thread_id, at: now })
         return IGNORE
       }
-      let threadId = msg.is_topic_message ? msg.message_thread_id : undefined
-      const recent = threadId === undefined ? this.privateTopics.get(topicKey) : undefined
+      let threadId =
+        msg.is_topic_message && msg.message_thread_id !== 1 ? msg.message_thread_id : undefined
+      const recent =
+        msg.message_thread_id === undefined ? this.privateTopics.get(topicKey) : undefined
       if (recent && now - recent.at <= ANDROID_TOPIC_WINDOW_MS) {
         threadId = recent.threadId
         this.privateTopics.delete(topicKey)
@@ -304,8 +305,11 @@ export class TelegramRouter {
     if (!msg || msg.chat.type !== 'private' || !from || from.is_bot || !msg.text) {
       return IGNORE
     }
-    return (await this.deps.claimOwner?.(botRef.telegramBotId, from, msg.text))
-      ? telegramGreetingNotice(botRef, msg.chat.id, displayNameOf(from), bot.name)
-      : IGNORE
+    if (!(await this.deps.claimOwner?.(botRef.telegramBotId, from, msg.text))) {
+      return IGNORE
+    }
+    const threadId =
+      msg.is_topic_message && msg.message_thread_id !== 1 ? msg.message_thread_id : undefined
+    return telegramGreetingNotice(botRef, msg.chat.id, displayNameOf(from), bot.name, threadId)
   }
 }

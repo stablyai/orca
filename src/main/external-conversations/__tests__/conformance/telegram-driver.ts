@@ -2,6 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
@@ -232,6 +233,18 @@ export const telegramDriverFactory: ConformanceDriverFactory = {
         await host.start()
         await seamCtrl.flushLocalTurnReplies()
         await host.bridge.drainReplies(TG_BOT_ID)
+        if (preRestartStatusMessageIds.size > 0) {
+          await vi
+            .waitFor(
+              () => {
+                if (host.stateStore.listPendingStatusMessages(TG_BOT_ID).length > 0) {
+                  throw new Error('waiting for out-of-band Telegram orphan status sweep')
+                }
+              },
+              { timeout: 1_500, interval: 10 }
+            )
+            .catch(() => undefined)
+        }
       }
     }
 

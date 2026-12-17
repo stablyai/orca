@@ -1,4 +1,4 @@
-import React, { Suspense, useMemo, useState } from 'react'
+import React, { Suspense, useState } from 'react'
 import { Copy, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -11,8 +11,7 @@ import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-f
 import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
-import { larkMembersOf, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
+import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../AttentionDot'
 import { copyConnectorDiagnostics } from '../bot-connector-diagnostics-copy'
@@ -22,10 +21,10 @@ import { BotConnectorRow } from '../BotConnectorRow'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
 import { botErrorMessage } from '../bot-presentation'
 import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
+import { useLarkWhoCanAsk } from './use-lark-who-can-ask'
 import {
   formatLarkPairingCommand,
   larkAdminApprovalUrl,
@@ -81,71 +80,7 @@ export function BotLarkCard(p: {
       ? t('bots.lark.service.feishu', 'Feishu')
       : t('bots.lark.service.lark', 'Lark')
   const place = face.live?.tenantName || app.tenantName || service
-
-  const people = useMemo((): BotWhoCanAskService => {
-    const ownerId = face.live?.ownerOpenId ?? app.ownerOpenId ?? null
-    const ownerName = face.live?.ownerName ?? app.ownerName ?? null
-    return {
-      listed: (members) => larkMembersOf(members, app.appId),
-      stamp: { source: 'lark', workspaceId: app.appId },
-      max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
-      search: async (query) => {
-        const res = await botLarkCalls(bot.hostId).people({ appId: app.appId, query })
-        if (!res.ok) {
-          return res
-        }
-        return {
-          ok: true,
-          value: {
-            members: res.value.people.map((p) => ({ id: p.openId, name: p.name || p.openId })),
-            complete: true
-          }
-        }
-      },
-      errorMessage: () =>
-        t('bots.lark.whoCanAsk.loadFailed', 'Could not load people from {{service}}. Try again.', {
-          service
-        }),
-      searchPlaceholder: t('bots.lark.whoCanAsk.searchIn', 'Search people in {{org}}', {
-        org: place
-      }),
-      peopleHeading: t('bots.lark.whoCanAsk.peopleIn', 'People in {{org}}', { org: place }),
-      addLabel: t('bots.whoCanAsk.addPeople', 'Add people'),
-      noMatch: (query) => ({
-        title: t('bots.lark.whoCanAsk.noMatch', 'No person matching “{{query}}”', { query }),
-        detail: t(
-          'bots.lark.whoCanAsk.noMatchDetail',
-          'People {{name}} has seen in {{org}} appear here.',
-          { name: bot.name, org: place }
-        )
-      }),
-      ownerId,
-      ownerName,
-      kind: 'lark',
-      connector: service,
-      workspace: place,
-      outsiders: t(
-        'bots.lark.whoCanAsk.outsiders',
-        'Everyone else in {{org}} is told that only the owner or invited people can ask.',
-        { org: place }
-      ),
-      notYet: t('bots.lark.whoCanAsk.notYet', 'Reconnect {{service}} to add people from {{org}}.', {
-        service,
-        org: place
-      }),
-      accessRequests: null
-    }
-  }, [
-    app.appId,
-    app.ownerName,
-    app.ownerOpenId,
-    bot.hostId,
-    bot.name,
-    face.live,
-    place,
-    service,
-    t
-  ])
+  const people = useLarkWhoCanAsk(bot, app)
 
   const copyAdminApprovalLink = async (): Promise<void> => {
     try {

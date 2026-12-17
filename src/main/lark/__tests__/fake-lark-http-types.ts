@@ -1,4 +1,6 @@
 // Shared types for FakeLarkServer HTTP routes and recorded traffic.
+import type { FakeLarkListMessagesRequest } from './fake-lark-messages'
+
 export type FakeLarkAppConfig = {
   appId: string
   appSecret: string
@@ -15,6 +17,11 @@ export type FakeLarkAppConfig = {
   fileUploadErrors?: { httpStatus: number; code: number; msg: string }[]
   imageUploadErrors?: { httpStatus: number; code: number; msg: string }[]
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
+  chatMembersPageSize?: number
+  chatMembersError?: { httpStatus: number; code: number; msg: string }
+  threadMessages?: Record<string, Record<string, unknown>[]>
+  listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
+  listMessagesDelayMs?: number
 }
 
 export type RecordedMessageOp = {
@@ -73,4 +80,6 @@ export type FakeLarkHttpState = {
   wsClientConfig: FakeLarkWsClientConfig
   endpointOverrides: FakeLarkEndpointOverride[]
   endpointCalls: { appId: string; locale?: string }[]
+  listMessagesRequests: FakeLarkListMessagesRequest[]
+  chatMemberRequests: { appId: string; chatId: string }[]
 }

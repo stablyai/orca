@@ -14,6 +14,7 @@ export type LarkRoutedMessage = {
   role: 'owner' | 'member'
   senderName?: string
   isGroup: boolean
+  mentionedBot?: boolean
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]

@@ -3018,6 +3018,7 @@
     },
     "activeAgents": {
       "heading": "アクティブ",
+      "nothingRunning": "実行中のものはありません",
       "seeAll": "すべての Agent を表示"
     },
     "bots": {

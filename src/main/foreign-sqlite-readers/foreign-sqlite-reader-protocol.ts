@@ -98,6 +98,36 @@ export function parseCodexThreadGoalStatus(v: unknown): CodexThreadGoalStatusRea
   return null
 }
 
+export const CODEX_GONE_RUN_READ_TIMEOUT_MS = 2_000
+
+export type CodexGoneRunRolloutRead =
+  | { status: 'found'; suffix: string }
+  | { status: 'absent' | 'unsupported' | 'unavailable' }
+
+export function parseCodexGoneRunRolloutRead(value: unknown): CodexGoneRunRolloutRead | null {
+  if (typeof value !== 'object' || value === null || !('status' in value)) {
+    return null
+  }
+  const { status } = value
+  if (status === 'absent' || status === 'unsupported' || status === 'unavailable') {
+    return { status }
+  }
+  return status === 'found' && 'suffix' in value && typeof value.suffix === 'string'
+    ? { status, suffix: value.suffix }
+    : null
+}
+
+export type CodexGoneRunRolloutQuery = {
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadId: string
+}
+
+type CodexGoneRunRolloutRequest = CodexGoneRunRolloutQuery & {
+  id: number
+  kind: 'codexGoneRunRollout'
+}
+
 type CodexThreadGoalStatusRequest = {
   id: number
   kind: 'codexThreadGoalStatus'
@@ -150,6 +180,7 @@ export type ForeignSqliteReaderRequest =
   | OpenCodeGoCredentialRequest
   | CodexStateThreadInfoRequest
   | CodexThreadGoalStatusRequest
+  | CodexGoneRunRolloutRequest
   | CodexStateDbBackfillRequest
   | CodexStateDbIndexedThreadsRequest
   | BrowserHistoryRequest

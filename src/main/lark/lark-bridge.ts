@@ -7,19 +7,15 @@ import type {
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
-import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
-import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
-import {
-  buildConnectorAsker,
-  notifyLarkDispatchFailed,
-  openLarkGroupThread
-} from './lark-bridge-delivery'
-import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
-import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
+import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
+import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
+import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
+import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
-import { LarkReplyDrainer, larkReplyAccount } from './lark-reply-drainer'
+import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
+import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -27,10 +23,16 @@ import {
   bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
   openLarkTurn,
+  patchLiveStatusCard,
   releaseLarkTurn,
   toActiveLarkTurnUi,
   type LarkTurnUi
 } from './lark-status-cards'
+import {
+  clearLarkTopicState,
+  deliverLarkTopicTurn,
+  openOrReuseLarkContainer
+} from './lark-topic-turn'
 
 export { larkReplyAccount } from './lark-reply-drainer'
 
@@ -44,17 +46,20 @@ export type LarkBridgeDeps = {
   getClient: (appId: string) => LarkRestClient | null
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
+  resolveLocalBotName?: (appId: string) => string | undefined
   resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
   replyJournal?: () => ConnectorReplyJournal | null
   now?: () => number
   patchThrottleMs?: number
   outboxRetryBaseMs?: number
+  topicHistoryTimeoutMs?: number
 }
 
 export class LarkBridge {
   private readonly deps: LarkBridgeDeps
   private readonly now: () => number
+  private readonly patchThrottleMs: number
   private readonly turnUi: LarkTurnUi
   private readonly replyInThreadDisabled = new Set<string>()
   private readonly ackReactions: ConnectorAckReactions<string>
@@ -64,12 +69,13 @@ export class LarkBridge {
   constructor(deps: LarkBridgeDeps) {
     this.deps = deps
     this.now = deps.now ?? Date.now
+    this.patchThrottleMs = deps.patchThrottleMs ?? DEFAULT_PATCH_THROTTLE_MS
     this.turnUi = createLarkTurnUi({
       stateStore: deps.stateStore,
       getClient: deps.getClient,
       replyInThreadDisabled: this.replyInThreadDisabled,
       now: this.now,
-      patchThrottleMs: deps.patchThrottleMs ?? DEFAULT_PATCH_THROTTLE_MS
+      patchThrottleMs: this.patchThrottleMs
     })
     this.ackReactions = new ConnectorAckReactions<string>(async (appId, messageId, reactionId) => {
       await deps.getClient(appId)?.deleteReaction(messageId, reactionId)
@@ -100,6 +106,7 @@ export class LarkBridge {
     this.unwatch?.()
     this.unwatch = null
     this.turnUi.clearAccount()
+    clearLarkTopicState()
     this.ackReactions.forget()
     this.drainer.stop()
   }
@@ -107,18 +114,15 @@ export class LarkBridge {
   clearApp(appId: string): void {
     this.turnUi.clearAccount(appId)
     const prefix = `${appId}:`
-    for (const key of this.replyInThreadDisabled) {
-      if (key.startsWith(prefix)) {
-        this.replyInThreadDisabled.delete(key)
-      }
-    }
+    ;[...this.replyInThreadDisabled].forEach(
+      (k) => k.startsWith(prefix) && this.replyInThreadDisabled.delete(k)
+    )
+    clearLarkTopicState(appId)
     this.ackReactions.forget(appId)
     this.drainer.clearApp(appId)
   }
 
-  drainReplies(onlyAppId?: string): Promise<void> {
-    return this.drainer.drain(onlyAppId)
-  }
+  drainReplies = (onlyAppId?: string): Promise<void> => this.drainer.drain(onlyAppId)
 
   sendFiles = (externalId: string, replyId: string, files: readonly OutboundFileItem[]) =>
     sendLarkFiles({
@@ -160,117 +164,101 @@ export class LarkBridge {
       }
       ;({ text, images } = prepared)
     }
+    const { appId } = routed.app
+    const { messageId } = routed.event
     this.startWatching()
-    const ack = client
-      .addReaction(routed.event.messageId, ACK_REACTION_EMOJI)
-      .then((r) => r.reactionId || null)
-    this.ackReactions.track(routed.app.appId, routed.event.messageId, ack)
+    const ack = client.addReaction(messageId, ACK_REACTION_EMOJI).then((r) => r.reactionId || null)
+    this.ackReactions.track(appId, messageId, ack)
 
-    let containerId = routed.event.chatId
-    let statusMessageId: string | undefined
-    let replyToMessageId: string | undefined = routed.event.messageId
-    if (routed.isGroup && routed.existingThreadId) {
-      containerId = routed.existingThreadId
-      replyToMessageId = routed.existingRootMessageId ?? routed.event.messageId
-    } else if (routed.isGroup) {
-      const opened = await openLarkGroupThread(client, routed, this.replyInThreadDisabled)
-      containerId = opened.threadId
-      statusMessageId = opened.statusMessageId
-      this.deps.stateStore.upsertThread({
-        appId: routed.app.appId,
-        threadId: opened.threadId,
-        rootMessageId: routed.event.messageId,
-        chatId: routed.event.chatId,
-        botId: routed.bot.id,
+    const { containerId, statusMessageId, replyToMessageId, existingThread } =
+      await openOrReuseLarkContainer({
+        client,
+        routed,
+        stateStore: this.deps.stateStore,
+        replyInThreadDisabled: this.replyInThreadDisabled,
         now: this.now()
       })
-    }
-
-    const externalId = larkConversationExternalId(routed.app.appId, containerId)
-    this.ackReactions.setConversation(routed.app.appId, routed.event.messageId, externalId)
+    const externalId = larkConversationExternalId(appId, containerId)
+    this.ackReactions.setConversation(appId, messageId, externalId)
     const turn = await openLarkTurn(this.turnUi, this.deps.stateStore, client, {
-      accountId: routed.app.appId,
+      accountId: appId,
       externalId,
-      deliveryId: routed.event.messageId,
+      deliveryId: messageId,
       existingStatusRef: statusMessageId,
       meta: {
-        appId: routed.app.appId,
+        appId,
         botName: routed.bot.name,
         chatId: routed.event.chatId,
         replyToMessageId: routed.isGroup ? replyToMessageId : undefined,
         isGroup: routed.isGroup,
-        inboundMessageId: routed.event.messageId
+        inboundMessageId: messageId
       }
     })
-
-    let delivery
+    let result: Awaited<ReturnType<typeof deliverLarkTopicTurn>>
     try {
-      delivery = await deliverLocalMessage(
+      result = await deliverLarkTopicTurn({
+        ...this.deps,
+        client,
+        host: this.deps.host(),
         seam,
-        this.deps.host(),
-        { source: 'lark', externalId },
-        routed.event.messageId,
-        {
-          agent: routed.bot.agent,
-          target: { kind: 'bot', botId: routed.bot.id },
-          prompt: text,
-          asker: buildConnectorAsker({ ...routed, text }),
-          reply: { account: larkReplyAccount(routed.app.appId) },
-          ...(images.length > 0 ? { images } : {})
-        }
-      )
+        containerId,
+        externalId,
+        routed,
+        text,
+        images,
+        existingThread,
+        timeoutMs: this.deps.topicHistoryTimeoutMs,
+        now: this.now
+      })
     } catch (error) {
       await releaseLarkTurn(this.turnUi, externalId, turn, false)
       throw error
     }
+    const { delivery, markAccepted } = result
+    if (delivery.outcome === 'accepted') {
+      markAccepted()
+    }
     if (delivery.outcome !== 'accepted' || delivery.inTurn) {
-      const accepted = delivery.outcome === 'accepted'
-      await releaseLarkTurn(this.turnUi, externalId, turn, accepted)
-      if (!accepted) {
-        await this.ackReactions.clear(routed.app.appId, [routed.event.messageId])
+      await releaseLarkTurn(this.turnUi, externalId, turn, delivery.outcome === 'accepted')
+      if (delivery.outcome !== 'accepted') {
+        await this.ackReactions.clear(appId, [messageId])
       }
     }
   }
 
   answerPrompt(prompt: LarkPendingPrompt, optionId: string, actorOpenId: string): Promise<boolean> {
+    const { seam, host, getClient, getRouter, resolveActorName } = this.deps
     return answerLarkPrompt({
-      seam: this.deps.seam(),
-      host: this.deps.host,
-      client: this.deps.getClient(prompt.appId),
-      router: this.deps.getRouter(),
-      resolveActorName: this.deps.resolveActorName,
+      seam: seam(),
+      host,
+      client: getClient(prompt.appId),
+      router: getRouter(),
+      resolveActorName,
       prompt,
       optionId,
       actorOpenId
     })
   }
 
-  async cancelConversation(
-    appId: string,
-    externalId: string,
-    openMessageId?: string
-  ): Promise<boolean> {
+  async cancelConversation(appId: string, externalId: string, openMessageId?: string) {
     const seam = this.deps.seam()
     const parsed = parseLarkConversationExternalId(externalId)
     if (!seam || !parsed || parsed.appId !== appId) {
       return false
     }
-    // Resolve a provisional rootMessageId card click to its canonical threadId conversation.
     const thread = this.deps.stateStore.findThread(appId, { rootMessageId: parsed.containerId })
-    const canonicalExternalId = thread
-      ? larkConversationExternalId(appId, thread.threadId)
-      : externalId
-    const target = this.turnUi.resolveStopByStatus(appId, canonicalExternalId, openMessageId)
+    const canonical = thread ? larkConversationExternalId(appId, thread.threadId) : externalId
+    const target = this.turnUi.resolveStopByStatus(appId, canonical, openMessageId)
     if (!target) {
       return false
     }
-    const delivery = await seam.cancel(
+    const res = await seam.cancel(
       this.deps.host(),
-      { source: 'lark', externalId: canonicalExternalId },
+      { source: 'lark', externalId: canonical },
       `stop_${appId}_${this.now()}`,
       target.turnId
     )
-    return delivery.outcome === 'accepted'
+    return res.outcome === 'accepted'
   }
 
   private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
@@ -289,10 +277,9 @@ export class LarkBridge {
     if (
       client &&
       (await handleLarkPromptSeamEvent({
+        ...this.deps,
         client,
         router: this.deps.getRouter(),
-        stateStore: this.deps.stateStore,
-        getBotNameForApp: this.deps.getBotNameForApp,
         replyInThreadDisabled: this.replyInThreadDisabled,
         appId: parsed.appId,
         activeTarget: this.turnUi.turns.get(externalId)?.[0]?.meta,
@@ -302,22 +289,32 @@ export class LarkBridge {
       return
     }
     if (event.kind === 'unlinked') {
+      this.turnUi.turns.get(externalId)?.forEach((s) => clearTrailingPatchTimer(s.meta))
       await this.ackReactions.clearConversation(parsed.appId, externalId)
       return
     }
     if (event.kind === 'activity') {
-      await this.turnUi.handleActivity(externalId, event.text ?? 'Working…', event.turnId, true)
+      await dispatchLarkActivityPatch({
+        ...this.deps,
+        turns: this.turnUi.turns,
+        externalId,
+        event,
+        now: this.now,
+        patchThrottleMs: this.patchThrottleMs,
+        isWatching: () => this.unwatch !== null,
+        patchCard: (c, id, msgId, card) =>
+          patchLiveStatusCard(c, this.deps.stateStore, id, msgId, card)
+      })
       return
     }
-    if (event.kind !== 'turn-ended') {
-      return
+    if (event.kind === 'turn-ended') {
+      const ended = this.turnUi.shiftTurn(externalId)
+      await this.drainer.handleTurnEnded(
+        parsed.appId,
+        event,
+        ended ? toActiveLarkTurnUi(ended) : undefined,
+        this.now()
+      )
     }
-    const ended = this.turnUi.shiftTurn(externalId)
-    await this.drainer.handleTurnEnded(
-      parsed.appId,
-      event,
-      ended ? toActiveLarkTurnUi(ended) : undefined,
-      this.now()
-    )
   }
 }
