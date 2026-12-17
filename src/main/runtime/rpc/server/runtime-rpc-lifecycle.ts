@@ -1,31 +1,25 @@
+import { ensureHostInstanceIdentity, type HostIdentityOutcome } from '../../host-instance-identity'
+import {
+  loadHostDescriptor,
+  publishHostDescriptor
+} from '../../hosts/platform-probe/host-descriptor'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import { loadOrCreateE2EEKeypair } from './pairing/e2ee-keypair'
+import type { createServeNetworkSourceGuard } from './serve-network-source-policy'
+import type { WebSocketTransport } from '../transports/websocket/ws-transport'
+
+import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
+import { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
+import { OnDemandServerWorktreeRows } from '../../mobile-desktop-relay/on-demand-server-worktree-rows'
+import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
+import {
+  pendingVmCheckouts,
+  publishPendingVmCheckoutRepoChanges
+} from '../../../ephemeral-vm/pending-vm-checkouts'
+
 import { stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import { placeUnshownLiveTerminalsBestEffort } from '../../terminal/adoption/unshown-live-terminal-placement'
-import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import type { RpcTransport } from '../transport'
 import { UnixSocketTransport } from '../transports/unix-socket-transport'
-import {
-  PinnedPortUnavailableError,
-  WebSocketTransport
-} from '../transports/websocket/ws-transport'
-import {
-  clearWsFallbackPort,
-  readWsFallbackPort,
-  wsFallbackPortLadder,
-  writeWsFallbackPort
-} from '../transports/websocket/ws-fallback-port-store'
-import type { DeviceRegistry } from './pairing/device-registry'
-import type { E2EEKeypair } from './pairing/e2ee-keypair'
-import { UnpairedDeviceAuthThrottle } from '../mobile/unpaired-device-auth-throttle'
-import { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
-import { createServeNetworkSourceGuard } from './serve-network-source-policy'
-import { RuntimeRpcWebSocketDispatch } from './runtime-rpc-websocket-dispatch'
-import {
-  formatWsEndpoint,
-  WS_BIND_HOST_ALL_INTERFACES,
-  WS_BIND_HOST_LOOPBACK
-} from './runtime-rpc-pairing-types'
 import {
   createRuntimeTransportMetadata,
   runtimeSocketDirs,
@@ -35,15 +29,73 @@ import {
   daemonSocketDirIsTrusted,
   ensureDaemonSocketDir
 } from '../../../daemon/endpoint/publication/daemon-socket-endpoint-path'
-import { forgetPeerViewPicks } from '../../../bots/team-share/teammate-peer-view-request'
 import { isBrowserEngineSidecarLaunch } from '../callers/browser-engine-sidecar-launch'
-import {
-  loadHostDescriptor,
-  publishHostDescriptor
-} from '../../hosts/platform-probe/host-descriptor'
+import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
 
-export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
-  async start(): Promise<void> {
+/** Owns discovery, request limits and the Unix socket or named pipe for the entire session. */
+export class RuntimeRpcLocalServer extends RuntimeRpcRequestAdmission {
+  peerKey: string | null = null
+
+  async initializeLocalIdentity(): Promise<void> {
+    this.peerKey = localPeerKey(this.userDataPath)
+    if (this.peerKey) {
+      this.runtime.notifyBotShareHostKeyReady()
+      await publishServerIdentity(this.runtime, this.userDataPath)
+    }
+  }
+
+  private relayHosts: MobileDesktopRelayHosts | null = null
+  private mobileRelayHostCatalog: MobileRelayHostCatalog | null = null
+  private detachPairedServerRows: (() => void) | null = null
+  private detachRelayHostsChanges: (() => void) | null = null
+
+  // Desktop sidebar and plugin workspace context use the host catalog even without a phone.
+  attachRelayHosts(hosts: MobileDesktopRelayHosts | null): MobileRelayHostCatalog | null {
+    if (hosts === this.relayHosts) {
+      return this.mobileRelayHostCatalog
+    }
+    this.relayHosts = hosts
+    const { pairedServerRows } = this.runtime
+    this.detachPairedServerRows?.()
+    this.detachPairedServerRows = hosts && pairedServerRows ? pairedServerRows.attach(hosts) : null
+    this.mobileRelayHostCatalog = hosts
+      ? new MobileRelayHostCatalog({
+          hosts,
+          serverRows: pairedServerRows ?? new OnDemandServerWorktreeRows(hosts),
+          hostLabelOverrides: () =>
+            getHostDisplayLabelOverrides(this.runtime.requireStore().getSettings()),
+          getWorkspaceSession: (hostId) => this.runtime.getWorkspaceSessionForHost(hostId),
+          recipeEnvironmentsFor: (hostId) =>
+            this.runtime.describeRecipeWorkspaceEnvironments(hostId),
+          pendingVmCheckouts: () => pendingVmCheckouts.current()
+        })
+      : null
+    this.detachRelayHostsChanges?.()
+    const mobileRelayHostCatalog = this.mobileRelayHostCatalog
+    const detachers = [
+      mobileRelayHostCatalog?.publishListChanges({
+        onClientEvent: (listener) =>
+          this.runtime.onClientEvent(listener, { consumesTerminalSideEffects: false }),
+        changed: () => this.runtime.notifyRelayHostsChanged()
+      }),
+      mobileRelayHostCatalog?.publishRowChanges((hostId) =>
+        this.runtime.notifyRelayHostRowsChanged(hostId)
+      ),
+      mobileRelayHostCatalog && (() => mobileRelayHostCatalog.disposeProjectCatalogs()),
+      // Phones filter pending VM checkouts when they read; a change makes them read again.
+      mobileRelayHostCatalog &&
+        publishPendingVmCheckoutRepoChanges(pendingVmCheckouts, (repoId) =>
+          this.runtime.notifyWorktreesChangedForRemoteClients(repoId)
+        )
+    ].filter((fn): fn is () => void => Boolean(fn))
+    this.detachRelayHostsChanges = detachers.length
+      ? () => detachers.forEach((detach) => detach())
+      : null
+    this.runtime.setPairedWorkspaceContextSource(this.mobileRelayHostCatalog)
+    return this.mobileRelayHostCatalog
+  }
+
+  async start(prepare?: () => Promise<void>): Promise<void> {
     if (this.activeTransports.length > 0) {
       return
     }
@@ -90,234 +142,95 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
 
     await socketTransport.start()
 
-    const activeTransports: RpcTransport[] = [socketTransport]
-    const transportsMeta: RuntimeTransportMetadata[] = [transportMeta]
-
-    // Per-device tokens/E2EE avoid React Native's inability to pin self-signed TLS certificates.
-    if (this.enableWebSocket) {
-      // Flush deferred lastSeen before replacement registry reads disk.
-      this.deviceRegistry?.flushPendingLastSeen()
-      const pairingIdentity = this.loadPairingIdentity()
-      if (pairingIdentity.ok) {
-        // Servers that came into contact before the phone list was readable are checked now.
-        this.queueRelayPhonesChanged()
-        // A connector that said hello before this (orca serve) says it again, now with hostKey.
-        this.runtime.notifyBotShareHostKeyReady()
-        // Phone credential removals a quit left queued go to Orca Cloud again.
-        void this.phoneCredentialOutbox.drain()
-        this.hostDescriptor = await loadHostDescriptor(this.userDataPath)
-        publishHostDescriptor(this.runtime.getRuntimeId(), this.hostDescriptor)
-        try {
-          const host = this.resolveInitialWebSocketBindHost()
-          this.webSocketSourceGuard = createServeNetworkSourceGuard({
-            options: this.serveNetworkSources,
-            bindHost: host,
-            userDataPath: this.userDataPath,
-            devices: pairingIdentity.deviceRegistry.listDevices()
-          })
-          const { transport, endpoint } = await this.startWebSocketTransport({
-            host,
-            port: this.wsPort,
-            preferPinnedPort: this.preferPinnedWsPort,
-            requirePinnedPort: this.requirePinnedWsPort,
-            // Persist fallback ports for paired endpoints (STA-1511); explicit zero remains random for E2E.
-            ...(this.wsPort !== 0 ? { fallbackPort: readWsFallbackPort(this.userDataPath) } : {})
-          })
-          if (this.wsPort !== 0 && transport.resolvedPort !== this.wsPort) {
-            writeWsFallbackPort(this.userDataPath, transport.resolvedPort)
-          } else if (transport.persistedFallbackFailed) {
-            clearWsFallbackPort(this.userDataPath)
-          }
-          activeTransports.push(transport)
-          transportsMeta.push({ kind: 'websocket', endpoint })
-        } catch (error) {
-          // WS is supplementary; keep Unix transport serving if it fails.
-          console.error('[runtime] Failed to start WebSocket transport:', error)
-          this.mobileSocketWiring?.dispose()
-          this.mobileSocketWiring = null
-          if (error instanceof PinnedPortUnavailableError) {
-            await socketTransport.stop().catch(() => {})
-            throw error
-          }
-        }
-      }
-    }
-
-    // Set live endpoint/token before metadata publication.
-    this.activeTransports = activeTransports
-    this.transports = transportsMeta
-
+    this.activeTransports.push(socketTransport)
+    this.transports.push(transportMeta)
     try {
+      await prepare?.()
       this.writeMetadata()
     } catch (error) {
-      // Without metadata CLI cannot discover runtime; close transports rather than serve invisibly.
-      this.activeTransports = []
-      this.transports = []
-      await Promise.all(activeTransports.map((t) => t.stop().catch(() => {}))).catch(() => {})
+      await this.stop().catch(() => {})
       throw error
     }
-
     this.watchMetadataOwnership()
   }
 
-  // Default to loopback until explicit network pairing or a connected network-reach grant; local-only browser grants (STA-2370) and Relay-only phones (#36632) must never trigger reconnect exposure.
-  protected resolveInitialWebSocketBindHost(): string {
-    if (this.pinnedBindHost) {
-      return this.pinnedBindHost
-    }
-    if (this.exposeNetworkByDefault) {
-      return WS_BIND_HOST_ALL_INTERFACES
-    }
-    const hasConnectedNetworkDevice =
-      this.deviceRegistry
-        ?.listDevices()
-        .some((device) => device.lastSeenAt > 0 && device.pairingReach === 'network') ?? false
-    return hasConnectedNetworkDevice ? WS_BIND_HOST_ALL_INTERFACES : WS_BIND_HOST_LOOPBACK
-  }
-
-  // Share WS construction/wiring between startup and pairing-time rebind.
-  protected async startWebSocketTransport(options: {
-    host: string
-    port: number
-    preferPinnedPort: boolean
-    requirePinnedPort?: boolean
-    fallbackPort?: number
-  }): Promise<{ transport: WebSocketTransport; endpoint: string }> {
-    const deviceRegistry = this.deviceRegistry
-    const e2eeKeypair = this.e2eeKeypair
-    if (!deviceRegistry || !e2eeKeypair) {
-      throw new Error('WebSocket transport requires an initialized pairing identity')
-    }
-    const wsTransport = new WebSocketTransport({
-      host: options.host,
-      port: options.port,
-      staticRoot: this.webClientRoot,
-      ...this.webSocketSourceGuardOption(),
-      ...(options.fallbackPort !== undefined ? { fallbackPort: options.fallbackPort } : {}),
-      ...(options.preferPinnedPort ? { preferPinnedPort: true } : {}),
-      ...(options.requirePinnedPort ? { requirePinnedPort: true } : {}),
-      fallbackLadder: wsFallbackPortLadder(this.wsPort)
-    })
-    const mobileSocketWiring = this.ensureMobileSocketWiring(deviceRegistry, e2eeKeypair)
-    this.detachWebSocketWiring = mobileSocketWiring.attachTransport(wsTransport, (ws) =>
-      wsTransport.peerSourceOf(ws)
+  async stop(): Promise<void> {
+    const transports = this.activeTransports.splice(0)
+    this.transports.length = 0
+    this.metadataOwnershipWatch?.stop()
+    this.metadataOwnershipWatch = null
+    this.detachPairedServerRows?.()
+    this.detachPairedServerRows = null
+    this.detachRelayHostsChanges?.()
+    this.detachRelayHostsChanges = null
+    publishHostDescriptor(this.runtime.getRuntimeId(), null)
+    const stopResults = await Promise.allSettled(
+      transports.map(async (transport) => transport.stop())
     )
-
-    try {
-      await wsTransport.start()
-    } catch (error) {
-      // Detach listeners that failed to bind so session wiring never retains dead revocation targets.
-      this.detachWebSocketWiring?.()
-      this.detachWebSocketWiring = null
-      throw error
+    const failedStop = stopResults.find((result) => result.status === 'rejected')
+    if (failedStop?.status === 'rejected') {
+      throw failedStop.reason
     }
-    this.wsBoundHost = options.host
-    return {
-      transport: wsTransport,
-      endpoint: formatWsEndpoint(options.host, wsTransport.resolvedPort)
+    // Shared userData may describe another live runtime; do not erase its metadata.
+  }
+}
+
+export function ensureServerIdentity(userDataPath: string): void {
+  logHostIdentityOutcome(ensureHostInstanceIdentity(userDataPath))
+}
+
+export async function publishServerIdentity(runtime: OrcaRuntimeService, userDataPath: string) {
+  const descriptor = await loadHostDescriptor(userDataPath)
+  publishHostDescriptor(runtime.getRuntimeId(), descriptor)
+  return descriptor
+}
+
+// Local terminals and the cloud connector identify the host even before its first pairing.
+function localPeerKey(userDataPath: string): string | null {
+  try {
+    ensureServerIdentity(userDataPath)
+    return loadOrCreateE2EEKeypair(userDataPath).publicKeyB64
+  } catch (error) {
+    console.error('[runtime] Failed to initialize the host identity:', error)
+    return null
+  }
+}
+
+export async function prepareWebSocketBinding(
+  port: number,
+  args: Parameters<typeof createServeNetworkSourceGuard>[0]
+) {
+  const [{ createServeNetworkSourceGuard }, ports] = await Promise.all([
+    import('./serve-network-source-policy'),
+    import('../transports/websocket/ws-fallback-port-store')
+  ])
+  return {
+    sourceGuard: createServeNetworkSourceGuard(args),
+    fallbackPort: port === 0 ? undefined : ports.readWsFallbackPort(args.userDataPath),
+    record(transport: WebSocketTransport) {
+      if (port !== 0 && transport.resolvedPort !== port) {
+        ports.writeWsFallbackPort(args.userDataPath, transport.resolvedPort)
+      } else if (transport.persistedFallbackFailed) {
+        ports.clearWsFallbackPort(args.userDataPath)
+      }
     }
   }
+}
 
-  // Direct/relay sockets share session wiring captured by brokers; swap transports within it during rebind or relay identity/binary/revocation state is lost.
-  protected ensureMobileSocketWiring(
-    deviceRegistry: DeviceRegistry,
-    e2eeKeypair: E2EEKeypair
-  ): MobileSocketWiring {
-    if (this.mobileSocketWiring) {
-      return this.mobileSocketWiring
-    }
-    // Allow one re-pair notification per session, including across rebinds.
-    this.unpairedDeviceAuthThrottle = new UnpairedDeviceAuthThrottle({
-      onTrigger: () => this.onUnpairedDeviceAuthFailure?.()
-    })
-    const connectionLog = this.startClientConnectionLog()
-    const mobileSocketWiring = new MobileSocketWiring({
-      deviceRegistry,
-      ...(this.botShareDevices ? { botShareDevices: this.botShareDevices } : {}),
-      e2eeKeypair,
-      onText: (socket, plaintext, reply, sendBinary) => {
-        void this.trackSocketRequest(socket, plaintext, reply, () =>
-          this.handleWebSocketMessage(
-            plaintext,
-            reply,
-            sendBinary,
-            undefined,
-            socket.ws,
-            socket.device.deviceToken ?? null,
-            socket
-          )
-        )
-      },
-      onBinary: (socket, bytes) => {
-        this.handleWebSocketBinaryMessage(bytes, socket.ws, socket)
-      },
-      onReady: (socket, firstPairedDevice) => {
-        connectionLog.record('connected', socket)
-        if (socket.transport.transport === 'direct') {
-          this.authenticatedSourceRecorder.note(socket.transport.sourceClass)
-        }
-        if (firstPairedDevice) {
-          this.emitDesktopPairingNotification({
-            kind: 'device-paired',
-            deviceId: firstPairedDevice.deviceId,
-            deviceName: firstPairedDevice.name,
-            scope: firstPairedDevice.scope,
-            source:
-              socket.transport.transport === 'relay'
-                ? 'relay'
-                : (socket.transport.sourceClass ?? 'private'),
-            pairedAt: Date.now()
-          })
-        }
-        this.mobileRelayPairingProvider?.onDemandStateChanged?.()
-        if (socket.clientCapabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY)) {
-          this.runtime.noteAgentLaunchClientReady?.()
-        }
-        // Publish every live host terminal as a tab on attach.
-
-        void placeUnshownLiveTerminalsBestEffort(this.runtime)
-
-        // Update capabilities once per socket; only phones send their own later update. A
-        // teammate's window never changes how this host raises its own unread flags.
-        if (socket.device.scope === 'runtime' && !socket.device.botShare) {
-          this.noteRemoteRuntimeClientReady(socket)
-          this.runtime.sidebarFacts?.noteRuntimeClient(
-            socket.connectionId,
-            socket.clientCapabilities
-          )
-        }
-      },
-      onClose: (socket, hasOtherConnections) => {
-        if (!socket) {
-          return
-        }
-        this.abortWebSocketDispatches(socket.ws)
-        this.stagedReplies.dropSocket(socket.ws)
-        this.mobileDesktopRelay?.closePhoneConnection(socket.connectionId)
-        this.binaryChannels.closeSocket(socket.connectionId)
-        // Stream cleanup is socket-scoped; disconnect state spans all transports for that device.
-        this.runtime.cleanupSubscriptionsForConnection(socket.connectionId)
-        // Optional: runtime stand-ins without staged saves must still close cleanly.
-        void this.runtime.stagedFileSaves?.abortConnection(socket.connectionId)
-        this.binaryMessageRouter.deleteConnection(socket.connectionId)
-        this.declaredDesktopClients.forget(socket.connectionId)
-        forgetPeerViewPicks(this.runtime, socket.device)
-        connectionLog.record('disconnected', socket)
-        if (!hasOtherConnections) {
-          this.runtime.onClientDisconnected(socket.device.deviceId)
-          if (socket.device.clientId !== socket.device.deviceId) {
-            this.runtime.onClientDisconnected(socket.device.clientId)
-          }
-        }
-      },
-      // Relay handles authorization upstream; only direct failures prompt local re-pairing.
-      onUnpairedDeviceAuthFailure: (metadata) => {
-        if (metadata.transport === 'direct') {
-          this.unpairedDeviceAuthThrottle?.recordFailure()
-        }
-      }
-    })
-    this.mobileSocketWiring = mobileSocketWiring
-    return mobileSocketWiring
+function logHostIdentityOutcome(outcome: HostIdentityOutcome): void {
+  if (outcome.kind === 'kept') {
+    console.error(
+      '[runtime] Could not apply ORCA_INSTANCE_ID; serving the existing pairing identity unchanged. Orca retries on the next start.',
+      outcome.error
+    )
+  } else if (outcome.kind === 'rotated' && outcome.reason === 'instance_changed') {
+    // Loud on purpose: a value that changes on every start would un-pair clients each time.
+    console.error(
+      '[runtime] ORCA_INSTANCE_ID differs from the value recorded with this pairing identity, so Orca created a new identity and removed all paired devices. Clients must pair with this host again. If this host was not copied, set ORCA_INSTANCE_ID to a value that stays the same across restarts.'
+    )
+  } else if (outcome.kind === 'rotated') {
+    console.error(
+      '[runtime] Finished an interrupted pairing identity rotation. Clients must pair with this host again.'
+    )
   }
 }

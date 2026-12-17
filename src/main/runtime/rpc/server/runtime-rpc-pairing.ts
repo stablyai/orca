@@ -1,3 +1,4 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   isTestRelayRuntimeDevice,
   runtimeRelayPairingTestSwitchOn
@@ -26,9 +27,6 @@ import { RuntimeRpcNetworkExposure } from './runtime-rpc-network-exposure'
 import { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-desktop-relay'
 import { RelayedPhoneServers } from '../../mobile-desktop-relay/relayed-phone-servers'
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
-import { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
-import { OnDemandServerWorktreeRows } from '../../mobile-desktop-relay/on-demand-server-worktree-rows'
-import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import type { DelegatedPhone } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import { relayedPhoneRoster } from './relayed-device-roster'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
@@ -40,10 +38,8 @@ import {
   type MobileRelayPairingProvider,
   type PairingOfferUnavailable
 } from './runtime-rpc-pairing-types'
-import {
-  pendingVmCheckouts,
-  publishPendingVmCheckoutRepoChanges
-} from '../../../ephemeral-vm/pending-vm-checkouts'
+
+const RELAY_PROVIDER_INSTALL_WAIT_MS = 15_000
 
 export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   getDeviceRegistry(): DeviceRegistry | null {
@@ -136,6 +132,14 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     this.onPairedDevicesChanged = callback
   }
 
+  protected async ensureRelayPairingProvider(): Promise<MobileRelayPairingProvider | null> {
+    const install = this.mobileRelayPairingProviderInstaller
+    if (!this.mobileRelayPairingProvider && install) {
+      await withTimeout(install(), RELAY_PROVIDER_INSTALL_WAIT_MS, undefined)
+    }
+    return this.mobileRelayPairingProvider
+  }
+
   setMobileRelayPairingProvider(provider: MobileRelayPairingProvider | null): void {
     this.mobileRelayPairingProvider = provider
   }
@@ -172,43 +176,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
           }
         })
       : null
-    const { pairedServerRows } = this.runtime
-    this.detachPairedServerRows?.()
-    this.detachPairedServerRows = hosts && pairedServerRows ? pairedServerRows.attach(hosts) : null
-    this.mobileRelayHostCatalog = hosts
-      ? new MobileRelayHostCatalog({
-          hosts,
-          serverRows: pairedServerRows ?? new OnDemandServerWorktreeRows(hosts),
-          hostLabelOverrides: () =>
-            getHostDisplayLabelOverrides(this.runtime.requireStore().getSettings()),
-          getWorkspaceSession: (hostId) => this.runtime.getWorkspaceSessionForHost(hostId),
-          recipeEnvironmentsFor: (hostId) =>
-            this.runtime.describeRecipeWorkspaceEnvironments(hostId),
-          pendingVmCheckouts: () => pendingVmCheckouts.current()
-        })
-      : null
-    this.detachRelayHostsChanges?.()
-    const mobileRelayHostCatalog = this.mobileRelayHostCatalog
-    const detachers = [
-      mobileRelayHostCatalog?.publishListChanges({
-        onClientEvent: (listener) =>
-          this.runtime.onClientEvent(listener, { consumesTerminalSideEffects: false }),
-        changed: () => this.runtime.notifyRelayHostsChanged()
-      }),
-      mobileRelayHostCatalog?.publishRowChanges((hostId) =>
-        this.runtime.notifyRelayHostRowsChanged(hostId)
-      ),
-      mobileRelayHostCatalog && (() => mobileRelayHostCatalog.disposeProjectCatalogs()),
-      // Phones filter pending VM checkouts when they read; a change makes them read again.
-      mobileRelayHostCatalog &&
-        publishPendingVmCheckoutRepoChanges(pendingVmCheckouts, (repoId) =>
-          this.runtime.notifyWorktreesChangedForRemoteClients(repoId)
-        )
-    ].filter((fn): fn is () => void => Boolean(fn))
-    this.detachRelayHostsChanges = detachers.length
-      ? () => detachers.forEach((detach) => detach())
-      : null
-    this.runtime.setPairedWorkspaceContextSource(this.mobileRelayHostCatalog)
+    this.mobileRelayHostCatalog = this.local.attachRelayHosts(hosts)
   }
 
   protected listRelayedPhones(): DelegatedPhone[] | null {

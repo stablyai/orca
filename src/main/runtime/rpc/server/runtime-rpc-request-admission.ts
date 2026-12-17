@@ -4,7 +4,7 @@ import { writeRuntimeMetadata } from './runtime-metadata'
 import type { RpcMessageContext } from '../transport'
 import type { PairingAdminRpcContext, RpcRequest, RpcResponse } from '../core'
 import { errorResponse } from '../responses/rpc-response'
-import { RuntimeRpcBinaryRouting } from './runtime-rpc-binary-routing'
+import { RuntimeRpcLocalState } from './runtime-rpc-local-state'
 import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rpc-long-poll'
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
@@ -20,7 +20,7 @@ const DISCONNECT_FORWARDED_METHODS = new Set([
   'linear.commentDelete'
 ])
 
-export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
+export class RuntimeRpcRequestAdmission extends RuntimeRpcLocalState {
   // One-shot Unix requests use shared tokens from mode-0600 metadata (design §3.1).
   protected async handleMessage(
     rawMessage: string,
@@ -64,7 +64,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
         callerScope,
         pairingAdmin:
           callerScope.kind === 'owner' && request.method.startsWith('pairing.')
-            ? this.ownerPairingAdmin()
+            ? await this.pairingAdmin?.()
             : undefined
       })
     } finally {
@@ -138,16 +138,10 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     return undefined
   }
 
-  // Pairing lives above this class in the server chain; RuntimeRpcMobilePairing provides it.
-  protected ownerPairingAdmin(): PairingAdminRpcContext | undefined {
-    return undefined
-  }
+  pairingAdmin?: () => PairingAdminRpcContext | Promise<PairingAdminRpcContext>
 
   // Share total/ask fences across transports: preserve short-RPC slots and reserve wait/check capacity from slow asks.
-  protected admitLongPoll(
-    longPoll: RuntimeLongPollClass | null,
-    pairedDeviceId?: string
-  ): string | null {
+  admitLongPoll(longPoll: RuntimeLongPollClass | null, pairedDeviceId?: string): string | null {
     if (!longPoll) {
       return null
     }
@@ -196,7 +190,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     return null
   }
 
-  protected releaseLongPoll(longPoll: RuntimeLongPollClass | null, pairedDeviceId?: string): void {
+  releaseLongPoll(longPoll: RuntimeLongPollClass | null, pairedDeviceId?: string): void {
     if (!longPoll) {
       return
     }
@@ -245,12 +239,12 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     return { error: this.buildError(request.id, 'unauthorized', 'Invalid auth token') }
   }
 
-  protected buildError(id: string, code: string, message: string): RpcResponse {
+  buildError(id: string, code: string, message: string): RpcResponse {
     return errorResponse(id, { runtimeId: this.runtime.getRuntimeId() }, code, message)
   }
 
   /** Republishes metadata lost to a dead runtime. A fenced candidate has published none, so it starts at commit. */
-  protected watchMetadataOwnership(): void {
+  watchMetadataOwnership(): void {
     if (this.candidateFenced || this.metadataOwnershipWatch) {
       return
     }
@@ -274,7 +268,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     })
   }
 
-  protected writeMetadata(): void {
+  writeMetadata(): void {
     if (this.candidateFenced) {
       return
     }

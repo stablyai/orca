@@ -6,7 +6,7 @@ import type { PairedDevicesChange } from './pairing/device-registry-store'
 import { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
 import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './pairing/e2ee-keypair'
-import { ensureHostInstanceIdentity, type HostIdentityOutcome } from '../../host-instance-identity'
+import { ensureServerIdentity } from './runtime-rpc-lifecycle'
 import { RuntimeRpcState } from './runtime-rpc-state'
 import { isIdleExemptBinaryFrame } from '../mobile/mobile-socket-idle-passive'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
@@ -47,11 +47,11 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     ws: WebSocket,
     socket?: Pick<AuthenticatedMobileSocket, 'clientCapabilities'>
   ): void {
-    if (this.idleStopFenced || this.candidateFenced) {
+    if (this.local.idleStopFenced || this.local.candidateFenced) {
       return
     }
     if (!isIdleExemptBinaryFrame(socket, bytes)) {
-      this.lastClientRequestAt = Date.now()
+      this.local.lastClientRequestAt = Date.now()
     }
     const connectionId = this.mobileSocketWiring?.getConnectionId(ws)
     // A paired client's relayed channel goes to its own host link, never to a stream here.
@@ -147,7 +147,7 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
 
   protected initializePairingIdentity(): PairingIdentityInitialization {
     try {
-      logHostIdentityOutcome(ensureHostInstanceIdentity(this.userDataPath))
+      ensureServerIdentity(this.userDataPath)
     } catch (error) {
       // A rotation that started but could not finish must not be served; the next start finishes it.
       console.error('[runtime] Failed to finish rotating the pairing identity:', error)
@@ -190,23 +190,5 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
       ),
       e2eeKeypair
     }
-  }
-}
-
-function logHostIdentityOutcome(outcome: HostIdentityOutcome): void {
-  if (outcome.kind === 'kept') {
-    console.error(
-      '[runtime] Could not apply ORCA_INSTANCE_ID; serving the existing pairing identity unchanged. Orca retries on the next start.',
-      outcome.error
-    )
-  } else if (outcome.kind === 'rotated' && outcome.reason === 'instance_changed') {
-    // Loud on purpose: a value that changes on every start would un-pair clients each time.
-    console.error(
-      '[runtime] ORCA_INSTANCE_ID differs from the value recorded with this pairing identity, so Orca created a new identity and removed all paired devices. Clients must pair with this host again. If this host was not copied, set ORCA_INSTANCE_ID to a value that stays the same across restarts.'
-    )
-  } else if (outcome.kind === 'rotated') {
-    console.error(
-      '[runtime] Finished an interrupted pairing identity rotation. Clients must pair with this host again.'
-    )
   }
 }

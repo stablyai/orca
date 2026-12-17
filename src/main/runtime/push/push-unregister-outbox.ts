@@ -1,3 +1,4 @@
+import { PUSH_UNREGISTER_OUTBOX_FILENAME } from '../rpc/server/pairing/mobile-pairing-files'
 // Persist gateway token deletion across unpairing, disabled notifications and outages; follow relay-revoke-outbox durability.
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
@@ -13,8 +14,6 @@ export type PushUnregisterOutboxItem = {
   registrationId: string
   deviceId: string
 }
-
-const OUTBOX_FILENAME = 'mobile-push-unregister-outbox.json'
 
 function isItem(value: unknown): value is PushUnregisterOutboxItem {
   if (!value || typeof value !== 'object') {
@@ -35,7 +34,7 @@ export class PushUnregisterOutbox {
   private items: PushUnregisterOutboxItem[]
 
   constructor(userDataPath: string) {
-    this.path = join(userDataPath, OUTBOX_FILENAME)
+    this.path = join(userDataPath, PUSH_UNREGISTER_OUTBOX_FILENAME)
     this.items = this.load()
   }
 

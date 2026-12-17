@@ -34,6 +34,17 @@ export const ORCHESTRATION_DB_ROOT_SUFFIXES = [
   '/src/main/runtime/orchestration/terminal-authority/release/stopped-worker-terminal-release.ts'
 ] as const
 
+// Only saved devices, explicit listeners and pairing requests need the WebSocket server.
+export const PACKED_BACKEND_PAIRING_CHUNK = 'packed-backend-lazy-pairing'
+export const PAIRING_ROOT_SUFFIXES = [
+  '/src/main/runtime/rpc/server/runtime-rpc.ts',
+  '/src/main/runtime/rpc/server/serve-network-source-policy.ts',
+  '/src/main/runtime/rpc/methods/pairing/pairing.ts',
+  '/src/main/runtime/mobile-desktop-relay/relayed-request-preflight.ts',
+  '/src/main/server/serve-pairing-readiness.ts',
+  '/src/main/ipc/mobile.ts'
+] as const
+
 // Profiles with a Git project start the cleanup runner after first paint; it loads on first use otherwise.
 export const PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK = 'packed-backend-lazy-workspace-cleanup'
 export const WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES = [
@@ -127,6 +138,14 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/repositories/runtime-repository-fork-backfill.ts',
   '/src/main/runtime/agent-session/lifecycle/pr-watch-workspace-sources.ts',
   '/src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts',
+  // Shared with pairing. Keep terminal subscriptions, browser streams and local generation independent.
+  '/src/main/runtime/mobile-desktop-relay/relayed-generation-operation.ts',
+  '/src/shared/browser/client-hosting/browser-client-host-placement.ts',
+  '/src/shared/rpc-contract/browser/browser-tab-create-params.ts',
+  '/src/main/runtime/rpc/methods/terminal/terminal-subscription-stream-id.ts',
+  '/src/main/runtime/browser/screencast/browser-screencast-subscription-id.ts',
+  '/src/main/text-generation/execution/source-control-generation-lanes.ts',
+  '/src/shared/rpc-contract/host-management/runtime-client-capabilities-params.ts',
   // Initial renderer requests, including the empty workspace.
   '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
   // Shared with Windows move recovery before there is a browser client host.
@@ -135,7 +154,6 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/browser/guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding.ts',
   '/src/main/window/editing/editable-context-menu.ts',
   '/src/main/ipc/filesystem/downloads/filesystem-download-promotion.ts',
-  '/src/main/ipc/mobile.ts',
   '/src/main/ipc/preflight/preflight.ts',
   '/src/main/linear/accounts/linear-account-client.ts',
   '/src/main/jira/client.ts',

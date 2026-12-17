@@ -1,3 +1,4 @@
+import { PHONE_CREDENTIAL_OUTBOX_FILENAME } from '../../runtime/rpc/server/pairing/mobile-pairing-files'
 // A teammate's phone's share credential on Orca Cloud: installed by hash before the phone gets its
 // grant, and removed when the phone loses its key. A removal the cloud didn't take waits in an outbox
 // and is tried again, as Relay credential revokes are; a hello that drops the share removes it too.
@@ -41,7 +42,6 @@ export async function installBotSharePhoneCredential(
   return sent?.ok === true
 }
 
-const OUTBOX_FILENAME = 'bot-share-phone-credential-outbox.json'
 // While a removal waits, it is tried again this often (and whenever another is queued).
 const RETRY_MS = 5 * 60 * 1000
 
@@ -68,7 +68,7 @@ export class BotSharePhoneCredentialOutbox {
     private readonly cloud: () => CredentialRemovalCloud | null,
     private readonly enabled: () => boolean = () => true
   ) {
-    this.path = join(userDataPath, OUTBOX_FILENAME)
+    this.path = join(userDataPath, PHONE_CREDENTIAL_OUTBOX_FILENAME)
   }
 
   /** Queues the removal durably, then tries it at once. */

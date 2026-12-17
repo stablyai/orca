@@ -9,3 +9,7 @@ export const MOBILE_PAIRING_USERDATA_FILES = [
   DEVICE_REGISTRY_FILENAME,
   E2EE_KEYPAIR_FILENAME
 ] as const
+export const PHONE_CREDENTIAL_OUTBOX_FILENAME = 'bot-share-phone-credential-outbox.json'
+export const PUSH_UNREGISTER_OUTBOX_FILENAME = 'mobile-push-unregister-outbox.json'
+export const RELAY_REVOKE_OUTBOX_FILENAME = 'mobile-relay-revoke-outbox.json'
+export const RELAYED_PHONE_SERVERS_FILENAME = 'relayed-phone-servers.json'

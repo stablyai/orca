@@ -8,7 +8,7 @@ import type { ClaudeRuntimeAuthService } from '../claude-accounts/runtime-auth-s
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
-import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
+import type { DesktopRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc-desktop'
 import type { RelayHost } from '../runtime/mobile-cloud-relay/relay-host-install'
 import type { DesktopPushService } from '../runtime/push/desktop-push-service'
 import type { StarNagService } from '../star-nag/service'
@@ -45,7 +45,7 @@ export class DesktopCore {
   stopTeamPolicyRefresh: (() => void) | null = null
   runtime: OrcaRuntimeService | null = null
   rateLimits: RateLimitService | null = null
-  runtimeRpc: OrcaRuntimeRpcServer | null = null
+  runtimeRpc: DesktopRuntimeRpcServer | null = null
   installRemoteManagedAgentHooks?: () => void
   readonly serveReadinessPublisher = new ServeReadinessPublisher()
   relayHost: RelayHost | null = null

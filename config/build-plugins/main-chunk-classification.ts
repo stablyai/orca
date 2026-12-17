@@ -1,4 +1,5 @@
 import {
+  PACKED_BACKEND_PAIRING_CHUNK,
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
   PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK,
@@ -23,6 +24,7 @@ export type MainChunkGraphSets = {
   agentSessionStartupRpcIds: Set<string>
   orchestrationDbIds: Set<string>
   workspaceCleanupRunnerIds: Set<string>
+  pairingIds: Set<string>
   terminalEmulationIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
@@ -263,6 +265,9 @@ export function classifyMainBuildModule(
     if (sets.workspaceCleanupRunnerIds.has(id)) {
       return PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK
     }
+    if (sets.pairingIds.has(id)) {
+      return PACKED_BACKEND_PAIRING_CHUNK
+    }
     return sharedCount === 1 ? 'packed-backend-runtime' : classifyPackedBackendLazyChunk(id)
   }
   if (isMainStatic) {
@@ -285,6 +290,9 @@ export function classifyMainBuildModule(
   }
   if (sets.mainPluginCatalogStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}plugin-catalog`
+  }
+  if (sets.pairingIds.has(id)) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}pairing`
   }
   return classifyMainLazyChunk(id)
 }

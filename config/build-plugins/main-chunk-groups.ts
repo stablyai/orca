@@ -8,6 +8,7 @@ import { classifyMainBuildModule, type MainChunkGraphSets } from './main-chunk-c
 import {
   AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,
   ORCHESTRATION_DB_ROOT_SUFFIXES,
+  PAIRING_ROOT_SUFFIXES,
   WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES,
   TERMINAL_EMULATION_ROOT_SUFFIXES,
   BACKEND_READY_BOOT_ROOT_SUFFIXES,
@@ -190,6 +191,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         ),
         orchestrationDbIds: staticClosureForSuffixes(ORCHESTRATION_DB_ROOT_SUFFIXES),
         workspaceCleanupRunnerIds,
+        pairingIds: staticClosureForSuffixes(PAIRING_ROOT_SUFFIXES),
         terminalEmulationIds: staticClosureForSuffixes(TERMINAL_EMULATION_ROOT_SUFFIXES),
         workerCoreIds: reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES),
         lightweightWorkerIds: reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES),

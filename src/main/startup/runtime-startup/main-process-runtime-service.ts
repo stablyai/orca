@@ -96,9 +96,9 @@ export function initializeMainProcessRuntime(
     pairedEnvironments: {
       // Resolve per call: the RPC server/device registry is constructed later with this runtime.
       getPairedDeviceName: (pairedDeviceId) =>
-        core.runtimeRpc?.pairedDeviceName(pairedDeviceId) ?? null,
+        core.runtimeRpc?.current?.pairedDeviceName(pairedDeviceId) ?? null,
       getPairedDeviceAccount: (pairedDeviceId, connectionClaim) =>
-        core.runtimeRpc?.pairedDeviceTypist(pairedDeviceId, connectionClaim) ?? null,
+        core.runtimeRpc?.current?.pairedDeviceTypist(pairedDeviceId, connectionClaim) ?? null,
       orchestrationEnvironmentTransport: {
         ...createOrchestrationEnvironmentTransport(),
         onEnvironmentVerified: (listener) =>

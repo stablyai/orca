@@ -1,6 +1,7 @@
 import type { Rollup } from 'vite'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import {
+  PACKED_BACKEND_PAIRING_CHUNK,
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
   PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK,
@@ -167,6 +168,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: PACKED_BACKEND_ORCHESTRATION_DB_CHUNK, priority: 23.905 },
   // Above every lazy domain: in the workspace domain the runner would load every other domain with it.
   { name: PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK, priority: 23.9025 },
+  { name: PACKED_BACKEND_PAIRING_CHUNK, priority: 23.901 },
   ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.filter(
     (name) => name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`
   ).map((name, index) => ({
@@ -184,6 +186,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${PACKED_LAZY_CHUNK_PREFIX}boot`, priority: 19.5 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}deferred`, priority: 19.3 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}plugin-startup`, priority: 19.2 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}pairing`, priority: 19.1 },
   ...MAIN_LAZY_DOMAIN_RULES.filter(
     (rule) =>
       rule.chunk !== `${PACKED_LAZY_CHUNK_PREFIX}plugins` &&

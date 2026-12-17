@@ -7,11 +7,10 @@ import {
   type MobileDesktopRelayHosts
 } from './mobile-desktop-relay-hosts'
 import { failure, relayedClientAudience, type RelayLink } from './mobile-desktop-relay-link'
-import { verifyRelayedAntigravityGeneration } from './relay-antigravity-generation'
 import type { PendingRelayedGeneration } from './relay-generation-cancellation'
 import { verifyRelayedGitHubAuthority } from './relay-github-authority'
 import { createRelayedBrowserTab } from './relayed-browser-tab-create'
-import { relayedSourceControlGenerationOperation } from './relayed-phone-frames'
+import { relayedSourceControlGenerationOperation } from './relayed-generation-operation'
 
 /** Returns the frame to forward, or null when preflight handled or cancelled the request. */
 export async function runRelayedRequestPreflight(args: {
@@ -83,9 +82,13 @@ export async function runRelayedRequestPreflight(args: {
       isCurrent,
       timeoutMs
     }
-    const verification =
-      verifyRelayedGitHubAuthority(verifyArgs) ??
-      verifyRelayedAntigravityGeneration({
+    let verification = verifyRelayedGitHubAuthority(verifyArgs)
+    if (!verification && relayedSourceControlGenerationOperation(request.method)) {
+      const { verifyRelayedAntigravityGeneration } = await import('./relay-antigravity-generation')
+      if (!isActive()) {
+        return null
+      }
+      verification = verifyRelayedAntigravityGeneration({
         ...verifyArgs,
         hosts: args.hosts,
         host,
@@ -94,6 +97,7 @@ export async function runRelayedRequestPreflight(args: {
         signal: pendingGeneration?.abortController.signal,
         connectionSignal: link.abortController.signal
       })
+    }
     if (verification) {
       await verification
     }

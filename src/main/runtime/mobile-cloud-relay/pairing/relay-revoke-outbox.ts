@@ -1,3 +1,4 @@
+import { RELAY_REVOKE_OUTBOX_FILENAME } from '../../rpc/server/pairing/mobile-pairing-files'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,8 +19,6 @@ export type RelayRevokeOutboxItem = RelayDeviceBinding & {
   reqId: string
   createdAt: number
 }
-
-const OUTBOX_FILENAME = 'mobile-relay-revoke-outbox.json'
 
 function isItem(value: unknown): value is RelayRevokeOutboxItem {
   if (!value || typeof value !== 'object') {
@@ -45,7 +44,7 @@ export class RelayRevokeOutbox {
   private outboxUnreadable = false
 
   constructor(userDataPath: string) {
-    this.path = join(userDataPath, OUTBOX_FILENAME)
+    this.path = join(userDataPath, RELAY_REVOKE_OUTBOX_FILENAME)
     this.items = this.load()
   }
 

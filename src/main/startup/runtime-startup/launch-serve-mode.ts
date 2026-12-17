@@ -1,5 +1,5 @@
 import { placeUnshownLiveTerminalsBestEffort } from '../../runtime/terminal/adoption/unshown-live-terminal-placement'
-import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
+import type { DesktopRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc-desktop'
 import { registerHeadlessPtyRuntime } from '../../ipc/pty/register-headless-runtime'
 import { publishHeadlessRuntimeGraph } from '../../runtime/session-graph/headless-runtime-graph'
 import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
@@ -34,7 +34,7 @@ type RuntimeService = NonNullable<typeof state.core.runtime>
 
 export async function launchServeMode(
   runtime: RuntimeService,
-  runtimeRpc: OrcaRuntimeRpcServer,
+  runtimeRpc: DesktopRuntimeRpcServer,
   serveOptions: ServeOptions
 ): Promise<void> {
   // Headless serve has no first paint to prioritize; apply persisted proxy before relay/CLI/RPC fetchers.
@@ -92,10 +92,11 @@ export async function launchServeMode(
     throw error
   })
   // After RPC has its pairing identity, so a signed-in server reaches phones through the relay too.
-  startMainProcessRelayService(runtimeRpc)
+  const server = await runtimeRpc.pairing()
+  startMainProcessRelayService(server)
   scheduleAgentLaunchRecordWarmup(null)
   // Serve pushes like the desktop: its own attention (chat turns, bot runs) reaches paired phones through this service.
-  startDesktopPushService(runtimeRpc)
+  startDesktopPushService(server)
   settleDesktopActivation()
   installServeQuitHandling()
   await registerCliForHeadlessServe()

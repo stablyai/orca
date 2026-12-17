@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
+import type { DesktopRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc-desktop'
 import type { DesktopPairingNotification } from '../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { MobileRelayStatusDetail } from '../../shared/remote-runtime/relay/mobile-relay-status'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
@@ -19,7 +19,7 @@ const LAZY_MOBILE_CHANNELS = [
 ] as const
 
 export function registerLazyMobileHandlers(
-  rpcServer: OrcaRuntimeRpcServer,
+  rpcServer: DesktopRuntimeRpcServer,
   dependencies: {
     getRelayStatus: () => MobileRelayStatusDetail
     consumePendingUnpairedDeviceAuthFailure: (webContentsId: number) => boolean
@@ -38,8 +38,27 @@ export function registerLazyMobileHandlers(
     }
     return dependencies.consumePendingPairingNotifications(event.sender.id)
   })
-  registerLazyIpcHandleGroup(LAZY_MOBILE_CHANNELS, async (ipc) => {
-    const { registerMobileHandlers } = await import('./mobile')
-    registerMobileHandlers(rpcServer, { getRelayStatus: dependencies.getRelayStatus }, ipc)
-  })
+  registerLazyIpcHandleGroup(
+    LAZY_MOBILE_CHANNELS,
+    async (ipc) => {
+      const { registerMobileHandlers } = await import('./mobile')
+      registerMobileHandlers(
+        await rpcServer.pairing(),
+        { getRelayStatus: dependencies.getRelayStatus },
+        ipc
+      )
+    },
+    {
+      handle(channel, listener) {
+        if (channel === 'mobile:listDevices') {
+          // The sidebar asks on mount. A confirmed empty list needs no pairing listener.
+          ipcMain.handle(channel, async (event, ...args) =>
+            (await rpcServer.hasPairing()) ? listener(event, ...args) : { devices: [] }
+          )
+        } else {
+          ipcMain.handle(channel, listener)
+        }
+      }
+    }
+  )
 }

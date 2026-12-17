@@ -1,9 +1,9 @@
 import { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { writeWsFallbackPort } from '../transports/websocket/ws-fallback-port-store'
-import { RuntimeRpcLifecycle } from './runtime-rpc-lifecycle'
+import { RuntimeRpcWebSocketLifecycle } from './runtime-rpc-websocket-lifecycle'
 import { WS_BIND_HOST_ALL_INTERFACES, WS_BIND_HOST_LOOPBACK } from './runtime-rpc-pairing-types'
 
-export class RuntimeRpcNetworkExposure extends RuntimeRpcLifecycle {
+export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
   // Advertise addresses the widened listener will answer, not its current loopback bind.
   getNetworkExposureBindHost(): string {
     return this.pinnedBindHost ?? WS_BIND_HOST_ALL_INTERFACES
@@ -37,13 +37,13 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcLifecycle {
   }
 
   protected async widenWebSocketBind(): Promise<void> {
-    const current = this.activeTransports.find(
+    const current = this.local.activeTransports.find(
       (transport): transport is WebSocketTransport => transport instanceof WebSocketTransport
     )
     if (!current) {
       return
     }
-    const index = this.activeTransports.indexOf(current)
+    const index = this.local.activeTransports.indexOf(current)
     const previousPort = current.resolvedPort
     let widened: { transport: WebSocketTransport; endpoint: string }
     try {
@@ -62,7 +62,7 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcLifecycle {
       throw error
     }
     // Track live wide transport before metadata write so persistence failure cannot orphan it outside shutdown.
-    this.activeTransports[index] = widened.transport
+    this.local.activeTransports[index] = widened.transport
     const metaIndex = this.transports.findIndex((meta) => meta.kind === 'websocket')
     if (metaIndex !== -1) {
       this.transports[metaIndex] = { kind: 'websocket', endpoint: widened.endpoint }
@@ -72,7 +72,7 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcLifecycle {
       if (this.wsPort !== 0 && widened.transport.resolvedPort !== this.wsPort) {
         writeWsFallbackPort(this.userDataPath, widened.transport.resolvedPort)
       }
-      this.writeMetadata()
+      this.local.writeMetadata()
     } catch (persistError) {
       // Persistence failure cannot undo an already-live tracked listener; in-memory endpoint is valid.
       console.error(
@@ -100,27 +100,27 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcLifecycle {
         '[runtime] Failed to restore WebSocket transport after widen failure:',
         recoveryError
       )
-      this.activeTransports.splice(index, 1)
+      this.local.activeTransports.splice(index, 1)
       const metaIndex = this.transports.findIndex((meta) => meta.kind === 'websocket')
       if (metaIndex !== -1) {
         this.transports.splice(metaIndex, 1)
       }
       this.wsBoundHost = null
       try {
-        this.writeMetadata()
+        this.local.writeMetadata()
       } catch {
         // Metadata already describes the removed listener; no further recovery needed.
       }
       return
     }
     // Track restored loopback before persistence so write failure cannot orphan a live listener.
-    this.activeTransports[index] = restored.transport
+    this.local.activeTransports[index] = restored.transport
     const metaIndex = this.transports.findIndex((meta) => meta.kind === 'websocket')
     if (metaIndex !== -1) {
       this.transports[metaIndex] = { kind: 'websocket', endpoint: restored.endpoint }
     }
     try {
-      this.writeMetadata()
+      this.local.writeMetadata()
     } catch (persistError) {
       // Keep serving through persistence failure; loopback is already live and tracked.
       console.error(

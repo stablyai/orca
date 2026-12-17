@@ -1,5 +1,5 @@
 import { CANCELED_GENERATION_RESULT } from '../../text-generation/execution/source-control-generation-lanes'
-import { relayedSourceControlGenerationOperation } from './relayed-phone-frames'
+import { relayedSourceControlGenerationOperation } from './relayed-generation-operation'
 import type { RelayedPhoneReplies } from './relayed-phone-replies'
 
 const CANCEL_GENERATION_OPERATIONS_BY_METHOD = new Map<string, 'commitMessage' | 'pullRequest'>([

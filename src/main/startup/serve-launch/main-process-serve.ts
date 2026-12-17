@@ -2,7 +2,6 @@ import { app } from 'electron'
 import { notifyServeSupervisorReady } from '../../updater/serve-update-handoff'
 import { clearServeAbortPark } from '../../../shared/remote-runtime/serve-supervisor/serve-abort-park'
 import { findBundledWebClientRoot } from '../../../shared/web-client/bundled-web-client-root'
-import { buildServePairingReadiness, servePublishMode } from '../../server/serve-pairing-readiness'
 import { mainProcessState as state } from '../main-process-state'
 import type { ServeOptions } from './serve-options'
 
@@ -17,11 +16,13 @@ export async function printServeReady(options: ServeOptions): Promise<void> {
     throw new Error('Runtime server must be initialized before printing serve readiness')
   }
   // Validate project root before pairing publication can persist a pending device.
+  const { buildServePairingReadiness, servePublishMode } =
+    await import('../../server/serve-pairing-readiness')
   const output = servePublishMode(options)
   await state.core.serveReadinessPublisher.publish(
     {
       runtimeId: runtime.getRuntimeId(),
-      ...(await buildServePairingReadiness(options, runtimeRpc)),
+      ...(await buildServePairingReadiness(options, await runtimeRpc.pairing())),
       // WSL barrier fails open; pending warns clients PTY launch may still race repair.
       managedWslCliReconciliation: state.managedWslCliReconciliationStatus
     },

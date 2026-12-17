@@ -9,7 +9,7 @@ import {
   type AntigravityGenerationRequestInput
 } from '../../../shared/source-control/ai/generation/antigravity-headless-generation-requirement'
 import { ANTIGRAVITY_HEADLESS_GENERATION_UPDATE_REQUIRED_MESSAGE } from '../../../shared/source-control/runtime/source-control-runtime-capabilities'
-import { relayedSourceControlGenerationOperation } from './relayed-phone-frames'
+import { relayedSourceControlGenerationOperation } from './relayed-generation-operation'
 import {
   hostSupportsAntigravityGeneration,
   RELAY_ANTIGRAVITY_PREFLIGHT_TIMEOUT_MS,

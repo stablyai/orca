@@ -1,8 +1,7 @@
+import { RELAYED_PHONE_SERVERS_FILENAME } from '../rpc/server/pairing/mobile-pairing-files'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
-
-const FILE_NAME = 'relayed-phone-servers.json'
 
 /** Servers that may hold this desktop's relayed phones. Kept across launches, so a phone unpaired
  *  while the desktop was closed or the server unreachable is still sent on the next contact, and a
@@ -13,7 +12,7 @@ export class RelayedPhoneServers {
   private writes: Promise<unknown> = Promise.resolve()
 
   constructor(userDataPath: string) {
-    this.path = join(userDataPath, FILE_NAME)
+    this.path = join(userDataPath, RELAYED_PHONE_SERVERS_FILENAME)
     this.ids = readIds(this.path)
   }
 
