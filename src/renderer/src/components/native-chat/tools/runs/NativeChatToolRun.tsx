@@ -181,6 +181,20 @@ export function NativeChatToolRun({
           defaultValue_one: '{{count}} tool call'
         })
 
+  // The marks belong to the settled sentence, so " · Thinking" follows them.
+  const settledMarks =
+    failedCallCount > 0 || interruptedCallCount > 0 || (!pulses && runSucceeded) ? (
+      <>
+        <NativeChatToolRunCallCounts failed={failedCallCount} interrupted={interruptedCallCount} />
+        {/* Mark stated success once calls settle, between calls too; a pulsing legacy run is not complete. */}
+        {!pulses && runSucceeded ? (
+          <span className="flex h-[1lh] shrink-0 items-center self-start">
+            <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
+          </span>
+        ) : null}
+      </>
+    ) : null
+
   // Standalone rosters/tasks have no tool calls for a header to summarize.
   if (blocks.length === 0) {
     return standaloneRows.length > 0 ? (
@@ -236,6 +250,7 @@ export function NativeChatToolRun({
               detail={
                 thinkingShows ? t('components.native-chat.status.thinking', 'Thinking') : undefined
               }
+              mark={thinkingShows ? settledMarks : null}
               labelRef={thinkingFit.labelRef}
               className={
                 stepFacts
@@ -251,16 +266,7 @@ export function NativeChatToolRun({
                     )
               }
             />
-            <NativeChatToolRunCallCounts
-              failed={failedCallCount}
-              interrupted={interruptedCallCount}
-            />
-            {/* Mark stated success once calls settle, between calls too; a pulsing legacy run is not complete. */}
-            {!pulses && runSucceeded ? (
-              <span className="flex h-[1lh] shrink-0 items-center self-start">
-                <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
-              </span>
-            ) : null}
+            {thinkingShows ? null : settledMarks}
             {latestCallLabel ? (
               <span className="min-w-0 truncate font-sans text-xs text-chat-foreground-faint">
                 {latestCallLabel}

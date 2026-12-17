@@ -23,6 +23,7 @@ export function NativeChatLiveStepText({
   joiner,
   shimmer = true,
   detail,
+  mark,
   labelRef,
   className,
   id
@@ -35,6 +36,8 @@ export function NativeChatLiveStepText({
   shimmer?: boolean
   /** Shimmering words in the clock's place, e.g. "Thinking"; ignored while a clock shows. */
   detail?: string
+  /** Marks that belong to the label, e.g. its done check; they sit between it and the detail. */
+  mark?: React.ReactNode
   /** The label element, for measuring; unused while it shimmers. */
   labelRef?: React.Ref<HTMLSpanElement>
   className?: string
@@ -84,6 +87,9 @@ export function NativeChatLiveStepText({
         {label}
         {parts.labelAfter}
       </span>
+      {mark ? (
+        <span className="flex h-[1lh] shrink-0 items-center gap-1.5 self-start ps-1.5">{mark}</span>
+      ) : null}
       {parts.durationFirst ? null : leaf}
     </span>
   )
