@@ -44,8 +44,15 @@ export function registerKimiHandlers(ipc: IpcHandleRegistrar) {
     }
     return service.replace(key)
   })
-  ipc.handle('kimiApi:automatic', (event, enabled: unknown) => {
+  ipc.handle('kimiApi:automatic', (event, enabled: unknown, revision: unknown) => {
     check(event)
-    return service.automatic(enabled === true)
+    if (
+      typeof enabled !== 'boolean' ||
+      typeof revision !== 'number' ||
+      !Number.isSafeInteger(revision)
+    ) {
+      throw new Error('Invalid auto-refresh preference')
+    }
+    return service.automatic(enabled, revision)
   })
 }

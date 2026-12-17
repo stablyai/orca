@@ -87,6 +87,10 @@ export const GLOBAL_WORKTREE_VISIBILITY_SETTINGS_TARGET_ID = 'general-global-wor
 export const NODE_DIST_MIRROR_SETTINGS_TARGET_ID = 'advanced-node-dist-mirror'
 export const PROJECT_SETTINGS_SECTION_ID = 'project-settings'
 
+export function isLocalKimiApiTarget(sectionId: string, targetSectionId?: string): boolean {
+  return sectionId === 'accounts' && targetSectionId === 'accounts-kimi-api'
+}
+
 export type SettingsNavigationTarget = {
   pane: SettingsNavTarget
   repoId: string | null

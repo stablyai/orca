@@ -1,7 +1,11 @@
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import type { KimiBalance, KimiDesktopApi } from '../../../../../shared/agent-usage/kimi-api'
+import {
+  canPollKimi,
+  type KimiBalance,
+  type KimiDesktopApi
+} from '../../../../../shared/agent-usage/kimi-api'
 
 /** The web bridge fabricates callable proxies for missing properties. Check membership first. */
 export function getLocalKimiApi() {
@@ -86,8 +90,9 @@ export function useKimiBalance(local: boolean) {
     }
     return subscribeToBalance(readBalance, onChange, setSnapshot)
   }, [readBalance, onChange])
+  const polling = canPollKimi(snapshot)
   useEffect(() => {
-    if (!show || !refresh || !snapshot?.automatic) {
+    if (!show || !refresh || !polling) {
       return
     }
     return installWindowVisibilityInterval({
@@ -96,6 +101,6 @@ export function useKimiBalance(local: boolean) {
         void refresh(false).catch(() => setSnapshot(null))
       }
     })
-  }, [show, refresh, snapshot?.automatic])
+  }, [show, refresh, polling])
   return api ? snapshot : null
 }

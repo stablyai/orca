@@ -67,7 +67,8 @@ export function useSettingsNavigationModel(
   const baseNavSections = useSettingsNavigationMetadata(
     model.settingsHostScope.target,
     true,
-    model.optInOnlyExperimentRows
+    model.optInOnlyExperimentRows,
+    model.nativeAccounts
   )
   const { installed: orchestrationSkillInstalled, loading: orchestrationSkillLoading } =
     model.orchestrationSkill

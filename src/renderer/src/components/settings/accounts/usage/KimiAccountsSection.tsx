@@ -14,6 +14,7 @@ import {
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Switch } from '../../../ui/switch'
+import { canRefreshKimi } from '../../../../../../shared/agent-usage/kimi-api'
 import { AccountProvider } from '../account-provider'
 
 export function KimiAccountsSection() {
@@ -37,6 +38,7 @@ export function KimiAccountsSection() {
     await runWithFinally(action, () => setBusy(false)).catch(() => setFailed(true))
   }
   const configured = balance?.configured === true
+  const pendingAutomatic = balance?.pendingAutomatic
   return (
     <AccountProvider
       id="accounts-kimi-api"
@@ -72,7 +74,7 @@ export function KimiAccountsSection() {
             size="xs"
             className="shrink-0"
             variant="outline"
-            disabled={!configured || busy}
+            disabled={busy || !canRefreshKimi(balance)}
             onClick={() => void update(() => api.refresh(true))}
           >
             {busy ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
@@ -84,10 +86,19 @@ export function KimiAccountsSection() {
             {t('auto.components.settings.DeepSeekAccountsSection.keyTitle', 'API key')}
           </Label>
           <Badge variant={configured ? 'secondary' : 'outline'}>
-            {configured ? <Lock className="size-3" /> : <LockOpen className="size-3" />}
-            {configured
-              ? t('auto.components.settings.DeepSeekAccountsSection.saved', 'Saved')
-              : t('auto.components.settings.DeepSeekAccountsSection.notSaved', 'Not saved')}
+            {balance?.error === 'storage' ? (
+              t('kimiApi.unavailable', 'Storage unavailable')
+            ) : configured ? (
+              <>
+                <Lock className="size-3" />
+                {t('auto.components.settings.DeepSeekAccountsSection.saved', 'Saved')}
+              </>
+            ) : (
+              <>
+                <LockOpen className="size-3" />
+                {t('auto.components.settings.DeepSeekAccountsSection.notSaved', 'Not saved')}
+              </>
+            )}
           </Badge>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -141,8 +152,8 @@ export function KimiAccountsSection() {
               disabled={busy}
               onCheckedChange={(enabled) =>
                 void update(async () => {
-                  if (!enabled && balance?.automatic) {
-                    await api.automatic(false)
+                  if (!enabled && (balance?.automatic || pendingAutomatic != null)) {
+                    await api.automatic(false, balance.preferenceRevision)
                   }
                   setKimiVisibility(enabled)
                 })
@@ -157,13 +168,37 @@ export function KimiAccountsSection() {
               id="kimi-api-automatic"
               checked={balance?.automatic ?? false}
               disabled={busy || balance?.error === 'unauthorized' || balance?.error === 'forbidden'}
-              onCheckedChange={(enabled) => void update(() => api.automatic(enabled))}
+              onCheckedChange={(enabled) =>
+                void update(() => api.automatic(enabled, balance.preferenceRevision))
+              }
             />
             {t(
               'kimiApi.automatic',
               'Auto-refresh about every 15 minutes (remember on this device)'
             )}
           </label>
+        )}
+        {balance && pendingAutomatic != null && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-destructive">
+              {t(
+                'kimiApi.paused',
+                'Auto-refresh is paused for this session. The setting may not be saved.'
+              )}
+            </p>
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={busy || !configured}
+              onClick={() =>
+                void update(() => api.automatic(pendingAutomatic, balance.preferenceRevision))
+              }
+            >
+              {pendingAutomatic
+                ? t('kimiApi.retryOn', 'Retry enabling auto-refresh')
+                : t('kimiApi.retryOff', 'Retry disabling auto-refresh')}
+            </Button>
+          </div>
         )}
       </div>
     </AccountProvider>

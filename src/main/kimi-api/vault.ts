@@ -1,7 +1,6 @@
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rm, stat } from 'node:fs/promises'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import {
-  credentialFileExists,
   hardenCredentialFile,
   inCredentialFileOrder,
   stageCredentialFile
@@ -24,11 +23,23 @@ export function createKimiVault(path: string) {
   return {
     read: () =>
       inCredentialFileOrder(path, async () => {
-        if (!(await credentialFileExists(path))) {
-          return null
+        let cipher: Buffer
+        try {
+          await stat(path)
+          await hardenCredentialFile(path)
+          cipher = await readFile(path)
+        } catch (error) {
+          if (
+            typeof error === 'object' &&
+            error !== null &&
+            'code' in error &&
+            error.code === 'ENOENT'
+          ) {
+            return null
+          }
+          throw error
         }
-        await hardenCredentialFile(path)
-        const plain = keychain().decryptString(await readFile(path))
+        const plain = keychain().decryptString(cipher)
         // Legacy keys cannot contain line breaks and always start with polling off.
         const match = /^(?:v1:([01])\n)?([!-~]{1,4096})$/.exec(plain)
         if (!match) {

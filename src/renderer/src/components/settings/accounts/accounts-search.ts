@@ -1,5 +1,4 @@
 import { getKimiSearch } from './accounts-kimi-api-search'
-import { getLocalKimiApi } from '../../status-bar/usage/use-kimi-balance'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
@@ -282,7 +281,6 @@ function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): Settings
     ...getAccountsCursorSearchEntries(),
     ...getAccountsCopilotSearchEntries(),
     ...getAccountsZcodePlanSearchEntries({ includeCliSetup: includeZcodeCliSetup }),
-    ...(getLocalKimiApi() ? getKimiSearch() : []),
     ...getAccountsDeepSeekSearchEntries()
   ]
 }
@@ -297,8 +295,10 @@ const getAccountsPaneSearchEntriesWithZcodeCli = createLocalizedCatalog(() =>
 
 export function getAccountsPaneSearchEntries(options?: {
   includeZcodeCliSetup?: boolean
+  includeKimiApi?: boolean
 }): SettingsSearchEntry[] {
-  return options?.includeZcodeCliSetup
+  const entries = options?.includeZcodeCliSetup
     ? getAccountsPaneSearchEntriesWithZcodeCli()
     : getAccountsPaneSearchEntriesWithoutZcodeCli()
+  return options?.includeKimiApi ? [...entries, ...getKimiSearch()] : entries
 }

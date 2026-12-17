@@ -1,7 +1,8 @@
-import { mkdtemp, readFile, stat } from 'node:fs/promises'
+import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
   getSecretStore,
   hasSecretStore,
@@ -10,6 +11,26 @@ import {
   type SecretStore
 } from '../../shared/secure-storage/secret-store'
 import { createKimiVault } from './vault'
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  return { ...fs, stat: vi.fn(fs.stat), readFile: vi.fn(fs.readFile) }
+})
+
+it.each(['EACCES', 'EPERM', 'EIO'])('propagates %s when checking the key file', async (code) => {
+  const vault = createKimiVault('unreadable.enc')
+  vi.mocked(stat).mockRejectedValueOnce(Object.assign(new Error(code), { code }))
+  await expect(vault.read()).rejects.toMatchObject({ code })
+})
+
+it('treats a key removed during the read as missing even without a keychain', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'kimi-vault-'))
+  const path = join(dir, 'isolated.enc')
+  await writeFile(path, 'cipher')
+  const vault = createKimiVault(path)
+  vi.mocked(readFile).mockRejectedValueOnce(Object.assign(new Error('Removed'), { code: 'ENOENT' }))
+  await expect(vault.read()).resolves.toBeNull()
+})
 
 it('requires a strong keychain and preserves existing ciphertext on failure', async () => {
   const prior = hasSecretStore() ? getSecretStore() : null

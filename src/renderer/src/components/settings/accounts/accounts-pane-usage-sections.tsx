@@ -1,4 +1,4 @@
-import { getKimiSearch } from './accounts-kimi-api-search'
+import { getKimiSearch, isKimiApiVisible } from './accounts-kimi-api-search'
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -16,7 +16,6 @@ import {
 import { CopilotAccountsSection } from './providers/CopilotAccountsSection'
 import { CursorAccountsSection } from './providers/CursorAccountsSection'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
-import { getLocalKimiApi } from '../../status-bar/usage/use-kimi-balance'
 import { KimiAccountsSection } from './usage/KimiAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
@@ -148,10 +147,8 @@ export function renderAccountsUsageSections(options: {
         />
       </SettingsSearchScope>
     ) : null,
-    options.desktopHost &&
     !isRemoteAccountScope &&
-    usageCredentialHost.owner.kind === 'local' &&
-    getLocalKimiApi() &&
+    isKimiApiVisible(usageCredentialHost.owner, options.desktopHost) &&
     matchesSettingsSearch(searchQuery, getKimiSearch()) ? (
       <SettingsSearchScope key="kimi-api" entries={getKimiSearch()}>
         <KimiAccountsSection />

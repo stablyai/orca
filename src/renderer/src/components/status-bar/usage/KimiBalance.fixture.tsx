@@ -19,6 +19,8 @@ import { ProviderSegment } from './StatusBarProviderSegment'
 const example: KimiBalance = {
   configured: true,
   automatic: false,
+  preferenceRevision: 1,
+  pendingAutomatic: null,
   entry: { currencyCode: 'CNY', total: 18.5, toppedUp: 15, granted: 3.5 },
   updatedAt: Date.now(),
   retryAt: null,
