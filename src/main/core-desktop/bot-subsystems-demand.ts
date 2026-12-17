@@ -28,6 +28,7 @@ type ProfileStore = Pick<
   | 'getBots'
   | 'listAutomations'
   | 'listAutomationRuns'
+  | 'hasStoredWorktreeConversationLinks'
   | 'getRepos'
   | 'getFolderWorkspaces'
   | 'getAllWorktreeMeta'
@@ -41,6 +42,13 @@ function signedInToOrcaCloud(): boolean {
 function hasExternalConversationLinks(store: ProfileStore): boolean {
   const linked = (record: { externalConversations?: unknown }): boolean =>
     Array.isArray(record.externalConversations) && record.externalConversations.length > 0
+  if (store.getFolderWorkspaces().some(linked)) {
+    return true
+  }
+  // Only project by host when a stored link needs visibility and alias checks.
+  if (!store.hasStoredWorktreeConversationLinks()) {
+    return false
+  }
   const hosts = new Set<ExecutionHostId>([
     LOCAL_EXECUTION_HOST_ID,
     ...store.getRepos().map(getRepoExecutionHostId)
@@ -50,7 +58,7 @@ function hasExternalConversationLinks(store: ProfileStore): boolean {
       return true
     }
   }
-  return store.getFolderWorkspaces().some(linked)
+  return false
 }
 
 // What the scheduler's first tick without a Google rule leaves, so a later rule does not replay the gap.
@@ -77,9 +85,9 @@ export async function profileUsesBotSubsystems(store: ProfileStore): Promise<boo
     store.getBots().length > 0 ||
     store.listAutomations().length > 0 ||
     store.listAutomationRuns().length > 0 ||
-    hasExternalConversationLinks(store) ||
     signedInToOrcaCloud() ||
-    imessageConnectorOn()
+    imessageConnectorOn() ||
+    hasExternalConversationLinks(store)
   ) {
     return true
   }

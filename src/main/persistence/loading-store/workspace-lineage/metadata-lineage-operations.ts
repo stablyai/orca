@@ -92,6 +92,20 @@ export class MetadataLineageOperations {
     )
   }
 
+  hasStoredWorktreeConversationLinks(): boolean {
+    const { worktreeMeta, worktreeMetaByIdentity } =
+      this[metadataLineageOperationsContext].runtime.state
+    const linked = (rows: Record<string, WorktreeMeta>): boolean => {
+      for (const id in rows) {
+        if (Object.hasOwn(rows, id) && rows[id]?.externalConversations?.length) {
+          return true
+        }
+      }
+      return false
+    }
+    return linked(worktreeMeta) || (!!worktreeMetaByIdentity && linked(worktreeMetaByIdentity))
+  }
+
   listAllWorktreeMetaEntries() {
     return listAllWorktreeMetaEntriesOperation(this[metadataLineageOperationsContext].runtime)
   }
