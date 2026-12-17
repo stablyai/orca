@@ -21,7 +21,7 @@ vi.mock('../../rate-limits/providers/claude/claude-oauth-credentials', () => ({
   readClaudeOAuthCredentials: vi.fn()
 }))
 
-function subscription(workspaceAccountId: string): string {
+function subscription(workspaceAccountId: string, accessToken = 'fixture-access'): string {
   const idToken = [
     encodeJwtPart({ alg: 'none', typ: 'JWT' }),
     encodeJwtPart({
@@ -34,7 +34,7 @@ function subscription(workspaceAccountId: string): string {
     auth_mode: 'chatgpt',
     tokens: {
       account_id: 'provider-a',
-      access_token: 'fixture-access',
+      access_token: accessToken,
       refresh_token: 'fixture-refresh',
       id_token: idToken
     }
@@ -67,6 +67,41 @@ it.each(['provider-a', null])(
     }
   }
 )
+
+const NOW = 1_800_000_000_000
+const DEAD_CUTOFF_SEC = (NOW - 90 * 24 * 60 * 60 * 1000) / 1000
+
+it.each([
+  { label: 'blank', exp: '', eligible: true },
+  { label: 'whitespace', exp: '   ', eligible: true },
+  { label: 'zero', exp: 0, eligible: true },
+  { label: 'exactly 90 days old', exp: DEAD_CUTOFF_SEC, eligible: true },
+  { label: '1s past 90 days old', exp: DEAD_CUTOFF_SEC - 1, eligible: false }
+])('access-token expiry $label: eligible=$eligible', async ({ exp, eligible }) => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-next-account-expiry-'))
+  installFakeAppEnvironment({ getPath: () => root })
+  try {
+    const accessToken = [encodeJwtPart({ alg: 'none' }), encodeJwtPart({ exp }), ''].join('.')
+    const account: CodexManagedAccount = {
+      id: 'account-a',
+      email: 'work@example.test',
+      managedHomePath: createManagedAuth(
+        root,
+        'account-a',
+        subscription('workspace-a', accessToken)
+      ),
+      providerAccountId: 'provider-a',
+      workspaceAccountId: 'workspace-a',
+      workspaceLabel: null,
+      createdAt: 1,
+      updatedAt: 1,
+      lastAuthenticatedAt: 1
+    }
+    await expect(hasCodexSubscription(account, NOW)).resolves.toBe(eligible)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 it('admits a System default login stored only in the launch override’s Keychain scope', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-next-account-keychain-'))
