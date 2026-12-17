@@ -86,11 +86,9 @@ export async function prepareDaemonReplacement(
       return false
     }
     if (options.restartOwner === undefined) {
-      if (options.isRestartInFlight?.()) {
-        blockedByRestart = true
-        return false
-      }
-      return true
+      const blocked = options.isRestartInFlight?.() === true
+      blockedByRestart ||= blocked
+      return !blocked
     }
     return (
       !!options.restartOwner && !!incumbent && sameEndpointIdentity(options.restartOwner, incumbent)
@@ -99,11 +97,28 @@ export async function prepareDaemonReplacement(
   const isCanceled = () => !mayReplace()
   const pidPath = getDaemonPidPath(runtimeDir)
   const probeHealth = () => checkDaemonHealth(socketPath, tokenPath)
+  const ownershipError = (message: string) =>
+    new DaemonEndpointOwnershipError(
+      message,
+      isAborted() || blockedByRestart ? { canceled: true } : undefined
+    )
   const reprobeOwner = async (): Promise<DaemonProcessHandle> => {
     options.signal?.throwIfAborted()
-    const currentHealth = await probeHealth()
-    options.signal?.throwIfAborted()
-    return preserveDaemon(currentHealth === 'healthy' ? undefined : 'degraded-new-pty-fallback')
+    try {
+      const currentHealth = await probeHealth()
+      options.signal?.throwIfAborted()
+      return await preserveDaemon(
+        currentHealth === 'healthy' ? undefined : 'degraded-new-pty-fallback'
+      )
+    } catch (error) {
+      options.signal?.throwIfAborted()
+      if (blockedByRestart || options.isRestartCanceled?.() === true) {
+        throw ownershipError(
+          'Daemon replacement aborted: a restart blocked adoption of the existing daemon'
+        )
+      }
+      throw error
+    }
   }
   const retireIdle = async (reason: DaemonReplaceReason): Promise<DaemonProcessHandle | null> => {
     options.signal?.throwIfAborted()
@@ -267,11 +282,7 @@ export async function prepareDaemonReplacement(
     !(await reclaimPreviousBootDaemonPid(pidPath, socketPath, isAborted, incumbent)) &&
     inspectProcessLiveness(incumbent.pid).status !== 'exited'
   ) {
-    const canceled = isAborted() || blockedByRestart
-    throw new DaemonEndpointOwnershipError(
-      'Terminal daemon recovery requires a new confirmation',
-      canceled ? { canceled: true } : undefined
-    )
+    throw ownershipError('Terminal daemon recovery requires a new confirmation')
   }
   const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, undefined, {
     isCanceled: isAborted,
@@ -290,10 +301,8 @@ export async function prepareDaemonReplacement(
       return await reprobeOwner()
     } catch {
       options.signal?.throwIfAborted()
-      const canceled = isAborted() || blockedByRestart
-      throw new DaemonEndpointOwnershipError(
-        'Daemon replacement aborted: the existing daemon could not be confirmed stopped',
-        canceled ? { canceled: true } : undefined
+      throw ownershipError(
+        'Daemon replacement aborted: the existing daemon could not be confirmed stopped'
       )
     }
   }

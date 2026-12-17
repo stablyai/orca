@@ -2,6 +2,10 @@ import {
   sameEndpointIdentity,
   type DaemonPidOwner
 } from '../../endpoint/identity/daemon-endpoint-incarnation'
+import {
+  DaemonEndpointOwnershipError,
+  DaemonOperationCanceledError
+} from '../../launch/daemon-endpoint-adoption'
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 
@@ -112,6 +116,40 @@ export function pickNewerCandidate(
     ])
   ]
   return { ...newer, ...(supersededKeys.length > 0 ? { supersededKeys } : {}) }
+}
+
+/** Distinguish real abort/cleanup/handover/restart cancellations from unrelated ordinary launch failures. */
+export function isLaunchCancellationError(error: unknown, launchSignal: AbortSignal): boolean {
+  if (error instanceof DaemonOperationCanceledError) {
+    return true
+  }
+  if (error instanceof DaemonEndpointOwnershipError && error.canceled === true) {
+    return true
+  }
+  if (error instanceof Error && error.name === 'AbortError') {
+    return true
+  }
+  if (launchSignal.aborted) {
+    if (error === launchSignal.reason) {
+      return true
+    }
+    if (
+      error instanceof Error &&
+      launchSignal.reason instanceof Error &&
+      error.message === launchSignal.reason.message
+    ) {
+      return true
+    }
+  }
+  return error instanceof Error && error.message === 'Provider startup canceled during uninstall'
+}
+
+export function exitMatchForIncarnation(incarnation: ObservedIncarnation) {
+  return {
+    pid: incarnation.pid,
+    launchNonce: incarnation.nonce,
+    startedAtMs: incarnation.startedAtMs
+  }
 }
 
 export async function runSerializedQueue<T>(

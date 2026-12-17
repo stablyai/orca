@@ -1,10 +1,6 @@
 import type { DaemonReplaceReason } from '../../../../shared/telemetry/daemon-lifecycle-telemetry'
 import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
-import {
-  DaemonEndpointOwnershipError,
-  DaemonOperationCanceledError,
-  takeDaemonAdoptionLeaseRelease
-} from '../../launch/daemon-endpoint-adoption'
+import { takeDaemonAdoptionLeaseRelease } from '../../launch/daemon-endpoint-adoption'
 import {
   getDaemonExitClassification,
   takeLastDaemonExit,
@@ -27,42 +23,17 @@ import {
   type DaemonDeathTracker
 } from './daemon-death-tracker'
 import {
+  exitMatchForIncarnation,
   incarnationFromHandle,
   incarnationFromIdentity,
   incarnationFromOwner,
+  isLaunchCancellationError,
   pickNewerCandidate,
   sameObservedIncarnation,
   type ObservedIncarnation
 } from './daemon-incarnation-match'
-import { isDaemonRestartInFlight } from './daemon-restart-state'
 
 const MAX_PENDING_REPLACEMENTS = 16
-
-/** Distinguish real abort/cleanup/handover cancellations from unrelated ordinary launch failures. */
-export function isLaunchCancellationError(error: unknown, launchSignal: AbortSignal): boolean {
-  if (error instanceof DaemonOperationCanceledError) {
-    return true
-  }
-  if (error instanceof DaemonEndpointOwnershipError && error.canceled === true) {
-    return true
-  }
-  if (error instanceof Error && error.name === 'AbortError') {
-    return true
-  }
-  if (launchSignal.aborted) {
-    if (error === launchSignal.reason) {
-      return true
-    }
-    if (
-      error instanceof Error &&
-      launchSignal.reason instanceof Error &&
-      error.message === launchSignal.reason.message
-    ) {
-      return true
-    }
-  }
-  return error instanceof Error && error.message === 'Provider startup canceled during uninstall'
-}
 
 function recordUncertainPredecessor(
   tracker: DaemonDeathTracker,
@@ -84,11 +55,7 @@ export function promoteConfirmedUncertainPredecessors(tracker: DaemonDeathTracke
   }
   const stillUncertain: ObservedIncarnation[] = []
   for (const candidate of tracker.uncertainPredecessors) {
-    const match = {
-      pid: candidate.pid,
-      launchNonce: candidate.nonce,
-      startedAtMs: candidate.startedAtMs
-    }
+    const match = exitMatchForIncarnation(candidate)
     const kind = getDaemonExitClassification(match)
     if (kind === 'abnormal') {
       recordPendingDeath(tracker, candidate)
@@ -108,11 +75,7 @@ export function emitPendingReplacements(tracker: DaemonDeathTracker): void {
   for (const item of tracker.pendingReplacements.splice(0)) {
     const incumbent = item.incumbent
     if (incumbent) {
-      const match = {
-        pid: incumbent.pid,
-        launchNonce: incumbent.nonce,
-        startedAtMs: incumbent.startedAtMs
-      }
+      const match = exitMatchForIncarnation(incumbent)
       if (getDaemonExitClassification(match) === 'abnormal') {
         recordPendingDeath(tracker, incumbent, { eligibleForFlush: true })
         emitPendingDeaths(tracker, { eligibleOnly: true })
@@ -124,6 +87,28 @@ export function emitPendingReplacements(tracker: DaemonDeathTracker): void {
       trackDaemonReplaced(item.reason, item.liveSessionCount)
     } catch {
       // Telemetry must never reject a completed recovery or drop its adoption lease.
+    }
+  }
+}
+
+/** Recheck pending, active, or newly observed incarnations for confirmed abnormal exits at settlement. */
+export function recheckAbnormalIncarnations(
+  tracker: DaemonDeathTracker,
+  candidates: readonly (ObservedIncarnation | null)[],
+  provenReplaced: readonly ObservedIncarnation[],
+  survivor: ObservedIncarnation | null
+): void {
+  for (const candidate of candidates) {
+    if (
+      !candidate ||
+      (survivor && sameObservedIncarnation(candidate, survivor)) ||
+      provenReplaced.some((item) => sameObservedIncarnation(item, candidate)) ||
+      (candidate.key && tracker.retiredKeys.has(candidate.key))
+    ) {
+      continue
+    }
+    if (getDaemonExitClassification(exitMatchForIncarnation(candidate)) === 'abnormal') {
+      recordPendingDeath(tracker, candidate)
     }
   }
 }
@@ -147,20 +132,16 @@ export async function runIntentionalDaemonReplacement(params: {
     flushOrDeferEligibleTelemetry
   } = params
   promoteConfirmedUncertainPredecessors(tracker)
+  const pendingBefore = [...tracker.pending]
   const handleBefore = incarnationFromHandle(spawner.getHandle())
   const observedBefore = tracker.lastObservedLive
   const authBefore = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
   const activeBefore = selectActiveIncarnation(handleBefore, authBefore, tracker)
   const priorCandidates = [activeBefore, handleBefore, observedBefore, authBefore]
 
+  const activeMatch = activeBefore ? exitMatchForIncarnation(activeBefore) : null
   const activeExitKind = (): DaemonExitClassification =>
-    activeBefore
-      ? getDaemonExitClassification({
-          pid: activeBefore.pid,
-          launchNonce: activeBefore.nonce,
-          startedAtMs: activeBefore.startedAtMs
-        })
-      : 'unknown'
+    activeMatch ? getDaemonExitClassification(activeMatch) : 'unknown'
   const isActiveUnretired = (): boolean =>
     activeBefore !== null && (!activeBefore.key || !tracker.retiredKeys.has(activeBefore.key))
   const isActiveConfirmedCrashed = (): boolean =>
@@ -168,12 +149,8 @@ export async function runIntentionalDaemonReplacement(params: {
     (tracker.pending.some((item) => sameObservedIncarnation(item, activeBefore!)) ||
       activeExitKind() === 'abnormal')
   const consumeActiveExit = (): void => {
-    if (activeBefore) {
-      takeLastDaemonExit(undefined, {
-        pid: activeBefore.pid,
-        launchNonce: activeBefore.nonce,
-        startedAtMs: activeBefore.startedAtMs
-      })
+    if (activeMatch) {
+      takeLastDaemonExit(undefined, activeMatch)
     }
   }
   const commitInferredSelfRetirement = (allowTelemetry: boolean): void => {
@@ -201,9 +178,11 @@ export async function runIntentionalDaemonReplacement(params: {
   let activeBeforeProvenReplaced = false
   let provenOtherReplaced = false
   let inferredSelfRetirement = false
+  const provenReplacedThisCall: ObservedIncarnation[] = []
   const onIncumbentReplaced = (incumbent: DaemonPidOwner | null): void => {
     if (incumbent) {
       const incumbentInc = incarnationFromOwner(incumbent)
+      provenReplacedThisCall.push(incumbentInc)
       if (activeBefore && sameObservedIncarnation(activeBefore, incumbentInc)) {
         activeBeforeProvenReplaced = true
         retireProvenIncarnation(tracker, incumbent, { supersededCandidates: priorCandidates })
@@ -225,10 +204,10 @@ export async function runIntentionalDaemonReplacement(params: {
     })
   } catch (error) {
     promoteConfirmedUncertainPredecessors(tracker)
+    recheckAbnormalIncarnations(tracker, pendingBefore, provenReplacedThisCall, null)
     const isNormalFailure =
       !(error instanceof DaemonCrashLoopError) &&
       !isLaunchCancellationError(error, launchSignal) &&
-      !isDaemonRestartInFlight() &&
       spawner.getShutdownGeneration() === entryShutdownGen
     if (!activeBeforeProvenReplaced && isActiveConfirmedCrashed()) {
       recordPendingDeath(tracker, activeBefore)
@@ -277,6 +256,12 @@ export async function runIntentionalDaemonReplacement(params: {
   tracker.completedRecoverySeq++
   dropReadoptedSurvivor(tracker, nextHandle, nextInc)
   promoteConfirmedUncertainPredecessors(tracker)
+  recheckAbnormalIncarnations(
+    tracker,
+    [...pendingBefore, tracker.lastObservedLive],
+    provenReplacedThisCall,
+    nextInc
+  )
   const sameAsActive =
     activeBefore !== null && nextInc !== null && sameObservedIncarnation(activeBefore, nextInc)
   if (!sameAsActive && !activeBeforeProvenReplaced && isActiveUnretired()) {

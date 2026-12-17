@@ -5,7 +5,6 @@ import {
   pendingHostUninstallValidation
 } from '../../../startup/quit/host-shutdown-state'
 import { takeDaemonAdoptionLeaseRelease } from '../../launch/daemon-endpoint-adoption'
-import { getDaemonExitClassification } from '../../launch/daemon-exit-record'
 import { DaemonCrashLoopError } from '../../launch/daemon-respawn-throttle'
 import {
   getDaemonPidPath,
@@ -31,16 +30,22 @@ import {
   incarnationFromHandle,
   incarnationFromIdentity,
   incarnationFromOwner,
+  isLaunchCancellationError,
   runSerializedQueue,
-  sameObservedIncarnation
+  sameObservedIncarnation,
+  type ObservedIncarnation
 } from './daemon-incarnation-match'
 import {
   emitPendingReplacements,
-  isLaunchCancellationError,
   promoteConfirmedUncertainPredecessors,
+  recheckAbnormalIncarnations,
   runIntentionalDaemonReplacement
 } from './daemon-replacement-settlement'
-import { isDaemonRestartInFlight, LocalPtyProviderChangedError } from './daemon-restart-state'
+import {
+  isDaemonRestartInFlight,
+  LocalPtyProviderChangedError,
+  settledDaemonRestart
+} from './daemon-restart-state'
 
 function hasEligiblePendingTelemetry(tracker: DaemonDeathTracker): boolean {
   return (
@@ -54,29 +59,40 @@ function emitEligibleTelemetry(tracker: DaemonDeathTracker): void {
   emitPendingReplacements(tracker)
 }
 
-function scheduleVetoFlush(tracker: DaemonDeathTracker): void {
-  const reversibleFence = pendingHostQuitVeto() ?? pendingHostUninstallValidation()
+function isTelemetryDeferred(ignoreRestartFence = false): boolean {
+  return isHostStoppingOrShuttingDown() || (!ignoreRestartFence && isDaemonRestartInFlight())
+}
+
+function scheduleVetoFlush(tracker: DaemonDeathTracker, ignoreRestartFence = false): void {
+  const reversibleFence =
+    (ignoreRestartFence ? undefined : settledDaemonRestart()) ??
+    pendingHostQuitVeto() ??
+    pendingHostUninstallValidation()
   if (!reversibleFence || tracker.vetoFlushScheduled || !hasEligiblePendingTelemetry(tracker)) {
     return
   }
   tracker.vetoFlushScheduled = true
   void reversibleFence.finally(() => {
     tracker.vetoFlushScheduled = false
-    if (!isHostStoppingOrShuttingDown()) {
+    if (!isTelemetryDeferred()) {
       emitEligibleTelemetry(tracker)
     } else {
-      // Another reversible fence (e.g. quit pending behind uninstall validation) may still be open.
+      // Another reversible fence (e.g. restart/quit/validation) may still be open.
       scheduleVetoFlush(tracker)
     }
   })
 }
 
-function flushOrDeferEligibleTelemetry(tracker: DaemonDeathTracker): void {
-  if (!isHostStoppingOrShuttingDown()) {
+function flushOrDeferEligibleTelemetry(
+  tracker: DaemonDeathTracker,
+  options?: { ignoreRestartFence?: boolean }
+): void {
+  const ignoreRestartFence = options?.ignoreRestartFence === true
+  if (!isTelemetryDeferred(ignoreRestartFence)) {
     emitEligibleTelemetry(tracker)
     return
   }
-  scheduleVetoFlush(tracker)
+  scheduleVetoFlush(tracker, ignoreRestartFence)
 }
 
 /** Mark an incarnation retired once a user-initiated restart proves it stopped the daemon. */
@@ -106,7 +122,7 @@ export function reconcilePendingDeathsOnRestartCommit(spawner: DaemonSpawner): v
     tracker.uncertainPredecessors = []
   }
   markPendingEligibleForFlush(tracker)
-  flushOrDeferEligibleTelemetry(tracker)
+  flushOrDeferEligibleTelemetry(tracker, { ignoreRestartFence: true })
   reviveObservedIncarnation(tracker, nextInc)
 }
 
@@ -167,52 +183,33 @@ export function createCurrentDaemonRespawnHandler(
 
       const authInc = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
       promoteConfirmedUncertainPredecessors(tracker)
+      const pendingBefore = [...tracker.pending]
       const activeBefore = selectActiveIncarnation(currentHandleInc, authInc, tracker)
       recordPendingDeath(tracker, activeBefore)
       spawner.resetHandle()
 
-      let activeBeforeProvenReplaced = false
-      const recheckAbnormalActiveBefore = (survivor: typeof activeBefore): void => {
-        if (
-          !activeBefore ||
-          activeBeforeProvenReplaced ||
-          (activeBefore.key && tracker.retiredKeys.has(activeBefore.key)) ||
-          (survivor && sameObservedIncarnation(activeBefore, survivor))
-        ) {
-          return
-        }
-        if (
-          getDaemonExitClassification({
-            pid: activeBefore.pid,
-            launchNonce: activeBefore.nonce,
-            startedAtMs: activeBefore.startedAtMs
-          }) === 'abnormal'
-        ) {
-          recordPendingDeath(tracker, activeBefore)
-        }
-      }
+      const provenReplacedThisCall: ObservedIncarnation[] = []
 
       try {
         await spawner.ensureRunning(undefined, undefined, undefined, {
           onIncumbentReplaced: (incumbent) => {
             if (incumbent) {
-              if (
-                activeBefore &&
-                sameObservedIncarnation(activeBefore, incarnationFromOwner(incumbent))
-              ) {
-                activeBeforeProvenReplaced = true
-              }
+              provenReplacedThisCall.push(incarnationFromOwner(incumbent))
               retireProvenIncarnation(tracker, incumbent, { matchOnly: true })
             }
           }
         })
       } catch (error) {
         promoteConfirmedUncertainPredecessors(tracker)
-        recheckAbnormalActiveBefore(null)
+        recheckAbnormalIncarnations(
+          tracker,
+          [activeBefore, ...pendingBefore, tracker.lastObservedLive],
+          provenReplacedThisCall,
+          null
+        )
         if (
           !(error instanceof DaemonCrashLoopError) &&
           !isLaunchCancellationError(error, launchSignal) &&
-          !isDaemonRestartInFlight() &&
           spawner.getShutdownGeneration() === entryShutdownGen
         ) {
           markPendingEligibleForFlush(tracker)
@@ -231,7 +228,12 @@ export function createCurrentDaemonRespawnHandler(
       tracker.completedRecoverySeq++
       dropReadoptedSurvivor(tracker, nextHandle, nextInc)
       promoteConfirmedUncertainPredecessors(tracker)
-      recheckAbnormalActiveBefore(nextInc)
+      recheckAbnormalIncarnations(
+        tracker,
+        [activeBefore, ...pendingBefore, tracker.lastObservedLive],
+        provenReplacedThisCall,
+        nextInc
+      )
       if (nextInc) {
         tracker.uncertainPredecessors = []
       }

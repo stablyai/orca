@@ -32,6 +32,7 @@ import {
   noteDaemonIncarnationRetiredByRestart,
   reconcilePendingDeathsOnRestartCommit
 } from './daemon-current-adapter'
+import { runCoalescedDaemonRestart } from './daemon-restart-state'
 
 const DIED_EVENT = [
   'daemon_lifecycle',
@@ -487,6 +488,170 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
       clearHostQuitPending()
       await Promise.resolve()
       await Promise.resolve()
+      expect(trackMock).not.toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('rechecks throttled pending B after null-activeBefore reconnect, flushes ordinary failures after early-returning restarts, and cancels early adoption reprobe blocked by restart', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-current-adapter-r18-'))
+    dirs.push(dir)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      // 1) A dies -> B launches (auth still retired A) -> B throttled (handle cleared, activeBefore === null) ->
+      // throttle expires -> mid-recovery reconnect drops pending B, B exits 139, C launches -> MUST emit B's died_respawn!
+      let nowMs = 10_000
+      const idA = id(7801, 1_000, 'null-ab-A')
+      const idB = id(7802, 2_000, 'null-ab-B')
+      const idC = id(7803, 3_000, 'null-ab-C')
+      const childB = new EventEmitter()
+      let s1Step = 0
+      let s1!: DaemonSpawner
+      s1 = new DaemonSpawner({
+        runtimeDir: dir,
+        respawnThrottle: new DaemonRespawnThrottle({
+          maxAttempts: 2,
+          windowMs: 60_000,
+          now: () => nowMs
+        }),
+        launcher: async () => {
+          s1Step++
+          if (s1Step === 1) {
+            return { launchNonce: idA.launchNonce, observedIdentity: idA, shutdown: async () => {} }
+          }
+          if (s1Step === 2) {
+            watchLaunchedDaemonExit(childB, idB)
+            return { launchNonce: idB.launchNonce, observedIdentity: idB, shutdown: async () => {} }
+          }
+          // activeBefore is null here (handle cleared, auth pinned to retired A); transient reconnect drops pending B!
+          noteDaemonIncarnationObservedLive(s1, idB)
+          childB.emit('exit', 139, null)
+          return { launchNonce: idC.launchNonce, observedIdentity: idC, shutdown: async () => {} }
+        }
+      })
+      await s1.ensureRunning()
+      const r1 = createCurrentDaemonRespawnHandler(s1, () => idA)
+      await r1('daemon_died') // attempt 2: A dies, B launches
+      expect(trackMock).toHaveBeenCalledTimes(1)
+      await expect(r1('daemon_died')).rejects.toBeInstanceOf(DaemonCrashLoopError) // B queued, handle cleared
+      expect(s1.getHandle()).toBeNull()
+      trackMock.mockClear()
+      nowMs += 60_001
+      warnSpy.mockClear()
+      await r1('daemon_died') // C launches -> B's 139 MUST still emit & consume!
+      expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 7802, code 139) — respawning'
+      )
+      expect(takeLastDaemonExit(undefined, idB)).toBeNull()
+
+      // 2) Unrelated spawn EACCES during an early-returning restart (confirmation-required / relay-only)
+      // MUST flush both confirmed code-139 death and clean inferred stale_bundle once the restart settles.
+      for (const exitCode of [139, 0]) {
+        trackMock.mockClear()
+        const idEarlyA = id(7810 + exitCode, 1_000, `early-restart-${exitCode}`)
+        const childEarly = new EventEmitter()
+        const enteredLaunch = Promise.withResolvers<void>()
+        const releaseLaunch = Promise.withResolvers<void>()
+        let eStep = 0
+        const sEarly = new DaemonSpawner({
+          runtimeDir: dir,
+          launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+            eStep++
+            if (eStep === 1) {
+              watchLaunchedDaemonExit(childEarly, idEarlyA)
+              return {
+                launchNonce: idEarlyA.launchNonce,
+                observedIdentity: idEarlyA,
+                shutdown: async () => {}
+              }
+            }
+            if (exitCode === 0) {
+              onIncumbentReplaced?.(null)
+            }
+            enteredLaunch.resolve()
+            await releaseLaunch.promise
+            throw new Error('unrelated spawn EACCES')
+          }
+        })
+        await sEarly.ensureRunning()
+        childEarly.emit('exit', exitCode, null)
+        const rEarly = createCurrentDaemonRespawnHandler(sEarly, () => idEarlyA)
+        const inflight = rEarly('stale_bundle')
+        await enteredLaunch.promise
+        const restartGate = Promise.withResolvers<void>()
+        const restartPromise = runCoalescedDaemonRestart({ relayOnly: true }, async () => {
+          await restartGate.promise
+          return { status: 'confirmation-required', killedCount: 0, adopted: undefined }
+        })
+        releaseLaunch.resolve()
+        await expect(inflight).rejects.toThrow('unrelated spawn EACCES')
+        expect(trackMock).not.toHaveBeenCalled()
+        restartGate.resolve()
+        await restartPromise
+        await Promise.resolve()
+        await Promise.resolve()
+        expect(trackMock.mock.calls).toEqual(
+          exitCode === 139
+            ? [DIED_EVENT]
+            : [
+                [
+                  'daemon_lifecycle',
+                  expect.objectContaining({ transition: 'replaced', reason: 'stale_bundle' })
+                ]
+              ]
+        )
+      }
+
+      // 3) Early adoption path (!mayReplace() && adoptionIdentity -> reprobeOwner()) blocked by restart:
+      // even if restart finishes BEFORE reprobeOwner fails, typed cancellation prevents phantom died_respawn.
+      trackMock.mockClear()
+      const adoptDir = mkdtempSync(join(tmpdir(), 'orca-r18-adopt-reprobe-'))
+      dirs.push(adoptDir)
+      const idAdoptA = id(7851, 1_000, 'adopt-reprobe-A')
+      let restartActive = true
+      let aStep = 0
+      const sAdopt = new DaemonSpawner({
+        runtimeDir: adoptDir,
+        launcher: async (socketPath, tokenPath, _pidPath, launchNonce) => {
+          aStep++
+          if (aStep === 1) {
+            return {
+              launchNonce: idAdoptA.launchNonce,
+              observedIdentity: idAdoptA,
+              shutdown: async () => {}
+            }
+          }
+          await prepareDaemonReplacement({
+            runtimeDir: adoptDir,
+            socketPath,
+            tokenPath,
+            entryPath: join(adoptDir, 'entry.js'),
+            recoveryDeadlineMs: 1_000_000_000_000,
+            attributedReason: null,
+            initialOwner: idAdoptA,
+            adoptionIdentity: idAdoptA,
+            isRestartInFlight: () => restartActive,
+            releaseAdoptionClient: () => {},
+            takeAdoptionClient: () => null,
+            preserveDaemon: async () => {
+              // Restart finishes BEFORE reprobe/rescue fails!
+              restartActive = false
+              throw new Error('reprobe timed out')
+            },
+            launchNonce: launchNonce ?? 'adopt-next'
+          })
+          return {
+            launchNonce: idAdoptA.launchNonce,
+            observedIdentity: idAdoptA,
+            shutdown: async () => {}
+          }
+        }
+      })
+      await sAdopt.ensureRunning()
+      const rAdopt = createCurrentDaemonRespawnHandler(sAdopt, () => idAdoptA)
+      await expect(rAdopt('daemon_died')).rejects.toThrow('restart blocked adoption')
       expect(trackMock).not.toHaveBeenCalled()
     } finally {
       warnSpy.mockRestore()
