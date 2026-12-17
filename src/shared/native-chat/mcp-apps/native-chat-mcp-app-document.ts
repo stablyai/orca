@@ -107,9 +107,25 @@ window.addEventListener('touchmove',function(event){
 },{passive:true});
 // Bracket synchronous handlers and their zero-delay timers separately on the app's postMessage FIFO.
 var sendToHost=host.postMessage.bind(host), click=0;
-// Both frame sandboxes forbid popups. Redirect native activation there so only the app
-// can set defaultPrevented, including through returnValue, inline handlers and microtasks.
-function guardTarget(link){
+// Immediate stops skip the last listener. Sandbox only that activation after
+// the handler returns, leaving the browser's cancellation flag to the app.
+var stopped=new WeakMap(), guards=new WeakMap();
+function stoppedEarly(event,immediate){
+  if(immediate||event.currentTarget===window&&event.eventPhase===Event.CAPTURING_PHASE){
+    var finish=stopped.get(event);
+    if(finish)queueMicrotask(finish);
+  }
+}
+var stopNow=Event.prototype.stopImmediatePropagation, stopPath=Event.prototype.stopPropagation;
+Event.prototype.stopImmediatePropagation=function(){stopNow.call(this);stoppedEarly(this,true);};
+Event.prototype.stopPropagation=function(){stopPath.call(this);stoppedEarly(this,false);};
+var bubble=Object.getOwnPropertyDescriptor(Event.prototype,'cancelBubble');
+Object.defineProperty(Event.prototype,'cancelBubble',{...bubble,set:function(value){
+  bubble.set.call(this,value);
+  if(value)stoppedEarly(this,false);
+}});
+function guardStopped(link){
+  if(guards.has(link))return;
   var target=link.getAttribute('target'), guarded=false;
   var observer=new MutationObserver(function(records){
     if(records.some(function(r){return r.attributeName==='target'})){
@@ -127,35 +143,69 @@ function guardTarget(link){
     observer.disconnect();
     var href=link.getAttribute('href');
     if(href===null||href.trimStart().startsWith('#'))restore();
-    else if(!guarded){
+    else if(!guarded&&target!=='_blank'){
       link.setAttribute('target','_blank');
       guarded=true;
     }
     observer.observe(link,{attributes:true,attributeFilter:['href','target']});
   }
+  guards.set(link,observer);
   update();
-  return function(){observer.disconnect();restore();};
+  afterInput(function(){observer.disconnect();guards.delete(link);restore();},0);
 }
 window.addEventListener('click',function(event){
   if(!event.isTrusted)return;
   var id=++click, path=event.composedPath();
   var link=path.find(function(node){return node.matches&&node.matches('a[href]');});
+  if(link&&path.slice(0,path.indexOf(link)).some(function(node){
+    return node.matches&&node.matches('label,input,select,textarea,button');
+  }))link=null;
   var download=link&&link.hasAttribute('download'), url=null;
-  var restore=link&&guardTarget(link);
   function mark(phase){if(live)sendToHost({anchor:id,phase:phase,url:url,proof:${JSON.stringify(proof)}},"*");}
   mark('start');
-  // This task follows native activation and precedes timers queued by app click handlers.
-  afterInput(function(){
-    if(restore)restore();
-    if(link&&!download&&!link.hasAttribute('download')&&!event.defaultPrevented){
-      var href=link.getAttribute('href');
-      if(href&&href.trim()&&!href.trimStart().startsWith('#')){
-        try{
-          var target=new URL(href,link.baseURI);
-          if(target.protocol==='http:'||target.protocol==='https:')url=target.href;
-        }catch(e){}
+  var scope=new AbortController(), observer, blocked=false;
+  function sample(){
+    if(!event.eventPhase)return;
+    url=null;
+    var href=link.getAttribute('href');
+    if(download||link.hasAttribute('download')||!href||!href.trim()||href.trimStart().startsWith('#'))return;
+    try{
+      var target=new URL(href,link.baseURI);
+      if(target.protocol==='http:'||target.protocol==='https:')url=target.href;
+    }catch(e){}
+  }
+  function intercept(e){
+    if(e!==event)return;
+    if(!e.cancelBubble&&e.currentTarget!==window){
+      // Register after listeners added by earlier targets during this click.
+      if(e.currentTarget===document&&e.eventPhase===Event.BUBBLING_PHASE){
+        window.addEventListener('click',intercept,{signal:scope.signal});
       }
+      return;
     }
+    sample();
+    var href=link.getAttribute('href');
+    if(!e.defaultPrevented&&href!==null&&!href.trimStart().startsWith('#')){
+      e.preventDefault();
+      blocked=e.defaultPrevented;
+    }
+  }
+  if(link){
+    sample();
+    observer=new MutationObserver(sample);
+    observer.observe(link,{attributes:true,attributeFilter:['href','download']});
+    stopped.set(event,function(){sample();if(!event.defaultPrevented)guardStopped(link);});
+    path.forEach(function(node){
+      if(node===window)return;
+      node.addEventListener('click',intercept,{capture:true,signal:scope.signal});
+      node.addEventListener('click',intercept,{signal:scope.signal});
+    });
+  }
+  afterInput(function(){
+    scope.abort();
+    stopped.delete(event);
+    if(observer)observer.disconnect();
+    if(event.defaultPrevented&&!blocked)url=null;
     if(!url){mark('end');return;}
     mark('resume');
     afterInput(function(){mark('end');},0);
