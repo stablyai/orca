@@ -39,7 +39,12 @@ import {
   refetchServerRowsAfterInFlight
 } from './host-list-queries'
 import { catalogErrorCode } from './catalog-error-code'
-import { clearsActionError, holdActionError, type FetchWorktreesOptions } from './held-action-error'
+import {
+  clearsActionError,
+  holdActionError,
+  sheetHidesActionNotice,
+  type FetchWorktreesOptions
+} from './held-action-error'
 
 export function useHostWorktreeCatalog(args: {
   client: RpcClient | null
@@ -128,6 +133,8 @@ export function useHostWorktreeCatalog(args: {
   const applyDuringModalRef = useRef(false)
   // Confirmed catalog reads that leave the action error in place.
   const heldActionErrorReads = useRef(0)
+  // A reapplied cached read (e.g. on sheet close) is not a new answer, so it neither clears nor spends.
+  const appliedCatalogReadAt = useRef(0)
   // The first page drawn while the full catalog was out, until a confirmed catalog replaces it.
   const firstPageRef = useRef<Worktree[] | null>(null)
   // Even unchanged replies reassert host truth over optimistic local edits.
@@ -146,7 +153,9 @@ export function useHostWorktreeCatalog(args: {
     firstPageRef.current = null
     setCatalogError(null)
     // A confirmed catalog proves a transient action failure is no longer current.
-    if (clearsActionError(heldActionErrorReads)) {
+    const newRead = catalog.dataUpdatedAt !== appliedCatalogReadAt.current
+    appliedCatalogReadAt.current = catalog.dataUpdatedAt
+    if (newRead && clearsActionError(heldActionErrorReads) && !sheetHidesActionNotice(state)) {
       state.setActionError('')
     }
     // Reuse identical snapshot arrays to avoid rebuilding SectionList/sorts on the tap path; compare once.

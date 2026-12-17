@@ -3,15 +3,17 @@ import type { Worktree } from '../workspace-list/workspace-list-types'
 
 // Server projects this phone removed, each with the removal's sequence number. Rows held from a
 // failed read, or an answer to a read sent before the removal, must not bring them back.
-const removals = new Map<string, number>()
+// A settled removal stays recorded so a late answer to an older read is still filtered.
+const removals = new Map<string, { removedAt: number; settled: boolean }>()
 let sequence = 0
 
 const removalKey = (hostId: string, repoId: string): string => `${hostId}\n${repoId}`
-const isRemoved = (row: Worktree): boolean =>
-  row.hostId !== undefined && removals.has(removalKey(row.hostId, row.repoId))
+const removalOf = (row: Worktree) =>
+  row.hostId === undefined ? undefined : removals.get(removalKey(row.hostId, row.repoId))
+const isHeldRemoved = (row: Worktree): boolean => removalOf(row)?.settled === false
 
 export function recordServerProjectRemoval(hostId: string, repoId: string): void {
-  removals.set(removalKey(hostId, repoId), ++sequence)
+  removals.set(removalKey(hostId, repoId), { removedAt: ++sequence, settled: false })
 }
 
 /** Taken when a server read starts; its answers settle only removals made before then. */
@@ -31,21 +33,22 @@ export function settleServerProjectRemovals(
     if (fetched.rows[index] === null) {
       return
     }
-    for (const [key, removedAt] of removals) {
-      if (removedAt <= readMark && key.startsWith(`${host.hostId}\n`)) {
-        removals.delete(key)
+    for (const [key, removal] of removals) {
+      if (removal.removedAt <= readMark && key.startsWith(`${host.hostId}\n`)) {
+        removal.settled = true
       }
     }
   })
+  const sentBeforeRemoval = (row: Worktree): boolean => (removalOf(row)?.removedAt ?? 0) > readMark
   return {
     ...fetched,
-    rows: fetched.rows.map((rows) => rows && rows.filter((row) => !isRemoved(row)))
+    rows: fetched.rows.map((rows) => rows && rows.filter((row) => !sentBeforeRemoval(row)))
   }
 }
 
 export function withoutRemovedServerProjects(workspaces: ServerWorkspaces): ServerWorkspaces {
-  if (removals.size === 0 || !workspaces.worktrees.some(isRemoved)) {
+  if (removals.size === 0 || !workspaces.worktrees.some(isHeldRemoved)) {
     return workspaces
   }
-  return { ...workspaces, worktrees: workspaces.worktrees.filter((row) => !isRemoved(row)) }
+  return { ...workspaces, worktrees: workspaces.worktrees.filter((row) => !isHeldRemoved(row)) }
 }
