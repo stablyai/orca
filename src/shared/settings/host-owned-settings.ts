@@ -3,7 +3,10 @@ import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../agent-accounts/automatic-switch-providers'
-import { mergeAutomaticAccountSwitchHandledCuts } from './automatic-switch-walk-cuts'
+import {
+  finiteTimestamp,
+  mergeAutomaticAccountSwitchHandledCuts
+} from './automatic-switch-walk-cuts'
 export * from './automatic-switch-walk-cuts'
 import {
   ProviderAccountOrderSchema,
@@ -60,9 +63,6 @@ export function automaticAccountSwitchAfter(
     finiteTimestamp(settings.automaticAccountSwitchHistory?.[provider]?.through),
     finiteTimestamp(settings.automaticAccountSwitchFloors?.[provider])
   )
-}
-function finiteTimestamp(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
 /** A person decided what the host runs: quota stops that ended by `now` no longer move it. */
 export function dismissAutomaticAccountSwitchCuts(
@@ -153,6 +153,7 @@ const HostOwnedSettingsSchema = z.object({
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatIdleCompaction: z.boolean(),
+  nativeChatBackgroundCompaction: z.boolean(),
   nativeChatClaudeArtifactTool: z.boolean(),
   nativeChatInheritShellEnvironment: z.boolean(),
   // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
@@ -199,6 +200,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nativeChatAutoContinueAfterUsageLimit: true,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
+  nativeChatBackgroundCompaction: false,
   nativeChatClaudeArtifactTool: false,
   nativeChatInheritShellEnvironment: true,
   nativeChatShellEnvironmentVariables: [],
