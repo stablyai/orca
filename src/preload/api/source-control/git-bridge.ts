@@ -18,6 +18,7 @@ import type {
   ContinueRebaseResult,
   GitStagingArea,
   RebaseFromBaseResult,
+  GitPullResult,
   GitUpstreamStatus
 } from '../../../shared/git/status/git-status-types'
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
@@ -139,13 +140,13 @@ export const gitApi = {
     worktreeId?: string
     connectionId?: string
     pushTarget?: GitPushTarget
-  }): Promise<void> => ipcRenderer.invoke('git:pull', args),
+  }): Promise<GitPullResult> => ipcRenderer.invoke('git:pull', args),
   fastForward: (args: {
     worktreePath: string
     worktreeId?: string
     connectionId?: string
     pushTarget?: GitPushTarget
-  }): Promise<void> => ipcRenderer.invoke('git:fastForward', args),
+  }): Promise<GitPullResult> => ipcRenderer.invoke('git:fastForward', args),
   rebaseFromBase: (args: {
     worktreePath: string
     baseRef: string

@@ -41,6 +41,8 @@ export type DetachedRustPtyHostOptions = {
   }) => unknown
   commitHostOwnership?: () => Promise<void>
   isOwnedByAnotherDaemon?: () => Promise<boolean>
+  /** True once a host another daemon owned is stopped, so the caller launches a fresh one. */
+  retireOrphanedHost?: (hostPid: number, shutdownHost: () => Promise<void>) => Promise<boolean>
 }
 
 export type DetachedRustPtySessionSummary = {

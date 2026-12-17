@@ -33789,7 +33789,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "Discord ベータは現在定員に達しています。枠が空き次第お知らせします。",
+        "capacityReached": "現在、Topo をこれ以上 Discord サーバーに追加できません。しばらくしてからもう一度お試しください。",
         "off": "Discord はまだ利用できません。",
         "notAllowed": "この Topo アカウントではまだ Discord を利用できません。",
         "notLinked": "先に Discord アカウントを連携してから、もう一度お試しください。",

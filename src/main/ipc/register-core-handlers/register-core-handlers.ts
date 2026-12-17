@@ -186,7 +186,10 @@ export async function registerCoreHandlers(
     registerBrowserHandlers(store)
     registerSessionHandlers(store, runtime)
     registerUIHandlers(store)
-    registerLazyEmulatorHandlers((id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id))
+    registerLazyEmulatorHandlers(
+      (id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id),
+      () => store.getSettings().mobileEmulatorAndroidClipboardSync !== false
+    )
     registerLazyWorkspacePortHandlers(store)
     registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
       runtime.beforeEditorSave(path)

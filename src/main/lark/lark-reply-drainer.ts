@@ -194,7 +194,7 @@ export class LarkReplyDrainer {
   ): Promise<void> {
     const { outcome, answerDeliveryId, tookMs } = row.fill
     const externalId = row.conversation.externalId
-    const markdown = localReplyText(row.fill)
+    const markdown = localReplyText(row.fill, this.deps.getBotNameForApp(appId))
     const target =
       markdown !== null
         ? resolveLarkDeliveryTarget(

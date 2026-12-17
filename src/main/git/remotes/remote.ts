@@ -4,7 +4,7 @@ import {
   pullArgsSpecifyReconciliation,
   runPullWithDivergenceFallback
 } from '../../../shared/git/remotes/git-remote-error'
-import type { GitUpstreamStatus } from '../../../shared/git/status/git-status-types'
+import type { GitPullResult, GitUpstreamStatus } from '../../../shared/git/status/git-status-types'
 import { resolveEffectiveGitUpstream } from '../../../shared/git/remotes/git-effective-upstream'
 import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
 import type { GitPushTarget } from '../../../shared/worktree/types'
@@ -24,7 +24,10 @@ import {
   runWithGitReadCacheInvalidation,
   statusReadLeaseOwner
 } from '../source-control/git-read-cache-invalidation'
-import { readOperationInProgress } from '../source-control/mutations/git-conflict-operation'
+import {
+  AUTOSTASH_REAPPLY_CONFLICT,
+  readOperationInProgress
+} from '../source-control/mutations/git-conflict-operation'
 import { clearEffectiveUpstreamStatusCachesForWorktree } from '../source-control/upstream/effective-upstream-status-cache'
 import type { UpstreamGitExecOptions } from '../source-control/upstream/diverged-upstream-probe'
 import {
@@ -189,34 +192,36 @@ async function gitPullWithArgs(
   pullArgs: string[],
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {}
-): Promise<void> {
+): Promise<GitPullResult> {
   // Pulling under any paused operation (including git am, which Git allows) would move HEAD mid-operation.
   const operation = await readOperationInProgress(worktreePath, options)
   if (operation) {
     throw new Error(`Finish or abort the ${operation} in progress before pulling.`)
   }
-  const runPull = async (effectiveArgs: string[]): Promise<void> => {
+  const execPull = async (
+    args: string[],
+    ref?: [remote: string, branch: string]
+  ): Promise<string> => {
+    const pullRef = ref ? ['--end-of-options', ...ref] : []
+    const { stderr } = await gitExecFileAsync(
+      ['pull', ...args, ...pullRef],
+      gitOptionsForWorktree(worktreePath, options)
+    )
+    return stderr
+  }
+  const runPull = async (effectiveArgs: string[]): Promise<string> => {
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
-      await gitExecFileAsync(
-        ['pull', ...effectiveArgs, '--end-of-options', target.remoteName, target.branchName],
-        gitOptionsForWorktree(worktreePath, options)
-      )
-      return
+      return execPull(effectiveArgs, [target.remoteName, target.branchName])
     }
     const upstream = await resolveEffectiveGitUpstream((args) =>
       gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
     )
     if (upstream && !upstream.isConfiguredUpstream) {
       // Legacy worktrees may track origin/main; pull the effective branch shown by the UI.
-      await gitExecFileAsync(
-        ['pull', ...effectiveArgs, '--end-of-options', upstream.remoteName, upstream.branchName],
-        gitOptionsForWorktree(worktreePath, options)
-      )
-      return
+      return execPull(effectiveArgs, [upstream.remoteName, upstream.branchName])
     }
-
-    await gitExecFileAsync(['pull', ...effectiveArgs], gitOptionsForWorktree(worktreePath, options))
+    return execPull(effectiveArgs)
   }
 
   try {
@@ -238,7 +243,10 @@ async function gitPullWithArgs(
         }
       }
     }
-    await runPullWithDivergenceFallback(effectivePullArgs, runPull)
+    const pullStderr = await runPullWithDivergenceFallback(effectivePullArgs, runPull)
+    // An autoStash pull can land yet leave the reapplied edits conflicted, with Git exiting 0.
+    // Why stderr only: stdout's diffstat lists file names that could match the message.
+    return { autostashConflict: AUTOSTASH_REAPPLY_CONFLICT.test(pullStderr) }
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'pull'))
   } finally {
@@ -251,11 +259,11 @@ export async function gitPull(
   worktreePath: string,
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {}
-): Promise<void> {
+): Promise<GitPullResult> {
   // Respect the configured pull strategy and surface conflicts through the existing resolution flow.
   postponeRepoRefMaintenance()
   const lifetime = trackGitOperationWriters(options)
-  await withRepoRefMaintenancePaused(
+  return withRepoRefMaintenancePaused(
     'git-pull',
     () =>
       runWithGitWorktreeOperationLock(
@@ -275,10 +283,10 @@ export async function gitFastForward(
   worktreePath: string,
   pushTarget?: GitPushTarget,
   options: GitRuntimeOptions = {}
-): Promise<void> {
+): Promise<GitPullResult> {
   postponeRepoRefMaintenance()
   const lifetime = trackGitOperationWriters(options)
-  await withRepoRefMaintenancePaused(
+  return withRepoRefMaintenancePaused(
     'git-fast-forward',
     () =>
       runWithGitWorktreeOperationLock(

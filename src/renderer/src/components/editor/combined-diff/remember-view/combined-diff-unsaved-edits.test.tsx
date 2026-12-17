@@ -10,6 +10,7 @@ import { useCombinedDiffSectionLoadRegistry } from '../load-sections/combined-di
 import { useCombinedDiffSectionLoader } from '../load-sections/use-combined-diff-section-loader'
 import { useCombinedDiffSectionRetry } from '../load-sections/use-combined-diff-section-retry'
 import { useCombinedDiffStaleBaselineRefresh } from '../load-sections/use-combined-diff-stale-baseline-refresh'
+import { useCombinedDiffSectionRowKeys } from '../resolve-changes/use-combined-diff-section-row-keys'
 import { useCombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import { clearCombinedDiffViewMemory } from './combined-diff-view-cache'
 import { readCombinedDiffViewSeed } from './combined-diff-view-seed'
@@ -89,7 +90,8 @@ async function openReview(file = reviewFile) {
     })
     // No virtualizer here: every row counts as on screen, so reloads are not deferred to mount.
     registry.renderedIndicesRef.current = new Set(sections.keys())
-    useCombinedDiffStaleBaselineRefresh({ sections, registry })
+    const { baselineReloads } = useCombinedDiffSectionRowKeys({ generation, sections })
+    useCombinedDiffStaleBaselineRefresh({ baselineReloads, registry })
     const { requestSectionReload } = useCombinedDiffSectionRetry({
       invalidateViewStateCache,
       registry,

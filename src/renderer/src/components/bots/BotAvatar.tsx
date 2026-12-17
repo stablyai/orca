@@ -86,7 +86,13 @@ export function BotAvatarTile({
       )}
     >
       {src ? (
-        <img src={src} alt="" draggable={false} className="size-full object-cover" />
+        <img
+          src={src}
+          alt=""
+          decoding="async"
+          draggable={false}
+          className="size-full object-cover"
+        />
       ) : (
         fallback
       )}

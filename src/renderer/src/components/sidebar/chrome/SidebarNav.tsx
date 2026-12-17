@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { SetupGuideSidebarEntry } from '../../setup-guide/SetupGuideSidebarEntry'
 import { PluginPanelSidebarEntries } from '../PluginPanelSidebarEntries'
 import { HideSidebarMenu, SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME } from './sidebar-nav-controls'
+import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -134,6 +135,8 @@ const SidebarNav = React.memo(function SidebarNav({
       <button
         type="button"
         onClick={() => openModal('worktree-palette')}
+        onPointerEnter={WorktreeJumpPalette.preload}
+        onFocus={WorktreeJumpPalette.preload}
         aria-label={
           projectName
             ? t('sidebar.projectWindow.searchProject', 'Search {{project}}', {

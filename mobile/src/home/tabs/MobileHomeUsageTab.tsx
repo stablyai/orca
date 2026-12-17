@@ -79,7 +79,7 @@ export function MobileHomeUsageTab(props: {
     catalogLoaded: props.hostCatalogLoaded,
     catalogAuthoritative: props.hostCatalogAuthoritative
   })
-  const { client } = useHostClient(host?.id)
+  const { client } = useHostClient(host?.id, { passive: true })
   const connected = host != null && props.hostStates[host.id] === 'connected'
   const [refreshingHostId, setRefreshingHostId] = useState<string | null>(null)
   const refreshing = host != null && refreshingHostId === host.id

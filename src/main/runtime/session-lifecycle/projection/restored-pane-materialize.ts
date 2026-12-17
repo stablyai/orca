@@ -234,8 +234,8 @@ export abstract class TopoRuntimeWithRestoredPaneStart extends TopoRuntimeWithBu
         ? session?.sleepingAgentSessionsByPaneKey?.[paneKey]
         : undefined
     let agentStartup: MobileTerminalCommand | MobileTerminalResumeCommand = resumeStartup ?? {}
-    const resumeClaim =
-      resumeStartup && 'resumeClaim' in resumeStartup ? resumeStartup.resumeClaim : null
+    const resuming = resumeStartup && 'resumeClaim' in resumeStartup ? resumeStartup : null
+    const resumeClaim = resuming?.resumeClaim ?? null
     const home = `id:${holderOfTabList(worktreeId).home}`
     const resolveLaunchScope = () =>
       this.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct })
@@ -255,6 +255,7 @@ export abstract class TopoRuntimeWithRestoredPaneStart extends TopoRuntimeWithBu
     }
     const hostId = this.getWorkspaceSessionHostIdForWorktree(worktreeId)
     let dispatched = false
+    let resumedSessionId: string | null = null
     try {
       const claim = await claimMovedPaneHistorySession({
         worktreeId,
@@ -300,6 +301,7 @@ export abstract class TopoRuntimeWithRestoredPaneStart extends TopoRuntimeWithBu
                     resumeClaim.settleFailure(false)
                   } else {
                     resumeClaim.bind(ptyId)
+                    resumedSessionId = resuming?.resumeProviderSession.id ?? null
                   }
                 }
               }
@@ -311,6 +313,8 @@ export abstract class TopoRuntimeWithRestoredPaneStart extends TopoRuntimeWithBu
           ...(resumedRecord ? { resumesSleepingRecord: true as const } : {})
         }
       )
+      // A worker held across this pane's restart comes back only in the conversation this start resumed.
+      this.terminalWorkerRestartResume.releaseReplacedPane(paneKey, resumedSessionId)
       if (created.tab.ptyId) {
         await claim.persistSiblingRestoreBindings()
         if (resumedRecord) {

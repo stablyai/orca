@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   closeRemoteServerUpdater,
-  configureRemoteServerUpdater
+  configureRemoteServerUpdater,
+  resetRemoteServerUpdaterForTests
 } from '../../runtime/hosts/management/remote-server-updater'
 import { createTopodRemoteUpdaterController } from '../updates/topod-remote-updater'
 import { installTopodShutdownSignals } from './topod-lifecycle'
@@ -12,6 +13,7 @@ import { stopTopodAfterStartup } from './topod-stop-after-startup'
 
 const roots: string[] = []
 afterEach(async () => {
+  resetRemoteServerUpdaterForTests()
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 

@@ -33607,7 +33607,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "Die Discord-Beta ist derzeit ausgelastet. Wir geben Bescheid, sobald wieder Plätze frei sind.",
+        "capacityReached": "Topo kann derzeit keinen weiteren Discord-Servern hinzugefügt werden. Versuche es später erneut.",
         "off": "Discord ist noch nicht verfügbar.",
         "notAllowed": "Discord ist für dieses Topo-Konto noch nicht aktiviert.",
         "notLinked": "Verknüpfe zuerst dein Discord-Konto und versuche es dann erneut.",

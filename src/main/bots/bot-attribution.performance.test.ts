@@ -141,7 +141,9 @@ describe('STA-18558: attribution reads each submission once per read', () => {
   it('for whether the running turn may leave its thread', () => {
     const items = runningTurn(typedAtHost())
     const submissions = sendsOf(items)
-    const read = count(() => leaveThreadRefusal(items, submissions, THREAD))
+    const read = count(() =>
+      leaveThreadRefusal(items, submissions, THREAD, 'T1:C1:1800000000.000100')
+    )
     expect(read.result).toBeNull()
     expect(read.submissionReads).toBe(128)
   })

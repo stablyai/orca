@@ -19,7 +19,7 @@ import {
   escapeLiteralPercent,
   filesystemPathToFileUri
 } from '../../../../../../shared/file-links/file-uri-path'
-import { isBareFileLinkLocation } from '../../../../../../shared/file-links/file-link-location'
+import { toSameFolderFileLinkHref } from '../../../../../../shared/file-links/file-link-location'
 
 const WINDOWS_DRIVE_PATH_PATTERN = /^[A-Za-z]:[\\/]/
 
@@ -75,8 +75,8 @@ function remarkLocalFileLinks() {
           } catch {
             node.url = ''
           }
-        } else if (node.type !== 'image' && isBareFileLinkLocation(url.replace(/[?#].*/s, ''))) {
-          node.url = `./${url}`
+        } else if (node.type !== 'image') {
+          node.url = toSameFolderFileLinkHref(url)
         }
       }
       if (Array.isArray(node.children)) {

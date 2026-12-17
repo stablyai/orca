@@ -37,6 +37,11 @@ export class ConnectorPostAttempts {
     }
   }
 
+  /** Whether the chat tried post `postId` and it was not taken back. */
+  tried(paneKey: string, postId: string): boolean {
+    return this.attempts.get(paneKey)?.has(postId) === true
+  }
+
   /** Whether the chat tried a post, not taken back, from `at` to `until` (its turn's start and end),
    *  into `conversation` when named (a post whose thread isn't known counts for any). */
   since(

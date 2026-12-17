@@ -2,29 +2,19 @@ import { Suspense } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
-import {
-  ConnectorSetupWorkspaceGuard,
-  createConnectorSetupMount,
-  type SetupBrowserHandoff
-} from '../connector-setup-mount'
+import { ConnectorSetupWorkspaceGuard } from '../connector-setup-mount'
+import { closeDiscordSetup, discordSetup } from './discord-setup-request'
 
-export type DiscordBrowserHandoff = SetupBrowserHandoff
+export {
+  closeDiscordSetup,
+  openDiscordSetup,
+  useOwnedDiscordSetup,
+  type DiscordBrowserHandoff
+} from './discord-setup-request'
 
 const BotDiscordSetupDialog = lazyWithRetry(() =>
   import('./BotDiscordSetupDialog').then((m) => ({ default: m.BotDiscordSetupDialog }))
 )
-
-const discordSetup = createConnectorSetupMount<{ guildId?: string }>()
-
-export const openDiscordSetup = (bot: Bot, guildId?: string): number =>
-  discordSetup.open(bot, { guildId })
-export const closeDiscordSetup = discordSetup.close
-
-export function useOwnedDiscordSetup(bot: Bot): (guildId?: string) => void {
-  const open = discordSetup.useOwned(bot)
-  return (guildId) => open({ guildId })
-}
 
 function DiscordSetupDialogHost({
   current

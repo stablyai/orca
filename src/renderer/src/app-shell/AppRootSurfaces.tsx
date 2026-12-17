@@ -36,8 +36,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
-import { usePreloadAfterInputQuiet } from './startup/use-preload-after-input-quiet'
 import { WorktreeJumpPalette } from '../components/worktree-jump/worktree-jump-palette-preload'
+import { WorktreeJumpPaletteLoadingFallback } from '../components/worktree-jump/WorktreeJumpPaletteLoadingFallback'
 import { NewWorkspaceComposerModal } from '../components/new-workspace/composer/new-workspace-composer-modal-preload'
 import { NewWorkspaceComposerLoadingFallback } from '../components/new-workspace/composer/NewWorkspaceComposerLoadingFallback'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
@@ -79,11 +79,6 @@ const WorkspaceCleanupSetupDialog = lazyWithRetry(
   { reloadKey: 'workspace-cleanup-setup-dialog' }
 )
 
-function preloadWorkspaceShortcuts(): void {
-  WorktreeJumpPalette.preload()
-  NewWorkspaceComposerModal.preload()
-}
-
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces({
   floatingWorkspace,
@@ -95,7 +90,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   const t = useTranslate()
   const languageReady = useLanguageReadiness((state) => state.ready)
   const { mountedLazyModalIds, shouldMountAddRepoDialog } = useLazyModalMounts()
-  usePreloadAfterInputQuiet(preloadWorkspaceShortcuts)
   usePrefetchAvatarCapability()
   useLocalAgentCliUpdateCheck()
   const activeView = useAppStoreKey('activeView')
@@ -229,14 +223,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             <QuickOpen />
           </ModalBoundary>
         ) : null}
-        {mountedLazyModalIds.has('worktree-palette') ? (
-          <ModalBoundary
-            boundaryId="modal.worktree-palette"
-            resetKey={activeModal === 'worktree-palette'}
-          >
-            <WorktreeJumpPalette />
-          </ModalBoundary>
-        ) : null}
         {mountedLazyModalIds.has('setup-guide') ? (
           <ModalBoundary boundaryId="modal.setup-guide" resetKey={activeModal === 'setup-guide'}>
             <SetupGuideModal />
@@ -253,6 +239,20 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </ModalBoundary>
         ) : null}
       </Suspense>
+      {mountedLazyModalIds.has('worktree-palette') ? (
+        <Suspense
+          fallback={
+            activeModal === 'worktree-palette' ? <WorktreeJumpPaletteLoadingFallback /> : null
+          }
+        >
+          <ModalBoundary
+            boundaryId="modal.worktree-palette"
+            resetKey={activeModal === 'worktree-palette'}
+          >
+            <WorktreeJumpPalette />
+          </ModalBoundary>
+        </Suspense>
+      ) : null}
       {persistedUIReady && !isSecondaryAppWindow() && (
         <Suspense fallback={null}>
           <SetupGuideTelemetryObserver />

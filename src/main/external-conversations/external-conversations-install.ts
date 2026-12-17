@@ -49,6 +49,7 @@ import {
 } from '../../shared/connector-cloud-features'
 import { ownsHostReadMarks } from '../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
+import { wakeReplyDrainers } from './connector-replies-filled'
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
 export function installExternalConversations(
@@ -217,10 +218,7 @@ function connectorReplyOutbox(
   signal: AbortSignal
 ): { fill: ConversationReplyFill; admitted: (sessionId: string) => void } {
   const journal = () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
-  const filled = () =>
-    [runtime.getConnectorCloud?.(), runtime.telegramHost, runtime.larkHost].forEach((c) =>
-      c?.repliesFilled()
-    )
+  const filled = () => wakeReplyDrainers(runtime)
   const usageLimitDisposition = async (sessionId: string, turnItemId: string) =>
     getStructuredAgentSessionHost()?.usageLimitContinue.disposition(sessionId, turnItemId)
   const { retry, settleWith } = liveEmptyTurnRetry(journal, getStructuredAgentSessionHost, signal)

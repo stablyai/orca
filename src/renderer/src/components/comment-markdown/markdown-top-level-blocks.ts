@@ -8,6 +8,7 @@ import { chatMathCodeFences } from '../../../../shared/markdown/chat-markdown-ma
 import { unified } from 'unified'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import { hasLiteralMath, shiftMarkdownPositions } from './markdown-block-tree'
+import { appendToTightList } from './markdown-streaming-list'
 import { appendToPlainTable } from './markdown-streaming-table'
 
 export type MarkdownBlock = {
@@ -172,7 +173,8 @@ export function splitMarkdownTopLevelBlocks(
   if (parse && grewFromPrevious) {
     const extended =
       appendToOpenFence(previous, source, math) ??
-      appendToPlainTable(previous, source, math, parse, candidateBase)
+      appendToPlainTable(previous, source, math, parse, candidateBase) ??
+      appendToTightList(previous, source, math, parse, candidateBase)
     if (extended) {
       return extended
     }

@@ -113,6 +113,10 @@ export function classifyMainBuildModule(
   ) {
     return `${UNPACKED_CHUNK_PREFIX}zod`
   }
+  // The Warp theme worker and CLI both use YAML. Keep it out of shared worker startup.
+  if (normalizedId.includes('/node_modules/yaml/')) {
+    return `${UNPACKED_CHUNK_PREFIX}yaml`
+  }
   if (sets.lightweightWorkerIds.has(id) && sets.daemonIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}worker-daemon`
   }
@@ -146,18 +150,16 @@ export function classifyMainBuildModule(
     return `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`
   }
   if (sets.sessionScannerIds.has(id)) {
-    return isMainStatic
+    return isMainStatic || sets.zodIsolatedStaticIds.has(id)
       ? `${UNPACKED_CHUNK_PREFIX}scanner-startup`
       : `${UNPACKED_CHUNK_PREFIX}session-scanner`
   }
-  if (sets.zodFreeWorkerIds.has(id) && sets.daemonIds.has(id)) {
+  // The daemon's shared helpers are Zod-free even for light workers. The build guard enforces it.
+  if (sets.daemonIds.has(id) && (sets.zodFreeWorkerIds.has(id) || sets.zodLightWorkerIds.has(id))) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`
   }
   if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
     return `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
-  }
-  if (sets.zodLightWorkerIds.has(id) && sets.daemonIds.has(id)) {
-    return `${UNPACKED_CHUNK_PREFIX}daemon-zod-light`
   }
   if (sets.zodLightWorkerIds.has(id) && sets.cliIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`

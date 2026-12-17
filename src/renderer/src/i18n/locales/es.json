@@ -34949,7 +34949,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "La beta de Discord está completa en este momento. Te avisaremos cuando haya más plazas disponibles.",
+        "capacityReached": "Topo no se puede añadir a más servidores de Discord en este momento. Vuelve a intentarlo más tarde.",
         "off": "Discord aún no está disponible.",
         "notAllowed": "Discord aún no está habilitado para esta cuenta de Topo.",
         "notLinked": "Vincula primero tu cuenta de Discord y vuelve a intentarlo.",

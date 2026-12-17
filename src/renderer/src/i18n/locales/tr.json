@@ -33524,7 +33524,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "Discord betası şu anda kapasiteye ulaştı. Yeni kontenjan açıldığında size haber vereceğiz.",
+        "capacityReached": "Topo şu anda daha fazla Discord sunucusuna eklenemiyor. Daha sonra yeniden deneyin.",
         "off": "Discord henüz kullanılamıyor.",
         "notAllowed": "Bu Topo hesabı için Discord henüz etkin değil.",
         "notLinked": "Önce Discord hesabınızı bağlayın, ardından yeniden deneyin.",

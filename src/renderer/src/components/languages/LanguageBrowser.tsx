@@ -11,7 +11,7 @@ import { isPluginUiLanguage, UI_LANGUAGE_SYSTEM } from '../../../../shared/i18n/
 import {
   isUsablePluginLanguagePack,
   PLUGIN_LANGUAGE_PACK_MIN_COVERAGE
-} from '../../../../shared/plugins/languages/plugin-language-pack-coverage'
+} from '../../../../shared/plugins/languages/plugin-language-pack-usability'
 import { requestPluginBrowse } from '@/store/plugins/navigation/plugin-preview-request'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { LanguageRowModel } from './LanguagePackRow'

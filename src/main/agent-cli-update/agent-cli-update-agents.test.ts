@@ -109,6 +109,43 @@ describe('manual updates clients read from host plans', () => {
   })
 })
 
+// Volta runs the package it installed, which neither the CLI's own update nor npm replaces.
+describe('Volta-owned installs', () => {
+  const VOLTA = 'C:\\Users\\a\\AppData\\Local\\Volta'
+  const volta = (pkg: string) => ({ runnable: false, command: `volta install ${pkg}@latest` })
+
+  it.each([
+    ['codex', '0.177.3', `${VOLTA}\\bin\\codex.cmd`, volta('@openai/codex')],
+    ['codex', '0.120.0', `${VOLTA}\\bin\\codex.cmd`, volta('@openai/codex')],
+    ['codex', '0.177.3', '/Users/a/.volta/bin/volta-shim', volta('@openai/codex')],
+    ['codex', '0.177.3', '/opt/homebrew/Cellar/volta/2.0.2/bin/volta-shim', volta('@openai/codex')],
+    ['opencode2', '2.4.2', `${VOLTA}\\bin\\opencode2.cmd`, volta('@opencode/cli')],
+    ['opencode', '2.4.2', `${VOLTA}\\bin\\opencode.cmd`, volta('@opencode/cli')],
+    ['opencode', '1.19.6', `${VOLTA}\\bin\\opencode.cmd`, volta('opencode-ai')],
+    // npm globals under a Volta Node are ordinary npm installs.
+    [
+      'codex',
+      '0.177.3',
+      `${VOLTA}\\tools\\image\\node\\22.23.4\\node_modules\\@openai\\codex\\bin\\codex.js`,
+      SELF_UPDATE
+    ],
+    [
+      'codex',
+      '0.177.3',
+      'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\bin\\codex.js',
+      SELF_UPDATE
+    ],
+    [
+      'opencode2',
+      '2.4.2',
+      'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@opencode\\cli\\bin\\opencode2.exe',
+      { runnable: true, args: ['upgrade'] }
+    ]
+  ] as const)('%s %s at %s', (agent, installed, realPath, plan) => {
+    expect(agentCliUpdateDefinition(agent).plan(installed, realPath)).toEqual(plan)
+  })
+})
+
 describe('mimo-code update plan', () => {
   const mimo = agentCliUpdateDefinition('mimo-code')
 

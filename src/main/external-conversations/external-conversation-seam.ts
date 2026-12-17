@@ -40,7 +40,7 @@ import {
   findConversationChat,
   type LinkedConversation
 } from './external-conversation-links'
-import { writeChatLink } from './external-conversation-link-writes'
+import { writeChatLink, writeLinkFact } from './external-conversation-link-writes'
 import {
   conversationId,
   type ConnectorMessage,
@@ -257,14 +257,18 @@ export class ExternalConversationSeam {
 
   /**
    * Links an event's conversation to the chat its automation run already started, as a delivery would:
-   * the turn's replies and final message go to the event's thread. False once connectors are off.
+   * the turn's replies and final message go to the event's thread, which a `trigger:` id doesn't
+   * name, so its Slack thread is kept with the link. False once connectors are off.
    */
-  adoptRun(key: ConversationKey, chat: LinkableChat, text: string): boolean {
+  adoptRun(key: ConversationKey, chat: LinkableChat, text: string, slackThread?: string): boolean {
     if (this.abort.signal.aborted) {
       return false
     }
     try {
       this.chatDeliveries.adopt(key, chat, text)
+      if (slackThread) {
+        writeLinkFact(this.deps.store, key, { slackThread })
+      }
     } catch (error) {
       console.warn('[connectors] could not link an automation run to its thread', error)
       return false

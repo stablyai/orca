@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTopoTeamFeatureBlocked } from '@/lib/topo-team-policy'
 import { TOPO_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/topo-profiles/topo-cloud-team-policy'
+import { ComputerUseAccessButton } from './ComputerUseAccessButton'
 import { AgentCapabilityStatusNote, AgentCapabilityStatusPill } from './AgentCapabilityStatusBadges'
 import {
   bundledSkillInstallNeedsAttention,
@@ -152,9 +153,7 @@ function AgentCapabilitiesSetupForRuntime(
             'auto.components.feature.wall.AgentCapabilitiesSetupAction.1aa657d8f4',
             'Some capability setup needs attention'
           ),
-          {
-            description: firstWarning.message
-          }
+          { description: firstWarning.message }
         )
       }
       // COMPAT(wsl-bridge): removed when WSL runs as an topod host.
@@ -262,10 +261,14 @@ function AgentCapabilitySetupControls(props: {
     props.installAction?.kind !== 'unsupported' &&
     !bundledSkillInstallNeedsAttention(installState) &&
     props.installAction?.kind !== 'attention'
-  // Why: a disabled install button is noise once everything is set up.
-  const showAllReady =
+  const noInstallWork =
     (props.installAction?.kind === 'none' || (props.allReady && !hasSelectedFeatures)) &&
     !props.setupBusyLabel
+  const showComputerUseAccess =
+    noInstallWork &&
+    props.featureSetup.computerUse &&
+    props.installStatus.computerUse.installed === true &&
+    props.installStatus.computerUse.tone === 'pending'
 
   return (
     <>
@@ -276,12 +279,14 @@ function AgentCapabilitySetupControls(props: {
         computerUseBlocked={props.computerUseBlocked}
         browserUseBlocked={props.browserUseBlocked}
       />
-      {showSetupAction && showAllReady ? (
+      {showSetupAction && showComputerUseAccess && installState.kind !== 'installing' ? (
+        <ComputerUseAccessButton />
+      ) : showSetupAction && noInstallWork && props.allReady ? (
         <p className="mt-6 flex items-center gap-1.5 text-sm text-muted-foreground">
           <Check className="size-4" />
           {t('auto.components.skills.skillPlanOpCopy.installed', 'Installed')}
         </p>
-      ) : showSetupAction ? (
+      ) : showSetupAction && !noInstallWork ? (
         <div className="mt-6 flex items-center">
           <BundledSkillReplaceHint
             action={buttonAction}

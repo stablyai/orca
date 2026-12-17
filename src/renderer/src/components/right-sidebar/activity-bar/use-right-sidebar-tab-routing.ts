@@ -13,8 +13,8 @@ import { appStoreActions } from '@/store/actions'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
-// made there (open a bot's Connectors) is still new when the panel mounts again.
-let seenRouteRequestId: number | null = null
+// made while closed or in Settings (open a bot's Connectors) is still new when the panel mounts.
+let seenRouteRequestId = 0
 
 export type RightSidebarTabRouting = {
   effectiveTab: ActiveRightSidebarTab
@@ -43,7 +43,7 @@ export function useRightSidebarTabRouting({
   const setRightSidebarEffectiveTab = appStoreActions.setRightSidebarEffectiveTab
 
   const rememberedFolderTabByWorkspaceKeyRef = useRef<Record<string, ActiveRightSidebarTab>>({})
-  const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId ?? rightSidebarRouteRequestId)
+  const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId)
 
   // Preserve stored routes when hidden; folder effective-tab memory keeps parent overviews, while authoritative installed-panel keys discard uninstalled plugin routes.
   const normalizedActiveTab = normalizeRightSidebarRoute(rightSidebarTab, {

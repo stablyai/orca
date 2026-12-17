@@ -33997,7 +33997,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "Discord 測試版目前名額已滿。有新名額時我們會通知你。",
+        "capacityReached": "目前無法將 Topo 新增到更多 Discord 伺服器。請稍後再試一次。",
         "off": "Discord 目前尚無法使用。",
         "notAllowed": "此 Topo 帳戶尚未開放使用 Discord。",
         "notLinked": "請先連結你的 Discord 帳戶，再試一次。",

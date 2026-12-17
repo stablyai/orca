@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseRawManagedPolicy } from '../../../../shared/topo-profiles/topo-managed-policy'
 import {
   resetManagedPolicyStateForTests,
@@ -9,11 +9,15 @@ import {
   checkRemoteServerUpdater,
   configureRemoteServerUpdater,
   getRemoteServerUpdaterSnapshot,
-  installRemoteServerUpdater
+  installRemoteServerUpdater,
+  resetRemoteServerUpdaterForTests
 } from './remote-server-updater'
 
 describe('getRemoteServerUpdaterSnapshot', () => {
+  // Why: shared-worker files run earlier in this module cache can leave an unavailable reason or adapter behind.
+  beforeEach(resetRemoteServerUpdaterForTests)
   afterEach(() => {
+    resetRemoteServerUpdaterForTests()
     resetManagedPolicyStateForTests()
     vi.restoreAllMocks()
     vi.unstubAllEnvs()

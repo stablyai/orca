@@ -3,12 +3,7 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { ConversationChain } from '../external-conversations/external-conversation-chain'
 import { dispatchBatch } from './connector-delivery-batches'
-import {
-  handleThreadMute,
-  slackThreadBotUser,
-  threadMuteStep,
-  type ThreadMuteDeps
-} from './connector-thread-mute'
+import { handleThreadMute, threadMuteStep, type ThreadMuteDeps } from './connector-thread-mute'
 
 const conversation = { source: 'slack', externalId: 'T1:C1:1800000000.000100:U0BOT' }
 const send = (text: string, extra: Record<string, unknown> = {}) => ({
@@ -43,10 +38,6 @@ describe('a send to a bot thread', () => {
     expect(threadMuteStep(true, { mentioned: true })).toBe('silence')
     // Resume leaves the mute as it was.
     expect(threadMuteStep(true, { asker: {}, resume: { turnId: 1 } })).toBe('send')
-    // A DM has no thread to mute, even when its id carries a thread's timestamp.
-    expect(slackThreadBotUser('T1:C1:1800000000.000100:U0BOT')).toBe('U0BOT')
-    expect(slackThreadBotUser('T1:D1:1800000000.000100:U0BOT')).toBeNull()
-    expect(slackThreadBotUser('T1:D1:D1:U0BOT')).toBeNull()
   })
 })
 

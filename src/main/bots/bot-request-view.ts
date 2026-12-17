@@ -32,6 +32,9 @@ export type BotRequestRecord = {
   fromComputer?: string | null
   /** Sent by a worker that bot started, for it; the answer goes to the worker. */
   fromWorker?: boolean
+  /** The asking chat has no card for it (a paired computer's `send --on` leaves none), so its
+   *  sender passes the answer on. */
+  cardless?: true
   toBotId: string
   toBotName: string
   purpose: BotRequestPurpose
@@ -158,16 +161,14 @@ function originLine(record: BotRequestRecord): Record<string, string> {
  *  there on its own card, whoever asked. A worker's request has no card: its answer goes to the
  *  worker. */
 export function answeredOnCard(
-  record: Pick<BotRequestRecord, 'fromWorker' | 'askedInConversation'>
+  record: Pick<BotRequestRecord, 'fromWorker' | 'askedInConversation' | 'cardless'>
 ): boolean {
-  return !record.fromWorker && record.askedInConversation === undefined
+  return !record.fromWorker && record.askedInConversation === undefined && !record.cardless
 }
 
 /** Shown on the card, and the sending turn answers no one outside its chat, so the card is enough;
  *  a turn answering another chat's request passes the answer on there. */
-function answerStaysOnCard(
-  record: Pick<BotRequestRecord, 'fromWorker' | 'askedInConversation' | 'answersRequest'>
-): boolean {
+function answerStaysOnCard(record: BotRequestRecord): boolean {
   return answeredOnCard(record) && record.answersRequest === undefined
 }
 
@@ -334,8 +335,9 @@ export function botRequestUnansweredText(
     return `${failedTurn} Your ${record.purpose} hasn't been handled yet; ${bot} continues on its own when the limit resets, so don't redo it.`
   }
   // A handoff it read is its job now: no reply yet isn't a refusal.
-  if (why === 'ended' && record.purpose === 'handoff' && (record.group || answeredOnCard(record))) {
-    return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped. ${record.group ? `The room shows ${bot}'s turn.` : `Your owner's card reads that ${bot} has it.`}`
+  const tracked = record.group || record.cardless || answeredOnCard(record)
+  if (why === 'ended' && record.purpose === 'handoff' && tracked) {
+    return `${bot} read your handoff and ended its turn without a reply; the job is still ${bot}'s, so don't redo it or call it dropped. ${record.group ? `The room shows ${bot}'s turn.` : record.cardless ? `Tell ${askersOf(record)} in one line that ${bot} has it.` : `Your owner's card reads that ${bot} has it.`}`
   }
   const verb = wasRead ? 'answered' : 'read'
   const what =

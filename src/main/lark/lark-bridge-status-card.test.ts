@@ -4,6 +4,7 @@ import { makeTestBot } from '../bots/bot.test-fixture'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { LarkBridge } from './lark-bridge'
 import type { ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { recallAnsweredTurnCards } from './lark-status-cards'
@@ -138,8 +139,8 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
     listConnectedAppIds: () => [APP],
     getBotNameForApp: () => 'Scout',
     getRouter: () =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge only calls registerPendingPrompt and takePendingPrompts here
-      ({ registerPendingPrompt: () => {}, takePendingPrompts: () => [] }) as unknown as LarkRouter,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge only reads promptCards here
+      ({ promptCards: new ConnectorPromptCards(() => '') }) as unknown as LarkRouter,
     replyJournal: () => journal,
     now: () => nowMs
   })

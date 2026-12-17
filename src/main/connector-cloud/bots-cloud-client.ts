@@ -6,6 +6,7 @@ import {
   ConnectorBotSlackAppResponse,
   ConnectorBotSlackHandOffResponse,
   ConnectorBotSlackMembersResponse,
+  slackMembersIncludeBots,
   ConnectorBotSlackPostAsResponse,
   ConnectorBotSlackStateResponse,
   ConnectorSlackGrantResponse,
@@ -180,10 +181,10 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           { method: 'PUT' }
         )
       ),
-    slackMembers: async (botId: string, query: string, teamId?: string) =>
+    slackMembers: async (botId: string, query: string, teamId?: string, includeBots?: boolean) =>
       answer(
         await cloud.call(
-          `${botSlack(botId)}/members?q=${encodeURIComponent(query)}${teamQuery(teamId, '&')}`,
+          `${botSlack(botId)}/members?q=${encodeURIComponent(query)}${teamQuery(teamId, '&')}${slackMembersIncludeBots(includeBots)}`,
           undefined,
           ConnectorBotSlackMembersResponse,
           { method: 'GET' }

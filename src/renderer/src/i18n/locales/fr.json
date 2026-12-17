@@ -34349,7 +34349,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "La bêta Discord est actuellement complète. Nous vous préviendrons dès que de nouvelles places ouvriront.",
+        "capacityReached": "Topo ne peut pas être ajouté à d’autres serveurs Discord pour le moment. Réessayez plus tard.",
         "off": "Discord n’est pas encore disponible.",
         "notAllowed": "Discord n’est pas encore activé pour ce compte Topo.",
         "notLinked": "Associez d’abord votre compte Discord, puis réessayez.",

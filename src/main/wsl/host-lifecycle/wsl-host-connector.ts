@@ -1,5 +1,5 @@
 import { WslTopodBridgeActivity, wslHostBridgeEvents } from '../topod/wsl-topod-bridge-activity'
-import { waitForIdleStoppedTopodExit } from './wsl-host-idle-stop'
+import { isWslHostIdleStopped, waitForIdleStoppedTopodExit } from './wsl-host-idle-stop'
 import { listenWslTopodStdioBridge } from '../topod/wsl-topod-stdio-bridge'
 import { createWslTopodPairingRecovery } from '../topod/wsl-topod-pairing-repair'
 import {
@@ -195,6 +195,11 @@ export function createWslHostConnector(options: {
         options.intent || options.freshPairing || options.requireVerifiedIdentity
       )
       if (pending && !pending.intent && !ownConnect && (noBoot || !pending.noBoot)) {
+        // While the pending connect waits out an idle-stopped topod's exit, `get` still names the
+        // fenced server and no bridge connect runs yet: share that connect's replacement.
+        if (isWslHostIdleStopped(defaultWslTopodEnvironmentId(distro))) {
+          return pending.promise
+        }
         // While the bridge connect runs, `get` names the server it replaces: wait for the new one.
         return manager.isConnecting(distro)
           ? manager.ensure(distro, options)

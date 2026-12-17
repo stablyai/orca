@@ -30,6 +30,7 @@ import {
 import { topoSignInServer } from '../../../bots/topo-sign-in-server'
 import {
   ConnectorActError,
+  localConnectorTextOnly,
   requireCardCapability,
   requireChoicesCapability
 } from './connector-act-error'
@@ -132,6 +133,10 @@ export async function actAsBot(
       'not_a_bot_session',
       "This isn't a bot's chat. Connector actions act as a bot: run them from a bot's chat or one of its automation runs."
     )
+  }
+  const textOnly = verb === 'reply' && localConnectorTextOnly(runtime, chatPaneKey(sessionId))
+  if (textOnly) {
+    throw textOnly
   }
   if (runtime.lookAround.botOfTidyUp(sessionId)) {
     throw new ConnectorActError('look_around_reads_only', REPLY_ONLY_REFUSAL)

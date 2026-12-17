@@ -3,7 +3,6 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { agentPickerEntriesFromRows } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { ChevronDown, Settings2 } from 'lucide-react'
-import type AgentCombobox from '@/components/agent/AgentCombobox'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { HarnessFlowComposerSection } from '@/components/harness/HarnessFlowComposerSection'
 import { Button } from '@/components/ui/button'
@@ -28,12 +27,10 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'onToggleAdvanced'
   | 'repoId'
   | 'selectedProjectId'
+  | 'defaultTuiAgent'
+  | 'onSetDefaultAgent'
 > & {
   setupFailed?: boolean
-  defaultTuiAgent: React.ComponentProps<typeof AgentCombobox>['defaultAgent']
-  handleSetDefaultAgent: (
-    next: Parameters<NonNullable<React.ComponentProps<typeof AgentCombobox>['onSetDefault']>>[0]
-  ) => void
 }
 
 export function NewWorkspaceComposerAgentSection({
@@ -51,7 +48,7 @@ export function NewWorkspaceComposerAgentSection({
   setupFailed = false,
   onToggleAdvanced,
   defaultTuiAgent,
-  handleSetDefaultAgent,
+  onSetDefaultAgent,
   repoId,
   selectedProjectId
 }: NewWorkspaceComposerAgentSectionProps): React.JSX.Element {
@@ -116,7 +113,7 @@ export function NewWorkspaceComposerAgentSection({
           onTriggerEnter={createDisabled ? undefined : onCreate}
           emptyLabel={t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
           defaultAgent={defaultTuiAgent}
-          onSetDefault={handleSetDefaultAgent}
+          onSetDefault={onSetDefaultAgent}
           onSelectBlankTerminal={() => onQuickAgentChange(null)}
           onPick={(agent, draft, entry) => onQuickAgentChange(agent, draft?.surface, draft, entry)}
         />

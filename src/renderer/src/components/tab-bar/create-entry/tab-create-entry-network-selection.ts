@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { getActiveOptionId, type ActiveOption } from './tab-create-entry-active-option'
 import { isUnambiguousSearchQuery } from './tab-create-entry-file-matches'
-import { classifyExplicitUrl } from './tab-create-entry-url-classification'
+import {
+  classifyExplicitUrl,
+  getHostClassificationReadiness,
+  useListedDomainParserReady
+} from './tab-create-entry-url-classification'
 import { useTranslate } from '../../../i18n/use-translate'
 import { BOT_CHAT_OPTION_ID_PREFIX } from './tab-agent-launch-options'
 
@@ -28,6 +32,8 @@ export function useNetworkSafeTabEntrySelection({
   selectedActiveOption: ActiveOption | undefined
 } {
   const t = useTranslate()
+  useListedDomainParserReady()
+  const domainParserUnready = getHostClassificationReadiness(query.trim()) !== 'ready'
   const pinnedOptionIndex = pinnedOptionId
     ? activeOptions.findIndex((option) => getActiveOptionId(option) === pinnedOptionId)
     : -1
@@ -47,12 +53,13 @@ export function useNetworkSafeTabEntrySelection({
       classifyExplicitUrl(query.trim(), t)?.kind !== 'explicit-url') ||
       rankedClassification?.kind === 'search' ||
       rankedClassification?.kind === 'host-url')
-  // Hold network Enter until scanning cannot change ranking: completed/failed indexing or an unambiguous search phrase.
+  // Hold network Enter until scanning and lazy domain parsing settle (and fail closed if the parser failed to load).
   const networkRankingSettled =
-    fileIndexReady ||
-    fileIndexFailed ||
-    (rankedClassification?.kind === 'search' &&
-      isUnambiguousSearchQuery(rankedClassification.query))
+    !domainParserUnready &&
+    (fileIndexReady ||
+      fileIndexFailed ||
+      (rankedClassification?.kind === 'search' &&
+        isUnambiguousSearchQuery(rankedClassification.query)))
   const rankingKey = `${menuOpen}:${query}`
   const hasRankedOption = rankedOption !== undefined
   // Do not arm network Enter after reindexing replaces a file ranking; require fresh typing to establish intent.

@@ -132,6 +132,8 @@ function ComposerDialogHarness({
         contentClassName="-mx-2 flex-1 overflow-y-auto px-2 pb-1 scrollbar-sleek"
         quickAgent={null}
         onQuickAgentChange={() => {}}
+        defaultTuiAgent={null}
+        onSetDefaultAgent={() => {}}
         eligibleRepos={[repo]}
         selectedRepo={repo}
         repoId={repo.id}

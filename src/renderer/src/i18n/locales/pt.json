@@ -34275,7 +34275,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "O beta do Discord atingiu a capacidade máxima no momento. Avisaremos quando houver mais vagas.",
+        "capacityReached": "O Topo não pode ser adicionado a mais servidores do Discord no momento. Tente novamente mais tarde.",
         "off": "O Discord ainda não está disponível.",
         "notAllowed": "O Discord ainda não está habilitado para esta conta do Topo.",
         "notLinked": "Primeiro, vincule sua conta do Discord e tente novamente.",

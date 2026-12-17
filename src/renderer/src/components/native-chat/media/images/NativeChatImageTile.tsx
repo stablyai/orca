@@ -201,6 +201,7 @@ function NativeChatImageTileContent({
         <img
           src={displaySrc}
           alt={label}
+          decoding="async"
           onError={() => setThumbnailErrorSrc(displaySrc ?? null)}
           className={cn(
             imageClassName,

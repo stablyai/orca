@@ -33752,7 +33752,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "현재 Discord 베타 정원이 가득 찼습니다. 자리가 생기면 알려드리겠습니다.",
+        "capacityReached": "지금은 더 이상 Discord 서버에 Topo를 추가할 수 없습니다. 나중에 다시 시도하세요.",
         "off": "아직 Discord를 사용할 수 없습니다.",
         "notAllowed": "이 Topo 계정에서는 아직 Discord를 사용할 수 없습니다.",
         "notLinked": "먼저 Discord 계정을 연결한 후 다시 시도하세요.",
