@@ -1,3 +1,4 @@
+import { structuredSessionOwnedMailboxes } from './orchestration/mailbox/routing/structured-session-mail-target'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { BotAgent } from '../../shared/bot-types'
 import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -26,6 +27,21 @@ import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
   protected abstract scrubBotToolSecrets(bot: WiredBot, agent?: BotAgent): Promise<void>
+
+  /** Retry the held mail through the pointer directly so restored mail keeps its restart fence. */
+  redriveVerifiedGroupMail(sessionId: string): void {
+    const db = this._orchestrationDb
+    if (!db) {
+      return
+    }
+    const mailboxes = new Set([
+      ...structuredSessionOwnedMailboxes(sessionId, db),
+      ...db.getStructuredMailSendMailboxesForSession(sessionId)
+    ])
+    for (const mailbox of mailboxes) {
+      void this.orchestrationStructuredMailboxPointerDelivery.deliverRestoredForHandle(mailbox)
+    }
+  }
 
   /** A bot session's gate on a queued message; the runtime overrides it. */
   protected assertStructuredQueuedMessageAllowed(_sessionId: string, _messageId: string): void {}

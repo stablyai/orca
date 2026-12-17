@@ -8,6 +8,22 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 
 export const botGroupRuntimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
 
+export const heldGroupMail = new WeakMap<OrchestrationDb, Set<string>>()
+
+export function holdUnverifiedGroupMail(runtime: OrcaRuntimeService, sessionId: string): true {
+  try {
+    const db = runtime.getExistingOrchestrationDbForReceipts()
+    if (db) {
+      const held = heldGroupMail.get(db) ?? new Set<string>()
+      held.add(sessionId)
+      heldGroupMail.set(db, held)
+    }
+  } catch (error) {
+    console.warn('[bot-groups] could not track held mail', error)
+  }
+  return true
+}
+
 /** A member session requires a readable record proving it still belongs to a room. */
 export function loadedBotGroups(
   runtime: OrcaRuntimeService,
@@ -32,10 +48,10 @@ export async function discoverStoredBotGroups(
     return null
   }
   const state = db.botGroupStorageState()
+  if (startup && state !== 'absent') {
+    retireOrphanRoomMail(runtime, db)
+  }
   if (state !== 'populated') {
-    if (startup && state === 'empty') {
-      retireOrphanRoomMail(runtime, db)
-    }
     return null
   }
   const bots = loadedBotSubsystems() ?? (await loadBotSubsystems())
@@ -49,13 +65,17 @@ export async function discoverStoredBotGroups(
   return bots.runtimeBotGroups(runtime)
 }
 
-function retireOrphanRoomMail(runtime: OrcaRuntimeService, db: OrchestrationDb): void {
+export function retireOrphanRoomMail(runtime: OrcaRuntimeService, db: OrchestrationDb): void {
   const retire = () => {
     if (db.isClosed || runtime.getExistingOrchestrationDbForReceipts() !== db || !allowed()) {
       return
     }
-    for (const id of db.listBotGroupIdsWithUnreadRoomMail()) {
-      db.retireDeletedBotGroupMail(id)
+    try {
+      for (const id of db.listBotGroupIdsWithUnreadRoomMail()) {
+        db.retireDeletedBotGroupMail(id)
+      }
+    } catch (error) {
+      console.warn('[bot-groups] could not retire deleted room mail', error)
     }
   }
   const allowed = botWorkAllowed(runtime, retire)

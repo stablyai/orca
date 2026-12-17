@@ -4,6 +4,7 @@ import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { remoteRoomMailArrived, settleStoredRoomMail } from './bot-group-remote-answers'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { assertNotBotGroupHomeFolderWorkspace } from './bot-group-home-migration'
 import { BotGroupStore } from './bot-group-store'
 
 // What keeps a group's paired roster, remote answers and image refs through a rollback, and how a
@@ -243,4 +244,28 @@ describe('a remote answer arriving', () => {
     expect(groups.store.remoteAskMessage('q-2')).toBeNull()
     expect(count()).toBe(0)
   })
+})
+
+it('blocks home deletion when the authoritative room record is unreadable', () => {
+  const { orchestration, group, db } = room()
+  db.prepare("INSERT OR REPLACE INTO bot_groups VALUES (?, '{')").run(group.id)
+  expect(() =>
+    assertNotBotGroupHomeFolderWorkspace(
+      { getExistingOrchestrationDb: () => orchestration },
+      group.folderWorkspaceId
+    )
+  ).toThrow()
+})
+
+it('discards malformed preview order without poisoning the next reply or pinning the room', () => {
+  const { groups, group, db } = room()
+  db.prepare('INSERT INTO bot_group_sidebar(group_id, latest) VALUES (?, ?)').run(
+    group.id,
+    '{"sequence":"1","tie":"bad"}'
+  )
+  expect(Number.isSafeInteger(groups.store.reserveReplyOrder())).toBe(true)
+  const latest = { authorName: null, text: 'Newer post', at: 40 }
+  expect(groups.store.setLatest(group.id, latest, { post: 2 })).toBe(true)
+  expect(groups.store.setLatest(group.id, { ...latest, text: 'Late' }, { post: 1 })).toBe(false)
+  expect(groups.store.listing()[0].latest).toEqual(latest)
 })

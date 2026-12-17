@@ -2,7 +2,7 @@ import { botWorkAllowed } from '../runtime/construction/bot-work-allowed'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { loadedBotGroups } from './bot-group-runtime-registry'
+import { loadedBotGroups, retireOrphanRoomMail } from './bot-group-runtime-registry'
 import { migrateBotGroupHomes } from './bot-group-home-migration'
 import { settleStoredRoomMail } from './bot-group-remote-answers'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
@@ -33,6 +33,7 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, owns: () => bool
       failedStarts.delete(db)
       const groups = loadedBotGroups(runtime)
       if (!groups) {
+        retireOrphanRoomMail(runtime, db)
         failedStarts.set(db, start)
         return
       }
@@ -43,7 +44,7 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, owns: () => bool
         warn(error)
       }
       settleStoredRoomMail(groups)
-      void migrateBotGroupHomes(groups, isCurrent)
+      void migrateBotGroupHomes(groups, isCurrent, retry)
         .then(() => {
           if (!isCurrent()) {
             return

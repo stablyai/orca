@@ -5,6 +5,7 @@ import {
   type BotGroup,
   type BotGroupMember
 } from '../../shared/bots/bot-group'
+import { retryBotGroupWrite } from './bot-group-write-retry'
 import { turnGroupOperation } from './bot-group-turn-operation'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { startsBotGroupRequest, type BotGroupPeerScope } from '../../shared/bots/bot-group-schema'
@@ -276,19 +277,23 @@ export async function liveGroupOperation(
 
 export async function recordGroupWorker(
   groups: BotGroupRuntime,
-  operation: Promise<string | null>,
+  operationId: string | null,
   dispatchId: string
 ): Promise<void> {
-  const operationId = await operation
-  if (operationId) {
-    groups.store.bindWorker(dispatchId, operationId)
-    groups.changed()
-    // A report the worker sent before this record existed was held back; offer it again.
-    const sessionId = groups.store
+  if (!operationId) {
+    return
+  }
+  const sessionId = await retryBotGroupWrite(groups, () => {
+    const session = groups.store
       .operationMessage(operationId)
       ?.turns.find((turn) => turn.operationId === operationId)?.sessionId
-    if (sessionId) {
-      groups.runtime.notifyMessageArrived(`orca_session_id:${sessionId}`, 'message')
+    if (session) {
+      groups.store.bindWorker(dispatchId, operationId)
     }
+    return session
+  })
+  if (sessionId && groups.ownsDatabase()) {
+    groups.changed()
+    groups.runtime.notifyMessageArrived(`orca_session_id:${sessionId}`, 'message')
   }
 }

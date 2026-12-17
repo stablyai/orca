@@ -2,6 +2,7 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { pendingBotWorkResume } from '../runtime/construction/bot-work-allowed'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
+import { releaseVerifiedGroupMail } from './bot-group-held-mail'
 import { removeBotGroupHome } from './bot-home-workspace'
 import { BotGroupStore } from './bot-group-store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -12,22 +13,29 @@ import { requireStructuredHost } from './bot-chat-session'
  *  its room hung on. */
 export async function migrateBotGroupHomes(
   groups: BotGroupRuntime,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  onFailure: (error: unknown) => void = console.warn
 ): Promise<void> {
   for (const existing of groups.store.list()) {
     groups.trackHomeFolderId?.(existing.folderWorkspaceId)
+    groups.pendingHomes.delete(existing.id)
+    if (isCurrent()) {
+      releaseVerifiedGroupMail(groups, existing, onFailure)
+    }
   }
   const legacyGroups = groups.store.legacy()
   if (legacyGroups.length === 0) {
     return
   }
-  for (const { reservedHome } of legacyGroups) {
+  for (const { id, reservedHome } of legacyGroups) {
+    groups.pendingHomes.add(id)
     if (reservedHome) {
       groups.trackHomeFolderId(reservedHome.folderWorkspaceId)
     }
   }
   // Startup runs before the native-chat host is installed; closing without it closes nothing.
   await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
+  let promoted = false
   for (const { id, revision } of legacyGroups) {
     if (!isCurrent()) {
       return
@@ -75,11 +83,14 @@ export async function migrateBotGroupHomes(
         }
         throw error
       }
+      promoted = true
+      groups.pendingHomes.delete(id)
       groups.trackHomeFolderId?.(home.folderWorkspaceId)
+      releaseVerifiedGroupMail(groups, group, onFailure)
       await closeStructuredAgentSessionChild(anchorSessionId, { runtime: groups.runtime })
-    })
+    }).catch(onFailure)
   }
-  if (isCurrent()) {
+  if (isCurrent() && promoted) {
     groups.changed()
   }
 }

@@ -260,3 +260,23 @@ it('settles both mention reservations when only one journal read finishes during
   eve.resolve(true)
   await vi.waitFor(() => expect(store.pending()).toEqual([]))
 })
+
+it('keeps a completed turn’s position and mention through a contended intent write', async () => {
+  const { groups, store, groupId, append } = room()
+  append('original')
+  journal.mockResolvedValueOnce({ snapshot: snapshot('original', 'success', say('@Bob finish')) })
+  vi.spyOn(groups.db, 'reserveBotGroupReplyIntent').mockImplementationOnce(() => {
+    throw new Error('SQLITE_BUSY')
+  })
+  const completion = noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
+  store.append(
+    { id: 'newer', groupId, author: { kind: 'owner' }, text: 'Newer', createdAt: 30, turns: [] },
+    undefined,
+    (post) => post.text
+  )
+  await completion
+  expect(store.message('original')?.turns[0].handedOff).toEqual(['bot-1'])
+  expect(store.listing()[0].latest?.text).toBe('Newer')
+  expect(store.pendingReplyIntents(0)).toEqual([])
+  await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
+})

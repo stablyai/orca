@@ -1,5 +1,5 @@
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { loadedBotGroups } from '../../bots/bot-group-runtime-registry'
+import { holdUnverifiedGroupMail, loadedBotGroups } from '../../bots/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { StructuredMailOwner } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
@@ -59,7 +59,8 @@ export function lazyBotMailOwner(runtime: OrcaRuntimeService): StructuredMailOwn
   }
   return {
     mailHeld: (sessionId) =>
-      current(sessionId)?.mailHeld(sessionId) ?? isBotGroupMemberSession(sessionId),
+      current(sessionId)?.mailHeld(sessionId) ??
+      (isBotGroupMemberSession(sessionId) && holdUnverifiedGroupMail(runtime, sessionId)),
     beforeSend: (input) => {
       const active = current(input.sessionId)
       if (!active && isBotGroupMemberSession(input.sessionId)) {

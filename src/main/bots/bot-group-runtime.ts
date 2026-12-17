@@ -37,8 +37,7 @@ import { stopBotGroup } from './bot-group-stop'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { readBotGroupReplies } from './bot-group-transcript-read'
 import { renameBotGroupThread } from './bot-group-thread-rename'
-import { botGroupSessionMembershipCurrent } from './bot-group-session-access'
-import { pausedBotChatHoldsMail } from './bot-paused-mail'
+import { groupMailHeld } from './bot-group-held-mail'
 import {
   assertGroupPeerScope,
   liveGroupOperation,
@@ -122,9 +121,7 @@ export function markBotGroupRoomUnread(runtime: OrcaRuntimeService, sessionId: s
  *  theirs; other sessions pass through. */
 export function botMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
   return {
-    mailHeld: (sessionId) =>
-      !botGroupSessionMembershipCurrent(runtime, sessionId) ||
-      pausedBotChatHoldsMail(runtime, sessionId),
+    mailHeld: (sessionId) => groupMailHeld(runtime, sessionId),
     beforeSend: (input) =>
       isBotGroupMemberSession(input.sessionId) && runtimeBotGroups(runtime).reserveMailTurn(input),
     narrowBatch: (sessionId, messages) =>
@@ -159,6 +156,7 @@ export class BotGroupRuntime {
     | null = null
   /** Serializes membership, send and stop per room. */
   readonly queues = new Map<string, Promise<void>>()
+  readonly pendingHomes = new Set<string>()
   /** Operations whose native admission is in flight. */
   readonly deliveries = new Set<string>()
   /** Mail turns being checked for a dead attempt, last found open, or whose chat answers for them now. */
@@ -270,7 +268,9 @@ export class BotGroupRuntime {
       return
     }
     for (const { message, turn } of this.store.pending()) {
-      void deliverTurn(this, message, turn, undefined, isCurrent)
+      if (!this.pendingHomes.has(message.groupId)) {
+        void deliverTurn(this, message, turn, undefined, isCurrent)
+      }
     }
   }
 
@@ -294,6 +294,6 @@ export class BotGroupRuntime {
   noteMailed = (operationId: string | undefined, botId: string) =>
     noteGroupTurnMailed(this, operationId, botId)
   saveAnswer = (operationId: string, text: string) => saveGroupPeerAnswer(this, operationId, text)
-  recordWorker = (operation: Promise<string | null>, dispatchId: string) =>
+  recordWorker = (operation: string | null, dispatchId: string) =>
     recordGroupWorker(this, operation, dispatchId)
 }

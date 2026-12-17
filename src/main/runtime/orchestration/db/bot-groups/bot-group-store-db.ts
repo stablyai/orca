@@ -34,7 +34,8 @@ import {
   ensureBotGroupReplyIntents,
   listBotGroupReplyIntents,
   reserveBotGroupReplyIntent,
-  storedBotGroupReplyOrder
+  storedBotGroupReplyOrder,
+  validLatestOrder
 } from './bot-group-reply-intents-db'
 import { botGroupReplyDbMethods, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
 
@@ -123,7 +124,7 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
   return indexRemoteAsks(this)
 }
 
-function parseRecord(record: unknown): unknown {
+function parseSidebarLatest(record: unknown): unknown {
   try {
     return JSON.parse(String(record))
   } catch {
@@ -131,18 +132,20 @@ function parseRecord(record: unknown): unknown {
   }
 }
 
-function readRecords(conn: OrchestrationDbConnection): unknown[] {
+function readRecords(conn: OrchestrationDbConnection): (BotGroup | LegacyBotGroup)[] {
   return conn.db
     .prepare('SELECT record FROM bot_groups ORDER BY rowid')
     .all()
-    .map((row) => parseRecord(row.record))
+    .map((row) => {
+      const record: unknown = JSON.parse(String(row.record))
+      return BotGroupSchema.safeParse(record).data ?? LegacyBotGroupSchema.parse(record)
+    })
 }
 
 export function listBotGroups(this: OrchestrationDbConnection): BotGroup[] {
-  return readRecords(this).flatMap((record) => {
-    const group = BotGroupSchema.safeParse(record).data
-    return group ? [withoutClearedRoster(group)] : []
-  })
+  return readRecords(this).flatMap((group) =>
+    'folderWorkspaceId' in group ? [withoutClearedRoster(group)] : []
+  )
 }
 
 export function listBotGroupListing(this: OrchestrationDbConnection): BotGroup[] {
@@ -154,7 +157,9 @@ export function listBotGroupListing(this: OrchestrationDbConnection): BotGroup[]
   }
   return listBotGroups.call(this).map((group) => {
     const row = rows.get(group.id)
-    const latest = row?.latest ? BotGroupLatestSchema.safeParse(parseRecord(row.latest)) : null
+    const latest = row?.latest
+      ? BotGroupLatestSchema.safeParse(parseSidebarLatest(row.latest))
+      : null
     return {
       ...group,
       ...(typeof row?.sidebar_order === 'number' ? { sidebarOrder: row.sidebar_order } : {}),
@@ -188,11 +193,9 @@ export function setBotGroupLatest(
   const result = this.db
     .prepare(
       `INSERT INTO bot_group_sidebar(group_id, latest) VALUES (?, ?) ON CONFLICT(group_id) DO UPDATE SET latest = excluded.latest
-       WHERE CASE WHEN json_valid(latest) THEN
-         coalesce(json_extract(latest, '$.sequence'), -1) < json_extract(excluded.latest, '$.sequence')
-         OR (coalesce(json_extract(latest, '$.sequence'), -1) = json_extract(excluded.latest, '$.sequence')
-             AND (coalesce(json_extract(latest, '$.tie'), -1), coalesce(json_extract(latest, '$.replyTie'), 0))
-              < (json_extract(excluded.latest, '$.tie'), coalesce(json_extract(excluded.latest, '$.replyTie'), 0)))
+       WHERE CASE WHEN ${validLatestOrder} THEN
+         (json_extract(latest, '$.sequence'), json_extract(latest, '$.tie'), coalesce(json_extract(latest, '$.replyTie'), 0))
+         < (json_extract(excluded.latest, '$.sequence'), json_extract(excluded.latest, '$.tie'), coalesce(json_extract(excluded.latest, '$.replyTie'), 0))
        ELSE 1 END`
     )
     .run(groupId, JSON.stringify({ ...latest, text, sequence, tie, replyTie }))
@@ -200,11 +203,7 @@ export function setBotGroupLatest(
 }
 
 export function listLegacyBotGroups(this: OrchestrationDbConnection): LegacyBotGroup[] {
-  return readRecords(this).flatMap((record) =>
-    BotGroupSchema.safeParse(record).success
-      ? []
-      : (LegacyBotGroupSchema.safeParse(record).data ?? [])
-  )
+  return readRecords(this).filter((group) => 'anchorSessionId' in group)
 }
 
 export function getBotGroup(this: OrchestrationDbConnection, id: string): BotGroup {

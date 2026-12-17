@@ -88,10 +88,22 @@ export function deleteBotGroupReplyIntent(this: OrchestrationDbConnection, order
   this.db.prepare('DELETE FROM bot_group_reply_intents WHERE reply_order = ?').run(order)
 }
 
+// SQLite sorts text after numbers, so even a numeric string can pin the sidebar indefinitely.
+function validOrderField(field: 'sequence' | 'tie' | 'replyTie', minimum = 0): string {
+  return `(json_type(latest, '$.${field}') = 'integer'
+    AND json_extract(latest, '$.${field}') BETWEEN ${minimum} AND ${Number.MAX_SAFE_INTEGER - 1})`
+}
+
+export const validLatestOrder = `CASE WHEN json_valid(latest) THEN
+  ${validOrderField('sequence')} AND ${validOrderField('tie', -1)}
+  AND (json_type(latest, '$.replyTie') IS NULL OR ${validOrderField('replyTie')})
+END`
+
 export function storedBotGroupReplyOrder(this: OrchestrationDbConnection): number {
   const sidebar = this.db
     .prepare(
-      "SELECT max(max(coalesce(json_extract(latest, '$.tie'), 0), coalesce(json_extract(latest, '$.replyTie'), 0))) AS reply_order FROM bot_group_sidebar WHERE json_valid(latest)"
+      `SELECT max(max(json_extract(latest, '$.tie'), coalesce(json_extract(latest, '$.replyTie'), 0))) AS reply_order
+       FROM bot_group_sidebar WHERE ${validLatestOrder}`
     )
     .get()
   const intents = hasReplyIntents(this)

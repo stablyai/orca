@@ -87,10 +87,10 @@ export function dispatchWorkerStarted(
 }
 
 /** A started worker's card in its caller's chat, and a bot caller's work record. */
-export function prepareWorkerStartCard(
+export async function prepareWorkerStartCard(
   runtime: OrcaRuntimeService,
   caller: OrchestrationEntryCaller | undefined
-): (args: WorkerStarted) => void {
+): Promise<(args: WorkerStarted) => void> {
   // A paired Orca has no chat here to show the card in, and is no bot here.
   const callerSession = sessionCallerOf(caller)
   const sessionId = callerSession?.sessionId
@@ -103,7 +103,6 @@ export function prepareWorkerStartCard(
     )
   }
   const publish = prepareAgentCreationCard(sessionId)
-  const groupWork = groups && sessionId ? groups.captureLiveOperation(sessionId) : null
   const botWork = prepareBotWorkerStart(
     {
       bots: runtime.bots,
@@ -112,6 +111,19 @@ export function prepareWorkerStartCard(
     },
     callerSession
   )
+  let operationId: string | null = null
+  if (groups && sessionId) {
+    try {
+      operationId = await groups.captureLiveOperation(sessionId)
+    } catch (error) {
+      console.warn('[bot-groups] could not identify the turn starting a worker', error)
+      throw new OrchestrationError(
+        'runtime_unavailable',
+        'Could not verify the current group turn. Retry the worker start.',
+        { effectsApplied: false, retryable: true }
+      )
+    }
+  }
   return (args) => {
     if (args.ready && !args.reusedTerminal && publish) {
       publish(() => ({
@@ -127,8 +139,8 @@ export function prepareWorkerStartCard(
         ...(args.followUp ? { followUp: args.followUp } : {})
       }))
     }
-    if (groups && groupWork) {
-      void groups.recordWorker(groupWork, args.dispatchId).catch(logStartCardFailure)
+    if (groups) {
+      void groups.recordWorker(operationId, args.dispatchId).catch(logStartCardFailure)
     }
     if (!args.reusedTerminal) {
       void botWork(args)

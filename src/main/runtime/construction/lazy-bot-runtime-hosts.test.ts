@@ -115,12 +115,8 @@ it('discovers a legacy room and allocates just one home across overlapping recov
   const { loadStoredBotGroups } = await import('../../bots/bot-group-runtime-registry')
   const { migrateBotGroupHomes } = await import('../../bots/bot-group-home-migration')
   db.ensureBotGroupTables()
-  const legacy = {
-    ...room,
-    folder: undefined,
-    folderWorkspaceId: undefined,
-    anchorSessionId: 'old'
-  }
+  const { folder: _folder, folderWorkspaceId: _id, ...fields } = room
+  const legacy = { ...fields, anchorSessionId: 'old' }
   db.db.prepare('INSERT INTO bot_groups VALUES (?, ?)').run(room.id, JSON.stringify(legacy))
   const groups = (await loadStoredBotGroups(runtime))!
   const started = Promise.withResolvers<void>()
@@ -142,7 +138,7 @@ it('discovers a legacy room and allocates just one home across overlapping recov
 })
 
 it('keeps broken room storage closed and retries after the old messages table is repaired', async () => {
-  const { runtime, db, hosts } = await coldRuntime()
+  const { runtime, db, hosts, mail, unread } = await coldRuntime()
   const { loadStoredBotGroups } = await import('../../bots/bot-group-runtime-registry')
   const { botGroupSessionMembershipCurrent } = await import('../../bots/bot-group-session-access')
   db.db.exec(`CREATE TABLE bot_groups (id TEXT PRIMARY KEY, record TEXT NOT NULL);
@@ -150,7 +146,12 @@ it('keeps broken room storage closed and retries after the old messages table is
       id TEXT NOT NULL UNIQUE, group_id TEXT NOT NULL, record TEXT NOT NULL);
     INSERT INTO bot_group_messages(id, group_id, record) VALUES ('old', 'release', '{')`)
   db.putBotGroup({ ...room, members: [{ botId: 'scout', sessionId }] })
+  const pending = mail()
+  const deleted = botGroupRoomMailAddress('deleted')
+  db.insertMessage({ from: 'peer', to: deleted, subject: 'Answer' })
   await expect(loadStoredBotGroups(runtime)).resolves.toBeNull()
+  expect(db.listUnreadBotGroupRoomMail(deleted)).toEqual([])
+  expect(unread()).toEqual([pending.id])
   expect(botGroupSessionMembershipCurrent(runtime, sessionId)).toBe(false)
   expect(hosts.lazyBotMailOwner(runtime).mailHeld(sessionId)).toBe(true)
   db.db.exec("DELETE FROM bot_group_messages WHERE id = 'old'")

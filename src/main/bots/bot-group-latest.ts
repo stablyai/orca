@@ -15,6 +15,7 @@ import { isTransientSqliteContention } from '../sqlite/sqlite-read-failure'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { requireStructuredHost } from './bot-chat-session'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
+import { reserveLiveReply } from './bot-group-write-retry'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
 import { settleContinuedGroupTurns } from './bot-group-continued-turns'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
@@ -38,7 +39,7 @@ export async function noteBotGroupMemberReply(
   if (!groups || !owner) {
     return
   }
-  const intent = groups.store.reserveReplyIntent({
+  const intent = await reserveLiveReply(groups, {
     sessionId,
     turnId,
     groupId: owner.group.id,
@@ -50,14 +51,10 @@ export async function noteBotGroupMemberReply(
   if (!intent) {
     return
   }
-  const db = groups.db
   const settle = async (retry: boolean): Promise<void> => {
     const allowed = botWorkAllowed(runtime, () => settle(true))
-    const isCurrent = botWorkAttempt(() => current(groups), allowed)
-    if (!isCurrent() || db.isClosed) {
-      return
-    }
-    if (retry && runtime.getExistingOrchestrationDbForReceipts() !== db) {
+    const isCurrent = botWorkAttempt(() => current(groups) && groups.ownsDatabase(), allowed)
+    if (!isCurrent()) {
       return
     }
     try {
@@ -130,6 +127,10 @@ async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promis
       if (!current(groups)) {
         return failed
       }
+      afterOrder = candidate.reply
+      if (groups.pendingHomes.has(candidate.groupId)) {
+        continue
+      }
       const intent = fromWakes
         ? groups.store.reserveReplyIntent({ ...candidate, reply: groups.store.reserveReplyOrder() })
         : candidate
@@ -145,7 +146,6 @@ async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promis
         failed = true
         console.warn('[bot-groups] could not recover a reply', error)
       }
-      afterOrder = candidate.reply
     }
   }
   return failed
