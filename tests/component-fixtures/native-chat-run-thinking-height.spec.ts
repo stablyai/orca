@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-// A quiet run's header adds " · Thinking" and drops it when the next content arrives; neither may
-// change the header's height, or the transcript below it moves.
+// A run header is one line in every state and at every width: a quiet run adds " · Thinking" and
+// drops it when the next content arrives without moving the transcript below it.
 
 declare global {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Window needs declaration merging.
@@ -14,115 +14,132 @@ declare global {
 const LOAD_TIMEOUT = 30_000
 const HEADER = '[data-native-chat-tool-run-state]'
 
-for (const theme of ['dark', 'light'] as const) {
-  test(`the Thinking suffix keeps a just-fitting header one line (${theme})`, async ({ page }) => {
-    await page.goto(
-      `/fixtures.html?id=native-chat/tools/runs/NativeChatToolRunThinking:quiet&theme=${theme}`
-    )
-    await expect(page.locator('html')).toHaveAttribute('data-fixture-state', 'ready', {
-      timeout: LOAD_TIMEOUT
-    })
-    await expect(page.locator(HEADER)).toBeVisible({ timeout: LOAD_TIMEOUT })
+async function open(page: Page, state: string, theme: string): Promise<void> {
+  await page.goto(
+    `/fixtures.html?id=native-chat/tools/runs/NativeChatToolRunThinking:${state}&theme=${theme}`
+  )
+  await expect(page.locator('html')).toHaveAttribute('data-fixture-state', 'ready', {
+    timeout: LOAD_TIMEOUT
+  })
+  await expect(page.locator(HEADER)).toBeVisible({ timeout: LOAD_TIMEOUT })
+}
 
-    // Narrow the run to the least width that still fits its sentence on one line.
-    const heights = await page.evaluate(async (selector) => {
+/** Header height at each width, after two frames. */
+function heightsAt(page: Page, widths: readonly number[]): Promise<number[]> {
+  return page.evaluate(
+    async ({ selector, widths }) => {
+      const run = document.querySelector<HTMLElement>('[data-fixture-run]')!
+      const frame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => done()))
+      const heights: number[] = []
+      for (const width of widths) {
+        run.style.width = `${width}px`
+        await frame()
+        await frame()
+        heights.push(document.querySelector(selector)!.getBoundingClientRect().height)
+      }
+      return heights
+    },
+    { selector: HEADER, widths }
+  )
+}
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`a run header stays one line with Thinking at every width (${theme})`, async ({ page }) => {
+    await open(page, 'quiet', theme)
+
+    const result = await page.evaluate(async (selector) => {
       const run = document.querySelector<HTMLElement>('[data-fixture-run]')!
       const header = (): HTMLElement => document.querySelector<HTMLElement>(selector)!
-      const height = (): number => header().getBoundingClientRect().height
+      const sentence = (): HTMLElement => header().querySelector<HTMLElement>('[aria-live]')!
       const frame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => done()))
+      const truncated = (): boolean => sentence().scrollWidth > sentence().clientWidth
       run.style.width = '2000px'
       await frame()
-      const oneLine = height()
+      const oneLine = header().getBoundingClientRect().height
+      // The least width whose sentence shows whole without the suffix.
       let fits = 2000
-      let wraps = 40
-      while (fits - wraps > 1) {
-        const width = Math.floor((fits + wraps) / 2)
+      let cuts = 40
+      while (fits - cuts > 1) {
+        const width = Math.floor((fits + cuts) / 2)
         run.style.width = `${width}px`
-        if (height() === oneLine) {
-          fits = width
+        if (truncated()) {
+          cuts = width
         } else {
-          wraps = width
+          fits = width
         }
       }
-      // Each width: height without, with and again without the suffix, and whether it shows whole.
+      // Each width: height without, with and again without the suffix, and how the suffix sits.
       const toggle = async (width: number) => {
         run.style.width = `${width}px`
         await frame()
-        const before = height()
+        const before = header().getBoundingClientRect().height
         window.__setRunThinking!(true)
-        await frame()
         await frame()
         await frame()
         const suffix = [...header().querySelectorAll('span')].find(
           (span) => span.textContent === 'Thinking'
         )
         const check = header().querySelector('svg.lucide-check')
-        const sentence = header().querySelector('[aria-live]')
-        const runRight = run.getBoundingClientRect().right
+        const box = (element: Element): DOMRect => element.getBoundingClientRect()
+        const runRight = box(run).right
         // Both marks show whole, and the order reads sentence, ✓, then " · Thinking".
         const shown =
           suffix !== undefined &&
           check !== null &&
-          suffix.getBoundingClientRect().right <= runRight &&
-          check.getBoundingClientRect().right <= runRight
+          box(suffix).right <= runRight &&
+          box(check).right <= runRight
         const ordered =
-          shown &&
-          sentence !== null &&
-          sentence.getBoundingClientRect().right <= check.getBoundingClientRect().left &&
-          check.getBoundingClientRect().right <= suffix.getBoundingClientRect().left
-        // The ✓ keeps one gap from the drawn sentence, which a CSS ellipsis would leave short of its box.
-        const gap =
-          sentence && check
-            ? Math.round(
-                check.getBoundingClientRect().left - sentence.getBoundingClientRect().right
-              )
-            : null
-        const clipped = sentence !== null && sentence.scrollWidth > sentence.clientWidth
-        const cut = sentence?.querySelector('[aria-hidden]')?.textContent?.endsWith('…') ?? false
-        const during = height()
+          shown && box(sentence()).right <= box(check).left && box(check).right <= box(suffix).left
+        const gap = check ? Math.round(box(check).left - box(sentence()).right) : null
+        const cut = truncated()
+        const during = header().getBoundingClientRect().height
         window.__setRunThinking!(false)
         await frame()
         await frame()
-        return { before, during, after: height(), shown, ordered, gap, clipped, cut }
+        const after = header().getBoundingClientRect().height
+        return { before, during, after, shown, ordered, gap, truncated: cut }
       }
       return {
         oneLine,
-        wide: await toggle(Math.max(720, fits + 200)),
-        between: await toggle(fits + 30),
-        fitting: await toggle(fits),
-        wrapped: await toggle(Math.floor(fits * 0.7))
+        fits,
+        widths: {
+          wide: await toggle(Math.max(720, fits + 200)),
+          between: await toggle(fits + 30),
+          narrow: await toggle(fits),
+          narrower: await toggle(348)
+        }
       }
     }, HEADER)
 
-    // Whole at 720; cut once the suffix crowds it; the ✓ keeps the same gap at every width.
-    const gap = heights.wide.gap
-    for (const [width, cut] of [
-      [heights.wide, false],
-      [heights.between, true],
-      [heights.fitting, true]
+    expect(result.fits).toBeGreaterThan(348)
+    // Whole when wide; truncated once the suffix crowds it; the ✓ keeps one gap at every width.
+    const gap = result.widths.wide.gap
+    for (const [name, truncated] of [
+      ['wide', false],
+      ['between', true],
+      ['narrow', true],
+      ['narrower', true]
     ] as const) {
-      expect(width).toEqual({
-        before: heights.oneLine,
-        during: heights.oneLine,
-        after: heights.oneLine,
+      expect({ name, ...result.widths[name] }).toEqual({
+        name,
+        before: result.oneLine,
+        during: result.oneLine,
+        after: result.oneLine,
         shown: true,
         ordered: true,
         gap,
-        clipped: false,
-        cut
+        truncated
       })
     }
-    // A sentence already on two lines keeps them.
-    expect(heights.wrapped.before).toBeGreaterThan(heights.oneLine)
-    expect(heights.wrapped).toEqual({
-      before: heights.wrapped.before,
-      during: heights.wrapped.before,
-      after: heights.wrapped.before,
-      shown: true,
-      ordered: true,
-      gap: heights.wrapped.gap,
-      clipped: heights.wrapped.clipped,
-      cut: false
-    })
+
+    // Settled and running headers are that same one line at the same widths.
+    const widths = [720, result.fits + 30, result.fits, 348]
+    for (const state of ['settled', 'running']) {
+      await open(page, state, theme)
+      expect({ state, heights: await heightsAt(page, widths) }).toEqual({
+        state,
+        heights: widths.map(() => result.oneLine)
+      })
+    }
   })
 }

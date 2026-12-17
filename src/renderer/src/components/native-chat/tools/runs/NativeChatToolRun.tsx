@@ -25,7 +25,6 @@ import {
 } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
 import { NativeChatLiveStepText } from '../../conversation/turns/NativeChatLiveStepClock'
 import { NativeChatRunThinkingContext } from '../../conversation/slots/use-native-chat-shown-live-line'
-import { useNativeChatRunThinkingFit } from './use-native-chat-run-thinking-fit'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { nativeChatToolRunHeader } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
 import { nativeChatToolRunIconName } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
@@ -178,9 +177,6 @@ export function NativeChatToolRun({
           count: callCount,
           defaultValue_one: '{{count}} tool call'
         })
-  const headerLabel = stepLabel ?? runSentence ?? fallbackLabel
-  const thinkingFit = useNativeChatRunThinkingFit(thinking, headerLabel)
-  const thinkingShows = thinking && thinkingFit.oneLine !== null
 
   // The marks belong to the settled sentence, so " · Thinking" follows them.
   const settledMarks =
@@ -243,34 +239,27 @@ export function NativeChatToolRun({
             ) : null}
             {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
             <NativeChatLiveStepText
-              label={headerLabel}
+              label={stepLabel ?? runSentence ?? fallbackLabel}
               startedAt={stepFacts?.startedAt ?? null}
               clock={stepFacts?.startedAt != null}
               shimmer={stepFacts !== null}
               joiner="dot"
               detail={
-                thinkingShows ? t('components.native-chat.status.thinking', 'Thinking') : undefined
+                thinking ? t('components.native-chat.status.thinking', 'Thinking') : undefined
               }
-              mark={thinkingShows ? settledMarks : null}
-              shownLabel={thinkingFit.shownLabel}
-              labelRef={thinkingFit.labelRef}
-              rowRef={thinkingFit.rowRef}
-              fillRow={thinkingShows}
+              mark={thinking ? settledMarks : null}
               className={
                 stepFacts
                   ? 'truncate text-chat-foreground'
                   : cn(
-                      'text-sm leading-relaxed transition-colors',
-                      thinkingShows && thinkingFit.oneLine
-                        ? 'truncate'
-                        : 'line-clamp-2 whitespace-normal break-words',
+                      'truncate text-sm leading-relaxed transition-colors',
                       headerPulses
                         ? 'max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none'
                         : 'text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
                     )
               }
             />
-            {thinkingShows ? null : settledMarks}
+            {thinking ? null : settledMarks}
             {latestCallLabel ? (
               <span className="min-w-0 truncate font-sans text-xs text-chat-foreground-faint">
                 {latestCallLabel}

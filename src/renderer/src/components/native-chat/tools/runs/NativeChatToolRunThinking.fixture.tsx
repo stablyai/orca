@@ -12,18 +12,22 @@ declare global {
   }
 }
 
-const blocks: NativeChatBlock[] = [
-  {
-    type: 'tool-call',
-    name: 'Bash',
-    input: { command: 'pnpm test src/renderer/src/components/native-chat --maxWorkers=2' },
-    callId: 'c1',
-    state: 'completed'
-  },
+const command = 'pnpm test src/renderer/src/components/native-chat --maxWorkers=2'
+const finishedCall: NativeChatBlock[] = [
+  { type: 'tool-call', name: 'Bash', input: { command }, callId: 'c1', state: 'completed' },
   { type: 'tool-result', output: 'ok', callId: 'c1' }
 ]
+const runningCall: NativeChatBlock[] = [
+  { type: 'tool-call', name: 'Bash', input: { command }, callId: 'c1', state: 'running' }
+]
 
-function QuietRun(): React.JSX.Element {
+function Run({
+  blocks,
+  working
+}: {
+  blocks: NativeChatBlock[]
+  working: boolean
+}): React.JSX.Element {
   const [thinking, setThinking] = useState(false)
   useEffect(() => {
     window.__setRunThinking = setThinking
@@ -37,7 +41,7 @@ function QuietRun(): React.JSX.Element {
         <NativeChatToolRun
           blocks={blocks}
           expandSignal={false}
-          activeTurnIsWorking
+          activeTurnIsWorking={working}
           trailing
           followsProse={false}
         />
@@ -47,4 +51,19 @@ function QuietRun(): React.JSX.Element {
 }
 
 /** A live run between calls; `__setRunThinking` adds the quiet turn's suffix. */
-export const quiet = defineFixture({ width: 520, render: () => <QuietRun /> })
+export const quiet = defineFixture({
+  width: 520,
+  render: () => <Run blocks={finishedCall} working />
+})
+
+/** The same run once its turn ended. */
+export const settled = defineFixture({
+  width: 520,
+  render: () => <Run blocks={finishedCall} working={false} />
+})
+
+/** The same run while its command is still going. */
+export const running = defineFixture({
+  width: 520,
+  render: () => <Run blocks={runningCall} working />
+})
