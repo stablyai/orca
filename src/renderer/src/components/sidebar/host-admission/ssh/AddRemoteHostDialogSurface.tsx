@@ -93,6 +93,8 @@ export function AddRemoteHostDialog({
     setNewConfigHostCount(0)
     setConfigHostMatchesTruncated(false)
     setConfigHostsError(null)
+    configSearchGeneration.current++
+    setIsLoadingConfigHosts(false)
     configSearchQuery.current = ''
     invalidatePendingConfigResolve()
     setPreferAdvancedOpen(false)
@@ -237,12 +239,11 @@ export function AddRemoteHostDialog({
           onOpenChange(null)
           return
         }
-        if (result.kind === 'already-synced' || result.kind === 'conflict') {
-          // Reuse the loader to retain filtering and generation guards against in-flight searches.
-          await loadSshConfigHosts(
-            configSearchQuery.current,
-            result.kind === 'conflict' ? { refresh: true, waitForRoutes: true } : undefined
-          )
+        if (result.kind === 'conflict') {
+          // Route flags must not keep the dialog locked after the import finishes.
+          void loadSshConfigHosts(configSearchQuery.current, { refresh: true, waitForRoutes: true })
+        } else if (result.kind === 'already-synced') {
+          await loadSshConfigHosts(configSearchQuery.current)
         }
       },
       () => setIsBulkImporting(false)

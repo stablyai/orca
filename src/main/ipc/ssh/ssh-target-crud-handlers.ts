@@ -246,7 +246,7 @@ export function registerSshTargetCrudHandlers(handle: RegisterSshRequest): void 
     // Only conflict recovery waits for route flags. Normal picker searches stay responsive.
     let snapshot = store.currentSshRouteSnapshot()
     if (args?.waitForRoutes && !snapshot) {
-      await store.refreshSshRouteSnapshot()
+      await store.refreshSshRouteSnapshot().catch(() => {})
       snapshot = store.currentSshRouteSnapshot()
     } else if (args?.refresh === true || !snapshot) {
       void store.refreshSshRouteSnapshot().catch(() => {})
