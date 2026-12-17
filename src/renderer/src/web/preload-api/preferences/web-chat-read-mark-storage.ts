@@ -17,6 +17,7 @@ import {
 } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { isPlainPersistedRecord } from '@/store/slices/ui/ui-slice-hydration-sanitizers'
 import { UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
+import { stampBotSidebarFolders } from './web-ui-folder-record'
 
 type WebChatReadMarkField = 'activityClearedAtByPaneKey' | 'manuallyUnreadTurnsByPaneKey'
 export type WebChatReadMarks = Pick<ChatReadMarks, WebChatReadMarkField>
@@ -158,7 +159,10 @@ export function writeWebChatReadMarkEdits(
           )
         }
       }
-      writeJson(UI_STORAGE_KEY, { ...(options?.mergeUI?.(stored) ?? stored), ...marks })
+      writeJson(
+        UI_STORAGE_KEY,
+        stampBotSidebarFolders({ ...(options?.mergeUI?.(stored) ?? stored), ...marks })
+      )
     }
     adoptChatReadMarkAliases(marks)
     return marks

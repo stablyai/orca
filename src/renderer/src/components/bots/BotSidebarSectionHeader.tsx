@@ -114,7 +114,7 @@ export function BotSidebarSectionHeader({
               onNewBot={onNewBot}
               onImport={onImport}
               onNewGroup={onNewGroup}
-              onNewFolder={onNewFolder}
+              onNewFolder={windowScoped ? undefined : onNewFolder}
             />
           </>
         )

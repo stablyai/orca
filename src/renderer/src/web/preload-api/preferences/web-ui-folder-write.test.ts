@@ -52,6 +52,54 @@ it('rebases again when another tab writes between the read and the write', async
   })
 })
 
+it('keeps a preference that changes while the folder layout is rebasing', async () => {
+  let folders = open
+  let sidebarWidth = 200
+  let reads = 0
+  let written: PersistedUIState | undefined
+  const read = (): PersistedUIState => {
+    reads += 1
+    if (reads === 2) {
+      sidebarWidth = 320
+    }
+    return { ...getDefaultUIState(), botSidebarFolders: folders, sidebarWidth }
+  }
+  await commitRebasedFolderLayout({
+    read,
+    write: (state) => {
+      written = state
+      folders = state.botSidebarFolders ?? folders
+    },
+    updates: { botSidebarFolders: moved, botSidebarFoldersBase: open }
+  })
+  expect(written?.sidebarWidth).toBe(320)
+  expect(written?.botSidebarFolders?.membership).toEqual({ 'local/review': 'home' })
+})
+
+it('does not write until the shared lock is released', async () => {
+  let stored = withFolders(open)
+  let release = (): void => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const pending = commitRebasedFolderLayout({
+    read: () => stored,
+    write: (state) => {
+      stored = state
+    },
+    lock: async (run) => {
+      await held
+      return run()
+    },
+    updates: { botSidebarFolders: moved, botSidebarFoldersBase: open }
+  })
+  await Promise.resolve()
+  expect(stored.botSidebarFolders).toEqual(open)
+  release()
+  await pending
+  expect(stored.botSidebarFolders).toEqual(moved)
+})
+
 it('keeps both tabs’ edits when their writes share one lock', async () => {
   let stored = withFolders(open)
   let chain = Promise.resolve()

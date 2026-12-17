@@ -52,6 +52,7 @@ export function BotSidebarFolderHeader({
   return (
     <div
       className="flex h-7 items-center gap-0.5 pr-0.5"
+      data-bot-sidebar-entry={`folder:${folder.id}`}
       data-bot-sidebar-folder-id={folder.id}
       data-bot-sidebar-folder-target={folder.id}
       data-bot-sidebar-folder-header=""

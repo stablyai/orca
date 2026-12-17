@@ -29,6 +29,7 @@ import {
 } from '../../../../../shared/bots/bot-sidebar-folders'
 import { rebaseBotSidebarFolders } from '../../../../../shared/bots/bot-sidebar-folders-rebase'
 import { pinnedBotUiState } from './paired-bot-ui-state'
+import { readStoredBotSidebarFolders } from './web-ui-folder-record'
 import { getStoredSettings } from './web-preferences-store'
 import { UI_STORAGE_KEY, readJson } from '../web-storage'
 
@@ -195,13 +196,16 @@ export function readLocalWebUIState<T>(
       storedSettings.compactWorktreeCards ? 'Compact' : 'Default'
     )
   }
-  const project: ProjectLocalWebUIState = (stored) =>
-    mergeWebUIState(base, {
+  const project: ProjectLocalWebUIState = (stored) => {
+    const folders = readStoredBotSidebarFolders()
+    return mergeWebUIState(base, {
       ...stored,
+      ...(folders === undefined ? {} : { botSidebarFolders: folders }),
       rightSidebarOpen:
         typeof stored.rightSidebarOpen === 'boolean'
           ? stored.rightSidebarOpen
           : storedSettings.rightSidebarOpenByDefault
     })
+  }
   return read ? read(project) : project(readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {}))
 }

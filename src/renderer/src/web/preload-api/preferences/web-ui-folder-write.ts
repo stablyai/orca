@@ -1,5 +1,6 @@
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
+import { writeStoredBotSidebarFolders } from './web-ui-folder-record'
 import { mergeWebUIState } from './web-ui-state'
 
 const FOLDER_WRITE_KEYS = new Set(['botSidebarFolders', 'botSidebarFoldersBase'])
@@ -17,12 +18,16 @@ export function isFolderOnlyUiWrite(updates: object): boolean {
 
 export async function saveLocalFolderLayout(
   updates: Parameters<typeof mergeWebUIState>[1],
-  write: (state: PersistedUIState) => void,
   read: () => PersistedUIState
 ): Promise<void> {
   const next = await commitRebasedFolderLayout({
     read,
-    write,
+    // The folder key is the only write. Other browser preferences stay in the UI record.
+    write: (state) => {
+      if (state.botSidebarFolders) {
+        writeStoredBotSidebarFolders(state.botSidebarFolders)
+      }
+    },
     updates,
     lock: webUiFolderLock
   })
@@ -62,10 +67,12 @@ async function writeStableFolderLayout(
     if (!persistedUIValuesEqual(mid.botSidebarFolders, before.botSidebarFolders)) {
       continue
     }
-    write(next)
+    // Other fields come from the later read, so a preference saved between the reads is kept.
+    const stamped = { ...mid, botSidebarFolders: next.botSidebarFolders }
+    write(stamped)
     const after = read()
     if (persistedUIValuesEqual(after.botSidebarFolders, next.botSidebarFolders)) {
-      return next
+      return stamped
     }
   }
   throw new Error('Could not save the folder layout')

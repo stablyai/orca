@@ -44,7 +44,7 @@ import { BotsRevealProvider, type BotsRevealRequest } from './bots-sidebar-revea
 import { findBotsRevealElement } from './bots-sidebar-reveal-dom'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
-import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
+import { bindNewFolderRowPin, botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { moveBotSidebarEntryOnFolderDrop, useBotSidebarReorder } from './use-bot-sidebar-reorder'
 import { useBotSidebarFolderListing } from './use-bot-sidebar-folder-listing'
 import { expandCollapsedBotSidebarFolder } from './reveal-bot-sidebar-row'
@@ -239,6 +239,7 @@ export function SidebarBotsSectionContent({
     setPendingRenameKey(null)
   }
   useLayoutEffect(() => {
+    bindNewFolderRowPin(setPendingRenameKey)
     const list = listRef.current
     const worker = reveal.request
     if (worker?.beginRename && list) {

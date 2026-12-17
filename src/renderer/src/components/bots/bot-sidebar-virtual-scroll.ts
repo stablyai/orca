@@ -6,6 +6,16 @@ import { findBotsRevealElement } from './bots-sidebar-reveal-dom'
 // Palette and sidebar reveal share the scroller associated with the mounted Bots list.
 export const botSidebarVirtualScrollers = new WeakMap<HTMLElement, (id: string) => boolean>()
 
+let pinNewFolderRow: (rowId: string) => void = () => {}
+
+export function bindNewFolderRowPin(pin: (rowId: string) => void): void {
+  pinNewFolderRow = pin
+}
+
+export function pinCreatedBotSidebarFolder(rowId: string): void {
+  pinNewFolderRow(rowId)
+}
+
 export function getBotSidebarVirtualIndexes(
   range: Range,
   indexById: ReadonlyMap<string, number>,

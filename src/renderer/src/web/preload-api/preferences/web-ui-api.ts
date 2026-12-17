@@ -31,7 +31,8 @@ import {
 } from './web-ui-state'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
-import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
+import { noopUnsubscribe } from '../web-storage'
+import { writeStampedWebUi } from './web-ui-folder-record'
 import { isFolderOnlyUiWrite, saveLocalFolderLayout } from './web-ui-folder-write'
 import { writeWebChatReadMarkEdits, type WebChatReadMarks } from './web-chat-read-mark-storage'
 import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-client-pane-key'
@@ -70,7 +71,7 @@ export function createWebUiApi(): WebUiApi {
   let zoomLevel = readStoredUi().uiZoomLevel
   const persistLocalUpdates = (updates: UIUpdates) => {
     const next = mergeWebUIState(readStoredUi(), updates)
-    writeJson(UI_STORAGE_KEY, next)
+    writeStampedWebUi(next)
     zoomLevel = next.uiZoomLevel
     return next
   }
@@ -89,7 +90,7 @@ export function createWebUiApi(): WebUiApi {
         incoming.contextualToursSeenIds
       )
     }
-    writeJson(UI_STORAGE_KEY, next)
+    writeStampedWebUi(next)
     zoomLevel = next.uiZoomLevel
     return next
   }
@@ -115,11 +116,7 @@ export function createWebUiApi(): WebUiApi {
     /** Persists locally first and attempts the host write without propagating offline failures to fire-and-forget callers. */
     set: async (updates) => {
       if (isFolderOnlyUiWrite(updates)) {
-        return saveLocalFolderLayout(
-          updates,
-          (state) => (writeJson(UI_STORAGE_KEY, state), (zoomLevel = state.uiZoomLevel)),
-          readStoredUi
-        )
+        return saveLocalFolderLayout(updates, readStoredUi)
       }
       const next = persistLocalUpdates(updates)
       // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
@@ -168,7 +165,7 @@ export function createWebUiApi(): WebUiApi {
           }
         }
       })
-      writeJson(UI_STORAGE_KEY, optimistic)
+      writeStampedWebUi(optimistic)
       try {
         const result = await callRuntimeResult<{ ui: PairedUiState }>(
           'ui.recordFeatureInteraction',

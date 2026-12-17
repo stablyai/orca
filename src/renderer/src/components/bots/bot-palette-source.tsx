@@ -8,6 +8,7 @@ import {
 } from '@/components/cmd-j/palette-extra-results'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import { getHostKeyedBotSidebarEntries, botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { currentBotPaletteGeneration, revealBotSidebarRowAfterOpen } from './reveal-bot-sidebar-row'
 import { matchPaletteDocument } from '../../../../shared/palette-match/match-document'
 import {
@@ -320,7 +321,8 @@ function botRow(
             sidebarKey: botSidebarEntryKey(bot),
             readEntry: () => readListedBot(bot),
             generation,
-            destinationTabId: tabId
+            destinationTabId: tabId,
+            rendersFolders: isMainWindow()
           })
         })
         .catch((error: unknown) => toast.error(botErrorMessage(error)))
@@ -357,7 +359,8 @@ function groupRow(
             sidebarKey: botSidebarEntryKey(group),
             readEntry: () => readListedGroup(group),
             generation,
-            destinationTabId: tabId
+            destinationTabId: tabId,
+            rendersFolders: isMainWindow()
           })
         },
         (error: unknown) => toast.error(botErrorMessage(error))

@@ -216,7 +216,8 @@ export function revealBotSidebarRowAfterOpen({
   sidebarKey,
   readEntry,
   generation,
-  destinationTabId
+  destinationTabId,
+  rendersFolders = true
 }: {
   sidebarKey: string
   /** The entry as it is now: null once removed. */
@@ -224,6 +225,8 @@ export function revealBotSidebarRowAfterOpen({
   generation: number
   /** The tab the open showed: the bot's chat, the group's room, or the home's active tab. */
   destinationTabId: string
+  /** False in a popped-out sidebar that lists bots flat and must not change shared folders. */
+  rendersFolders?: boolean
 }): void {
   const deadline = performance.now() + READY_DEADLINE_MS
   const live = (): boolean =>
@@ -244,7 +247,8 @@ export function revealBotSidebarRowAfterOpen({
       sidebarKey,
       // Checked right before the unfold and in each deferred frame: nothing changes once any fails.
       isCurrent: () => live() && destinationTabHasFocus(destinationTabId) && eligible(),
-      focusName: false
+      focusName: false,
+      rendersFolders
     })
   }
   requestAnimationFrame(wait)

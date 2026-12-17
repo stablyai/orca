@@ -12,6 +12,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
 import type { BotSidebarFolderListRow } from '../../../../shared/bots/bot-sidebar-folders'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { pinCreatedBotSidebarFolder } from './bot-sidebar-virtual-scroll'
 import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { BotGroupRow } from './BotGroupRow'
 import { BotSidebarFolderHeader } from './BotSidebarFolderHeader'
@@ -24,9 +25,11 @@ let pendingFolderRenameId: string | null = null
 
 export function createNamedBotSidebarFolder(): void {
   const id = appStoreActions.createBotSidebarFolder(translate('bots.folders.newName', 'New folder'))
-  if (id) {
-    pendingFolderRenameId = id
+  if (!id) {
+    return
   }
+  pendingFolderRenameId = id
+  pinCreatedBotSidebarFolder(`folder:${id}`)
 }
 // oxlint-disable-next-line typescript/no-explicit-any -- SAFETY: the entry component's props are forwarded to the caller's row, not read here.
 type LooseComponent = React.ComponentType<any>
