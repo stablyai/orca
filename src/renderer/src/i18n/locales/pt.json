@@ -12920,7 +12920,7 @@
           "uncompared": "O Orca não conseguiu comparar esta versão com a que você aprovou. Confira o que ela pode acessar antes de atualizar.",
           "newInVersion": "Novidades nesta versão:",
           "titleMany": "Revisar {{value0}} atualizações",
-          "history": "Ver as alterações no GitHub"
+          "history": "Ver as alterações no {{value0}}"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "seu editor",
