@@ -11,3 +11,15 @@ export type SqliteStatement = {
   setReadBigInts(enabled: boolean): void
   close?(force?: boolean): void
 }
+
+export function bindingBytes(parameters: SqliteBindings): number {
+  let bytes = 0
+  for (const value of parameters) {
+    if (typeof value === 'string') {
+      bytes += Buffer.byteLength(value)
+    } else if (ArrayBuffer.isView(value)) {
+      bytes += value.byteLength
+    }
+  }
+  return bytes
+}

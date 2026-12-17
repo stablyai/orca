@@ -249,13 +249,13 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
           this.getCommitMessageAgentEnvironmentResolvers(),
         getOrchestrationDbIfAvailable: () => this.getOrchestrationDbIfAvailable?.() ?? null,
         getExistingOrchestrationDb: () => this.getExistingOrchestrationDb(),
-        getOrchestrationDb: () => this.getOrchestrationDb(),
+        withOrchestrationDb: (write) => this.withOrchestrationDb(write),
         readWorkerDockSource: (source) => this._orchestrationDb?.workerDockSources.read(source),
         refreshStructuredConversationTabTitle: (workspaceId, sessionId) =>
           this.refreshStructuredConversationTabTitle(workspaceId, sessionId),
         structuredAgentCatalogDependencies: () => this.structuredAgentCatalogDependencies(),
-        botStructuredSessionHostDeps: (requireStore) =>
-          this.botStructuredSessionHostDeps(requireStore),
+        botStructuredSessionHostDeps: (requireStore, wire) =>
+          this.botStructuredSessionHostDeps(requireStore, wire),
         usageLimitAutoContinueHostDeps: () => this.usageLimitAutoContinueHostDeps(),
         resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
           this.resolveStructuredAgentLaunchAccountHome(record, purpose),
