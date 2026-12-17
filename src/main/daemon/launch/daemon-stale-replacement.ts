@@ -63,6 +63,7 @@ export async function replaceStaleOrMismatchedDaemon(
         ...(incumbentPid !== undefined ? { observedPid: incumbentPid } : {}),
         onShutdownAccepted: () => {
           shutdownAccepted = true
+          trackDaemonReplaced(params.stalePackagedBundle ? 'stale_bundle' : 'different_app_path', 0)
           if (params.expectedOwner) {
             params.onIncumbentReplaced?.(params.expectedOwner)
           }
@@ -121,7 +122,5 @@ export async function replaceStaleOrMismatchedDaemon(
       ? '[daemon] Replaced idle daemon launched before the current app bundle was installed'
       : '[daemon] Replaced idle daemon launched from a different app path'
   )
-  // Never run unfenced killStaleDaemon() after idle retirement: a concurrent fresh daemon must be adopted, not killed.
-  trackDaemonReplaced(params.stalePackagedBundle ? 'stale_bundle' : 'different_app_path', 0)
   return null
 }

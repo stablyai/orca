@@ -532,7 +532,8 @@ describe('daemon death tracker recovery edge cases', () => {
       expect(replacedCalls).toEqual([])
       expect(trackMock).not.toHaveBeenCalled()
 
-      // Acknowledged shutdown outcomes (via onShutdownAccepted) and accepted handover notify onIncumbentReplaced exactly once each.
+      // Acknowledged shutdown outcomes (via onShutdownAccepted) emit replaced AND notify onIncumbentReplaced once each.
+      trackMock.mockClear()
       await replaceStaleOrMismatchedDaemon(
         {
           runtimeDir: dir,
@@ -548,6 +549,11 @@ describe('daemon death tracker recovery edge cases', () => {
             return { cleaned: false, killedCount: 0, idleOutcome: 'replaced' }
           }
         }
+      )
+      expect(trackMock).toHaveBeenCalledTimes(1)
+      expect(trackMock).toHaveBeenCalledWith(
+        'daemon_lifecycle',
+        expect.objectContaining({ transition: 'replaced', reason: 'stale_bundle' })
       )
       await expect(
         replaceStaleOrMismatchedDaemon(
@@ -632,6 +638,67 @@ describe('daemon death tracker recovery edge cases', () => {
       }
       expect(await runDisconnectOnly(true)).toBe(0)
       expect(await runDisconnectOnly(false)).toBe(1)
+
+      // 4) Intentional replacement where incumbent crashed (code 139) before shutdownIfIdle ack
+      // must report died_respawn and consume A's code-139 exit record instead of silently retiring A.
+      trackMock.mockClear()
+      const idCrash = id(8701, 1_000, 'crash-139-A')
+      const idFresh = id(8702, 2_000, 'fresh-after-139-B')
+      let crashSeq = 0
+      const crashSpawner = new DaemonSpawner({
+        runtimeDir: dir,
+        respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 10, windowMs: 60_000 }),
+        launcher: async () => {
+          crashSeq++
+          const cur = crashSeq === 1 ? idCrash : idFresh
+          return { launchNonce: cur.launchNonce, observedIdentity: cur, shutdown: async () => {} }
+        }
+      })
+      await crashSpawner.ensureRunning()
+      const childCrash = new EventEmitter()
+      watchLaunchedDaemonExit(childCrash, idCrash)
+      childCrash.emit('exit', 139, null)
+      warnSpy.mockClear()
+      const crashRespawn = createCurrentDaemonRespawnHandler(crashSpawner, () => idCrash)
+      await crashRespawn('stale_bundle')
+      expect(trackMock).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 8701, code 139) — respawning'
+      )
+
+      // 5) requestIdleRetirement must require a LIVE client identity after ensureConnected and reopen
+      // admission if the transport disconnected before dispatch (never trusting cached lastAuthenticatedIdentity).
+      const idCached = id(8801, 1_000, 'cached-pre-disconnect')
+      const idleSpawner = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async () => ({
+          launchNonce: idCached.launchNonce,
+          observedIdentity: idCached,
+          shutdown: async () => {}
+        })
+      })
+      const idleInfo = await idleSpawner.ensureRunning()
+      const idleAdapter = createCurrentDaemonAdapter(
+        idleSpawner,
+        idleInfo,
+        dir,
+        join(dir, 'history')
+      )
+      let liveId: DaemonEndpointIdentity | null = idCached
+      vi.spyOn(idleAdapter['client'], 'getDaemonIdentity').mockImplementation(() => liveId)
+      vi.spyOn(idleAdapter['client'], 'ensureConnected').mockImplementation(async () => {
+        // Populate cached lastAuthenticatedIdentity on initial connect, then drop before idle dispatch.
+        if (liveId) {
+          idleAdapter['lastAuthenticatedIdentity'] = { ...liveId }
+          liveId = null
+        }
+      })
+      const requestSpy = vi.spyOn(idleAdapter['client'], 'request')
+      const idleRes = await idleAdapter.requestIdleRetirement(idCached.launchNonce)
+      expect(idleRes.state).toBe('unverifiable')
+      expect(requestSpy).not.toHaveBeenCalled()
+      expect(idleAdapter.isIdleRetirementAdmissionClosed()).toBe(false)
+      idleAdapter.dispose()
     } finally {
       warnSpy.mockRestore()
     }

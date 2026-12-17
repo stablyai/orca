@@ -162,9 +162,10 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       this.reopenAfterRefusedIdleRetirement()
       return { state: 'unverifiable' }
     }
-    const targetIdentity = this.client.getDaemonIdentity() ?? this.lastAuthenticatedIdentity
-    const instance = targetIdentity?.launchNonce
+    const liveIdentity = this.client.getDaemonIdentity()
+    const instance = liveIdentity?.launchNonce
     if (
+      !liveIdentity ||
       (expectedInstance !== undefined && instance !== expectedInstance) ||
       (canDispatch && !canDispatch())
     ) {
@@ -173,9 +174,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     }
     const result = await requestClientIdleRetirement(this.client)
     if (result.state === 'retiring') {
-      if (targetIdentity) {
-        this.onIdleRetirementAccepted?.(targetIdentity)
-      }
+      this.onIdleRetirementAccepted?.(liveIdentity)
       this.retiredInstance = instance
       if (instance) {
         settleRetiredProviderRelayStart(instance)
@@ -292,8 +291,8 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
         if (!this.client.isConnected()) {
           await this.client.ensureConnectedWithin(left())
         }
-        // Capture identity BEFORE dispatching shutdownIfIdle: disconnect can clear client identity before reply resolves.
-        const targetIdentity = this.client.getDaemonIdentity() ?? this.lastAuthenticatedIdentity
+        // Capture live identity BEFORE dispatching shutdownIfIdle: disconnect can clear client identity before reply resolves.
+        const targetIdentity = this.client.getDaemonIdentity()
         const reply = await this.client.request<{ retiring?: boolean }>(
           'shutdownIfIdle',
           undefined,

@@ -125,24 +125,20 @@ export async function prepareDaemonReplacement(
         { cleanupIdleDaemon: cleanupDaemonForProtocol }
       )
     }
-    let shutdownAccepted = false
     const { cleaned } = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expected, {
       idleOnly: true,
       isCanceled,
       existingClient: takeAdoptionClient() ?? undefined,
       onShutdownAccepted: () => {
-        shutdownAccepted = true
+        trackDaemonReplaced(
+          reason === 'failed_health_check' ? (attributedReason ?? reason) : reason,
+          0
+        )
         options.onIncumbentReplaced?.(expected)
       }
     })
     if (!cleaned) {
       return reprobeOwner()
-    }
-    if (shutdownAccepted) {
-      trackDaemonReplaced(
-        reason === 'failed_health_check' ? (attributedReason ?? reason) : reason,
-        0
-      )
     }
     return null
   }

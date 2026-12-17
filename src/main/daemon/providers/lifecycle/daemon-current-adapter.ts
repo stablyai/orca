@@ -183,6 +183,16 @@ export function createCurrentDaemonRespawnHandler(
         const nextInc = incarnationFromHandle(nextHandle)
         tracker.completedRecoverySeq++
         dropReadoptedSurvivor(tracker, nextHandle, nextInc)
+        // If intentional replacement succeeded with a different daemon without any proven/attributed stop,
+        // activeBefore crashed before cleanup could retire it — record its death so its exit is reported.
+        if (
+          !incumbentReplaced &&
+          activeBefore &&
+          nextInc &&
+          !sameObservedIncarnation(activeBefore, nextInc)
+        ) {
+          recordPendingDeath(tracker, activeBefore)
+        }
         markPendingEligibleForFlush(tracker)
         flushOrDeferEligibleDeaths(tracker)
         if (nextInc) {
