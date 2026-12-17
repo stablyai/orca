@@ -7,8 +7,7 @@ import { readAutomationRunMessage } from '../../automations/automation-run-messa
 import { queuedMessageEditableText } from '../../native-chat/input/queued-messages/queued-message-edit'
 import {
   readWholeAgentSessionFailureFact,
-  type AgentSessionFailureFact,
-  type UnreadAgentSessionFailureFact
+  type AgentSessionFailureFact
 } from '../failures/agent-session-failure'
 import { agentSessionFailureStatedByRow } from '../failures/agent-session-visible-failures'
 import { agentSessionWriteNotDoneParts } from '../failures/agent-session-refusal-notice'
@@ -30,7 +29,7 @@ import {
   readAgentMessageSource,
   type AgentMessageSource
 } from '../journal/agent-session-message-source'
-import { normalizeBotItemOwner, type BotItemOwner } from '../../bots/bot-item-owner'
+import { normalizeBotItemOwner } from '../../bots/bot-item-owner'
 import { handedOffQueuedMessageIds } from './structured-agent-session-draft-hand-off'
 import { queuedMessageIsWaitingAgentMail } from './structured-agent-session-waiting-agent-mail'
 import {
@@ -49,14 +48,14 @@ export type QueuedMessageCardHold =
   /** Still in flight to the host: not editable yet, while Send now and Delete arm for settlement. */
   | 'sending'
 
-export type QueuedMessageCard = {
-  messageId: string
-  position: number
+export type QueuedMessageCard = Pick<
+  AgentSessionQueuedMessage,
+  'messageId' | 'position' | 'state' | 'returnedReason' | 'returnedRejection' | 'itemOwner'
+> & {
   text: string
   displayText?: string
   /** The draft's images, which an edit of its text keeps. */
   images?: readonly NativeChatImageRefBlock[]
-  state: 'waiting' | 'returned'
   hold: QueuedMessageCardHold
   /** Visible unheld waiting work. */
   resumeEligible?: true
@@ -67,12 +66,7 @@ export type QueuedMessageCard = {
   /** No send until the agent is idle: a command, or a pick that cannot interrupt the turn. */
   waitsForAgent?: true
   pausedReason?: string
-  returnedReason?: string | null
-  /** The typed fact the returned card's submission settled with; read like its `rejection`. */
-  returnedRejection?: UnreadAgentSessionFailureFact
   from?: AgentMessageSource
-  /** Owning bot preserved on an edited item-mail card after `from` is removed. */
-  itemOwner?: BotItemOwner
   /** An automation's run, never the viewer's own message. */
   automationRun?: true
   /** Who typed it on a paired computer; drawn only when not the viewer (`typistOtherThanViewer`). */
@@ -147,7 +141,7 @@ export function projectQueuedMessageCards(
   )?.messageId
   const ordered = sorted
     .filter((message) => !session.steersInTranscript || !queuedMessageSteersIn(message, session))
-    // Orca's own sends draw nothing in the chat, so they wait unseen; one on hold needs the person, so it shows.
+    // Orca's own sends and automation runs are not the person's, so they wait unseen; one on hold needs the person, so it shows.
     .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
   // Establish semantic membership before handoff filtering, including during catch-up.
   let agent = session.chatAgent
@@ -220,7 +214,7 @@ export function projectQueuedMessageCards(
         : {}),
       ...(from ? { from } : {}),
       ...(itemOwner ? { itemOwner } : {}),
-      ...(run ? { automationRun: true as const } : {}),
+      ...(message.body.origin === 'automation-run' ? { automationRun: true as const } : {}),
       ...(typist ? { typist } : {})
     }
   })
@@ -232,16 +226,16 @@ export function queuedMessageShowsAsCard(
   queuePaused: boolean
 ): boolean {
   return (
-    message.state === 'returned' ||
-    !!message.paused ||
-    queuePaused ||
-    !isOrcaNoticeSend(message.body)
+    message.state === 'returned' || !!message.paused || queuePaused || !isOrcaSend(message.body)
   )
 }
 
-function isOrcaNoticeSend(body: AgentSessionQueuedMessage['body']): boolean {
+function isOrcaSend(body: AgentSessionQueuedMessage['body']): boolean {
   return (
-    body.origin === 'bot-created' || body.origin === 'card-answer' || body.origin === 'took-over'
+    body.origin === 'bot-created' ||
+    body.origin === 'card-answer' ||
+    body.origin === 'took-over' ||
+    body.origin === 'automation-run'
   )
 }
 
@@ -318,8 +312,15 @@ export function headSendableQueuedMessageCard(
 ): QueuedMessageCard | null {
   const head = cards[0]
   const eligible = agentWorking && !steerInterrupts ? queuedMessageCardSteers : canSendQueuedHead
-  return head && eligible(head) ? head : null
+  return head && eligible(head) && queuedMessageCardOffersSend(head, agentWorking) ? head : null
 }
+
+/** A card's own Send: never for a command waiting on the agent, and an automation run's only while
+ *  the agent is idle, where Send starts its own turn instead of joining the running one. */
+export const queuedMessageCardOffersSend = (
+  card: Pick<QueuedMessageCard, 'waitsForAgent' | 'automationRun'>,
+  agentWorking: boolean
+): boolean => !card.waitsForAgent && !(agentWorking && card.automationRun)
 
 /** The card's line: its text, or for a card of images alone, the image's name or their count. */
 export function queuedMessageCardLine(

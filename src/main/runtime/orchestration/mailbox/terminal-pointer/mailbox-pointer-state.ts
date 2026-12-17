@@ -67,8 +67,9 @@ export class OrchestrationMailboxPointerState {
   hasFlight(ptyId: string): boolean {
     return this.flightsByPtyId.has(ptyId)
   }
-  markTakeRetired = (id: string): void =>
+  markTakeRetired = (id: string): void => {
     Object.assign(this.flightsByPtyId.get(id) ?? {}, { retireTake: true })
+  }
   isDeferred = (id: string): boolean => this.flightsByPtyId.get(id)?.deferredUntilIdle === true
 
   deferredMailboxHandle(ptyId: string): string | null {

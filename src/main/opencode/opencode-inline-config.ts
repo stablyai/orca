@@ -1,3 +1,5 @@
+import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
+
 /** The plain-JSON object in `OPENCODE_CONFIG_CONTENT`; null for JSONC, malformed or non-object
  *  content, which a rewrite would lose. Empty content is an empty config. */
 export function readOpenCodeInlineConfig(
@@ -27,4 +29,43 @@ export function withOpenCodeInstructionsFile(
     return null
   }
   return JSON.stringify({ ...config, instructions: [...(listed ?? []), file] })
+}
+
+/** Disables background compaction in `OPENCODE_CONFIG_CONTENT`; null when the inline config cannot
+ *  be rewritten without losing user configuration. */
+export function withOpenCodeBackgroundCompactionDisabled(
+  content: string | undefined
+): string | null {
+  const config = readOpenCodeInlineConfig(content)
+  if (!config) {
+    return null
+  }
+  const compaction = config.compaction
+  if (
+    compaction !== undefined &&
+    (typeof compaction !== 'object' || compaction === null || Array.isArray(compaction))
+  ) {
+    return null
+  }
+  return JSON.stringify({
+    ...config,
+    compaction: { ...compaction, background: false }
+  })
+}
+
+const OPENCODE_BACKGROUND_COMPACTION_MIN_VERSION = '2.3.1'
+
+export function openCodeDisabledBackgroundCompactionConfig(input: {
+  agent: string
+  version: string | null
+  enabled: boolean
+  existingContent: string | undefined
+}): string | null {
+  if (input.enabled || (input.agent !== 'opencode' && input.agent !== 'opencode2')) {
+    return null
+  }
+  return input.version !== null &&
+    hasReachedAppVersion(input.version, OPENCODE_BACKGROUND_COMPACTION_MIN_VERSION)
+    ? withOpenCodeBackgroundCompactionDisabled(input.existingContent)
+    : null
 }

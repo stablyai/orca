@@ -17,7 +17,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../../../store/index'
 import type { AppState } from '../../../../store/types'
 import { getIndexedAllWorktrees } from '../../../../store/slices/worktrees/listing/worktree-catalog-index'
-import { runWorktreeDelete } from '../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
+import { deleteResourceManagerWorktree } from './resource-manager-worktree-delete'
 import { ORPHAN_WORKTREE_ID } from '../../../../../../shared/terminal/pty/orphan-worktree-id'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
@@ -184,7 +184,7 @@ export function useResourceUsageActions({
         return
       }
       setOpen(false)
-      runWorktreeDelete(worktreeId, { expectedHostId: target.hostId })
+      deleteResourceManagerWorktree(worktreeId, target.hostId)
     },
     [setOpen]
   )
