@@ -52,7 +52,11 @@ function fakeClient(opts: { failChat?: string } = {}) {
   return { client: client as unknown as LarkRestClient, deleted, sentTo, replies, raw: client }
 }
 
-function answeredRow(index: number, chatId: string): JournalConnectorReplyRow {
+function answeredRow(
+  index: number,
+  chatId: string,
+  answerDeliveryId?: string
+): JournalConnectorReplyRow {
   const deliveryId = `om_msg_${String(index).padStart(4, '0')}`
   return {
     account: larkReplyAccount(APP),
@@ -65,7 +69,7 @@ function answeredRow(index: number, chatId: string): JournalConnectorReplyRow {
     fill: {
       outcome: 'answered',
       prose: `answer ${index}`,
-      answerDeliveryId: deliveryId,
+      answerDeliveryId: answerDeliveryId ?? deliveryId,
       filledAt: 1
     }
   }
@@ -112,7 +116,8 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
   const { client, deleted, raw } = fakeClient()
   const listeners = new Set<ConversationWatchListener>()
   const linked = new Set<string>()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; LarkBridge only calls watch, linkedChat, start and send
+  const cancelSpy = vi.fn(async () => ({ outcome: 'accepted' as const }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; LarkBridge only calls watch, linkedChat, start, send and cancel
   const seam = {
     watch: (_host: unknown, listener: ConversationWatchListener) => {
       listeners.add(listener)
@@ -124,7 +129,8 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
       linked.add(key.externalId)
       return { initial: { outcome: 'accepted' } }
     },
-    send: async () => send
+    send: async () => send,
+    cancel: cancelSpy
   } as unknown as ExternalConversationSeam
   const store = new LarkStateStore(':memory:')
   const owed: JournalConnectorReplyRow[] = []
@@ -167,6 +173,17 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
       teammateContext: []
     }) as unknown as LarkRoutedMessage
   const externalId = larkConversationExternalId(APP, 'oc_dm')
+  const startTurn = (at: number, deliveryId?: string) => {
+    for (const listener of listeners) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only kind, conversation, at and deliveryId
+      listener({
+        kind: 'turn-started',
+        conversation: { source: 'lark', externalId },
+        at,
+        ...(deliveryId ? { deliveryId } : {})
+      } as never)
+    }
+  }
   const endTurn = (overrides?: Record<string, unknown>) => {
     for (const listener of listeners) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only kind, conversation and turn-ended fields
@@ -206,6 +223,9 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
     sent,
     deleted,
     journal,
+    externalId,
+    cancelSpy,
+    startTurn,
     endTurn,
     emitActivity,
     advanceNow,
@@ -285,7 +305,7 @@ describe('LarkBridge status card recall', () => {
     emitActivity('Running tests…')
     await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
 
-    owed.push(answeredRow(2, 'oc_dm'))
+    owed.push(answeredRow(1, 'oc_dm', 'ans-steered'), answeredRow(2, 'oc_dm', 'ans-steered'))
     await bridge.drainReplies(APP)
 
     expect(deleted).toEqual([])
@@ -294,6 +314,66 @@ describe('LarkBridge status card recall', () => {
       'om_card_1',
       expect.objectContaining({ schema: '2.0' })
     )
+    close()
+  })
+
+  it('keeps the status card live and rebinds Stop when a mid-turn follow-up becomes its own turn', async () => {
+    const {
+      bridge,
+      routed,
+      owed,
+      deleted,
+      externalId,
+      cancelSpy,
+      startTurn,
+      endTurn,
+      emitActivity,
+      advanceNow,
+      store,
+      raw,
+      close
+    } = setup({ outcome: 'accepted' })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    startTurn(1001, 'om_msg_0001')
+    await bridge.dispatchInbound(routed('om_msg_0002'))
+    expect(raw.sendMessage).toHaveBeenCalledTimes(1)
+
+    // Turn 1 patches om_card_1 with turnId 1001.
+    advanceNow(10_000)
+    emitActivity('Working on 1…')
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
+
+    // Turn 1 ends answering only om_msg_0001: its reply posts standalone, and om_card_1 stays live for om_msg_0002.
+    owed.push(answeredRow(1, 'oc_dm'))
+    endTurn({ turnId: 1001, answerDeliveryId: 'om_msg_0001' })
+    await vi.waitFor(() => expect(raw.sendMessage).toHaveBeenCalledTimes(2))
+    expect(deleted).toEqual([])
+    expect(raw.patchCardMessage).toHaveBeenCalledTimes(1)
+    expect(store.listPendingStatusCards(APP).map((c) => c.deliveryIds)).toEqual([['om_msg_0002']])
+
+    // Turn 2 starts for om_msg_0002: tapping Stop on om_card_1 targets turnId 2002 even with stale button payload 1001.
+    startTurn(2002, 'om_msg_0002')
+    await bridge.cancelConversation(APP, externalId, 'om_card_1', 1001)
+    expect(cancelSpy).toHaveBeenLastCalledWith(
+      expect.anything(),
+      { source: 'lark', externalId },
+      expect.any(String),
+      2002
+    )
+
+    // Turn 2's activity updates om_card_1, and Turn 2's answer patches om_card_1 in place.
+    advanceNow(10_000)
+    emitActivity('Working on 2…')
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(2))
+    owed.push(answeredRow(2, 'oc_dm'))
+    endTurn({ turnId: 2002, answerDeliveryId: 'om_msg_0002' })
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(3))
+    expect(raw.patchCardMessage).toHaveBeenLastCalledWith(
+      'om_card_1',
+      expect.objectContaining({ schema: '2.0' })
+    )
+    expect(deleted).toEqual([])
+    expect(store.listPendingStatusCards(APP)).toEqual([])
     close()
   })
 

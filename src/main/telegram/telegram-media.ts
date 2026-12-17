@@ -1,12 +1,15 @@
 // Telegram attachment adapter (20 MB Bot API limit) on the shared inbound pipeline, and reply.md upload.
+import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
 import {
   formatInboundPromptWithAttachments,
   InboundAttachmentError,
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
+import type { TelegramRoutedMessage } from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
+import { telegramReplyAccount } from './telegram-bridge-delivery'
 import {
   buildReplyDocumentSummary,
   escapeTelegramHtml,
@@ -193,4 +196,29 @@ export function sendReplyDocument(
     messageThreadId,
     replyToMessageId
   })
+}
+
+export function buildTelegramStartInput(
+  routed: TelegramRoutedMessage,
+  text: string,
+  images: string[]
+): ConnectorStartInput {
+  return {
+    agent: routed.bot.agent,
+    target: { kind: 'bot', botId: routed.bot.id },
+    prompt: text,
+    asker: {
+      userId: routed.senderId,
+      name: routed.senderName,
+      role: routed.role,
+      place: {
+        kind: routed.isDm ? 'direct_message' : 'group_message',
+        id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`
+      },
+      text,
+      context: routed.context
+    },
+    reply: { account: telegramReplyAccount(routed.target.telegramBotId) },
+    ...(images.length > 0 ? { images } : {})
+  }
 }

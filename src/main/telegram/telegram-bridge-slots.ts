@@ -5,9 +5,8 @@ import type { ConnectorAckReactions } from '../external-conversations/connector-
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
-import type { TelegramConversationTarget, TelegramRoutedMessage } from './telegram-addressing'
+import type { TelegramConversationTarget } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { buildStopKeyboard, telegramReplyAccount } from './telegram-bridge-delivery'
@@ -170,8 +169,13 @@ export async function finishTelegramTurns(
     if (matched.length > 0) {
       let first: TelegramTurnSlot | undefined
       for (const slot of matched) {
-        const finished = await ui.finishSlot(externalId, slot)
-        first ??= finished
+        if (ui.trimSlotDeliveries(slot, ids)) {
+          await ui.persist(slot)
+          first ??= slot
+        } else {
+          const finished = await ui.finishSlot(externalId, slot)
+          first ??= finished
+        }
       }
       return first
     }
@@ -202,12 +206,9 @@ export async function finishAdmittedTelegramTurns(params: {
   }
   const retiredIds = retired.flatMap((s) => s.deliveryIds)
   // Snapshot ack reactions before awaiting deletes so messages arriving meanwhile keep 👀.
-  const clearAcks =
-    retiredIds.length > 0
-      ? ackReactions.clear(botId, retiredIds)
-      : kept.length
-        ? Promise.resolve()
-        : ackReactions.clearConversation(botId, externalId)
+  const clearAcks = kept.length
+    ? ackReactions.clear(botId, retiredIds)
+    : ackReactions.clearConversation(botId, externalId)
   await Promise.all([
     ...retired.map((slot) =>
       client ? ui.retireSlot(slot) : Promise.resolve(ui.stopSlot(slot, true))
@@ -251,31 +252,6 @@ export async function sweepTelegramOrphanStatuses(params: {
   }
 }
 
-export function buildTelegramStartInput(
-  routed: TelegramRoutedMessage,
-  text: string,
-  images: string[]
-): ConnectorStartInput {
-  return {
-    agent: routed.bot.agent,
-    target: { kind: 'bot', botId: routed.bot.id },
-    prompt: text,
-    asker: {
-      userId: routed.senderId,
-      name: routed.senderName,
-      role: routed.role,
-      place: {
-        kind: routed.isDm ? 'direct_message' : 'group_message',
-        id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`
-      },
-      text,
-      context: routed.context
-    },
-    reply: { account: telegramReplyAccount(routed.target.telegramBotId) },
-    ...(images.length > 0 ? { images } : {})
-  }
-}
-
 /** Handles turn-ended fallback delivery, drain, and slot/ack cleanup for one Telegram conversation. */
 export async function settleTelegramTurnEnd(params: {
   ui: TelegramTurnUi
@@ -304,14 +280,32 @@ export async function settleTelegramTurnEnd(params: {
         : ackReactions.clearConversation(botId, extId, true)
   })
   const head = ui.turns.get(externalId)?.[0]
+  const headIdsBefore = head ? [...head.deliveryIds] : []
   await params.drainReplies(telegramBotId)
   // Same head means the drain answered nothing here; otherwise the head is the next queued message.
   // While a retry waits, the reply may still be owed, and its retry closes this slot itself.
-  if (head && ui.turns.get(externalId)?.[0] === head && !retryTimers.has(telegramBotId)) {
+  const drainTrimmed = Boolean(head && headIdsBefore.some((id) => !head.deliveryIds.includes(id)))
+  if (
+    head &&
+    ui.turns.get(externalId)?.[0] === head &&
+    !drainTrimmed &&
+    !retryTimers.has(telegramBotId)
+  ) {
     const clearAck = !fallbackDelivered && !(event.stateOnly && params.hasJournal)
-    await ui.finishSlot(externalId)
-    if (clearAck) {
-      await ackReactions.clear(telegramBotId, head.deliveryIds)
+    const endedId =
+      event.answerDeliveryId && head.deliveryIds.includes(event.answerDeliveryId)
+        ? event.answerDeliveryId
+        : undefined
+    if (endedId && ui.trimSlotDeliveries(head, new Set([endedId]))) {
+      await ui.persist(head)
+      if (clearAck) {
+        await ackReactions.clear(telegramBotId, [endedId])
+      }
+    } else {
+      await ui.finishSlot(externalId)
+      if (clearAck) {
+        await ackReactions.clear(telegramBotId, head.deliveryIds)
+      }
     }
   }
 }

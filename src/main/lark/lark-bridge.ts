@@ -21,13 +21,12 @@ import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
 import { patchLiveStatusCard } from './lark-status-card-patch'
-import { cancelLarkConversation } from './lark-status-card-updater'
+import { cancelLarkConversation, settleLarkTurnEnd } from './lark-status-card-updater'
 import {
   bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
   openLarkMessageTurn,
   releaseLarkTurn,
-  toActiveLarkTurnUi,
   type LarkTurnUi
 } from './lark-status-cards'
 import {
@@ -247,21 +246,9 @@ export class LarkBridge {
     })
   }
 
-  cancelConversation = (
-    appId: string,
-    externalId: string,
-    openMessageId?: string,
-    cardTurnId?: number
-  ) =>
-    cancelLarkConversation(
-      this.deps,
-      this.turnUi,
-      appId,
-      externalId,
-      this.now(),
-      openMessageId,
-      cardTurnId
-    )
+  cancelConversation(appId: string, extId: string, msgId?: string, turnId?: number) {
+    return cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
+  }
 
   private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
     if (event.kind === 'snapshot' || event.conversation.source !== 'lark') {
@@ -310,9 +297,15 @@ export class LarkBridge {
       return
     }
     if (event.kind === 'turn-ended') {
-      const ended = this.turnUi.shiftTurn(externalId)
-      const active = ended ? toActiveLarkTurnUi(ended) : undefined
-      await this.drainer.handleTurnEnded(parsed.appId, event, active, this.now())
+      await settleLarkTurnEnd(
+        this.turnUi,
+        this.ackReactions,
+        this.drainer,
+        parsed.appId,
+        event,
+        Boolean(this.deps.replyJournal?.()),
+        this.now()
+      )
     }
   }
 }
