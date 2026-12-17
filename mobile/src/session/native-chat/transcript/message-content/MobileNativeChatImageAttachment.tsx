@@ -152,7 +152,12 @@ function ImageAttachmentContent({
     // A retry keeps the row's place and says it is working; the read can wait up to 15 s.
     const loading = t('chat.nativeChatProse.imageLoading', 'Loading image…')
     return (
-      <View ref={thumb} accessible accessibilityLabel={`${label}. ${loading}`}>
+      <View
+        ref={thumb}
+        accessible
+        accessibilityLabel={`${label}. ${loading}`}
+        accessibilityLiveRegion="polite"
+      >
         <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>{placeholder}</Text>
         <Text style={[styles.imageRetry, { fontSize: typography.metaSize * fontScale }]}>
           {loading}
@@ -179,6 +184,8 @@ function ImageAttachmentContent({
         ref={thumb}
         style={({ pressed }) => pressed && pressedStyle}
         onPress={retry}
+        // Only a retry's outcome is announced, not every failed image as the chat first draws.
+        accessibilityLiveRegion={round > 0 ? 'polite' : 'none'}
         onLongPress={onLongPress}
         accessibilityRole="button"
         accessibilityLabel={`${label}. ${unavailable}`}
