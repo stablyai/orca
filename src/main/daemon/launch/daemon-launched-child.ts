@@ -48,7 +48,11 @@ export function launchedDaemonHandle({
   child,
   identity
 }: LaunchedDaemonChild): DaemonProcessHandle {
-  return { launchNonce: identity.launchNonce, shutdown: () => terminateLaunchedDaemonChild(child) }
+  return {
+    launchNonce: identity.launchNonce,
+    observedIdentity: identity,
+    shutdown: () => terminateLaunchedDaemonChild(child)
+  }
 }
 
 export async function launchDaemonChild(

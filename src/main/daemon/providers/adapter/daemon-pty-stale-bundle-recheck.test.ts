@@ -129,3 +129,33 @@ it('recycles stale packaged daemons on Windows and Linux desktops too, never in 
     expect(resolveStaleDaemonRecycleVersion()).toBeNull()
   }
 })
+
+it('disconnects client and skips respawn when disposed mid-stale-probe', async () => {
+  live = { sessions: 0, relays: 0 }
+  const { adapter, respawns } = staleAdapter()
+  const connectGate = Promise.withResolvers<void>()
+  let connected = false
+  Object.assign(adapter, {
+    client: {
+      ensureConnected: async () => {
+        await connectGate.promise
+        connected = true
+      },
+      disconnect: () => {
+        connected = false
+      },
+      request: async () => ({ sessions: [], liveRelays: 0 })
+    }
+  })
+
+  adapter.watchStaleBundleDaemon()
+  const tick = vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS)
+  await Promise.resolve()
+  await Promise.resolve()
+  adapter.dispose()
+  connectGate.resolve()
+  await tick
+
+  expect(connected).toBe(false)
+  expect(respawns).toEqual([])
+})

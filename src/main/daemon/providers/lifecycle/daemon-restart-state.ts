@@ -1,5 +1,7 @@
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { RetiredMacPrimary } from '../../executable-host/macos/macos-retired-primary'
+import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import type { DaemonSpawner } from '../../launch/daemon-spawner'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 
 export class LocalPtyProviderChangedError extends Error {
@@ -100,4 +102,26 @@ export function runCoalescedDaemonRestart(
   })
   restartInFlight = { options, result }
   return result
+}
+
+/** Wait for any concurrent spawner start and abort restart if a different daemon became owner. */
+export async function assertRestartSpawnerOwner(
+  spawner: Pick<DaemonSpawner, 'waitForIdleStart' | 'getHandle'>,
+  expectedOwner: DaemonEndpointIdentity,
+  assertActive: () => void
+): Promise<void> {
+  await spawner.waitForIdleStart()
+  assertActive()
+  const handle = spawner.getHandle()
+  if (!handle) {
+    return
+  }
+  const ownerChanged = handle.observedIdentity
+    ? !sameEndpointIdentity(handle.observedIdentity, expectedOwner)
+    : Boolean(handle.launchNonce && handle.launchNonce !== expectedOwner.launchNonce)
+  if (ownerChanged) {
+    throw new DaemonEndpointOwnershipError(
+      'Terminal restart found a different daemon than expected'
+    )
+  }
 }

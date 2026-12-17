@@ -124,6 +124,9 @@ export async function holdDaemonAdoptionLease(
     }
     await reconcileDaemonPidOwnership(client, pidPath)
     const leased = typeof handle === 'function' ? handle(actualIdentity) : handle
+    if (actualIdentity && !leased.observedIdentity) {
+      leased.observedIdentity = actualIdentity
+    }
     leased.releaseAdoptionLease = () => client.disconnect()
     return leased
   } catch (error) {

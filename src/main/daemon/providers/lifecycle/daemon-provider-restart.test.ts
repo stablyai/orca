@@ -1,5 +1,10 @@
 import type * as endpointAdoption from '../../launch/daemon-endpoint-adoption'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import { DaemonSpawner } from '../../launch/daemon-spawner'
 import { restartDaemon } from './daemon-provider-restart'
 
 const sessions = new Set<string>()
@@ -20,14 +25,19 @@ const lazyRelayClient = { name: 'lazy', getDaemonIdentity: () => relay }
 let connectedRelay: typeof lazyRelayClient | null
 const stoppedRelayHosts: unknown[] = []
 
+let activeSpawner: Pick<
+  DaemonSpawner,
+  'getHandle' | 'resetRespawnWindow' | 'resetHandle' | 'waitForIdleStart' | 'ensureRunning'
+> = {
+  getHandle: () => ({ launchNonce: primary.launchNonce, shutdown: async () => {} }),
+  resetRespawnWindow: () => {},
+  resetHandle: () => {},
+  waitForIdleStart: async () => {},
+  ensureRunning
+}
+
 vi.mock('./daemon-provider-state', () => ({
-  getDaemonSpawner: () => ({
-    getHandle: () => ({ launchNonce: primary.launchNonce }),
-    resetRespawnWindow: () => {},
-    resetHandle: () => {},
-    waitForIdleStart: async () => {},
-    ensureRunning
-  }),
+  getDaemonSpawner: () => activeSpawner,
   getDaemonProvider: () => adapter,
   getDaemonLifecycleEpoch: () => 0,
   getFullDaemonShutdownSeq: () => 0,
@@ -67,12 +77,27 @@ vi.mock('../../launch/daemon-protocol-cleanup', () => ({
 }))
 
 describe('daemon restart', () => {
+  const dirs: string[] = []
+
   beforeEach(() => {
     sessions.clear()
     sessions.add('session-1')
     stoppedRelayHosts.length = 0
     connectedRelay = lazyRelayClient
+    activeSpawner = {
+      getHandle: () => ({ launchNonce: primary.launchNonce, shutdown: async () => {} }),
+      resetRespawnWindow: () => {},
+      resetHandle: () => {},
+      waitForIdleStart: async () => {},
+      ensureRunning
+    }
     vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('preserves live sessions if cleanup aborts before dispatching shutdown', async () => {
@@ -103,5 +128,47 @@ describe('daemon restart', () => {
     expect(stoppedRelayHosts).toHaveLength(1)
     expect(stoppedRelayHosts[0]).toBe(primaryRelayClient)
     warn.mockRestore()
+  })
+
+  it('waits for an in-flight spawner start and rejects restart instead of discarding a concurrent fresh owner', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-restart-overlap-'))
+    dirs.push(dir)
+    const freshOwner = { pid: 303, startedAtMs: 3_000, launchNonce: 'concurrent-fresh-B' }
+    const gate = Promise.withResolvers<void>()
+    let launchSeq = 0
+    const realSpawner = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async () => {
+        launchSeq++
+        if (launchSeq === 1) {
+          return {
+            launchNonce: primary.launchNonce,
+            observedIdentity: primary,
+            shutdown: async () => {}
+          }
+        }
+        await gate.promise
+        return {
+          launchNonce: freshOwner.launchNonce,
+          observedIdentity: freshOwner,
+          shutdown: async () => {}
+        }
+      }
+    })
+    await realSpawner.ensureRunning()
+    activeSpawner = realSpawner
+
+    // Start a concurrent respawn that settles while restart waits before cleanup.
+    realSpawner.resetHandle()
+    const inFlightRespawn = realSpawner.ensureRunning()
+    cleanupDaemonForProtocol.mockResolvedValue({ cleaned: true, killedCount: 0 })
+
+    const restartPromise = restartDaemon(confirmed)
+    gate.resolve()
+    await inFlightRespawn
+
+    await expect(restartPromise).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+    expect(cleanupDaemonForProtocol).not.toHaveBeenCalled()
+    expect(realSpawner.getHandle()?.observedIdentity).toEqual(freshOwner)
   })
 })

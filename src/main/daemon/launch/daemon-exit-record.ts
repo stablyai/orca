@@ -5,7 +5,8 @@ export type DaemonExitRecord = {
   atMs: number
 }
 
-let lastDaemonExit: DaemonExitRecord | null = null
+const MAX_DAEMON_EXIT_RECORDS = 16
+const recentDaemonExits = new Map<number, DaemonExitRecord>()
 // An older exit (a planned restart, say) must not be blamed for a later, unrelated death.
 const DAEMON_EXIT_RECORD_TTL_MS = 60_000
 
@@ -17,9 +18,18 @@ type ExitEmitter = {
   on(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown
 }
 
+function pruneExpiredDaemonExits(nowMs: number): void {
+  for (const [pid, record] of recentDaemonExits) {
+    if (nowMs - record.atMs > DAEMON_EXIT_RECORD_TTL_MS) {
+      recentDaemonExits.delete(pid)
+    }
+  }
+}
+
 export function watchLaunchedDaemonExit(child: ExitEmitter, pid: number): void {
-  // A predecessor's exit (a planned restart, say) must not be blamed on this daemon's later death.
-  lastDaemonExit = null
+  // Only drop an older record for the same reused PID so a replacement child becoming ready
+  // cannot erase its predecessor's exit before deferred respawn diagnostics consume it.
+  recentDaemonExits.delete(pid)
   let seen = false
   try {
     child.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
@@ -27,8 +37,19 @@ export function watchLaunchedDaemonExit(child: ExitEmitter, pid: number): void {
         return
       }
       seen = true
-      lastDaemonExit = { pid, code, signal, atMs: Date.now() }
-      console.warn(`[daemon] Daemon process ${pid} exited: ${describeDaemonExit(lastDaemonExit)}`)
+      const nowMs = Date.now()
+      pruneExpiredDaemonExits(nowMs)
+      const record: DaemonExitRecord = { pid, code, signal, atMs: nowMs }
+      recentDaemonExits.delete(pid)
+      recentDaemonExits.set(pid, record)
+      while (recentDaemonExits.size > MAX_DAEMON_EXIT_RECORDS) {
+        const oldestPid = recentDaemonExits.keys().next().value
+        if (oldestPid === undefined) {
+          break
+        }
+        recentDaemonExits.delete(oldestPid)
+      }
+      console.warn(`[daemon] Daemon process ${pid} exited: ${describeDaemonExit(record)}`)
     })
   } catch {
     // Diagnostics only: a launch must never fail because its exit could not be watched.
@@ -40,19 +61,30 @@ export function takeLastDaemonExit(
   nowMs = Date.now(),
   expectedPid?: number | null
 ): DaemonExitRecord | null {
-  const exit = lastDaemonExit
-  if (!exit) {
+  pruneExpiredDaemonExits(nowMs)
+  // Explicit `null` means no verified PID was identified: never wildcard-consume another daemon's exit.
+  if (expectedPid === null) {
     return null
   }
-  if (nowMs - exit.atMs > DAEMON_EXIT_RECORD_TTL_MS) {
-    lastDaemonExit = null
-    return null
+  if (typeof expectedPid === 'number') {
+    const exit = recentDaemonExits.get(expectedPid) ?? null
+    if (exit) {
+      recentDaemonExits.delete(expectedPid)
+    }
+    return exit
   }
-  if (expectedPid != null && exit.pid !== expectedPid) {
-    return null
+  let latest: DaemonExitRecord | null = null
+  for (const record of recentDaemonExits.values()) {
+    latest = record
   }
-  lastDaemonExit = null
-  return exit
+  if (latest) {
+    recentDaemonExits.delete(latest.pid)
+  }
+  return latest
+}
+
+export function clearDaemonExitRecords(): void {
+  recentDaemonExits.clear()
 }
 
 export function describeDaemonExit(exit: Pick<DaemonExitRecord, 'code' | 'signal'>): string {

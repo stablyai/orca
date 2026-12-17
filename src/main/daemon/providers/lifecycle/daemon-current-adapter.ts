@@ -1,117 +1,142 @@
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import {
+  getHostDaemonLaunchSignal,
+  isHostStoppingOrShuttingDown
+} from '../../../startup/quit/host-shutdown-state'
 import { takeDaemonAdoptionLeaseRelease } from '../../launch/daemon-endpoint-adoption'
-import { daemonDiedRespawnMessage } from '../../launch/daemon-exit-record'
 import { DaemonCrashLoopError } from '../../launch/daemon-respawn-throttle'
 import {
   getDaemonPidPath,
   type DaemonConnectionInfo,
   type DaemonSpawner
 } from '../../launch/daemon-spawner'
-import { trackDaemonRetired } from '../../observability/daemon-lifecycle-event'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonRespawnReason } from '../adapter/daemon-pty-adapter-options'
+import {
+  emitPendingDeath,
+  getDeathTracker,
+  incarnationFromHandle,
+  incarnationFromIdentity,
+  markKeyRetired,
+  sameObservedIncarnation,
+  selectActiveIncarnation
+} from './daemon-death-tracker'
 import { isDaemonRestartInFlight, LocalPtyProviderChangedError } from './daemon-restart-state'
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError'
 }
 
+function isShutdownOrAborted(launchSignal: AbortSignal, error?: unknown): boolean {
+  return (
+    launchSignal.aborted ||
+    isHostStoppingOrShuttingDown() ||
+    (error !== undefined && isAbortError(error))
+  )
+}
+
+/** Mark an incarnation retired after a user-initiated restart so stale auth cannot emit `died_respawn`. */
+export function noteDaemonIncarnationRetiredByRestart(
+  spawner: DaemonSpawner,
+  identity: DaemonEndpointIdentity
+): void {
+  const tracker = getDeathTracker(spawner)
+  const retired = incarnationFromIdentity(identity)
+  if (!retired) {
+    return
+  }
+  markKeyRetired(tracker, retired.key)
+  if (tracker.pending && sameObservedIncarnation(tracker.pending, retired)) {
+    tracker.pending = null
+  }
+}
+
 export function createCurrentDaemonRespawnHandler(
   spawner: DaemonSpawner,
   getLastAuthenticatedIdentity?: () => DaemonEndpointIdentity | null
 ): (reason: DaemonRespawnReason) => Promise<(() => void) | undefined> {
-  // Track the dead incarnation across retries so each live daemon death emits at most one
-  // `died_respawn` event, never on crash-loop polls, host-shutdown aborts, or same-survivor re-adoption.
-  let pendingDiedRetirement = false
-  let pendingDiedKey: string | null = null
-  let pendingDiedNonce: string | null = null
-  let pendingDiedPid: number | null = null
-  let lastReportedDeadKey: string | null = null
-
-  const clearPendingDeath = (): void => {
-    pendingDiedRetirement = false
-    pendingDiedKey = null
-    pendingDiedNonce = null
-    pendingDiedPid = null
-  }
-
-  const emitPendingDeath = (): void => {
-    if (!pendingDiedRetirement) {
-      return
-    }
-    if (pendingDiedKey !== null) {
-      lastReportedDeadKey = pendingDiedKey
-    }
-    const deadPid = pendingDiedPid
-    clearPendingDeath()
-    console.warn(daemonDiedRespawnMessage(undefined, deadPid))
-    trackDaemonRetired('died_respawn')
-  }
+  const tracker = getDeathTracker(spawner)
 
   return async (reason) => {
     if (isDaemonRestartInFlight()) {
       throw new LocalPtyProviderChangedError()
     }
+    const launchSignal = getHostDaemonLaunchSignal()
+
     if (reason !== 'daemon_died') {
+      const handleBefore = incarnationFromHandle(spawner.getHandle())
+      const authBefore = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
       // Preserve the live handle if throttled so a subsequent death is still observed.
       await spawner.ensureRunning(undefined, undefined, undefined, {
         clearHandleOnAdmit: true,
         replaceReason: reason
       })
-      clearPendingDeath()
-      return takeDaemonAdoptionLeaseRelease(spawner.getHandle())
+      const nextHandle = spawner.getHandle()
+      const release = takeDaemonAdoptionLeaseRelease(nextHandle)
+      const nextInc = incarnationFromHandle(nextHandle)
+      if (tracker.pending) {
+        const readoptedPending =
+          nextHandle?.adopted === true &&
+          nextInc !== null &&
+          sameObservedIncarnation(nextInc, tracker.pending)
+        if (readoptedPending) {
+          tracker.pending = null
+        } else if (!isShutdownOrAborted(launchSignal)) {
+          emitPendingDeath(tracker)
+        }
+      }
+      if (nextInc) {
+        for (const prior of [handleBefore, authBefore]) {
+          if (prior?.key && !sameObservedIncarnation(prior, nextInc)) {
+            markKeyRetired(tracker, prior.key)
+          }
+        }
+      }
+      return release
     }
 
-    const handleBefore = spawner.getHandle()
-    const authIdentity = getLastAuthenticatedIdentity?.() ?? null
-    const liveNonceBefore = handleBefore?.launchNonce || authIdentity?.launchNonce || null
-    const deadKeyBefore =
-      liveNonceBefore !== null
-        ? `nonce:${liveNonceBefore}`
-        : authIdentity !== null
-          ? `pid:${authIdentity.pid}:${authIdentity.startedAtMs}`
-          : null
-    const matchedAuthPid =
-      authIdentity &&
-      (liveNonceBefore === null ||
-        !authIdentity.launchNonce ||
-        authIdentity.launchNonce === liveNonceBefore)
-        ? authIdentity.pid
-        : null
-    const hadLiveDaemon = handleBefore !== null || authIdentity !== null
-    if (hadLiveDaemon && (deadKeyBefore === null || deadKeyBefore !== lastReportedDeadKey)) {
-      pendingDiedRetirement = true
-      pendingDiedKey = deadKeyBefore
-      pendingDiedNonce = liveNonceBefore
-      pendingDiedPid = matchedAuthPid
+    const handleInc = incarnationFromHandle(spawner.getHandle())
+    const authInc = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
+    const active = selectActiveIncarnation(handleInc, authInc, tracker)
+    if (active) {
+      if (tracker.pending && active.key && tracker.pending.key !== active.key) {
+        const priorKeys = [
+          ...(tracker.pending.key ? [tracker.pending.key] : []),
+          ...(tracker.pending.supersededKeys ?? [])
+        ]
+        tracker.pending = {
+          ...active,
+          supersededKeys: [...(active.supersededKeys ?? []), ...priorKeys]
+        }
+      } else if (!tracker.pending || (active.pid !== null && tracker.pending.pid === null)) {
+        tracker.pending = active
+      }
     }
     spawner.resetHandle()
 
     try {
       await spawner.ensureRunning()
     } catch (error) {
-      if (
-        !(error instanceof DaemonCrashLoopError) &&
-        !isHostShuttingDown() &&
-        !isAbortError(error)
-      ) {
-        emitPendingDeath()
+      if (!(error instanceof DaemonCrashLoopError) && !isShutdownOrAborted(launchSignal, error)) {
+        emitPendingDeath(tracker)
       }
       throw error
     }
 
     const nextHandle = spawner.getHandle()
+    const release = takeDaemonAdoptionLeaseRelease(nextHandle)
+    const nextInc = incarnationFromHandle(nextHandle)
     const readoptedSameSurvivor =
       nextHandle?.adopted === true &&
-      pendingDiedNonce !== null &&
-      nextHandle.launchNonce === pendingDiedNonce
+      tracker.pending !== null &&
+      nextInc !== null &&
+      sameObservedIncarnation(nextInc, tracker.pending)
     if (readoptedSameSurvivor) {
-      clearPendingDeath()
-    } else {
-      emitPendingDeath()
+      tracker.pending = null
+    } else if (!isShutdownOrAborted(launchSignal)) {
+      emitPendingDeath(tracker)
     }
-    return takeDaemonAdoptionLeaseRelease(nextHandle)
+    return release
   }
 }
 

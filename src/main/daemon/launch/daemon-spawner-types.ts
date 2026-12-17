@@ -31,6 +31,8 @@ export type DaemonProcessHandle = {
   quarantine?: 'host-image-severed'
   /** Only a fresh child can inherit the launching desktop's elevated token. */
   launchNonce?: string
+  /** Observed daemon identity for diagnostics/dedupe; does not confer launch ownership. */
+  observedIdentity?: DaemonEndpointIdentity
   adopted?: true
   /** The process is ours, but a live handover brought work from another generation. */
   inheritedSessions?: true
