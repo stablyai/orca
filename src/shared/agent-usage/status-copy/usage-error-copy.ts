@@ -1,8 +1,14 @@
-import type { ProviderRateLimits, UsageRateLimitMetadata } from '../rate-limits/rate-limit-types'
+import type { UsageRateLimitMetadata } from '../rate-limits/rate-limit-types'
 import { getProviderDisplayName } from '../display/usage-provider-windows'
+import {
+  getCodebuddyUsageStatusLabel,
+  getDelegatedCliRefreshProvider
+} from './delegated-cli-usage-copy'
 import { describeOwnerNotSetUp, getOwnerNotSetUpLabel } from './owner-not-set-up-copy'
-import { formatRateLimitUserFacingError } from './rate-limit-user-facing-error'
-import { formatKimiSessionExpired } from './kimi-session-expired-copy'
+import {
+  formatRateLimitUserFacingError,
+  getKnownRateLimitErrorKey
+} from './rate-limit-user-facing-error'
 import {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable
@@ -62,15 +68,23 @@ function isUsageAuthError(message: string | null): boolean {
   return Boolean(message && USAGE_AUTH_ERROR_PATTERNS.some((pattern) => pattern.test(message)))
 }
 
-function getDelegatedCliRefreshProvider(
-  p: UsageStatusCopySource
-): Extract<ProviderRateLimits['provider'], 'grok' | 'kimi' | 'codebuddy'> | null {
-  if (p.usageMetadata?.failureKind !== 'delegated-refresh-required') {
+const KIMI_SESSION_EXPIRED_KEYS: ReadonlySet<string> = new Set([
+  'auto.lib.rateLimits.errors.kimiSessionExpiredLocal',
+  'auto.lib.rateLimits.errors.kimiSessionExpiredWsl',
+  'auto.lib.rateLimits.errors.kimiSessionExpiredWslDefault'
+])
+
+/** Kimi's expired-session copy, which names where to run kimi (this computer or a WSL distro); null for other errors. */
+export function formatKimiSessionExpired(
+  p: UsageStatusCopySource,
+  t: UsageCopyTranslate
+): string | null {
+  if (p.provider !== 'kimi') {
     return null
   }
-  // Only these providers require a CLI-run credential rotation; Claude reports the same kind in-app.
-  return p.provider === 'grok' || p.provider === 'kimi' || p.provider === 'codebuddy'
-    ? p.provider
+  const key = getKnownRateLimitErrorKey(p.error)
+  return key && KIMI_SESSION_EXPIRED_KEYS.has(key)
+    ? formatRateLimitUserFacingError(p.error, t)
     : null
 }
 
@@ -94,8 +108,9 @@ export function getProviderUsageStatusLabel(
   if (delegatedCliProvider === 'kimi') {
     return t('auto.components.status.bar.tooltip.f90b3d7a16', 'Run Kimi to refresh')
   }
-  if (delegatedCliProvider === 'codebuddy') {
-    return t('auto.components.status.bar.tooltip.codebuddyRefreshLabel', 'Run CodeBuddy to refresh')
+  const codebuddyLabel = getCodebuddyUsageStatusLabel(p, delegatedCliProvider, t)
+  if (codebuddyLabel !== null) {
+    return codebuddyLabel
   }
   if (isCodexUsageWaitingForCodex(p)) {
     return t('auto.components.status.bar.tooltip.codex.waiting.label', 'Updates when Codex runs')
@@ -146,10 +161,6 @@ export function getProviderUsageStatusLabel(
     p.usageMetadata?.failureKind === 'stale-token'
   ) {
     return t('auto.components.status.bar.tooltip.minimax.expired.label', 'Sign-in expired')
-  }
-  // A rejected CodeBuddy login needs a re-login, not another fetch.
-  if (p.provider === 'codebuddy' && p.usageMetadata?.failureKind === 'stale-token') {
-    return t('auto.components.status.bar.tooltip.codebuddySigninExpiredLabel', 'Sign-in expired')
   }
   // Cursor-agent owns token rotation; signing into its CLI repairs expiry, not another Orca fetch.
   if (p.provider === 'cursor' && p.usageMetadata?.failureKind === 'stale-token') {
