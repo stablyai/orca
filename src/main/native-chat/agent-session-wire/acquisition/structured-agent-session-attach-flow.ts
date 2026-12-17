@@ -9,7 +9,7 @@ import {
   failedAcquisitionSettlement,
   preSpawnFailureInWords
 } from './structured-agent-session-failed-create-refusal'
-import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import type * as Provider from '../providers/structured-agent-session-adapter'
 
 import type {
   AgentSessionAttachResult,
@@ -18,7 +18,7 @@ import type {
 import { agentSessionLeaseAdmitsWriter } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice as Permission } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   admitAttachOrRefuse,
   attachJournal,
@@ -60,7 +60,7 @@ export type AttachedOwner = 'acquired' | 'kept' | 'none'
 
 export type AttachFlowInput = {
   store: AgentSessionRecordStore
-  adapter: StructuredAgentSessionAdapter
+  adapter: Provider.StructuredAgentSessionAdapter
   agents: Pick<StructuredAgentRegistry, 'definition'>
   logger: StructuredAgentSessionLogger
   stateDirectory?: string
@@ -84,16 +84,15 @@ export type AttachFlowInput = {
   startupOptions?: Readonly<Record<string, string>>
   /** See `StructuredAgentSessionStartupAttempt.accountFence`. */
   accountFence?: AgentSessionAccountHome
-  launchPermissionMode?: (
-    record: AgentSessionRecord
-  ) => Promise<AgentChatPermissionChoice | undefined>
+  restartAccountCurrent?: Provider.RestartAccountCheck
+  launchPermissionMode?: (record: AgentSessionRecord) => Promise<Permission | undefined>
   /** Publish journal before new-owner sends; distinguish newly starting, retained live and resting owners. */
   onAttached: (
     attached: AttachedJournal,
     acquisitionGeneration: string | null,
     owner: AttachedOwner,
     /** The account the spawned child launched under, as far as its adapter reports one. */
-    launched: { accountHome?: AgentSessionAccountHome; accountKey?: string }
+    launched: { accountHome?: AgentSessionAccountHome; accountKey?: string; accountTarget?: string }
   ) => Promise<void> | void
   /** Wait outside commits for sink drains/provider reads. */
   beforePublish?: (owner: AttachedOwner) => Promise<void>
@@ -151,7 +150,7 @@ export async function performAttach(
   ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
     let record: AgentSessionRecord
     let acquisitionGeneration: string | null = null
-    let launched: { accountHome?: AgentSessionAccountHome; accountKey?: string } = {}
+    let launched: Parameters<AttachFlowInput['onAttached']>[3] = {}
     let owner: AttachedOwner = 'kept'
     let reservedRecord: AgentSessionRecord | null = null
     let unsupportedReservationSettlementAttempted = false
@@ -207,15 +206,16 @@ export async function performAttach(
         // Successful creates replay at rest after their child ends; next send starts another.
         owner = 'none'
       } else {
-        const acquired = await withAgentSessionCreatePhase('acquire_owner', input.recordPhase, () =>
+        const {
+          record: acquiredRecord,
+          acquisitionGeneration: nextGeneration,
+          ...rest
+        } = await withAgentSessionCreatePhase('acquire_owner', input.recordPhase, () =>
           acquireOwner(input, record)
         )
-        record = acquired.record
-        acquisitionGeneration = acquired.acquisitionGeneration
-        launched = {
-          ...(acquired.accountHome ? { accountHome: acquired.accountHome } : {}),
-          ...(acquired.accountKey !== undefined ? { accountKey: acquired.accountKey } : {})
-        }
+        record = acquiredRecord
+        acquisitionGeneration = nextGeneration
+        launched = rest
         owner = 'acquired'
       }
     } catch (error) {

@@ -4,6 +4,7 @@ import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-
 // Recover earlier-process queued sends before any handover; running commands block input.
 
 import { beginStructuredAgentSessionInputHandover } from './structured-agent-session-input-handover'
+import { withLiveBatchTurn } from '../providers/structured-agent-session-dispatch-input'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
@@ -114,17 +115,13 @@ export class StructuredAgentSessionDeliveryLoop {
           }
           continue
         }
-        if (prepared.readiness) {
-          await prepared.readiness.wait()
+        const { readiness, before, awaited, clientMessageId } = prepared
+        if (readiness) {
+          await readiness.wait()
         }
-        await prepared.before
+        await before
         const handed = await owned(() =>
-          this.handOver(
-            sessionId,
-            prepared.awaited,
-            prepared.clientMessageId,
-            prepared.readiness !== null
-          )
+          this.handOver(sessionId, awaited, clientMessageId, readiness !== null)
         )
         if (handed === 'stop') {
           return
@@ -183,6 +180,16 @@ export class StructuredAgentSessionDeliveryLoop {
     const oldest = await selectableStructuredSubmission(session.journal, work)
     if (!oldest || (session.child && work && structuredAgentSessionCommandRunning(work))) {
       return this.stop(sessionId)
+    }
+    // Automatic queue delivery assigns the card a fresh submission ID.
+    const selection = session.restartSelection
+    if (
+      selection &&
+      oldest.origin === 'host' &&
+      oldest.queuedMessageId === (selection.cardId ?? selection.messageId)
+    ) {
+      selection.cardId = oldest.queuedMessageId
+      selection.messageId = oldest.clientMessageId
     }
     if (this.deps.startFlights?.get(sessionId)) {
       return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
@@ -281,16 +288,16 @@ export class StructuredAgentSessionDeliveryLoop {
     if (session.child !== awaitedChild || awaitedChild.close) {
       return 'continue'
     }
-    return (
-      (await beginStructuredAgentSessionInputHandover(
+    const handOver = (bound: typeof next) =>
+      beginStructuredAgentSessionInputHandover(
         this.deps,
         sessionId,
         session,
         awaitedChild,
-        next,
+        bound,
         () => this.disposed
-      )) ?? 'continue'
-    )
+      )
+    return (await withLiveBatchTurn(session.journal, next, handOver)) ?? 'continue'
   }
 
   private async fail(
