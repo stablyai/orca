@@ -18,6 +18,7 @@ import type {
   ClaimOptions,
   ClaimResult,
   ClaimTarget,
+  OwnershipMoveFailedRetry,
   TransferReason
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import { commitOwnershipTransferSync, type CommitMutationFn } from './window-ownership-commit'
@@ -91,6 +92,8 @@ export async function executeWindowClaim(params: {
 export type ClaimTransferPlan = {
   /** The first claim picks the window kind and its initial view. */
   readonly claims: readonly ClaimableWindowClaim[]
+  /** Un-deduplicated claims for Move anyway retry so evicted children stay in the batch. */
+  readonly retryItems?: readonly WindowClaim[]
   readonly mutate: CommitMutationFn
   readonly workspacesIn: (diff: WorkspaceOwnerDiff) => WorkspaceIdentity[]
   readonly parentWindowKey: (
@@ -195,6 +198,15 @@ export async function transferClaimsToWindow(params: {
       locked,
       quiesceTimeoutMs,
       targetWindowKey,
+      getClosingWindows: () =>
+        new Set(params.plan(targetWindowKey).mutate(state.currentWindowClaims()).windowsToClose),
+      discardUnsavedBrowserPages: opts.discardUnsavedBrowserPages,
+      retry: {
+        kind: 'claim',
+        items: livePlan.retryItems ?? livePlan.claims,
+        target,
+        ...(opts.dropPoint ? { dropPoint: opts.dropPoint } : {})
+      },
       commit: ({ heldInputByPty, deliveredHeldPtys, quiescedWorkspacesBySource, allowReQuiesce }) =>
         commitOwnershipTransferSync({
           state,
@@ -241,13 +253,17 @@ export async function executeClaimMutationReconcile(params: {
   readonly mutate: CommitMutationFn
   readonly reason: TransferReason
   readonly quiesceTimeoutMs: number
+  readonly beforeCommit?: () => boolean
   readonly skipQuiesceForWindows?: ReadonlySet<string>
   readonly skipCloseWindows?: boolean
+  readonly discardUnsavedBrowserPages?: boolean
+  readonly retry?: OwnershipMoveFailedRetry
 }): Promise<boolean> {
   const { state, ports, mutate, quiesceTimeoutMs } = params
   const previewMutation = mutate(state.currentWindowClaims())
   const previewPlan = state.planMutation(ports, previewMutation.windows)
   const locked = new Set<WorkspaceIdentity>(previewPlan.diff.changes.map((c) => c.workspace))
+  const protectClosing = params.reason === 'release' || params.reason === 'window-closed'
   state.lockWorkspaces(locked)
   try {
     const result = await quiesceAndCommitLoop({
@@ -256,7 +272,15 @@ export async function executeClaimMutationReconcile(params: {
       initialChanges: previewPlan.diff.changes,
       locked,
       quiesceTimeoutMs,
+      beforeCommit: params.beforeCommit,
       skipQuiesceForWindows: params.skipQuiesceForWindows,
+      ...(protectClosing
+        ? {
+            getClosingWindows: () => new Set(mutate(state.currentWindowClaims()).windowsToClose),
+            discardUnsavedBrowserPages: params.discardUnsavedBrowserPages,
+            retry: params.retry
+          }
+        : {}),
       commit: ({ heldInputByPty, deliveredHeldPtys, quiescedWorkspacesBySource, allowReQuiesce }) =>
         commitOwnershipTransferSync({
           state,

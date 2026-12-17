@@ -17,6 +17,7 @@ import {
   chatFoldSummary,
   chatRunningCount,
   chatWaitingCount,
+  isConnectorChatOrigin,
   type BotChatTreeChat
 } from '../../../../shared/bots/bot-chat-tree'
 import {
@@ -225,10 +226,7 @@ export function BotChatTreeGroup({
   const foldable = unfolded !== null && chat.runningTotal + chat.finishedTotal > 0
   const open = foldable && unfolded === true
   const { workers, more, read } = chatsTabWorkers(chat, limit)
-  const source =
-    chat.origin === 'slack' || chat.origin === 'linear' || chat.origin === 'github'
-      ? CONNECTOR_SOURCE_NAMES[chat.origin]
-      : null
+  const source = isConnectorChatOrigin(chat.origin) ? CONNECTOR_SOURCE_NAMES[chat.origin] : null
   // A side chat has no title until its first turn.
   const title = chat.title || t('bots.chats.untitled', 'New chat')
   const chatName = [source, title].filter(Boolean).join(' · ')

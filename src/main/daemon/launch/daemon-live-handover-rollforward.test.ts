@@ -127,7 +127,7 @@ describe.skipIf(process.platform === 'win32')(
           legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
           current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
         })
-        expect(migrated).toBe(false)
+        expect(migrated).toBe('skipped')
         expect(daemonA.host.listSessions()).toHaveLength(1)
         expect(daemonC.host.listSessions()).toHaveLength(0)
 
@@ -190,7 +190,14 @@ describe.skipIf(process.platform === 'win32')(
       }
       const dir = await mkdtemp(join(tmpdir(), 'orca-daemon-ho-postclaim-'))
       tempDirs.push(dir)
-      configureDetachedRustPtyHost(dir)
+      let ownershipChecked = false
+      let retired = false
+      configureDetachedRustPtyHost(dir, {
+        isOwnedByAnotherDaemon: async () => {
+          ownershipChecked = true
+          return false
+        }
+      })
 
       const sock69 = join(dir, 'daemon-v69.sock')
       const tok69 = join(dir, 'daemon-v69.token')
@@ -202,6 +209,9 @@ describe.skipIf(process.platform === 'win32')(
         socketPath: sock69,
         tokenPath: tok69,
         protocolVersion: 69,
+        onRpcShutdown: () => {
+          retired = true
+        },
         spawnSubprocess: (opts) => createPtySubprocess(opts)
       })
       const daemonC = new DaemonServer({
@@ -225,6 +235,13 @@ describe.skipIf(process.platform === 'win32')(
       const requestSpy = vi
         .spyOn(DaemonClient.prototype, 'request')
         .mockImplementation(async function (this: DaemonClient, type, payload, timeoutMs, signal) {
+          if (type === 'completeHandoverRetirement') {
+            // Lose the request before delivery and replace the published identity.
+            await writeFile(pid69, 'replacement')
+            await writeFile(tok69, 'replacement')
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+            throw new Error('retirement request lost')
+          }
           const result = await originalRequest.call(this, type, payload, timeoutMs, signal)
           if (
             type === 'exportHandoverState' &&
@@ -350,7 +367,13 @@ describe.skipIf(process.platform === 'win32')(
           legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
           current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
         })
-        expect(migrated).toBe(true)
+        expect(migrated).toBe('unknown')
+        await vi.waitFor(() => expect(ownershipChecked).toBe(true))
+        await vi.advanceTimersByTimeAsync(22_000)
+        vi.useRealTimers()
+        await vi.waitFor(() => expect(retired).toBe(true))
+        expect(await readFile(pid69, 'utf8')).toBe('replacement')
+        expect(await readFile(tok69, 'utf8')).toBe('replacement')
         expect(resumeCalls).toBe(2)
         expect(claimCalls).toBe(1)
         expect(daemonA.host.listSessions()).toHaveLength(0)
@@ -451,6 +474,7 @@ describe.skipIf(process.platform === 'win32')(
         await clientC.request('kill', { sessionId: 'sess-bad-output' })
         clientC.disconnect()
       } finally {
+        vi.useRealTimers()
         connectSpy.mockRestore()
         resumeSpy.mockRestore()
         requestSpy.mockRestore()

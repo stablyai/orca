@@ -153,7 +153,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         this.wslDistroByPtyId.delete(ptyId)
       }
       // Restored/discovered PTYs bypass registerPty, so bind URL enrichment here.
-      advertisedUrlWatcher.bindPty(ptyId, worktreeId)
+      advertisedUrlWatcher.bindPty(ptyId, worktreeId, pty.connectionId)
       this.onPtyWorkspaceAssigned(pty)
       if (pty.connected) {
         this.onPtyConnectedLive(ptyId)
@@ -239,7 +239,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       this.setPtyManagementTitleFromObservedTitle(pty, state.title, observedAt)
     }
     // Bind URL enrichment at the common worktree-resolution point, including restore and controller discovery.
-    advertisedUrlWatcher.bindPty(ptyId, worktreeId)
+    advertisedUrlWatcher.bindPty(ptyId, worktreeId, pty.connectionId)
     if (!prior?.connected && pty.connected) {
       this.onPtyConnectedLive(ptyId)
     }

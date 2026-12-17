@@ -1,7 +1,9 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 
 export type CombinedDiffSectionRowKeys = {
+  baselineReloads: readonly number[]
   allSectionsCollapsed: boolean
   /** Virtualizer item key per section index, pre-built so `getItemKey` is an array read. */
   rowKeys: readonly string[]
@@ -23,6 +25,7 @@ export function buildCombinedDiffSectionRowKey(section: DiffSection, generation:
 
 const EMPTY_ROW_KEYS: CombinedDiffSectionRowKeys = {
   allSectionsCollapsed: true,
+  baselineReloads: [],
   rowKeys: [],
   structureRevision: 0
 }
@@ -48,6 +51,7 @@ function scanCombinedDiffSectionRowKeys(
   const previousCache = patchable ? previous! : null
   const previousRowKeys = previousCache?.value.rowKeys ?? null
   const rowKeys: string[] = Array.from({ length: sections.length })
+  let baselineReloads: number[] | undefined
   let collapsedCount = previousCache?.collapsedCount ?? 0
   let changed = previousCache === null
   for (let index = 0; index < sections.length; index += 1) {
@@ -55,6 +59,14 @@ function scanCombinedDiffSectionRowKeys(
     if (previousCache !== null && previousCache.sections[index] === section) {
       rowKeys[index] = previousRowKeys![index]!
       continue
+    }
+    // Only a transition into clean + stale needs a reload. Typing again re-arms it.
+    if (section.baselineStale && !hasUnsavedEdit(section)) {
+      const prior = previous?.sections[index]
+      if (prior?.key !== section.key || !prior.baselineStale || hasUnsavedEdit(prior)) {
+        baselineReloads ??= []
+        baselineReloads.push(index)
+      }
     }
     if (previousCache?.sections[index]?.collapsed === true) {
       collapsedCount -= 1
@@ -73,13 +85,23 @@ function scanCombinedDiffSectionRowKeys(
   }
 
   if (!changed && previousCache !== null) {
-    return { collapsedCount, generation, sections, value: previousCache.value }
+    const value = previousCache.value
+    if (!baselineReloads && !value.baselineReloads.length) {
+      return { collapsedCount, generation, sections, value }
+    }
+    return {
+      collapsedCount,
+      generation,
+      sections,
+      value: { ...value, baselineReloads: baselineReloads ?? [] }
+    }
   }
   return {
     collapsedCount,
     generation,
     sections,
     value: {
+      baselineReloads: baselineReloads ?? EMPTY_ROW_KEYS.baselineReloads,
       allSectionsCollapsed: collapsedCount === sections.length,
       rowKeys,
       structureRevision: (previous?.value.structureRevision ?? 0) + 1

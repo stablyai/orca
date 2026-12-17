@@ -4,7 +4,10 @@ import { useMobileUnresolvedFailureRows } from '../status/use-mobile-unresolved-
 import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
 import { useMemo, useRef } from 'react'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
+import {
+  mobileStructuredAgentSessionWorking,
+  preWorkAgent
+} from './mobile-structured-agent-session-working'
 import {
   runningStructuredAgentSessionTurnId,
   structuredAgentSessionQueueSendsNext
@@ -57,16 +60,10 @@ export function useMobileStructuredAgentSession(
   const { agent, client, pairedHostClient: paired, connected, sessionId, enabled } = args
   const { sourceIdentity = '', onSendError, hostSupport, onCommandsChanged } = args
   const queueCapable = hostSupport?.queuedMessages === true
-  const queueFollowUps = useQueueFollowUps(
-    client,
-    connected && enabled,
-    sessionId,
-    paired,
-    enabled,
-    args.botChat
-  )
+  const online = enabled && connected
+  const queueFollowUps = useQueueFollowUps(client, online, sessionId, paired, enabled, args.botChat)
   const sessionKey = structuredChatTranscriptIdentity(sourceIdentity, sessionId)
-  const statusFeedEnabled = enabled && connected && hostSupport?.statusFeed === true
+  const statusFeedEnabled = online && hostSupport?.statusFeed === true
   const { effectiveAgent, stagedTargetSelection, hostStopping } =
     useMobileStructuredSessionHostContext({
       ...args,
@@ -119,12 +116,8 @@ export function useMobileStructuredAgentSession(
     queuedMessages,
     confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport)
   })
-  const transcript = useMobileStructuredTranscript(
-    effectiveAgent,
-    state,
-    sends.optimistic,
-    sessionKey
-  )
+  const optimistic = sends.optimistic
+  const transcript = useMobileStructuredTranscript(effectiveAgent, state, optimistic, sessionKey)
   const { clearing, transcriptItems, messages, receipts } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
   const isWorking = mobileStructuredAgentSessionWorking(state)
@@ -213,6 +206,7 @@ export function useMobileStructuredAgentSession(
     composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText }
   })
   const busy = isWorking || queueSendsNext
+  const liveQueue = online && state.status === 'ready' && savedAt === null
   const queued = useMobileStructuredQueuedMessageControls({
     ...args,
     ...queuedMessageControlHostFlags(hostSupport),
@@ -223,6 +217,8 @@ export function useMobileStructuredAgentSession(
     journalItems: state.items,
     transcriptShown: messages.length > 0,
     queueCurrent: state.status !== 'loading' && savedAt === null,
+    nextWhileMonitoring:
+      liveQueue && backgroundTasks.view.isMonitoring ? state.nextQueuedMessageId : null,
     batchWorking: busy || sendsOut.sending(),
     batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
     batchStopping: turnIndicator.stopping,
@@ -231,7 +227,7 @@ export function useMobileStructuredAgentSession(
     submissions: state.submissions,
     agentWorking: isWorking,
     chatActive: enabled,
-    enabled: enabled && connected,
+    enabled: online,
     mutate
   })
   const requestCancel = useMobileStructuredRequestCancel(common)
@@ -295,6 +291,7 @@ export function useMobileStructuredAgentSession(
     }),
     unresolvedFailureRows: useMobileUnresolvedFailureRows(state.items),
     promptSuggestion: sessionState.promptSuggestion,
+    preWorkAgent: preWorkAgent(sessionState, transcript, busy, queued, harnessSwitchBase),
     harnessSwitch: {
       ...harnessSwitchBase,
       queuedSwitchAgent: queuedAgentSwitch(queued.cards)?.agent ?? null
