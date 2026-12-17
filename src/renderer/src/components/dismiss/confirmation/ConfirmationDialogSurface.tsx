@@ -147,6 +147,7 @@ export function ConfirmationDialogSurface({
     <Dialog open={activeRequest !== null} onOpenChange={(open) => !open && settle(false)}>
       <DialogContent
         size="confirm"
+        scrollable
         surface={options?.surface}
         className={options?.aboveMenus ? 'z-[80]' : undefined}
         overlayClassName={options?.aboveMenus ? 'z-[80]' : undefined}
