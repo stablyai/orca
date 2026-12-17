@@ -38,9 +38,12 @@ vi.mock('../providers/kimi/kimi-fetcher', () => ({ fetchKimiRateLimits: vi.fn() 
 vi.mock('../providers/codebuddy/codebuddy-fetcher', () => ({
   fetchCodebuddyRateLimits: unavailable('codebuddy')
 }))
-vi.mock('../providers/codebuddy/codebuddy-credentials', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  getCodebuddyAuthDir: () => '/nonexistent-codebuddy-auth'
+// No auth dir and no watch paths: the CodeBuddy credential watcher must never touch real
+// fs here — a real stat settles past the refresh await points and starves the focus retry.
+vi.mock('../providers/codebuddy/codebuddy-credentials', () => ({
+  getCodebuddyAuthDir: () => null,
+  codebuddyCredentialWatchPaths: () => [],
+  readCodebuddyCredentialDigest: async () => null
 }))
 vi.mock('../providers/minimax/minimax-fetcher', () => ({
   fetchMiniMaxRateLimits: unavailable('minimax')
