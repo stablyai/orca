@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
-import { lstat, readdir, rm } from 'node:fs/promises'
+import { readdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
@@ -21,7 +21,10 @@ import {
   PRE_SHARE_DATABASES_DIR,
   SET_ASIDE_ROLLOUTS_DIR
 } from '../../codex/history/shared-store/codex-account-history-cleanup-manifest'
-import { ManagedCodexHomeTemporarilyUnavailableError } from './host-codex-managed-home-ownership'
+import {
+  isManagedCodexHomeProvenAbsent,
+  ManagedCodexHomeTemporarilyUnavailableError
+} from './host-codex-managed-home-ownership'
 import type { CodexManagedHomePath } from './codex-managed-home-path'
 
 const WSL_MANAGED_HOME_TIMEOUT_MS = 5_000
@@ -97,16 +100,6 @@ async function removeManagedHomeKeepingSharedHistory(home: string): Promise<bool
   return (await readdir(home, { withFileTypes: true })).some(kept)
 }
 
-/** Permission and I/O errors leave the home's state unknown, so only a missing path counts. */
-async function isDefinitelyAbsent(path: string): Promise<boolean> {
-  try {
-    await lstat(path)
-    return false
-  } catch (error) {
-    return isDefinitiveAbsence(error)
-  }
-}
-
 function removeManagedHomeTreeSync(targetPath: string): void {
   // Retry transient Windows locks held by login descendants to avoid orphaning the home.
   rmSync(targetPath, {
@@ -116,6 +109,8 @@ function removeManagedHomeTreeSync(targetPath: string): void {
     retryDelay: WINDOWS_RM_RETRY_DELAY_MS
   })
 }
+
+export type ManagedHomeRemoval = 'removed' | 'left' | 'refused'
 
 export class CodexManagedHomeLifecycle {
   constructor(private readonly paths: CodexManagedHomePath) {}
@@ -179,14 +174,14 @@ export class CodexManagedHomeLifecycle {
     await this.safeRemove(managedHomePath, accountId)
   }
 
-  /** False when the home may still be on disk. */
-  async safeRemove(candidatePath: string, expectedAccountId: string): Promise<boolean> {
+  /** `left`: deletion failed in a home Orca owns; `refused`: one it could not confirm it owns. */
+  async safeRemove(candidatePath: string, expectedAccountId: string): Promise<ManagedHomeRemoval> {
     let managedHomePath: string
     try {
       managedHomePath = await this.paths.assert(candidatePath, expectedAccountId)
     } catch (error) {
       console.warn('[codex-accounts] Refusing to remove untrusted managed home:', error)
-      return await isDefinitelyAbsent(candidatePath)
+      return (await isManagedCodexHomeProvenAbsent(candidatePath, error)) ? 'removed' : 'refused'
     }
 
     const wslHome = parseWslUncPath(managedHomePath)
@@ -206,20 +201,20 @@ export class CodexManagedHomeLifecycle {
         }
       } catch (error) {
         console.warn('[codex-accounts] Failed to remove managed home:', error)
-        return false
+        return 'left'
       }
-      return true
+      return 'removed'
     }
 
     try {
       if (await removeManagedHomeKeepingSharedHistory(managedHomePath)) {
-        return true
+        return 'removed'
       }
       removeManagedHomeTreeSync(managedHomePath)
     } catch (error) {
       // Cleanup failures must not mask the original error.
       console.warn('[codex-accounts] Failed to remove managed home:', error)
-      return false
+      return 'left'
     }
 
     // Remove the account directory left after deleting its home leaf.
@@ -233,7 +228,7 @@ export class CodexManagedHomeLifecycle {
     } catch {
       // Best-effort cleanup
     }
-    return true
+    return 'removed'
   }
 
   private async tryCreateWslHome(

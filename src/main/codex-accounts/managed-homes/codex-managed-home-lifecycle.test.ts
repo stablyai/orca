@@ -32,6 +32,6 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     writeFileSync(join(home, 'auth.json'), '{}')
     chmodSync(root, 0o000)
 
-    await expect(lifecycle.safeRemove(home, 'account-a')).resolves.toBe(false)
+    await expect(lifecycle.safeRemove(home, 'account-a')).resolves.toBe('refused')
   }
 )

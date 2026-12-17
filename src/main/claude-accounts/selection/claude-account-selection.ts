@@ -169,7 +169,7 @@ export class ClaudeAccountSelection {
     await assertClaudeRemovalEmail(
       expectedEmail,
       account,
-      () => this.list().accounts.find((entry) => entry.id === accountId)?.email ?? account.email
+      this.runtimeAuth.router.accountHome(accountId)
     )
     const settings = this.store.getSettings()
     const target = getClaudeSelectionTargetForAccount(account)

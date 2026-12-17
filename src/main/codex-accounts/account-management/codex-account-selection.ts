@@ -16,6 +16,7 @@ import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-re
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
 import { codexHomeEmailForRemoval, codexHomeLeftMessage } from './codex-removal-identity'
+import type { ManagedHomeRemoval } from '../managed-homes/codex-managed-home-lifecycle'
 import {
   assertManagedAccountEmail,
   normalizeManagedAccountDisplayName,
@@ -54,7 +55,10 @@ type CodexAccountSelectionDependencies = {
     expectedAccountId: string
   ) => Promise<ResolvedCodexIdentity>
   /** False when the home could stay on disk with its sign-in. */
-  removeManagedHome: (candidatePath: string, expectedAccountId: string) => Promise<boolean>
+  removeManagedHome: (
+    candidatePath: string,
+    expectedAccountId: string
+  ) => Promise<ManagedHomeRemoval>
   discardResetAttempts: (accountId: string) => Promise<void>
 }
 
@@ -127,7 +131,7 @@ export class CodexAccountSelection {
       this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
     }
 
-    const homeRemoved = await this.dependencies.removeManagedHome(
+    const homeRemoval = await this.dependencies.removeManagedHome(
       account.managedHomePath,
       account.id
     )
@@ -149,9 +153,9 @@ export class CodexAccountSelection {
       )
     }
     const state = await this.snapshot()
-    return homeRemoved
+    return homeRemoval === 'removed'
       ? state
-      : { ...state, cleanupWarning: codexHomeLeftMessage(account.managedHomePath) }
+      : { ...state, cleanupWarning: codexHomeLeftMessage(account.managedHomePath, homeRemoval) }
   }
 
   /** Names only; the account's record, home and selection stay untouched. */
