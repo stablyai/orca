@@ -1,6 +1,11 @@
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { inspectProcessSignal } from '../../endpoint/identity/daemon-process-inspection'
 
+/** Windows needs incarnation-aware exit proof before drained generations can retire automatically. */
+export function supportsLegacyDaemonExitProof(): boolean {
+  return process.platform !== 'win32'
+}
+
 /** Keeps the pid each legacy daemon last answered with; the client forgets it on disconnect. */
 export class LegacyDaemonExitProof {
   private readonly pids = new WeakMap<DaemonPtyAdapter, number>()
@@ -23,7 +28,9 @@ export class LegacyDaemonExitProof {
         ? adapter.getLastAuthenticatedDaemonIdentity()?.pid
         : undefined) ?? this.pids.get(adapter)
     return (
-      process.platform !== 'win32' && pid !== undefined && inspectProcessSignal(pid) === 'missing'
+      supportsLegacyDaemonExitProof() &&
+      pid !== undefined &&
+      inspectProcessSignal(pid) === 'missing'
     )
   }
 }

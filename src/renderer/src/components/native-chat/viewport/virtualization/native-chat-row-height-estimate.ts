@@ -44,9 +44,6 @@ export type NativeChatRowTypography = {
   charsPerLine: number
   /** Spacing and controls relative to the default; bounded separately from message text. */
   spacingScale: number
-  /** No pointer hovers here (touch), so every reply keeps its action row in flow; elsewhere only
-   *  the latest does and earlier ones show theirs over the gap below. */
-  noHover?: boolean
 }
 export const DEFAULT_ROW_TYPOGRAPHY: NativeChatRowTypography = {
   lineHeightPx: 22,
@@ -54,20 +51,20 @@ export const DEFAULT_ROW_TYPOGRAPHY: NativeChatRowTypography = {
   spacingScale: 1
 }
 const PROSE_MIN_LINES = 1
-/** The bubble's padding; its hover-only copy and time row takes no height where a pointer hovers. */
+/** The bubble's padding. */
 const USER_BUBBLE_CHROME_PX = 20
-/** That row in flow where nothing hovers: its 24px buttons and the 2px gap above them. */
-const USER_META_ROW_PX = 26
+/** In-flow user footer: `gap-0.5` + `mt-0.5` (4px) above `h-6` (24px). */
+const USER_META_ROW_PX = 28
 const USER_FOLD_TOGGLE_PX = 24
 const IMAGE_STRIP_PX = 88
 /** Header margin and vertical padding; its summary can occupy two text lines. */
 const TOOL_RUN_CHROME_PX = 16
 /** A reasoning row draws only its one-line trigger (`min-h-6`) until opened; opening remeasures it. */
 const COLLAPSED_REASONING_PX = 24
-/** A collapsed one-line event, agent mail, handoff, or bot update fold row (`h-6` / `min-h-6`). */
-export const NATIVE_CHAT_ONE_LINE_ROW_PX = 24
-/** One clamped `Needs you` row (`py-1` + `Button size="xs"` `h-6`) and the `gap-1.5` between items. */
-const NEEDS_YOU_ROW_PX = 32
+/** A collapsed one-line event, agent mail, handoff, or bot update fold row (`h-7` / `min-h-7`). */
+export const NATIVE_CHAT_ONE_LINE_ROW_PX = 28
+/** One clamped `Needs you` row (`min-h-7`, matching other timeline rows) and the `gap-1.5` between items. */
+const NEEDS_YOU_ROW_PX = NATIVE_CHAT_ONE_LINE_ROW_PX
 const NEEDS_YOU_GAP_PX = 6
 const SUBAGENT_ROW_PX = 32
 export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
@@ -76,8 +73,8 @@ const STATUS_ROW_PX = 28
 const TURN_BAR_PX = 24
 const TURN_DIFF_PX = 28
 const RECEIPT_PX = 56
-/** The response's action row under its words (`h-5`). */
-const AGENT_CONTROLS_PX = 20
+/** In-flow response action row: `mt-2` (8px) + `h-5` (20px). */
+const AGENT_CONTROLS_PX = 28
 const ROW_MIN_PX = 24
 /** The gap between blocks (`gap-4`). Charge it inside a row only; the virtualizer owns inter-row
  *  gaps, which would otherwise compound drift. */
@@ -240,7 +237,7 @@ export function estimateNativeChatRowHeight(
           ? (NATIVE_CHAT_USER_MESSAGE_FOLDED_PX + USER_FOLD_TOGGLE_PX) * scale
           : content.textLines * typography.lineHeightPx
     if (content.role === 'user' && content.textLines > 0) {
-      height += (USER_BUBBLE_CHROME_PX + (typography.noHover ? USER_META_ROW_PX : 0)) * scale
+      height += (USER_BUBBLE_CHROME_PX + USER_META_ROW_PX) * scale
     }
     if (content.imageCount > 0) {
       height += IMAGE_STRIP_PX * scale

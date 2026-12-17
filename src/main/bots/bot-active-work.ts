@@ -11,8 +11,9 @@ import {
   isBotItemSnoozed
 } from '../../shared/bots/bot-items'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { BotAgent } from '../../shared/bot-types'
 import type { BotWorkerSummary } from '../../shared/bots/bot-work-list'
-import { fenceQuotedText } from '../../shared/quoted-text-fence'
+import { fenceQuotedText, quotedFor } from '../../shared/quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { BOT_ORCA_CLI } from './bot-preamble'
 import { cleanBotWorkText } from './bot-work-turn-note'
@@ -118,8 +119,8 @@ export function botIdleItemsNote(
 const nothingRuns = (item: ItemRead): boolean =>
   item.status === 'working' && !botItemHasLiveWake(item)
 
-const title = (text: string | null): string =>
-  JSON.stringify(sliceAtCodeUnitLimit(cleanBotWorkText(text ?? ''), BOT_ACTIVE_WORK.titleChars))
+const title = (text: string | null, agent: BotAgent | undefined): string =>
+  quotedFor(agent, sliceAtCodeUnitLimit(cleanBotWorkText(text ?? ''), BOT_ACTIVE_WORK.titleChars))
 
 function itemPrs(item: Pick<BotItem, 'links'>): string {
   const prs = item.links.flatMap((link) =>
@@ -148,8 +149,16 @@ export function botActiveWorkSection(
     unread = 0,
     unreadPlanned = 0,
     now = Date.now(),
-    staleDays = BOT_ITEM_DEFAULT_STALE_DAYS
-  }: { unread?: number; unreadPlanned?: number; now?: number; staleDays?: number | null } = {}
+    staleDays = BOT_ITEM_DEFAULT_STALE_DAYS,
+    agent
+  }: {
+    unread?: number
+    unreadPlanned?: number
+    now?: number
+    staleDays?: number | null
+    /** The agent of the turn the section is for. */
+    agent?: BotAgent
+  } = {}
 ): BotActiveWorkSection {
   // An item its owner snoozed is hidden until then, here as in Items.
   const items = all.filter((item) => !isBotItemSnoozed(item, now))
@@ -157,7 +166,7 @@ export function botActiveWorkSection(
   const itemRow = (item: (typeof items)[number], label: string): Row => {
     const days = staleAge(item)
     const prs = itemPrs(item)
-    const base = `#${item.number} ${label}: ${title(item.title)}${prs}`
+    const base = `#${item.number} ${label}: ${title(item.title, agent)}${prs}`
     return {
       id: `#${item.number}`,
       state: `${item.status}${days !== null ? ':stale' : ''}${prs}`,
@@ -166,7 +175,7 @@ export function botActiveWorkSection(
     }
   }
   const workerRow = (worker: BotWorkerSummary, label: string): Row => {
-    const line = `dispatch:${worker.dispatchId} ${label}: ${title(worker.title)}${workerPr(worker)}`
+    const line = `dispatch:${worker.dispatchId} ${label}: ${title(worker.title, agent)}${workerPr(worker)}`
     return {
       id: `dispatch:${worker.dispatchId}`,
       state: `${worker.state}${workerPr(worker)}`,
@@ -219,7 +228,9 @@ export function botActiveWorkSection(
     ...items
       .filter((item) => item.status === 'waiting')
       .toSorted((a, b) => a.lastActivityAt - b.lastActivityAt)
-      .map((item) => itemRow(item, item.wait ? `waiting on ${title(item.wait.text)}` : 'waiting')),
+      .map((item) =>
+        itemRow(item, item.wait ? `waiting on ${title(item.wait.text, agent)}` : 'waiting')
+      ),
     ...own
       .filter(
         (worker) =>
@@ -261,7 +272,7 @@ export function botActiveWorkSection(
             number: item.number,
             key: item.lastEventId,
             chatId: item.chat.id,
-            line: needsYouLine(item)
+            line: needsYouLine(item, agent)
           }
         ]
       : []
@@ -309,45 +320,7 @@ export function botActiveWorkSection(
 }
 
 /** `#12 "title" asks: "…"`: its question line (`--ask`), else its comment's first line. */
-function needsYouLine(item: ItemRead): string {
+function needsYouLine(item: ItemRead, agent: BotAgent | undefined): string {
   const ask = item.question?.decisions?.[0]?.question || item.question?.gist || ''
-  return `#${item.number} ${title(item.title)}${ask ? ` asks: ${title(ask)}` : ''}`
-}
-
-const FEEDS_MEMO_MAX = 500
-
-/** What a turn's chat last got from each per-turn section, by chat. */
-export type TurnSectionsMemo = Map<string, (BotActiveWorkSection | null)[]>
-
-/**
- * A turn's sections as one, resent when any changed. A slot whose read timed out (undefined) keeps
- * what the chat last got, so a slow read neither flips the key nor hides what it knows; a
- * nothing-live section is said only to a chat that last heard of live work.
- */
-export function joinedTurnSections(
-  memo: TurnSectionsMemo,
-  sessionId: string,
-  fresh: readonly (BotActiveWorkSection | null | undefined)[]
-): BotActiveWorkSection | null {
-  const before = memo.get(sessionId) ?? []
-  const slots = fresh.map((section, index) =>
-    section === undefined ? (before[index] ?? null) : section
-  )
-  memo.delete(sessionId)
-  memo.set(sessionId, slots)
-  if (memo.size > FEEDS_MEMO_MAX) {
-    memo.delete(memo.keys().next().value ?? '')
-  }
-  const said = slots.filter(
-    (section, index): section is BotActiveWorkSection =>
-      section !== null &&
-      (section.key !== NOTHING_LIVE_KEY ||
-        (before[index]?.key ?? NOTHING_LIVE_KEY) !== NOTHING_LIVE_KEY)
-  )
-  return said.length === 0
-    ? null
-    : {
-        text: said.map(({ text }) => text).join('\n\n'),
-        key: JSON.stringify(slots.map((section) => section?.key ?? null))
-      }
+  return `#${item.number} ${title(item.title, agent)}${ask ? ` asks: ${title(ask, agent)}` : ''}`
 }

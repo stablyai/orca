@@ -3,7 +3,15 @@ import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-execut
 import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
 import { recordSelfInitiatedTreeKill } from '../crash-reporting/process-exits/self-initiated-tree-kill-log'
 import { hasActiveRustPtyHostClient } from '../pty/rust-pty-host/pty-backend'
-import { windowsJobObjectApi } from './windows-job-object'
+import {
+  assignHostProcessToKillOnCloseJobWithNative,
+  assignHostProcessToStrictKillOnCloseJobWithNative,
+  assignProcessToHostKillOnCloseJobWithNative,
+  canReleaseHostProcessKillOnCloseJob,
+  releaseHostProcessKillOnCloseJob
+} from './windows-host-job'
+
+export { canReleaseHostProcessKillOnCloseJob, releaseHostProcessKillOnCloseJob }
 import {
   getPtyActiveProcessLimit,
   setConfiguredPtyActiveProcessLimit
@@ -163,72 +171,18 @@ export async function listPtyJobProcessIdsAsync(proc: IPty): Promise<readonly nu
 }
 
 /** Assign the terminal daemon to a separate kill-on-close job before its first PTY; existing children cannot join retroactively. Do this in the spawn path after readiness to avoid loading ConPTY during startup. Never assign app-main: sessions must survive its crashes. Per-PTY jobs stay non-kill-on-close to preserve clean-exit background children. Refused nesting returns false (#9195/#10415). */
-let hostJobAssigned: boolean | null = null
-// Pin fallback N-API job externals for process lifetime so GC never closes the handle and kills the host.
-let retainedHostJob: unknown = null
-let retainedStrictHostJob: unknown = null
-
-function assignHostViaJobObjectAddon(allowBreakaway: boolean): boolean {
-  const api = windowsJobObjectApi()
-  if (!api) {
-    return false
-  }
-  try {
-    const job = api.createKillOnCloseJob(allowBreakaway)
-    if (!job) {
-      return false
-    }
-    if (!api.assignProcessToJob(job, process.pid)) {
-      return false
-    }
-    if (allowBreakaway) {
-      retainedHostJob = job
-    } else {
-      retainedStrictHostJob = job
-    }
-    return true
-  } catch {
-    return false
-  }
+export function assignHostProcessToKillOnCloseJob(): boolean {
+  return assignHostProcessToKillOnCloseJobWithNative(nativeLoader)
 }
 
-export function assignHostProcessToKillOnCloseJob(): boolean {
-  if (hostJobAssigned !== null) {
-    return hostJobAssigned
-  }
-  hostJobAssigned = assignHostProcessOnce()
-  return hostJobAssigned
+/** Enroll an adopted detached Rust PTY host into this daemon's kill-on-close job (Windows 8+ nested jobs). */
+export function assignProcessToHostKillOnCloseJob(pid: number): boolean {
+  return assignProcessToHostKillOnCloseJobWithNative(pid)
 }
 
 /** Native messaging helpers must inherit ownership even when they request breakaway. */
 export function assignHostProcessToStrictKillOnCloseJob(): boolean {
-  if (retainedStrictHostJob !== null) {
-    return true
-  }
-  const native = nativeLoader()
-  if (typeof native?.assignCurrentProcessToStrictJob === 'function') {
-    try {
-      if (native.assignCurrentProcessToStrictJob()) {
-        return true
-      }
-    } catch {}
-  }
-  return assignHostViaJobObjectAddon(false)
-}
-
-function assignHostProcessOnce(): boolean {
-  if (retainedHostJob !== null) {
-    return true
-  }
-  const native = nativeLoader()
-  if (native) {
-    try {
-      if (native.assignCurrentProcessToJob()) {
-        return true
-      }
-    } catch {}
-  }
-  return assignHostViaJobObjectAddon(true)
+  return assignHostProcessToStrictKillOnCloseJobWithNative(nativeLoader)
 }
 
 /** An ActiveProcessLimit for every later ConPTY's job; false when this build cannot set one. */

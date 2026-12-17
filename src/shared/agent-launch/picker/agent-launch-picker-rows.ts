@@ -1,4 +1,4 @@
-import type { AgentPickerEntry } from './agent-launch-picker'
+import type { AgentPickerEntry, AgentPickerSurface } from './agent-launch-picker'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import {
   nativeChatPreferenceFor,
@@ -68,6 +68,14 @@ export function agentMenuRowSupportsChat(row: NewTabAgentMenuRow): boolean {
 /** Launches the agent as it is on the host now: not a chat that installs it first, not an unavailable one. */
 export function agentMenuRowReady(row: NewTabAgentMenuRow): boolean {
   return row.kind === 'cli' || row.kind === 'terminal' || (row.kind === 'chat' && !row.setup)
+}
+
+/** The same readiness for a whole-agent row showing `surface`: its chat must not be one that installs the agent first. */
+export function agentPickerSurfaceReady(
+  entry: { rows: readonly NewTabAgentMenuRow[] },
+  surface: AgentPickerSurface
+): boolean {
+  return surface !== 'chat' || !entry.rows.some((row) => row.kind === 'chat' && row.setup)
 }
 
 export type NewTabAgentMenuSettings = NativeChatDefaultSettings &

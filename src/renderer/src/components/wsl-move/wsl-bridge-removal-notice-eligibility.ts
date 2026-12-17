@@ -132,6 +132,28 @@ export function wslBridgeCardToShow(
   return notices[0] ? { kind: 'notice', notice: notices[0] } : null
 }
 
+/** Focus re-reads while a card could show, counting one only the registry hides, or no good read yet. */
+export function wslBridgeCardsRereadOnFocus(args: {
+  registry: WslBridgeDistroRegistry
+  /** Prompts before the registry's say. */
+  unfilteredPrompts: readonly unknown[]
+  /** Notices with the registry unknown, so none hides as gone. */
+  unknownRegistryNotices: readonly unknown[]
+  notices: readonly unknown[]
+}): boolean {
+  return (
+    // A failed first read has no WSL 1 answer yet; main's contract is "the next focus asks again".
+    args.registry === null ||
+    args.unfilteredPrompts.length > 0 ||
+    args.unknownRegistryNotices.length > 0 ||
+    args.notices.length > 0
+  )
+}
+
+function sameKeys(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every((key) => b.has(key))
+}
+
 /**
  * The registry after a read of main's registered distros (null: unreadable or failed). An empty
  * list is treated as unknown too, never "every distro gone"; a failed or empty read keeps the last
@@ -145,10 +167,13 @@ export function nextWslBridgeDistroRegistry(
     return previous
   }
   const key = (name: string): string => wslMoveOrchestratorDistroKey(name)
-  return {
-    registered: new Set(distros.map((distro) => key(distro.name))),
-    wsl1: new Set(distros.filter((distro) => distro.version === 1).map((d) => key(d.name)))
+  const registered = new Set(distros.map((distro) => key(distro.name)))
+  const wsl1 = new Set(distros.filter((distro) => distro.version === 1).map((d) => key(d.name)))
+  // An unchanged answer keeps its identity, so a focus re-read doesn't re-run the cards' memos.
+  if (previous && sameKeys(previous.registered, registered) && sameKeys(previous.wsl1, wsl1)) {
+    return previous
   }
+  return { registered, wsl1 }
 }
 
 /** Where the bridge cards may mount: Windows with WSL hosts, and their server files shipped. */

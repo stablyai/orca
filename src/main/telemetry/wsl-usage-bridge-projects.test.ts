@@ -63,6 +63,7 @@ describe('wsl_usage_snapshot bridge projects', () => {
   it('counts unmoved bridge projects by version and move state, moved ones apart', () => {
     const props = snapshot({
       autoMoveState: 'rollout_in',
+      bridgeOfflineState: 'rollout_out',
       moveRecords: [
         record('Ubuntu', { kind: 'pending' }),
         // "Don't ask again" kept as the answer through a later state (#60251) still reads declined.
@@ -73,6 +74,7 @@ describe('wsl_usage_snapshot bridge projects', () => {
     })
     expect(props).toMatchObject({
       wsl_move_auto_move: 'rollout_in',
+      wsl_bridge_offline: 'rollout_out',
       bridge_projects: '2-5',
       bridge_projects_moved: '1',
       bridge_projects_wsl1: '1',
@@ -98,6 +100,9 @@ describe('wsl_usage_snapshot bridge projects', () => {
     expect(Object.keys(props).filter((key) => key.startsWith('bridge_projects_move_'))).toEqual([])
     expect(
       wslUsageSnapshotSchema.safeParse({ ...props, wsl_move_auto_move: 'maybe' }).success
+    ).toBe(false)
+    expect(
+      wslUsageSnapshotSchema.safeParse({ ...props, wsl_bridge_offline: 'maybe' }).success
     ).toBe(false)
   })
 })

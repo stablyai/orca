@@ -5,14 +5,13 @@ import {
   readDaemonPidRecord
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
+import { WINDOWS_DAEMON_STARTUP_TIMEOUT_MS } from '../../daemon/launch/daemon-launched-child-spawn'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
   OrcadTerminalsNotDurableError,
   takeOrcadServeSupervision
 } from '../serve-startup/orcad-serve-supervision'
-
-const WINDOWS_DAEMON_STARTUP_TIMEOUT_MS = 30_000
 
 type OrcadDaemonStartup =
   | { state: 'live'; pid: number | null }

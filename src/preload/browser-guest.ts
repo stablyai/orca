@@ -10,6 +10,7 @@ import { installNativeChatVisualGuestTheme } from './native-chat/native-chat-vis
 import { installBrowserGuestEditProtection } from './browser/edit-protection/browser-guest-edit-protection'
 import { installBrowserGuestDarkScrollbar } from './browser/scrollbars/browser-guest-dark-scrollbar'
 import { isHeaderRewriteSiteHost } from '../shared/browser/identity/browser-site-hosts'
+import { BROWSER_GUEST_PROTECTION_REPORT } from '../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../shared/browser/identity/browser-subframe-unload'
 import { installBrowserGuestPageVisibilityReport } from './browser/visibility/browser-guest-page-visibility-report'
 import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-page-visibility'
@@ -58,25 +59,25 @@ if (process.isMainFrame) {
       on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
     })
   }
-  installBrowserGuestEditProtection({
-    send: (channel, payload) => ipcRenderer.send(channel, payload),
-    on: (channel, listener) =>
-      ipcRenderer.on(channel, (_event, payload: unknown) => listener(payload))
-  })
   contextBridge.executeInMainWorld({
     func: installBrowserWindowCloseGuard,
     args: [() => ipcRenderer.sendToHost(PRELOAD_BROWSER_GUEST_WINDOW_CLOSE_CHANNEL)]
   })
 }
-// Electron reports no frame removal; a site iframe's demand for header rewrites ends with it.
-// Only those sites' documents report, so ordinary iframes send main nothing.
-if (!process.isMainFrame) {
-  window.addEventListener('pagehide', () => {
-    if (isHeaderRewriteSiteHost(location.hostname.toLowerCase())) {
-      ipcRenderer.send(BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL)
-    }
-  })
-}
+// Every frame runs isolated-world boolean-only edit/PiP/PDF reporting so clean iframe pages can be discarded without leaking cross-origin data.
+installBrowserGuestEditProtection({
+  send: (channel, payload) => ipcRenderer.send(channel, payload),
+  on: (channel, listener) =>
+    ipcRenderer.on(channel, (_event, payload: unknown) => listener(payload)),
+  onPageHide: !process.isMainFrame
+    ? () => {
+        if (isHeaderRewriteSiteHost(location.hostname.toLowerCase())) {
+          ipcRenderer.send(BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL)
+        }
+        ipcRenderer.send(BROWSER_GUEST_PROTECTION_REPORT, { unloaded: true })
+      }
+    : undefined
+})
 // Electron's visibilityState override runs in every frame of the guest.
 installBrowserGuestPageVisibilityReport((state) =>
   ipcRenderer.send(BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL, state)

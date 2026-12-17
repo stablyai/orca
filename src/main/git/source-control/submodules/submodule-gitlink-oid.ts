@@ -3,7 +3,6 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
 
 /** The text `git diff` shows for a gitlink side. */
@@ -20,10 +19,7 @@ export async function readGitlinkOidFromTree(
   try {
     const { stdout } = await gitExecFileAsync(
       ['ls-tree', ref, '--', literalPathspec(submodulePath, worktreePath, options)],
-      {
-        ...gitOptionsForWorktree(worktreePath, options),
-        env: gitOptionalLocksDisabledEnv()
-      }
+      gitOptionsForWorktree(worktreePath, options)
     )
     return stdout.match(/^160000 commit ([0-9a-f]+)\t/m)?.[1] ?? ''
   } catch {
@@ -51,10 +47,7 @@ export async function readGitlinkOidFromIndexStrict(
 ): Promise<string> {
   const { stdout } = await gitExecFileAsync(
     ['ls-files', '-s', '-z', '--', literalPathspec(submodulePath, worktreePath, options)],
-    {
-      ...gitOptionsForWorktree(worktreePath, options),
-      env: gitOptionalLocksDisabledEnv()
-    }
+    gitOptionsForWorktree(worktreePath, options)
   )
   const expectedPath = gitReportedPath(submodulePath, worktreePath, options)
   for (const entry of stdout.split('\0')) {
@@ -71,10 +64,10 @@ export async function readWorkingSubmoduleHead(
   options: GitRuntimeOptions
 ): Promise<string> {
   try {
-    const { stdout } = await gitExecFileAsync(['rev-parse', 'HEAD'], {
-      ...gitOptionsForWorktree(submoduleWorktreePath, options),
-      env: gitOptionalLocksDisabledEnv()
-    })
+    const { stdout } = await gitExecFileAsync(
+      ['rev-parse', 'HEAD'],
+      gitOptionsForWorktree(submoduleWorktreePath, options)
+    )
     return stdout.trim()
   } catch {
     return ''
@@ -88,10 +81,7 @@ export async function readWorkingSubmoduleHeadAtRoot(
 ): Promise<string> {
   const { stdout } = await gitExecFileAsync(
     ['rev-parse', '--show-prefix', '--verify', 'HEAD^{commit}'],
-    {
-      ...gitOptionsForWorktree(submoduleWorktreePath, options),
-      env: gitOptionalLocksDisabledEnv()
-    }
+    gitOptionsForWorktree(submoduleWorktreePath, options)
   )
   const lines = stdout.replace(/\r/g, '').replace(/\n$/, '').split('\n')
   const oid = lines.pop() ?? ''

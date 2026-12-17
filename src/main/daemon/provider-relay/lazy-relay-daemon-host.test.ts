@@ -194,8 +194,8 @@ describeUnix('lazy-relay-daemon-host', () => {
     ])
     expect(adopted.every((c) => c.getDaemonIdentity()?.providerRelay === true)).toBe(true)
 
-    // Shutdown disconnects every adopted client (current and legacy).
-    await shutdownLazyRelayClient({ killDaemon: false })
+    // Shutdown disconnects every adopted client (current and legacy) and returns the current one.
+    await expect(shutdownLazyRelayClient({ killDaemon: false })).resolves.toBe(adopted[0])
     expect(adopted.every((c) => !c.isConnected())).toBe(true)
   })
 
