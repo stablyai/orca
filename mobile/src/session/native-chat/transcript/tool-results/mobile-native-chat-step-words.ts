@@ -1,5 +1,6 @@
 // The words a phone row says for one step: what it was for, never a wall of shell.
 import { nativeChatToolInputText } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
+import type { NativeChatToolLineLabel } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-label'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 /** The agent's own short description of a shell call (Claude's Bash sends one); null when it has none
@@ -46,14 +47,19 @@ function withoutLeadingAssignment(text: string): string {
   return text.slice(at).replace(/^\s*(?:;|&&)?\s*/, '')
 }
 
+// Remainders with no runnable command word (blank, trailing clip ellipsis, bare operators, or comment only).
+const NO_COMMAND_WORD = /^(?:[…&;|\s]*(?:#.*)?)?$/
+
 /** A command cut to what it runs: no leading `cd … &&` or variable assignments, and its first line only. */
 export function mobileNativeChatTidyCommand(command: string): string {
-  let text = command.split('\n').find((line) => line.trim().length > 0) ?? command
+  const firstLine = (command.split('\n').find((line) => line.trim().length > 0) ?? command).trim()
+  let text = firstLine
   for (let previous = ''; previous !== text;) {
     previous = text
     text = withoutLeadingAssignment(text.replace(LEADING_CD, ''))
   }
-  return text.trim()
+  const tidied = text.trim()
+  return tidied && !NO_COMMAND_WORD.test(tidied) ? tidied : firstLine
 }
 
 /** The first sentence of a result, on one line. */
@@ -118,4 +124,38 @@ export function mobileNativeChatStepDuration(durationMs: unknown, t: Translate):
     minutes: minutes % 60,
     seconds
   })
+}
+
+/** The whole command a mobile step sheet should show, even when desktop leaves `commandDetail` null. */
+export function mobileNativeChatStepCommandDetail(
+  label: Pick<
+    NativeChatToolLineLabel,
+    'command' | 'commandDetail' | 'fullCommand' | 'target'
+  > | null
+): string | null {
+  if (!label?.command) {
+    return null
+  }
+  const command = label.commandDetail ?? label.fullCommand ?? (label.target || null)
+  return command && command.trim().length > 0 ? command : null
+}
+
+/** Whether a mobile step hides any part of its command behind a description, tidying, or clipping. */
+export function mobileNativeChatStepHasHiddenCommand({
+  commandDetail,
+  description,
+  target
+}: {
+  commandDetail: string | null
+  description: string | null
+  target: string
+}): boolean {
+  return commandDetail !== null && (description !== null || commandDetail.trim() !== target.trim())
+}
+
+/** Only a failing nonzero integer exit code is news; 0 or absent stays quiet. */
+export function mobileNativeChatStepExitCode(exitCode: unknown): number | undefined {
+  return typeof exitCode === 'number' && Number.isSafeInteger(exitCode) && exitCode !== 0
+    ? exitCode
+    : undefined
 }
