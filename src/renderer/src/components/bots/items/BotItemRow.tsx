@@ -15,6 +15,7 @@ import { cn } from '@/lib/class-names'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
 import type { Bot } from '../../../../../shared/bot-types'
+import { withNativeChatVisualDirectiveTitles } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { BotRowHoverCard } from '../BotPanelRow'
 import { BotItemHoverCard } from './BotItemHoverCard'
@@ -157,7 +158,7 @@ function BotItemRowView({
       ? botItemWaitingCard(item, now, t, formatBotItemSnoozeTime)
       : null
   const descriptionText = question
-    ? question.text
+    ? withNativeChatVisualDirectiveTitles(question.text)
     : waitingCard
       ? waitingCard.note
         ? `${waitingCard.heading}. ${waitingCard.note}`

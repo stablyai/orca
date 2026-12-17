@@ -5,7 +5,7 @@
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -27,6 +27,11 @@ import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/t
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from './BotItemMarkdown'
+import {
+  useBotItemVisualHost,
+  type BotItemVisualRenderMode,
+  type BotItemVisualSource
+} from './BotItemInlineVisual'
 import type { BotItemActivityEntry } from '../../../../../shared/bots/bot-item-activity'
 import {
   botItemActorName,
@@ -137,6 +142,19 @@ export function BotItemCommentCard({
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
+  const filesKey = files.join('\0')
+  const visualHost = useBotItemVisualHost()
+  // Only bot/agent comments render inline visuals; owner-authored comments never do.
+  const canRenderVisuals = event.actor.kind !== 'owner' && visualHost !== null && !folded
+  const visualSource = useMemo<BotItemVisualSource | null>(
+    () =>
+      canRenderVisuals ? { ...visualHost, files: filesKey ? filesKey.split('\0') : [] } : null,
+    [canRenderVisuals, filesKey, visualHost]
+  )
+  const expandedVisuals = useMemo<BotItemVisualRenderMode | undefined>(
+    () => (visualSource ? { mode: 'expanded', source: visualSource } : undefined),
+    [visualSource]
+  )
   const viewerAccountId = useAppStoreKey(
     'orcaProfileAuthStatus',
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
@@ -227,10 +245,16 @@ export function BotItemCommentCard({
       <div ref={body} className={folded ? 'hidden' : undefined}>
         {words.trim() ? (
           total === 0 && !waiting && !latest ? (
-            <BotItemClampedText text={words} clampClassName="max-h-[57px]" variant="underlined" />
+            <BotItemClampedText
+              text={words}
+              clampClassName="max-h-[57px]"
+              variant="underlined"
+              visualSource={visualSource}
+            />
           ) : (
             <BotItemMarkdown
               text={words}
+              visuals={expandedVisuals}
               // On the card's edge: list markers stay inside it. Margin, not padding: long ordered
               // lists widen their own start padding.
               className={

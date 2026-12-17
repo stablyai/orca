@@ -25,6 +25,13 @@ describe('botItemQuestionLine', () => {
     expect(botItemQuestionLine('Run `` `git status` `` now?')).toBe('Run  git status  now?')
     expect(botItemQuestionLine('Use ` *foo* ` here?')).toBe('Use  *foo*  here?')
   })
+
+  it('replaces a leading visual directive with its title or filename', () => {
+    expect(botItemQuestionLine('::orca-visual{file="chart.html" title="Weekly Latency"}')).toBe(
+      'Weekly Latency'
+    )
+    expect(botItemQuestionLine('::orca-visual{file="chart.html"}')).toBe('chart.html')
+  })
 })
 
 describe('multi-select label codec', () => {
