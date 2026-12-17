@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../runtime/rpc/methods/bots-chats', () => ({ readBotChats: vi.fn() }))
-vi.mock('./bot-chat-tree-host', () => ({ readSharedBotChatTree: vi.fn() }))
+vi.mock('./bot-chat-tree-host', () => ({ readSharedBotChatTreeParts: vi.fn() }))
 
-import { botRecentChatsSection, type BotRecentChat } from './bot-recent-chats'
+import { idleHomeRow } from '../../shared/bots/bot-chat-tree-homes'
+import { buildBotChatTree } from '../../shared/bots/bot-chat-tree-model'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { readBotChats } from '../runtime/rpc/methods/bots-chats'
+import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
+import { makeTestBot } from './bot.test-fixture'
+import { readBotRecentChats, botRecentChatsSection, type BotRecentChat } from './bot-recent-chats'
 
 const now = 1_000_000_000
 const chat = (lastSaid: string | null): BotRecentChat => ({
@@ -59,4 +65,69 @@ describe('botRecentChatsSection', () => {
     const section = botRecentChatsSection('Bot', [chat(said)], now)
     expect(section?.text).toContain(`last reply: ${JSON.stringify(said)}`)
   })
+})
+
+it('keeps readable chats distinct from a confirmed empty worker list until recovery', async () => {
+  const bot = makeTestBot()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the bot lookup uses the runtime outside the stubbed reads.
+  const runtime = { bots: { list: () => [bot] } } as unknown as OrcaRuntimeService
+  const row = { ...chat('Updated'), lastAsked: null, home: false, closed: false }
+  vi.mocked(readBotChats)
+    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([{ ...row, self: true }])
+  vi.mocked(readSharedBotChatTreeParts).mockRejectedValueOnce(new Error('unavailable'))
+  const read = () => readBotRecentChats(runtime, bot.id, 'home', 'claude', now)
+  const partial = await read()
+  expect(partial?.text).toContain('Updated')
+  expect(partial?.key).not.toBe(botRecentChatsSection(bot.name, [row], now, 'claude')?.key)
+  expect(await read()).toBeNull()
+})
+
+it('keeps independent worker renames when local dispatch records are unreadable', async () => {
+  const bot = makeTestBot()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the bot lookup uses the runtime outside the stubbed reads.
+  const runtime = { bots: { list: () => [bot] } } as unknown as OrcaRuntimeService
+  const row = { ...chat('Updated'), lastAsked: null, home: true, closed: false }
+  const read = async (title: string, settled: boolean) => {
+    const dispatch = {
+      id: 'local',
+      chatId: row.id,
+      settled,
+      failed: false,
+      at: now,
+      worktreeId: null,
+      title: 'Unchecked'
+    }
+    const placed = [{ chatId: row.id, dispatch }]
+    const tree = buildBotChatTree({
+      chats: [idleHomeRow(row.id)],
+      placed,
+      workers: new Map(),
+      extras: [
+        {
+          settled: false,
+          at: now,
+          worker: { key: 'peer', title, state: 'running', startedAt: now }
+        }
+      ]
+    })
+    vi.mocked(readBotChats).mockResolvedValueOnce([row])
+    vi.mocked(readSharedBotChatTreeParts).mockResolvedValueOnce({
+      tree,
+      placed,
+      workerChats: [],
+      rootOf: (id) => id,
+      unreadWorkerIds: new Set(['local'])
+    })
+    return readBotRecentChats(runtime, bot.id, 'other', 'claude', now)
+  }
+  const prior = await read('Build', true)
+  const renamed = await read('Deploy', true)
+  expect(renamed?.key).not.toBe(prior?.key)
+  expect(renamed?.text).toContain('Deploy')
+  expect(renamed?.text).not.toContain('unavailable')
+  const partial = await read('Deploy', false)
+  expect(partial?.text).toContain('Deploy')
+  expect(partial?.text).not.toContain('Unchecked')
+  expect(partial?.key).not.toBe(renamed?.key)
 })
