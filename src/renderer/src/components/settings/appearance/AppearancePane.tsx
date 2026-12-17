@@ -9,6 +9,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isWorktreeCardStyleInSettings,
   selectDrawsNewWorktreeCards
@@ -81,8 +82,8 @@ export function AppearancePane({
   hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: AppearancePaneProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const appearanceAccordionDeepLink = useAppStore((state) => state.appearanceAccordionDeepLink)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const appearanceAccordionDeepLink = useAppStoreKey('appearanceAccordionDeepLink')
   const clearAppearanceAccordionDeepLink = appStoreActions.clearAppearanceAccordionDeepLink
   const isWebClient = isWebClientLocation()
   // Web clients have no local system tray; require desktop Electron.

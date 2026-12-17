@@ -1,5 +1,5 @@
 import { useTranslate } from '../../../i18n/use-translate'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { TopoSignInButton, TopoSignInWaitNotice } from '../../topo-profiles/TopoSignInProgress'
 
 export function MobileRelaySignInPanel({
@@ -8,7 +8,9 @@ export function MobileRelaySignInPanel({
   reconnectRequired: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const browserWaiting = useAppStore((state) => Boolean(state.topoProfileSignInProgress?.link))
+  const browserWaiting = useAppStoreKey('topoProfileSignInProgress', (topoProfileSignInProgress) =>
+    Boolean(topoProfileSignInProgress?.link)
+  )
 
   return (
     <div

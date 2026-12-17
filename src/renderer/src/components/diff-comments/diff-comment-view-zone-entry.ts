@@ -18,9 +18,11 @@ export type DraftZoneEntry = {
   zoneId: string
   domNode: HTMLElement
   marginDomNode: HTMLElement
-  delegate: monacoEditor.IViewZone
+  delegate: DraftZoneDelegate
   root: Root
   draft: { lineNumber: number; startLine?: number }
+  // The model lines `draft` was placed on; a refresh maps the draft through the edit from these.
+  baseLines: string[]
   body: string
   createComment: (args: {
     lineNumber: number
@@ -36,7 +38,7 @@ export type DraftZoneEntry = {
 export const ZONE_CHROME_PX = 68
 export const ZONE_LINE_PX = 20
 export const ZONE_MIN_PX = 88
-export const DRAFT_ZONE_DEFAULT_HEIGHT = 152
+const DRAFT_ZONE_DEFAULT_HEIGHT = 152
 
 export type ResizableZoneEntry = {
   zoneId: string
@@ -69,19 +71,82 @@ export function resizeDiffCommentZone(
   })
 }
 
-export type CarriedDiffCommentDraft = Pick<DraftZoneEntry, 'draft' | 'body' | 'createComment'>
+export type DraftZoneDelegate = monacoEditor.IViewZone & {
+  readonly focused: boolean
+  focusDraft: () => void
+}
+
+export function createDraftZoneDelegate(
+  dom: HTMLElement,
+  marginDom: HTMLElement,
+  lineNumber: number,
+  restore?: DraftFocusRestore
+): DraftZoneDelegate {
+  let focused = false
+  dom.addEventListener('focusin', () => {
+    focused = true
+  })
+  dom.addEventListener('focusout', () => {
+    // Removing a focused zone fires blur before detaching it. Keep ownership through that blur.
+    queueMicrotask(() => {
+      if (dom.isConnected) {
+        focused = dom.contains(document.activeElement)
+      }
+    })
+  })
+  let initialized = false
+  const focusDraft = (): void => {
+    if (initialized) {
+      return
+    }
+    const textarea = dom.querySelector('textarea')
+    if (!textarea || !textarea.getClientRects().length) {
+      return
+    }
+    initialized = true
+    // Automatic reopens take focus and caret back only from a card that owned them at teardown.
+    if (restore && !(restore.focused && document.activeElement === document.body)) {
+      return
+    }
+    // An automatic reopen after an agent edit must not scroll the diff back to the draft.
+    textarea.focus(restore ? { preventScroll: true } : undefined)
+    if (restore?.selection) {
+      textarea.setSelectionRange(...restore.selection)
+    }
+  }
+  return {
+    afterLineNumber: lineNumber,
+    heightInPx: DRAFT_ZONE_DEFAULT_HEIGHT,
+    domNode: dom,
+    marginDomNode: marginDom,
+    suppressMouseDown: false,
+    get focused() {
+      return focused
+    },
+    focusDraft
+  }
+}
+
+export type CarriedDiffCommentDraft = Pick<
+  DraftZoneEntry,
+  'draft' | 'body' | 'createComment' | 'baseLines'
+> & { focused: boolean; selection?: [number, number] }
+type DraftFocusRestore = Pick<CarriedDiffCommentDraft, 'focused' | 'selection'>
 export type OpenDiffCommentDraft = (
   draft: DraftZoneEntry['draft'],
   initialBody?: string,
-  createComment?: DraftZoneEntry['createComment']
+  createComment?: DraftZoneEntry['createComment'],
+  restore?: CarriedDiffCommentDraft
 ) => boolean
 
 export function snapshotDiffCommentDraft(entry: DraftZoneEntry): CarriedDiffCommentDraft {
-  return { draft: entry.draft, body: entry.body, createComment: entry.createComment }
+  const textarea = entry.domNode.querySelector('textarea')
+  return {
+    draft: entry.draft,
+    body: entry.body,
+    createComment: entry.createComment,
+    baseLines: entry.baseLines,
+    focused: entry.delegate.focused,
+    selection: textarea ? [textarea.selectionStart, textarea.selectionEnd] : undefined
+  }
 }
-
-export type RestoreDiffCommentDraft = (
-  draft: DraftZoneEntry['draft'],
-  body: string,
-  createComment: DraftZoneEntry['createComment']
-) => void

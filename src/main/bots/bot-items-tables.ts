@@ -59,7 +59,9 @@ export class BotItemsTables {
       keepWaitingAsksQuietly(this.db, pending)
       return result
     } catch (error) {
-      this.db.exec('ROLLBACK')
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
       throw error
     } finally {
       this.action = null

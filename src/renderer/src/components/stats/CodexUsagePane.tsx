@@ -5,7 +5,7 @@ import type {
   CodexUsageRange,
   CodexUsageScope
 } from '../../../../shared/agent-usage/analytics/codex-usage-types'
-import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { CodexUsageDetails } from './CodexUsageDetails'
 import { ShareUsageButton } from './ShareUsageButton'
@@ -50,16 +50,16 @@ const RANGE_LABELS: Record<CodexUsageRange, string> = {
 export function CodexUsagePane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const scanState = useAppStore((state) => state.codexUsageScanState)
-  const failure = useAppStore((state) => state.codexUsageFailure)
+  const scanState = useAppStoreKey('codexUsageScanState')
+  const failure = useAppStoreKey('codexUsageFailure')
   const failureMessage = usageFailureMessage(failure, t)
-  const summary = useAppStore((state) => state.codexUsageSummary)
-  const daily = useAppStore((state) => state.codexUsageDaily)
-  const modelBreakdown = useAppStore((state) => state.codexUsageModelBreakdown)
-  const projectBreakdown = useAppStore((state) => state.codexUsageProjectBreakdown)
-  const recentSessions = useAppStore((state) => state.codexUsageRecentSessions)
-  const scope = useAppStore((state) => state.codexUsageScope)
-  const range = useAppStore((state) => state.codexUsageRange)
+  const summary = useAppStoreKey('codexUsageSummary')
+  const daily = useAppStoreKey('codexUsageDaily')
+  const modelBreakdown = useAppStoreKey('codexUsageModelBreakdown')
+  const projectBreakdown = useAppStoreKey('codexUsageProjectBreakdown')
+  const recentSessions = useAppStoreKey('codexUsageRecentSessions')
+  const scope = useAppStoreKey('codexUsageScope')
+  const range = useAppStoreKey('codexUsageRange')
   const observeCodexUsage = appStoreActions.observeCodexUsage
   const setCodexUsageEnabled = appStoreActions.setCodexUsageEnabled
   const refreshCodexUsage = appStoreActions.refreshCodexUsage

@@ -15,6 +15,8 @@ import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { requireStructuredHost } from './bot-chat-session'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
+import { settleContinuedGroupTurns } from './bot-group-continued-turns'
+import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
 const drains = new WeakMap<BotGroupRuntime, { retry: boolean; wakes: boolean }>()
@@ -169,7 +171,11 @@ async function settleReply(
           ...botGroupTurnEndFields(row.body)
         }
       : null
-  const operationId = ended ? botGroupTurnOperation(snapshot, ended.itemId) : null
+  // A person post that joined a turn a person's post opened takes its reply from there on.
+  const takesOver = botGroupRoomTakesOver(groups, { groupId, threadId })
+  const operationId = ended
+    ? botGroupTurnOperation(snapshot, ended.itemId, undefined, takesOver)
+    : null
   // Found by its operation, however far back in the room its post is.
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const turn = message?.turns.find(
@@ -188,7 +194,9 @@ async function settleReply(
     return
   }
   const rawFinished = ended.completed
-    ? botGroupCompletedReply(botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds))
+    ? botGroupCompletedReply(
+        botGroupTurnItems(snapshot, operationId, turn.workerDispatchIds, takesOver)
+      )
     : null
   // Guard quiet wakes so a NO_REPLY marker is never saved as visible reply text when rows age out.
   const finished = rawFinished && !isQuietBotResult(rawFinished.text) ? rawFinished : null
@@ -209,6 +217,8 @@ async function settleReply(
   const nextReply = finished?.text ?? null
   let changed = false
   groups.store.transaction(() => {
+    changed =
+      settleContinuedGroupTurns(groups, snapshot, ended.itemId, sessionId, takesOver) || changed
     const source = groups.store.operationMessage(operationId)
     const currentTurn = source?.turns.find((candidate) => candidate.operationId === operationId)
     if (!source || !currentTurn) {

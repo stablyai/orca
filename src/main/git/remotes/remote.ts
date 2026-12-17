@@ -70,6 +70,7 @@ export async function gitPush(
       'push',
       ...(forceWithLeaseArg ? [forceWithLeaseArg] : []),
       '--set-upstream',
+      '--end-of-options',
       ...(resolution.kind === 'target'
         ? [resolution.remote, resolution.refspec]
         : [resolution.remote ?? 'origin', 'HEAD'])
@@ -157,9 +158,10 @@ async function runGitFetch(
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
       const runtimeOptions = gitOptionsForWorktree(worktreePath, options)
       const targetArgs = prune
-        ? [...fetchArgs, target.remoteName]
+        ? [...fetchArgs, '--end-of-options', target.remoteName]
         : [
             ...fetchArgs,
+            '--end-of-options',
             target.remoteName,
             `+refs/heads/${target.branchName}:refs/remotes/${target.remoteName}/${target.branchName}`
           ]
@@ -197,7 +199,7 @@ async function gitPullWithArgs(
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
       await gitExecFileAsync(
-        ['pull', ...effectiveArgs, target.remoteName, target.branchName],
+        ['pull', ...effectiveArgs, '--end-of-options', target.remoteName, target.branchName],
         gitOptionsForWorktree(worktreePath, options)
       )
       return
@@ -208,7 +210,7 @@ async function gitPullWithArgs(
     if (upstream && !upstream.isConfiguredUpstream) {
       // Legacy worktrees may track origin/main; pull the effective branch shown by the UI.
       await gitExecFileAsync(
-        ['pull', ...effectiveArgs, upstream.remoteName, upstream.branchName],
+        ['pull', ...effectiveArgs, '--end-of-options', upstream.remoteName, upstream.branchName],
         gitOptionsForWorktree(worktreePath, options)
       )
       return

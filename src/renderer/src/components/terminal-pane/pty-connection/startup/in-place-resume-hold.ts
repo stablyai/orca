@@ -1,4 +1,5 @@
 import { holdPaneResumeInPlace } from '@/components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
+import { runAfterPaneWebglMeasure } from '../deferred-webgl-connect-wait'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
 
@@ -16,17 +17,17 @@ function holdSessionResume(session: ConnectPanePtySession, paneKey: string): () 
 }
 
 /** Each concrete attempt owns any retained conversation, including retries after a refusal. */
-export function runPaneResumeAttempt<T>(
+export function runPaneResumeAttempt(
   session: ConnectPanePtySession,
-  start: () => Promise<T>
-): Promise<T> {
+  start: () => Promise<string | null>
+): Promise<string | null> {
   const releaseHold = holdSessionResume(session, session.cacheKey)
   const release = (): void => {
     releaseHold()
     session.deps.releaseResumeInPlace?.()
   }
   try {
-    const attempt = start()
+    const attempt = runAfterPaneWebglMeasure(session, start)
     void attempt.then(release, release)
     return attempt
   } catch (error) {

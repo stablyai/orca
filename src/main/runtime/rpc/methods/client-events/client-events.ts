@@ -196,6 +196,7 @@ export const CLIENT_EVENT_METHODS = [
           snapshot: {
             // The host's SSH targets are its own, as `sshStateChanged` is.
             sshStates: teammate ? [] : sshStates,
+            botQueueFollowUps: settings.botFollowUps === 'queue',
             nativeChatQueueFollowUps: settings.nativeChatQueueFollowUps,
             nativeChatCiResultLines: settings.nativeChatCiResultLines
           }

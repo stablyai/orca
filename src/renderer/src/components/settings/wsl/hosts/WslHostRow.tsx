@@ -10,7 +10,7 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/rem
 import type { TopodWslDeploymentLink } from '../../../../../../shared/remote-runtime/host-catalog/wsl-host-deployment-link'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import {
   getWslHostNotConnectedLabel,
@@ -112,7 +112,10 @@ export function WslHostRow({
   onConnectOnLaunchChange
 }: WslHostRowProps): React.JSX.Element {
   const t = useTranslate()
-  const desktopSignedIn = useAppStore((s) => s.topoProfileAuthStatus?.state === 'connected')
+  const desktopSignedIn = useAppStoreKey(
+    'topoProfileAuthStatus',
+    (topoProfileAuthStatus) => topoProfileAuthStatus?.state === 'connected'
+  )
   const moveRecords = useWslMoveOrchestratorStatus((s) => s.records)
   const ready = status?.state === 'ready'
   const deferred = unavailableLabel ? null : status?.deferredUpdate

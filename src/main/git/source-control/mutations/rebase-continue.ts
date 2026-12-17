@@ -14,6 +14,7 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
 import { runWithGitReadCacheInvalidation } from '../git-read-cache-invalidation'
 import { readRebaseIndexObservation } from './rebase-index-observation'
@@ -258,11 +259,21 @@ async function hasUnmergedPaths(
   options: GitRuntimeOptions
 ): Promise<boolean> {
   try {
-    const { stdout } = await gitExecFileAsync(
-      ['diff', '--name-only', '--diff-filter=U'],
-      gitOptionsForWorktree(worktreePath, options)
-    )
-    return stdout.trim().length > 0
+    let found = false
+    await gitStreamStdout(['ls-files', '-u'], {
+      cwd: worktreePath,
+      ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
+      ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
+      onStdout: (chunk) => {
+        if (chunk.trim().length > 0) {
+          found = true
+          return true
+        }
+        return undefined
+      }
+    })
+    return found
   } catch {
     return false
   }

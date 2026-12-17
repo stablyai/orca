@@ -4,7 +4,7 @@
 // removing people is the owner's alone.
 import { useMemo, useState } from 'react'
 import { ArrowRight, Search, Share2, Trash2 } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -51,7 +51,7 @@ type Teammate = {
 }
 
 export default function BotPeoplePanel(): React.JSX.Element | null {
-  const workspaceId = useAppStore((s) => s.activeWorktreeId)
+  const workspaceId = useAppStoreKey('activeWorktreeId')
   const bot = useBotForWorkspace(workspaceId)
   const canView = useCanViewTeammates(bot)
   if (!bot || !canView) {
@@ -212,7 +212,7 @@ function PeopleList({
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const ownerKey = owner
     ? personWorkspaceKey({
         folderWorkspaceId: bot.folderWorkspaceId,

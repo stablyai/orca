@@ -15,6 +15,7 @@ import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActivePr
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getOrchestrationPaneSearchEntries } from './orchestration-search'
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import { OrchestrationSkillAgentCoverage } from './OrchestrationSkillAgentCoverage'
@@ -51,7 +52,7 @@ export function OrchestrationPane({
 }: OrchestrationPaneProps): React.JSX.Element {
   const t = useTranslate()
   const [skillPromptOpen, setSkillPromptOpen] = useState(false)
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showLocalRuntimeSettings = !isPairedWebClientWindow()
   const searchEntries = getOrchestrationPaneSearchEntries({
     includeLocalRuntimeSettings: showLocalRuntimeSettings

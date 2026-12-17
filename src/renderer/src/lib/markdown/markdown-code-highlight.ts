@@ -17,6 +17,7 @@ export type MarkdownCodeSpan = {
 const PLAIN_LANGUAGES = new Set(['', 'plain', 'plaintext', 'text', 'txt'])
 const CACHE_MAX_ENTRIES = 256
 const CACHE_MAX_CODE_LENGTH = 32_768
+const MAX_TOKENIZED_LINE_LENGTH = 20_000
 const highlightCache = new BoundedMap<string, readonly MarkdownCodeSpan[]>({
   maxEntries: CACHE_MAX_ENTRIES
 })
@@ -99,7 +100,11 @@ export function highlightMarkdownCodeSpans(
   let spans: MarkdownCodeSpan[]
   try {
     const sanitized = code.replace(/\r(?!\n)/g, ' ')
-    const { tokens } = codeToTokens(sanitized, { lang, themes: DUAL_THEMES })
+    const { tokens } = codeToTokens(sanitized, {
+      lang,
+      themes: DUAL_THEMES,
+      tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
+    })
     // Pierre reuses theme style objects across tokens in a block.
     const styles = new Map<Record<string, string>, string>()
     spans = []

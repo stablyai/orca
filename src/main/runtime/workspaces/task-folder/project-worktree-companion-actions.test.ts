@@ -149,6 +149,29 @@ it('diffs a bracketed path literally instead of as a glob', async () => {
   expect(unstaged).toContain('+unstaged')
 })
 
+it.skipIf(process.platform === 'win32')(
+  'previews an untracked symlink without reading its target',
+  async () => {
+    const parent = await fs.realpath(
+      await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-link-'))
+    )
+    tempDirs.push(parent)
+    const root = path.join(parent, 'repo')
+    await fs.mkdir(root)
+    git(root, 'init', '-q', '-b', 'main')
+    await fs.writeFile(path.join(parent, 'outside'), 'private contents')
+    await fs.symlink('../outside', path.join(root, 'shortcut'))
+    const { diff } = await getCompanionFileDiff({
+      store: companionStore(root),
+      worktreeId: 'task-ws',
+      memberRootPath: root,
+      filePath: 'shortcut',
+      untracked: true
+    })
+    expect(diff).toBe('--- /dev/null\n+++ b/shortcut\n+../outside')
+  }
+)
+
 // Windows treats a backslash as a separator, so a literal-backslash name cannot exist there.
 it.skipIf(process.platform === 'win32')(
   'diffs a POSIX file name containing a literal backslash',

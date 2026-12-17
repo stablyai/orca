@@ -16,22 +16,22 @@
     "solo:deploy": "cd .. && fly deploy --config apps/push/fly.toml --dockerfile apps/push/Dockerfile -a topo-push ."
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.6",
+    "@hono/node-server": "^2.1.11",
     "@topo-cloud/cloud-database": "workspace:*",
     "@topo-cloud/push-contract": "workspace:*",
-    "google-auth-library": "^11.3.1",
-    "hono": "^4.13.17",
+    "google-auth-library": "^11.4.0",
+    "hono": "^4.13.24",
     "tweetnacl": "^1.0.3",
     "web-push": "^3.6.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "@types/web-push": "^3.6.4",
     "pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   }
 }

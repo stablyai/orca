@@ -5,7 +5,7 @@ import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { NativeChatMediaViewerFileActions } from './NativeChatMediaViewerFileActions'
 import type { NativeChatMediaViewerLayout } from './use-native-chat-media-viewer-narrow'
@@ -25,7 +25,7 @@ export function NativeChatMediaViewerTopBar({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const isFullScreen = useAppStore((s) => s.isFullScreen)
+  const isFullScreen = useAppStoreKey('isFullScreen')
   const reserveMacTrafficLights = hasMacTrafficLights && !isFullScreen
   const closeLabel =
     noteCount > 0

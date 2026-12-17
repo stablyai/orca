@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { useTranslate } from '@/i18n/use-translate'
 import { ClaudeArtifactPanel } from './ClaudeArtifactPanel'
@@ -6,9 +7,9 @@ import { ClaudeArtifactPanel } from './ClaudeArtifactPanel'
 /** A panel opened outside a chat (a terminal notice, the catalog) covers the app's right edge. */
 export function ClaudeArtifactOverlayHost(): React.JSX.Element | null {
   const t = useTranslate()
-  const panel = useAppStore((state) =>
-    state.claudeArtifactPanel.recordId !== null && !state.claudeArtifactPanel.origin?.hostKey
-      ? state.claudeArtifactPanel
+  const panel = useAppStoreKey('claudeArtifactPanel', (claudeArtifactPanel) =>
+    claudeArtifactPanel.recordId !== null && !claudeArtifactPanel.origin?.hostKey
+      ? claudeArtifactPanel
       : null
   )
   if (!panel?.recordId) {

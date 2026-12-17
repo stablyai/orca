@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import { resolveComposerSeedRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
@@ -102,42 +103,42 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     fetchSparsePresets
   } = actions
 
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
 
-  const projects = useAppStore((s) => s.projects)
+  const projects = useAppStoreKey('projects')
 
-  const projectGroups = useAppStore((s) => s.projectGroups)
+  const projectGroups = useAppStoreKey('projectGroups')
 
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
 
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
+  const activeRepoId = useAppStoreKey('activeRepoId')
 
-  const activeWorkspaceExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
+  const activeWorkspaceExecutionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
 
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
 
   const rawDefaultWorktreeHostId = normalizeDefaultWorktreeHostId(settings?.defaultWorktreeHostId)
 
-  const newWorkspaceDraft = useAppStore((s) => s.newWorkspaceDraft)
+  const newWorkspaceDraft = useAppStoreKey('newWorkspaceDraft')
 
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
 
-  const sparsePresetsByRepo = useAppStore((s) => s.sparsePresetsByRepo)
+  const sparsePresetsByRepo = useAppStoreKey('sparsePresetsByRepo')
 
   // Every paired host's columns too, so a host-only lane's + keeps its status; submit scopes it to the target.
   const workspaceStatuses = useAppStore(useShallow(selectAllKnownWorkspaceStatuses))
 
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
 
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
 
-  const sshConnectedGeneration = useAppStore((s) => s.sshConnectedGeneration)
+  const sshConnectedGeneration = useAppStoreKey('sshConnectedGeneration')
 
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
 
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
 
-  const workspaceHostScope = useAppStore((s) => s.workspaceHostScope)
+  const workspaceHostScope = useAppStoreKey('workspaceHostScope')
 
   const eligibleRepos = useMemo(() => getNewWorkspaceDialogEligibleRepos(repos), [repos])
 

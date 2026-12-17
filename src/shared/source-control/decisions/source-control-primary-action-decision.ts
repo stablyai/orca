@@ -156,6 +156,29 @@ export function resolveSourceControlPrimaryActionDecision(
         requiresForceWithLease: true
       }
     }
+    // Sync stops on whitespace twins: Pull merges both; Force Push only after Orca's own rebase.
+    if (inputs.divergedTwinsNextStep === 'force_push') {
+      return {
+        kind: 'push',
+        labelIntent: 'force_push',
+        titleIntent: 'force_push_replaces',
+        disabled: false,
+        ahead: upstreamStatus.ahead,
+        behind: upstreamStatus.behind,
+        upstreamName: upstreamStatus.upstreamName,
+        requiresForceWithLease: true
+      }
+    }
+    if (inputs.divergedTwinsNextStep === 'pull') {
+      const count = upstreamStatus.behind
+      return {
+        kind: 'pull',
+        labelIntent: 'pull',
+        titleIntent: 'pull_count',
+        disabled: false,
+        count
+      }
+    }
     if (!pullSuppressed) {
       return {
         kind: 'sync',

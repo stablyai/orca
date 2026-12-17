@@ -10,6 +10,7 @@ import {
 import { findStructuredAgentSessionReadOwner } from '../structured/read/structured-agent-session-read-owner-registry'
 import { structuredAttentionReadObservation } from './structured-attention-read-observation'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { alertsOnViewedPrompts } from '../../../../../../shared/notifications/notification-source-gate'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -288,7 +289,8 @@ function isLaterCursor(candidate: AgentJournalCursor, current: AgentJournalCurso
 }
 
 export function StructuredAgentSessionAttentionBridge(): React.JSX.Element {
-  const tabs = useAppStore(
+  const tabs = useAppStoreFields(
+    ['unifiedTabsByWorktree'],
     useShallow((state) => getStructuredAgentSessionTabs(state.unifiedTabsByWorktree))
   )
   const background = useSyncExternalStore(

@@ -3,6 +3,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ClaudeArtifactPanelOrigin } from '@/store/slices/ui/claude-artifact-panel-slice'
 import {
   ClaudeArtifactPanel,
@@ -95,10 +96,9 @@ export function NativeChatClaudeArtifactSplit({
     }),
     [environmentId, hostKey, worktreeId]
   )
-  const panel = useAppStore((state) =>
-    state.claudeArtifactPanel.recordId !== null &&
-    state.claudeArtifactPanel.origin?.hostKey === hostKey
-      ? state.claudeArtifactPanel
+  const panel = useAppStoreKey('claudeArtifactPanel', (claudeArtifactPanel) =>
+    claudeArtifactPanel.recordId !== null && claudeArtifactPanel.origin?.hostKey === hostKey
+      ? claudeArtifactPanel
       : null
   )
   const boxRef = useRef<HTMLDivElement | null>(null)

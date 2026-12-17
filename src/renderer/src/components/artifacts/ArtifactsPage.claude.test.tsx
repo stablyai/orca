@@ -36,7 +36,7 @@ vi.mock('@/runtime/rpc/targets/use-worktree-runtime-target', () => ({
 vi.mock('@/store', () => ({
   useAppStore: Object.assign(
     (selector: (state: Record<string, unknown>) => unknown) => selector(storeState()),
-    { getState: storeState }
+    { getState: storeState, subscribe: () => () => {} }
   )
 }))
 

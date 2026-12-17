@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import type { EnvironmentDoctorCheck } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import { getGitCurrentBranchName } from '../../shared/git/refs/git-current-branch'
 import {
@@ -33,15 +34,10 @@ export async function probeGitCheckout(
   const result = await gitRunner(
     path,
     deps
-  )([
-    'rev-parse',
-    '--is-inside-work-tree',
-    '--show-toplevel',
-    '--path-format=absolute',
-    '--git-common-dir'
-  ])
+  )(['rev-parse', '--is-inside-work-tree', '--show-toplevel', '--git-common-dir'])
   if (result.code === 0) {
-    const [inside, root, commonDir] = result.stdout.split(/\r?\n/).map((line) => line.trim())
+    const [inside, root, rawCommonDir] = result.stdout.split(/\r?\n/).map((line) => line.trim())
+    const commonDir = rawCommonDir ? resolve(path, rawCommonDir) : ''
     return inside === 'true' && root && commonDir
       ? { kind: 'checkout', root, commonDir }
       : { kind: 'not-checkout' }
@@ -76,7 +72,7 @@ export async function checkGit(
     ]
   }
   const [fetch, head] = await Promise.all([
-    git(['ls-remote', remote, 'HEAD'], NETWORK_TIMEOUT_MS),
+    git(['ls-remote', '--end-of-options', remote, 'HEAD'], NETWORK_TIMEOUT_MS),
     git(['rev-parse', '--verify', '--quiet', 'HEAD'])
   ])
   if (fetch.code !== 0) {
@@ -100,7 +96,15 @@ export async function checkGit(
     return checks
   }
   const push = await git(
-    ['push', '--dry-run', '--no-verify', '--porcelain', remote, `HEAD:${PUSH_PROBE_REF}`],
+    [
+      'push',
+      '--dry-run',
+      '--no-verify',
+      '--porcelain',
+      '--end-of-options',
+      remote,
+      `HEAD:${PUSH_PROBE_REF}`
+    ],
     NETWORK_TIMEOUT_MS
   )
   checks.push(

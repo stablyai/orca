@@ -1,7 +1,7 @@
 import { Suspense, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getZcodeCliSetupSearchEntry } from './zcode-cli-setup-search'
@@ -18,7 +18,10 @@ type SetupChoice = 'zai' | 'bigmodel' | 'api-key'
 
 export function ZcodeCliSetupSection(): React.JSX.Element {
   const t = useTranslate()
-  const commandOverride = useAppStore((s) => s.settings?.agentCmdOverrides?.zcode)
+  const commandOverride = useAppStoreKey(
+    'settings',
+    (settings) => settings?.agentCmdOverrides?.zcode
+  )
   const [choice, setChoice] = useState<SetupChoice | null>(null)
   const executable = commandOverride?.trim() || 'zcode'
   const command = choice === 'api-key' ? executable : `${executable} login ${choice} --no-browser`

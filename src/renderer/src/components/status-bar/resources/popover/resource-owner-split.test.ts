@@ -10,7 +10,10 @@ import type { Translate } from '@/i18n/use-translate'
 import { mergeSnapshotAndSessions } from '../workspace-attribution/merge-snapshot-and-sessions'
 import { teammateResourceRows } from '../workspace-attribution/resource-teammate-rows'
 import { requiresKillConfirmation } from '../session-actions/resource-session-kill-confirmation'
-import { splitSnapshotByOwner } from './resource-owner-split'
+import { readAgentPaneKeys, splitSnapshotByOwner } from './resource-owner-split'
+import { useAppStore } from '@/store'
+import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { toWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 
 const MB = 1024 * 1024
 const none = { has: () => false }
@@ -202,4 +205,17 @@ describe('splitSnapshotByOwner browser attribution', () => {
       yourProcesses: { memory: 0 }
     })
   })
+})
+
+it("finds a server's agent pane under the key this window mirrors its status to", () => {
+  const leaf = '11111111-1111-4111-8111-111111111111'
+  const serverKey = makePaneKey('tab-1', leaf)
+  const mirroredKey = makePaneKey(toWebTerminalSurfaceTabId('tab-1'), leaf)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lookup reads only presence and the program-row flag.
+  const entry = { state: 'working', stateHistory: [] } as never
+  useAppStore.setState((st) => ({
+    agentStatusByPaneKey: st.agentStatusByPaneKey.replace([[mirroredKey, entry]])
+  }))
+  expect(readAgentPaneKeys(true).has(serverKey)).toBe(true)
+  expect(readAgentPaneKeys().has(serverKey)).toBe(false)
 })

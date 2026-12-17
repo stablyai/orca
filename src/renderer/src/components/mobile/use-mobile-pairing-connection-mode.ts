@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { canUseMobileRelay } from '../../../../shared/mobile-relay-availability'
 import { useTopoTeamFeatureBlocked } from '@/lib/topo-team-policy'
 import { TOPO_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/topo-profiles/topo-cloud-team-policy'
@@ -14,8 +14,13 @@ export function useMobilePairingConnectionMode(): [
   MobilePairingConnectionMode,
   React.Dispatch<React.SetStateAction<MobilePairingConnectionMode>>
 ] {
-  const savedConnectionMode = useAppStore((s) => s.settings?.mobilePairingConnectionMode)
-  const signedIn = useAppStore((s) => canUseMobileRelay(s.topoProfileAuthStatus))
+  const savedConnectionMode = useAppStoreKey(
+    'settings',
+    (settings) => settings?.mobilePairingConnectionMode
+  )
+  const signedIn = useAppStoreKey('topoProfileAuthStatus', (topoProfileAuthStatus) =>
+    canUseMobileRelay(topoProfileAuthStatus)
+  )
   const relayBlocked = useTopoTeamFeatureBlocked(TOPO_CLOUD_TEAM_POLICY_FLAGS.mobileRelay)
   const [connectionMode, setConnectionMode] = useState<MobilePairingConnectionMode>(() =>
     resolveMobilePairingConnectionMode(savedConnectionMode, { signedIn })

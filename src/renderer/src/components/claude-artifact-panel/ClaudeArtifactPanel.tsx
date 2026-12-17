@@ -14,6 +14,7 @@ import {
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ClaudeArtifactPanelOrigin } from '@/store/slices/ui/claude-artifact-panel-slice'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -59,7 +60,7 @@ function openArtifactLink(
 /** Topo's browser or the system's, as chat links offer them; claude.ai keeps its session there. */
 function BrowserActions({ url, source }: { url: string; source: ClaudeArtifactLinkSource }) {
   const t = useTranslate()
-  const openLinksInApp = useAppStore((state) => state.settings?.openLinksInApp)
+  const openLinksInApp = useAppStoreKey('settings', (settings) => settings?.openLinksInApp)
   const destinations = httpLinkActionDestinationsFor({ openLinksInApp }, { kind: 'local' }, false)
   const { primary, alternate } = buildHttpLinkActions(
     destinations,
@@ -263,8 +264,9 @@ export function ClaudeArtifactPanel({
   const record = useClaudeArtifactRecord(target, recordId)
   const { read: view, reload } = useClaudeArtifactView(target, recordId, versionId)
   const [reloadSignal, setReloadSignal] = useState(0)
-  const updated = useAppStore(
-    (state) => state.claudeArtifactPanel.updatedRecordIds[recordId] !== undefined
+  const updated = useAppStoreKey(
+    'claudeArtifactPanel',
+    (claudeArtifactPanel) => claudeArtifactPanel.updatedRecordIds[recordId] !== undefined
   )
   const held = record.status === 'ready' ? record.value : null
   const hint = origin?.artifact

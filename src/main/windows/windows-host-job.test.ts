@@ -61,7 +61,7 @@ describe('Windows releasable host job state machine', () => {
     const model = createWin32NestedJobModel()
     jobApiMock.mockReturnValue(model.api)
 
-    // Simulate Daemon A's job already holding the detached orca-terminal-host.exe PID (9876).
+    // Simulate Daemon A's job already holding the detached topo-terminal-host.exe PID (9876).
     const daemonAJob = model.api.createKillOnCloseJob()
     expect(model.api.assignProcessToJob(daemonAJob, 9876)).toBe(true)
 

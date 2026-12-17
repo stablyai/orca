@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import type { NativeChatLaunchDraft } from '@/components/native-chat/drafts/native-chat-launch-prompt'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import {
@@ -28,7 +29,11 @@ export function useNativeChatLaunchDraftSignal(args: {
   transcriptReady: boolean
 } {
   // Keep the signal pane-agnostic so losing ownership after a split cannot strand an adopted copy.
-  const launchDraft = useAppStore((s) => s.nativeChatLaunchDraftByTabId[args.terminalTabId] ?? null)
+  const launchDraft = useAppStoreEntry(
+    'nativeChatLaunchDraftByTabId',
+    args.terminalTabId,
+    (entry) => entry ?? null
+  )
   const paneLaunchDraft = launchDraft?.agent === args.agent ? launchDraft : null
   const messages = args.session.messages
   // In-flight or awaiting messages may not be this session’s history; defer baseline capture as mobile does, and never re-offer an already-submitted prefill.

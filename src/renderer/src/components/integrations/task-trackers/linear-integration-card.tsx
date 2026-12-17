@@ -16,7 +16,7 @@ import {
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import { recomputeOn } from '@/lib/recompute-on'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   IntegrationCardDetails,
   IntegrationCardShell
@@ -57,7 +57,7 @@ export function LinearIntegrationCard({
 }: {
   hostScope?: SettingsHostScope
 }): React.JSX.Element {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
   const picked = hostScope?.target
   // The default host's Linear access is the app's own (Tasks shows it), so picking that host
@@ -73,13 +73,13 @@ function useDefaultHostLinearConnection(
   defaultHost: RuntimeClientTarget,
   followsHostPicker: boolean
 ): LinearCardConnection {
-  const linearStatus = useAppStore((s) => s.linearStatus)
-  const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
-  const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)
+  const linearStatus = useAppStoreKey('linearStatus')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
+  const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
   const disconnectLinearWorkspace = appStoreActions.disconnectLinearWorkspace
   const checkLinearConnection = appStoreActions.checkLinearConnection
   const testLinearConnection = appStoreActions.testLinearConnection
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
@@ -112,7 +112,7 @@ function LinearIntegrationCardView({
   connection: LinearCardConnection
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const mountedRef = useMountedRef()
   const {
     status: linearStatus,

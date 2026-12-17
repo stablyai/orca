@@ -25,7 +25,8 @@ import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
 import {
   useNativeChatFileLinkExists,
-  useNativeChatFileLinkWindowsHost
+  useNativeChatFileLinkWindowsHost,
+  useNativeChatFileLinkRootName
 } from '../links/actions/use-native-chat-file-link-existence'
 import {
   NativeChatMarkdownImageLinkContext,
@@ -74,6 +75,7 @@ type NativeChatMarkdownProps = Omit<
   ComponentProps<typeof CommentMarkdown>,
   | 'fileLinkExists'
   | 'fileLinkWindowsHost'
+  | 'fileLinkRootName'
   | 'onLinkClick'
   | 'allowFileUriLinks'
   | 'singleTildeStrikethrough'
@@ -370,6 +372,7 @@ export function NativeChatMarkdown({
     streaming
   )
   const fileLinkWindowsHost = useNativeChatFileLinkWindowsHost()
+  const fileLinkRootName = useNativeChatFileLinkRootName()
   const { githubRepo } = useContext(NativeChatLinkPeekContext)
   const contentGrowing = growing || streaming
   const codeBlockContext = useMemo(
@@ -401,6 +404,7 @@ export function NativeChatMarkdown({
           extension={extension}
           fileLinkExists={fileLinkExists}
           fileLinkWindowsHost={fileLinkWindowsHost}
+          fileLinkRootName={fileLinkRootName}
           fadeFrom={fadeFrom}
           renderMermaid={!streaming}
           keepMermaidSourceWhilePending

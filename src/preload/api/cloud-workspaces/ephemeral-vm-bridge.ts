@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 import { EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
 import {
@@ -18,8 +19,7 @@ export const ephemeralVmApi = {
       _event: Electron.IpcRendererEvent,
       event: { provisionId: string; stream: 'stdout' | 'stderr'; chunk: string }
     ): void => callback(event)
-    ipcRenderer.on('ephemeralVm:provisionEvent', listener)
-    return () => ipcRenderer.removeListener('ephemeralVm:provisionEvent', listener)
+    return subscribeToIpc('ephemeralVm:provisionEvent', listener)
   },
   listRuntimes: () => ipcRenderer.invoke('ephemeralVm:listRuntimes'),
   attachWorkspace: (args) => ipcRenderer.invoke('ephemeralVm:attachWorkspace', args),
@@ -27,8 +27,7 @@ export const ephemeralVmApi = {
   suspendWorkspace: (args) => ipcRenderer.invoke('ephemeralVm:suspendWorkspace', args),
   onRuntimesChanged: (callback) => {
     const listener = (): void => callback()
-    ipcRenderer.on(EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL, listener)
+    return subscribeToIpc(EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL, listener)
   },
   cleanup: (args) => ipcRenderer.invoke('ephemeralVm:cleanup', args),
   stopCleanup: (args) => ipcRenderer.invoke('ephemeralVm:stopCleanup', args),
@@ -41,7 +40,6 @@ export const ephemeralVmApi = {
   onPendingCheckoutsChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, checkouts: PendingVmCheckout[]): void =>
       callback(checkouts)
-    ipcRenderer.on(PENDING_VM_CHECKOUTS_CHANGED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(PENDING_VM_CHECKOUTS_CHANGED_CHANNEL, listener)
+    return subscribeToIpc(PENDING_VM_CHECKOUTS_CHANGED_CHANNEL, listener)
   }
 } satisfies PreloadApi['ephemeralVm']

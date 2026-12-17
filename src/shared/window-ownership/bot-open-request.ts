@@ -43,6 +43,17 @@ export type BotOpenTarget =
   | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
   | { readonly kind: 'connectors'; readonly entryKey?: string }
   | { readonly kind: 'people' }
+  | BotOpenFileTarget
+
+/** An item's file link, opened where the bot's workspace is; the owner re-resolves and re-confines it. */
+export type BotOpenFileTarget = {
+  readonly kind: 'file'
+  readonly path: string
+  readonly line?: number
+  readonly column?: number
+  readonly confined: boolean
+  readonly destination?: 'editor' | 'topo-browser'
+}
 
 export type BotOpenTargetKind = BotOpenTarget['kind']
 
@@ -52,6 +63,43 @@ export type BotOpenRequest = {
   readonly homeWorkspaceKey: string
   readonly botId: string
   readonly target: BotOpenTarget
+}
+
+const MAX_FILE_PATH_LENGTH = 4096
+
+// POSIX, drive or UNC absolute, with something past the root; no control characters.
+function isOpenableAbsolutePath(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= MAX_FILE_PATH_LENGTH &&
+    !/\p{Cc}/u.test(value) &&
+    /^(?:\/(?!\/*$)|[a-zA-Z]:[\\/](?![\\/]*$)|\\\\[^\\/]+[\\/][^\\/]+)/.test(value)
+  )
+}
+
+function isPositiveSafeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
+function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget | null {
+  const { path, line, column, confined, destination } = raw
+  if (
+    !isOpenableAbsolutePath(path) ||
+    typeof confined !== 'boolean' ||
+    (line !== undefined && !isPositiveSafeInteger(line)) ||
+    (column !== undefined && (line === undefined || !isPositiveSafeInteger(column))) ||
+    (destination !== undefined && destination !== 'editor' && destination !== 'topo-browser')
+  ) {
+    return null
+  }
+  return {
+    kind: 'file',
+    path,
+    ...(line !== undefined ? { line } : {}),
+    ...(column !== undefined ? { column } : {}),
+    confined,
+    ...(destination !== undefined ? { destination } : {})
+  }
 }
 
 export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
@@ -100,6 +148,8 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
     }
     case 'people':
       return { kind: 'people' }
+    case 'file':
+      return parseBotOpenFileTarget(raw)
     default:
       return null
   }

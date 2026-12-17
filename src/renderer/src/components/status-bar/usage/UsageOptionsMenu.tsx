@@ -12,7 +12,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
@@ -134,7 +134,7 @@ function UsageOptionsMenuContent(): React.JSX.Element {
 
 function ViewToggle(): React.JSX.Element {
   const t = useTranslate()
-  const mode = normalizeStatusBarUsageMode(useAppStore((s) => s.statusBarUsageMode))
+  const mode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
   const setMode = appStoreActions.setStatusBarUsageMode
   return (
     <MenuSegmentedToggle
@@ -151,7 +151,7 @@ function ViewToggle(): React.JSX.Element {
 
 function DisplayToggle(): React.JSX.Element {
   const t = useTranslate()
-  const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const setDisplay = appStoreActions.setUsagePercentageDisplay
   return (
     <MenuSegmentedToggle<UsagePercentageDisplay>

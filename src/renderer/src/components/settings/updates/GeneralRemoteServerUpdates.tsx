@@ -4,6 +4,7 @@ import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -63,9 +64,9 @@ export function GeneralRemoteServerUpdates({
   const t = useTranslate()
   const entryMap = useRemoteServerUpdates()
   const entries = [...entryMap.values()]
-  const checking = useAppStore((state) => state.remoteServerUpdatesChecking)
-  const running = useAppStore((state) => state.remoteServerUpdatesRunning)
-  const revision = useAppStore((state) => state.remoteServerUpdatesCheckRevision)
+  const checking = useAppStoreKey('remoteServerUpdatesChecking')
+  const running = useAppStoreKey('remoteServerUpdatesRunning')
+  const revision = useAppStoreKey('remoteServerUpdatesCheckRevision')
   const refresh = appStoreActions.refreshRemoteServerUpdates
   const start = appStoreActions.startRemoteServerUpdates
   const setDialogOpen = appStoreActions.setRemoteServerUpdateDialogOpen

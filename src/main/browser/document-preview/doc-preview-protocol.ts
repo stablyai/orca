@@ -4,7 +4,7 @@ import {
   DOC_PREVIEW_SCHEME,
   parseDocPreviewUrl
 } from '../../../shared/document-preview/doc-preview-scheme'
-import { installBrowserSessionPartitionPolicies } from '../sessions/partition-policies/browser-session-partition-policies'
+import { installBrowserSessionPartitionPoliciesSync } from '../sessions/partition-policies/browser-session-partition-policies'
 import { holdBrowserSessionWebRequest } from '../sessions/requests/browser-session-web-request-owner'
 import { MAX_FILE_RANGE_READ_BYTES } from '../../../shared/file-content/file-range-read'
 
@@ -144,18 +144,28 @@ export function isAllowedDocPreviewRequestUrl(url: string): boolean {
   )
 }
 
+let docPreviewNetworkBlockedSession: Electron.Session | null = null
+let docPreviewProtocolInstalled = false
+
 export function installDocPreviewProtocolHandler(): void {
   const previewSession = getDocPreviewSession()
-  if (previewSession.protocol.isProtocolHandled(DOC_PREVIEW_SCHEME)) {
+  if (
+    docPreviewProtocolInstalled &&
+    docPreviewNetworkBlockedSession === previewSession &&
+    previewSession.protocol.isProtocolHandled(DOC_PREVIEW_SCHEME)
+  ) {
     return
   }
   // Block network requests beyond CSP.
   // Why first: if the block can't be held, previews never get their scheme and stay closed.
-  holdBrowserSessionWebRequest(previewSession, 'onBeforeRequest', (details, callback) => {
-    callback({ cancel: !isAllowedDocPreviewRequestUrl(details.url) })
-  })
-  previewSession.protocol.handle(DOC_PREVIEW_SCHEME, handleDocPreviewRequest)
-  installBrowserSessionPartitionPolicies(
+  if (docPreviewNetworkBlockedSession !== previewSession) {
+    holdBrowserSessionWebRequest(previewSession, 'onBeforeRequest', (details, callback) => {
+      callback({ cancel: !isAllowedDocPreviewRequestUrl(details.url) })
+    })
+    docPreviewNetworkBlockedSession = previewSession
+  }
+  // Install deny-all permissions/downloads synchronously before exposing the scheme handler.
+  installBrowserSessionPartitionPoliciesSync(
     {
       id: DOC_PREVIEW_PARTITION,
       scope: 'isolated',
@@ -165,6 +175,14 @@ export function installDocPreviewProtocolHandler(): void {
     },
     // Previews have no browsing-page download flow or ambient device permissions. The block above
     // already cancels all network, and the certificate guard would replace it as onBeforeRequest.
-    { downloads: 'deny', permissions: 'deny', certificateRequestGuard: false }
+    {
+      downloads: 'deny',
+      permissions: 'deny',
+      certificateRequestGuard: false
+    }
   )
+  if (!previewSession.protocol.isProtocolHandled(DOC_PREVIEW_SCHEME)) {
+    previewSession.protocol.handle(DOC_PREVIEW_SCHEME, handleDocPreviewRequest)
+  }
+  docPreviewProtocolInstalled = true
 }

@@ -8,8 +8,8 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { TopoHookTrustKind } from '../../../../../../shared/workspace-setup/hooks/topo-hook-trust-entries'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
@@ -30,8 +30,8 @@ type ScriptKind = TopoHookTrustKind
 const TopoYamlTrustDialog = React.memo(function TopoYamlTrustDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
 
   const isOpen = activeModal === 'confirm-topo-yaml-hooks'
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''

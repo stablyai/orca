@@ -9,6 +9,7 @@ import type {
 import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
 import type { SpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TerminalInputKind } from '../../../shared/terminal/input/terminal-input-kind'
@@ -136,8 +137,7 @@ export const ptySessionControlApi = {
   onWriteUnavailable: (callback: (payload: { id: string }) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: { id: string }): void =>
       callback(payload)
-    ipcRenderer.on('pty:writeUnavailable', handler)
-    return () => ipcRenderer.removeListener('pty:writeUnavailable', handler)
+    return subscribeToIpc('pty:writeUnavailable', handler)
   },
   resize: (id: string, cols: number, rows: number): void => {
     ipcRenderer.send('pty:resize', { id, cols, rows })
@@ -175,8 +175,7 @@ export const ptySessionControlApi = {
   onDeliveryResyncRequest: (callback: (payload: { requestId: number }) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: { requestId: number }) =>
       callback(payload)
-    ipcRenderer.on('pty:requestDeliveryResync', listener)
-    return () => ipcRenderer.removeListener('pty:requestDeliveryResync', listener)
+    return subscribeToIpc('pty:requestDeliveryResync', listener)
   },
   respondDeliveryResync: (payload: {
     requestId: number

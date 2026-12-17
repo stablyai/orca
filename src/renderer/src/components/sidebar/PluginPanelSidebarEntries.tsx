@@ -1,5 +1,6 @@
 import React from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { useTranslate } from '@/i18n/use-translate'
@@ -27,11 +28,13 @@ export function openPluginPanelFromSidebar(tabKey: ActivePluginPanel['tabKey']):
 export function PluginPanelSidebarEntries(): React.JSX.Element | null {
   const t = useTranslate()
   const panels = sidebarPluginPanels(usePluginPanels())
-  const hasWorkspace = useAppStore((state) => state.activeWorktreeId !== null)
-  const openTabKey = useAppStore((state) =>
-    state.rightSidebarOpen && canShowRightSidebarForView(state.activeView)
-      ? state.rightSidebarTab
-      : null
+  const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
+  const openTabKey = useAppStoreFields(
+    ['rightSidebarOpen', 'activeView', 'rightSidebarTab'],
+    (state) =>
+      state.rightSidebarOpen && canShowRightSidebarForView(state.activeView)
+        ? state.rightSidebarTab
+        : null
   )
   if (panels.length === 0) {
     return null

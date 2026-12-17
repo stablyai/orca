@@ -89,6 +89,12 @@ export function useHighlightedSyntax(code: string, language: string): SyntaxProg
     () => (highlighter ? createIncrementalSyntaxTokenizer(highlighter, theme) : null),
     [highlighter, theme]
   )
+  useEffect(
+    () => () => {
+      tokenize?.dispose()
+    },
+    [tokenize]
+  )
   // Short blocks finish here and paint in color at once; longer ones continue below.
   const started = useMemo(
     () =>

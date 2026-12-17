@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
@@ -13,7 +13,10 @@ import { getReleaseNotesSearchEntry } from './updates-search'
 
 export function ReleaseNotesSetting(): React.JSX.Element {
   const t = useTranslate()
-  const showOnUpdate = useAppStore((s) => s.settings?.releaseNotesShowOnUpdate !== false)
+  const showOnUpdate = useAppStoreKey(
+    'settings',
+    (settings) => settings?.releaseNotesShowOnUpdate !== false
+  )
   const [opening, setOpening] = useState(false)
   const { title, description } = getReleaseNotesSettingCopy(t)
 

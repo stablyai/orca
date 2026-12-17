@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { useTopoProfileAuthStatusRefresh } from '@/components/topo-profiles/use-topo-profile-auth-status-refresh'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { TopoSignInButton, TopoSignInWaitNotice } from '../../../topo-profiles/TopoSignInProgress'
@@ -27,9 +27,9 @@ export function ShareSkillsSettingsPane({
   const t = useTranslate()
   const openSkillsPage = appStoreActions.openSkillsPage
   const openSkillsSharedLinks = appStoreActions.openSkillsSharedLinks
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
-  const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
+  const authStatus = useAppStoreKey('topoProfileAuthStatus')
   const signedIn = authStatus?.state === 'connected'
   const isWebClient = isWebClientLocation()
   const hostLabel = usePickedSettingsHostName() ?? getLocalExecutionHostLabel()

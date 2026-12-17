@@ -11,6 +11,8 @@ type SqlitePath = ConstructorParameters<typeof DatabaseSync>[0]
 
 type SyncDatabaseOptions = {
   readonly?: boolean
+  foreignReadOnly?: boolean
+  readBigInts?: boolean
   fileMustExist?: boolean
   timeout?: number
 }
@@ -25,11 +27,16 @@ export type { SqliteStatement } from './sqlite-statement'
 const STATEMENT_CACHE_LIMIT = 256
 const AGGREGATE_STAR = /\(\s*\*\s*\)/g
 const PRAGMA_STATEMENT = /^\s*PRAGMA\b/i
+const CACHEABLE_READ_ONLY_PRAGMA =
+  /^\s*PRAGMA\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:data_version|schema_version|user_version|freelist_count|page_count|page_size|journal_mode|busy_timeout|query_only)\s*;?\s*$/i
 const SCHEMA_CHANGING_SQL = /\b(?:ALTER|CREATE|DROP|REINDEX|VACUUM|ATTACH|DETACH)\b/i
 
-// Reused wildcard rows can retain stale column names after DDL; PRAGMAs are one-shot settings.
+// Reused wildcard rows can retain stale column names after DDL; mutating PRAGMAs are one-shot.
 function isStatementCacheable(sql: string): boolean {
-  return !PRAGMA_STATEMENT.test(sql) && !sql.replace(AGGREGATE_STAR, '').includes('*')
+  if (PRAGMA_STATEMENT.test(sql)) {
+    return CACHEABLE_READ_ONLY_PRAGMA.test(sql)
+  }
+  return !sql.replace(AGGREGATE_STAR, '').includes('*')
 }
 
 // Node 18 SSH companions import this module without opening SQLite; load the builtin lazily.
@@ -74,6 +81,7 @@ export function isSqliteAvailable(): boolean {
 class SyncDatabase {
   private readonly db: DatabaseSync
   private readonly readOnly: boolean
+  private readonly readBigInts: boolean
   private readonly statementCache = new Map<string, SqliteStatement>()
   private lastPreparedSql: string | undefined
   private lastPreparedStmt: SqliteStatement | undefined
@@ -82,20 +90,47 @@ class SyncDatabase {
 
   constructor(path: SqlitePath, options: SyncDatabaseOptions = {}) {
     this.label = basename(String(path))
-    this.readOnly = options.readonly === true
+    const readOnly = options.readonly === true || options.foreignReadOnly === true
+    this.readOnly = readOnly
+    this.readBigInts = options.readBigInts === true
     if (options.fileMustExist && path !== ':memory:' && !existsSync(path)) {
       throw new Error(`SQLite database does not exist: ${String(path)}`)
     }
     const DatabaseSync = loadDatabaseSync()
-    const openDb = (readOnly: boolean | undefined): DatabaseSync =>
-      new DatabaseSync(path, { readOnly, timeout: options.timeout })
-    this.db = openDb(options.readonly)
+    const openDb = (openReadOnly: boolean | undefined): DatabaseSync =>
+      new DatabaseSync(
+        path,
+        options.foreignReadOnly
+          ? {
+              readOnly: openReadOnly,
+              ...(options.readBigInts ? { readBigInts: true } : {}),
+              timeout: options.timeout,
+              defensive: true,
+              limits: { attach: 0 }
+            }
+          : {
+              readOnly: openReadOnly,
+              ...(options.readBigInts ? { readBigInts: true } : {}),
+              timeout: options.timeout
+            }
+      )
+    this.db = openDb(readOnly || options.readonly)
+    if (options.foreignReadOnly) {
+      try {
+        this.applyPragma('query_only = ON')
+        this.applyPragma('trusted_schema = OFF')
+      } catch (error) {
+        this.db.close()
+        throw error
+      }
+    }
     // Bun's read-only handle cannot create a WAL database's missing -shm. A brief writable handle
     // creates it, so this connection stays truly read-only (TEMP tables still work). existsSync:
     // that writable open would create a file unlinked since the read-only open.
     if (
       'bun' in process.versions &&
-      options.readonly === true &&
+      readOnly &&
+      !options.foreignReadOnly &&
       this.isWalIndexMissing() &&
       existsSync(path)
     ) {
@@ -130,12 +165,23 @@ class SyncDatabase {
     }
   }
 
+  private clearStatementCache(): void {
+    for (const statement of this.statementCache.values()) {
+      try {
+        statement.close?.()
+      } catch {
+        // Ignore already-finalized statements.
+      }
+    }
+    this.statementCache.clear()
+    this.lastPreparedSql = undefined
+    this.lastPreparedStmt = undefined
+  }
+
   exec(sql: string): void {
     // Invalidate before DDL so partially applied batches cannot retain stale statements.
     if (SCHEMA_CHANGING_SQL.test(sql)) {
-      this.statementCache.clear()
-      this.lastPreparedSql = undefined
-      this.lastPreparedStmt = undefined
+      this.clearStatementCache()
     }
     const call = enterSyncCall(this.label, sql)
     try {
@@ -161,12 +207,27 @@ class SyncDatabase {
       this.lastPreparedStmt = cached
       return cached
     }
-    const statement = new NodeSqliteStatement(() => this.db.prepare(sql), this.label, sql)
+    const statement = new NodeSqliteStatement(
+      () => this.db.prepare(sql),
+      this.label,
+      sql,
+      this.readBigInts
+    )
     if (isStatementCacheable(sql)) {
       if (this.statementCache.size >= STATEMENT_CACHE_LIMIT) {
         const oldest = this.statementCache.keys().next().value
         if (oldest !== undefined) {
+          const evicted = this.statementCache.get(oldest)
           this.statementCache.delete(oldest)
+          if (this.lastPreparedSql === oldest) {
+            this.lastPreparedSql = undefined
+            this.lastPreparedStmt = undefined
+          }
+          try {
+            evicted?.close?.()
+          } catch {
+            // Ignore already-finalized statements.
+          }
         }
       }
       this.statementCache.set(sql, statement)
@@ -181,15 +242,23 @@ class SyncDatabase {
   }
 
   private applyPragma(sql: string, options?: PragmaOptions): unknown {
-    const statement = this.prepare(`PRAGMA ${sql}`)
-    if (options?.simple) {
-      const row = statement.get()
-      if (!row) {
-        return undefined
+    const fullSql = `PRAGMA ${sql}`
+    const cacheable = isStatementCacheable(fullSql)
+    const statement = this.prepare(fullSql)
+    try {
+      if (options?.simple) {
+        const row = statement.get()
+        if (!row) {
+          return undefined
+        }
+        return Object.values(row)[0]
       }
-      return Object.values(row)[0]
+      return statement.all()
+    } finally {
+      if (!cacheable) {
+        statement.close?.()
+      }
     }
-    return statement.all()
   }
 
   get isTransaction(): boolean {
@@ -212,9 +281,7 @@ class SyncDatabase {
   }
 
   close(): void {
-    this.statementCache.clear()
-    this.lastPreparedSql = undefined
-    this.lastPreparedStmt = undefined
+    this.clearStatementCache()
     if ('bun' in process.versions && !this.readOnly) {
       try {
         // No busy wait: readers degrade TRUNCATE to a partial checkpoint instead of stalling close.

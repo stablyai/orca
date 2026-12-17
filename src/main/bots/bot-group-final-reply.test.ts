@@ -130,7 +130,7 @@ it('publishes final room prose while keeping legacy archived answers in context'
   const frozen = indexFrozenBotGroupJournal(snapshot('legacy', undefined, say('Archived answer.')))
   store.update({
     ...legacy,
-    turns: [{ ...legacy.turns[0]!, revoked: true, frozenItems: frozen('legacy') }]
+    turns: [{ ...legacy.turns[0]!, revoked: true, frozenItems: frozen('legacy').items }]
   })
   expect(await completedGroupReplies(groups, [store.message('legacy')!])).toEqual(
     new Map([['legacy', 'Archived answer.']])

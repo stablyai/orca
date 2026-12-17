@@ -102,6 +102,8 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       appPath: z.string().min(1),
       isPackaged: z.boolean(),
       agentHookEndpointNamespace: z.string().min(1).max(256).optional(),
+      // Shared by all runtime children of one desktop process.
+      desktopLaunchId: z.string().uuid().optional(),
       // Runtime role: main's resolved WSL hosts gate, so the backend core never re-reads the disk.
       wslHostsGate: z
         .object({

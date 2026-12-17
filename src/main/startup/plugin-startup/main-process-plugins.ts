@@ -1,10 +1,8 @@
 import { join } from 'node:path'
 import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
-import type { CatalogImageLoader } from '../../plugins/catalog/plugin-catalog-image-on-demand'
-import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
 import { getPluginDesktopFrameServices } from '../../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
-import { app, protocol } from 'electron'
+import { app } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { PluginService } from '../../plugins/plugin-service'
 import { getCatalogManagingTeams } from '../../plugins/catalog/plugin-marketplace-team-policy'
@@ -15,30 +13,21 @@ import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { bundledPluginRootForApp } from '../../plugins/bootstrap/plugin-bundled-bootstrap'
 import { resolvePluginHostEntryPath } from '../../plugins/workers/parent-process/plugin-host-process'
 import { createLazyBundledPluginBootstrapRequester } from './lazy-bundled-plugin-bootstrap'
-import { bindPluginRpcServices } from './main-process-plugin-rpc'
-import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
+import {
+  bindMainProcessPluginRuntimeAndEvents,
+  registerPluginImageProtocol
+} from './register-plugin-image-protocol'
 import {
   normalizePluginConsents,
   normalizePluginIdList
 } from '../../../shared/plugins/approval/plugin-consent-state'
-import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
-import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import {
-  bindPluginRuntime,
-  createPluginAgentStatusForwarder,
-  watchPluginWorkspaceContext
-} from '../../plugins/runtime/plugin-runtime-binding'
-import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
-import { mainProcessState as state } from '../main-process-state'
-import { mainWindow } from '../../window/app-window-registry'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
 import { PluginStatusBarState } from '../../plugins/status-bar/plugin-status-bar-state'
 import { createDesktopPluginAppearance } from '../../plugins/appearance/desktop-plugin-appearance'
 import { bindPluginEditorTypography } from '../../plugins/appearance/plugin-editor-typography'
-import { bindDesktopPluginNotices } from './desktop-plugin-notices'
 import { getActiveTeamCapabilities } from '../../topo-profiles/cloud-auth/active-team-capabilities'
 import { TOPO_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/topo-profiles/topo-cloud-team-policy'
 import { watchTeamPluginPolicy } from './team-plugin-policy-reconciliation'
@@ -51,7 +40,11 @@ const PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS = 60_000
 // Why: team catalog work must not compete with first paint.
 const PLUGIN_MARKETPLACE_STARTUP_DELAY_MS = 15_000
 
-export async function initializeMainProcessPlugins(core: DesktopCore, store: Store): Promise<void> {
+export async function initializeMainProcessPlugins(
+  core: DesktopCore,
+  store: Store,
+  options?: { activatedAtRuntime?: boolean; isDisposed?: () => boolean }
+): Promise<void> {
   const { keybindings, runtime } = core
   if (!keybindings || !runtime) {
     throw new Error('Keybindings and runtime must be initialized before plugins')
@@ -132,33 +125,10 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
       store.getSettings().pluginSystemEnabled === true && isPluginAutoUpdateOn(store.getSettings())
     pluginAutoUpdater.sync(enabled, runNow)
   }
-  let pluginImageHandler: ((request: Request) => Promise<Response>) | null = null
-  let catalogImages: CatalogImageLoader | null = null
-  protocol.handle(PLUGIN_IMAGE_SCHEME, async (request) => {
-    if (!pluginImageHandler) {
-      const { createPluginImageRequestHandler } =
-        await import('../../plugins/media/plugin-image-protocol')
-      pluginImageHandler = createPluginImageRequestHandler({
-        cache: pluginImageCache,
-        loadCatalogImage: async (sha256) => {
-          // Why only a loaded service: catalog images are shown by the marketplace, which loads it.
-          const marketplace = core.pluginMarketplaceService
-          if (!marketplace) {
-            return null
-          }
-          const { CatalogImageLoader } =
-            await import('../../plugins/catalog/plugin-catalog-image-on-demand')
-          // Why after the import: concurrent first misses must share one loader and its queues.
-          catalogImages ??= new CatalogImageLoader(pluginImageCache)
-          return catalogImages.loadListed(await marketplace.listCachedSnapshots(), sha256)
-        },
-        findValidPlugin: (pluginKey) => core.pluginService?.findValidPlugin(pluginKey) ?? null,
-        findApprovedPlugin: (pluginKey) =>
-          core.pluginService?.findApprovedPlugin(pluginKey, true) ?? null
-      })
-    }
-    return pluginImageHandler(request)
-  })
+  if (options?.isDisposed?.()) {
+    return
+  }
+  registerPluginImageProtocol(core, pluginImageCache)
   const requestBundledPluginBootstrap = createLazyBundledPluginBootstrapRequester(
     core,
     store,
@@ -181,9 +151,13 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
     }
   })
   // Bound here, not in the IPC handlers: a headless serve never opens a window to register them.
-  const pluginDelegate = bindPluginRuntime(pluginService, runtime, agentHookServer)
-  bindPluginRpcServices(store, pluginService, ensureMarketplaceServices)
-  bindPluginDesktopViews(state.isServeMode, pluginService, () => mainWindow())
+  bindMainProcessPluginRuntimeAndEvents({
+    pluginService,
+    runtime,
+    store,
+    ensureMarketplaceServices,
+    registerRollback: () => {}
+  })
   // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.
   void core.pluginService
     .initialize()
@@ -196,22 +170,6 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
       setTimeout(() => syncPluginAutoUpdate(true), PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS).unref?.()
     })
     .catch((error) => console.warn('[plugins] failed to initialize plugin service:', error))
-  bindDesktopPluginNotices(pluginService, store)
   requestBundledPluginBootstrap()
   setTimeout(purgeLegacyOrcaCatalogs, PLUGIN_MARKETPLACE_STARTUP_DELAY_MS).unref?.()
-  // Filter hook/worktree events server-side by each plugin subscription.
-  const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
-  agentHookServer.subscribeEnrichedStatus((enriched) => {
-    forwardAgentStatus(
-      () => projectPluginAgentStatusChangedPayload(enriched, store),
-      enriched.terminalHandle
-    )
-  })
-  watchPluginWorkspaceContext({
-    delegate: pluginDelegate,
-    events: pluginService,
-    onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
-    onStateWritten: (listener) => store.onStateWritten(listener)
-  })
-  runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle)
 }

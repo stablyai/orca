@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DropdownMenuLabel } from '../../../ui/dropdown-menu'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '../../../../store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { isRemoteCliControlAllowed } from '../../../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
 import { joinSentences } from '../../../../../../shared/text/sentence-joining'
@@ -20,7 +20,7 @@ export function BrowserCookieImportMachineNotice({
   settingsSshRoute?: BrowserSshPageCookieImportRoute | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const settingsBrowsersHost = useAppStore((s) => s.detectedBrowsersHost)
+  const settingsBrowsersHost = useAppStoreKey('detectedBrowsersHost')
   if (pageRoute?.kind === 'ssh') {
     return <SshPageCookieImportNotice route={pageRoute} />
   }

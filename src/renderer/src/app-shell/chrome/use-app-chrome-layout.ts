@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
 import { useShallow } from '@/store/shallow'
 import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
@@ -11,6 +11,7 @@ import {
   isSingleWorkspaceWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { selectActiveTerminalChromeState } from './active-terminal-chrome-selector'
 import {
@@ -19,6 +20,7 @@ import {
   selectRailPageHidesWorkspaceList,
   showsWorkspaceSidebarForView
 } from '../../components/app-rail/app-rail-layout'
+import { primeTerminalWebglIfEnabled } from '@/app-shell/startup/prime-terminal-webgl-for-mount'
 import {
   hasRequestedBackgroundTerminalWorktreeMount,
   subscribeBackgroundTerminalWorktreeMountRequests
@@ -30,23 +32,24 @@ export type AppChromeLayout = ReturnType<typeof useAppChromeLayout>
 export function useAppChromeLayout() {
   const workspaceWindowMode = isSingleWorkspaceWindow()
   const botWindowMode = isBotWindow()
-  const activeView = useAppStore((s) => s.activeView)
-  const savedSidebarOpen = useAppStore((s) => s.sidebarOpen)
-  const sidebarWidth = useAppStore((s) => s.sidebarWidth)
+  const activeView = useAppStoreKey('activeView')
+  const savedSidebarOpen = useAppStoreKey('sidebarOpen')
+  const sidebarWidth = useAppStoreKey('sidebarWidth')
   // With the rail on, a rail page fills the width: the list collapses for layout only and the saved state is kept.
   const listHiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   const sidebarOpen = savedSidebarOpen && !listHiddenByRailPage
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
-  const isFullScreen = useAppStore((s) => s.isFullScreen)
-  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
+  const isFullScreen = useAppStoreKey('isFullScreen')
+  const statusBarVisible = useAppStoreKey('statusBarVisible')
   const {
     showTitlebarAppNameSetting,
     leftSidebarAppearanceMode,
     leftSidebarTintColor,
     leftSidebarTintOpacity
-  } = useAppStore(
+  } = useAppStoreFields(
+    ['settings'],
     useShallow((s) => ({
       showTitlebarAppNameSetting: s.settings?.showTitlebarAppName,
       leftSidebarAppearanceMode: s.settings?.leftSidebarAppearanceMode,
@@ -58,20 +61,26 @@ export function useAppChromeLayout() {
   // Zero while the rail auto-hides: it floats over the content instead of taking a column.
   const rawAppRailWidth = useAppStore(selectAppRailWidth)
   const appRailWidth = workspaceWindowMode ? 0 : rawAppRailWidth
-  const activePendingCreationId = useAppStore((s) => s.activePendingCreationId)
+  const activePendingCreationId = useAppStoreKey('activePendingCreationId')
   // Booleans only: App owns this hook, and raw active ids would re-render the whole app on every workspace switch.
-  const { hasActiveWorktree, hasTabBar, activeTabCanExpand, effectiveActiveTabExpanded } =
-    useAppStore(
-      useShallow((s) => {
-        const chrome = selectActiveTerminalChromeState(s)
-        return {
-          hasActiveWorktree: chrome.activeWorktreeId !== null,
-          hasTabBar: chrome.tabCount >= 2,
-          activeTabCanExpand: chrome.activeTabCanExpand,
-          effectiveActiveTabExpanded: chrome.effectiveActiveTabExpanded
-        }
-      })
-    )
+  const {
+    hasActiveWorktree,
+    hasActiveWorktreeTerminalTabs,
+    hasTabBar,
+    activeTabCanExpand,
+    effectiveActiveTabExpanded
+  } = useAppStore(
+    useShallow((s) => {
+      const chrome = selectActiveTerminalChromeState(s)
+      return {
+        hasActiveWorktree: chrome.activeWorktreeId !== null,
+        hasActiveWorktreeTerminalTabs: chrome.tabCount > 0,
+        hasTabBar: chrome.tabCount >= 2,
+        activeTabCanExpand: chrome.activeTabCanExpand,
+        effectiveActiveTabExpanded: chrome.effectiveActiveTabExpanded
+      }
+    })
+  )
   const backgroundTerminalMountRequested = useSyncExternalStore(
     subscribeBackgroundTerminalWorktreeMountRequests,
     hasRequestedBackgroundTerminalWorktreeMount,
@@ -93,9 +102,21 @@ export function useAppChromeLayout() {
   )
 
   // Floating tabs need workbench unsaved-close/quit protection even without an active workspace.
-  const floatingWorkspaceHasTabs = useAppStore(
-    (s) => (s.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.length ?? 0) > 0
+  const floatingWorkspaceHasTabs = useAppStoreKey(
+    'unifiedTabsByWorktree',
+    (unifiedTabsByWorktree) =>
+      (unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.length ?? 0) > 0
   )
+  const floatingWorkspaceHasTerminalTabs = useAppStoreKey(
+    'tabsByWorktree',
+    (tabsByWorktree) => (tabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.length ?? 0) > 0
+  )
+  const shouldPrimeTerminalWebgl = hasActiveWorktreeTerminalTabs || floatingWorkspaceHasTerminalTabs
+  useEffect(() => {
+    if (shouldPrimeTerminalWebgl) {
+      primeTerminalWebglIfEnabled()
+    }
+  }, [shouldPrimeTerminalWebgl])
   const canMountTerminalWorkbenchNow =
     hasActiveWorktree || backgroundTerminalMountRequested || floatingWorkspaceHasTabs
   // Use state so discarded renders cannot leak the mount latch; the OR below covers this render.

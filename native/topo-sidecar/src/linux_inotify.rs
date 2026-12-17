@@ -697,18 +697,11 @@ fn run_inotify_reader(
             }
         };
 
-        let mut batch_events: Vec<(EventMask, u32, WatchDescriptor, Option<std::ffi::OsString>)> =
-            Vec::new();
         for ev in events {
-            batch_events.push((
-                ev.mask,
-                ev.cookie,
-                ev.wd,
-                ev.name.map(std::ffi::OsStr::to_os_string),
-            ));
-        }
-
-        for (mask, cookie, wd, name) in batch_events {
+            let mask = ev.mask;
+            let cookie = ev.cookie;
+            let wd = ev.wd;
+            let name = ev.name;
             if mask.contains(EventMask::Q_OVERFLOW) {
                 state.request_full_rescan();
                 if !send_bounded(&tx, &overflow_pending, &fatal_error, &state, BatchItem::Overflow) {

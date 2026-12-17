@@ -168,9 +168,16 @@ async function deliverToClaude(
   )
   const path = await launchFilePath(launch, 'claude', { mcpServers })
   // One token: --mcp-config takes every value after it, so a prompt after it would be read as one.
+  // After the launch's own options: Claude Code can refuse an option after a userData path (#69344).
   const command =
     path &&
-    withArgs(launch, adapter.executables, [`--mcp-config=${path}`], adapter.launcher?.subcommand)
+    withArgs(
+      launch,
+      adapter.executables,
+      [`--mcp-config=${path}`],
+      adapter.launcher?.subcommand,
+      'claude'
+    )
   if (!command) {
     return skip(NOT_PLAIN)
   }

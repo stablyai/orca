@@ -57,7 +57,14 @@ export function useMobileStructuredAgentSession(
   const { agent, client, pairedHostClient: paired, connected, sessionId, enabled } = args
   const { sourceIdentity = '', onSendError, hostSupport, onCommandsChanged } = args
   const queueCapable = hostSupport?.queuedMessages === true
-  const queueFollowUps = useQueueFollowUps(client, connected && enabled, sessionId, paired, enabled)
+  const queueFollowUps = useQueueFollowUps(
+    client,
+    connected && enabled,
+    sessionId,
+    paired,
+    enabled,
+    args.botChat
+  )
   const sessionKey = structuredChatTranscriptIdentity(sourceIdentity, sessionId)
   const statusFeedEnabled = enabled && connected && hostSupport?.statusFeed === true
   const { effectiveAgent, stagedTargetSelection, hostStopping } =

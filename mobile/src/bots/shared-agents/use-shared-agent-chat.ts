@@ -68,6 +68,7 @@ export function useSharedAgentChat(args: {
     [args.capabilities]
   )
   const controller = useMobileNativeChatController({
+    botChat: true,
     client,
     pairedHostClient: args.pairedHostClient,
     hostId,

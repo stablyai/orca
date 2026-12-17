@@ -15,6 +15,7 @@ import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
 import { createRichMarkdownTable } from '../tables/rich-markdown-table'
 import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import { BlockMath, InlineMath } from '@tiptap/extension-mathematics'
+import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
 import { RichMarkdownClipboardLinkOrigin } from '../clipboard/rich-markdown-clipboard-link-origin'
 import {
@@ -268,9 +269,7 @@ export function createRichMarkdownExtensions({
     TableHeader,
     TableCell,
     InlineMath.configure({
-      katexOptions: {
-        throwOnError: false
-      }
+      katexOptions: { ...MARKDOWN_MATH_KATEX_SETTINGS, throwOnError: false }
     }),
     BlockMath.extend({
       markdownTokenizer:
@@ -282,10 +281,7 @@ export function createRichMarkdownExtensions({
             }
           : BlockMath.config.markdownTokenizer
     }).configure({
-      katexOptions: {
-        displayMode: true,
-        throwOnError: false
-      }
+      katexOptions: { ...MARKDOWN_MATH_KATEX_SETTINGS, displayMode: true, throwOnError: false }
     }),
     createRichMarkdownLiteral(codec.transport),
     ...(htmlSuperscriptLinks

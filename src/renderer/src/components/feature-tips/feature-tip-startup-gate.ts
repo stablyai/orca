@@ -89,6 +89,9 @@ export function getFeatureTipsAppOpenDecision(args: {
   /** Null until main answers. */
   chatUiLaunchTipVariant: ChatUiLaunchTipVariant | null
   onboarding: OnboardingState | null
+  /** Main marks onboarding settled at launch; launch tips wait for it. */
+  onboardingSettled: boolean
+  contextualTourActive: boolean
   persistedUIReady: boolean
   promptedThisSession: boolean
   settings: FeatureTipSettings | null | undefined
@@ -103,6 +106,8 @@ export function getFeatureTipsAppOpenDecision(args: {
   if (
     args.promptedThisSession ||
     args.suppressedByOnboardingThisSession ||
+    !args.onboardingSettled ||
+    args.contextualTourActive ||
     !args.persistedUIReady ||
     !args.settings ||
     args.onboarding === null ||

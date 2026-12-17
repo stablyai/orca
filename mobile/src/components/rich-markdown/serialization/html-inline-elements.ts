@@ -1,5 +1,6 @@
 import { encodeStars, isBareUrl } from './html-emphasis-delimiter'
 import { codeFenceFor } from './markdown-code-fence'
+import { encodeLiteralEntities } from './markdown-escaping'
 import { WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
 
 export type InlineLineBreaks = 'newline' | 'cell' | 'item'
@@ -47,11 +48,10 @@ export function titleMarkdown(node: Element): string {
   if (title === null) {
     return ''
   }
-  // The reader decodes character references, so a title that spells one out literally keeps its `&` encoded.
-  const safe = title
-    .replace(/\r\n?|\n/g, ' ')
-    .replace(/&(?=(?:#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);)/gi, '&amp;')
-    .replace(/[")\\]/g, (char) => TITLE_ESCAPES[char]!)
+  const safe = encodeLiteralEntities(title.replace(/\r\n?|\n/g, ' ')).replace(
+    /[")\\]/g,
+    (char) => TITLE_ESCAPES[char]!
+  )
   return ` "${safe}"`
 }
 
@@ -69,8 +69,9 @@ export function markTag(tag: string): 'strong' | 'em' | 'strike' | null {
 }
 
 export function imgMd(el: Element): string {
-  const path = el.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? el.getAttribute('src')
-  return `![${el.getAttribute('alt') ?? ''}](${path ?? ''}${titleMarkdown(el)})`
+  const path = el.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? el.getAttribute('src') ?? ''
+  const alt = el.getAttribute('alt') ?? ''
+  return `![${encodeLiteralEntities(alt)}](${encodeLiteralEntities(path)}${titleMarkdown(el)})`
 }
 
 export function anchorMd(
@@ -97,7 +98,8 @@ export function anchorMd(
       }
     }
   }
-  return [`[${label}](${el.getAttribute('href') ?? ''}${titleMarkdown(el)})`, resetBsAt]
+  const href = encodeLiteralEntities(el.getAttribute('href') ?? '')
+  return [`[${label}](${href}${titleMarkdown(el)})`, resetBsAt]
 }
 
 export function encodeStarRun(

@@ -46,7 +46,7 @@ async function runTopoStarredCheck(): Promise<boolean | null> {
   try {
     const { stdout, stderr } = await ghExecFileAsync(
       ['api', '--include', `user/starred/${TOPO_REPO}`],
-      { encoding: 'utf-8', timeout: STAR_GH_TIMEOUT_MS }
+      { encoding: 'utf-8', host: 'github.com', timeout: STAR_GH_TIMEOUT_MS }
     )
     noteRateLimitSpend('core', 1)
     const response = `${stdout ?? ''}\n${stderr ?? ''}`
@@ -74,6 +74,7 @@ export async function starTopo(): Promise<boolean> {
     await runAsDefaultWslCliUserAct(() =>
       ghExecFileAsync(['api', '-X', 'PUT', `user/starred/${TOPO_REPO}`], {
         encoding: 'utf-8',
+        host: 'github.com',
         timeout: STAR_GH_TIMEOUT_MS
       })
     )

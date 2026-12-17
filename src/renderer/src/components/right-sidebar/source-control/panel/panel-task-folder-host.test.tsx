@@ -46,8 +46,8 @@ vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
 vi.mock('../../../wsl-host-stopped/use-stopped-wsl-host', () => ({
   useWslHostReadOutage: () => null
 }))
-vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: unknown) => unknown) => selector({})
+vi.mock('@/store', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({}))
 }))
 
 import { TooltipProvider } from '@/components/ui/tooltip'

@@ -3,7 +3,7 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostTopoAccount } from '@/lib/bot-host-topo-account'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { BotSlackSetupStep } from './slack-setup-step'
@@ -35,7 +35,7 @@ export function useSlackHandOffOffer(bot: Bot, step: BotSlackSetupStep): SlackHa
   const paired = bot.hostId !== LOCAL_EXECUTION_HOST_ID
   const localBots = useHostBots(LOCAL_EXECUTION_HOST_ID)
   const hostAccount = useBotHostTopoAccount(bot.hostId)
-  const own = useAppStore((state) =>
+  const own = useAppStoreFields(['topoProfileAuthStatus'], (state) =>
     state.topoProfileAuthStatus?.state === 'connected'
       ? (state.topoProfileAuthStatus.cloud?.email ?? null)
       : null

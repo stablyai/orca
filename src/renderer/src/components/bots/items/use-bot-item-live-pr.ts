@@ -5,7 +5,7 @@
 // stops when the page closes.
 import { useEffect, useMemo } from 'react'
 import { useGitHubLinkPeekPrState } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type {
   BotItemGitHubRow,
@@ -67,8 +67,8 @@ function prReads(cache: AppState['prCache']): ReadonlyMap<string, PrRead> {
 }
 
 export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotItemGitHubRow {
-  const read = useAppStore((state) =>
-    row.type === 'pr' ? (prReads(state.prCache).get(row.url.toLowerCase()) ?? null) : null
+  const read = useAppStoreKey('prCache', (prCache) =>
+    row.type === 'pr' ? (prReads(prCache).get(row.url.toLowerCase()) ?? null) : null
   )
   const newer = read !== null && (row.checkedAt === null || read.at > row.checkedAt)
   const fresh = newer

@@ -66,6 +66,7 @@ export type WorkspaceCreateTaskItem =
   | WorkspaceCreateJiraItem
 
 export type WorkspaceCreateParams = RpcSendParams<'worktree.create'>
+export type RepoChoices = Pick<WorkspaceCreateParams, 'selectedGitMemberIds' | 'memberBaseBranches'>
 
 // Send agent ids so the host applies launch flags and quoting; legacy create retains them while agent.launch strips them to choose a surface.
 export function startupAgentCreateFields(agentId: TuiAgent | undefined): {

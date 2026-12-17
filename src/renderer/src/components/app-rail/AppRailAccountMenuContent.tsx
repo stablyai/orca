@@ -1,6 +1,7 @@
 import React from 'react'
 import { Loader2, LogIn, LogOut, Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -42,9 +43,17 @@ export function AppRailAccountMenuContent({
   viewAtOpenRef
 }: AppRailAccountMenuContentProps): React.JSX.Element {
   const t = useTranslate()
-  const canSignIn = useAppStore((s) => s.topoProfileAuthStatus?.configured === true)
-  const reconnect = useAppStore((s) => s.topoProfileAuthStatus?.state === 'reconnect-required')
-  const signingIn = useAppStore((s) => Boolean(s.topoProfileSignInProgress))
+  const canSignIn = useAppStoreKey(
+    'topoProfileAuthStatus',
+    (topoProfileAuthStatus) => topoProfileAuthStatus?.configured === true
+  )
+  const reconnect = useAppStoreKey(
+    'topoProfileAuthStatus',
+    (topoProfileAuthStatus) => topoProfileAuthStatus?.state === 'reconnect-required'
+  )
+  const signingIn = useAppStoreKey('topoProfileSignInProgress', (topoProfileSignInProgress) =>
+    Boolean(topoProfileSignInProgress)
+  )
   const settingsShortcut = useOptionalShortcutLabel('app.settings')
 
   return (

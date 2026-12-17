@@ -5,8 +5,7 @@ import {
 import { bundledSkillSetupActionLabel } from '../../../skills/setup/bundled-skill-setup-copy'
 import { useOnboardingSkillRuntime } from '@/hooks/skills/runtime/use-onboarding-skill-runtime'
 import { FeatureSetupInlineTerminal } from '../../../onboarding/FeatureSetupInlineTerminal'
-import { buildAgentFeatureSkillInstallCommand } from '@/lib/skills/installation/agent-feature-install-commands'
-import { buildSkillCommandForRuntime } from '../../../../lib/skills/runtime/skill-runtime-command'
+import { copyWslCapabilitySkillCommand } from './copy-wsl-capability-skill-command'
 import type { OnboardingFeatureSetupRuntimeContext } from '../../../onboarding/onboarding-feature-setup-runtime'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Download, Loader2 } from 'lucide-react'
@@ -160,10 +159,13 @@ function AgentCapabilitiesSetupForRuntime(
       }
       // COMPAT(wsl-bridge): removed when WSL runs as an topod host.
       if (legacyWsl) {
-        const command = buildAgentFeatureSkillInstallCommand(result.skillNames)
-        await window.api.ui.writeClipboardText(
-          buildSkillCommandForRuntime(command, activeRuntime.agentRuntime)
+        const command = await copyWslCapabilitySkillCommand(
+          result.skillNames,
+          activeRuntime.agentRuntime
         )
+        if (command === null) {
+          return
+        }
         setWslSetup({ command, runtime: activeRuntime, selection: featureSetup })
         return
       }

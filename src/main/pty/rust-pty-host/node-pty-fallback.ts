@@ -107,7 +107,7 @@ export function shouldRetryClaimHelloError(error: unknown): boolean {
     return false
   }
   if (
-    error.message.startsWith('Timed out connecting to detached orca-terminal-host') ||
+    error.message.startsWith('Timed out connecting to detached topo-terminal-host') ||
     error.message.includes('unauthorized') ||
     error.message.includes('host_shutting_down')
   ) {

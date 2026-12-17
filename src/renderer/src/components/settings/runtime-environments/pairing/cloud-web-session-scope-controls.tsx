@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import RepoMultiCombobox from '../../../ui/repo-multi-combobox'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -51,7 +51,7 @@ export function CloudWebSessionScopeControls({
   })
   const mirrorLayout = useHostSetting({ ...hostArgs, settingKey: 'cloudWebSessionMirrorLayout' })
   const repoIds = useHostSetting({ ...hostArgs, settingKey: 'cloudWebSessionRepoIds' })
-  const allRepos = useAppStore((state) => state.repos) ?? NO_REPOS
+  const allRepos = useAppStoreKey('repos') ?? NO_REPOS
   const hostRepos = useMemo(
     () => allRepos.filter((repo) => isRepoOnHost(repo, hostScope.target)),
     [allRepos, hostScope.target]

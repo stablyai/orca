@@ -1,7 +1,7 @@
 // The hosts a server can be sent to from the one Settings shows, and this window's choice to send
 // saved headers and keys with it.
 import { useMemo } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -27,7 +27,7 @@ export function writeSendKeys(value: boolean): void {
 
 /** Every host but `source`: this computer and the user's saved servers. */
 export function useMcpSendHosts(source: RuntimeClientTarget): McpSendHost[] {
-  const environments = useAppStore((state) => state.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   const sourceKey = getRuntimeTargetHostId(source)
   return useMemo(() => {
     const local: RuntimeClientTarget = { kind: 'local' }

@@ -359,7 +359,7 @@
 7 src/main/connector-cloud/connector-token-mint.ts
 1 src/main/connector-cloud/connector-turn-outbox-file.ts # Windows only: the addon load (realpathSync, once per process) and a sync DACL read per staged file, plus a second after a failed check; I/O is async
 6 src/main/copilot/hook-service.ts
-3 src/main/core-desktop/desktop-core-composition.ts # moved unchanged from main-process-ready-runtime.ts (one-shot startup composition)
+2 src/main/core-desktop/desktop-core-composition.ts # moved unchanged from main-process-ready-runtime.ts (one-shot startup composition)
 1 src/main/core-desktop/desktop-core-shutdown.ts # moved unchanged from main-process-quit.ts (one-shot quit metadata clear)
 2 src/main/crash-reporting/process-exits/process-gone-diagnostics.ts
 1 src/main/crash-reporting/process-exits/process-gone-recorder.ts
@@ -491,7 +491,7 @@
 6 src/main/gemini/hook-service.ts
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
-4 src/main/git/command-runner/host-routing/wsl-command-resolution.ts
+2 src/main/git/command-runner/host-routing/wsl-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-drive-checkout-git-routing.ts
 2 src/main/git/command-runner/host-routing/wsl-git-read-environment.ts
 1 src/main/git/command-runner/host-routing/wsl-windows-checkout-git-probe.ts
@@ -533,7 +533,7 @@
 2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
 1 src/main/host/secret-protection-report.ts
-12 src/main/index.ts # one-shot Linux AppImage exit hook registered before preflight can exit (moved from crashpad-capture.ts, net -1 across startup/crashpad; #18200)
+11 src/main/index.ts # one-shot Linux AppImage exit hook registered before preflight can exit (moved from crashpad-capture.ts, net -1 across startup/crashpad; #18200)
 2 src/main/ipc/accounts/codex-accounts.ts
 1 src/main/ipc/accounts/codex-config-sync.ts
 1 src/main/ipc/accounts/grok-accounts.ts
@@ -1022,7 +1022,7 @@
 3 src/main/runtime/orchestration/db/messages/structured-mail-send-store.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-capacity.ts
 2 src/main/runtime/orchestration/db/mutation-receipts/mutation-receipt-store.ts
-17 src/main/runtime/orchestration/db/orchestration-db.ts # installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, installs cache revision triggers, and runs one-shot ensurePostMigrationColumns and ensureRuntimeIndexesAndTriggers moved out into schema/ensure-runtime-schema-indexes.ts
+18 src/main/runtime/orchestration/db/orchestration-db.ts # sets aside a corrupt database file once at open, installs unread_worker_report_dispatches and open_bot_requests side tables and triggers, runs one-shot paired_server_access carryover migration once at database open, installs cache revision triggers, and runs one-shot ensurePostMigrationColumns and ensureRuntimeIndexesAndTriggers moved out into schema/ensure-runtime-schema-indexes.ts
 1 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
 6 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
 16 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
@@ -1103,7 +1103,7 @@
 5 src/main/runtime/rpc/server/network-source-policy-store.ts
 3 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # startup load hardens and sets aside a corrupt file once; per share change writeSecureFileAsync keeps only its renameSync
 2 src/main/runtime/rpc/server/pairing/device-approval-policy-store.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
-11 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts
+12 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts # writeAsync calls writeSecureFileAsync (sync guarded renameSync only; staging/fsync moved off-thread)
 2 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts
 1 src/main/runtime/rpc/server/pairing/device-registry.ts # Topo device-approval policy read predates this upstream ratchet (re-sync grandfather)
 3 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts
@@ -1215,7 +1215,7 @@
 7 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard for backend-owned desktop mode
 13 src/main/startup/main-process-ready-foundation.ts
 3 src/main/startup/main-process-ready-runtime.ts # Topo addition (fan control, Claude artifacts, solo relay) raised this one-shot startup/auth path (re-sync grandfather)
-3 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady, initializeMainProcessI18nAndMenu, and Windows signing-bridge one-hop startup (#66318)
+2 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady, initializeMainProcessI18nAndMenu, and Windows signing-bridge one-hop startup (#66318)
 1 src/main/startup/main-window/main-process-i18n-menu.ts
 15 src/main/startup/main-window/main-window-controller.ts
 3 src/main/startup/main-window/main-window-core-services.ts
@@ -1223,14 +1223,15 @@
 3 src/main/startup/network-compatibility/http1-compatibility-marker.ts
 9 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
 2 src/main/startup/orca-user-data-import-startup.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
+1 src/main/startup/plugin-startup/lazy-main-process-plugins.ts # moved unchanged from desktop-core-composition.ts (one-shot lazy plugin startup)
 1 src/main/startup/plugin-startup/main-process-plugin-rpc.ts
-3 src/main/startup/plugin-startup/main-process-plugins.ts
+2 src/main/startup/plugin-startup/main-process-plugins.ts
+1 src/main/startup/plugin-startup/register-plugin-image-protocol.ts # moved unchanged from main-process-plugins.ts (one-shot plugin RPC binding)
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts
 12 src/main/startup/pty-startup/main-process-pty-startup.ts
 4 src/main/startup/quit/appimage-mount-exit.ts # moved from appimage-crashpad-handler-exit.ts (net -2 across quit/crashpad); Node exit hook requires sync /proc reads (#18200)
-1 src/main/startup/quit/main-process-quit.ts # superseded-session unlink on a rare memory-only sign-in or rotation stays ordered with the sync saves, sign-out and quit flush (#44285)
 6 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1); +1 one-shot cloud web sessions startup
 9 src/main/startup/runtime-startup/main-process-runtime-launch.ts # +1 one-shot cloud web sessions startup
 4 src/main/startup/runtime-startup/main-process-runtime-service.ts # Topo addition (fan control, Claude artifacts, solo relay) raised this one-shot startup/auth path (re-sync grandfather)
@@ -1525,8 +1526,8 @@
 5 src/shared/remote-runtime/serve-supervisor/serve-bundle-park.ts
 2 src/shared/remote-runtime/serve-supervisor/serve-user-data-path.ts
 1 src/shared/secure-storage/bounded-secure-json-file.ts
-1 src/shared/secure-storage/secure-file-async-write.ts # Windows only: the ACL addon creates restricted files synchronously, so the async writer falls back to writeSecureFile there
-20 src/shared/secure-storage/secure-file.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 14 -> 13)
+4 src/shared/secure-storage/secure-file-async-write.ts # Windows compatible async path moves handle.sync and retry backoff off-thread; retains in-process DACL create and guarded renameSync
+21 src/shared/secure-storage/secure-file.ts # renameFileWithWindowsRetry replaces bare renameSync; recordPublishedSecureFile shared with Windows async publish
 6 src/shared/secure-storage/secure-path-windows-acl.ts
 2 src/shared/secure-storage/windows-security-addon.ts
 3 src/shared/shell/command-resolution/cli-fs-reads.ts # sync runner for CLI lookups; isNativeExecutable moved here from node-cli-command-resolution (16 -> 13) so withCliRuntimeOnPath has an async form

@@ -36,12 +36,12 @@ export function discardUnreturnedMediaFile(file: FsFile): void {
   }
 }
 
-// Use bytesSync(): Expo copy/open/stream paths require javaFile and reject content: URIs. The caller must weigh first because this read holds the whole file in memory.
-export function copyPickedMediaIntoCache(uri: string): string {
+// Weigh before calling: on expo-file-system 58.0.13, File.copy() can produce empty files for piped content: URIs (#53385).
+export async function copyPickedMediaIntoCache(uri: string): Promise<string> {
   const destination = stagedMediaFile('bin')
   destination.create({ overwrite: true })
   try {
-    destination.writeSync(new FsFile(uri).bytesSync())
+    await destination.write(await new FsFile(uri).bytes())
   } catch (error) {
     // Remove the failed destination because callers never receive its URI.
     discardUnreturnedMediaFile(destination)
@@ -73,11 +73,11 @@ export function nativeMediaDeviceDeps(
     launchFiles: ({ multiple }) =>
       DocumentPicker.getDocumentAsync({ type: '*/*', multiple, copyToCacheDirectory: true }),
     readClipboardImage: () => Clipboard.getImageAsync({ format: 'png' }),
-    stageBase64: (base64) => {
+    stageBase64: async (base64) => {
       const file = stagedMediaFile('png')
       file.create({ overwrite: true })
       try {
-        file.writeSync(base64, { encoding: 'base64' })
+        await file.write(base64, { encoding: 'base64' })
       } catch (error) {
         discardUnreturnedMediaFile(file)
         throw error

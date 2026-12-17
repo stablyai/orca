@@ -52,6 +52,8 @@ export type StructuredAgentSessionGoneRun = {
   journal: AgentSessionJournal
   logger: StructuredAgentSessionHostDeps['logger']
   assertCurrent?: () => void
+  /** Aborted when the chat closes or the host stops. */
+  signal?: AbortSignal
 }
 
 /** Acquisition retains prior death evidence because reservation clears it. */

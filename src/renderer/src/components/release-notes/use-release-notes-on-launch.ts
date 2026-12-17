@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { decideReleaseNotesOnLaunch } from '../../../../shared/release-notes/release-notes-versions'
 import { useReleaseNotesDialogStore } from './release-notes-dialog-store'
@@ -13,7 +14,7 @@ function recordSeen(version: string): void {
 
 /** Opens "Topo se actualizó" once after an update; a fresh install only records the version. */
 export function useReleaseNotesOnLaunch(persistedUIReady: boolean): void {
-  const settingsLoaded = useAppStore((s) => s.settings !== null)
+  const settingsLoaded = useAppStoreKey('settings', (settings) => settings !== null)
   const ran = useRef(false)
 
   useEffect(() => {

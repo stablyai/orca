@@ -4,7 +4,8 @@ import {
   getWindowParkVisible,
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
-import { useAppStore } from '../../store/index'
+import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   shouldShowUnexpectedSignoutCard,
   unexpectedSignoutEventIdOf
@@ -34,10 +35,10 @@ function readPreviewFlag(): boolean {
 }
 
 export function UnexpectedSignoutCard(): React.JSX.Element | null {
-  const authStatus = useAppStore((s) => s.topoProfileAuthStatus)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const persistedDismissedEventId = useAppStore((s) => s.dismissedUnexpectedSignoutVersion)
-  const dismissedEventIds = useAppStore((s) => s.unexpectedSignoutDismissedVersions)
+  const authStatus = useAppStoreKey('topoProfileAuthStatus')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const persistedDismissedEventId = useAppStoreKey('dismissedUnexpectedSignoutVersion')
+  const dismissedEventIds = useAppStoreKey('unexpectedSignoutDismissedVersions')
   const dismissForEvent = appStoreActions.dismissUnexpectedSignoutCard
   const [authRefreshReady, setAuthRefreshReady] = useState(false)
   const [preview] = useState(readPreviewFlag)

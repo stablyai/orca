@@ -20,6 +20,10 @@ export async function readClaudeTranscriptTail(input: {
   filePath: string
   leafUuid: string
   maxBytes?: number
+  maxRecords?: number
+  /** Reject unterminated trailing lines or corrupt JSON in the suffix instead of skipping them. */
+  strictSuffix?: boolean
+  onInvalidSuffix?: () => void
   check: () => void
   onLeafAbsent?: () => void
   /** Instead of `leafUuid`: a message whose saved text may be partial (a streamed block's), so the
@@ -27,6 +31,8 @@ export async function readClaudeTranscriptTail(input: {
   throughMessage?: string
 }): Promise<ClaudeTranscriptTail | null> {
   const maxBytes = input.maxBytes ?? CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES
+  const maxRecords = input.maxRecords
+  const strictSuffix = input.strictSuffix === true
   const handle = await open(input.filePath, 'r')
   try {
     input.check()
@@ -52,10 +58,24 @@ export async function readClaudeTranscriptTail(input: {
     let pieces: Buffer[] = []
     // A last line without its newline is a write still landing; it is left for the next read.
     let complete = false
+    let suffixInvalid = false
     const endLine = (): Record<string, unknown> | null => {
-      const row = complete ? parseRow(Buffer.concat(pieces.toReversed())) : null
+      const bytes = Buffer.concat(pieces.toReversed())
       pieces = []
-      complete = true
+      if (!complete) {
+        complete = true
+        if (strictSuffix && hasNonWhitespace(bytes)) {
+          suffixInvalid = true
+        }
+        return null
+      }
+      if (!hasNonWhitespace(bytes)) {
+        return null
+      }
+      const row = parseRow(bytes)
+      if (!row && strictSuffix) {
+        suffixInvalid = true
+      }
       return row
     }
     let position = size
@@ -77,23 +97,37 @@ export async function readClaudeTranscriptTail(input: {
         pieces.push(chunk.subarray(index + 1, end))
         end = index
         const row = endLine()
+        if (suffixInvalid) {
+          input.onInvalidSuffix?.()
+          return null
+        }
         const tail = row && ends(row)
         if (tail) {
           return tail
         }
         if (row) {
           newestFirst.push(row)
+          if (maxRecords !== undefined && newestFirst.length > maxRecords) {
+            return null
+          }
         }
       }
       pieces.push(chunk.subarray(0, end))
     }
     const first = endLine()
+    if (suffixInvalid) {
+      input.onInvalidSuffix?.()
+      return null
+    }
     const tail = (first && ends(first)) ?? null
     if (tail) {
       return tail
     }
     if (first) {
       newestFirst.push(first)
+      if (maxRecords !== undefined && newestFirst.length > maxRecords) {
+        return null
+      }
     }
     if (seen.through) {
       return mainChain(newestFirst.toReversed(), parentOf(seen.through))
@@ -103,6 +137,16 @@ export async function readClaudeTranscriptTail(input: {
   } finally {
     await handle.close()
   }
+}
+
+function hasNonWhitespace(bytes: Buffer): boolean {
+  for (let index = 0; index < bytes.length; index += 1) {
+    const byte = bytes[index]
+    if (byte !== 0x20 && byte !== 0x09 && byte !== 0x0d && byte !== 0x0a) {
+      return true
+    }
+  }
+  return false
 }
 
 function parentOf(row: Record<string, unknown>): string {

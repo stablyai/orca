@@ -133,7 +133,7 @@ export abstract class RuntimeStructuredAgentHost extends TopoRuntimeWithStartTui
       .modelCatalog
   }
 
-  protected getAutomaticSwitchRuntime() {
+  getAutomaticSwitchRuntime() {
     return (this.cachedAutomaticSwitch ??= this.buildAutomaticSwitchRuntime())
   }
 

@@ -3,6 +3,7 @@ import { getProjectGroupingSettings } from '../../../../../../shared/project/gro
 import React, { useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useShallow } from '@/store/shallow'
 import {
@@ -119,34 +120,34 @@ const WorktreeList = React.memo(function WorktreeList({
   const allWorktrees = useAllWorktrees()
   const repoMap = useRepoMap()
   const worktreeMap = useWorktreeMap()
-  const repos = useAppStore((s) => s.repos)
-  const worktreeLineageById = useAppStore((s) => s.worktreeLineageById)
+  const repos = useAppStoreKey('repos')
+  const worktreeLineageById = useAppStoreKey('worktreeLineageById')
   const childrenByParentIdentity = useAppStoreWithHostStatuses(
     selectSidebarChildrenByParentIdentity
   )
   const detectedWorktreesByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const activeWorkspaceExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
-  const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorkspaceExecutionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const activeWorkspaceKey = useAppStoreKey('activeWorkspaceKey')
   const currentSidebarWorktreeId = getActiveSidebarWorkspaceId(activeWorkspaceKey, activeWorktreeId)
-  const groupBy = useAppStore((s) => s.groupBy)
+  const groupBy = useAppStoreKey('groupBy')
   const boardStatuses = useWorkspaceBoardStatuses()
-  const sortBy = useAppStore((s) => s.sortBy)
-  const projectOrderBy = useAppStore((s) => s.projectOrderBy)
+  const sortBy = useAppStoreKey('sortBy')
+  const projectOrderBy = useAppStoreKey('projectOrderBy')
   const {
     clearPendingRevealWorktreeId,
     clearPendingRevealSidebarRow,
     toggleCollapsedGroup: toggleGroup,
     setCollapsedGroups
   } = getAppStoreState()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const pendingRevealWorktree = useAppStore((s) => s.pendingRevealWorktree)
-  const pendingRevealSidebarRow = useAppStore((s) => s.pendingRevealSidebarRow)
-  const collapsedGroups = useAppStore((s) => s.collapsedGroups)
-  const projectGroups = useAppStore((s) => s.projectGroups ?? EMPTY_PROJECT_GROUPS)
+  const activeModal = useAppStoreKey('activeModal')
+  const pendingRevealWorktree = useAppStoreKey('pendingRevealWorktree')
+  const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
+  const collapsedGroups = useAppStoreKey('collapsedGroups')
+  const projectGroups = useAppStoreKey('projectGroups') ?? EMPTY_PROJECT_GROUPS
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
-  const settings = useAppStore((s) => s.settings)
-  const cardProps = useAppStore((s) => s.worktreeCardProperties)
+  const settings = useAppStoreKey('settings')
+  const cardProps = useAppStoreKey('worktreeCardProperties')
   const { prCache, hostedReviewCache } = useAppStore(
     useShallow((s) => selectWorktreeListReviewCacheInputs(s, groupBy, cardProps))
   )

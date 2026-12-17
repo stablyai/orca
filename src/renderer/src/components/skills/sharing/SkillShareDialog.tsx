@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Share2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import {
   SKILL_SHARE_NAME_TAKEN_ERROR,
   type SkillSharePreview,
@@ -260,8 +260,10 @@ export function SkillShareDialog({
     if (!shareUrl) {
       return
     }
-    await window.api.ui.writeClipboardText(shareUrl)
-    toast.success(t('auto.components.skills.SkillShareDialog.copied', 'Share link copied'))
+    await copyLinkText(
+      shareUrl,
+      t('auto.components.skills.SkillShareDialog.copied', 'Share link copied')
+    )
   }
 
   return (

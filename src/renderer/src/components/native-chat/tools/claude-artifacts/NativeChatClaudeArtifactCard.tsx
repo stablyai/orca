@@ -13,6 +13,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -142,11 +143,14 @@ function ArtifactCard({ artifact }: { artifact: NativeChatClaudeArtifact }): Rea
   )
   const contentUrl =
     view.status === 'ready' && view.value.mode === 'topo-copy' ? view.value.contentUrl : null
-  const updated = useAppStore(
-    (state) => state.claudeArtifactPanel.updatedRecordIds[artifact.artifactKey] !== undefined
+  const updated = useAppStoreKey(
+    'claudeArtifactPanel',
+    (claudeArtifactPanel) =>
+      claudeArtifactPanel.updatedRecordIds[artifact.artifactKey] !== undefined
   )
-  const viewing = useAppStore(
-    (state) => state.claudeArtifactPanel.recordId === artifact.artifactKey
+  const viewing = useAppStoreKey(
+    'claudeArtifactPanel',
+    (claudeArtifactPanel) => claudeArtifactPanel.recordId === artifact.artifactKey
   )
   const actions = useArtifactActions(artifact)
   const title = artifact.title ?? held?.title ?? claudeArtifactFallbackTitle(t)

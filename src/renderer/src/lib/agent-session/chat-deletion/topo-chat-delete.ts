@@ -14,6 +14,8 @@ import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/
 import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import type { AppState } from '@/store/types'
 import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
@@ -51,7 +53,22 @@ export function topoChatGroupDeleteReason(t: Translate = translate): string {
 /** Why the host can't delete chats: an older paired server. Null while unknown, so a click asks. */
 export function useTopoChatDeleteHostReason(hostId: ExecutionHostId): string | null {
   const environmentId = runtimeEnvironmentOf(hostId)
-  const label = useAppStore((s) => selectExecutionHostDisplayLabel(s, hostId))
+  const label = useAppStoreFields(
+    [
+      'settings',
+      'runtimeEnvironments',
+      'runtimeStatusByEnvironmentId',
+      'sshTargetLabels',
+      'removedSshTargetLabels',
+      'sshStateByEnvironment'
+    ],
+    (fields) =>
+      selectExecutionHostDisplayLabel(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selectExecutionHostDisplayLabel only reads the fields listed above, all of which are subscribed.
+        fields as AppState,
+        hostId
+      )
+  )
   const lacksDelete = useRuntimeHostStatusSelector(environmentId, (entry) => {
     const capabilities = environmentId ? lastVerifiedRuntimeStatus(entry)?.capabilities : null
     return capabilities ? !capabilities.includes(AGENT_SESSION_DELETE_RUNTIME_CAPABILITY) : false

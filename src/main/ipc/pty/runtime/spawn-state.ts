@@ -97,6 +97,7 @@ export type RuntimePtySpawnState = {
   codexResumeUnavailable: boolean
   skipCodexHomeEnv: boolean
   stripInheritedTopoCodexHome: boolean
+  validateCodexResumeDispatch?: () => void
   spawnOptions: PtySpawnOptions
   provisionalPtySize: PtySpawnSizeSeed | undefined
   materializedPaneKey: string | null

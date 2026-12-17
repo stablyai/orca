@@ -18,6 +18,7 @@ import {
   type InlineLineBreaks
 } from './html-inline-elements'
 import { finalizeMarks } from './html-mark-boundaries'
+import { encodeLiteralEntitiesOutsideCode } from './markdown-escaping'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-inline-render'
 
 const PART_PLAIN = 0
@@ -98,7 +99,9 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
       ws += oneLine(raw)
       return
     }
-    let value = breaks === 'newline' ? raw : oneLine(raw)
+    // Before oneLine: the `&lt;br>` it writes is markup, not text to encode.
+    const literal = encodeLiteralEntitiesOutsideCode(raw)
+    let value = breaks === 'newline' ? literal : oneLine(literal)
     if (underDepth > 0 && value.includes('_') && hasRawUnder(value)) {
       hasUnder = true
     }

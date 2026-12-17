@@ -19,7 +19,7 @@ import {
 } from '../startup/runtime-startup/main-process-runtime-service'
 import { createRuntimeAutomationService } from '../automations/runtime-automation-service'
 import { createRendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
-import { initializeMainProcessPlugins } from '../startup/plugin-startup/main-process-plugins'
+import { setupMainProcessPlugins } from '../startup/plugin-startup/lazy-main-process-plugins'
 import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-removal-records-load'
 import {
   registerDeferredDesktopCoreServices,
@@ -156,7 +156,7 @@ export async function composeDesktopCore(
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
   installAgentTurnWorktreeActivity()
   installExternalWorktreeLineageAdoption(runtime, () => store)
-  await initializeMainProcessPlugins(core, store)
+  await setupMainProcessPlugins(core, store)
   startBrowserAutomation(core, runtime, native, paths.userData)
   let releaseProviderMaintenance: () => void = () => {}
   const providerMaintenanceReady = new Promise<void>((resolve) => {

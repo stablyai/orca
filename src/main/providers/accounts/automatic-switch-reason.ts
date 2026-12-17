@@ -131,9 +131,14 @@ export async function persistRejectedSwitchAccounts(
   }
 }
 
-const translate = (key: string, fallback: string, values: Record<string, string>) =>
+export const translateAutomaticSwitchText = (
+  key: string,
+  fallback: string,
+  values: Record<string, string>
+) =>
   getRuntimeDesktopSurface().translateNotification?.(key, fallback, values) ??
   fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name] ?? '')
+const translate = translateAutomaticSwitchText
 
 export type AutomaticAccountSwitchSkipReason =
   | 'no-other-account'

@@ -85,7 +85,7 @@ describe('observeDaemonRustPtyHostLaunch', () => {
     })
     expect(classifyRustPtyHostLaunchError(spawnEnoent)).toBe('spawn_failed')
     expect(classifyRustPtyHostLaunchError(new Error('connect ECONNREFUSED'))).toBe('connect_failed')
-    expect(classifyRustPtyHostLaunchError(new Error('orca-terminal-host bridge is closed'))).toBe(
+    expect(classifyRustPtyHostLaunchError(new Error('topo-terminal-host bridge is closed'))).toBe(
       'connect_failed'
     )
     expect(classifyRustPtyHostLaunchError(new Error('exited (code=1)'))).toBe('exited_early')
@@ -93,7 +93,7 @@ describe('observeDaemonRustPtyHostLaunch', () => {
 
     expect(
       classifyHandoverFailureDetail(
-        new Error('Timed out connecting to detached orca-terminal-host'),
+        new Error('Timed out connecting to detached topo-terminal-host'),
         'import'
       )
     ).toBe('connect_timeout')

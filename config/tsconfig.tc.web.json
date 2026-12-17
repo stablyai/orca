@@ -86,6 +86,8 @@
     "../src/main/windows/windows-native-registry.ts",
     "../src/main/windows/windows-shell-output-decoding.ts",
     "../src/main/windows/reg-exe-output-decoding.ts",
+    "../src/main/windows/bundled-conpty-fallback.ts",
+    "../src/main/windows/conpty-spawn-time.ts",
     "../src/main/wsl/discovery/wsl-discovery-change.ts",
     "../src/main/wsl/filesystem/wsl-directory-probe-command.ts",
     "../src/main/wsl/discovery/wsl-distro-list-output.ts",

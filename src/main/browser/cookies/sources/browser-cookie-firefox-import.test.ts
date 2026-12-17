@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
 import type * as NodeSqlite from 'node:sqlite'
+import type SyncDatabase from '../../../sqlite/sync-database'
 
 const {
   sqliteHandles,
@@ -35,10 +36,10 @@ vi.mock('electron', () => ({ app: {}, session: { fromPartition: () => ({}) } }))
 vi.mock('../browser-cookie-import-diagnostics', () => ({ diag: vi.fn() }))
 vi.mock('../imports/import-validated-cookies', () => ({ importValidatedCookies }))
 
-vi.mock('node:sqlite', async (importOriginal) => {
-  const actual = await importOriginal<typeof NodeSqlite>()
-  class TrackedDatabaseSync extends actual.DatabaseSync {
-    constructor(...args: ConstructorParameters<typeof actual.DatabaseSync>) {
+vi.mock('../../../sqlite/sync-database', async (importOriginal) => {
+  const actual = await importOriginal<{ default: typeof SyncDatabase }>()
+  class TrackedSyncDatabase extends actual.default {
+    constructor(...args: ConstructorParameters<typeof actual.default>) {
       super(...args)
       sqliteHandles.open += 1
     }
@@ -49,7 +50,7 @@ vi.mock('node:sqlite', async (importOriginal) => {
       cleanupOrder.push('close')
     }
   }
-  return { ...actual, DatabaseSync: TrackedDatabaseSync }
+  return { ...actual, default: TrackedSyncDatabase }
 })
 
 // Windows refuses to delete a directory while SQLite still holds a file inside it open.

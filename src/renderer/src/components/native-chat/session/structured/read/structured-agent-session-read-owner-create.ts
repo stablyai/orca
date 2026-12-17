@@ -140,14 +140,17 @@ export function createReadOwner(
   })
   // Tool-step and prompt readers share the read but draw no reply text, so they take no live text.
   const replyTextListeners = new Set<() => void>()
+  const replyTextRefreshListeners = new Set<() => void>()
+  const watchSet = (set: Set<() => void>) => (fn: () => void) => {
+    set.add(fn)
+    return () => set.delete(fn)
+  }
   const replyTextShown = (): boolean =>
     [...activations.values()].some((effects) => effects.showsReplyText === true)
   const replyText = withDocumentSavesOnly(sessionId, {
     shown: replyTextShown,
-    subscribe: (changed: () => void) => {
-      replyTextListeners.add(changed)
-      return () => replyTextListeners.delete(changed)
-    }
+    subscribe: watchSet(replyTextListeners),
+    subscribeRefresh: watchSet(replyTextRefreshListeners)
   })
   const noteReaders = (before: boolean): void => {
     if (replyTextShown() !== before) {
@@ -228,6 +231,9 @@ export function createReadOwner(
         transport.start(effects)
       }
       noteReaders(before)
+      if (activations.size > 1 && before && effects.showsReplyText === true && !disposed) {
+        replyTextRefreshListeners.forEach((refresh) => refresh())
+      }
       return () => {
         const wasShown = replyTextShown()
         activations.delete(token)
@@ -258,6 +264,8 @@ export function createReadOwner(
       activations.clear()
       listeners.clear()
       commandListeners.clear()
+      replyTextListeners.clear()
+      replyTextRefreshListeners.clear()
       transport.stop()
       releaseStaging(false)
     },

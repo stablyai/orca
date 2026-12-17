@@ -7,7 +7,7 @@ export { renderCloudAccountsSettingsSection } from '../cloud-accounts/cloud-acco
 import { AutomationsSettingsPane } from '../automations/AutomationsSettingsPane'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { GeneralPane } from '../general/GeneralPane'
-import { IntegrationsPane } from '../integrations/IntegrationsPane'
+import { IntegrationsHostBadge, IntegrationsPane } from '../integrations/IntegrationsPane'
 import { MobileSettingsPane } from '../mobile/MobileSettingsPane'
 import { TopoAccountSettingsPane } from '../accounts/topo/TopoAccountSettingsPane'
 import { ServerTopoAccountPane } from '../accounts/topo/ServerTopoAccountPane'
@@ -142,6 +142,7 @@ export function renderIntegrationsSettingsSection(
     <SettingsSection
       id="integrations"
       title={t('auto.components.settings.Settings.c9ca101a3b', 'Integrations')}
+      badgeAccessory={<IntegrationsHostBadge hostScope={model.settingsHostScope} />}
       description={t(
         'auto.components.settings.Settings.b07041697f',
         'Connect GitHub, GitLab, Linear, and source-hosting services.'

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useCallback } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 
 // Keep small fleets in natural flow; window only large lists where streaming/typing incurs O(N) churn.
@@ -25,6 +25,14 @@ export function WorkspaceCleanupCandidateList<Row>({
 }): React.JSX.Element {
   const virtualize = rows.length >= WORKSPACE_CLEANUP_VIRTUALIZE_MIN_ROWS
 
+  const getItemKey = useCallback(
+    (index: number) => {
+      const row = rows[index]
+      return row === undefined ? index : getRowKey(row)
+    },
+    [getRowKey, rows]
+  )
+
   const virtualizer = useVirtualizer({
     count: rows.length,
     enabled: virtualize && scrollElement !== null,
@@ -32,10 +40,7 @@ export function WorkspaceCleanupCandidateList<Row>({
     estimateSize: () => estimatedRowHeight,
     overscan: WORKSPACE_CLEANUP_ROW_OVERSCAN,
     // Stable keys preserve row identity across streamed scan refreshes.
-    getItemKey: (index) => {
-      const row = rows[index]
-      return row === undefined ? index : getRowKey(row)
-    }
+    getItemKey
   })
 
   if (!virtualize) {

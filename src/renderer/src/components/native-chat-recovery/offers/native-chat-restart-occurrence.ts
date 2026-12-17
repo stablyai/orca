@@ -26,7 +26,8 @@ import * as dialog from '../dialogs/native-chat-resume-on-restart-dialog'
 import { createOfferedChatWatch } from './native-chat-resume-offered-chat-watch'
 import {
   createRemoteRestartOfferLifecycle,
-  readDesktopCreatedChatIds
+  readDesktopCreatedChatIds,
+  remoteLaunchClean
 } from './native-chat-remote-restart-offer'
 import {
   continueRestartChunks,
@@ -192,12 +193,12 @@ export function createNativeChatRestartOccurrence(
   /** Each host action owns its own chats; its status feed reports each chat before the reply. A
    *  chat already resuming is left to its action, and another chat's resume runs beside it and
    *  joins its run, as the host's per-chat admission allows. `took`: the host's own launch action
-   *  already took these chats; follow it and send nothing. */
+   *  already took these chats; follow it and send nothing. Resolves whether the host answered. */
   async function continueNativeChatRestartOffer(
     sessionIds: readonly string[],
     startedBy: ResumeRunStarter = 'user',
     took?: NativeChatRestartOffer['candidates']
-  ): Promise<void> {
+  ): Promise<boolean> {
     const hostTook = took !== undefined
     // The host's own launch action already started its chats: it waits for the occurrence to go
     // idle, never drops. Re-checked after each wait: another action may begin first. From here to
@@ -212,7 +213,7 @@ export function createNativeChatRestartOccurrence(
       ? [...new Set(sessionIds)]
       : unsentResumeIds(run, sessionIds).filter((sessionId) => rows.has(sessionId))
     if (!current() || requested.length === 0 || turn.dismissing()) {
-      return
+      return false
     }
     turn.begin()
     forgetUnsentResumes(requested)
@@ -248,7 +249,10 @@ export function createNativeChatRestartOccurrence(
         const { attempted, skipped, continued } = outcomes
         const last = turn.idle()
         if (run?.inFlight) {
-          setRun(settledResumeRun(run, new Set(attempted), skipped, continued, last))
+          const settled = settledResumeRun(run, new Set(attempted), skipped, continued, last)
+          // A server's launch this client couldn't follow, or one that brought every agent back, reports nothing.
+          const unfollowed = hostTook && attempted.length === 0 && settled.entries.length === 0
+          setRun(unfollowed || remoteLaunchClean(target, settled, offer) ? null : settled)
         }
         if (markSettledResumes(continued, Date.now())) {
           publishAnswer(offer)
@@ -266,6 +270,7 @@ export function createNativeChatRestartOccurrence(
     if (current() && run !== null && !run.inFlight) {
       requestNativeChatResumeOnRestartDialog()
     }
+    return outcomes.attempted.length > 0
   }
 
   /**
@@ -314,6 +319,8 @@ export function createNativeChatRestartOccurrence(
   }
 
   const discovery = createRemoteRestartOfferLifecycle({
+    target,
+    followHostLaunch: (ids, taken) => continueNativeChatRestartOffer(ids, 'launch', taken),
     read: (allowed) => readNativeChatRestartOffer(allowed, true),
     requestDialog: () => {
       if (current()) {

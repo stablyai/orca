@@ -1,12 +1,14 @@
-import { useSourceControlState } from '../panel/worktree-scope'
 import { useCallback, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   ensureDetectedAgentsForWorktree,
   readAgentInventoryForWorktree,
   readAgentInventoryForTarget
 } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AppState } from '@/store/types'
 import { sourceControlLaunchWorkspace } from './source-control-launch-agent-args-applicability'
 import {
   acquireAgentLaunchChoices,
@@ -15,6 +17,18 @@ import {
 import { agentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/host-chat-program'
 
 type LaunchTarget = Parameters<typeof sourceControlLaunchWorkspace>[0]
+
+// Ownership resolution (who runs this worktree) plus the raw detection inventories; the ids these
+// read ultimately settle through store actions that close over the live store, so this covers the
+// fields that actually move the result rather than every nested field those actions touch.
+const detectedAgentIdsFields = [
+  ...workspaceOwnerKeys,
+  'detectedAgentIds',
+  'localDetectedAgentIdsByContext',
+  'remoteDetectedAgentIds',
+  'runtimeDetectedAgentIds',
+  'runtimeAgentDetectionNeedsServerUpdate'
+] as const
 
 export function useSourceControlLaunchableAgents(args: {
   target: LaunchTarget
@@ -28,13 +42,15 @@ export function useSourceControlLaunchableAgents(args: {
   const workspace = sourceControlLaunchWorkspace(target)
   useChatProgramFacts(workspace, active && !connectionUnavailable)
   // Source Control renders with the dialog closed; only an open dialog lists agents.
-  const detected = useSourceControlState((state) =>
+  const detected = useAppStoreFields(detectedAgentIdsFields, (state) =>
     !active
       ? null
       : worktreeId
-        ? readAgentInventoryForWorktree(state, worktreeId).ids
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readAgentInventoryForWorktree only reads the fields listed above (plus store actions that close over the live store).
+          readAgentInventoryForWorktree(state as AppState, worktreeId).ids
         : readAgentInventoryForTarget(
-            state,
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readAgentInventoryForTarget only reads the fields listed above (plus store actions that close over the live store).
+            state as AppState,
             typeof connectionId === 'string' ? { kind: 'ssh', connectionId } : { kind: 'local' }
           ).ids
   )

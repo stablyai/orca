@@ -24,6 +24,7 @@ import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-con
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isOwnerReturnToLocal,
   resolveOwnerUsageRateLimits,
@@ -160,8 +161,10 @@ export function useAccountOwnerUsage(
   const wslDistro = owner?.wslHostDistro ?? null
   const unavailable = owner === null
   const ownerId = owner && !wslDistro ? runtimeTargetEnvironmentId(owner.target) : null
-  const ownerName = useAppStore(
-    (s) => s.runtimeEnvironments.find((environment) => environment.id === ownerId)?.name ?? null
+  const ownerName = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) =>
+      runtimeEnvironments.find((environment) => environment.id === ownerId)?.name ?? null
   )
   const subscribe = useCallback(
     (listener: () => void) =>
@@ -251,14 +254,14 @@ export function useAccountOwnerUsage(
     [local, ownerState, t]
   )
   const authFailureAccount = rateLimits.codex?.usageMetadata?.authFailureAccount
-  const localActiveCodexId = useAppStore((s) => {
-    if (ownerId || !authFailureAccount || !s.settings) {
+  const localActiveCodexId = useAppStoreKey('settings', (settings) => {
+    if (ownerId || !authFailureAccount || !settings) {
       return null
     }
     return getCodexStatusActiveId(
       {
-        activeAccountId: s.settings.activeCodexManagedAccountId ?? null,
-        activeAccountIdsByRuntime: s.settings.activeCodexManagedAccountIdsByRuntime
+        activeAccountId: settings.activeCodexManagedAccountId ?? null,
+        activeAccountIdsByRuntime: settings.activeCodexManagedAccountIdsByRuntime
       },
       authFailureAccount
     )

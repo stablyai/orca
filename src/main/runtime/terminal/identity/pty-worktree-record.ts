@@ -31,6 +31,9 @@ export abstract class TopoRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
     const prior = mainPaneRecordFacts(pty)
     this.terminalIdentity.setPtyConnected(pty, connected)
     pty.disconnectedAt = connected ? null : (pty.disconnectedAt ?? Date.now())
+    if (!prior?.connected && connected) {
+      this.onPtyConnectedLive(pty.ptyId)
+    }
 
     noteMainPaneRecordChange(this, prior, pty)
   }
@@ -152,6 +155,9 @@ export abstract class TopoRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       // Restored/discovered PTYs bypass registerPty, so bind URL enrichment here.
       advertisedUrlWatcher.bindPty(ptyId, worktreeId)
       this.onPtyWorkspaceAssigned(pty)
+      if (pty.connected) {
+        this.onPtyConnectedLive(ptyId)
+      }
       if (prior !== null) {
         noteMainPaneRecordChange(this, prior, pty)
       }
@@ -234,6 +240,9 @@ export abstract class TopoRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
     }
     // Bind URL enrichment at the common worktree-resolution point, including restore and controller discovery.
     advertisedUrlWatcher.bindPty(ptyId, worktreeId)
+    if (!prior?.connected && pty.connected) {
+      this.onPtyConnectedLive(ptyId)
+    }
     if (prior !== null) {
       noteMainPaneRecordChange(this, prior, pty)
     }

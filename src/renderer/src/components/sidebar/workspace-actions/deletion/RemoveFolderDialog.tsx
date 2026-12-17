@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
@@ -34,8 +35,8 @@ const NAME_TOKEN = '\u0000'
 const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
   const removeProject = appStoreActions.removeProject
 
@@ -46,13 +47,14 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
     typeof modalData.hostId === 'string' ? normalizeExecutionHostId(modalData.hostId) : null
 
   // Remote files remain on the named host’s disk; ghost-host labels explain where recovery is possible.
-  const sshConnectionId = useAppStore(
-    (s) =>
-      s.repos
+  const sshConnectionId = useAppStoreKey(
+    'repos',
+    (repos) =>
+      repos
         .find((repo) => repo.id === repoId && (!hostId || getRepoExecutionHostId(repo) === hostId))
         ?.connectionId?.trim() ?? null
   )
-  const sshHostLabel = useAppStore((s) => {
+  const sshHostLabel = useAppStoreFields(['sshTargetLabels', 'removedSshTargetLabels'], (s) => {
     if (!sshConnectionId) {
       return null
     }

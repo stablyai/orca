@@ -20,6 +20,11 @@ import {
   transientRefreshState
 } from './checks-panel-review-copy'
 import { branchBlockerState, safetyBlockerState } from './checks-panel-blocker-copy'
+import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
+import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import { hasUpstreamPatchIdCollision } from '../../../../../../shared/git/remotes/git-upstream-status'
+import type { TopoRebaseMarker } from '../../source-control/panel/worktree-operation-store'
+import { topoRebaseMarkerMatchesCollisionHead } from '../../source-control/sync/topo-rebase-marker'
 
 /** Decide copy/actions/composer together so uncertainty never reads as no review; see docs/design/pr-panel-refresh-guidance.md. */
 export function getChecksPanelReviewState(
@@ -270,5 +275,28 @@ export function checksPanelOperationLabel(
       )
     default:
       return null
+  }
+}
+
+/** Twins need Pull (merge both) or Force Push; only Topo's own matching rebase makes Force Push the one step. */
+export function checksPanelDivergedTwins(
+  remoteStatus: GitUpstreamStatus | undefined,
+  topoRebase: TopoRebaseMarker | null,
+  branch: string,
+  pushTarget?: GitPushTarget
+): ChecksPanelReviewStateInput['divergedTwins'] {
+  if (!hasUpstreamPatchIdCollision(remoteStatus) || !remoteStatus?.upstreamName) {
+    return undefined
+  }
+  // Force Push alone resolves the twins only when it lands on the upstream the copy names.
+  const pushesToUpstream = pushTarget
+    ? `${pushTarget.remoteName}/${pushTarget.branchName}` === remoteStatus.upstreamName
+    : remoteStatus.pushesToUpstream === true
+  return {
+    action:
+      pushesToUpstream && topoRebaseMarkerMatchesCollisionHead(topoRebase, branch, remoteStatus)
+        ? 'force_push'
+        : 'pull',
+    upstream: remoteStatus.upstreamName
   }
 }

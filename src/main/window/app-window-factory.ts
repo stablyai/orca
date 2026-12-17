@@ -9,6 +9,7 @@ import {
   showWindowWithoutStealingFocus
 } from './activation/foreground-activation-policy'
 import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
+import { attachWindowActivityRelay } from './main-window/main-window-activity'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom } from './companion-window-zoom'
@@ -54,6 +55,7 @@ import {
   restorableWindowBounds
 } from './presentation/remembered-window-bounds'
 import type { WindowRect } from './presentation/window-bounds-validation'
+import { trackSecondaryWindowUnresponsive } from './renderer-recovery/unresponsive-transition-trace'
 
 export type OpenAppWindowOptions = {
   kind: AppWindowKind
@@ -179,6 +181,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     }
     window.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
     window.webContents.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
+    attachWindowActivityRelay(window)
   }
 
   registerAppWindow(window, {
@@ -186,6 +189,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     restore: options.restore,
     windowKey: resolvedWindowKey
   })
+  trackSecondaryWindowUnresponsive(window, kind)
   installPrivilegedWindowNavigationPolicy(window.webContents)
   if (companion) {
     // Isolated sessions do not inherit the main session's deny-by-default permission policy.

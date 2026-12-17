@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
@@ -37,7 +38,7 @@ export default function LinkedThreadsPanel({
   isVisible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const environments = useAppStore((s) => s.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   const relays = useMemo<LinkedThreadRelay[]>(
     () =>
       environments.map((environment) => ({

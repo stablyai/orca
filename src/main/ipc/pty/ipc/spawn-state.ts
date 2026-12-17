@@ -108,6 +108,7 @@ export type PtyIpcSpawnState = {
   combinedEnvToDelete: string[] | undefined
   skipCodexHomeEnv: boolean
   stripInheritedTopoCodexHome: boolean
+  validateCodexResumeDispatch?: () => void
   codexResumeHomeSelected: boolean
   provisionalPtySize: PtySpawnSizeSeed | undefined
   initiallyHidden: boolean

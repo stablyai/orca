@@ -1,6 +1,6 @@
 import React from 'react'
 import { AlertCircle, ArrowDownToLine, Clock3, Loader2, RefreshCw } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -67,7 +67,7 @@ function UpdateIcon({ model }: { model: SidebarUpdateButtonModel }): React.JSX.E
 }
 
 export function SidebarUpdateButton(): React.JSX.Element | null {
-  const status = useAppStore((s) => s.updateStatus)
+  const status = useAppStoreKey('updateStatus')
   if (isWebClientLocation()) {
     return null
   }

@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTopoWindowForegroundFocused } from '@/attention/use-topo-window-foreground-focused'
 import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
 
@@ -48,10 +48,13 @@ export type WorkspaceBoardMovedHint = {
 export function useWorkspaceBoardMovedHint(): WorkspaceBoardMovedHint {
   const [phase, setPhase] = React.useState<MovedHintPhase>('pending')
   const phaseRef = React.useRef(phase)
-  const persistedUIReady = useAppStore((state) => state.persistedUIReady)
-  const boardUsedBeforeLaunch = useAppStore((state) => state.workspaceBoardUsedBeforeLaunch)
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const boardUsedBeforeLaunch = useAppStoreKey('workspaceBoardUsedBeforeLaunch')
   const windowFocused = useTopoWindowForegroundFocused(phase === 'idle')
-  const listVisible = !useAppStore(selectRailPageHidesWorkspaceList)
+  const listVisible = !useAppStoreFields(
+    ['settings', 'activeView'],
+    selectRailPageHidesWorkspaceList
+  )
 
   React.useEffect(() => {
     phaseRef.current = phase

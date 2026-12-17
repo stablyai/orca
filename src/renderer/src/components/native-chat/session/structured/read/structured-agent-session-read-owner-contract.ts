@@ -63,4 +63,6 @@ export type StructuredAgentSessionReadEffects = {
 export type StructuredAgentSessionReplyTextInterest = {
   shown: () => boolean
   subscribe: (changed: () => void) => () => void
+  /** Calls `refresh` when a shown transcript view returns while the read is already active. */
+  subscribeRefresh?: (refresh: () => void) => () => void
 }

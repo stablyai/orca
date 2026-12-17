@@ -462,8 +462,6 @@ const JA_AUDIT_OVERRIDES = {
     'プロセスが実行中のローカルターミナルがあります。このままウィンドウを閉じますか?',
   'Auto-generates a new name when you leave this text box empty.':
     'このテキストボックスを空のままにすると、名前が自動生成されます。',
-  'Auto-name workspace from first agent message':
-    '最初の Agent メッセージからワークスペース名を自動生成',
   'Controls the split divider line between panes in light mode.':
     'ライトモードでのペイン間の分割線を制御します。',
   'Controls the split divider line between panes in dark mode.':

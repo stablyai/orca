@@ -12,6 +12,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import type { Translate } from '@/i18n/use-translate'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { claudeArtifactTargetKey } from '../claude-artifact-panel/claude-artifact-changes'
 import {
@@ -93,8 +94,27 @@ export function claudeArtifactOriginLabel(
 export function useClaudeArtifactOriginLabels(
   entries: readonly ClaudeArtifactCatalogEntry[]
 ): readonly (string | null)[] {
-  const joined = useAppStore((state) =>
-    entries.map((entry) => claudeArtifactOriginLabel(state, entry.record.origin) ?? '').join('\0')
+  const joined = useAppStoreFields(
+    [
+      'folderWorkspaces',
+      'worktreesByRepo',
+      'repos',
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId',
+      'tabsByWorktree',
+      'settings'
+    ],
+    (fields) =>
+      entries
+        .map(
+          (entry) =>
+            claudeArtifactOriginLabel(
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: claudeArtifactOriginLabel only reads the fields listed above, all of which are subscribed.
+              fields as AppState,
+              entry.record.origin
+            ) ?? ''
+        )
+        .join('\0')
   )
   const empty = entries.length === 0
   return useMemo(

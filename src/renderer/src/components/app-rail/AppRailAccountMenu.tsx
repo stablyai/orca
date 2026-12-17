@@ -1,6 +1,7 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
 import { Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import type { TopoProfileCloudSummary } from '../../../../shared/topo-profiles/topo-profiles'
 import { useTranslate } from '@/i18n/use-translate'
@@ -67,9 +68,15 @@ export function AppRailAccountMenu({
   tabStop: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const signedIn = useAppStore((s) => s.topoProfileAuthStatus?.state === 'connected')
+  const signedIn = useAppStoreKey(
+    'topoProfileAuthStatus',
+    (topoProfileAuthStatus) => topoProfileAuthStatus?.state === 'connected'
+  )
   // A stable store reference, so the rail re-renders only when the auth status changes.
-  const cloud = useAppStore((s) => s.topoProfileAuthStatus?.cloud)
+  const cloud = useAppStoreKey(
+    'topoProfileAuthStatus',
+    (topoProfileAuthStatus) => topoProfileAuthStatus?.cloud
+  )
   const fallbackName = t('auto.components.settings.topoAccount.account', 'Topo account')
   const account = useMemo(
     () => (signedIn ? appRailAccount(cloud, fallbackName) : null),

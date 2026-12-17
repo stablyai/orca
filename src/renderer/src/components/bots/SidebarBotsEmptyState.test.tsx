@@ -12,6 +12,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { BotsSettingsPane } from '../settings/bots/BotsSettingsPane'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../settings/host-scope/settings-host-scope'
 import { SidebarBotsSection } from './SidebarBotsSection'
+import { resetSidebarBotsCardPitchForTest } from './sidebar-bots-card-pitch'
 
 // The pane's per-computer and per-account groups read runtimes; only its Enable bots switch is under test.
 vi.mock('../settings/bots/bot-settings-computers', () => ({
@@ -30,6 +31,12 @@ beforeEach(() => {
   settings = getDefaultSettings('/fixture')
   useAppStore.setState({
     settings,
+    persistedUIReady: true,
+    onboardingSettled: true,
+    markFeatureTipsSeen: (ids) =>
+      useAppStore.setState((s) => ({
+        featureTipsSeenIds: [...new Set([...s.featureTipsSeenIds, ...ids])]
+      })),
     updateSettings: async (updates) => {
       settings = { ...settings, ...updates }
       useAppStore.setState({ settings })
@@ -39,6 +46,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  resetSidebarBotsCardPitchForTest()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -131,4 +139,17 @@ it('turning Enable bots off still hides the Bots section', async () => {
   })
   expect(settings.botsEnabled).toBe(false)
   expect(botsShown()).toBe(false)
+})
+
+it('shows only a quiet New bot row until onboarding settles, and after the Bots tip already pitched', async () => {
+  useAppStore.setState({ onboardingSettled: false })
+  renderSidebarBots()
+  expect(await screen.findByRole('button', { name: 'New bot' })).toBeTruthy()
+  expect(screen.queryByText('Your AI teammate')).toBeNull()
+  cleanup()
+
+  useAppStore.setState({ onboardingSettled: true, featureTipsSeenIds: ['bots-teammate'] })
+  renderSidebarBots()
+  expect(await screen.findByRole('button', { name: 'New bot' })).toBeTruthy()
+  expect(screen.queryByText('Your AI teammate')).toBeNull()
 })

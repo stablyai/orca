@@ -71,10 +71,26 @@ export async function launchDaemonChild(
       )
     }
   }
-  return launchDaemonChildInEitherScope(
-    { ...options, appImage: undefined, extractedGeneration: undefined },
-    scopeSupported
-  )
+  let directOptions = { ...options, appImage: undefined, extractedGeneration: undefined }
+  for (;;) {
+    try {
+      return await launchDaemonChildInEitherScope(directOptions, scopeSupported)
+    } catch (error) {
+      if (
+        directOptions.disableDesktopBunAot ||
+        !usesBunAotForDaemonChild(directOptions) ||
+        error instanceof DaemonEndpointUnavailableError ||
+        error instanceof DaemonStartupCleanupError
+      ) {
+        throw error
+      }
+      console.warn(
+        '[daemon] Bun AOT daemon launch failed; falling back to standard runtime:',
+        error instanceof Error ? error.message : String(error)
+      )
+      directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
+    }
+  }
 }
 
 /** Scope setup can fail after its capability probe; retry unscoped unless another daemon owns the endpoint. */

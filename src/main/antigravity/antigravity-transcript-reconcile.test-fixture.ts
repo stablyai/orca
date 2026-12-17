@@ -132,7 +132,11 @@ export async function setupAntigravityReconcileHarness(sessionId: string) {
       })
     ).session.journal
 
-  const refreshAtRest = async (opened: StructuredAgentSessionHostSession, overrideView = view) => {
+  const refreshAtRest = async (
+    opened: StructuredAgentSessionHostSession,
+    overrideView = view,
+    signal?: AbortSignal
+  ) => {
     const sessions = new Map<string, StructuredAgentSessionHostSession>([[sessionId, opened]])
     await refreshOpenStructuredAgentSessionAtRestHistory(
       {
@@ -142,7 +146,8 @@ export async function setupAntigravityReconcileHarness(sessionId: string) {
           agents
         },
         sessions,
-        isStarting: () => false
+        isStarting: () => false,
+        ...(signal ? { signal } : {})
       },
       sessionId
     )

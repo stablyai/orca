@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { hasInteractiveActiveGitStatusConsumer } from '@/app-shell/platform/passive-macos-app-data-access'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -111,7 +112,7 @@ export function useGitStatusFileWatchRefresh({
   worktreePath
 }: UseGitStatusFileWatchRefreshParams): void {
   // Only subscribe to rightSidebarTab when caller did not precompute interactiveConsumerVisible.
-  const shownTab = useAppStore((state) =>
+  const shownTab = useAppStoreFields(['rightSidebarEffectiveTab', 'rightSidebarTab'], (state) =>
     interactiveConsumerVisible !== undefined
       ? null
       : (state.rightSidebarEffectiveTab ?? state.rightSidebarTab)

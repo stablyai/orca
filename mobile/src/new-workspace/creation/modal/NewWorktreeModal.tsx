@@ -6,10 +6,6 @@ import { getProjectIdentityKey } from '../../../../../src/shared/project/host-se
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
-import {
-  deriveRepoSlug,
-  type PasteRepoCandidate
-} from '../../source-selection/smart-source-paste-intent'
 import { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
 import { useNewWorktreeRuntimeCapabilities } from '../worktree-create-capability'
 import { useWorktreeCreateBasePrefetch } from '../use-worktree-create-base-prefetch'
@@ -32,6 +28,7 @@ import {
   buildNewWorkspaceRunTargetOptions,
   getNewWorkspaceRunTarget
 } from '../../source-selection/presentation/new-workspace-project-targets'
+import { useWorkspaceRepos } from '../forms/WorkspaceRepoPicker'
 import { NewWorktreeFormSheet } from '../forms/NewWorktreeFormSheet'
 import { NewWorktreeModalDrawers } from './NewWorktreeModalDrawers'
 import { useNewWorkspaceAgentSelection } from '../runtime/use-new-workspace-agent-selection'
@@ -46,7 +43,7 @@ import {
 } from './use-new-worktree-drawer-navigation'
 import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
 import { groupRunTarget, useGroupWorkspaceCreate } from './use-new-workspace-group-target'
-import { resolveFormHost, serverOf } from './new-workspace-form-host'
+import { resolveFormHost, formHostRepos } from './new-workspace-form-host'
 
 export function NewWorktreeModal(props: NewWorktreeModalProps) {
   // Remount fresh form before paint per committed opening. Use state, not render-mutated ref counter: react-freeze may discard opening renders.
@@ -186,7 +183,16 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     selectedRepo?.id,
     retiredNamesRefreshKey
   )
+  const selection = useWorkspaceRepos(
+    client,
+    hostId,
+    visible && !group && !selectedRepoConnectionId ? selectedRepo : null,
+    repoRuntime.taskFoldersSupported,
+    composer.createSelection,
+    lockAutoSelection
+  )
   const createSubmit = useNewWorkspaceCreateSubmit({
+    repoChoices: selection.params,
     client,
     hostId,
     repos: repoCatalog.allRepos,
@@ -251,19 +257,9 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     linearAvailable: runtime.availableProviders.includes('linear'),
     jiraAvailable: runtime.jiraConnection.connected && runtime.availableProviders.includes('jira')
   }
-  // Why one client's: a source's repo switch is looked up through the picked repo's client.
-  const hostRepos = useMemo(
-    () => repos.filter((repo) => serverOf(repo) === repoServer),
-    [repoServer, repos]
-  )
-  const pasteRepos = useMemo<PasteRepoCandidate[]>(
-    () =>
-      hostRepos.map((repo) => ({
-        id: repo.id,
-        displayName: repo.displayName,
-        slug: deriveRepoSlug(repo)
-      })),
-    [hostRepos]
+  const { hostRepos, pasteRepos } = useMemo(
+    () => formHostRepos(repos, repoServer),
+    [repos, repoServer]
   )
   const projectPickerItems = useMemo(
     () => buildNewWorkspaceProjectOptions(repos, desktopDefaultHost.preferredProjectHostId, t),
@@ -282,6 +278,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     : null
   const needsSetupChoice = Boolean(setupScript.setupCommand) && setupScript.setupRunPolicy === 'ask'
   const canCreate =
+    !selection.pending &&
     selectedRepo != null &&
     !createSubmit.creating &&
     !executionTarget.sshGate.requiresConnection &&
@@ -333,6 +330,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         runTarget={
           group ? groupRunTarget(group, t, hostPlatform, hostLabelById) : selectedRunTarget
         }
+        repoSelection={selection}
         projectBadgeColor={selectedRepo ? getMobileWorkspaceRepoBadgeColor(selectedRepo) : null}
         selectedRepoIsGit={group ? false : selectedRepoIsGit}
         selectedRepoConnectionId={selectedRepoConnectionId}

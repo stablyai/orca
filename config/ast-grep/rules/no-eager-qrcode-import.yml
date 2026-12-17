@@ -6,7 +6,7 @@ severity: error
 message: qrcode is only reachable from mobile pairing. Use `import type` plus `await import('qrcode')` so startup does not parse its bundle.
 rule:
   kind: import_statement
-  has: { field: source, regex: '^.qrcode.$' }
+  has: { field: source, regex: '^[''"]qrcode(?:/.*)?[''"]$' }
   not:
     any:
       - regex: '^import\s+type\b'
@@ -22,7 +22,7 @@ severity: error
 message: qrcode is only reachable from mobile pairing. Use `import type` plus `await import('qrcode')` so startup does not parse its bundle.
 rule:
   kind: import_statement
-  has: { field: source, regex: '^.qrcode.$' }
+  has: { field: source, regex: '^[''"]qrcode(?:/.*)?[''"]$' }
   not:
     any:
       - regex: '^import\s+type\b'

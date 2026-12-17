@@ -1,15 +1,16 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useRequiredPluginFailures } from '@/store/plugins/updates/required-plugin-failures'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTopoCloudTeamCapabilities } from '../../../../../shared/topo-profiles/topo-cloud-team-policy'
 import { PluginWarningBanner } from '../review/PluginWarningBanner'
 
 export function RequiredPluginWarnings(): React.JSX.Element | null {
   const t = useTranslate()
   const pluginKeys = useRequiredPluginFailures((state) => state.pluginKeys)
-  const required = useAppStore(
-    (state) =>
-      getTopoCloudTeamCapabilities(state.topoProfileAuthStatus)?.teamPolicy?.requiredPlugins
+  const required = useAppStoreKey(
+    'topoProfileAuthStatus',
+    (topoProfileAuthStatus) =>
+      getTopoCloudTeamCapabilities(topoProfileAuthStatus)?.teamPolicy?.requiredPlugins
   )
   const failures = pluginKeys.filter((key) => required?.includes(key))
   if (failures.length === 0) {

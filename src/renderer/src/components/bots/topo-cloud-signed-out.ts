@@ -1,5 +1,6 @@
 // Whether a bot's Topo Cloud features wait on this window's Topo sign-in.
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotHostConnectorStatus } from '@/lib/bot-catalog'
 import { topoCloudNeedsSignIn } from '../../../../shared/bots/host-topo-sign-in'
 import type { TopoProfileAuthStatus } from '../../../../shared/topo-profiles/topo-profiles'
@@ -24,8 +25,10 @@ export function readTopoCloudSignedOut(hostId: ExecutionHostId = LOCAL_EXECUTION
  * Sign in here signs in this desktop, never a paired server.
  */
 export function useTopoCloudSignedOut(hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID): boolean {
-  return useAppStore(
-    (state) => hostId === LOCAL_EXECUTION_HOST_ID && signedOut(state.topoProfileAuthStatus)
+  return useAppStoreKey(
+    'topoProfileAuthStatus',
+    (topoProfileAuthStatus) =>
+      hostId === LOCAL_EXECUTION_HOST_ID && signedOut(topoProfileAuthStatus)
   )
 }
 

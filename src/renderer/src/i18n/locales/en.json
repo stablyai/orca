@@ -279,7 +279,8 @@
       "showIdleChildren": "Show {{count}} idle child agents"
     },
     "cardProperties": {
-      "agentModel": "Agent model"
+      "agentModel": "Agent model",
+      "projectName": "Project name"
     },
     "wslHostOffer": {
       "title": "Run {{distro}} as a host (recommended)",
@@ -391,6 +392,20 @@
       "botRemoved": "Bot deleted",
       "botUnavailable": "Unable to load bot",
       "workspaceRemoved": "Source workspace removed"
+    },
+    "cardDisplay": {
+      "workspace": "Workspace",
+      "links": "Links",
+      "agents": "Agents",
+      "more": "More",
+      "trackers": "Trackers",
+      "details": "Details",
+      "issues": "Issues",
+      "projectIcon": "Project icon",
+      "branch": "Branch",
+      "status": "Status",
+      "model": "Model",
+      "pr": "PR/MR"
     }
   },
   "app": {
@@ -2469,7 +2484,9 @@
       "notifyWorkerFinished": "Worker finished",
       "notifyWorkerFinishedDescription": "A toast in Topo when one of the bot’s workers finishes.",
       "askAgentSwitch": "Ask before switching a bot’s agent",
-      "askAgentSwitchDescription": "Confirm before switching the agent in a bot’s Home Chat, which also changes the bot’s default agent."
+      "askAgentSwitchDescription": "Confirm before switching the agent in a bot’s Home Chat, which also changes the bot’s default agent.",
+      "queueFollowUps": "Queue follow-ups while a bot works",
+      "queueFollowUpsDescription": "On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -5655,7 +5672,6 @@
         "setupFailedShort": "Failed",
         "setupExitCode": "Exit code {{code}}",
         "localOnly": "Local only",
-        "needsGitRepo": "Needs a git repo",
         "editingPreset": "Editing preset",
         "unsavedChanges": "Unsaved changes",
         "unsavedPresetCreateHint": "Unsaved preset changes. Save or cancel in Advanced to create.",
@@ -9630,9 +9646,6 @@
           "ca4d3c522e": "Linear issue",
           "jiraIssue": "Jira issue",
           "91dfc653e8": "GitHub ticket",
-          "bdd23b4e07": "GitHub issues",
-          "44713a5d04": "Linear issues",
-          "jiraIssues": "Jira issues",
           "host": "Host",
           "cc17bd443b": "Detailed",
           "0f9b959b31": "PR",
@@ -9640,8 +9653,6 @@
           "c2c7a45cda": "None",
           "8d62c68b35": "Notes",
           "2d74665a56": "Ports",
-          "65a9820bd1": "Agent statuses",
-          "219ebf1961": "Branch name",
           "folderPathOnly": "Folder path",
           "folderPathIdentity": "Branch / folder path",
           "cli": "Topo CLI",
@@ -10874,7 +10885,6 @@
           "9fec52de4b": "How to copy the cookie",
           "remoteServerFallback": "the remote server",
           "loadAccountsFailed": "Could not load provider accounts.",
-          "accountScopePrefix": "Account scope",
           "accountScopeRemoteServerUnnamed": "Remote server",
           "remoteEmptyClaudeAccounts": "No managed Claude accounts on {{value0}}. It uses its system default Claude login; add accounts on that server.",
           "remoteEmptyCodexAccounts": "No managed Codex accounts on {{value0}}. It uses its system default Codex login; add accounts on that server.",
@@ -10918,7 +10928,6 @@
               "9447604f08": "OpenCode Go API key"
             }
           },
-          "remoteScopeLocalAccountsKeptHostPicker": "Accounts managed on this desktop are unchanged. Choose this computer in the Host menu at the top of Settings to view them.",
           "apiKeyUpdateFailed": "MiniMax API key update failed.",
           "91a1b78e67": "Account location",
           "699680a328": "Remove account",
@@ -14820,17 +14829,13 @@
                   "d5b3be8ecd": "Re-check",
                   "8cbc39f862": "Learn more",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "The GitLab CLI is installed but not authenticated. Run this command in a terminal:",
                   "54a640af7a": "Install GitLab CLI",
-                  "b56fd5676a": "Install the GitLab CLI to enable merge requests, issues, and pipelines.",
                   "faddeb763d": "GitLab CLI status is not available in this runtime yet.",
                   "a47f71e357": "CLI.",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "Merge requests, issues, todos, and pipelines via the",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "The GitHub CLI is installed but not authenticated. Run this command in a terminal:",
                   "7755c28af5": "Install GitHub CLI",
-                  "23cb5a0dee": "Install the GitHub CLI to enable pull requests, issues, and checks.",
                   "6f30fc4216": "GitHub CLI status is not available in this runtime yet.",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "Pull requests, issues, and checks via the",
@@ -15925,15 +15930,12 @@
               "authModeToken": "Access token",
               "authModeBasic": "Email & API token",
               "disconnect": "Disconnect Bitbucket",
-              "envManaged": "Configured via environment variables. Unset the TOPO_BITBUCKET_* variables to manage this credential in Topo.",
               "storedAuthFailed": "The saved Bitbucket credential could not authenticate. Edit it, or check that the token still has pull request access.",
               "storedCredential": "Saved in Topo on this machine. TOPO_BITBUCKET_* environment variables take precedence when set.",
-              "notConfigured": "Connect a Bitbucket Cloud account with an Atlassian API token or an access token. TOPO_BITBUCKET_* environment variables work too and take precedence.",
               "disconnectFailed": "Could not remove the saved Bitbucket credential.",
               "statusLoadFailed": "Could not check for a saved Bitbucket credential.",
               "replaceCredentials": "Manage credentials",
               "credentialName": "Your Bitbucket credential",
-              "storedCredentialRemote": "Saved in Topo on the selected server. TOPO_BITBUCKET_* environment variables there take precedence when set.",
               "account_scope_prefix": "Account scope",
               "scopeFollowsWorkspace": "Checked on the host that runs the open workspace. Credentials saved here are stored on that host."
             }
@@ -16330,7 +16332,8 @@
           "submit": "Re-pair",
           "success": "Re-paired with {{name}}",
           "failed": "Re-pair failed",
-          "descriptionShareComputer": "{{name}} no longer accepts this computer. On {{name}}, open Settings → Remote Topo Servers → Share this computer, create a link for another Topo, then paste it here."
+          "descriptionShareComputer": "{{name}} no longer accepts this computer. On {{name}}, open Settings → Remote Topo Servers → Share this computer, create a link for another Topo, then paste it here.",
+          "accessLinkHelp": "On a server with no screen, run `topo pair` there to get a link."
         },
         "usageCredentialHost": {
           "outdated": "Update Topo on {{host}} to save this key there.",
@@ -18369,7 +18372,8 @@
                   "titleContinueRebase": "Continue the paused rebase",
                   "rebaseFromNamedBase": "Rebase from {{baseRef}}",
                   "rebaseDirtyHint": "Try rebasing; git may require committing or stashing local changes first",
-                  "statusStashFirst": "Stash first"
+                  "statusStashFirst": "Stash first",
+                  "statusPullFirst": "Pull first"
                 }
               },
               "primary": {
@@ -19082,8 +19086,8 @@
           "16a9f0446a": "No Ghostty settings found to import",
           "ad19e5c916": "Importing…",
           "906c4373fe": "settings",
-          "moreTerminalOptions": "More terminal options, including font, cursor, and palette, in <settings>Settings → Terminal</settings>",
-          "8ca01945f2": "Dividers"
+          "8ca01945f2": "Dividers",
+          "moreTerminalOptions": "More terminal options, including font, cursor, and palette, in <settings>Settings → Terminal</settings>"
         },
         "use": {
           "onboarding": {
@@ -21098,7 +21102,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "Auto-name workspace from first agent message",
             "731c5573df": "Auto-name from first message"
           },
           "ContextualTourOverlaySurface": {
@@ -21154,15 +21157,15 @@
                     "creation": {
                       "project": {
                         "title": "Pick a project",
-                        "body": "Topo isolates each task in its own worktree, branched off your base."
+                        "body": "Each task gets its own worktree and branch."
                       },
                       "name": {
-                        "title": "Name it, or start from existing work",
-                        "body": "Start from a linked task for a short issue or PR name. Or leave it blank to auto-name it from your first agent message."
+                        "title": "Name your workspace",
+                        "body": "Link an issue or PR, or leave blank to auto-name."
                       },
                       "agent": {
-                        "title": "Choose what agent starts the work",
-                        "body": "Pick the agent that should be opened when this worktree is created."
+                        "title": "Choose an agent",
+                        "body": "Opens when this worktree is created."
                       }
                     }
                   },
@@ -21220,7 +21223,7 @@
                       },
                       "scratchpad": {
                         "title": "Or use it as a scratchpad",
-                        "body": "Open agents, scratch terminals, notes, and browser tabs without cluttering the worktree you’re focused on."
+                        "body": "Open agents, terminals, notes, and browser tabs without cluttering your current workspace."
                       }
                     }
                   },
@@ -22510,22 +22513,6 @@
       "ShortcutKeyCombo": {
         "07eb4985a1": "Double-tap {{value0}}"
       },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "Starred — thank you!",
-            "githubOpened": "GitHub opened",
-            "opening": "Opening…",
-            "starring": "Starring…",
-            "openGithub": "Open GitHub",
-            "starOnGithub": "Star on GitHub",
-            "onboardingCompleted": "Onboarding completed!",
-            "body": "If you’re enjoying Topo so far, a GitHub star helps other developers discover it.",
-            "dismiss": "Dismiss",
-            "later": "Later"
-          }
-        }
-      },
       "nativeChat": {
         "contextMenu": {
           "copy": "Copy"
@@ -23186,7 +23173,9 @@
         "groupResuming_one": "Resuming · {{count}}",
         "groupResuming_other": "Resuming · {{count}}",
         "groupStopped_one": "Stopped · {{count}}",
-        "groupStopped_other": "Stopped · {{count}}"
+        "groupStopped_other": "Stopped · {{count}}",
+        "didntResumeOn_one": "{{count}} agent didn’t resume on {{machine}}.",
+        "didntResumeOn_other": "{{count}} agents didn’t resume on {{machine}}."
       },
       "RunTargetCombobox": {
         "noWslDistros": "No WSL distros found",
@@ -23239,6 +23228,10 @@
           "description": "The other host requires approval for new devices. Someone there must approve this device in Settings → Remote Topo Servers, or with topo pair approve. Check that it shows this code:",
           "continues": "Pairing continues on its own once approved. The request expires after 10 minutes.",
           "stop": "Stop waiting"
+        },
+        "rejectedHost": {
+          "message": "{{name}} no longer accepts this computer. Re-pair to continue.",
+          "repaired": "Re-paired with {{name}}."
         }
       },
       "claudeArtifacts": {
@@ -23477,11 +23470,11 @@
           "title": "How do you want to work with agents?",
           "pickWhereAgentsOpen": "Pick where new agents open."
         },
-        "agentChat": {
-          "subtitle": "Pick a Chat UI agent. Agents without chat support open in a terminal instead."
-        },
         "agentTerminal": {
           "subtitle": "Topo works with every CLI agent. Choose the one you'll reach for most."
+        },
+        "agentChat": {
+          "subtitleShort": "New agents start with this one. Change it any time in Settings."
         }
       },
       "skipConfirmation": {
@@ -23508,9 +23501,9 @@
           "slotLabel": "Look to edit",
           "sourceBuiltIn": "Built in",
           "sourceCommunity": "Terminal palette",
-          "themes": "Theme",
           "topoDark": "Topo Dark",
-          "topoLight": "Topo Light"
+          "topoLight": "Topo Light",
+          "browseThemePlugins": "Browse theme plugins"
         },
         "changeAnyTime": "Change any time in Settings."
       },
@@ -23528,13 +23521,12 @@
         "useAgentOwnSettings": "Use {{agent}}’s own settings",
         "useOwnSettings": "Use own settings",
         "saveError": "Could not change permissions. Try again.",
-        "ownSettingsDescription": "Off uses each agent’s own settings. Individual agent permissions can override this switch."
+        "ownSettingsDescription": "Off uses each agent’s own settings. Individual agent permissions can override this switch.",
+        "overridePrecedence": "Individual agent permissions can override this switch."
       },
       "agentStep": {
         "worksInChat": "Works in Chat UI",
-        "chatAgents": "Chat UI agents",
         "terminalAgents": "Available as terminal agents",
-        "terminalAgentsHint": "No Chat UI support, so these fall back to a terminal.",
         "chatAvailable": "Chat available",
         "agentsOpenIn": "Agents open in",
         "terminalUi": "Terminal UI",
@@ -23547,7 +23539,9 @@
         "terminalTipWeb": "Switch back any time in <em>Settings → Onboarding checklist</em>. You can also start any agent in a terminal from the <em>+</em> menu.",
         "terminalTipCaption": "Click <em>+</em> in the tab bar, then pick an agent marked <em>(CLI)</em>. If a chat agent's CLI is installed, hover its row and click the terminal icon to use the CLI.",
         "chatTip": "Want chat too? Turn it on any time in <em>Settings → Chat UI</em>.",
-        "turnOnChat": "Turn on now"
+        "turnOnChat": "Turn on now",
+        "opensInTerminal": "Opens in a terminal",
+        "notInstalled": "Not installed"
       },
       "agentSurface": {
         "chat": {
@@ -25076,7 +25070,9 @@
         "continuesAt": "Continues at {{time}}",
         "switchAccountsAutomatically": "Switch accounts automatically",
         "resumeOnReset": "Resume when usage resets",
-        "resumeOnResetAt": "Resume when usage resets ({{time}})"
+        "resumeOnResetAt": "Resume when usage resets ({{time}})",
+        "titleModelLimitHit": "{{model}} limit hit",
+        "titleUnnamedModelLimitHit": "Model limit hit"
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "Couldn't cancel automatic continuation. Try again.",
@@ -25109,7 +25105,10 @@
         "hostUnavailable": "The attachment host is unavailable. Reconnect and retry.",
         "connectionChanged": "Connection changed. Close this attachment and reopen it.",
         "readFailed": "Unable to read this attachment on its host. Reconnect and try again. The file may have been removed or changed.",
-        "openInTopoBrowser": "Open in Topo browser"
+        "openInTopoBrowser": "Open in Topo browser",
+        "stagedExpired": "This file is no longer available here. Attach it again.",
+        "stagedChanged": "This file changed while it was loading. Open it again.",
+        "stagedReadFailed": "Topo can't read this file. It may have been moved or changed. Attach it again."
       },
       "settings": "Chat settings",
       "composerWorkspace": {
@@ -26329,7 +26328,9 @@
         "claudeArtifactToolCopy": "Lets Claude publish pages to claude.ai from a chat. The tool adds context to every request, which counts toward your Claude usage. Applies the next time a chat's agent starts.",
         "claudeArtifactToolSearchArtifacts": "artifacts",
         "claudeArtifactToolSearchPublish": "publish",
-        "claudeArtifactToolSearchTokens": "tokens"
+        "claudeArtifactToolSearchTokens": "tokens",
+        "continueInTerminalButtonTitle": "Show Continue in terminal button",
+        "continueInTerminalButtonSearchCli": "CLI"
       },
       "voice": {
         "dictationLanguage": {
@@ -26893,7 +26894,8 @@
         "loadFailed": "Could not load settings for this host.",
         "updateHostToChange": "Update Topo on {{host}} to change this setting there.",
         "updateFailed": "Couldn't update the setting on {{host}}.",
-        "thisComputer": "This computer"
+        "thisComputer": "This computer",
+        "aRemoteServer": "a remote server"
       },
       "git": {
         "branchPrefixHostGitUsername": "Git username on {{host}}"
@@ -27025,6 +27027,14 @@
         "copiedShare": "Copied the link. Anyone who opens it enters this session until it ends.",
         "rateLimited": "Cloudflare is limiting new tunnels from this network. Try again in a few minutes.",
         "stop": "Stop"
+      },
+      "accounts": {
+        "hostBadgeShowing": "Showing accounts from {{value0}}.",
+        "hostBadgeLocalUnchanged": "Accounts on this computer are unchanged."
+      },
+      "integrations": {
+        "hostBadgeShowing": "Showing integrations from {{value0}}.",
+        "hostBadgeLocalUnchanged": "Sign-ins on this computer are unchanged."
       }
     },
     "agentChildRow": {
@@ -27226,6 +27236,9 @@
         "splitChatPane": {
           "title": "Open a pane beside the chat",
           "action": "Split pane"
+        },
+        "parallel": {
+          "folderBody": "Open another workspace to keep parallel tasks separate."
         }
       },
       "badgeNew": "New",
@@ -27240,6 +27253,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "Remote browser tabs now render on this device. Localhost pages go through the shared host; other sites load from your network."
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "Choose the project for this workspace."
+        },
+        "name": {
+          "folderBody": "Leave blank to auto-name."
+        },
+        "agent": {
+          "folderBody": "Opens when this workspace is created."
         }
       }
     },
@@ -27400,7 +27424,12 @@
         "updateHostToChange": "Update Topo on {{host}} to change its Jira access from here.",
         "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
       },
-      "statusUnavailable": "Unavailable"
+      "statusUnavailable": "Unavailable",
+      "bitbucket": {
+        "updateHostToChange": "Update Topo on {{host}} to change its Bitbucket credentials from here.",
+        "envSource": "Environment variables"
+      },
+      "hostUnreachable": "Couldn't reach {{host}}."
     },
     "paneResize": {
       "resizeSplit": "Resize split",
@@ -27944,6 +27973,14 @@
       "title": "Pull request unlinked",
       "description": "PR #{{number}} is hidden for this workspace. Link it again to restore checks and review details.",
       "relink": "Link PR #{{number}}"
+    },
+    "diverged": {
+      "title": "Branch has diverged",
+      "body": "{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.",
+      "afterRebase": "Force Push to update {{upstream}} after rebasing."
+    },
+    "pull": {
+      "pending": "Pulling…"
     }
   },
   "newWorkspace": {
@@ -28231,7 +28268,9 @@
         "pull": "Pull blocked — move, remove, or add untracked files first."
       },
       "authenticationFailed": "Authentication failed. Check your remote credentials.",
-      "syncRequiresReview": "Sync stopped. Review the diverged branches before pushing."
+      "syncRequiresReview": "Sync stopped. Review the diverged branches before pushing.",
+      "divergedTwinsPull": "{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.",
+      "divergedTwinsForcePush": "Force Push to update {{upstream}} after rebasing."
     },
     "submodule": {
       "worktreeOnlyLabel": "Stage inside submodule",
@@ -28811,7 +28850,9 @@
       "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one.",
       "onwardMoved": "{{from}} isn't signed in. Switched to {{to}}.",
       "onwardStopped": "{{from}} isn't signed in, and no other {{agent}} account is ready. Sign in to {{from}} to continue.",
-      "staysOnProfile": "This chat stays on {{from}}. New chats use {{to}}."
+      "staysOnProfile": "This chat stays on {{from}}. New chats use {{to}}.",
+      "allCoolingDownModel": "All saved {{agent}} accounts are out of {{model}} usage. This chat will continue once one resets.",
+      "allCoolingDownUnnamedModel": "All saved {{agent}} accounts are out of this model's usage. This chat will continue once one resets."
     },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
@@ -29107,7 +29148,8 @@
       "label": "Display name",
       "reset": "Reset to default",
       "cancel": "Cancel",
-      "save": "Save"
+      "save": "Save",
+      "unsupportedHostNoName": "Update Topo on the remote server to change this setting there."
     },
     "lastSignedInTooltip": "Last signed in: {{value0}}",
     "order": {
@@ -30246,7 +30288,14 @@
       "workspacesTitle": "Workspaces",
       "workspacesSub": "Remove merged or stale worktrees",
       "cleanUpAction": "Clean up"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} needs an update",
+    "serverNeedsUpdateBody": "Update Topo on {{host}} to see its resources.",
+    "ptysLocalOnly": "PTYs shows {{host}} only",
+    "cleanupLocalOnly": "Cleanup shows {{host}} only",
+    "showMachine": "Show {{host}}",
+    "killAllLocalSessionsMenu": "Kill all local sessions…",
+    "unknownValue": "Unknown"
   },
   "browserExtensions": {
     "permission": {
@@ -32897,7 +32946,8 @@
       "notStarted": "Not started",
       "renameThreadNeedsHostUpdate": "Update Topo on {{host}} to rename threads.",
       "attachmentsHostUnreachable": "Can't reach {{host}}. Check that it's online and connected, then try again.",
-      "claimWindowFailed": "Could not add this group to this window."
+      "claimWindowFailed": "Could not add this group to this window.",
+      "continuedInNextMessage": "Continued with your next message"
     },
     "google": {
       "turnOn": {
@@ -34682,7 +34732,8 @@
         "serverPr": "PR not shown for server work yet",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
-        "watchingPr": "Watching PR #{{number}}"
+        "watchingPr": "Watching PR #{{number}}",
+        "fileOpenFailed": "Couldn't open {{file}}"
       },
       "menu": {
         "waiting": "Waiting…"
@@ -35578,6 +35629,23 @@
     "chatAgentSwitch": {
       "thisChatOnly": "This chat only",
       "defaultStays": "{{name}}’s default stays {{agent}}. Switch in Home Chat to change it."
+    },
+    "followUpsChangeNotice": {
+      "title": "Bots now handle follow-ups faster",
+      "howItWorks": "How it works"
+    },
+    "followUpsChangeDialog": {
+      "title": "Messages to a busy bot",
+      "description": "What happens when you send a message while a bot is working.",
+      "steerTitle": "Pick up at the next step",
+      "steerTag": "New default",
+      "steerDescription": "Faster, and corrections land sooner. The bot may change course mid-task.",
+      "queueTitle": "Wait until done",
+      "queueTag": "Previous",
+      "queueDescription": "Current work isn’t interrupted, but your message waits its turn.",
+      "footnote": "Slack messages aren’t affected. You can change this anytime in Settings › Bots.",
+      "usePrevious": "Use previous",
+      "keepNew": "Keep new default"
     }
   },
   "plugins": {

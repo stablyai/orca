@@ -8,7 +8,7 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/co
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useTopoCloudSignedOut } from './topo-cloud-signed-out'
 import { appStoreActions } from '@/store/actions'
@@ -29,7 +29,9 @@ function useSignInThen(
   onSignInStart?: (attempt: Promise<void>) => void
 ): { start: () => void; busy: boolean } {
   const connect = appStoreActions.connectCurrentTopoProfile
-  const signingIn = useAppStore((state) => Boolean(state.topoProfileSignInProgress))
+  const signingIn = useAppStoreKey('topoProfileSignInProgress', (topoProfileSignInProgress) =>
+    Boolean(topoProfileSignInProgress)
+  )
   const [pending, setPending] = useState(false)
   const start = (): void => {
     const attempt = whileBusy(setPending, async () => {
@@ -212,7 +214,9 @@ export function TopoCloudSignInLine({
   className?: string
 }): React.JSX.Element {
   const { start, busy } = useSignInThen(onSignedIn)
-  const waiting = useAppStore((state) => Boolean(state.topoProfileSignInProgress?.link))
+  const waiting = useAppStoreKey('topoProfileSignInProgress', (topoProfileSignInProgress) =>
+    Boolean(topoProfileSignInProgress?.link)
+  )
   if (waiting) {
     return <TopoSignInWaitNotice className={className} />
   }

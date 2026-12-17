@@ -589,7 +589,8 @@
       "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
       "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Verificar conta do Google",
-      "googleVerificationHelp": "Ajuda com a verificação do Google"
+      "googleVerificationHelp": "Ajuda com a verificação do Google",
+      "harnessSwitched": "Mudou de {{from}} para {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI falhando em",
@@ -742,7 +743,9 @@
       "onAttach": "Aplica-se quando o chat se conectar",
       "heldPickRefused": "{{picked}} não está disponível neste chat. {{kept}} foi mantido.",
       "searchModels": "Buscar modelos",
-      "noModelsMatch": "Nenhum modelo corresponde a “{{query}}”"
+      "noModelsMatch": "Nenhum modelo corresponde a “{{query}}”",
+      "agent": "Agente",
+      "agentLabel": "Agente, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "Padrão",
@@ -1592,6 +1595,17 @@
       "remote": "O Topo ({{machine}}) parou enquanto esta resposta estava em andamento.",
       "unnamedServer": "o servidor remoto",
       "update": "O Topo ({{machine}}) reiniciou para uma atualização enquanto esta resposta estava em andamento."
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Muda para {{agent}} na sua próxima mensagem",
+      "queuedMessageSwitchesTo": "A mensagem na fila muda para {{agent}}",
+      "currentAgent": "Atual",
+      "pillLabelWithModel": "Muda para {{agent}} na sua próxima mensagem, {{model}}",
+      "hostOutdated": "Trocar de agente requer uma versão mais recente em {{host}}",
+      "hostUnsupported": "{{host}} ainda não pode trocar de agente",
+      "serverUnsupported": "Este servidor ainda não pode trocar de agente",
+      "hostUnreachable": "Não é possível alcançar {{host}}",
+      "loadFailed": "Não foi possível carregar os agentes"
     }
   },
   "common": {
@@ -7137,7 +7151,8 @@
       "action": "Novo chat principal",
       "hint": "recomeça do zero",
       "title": "Iniciar um novo chat principal?",
-      "description": "{{name}} mantém a alma e a memória, mas não esta conversa."
+      "description": "{{name}} mantém a alma e a memória, mas não esta conversa.",
+      "sheetLabel": "Chat principal"
     },
     "sideChatsWith": "Chats paralelos com {{name}}",
     "newAgentChat": "Novo chat do {{agent}}",
@@ -7288,7 +7303,8 @@
       "stopValue": "Parar {{value0}}",
       "peerNeedsNewerTopo": "Adicionar os bots dele a um grupo requer uma versão mais recente.",
       "stoppedBeforeReply": "Interrompido antes de responder",
-      "noReply": "Encerrado sem resposta"
+      "noReply": "Encerrado sem resposta",
+      "continuedInNextMessage": "Continuou com a sua próxima mensagem"
     },
     "templates": {
       "title": "Modelos de bots",
@@ -8364,8 +8380,12 @@
     "agentSwitch": {
       "title": "Mudar {{name}} para {{agent}}?",
       "action": "Mudar para {{agent}}",
-      "continueDescription": "O Home Chat de {{name}} continua no {{agent}}. {{agent}} também se torna o padrão para automações, novas threads do Slack, Dar uma olhada, Manutenção da memória e novos chats paralelos.",
-      "staysSame": "Permanece igual: esta conversa, memória, skills, ferramentas e itens. Outros chats e threads do Slack mantêm seu agente."
+      "changesHeading": "Alterações",
+      "homeChatContinuesOn": "O chat principal continua em {{agent}}",
+      "newChatsUse": "Novos chats e automações usam {{agent}}",
+      "staysSameHeading": "Permanece igual",
+      "keptItems": "Histórico do chat principal, memória, habilidades e ferramentas",
+      "otherChatsKeep": "Outros chats mantêm seu agente"
     },
     "tools": {
       "add": "Adicionar uma ferramenta",

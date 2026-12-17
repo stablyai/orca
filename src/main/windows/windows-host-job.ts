@@ -9,7 +9,7 @@ let hostJobAssigned: boolean | null = null
 // Pin N-API job externals for process lifetime so GC never closes the handle and kills the host.
 let retainedHostJob: unknown = null
 let retainedStrictHostJob: unknown = null
-// Fresh, empty nested jobs created per adopted detached orca-terminal-host.exe PID (Win32 rejects assigning an already-jobbed PID to a non-empty disjoint job).
+// Fresh, empty nested jobs created per adopted detached topo-terminal-host.exe PID (Win32 rejects assigning an already-jobbed PID to a non-empty disjoint job).
 let retainedAdoptedHostJobs: unknown[] = []
 
 function assignHostViaJobObjectAddon(allowBreakaway: boolean): boolean {

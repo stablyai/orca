@@ -49,14 +49,14 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
     const calls: string[][] = []
     const reused = ensureBoundTerminalSlice(
       'orca_ptys_host1.slice',
-      'orca-terminal-host-1.scope',
+      'topo-terminal-host-1.scope',
       {},
       (program, args) => {
         calls.push([program, ...args])
         if (program === 'busctl') {
           return { code: 1, timedOut: false, stdout: '' }
         }
-        return { code: 0, timedOut: false, stdout: 'BindsTo=orca-terminal-host-1.scope\n' }
+        return { code: 0, timedOut: false, stdout: 'BindsTo=topo-terminal-host-1.scope\n' }
       }
     )
     expect(reused).toEqual({ ok: true, created: false })
@@ -64,7 +64,7 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
 
     const mismatched = ensureBoundTerminalSlice(
       'orca_ptys_host1.slice',
-      'orca-terminal-host-1.scope',
+      'topo-terminal-host-1.scope',
       {},
       (program) =>
         program === 'busctl'
@@ -104,7 +104,7 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
   it('ensureBoundTerminalSliceAsync creates, reuses matching BindsTo, and surfaces timeouts asynchronously', async () => {
     const created = await ensureBoundTerminalSliceAsync(
       'orca_ptys_host2.slice',
-      'orca-terminal-host-2.scope',
+      'topo-terminal-host-2.scope',
       {},
       async () => ({ code: 0, timedOut: false, stdout: '' })
     )
@@ -112,18 +112,18 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
 
     const reused = await ensureBoundTerminalSliceAsync(
       'orca_ptys_host2.slice',
-      'orca-terminal-host-2.scope',
+      'topo-terminal-host-2.scope',
       {},
       async (program) =>
         program === 'busctl'
           ? { code: 1, timedOut: false, stdout: '' }
-          : { code: 0, timedOut: false, stdout: 'BindsTo=orca-terminal-host-2.scope\n' }
+          : { code: 0, timedOut: false, stdout: 'BindsTo=topo-terminal-host-2.scope\n' }
     )
     expect(reused).toEqual({ ok: true, created: false })
 
     const timedOut = await ensureBoundTerminalSliceAsync(
       'orca_ptys_host2.slice',
-      'orca-terminal-host-2.scope',
+      'topo-terminal-host-2.scope',
       {},
       async () => ({ code: null, timedOut: true, stdout: '' })
     )

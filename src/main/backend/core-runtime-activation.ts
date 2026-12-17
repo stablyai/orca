@@ -122,6 +122,7 @@ export async function activateBackendRuntime(
     createTopodProfileStateStartup(runtimeUserDataPath)
   )
   profileShutdown.store = profileStore
+  await host.prepareFirstRunEducation?.(profileStore)
   installTopodDaemonProviderRelayRoute(daemonStartup, profileStore)
   const { installTopodUsageService } = await import('../topod/host-runtime/topod-usage-service')
   const usageClients = installTopodUsageService(profileStore, runtimeUserDataPath, registerCleanup)

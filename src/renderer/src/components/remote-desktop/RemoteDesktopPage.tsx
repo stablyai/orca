@@ -1,12 +1,12 @@
 import { useEffect } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { openRemoteDesktopWindow } from '../status-bar/host-connections/RemoteDesktopStatusAction'
 import { RemoteDesktopRoot } from './RemoteDesktopRoot'
 
 /** The remote desktop embedded in the main window's content area. */
 export default function RemoteDesktopPage(): React.JSX.Element | null {
-  const page = useAppStore((state) => state.remoteDesktopPage)
+  const page = useAppStoreKey('remoteDesktopPage')
   const closePage = appStoreActions.closeRemoteDesktopPage
 
   useEffect(() => {

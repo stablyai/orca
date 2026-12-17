@@ -1,13 +1,12 @@
+import { CircleHelp } from 'lucide-react'
 import type { BitbucketStatus } from './integrations-pane-status'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '../../ui/hover-card'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function BitbucketCardNote(props: {
-  envManaged: boolean
   status: BitbucketStatus | 'unavailable'
   storedCredential: boolean
-  /** The credential lives on the selected remote server, not this computer. */
-  remoteHost: boolean
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   if (props.status === 'unavailable') {
     return (
@@ -15,16 +14,6 @@ export function BitbucketCardNote(props: {
         {t(
           'auto.components.settings.token.source.control.integration.cards.24ac1c69dc',
           'Bitbucket status is not available in this runtime yet.'
-        )}
-      </p>
-    )
-  }
-  if (props.envManaged) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        {t(
-          'auto.components.settings.bitbucket.integration.card.envManaged',
-          'Configured via environment variables. Unset the TOPO_BITBUCKET_* variables to manage this credential in Topo.'
         )}
       </p>
     )
@@ -47,24 +36,38 @@ export function BitbucketCardNote(props: {
   if (props.storedCredential) {
     return (
       <p className="text-xs text-muted-foreground">
-        {props.remoteHost
-          ? t(
-              'auto.components.settings.bitbucket.integration.card.storedCredentialRemote',
-              'Saved in Topo on the selected server. TOPO_BITBUCKET_* environment variables there take precedence when set.'
-            )
-          : t(
-              'auto.components.settings.bitbucket.integration.card.storedCredential',
-              'Saved in Topo on this machine. TOPO_BITBUCKET_* environment variables take precedence when set.'
-            )}
+        {t(
+          'auto.components.settings.bitbucket.integration.card.storedCredential',
+          'Saved in Topo on this machine. TOPO_BITBUCKET_* environment variables take precedence when set.'
+        )}
       </p>
     )
   }
+  return null
+}
+
+/** Why Edit credentials is missing while TOPO_BITBUCKET_* variables supply the login. */
+export function BitbucketEnvHelp(): React.JSX.Element {
+  const t = useTranslate()
+  const text = t(
+    'components.settings.bitbucket.credentials.dialog.environmentManagedLine',
+    'Set by TOPO_BITBUCKET_* environment variables. Unset them to save one here.'
+  )
   return (
-    <p className="text-xs text-muted-foreground">
-      {t(
-        'auto.components.settings.bitbucket.integration.card.notConfigured',
-        'Connect a Bitbucket Cloud account with an Atlassian API token or an access token. TOPO_BITBUCKET_* environment variables work too and take precedence.'
-      )}
-    </p>
+    <HoverCard>
+      <HoverCardTrigger asChild>
+        <button
+          type="button"
+          aria-label={t('components.integrations.bitbucket.envSource', 'Environment variables')}
+          aria-description={text}
+          className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          <CircleHelp className="size-3.5" />
+        </button>
+      </HoverCardTrigger>
+      <HoverCardContent side="bottom" align="start" variant="row-details" className="max-w-[260px]">
+        {text}
+      </HoverCardContent>
+    </HoverCard>
   )
 }

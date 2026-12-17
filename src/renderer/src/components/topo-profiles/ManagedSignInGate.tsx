@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { TopoManagedAuthGateState } from '../../../../shared/topo-profiles/topo-managed-policy'
 import { isManagedAuthBlocked } from '../../../../shared/topo-profiles/topo-managed-auth-gate'
 import { TopoSignInButton, TopoSignInWaitNotice } from './TopoSignInProgress'
@@ -82,8 +82,8 @@ export function ManagedSignInGate({
   contained?: boolean
 } = {}): React.JSX.Element | null {
   const t = useTranslate()
-  const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
-  const authStatusError = useAppStore((state) => state.topoProfileAuthStatusError)
+  const authStatus = useAppStoreKey('topoProfileAuthStatus')
+  const authStatusError = useAppStoreKey('topoProfileAuthStatusError')
   const fetchAuthStatus = appStoreActions.fetchTopoProfileAuthStatus
   const refreshAuth = appStoreActions.refreshCurrentTopoProfileAuth
   const selectOrg = appStoreActions.selectTopoProfileOrg

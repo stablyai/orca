@@ -150,6 +150,7 @@ function installBrowserExtensionSupport(): void {
     getSessionForProfile: getBrowserExtensionSessionForProfile,
     isEnabledInProfile: isBrowserExtensionEnabledInProfile,
     holdWebviewFirstLoad: holdWebviewFirstLoadForExtensions,
+    observeGuestContents: observeExtensionContents,
     linkToRouteSession: linkBrowserExtensionsToRouteSession,
     isSidePanelAttachMarker: isBrowserExtensionSidePanelAttachMarker,
     admitSidePanelAttach: admitBrowserExtensionSidePanelAttach,

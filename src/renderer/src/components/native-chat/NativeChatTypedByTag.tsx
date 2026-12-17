@@ -1,6 +1,6 @@
 import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   otherPersonTypistWords,
   typistOtherThanViewer,
@@ -9,7 +9,10 @@ import {
 
 /** The typist when it is someone other than this window's Topo account, else undefined. */
 export function useOtherPersonTypist(typist: PersonTypist | undefined): PersonTypist | undefined {
-  const viewer = useAppStore((state) => state.topoProfileAuthStatus?.cloud?.userId)
+  const viewer = useAppStoreKey(
+    'topoProfileAuthStatus',
+    (topoProfileAuthStatus) => topoProfileAuthStatus?.cloud?.userId
+  )
   return typistOtherThanViewer(typist, viewer)
 }
 

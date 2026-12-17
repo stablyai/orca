@@ -242,6 +242,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   historyCatchUp?: AcpHistoryTurnIdentity
   /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
   reconcileAtRestHistory?: (input: StructuredAgentSessionGoneRun) => Promise<void>
+  forgetAtRestHistory?: (sessionId: string) => void
   modelDiscovery: discoveryPolicy.AcpModelDiscovery
   /** Config files whose edits can change what a listing in `directory` returns; read only when
    *  the model catalog resolves. */

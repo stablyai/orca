@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useTopoTeamFeatureBlocked } from '@/lib/topo-team-policy'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { TOPO_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/topo-profiles/topo-cloud-team-policy'
 import { ArtifactCollection } from './ArtifactCollection'
 import { RailPage } from '@/components/rail-page/RailPage'
@@ -41,7 +42,7 @@ function focusIfDropped(
 export default function ArtifactsPage(): React.JSX.Element {
   const t = useTranslate()
   const closePage = appStoreActions.closeArtifactsPage
-  const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
+  const authStatus = useAppStoreKey('topoProfileAuthStatus')
   const refreshAuth = appStoreActions.refreshCurrentTopoProfileAuth
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
@@ -49,8 +50,8 @@ export default function ArtifactsPage(): React.JSX.Element {
   const publishingBlockedByTeam = useTopoTeamFeatureBlocked(
     TOPO_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
   )
-  const publishingBlocked = useAppStore((state) =>
-    state.settings ? state.settings.artifactSharingEnabled !== true : false
+  const publishingBlocked = useAppStoreKey('settings', (settings) =>
+    settings ? settings.artifactSharingEnabled !== true : false
   )
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null)
   const signedIn = authStatus?.state === 'connected'
@@ -99,7 +100,7 @@ export default function ArtifactsPage(): React.JSX.Element {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.key !== 'Escape' || event.defaultPrevented) {
+      if (event.key !== 'Escape' || event.defaultPrevented || isImeOwnedKeyboardEvent(event)) {
         return
       }
       const target = event.target

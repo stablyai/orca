@@ -8,7 +8,7 @@ import { showLocalBaseRefUpdateSuggestionToast } from '../../sidebar/workspace-c
 import { useTopoProfileAuthStatusRefresh } from '@/components/topo-profiles/use-topo-profile-auth-status-refresh'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { TopoSignInButton, TopoSignInWaitNotice } from '../../topo-profiles/TopoSignInProgress'
 import { appStoreActions } from '@/store/actions'
@@ -140,7 +140,7 @@ function showDeleteFailureToast(): void {
 // Preview Cloud auth under dev environment flags while packaged account switchers remain hidden.
 function TopoCloudDevSubsection(): React.JSX.Element {
   const t = useTranslate()
-  const authStatus = useAppStore((s) => s.topoProfileAuthStatus)
+  const authStatus = useAppStoreKey('topoProfileAuthStatus')
   const signOut = appStoreActions.signOutCurrentTopoProfile
   const refresh = appStoreActions.fetchTopoProfileAuthStatus
   const configured = authStatus?.configured === true

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStateValue, useAppStateViewActive } from '@/store/retained-views/app-state-view'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
@@ -39,19 +40,14 @@ export function useWorkspaceCopyStatus({
   open: boolean
   refreshOnOpen: boolean
 }): WorkspaceCopyStatus {
-  const owner = useAppStore((state) => copyOwnsStatusSlot(state, worktreeId, hostId))
-  const head = useAppStore((state) =>
-    owner ? state.gitStatusHeadByWorktree?.[worktreeId] : undefined
-  )
-  const slotReadError = useAppStore((state) =>
-    owner ? state.gitStatusReadErrorByWorktree?.[worktreeId] : undefined
-  )
-  const slotConflict = useAppStore((state) =>
-    owner ? state.gitConflictOperationByWorktree[worktreeId] : undefined
-  )
-  const slotEntries = useAppStore((state) =>
-    owner ? state.gitStatusByWorktree[worktreeId] : undefined
-  )
+  // A hidden copy can lose and regain ownership while a twin writes the shared slot.
+  const active = useAppStateViewActive()
+  const owner = useAppStateValue((state) => active && copyOwnsStatusSlot(state, worktreeId, hostId))
+  const slot = owner ? worktreeId : null
+  const head = useAppStoreEntry('gitStatusHeadByWorktree', slot)
+  const slotReadError = useAppStoreEntry('gitStatusReadErrorByWorktree', slot)
+  const slotConflict = useAppStoreEntry('gitConflictOperationByWorktree', slot)
+  const slotEntries = useAppStoreEntry('gitStatusByWorktree', slot)
   const [read, setRead] = useState<PrivateRead | null>(null)
   // Selecting a copy doesn't clear the slots, so on becoming owner they may still hold the twin's
   // status; until they change, this copy reads its own status as a non-owner would.

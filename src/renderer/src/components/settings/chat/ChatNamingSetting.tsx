@@ -10,7 +10,7 @@ import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SourceControlActionRecipeRow } from '../source-control/SourceControlActionRecipeRow'
 import { useGlobalTextActionRecipeDraft } from '../source-control/use-global-text-action-recipe-draft'
 import { CustomAgentCommandField } from '../source-control/CustomAgentCommandField'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { matchesSettingsSearch } from '../search/settings-search'
@@ -48,7 +48,7 @@ export function ChatNamingSetting({
   forceVisible = false
 }: ChatNamingSettingProps): React.JSX.Element | null {
   const t = useTranslate()
-  const query = useAppStore((state) => state.settingsSearchQuery)
+  const query = useAppStoreKey('settingsSearchQuery')
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const environmentId =
     hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null

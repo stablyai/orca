@@ -48,6 +48,7 @@ export function buildDefaultTerminalOptions(): ITerminalOptions & ITerminalInitO
 
   return {
     allowProposedApi: true,
+    logLevel: 'error',
     cursorBlink: true,
     cursorStyle,
     cursorInactiveStyle: resolveTerminalCursorInactiveStyle(cursorStyle),

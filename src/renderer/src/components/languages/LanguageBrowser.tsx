@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginLanguagePackStore } from '@/store/plugins/localization/plugin-language-packs'
 import {
   getRendererLanguageDetection,
@@ -40,7 +40,7 @@ export function LanguageBrowser({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const entries = usePluginLanguagePackStore((state) => state.entries)
   const detection =
     useLanguageReadiness((state) => state.detection) ?? getRendererLanguageDetection()

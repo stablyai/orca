@@ -43,18 +43,24 @@ export async function updateIssueBySlug(
   const { title, body } = args.updates
   let bodyImageUrls: Record<string, string> | undefined
   if (title !== undefined || body !== undefined) {
+    const payload: { title?: string; body?: string } = {}
     const patchArgs = ['-X', 'PATCH', base]
     if (title !== undefined) {
-      patchArgs.push('--raw-field', `title=${title}`)
+      payload.title = title
     }
     if (body !== undefined) {
-      patchArgs.push(...githubBodyMediaHeaders(body), '--raw-field', `body=${body}`)
+      patchArgs.push(...githubBodyMediaHeaders(body))
+      payload.body = body
     }
+    patchArgs.push('-H', 'Content-Type: application/json; charset=utf-8', '--input', '-')
     const result = await runRest<{ body?: string; body_html?: string }>(
       patchArgs,
       undefined,
       'core',
-      projectGhExecOptions(args.host)
+      {
+        ...projectGhExecOptions(args.host),
+        stdin: JSON.stringify(payload)
+      }
     )
     if (!result.ok) {
       return { ok: false, error: result.error }
@@ -151,8 +157,8 @@ async function updateIssueLabels(
   const { addLabels = [], removeLabels = [] } = args.updates
   const options = projectGhExecOptions(args.host)
   if (removeLabels.length > 1) {
-    const fetched = await runRest<{ name?: string }[]>(
-      ['-X', 'GET', `${base}/labels`],
+    const fetched = await runRest<({ name?: string } | { name?: string }[])[]>(
+      ['--paginate', '--slurp', '-X', 'GET', `${base}/labels`],
       undefined,
       'core',
       options
@@ -161,7 +167,10 @@ async function updateIssueLabels(
       return { ok: false, error: fetched.error }
     }
     const names = new Set(
-      fetched.data.map((label) => label.name).filter((name): name is string => Boolean(name))
+      fetched.data
+        .flat()
+        .map((label) => label.name)
+        .filter((name): name is string => Boolean(name))
     )
     for (const label of removeLabels) {
       names.delete(label)

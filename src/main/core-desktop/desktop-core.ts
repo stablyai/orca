@@ -58,6 +58,16 @@ export class DesktopCore {
   watcherShutdownDone = false
   automations: AutomationService | null = null
   pluginService: PluginService | null = null
+  // Not yet reintroduced after the Orca plugin catalog removal (#110); always null today, kept so
+  // the lazy plugin-startup disposal path below has somewhere safe to clear on an aborted init.
+  pluginKillListService: { dispose(): void } | null = null
+  pluginInstallStatsService: { dispose?(): void } | null = null
+  ensurePluginsInitialized:
+    | ((options?: { activatedAtRuntime?: boolean }) => Promise<PluginService | null>)
+    | null = null
+  stopLazyPluginWatchers: (() => void) | null = null
+  pendingPluginInitialization: Promise<void> | null = null
+  onPluginsInitialized: (() => void) | null = null
   stopTeamPluginPolicy: (() => void) | null = null
   pluginMarketplaceService: PluginMarketplaceService | null = null
   pluginMarketplaceInstaller: PluginMarketplaceInstaller | null = null

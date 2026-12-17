@@ -7,7 +7,7 @@ import { useTopoProfileAuthStatusRefresh } from '@/components/topo-profiles/use-
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { TopoProfileSignOutConfirmDialog } from '../../../topo-profiles/TopoProfileSignOutConfirmDialog'
 import { TopoSignInButton, TopoSignInWaitNotice } from '../../../topo-profiles/TopoSignInProgress'
 import { isTopoCloudConsoleAvailable } from '../../../../../../shared/topo-cloud-console'
@@ -111,7 +111,7 @@ export function TopoAccountHeader({
 export function TopoAccountSettingsPane(): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const authStatus = useAppStore((state) => state.topoProfileAuthStatus)
+  const authStatus = useAppStoreKey('topoProfileAuthStatus')
   const signOut = appStoreActions.signOutCurrentTopoProfile
   const [signOutOpen, setSignOutOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)

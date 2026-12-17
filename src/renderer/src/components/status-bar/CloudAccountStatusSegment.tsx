@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
 import { isCloudAccountRepo } from '../../../../shared/cloud-accounts/cloud-account-repo-scope'
@@ -55,10 +55,13 @@ export function CloudAccountStatusSegment({
   defaultOpen?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const repoId = useAppStore((state) => {
-    const repo = selectRepoByIdForActiveWorkspace(state, state.activeRepoId)
-    return repo && isCloudAccountRepo(repo) ? repo.id : null
-  })
+  const repoId = useAppStoreFields(
+    ['repos', 'activeRepoId', 'activeWorkspaceExecutionHostId'],
+    (state) => {
+      const repo = selectRepoByIdForActiveWorkspace(state, state.activeRepoId)
+      return repo && isCloudAccountRepo(repo) ? repo.id : null
+    }
+  )
   const [view, setView] = useState<CloudProjectView | null>(initialView)
 
   const load = useCallback(async () => {

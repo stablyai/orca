@@ -30,7 +30,7 @@ import { onboardingChatPermissionSetting } from '../../onboarding/use-onboarding
 import { savedYoloPermissions } from '../../onboarding/use-onboarding-yolo-permissions'
 import { applyAllAgentsPermission } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { NotificationStep } from '../../onboarding/NotificationStep'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import {
   getProviderRuntimeContextKey,
@@ -199,10 +199,13 @@ function SelectedStepVisual(props: { stepId: FeatureWallSetupStepId }): React.JS
 }
 
 function DefaultAgentAction(): React.JSX.Element {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
-  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const isDetectingAgents = useAppStore((s) => s.isDetectingAgents || s.isRefreshingAgents)
+  const detectedAgentIds = useAppStoreKey('detectedAgentIds')
+  const isDetectingAgents = useAppStoreFields(
+    ['isDetectingAgents', 'isRefreshingAgents'],
+    (s) => s.isDetectingAgents || s.isRefreshingAgents
+  )
   const { chatAgents, chatDetected, refreshDetectedAgents } = useChatAgentDetection()
   const selectedAgent =
     settings?.defaultTuiAgent && settings.defaultTuiAgent !== 'blank'
@@ -258,7 +261,7 @@ function DefaultAgentAction(): React.JSX.Element {
 }
 
 function NotificationAction(): React.JSX.Element {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
   return (
     <div className="max-w-3xl">
@@ -271,7 +274,7 @@ function TaskSourcesAction(): React.JSX.Element {
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const checkJiraConnection = appStoreActions.checkJiraConnection
   const checkLinearConnection = appStoreActions.checkLinearConnection
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)

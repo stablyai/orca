@@ -1,6 +1,7 @@
 /** Feed each paired host's connection to the reconnect tracker before delivery reads it. */
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { reconnectAttention } from './reconnect-attention-chime'
 
@@ -27,10 +28,8 @@ export function ReconnectAttentionBridge(): null {
   useEffect(() => {
     observeReconnectAttention(useAppStore.getState(), Date.now())
     // Synchronous: the reconnect window opens before the replayed delivery asks whether to stay quiet.
-    return useAppStore.subscribe((state, previous) => {
-      if (state.runtimeStatusByEnvironmentId !== previous.runtimeStatusByEnvironmentId) {
-        observeReconnectAttention(state, Date.now())
-      }
+    return subscribeAppStoreKeys(['runtimeStatusByEnvironmentId'], () => {
+      observeReconnectAttention(useAppStore.getState(), Date.now())
     })
   }, [])
   return null

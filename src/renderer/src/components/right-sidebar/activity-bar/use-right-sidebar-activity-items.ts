@@ -1,7 +1,9 @@
 import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
+import type { AppState } from '@/store/types'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
@@ -28,7 +30,10 @@ import {
   selectRightSidebarOwnerWorktreeId,
   selectWorktreeCreationSurfaceShown
 } from '@/lib/workspace/creation/worktree-creation-surface'
-import { getActiveChecksStatus } from '../checks-panel/status/active-checks-status'
+import {
+  ACTIVE_CHECKS_STATUS_INPUT_KEYS,
+  getActiveChecksStatus
+} from '../checks-panel/status/active-checks-status'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ActivityBarItem } from './activity-bar-buttons'
@@ -60,9 +65,19 @@ export function useRightSidebarActivityItems({
   const sourceControlShortcut = useShortcutLabel('sidebar.sourceControl.toggle')
   const checksShortcut = useShortcutLabel('sidebar.checks.toggle')
   const portsShortcut = useShortcutLabel('sidebar.ports.toggle')
-  const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
-  const activeWorktreeId = useAppStore((s) =>
-    rightSidebarOpen ? selectRightSidebarOwnerWorktreeId(s) : null
+  const creatingWorktree = useAppStoreFields(
+    ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations'],
+    selectWorktreeCreationSurfaceShown
+  )
+  const activeWorktreeId = useAppStoreFields(
+    ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations', 'activeWorktreeId'],
+    (state) =>
+      rightSidebarOpen
+        ? selectRightSidebarOwnerWorktreeId(
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selectRightSidebarOwnerWorktreeId only reads the fields listed above.
+            state as AppState
+          )
+        : null
   )
   // Hide Git-only tabs for folder workspaces.
   const activeWorktree = useAppStore((s) =>
@@ -104,8 +119,14 @@ export function useRightSidebarActivityItems({
       portsPanelHostForOwnerKey(getPortsPanelOwnerKey(s, activeWorktreeId))
     )
   )
-  const hasPairedServer = useAppStore((s) => (s.runtimeEnvironments?.length ?? 0) > 0)
-  const pluginSystemEnabled = useAppStore((s) => s.settings?.pluginSystemEnabled === true)
+  const hasPairedServer = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) => (runtimeEnvironments?.length ?? 0) > 0
+  )
+  const pluginSystemEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.pluginSystemEnabled === true
+  )
   const pluginPanels = usePluginPanels()
   const visiblePluginPanels = useMemo(
     () => (pluginSystemEnabled ? pluginPanels : []),
@@ -119,8 +140,9 @@ export function useRightSidebarActivityItems({
     [installedPlugins]
   )
   // Why here: the checks tab announces this status, so a plugin tab's name is judged against it.
-  const checksStatus = useAppStore((s) =>
-    s.rightSidebarOpen && !creatingWorktree ? getActiveChecksStatus(s) : null
+  const checksStatus = useAppStoreFields(
+    [...ACTIVE_CHECKS_STATUS_INPUT_KEYS, 'rightSidebarOpen'],
+    (state) => (state.rightSidebarOpen && !creatingWorktree ? getActiveChecksStatus(state) : null)
   )
 
   // A bot's page labels every tab (labeledTab): Home, Connectors, Chats, Files.

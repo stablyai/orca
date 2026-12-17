@@ -26,6 +26,10 @@ Use `gh run watch <run-id> --compact --exit-status` or `gh pr checks --watch` to
 - **Topos = Bots.** The sidebar shows Bots as "Topos"; code, keys and i18n ids keep `bot`. Treat either word as the same feature.
 - **Workflows = Harness.** The sidebar and page show Harness as "Workflows"; code, CLI (`topo harness`) and i18n ids keep `harness`.
 
+# Renderer store
+
+Use `useAppStoreKey`, `useAppStoreEntry` or `useAppStoreFields` from `@/store/use-app-store-keys` for reactive reads and `appStoreActions` for commands. See [store guidance](src/renderer/src/store/AGENTS.md) when editing a store reader or writer, including in components.
+
 # Design System
 
 All UI work — layout, color, typography, spacing, component selection, UX behavior — must follow [`docs/STYLEGUIDE.md`](./docs/STYLEGUIDE.md). Use the tokens defined in `src/renderer/src/assets/main.css` (the canonical source) and the shadcn primitives in `src/renderer/src/components/ui/`. Don't invent new color values, font sizes, or shadow tiers when a documented one already covers the role.

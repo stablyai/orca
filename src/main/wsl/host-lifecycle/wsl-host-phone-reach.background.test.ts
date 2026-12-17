@@ -46,6 +46,31 @@ describe('a relayed request a paired client tagged a poll', () => {
   })
 })
 
+// A paired desktop's Agent Session History: a person's Refresh, Resume or Delete arrives untagged
+// (not idlePassive) and starts the host; the panel's automatic refreshes arrive tagged and never do.
+describe('a relayed Agent Session History call', () => {
+  const methods = [
+    'aiVault.listSessions',
+    'aiVault.prepareSessionResume',
+    'aiVault.deleteSession',
+    'aiVault.resolveSessionTitles'
+  ]
+
+  it.each(methods)('wakes an idle-stopped host for a person’s %s', async (method) => {
+    const { environmentId, gate, wakeIdleStopped } = idleStoppedHost()
+    await gate.requireRunningWithoutStart(environmentId, phoneWakeFor(method), 'computer')
+    expect(wakeIdleStopped).toHaveBeenCalledWith(environmentId)
+  })
+
+  it.each(methods)('never wakes it for %s tagged a poll', async (method) => {
+    const { environmentId, gate, wakeIdleStopped } = idleStoppedHost()
+    await expect(
+      gate.requireRunningWithoutStart(environmentId, phoneWakeFor(method, true), 'computer')
+    ).rejects.toMatchObject({ code: 'remote_runtime_unavailable' })
+    expect(wakeIdleStopped).not.toHaveBeenCalled()
+  })
+})
+
 describe('a stream a paired client reopens on its own the moment its host stops', () => {
   it.each(['agentSession.subscribeStatus', 'agentSession.subscribeTurnCompletions'])(
     'never wakes an idle-stopped host for %s, tagged or not',

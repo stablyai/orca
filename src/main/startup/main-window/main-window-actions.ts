@@ -7,7 +7,6 @@ import {
 } from 'electron'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import type { AppMenuQuitHandlers } from '../../menu/app-menu-quit-item'
-import type { createWebContentsTimedFlag } from './web-contents-timed-flag'
 import { recordCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import {
   isNativeUpdateInstallUnderWay,
@@ -93,46 +92,41 @@ export function showMainWindowFromTray(): void {
   }
 }
 
-/** Shows the main window and sends it a one-shot intent, also queued for a renderer that mounts later. */
-function sendOneShotToMainWindow(
-  channel: string,
-  pending: ReturnType<typeof createWebContentsTimedFlag>,
-  durationMs: number
-): boolean {
+async function ensureMainWindowForUserAction(): Promise<{
+  window: BrowserWindow
+  created: boolean
+} | null> {
   if (isWindowRevealBlocked()) {
-    return false
+    return null
   }
-  showMainWindowFromTray()
-  const targetWindow = mainWindow()
-  if (!targetWindow) {
-    return false
+  const existing = mainWindow()
+  if (existing) {
+    safelyRevealWindow(existing)
+    return !existing.isDestroyed() && !existing.webContents.isDestroyed()
+      ? { window: existing, created: false }
+      : null
   }
-  pending.mark(targetWindow.webContents.id, durationMs)
-  targetWindow.webContents.send(channel)
-  return true
+  if (isQuittingForUpdate() || isBlockingInstallDirAclRepairInFlight()) {
+    return null
+  }
+  try {
+    const window = await openWindow()
+    return !window.isDestroyed() && !window.webContents.isDestroyed()
+      ? { window, created: true }
+      : null
+  } catch (error: unknown) {
+    console.warn('[window] Failed to open main window', error)
+    return null
+  }
 }
 
 /** Shows or opens the main window and routes an app-wide view (Settings, Tasks, Automations, etc.) to it. */
 export async function openAppViewInMainWindow(request: OpenInMainWindowRequest): Promise<boolean> {
-  if (isWindowRevealBlocked()) {
+  const ready = await ensureMainWindowForUserAction()
+  if (!ready) {
     return false
   }
-  let target = mainWindow()
-  let created = false
-  if (target) {
-    safelyRevealWindow(target)
-  } else if (!isQuittingForUpdate() && !isBlockingInstallDirAclRepairInFlight()) {
-    try {
-      target = await openWindow()
-      created = true
-    } catch (error: unknown) {
-      console.warn('[window] Failed to open main window', error)
-      return false
-    }
-  }
-  if (!target || target.isDestroyed() || target.webContents.isDestroyed()) {
-    return false
-  }
+  const { window: target, created } = ready
   const webContentsId = target.webContents.id
   if (created || target.webContents.isLoadingMainFrame()) {
     state.pendingOpenMainView.set(webContentsId, request)
@@ -215,17 +209,20 @@ export function quitAndStopAllSessionsFromUserCommand(): void {
       ? confirmQuitAndStopAllSessions
       : explainStopAllSessionsUnavailable
   void ask(showMessageBoxOnMainWindow)
-    .then((confirmed) => {
-      if (
-        confirmed &&
-        !sendOneShotToMainWindow(
-          'ui:quitAndStopAllSessions',
-          state.pendingQuitAndStopAllSessions,
-          QUIT_AND_STOP_ALL_SESSIONS_REQUEST_TTL_MS
-        )
-      ) {
-        console.warn('[quit] Quit Completely confirmed, but no main window could take the request')
+    .then(async (confirmed) => {
+      if (!confirmed) {
+        return
       }
+      const ready = await ensureMainWindowForUserAction()
+      if (!ready) {
+        console.warn('[quit] Quit Completely confirmed, but no main window could take the request')
+        return
+      }
+      state.pendingQuitAndStopAllSessions.mark(
+        ready.window.webContents.id,
+        QUIT_AND_STOP_ALL_SESSIONS_REQUEST_TTL_MS
+      )
+      ready.window.webContents.send('ui:quitAndStopAllSessions')
     })
     .catch((error) => console.error('[quit] Quit Completely failed:', error))
     .finally(() => {

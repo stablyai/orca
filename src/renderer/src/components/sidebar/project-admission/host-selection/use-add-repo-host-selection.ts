@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import {
   getSettingsFocusedExecutionHostId,
@@ -56,10 +57,10 @@ export function useAddRepoHostSelection({
   /** False when the host did not connect (the failure is already toasted). */
   handleConnectAddProjectHost: (hostId: ExecutionHostId) => Promise<boolean>
 } {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const setSshConnectionState = appStoreActions.setSshConnectionState
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const { hostOptions } = useSidebarHostScopeOptions()
   const isWebClient = isWebClientLocation()
   const ephemeralRuntimeEnvironmentIds = useMemo(

@@ -33,6 +33,7 @@ import { DEFAULT_SEARCH_ENGINE } from '../../../../../shared/browser/navigation/
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { isQuickOpenQueryTooLarge } from '../../../../../shared/quick-open/quick-open-path-search'
 import { parseForcedSearchQuery } from './tab-create-entry-forced-search'
@@ -111,8 +112,9 @@ function TabBarCreateEntrySession({
   const worktree = useFileListWorktree(menuOpen ? worktreeId : null)
   const worktreePath = workspaceFileRoot(worktree)
   const localPlatform = getRendererAppPlatform() === 'win32' ? 'windows' : 'posix'
-  const searchEngine = useAppStore(
-    (state) => state.browserDefaultSearchEngine ?? DEFAULT_SEARCH_ENGINE
+  const searchEngine = useAppStoreKey(
+    'browserDefaultSearchEngine',
+    (browserDefaultSearchEngine) => browserDefaultSearchEngine ?? DEFAULT_SEARCH_ENGINE
   )
 
   useTabEntryMenuReturnFocus(inputRef, menuOpen)
