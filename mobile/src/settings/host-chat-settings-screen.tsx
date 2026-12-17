@@ -1,18 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
-import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
+import { PickerModal } from '../components/sheets/PickerModal'
 import { loadHosts, peekHosts } from '../host-catalog/host-store'
 import type { HostProfile } from '../host-catalog/host-profile'
-import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { useHostStatusGates } from '../transport/connection/host-status-gates'
-import {
-  NATIVE_CHAT_IDLE_STOP_MINUTE_CHOICES,
-  NATIVE_CHAT_IDLE_STOP_NEVER
-} from '../../../src/shared/native-chat/settings/native-chat-idle-stop'
 import { useFocusedSettingsHostClients } from './settings-host-client-connections'
 import {
   SettingsEmptyRow,
@@ -23,64 +18,11 @@ import {
 import {
   HOST_CHAT_SWITCH_KEYS,
   type HostChatSettingKey,
-  type HostChatSettings,
-  type HostChatSwitchKey
+  type HostChatSettings
 } from './host-chat-settings-model'
 import { hostChatSettingsRead, hostChatSettingWrite } from './host-chat-settings-operations'
 import { useHostChatQueueFollowUps } from './host-chat-queue-follow-ups'
-
-function idleStopLabel(minutes: number, t: Translate): string {
-  if (minutes === NATIVE_CHAT_IDLE_STOP_NEVER) {
-    return t('settings.hostChatSettings.idleStopNever', 'Never')
-  }
-  if (minutes % 60 === 0) {
-    const count = minutes / 60
-    return count === 1
-      ? t('settings.hostChatSettings.hours_one', '{{count}} hour', { count })
-      : t('settings.hostChatSettings.hours_other', '{{count}} hours', { count })
-  }
-  return minutes === 1
-    ? t('settings.hostChatSettings.minutes_one', '{{count}} minute', { count: minutes })
-    : t('settings.hostChatSettings.minutes_other', '{{count}} minutes', { count: minutes })
-}
-
-function idleStopOptions(current: number | undefined, t: Translate): PickerOption<string>[] {
-  // Keep a value set on the computer selectable rather than showing no pick.
-  const choices =
-    current === undefined || NATIVE_CHAT_IDLE_STOP_MINUTE_CHOICES.includes(current)
-      ? NATIVE_CHAT_IDLE_STOP_MINUTE_CHOICES
-      : [current, ...NATIVE_CHAT_IDLE_STOP_MINUTE_CHOICES]
-  return choices.map((minutes) => ({ value: String(minutes), label: idleStopLabel(minutes, t) }))
-}
-
-function switchCopy(key: HostChatSwitchKey, t: Translate): { title: string; footer: string } {
-  switch (key) {
-    case 'nativeChatAutoName':
-      return {
-        title: t('settings.hostChatSettings.autoNameTitle', 'Name chats automatically'),
-        footer: t(
-          'settings.hostChatSettings.autoNameFooter',
-          'The chat’s agent names it from its first message.'
-        )
-      }
-    case 'nativeChatAutoContinueAfterUsageLimit':
-      return {
-        title: t('settings.hostChatSettings.usageLimitTitle', 'Continue after a usage limit'),
-        footer: t(
-          'settings.hostChatSettings.usageLimitFooter',
-          'When a usage limit resets, Orca tells the chat to continue where it left off.'
-        )
-      }
-    case 'nativeChatIdleCompaction':
-      return {
-        title: t('settings.hostChatSettings.idleCompactionTitle', 'Compact idle Claude chats'),
-        footer: t(
-          'settings.hostChatSettings.idleCompactionFooter',
-          'Compacts a large idle Claude chat before its prompt cache expires, so your next message uses less of your limit.'
-        )
-      }
-  }
-}
+import { idleStopLabel, idleStopOptions, switchCopy } from './host-chat-settings-copy'
 
 /** Chat settings a computer keeps for its own chats; each row shows only when that computer accepts it. */
 export default function HostChatSettingsScreen({
@@ -201,8 +143,9 @@ export default function HostChatSettingsScreen({
     return writeQueue.current
   }
   const saving = pendingWrites > 0
-  // Either guess left on screen locks every control until the computer reports that value again.
-  const locked = saving || unverified || queueFollowUps.unverified
+  // A guess left on screen locks its own controls until the computer reports that value again.
+  const locked = saving || unverified
+  const queueLocked = saving || queueFollowUps.unverified
   useEffect(() => {
     // Once both values are reread, only the unconfirmed write is still worth flagging.
     if (!unverified && !queueFollowUps.unverified) {
@@ -368,7 +311,7 @@ export default function HostChatSettingsScreen({
                   <MobileSwitch
                     accessibilityLabel={queueTitle}
                     value={queueFollowUps.value}
-                    disabled={locked}
+                    disabled={queueLocked}
                     onValueChange={(next) =>
                       void mutate(async () => {
                         const outcome = await queueFollowUps.write(next)
@@ -422,6 +365,16 @@ export default function HostChatSettingsScreen({
                     'This computer didn’t confirm the change. Showing the settings it reports now.'
                   )}
             </SettingsNote>
+          ) : null}
+          {unverified && !saving && (readFailed || writeNotice === 'unreadable') ? (
+            <SettingsSection>
+              <ListRow
+                title={t('common.retry', 'Retry')}
+                accent
+                onPress={() => setReadAttempt((attempt) => attempt + 1)}
+                testID="host-chat-settings-reread"
+              />
+            </SettingsSection>
           ) : null}
         </>
       )}

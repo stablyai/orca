@@ -48,18 +48,26 @@ export function useHostChatQueueFollowUps(
   // report from a replacement preference is fresh, so it clears it too.
   const verifiedBy = useRef<{ owner: object; reportedAfterWrite: () => boolean } | null>(null)
 
-  useEffect(
-    () =>
-      preference?.onReport(() => {
-        setPick(null)
-        const pending = verifiedBy.current
-        if (!pending || pending.owner !== preference || pending.reportedAfterWrite()) {
-          verifiedBy.current = null
-          setUnverified(false)
-        }
-      }),
-    [preference]
-  )
+  useEffect(() => {
+    if (!preference) {
+      return undefined
+    }
+    const settleOnReport = (): void => {
+      // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- Why: settles against the host's report stream, an external system.
+      setPick(null)
+      const pending = verifiedBy.current
+      if (!pending || pending.owner !== preference || pending.reportedAfterWrite()) {
+        verifiedBy.current = null
+        // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- Why: settles against the host's report stream, an external system.
+        setUnverified(false)
+      }
+    }
+    // A report that arrived while this screen was out of focus had no listener to settle it.
+    if (verifiedBy.current?.owner === preference && verifiedBy.current.reportedAfterWrite()) {
+      settleOnReport()
+    }
+    return preference.onReport(settleOnReport)
+  }, [preference])
 
   const write = useCallback(
     async (next: boolean): Promise<HostChatQueueWriteOutcome> => {
