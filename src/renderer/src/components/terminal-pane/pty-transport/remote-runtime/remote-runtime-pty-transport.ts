@@ -637,7 +637,7 @@ export function createRemoteRuntimePtyTransport(
       inputJournal.send(stream, heldInputEndpoint(boundHandle), queued)
     } else {
       for (const segment of queued) {
-        stream.sendInput(segment.text)
+        stream.sendInput(segment.text, undefined, segment.queryReply)
       }
     }
     for (const resolve of viewportClaimReadyWaiters) {
@@ -2342,7 +2342,7 @@ export function createRemoteRuntimePtyTransport(
       inputJournal.send(stream, heldInputEndpoint(targetHandle), [{ text, queryReply }])
       return true
     }
-    if (stream?.sendInput(text)) {
+    if (stream?.sendInput(text, undefined, queryReply)) {
       return true
     }
     if (pendingViewportClaim) {

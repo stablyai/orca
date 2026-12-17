@@ -177,6 +177,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       }
     } else {
       visibleRendererPtys.delete(args.id)
+      visibleRendererPtySince.delete(args.id)
     }
     session.syncPtyBackgroundedDelivery(args.id, 'visibility-report')
   })

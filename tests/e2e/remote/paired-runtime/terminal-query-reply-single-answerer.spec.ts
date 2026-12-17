@@ -18,8 +18,26 @@ import {
   launchPairedElectronClient
 } from './client-hosts/paired-electron-client'
 
-// Sends DA1 three times in raw mode and prints how many replies each one got.
+// Sends DA1 three times in raw mode and prints how many replies each one got,
+// or with `--key` waits for one modified F3 (ESC[1;2R) keypress in raw mode.
 const PROBE = `
+if (process.argv[2] === '--key') {
+  let buf = ''
+  process.stdin.setRawMode(true)
+  process.stdout.write('KEY_READY\\n')
+  const done = (out) => {
+    clearTimeout(timer)
+    process.stdin.setRawMode(false)
+    process.stdout.write(out + '\\n')
+    process.exit(0)
+  }
+  const timer = setTimeout(() => done('MOD_F3_GOT=' + Buffer.from(buf, 'latin1').toString('hex')), 5000)
+  process.stdin.on('data', (chunk) => {
+    buf += chunk.toString('latin1')
+    if (buf.includes('\\x1b[1;2R')) done('MOD_F3_OK')
+  })
+  return
+}
 const counts = []
 let replies = 0
 process.stdin.setRawMode(true)
@@ -40,6 +58,10 @@ const ask = (left) => {
 ask(3)
 `
 
+function quoteShellPath(value: string): string {
+  return `'${value.replace(/'/g, "'\\''")}'`
+}
+
 async function typeCommand(page: Page, command: string): Promise<void> {
   await focusActiveTerminalInput(page)
   await page.keyboard.insertText(command)
@@ -47,9 +69,19 @@ async function typeCommand(page: Page, command: string): Promise<void> {
 }
 
 async function probeReplies(page: Page, probePath: string, label: string): Promise<string> {
-  await typeCommand(page, `node ${JSON.stringify(probePath)} ${label}`)
+  await typeCommand(page, `node ${quoteShellPath(probePath)} ${label}`)
   const pattern = new RegExp(`${label}_REPLIES=[\\d,]+`)
   await expect.poll(() => getTerminalContent(page), { timeout: 30_000 }).toMatch(pattern)
+  return pattern.exec(await getTerminalContent(page))![0]
+}
+
+async function probeModifiedF3(page: Page, probePath: string): Promise<string> {
+  await typeCommand(page, `node ${quoteShellPath(probePath)} --key`)
+  await expect.poll(() => getTerminalContent(page), { timeout: 30_000 }).toContain('KEY_READY')
+  await focusActiveTerminalInput(page)
+  await page.keyboard.press('Shift+F3')
+  const pattern = /MOD_F3_(?:OK|GOT=[0-9a-f]*)/
+  await expect.poll(() => getTerminalContent(page), { timeout: 15_000 }).toMatch(pattern)
   return pattern.exec(await getTerminalContent(page))![0]
 }
 
@@ -111,6 +143,8 @@ test('a host terminal answers each query once while a paired desktop views it', 
     expect(await probeReplies(client.page, probePath, 'FROM_VIEWER')).toBe(
       'FROM_VIEWER_REPLIES=1,1,1'
     )
+    // User-typed Shift-F3 (ESC[1;2R) is byte-identical to CPR and must still reach the PTY.
+    expect(await probeModifiedF3(client.page, probePath)).toBe('MOD_F3_OK')
     // With the host pane hidden, the viewer is the one that answers.
     await orcaPage.evaluate((id) => {
       const state = window.__store!.getState()

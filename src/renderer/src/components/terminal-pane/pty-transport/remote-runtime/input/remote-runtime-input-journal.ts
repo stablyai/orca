@@ -176,7 +176,7 @@ export function createRemoteRuntimeInputJournal(deps: {
           codeUnits += segment.text.length
         }
         // Why keep journaling after a failed send: the next stream resends the rest in order.
-        open = open && stream.sendInput(segment.text, seq)
+        open = open && stream.sendInput(segment.text, seq, segment.queryReply)
         return seq
       })
       if (!open) {

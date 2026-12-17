@@ -1,4 +1,5 @@
 import {
+  TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY,
   decodeTerminalStreamText,
   type TerminalStreamFrame
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
@@ -17,17 +18,22 @@ function isInputLocked(runtime: OrcaRuntimeService, stream: TerminalMultiplexStr
 }
 
 // Both xterms parse the same output; the host's on-screen pane already answered, and a second
-// reply reaches the program as typed input (#9156). Viewers send each reply as its own frame.
+// reply reaches the program as typed input (#9156). New viewers flag synthetic replies in header
+// byte 3 so modified F3 (byte-identical to CPR) stays user input; older viewers fall back to bytes.
 function isSecondQueryReply(
   runtime: OrcaRuntimeService,
   stream: TerminalMultiplexStream,
+  frame: TerminalStreamFrame,
   text: string
 ): boolean {
-  return (
-    !stream.isMobile &&
-    isTerminalQueryReply(text) &&
-    runtime.isHostPaneTerminalQueryOwner(stream.ptyId)
-  )
+  if (stream.isMobile) {
+    return false
+  }
+  const flaggedQueryReply = ((frame.flags ?? 0) & TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY) !== 0
+  const isQueryReply = stream.supportsQueryReplyInputFlag
+    ? flaggedQueryReply
+    : flaggedQueryReply || isTerminalQueryReply(text)
+  return isQueryReply && runtime.isHostPaneTerminalQueryOwner(stream.ptyId)
 }
 
 export function handleMultiplexInputFrame(
@@ -45,7 +51,11 @@ export function handleMultiplexInputFrame(
   const arrivedAt = performance.now()
   // Mark policy-dropped locked/unclaimed input applied so replay cannot run it later; empty sequences fill abandoned slots.
   const deliver = async (): Promise<TerminalInputWriteOutcome> => {
-    if (!text || isInputLocked(runtime, stream) || isSecondQueryReply(runtime, stream, text)) {
+    if (
+      !text ||
+      isInputLocked(runtime, stream) ||
+      isSecondQueryReply(runtime, stream, frame, text)
+    ) {
       return 'applied'
     }
     const claimed = await inputClaimTail
@@ -71,7 +81,11 @@ export function handleMultiplexInputFrame(
         : 'delivery-unknown'
   }
   if (inputSessionId === null) {
-    if (!text || isInputLocked(runtime, stream) || isSecondQueryReply(runtime, stream, text)) {
+    if (
+      !text ||
+      isInputLocked(runtime, stream) ||
+      isSecondQueryReply(runtime, stream, frame, text)
+    ) {
       return
     }
     stream.unsequencedInputTail = stream.unsequencedInputTail.then(deliver).catch(() => undefined)
