@@ -1,3 +1,4 @@
+import { rememberPtyCellSize } from '../../pty/resize-native-pty'
 import type { FileHandle, open } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
@@ -22,6 +23,7 @@ export type TerminalHostHandoverBundle =
     }
   | {
       version: 2
+      handoverId?: string
       killedTombstones: string[]
       automaticSessionIds?: string[]
     }
@@ -193,6 +195,9 @@ export function adoptHandoverSessionRecord(params: {
       initialFgPgid: rustLive?.fgPgid ?? pty.fgPgid,
       initialUtf8Carry: pty.utf8CarryBase64 ? Buffer.from(pty.utf8CarryBase64, 'base64') : undefined
     })
+    if (pty.cell) {
+      rememberPtyCellSize(handle, pty.cell)
+    }
     const baseOpts = {
       sessionId: record.sessionId,
       incarnationId: record.incarnationId,

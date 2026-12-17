@@ -28,7 +28,9 @@ export function useNativeChatQuestionKeys(
     ) {
       return
     }
-    const rows = Array.from(card?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]') ?? [])
+    const rows = Array.from(
+      card?.querySelectorAll<HTMLButtonElement>('[data-native-chat-question-option]') ?? []
+    )
     const focusedIndex = rows.findIndex((row) => row.contains(target))
     if (
       event.repeat ||
