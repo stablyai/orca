@@ -75,17 +75,19 @@ describe('Orca rebase provenance for hiding Pull afterwards', () => {
     return { repoPath, git, write }
   }
 
-  it('reports the integrated upstream tip when the rebase lands in one go', async () => {
+  it('reports the integrated upstream tip and resulting HEAD when the rebase lands in one go', async () => {
     const { repoPath, git } = createPublishedFeatureBehindOrigin(false)
     const upstreamTip = git('rev-parse', 'origin/feature').trim()
 
-    await expect(gitPullRebaseFromBase(repoPath, 'origin/main')).resolves.toEqual({
+    const result = await gitPullRebaseFromBase(repoPath, 'origin/main')
+    expect(result).toEqual({
       autostashConflict: false,
-      integratedUpstreamOid: upstreamTip
+      integratedUpstreamOid: upstreamTip,
+      headOid: git('rev-parse', 'HEAD').trim()
     })
   })
 
-  it('hands the proof to the Continue that finishes the same paused run', async () => {
+  it('hands the proof and resulting HEAD to the Continue that finishes the same paused run', async () => {
     const { repoPath, git, write } = createPublishedFeatureBehindOrigin(true)
     const upstreamTip = git('rev-parse', 'origin/feature').trim()
     await expect(gitPullRebaseFromBase(repoPath, 'origin/main')).rejects.toThrow()
@@ -93,9 +95,11 @@ describe('Orca rebase provenance for hiding Pull afterwards', () => {
     git('add', 'app.txt')
     const { stop } = await continueRebase(repoPath, 'inspect')
 
-    await expect(continueRebase(repoPath, 'continue', { expected: stop })).resolves.toMatchObject({
+    const result = await continueRebase(repoPath, 'continue', { expected: stop })
+    expect(result).toMatchObject({
       outcome: 'completed',
-      integratedUpstreamOid: upstreamTip
+      integratedUpstreamOid: upstreamTip,
+      headOid: git('rev-parse', 'HEAD').trim()
     })
   })
 
@@ -111,6 +115,7 @@ describe('Orca rebase provenance for hiding Pull afterwards', () => {
 
     const result = await gitPullRebaseFromBase(repoPath, 'origin/main')
     expect(result.integratedUpstreamOid).toBeUndefined()
+    expect(result.headOid).toBeUndefined()
   })
 
   it('gives no proof to a run another Git swapped in after the reflog check, even with the same endpoints', async () => {

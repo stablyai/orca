@@ -9,7 +9,7 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
@@ -57,8 +57,8 @@ export function getProjectHeaderWindowEntries(
 
 function useHostLabelResolver(): (hostId: ExecutionHostId) => string {
   const t = useTranslate()
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   return (hostId: ExecutionHostId): string => {
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
       return t('sidebar.windowMenu.thisComputer', 'This computer')

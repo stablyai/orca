@@ -4,7 +4,7 @@ import {
 } from '@/lib/browser/navigation/http-link-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { statConfinedFile } from './terminal-file-open-deps'
+import { statConfinedFile, type TerminalFileOpenDeps } from './terminal-file-open-deps'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
@@ -43,6 +43,10 @@ export type TerminalFileLinkActionDeps = {
   wslDistro?: string | null
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
   terminalHandle?: string | null
+  /** Original relative link text so paired servers resolve against live terminal cwd first. */
+  relativeLinkPath?: string | null
+  /** Pane cwd fallback sent to the host when live terminal cwd is unavailable. */
+  relativeLinkCwd?: string | null
   /** Chat files belong to their host even when this computer has the same path. */
   hostFileOnly?: boolean
   onOpenFailure?: (failure: FileOpenFailure) => void
@@ -53,6 +57,7 @@ export type TerminalFileLinkActionDeps = {
   /** Require the resolved file to stay inside worktreePath (no cross-workspace fallback, host grant, symlink escape, or directory). */
   confineToWorktree?: boolean
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+  openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
 }
 
 export type FileLinkActions = Pick<

@@ -28,23 +28,23 @@ export function expectPaneToClose(tabId: string, leafId: string, kind: PaneClose
   }
 }
 
-const unfocused = new Map<string, string>()
+const focused = new Map<string, string>()
 
-/** A split of the window's that leaves focus on its source pane (a tab's startup split). */
-export function expectPaneToMountUnfocused(tabId: string, leafId: string): () => void {
-  remember(unfocused, leafId, tabId)
+/** The user's own split in this window, whose new pane takes keyboard focus when drawn. */
+export function expectPaneToMountFocused(tabId: string, leafId: string): () => void {
+  remember(focused, leafId, tabId)
   return () => {
-    if (unfocused.get(leafId) === tabId) {
-      unfocused.delete(leafId)
+    if (focused.get(leafId) === tabId) {
+      focused.delete(leafId)
     }
   }
 }
 
-export function takePaneMountUnfocused(tabId: string, leafId: string): boolean {
-  if (unfocused.get(leafId) !== tabId) {
+export function takePaneMountFocused(tabId: string, leafId: string): boolean {
+  if (focused.get(leafId) !== tabId) {
     return false
   }
-  unfocused.delete(leafId)
+  focused.delete(leafId)
   return true
 }
 

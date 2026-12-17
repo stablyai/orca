@@ -169,7 +169,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe.skipIf(process.platform === 'win32')(
+describe.skipIf(process.platform === 'win32' || process.platform === 'darwin')(
   'RateLimitService.fetchInactiveAntigravityAccountsOnOpen',
   () => {
     it('obeys R7/R8: skips active and tracked accounts, runs sequentially, enforces 5 min floor, force bypasses floor', async () => {
@@ -463,7 +463,41 @@ describe('publishedInactiveAntigravityReads', () => {
     ])
     const neverRead = [{ accountId: 'b', status: 'not-read' }]
     expect(publishedInactiveAntigravityReads(status, host, accounts, 'win32')).toEqual(neverRead)
+    expect(publishedInactiveAntigravityReads(status, host, accounts, 'darwin')).toEqual(neverRead)
     const wsl = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
     expect(publishedInactiveAntigravityReads(status, wsl, accounts, 'linux')).toEqual(neverRead)
   })
 })
+
+describe.skipIf(process.platform === 'win32')(
+  'RateLimitService.fetchInactiveAntigravityAccountsOnOpen on macOS',
+  () => {
+    it('skips macOS before preparing a runner or probing inactive accounts', async () => {
+      const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+      try {
+        const active = makeAccount('active')
+        const bob = {
+          ...makeAccount('bob'),
+          usage: [
+            { target: { runtime: 'host' as const, wslDistro: null }, rateLimits: antigravityOk(88) }
+          ]
+        }
+        const harness = createHarness([active, bob], active.credentials)
+        vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(15))
+        await harness.rateLimits.refreshAntigravity({ allowDisabled: false })
+        await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+        expect(prepareHostAntigravityRunner).not.toHaveBeenCalled()
+        expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
+        const state = await harness.rateLimits.getState()
+        expect(
+          state.antigravityAccounts?.find((a) => a.accountId === 'active')?.rateLimits?.weekly
+            ?.usedPercent
+        ).toBe(15)
+        expect(state.antigravityAccounts?.find((a) => a.accountId === 'bob')?.rateLimits).toBeNull()
+        expect(state.inactiveAntigravityReads).toEqual([{ accountId: 'bob', status: 'not-read' }])
+      } finally {
+        platformSpy.mockRestore()
+      }
+    })
+  }
+)

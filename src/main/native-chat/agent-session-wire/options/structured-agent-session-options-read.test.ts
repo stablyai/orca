@@ -23,7 +23,7 @@ import {
 import { optionRefreshHost } from '../host/testing/structured-agent-session-option-refresh.test-fixture'
 import { pickAgentSessionOption } from '../../../runtime/agent-session/records/agent-session-record-options'
 import { commitAgentSessionProviderSwitch } from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
-import { claudeFallbackModelOptions } from '../../../claude/structured/launch/claude-structured-session-options'
+import { claudeFallbackModelOptions } from '../../../claude/structured/launch/claude-structured-fallback-models'
 import {
   hostTestCatalogReadOperation,
   hostTestOptionsReadStore,

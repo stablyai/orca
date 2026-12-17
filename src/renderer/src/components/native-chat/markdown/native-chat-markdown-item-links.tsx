@@ -10,7 +10,7 @@ import { useBotGroups } from '@/lib/bot-group-list'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open'
 import type { BotRef } from '@/lib/bot-hosts'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { botItemReferenceNumber } from '../../../../../shared/bots/bot-item-references'
@@ -69,7 +69,9 @@ export function createNativeChatItemLinkExtension(
   const Span: ElementType = span ?? 'span'
   function ItemLink({ number, children }: { number: number; children: React.ReactNode }) {
     const owner = useNativeChatVisualOwner()
-    const activeWorktreeId = useAppStore((state) => (owner ? null : state.activeWorktreeId))
+    const activeWorktreeId = useAppStoreKey('activeWorktreeId', (activeWorktreeId) =>
+      owner ? null : activeWorktreeId
+    )
     const workspaceId = owner?.worktreeId ?? activeWorktreeId
     const bot = useBotForChat(owner, activeWorktreeId)
     // Only a folder workspace can be a group's room, so no other chat reads the list; subscribed,
