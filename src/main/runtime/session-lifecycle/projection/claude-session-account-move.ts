@@ -164,10 +164,10 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     // Set when one of the checks below refused the restart. A turn that starts while the folder is
     // prepared asks for consent, as one before it does.
     let refusal: ClaudeSessionMoveRefusal | undefined
+    // No `alreadyAtRest`: a held worker's Dispatch decides whether its resumed turn goes on.
     const restart: PaneRestartSession = {
       agent: 'claude',
       providerSession: session,
-      alreadyAtRest: !working,
       extraLaunchEnv: { [CLAUDE_ACCOUNT_PIN_ENV]: encodeClaudeAccountPin(choice.pin) }
     }
     const runsSession = (current: RuntimePtyWorktreeRecord): boolean => {
@@ -205,10 +205,7 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
         } else if (claudeMoveCrossesOrganization(folder, choice.accountId, host)) {
           refusal = 'other_organization'
         } else {
-          const workingNow = isWorking()
-          // The resumed worker's continuation follows its state at the stop, not at the call.
-          restart.alreadyAtRest = !workingNow
-          refusal = args.stopWork !== true && workingNow ? 'working' : undefined
+          refusal = args.stopWork !== true && isWorking() ? 'working' : undefined
         }
         return refusal === undefined
       }
