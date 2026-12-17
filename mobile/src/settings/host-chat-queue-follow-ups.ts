@@ -44,10 +44,12 @@ export function useHostChatQueueFollowUps(
   const [pick, setPick] = useState<boolean | null>(null)
   const [unverified, setUnverified] = useState(false)
   const latestWrite = useRef(0)
+  const reports = useRef(0)
 
   useEffect(
     () =>
       preference?.onReport(() => {
+        reports.current += 1
         setPick(null)
         setUnverified(false)
       }),
@@ -90,6 +92,7 @@ export function useHostChatQueueFollowUps(
         }
       }
       // The host may have applied it, so show what it reports instead of asking for a retry.
+      const reportsBeforeReread = reports.current
       try {
         invalidateHostSettingsCache(client)
         const rereadAnswer = preference.beginAnswer()
@@ -104,6 +107,10 @@ export function useHostChatQueueFollowUps(
         // Unreadable: the row falls back to the computer's last report below.
       }
       settle(writeAnswer, null)
+      // A report during the reread already shows the current value, so it settles the write.
+      if (reports.current !== reportsBeforeReread) {
+        return 'unconfirmed'
+      }
       if (id === latestWrite.current) {
         setUnverified(true)
       }
