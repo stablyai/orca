@@ -52,6 +52,7 @@ export function renderSmartWorkspaceNameInput(
     handleEmojiSelect,
     open,
     resultsListRef,
+    resultsRetryRef,
     rows,
     resolvedCommandValue,
     handleSelect,
@@ -307,6 +308,11 @@ export function renderSmartWorkspaceNameInput(
             event.preventDefault()
             event.stopPropagation()
             handleEmojiSelect(selectedEmojiSuggestion)
+            return
+          }
+          if (event.key === 'Tab' && !event.shiftKey && open && resultsRetryRef.current) {
+            event.preventDefault()
+            resultsRetryRef.current.focus()
             return
           }
           if (event.key === 'Escape' && emojiMenuOpen) {

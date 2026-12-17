@@ -5,7 +5,12 @@ import { useShallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
-import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isProjectWindow,
+  isSecondaryAppWindow,
+  isWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -30,6 +35,16 @@ export function selectSidebarBotsShown(
     !isSecondaryAppWindow() &&
     (state.sidebarBody ?? 'workspaces') !== 'agents' &&
     selectBotsEnabled(state)
+  )
+}
+
+/** Project and workspace windows have a foldable Projects header even without Bots. */
+export function selectSidebarProjectsShown(
+  state: Parameters<typeof selectSidebarBotsShown>[0] & Pick<AppState, 'collapsedGroups'>
+): boolean {
+  return (
+    !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY) ||
+    !(isProjectWindow() || isWorkspaceWindow() || selectSidebarBotsShown(state))
   )
 }
 

@@ -30,7 +30,6 @@ import {
 } from '../../../../../../shared/sidebar-list/row-types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { MAIN_WINDOW_KEY } from '../../../../../../shared/window-ownership/window-claims'
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import {
   filterRowsForProjectWindow,
@@ -161,10 +160,7 @@ export function computeUnmountedSidebarRows(): HostSectionRow[] {
   if (projectScope?.kind === 'pending') {
     return []
   }
-  const windowKind = window.api?.ownership?.windowKind
-  // Workspace/tab windows have no sidebar, so W26 shortcuts act on main's order; main applies its own markers.
-  const thisWindowKey =
-    windowKind === 'workspace' || windowKind === 'tab' ? MAIN_WINDOW_KEY : currentWindowKey()
+  const thisWindowKey = projectScope?.windowKey ?? currentWindowKey()
   const actsAsMain = canHidePoppedOut({ effectiveWindowKey: thisWindowKey })
   const hidePoppedOut = state.hidePoppedOutWorkspaces === true && actsAsMain
   const ownership = getWindowOwnershipIndex()
@@ -178,6 +174,7 @@ export function computeUnmountedSidebarRows(): HostSectionRow[] {
   const options = {
     ...buildVisibleWorktreeOptionsFromState(state, statuses, repoMap),
     ...filters,
+    thisWindowKey,
     sleepingSweepExemptWorktreeIds:
       !filters.showSleepingWorkspaces && !state.workspaceSessionReady
         ? new Set(state.pendingReconnectWorktreeIds.filter(isRestoringWorktreeAwake))

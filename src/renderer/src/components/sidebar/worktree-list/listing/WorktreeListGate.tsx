@@ -123,38 +123,21 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
   const mounted = viewportPending !== null
   const waiting = (listed || full) && !mounted
   const [awaitingChunk, setAwaitingChunk] = useState(false)
-  const visibleRef = useRef(visible)
   const pendingFocus = useRef<number | 'list' | null>(null)
 
-  useLayoutEffect(() => {
-    visibleRef.current = visible
-  }, [visible])
+  const handleViewportPendingChange = useCallback((pending: boolean | null) => {
+    // Layout cleanup runs before a failed viewport takes the focused listbox with it.
+    if (pending === null && document.activeElement?.hasAttribute('data-worktree-sidebar')) {
+      pendingFocus.current = 'list'
+    }
+    setViewportPending(pending)
+  }, [])
 
-  // Runs before paint, so a warm swap shows no frame of the empty state beside new rows.
+  // Warm both chunks before paint. WithFallback owns the only recovery attempt until Retry.
   useLayoutEffect(() => {
-    if (full || !listed) {
-      return
-    }
-    if (Full.isLoaded()) {
+    if (listed && !full) {
+      preloadWorktreeList()
       setFull(true)
-      return
-    }
-    let cancelled = false
-    preloadWorktreeList()
-    void Full.load(() => !cancelled && visibleRef.current).then(
-      () => {
-        if (!cancelled) {
-          setFull(true)
-        }
-      },
-      () => {
-        if (!cancelled) {
-          setFull(true)
-        }
-      }
-    )
-    return () => {
-      cancelled = true
     }
   }, [full, listed])
 
@@ -181,20 +164,23 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
     }
     const focus = pendingFocus.current
     pendingFocus.current = null
-    if (!mounted || focus === null) {
+    if (viewportPending === null || focus === null) {
       return
     }
     const container = document.querySelector(LIST_CONTAINER_SELECTOR)
     const list = container?.querySelector<HTMLElement>('[data-worktree-sidebar]')
     if (focus === 'list') {
       // Focusing the list would cancel a replayed rename before its row can take focus.
-      if (!useAppStore.getState().pendingRevealWorktree?.beginRename) {
+      if (
+        list !== document.activeElement &&
+        !useAppStore.getState().pendingRevealWorktree?.beginRename
+      ) {
         focusProjects(() => list ?? null)
       }
     } else if (container && !list && document.activeElement === document.body) {
       container.querySelectorAll('button')[focus]?.focus({ preventScroll: true })
     }
-  }, [mounted, waiting])
+  }, [viewportPending, waiting])
 
   // Only the empty state publishes no targets. Pending digit shortcuts derive rows from the store.
   useLayoutEffect(() => {
@@ -258,7 +244,7 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
         <Full.WithFallback
           {...props}
           recoveryEnabled={visible}
-          onViewportPendingChange={setViewportPending}
+          onViewportPendingChange={handleViewportPendingChange}
           onRevealReady={releaseReveal}
           fallback={fallback}
         />

@@ -52,6 +52,12 @@ function SmartWorkspaceSourcePopover({
       // Why: results must not cover the create-workspace dialog's submit footer.
       style={{ maxHeight }}
       onOpenAutoFocus={(event) => event.preventDefault()}
+      // Tab comes from outside this portal, so the popover misses the key that reveals its ring.
+      onFocusCapture={(event) => {
+        if (controller.resultsRetryRef.current) {
+          event.currentTarget.removeAttribute('data-suppress-initial-focus-ring')
+        }
+      }}
       onInteractOutside={(event) => {
         // The input and tabs are outside the content but belong to the same picker.
         const target = event.target
@@ -76,6 +82,7 @@ function SmartWorkspaceSourcePopover({
               'This part of Orca hit an error.'
             )}
             <Button
+              ref={controller.resultsRetryRef}
               type="button"
               variant="outline"
               size="xs"
@@ -83,6 +90,14 @@ function SmartWorkspaceSourcePopover({
                 // cmdk cancels the native button click when Enter bubbles through the portal.
                 if (event.key === 'Enter') {
                   event.stopPropagation()
+                }
+                // Leave the popover's one-button focus loop in the input's normal tab order.
+                if (event.key === 'Tab') {
+                  event.stopPropagation()
+                  if (event.shiftKey) {
+                    event.preventDefault()
+                  }
+                  localInputRef.current?.focus({ preventScroll: true })
                 }
               }}
               onClick={reset}

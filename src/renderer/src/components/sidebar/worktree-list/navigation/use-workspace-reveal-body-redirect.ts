@@ -47,11 +47,27 @@ export function useHeldWorkspaceRevealRequest(
       return
     }
     listening.current = true
+    const { pendingRevealWorktree, collapsedGroups } = useAppStore.getState()
+    // A viewport failure can unmount the row watcher after the list replayed a rename.
+    let replayedRename =
+      owner === 'projects' &&
+      pendingRevealWorktree?.beginRename &&
+      readTarget().section === 'projects'
+        ? pendingRevealWorktree
+        : null
     let stopRename: (() => void) | undefined
     const cancel = (): void => {
       stopRename?.()
       stopRename = undefined
       pending.current = null
+      if (replayedRename) {
+        const request = replayedRename
+        replayedRename = null
+        appStoreActions.clearPendingRevealWorktreeId(request)
+      }
+    }
+    if (replayedRename) {
+      stopRename = watchHeldRename(cancel)
     }
     const onRequest = (event: Event): void => {
       if (!listening.current) {
@@ -73,7 +89,7 @@ export function useHeldWorkspaceRevealRequest(
         stopRename = watchHeldRename(cancel)
       }
     }
-    let folded = useAppStore.getState().collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
+    let folded = collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
     const unsubscribe = subscribeAppStoreKeys(
       ['pendingRevealWorktree', 'pendingRevealSidebarRow', 'renamingWorktreeId', 'collapsedGroups'],
       () => {
@@ -81,7 +97,7 @@ export function useHeldWorkspaceRevealRequest(
         const nextFolded = state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
         if (
           (owner === 'projects' && !folded && nextFolded) ||
-          state.pendingRevealWorktree ||
+          state.pendingRevealWorktree !== replayedRename ||
           state.pendingRevealSidebarRow ||
           state.renamingWorktreeId
         ) {

@@ -8,7 +8,6 @@ import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
@@ -28,7 +27,7 @@ import {
 } from './sidebar-section-keyboard-cycle'
 import {
   readSidebarCycleOrigin,
-  selectSidebarBotsShown,
+  selectSidebarProjectsShown,
   setSidebarKeyboardPreview,
   useSidebarCycleOrigin
 } from './sidebar-keyboard-cycle-state'
@@ -109,7 +108,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
     const { row, worktreeId, executionHostId, botEntryKey } = preview.target
     const viewport = viewportRef.current
     const stillListed = row
-      ? !(selectSidebarBotsShown(state) && state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)) &&
+      ? selectSidebarProjectsShown(state) &&
         getRenderedWorkspaceRowsInSidebarOrder(
           viewport?.rows ?? computeUnmountedSidebarRows(),
           viewport?.pinnedDisplayPolicy ?? getPinnedWorktreeDisplayPolicy(state.settings)
