@@ -113,7 +113,9 @@ export function PullRequestSidebarHeader(props: {
 }): React.JSX.Element {
   const { review, model, titleInputRef } = props
   const t = useTranslate()
-  const { rowRef, onProbe, fit, refreshInMenu } = useHeaderActionFit()
+  const { rowRef, onProbe, fit, refreshInMenu, wrapped } = useHeaderActionFit(
+    Boolean(props.inlineActions)
+  )
   const intlLocale = useIntlLocale()
   const now = useNow(60_000)
   const isGitLab = review.provider === 'gitlab'
@@ -161,6 +163,11 @@ export function PullRequestSidebarHeader(props: {
     repoSlug ? `${repoSlug} ${numberLabel}` : numberLabel,
     hint ? `${openLabel}. ${hint}` : openLabel
   ].join(' · ')
+  const actionGroup = (
+    <div data-fit-action className="flex shrink-0 items-center gap-1.5">
+      <HeaderActionFitProvider fit={fit}>{props.inlineActions}</HeaderActionFitProvider>
+    </div>
+  )
   return (
     <div className="relative flex flex-col px-4 pt-1 pb-[14px]">
       <HeaderActionProbe
@@ -217,11 +224,7 @@ export function PullRequestSidebarHeader(props: {
             label={refreshLabel}
           />
         )}
-        {props.inlineActions && (
-          <div data-fit-action className="flex shrink-0 items-center gap-1.5">
-            <HeaderActionFitProvider fit={fit}>{props.inlineActions}</HeaderActionFitProvider>
-          </div>
-        )}
+        {props.inlineActions && !wrapped && actionGroup}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -294,6 +297,8 @@ export function PullRequestSidebarHeader(props: {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {/* Too narrow for #N and the labeled action: the action takes its own line. */}
+      {props.inlineActions && wrapped && <div className="mt-1.5 flex">{actionGroup}</div>}
       {model.editingTitle ? (
         <div className="mt-1.5 flex items-center gap-1">
           <ImeInput

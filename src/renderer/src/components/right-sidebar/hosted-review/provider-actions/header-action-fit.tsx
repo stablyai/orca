@@ -1,32 +1,35 @@
 import React, { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
-/** How far the header action steps down: full label, short label, no icon, icon only. */
-export type HeaderActionFit = 0 | 1 | 2 | 3
+/** How far the header action steps down: full label, short label, no icon. It never loses its label. */
+export type HeaderActionFit = 0 | 1 | 2
 
 const FitContext = createContext<HeaderActionFit>(0)
-const FITS: HeaderActionFit[] = [0, 1, 2, 3]
+const FITS: HeaderActionFit[] = [0, 1, 2]
 
 function px(value: string): number {
   return Number.parseFloat(value) || 0
 }
 
 /**
- * Room left for the action with Refresh in the menu: the row minus its fixed buttons, gaps and the
- * #N link at its narrowest.
+ * Room left for the action on the row with Refresh in the menu: the row minus its other buttons,
+ * gaps and the #N link at its narrowest. Measured the same whether the action sits on the row or
+ * below it.
  */
 function actionRoom(row: HTMLElement): number | null {
   const link = row.querySelector<HTMLElement>('[data-fit-link]')
   const number = link?.querySelector<HTMLElement>('[data-fit-number]')
-  if (!link || !number || !row.querySelector('[data-fit-action]')) {
+  if (!link || !number) {
     return null
   }
-  const children = [...row.children].filter(
-    (el): el is HTMLElement => el instanceof HTMLElement && !el.hasAttribute('data-fit-refresh')
+  const others = [...row.children].filter(
+    (el): el is HTMLElement =>
+      el instanceof HTMLElement &&
+      !el.hasAttribute('data-fit-refresh') &&
+      !el.hasAttribute('data-fit-action')
   )
-  const fixed = children
-    .filter((el) => el !== link && !el.hasAttribute('data-fit-action'))
+  const fixed = others
+    .filter((el) => el !== link)
     .reduce((sum, el) => {
       const style = getComputedStyle(el)
       return sum + el.offsetWidth + px(style.marginLeft) + px(style.marginRight)
@@ -45,57 +48,82 @@ function actionRoom(row: HTMLElement): number | null {
     slugGap +
     number.offsetWidth +
     px(linkStyle.paddingRight)
-  const gaps = px(getComputedStyle(row).columnGap) * (children.length - 1)
+  // One gap per child besides the action's own.
+  const gaps = px(getComputedStyle(row).columnGap) * others.length
   return row.clientWidth - fixed - linkMin - gaps
 }
 
-/**
- * Tries each form in order (full, short, text only) with Refresh on the row, then again with Refresh
- * in the menu, before icon only. `widths` are the probe's widths per form; Refresh is as wide as the
- * icon-only form plus a gap.
- */
-export function pickHeaderActionFit(
-  widths: readonly number[],
-  room: number,
-  gap: number
-): { fit: HeaderActionFit; refreshInMenu: boolean } {
-  const fitsIn = (space: number) => FITS.find((f) => (widths[f] ?? 0) <= space + 0.5) ?? 3
-  const withRefresh = fitsIn(room - (widths[3] ?? 0) - gap)
-  return withRefresh === 3
-    ? { fit: fitsIn(room), refreshInMenu: true }
-    : { fit: withRefresh, refreshInMenu: false }
+export type HeaderActionLayout = {
+  fit: HeaderActionFit
+  refreshInMenu: boolean
+  /** The action sits on its own line below the #N row. */
+  wrapped: boolean
 }
 
 /**
- * Picks one form per row width, measured against the longest action (the hidden probe), so every
- * state reads the same at a given width and changing state never changes the form. Refresh stays on
- * the row while the action keeps a text label; before the action goes icon only, Refresh moves into
- * the menu.
+ * Tries each labeled form in order (full, short, text only) with Refresh on the row, then again with
+ * Refresh in the menu. When none fits, the action moves to its own line, labeled for that line's
+ * width, and Refresh returns to the row if it fits there. `widths` are the probe's widths per form.
  */
-export function useHeaderActionFit() {
+export function pickHeaderActionFit(
+  widths: readonly number[],
+  refreshWidth: number,
+  room: number,
+  gap: number,
+  lineWidth: number
+): HeaderActionLayout {
+  const fitsIn = (space: number) => FITS.find((f) => (widths[f] ?? 0) <= space + 0.5)
+  const withRefresh = fitsIn(room - refreshWidth - gap)
+  if (withRefresh !== undefined) {
+    return { fit: withRefresh, refreshInMenu: false, wrapped: false }
+  }
+  const inMenu = fitsIn(room)
+  if (inMenu !== undefined) {
+    return { fit: inMenu, refreshInMenu: true, wrapped: false }
+  }
+  return { fit: fitsIn(lineWidth) ?? 2, refreshInMenu: refreshWidth > room + 0.5, wrapped: true }
+}
+
+const ON_ROW: HeaderActionLayout = { fit: 0, refreshInMenu: false, wrapped: false }
+
+/**
+ * Picks one layout per row width, measured against the longest action (the hidden probe), so every
+ * state reads the same at a given width and changing state never changes the form. The action keeps
+ * its label: when the row is too narrow it moves to its own line instead.
+ */
+export function useHeaderActionFit(hasAction: boolean) {
   const rowRef = useRef<HTMLDivElement | null>(null)
   // The probe element lives in state: it is handed down as a callback ref.
   const [probe, setProbe] = useState<HTMLDivElement | null>(null)
-  const [fit, setFit] = useState<HeaderActionFit>(0)
-  const [refreshInMenu, setRefreshInMenu] = useState(false)
+  const [layout, setLayout] = useState<HeaderActionLayout>(ON_ROW)
   useLayoutEffect(() => {
     const row = rowRef.current
     if (!row || !probe) {
       return
     }
     const measure = () => {
-      const room = actionRoom(row)
+      const room = hasAction ? actionRoom(row) : null
       if (room === null) {
-        setRefreshInMenu(false)
+        setLayout(ON_ROW)
         return
       }
-      const widths = [...probe.children].map((el) =>
+      const [refresh, ...forms] = [...probe.children].map((el) =>
         el instanceof HTMLElement ? el.offsetWidth : 0
       )
-      // Refresh is an icon-toolbar square, the same width as the icon-only action.
-      const next = pickHeaderActionFit(widths, room, px(getComputedStyle(row).columnGap))
-      setRefreshInMenu(next.refreshInMenu)
-      setFit(next.fit)
+      const next = pickHeaderActionFit(
+        forms,
+        refresh,
+        room,
+        px(getComputedStyle(row).columnGap),
+        row.clientWidth
+      )
+      setLayout((prev) =>
+        prev.fit === next.fit &&
+        prev.refreshInMenu === next.refreshInMenu &&
+        prev.wrapped === next.wrapped
+          ? prev
+          : next
+      )
     }
     measure()
     // The probe resizes when fonts load or the copy changes; the row when the sidebar does.
@@ -106,18 +134,18 @@ export function useHeaderActionFit() {
     if (number) {
       observer.observe(number)
     }
-    // The action, back button or repo name can appear without the row resizing.
+    // The back button or repo name can appear without the row resizing.
     const mutations = new MutationObserver(measure)
     mutations.observe(row, { childList: true, subtree: true })
     return () => {
       observer.disconnect()
       mutations.disconnect()
     }
-  }, [probe])
-  return { rowRef, onProbe: setProbe, fit, refreshInMenu }
+  }, [probe, hasAction])
+  return { rowRef, onProbe: setProbe, ...layout }
 }
 
-/** The longest action at each form, out of view, for useHeaderActionFit to measure. */
+/** Refresh and the longest action at each form, out of view, for useHeaderActionFit to measure. */
 export function HeaderActionProbe({
   onProbe,
   icon,
@@ -137,14 +165,13 @@ export function HeaderActionProbe({
       className="pointer-events-none invisible absolute inset-x-0 top-0 h-0 overflow-hidden"
     >
       <div ref={onProbe} className="flex w-max items-start">
+        {/* Refresh is an icon-toolbar square. */}
+        <Button type="button" variant="ghost-muted" size="icon-toolbar" tabIndex={-1}>
+          {icon}
+        </Button>
         {FITS.map((f) => (
           <FitContext.Provider key={f} value={f}>
-            <Button
-              type="button"
-              variant="default"
-              size={f === 3 ? 'icon-toolbar' : 'toolbar'}
-              tabIndex={-1}
-            >
+            <Button type="button" variant="default" size="toolbar" tabIndex={-1}>
               <FitLabel icon={icon} label={label} short={short} />
             </Button>
           </FitContext.Provider>
@@ -158,17 +185,9 @@ export function HeaderActionFitProvider(p: { fit: HeaderActionFit; children: Rea
   return <FitContext.Provider value={p.fit}>{p.children}</FitContext.Provider>
 }
 
-/** A header action's icon and label at the row's current fit; icon only keeps the label for readers. */
+/** A header action's icon and label at the row's current fit. */
 export function FitLabel(p: { icon: React.ReactNode; label: string; short?: string }) {
   const fit = useContext(FitContext)
-  if (fit >= 3) {
-    return (
-      <>
-        {p.icon}
-        <span className="sr-only">{p.label}</span>
-      </>
-    )
-  }
   return (
     <>
       {fit < 2 && p.icon}
@@ -177,48 +196,20 @@ export function FitLabel(p: { icon: React.ReactNode; label: string; short?: stri
   )
 }
 
-/** Names an icon-only header action on hover and focus. */
-export function FitTooltip(p: { label: string; children: React.ReactElement }) {
-  const fit = useContext(FitContext)
-  if (fit < 3) {
-    return p.children
-  }
-  return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>{p.children}</TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={4}>
-          {p.label}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  )
-}
-
-/** Whether the header shows actions as icons only, for wrappers that build their own tooltip. */
-export function useIconOnlyHeaderAction(): boolean {
-  return useContext(FitContext) >= 3
-}
-
-/** A toolbar button that steps down with the header; icon only turns it into a 28px square. */
+/** A toolbar button whose label steps down with the header. */
 export function FitButton({
   label,
   short,
   icon,
-  tooltip = true,
   ...rest
 }: Omit<React.ComponentProps<typeof Button>, 'size' | 'children'> & {
   label: string
   short?: string
   icon: React.ReactNode
-  /** Off when a wrapper already gives the button a tooltip. */
-  tooltip?: boolean
 }) {
-  const iconOnly = useIconOnlyHeaderAction()
-  const button = (
-    <Button {...rest} size={iconOnly ? 'icon-toolbar' : 'toolbar'}>
+  return (
+    <Button {...rest} size="toolbar">
       <FitLabel icon={icon} label={label} short={short} />
     </Button>
   )
-  return tooltip ? <FitTooltip label={label}>{button}</FitTooltip> : button
 }
