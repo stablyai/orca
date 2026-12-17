@@ -1,10 +1,10 @@
+import { relayWorkerMail } from './worker-stop-report-relay'
 import { boundProgressNote } from '../../../rpc/methods/orchestration/messaging/worker-status-note'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import {
-  relayWorkerMail,
   stopReportId,
   workerTurnStopDispatchId,
   type WorkerTurnStopDispatch,
