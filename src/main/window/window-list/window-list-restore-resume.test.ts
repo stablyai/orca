@@ -430,4 +430,159 @@ describe('window list restore resume after cancelled quit (Row 93)', () => {
       readSpy.mockRestore()
     }
   })
+
+  it('keeps startup restore barrier work constant across 10 and 100 saved pop-outs', async () => {
+    const measureStartupRestore = async (savedPopOuts: number) => {
+      resetAppWindowRegistryForTests()
+      const runDir = mkdtempSync(join(profileDir, `scale-${savedPopOuts}-`))
+      const hostId = 'local'
+      const repoIds = Array.from({ length: savedPopOuts }, (_, index) => `repo-${index}`)
+      writeFileSync(
+        windowListFilePath(runDir),
+        JSON.stringify(
+          {
+            version: PERSISTED_WINDOW_LIST_VERSION,
+            windows: [
+              {
+                windowKey: 'main',
+                kind: 'main',
+                bounds: { x: 40, y: 40, width: 1400, height: 900 },
+                display: { id: 1 }
+              },
+              ...repoIds.map((repoId, index) => ({
+                windowKey: `proj-${index}`,
+                kind: 'project',
+                bounds: { x: 100, y: 80, width: 1200, height: 800 },
+                display: { id: 1 },
+                payload: {
+                  v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+                  claims: [{ kind: 'project', hostId, repoId }],
+                  view: { activeWorkspace: null, activeRepoId: repoId }
+                }
+              }))
+            ]
+          },
+          null,
+          2
+        ),
+        'utf-8'
+      )
+
+      const originalRead = WindowListPersistence.prototype.read
+      let fileReads = 0
+      let prepareRestoreCalls = 0
+      let catalogSnapshots = 0
+      let filterCalls = 0
+
+      const readSpy = vi
+        .spyOn(WindowListPersistence.prototype, 'read')
+        .mockImplementation(async function (this: WindowListPersistence) {
+          fileReads += 1
+          return await originalRead.call(this)
+        })
+
+      const runCoordinator = new AppWindowListCoordinator({
+        saveDebounceMs: 10,
+        firstPaintFallbackMs: 5_000,
+        yieldAfterPaint: () => Promise.resolve()
+      })
+
+      try {
+        const openedWindows = new Map<string, FakeBrowserWindow>()
+        const noopPorts = createNoopWindowOwnershipPorts()
+        const registeredProjects = new Set(
+          repoIds.map((repoId) => projectIdentityOf(hostId, repoId))
+        )
+        const ownership = new WindowOwnershipService({
+          windows: {
+            ...noopPorts.windows,
+            listRegisteredWindowKeys: () => ['main', ...openedWindows.keys()]
+          },
+          catalog: {
+            ...noopPorts.catalog,
+            getRestoreCatalogSnapshot: () => {
+              catalogSnapshots += 1
+              return {
+                registeredProjects,
+                existingFolderWorkspaces: new Set()
+              }
+            }
+          }
+        })
+
+        runCoordinator.registerRestoreFilter((record) => {
+          filterCalls += 1
+          const restored = ownership.getRestoredWindowRecord(record.windowKey)
+          if (!restored || restored.kind !== record.kind) {
+            return { restorable: false }
+          }
+          return { restorable: true, payload: restored.payload }
+        })
+        runCoordinator.registerSecondaryWindowOpener('project', (planned) => {
+          const win = registerFakeWindow({
+            kind: planned.kind,
+            restore: 'window-list',
+            windowKey: planned.windowKey,
+            bounds: planned.bounds ?? { x: 100, y: 80, width: 1200, height: 800 }
+          })
+          openedWindows.set(planned.windowKey, win)
+          win.paint()
+          return asBrowserWindow(win)
+        })
+
+        const windowListReady = runCoordinator.initialize(runDir)
+        void ownership.beginRestore(windowListReady)
+
+        const primaryWin = registerFakeWindow({
+          kind: 'main',
+          restore: 'window-list',
+          bounds: { x: 40, y: 40, width: 1400, height: 900 }
+        })
+        primaryWin.paint()
+
+        const result = await runCoordinator.restoreSecondaryWindowsAfterPrimary(
+          asBrowserWindow(primaryWin),
+          {
+            prepareRestore: () => {
+              prepareRestoreCalls += 1
+              return ownership.claimsReady
+            },
+            onComplete: async () => {
+              await ownership.finishRestore()
+            }
+          }
+        )
+
+        return {
+          aborted: result.aborted,
+          fileReads,
+          prepareRestoreCalls,
+          catalogSnapshots,
+          filterCalls,
+          restoredCount: result.restoredKeys.length
+        }
+      } finally {
+        readSpy.mockRestore()
+        runCoordinator.dispose()
+      }
+    }
+
+    expect(await measureStartupRestore(10)).toEqual({
+      aborted: false,
+      fileReads: 1,
+      prepareRestoreCalls: 1,
+      catalogSnapshots: 1,
+      filterCalls: 10,
+      restoredCount: 10
+    })
+
+    expect(await measureStartupRestore(100)).toEqual({
+      aborted: false,
+      fileReads: 1,
+      prepareRestoreCalls: 1,
+      catalogSnapshots: 1,
+      filterCalls: 100,
+      restoredCount: 100
+    })
+  })
 })
