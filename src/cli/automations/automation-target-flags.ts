@@ -43,6 +43,27 @@ export async function getExplicitTarget(
   return { repo, workspace }
 }
 
+import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
+
+export async function resolveDefaultTarget(
+  flags: Map<string, string | boolean>,
+  cwd: string,
+  client: Parameters<typeof getExplicitTarget>[2]
+): Promise<{ repo?: string; workspace?: string; runContext?: WorkspaceRunContext }> {
+  const target = await getExplicitTarget(flags, cwd, client)
+  if (target.repo || target.workspace || client.isRemote) {
+    return target
+  }
+  try {
+    return { workspace: await resolveCurrentWorktreeSelector(cwd, client, 'workspace') }
+  } catch (error) {
+    if (error instanceof RuntimeClientError && error.code === 'selector_ambiguous') {
+      throw error
+    }
+    return {}
+  }
+}
+
 function buildAutomationRunContextFromSetup(setup: ProjectHostSetup): WorkspaceRunContext {
   const runContext = buildWorkspaceRunContext({
     projectId: setup.projectId,

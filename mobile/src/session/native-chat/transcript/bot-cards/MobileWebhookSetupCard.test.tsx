@@ -1,9 +1,11 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
+import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { createFakeRpcClient } from '../../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { MobileWebhookSetupCard } from './MobileWebhookSetupCard'
 import { MobileBotCardHostContext, type MobileBotCardHost } from './mobile-bot-card-host'
+import { resolveMobileWebhookRemoteTarget } from './use-mobile-webhook-target'
 
 const { written, foreground } = vi.hoisted(() => {
   const copied: string[] = []
@@ -65,6 +67,7 @@ function mount(hookId: string) {
   const client = createFakeRpcClient()
   const host: MobileBotCardHost = {
     client,
+    pairedHostClient: client,
     hostKey: 'h',
     pairedHostId: 'p',
     hostLabel: 'Mac',
@@ -157,4 +160,59 @@ it('turns Copy URL on when the hook cannot be read, with no key panel to open', 
   await flush()
   expect(pill('Copy URL')?.props.disabled).toBe(false)
   expect(pill('Key and signing secret')).toBeUndefined()
+})
+
+it('resolves remote webhook targets to the relayed server client or marks offline cleanly', () => {
+  const pairedHostClient = createFakeRpcClient()
+  const ready = resolveMobileWebhookRemoteTarget({
+    remoteHost: {
+      environmentId: 'env-orca-ha',
+      installationId: 'inst-orca-ha',
+      label: 'orca-ha',
+      botName: 'Alert Triage'
+    },
+    pairedHostId: 'mac-studio',
+    pairedHostClient,
+    hostCapabilities: [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY],
+    directPairings: new Map([['mac-studio', { installationId: 'inst-mac-studio' }]]),
+    relayHosts: [
+      {
+        hostId: 'runtime:env-orca-ha',
+        label: 'orca-ha',
+        health: 'available',
+        relay: 'ready',
+        installationId: 'inst-orca-ha'
+      }
+    ],
+    chatBotName: 'Studio Bot'
+  })
+  expect(ready.offline).toBe(false)
+  expect(ready.client).not.toBeNull()
+  expect(ready.botName).toBe('Alert Triage')
+
+  const unavailable = resolveMobileWebhookRemoteTarget({
+    remoteHost: {
+      environmentId: 'env-orca-ha',
+      installationId: 'inst-orca-ha',
+      label: 'orca-ha',
+      botName: 'Alert Triage'
+    },
+    pairedHostId: 'mac-studio',
+    pairedHostClient,
+    hostCapabilities: [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY],
+    directPairings: new Map([['mac-studio', { installationId: 'inst-mac-studio' }]]),
+    relayHosts: [
+      {
+        hostId: 'runtime:env-orca-ha',
+        label: 'orca-ha',
+        health: 'disconnected',
+        relay: 'unavailable',
+        installationId: 'inst-orca-ha'
+      }
+    ],
+    chatBotName: 'Studio Bot'
+  })
+  expect(unavailable.offline).toBe(true)
+  expect(unavailable.client).toBeNull()
+  expect(unavailable.botName).toBe('Alert Triage')
 })

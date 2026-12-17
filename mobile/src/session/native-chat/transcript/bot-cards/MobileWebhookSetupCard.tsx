@@ -7,6 +7,7 @@ import {
   webhookAdapterName,
   webhookStatusFact
 } from '../../../../../../src/shared/bots/webhook-card-view'
+import type { AgentJournalAutomationSavedHost } from '../../../../../../src/shared/agent-journal-orca-card-items'
 import type { WebhookAdapterId } from '../../../../../../src/shared/connector-webhook-contract'
 import { webhookSample, WEBHOOK_WRITE } from '../../../../bots/webhooks/mobile-webhook-operations'
 import {
@@ -26,8 +27,8 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { webhookCardRead } from './mobile-bot-card-operations'
+import { useMobileWebhookTarget } from './use-mobile-webhook-target'
 import { MobileBotCardActions, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
 import { mobileWebhookStatus } from './MobileBotWebhookCard'
 import { MobileGoogleSetupReceipt } from './MobileGoogleSetupCardParts'
@@ -47,18 +48,22 @@ const copiedHooks = new Set<string>()
 export function MobileWebhookSetupCard({
   hookId,
   name,
+  host,
   fontScale
 }: {
   hookId: string
   /** The automation's name. */
   name: string
+  /** Target paired host when created remotely via `--environment <remote>`. */
+  host?: AgentJournalAutomationSavedHost
   fontScale: number
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const client = useMobileBotCardHost()?.client ?? null
-  const botName = useContext(MobileNativeChatBotIdentityContext)?.name ?? ''
+  const chatBotName = useContext(MobileNativeChatBotIdentityContext)?.name ?? ''
+  const target = useMobileWebhookTarget(host, chatBotName)
+  const { client, botName } = target
   const clipboard = useClipboardWriter()
   const [hook, setHook] = useState<Hook | null>(null)
   const [copied, setCopied] = useState(() => copiedHooks.has(hookId))
@@ -144,6 +149,9 @@ export function MobileWebhookSetupCard({
   }
   const copy = (what: 'url' | 'key'): void => {
     if (!client) {
+      if (target.offline) {
+        setNote(refusalNote('host_offline'))
+      }
       return
     }
     const scope = keyScope.current
@@ -176,12 +184,14 @@ export function MobileWebhookSetupCard({
         .then((reply) =>
           reply.ok
             ? { text: t('bots.webhooks.sample.sent', 'Sample call sent'), failed: false }
-            : refusalNote(webhookReplyErrorCode(reply.error.code))
+            : refusalNote(webhookReplyErrorCode(reply.error.code, reply.error.message))
         )
     )
   }
 
-  const pending = hook === null ? !readFailed : hook.state === 'pending'
+  const pending = target.offline
+    ? false
+    : target.loading || (hook === null ? !readFailed : hook.state === 'pending')
   const status = called
     ? { label: t('chat.botCards.webhookSetup.on', 'On'), on: true }
     : hook && hook.state !== 'live'
@@ -220,7 +230,7 @@ export function MobileWebhookSetupCard({
             }
             Icon={copied && !pending ? Check : undefined}
             primary={!called}
-            disabled={pending || busy || !client}
+            disabled={pending || busy || (!client && !target.offline)}
             onPress={() => copy('url')}
           />
           {pending || !hook ? null : (

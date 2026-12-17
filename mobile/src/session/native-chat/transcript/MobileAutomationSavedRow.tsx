@@ -94,7 +94,12 @@ export function MobileAutomationSavedMessage({
     // Its URL is what the user needs next, so a webhook automation is a card, not a folded row.
     return (
       <View style={chat.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
-        <MobileWebhookSetupCard hookId={hookId} name={automation.name} fontScale={fontScale} />
+        <MobileWebhookSetupCard
+          hookId={hookId}
+          name={automation.name}
+          host={message.automationSaved?.host}
+          fontScale={fontScale}
+        />
       </View>
     )
   }

@@ -8,6 +8,8 @@ import type { BotCardChatBot } from './mobile-bot-card-chat-open'
 /** Where a chat's bot cards act: the chat's own execution host, which runs every bot they name. */
 export type MobileBotCardHost = {
   client: RpcClient | null
+  /** The paired desktop's RPC client, used to reach relayed hosts from a remote chat. */
+  pairedHostClient?: RpcClient | null
   /** `hostBotsKey` for the chat's execution host, so a card's edit reaches every screen at once. */
   hostKey: string
   pairedHostId: string

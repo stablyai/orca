@@ -59,6 +59,14 @@ export function setWebhookHostTransportForTests(next: Transport | null): void {
 
 export type WebhookErrorCode = (typeof WEBHOOK_ERROR_CODES)[number] | 'failed'
 
+const OFFLINE_RPC_CODES = new Set([
+  'host_offline',
+  'remote_runtime_unavailable',
+  'runtime_unavailable',
+  'environment_not_found',
+  'timeout'
+])
+
 /** Why a webhooks.* call failed, in the host's codes; a host without the methods needs an update. */
 export function webhookErrorCode(error: unknown): WebhookErrorCode {
   if (!(error instanceof RuntimeRpcCallError)) {
@@ -67,7 +75,21 @@ export function webhookErrorCode(error: unknown): WebhookErrorCode {
   if (error.code === 'method_not_found') {
     return 'host_needs_update'
   }
-  return WEBHOOK_ERROR_CODES.find((code) => code === error.code) ?? 'failed'
+  if (OFFLINE_RPC_CODES.has(error.code)) {
+    return 'host_offline'
+  }
+  const byCode = WEBHOOK_ERROR_CODES.find((code) => code === error.code)
+  if (byCode) {
+    return byCode
+  }
+  // Older hosts wrap plain Error('webhook_not_found' | 'webhooks_unavailable') as runtime_error.
+  if (error.code === 'runtime_error') {
+    const byMessage = WEBHOOK_ERROR_CODES.find((code) => code === error.message)
+    if (byMessage) {
+      return byMessage
+    }
+  }
+  return 'failed'
 }
 
 /** One id per owner click, so a retried rotate or secret change isn't applied twice. */

@@ -184,3 +184,63 @@ export const AutomationUpdate = lazyZodSchema(() =>
     expectedWorkspaceMode: z.literal('new_per_run').optional()
   })
 )
+
+const SavedCardHost = lazyZodSchema(() =>
+  z.object({
+    environmentId: OptionalString,
+    installationId: OptionalString,
+    label: OptionalString,
+    botName: OptionalString
+  })
+)
+
+const SavedCardTrigger = lazyZodSchema(() =>
+  z.object({
+    id: requiredString('Missing trigger id'),
+    source: z.enum(['slack', 'github', 'linear', 'webhook', 'gmail', 'calendar']),
+    event: requiredString('Missing trigger event'),
+    in: z.array(z.string()).optional(),
+    subject: OptionalString,
+    names: z.record(z.string(), z.string()).optional()
+  })
+)
+
+/** Records a saved-automation card into a local chat after a CLI save targeted a paired remote host. */
+export const AutomationRecordSavedCard = lazyZodSchema(() =>
+  z.object({
+    callerSessionId: requiredString('Missing caller session id'),
+    change: z.enum(['created', 'updated']),
+    automation: z.object({
+      id: requiredString('Missing automation id'),
+      name: z.string(),
+      enabled: z.boolean(),
+      nextRunAt: z.number(),
+      updatedAt: z.number(),
+      dtstart: z.number(),
+      rrule: z.string(),
+      workspaceId: z.string().nullable(),
+      on: z.array(SavedCardTrigger).optional(),
+      bot: z.object({ botId: requiredString('Missing bot id') }).optional(),
+      once: AutomationOnceParam
+    }),
+    resultsTo: z
+      .union([
+        z.enum(['chat', 'thread', 'none', 'owner']),
+        z.object({ channel: z.string(), ref: OptionalString, label: OptionalString }),
+        z.object({ linearIssue: z.string(), ref: OptionalString, label: OptionalString })
+      ])
+      .optional(),
+    agentSetup: z
+      .object({
+        agent: z.string(),
+        launch: z
+          .object({
+            model: OptionalString,
+            options: z.record(z.string(), z.string()).optional()
+          })
+          .optional()
+      })
+      .optional(),
+    host: SavedCardHost
+  })
+)
