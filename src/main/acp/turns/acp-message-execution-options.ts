@@ -21,6 +21,7 @@ import type { AcpStructuredSession } from '../session/acp-structured-session-con
 import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
 import { acpEffortOption } from '../options/acp-select-choices'
 import {
+  acpInteractionModeConfirmed,
   assertAcpConfirmedOptions,
   modelConfirmationRejected,
   withRequiredAcpModel
@@ -104,7 +105,12 @@ export async function prepareAcpMessageOptions(
     value: string | undefined,
     entry: PendingInteractionMode | undefined
   ): void => {
-    if (entry && value === entry.value && isCurrent()) {
+    if (
+      entry &&
+      value === entry.value &&
+      isCurrent() &&
+      acpInteractionModeConfirmed(session, entry.value)
+    ) {
       clearPendingInteractionMode(session.sessionId, value, entry)
     }
   }

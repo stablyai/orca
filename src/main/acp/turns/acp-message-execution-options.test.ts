@@ -556,3 +556,42 @@ it('rejects a prompt or deferred send when the live mode drifts before release',
   const guard = acpTurnGuard(session, prepared)
   expect(guard.rejectBeforeStart?.()).not.toBeNull()
 })
+
+it('keeps a pending Build pick when the default mode choice disappears before send', async () => {
+  const copilotSpec = acpLaunchSpecFor('copilot')!
+  const options = new AcpStructuredOptions(copilotSpec.dialect)
+  const planMode = 'https://agentclientprotocol.com/protocol/session-modes#plan'
+  options.adoptSession(
+    {
+      configOptions: [
+        {
+          id: 'mode',
+          name: 'Mode',
+          category: 'mode',
+          type: 'select',
+          currentValue: planMode,
+          options: [{ value: planMode, name: 'Plan' }]
+        }
+      ]
+    },
+    'new'
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = {
+    sessionId: 'acp-mode-lost-default',
+    spec: copilotSpec,
+    options
+  } as AcpStructuredSession
+  markPendingInteractionMode(session.sessionId, 'default')
+  await expect(
+    applyAcpMessageOptions(
+      session,
+      { interactionMode: 'default' },
+      async () => {
+        throw new Error('default mode should not need a write')
+      },
+      () => true
+    )
+  ).rejects.toThrow('interaction mode changed before this could run')
+  expect(pendingInteractionModeEntry(session.sessionId)?.value).toBe('default')
+})

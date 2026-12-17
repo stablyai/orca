@@ -57,6 +57,26 @@ function unconfirmedModelRejection(
     : null
 }
 
+/** Whether the live mode select exactly reports the requested native Build/Plan mode. */
+export function acpInteractionModeConfirmed(
+  session: Pick<AcpStructuredSession, 'spec' | 'options'>,
+  expectedMode: AgentSessionInteractionMode
+): boolean {
+  const modes = session.spec.dialect.interactionModes
+  if (!modes) {
+    return expectedMode === 'default'
+  }
+  const modeOption = acpSelectByCategory(session.options.configOptions, 'mode')
+  if (!modeOption) {
+    return false
+  }
+  const expectedNative = modes[expectedMode]
+  return (
+    modeOption.currentValue === expectedNative &&
+    acpSelectChoices(modeOption).some((choice) => choice.value === expectedNative)
+  )
+}
+
 function unconfirmedInteractionModeRejection(
   session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
   expectedMode: AgentSessionInteractionMode | undefined
@@ -64,16 +84,7 @@ function unconfirmedInteractionModeRejection(
   if (!expectedMode || session.turns?.steerCancel.is('recycling')) {
     return null
   }
-  const modes = session.spec.dialect.interactionModes
-  const modeOption = modes ? acpSelectByCategory(session.options.configOptions, 'mode') : null
-  const expectedNative = modes?.[expectedMode]
-  const confirmed = !modes
-    ? expectedMode === 'default'
-    : modeOption
-      ? modeOption.currentValue === expectedNative &&
-        acpSelectChoices(modeOption).some((choice) => choice.value === expectedNative)
-      : expectedMode === 'default'
-  return confirmed
+  return acpInteractionModeConfirmed(session, expectedMode)
     ? null
     : agentSessionFailureFact('providerRejected', {
         detail: providerDiagnostic(INTERACTION_MODE_CHANGED_DETAIL, 'person')
