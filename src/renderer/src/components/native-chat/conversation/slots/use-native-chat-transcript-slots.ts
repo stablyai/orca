@@ -300,6 +300,6 @@ export function useNativeChatTranscriptSlots({
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  const shownLiveLine = useNativeChatShownLiveLine(liveLine, trailingRunLive, messages.at(-1))
+  const shownLiveLine = useNativeChatShownLiveLine(liveLine, trailingRunLive, messages)
   return { slots, forkPoint, liveLine: shownLiveLine, botChat, unfoldedForFind }
 }

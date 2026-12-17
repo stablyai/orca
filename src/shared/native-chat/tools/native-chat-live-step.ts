@@ -166,6 +166,18 @@ export function nativeChatTrailingRunLive(
   return header.step || header.latestCallLabel !== null ? 'step' : header.gap ? 'gap' : null
 }
 
+/** The newest row that is not reasoning: a reasoning block starting or ending is not new content. */
+export function nativeChatContentTail(
+  messages: readonly NativeChatMessage[]
+): NativeChatMessage | undefined {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]!.role !== 'reasoning') {
+      return messages[index]
+    }
+  }
+  return undefined
+}
+
 /** What the newest row has shown so far: it changes on every streamed frame, read in O(1). */
 export function nativeChatTailRowKey(message: NativeChatMessage | undefined): string {
   if (!message) {
@@ -174,4 +186,10 @@ export function nativeChatTailRowKey(message: NativeChatMessage | undefined): st
   const last = message.blocks.at(-1)
   const textLength = last && 'text' in last && typeof last.text === 'string' ? last.text.length : 0
   return `${message.id}\u0000${message.blocks.length}\u0000${textLength}`
+}
+
+/** The row ends in reply text it draws. */
+export function nativeChatTailShowsText(message: NativeChatMessage | undefined): boolean {
+  const last = message?.blocks.at(-1)
+  return message?.role === 'assistant' && last?.type === 'text' && last.text.length > 0
 }

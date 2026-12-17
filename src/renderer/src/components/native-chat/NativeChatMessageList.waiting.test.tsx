@@ -156,11 +156,11 @@ it('keeps a running turn Thinking when a later message failed or waits behind it
 
   const unsent: NativeChatMessage = { ...row('lost', 'user', 'Then the docs.'), unsent: true }
   view.rerender(list('claude', [...working, unsent], true))
-  expectThinkingOnceStill()
+  expect(activity()).toBe('Thinking')
 
   const echo: NativeChatMessage = { ...row('pending:1', 'user', 'Then.'), pendingSend: 'queued' }
   view.rerender(list('codex', [...working, echo], true))
-  expectThinkingOnceStill()
+  expect(activity()).toBe('Thinking')
 })
 
 it('waits on the agent for an opening send the host holds until dispatch', () => {
