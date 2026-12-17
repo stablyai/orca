@@ -189,6 +189,8 @@ export function createCurrentDaemonRespawnHandler(
       spawner.resetHandle()
 
       const provenReplacedThisCall: ObservedIncarnation[] = []
+      const observedDuringCall: ObservedIncarnation[] = []
+      tracker.observedDuringRecovery = observedDuringCall
 
       try {
         await spawner.ensureRunning(undefined, undefined, undefined, {
@@ -200,10 +202,13 @@ export function createCurrentDaemonRespawnHandler(
           }
         })
       } catch (error) {
+        if (tracker.observedDuringRecovery === observedDuringCall) {
+          tracker.observedDuringRecovery = null
+        }
         promoteConfirmedUncertainPredecessors(tracker)
         recheckAbnormalIncarnations(
           tracker,
-          [activeBefore, ...pendingBefore, tracker.lastObservedLive],
+          [activeBefore, ...pendingBefore, ...observedDuringCall, tracker.lastObservedLive],
           provenReplacedThisCall,
           null
         )
@@ -216,6 +221,9 @@ export function createCurrentDaemonRespawnHandler(
           flushOrDeferEligibleTelemetry(tracker)
         }
         throw error
+      }
+      if (tracker.observedDuringRecovery === observedDuringCall) {
+        tracker.observedDuringRecovery = null
       }
 
       const nextHandle = spawner.getHandle()
@@ -230,7 +238,7 @@ export function createCurrentDaemonRespawnHandler(
       promoteConfirmedUncertainPredecessors(tracker)
       recheckAbnormalIncarnations(
         tracker,
-        [activeBefore, ...pendingBefore, tracker.lastObservedLive],
+        [activeBefore, ...pendingBefore, ...observedDuringCall, tracker.lastObservedLive],
         provenReplacedThisCall,
         nextInc
       )

@@ -478,11 +478,11 @@ describe('daemon death tracker recovery edge cases', () => {
       midAdapter = createCurrentDaemonAdapter(spawner, info, dir, join(dir, 'history'))
       const childB = new EventEmitter()
       watchLaunchedDaemonExit(childB, idB)
-      childB.emit('exit', 22, null)
       const respawn = createCurrentDaemonRespawnHandler(spawner, () => idA)
       phase = 'mid-fail'
       await expect(respawn('stale_bundle')).rejects.toThrow('preflight failed mid-way')
       midAdapter.dispose()
+      childB.emit('exit', 22, null)
       warnSpy.mockClear()
       phase = 'retry'
       await expect(respawn('daemon_died')).rejects.toThrow('retry failed')

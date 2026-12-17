@@ -1,4 +1,3 @@
-import type { DaemonReplaceReason } from '../../../../shared/telemetry/daemon-lifecycle-telemetry'
 import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import {
   daemonDiedRespawnMessage,
@@ -12,36 +11,15 @@ import {
   incarnationFromOwner,
   pickNewerCandidate,
   sameObservedIncarnation,
-  type ObservedIncarnation
+  type DaemonDeathTracker,
+  type ObservedIncarnation,
+  type PendingReplacementTelemetry
 } from './daemon-incarnation-match'
+
+export type { DaemonDeathTracker, PendingReplacementTelemetry }
 
 const MAX_RETIRED_INCARNATIONS = 64
 const MAX_PENDING_DEATHS = 16
-
-export type PendingReplacementTelemetry = {
-  reason: DaemonReplaceReason
-  liveSessionCount: number | null
-  incumbent: ObservedIncarnation | null
-}
-
-export type DaemonDeathTracker = {
-  /** Un-emitted dead incarnations preserved individually across throttles, quits, and adapter swaps. */
-  pending: ObservedIncarnation[]
-  /** Deferred inferred replacement events waiting on reversible quit/validation fences. */
-  pendingReplacements: PendingReplacementTelemetry[]
-  /** Predecessors superseded before a failed launch: only reported if an abnormal exit later arrives. */
-  uncertainPredecessors: ObservedIncarnation[]
-  /** Incarnation keys already reported dead or superseded; touched on access so pinned auth never evicts. */
-  retiredKeys: Set<string>
-  /** Most recent known-live incarnation preserved if an intentional replacement fails before stopping it. */
-  lastObservedLive: ObservedIncarnation | null
-  /** Per-spawner serialization tail from handle snapshot through lease transfer and tracker update. */
-  tail: Promise<void>
-  /** Incremented whenever a serialized recovery completes with a live handle. */
-  completedRecoverySeq: number
-  /** Guard so reversible quit/uninstall vetoes schedule at most one pending flush continuation. */
-  vetoFlushScheduled: boolean
-}
 
 const spawnerDeathTrackers = new WeakMap<DaemonSpawner, DaemonDeathTracker>()
 
@@ -54,6 +32,7 @@ export function getDeathTracker(spawner: DaemonSpawner): DaemonDeathTracker {
       uncertainPredecessors: [],
       retiredKeys: new Set<string>(),
       lastObservedLive: null,
+      observedDuringRecovery: null,
       tail: Promise.resolve(),
       completedRecoverySeq: 0,
       vetoFlushScheduled: false
@@ -71,10 +50,9 @@ export function markKeyRetired(tracker: DaemonDeathTracker, key: string | null):
   tracker.retiredKeys.add(key)
   while (tracker.retiredKeys.size > MAX_RETIRED_INCARNATIONS) {
     const oldest = tracker.retiredKeys.values().next().value
-    if (oldest === undefined) {
-      break
+    if (oldest !== undefined) {
+      tracker.retiredKeys.delete(oldest)
     }
-    tracker.retiredKeys.delete(oldest)
   }
 }
 
@@ -112,6 +90,13 @@ export function observeDirectAuthenticatedLive(
   }
   dropIncarnationFromQueues(tracker, live)
   reviveObservedIncarnation(tracker, live)
+  const observed = tracker.observedDuringRecovery
+  if (observed && !observed.some((item) => sameObservedIncarnation(item, live))) {
+    observed.push(live)
+    if (observed.length > MAX_PENDING_DEATHS) {
+      observed.shift()
+    }
+  }
 }
 
 function isPendingKey(tracker: DaemonDeathTracker, key: string): boolean {

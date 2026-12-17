@@ -653,6 +653,87 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
       const rAdopt = createCurrentDaemonRespawnHandler(sAdopt, () => idAdoptA)
       await expect(rAdopt('daemon_died')).rejects.toThrow('restart blocked adoption')
       expect(trackMock).not.toHaveBeenCalled()
+
+      // 4) Intentional stale_bundle replaces A -> launches B -> concurrent listProcesses authenticates B ->
+      // B exits 139 before its adoption lease completes (throwing) -> catch MUST emit B's died_respawn & consume 139!
+      trackMock.mockClear()
+      const idSuccA = id(7901, 1_000, 'succ-fail-A')
+      const idSuccB = id(7902, 2_000, 'succ-fail-B')
+      const childSuccB = new EventEmitter()
+      let succStep = 0
+      let sSucc!: DaemonSpawner
+      sSucc = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          succStep++
+          if (succStep === 1) {
+            return {
+              launchNonce: idSuccA.launchNonce,
+              observedIdentity: idSuccA,
+              shutdown: async () => {}
+            }
+          }
+          onIncumbentReplaced?.(idSuccA)
+          watchLaunchedDaemonExit(childSuccB, idSuccB)
+          noteDaemonIncarnationObservedLive(sSucc, idSuccB)
+          childSuccB.emit('exit', 139, null)
+          throw new Error('adoption lease failed after B crashed')
+        }
+      })
+      await sSucc.ensureRunning()
+      warnSpy.mockClear()
+      const rSucc = createCurrentDaemonRespawnHandler(sSucc, () => idSuccA)
+      await expect(rSucc('stale_bundle')).rejects.toThrow('adoption lease failed')
+      expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 7902, code 139) — respawning'
+      )
+      expect(takeLastDaemonExit(undefined, idSuccB)).toBeNull()
+
+      // 5) Same on BOTH stale_bundle and daemon_died when rescue adoption then authenticates C (overwriting
+      // lastObservedLive with C): B's earlier mid-recovery authentication + code 139 MUST STILL emit & consume!
+      for (const trigger of ['stale_bundle', 'daemon_died'] as const) {
+        trackMock.mockClear()
+        const idRescA = id(7911, 1_000, `rescue-A-${trigger}`)
+        const idRescB = id(7912, 2_000, `rescue-B-${trigger}`)
+        const idRescC = id(7913, 3_000, `rescue-C-${trigger}`)
+        const childRescB = new EventEmitter()
+        let rescStep = 0
+        let sResc!: DaemonSpawner
+        sResc = new DaemonSpawner({
+          runtimeDir: dir,
+          launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+            rescStep++
+            if (rescStep === 1) {
+              return {
+                launchNonce: idRescA.launchNonce,
+                observedIdentity: idRescA,
+                shutdown: async () => {}
+              }
+            }
+            if (trigger === 'stale_bundle') {
+              onIncumbentReplaced?.(idRescA)
+            }
+            watchLaunchedDaemonExit(childRescB, idRescB)
+            noteDaemonIncarnationObservedLive(sResc, idRescB)
+            childRescB.emit('exit', 139, null)
+            // Rescue adoption authenticates C (overwriting lastObservedLive with C) and succeeds with C.
+            noteDaemonIncarnationObservedLive(sResc, idRescC)
+            return createPreservedDaemonHandle(dir, join(dir, 'daemon.pid'), idRescC)
+          }
+        })
+        await sResc.ensureRunning()
+        warnSpy.mockClear()
+        const rResc = createCurrentDaemonRespawnHandler(sResc, () => idRescA)
+        await rResc(trigger)
+        expect(trackMock.mock.calls).toEqual(
+          trigger === 'stale_bundle' ? [DIED_EVENT] : [DIED_EVENT, DIED_EVENT]
+        )
+        expect(warnSpy).toHaveBeenCalledWith(
+          '[daemon] Daemon process died (pid 7912, code 139) — respawning'
+        )
+        expect(takeLastDaemonExit(undefined, idRescB)).toBeNull()
+      }
     } finally {
       warnSpy.mockRestore()
     }

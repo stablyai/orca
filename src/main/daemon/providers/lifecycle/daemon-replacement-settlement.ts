@@ -29,24 +29,12 @@ import {
   incarnationFromOwner,
   isLaunchCancellationError,
   pickNewerCandidate,
+  recordUncertainPredecessor,
   sameObservedIncarnation,
   type ObservedIncarnation
 } from './daemon-incarnation-match'
 
 const MAX_PENDING_REPLACEMENTS = 16
-
-function recordUncertainPredecessor(
-  tracker: DaemonDeathTracker,
-  incarnation: ObservedIncarnation
-): void {
-  if (tracker.uncertainPredecessors.some((item) => sameObservedIncarnation(item, incarnation))) {
-    return
-  }
-  tracker.uncertainPredecessors.push(incarnation)
-  while (tracker.uncertainPredecessors.length > MAX_PENDING_REPLACEMENTS) {
-    tracker.uncertainPredecessors.shift()
-  }
-}
 
 /** Promote any uncertain superseded predecessor whose abnormal exit arrived before retry or commit. */
 export function promoteConfirmedUncertainPredecessors(tracker: DaemonDeathTracker): void {
@@ -179,6 +167,7 @@ export async function runIntentionalDaemonReplacement(params: {
   let provenOtherReplaced = false
   let inferredSelfRetirement = false
   const provenReplacedThisCall: ObservedIncarnation[] = []
+  const observedDuringCall: ObservedIncarnation[] = []
   const onIncumbentReplaced = (incumbent: DaemonPidOwner | null): void => {
     if (incumbent) {
       const incumbentInc = incarnationFromOwner(incumbent)
@@ -195,6 +184,12 @@ export async function runIntentionalDaemonReplacement(params: {
     inferredSelfRetirement = true
   }
 
+  const clearObserved = () => {
+    if (tracker.observedDuringRecovery === observedDuringCall) {
+      tracker.observedDuringRecovery = null
+    }
+  }
+  tracker.observedDuringRecovery = observedDuringCall
   try {
     // Preserve the live handle if throttled so a subsequent death is still observed.
     await spawner.ensureRunning(undefined, undefined, undefined, {
@@ -203,12 +198,27 @@ export async function runIntentionalDaemonReplacement(params: {
       onIncumbentReplaced
     })
   } catch (error) {
+    clearObserved()
     promoteConfirmedUncertainPredecessors(tracker)
-    recheckAbnormalIncarnations(tracker, pendingBefore, provenReplacedThisCall, null)
+    recheckAbnormalIncarnations(
+      tracker,
+      [...pendingBefore, ...observedDuringCall],
+      provenReplacedThisCall,
+      null
+    )
     const isNormalFailure =
       !(error instanceof DaemonCrashLoopError) &&
       !isLaunchCancellationError(error, launchSignal) &&
       spawner.getShutdownGeneration() === entryShutdownGen
+    const observedNewerThanActive =
+      activeBefore !== null &&
+      observedDuringCall.some(
+        (obs) =>
+          !sameObservedIncarnation(obs, activeBefore) &&
+          (obs.startedAtMs === null ||
+            activeBefore.startedAtMs === null ||
+            obs.startedAtMs >= activeBefore.startedAtMs)
+      )
     if (!activeBeforeProvenReplaced && isActiveConfirmedCrashed()) {
       recordPendingDeath(tracker, activeBefore)
       if (isNormalFailure) {
@@ -228,6 +238,7 @@ export async function runIntentionalDaemonReplacement(params: {
       }
     } else if (
       !activeBeforeProvenReplaced &&
+      !observedNewerThanActive &&
       activeBefore &&
       !tracker.retiredKeys.has(activeBefore.key ?? '')
     ) {
@@ -238,6 +249,8 @@ export async function runIntentionalDaemonReplacement(params: {
       tracker.lastObservedLive = currentLive
         ? pickNewerCandidate(activeBefore, currentLive)
         : activeBefore
+    } else if (!activeBeforeProvenReplaced && observedNewerThanActive && activeBefore) {
+      markKeyRetired(tracker, activeBefore.key)
     }
     if (isNormalFailure && tracker.pending.length > 0) {
       markPendingEligibleForFlush(tracker)
@@ -245,6 +258,7 @@ export async function runIntentionalDaemonReplacement(params: {
     }
     throw error
   }
+  clearObserved()
 
   const nextHandle = spawner.getHandle()
   const release = takeDaemonAdoptionLeaseRelease(nextHandle)
@@ -258,7 +272,7 @@ export async function runIntentionalDaemonReplacement(params: {
   promoteConfirmedUncertainPredecessors(tracker)
   recheckAbnormalIncarnations(
     tracker,
-    [...pendingBefore, tracker.lastObservedLive],
+    [...pendingBefore, ...observedDuringCall, tracker.lastObservedLive],
     provenReplacedThisCall,
     nextInc
   )

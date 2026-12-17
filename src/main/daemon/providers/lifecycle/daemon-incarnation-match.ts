@@ -1,3 +1,4 @@
+import type { DaemonReplaceReason } from '../../../../shared/telemetry/daemon-lifecycle-telemetry'
 import {
   sameEndpointIdentity,
   type DaemonPidOwner
@@ -8,6 +9,33 @@ import {
 } from '../../launch/daemon-endpoint-adoption'
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+
+export type PendingReplacementTelemetry = {
+  reason: DaemonReplaceReason
+  liveSessionCount: number | null
+  incumbent: ObservedIncarnation | null
+}
+
+export type DaemonDeathTracker = {
+  /** Un-emitted dead incarnations preserved individually across throttles, quits, and adapter swaps. */
+  pending: ObservedIncarnation[]
+  /** Deferred inferred replacement events waiting on reversible quit/validation fences. */
+  pendingReplacements: PendingReplacementTelemetry[]
+  /** Predecessors superseded before a failed launch: only reported if an abnormal exit later arrives. */
+  uncertainPredecessors: ObservedIncarnation[]
+  /** Incarnation keys already reported dead or superseded; touched on access so pinned auth never evicts. */
+  retiredKeys: Set<string>
+  /** Most recent known-live incarnation preserved if an intentional replacement fails before stopping it. */
+  lastObservedLive: ObservedIncarnation | null
+  /** Identities authenticated via direct reconnect during an in-flight serialized recovery. */
+  observedDuringRecovery: ObservedIncarnation[] | null
+  /** Per-spawner serialization tail from handle snapshot through lease transfer and tracker update. */
+  tail: Promise<void>
+  /** Incremented whenever a serialized recovery completes with a live handle. */
+  completedRecoverySeq: number
+  /** Guard so reversible quit/uninstall vetoes schedule at most one pending flush continuation. */
+  vetoFlushScheduled: boolean
+}
 
 export type ObservedIncarnation = {
   key: string | null
@@ -149,6 +177,20 @@ export function exitMatchForIncarnation(incarnation: ObservedIncarnation) {
     pid: incarnation.pid,
     launchNonce: incarnation.nonce,
     startedAtMs: incarnation.startedAtMs
+  }
+}
+
+export function recordUncertainPredecessor(
+  tracker: DaemonDeathTracker,
+  incarnation: ObservedIncarnation,
+  maxItems = 16
+): void {
+  if (tracker.uncertainPredecessors.some((item) => sameObservedIncarnation(item, incarnation))) {
+    return
+  }
+  tracker.uncertainPredecessors.push(incarnation)
+  while (tracker.uncertainPredecessors.length > maxItems) {
+    tracker.uncertainPredecessors.shift()
   }
 }
 
