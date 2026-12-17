@@ -1,4 +1,3 @@
-import { access, constants, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import type { CliFsReads } from './cli-fs-reads'
@@ -17,28 +16,6 @@ const MACOS_APPS = ['ChatGPT.app', 'Codex.app'] as const
 const MACOS_SUBDIRS = ['Contents/Resources/codex-cli/bin', 'Contents/Resources'] as const
 const DESKTOP_APP_BINARY_PATTERN =
   /(?:^|\/)(?:(?:ChatGPT|Codex)\.app\/Contents\/Resources\/(?:codex-cli\/bin\/)?codex|WindowsApps\/OpenAI\.(?:Codex|ChatGPT-Desktop)_[^/]+__2p2nqsd0c76g0\/app\/resources\/(?:codex-cli\/bin\/)?codex(?:\.exe)?)$/i
-
-async function isRunnableBinary(
-  platform: NodeJS.Platform,
-  candidate: string,
-  signal?: AbortSignal
-) {
-  signal?.throwIfAborted()
-  try {
-    if (!(await stat(candidate)).isFile()) {
-      return false
-    }
-    if (platform !== 'win32') {
-      await access(candidate, constants.X_OK)
-    }
-    return true
-  } catch (error) {
-    if (signal?.aborted) {
-      throw signal.reason ?? error
-    }
-    return false
-  }
-}
 
 const foundBinCache = createBoundedAsyncCache<string | null>()
 
@@ -174,51 +151,4 @@ export function peekCachedCodexAppBinDirectory(
   }
   const found = foundBinCache.peekLastKnown(foundBinCacheKey(platform, homePath))
   return binDirForExecutable(platform, found ?? null)
-}
-
-/** Fresh (within TTL) cached desktop-app Codex bin directory, or undefined on miss/expiry. */
-export function peekFreshCodexAppBinDirectory(
-  platform: NodeJS.Platform = process.platform,
-  homePath: string = homedir()
-): string | null | undefined {
-  if (platform !== 'darwin' && platform !== 'win32') {
-    return null
-  }
-  const found = foundBinCache.peekFresh(foundBinCacheKey(platform, homePath))
-  return found === undefined ? undefined : binDirForExecutable(platform, found)
-}
-
-/** First runnable desktop-app Codex bin directory for child-PATH fallback, cached briefly across bursts. */
-export async function findCodexAppBinDirectory(
-  platform: NodeJS.Platform = process.platform,
-  homePath: string = homedir(),
-  options: CodexAppDiscoveryOptions = {}
-): Promise<string | null> {
-  if (platform !== 'darwin' && platform !== 'win32') {
-    return null
-  }
-  options.signal?.throwIfAborted()
-  const exe = platform === 'win32' ? 'codex.exe' : 'codex'
-  const probe = async (signal?: AbortSignal): Promise<string | null> => {
-    for (const dir of await readCodexAppBinDirectoriesAsync(platform, homePath, {
-      ...options,
-      signal
-    })) {
-      const candidate = joinPackageSubpath(dir, exe)
-      if (await isRunnableBinary(platform, candidate, signal)) {
-        return candidate
-      }
-    }
-    return null
-  }
-  const useCache =
-    !options.regQuery && options.registryReader === undefined && !options.env && !options.arch
-  const found = useCache
-    ? await foundBinCache.getOrLoad(
-        foundBinCacheKey(platform, homePath),
-        () => probe(),
-        options.signal
-      )
-    : await probe(options.signal)
-  return binDirForExecutable(platform, found)
 }

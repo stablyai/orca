@@ -38,7 +38,7 @@ export function smokeClaudeExternalPolicyWorker(outDir, { runtimePath } = {}) {
     const result = runProcessSync({
       program: runtimePath ?? process.execPath,
       args: [probe, directory],
-      env: { ORCA_BACKGROUND_LAUNCH: '1' },
+      env: { PATH: process.env.PATH, ORCA_BACKGROUND_LAUNCH: '1' },
       timeoutMs: 30_000,
       maxOutputBytes: 64 * 1024
     })

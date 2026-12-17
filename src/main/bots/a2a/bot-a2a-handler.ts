@@ -9,7 +9,13 @@ import {
   UnsupportedOperationError,
   PushNotificationNotSupportedError
 } from '@a2a-js/sdk/errors'
-import { a2aDigest, type BotA2aStore, type A2aContext, type A2aPublication } from './bot-a2a-store'
+import {
+  a2aDigest,
+  BotA2aAdmissionError,
+  type BotA2aStore,
+  type A2aContext,
+  type A2aPublication
+} from './bot-a2a-store'
 
 export type A2aExecution = (input: {
   botId: string
@@ -271,7 +277,11 @@ export class BotA2aHandler {
       })
       .catch(async (error: unknown) => {
         if (!admitted) {
-          throw error
+          if (error instanceof BotA2aAdmissionError) {
+            throw error
+          }
+          console.error('[bot-a2a] failed to persist request admission', error)
+          throw new Error('A2A persistence is unavailable; restart the host')
         }
         try {
           await this.store.settle(

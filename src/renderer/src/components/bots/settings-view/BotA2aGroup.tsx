@@ -112,7 +112,7 @@ export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React
                 {error}
               </p>
               <Button variant="outline" disabled={busy} onClick={() => void refresh()}>
-                {t('common.retry', 'Retry')}
+                {t('bots.a2a.retry', 'Retry')}
               </Button>
             </>
           ) : null}

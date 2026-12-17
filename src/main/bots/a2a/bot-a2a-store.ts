@@ -17,6 +17,8 @@ import {
 export type { A2aPublication, A2aContext, A2aReceipt } from './bot-a2a-state'
 export const a2aDigest = (value: string): string => createHash('sha256').update(value).digest('hex')
 
+export class BotA2aAdmissionError extends Error {}
+
 export class BotA2aStore {
   private failed = false
   private state: A2aState
@@ -63,7 +65,7 @@ export class BotA2aStore {
   private update<T>(change: () => Promise<T>): Promise<T> {
     const result = this.tail.then(() => {
       if (this.failed) {
-        throw new Error('A2A persistence is unavailable; restart the host')
+        throw new BotA2aAdmissionError('A2A persistence is unavailable; restart the host')
       }
       return change()
     })
@@ -218,7 +220,7 @@ export class BotA2aStore {
         (entry) => entry.id === context.publicationId
       )
       if (!publication?.clients.some((client) => client.id === context.clientId)) {
-        throw new Error('Access was revoked')
+        throw new BotA2aAdmissionError('Access was revoked')
       }
       const owned = this.state.contexts.filter(
         (entry) =>
@@ -232,7 +234,9 @@ export class BotA2aStore {
         ).length >= 100 ||
         (!ids.has(context.id) && owned.length >= 25)
       ) {
-        throw new Error('Client history limit reached; replace this client key to reset')
+        throw new BotA2aAdmissionError(
+          'Client history limit reached; replace this client key to reset'
+        )
       }
       await this.save({
         ...this.state,

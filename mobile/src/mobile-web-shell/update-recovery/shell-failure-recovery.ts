@@ -9,17 +9,12 @@ import type {
   MobileWebShellSessionState,
   MobileWebShellStep
 } from '../session/mobile-web-shell-session-contract'
-import { step } from '../session/mobile-web-shell-session-step'
+import { CLEAR_RETRY_FLAGS, step } from '../session/mobile-web-shell-session-step'
 import { CHECKING } from '../host-gates/mobile-web-shell-gates'
 
-const REMOUNT = { kind: 'remount' } as const
+export { CLEAR_RETRY_FLAGS }
 
-export const CLEAR_RETRY_FLAGS = {
-  manifestFirst: false,
-  redownloadBuildId: null,
-  retryingSameBuildId: null,
-  sameBuildReopened: false
-} as const
+const REMOUNT = { kind: 'remount' } as const
 
 // Resolve a servable manifest against the cached build and any one-shot retry intent.
 export function resolveManifestOpen(
@@ -41,6 +36,7 @@ export function resolveManifestOpen(
     const opened = openCachedGeneration(session, session.cached, {
       ...view,
       ...CLEAR_RETRY_FLAGS,
+      confirmedHostBuildId: manifest.buildId,
       verdicted: true,
       sameBuildReopened: session.retryingSameBuildId === manifest.buildId
     })

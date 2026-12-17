@@ -54,14 +54,14 @@ export type ClaudeReadOnlyOptions = Pick<
   | 'additionalDirectories'
 >
 
-/** A reply-only run also gets no built-in tools, no MCP servers from any config, none of the
- *  hooks the user's settings or plugins configure, and no saved transcript on disk. */
+/** Reply-only runs get no built-in tools, MCP servers or configured hooks. Only A2A persists a transcript. */
 export function claudeReadOnlyOptions(
   mode: ReadOnlySessionMode = 'look-around'
 ): ClaudeReadOnlyOptions {
   const guarded = {
     hooks: { PreToolUse: [{ hooks: [preToolUse(mode)] }] },
-    disallowedTools: [...LOOK_AROUND_DISALLOWED_TOOLS]
+    disallowedTools: [...LOOK_AROUND_DISALLOWED_TOOLS],
+    persistSession: false
   }
   return mode === 'look-around'
     ? guarded

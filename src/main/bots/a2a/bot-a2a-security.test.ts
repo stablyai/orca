@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:http'
@@ -15,6 +15,31 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) {
     await cleanup()
   }
+})
+
+it('withholds the owner state path when durable admission fails', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'orca-a2a-admission-'))
+  cleanups.push(() => rmSync(directory, { recursive: true, force: true }))
+  const store = await BotA2aStore.open(directory)
+  const publication = await store.publish('bot-a', 'http://localhost', 'Fixture')
+  const client = await store.createClient('bot-a', 'Fixture client')
+  const state = join(directory, 'bot-a2a.json')
+  rmSync(state)
+  mkdirSync(state)
+  const service = new BotA2aHandler(
+    store,
+    () => true,
+    async () => 'unexpected execution'
+  )
+  cleanups.push(() => service.stop())
+  await expect(
+    service.handler(publication, client.id, 'Fixture').sendMessage(
+      SendMessageRequest.fromJSON({
+        message: { messageId: 'first', role: 'ROLE_USER', parts: [{ text: 'Hello' }] }
+      }),
+      new ServerCallContext()
+    )
+  ).rejects.toMatchObject({ message: 'A2A persistence is unavailable; restart the host' })
 })
 
 it('isolates SDK callers and bots, persists deduplication and rejects revoked cached cards', async () => {

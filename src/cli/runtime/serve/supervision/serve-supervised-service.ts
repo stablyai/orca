@@ -316,7 +316,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
       record = next.record
       writeBrake(options.userDataPath, record)
       if (next.action.kind === 'give-up') {
-        log(`[serve] ${next.action.reason}`)
+        log(`[serve] ${next.action.reason} ${SERVE_GAVE_UP_ADVICE}`)
         return 0
       }
       log(

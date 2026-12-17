@@ -4,15 +4,13 @@ import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-a
 import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { AgentLaunchRoute } from '@/lib/agent-session/launch/routing/agent-launch-routing'
-import {
-  withPendingChatInput,
-  type WorktreeCreationRequest
-} from '@/lib/workspace/creation/pending-worktree-creation'
+import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
+import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import '@/components/native-chat/composer/focus/use-native-chat-composer-reveal-focus'
 import { handOffWorktreeCreationChatDraft } from '@/lib/workspace/creation/worktree-creation-chat-draft-handoff'
 import {
-  registerCrossWindowWorktreeChatHandoffSession,
+  applyCrossWindowWorktreeChatHandoffInput,
   resolveStructuredSessionHandoffSource,
   type WorktreeCreationCrossWindowHandoff
 } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
@@ -53,9 +51,8 @@ export async function launchStructuredWorktreeSession(
 ): Promise<WorktreeCreationStructuredSessionResult> {
   let { activation, primaryTabId } = args
   const settled = { accepted: true, cancelled: false }
-  const { agent } = args.request
   const handoff = args.crossWindowHandoff
-  if (!agent || args.agentLaunchRoute !== 'structured-native-chat') {
+  if (!args.request.agent || args.agentLaunchRoute !== 'structured-native-chat') {
     return { ...settled, activation, primaryTabId }
   }
   const isCancelled = (): boolean =>
@@ -76,12 +73,11 @@ export async function launchStructuredWorktreeSession(
     : useAppStore.getState().pendingWorktreeCreations[args.creationId]
   const request = handoff
     ? args.request
-    : withPendingChatInput(pending, {
-        ...args.request,
-        ...(pending?.request.launchInputs
-          ? { launchInputs: { ...args.request.launchInputs, ...pending.request.launchInputs } }
-          : {})
-      })
+    : projectPendingStructuredWorktreeRequest(pending, args.request)
+  const { agent } = request
+  if (!agent) {
+    return { ...settled, activation, primaryTabId }
+  }
   const promptSkills = handoff?.heldChatSkills ?? pending?.heldChatSkills
   const { sourceScope, queuedSource } = resolveStructuredSessionHandoffSource(
     args.creationId,
@@ -189,7 +185,7 @@ export async function launchStructuredWorktreeSession(
     const launch = beginStructuredAgentSessionProvisionalLaunch({
       plan,
       hooks: { signal: abandoned.signal },
-      declinedTerminal: { agentArgs: args.request.launchInputs?.agentArgs },
+      declinedTerminal: { agentArgs: request.launchInputs?.agentArgs },
       target: { worktreeId: args.worktreeId },
       activate: handoff ? true : args.shouldActivateOnCompletion,
       ...(args.shouldActivateOnCompletion
@@ -230,14 +226,12 @@ export async function launchStructuredWorktreeSession(
         return { ...settled, cancelled: true, activation, primaryTabId }
       }
       chatOpened = primaryTabId !== null
-      const deliveryDone = queued.deliverToTab(primaryTabId, launch.promptDeliveryResult)
-      registerCrossWindowWorktreeChatHandoffSession(
-        args.creationId,
+      void queued.deliverToTab(primaryTabId, launch.promptDeliveryResult)
+      applyCrossWindowWorktreeChatHandoffInput(
         primaryTabId,
         agent,
         handoff,
-        Boolean(plan.prompt?.trim() || promptAttachments?.length || promptSkills?.length),
-        deliveryDone
+        launch.promptDeliveryResult
       )
       reached =
         chatOpened ||

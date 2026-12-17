@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, resolve as resolvePath } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dropInheritedOrcaIdentityEnv } from '../../ipc/pty/host-env/inherited-orca-identity-env'
+import { removeAppImageRuntimeEnv } from '../../pty/shell-startup/appimage-terminal-env'
 import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
 import {
   hostShellEnvironment,
@@ -91,8 +92,9 @@ export async function prepareMcpCommandLaunch(
     shellEnv: await hostShellEnvironment(),
     policy: { inheritAll: true, names: [] }
   })
-  // It serves every session, so it carries none's identity.
+  // It serves every session, so it carries none's identity or AppImage mount environment.
   dropInheritedOrcaIdentityEnv(env)
+  removeAppImageRuntimeEnv(env)
   // Case-insensitive on Windows, so the server's `Path` replaces the shell's `PATH`.
   const withServer = overlayEnvironmentVariables(env, server.env ?? {}, process.platform)
   const expanded =

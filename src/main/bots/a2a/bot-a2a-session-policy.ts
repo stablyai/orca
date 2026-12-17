@@ -17,6 +17,8 @@ export type BotSessionWiring = Required<
     | 'prepareSessionLinkedSkills'
     | 'reportSessionLinkedSkills'
     | 'prepareSessionLaunch'
+    | 'onProviderSwitched'
+    | 'resolveDefaultTargetSelection'
     | 'turnContext'
     | 'readOnlySession'
     | 'quietTurnEnd'
@@ -68,6 +70,13 @@ export function withBotA2aSessionPolicy(
         await wiring.prepareSessionLaunch(...args)
       }
     },
+    onProviderSwitched: async (...args) => {
+      if (!external(args[0].sessionId)) {
+        await wiring.onProviderSwitched(...args)
+      }
+    },
+    resolveDefaultTargetSelection: (record) =>
+      external(record.sessionId) ? undefined : wiring.resolveDefaultTargetSelection(record),
     resolveSessionToolServers: async (...args) =>
       external(args[0].sessionId)
         ? SessionMcpTools.none
