@@ -248,6 +248,42 @@ export function notifyCompactedSteps(
   }
 }
 
+const pendingCompactionClears = new WeakMap<object, Set<string>>()
+
+export async function clearCompactedBotContextKeys(
+  store: {
+    updateRecord: (
+      sessionId: string,
+      command: { kind: 'clear-bot-context-keys'; fence?: number }
+    ) => Promise<unknown>
+  },
+  sessionId: string,
+  fence?: number
+): Promise<void> {
+  let pending = pendingCompactionClears.get(store)
+  if (!pending) {
+    pending = new Set()
+    pendingCompactionClears.set(store, pending)
+  }
+  pending.add(sessionId)
+  const run = () => store.updateRecord(sessionId, { kind: 'clear-bot-context-keys', fence })
+  try {
+    await run().catch(() => run())
+    pending.delete(sessionId)
+  } catch {
+    // Keep pending so the next resume reconciles before reading persisted keys.
+  }
+}
+
+export async function reconcilePendingCompactionClear(
+  store: Parameters<typeof clearCompactedBotContextKeys>[0],
+  sessionId: string
+): Promise<void> {
+  if (pendingCompactionClears.get(store)?.has(sessionId)) {
+    await clearCompactedBotContextKeys(store, sessionId)
+  }
+}
+
 function sinkWorkOperations(operation: StructuredAgentSessionSinkOperation): number {
   return (
     operation.workOperations ??

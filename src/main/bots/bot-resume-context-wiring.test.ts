@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
@@ -27,6 +27,7 @@ import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-sessio
 import { subscribeTurnContextFeeds } from '../runtime/agent-session/installation/structured-agent-session-turn-context-feeds'
 import { botFirstRun } from './bot-first-run'
 import { localBotHomeFilesystem } from './bot-home'
+import { createBotMemoryRecord } from './bot-memory-record'
 import { BOT_APPEND_FIRST_RUN_RULES, BOT_FIRST_RUN_RULES } from './bot-preamble'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotTurnContext } from './bot-turn-context'
@@ -73,8 +74,10 @@ async function setupWiredBotChat(options?: {
     chatSessionId: SESSION,
     ...(options?.firstRun ? { firstRun: true } : {})
   }
-  const makeTurnContext = () =>
-    createBotTurnContext(
+  let memoryRecord = createBotMemoryRecord(localBotHomeFilesystem)
+  const makeTurnContext = () => {
+    memoryRecord = createBotMemoryRecord(localBotHomeFilesystem)
+    return createBotTurnContext(
       localBotHomeFilesystem,
       botFirstRun(
         () => botState,
@@ -84,13 +87,15 @@ async function setupWiredBotChat(options?: {
       ),
       undefined,
       undefined,
-      undefined,
+      memoryRecord,
       undefined,
       async () => RECENT_DIGEST
     )
+  }
   let turnContext = makeTurnContext()
   let homeDir = ''
   let turnSeq = 0
+  let turnEnds = 0
   let now = HOST_TEST_NOW
 
   const location = {
@@ -119,9 +124,30 @@ async function setupWiredBotChat(options?: {
     )
   }
 
+  const wiredTurnContext = {
+    plan: (...args: Parameters<typeof turnContext.plan>) => turnContext.plan(...args),
+    launchUpdate: (...args: Parameters<NonNullable<typeof turnContext.launchUpdate>>) =>
+      turnContext.launchUpdate?.(...args) ?? Promise.resolve(null),
+    launchedInstructions: (id: string) => turnContext.launchedInstructions?.(id) ?? null,
+    compacted: (id: string) => turnContext.compacted?.(id),
+    compactionGeneration: (id: string) => turnContext.compactionGeneration?.(id) ?? 0,
+    handedOver: (id: string, msg: AgentJournalMessageItem) => turnContext.handedOver?.(id, msg),
+    turnEnded: (...args: Parameters<NonNullable<typeof turnContext.turnEnded>>) => {
+      turnEnds += 1
+      turnContext.turnEnded?.(...args)
+    },
+    turnReplied: (...args: Parameters<NonNullable<typeof turnContext.turnReplied>>) =>
+      turnContext.turnReplied?.(...args)
+  }
+
   const wireFeeds = () =>
-    subscribeTurnContextFeeds(rig!.host, turnContext, (sessionId, clientMessageId, body) =>
-      writeStructuredAgentSessionOrcaNote(rig!.host, sessionId, clientMessageId, body)
+    subscribeTurnContextFeeds(
+      rig!.host,
+      wiredTurnContext,
+      (sessionId, clientMessageId, body) =>
+        writeStructuredAgentSessionOrcaNote(rig!.host, sessionId, clientMessageId, body),
+      (sessionId, keys) =>
+        void rig!.store.updateRecord(sessionId, { kind: 'bot-context-keys', keys }).catch(() => {})
     )
 
   rig = await createQueuedMessageTestRig({
@@ -139,15 +165,7 @@ async function setupWiredBotChat(options?: {
       writeFileSync(join(homeDir, 'MEMORY.md'), MEMORY_V1)
     },
     hostDeps: {
-      turnContext: {
-        plan: (...args) => turnContext.plan(...args),
-        launchUpdate: (...args) => turnContext.launchUpdate?.(...args) ?? Promise.resolve(null),
-        launchedInstructions: (id) => turnContext.launchedInstructions?.(id) ?? null,
-        compacted: (id) => turnContext.compacted?.(id),
-        handedOver: (id, msg) => turnContext.handedOver?.(id, msg),
-        turnEnded: (...args) => turnContext.turnEnded?.(...args),
-        turnReplied: (...args) => turnContext.turnReplied?.(...args)
-      }
+      turnContext: wiredTurnContext
     },
     wrapAdapter: (scripted) => ({
       ...scripted,
@@ -161,7 +179,10 @@ async function setupWiredBotChat(options?: {
 
   const sendAndComplete = async (
     body: AgentJournalMessageItem,
-    { internal = false }: { internal?: boolean } = {}
+    {
+      internal = false,
+      duringTurn
+    }: { internal?: boolean; duringTurn?: (turnId: string) => Promise<void> } = {}
   ): Promise<string> => {
     const beforeDispatches = rig!.dispatch.mock.calls.length
     turnSeq += 1
@@ -188,6 +209,7 @@ async function setupWiredBotChat(options?: {
         { kind: 'turn', turnId, state: 'running', userItemId: `orca:${sendId}` },
         { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
       )
+    await duringTurn?.(turnId)
     rig!
       .providerEvents()
       .appendItem(
@@ -237,6 +259,11 @@ async function setupWiredBotChat(options?: {
     idleEvict,
     restartOrca,
     writeSoul: (text: string) => writeFile(join(homeDir, 'SOUL.md'), text),
+    writeMemory: (text: string) => writeFile(join(homeDir, 'MEMORY.md'), text),
+    settleTurnEnd: async (expectedCount: number) => {
+      await eventually(() => expect(turnEnds).toBeGreaterThanOrEqual(expectedCount))
+      await memoryRecord.after(BOT_ID, async () => undefined)
+    },
     emitCompaction: async () => {
       rig!.providerEvents().appendItem(
         { provider: 'claude', sessionId: THREAD, uuid: `compact-${++turnSeq}` },
@@ -348,4 +375,117 @@ it('clears firstRun after an automation-driven Home Chat turn, skips it on non-o
   await eventually(() => expect(automated.bot().firstRun).toBeUndefined())
   const laterOwner = await automated.sendAndComplete(textMsg('Status?'))
   expect(laterOwner).not.toContain('## First run')
+})
+
+it('persists agent-authored SOUL.md and MEMORY.md edits so an external revert before restart still resends', async () => {
+  const chat = await setupWiredBotChat()
+  await chat.sendAndComplete(textMsg('Warm up'))
+  const beforeKeys = rig!.store.getRecord(SESSION)?.botContextKeys
+
+  const memoryV2 = `${MEMORY_V1}- 2026-11-05 staging deploys run at noon\n`
+  await chat.sendAndComplete(textMsg('Update your files'), {
+    duringTurn: async (turnId) => {
+      await chat.writeSoul(SOUL_V2)
+      await chat.writeMemory(memoryV2)
+      for (const [suffix, file, content] of [
+        ['soul', 'SOUL.md', SOUL_V2],
+        ['mem', 'MEMORY.md', memoryV2]
+      ]) {
+        rig!.providerEvents().appendItem(
+          { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-${suffix}` },
+          {
+            kind: 'tool-call',
+            name: 'Write',
+            state: 'completed',
+            input: { file_path: join(chat.homeDir, file), content }
+          },
+          { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+      }
+    }
+  })
+  await eventually(() => {
+    const keys = rig!.store.getRecord(SESSION)?.botContextKeys
+    expect(keys?.soul).toBeDefined()
+    expect(keys?.soul).not.toBe(beforeKeys?.soul)
+    expect(keys?.memory).toBeDefined()
+    expect(keys?.memory).not.toBe(beforeKeys?.memory)
+  })
+
+  // Unchanged self-edited files skip resend after restart.
+  await chat.restartOrca()
+  expect(await chat.sendAndComplete(textMsg('After restart unchanged'))).toBe(
+    'After restart unchanged'
+  )
+  await chat.settleTurnEnd(3)
+
+  // Externally revert both files to v1 while Orca is stopped/restarting: resume sees persisted v2 !== disk v1 and resends v1.
+  await chat.writeSoul(SOUL_V1)
+  await chat.writeMemory(MEMORY_V1)
+  await chat.restartOrca()
+  const afterRevert = await chat.sendAndComplete(textMsg('After external revert'))
+  expect(afterRevert).toContain('Your SOUL.md was updated')
+  expect(afterRevert).toContain(SOUL_V1.trim())
+  expect(afterRevert).toContain('Your MEMORY.md changed')
+  expect(afterRevert).toContain(MEMORY_V1.trim())
+})
+
+it('does not let an in-flight turn taken receipt overwrite a compaction clear', async () => {
+  const chat = await setupWiredBotChat()
+  await chat.sendAndComplete(textMsg('Initial'))
+  await chat.writeSoul(SOUL_V2)
+
+  // Hold dispatch open while a compaction commits in flight, then release dispatch so taken runs after compaction.
+  const dispatchEntered = Promise.withResolvers<void>()
+  const releaseDispatch = Promise.withResolvers<void>()
+  rig!.dispatch.mockImplementationOnce(async () => {
+    dispatchEntered.resolve()
+    await releaseDispatch.promise
+    return { state: 'admitted' as const }
+  })
+  const inFlight = chat.sendAndComplete(textMsg('Turn racing compaction'))
+  await dispatchEntered.promise
+  await chat.emitCompaction()
+  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
+  releaseDispatch.resolve()
+  await inFlight
+
+  // Pre-compaction keys from the racing turn must not be written back.
+  expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined()
+  const next = await chat.sendAndComplete(textMsg('After racing compaction'))
+  expect(next).toContain('Your SOUL.md was updated')
+  expect(next).toContain(SOUL_V2.trim())
+  expect(next).toContain('Your MEMORY.md changed')
+})
+
+it('retries a failed compaction clear immediately and reconciles persistent failures on next resume', async () => {
+  const chat = await setupWiredBotChat()
+  await chat.sendAndComplete(textMsg('Initial'))
+
+  // Transient single failure recovers on immediate retry.
+  const baseUpdate = rig!.store.updateRecord.bind(rig!.store)
+  let remainingFailures = 1
+  const spy = vi.spyOn(rig!.store, 'updateRecord').mockImplementation(async (id, command) => {
+    if (command.kind === 'clear-bot-context-keys' && remainingFailures > 0) {
+      remainingFailures -= 1
+      throw new Error('transient sqlite busy')
+    }
+    return baseUpdate(id, command)
+  })
+  await chat.emitCompaction()
+  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
+
+  // Re-populate keys, then fail both immediate attempts so pending clear reconciles on next resume.
+  await chat.sendAndComplete(textMsg('Refill'))
+  expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeDefined()
+  remainingFailures = 2
+  await chat.emitCompaction()
+  await eventually(() => expect(remainingFailures).toBe(0))
+  expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeDefined()
+
+  spy.mockRestore()
+  await chat.idleEvict()
+  const resumed = await chat.sendAndComplete(textMsg('Resume reconciles clear'))
+  expect(resumed).toContain('Your SOUL.md was updated')
+  expect(resumed).toContain('Your MEMORY.md changed')
 })

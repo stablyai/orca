@@ -105,3 +105,15 @@ export function withoutAgentSessionBotContextKeys(
   const { botContextKeys: _dropped, ...rest } = record
   return rest
 }
+
+/** Merge self-edited home file keys into an already-receipted context. */
+export function recordAgentSessionBotContextKeys(
+  record: AgentSessionRecord,
+  botContextKeys: AgentSessionBotContextKeys
+): AgentSessionRecord {
+  if (!record.botContextKeys) {
+    return record
+  }
+  const next = { ...record.botContextKeys, ...botContextKeys }
+  return sameKeys(next, record.botContextKeys) ? record : { ...record, botContextKeys: next }
+}

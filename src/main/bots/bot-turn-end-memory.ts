@@ -1,6 +1,7 @@
 // A bot chat's turn end: tags MEMORY.md's new lines, receipts the turn's own committed writes, and
 // records what of SOUL.md, MEMORY.md and memory/ the chat's next turn already knows.
 import { join } from 'node:path'
+import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentJournalPlainStatusItem,
   AgentJournalRenderItem
@@ -115,7 +116,8 @@ export function endBotTurnMemory(
   sessionId: string,
   turnId: string,
   readItems: (since: number | null) => Promise<TurnEndedRows>,
-  writeNote?: (clientMessageId: string, body: AgentJournalPlainStatusItem) => Promise<void>
+  writeNote?: (clientMessageId: string, body: AgentJournalPlainStatusItem) => Promise<void>,
+  recordBotContextKeys?: (keys: AgentSessionBotContextKeys) => void
 ): Promise<unknown> | null {
   const entry = given.get(sessionId)
   if (!entry) {
@@ -248,9 +250,10 @@ export function endBotTurnMemory(
           isEmptyBotMemoryChange(tagged.kept) &&
           now.memory === memory &&
           !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
+        const ownSoul = wroteSoul && now.soul !== null ? fingerprint(soul) : null
         update(sessionId, {
           scannedThrough: scanned,
-          ...(wroteSoul && now.soul !== null ? { soul: fingerprint(soul) } : {}),
+          ...(ownSoul !== null ? { soul: ownSoul } : {}),
           ...(ownMemory
             ? {
                 memory,
@@ -259,6 +262,12 @@ export function endBotTurnMemory(
               }
             : {})
         })
+        if (ownSoul !== null || ownMemory) {
+          recordBotContextKeys?.({
+            ...(ownSoul !== null ? { soul: ownSoul } : {}),
+            ...(ownMemory ? { memory } : {})
+          })
+        }
         if (change) {
           record.noted(entry.botId, { kind: 'chat', sessionId: writer, source: by }, change)
         }

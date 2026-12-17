@@ -71,6 +71,7 @@ export function createBotTurnContext(
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
   const given = new Map<string, Given>()
+  const compactions = new Map<string, number>()
   const turnEnd = createBotTurnEndWait(given, turnEndWaitMs)
   const firstRunEnd = createBotTurnEndWait(given, turnEndWaitMs)
   const storedAfterTurn = async (sessionId: string) => {
@@ -144,16 +145,19 @@ export function createBotTurnContext(
         : null
     },
     compacted: (sessionId) => {
+      compactions.set(sessionId, (compactions.get(sessionId) ?? 0) + 1)
       const entry = given.get(sessionId)
       if (entry) {
         update(sessionId, clearedBotTurnFiles(entry))
       }
     },
+    compactionGeneration: (sessionId) => compactions.get(sessionId) ?? 0,
     launchUpdate: async (sessionId, message, held) => {
       const stored = await storedAfterTurn(sessionId)
       if (!stored) {
         return null
       }
+      const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
       const receiptVersion = record.version(stored.botId)
       const [entry, files, topics, unanswered] = await Promise.all([
@@ -171,9 +175,12 @@ export function createBotTurnContext(
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false)
       const skillsNow = skillsUpdate(entry)
       const text = [...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
-      const taken = withNoteGiven(unanswered, () =>
+      const taken = withNoteGiven(unanswered, () => {
+        if ((compactions.get(sessionId) ?? 0) !== gen) {
+          return
+        }
         update(sessionId, { ...home.given(), ...(skillsNow ? { skills: skillsNow.skills } : {}) })
-      )
+      })
       const plan =
         text.length === 0
           ? null
@@ -190,6 +197,7 @@ export function createBotTurnContext(
       if (!stored) {
         return null
       }
+      const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
       const receiptVersion = record.version(stored.botId)
       const [entry, files, work, topics, recent, unanswered] = await Promise.all([
@@ -227,13 +235,16 @@ export function createBotTurnContext(
         text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
         ...(home.note ? { note: home.note } : {}),
         ...(botContextKeys ? { botContextKeys } : {}),
-        given: withNoteGiven(unanswered, () =>
+        given: withNoteGiven(unanswered, () => {
+          if ((compactions.get(sessionId) ?? 0) !== gen) {
+            return
+          }
           update(sessionId, {
             ...home.given(),
             ...(recentKey ? { recentChats: recentKey } : {}),
             ...(skillsNow ? { skills: skillsNow.skills } : {})
           })
-        )
+        })
       })
     },
     handedOver: (sessionId) =>
@@ -245,9 +256,16 @@ export function createBotTurnContext(
         firstRunEnd.track(sessionId, done)
       }
     },
-    turnEnded: (sessionId, turnId, readItems, writeNote) => {
+    turnEnded: (sessionId, turnId, readItems, writeNote, _ended, recordBotContextKeys) => {
       const memory = { fs, chats, record, given, update, readTopics }
-      const done = endBotTurnMemory(memory, sessionId, turnId, readItems, writeNote)
+      const done = endBotTurnMemory(
+        memory,
+        sessionId,
+        turnId,
+        readItems,
+        writeNote,
+        recordBotContextKeys
+      )
       if (done) {
         turnEnd.track(sessionId, done)
       }

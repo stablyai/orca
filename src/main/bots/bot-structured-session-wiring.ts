@@ -304,10 +304,10 @@ export function botStructuredSessionWiring(
         deps.work.handedOver(sessionId, message)
         turnContext.handedOver?.(sessionId, message)
       },
-      turnEnded: (sessionId, turnId, readItems, writeNote, ended) => {
-        deps.work.turnEnded(sessionId)
-        deps.requestTurnEnded?.(sessionId, turnId, ended)
-        turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote)
+      turnEnded: (...args) => {
+        deps.work.turnEnded(args[0])
+        deps.requestTurnEnded?.(args[0], args[1], args[4])
+        turnContext.turnEnded?.(...args)
       },
       turnReplied: (sessionId, turnId, readItems) => {
         ownSkills.turnReplied(sessionId)

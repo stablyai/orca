@@ -73,7 +73,7 @@ export async function botSessionInstructions(
           rebuilt: record.instructionsEachStart
         },
         record.providerHandleChain.length > 0,
-        record.botContextKeys
+        ...(record.botContextKeys ? [record.botContextKeys] : [])
       )
     }
   )

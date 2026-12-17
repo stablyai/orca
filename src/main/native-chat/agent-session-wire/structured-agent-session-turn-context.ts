@@ -51,6 +51,8 @@ export type StructuredAgentSessionTurnContext = {
   launchedInstructions?: (sessionId: string) => AgentSessionLaunchedInstructions | null
   /** The provider compacted this conversation; earlier turn updates may have been summarized away. */
   compacted?: (sessionId: string) => void
+  /** Monotonic per-session compaction counter; lets an in-flight turn drop stale keys in `taken`. */
+  compactionGeneration?: (sessionId: string) => number
   /** What this person's message alone needs said, such as who the bots it names are; rides with
    *  it whatever the turn, attachments too. Null adds nothing. */
   mentions?: (sessionId: string, message: AgentJournalMessageItem) => Promise<string | null>
@@ -74,7 +76,9 @@ export type StructuredAgentSessionTurnContext = {
     /** Writes a note into the conversation for its clients; the same id again revises it. */
     writeNote?: (clientMessageId: string, body: AgentJournalPlainStatusItem) => Promise<void>,
     /** How the turn ended, as its completion says. */
-    ended?: TurnEndedVerdict
+    ended?: TurnEndedVerdict,
+    /** Persists self-edited home file keys into an already-receipted session record. */
+    recordBotContextKeys?: (keys: AgentSessionBotContextKeys) => void
   ) => void
   /** A turn's reply is final: told once when the turn ends, before work it started finishes.
    *  `turnEnded` waits for that work and never hears an end a later turn superseded meanwhile.
