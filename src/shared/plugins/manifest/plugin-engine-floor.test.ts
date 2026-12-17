@@ -6,7 +6,7 @@ import {
   pluginStatusBarItemPatchSchema
 } from '../contributions/plugin-status-bar-item-contribution'
 import { PLUGIN_SCHEMA_NEWEST_SINCE } from '../installation/plugin-host-version'
-import { parsePluginManifest } from './plugin-manifest'
+import { parseHostPluginManifest, parsePluginManifest } from './plugin-manifest'
 import { satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
 import { pluginEngineFloor } from './plugin-engine-floor'
 import {
@@ -99,6 +99,29 @@ describe('pluginEngineFloor for real panel icons', () => {
     // Why: the icon is dropped before this walk; pluginPanelIconEngineFloorError covers it.
     expect(floor({ path: 'M1. 2' })?.version).not.toBe(PLUGIN_PANEL_PATH_ICON_SINCE)
   })
+})
+
+it('requires a newer host for a sixth subscription even when the event name is old', () => {
+  const manifest = (orca: string, count: number) => ({
+    manifestVersion: 2,
+    execution: 'trusted-worker',
+    id: 'demo',
+    name: 'Demo',
+    version: '1.0.0',
+    engines: { orca },
+    main: 'worker.mjs',
+    contributes: {
+      events: Array.from({ length: count }, () => ({ on: 'editor.typography.changed' }))
+    }
+  })
+  const underdeclared = manifest('>=1.4.312', 6)
+  expect(parsePluginManifest(manifest('>=1.4.312', 5)).ok).toBe(true)
+  expect(parsePluginManifest(underdeclared)).toMatchObject({
+    ok: false,
+    error: expect.stringMatching(/engines\.orca.*1\.4\.313/)
+  })
+  expect(parseHostPluginManifest(underdeclared).ok).toBe(true)
+  expect(parsePluginManifest(manifest('>=1.4.313', 6)).ok).toBe(true)
 })
 
 describe('status bar item alignment', () => {
