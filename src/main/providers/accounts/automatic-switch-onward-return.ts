@@ -16,12 +16,7 @@ import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult
 } from './automatic-switch-adapter'
-import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
-import {
-  boundedSwitchAwait,
-  SWITCH_BOUNDED_TIMEOUT,
-  SWITCH_LOCAL_OP_TIMEOUT_MS
-} from './automatic-switch-onward'
+import { boundedSwitchAwait, SWITCH_BOUNDED_TIMEOUT } from './automatic-switch-onward'
 import type { AccountSwitchSettings, ManagedAccountLane } from './automatic-switch-reason'
 import {
   latestAccountReading,
@@ -74,7 +69,7 @@ type OnwardReturnDeps = Pick<
 >
 
 const superseded = new Error('Onward return superseded')
-const unsettled = new Error('Onward return still publishing')
+const unsettled = new Error('Onward return still publishing at the deadline')
 const signedOut = (a: Account | undefined) =>
   a?.signedOutAt !== undefined && a.lastAuthenticatedAt <= a.signedOutAt
 
@@ -157,23 +152,10 @@ export async function returnHostAfterOnwardStop(
     const moved = await req.commitAtCut(req.trigger, async () => {
       const selectP = deps.select(account.id, beforeCommit)
       const sel = await (selectP
-        ? boundedSwitchAwait(selectP, req.deadlineAt, deps.now).catch(async (error: unknown) => {
-            // beforeCommit refuses past the deadline, so only a select it already let through can
-            // still land; wait for its real outcome rather than trusting the saved pointer.
-            if (error !== SWITCH_BOUNDED_TIMEOUT || !committed) {
-              throw error
-            }
-            const late = await withTimeoutResult(
-              selectP.then(
-                (value) => ({ value }),
-                () => ({ value: undefined })
-              ),
-              SWITCH_LOCAL_OP_TIMEOUT_MS
-            )
-            if (!late.ok) {
-              throw unsettled
-            }
-            return late.value.value
+        ? boundedSwitchAwait(selectP, req.deadlineAt, deps.now).catch((error: unknown) => {
+            // beforeCommit refuses past the deadline, so a select still running then either never
+            // commits (the stop stands) or already did and may still be undone (no note yet).
+            throw error === SWITCH_BOUNDED_TIMEOUT && committed ? unsettled : error
           })
         : undefined)
       return sel?.activeAccountId === account.id

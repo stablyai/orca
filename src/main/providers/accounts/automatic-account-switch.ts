@@ -212,11 +212,13 @@ export async function switchAccountAfterLimit(
     )
     if ('reason' in next) {
       const stop = reasonResult(next.reason)
-      const visited = readHandledSwitchRoot(handled, cutIdOf(trigger)).visited
-      const req = { trigger, next, settings, visited, handled: affected, hop: onwardHop, launchEnv }
+      const req = { trigger, next, settings, handled: affected, hop: onwardHop, launchEnv }
       const back = onward && active && onwardFrom && { stoppedId: active.id, movedFrom: onwardFrom }
+      const visited = back && readHandledSwitchRoot(handled, cutIdOf(trigger)).visited
       const more = { deadlineAt, isCurrent: () => isCurrent(trigger), commitAtCut }
-      return back ? await returnHostAfterOnwardStop({ ...req, ...back, ...more, stop }, deps) : stop
+      return back && visited
+        ? await returnHostAfterOnwardStop({ ...req, ...back, ...more, stop, visited }, deps)
+        : stop
     }
     return await commitAtCut(trigger, async () => {
       if (!current() || deps.now() >= deadlineAt) {

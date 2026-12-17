@@ -8,6 +8,8 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import { encodeAccountCooldownKey } from '../../../shared/agent-accounts/account-cooldown-codec'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -50,9 +52,11 @@ import type { AutomaticSwitchAdapter, AutomaticSwitchProvider } from './automati
 import {
   automaticSwitchStopMarker,
   isSignedOutContinueAllowed,
-  onwardAdapterMethods
+  onwardAdapterMethods,
+  SWITCH_LOCAL_OP_TIMEOUT_MS
 } from './automatic-switch-onward'
 import { buildOnwardSwitchCut } from './automatic-switch-onward-cuts'
+import type { ManagedSwitchDeps } from './automatic-switch-onward-return'
 import { HostAccountMutationQueue, hostSelectionId } from './host-account-mutation-queue'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -95,6 +99,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   db.close()
   rmSync(dir, { recursive: true, force: true })
   vi.mocked(readFile).mockClear()
@@ -265,6 +270,8 @@ function makeScenario() {
     }
   }
   let beforeSelect: () => Promise<void> = async () => {}
+  let afterSelect: () => Promise<void> = async () => {}
+  let rateLimits: ManagedSwitchDeps['rateLimits'] = null
   const run = (cut: AutomaticAccountSwitchCut, now: number) =>
     switchAccountAfterLimit(
       {
@@ -279,7 +286,7 @@ function makeScenario() {
         saveState: (patch) => {
           settings = { ...settings, ...patch }
         },
-        rateLimits: null,
+        rateLimits,
         markSignedOut: (accountId, signedOutAt) =>
           queue.person(async () => {
             settings = {
@@ -298,6 +305,7 @@ function makeScenario() {
             await beforeSelect()
             beforeCommit(stillIdle)
             pick(id)
+            await afterSelect()
             return { activeAccountId: id }
           }),
         now: () => now
@@ -391,6 +399,12 @@ function makeScenario() {
     },
     gateSelect: (gate: () => Promise<void>) => {
       beforeSelect = gate
+    },
+    afterSelect: (hook: () => Promise<void>) => {
+      afterSelect = hook
+    },
+    cacheUsage: (cached: ManagedSwitchDeps['rateLimits']) => {
+      rateLimits = cached
     }
   }
 }
@@ -510,4 +524,85 @@ it('lets a person pick queued behind the return win over it', async () => {
   expect(s.settings().automaticAccountSwitchHandledCuts?.codex).toContain(
     automaticSwitchStopMarker(cutId)
   )
+})
+
+it('login guard: a cached sign-out on the limited origin vetoes the return without reading its login', async () => {
+  const s = makeScenario()
+  const { turnItemId, cutId } = await s.limitOnA()
+  const { onward } = s.failSignInOnB(turnItemId, cutId)
+  const signedOutReading = {
+    provider: 'codex',
+    updatedAt: NOW,
+    status: 'error',
+    error: 'signed out',
+    session: null,
+    weekly: null,
+    usageMetadata: {
+      readingAccount: { accountId: 'a', runtime: 'host', wslDistro: null },
+      signedOutAt: NOW - 1_000
+    }
+  } satisfies ProviderRateLimits
+  s.cacheUsage({
+    cachedAccountUsage: () =>
+      indexAccountUsageObservations<ProviderRateLimits>(null, [
+        { accountId: 'a', rateLimits: signedOutReading }
+      ])
+  })
+  vi.mocked(readFile).mockClear()
+
+  expect(await s.run(onward, NOW + 2_000)).toMatchObject({
+    reasons: [{ reason: 'all-cooling-down', onwardFrom: 'b@example.test' }]
+  })
+  expect(hostSelectionId('codex', s.settings())).toBe('b')
+  expect(s.authReadsOf('a')).toBe(0)
+})
+
+it('login guard: another account cooling down does not open the return for an origin rejected otherwise', async () => {
+  const s = makeScenario()
+  s.update({
+    codexManagedAccounts: s.settings().codexManagedAccounts.map((a) => ({
+      ...a,
+      signedOutAt: undefined
+    }))
+  })
+  const { turnItemId, cutId } = await s.limitOnA()
+  const { onward } = s.failSignInOnB(turnItemId, cutId)
+  const cCooldown = encodeAccountCooldownKey('codex', { kind: 'managed', id: 'c' })!
+  s.update({ accountCooldowns: { codex: { [cCooldown]: RESET } } })
+  writeFileSync(join(s.homeOf('a').path, 'auth.json'), codexAuth('x@example.test', 'x'))
+  vi.mocked(readFile).mockClear()
+
+  const result = await s.run(onward, NOW + 2_000)
+  expect(result).toMatchObject({ reasons: [{ onwardFrom: 'b@example.test' }] })
+  expect(result).not.toHaveProperty('movedTo')
+  expect(hostSelectionId('codex', s.settings())).toBe('b')
+  expect(s.authReadsOf('a')).toBe(1)
+})
+
+it('releases the cut at the original deadline when a committed return is still publishing', async () => {
+  const s = makeScenario()
+  const { turnItemId, cutId } = await s.limitOnA()
+  const { onward } = s.failSignInOnB(turnItemId, cutId)
+  let entered!: () => void
+  const publishing = new Promise<void>((resolve) => {
+    entered = resolve
+  })
+  s.afterSelect(async () => {
+    entered()
+    await new Promise<never>(() => {})
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+  let settled = false
+  const result = s.run(onward, NOW + 2_000).finally(() => {
+    settled = true
+  })
+  await publishing
+  expect(hostSelectionId('codex', s.settings())).toBe('a')
+  await vi.advanceTimersByTimeAsync(SWITCH_LOCAL_OP_TIMEOUT_MS - 1)
+  expect(settled).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(settled).toBe(true)
+  expect(await result).toBeUndefined()
+  expect(hostSelectionId('codex', s.settings())).toBe('a')
 })
