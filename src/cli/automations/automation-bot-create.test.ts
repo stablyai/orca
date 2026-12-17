@@ -1,6 +1,44 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { getBotAgentSetupEdit } from './automation-bot-create'
+import type { RuntimeClient } from '../runtime/client'
+import type { Automation } from '#shared/automations/automation-definition'
+import { editedBotTarget, getBotAgentSetupEdit, getBotTargetEditFlags, getBotTargetFlags } from './automation-bot-create'
+
+describe('--let-bot-react', () => {
+  it('sets it on create and edit, keeps the saved choice when omitted, and refuses on where it does nothing', async () => {
+    const call = vi.fn(async () => ({
+      result: { bots: [{ id: 'bot-1', name: 'ops-bot', agent: 'claude' }], threadReplies: false }
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getBotTargetFlags only calls client.call.
+    const client = { call } as unknown as RuntimeClient
+    const create = (extra: [string, string][]) =>
+      getBotTargetFlags(new Map([['bot', 'ops-bot'], ...extra]), client, undefined, { dtstart: 0 })
+
+    expect((await create([['let-bot-react', 'on']]))?.target).toEqual({
+      botId: 'bot-1',
+      runsIn: 'new',
+      resultsTo: 'chat',
+      letBotReact: true
+    })
+    await expect(
+      create([
+        ['runs-in', 'chat'],
+        ['let-bot-react', 'on']
+      ])
+    ).rejects.toThrow('--let-bot-react on needs --runs-in new and --results-to chat')
+    await expect(create([['let-bot-react', 'yes']])).rejects.toThrow(
+      '--let-bot-react must be on or off'
+    )
+
+    const saved: Pick<Automation, 'bot'> = {
+      bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat', letBotReact: true }
+    }
+    const edit = (flags: [string, string][]) =>
+      editedBotTarget(saved, getBotTargetEditFlags(new Map(flags)))
+    expect(edit([['results-to', 'none']])).toMatchObject({ resultsTo: 'none', letBotReact: true })
+    expect(edit([['let-bot-react', 'off']])?.letBotReact).toBe(false)
+  })
+})
 
 describe('getBotAgentSetupEdit', () => {
   it('returns undefined when no agent setup flags are passed', () => {
