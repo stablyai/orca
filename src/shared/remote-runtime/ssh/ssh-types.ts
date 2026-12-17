@@ -151,6 +151,7 @@ export type SshTargetAddResult = {
 }
 
 export type SshConfigImportResult = {
+  skippedConflicts?: number
   targets: SshTarget[]
   repoReadoptions: SshRepoReadoption[]
 }

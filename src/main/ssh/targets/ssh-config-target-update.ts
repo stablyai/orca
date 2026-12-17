@@ -20,17 +20,17 @@ export function sshConfigTargetUpdate(
   }
   // Skip unchanged writes/reports; stamp legacy imports as config-managed once.
   const keys = Object.keys(nextFields) as (keyof typeof nextFields)[]
+  const isDirty =
+    existing.source !== 'ssh-config' || keys.some((key) => existing[key] !== nextFields[key])
+  if (!isDirty) {
+    return null
+  }
   if (
     !original ||
     original.source !== existing.source ||
     keys.some((key) => original[key] !== existing[key])
   ) {
-    return null
-  }
-  const isDirty =
-    existing.source !== 'ssh-config' || keys.some((key) => existing[key] !== nextFields[key])
-  if (!isDirty) {
-    return null
+    return 'conflict' as const
   }
   return { ...nextFields, source: 'ssh-config' as const }
 }

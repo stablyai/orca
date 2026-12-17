@@ -235,9 +235,9 @@ export function registerSshTargetCrudHandlers(handle: RegisterSshRequest): void 
   handle('ssh:checkRemoveTarget', (args: { id: string }) => checkSshTargetRemoval(args.id))
 
   handle('ssh:importConfig', async (args?: { reAdopt?: boolean }) => {
-    const { targets, repoReadoptions } =
+    const { targets, repoReadoptions, skippedConflicts } =
       await getSshTargetRegistryStore()!.importFromSshConfig(args)
-    return { targets, repoReadoptions: publishRepoReadoptions(repoReadoptions) }
+    return { targets, skippedConflicts, repoReadoptions: publishRepoReadoptions(repoReadoptions) }
   })
 
   // Prefill the add-host form without importing targets; bulk sync belongs to Settings.

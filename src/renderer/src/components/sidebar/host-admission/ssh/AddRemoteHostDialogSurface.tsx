@@ -234,7 +234,7 @@ export function AddRemoteHostDialog({
           onOpenChange(null)
           return
         }
-        if (result.kind === 'already-synced') {
+        if (result.kind === 'already-synced' || result.kind === 'conflict') {
           // Reuse the loader to retain filtering and generation guards against in-flight searches.
           await loadSshConfigHosts(configSearchQuery.current)
         }

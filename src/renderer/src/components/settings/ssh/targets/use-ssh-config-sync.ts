@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { sshSyncConflictMessage } from './ssh-sync-conflict-message'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -25,7 +26,9 @@ export function useSshConfigSync(onSynced: () => Promise<void>): {
       useAppStore.getState().recordSshRepoReadoptions(result.repoReadoptions)
       recordFeatureInteraction('ssh')
       if (mountedRef.current) {
-        if (result.targets.length === 0) {
+        if (result.skippedConflicts) {
+          toast.warning(sshSyncConflictMessage(result.targets.length))
+        } else if (result.targets.length === 0) {
           toast(
             t('auto.components.settings.SshPane.alreadyInSync', '~/.ssh/config already in sync')
           )

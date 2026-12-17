@@ -1,7 +1,11 @@
 import { sshConfigTargetUpdate } from './ssh-config-target-update'
 import { readSshConfigForImport } from '../config/ssh-config-worker-client'
 import type { Store } from '../../persistence/loading-store/store'
-import type { SshRepoReadoption, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type {
+  SshConfigImportResult,
+  SshRepoReadoption,
+  SshTarget
+} from '../../../shared/remote-runtime/ssh/ssh-types'
 
 import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-config-alias'
 import { isLegacyConfigImportTarget } from '../../../shared/remote-runtime/ssh/ssh-target-source'
@@ -162,9 +166,7 @@ export class SshConnectionStore {
    * Sync config-managed targets in place, including rotated ports; reserve manual aliases untouched.
    * Skips a new alias whose resolved route an existing target already has. Returns its own readoptions.
    */
-  importFromSshConfig(options?: {
-    reAdopt?: boolean
-  }): Promise<{ targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] }> {
+  importFromSshConfig(options?: { reAdopt?: boolean }): Promise<SshConfigImportResult> {
     // A removal while queued or reading must win, even after a re-add of the same alias.
     const restoredAliases = new Set(
       options?.reAdopt ? this.store.getDeletedSshConfigAliases().map(normalizeSshConfigAlias) : []
@@ -313,15 +315,20 @@ export class SshConnectionStore {
     configHosts: SshConfigHost[],
     routeDuplicates: ReadonlySet<string>,
     originalTargets: ReadonlyMap<string, SshTarget>
-  ): { targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] } {
+  ): SshConfigImportResult {
     const readoptions: SshRepoReadoption[] = []
     const { candidates, syncableByAlias } = this.planSshConfigImport(configHosts)
     const changed: SshTarget[] = []
+    let skippedConflicts = 0
 
     for (const { alias, candidate } of candidates) {
       const existing = syncableByAlias.get(alias)
       if (existing) {
         const update = sshConfigTargetUpdate(originalTargets.get(existing.id), existing, candidate)
+        if (update === 'conflict') {
+          skippedConflicts++
+          continue
+        }
         if (!update) {
           continue
         }
@@ -345,6 +352,6 @@ export class SshConnectionStore {
       }
     }
 
-    return { targets: changed, repoReadoptions: readoptions }
+    return { targets: changed, repoReadoptions: readoptions, skippedConflicts }
   }
 }

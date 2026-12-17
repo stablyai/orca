@@ -162,7 +162,7 @@ it('leaves a directly added config successor untouched by an older read', async 
     proxyCommand: 'new-proxy'
   })
   held.resume()
-  await pending
+  expect(await pending).toMatchObject({ targets: [], skippedConflicts: 1 })
   await rebound.refreshSshRouteSnapshot()
   expect(rebound.listTargets()).toEqual([replacement])
 })
@@ -178,8 +178,16 @@ it('preserves an edit to the same target until the next fresh sync', async () =>
     username: 'fixture',
     source: 'ssh-config'
   })
+  old.addTarget({
+    label: 'beta',
+    configHost: 'beta',
+    host: '127.0.0.1',
+    port: 22,
+    username: 'fixture',
+    source: 'ssh-config'
+  })
   const held = holdFirstRead(
-    'Host alpha\n HostName 127.0.0.2\n IdentityFile old-key\n ProxyCommand old-proxy',
+    'Host alpha\n HostName 127.0.0.2\n IdentityFile old-key\n ProxyCommand old-proxy\nHost beta\n HostName 127.0.0.5',
     'Host alpha\n HostName 127.0.0.4'
   )
   const pending = old.importFromSshConfig()
@@ -188,9 +196,13 @@ it('preserves an edit to the same target until the next fresh sync', async () =>
   const edit = { host: '127.0.0.3', port: 2222, identityFile: 'new-key', proxyCommand: 'new-proxy' }
   rebound.updateTarget(initial.id, edit)
   held.resume()
-  await pending
+  expect(await pending).toMatchObject({ targets: [{ configHost: 'beta' }], skippedConflicts: 1 })
   expect(rebound.getTarget(initial.id)).toMatchObject(edit)
-  await rebound.importFromSshConfig()
+  expect(await rebound.importFromSshConfig()).toMatchObject({
+    targets: [{ host: '127.0.0.4' }],
+    skippedConflicts: 0
+  })
+  expect(await rebound.importFromSshConfig()).toMatchObject({ targets: [], skippedConflicts: 0 })
   await rebound.refreshSshRouteSnapshot()
   expect(rebound.getTarget(initial.id)?.host).toBe('127.0.0.4')
 })

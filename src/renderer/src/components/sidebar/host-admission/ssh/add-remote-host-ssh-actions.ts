@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { sshSyncConflictMessage } from '../../../settings/ssh/targets/ssh-sync-conflict-message'
 import { translate } from '@/i18n/i18n'
 import {
   getDefaultSshTargetLabel,
@@ -10,6 +11,7 @@ import {
 import { formatSshErrorOrFallback } from '../../../settings/ssh/targets/ssh-user-facing-error'
 import {
   SSH_CONFIG_HOST_RESULT_LIMIT,
+  type SshConfigImportResult,
   type SshConfigHostSummary,
   type SshConfigHostListArgs,
   type SshConfigHostListResult,
@@ -27,10 +29,7 @@ type SshApi = {
   addTarget: (args: { target: SshTargetCreateInput }) => Promise<SshTargetAddResult>
   listConfigHosts: (args?: SshConfigHostListArgs) => Promise<SshConfigHostListResult>
   resolveConfigHost: (args: { alias: string }) => Promise<SshConfigHostResolution | null>
-  importConfig: (args?: { reAdopt?: boolean }) => Promise<{
-    targets: SshTarget[]
-    repoReadoptions: SshRepoReadoption[]
-  }>
+  importConfig: (args?: { reAdopt?: boolean }) => Promise<SshConfigImportResult>
 }
 
 /** `ssh` is this client's own API or a paired server's (whose hosts never touch local metadata). */
@@ -161,13 +160,22 @@ export async function addAllSshConfigHostsToOrca({
   recordSshRepoReadoptions: (readoptions: readonly SshRepoReadoption[]) => void
   setSshTargetsMetadata: (targets: SshTarget[]) => void
   recordFeatureInteraction: (feature: 'ssh') => void
-}): Promise<{ kind: 'added'; count: number } | { kind: 'already-synced' } | { kind: 'failed' }> {
+}): Promise<
+  | { kind: 'added'; count: number }
+  | { kind: 'conflict' }
+  | { kind: 'already-synced' }
+  | { kind: 'failed' }
+> {
   try {
     // Import only newly counted hosts; re-adopting deleted aliases remains an explicit Settings action.
     const result = await ssh.importConfig()
     recordSshRepoReadoptions(result.repoReadoptions)
     setSshTargetsMetadata(await ssh.listTargets())
     recordFeatureInteraction('ssh')
+    if (result.skippedConflicts) {
+      toast.warning(sshSyncConflictMessage(result.targets.length))
+      return { kind: 'conflict' }
+    }
     if (result.targets.length === 0) {
       toast(
         translate(
