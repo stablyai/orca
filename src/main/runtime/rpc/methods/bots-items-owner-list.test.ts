@@ -474,3 +474,150 @@ it('keeps the paired accountId as viewer with a fallback name when a paired clai
     person: { accountId: 'acct-quinn', name: 'Teammate' }
   })
 })
+
+it('keeps teammate scope and chat boundaries on needsYouOnly and returns only needs_you items without links', async () => {
+  const store = BotItemsStore.open(':memory:')
+  stores.push(store)
+  const addItem = (
+    botId: string,
+    chatId: string,
+    title: string,
+    actsForAccounts: string[] | null,
+    status: 'planned' | 'working' | 'waiting' | 'needs_you' | 'done' | 'canceled'
+  ) => {
+    const actor: BotItemBotActor = { kind: 'bot', botId, chatId }
+    const { uid } = store.add(
+      {
+        ownerBotId: botId,
+        chatId,
+        source: { kind: 'home', title: null },
+        actsForAccounts,
+        title,
+        status: status === 'planned' ? 'planned' : 'working',
+        links: [{ kind: 'dispatch', ref: `ctx_${title.replaceAll(/\W+/g, '_')}` }]
+      },
+      actor
+    )
+    if (status === 'needs_you') {
+      store.set(uid, { status: 'needs_you', comment: `Question for ${title}` }, actor)
+    } else if (status === 'waiting') {
+      store.set(uid, { status: 'waiting', note: 'Waiting on CI' }, actor)
+    } else if (status === 'done') {
+      store.set(uid, { status: 'done', note: 'Closed' }, actor)
+    } else if (status === 'canceled') {
+      store.set(uid, { status: 'canceled', reason: 'Closed' }, actor)
+    }
+    return uid
+  }
+
+  addItem('bot-1', 'chat-1', 'Alice needs you chat-1', ['acct-a'], 'needs_you')
+  addItem('bot-1', 'chat-2', 'Alice needs you chat-2', ['acct-a'], 'needs_you')
+  addItem('bot-1', 'chat-1', 'Alice planned', ['acct-a'], 'planned')
+  addItem('bot-1', 'chat-1', 'Alice working', ['acct-a'], 'working')
+  addItem('bot-1', 'chat-1', 'Alice waiting', ['acct-a'], 'waiting')
+  addItem('bot-1', 'chat-1', 'Alice done', ['acct-a'], 'done')
+  addItem('bot-1', 'chat-1', 'Alice canceled', ['acct-a'], 'canceled')
+  addItem('bot-1', 'chat-1', 'Dana needs you', ['acct-d'], 'needs_you')
+  addItem('bot-1', 'chat-1', 'Owner needs you', null, 'needs_you')
+  addItem('bot-2', 'chat-1', 'Other bot Alice needs you', ['acct-a'], 'needs_you')
+
+  const method = BOT_ITEMS_OWNER_METHODS.find((entry) => entry.name === 'bots.items.owner.list')!
+  const includeLinksCalls: (boolean | undefined)[] = []
+  const teammateContext = {
+    callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-a' },
+    runtime: {
+      bots: { assertEnabled: () => {}, list: () => [BOT] },
+      botItems: {
+        store: () => store,
+        views: async (
+          records: readonly BotItemRecord[],
+          _summary?: boolean,
+          _withWaitingAsks?: boolean,
+          viewer?: string,
+          includeLinks?: boolean
+        ) => {
+          includeLinksCalls.push(includeLinks)
+          const viewRows = store.viewRows(
+            records.map((r) => r.uid),
+            false,
+            viewer,
+            includeLinks
+          )
+          return records.map((record) => ({
+            uid: record.uid,
+            title: record.title,
+            status: record.status,
+            links: viewRows.links[record.uid] ?? []
+          }))
+        }
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list handler reads only these context fields.
+  const rpcContext = teammateContext as unknown as RpcContext
+
+  const allAlice = await method.handler(
+    method.params.parse({ botId: 'bot-1', needsYouOnly: true, summary: true }),
+    rpcContext
+  )
+  expect(allAlice.items.map((item) => item.title).toSorted()).toEqual([
+    'Alice needs you chat-1',
+    'Alice needs you chat-2'
+  ])
+  expect(allAlice.items.every((item) => item.status === 'needs_you')).toBe(true)
+  expect(allAlice.items.every((item) => item.links.length === 0)).toBe(true)
+  expect(allAlice.counts).toEqual({})
+  expect(includeLinksCalls).toEqual([false])
+
+  const chatOneOnly = await method.handler(
+    method.params.parse({ botId: 'bot-1', chatId: 'chat-1', needsYouOnly: true, summary: true }),
+    rpcContext
+  )
+  expect(chatOneOnly.items.map((item) => item.title)).toEqual(['Alice needs you chat-1'])
+  expect(chatOneOnly.counts).toEqual({})
+})
+
+it('skips redundant per-page count scans in allOpenItems while preserving exact counts', async () => {
+  const store = BotItemsStore.open(':memory:')
+  stores.push(store)
+  for (let i = 0; i < 205; i += 1) {
+    store.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: null },
+        title: `Open ${i}`,
+        status: 'working',
+        links: []
+      },
+      AGENT
+    )
+  }
+  const listCalls: { statuses: readonly string[]; skipCounts?: boolean }[] = []
+  const wrappedStore = {
+    list: async (query: Parameters<BotItemsStore['list']>[0]) => {
+      listCalls.push({ statuses: query.statuses, skipCounts: query.skipCounts })
+      return store.list(query)
+    }
+  }
+  const method = BOT_ITEMS_OWNER_METHODS.find((entry) => entry.name === 'bots.items.owner.list')!
+  const context = {
+    runtime: {
+      bots: { assertEnabled: () => {}, list: () => [BOT] },
+      botItems: {
+        store: () => wrappedStore,
+        views: async (records: readonly BotItemRecord[]) =>
+          records.map((record) => ({ uid: record.uid, title: record.title, status: record.status }))
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list handler reads only these context fields.
+  const read = await method.handler(method.params.parse({ botId: 'bot-1' }), context as RpcContext)
+
+  expect(read.items).toHaveLength(205)
+  expect(read.counts).toEqual({ working: 205 })
+  // Three open-item pages (listPageMax=100) all skip counts; only the final closed-items call computes counts.
+  expect(listCalls).toHaveLength(4)
+  expect(listCalls.slice(0, 3).every((call) => call.skipCounts === true)).toBe(true)
+  expect(listCalls[3]?.skipCounts).toBeUndefined()
+})
