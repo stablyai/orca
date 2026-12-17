@@ -5,6 +5,7 @@ import { afterEach, expect, it } from 'vitest'
 import { installWorkspaceAccountPinStore } from '../../../providers/accounts/workspace-account-pin'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { pinnedClaudePointer } from './claude-profile-project-pin'
+import { claudeHostLaunchPreparation } from './claude-account-usage-preparation'
 import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
 
 const roots: string[] = []
@@ -49,5 +50,10 @@ it('leaves an open pinned pane refusing, not on System default, after its accoun
 
   await router.removeAccount('acct-a')
 
+  expect(readFileSync(pin.pointer, 'utf8')).toBe('unavailable')
+
+  // A launch that captured the account before removal finishes setup, which recreates its folder.
+  mkdirSync(router.accountHome('acct-a'), { recursive: true })
+  expect(() => claudeHostLaunchPreparation(router, null, 'acct-a')).toThrow()
   expect(readFileSync(pin.pointer, 'utf8')).toBe('unavailable')
 })

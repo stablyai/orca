@@ -22,6 +22,8 @@ export type StructuredClaudeAccountHomeDeps = {
   purpose?: 'identity'
   /** The chat's workspace; it or its project may pin an account over the selection. */
   worktreeId?: string
+  /** The pin a launch already read, so its probe and its spawn cannot follow different edits. */
+  pin?: string | null
   getClaudeConfigDirectory: (
     target: { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
   ) => string | null | undefined
@@ -32,7 +34,11 @@ export async function resolveStructuredClaudeAccountHomePath(
 ): Promise<string> {
   // Why only an account: System default keeps the launch-env and configured homes below.
   const router = deps.wslDistro ? undefined : getClaudeProfileRouter()
-  const pinned = router ? claudePinnedAccountId(router, { worktreeId: deps.worktreeId }) : null
+  const pinned = !router
+    ? null
+    : deps.pin !== undefined
+      ? deps.pin
+      : claudePinnedAccountId(router, { worktreeId: deps.worktreeId })
   const accountHome = router
     ? await claudeRoutedHomeAsync(
         router,

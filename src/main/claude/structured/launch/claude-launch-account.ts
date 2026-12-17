@@ -7,6 +7,8 @@ import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-s
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { claudePinnedAccountId } from '../../../claude-accounts/profiles/routing/claude-profile-project-pin'
+import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 /** A WSL host has no local router; its desktop sends the profile pointer for every account choice. */
 export async function followsDesktopClaudeSelection(
@@ -21,6 +23,19 @@ export async function followsDesktopClaudeSelection(
   )
 }
 
+/** A launch reads its workspace's pin once: the flag probe and the spawn must run as one account. */
+export type ClaudeLaunchPinTarget = AccountPinTarget & { probedPin?: string | null }
+
+export function claudeLaunchPinTarget(
+  router: Pick<ClaudeProfileRouter, 'savedAccount'> | undefined,
+  worktreeId: string | undefined
+): ClaudeLaunchPinTarget {
+  return {
+    ...(worktreeId ? { worktreeId } : {}),
+    probedPin: router ? claudePinnedAccountId(router, { worktreeId }) : null
+  }
+}
+
 /** The account a launch runs under is its workspace's or project's pin, else the current
  *  selection; the receipt records what it used. */
 export async function prepareClaudeLaunchAccount(
@@ -30,13 +45,22 @@ export async function prepareClaudeLaunchAccount(
   env: Record<string, string>,
   recordHome: string,
   followDesktopSelection = false,
-  pinTarget?: AccountPinTarget
+  pinTarget?: ClaudeLaunchPinTarget
 ): Promise<ClaudeAccountRecipe> {
   if (!router) {
     const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
     return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
   }
   const preparation = await router.prepareLaunch(pinTarget)
+  if (
+    pinTarget?.probedPin !== undefined &&
+    (preparation.pinnedAccountId ?? null) !== pinTarget.probedPin
+  ) {
+    // The flags were checked as another account; launching would apply its refusals to this one.
+    throw new AgentSessionPreSpawnError(new Error('claude account pin changed during launch'), {
+      reason: 'accountSwitchInProgress'
+    })
+  }
   if (preparation.provenance === 'system' && preparation.pinnedAccountId) {
     // System default holds the pinned login, so a configured launch directory must not override it.
     const userConfigDir = router.userConfigDirAsSet()
@@ -68,14 +92,15 @@ export async function withClaudeLaunchAccountPin(
   env: Record<string, string>,
   recordHome: string,
   followDesktopSelection = false,
-  worktreeId?: string
+  pinTarget: ClaudeLaunchPinTarget = {}
 ): Promise<Record<string, string>> {
   const home = router
     ? await resolveStructuredClaudeAccountHomePath({
         launchEnv: env,
         wslDistro: null,
         purpose: 'identity',
-        ...(worktreeId ? { worktreeId } : {}),
+        ...(pinTarget.worktreeId ? { worktreeId: pinTarget.worktreeId } : {}),
+        ...(pinTarget.probedPin !== undefined ? { pin: pinTarget.probedPin } : {}),
         getClaudeConfigDirectory: () => router.systemDefaultHome()
       })
     : followDesktopSelection

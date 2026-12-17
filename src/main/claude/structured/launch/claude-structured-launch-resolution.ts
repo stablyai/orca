@@ -2,6 +2,7 @@ import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
+  claudeLaunchPinTarget,
   prepareClaudeLaunchAccount,
   withClaudeLaunchAccountPin
 } from './claude-launch-account'
@@ -155,6 +156,7 @@ export function claudeStructuredLaunchPart(
       !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
     // Overlap the version probe with remaining launch preparation.
     const probeEnv = await claudeProbeEnvAsync(sources)
+    const pinTarget = claudeLaunchPinTarget(router, record.location.workspaceId)
     const probeLaunch = {
       command: sources.command,
       prefixArgs: sources.prefixArgs,
@@ -164,7 +166,7 @@ export function claudeStructuredLaunchPart(
         probeEnv,
         accountHome.path,
         followDesktopSelection,
-        record.location.workspaceId
+        pinTarget
       )
     }
     const launchFlags = resolveClaudeLaunchFlags(
@@ -241,7 +243,7 @@ export function claudeStructuredLaunchPart(
       baseEnv,
       accountHome.path,
       followDesktopSelection,
-      { worktreeId: record.location.workspaceId }
+      pinTarget
     )
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.

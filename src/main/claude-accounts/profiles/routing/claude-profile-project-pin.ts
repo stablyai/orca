@@ -1,7 +1,10 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { pinnedAccountIdForLaunch } from '../../../providers/accounts/workspace-account-pin'
+import {
+  pinnedAccountIdForLaunch,
+  pinnedAccountUnavailable
+} from '../../../providers/accounts/workspace-account-pin'
 import {
   SYSTEM_DEFAULT_ACCOUNT_PIN,
   type AccountPinTarget
@@ -62,9 +65,36 @@ export function claudeLaunchPinnedAccountId(
   return accountId
 }
 
+/** Before setup, which would recreate a removed folder: a launch that waited keeps its captured
+ *  account rather than re-resolving the workspace pin, so a removal meanwhile refuses it. */
+export function revalidatedPin(
+  router: Pick<ClaudeProjectPinRouter, 'savedAccount'>,
+  pin: string | null,
+  removals: { wait(accountId: string): Promise<void> | undefined }
+): string | null {
+  if (
+    pin &&
+    pin !== SYSTEM_DEFAULT_ACCOUNT_PIN &&
+    (!router.savedAccount(pin) || removals.wait(pin))
+  ) {
+    throw pinnedAccountUnavailable('claude')
+  }
+  return pin
+}
+
 // A file, not a folder, so account-home listings of this directory skip it.
 const accountPointer = (profilesDir: string, accountId: string): string =>
   join(profilesDir, `pinned-account-${accountId}`)
+
+const RETIRED_POINTER = 'unavailable'
+
+/** Removal retires the pointer; a launch that captured the account before removal must refuse
+ *  rather than overwrite the refusal open panes still read. Account ids are never reused. */
+function assertClaudePointerNotRetired(pointer: string): void {
+  if (existsSync(pointer) && readFileSync(pointer, 'utf8') === RETIRED_POINTER) {
+    throw pinnedAccountUnavailable('claude')
+  }
+}
 
 /** Each pinned account keeps its own pointer outside its folder, so its panes ignore the selection
  *  and removal can leave a refusal behind. Null writes the pointer of a pin that cannot run. */
@@ -77,11 +107,14 @@ export function writeClaudeProjectPointer(
     accountId === null || system
       ? join(dirname(router.pointerPath), system ? 'pinned-system-default' : 'pinned-unavailable')
       : accountPointer(dirname(router.pointerPath), accountId)
+  if (accountId !== null && !system) {
+    assertClaudePointerNotRetired(pointer)
+  }
   // Empty runs System default, which a covered account's login already is; a value that names no
   // folder makes the shell's `claude` refuse rather than run another login.
   const home =
     accountId === null
-      ? 'unavailable'
+      ? RETIRED_POINTER
       : system || router.coveredBySystemDefault(accountId)
         ? ''
         : router.accountHome(accountId)
@@ -94,7 +127,7 @@ export function writeClaudeProjectPointer(
 export function retireClaudeProjectPointer(dataRoot: string, accountId: string): void {
   const pointer = accountPointer(join(dataRoot, 'claude-profiles'), accountId)
   if (existsSync(pointer)) {
-    writeClaudePointerFile(pointer, 'unavailable')
+    writeClaudePointerFile(pointer, RETIRED_POINTER)
   }
 }
 
@@ -115,6 +148,10 @@ export function pinnedClaudePointer(
     accountId = claudeLaunchPinnedAccountId(router, target)
     if (!accountId) {
       return { accountId: null, pointer: selectionPointer }
+    }
+    if (accountId !== SYSTEM_DEFAULT_ACCOUNT_PIN) {
+      const pointer = accountPointer(dirname(router.pointerPath), accountId)
+      assertClaudePointerNotRetired(pointer)
     }
   } catch (error) {
     console.warn('[claude-profile] Could not use the workspace account pin:', error)

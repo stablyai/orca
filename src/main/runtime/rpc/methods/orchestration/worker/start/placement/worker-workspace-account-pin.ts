@@ -1,10 +1,30 @@
 import {
+  agentAccountPinField,
   REPO_AGENT_ACCOUNT_FIELDS,
   type AgentAccountPinUpdates
 } from '../../../../../../../../shared/agent-accounts/agent-account-pin'
+import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { folderIdOfSelector } from '../../../../../../../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { RpcCallerScope } from '../../../../../callers/rpc-caller-scope'
+
+/** `--account` sets only the started agent's account; another provider's pin is never written here. */
+export function assertWorkerAccountPinForAgent(
+  params: AgentAccountPinUpdates,
+  agent: TuiAgent | undefined
+): void {
+  const own = agent === 'claude' || agent === 'codex' ? agentAccountPinField(agent) : undefined
+  const foreign = REPO_AGENT_ACCOUNT_FIELDS.filter(
+    (field) => params[field] !== undefined && field !== own
+  )
+  if (foreign.length > 0) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      `--account sets only the account of the agent being started; ${foreign.join(', ')} does not belong to it.`
+    )
+  }
+}
 
 /** `--account` on an existing workspace: saved on the one this host resolved for the worker. */
 export async function saveWorkerWorkspaceAccountPin(

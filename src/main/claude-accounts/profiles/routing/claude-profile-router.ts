@@ -199,7 +199,7 @@ export class ClaudeProfileRouter {
     }
     // Login changes since publication can change the route.
     this.writePointer()
-    const profile = this.routedProfile(pinned)
+    const profile = this.routedProfile(claudePin.revalidatedPin(this, pinned, this.removalLock))
     if (profile) {
       await profileLifecycle.prepareClaudeProfileForLaunch(
         profile,
