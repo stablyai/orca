@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import en from '@/i18n/locales/en.json'
 import { formatPullRequestHeaderAge } from '../../checks-panel/presentation/pull-request-sidebar-header'
-import { selectPullRequestAiActions, shouldUseAutoMergePrimary } from './HostedReviewStateActions'
+import {
+  canDeleteReviewWorkspace,
+  selectPullRequestAiActions,
+  shouldUseAutoMergePrimary
+} from './HostedReviewStateActions'
 import {
   PULL_REQUEST_HEADER_MAX_ACTION_CHARS,
   resolvePullRequestHeaderMergeAction
@@ -25,6 +29,12 @@ describe('PR sidebar primary actions and header age', () => {
     expect(formatPullRequestHeaderAge('2026-12-15T11:31:00Z', now)).toBe('29m ago')
     expect(formatPullRequestHeaderAge('2026-12-09T12:00:00Z', now)).toBe('6d ago')
     expect(formatPullRequestHeaderAge(null, now)).toBeNull()
+  })
+
+  it('offers Delete Workspace on a merged or closed PR only for a linked workspace', () => {
+    expect(canDeleteReviewWorkspace({ isMainWorktree: false })).toBe(true)
+    expect(canDeleteReviewWorkspace({ isMainWorktree: true })).toBe(false)
+    expect(canDeleteReviewWorkspace({ isMainWorktree: false }, true)).toBe(false)
   })
 
   it('keeps header merge label short across auto-merge and queue states without disabling on click', () => {
