@@ -30,6 +30,7 @@ import {
 import { NativeChatSubagentSheet } from './NativeChatSubagentSheet'
 import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
 import { NativeChatSubagentSheetHost } from './NativeChatSubagentSheetLayer'
+import { NativeChatAwaitingAnswerContext } from '../messages/disclosure/native-chat-awaiting-answer'
 
 /** Where focus goes once the sheet closes: what opened it, else its roster entry or strip row, else the composer. */
 function returnFocusTarget(
@@ -185,13 +186,15 @@ export function NativeChatSubagentTranscripts({
         <NativeChatSlackPeopleContext value={slackPeople}>
           {/* A sheet opened over an open image viewer takes the focus the viewer gives up. */}
           <NativeChatGalleryCoveredFocusContext value={sheetView}>
-            <NativeChatMessageList
-              {...props}
-              session={mainSession}
-              journalItems={mainItems}
-              isVisible={isVisible && shown === null}
-              subagentView={main}
-            />
+            <NativeChatAwaitingAnswerContext value={waiting === null}>
+              <NativeChatMessageList
+                {...props}
+                session={mainSession}
+                journalItems={mainItems}
+                isVisible={isVisible && shown === null}
+                subagentView={main}
+              />
+            </NativeChatAwaitingAnswerContext>
           </NativeChatGalleryCoveredFocusContext>
         </NativeChatSlackPeopleContext>
       </div>
