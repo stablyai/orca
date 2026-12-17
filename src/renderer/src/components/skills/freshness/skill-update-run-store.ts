@@ -59,7 +59,7 @@ const slots = new Map<string, RunSlot>()
 const detached = new Set<RunSlot>()
 const listeners = new Set<() => void>()
 // The status bar reports the run the user started last, whichever host it ran on.
-let latestTargetKey: string | null = null
+let latestForeground: RunSlot | null = null
 
 /** How long a finished run keeps its green check in the status bar. */
 export const SKILL_UPDATE_SUCCESS_LINGER_MS = 4000
@@ -90,7 +90,7 @@ function beginRun(target: BundledSkillTarget, names: string[], background = fals
   }
   slots.set(targetKey, slot)
   if (!background) {
-    latestTargetKey = targetKey
+    latestForeground = slot
   }
   emit()
   // A subscriber can replace the registration before the request starts.
@@ -103,8 +103,8 @@ function beginRun(target: BundledSkillTarget, names: string[], background = fals
 function removeRun(key: string, slot: RunSlot): void {
   clearSuccessTimer(slot)
   slots.delete(key)
-  if (latestTargetKey === key) {
-    latestTargetKey = null
+  if (latestForeground === slot && !detached.has(slot)) {
+    latestForeground = null
   }
   emit()
 }
@@ -199,8 +199,8 @@ export function useSkillUpdateRun(targetKey: string | null): SkillUpdateRun {
 
 /** The status bar's run: the user's latest foreground run; silent updates never show. */
 export function getLatestSkillUpdateRun(): SkillUpdateRun {
-  const run = getSkillUpdateRun(latestTargetKey)
-  return run.state === 'running' && run.background ? IDLE : run
+  const run = latestForeground?.run
+  return run && run.state !== 'idle' && slots.get(run.targetKey) === latestForeground ? run : IDLE
 }
 
 export function useLatestSkillUpdateRun(): SkillUpdateRun {
@@ -254,8 +254,11 @@ export async function startSkillUpdateRun(request: {
       message: readIpcErrorDetail(error) ?? String(error)
     })
   )
-  detached.delete(slot)
   if (slots.get(targetKey) !== slot) {
+    detached.delete(slot)
+    if (latestForeground === slot) {
+      latestForeground = null
+    }
     reportRetiredRun(slot)
   } else if (!slot.holdsHost || !retireStaleRun(targetKey, slot)) {
     scheduleSuccessLinger(targetKey)
@@ -298,8 +301,9 @@ export function acknowledgeSkillUpdateRun(targetKey: string): void {
 }
 
 export function acknowledgeLatestSkillUpdateRun(): void {
-  if (latestTargetKey) {
-    acknowledgeSkillUpdateRun(latestTargetKey)
+  const run = getLatestSkillUpdateRun()
+  if (run.state !== 'idle') {
+    acknowledgeSkillUpdateRun(run.targetKey)
   }
 }
 
@@ -311,5 +315,5 @@ export function _resetSkillUpdateRunStore(): void {
   slots.clear()
   detached.clear()
   listeners.clear()
-  latestTargetKey = null
+  latestForeground = null
 }
