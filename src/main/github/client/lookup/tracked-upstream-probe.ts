@@ -15,6 +15,7 @@ import {
   readTrackedUpstreamConfigSignature,
   type TrackedUpstreamBranch,
   type TrackedUpstreamRoute,
+  type TrackedUpstreamSnapshotCacheEntry,
   type TrackedUpstreamSnapshotProbeResult
 } from './tracked-upstream-cache'
 
@@ -38,7 +39,8 @@ export async function probeTrackedUpstreamSnapshot(
   connectionId?: string | null,
   localGitOptions: TrackedUpstreamLocalGitOptions = {},
   reviewBranchName?: string,
-  route: TrackedUpstreamRoute = getTrackedUpstreamRoute(repoPath, connectionId, localGitOptions)
+  route: TrackedUpstreamRoute = getTrackedUpstreamRoute(repoPath, connectionId, localGitOptions),
+  previous?: TrackedUpstreamSnapshotCacheEntry
 ): Promise<TrackedUpstreamSnapshotProbeResult> {
   let routeChanged = false
   const observeGitRuntime = (runsIn: string): void => {
@@ -59,11 +61,20 @@ export async function probeTrackedUpstreamSnapshot(
     observeGitRuntime,
     ...(process.platform === 'win32' ? { canStart: () => !routeChanged } : {})
   }
-  let { probeFailed, rawUpstreamsByBranchName } = await probeRawTrackedUpstreamBranches(
-    repoPath,
-    connectionId,
-    gitOptions
-  )
+  const reusable =
+    reviewBranchName &&
+    startingGitConfigSignature &&
+    previous?.gitConfigSignature === startingGitConfigSignature &&
+    previous.expiresAt > Date.now() &&
+    previous.rawUpstreamsByBranchName?.has(reviewBranchName)
+      ? {
+          rawUpstreamsByBranchName: previous.rawUpstreamsByBranchName,
+          expiresAt: previous.expiresAt,
+          probeFailed: false
+        }
+      : undefined
+  let { probeFailed, rawUpstreamsByBranchName } =
+    reusable ?? (await probeRawTrackedUpstreamBranches(repoPath, connectionId, gitOptions))
   let reviewSourceResolver: GitReviewBranchSourceResolver | undefined
   if (reviewBranchName && !probeFailed && !routeChanged) {
     try {
@@ -93,8 +104,8 @@ export async function probeTrackedUpstreamSnapshot(
   const torn = startingGitConfigSignature !== endingGitConfigSignature
   const coherent = routeIsCurrent() && !torn
   return {
-    // Joined callers and the published entry share the deadline from probe completion.
-    expiresAt: Date.now() + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
+    // Adding review config must not extend the lifetime of the original refs.
+    expiresAt: reusable?.expiresAt ?? Date.now() + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
     // Do not cache failed or incoherent snapshots; later lookups must be able to retry.
     cacheable: coherent && !probeFailed,
     coherent,

@@ -442,13 +442,22 @@ describe('tracked upstream snapshot concurrency', () => {
     })
   })
 
+  it('does not renew the refs deadline when adding a review resolver', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    await publishUpstreamOnly()
+    now.mockReturnValue(2000)
+    const review = getReviewBranchSource(REPO, 'feature')
+    await answerResolver('fork')
+    await expect(review).resolves.toMatchObject({ remoteName: 'fork' })
+    expect(entryFor()?.expiresAt).toBe(1000 + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS)
+  })
+
   it('keeps a valid upstream entry when the review-resolver upgrade fails', async () => {
     await publishUpstreamOnly()
     const entry = entryFor()
     const review = expect(getReviewBranchSource(REPO, 'feature')).rejects.toThrow(
       'Cannot establish the branch review source'
     )
-    await answerRefs('refs/remotes/origin/feature')
     ;(await take('config')).reject(new Error('config unreadable'))
     await review
     expect(entryFor()).toBe(entry)
@@ -576,7 +585,9 @@ describe('tracked upstream snapshot concurrency', () => {
     expect(entryFor()?.rawUpstreamsByBranchName?.get('feature')).toBe('refs/remotes/fork/current')
 
     const review = getReviewBranchSource(REPO, 'feature')
-    await answerRefs('refs/remotes/fork/current')
+    if (!current) {
+      await answerRefs('refs/remotes/fork/current')
+    }
     await answerResolver('fork')
     await expect(review).resolves.toMatchObject({ remoteName: 'fork' })
     expect(entryFor()?.reviewSourceResolver).toBeDefined()
