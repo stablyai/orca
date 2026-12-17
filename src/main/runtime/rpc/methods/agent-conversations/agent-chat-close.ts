@@ -12,6 +12,7 @@ import { assertBotGroupSessionAccess } from '../../../../bots/bot-group-session-
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
 import { AgentConversationRefusal } from '../../../agent-conversations/agent-conversation-refusal'
 import { chatCloseVerdict } from '../../../agent-conversations/agent-chat-close-verdict'
+import { runsForBot } from '../../../../bots/bot-session-tabs'
 import { canonicalOrcaSessionId } from '../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { resolveLineageRunningSession } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
@@ -95,10 +96,15 @@ async function closeOne(
   }
   const sessionId = running.sessionId
   assertBotGroupSessionAccess(ctx.runtime, sessionId)
+  // A hidden tab with a provider still up is a half-failed close: retry the shutdown. A bot's
+  // chat runs on without a tab on purpose.
+  const open =
+    host.getSessionTabId(sessionId) !== null ||
+    (!runsForBot(ctx.runtime.bots, sessionId) && host.reads.agentRunning(sessionId))
   const caller = sessionCallerOf(ctx.orchestrationCaller)
   const verdict = chatCloseVerdict({
     kind: 'chat',
-    open: host.getSessionTabId(sessionId) !== null,
+    open,
     states: chatStates(sessionId),
     isCaller:
       caller !== undefined &&
@@ -115,8 +121,9 @@ async function closeOne(
   }
   // The host re-judges idleness in the session's lane, so a turn accepted after the snapshot is kept.
   let seen: StructuredAgentSessionCloseWork['state'] | undefined
+  let superseded = false
   try {
-    await closeStructuredChat(
+    ;({ superseded } = await closeStructuredChat(
       ctx,
       sessionId,
       () => host,
@@ -126,7 +133,7 @@ async function closeOne(
             seen = work.state
             return work.state === 'idle'
           }
-    )
+    ))
   } catch (error) {
     if (seen === 'busy') {
       return { id, orcaSessionId, status: 'skipped', reason: 'working' }
@@ -141,6 +148,9 @@ async function closeOne(
       }
     }
     throw error
+  }
+  if (superseded) {
+    return { id, orcaSessionId, status: 'skipped', reason: 'tab_replaced' }
   }
   return { id, orcaSessionId, status: 'closed' }
 }

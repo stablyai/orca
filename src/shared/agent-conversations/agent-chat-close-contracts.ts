@@ -13,6 +13,7 @@ export type AgentChatCloseReason =
   | 'other_host'
   | 'unverifiable'
   | 'close_failed'
+  | 'tab_replaced'
   | (string & {})
 
 export type AgentChatCloseOutcome = {

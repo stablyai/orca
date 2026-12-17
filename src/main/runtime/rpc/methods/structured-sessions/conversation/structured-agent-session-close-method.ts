@@ -28,7 +28,7 @@ export async function closeStructuredChat(
   /** The last word on closing, judged in the session's own lane as the host accepts turns; a refusal
    *  throws before the provider stops or the tab hides. A bot's chat never stops, so it is not asked. */
   admit?: (work: StructuredAgentSessionCloseWork) => boolean
-): Promise<void> {
+): Promise<{ superseded: boolean }> {
   // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
   const keepRunning = runsForBot(ctx.runtime.bots, sessionId)
   const admitted = admit !== undefined && !keepRunning
@@ -60,7 +60,7 @@ export async function closeStructuredChat(
     if (closeProvider) {
       await host.close(sessionId, 'user-close')
     }
-    return
+    return { superseded: false }
   }
   const surface = captureStructuredSessionSurface(host, sessionId, ctx.runtime)
   try {
@@ -74,6 +74,8 @@ export async function closeStructuredChat(
     if (result.error !== undefined) {
       throw result.error
     }
+    // Another operation replaced the captured tab; retirement left the replacement alone.
+    return { superseded: !result.committed }
   } finally {
     if (closeProvider) {
       await host.close(sessionId, 'user-close')
