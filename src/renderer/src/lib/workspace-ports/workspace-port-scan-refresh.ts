@@ -15,6 +15,15 @@ export type WorkspacePortScanPublisher = {
   getWorkspacePortScansByKey: () => Record<string, WorkspacePortScanResult>
 }
 
+export function makeUnavailableScan(reason: string): WorkspacePortScanResult {
+  return {
+    platform: 'unknown',
+    scannedAt: Date.now(),
+    ports: [],
+    unavailableReason: reason
+  }
+}
+
 export function mergeWorkspacePortScans(
   scansByKey: Record<string, WorkspacePortScanResult>
 ): WorkspacePortScanResult | null {
@@ -103,7 +112,7 @@ export async function refreshWorkspacePortScanForTarget(
       args.onError(unavailableReason)
       return
     }
-    scan = { platform: 'unknown', scannedAt: Date.now(), ports: [], unavailableReason }
+    scan = makeUnavailableScan(unavailableReason)
   }
   if (!args.signal?.aborted) {
     publishWorkspacePortScanForHost({ ...args, request, scan })

@@ -38,6 +38,8 @@ export type BrowserClientPageCommandExecutorDependencies = BrowserClientPageAuth
     signal: AbortSignal
   ): Promise<BrowserClientPageNetworkRoute>
   selectRenderer(rendererWebContentsId?: number): BrowserClientPageRenderer
+  /** Reads the live guest WebContents before relocating it to another window. */
+  readGuest?(webContentsId: number): Electron.WebContents | undefined
   /** Reads the live URL of a hosted guest WebContents before relocating it to another window. */
   readGuestUrl?(webContentsId: number): string | undefined
   routeSessions: Pick<BrowserRouteSessionRegistry, 'preparePage'>

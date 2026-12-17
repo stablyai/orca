@@ -313,7 +313,10 @@ export function mobileWebAppBuildOptions(
     alias: {
       'react-native': 'react-native-web',
       '@react-native-async-storage/async-storage': PAGE_ASYNC_STORAGE_MODULE,
-      zod: MOBILE_ZOD_PACKAGE
+      zod: MOBILE_ZOD_PACKAGE,
+      // Shared composer helpers import the editor too; one copy, or its schema and selections disagree.
+      '@tiptap/core': join(mobileDir, 'node_modules', '@tiptap', 'core'),
+      '@tiptap/pm': join(mobileDir, 'node_modules', '@tiptap', 'pm')
     },
     plugins: [
       ...(catalogKeep ? [localeCatalogScopePlugin(localeCatalogDir, catalogKeep)] : []),
