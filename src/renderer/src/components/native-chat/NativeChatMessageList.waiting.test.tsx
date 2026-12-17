@@ -18,10 +18,7 @@ vi.mock('@/lib/window-activity/use-window-active', () => ({
   useWindowActive: (enabled: boolean) => enabled
 }))
 
-beforeEach(() => {
-  vi.useFakeTimers()
-})
-
+beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
@@ -74,12 +71,10 @@ function activity(): string | null {
   return document.querySelector('[data-native-chat-turn-activity]')?.textContent ?? null
 }
 
-/** Nothing under the newest row at first; "Thinking" once the turn shows nothing new for 1.5 s. */
+const tick = () => act(() => void vi.advanceTimersByTime(1_500))
 function expectThinkingOnceStill(): void {
   expect(activity()).toBeNull()
-  act(() => {
-    vi.advanceTimersByTime(1_500)
-  })
+  tick()
   expect(activity()).toBe('Thinking')
 }
 
@@ -130,7 +125,7 @@ it('shows a failed send its error and no spinner, and a send in flight no Sendin
 
 it('waits on the agent for a queued message only once it is dispatched', () => {
   const working = [sent, row('reply', 'assistant', 'Looking.')]
-  // Queued messages are cards outside the transcript; the running turn keeps its own line.
+  // Queued messages are cards outside the transcript; the running turn keeps its Working.
   const view = render(list('claude', working, true))
   expectThinkingOnceStill()
 
@@ -294,85 +289,57 @@ it('names the target agent while sending and waiting during a cross-agent switch
   expectThinkingOnceStill()
 })
 
+const call = (id: string, command: string, state?: 'running' | 'completed'): NativeChatMessage => ({
+  ...row(id, 'assistant', ''),
+  blocks: [
+    {
+      type: 'tool-call',
+      name: 'Bash',
+      input: { command },
+      ...(state ? { callId: id, state } : {})
+    },
+    ...(state === 'completed' ? [{ type: 'tool-result' as const, output: 'ok', callId: id }] : [])
+  ]
+})
+
 it('keeps the generic line off while a terminal-backed run names its running command', () => {
-  clock += 1
-  const command: NativeChatMessage = {
-    id: 'run',
-    role: 'assistant',
-    source: 'transcript',
-    timestamp: clock,
-    blocks: [{ type: 'tool-call', name: 'Bash', input: { command: 'npm test' } }]
-  }
-  render(list('claude', [sent, command], true))
-  act(() => {
-    vi.advanceTimersByTime(1_500)
-  })
+  render(list('claude', [sent, call('run', 'npm test')], true))
+  tick()
   expect(activity()).toBeNull()
 })
 
-function call(id: string, command: string, state: 'running' | 'completed'): NativeChatMessage {
-  clock += 1
-  return {
-    id,
-    role: 'assistant',
-    source: 'transcript',
-    timestamp: clock,
-    blocks: [
-      { type: 'tool-call', name: 'Bash', input: { command }, callId: id, state },
-      ...(state === 'completed' ? [{ type: 'tool-result' as const, output: 'ok', callId: id }] : [])
-    ]
-  }
-}
-
-/** Lay the transcript window out so it draws its rows. */
-function sizeViewport(): void {
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
-    new DOMRect(0, 0, 800, 600)
-  )
-}
-
-function runHeaders(): string[] {
-  return [...document.querySelectorAll('[data-native-chat-tool-run-state]')].map(
-    (header) => header.textContent ?? ''
-  )
-}
-
-it('says Thinking in a quiet run header, not a bottom line, and the next call takes it over in place', () => {
-  sizeViewport()
+it('says Thinking in a quiet run header (done mark before Thinking), yields to next call in place and drops on reply', () => {
+  const proto = HTMLElement.prototype
+  vi.spyOn(proto, 'offsetHeight', 'get').mockReturnValue(600)
+  vi.spyOn(proto, 'clientHeight', 'get').mockReturnValue(600)
+  vi.spyOn(proto, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600))
+  const runHeaders = () =>
+    [...document.querySelectorAll('[data-native-chat-tool-run-state]')].map((h) => h.textContent)
   const ran = [sent, call('c1', 'npm test', 'completed')]
   const view = render(list('claude', ran, true))
   expect(runHeaders()).toEqual(['npm test'])
-  act(() => {
-    vi.advanceTimersByTime(1_500)
-  })
-  expect(runHeaders()).toEqual(['npm test · Thinking'])
-  expect(activity()).toBeNull()
-  // The run's button keeps its name: the suffix is not announced.
+  tick()
+  expect([runHeaders(), activity()]).toEqual([['npm test · Thinking'], null])
   expect(screen.getByRole('button', { name: 'npm test' })).toBeTruthy()
+  const header = document.querySelector('[data-native-chat-tool-run-state]')!
+  const span = (t: string) => [...header.querySelectorAll('span')].find((s) => s.textContent === t)!
+  const check = header.querySelector('svg.lucide-check')!
+  const after = (a: Node, b: Node) =>
+    a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING
+  expect([after(span('npm test'), check), after(check, span('Thinking'))]).toEqual([4, 4])
 
   const rows = () => document.querySelectorAll('[data-native-chat-row-key]').length
   const before = rows()
   view.rerender(list('claude', [...ran, call('c2', 'npm run lint', 'running')], true))
-  expect(rows()).toBe(before)
-  expect(runHeaders()).toHaveLength(1)
-  expect(runHeaders()[0]).toContain('Running')
-  expect(runHeaders()[0]).not.toContain('Thinking')
-  expect(activity()).toBeNull()
-})
+  expect([rows(), activity()]).toEqual([before, null])
+  expect(runHeaders()).toEqual([expect.stringMatching(/^Running(?!.*Thinking)/)])
 
-it('drops the run header Thinking in the commit reply text mounts', () => {
-  sizeViewport()
-  const ran = [sent, call('c1', 'npm test', 'completed')]
-  const view = render(list('claude', ran, true))
-  act(() => {
-    vi.advanceTimersByTime(1_500)
-  })
-  expect(runHeaders()).toEqual(['npm test · Thinking'])
-
-  view.rerender(list('claude', [...ran, row('done', 'assistant', 'Tests pass.')], true))
+  const doneBoth = [...ran, call('c2', 'npm run lint', 'completed')]
+  view.rerender(list('claude', doneBoth, true))
+  tick()
+  expect(runHeaders()[0]).toContain('· Thinking')
+  view.rerender(list('claude', [...doneBoth, row('done', 'assistant', 'Tests pass.')], true))
   expect(document.querySelector('[data-native-chat-message-id="done"]')).not.toBeNull()
-  expect(runHeaders()).toEqual(['npm test'])
+  expect(runHeaders()[0]).not.toContain('Thinking')
   expect(activity()).toBeNull()
 })
