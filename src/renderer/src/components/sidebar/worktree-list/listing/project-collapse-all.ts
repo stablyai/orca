@@ -32,6 +32,14 @@ export function setAllProjectsCollapsed(
   const keys = collapsed
     ? projectKeys
     : [...collapsedGroups].filter(isProjectOrPinnedSectionGroupKey)
+  return setProjectKeysCollapsed(collapsedGroups, keys, collapsed)
+}
+
+export function setProjectKeysCollapsed(
+  collapsedGroups: ReadonlySet<string>,
+  keys: readonly string[],
+  collapsed: boolean
+): Set<string> {
   const next = new Set(collapsedGroups)
   for (const key of keys) {
     if (collapsed) {

@@ -6,8 +6,12 @@ import {
 } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { changedCollapsedGroupKeys } from '@/store/slices/ui/collapsed-group-toggle'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import {
+  isProjectOrPinnedSectionGroupKey,
+  PROJECTS_SECTION_GROUP_KEY
+} from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { sidebarRevealTargetKey } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
 import { watchHeldRename } from './watch-pending-sidebar-rename'
 
@@ -84,12 +88,21 @@ export function useHeldWorkspaceRevealRequest(
         stopRename = watchHeldRename(cancel)
       }
     }
-    let folded = collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
+    let previous = collapsedGroups
     const unsubscribe = subscribeAppStoreKeys([...requestKeys, 'collapsedGroups'], () => {
       const state = useAppStore.getState()
-      const nextFolded = state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
-      const projectsFolded = owner === 'projects' && !folded && nextFolded
-      folded = nextFolded
+      const next = state.collapsedGroups
+      const projectsFolded =
+        owner === 'projects' &&
+        (pending.current || replayedRename) &&
+        next !== previous &&
+        (changedCollapsedGroupKeys(previous, next) ?? [...next]).some(
+          (key) =>
+            next.has(key) &&
+            !previous.has(key) &&
+            (key === PROJECTS_SECTION_GROUP_KEY || isProjectOrPinnedSectionGroupKey(key))
+        )
+      previous = next
       if (
         projectsFolded ||
         requestKeys.some((key, i) => state[key] && state[key] !== captured[i])

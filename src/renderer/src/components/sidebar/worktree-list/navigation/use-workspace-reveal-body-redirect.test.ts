@@ -93,17 +93,18 @@ it('only a newer row request can supersede a held rename when Bots folds', () =>
   }
 })
 
-it('a later Projects fold supersedes a reveal, but a reveal requested while folded survives', () => {
-  const first = holdRequest(requestScrollToCurrentWorkspaceReveal)
-  const { collapsedGroups } = useAppStore.getState()
-  useAppStore.setState({
-    collapsedGroups: new Set([...collapsedGroups, PROJECTS_SECTION_GROUP_KEY])
-  })
-  try {
-    expect(first.release()).toEqual([])
-    const next = holdRequest(requestScrollToCurrentWorkspaceReveal)
-    expect(next.release()).toHaveLength(1)
-  } finally {
-    useAppStore.setState({ collapsedGroups })
+it.each([PROJECTS_SECTION_GROUP_KEY, 'project:repo:repo-1'])(
+  'folding %s supersedes only earlier Projects reveals',
+  (key) => {
+    const first = holdRequest(requestScrollToCurrentWorkspaceReveal)
+    const { collapsedGroups } = useAppStore.getState()
+    useAppStore.setState({ collapsedGroups: new Set([...collapsedGroups, key]) })
+    try {
+      expect(first.release()).toEqual([])
+      const next = holdRequest(requestScrollToCurrentWorkspaceReveal)
+      expect(next.release()).toHaveLength(1)
+    } finally {
+      useAppStore.setState({ collapsedGroups })
+    }
   }
-})
+)

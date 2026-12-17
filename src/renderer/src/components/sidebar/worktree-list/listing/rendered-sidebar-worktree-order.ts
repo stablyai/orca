@@ -19,7 +19,6 @@ import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import {
-  ALL_EXECUTION_HOSTS_SCOPE,
   getLocalExecutionHostLabel,
   getSettingsFocusedExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -41,6 +40,7 @@ import {
   filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
 import { visibleSidebarFolders } from './use-host-visible-scope'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
@@ -67,12 +67,15 @@ export function computeRenderedSidebarRows(
   visibleWorktrees: readonly Worktree[],
   projectWindowScope?: ProjectWindowScope,
   visibility?: {
+    readonly hasFilters: boolean
+    readonly hideWorkspacesFromOtherDevices: boolean
     readonly botListedWorktreeIdentities?: ReadonlySet<string>
     readonly pairedDeviceIdsByEnvironment?: ReadonlyMap<string, string>
     readonly hidePoppedOutWorkspaces: boolean
     readonly windowOwnership: WindowOwnershipLookup
     readonly thisWindowKey: string
-  }
+  },
+  collapsedGroups = state.collapsedGroups
 ): HostSectionRow[] {
   if (projectWindowScope?.kind === 'pending') {
     return []
@@ -107,8 +110,8 @@ export function computeRenderedSidebarRows(
     : state.repos
   const effectiveFilterRepoIds = projectWindowScope ? [] : state.filterRepoIds
   const effectiveCollapsedGroups = projectWindowScope
-    ? filterCollapsedGroupsForProjectWindow(state.collapsedGroups)
-    : state.collapsedGroups
+    ? filterCollapsedGroupsForProjectWindow(collapsedGroups)
+    : collapsedGroups
   const hostVisibleRepos = filterReposForVisibleHosts(
     effectiveRepos,
     visibleHostIdSet,
@@ -132,6 +135,44 @@ export function computeRenderedSidebarRows(
     settings: state.settings,
     visibilityDefaultsByHost: state.worktreeVisibilityDefaultsByHost
   }
+  const placeholderRepoIds = projectWindowScope
+    ? new Set<string>()
+    : getEmptyProjectPlaceholderRepoIds({
+        groupBy: state.groupBy,
+        repos: visibleRepos,
+        worktreesByRepo,
+        visibleWorktrees,
+        filterRepoIds: effectiveFilterRepoIds,
+        hiddenProjects,
+        pendingVmRepoIds: readHiddenVmCheckouts().repoIds
+      })
+  const importedWorktreesByRepo = buildImportedWorktreesCardCandidates(noticeInputs)
+  const folderWorkspaces = withoutPoppedOutFolderWorkspaces(
+    visibleSidebarFolders(
+      scopedFolderWorkspaces,
+      projectGroups,
+      visibleHostIdSet,
+      defaultHostId,
+      visibility?.botListedWorktreeIdentities,
+      visibility?.hideWorkspacesFromOtherDevices
+        ? visibility.pairedDeviceIdsByEnvironment
+        : undefined
+    ),
+    visibility?.hidePoppedOutWorkspaces,
+    visibility?.windowOwnership,
+    visibility?.thisWindowKey
+  )
+  if (
+    shouldFiltersHideAllRows({
+      hasFilters: visibility?.hasFilters ?? false,
+      visibleWorktreeCount: visibleWorktrees.length,
+      visibleFolderWorkspaceCount: folderWorkspaces.length,
+      placeholderRepoCount: placeholderRepoIds.size,
+      importedWorktreeCardCount: importedWorktreesByRepo.size
+    })
+  ) {
+    return []
+  }
   const plan = planSidebarRows({
     groupBy: state.groupBy,
     sortBy: state.sortBy,
@@ -150,19 +191,8 @@ export function computeRenderedSidebarRows(
     projectGroups: projectWindowScope
       ? scopedProjectGroups
       : filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
-    // Same empty-project headers as the mounted list.
-    placeholderRepoIds: projectWindowScope
-      ? new Set<string>()
-      : getEmptyProjectPlaceholderRepoIds({
-          groupBy: state.groupBy,
-          repos: visibleRepos,
-          worktreesByRepo,
-          visibleWorktrees,
-          filterRepoIds: effectiveFilterRepoIds,
-          hiddenProjects,
-          pendingVmRepoIds: readHiddenVmCheckouts().repoIds
-        }),
-    importedWorktreesByRepo: buildImportedWorktreesCardCandidates(noticeInputs),
+    placeholderRepoIds,
+    importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo: buildNewExternalWorktreesInboxCandidates(noticeInputs),
     pendingCreations: toPendingCreationRefs(
       selectPendingWorktreeCreationKeys(state.pendingWorktreeCreations)
@@ -172,19 +202,7 @@ export function computeRenderedSidebarRows(
       projectHostSetups: projection.setups,
       groupingSettings: getProjectGroupingSettings(state.settings)
     },
-    folderWorkspaces: withoutPoppedOutFolderWorkspaces(
-      visibleSidebarFolders(
-        scopedFolderWorkspaces,
-        projectGroups,
-        visibleHostIdSet,
-        defaultHostId,
-        visibility?.botListedWorktreeIdentities,
-        visibility?.pairedDeviceIdsByEnvironment
-      ),
-      visibility?.hidePoppedOutWorkspaces,
-      visibility?.windowOwnership,
-      visibility?.thisWindowKey
-    ),
+    folderWorkspaces,
     // Why no hostLabelById: it only feeds display-only host context labels, never row order.
     defaultHostId,
     pinnedDisplayPolicy,
@@ -193,10 +211,7 @@ export function computeRenderedSidebarRows(
   })
 
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
-  const hostScoped =
-    !projectWindowScope &&
-    (state.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
-      state.visibleWorkspaceHostIds != null)
+  const hostScoped = visibleHostIdSet !== null
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
   return hostScoped
     ? renderSidebarFeedRows(

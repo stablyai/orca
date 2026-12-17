@@ -6,6 +6,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
+  SIDEBAR_FILTER_KEYS,
   selectSidebarFilterState,
   sidebarHasActiveFilters
 } from '../controls/sidebar-filter-actions'
@@ -15,22 +16,7 @@ export function useSidebarListFilters() {
   const tabWindow = isTabWindow()
   const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
   const ignorePoppedOut = !canHidePoppedOut()
-  const filterState = useAppStoreFields(
-    [
-      'showSleepingWorkspaces',
-      'filterRepoIds',
-      'hideDefaultBranchWorkspace',
-      'hideAutomationGeneratedWorkspaces',
-      'hideCliCreatedWorkspaces',
-      'hideDetachedHeadWorkspaces',
-      'hideWorkspacesFromOtherDevices',
-      'hidePoppedOutWorkspaces',
-      'alwaysShowDefaultBranchWorkspace',
-      'visibleWorkspaceHostIds',
-      'workspaceHostScope'
-    ],
-    selectSidebarFilterState
-  )
+  const filterState = useAppStoreFields(SIDEBAR_FILTER_KEYS, selectSidebarFilterState)
 
   return {
     filterState,

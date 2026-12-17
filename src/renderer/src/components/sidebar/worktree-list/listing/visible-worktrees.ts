@@ -139,7 +139,7 @@ function computeUnmountedVisibleWorktrees(
   }).scopedWorktrees
 }
 
-export function computeUnmountedSidebarRows(): HostSectionRow[] {
+export function computeUnmountedSidebarRows(collapsedGroups?: Set<string>): HostSectionRow[] {
   const state = useAppStore.getState()
   if (isBotWindow()) {
     const botClaims = currentWindowBotClaims()
@@ -162,9 +162,13 @@ export function computeUnmountedSidebarRows(): HostSectionRow[] {
     ? undefined
     : readBotListedWorktreeIdentities(state, statuses)
   const filters = getWindowSidebarFilters(selectSidebarFilterState(state), projectScope)
+  const hasFilters =
+    !projectScope && sidebarHasActiveFilters(filters, { ignorePoppedOut: !actsAsMain })
   const options = {
     ...buildVisibleWorktreeOptionsFromState(state, statuses, repoMap),
     ...filters,
+    hasFilters,
+    windowOwnership: ownership,
     thisWindowKey,
     sleepingSweepExemptWorktreeIds:
       !filters.showSleepingWorkspaces && !state.workspaceSessionReady
@@ -175,15 +179,14 @@ export function computeUnmountedSidebarRows(): HostSectionRow[] {
     ...(isTab ? { hiddenProjects: NO_HIDDEN_PROJECTS } : {})
   }
   const visibleWorktrees = computeUnmountedVisibleWorktrees(state, options, projectScope)
-  const rawRows = computeRenderedSidebarRows(state, statuses, visibleWorktrees, projectScope, {
-    botListedWorktreeIdentities,
-    pairedDeviceIdsByEnvironment: options.hideWorkspacesFromOtherDevices
-      ? options.pairedDeviceIdsByEnvironment
-      : undefined,
-    hidePoppedOutWorkspaces: !projectScope && hidePoppedOut,
-    windowOwnership: ownership,
-    thisWindowKey
-  })
+  const rawRows = computeRenderedSidebarRows(
+    state,
+    statuses,
+    visibleWorktrees,
+    projectScope,
+    options,
+    collapsedGroups
+  )
   if (projectScope) {
     return filterRowsForProjectWindow(rawRows, projectScope)
   }
@@ -195,10 +198,8 @@ export function computeUnmountedSidebarRows(): HostSectionRow[] {
     ownership,
     repoMap,
     repos: state.repos,
-    collapsedGroups: state.collapsedGroups,
-    hasFilters: sidebarHasActiveFilters(selectSidebarFilterState(state), {
-      ignorePoppedOut: !actsAsMain
-    }),
+    collapsedGroups: collapsedGroups ?? state.collapsedGroups,
+    hasFilters,
     hidePoppedOut
   })
 }
