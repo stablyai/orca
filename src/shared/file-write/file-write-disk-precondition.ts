@@ -8,6 +8,9 @@ export const FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY =
 // Why separate: v1 hosts can rewrite identical text and cannot enforce lossless automatic saves.
 export const FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY = 'files.write.identical-noop.v1' as const
 
+// Why separate: older hosts strip the raw digest, so a digest-backed conversion must not downgrade to their text check.
+export const FILE_WRITE_RAW_SIGNATURE_RUNTIME_CAPABILITY = 'files.write.raw-signature.v1' as const
+
 export const FILE_WRITE_IF_UNCHANGED_METHOD = 'files.writeIfUnchanged'
 
 // Why: earlier hosts refuse `files.writeIfUnchanged` from phones, so a phone offers Edit only with this.
@@ -18,10 +21,24 @@ export function hostEnforcesPrecondition(
   capabilities: readonly unknown[],
   precondition: FileWriteDiskPrecondition
 ): boolean {
+  if (precondition.expectedRawSignature !== undefined) {
+    return capabilities.includes(FILE_WRITE_RAW_SIGNATURE_RUNTIME_CAPABILITY)
+  }
   return (
     capabilities.includes(FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY) ||
     (capabilities.includes(FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY) &&
       precondition.requireLosslessUtf8 !== true)
+  )
+}
+
+/** A digest-backed precondition the host cannot enforce must refuse, never silently downgrade to a text check. */
+export function preconditionProofUnavailable(
+  capabilities: readonly unknown[],
+  precondition: FileWriteDiskPrecondition
+): boolean {
+  return (
+    precondition.expectedRawSignature !== undefined &&
+    !capabilities.includes(FILE_WRITE_RAW_SIGNATURE_RUNTIME_CAPABILITY)
   )
 }
 

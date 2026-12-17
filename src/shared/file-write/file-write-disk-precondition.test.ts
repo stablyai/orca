@@ -2,10 +2,31 @@ import { describe, expect, it } from 'vitest'
 import { getDiskBaselineSignature } from './disk-baseline-signature'
 import {
   compareDiskWritePrecondition,
-  diskConflictFromReadFailure
+  diskConflictFromReadFailure,
+  FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
+  FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY,
+  FILE_WRITE_RAW_SIGNATURE_RUNTIME_CAPABILITY,
+  hostEnforcesPrecondition,
+  preconditionProofUnavailable
 } from './file-write-disk-precondition'
 
 describe('disk write precondition', () => {
+  it('requires the raw-signature capability to enforce a digest-backed precondition', () => {
+    const precondition = { expectedSignature: 'sig', expectedRawSignature: 'raw-1' }
+    const legacyCaps = [
+      FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
+      FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY
+    ]
+    expect(hostEnforcesPrecondition(legacyCaps, precondition)).toBe(false)
+    expect(preconditionProofUnavailable(legacyCaps, precondition)).toBe(true)
+    const proofCaps = [...legacyCaps, FILE_WRITE_RAW_SIGNATURE_RUNTIME_CAPABILITY]
+    expect(hostEnforcesPrecondition(proofCaps, precondition)).toBe(true)
+    expect(preconditionProofUnavailable(proofCaps, precondition)).toBe(false)
+    // Without a digest, capability handling is unchanged.
+    expect(hostEnforcesPrecondition(legacyCaps, { expectedSignature: 'sig' })).toBe(true)
+    expect(preconditionProofUnavailable(legacyCaps, { expectedSignature: 'sig' })).toBe(false)
+  })
+
   it('compares decoded disk text against the baseline signature', () => {
     const precondition = { expectedSignature: getDiskBaselineSignature('base') }
     expect(compareDiskWritePrecondition(precondition, 'base', 'mine')).toBeNull()

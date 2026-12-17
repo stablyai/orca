@@ -19,6 +19,7 @@ import {
   FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
   FILE_WRITE_IF_UNCHANGED_METHOD,
   hostEnforcesPrecondition,
+  preconditionProofUnavailable,
   FILE_WRITE_UNCHANGED,
   parseFileWriteResult,
   type FileWriteDiskComparison,
@@ -227,6 +228,9 @@ export function createWebFileMutationMethods(
           async (capabilities) => {
             if (!diskPrecondition) {
               return { method: 'files.write', params }
+            }
+            if (preconditionProofUnavailable(capabilities, diskPrecondition)) {
+              return { ok: false, diskConflict: 'changed' as const }
             }
             if (hostEnforcesPrecondition(capabilities, diskPrecondition)) {
               return {

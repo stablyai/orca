@@ -8,6 +8,7 @@ import {
   FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
   FILE_WRITE_IF_UNCHANGED_METHOD,
   hostEnforcesPrecondition,
+  preconditionProofUnavailable,
   FILE_WRITE_UNCHANGED,
   parseFileWriteResult,
   type FileWriteDiskComparison,
@@ -240,6 +241,9 @@ async function writeFileOnEnvironment(
     content,
     // The server must write locally, never forward the mutation onward.
     expectedExecutionHostId: 'local'
+  }
+  if (preconditionProofUnavailable(capabilities, diskPrecondition)) {
+    return { ok: false, diskConflict: 'changed' }
   }
   if (hostEnforcesPrecondition(capabilities, diskPrecondition)) {
     return parseFileWriteResult(

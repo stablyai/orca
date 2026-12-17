@@ -4,6 +4,7 @@ import {
   FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
   FILE_WRITE_IF_UNCHANGED_METHOD,
   hostEnforcesPrecondition,
+  preconditionProofUnavailable,
   FILE_WRITE_OK,
   FILE_WRITE_UNCHANGED,
   parseFileWriteResult,
@@ -90,6 +91,9 @@ export async function writeRemoteFileIfUnchanged(
         context.target,
         'files.write',
         async (capabilities) => {
+          if (preconditionProofUnavailable(capabilities, precondition)) {
+            return { result: { ok: false, diskConflict: 'changed' as const } }
+          }
           if (hostEnforcesPrecondition(capabilities, precondition)) {
             return {
               method: FILE_WRITE_IF_UNCHANGED_METHOD,

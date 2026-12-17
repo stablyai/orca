@@ -6,6 +6,7 @@
  */
 import {
   parseFileWriteResult,
+  preconditionProofUnavailable,
   type FileWriteDiskPrecondition,
   type FileWriteResult
 } from '../../../../../shared/file-write/file-write-disk-precondition'
@@ -40,7 +41,7 @@ export async function writeRemoteFileStaged(
   const bytes = new TextEncoder().encode(content)
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(target.environmentId)
   const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
-  const { saveId } = await callRuntimeFileMutationWithCapabilities<{ saveId: string }>(
+  const begun = await callRuntimeFileMutationWithCapabilities<{ saveId: string } | FileWriteResult>(
     target,
     STAGED_FILE_SAVE_METHODS.begin,
     async (capabilities) => {
@@ -48,11 +49,18 @@ export async function writeRemoteFileStaged(
       if (!capabilities.includes(STAGED_FILE_SAVE_RUNTIME_CAPABILITY)) {
         throw tooLargeForHost()
       }
+      if (precondition && preconditionProofUnavailable(capabilities, precondition)) {
+        return { result: { ok: false, diskConflict: 'changed' as const } }
+      }
       return { params: { ...params, totalBytes: bytes.length } }
     },
     15_000,
     pairingRevision
   )
+  if (!('saveId' in begun)) {
+    return begun
+  }
+  const { saveId } = begun
   const send = <TResult>(method: string, sendParams: unknown, timeoutMs = CHUNK_TIMEOUT_MS) =>
     callRuntimeRpc<TResult>(target, method, sendParams, {
       timeoutMs,
