@@ -462,11 +462,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       )
       expect(reloadedOldCut?.launchAccount?.accountId).toBe('acct-a')
       expect(
-        usageLimitCutLaunch(
-          record.launchedAccount,
-          reloadedOldCut?.fence,
-          reloadedOldCut?.launchAccount
-        ).relaunched
+        usageLimitCutLaunch(record, reloadedOldCut?.fence, reloadedOldCut?.launchAccount).relaunched
       ).toBe(false)
 
       // New turn-2 on fence 4 is attributed to B.
@@ -561,6 +557,48 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
     )
     expect(agyApiCut?.sourceProof).toEqual({ kind: 'unknown' })
     expect(agyCutAccount(agyApiCut!)).toBeUndefined()
+  })
+
+  it('does not promote a persisted unnamed agy login on reattach, fresh proof, or quota recovery', () => {
+    const record = makeRecord('antigravity', AGY_HOME, 1, {
+      fence: 1,
+      accountHome: AGY_HOME,
+      route: 'managed',
+      accountId: '?'
+    })
+    writeRecord(db, record)
+    writeRootTurn(db, 'unnamed', 1, 'failed')
+    const cut = readJournalSqlUsageLimitCut(
+      new JournalSqlStatusContext(new JournalSqlScope(db, SESSION_ID, EPOCH))
+    )
+    expect(cut?.launchAccount?.route).toBe('managed')
+    const eligible = eligibleAccountSwitchCut(
+      eligibilityDeps(record),
+      SESSION_ID,
+      cut!,
+      true,
+      () => false
+    )
+    expect(eligible?.sourceProof).toEqual({ kind: 'unknown' })
+    expect(eligible?.launchedAccountId).toBeUndefined()
+    expect(agyCutAccount(eligible!)).toBeUndefined()
+    expect(proveViaCommand(record, 2, { kind: 'kept' }).launchedAccount).toMatchObject({
+      fence: 2,
+      route: 'unknown',
+      accountId: '?'
+    })
+    expect(
+      proveViaCommand(record, 3, {
+        kind: 'fresh',
+        route: 'managed',
+        accountHome: AGY_HOME,
+        accountId: '?'
+      }).launchedAccount
+    ).toMatchObject({
+      fence: 3,
+      route: 'unknown',
+      accountId: '?'
+    })
   })
 
   it('records verified source cooldowns independently of selection, backups, and removal pruning', async () => {
