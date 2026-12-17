@@ -45,3 +45,33 @@ describe('RuntimeResolvedWorktreeCache', () => {
     expect(cache.peek()?.inventoryRevision).toBe(2)
   })
 })
+
+describe('RuntimeResolvedWorktreeCache.peekLastKnown', () => {
+  it('keeps the last resolved listing after an invalidation', async () => {
+    const cache = new RuntimeResolvedWorktreeCache()
+    await cache.getSnapshot(async () => snapshotWith('app'), 60_000, 0)
+
+    cache.invalidateResolved()
+
+    expect(cache.peek()).toBeNull()
+    expect(cache.peekLastKnown()?.worktrees.map((item) => item.id)).toEqual(['app::/work/app'])
+  })
+
+  it('moves to the newest resolved listing', async () => {
+    const cache = new RuntimeResolvedWorktreeCache()
+    await cache.getSnapshot(async () => snapshotWith('first'), 60_000, 0)
+    cache.invalidateResolved()
+    await cache.getSnapshot(async () => snapshotWith('second'), 60_000, 0)
+
+    expect(cache.peekLastKnown()?.worktrees.map((item) => item.id)).toEqual([
+      'second::/work/second'
+    ])
+  })
+
+  it('is null until a listing has resolved', () => {
+    const cache = new RuntimeResolvedWorktreeCache()
+    cache.invalidateResolved()
+
+    expect(cache.peekLastKnown()).toBeNull()
+  })
+})
