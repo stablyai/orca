@@ -2,8 +2,10 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
-import { isProxySessionApplicationReady } from '../../../network/proxy-settings'
+import {
+  ensureElectronProxyFromEnvironment,
+  isProxySessionApplicationReady
+} from '../../../network/proxy-settings'
 import { getMainHttpClient } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {

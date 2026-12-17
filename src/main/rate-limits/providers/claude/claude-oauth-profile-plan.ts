@@ -12,6 +12,9 @@ const MAX_CACHED_PROFILES = 64
 // Bare "max" is left to the credential plan, which keeps Ultra (max_20x) when the profile omits the tier.
 const KNOWN_PROFILE_PLAN = /^(pro|team|enterprise|max_\d+x)$/i
 
+// Marks a lookup that was not attempted, as opposed to one that failed.
+const SKIPPED = Symbol('skipped')
+
 type CachedPlan = { planType: string; expiresAt: number }
 // Keyed by token digest: a re-login changes the token, so a stale plan is never reused.
 const planByTokenDigest = new Map<string, CachedPlan>()
@@ -32,7 +35,7 @@ function planFromProfile(data: unknown): string | undefined {
 async function lookupProfilePlan(
   token: string,
   account: ClaudeUsageAccount | undefined
-): Promise<string | 'skip' | undefined> {
+): Promise<string | typeof SKIPPED | undefined> {
   const deadline = new AbortController()
   const timer = setTimeout(() => deadline.abort(), PROFILE_TIMEOUT_MS)
   try {
@@ -56,7 +59,7 @@ async function lookupProfilePlan(
     return await Promise.race([request, expired])
   } catch (error) {
     // Not an error: the proxy policy was not settled, so this poll skips the lookup and a later one retries.
-    return error instanceof Error && error.name === 'ProxyNotSettledError' ? 'skip' : undefined
+    return error instanceof Error && error.name === 'ProxyNotSettledError' ? SKIPPED : undefined
   } finally {
     clearTimeout(timer)
   }
@@ -71,8 +74,12 @@ function evictOldest(map: Map<string, unknown>): void {
   }
 }
 
-function rememberPlan(digest: string, planType: string | 'skip' | undefined, now: number): void {
-  if (planType === 'skip') {
+function rememberPlan(
+  digest: string,
+  planType: string | typeof SKIPPED | undefined,
+  now: number
+): void {
+  if (planType === SKIPPED) {
     return
   }
   if (planType) {
