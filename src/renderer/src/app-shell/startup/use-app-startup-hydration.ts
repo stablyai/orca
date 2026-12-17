@@ -1,3 +1,5 @@
+import { preloadWorktreeList } from '@/components/sidebar/worktree-list/listing/worktree-list-chunks'
+import { FileExplorer } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { restoreStructuredLaunchSurfaces } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
 import { useEffect, useRef } from 'react'
 import { restoreLocalStructuredChatsAtStartup } from '@/runtime/native-chat/local-sessions/local-structured-chats'
@@ -5,16 +7,14 @@ import { syncZoomCSSVar } from '@/app-shell/chrome/ui-zoom'
 import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/retention/stranded-editor-draft-recovery'
 import { installCodexDetachedPaneRestartExecutor } from '@/components/terminal-pane/account-restart/detached/codex-detached-pane-restart-scheduler'
 import { useAppStore } from '../../store/index'
-import { reconcileHydratedWorkspaceTabModels } from './reconcile-hydrated-workspace-tab-models'
+import { hydrateStartupSessionStores, loadWorkspaceLayoutStreams } from './startup-session-stores'
 import { useStartupActions } from './use-app-startup-actions'
 import { waitForNativeChatDraftsAtStartup } from '../../components/native-chat/drafts/native-chat-draft-startup'
+import { createStartupWorktreeBatch } from '../../store/slices/worktrees/listing/worktree-refresh-pool'
 import { WORKTREE_REFRESH_CONCURRENCY } from '../../store/slices/worktrees/listing/worktree-slice-constants'
 import { sweepRestoredCodexPanesForStaleAccounts } from '../../lib/agent-session/accounts/codex/codex-stale-pane-sweep'
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from '../../lib/workspace/persistence/workspace-session-host-hydration'
-import {
-  collectFolderWorkspaceKeysFromSession,
-  collectWorktreeHydrationRepoIdsFromSession
-} from '../../lib/workspace/persistence/workspace-session-hydration-keys'
+import { collectWorktreeHydrationRepoIdsFromSession } from '../../lib/workspace/persistence/workspace-session-hydration-keys'
 import { hydratePersistedUIAfterStartupRead } from './startup-ui-hydration'
 import {
   logRendererStartupDiagnostic,
@@ -37,7 +37,6 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { listRuntimeSessionHostsForStartup } from './startup-runtime-session-hosts'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { collectWslMovedWorkspaceKeysFromSession } from '../../store/repos/wsl-moved-projects'
 import { wslMovedSessionReadApi } from '../../store/repos/wsl-moved-local-session-rows'
 import { ensureLocalRuntimeCapabilities } from '../../runtime/hosts/capabilities/local-runtime-capabilities'
 import {
@@ -45,6 +44,7 @@ import {
   refreshStartupWorktrees
 } from '../../startup/startup-worktree-refresh'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+import { primeTerminalWebglForRestoredSession } from '../../lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 
 /** Hydrate settings/UI/catalog/session, reconnect and restore terminals before unlocking saves. Failure boots in degraded no-save mode to protect disk state. */
 export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingState) => void): void {
@@ -119,6 +119,10 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         await timeRendererStartupStep('fetch-repos-local', () =>
           actions.fetchReposForAllHosts({ remoteHosts: 'skip' })
         )
+        // Warm visible rows while project groups and workspace sessions are still loading.
+        if (!cancelled && persistedUI.sidebarOpen && useAppStore.getState().repos.length > 0) {
+          preloadWorktreeList()
+        }
         await timeRendererStartupStep('repo-catalog-settlement', () =>
           actions.awaitLocalRepoCatalogSettlement()
         )
@@ -153,6 +157,14 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         )
         gitEnvironmentPromise.catch(() => {})
         const hydrationSessionChain = sessionReadPromise.then(async (sessionRead) => {
+          if (!cancelled) {
+            primeTerminalWebglForRestoredSession(sessionRead.session)
+          }
+          const restoreExplorer =
+            persistedUI.rightSidebarOpen && persistedUI.rightSidebarTab === 'explorer'
+          if (!cancelled && restoreExplorer && sessionRead.session.activeWorktreeId) {
+            FileExplorer.preload()
+          }
           const hydrationRepoIds = collectWorktreeHydrationRepoIdsFromSession(
             sessionRead.session,
             sessionRead.runtimeHostIdByWorkspaceSessionKey
@@ -164,14 +176,19 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
               // Disconnected SSH restores local metadata; only runtime-owned repos need placeholders.
               parseExecutionHostId(getRepoExecutionHostId(repo))?.kind !== 'runtime'
           )
+          const waitForStartupBatch = createStartupWorktreeBatch(hydrationRepos.length)
           await gitEnvironmentPromise
           await timeRendererStartupStep('fetch-hydration-worktrees', () =>
             mapWithConcurrency(hydrationRepos, WORKTREE_REFRESH_CONCURRENCY, (repo) =>
-              actions.fetchWorktrees(repo.id, { executionHostId: getRepoExecutionHostId(repo) })
+              actions.fetchWorktrees(repo.id, {
+                executionHostId: getRepoExecutionHostId(repo),
+                waitForStartupBatch
+              })
             )
           )
           return sessionRead
         })
+        const layoutStreamsPromise = loadWorkspaceLayoutStreams()
         // Settle hydration writers before recovery so no late writer mutates recovered state.
         const [sessionOutcome, catalogOutcome] = await Promise.allSettled([
           hydrationSessionChain,
@@ -189,31 +206,9 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         await timeRendererStartupStep('repo-catalog-final-settlement', () =>
           actions.awaitLocalRepoCatalogSettlement()
         )
+        const layoutStreams = await layoutStreamsPromise
         if (!cancelled) {
-          const sessionHydrationOptions = {
-            additionalValidWorkspaceKeys: collectFolderWorkspaceKeysFromSession(
-              sessionRead.session
-            ),
-            wslMovedChatWorkspaceKeys: collectWslMovedWorkspaceKeysFromSession(
-              sessionRead.session,
-              useAppStore.getState().wslMovedProjects,
-              sessionRead.runtimeHostIdByWorkspaceSessionKey
-            )
-          }
-          timeRendererStartupSyncStep('hydrate-session-stores', () => {
-            // The read's host-ownership fields are named as the hydration options it feeds.
-            actions.hydrateWorkspaceSession(sessionRead.session, {
-              ...sessionRead,
-              ...sessionHydrationOptions
-            })
-            actions.hydrateTabsSession(sessionRead.session, sessionHydrationOptions)
-            actions.hydrateEditorSession(sessionRead.session, sessionHydrationOptions)
-            actions.hydrateBrowserSession(sessionRead.session, sessionHydrationOptions)
-            reconcileHydratedWorkspaceTabModels(
-              sessionRead.session,
-              useAppStore.getState().reconcileWorktreeTabModels
-            )
-          })
+          hydrateStartupSessionStores(actions, sessionRead, layoutStreams)
           restoreStructuredLaunchSurfaces()
           recoverStrandedEditorDrafts()
           // Discovery must not wait for terminal or SSH restoration.

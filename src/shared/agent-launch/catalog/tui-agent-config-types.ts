@@ -82,6 +82,8 @@ export type TuiAgentConfig = {
   ctrlEnterEncoding?: 'csi-u'
   /** Ctrl+Delete encoding for agents that misread xterm's CSI 3;5~; others keep it. */
   ctrlDeleteEncoding?: 'esc-d'
+  /** Cmd+Left/Right encoding under kitty flags for agents that bind Home/End to app actions; others get Home/End. */
+  kittyCmdArrowEncoding?: 'ctrl-a-e'
   /** Agent paints early OSC 10/11 color replies as composer text (#12112, #51192). */
   suppressOscColorQueryReplies?: true
 }

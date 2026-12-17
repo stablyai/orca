@@ -8,7 +8,7 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.accounts.search.be3a748ebb', 'Claude accounts'),
     description: translate(
       'auto.components.settings.accounts.search.dd75a73991',
-      'Optional account switching for Claude while preserving shared chat context.'
+      'Switch Claude accounts and keep your chat history.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.e14049e1a8', 'claude'),
@@ -27,12 +27,16 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.accounts.search.f2d666a886', 'optional')
     ]
   },
-  getRunningSessionSwitchSearchEntries().claude,
   {
-    title: translate('accounts.claude.oauthUsage.title', 'Claude usage polling'),
+    ...getRunningSessionSwitchSearchEntries().claude,
+    targetSectionId: 'accounts-claude-terminals'
+  },
+  {
+    targetSectionId: 'accounts-claude-polling',
+    title: translate('accounts.claude.oauthUsage.title', 'Check Claude usage'),
     description: translate(
       'accounts.claude.oauthUsage.description',
-      'Uses your Claude Code sign-in to check usage, credits, and inactive accounts. Turn off to use live terminal readings only.'
+      'Use your Claude Code login to check usage, credits and inactive accounts. Turn off for terminal readings only.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.e14049e1a8', 'claude'),

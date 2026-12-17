@@ -54,11 +54,14 @@ export const PAIRED_DESKTOP_METHODS = [
   // and SSH workspaces itself; a server's workspace is unknown here, so the phone falls back to streaming.
   'network.mobileBrowserTunnel',
   'network.mobileBrowserTunnel.unsubscribe',
+  // Its shell has no network: the host that served the page fetches a Markdown file's remote images.
+  'linkPreview.image',
   'diagnostics.memory',
   'stats.summary',
   'ui.get',
   'ui.recordFeatureInteraction',
   'ui.set',
+  'ui.setWorkspaceNotificationMuted',
   // The desktop's accounts pane and project pickers target its active runtime, not a workspace's host.
   'accounts.consumeCodexResetCredit',
   'accounts.useClaudeResetGrant',

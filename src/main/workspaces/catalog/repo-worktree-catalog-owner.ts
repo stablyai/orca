@@ -5,7 +5,6 @@ import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path
 import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
 import {
-  onWorktreeCatalogHeadsPatched,
   patchMatchingCatalogEntries,
   type WorktreeCatalogObservation,
   type WorktreeCatalogFlightPlan,
@@ -13,7 +12,7 @@ import {
   type WorktreeCatalogRead,
   type WorktreeAdminProbeResult
 } from './repo-worktree-catalog-observation'
-export { onWorktreeCatalogHeadsPatched }
+export { onWorktreeCatalogHeadsPatched } from './repo-worktree-catalog-observation'
 import {
   getLocalWorktreeScanGeneration,
   isLocalWorktreeScanGenerationCurrent,
@@ -22,6 +21,7 @@ import {
 } from './local-worktree-scan-generation'
 import { isLiveWorktreeCatalogRoute } from './repo-worktree-catalog-route'
 import {
+  type WorktreeCatalogPublication,
   acceptable,
   createDelayedFlight,
   isReusableFailure,
@@ -40,16 +40,13 @@ type Flight = {
   cancelDelay?: () => void
 }
 
-type Entry = {
+type Entry = WorktreeCatalogPublication & {
   repoId: string
   hostId: string
   repoPath: string
   runtimeKey: string
-  revision: number
   retired: boolean
   nextFlightAt: number
-  success: WorktreeCatalogObservation | null
-  failure: WorktreeCatalogObservation | null
   flight: Flight | null
 }
 
@@ -84,13 +81,7 @@ export function forgetWorktreeCatalogForRepo(repoId: string): void {
 }
 
 function isLive(entry: Entry): boolean {
-  return (
-    !entry.retired &&
-    isLiveWorktreeCatalogRoute(entry.repoId, entry.hostId, {
-      repoPath: entry.repoPath,
-      runtimeKey: entry.runtimeKey
-    })
-  )
+  return !entry.retired && isLiveWorktreeCatalogRoute(entry.repoId, entry.hostId, entry)
 }
 
 /** The owner for a live route; only a live route may create it or retire the repo's other routes. */
@@ -245,11 +236,11 @@ export async function readWorktreeCatalog(
         const verification = hygiene
           ? await recertify(success, requirement.verifier, plan, now, stillCurrent)
           : await verify(success, requirement.verifier, now)
-        if (verification.reuse && stillCurrent()) {
-          success.confirmedAt = Math.max(success.confirmedAt, Date.now())
+        if (verification.renew && stillCurrent()) {
+          success[verification.renew] = Math.max(success[verification.renew] ?? 0, Date.now())
           return { observation: success, superseded: false }
         }
-        pendingProbe = verification.reuse ? null : verification.probe
+        pendingProbe = verification.renew ? null : verification.probe
       }
     }
     // The route can be replaced across any await; obsolete readers never start Git.
@@ -276,13 +267,17 @@ export async function readWorktreeCatalog(
 export function peekWorktreeCatalog(
   repo: Repo,
   runtimeKey: string
-): { observation: WorktreeCatalogObservation; current: boolean } | null {
+): { observation: WorktreeCatalogObservation; current: boolean; latestScanFailed: boolean } | null {
   const entry = entries.get(entryKey(repo.id, getRepoExecutionHostId(repo), runtimeKey))
   const observation = entry?.success
   if (!entry || !observation || !areWorktreePathsEqual(entry.repoPath, repo.path)) {
     return null
   }
-  return { observation, current: isCurrent(entry, observation) }
+  return {
+    observation,
+    current: isCurrent(entry, observation),
+    latestScanFailed: entry.failure !== null
+  }
 }
 
 /** Destructive consumers recheck this after their own awaits, with the owner's own authority rules. */
@@ -299,6 +294,15 @@ export function invalidateWorktreeCatalogForRepo(repoId: string): void {
   for (const entry of entries.values()) {
     if (entry.repoId === repoId) {
       entry.revision += 1
+    }
+  }
+}
+
+/** Only an actual client refresh can cover a pending rescan. Silent invalidations do not. */
+export function markWorktreeCatalogRefreshAnnounced(repoId: string): void {
+  for (const entry of entries.values()) {
+    if (entry.repoId === repoId && entry.success && entry.success.revision !== entry.revision) {
+      entry.announcedRevision = entry.revision
     }
   }
 }
