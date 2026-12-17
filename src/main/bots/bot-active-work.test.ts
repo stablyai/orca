@@ -155,21 +155,25 @@ describe('an In progress item nothing runs for', () => {
     expect(botIdleItemsNote(memo, 'chat', idle7, sessionForChat)?.text).toContain('Item 7')
   })
 
-  it('replaces retired items only on delivery and resumes current items after restart', () => {
+  it('remembers an unchanged item across a live wake, another delivery and restart', () => {
     const memo = new Map<string, Map<number, string>>()
-    const route = (id: string) => id
-    const old = { number: 1, key: 'e1', chatId: 'chat' }
-    const kept = { number: 2, key: 'e2', chatId: 'chat' }
-    botIdleItemsNote(memo, 'chat', [old, kept], route)?.given()
+    const route = () => 'chat'
+    const item = makeTestBotItem(1, { lastEventId: 'e1' })
+    const idle = botActiveWorkSection([item], []).idle ?? []
+    botIdleItemsNote(memo, 'chat', idle, route)?.given()
 
-    const current = [kept, { number: 3, key: 'e3', chatId: 'chat' }]
-    const note = botIdleItemsNote(memo, 'chat', current, route)
-    expect(note?.text).toContain('Item 3 is')
-    expect(memo.get('chat')?.has(1)).toBe(true)
+    const duringWake =
+      botActiveWorkSection(
+        [{ ...item, links: [worker('working')] }, makeTestBotItem(2, { lastEventId: 'e2' })],
+        []
+      ).idle ?? []
+    expect(duringWake.map((entry) => entry.number)).toEqual([2])
+    const note = botIdleItemsNote(memo, 'chat', duringWake, route)
+    expect(memo.get('chat')?.has(2)).toBe(false)
     note?.given()
-    expect([...memo.get('chat')!.keys()]).toEqual([2, 3])
-    expect(note?.idleKey).toBe('[[2,"e2"],[3,"e3"]]')
-    expect(botIdleItemsNote(new Map(), 'chat', current, route, note?.idleKey)).toBeNull()
+    expect(botIdleItemsNote(memo, 'chat', idle, route)).toBeNull()
+    expect(note?.idleKey).toBe('[[1,"e1"],[2,"e2"]]')
+    expect(botIdleItemsNote(new Map(), 'chat', idle, route, note?.idleKey)).toBeNull()
   })
 
   it('keeps the full in-memory memo when 12 stuck items exceed the 128-char persisted key', () => {

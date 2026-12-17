@@ -118,10 +118,10 @@ export function botIdleItemsNote(
     fresh.length === 1
       ? `[Orca: Item ${fresh[0]} is In progress but nothing is running for it: ${fix}]`
       : `[Orca: Items ${fresh.join(', ')} are In progress but nothing is running for them: ${fix}]`
-  const entries = own.map((item) => [item.number, item.key] as const)
+  const next = new Map([...said, ...own.map((item) => [item.number, item.key] as const)])
   // Keep the longest suffix that fits the persisted context key.
   let suffix = ''
-  for (let i = entries.length - 1; i >= 0; i--) {
+  for (let entries = [...next], i = entries.length - 1; i >= 0; i--) {
     const candidate = JSON.stringify(entries[i]) + (suffix ? `,${suffix}` : '')
     if (candidate.length + 2 > 128) {
       break
@@ -130,7 +130,7 @@ export function botIdleItemsNote(
   }
   const given = (): void => {
     memo.delete(sessionId)
-    memo.set(sessionId, new Map(entries))
+    memo.set(sessionId, next)
     if (memo.size > IDLE_MEMO_MAX) {
       memo.delete(memo.keys().next().value ?? '')
     }
