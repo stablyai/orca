@@ -1,6 +1,7 @@
 // The host list's servers for an agent's terminal, added at spawn on the host that runs it. For a
 // launch that starts no agent of a known CLI afresh, nothing changes.
 import { createHash } from 'node:crypto'
+import { posix } from 'node:path'
 import type { BotToolServer } from '../../../shared/bot-tools'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-executable-args'
@@ -14,6 +15,7 @@ import {
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { MCP_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { mcpServerWorkspaceKeyOf } from '../../../shared/mcp-servers/mcp-servers'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { botToolRelay, type BotToolRelay } from '../../bots/tool-relay/bot-tool-relay'
 import { terminalServers, type WslLaunch } from './terminal-mcp-servers'
@@ -31,6 +33,8 @@ import {
   type TerminalMcpDelivery
 } from './terminal-mcp-adapters'
 import { effectiveLaunchEnv, resolveAgentCommandCwd } from './terminal-mcp-delivery'
+import { wslAgentOwnMcpConfig, wslConfigGuestCwd } from './terminal-mcp-wsl-config'
+import { resolveWslDistroName } from './terminal-mcp-wsl-servers'
 
 /** What a pane got, so a later change to the list can tell whether it still matches. */
 export type TerminalMcpPaneLaunch = {
@@ -174,7 +178,9 @@ export async function withTerminalMcpServers(
     return unchanged
   }
   const { adapter, executable, command } = found
-  const wsl = input.wsl ?? null
+  const wsl = input.wsl
+    ? { distro: (input.cwd && parseWslUncPath(input.cwd)?.distro) || input.wsl.distro }
+    : null
   const workspaceId = input.worktreeId ?? null
   const pane = (fingerprint: string | null, launchFile?: string): TerminalMcpPaneLaunch => ({
     agent: adapter.agent,
@@ -205,33 +211,36 @@ export async function withTerminalMcpServers(
   // Clear Orca's managed-home markers so codexSourceHome() and readUserClaudeConfigDir() read
   // the actual home/config dir this terminal launches with rather than falling back to defaults.
   const ownEnv: NodeJS.ProcessEnv = {
-    ...effectiveLaunchEnv({
-      env: input.env,
-      envToDelete: input.envToDelete,
-      command,
-      shell: input.shell
-    }),
+    ...effectiveLaunchEnv({ ...input, command }),
     ...(input.codexHome ? { CODEX_HOME: input.codexHome } : {}),
     ORCA_CODEX_HOME: undefined,
     [CLAUDE_INJECTED_CONFIG_DIR_ENV]: undefined,
     [CLAUDE_USER_CONFIG_DIR_ENV]: undefined
   }
   const commandSlice = unwrapAgentCommandSlice(command, input.shell)
-  const resolvedCwd = resolveAgentCommandCwd(commandSlice, input.cwd)
+  const distro = wsl ? await resolveWslDistroName(wsl.distro) : null
+  const resolvedCwd = wsl
+    ? resolveAgentCommandCwd(commandSlice, wslConfigGuestCwd(input.cwd, distro), posix)
+    : resolveAgentCommandCwd(commandSlice, input.cwd)
   if (!resolvedCwd.ok) {
     return { command: input.command, pane: pane(null) }
   }
-  const ownConfig = !wsl
-    ? await agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null)
-    : null
   // Codex also takes servers from `-c mcp_servers.*` on the user's own command line.
   const parsed =
-    adapter.agent === 'codex'
+    adapter.agent === 'codex' || wsl
       ? tokenizeStartupCommand(command.slice(commandSlice.start, commandSlice.end), input.shell)
       : null
+  const ownConfig = distro
+    ? await wslAgentOwnMcpConfig(adapter.agent, ownEnv, {
+        cwd: resolvedCwd.cwd ?? null,
+        distro,
+        prefix: command.slice(0, commandSlice.start),
+        tokens: parsed?.ok ? parsed.tokens : []
+      })
+    : !wsl && (await agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null))
   const { tools, skipped } = offered.tools.beside([
     ...(ownConfig ? [...ownConfig.names, ...ownConfig.bridged] : []),
-    ...(parsed?.ok ? codexArgsMcpServerNames(parsed.tokens) : [])
+    ...(adapter.agent === 'codex' && parsed?.ok ? codexArgsMcpServerNames(parsed.tokens) : [])
   ])
   if (skipped.length > 0) {
     console.warn(
@@ -243,9 +252,9 @@ export async function withTerminalMcpServers(
     return { command: input.command, pane: pane(null) }
   }
   const deliveredNames = new Set(tools.servers.map((server) => server.name))
-  const wslDelivery = input.wsl
+  const wslDelivery = wsl
     ? {
-        ...input.wsl,
+        distro,
         interop: new Set(offered.bridged.map((s) => s.name).filter((n) => deliveredNames.has(n)))
       }
     : undefined

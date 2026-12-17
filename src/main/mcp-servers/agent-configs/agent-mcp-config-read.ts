@@ -143,10 +143,14 @@ function serversInBlocks(
   )
 }
 
-async function readLocationText(location: AgentMcpConfigLocation): Promise<string | null> {
+async function readLocationText(
+  location: AgentMcpConfigLocation,
+  readOnly = false
+): Promise<string | null> {
   try {
-    // Orca only publishes user-level configs, never project configs; skip held-file recovery on project paths.
-    return await readAgentConfigText(location.path, { recoverHeld: location.scope === 'user' })
+    // Orca only publishes its local user-level configs.
+    const recoverHeld = location.scope === 'user' && !readOnly
+    return await readAgentConfigText(location.path, { recoverHeld })
   } catch (error) {
     console.warn(`[mcp-servers] Couldn't read ${location.path}:`, error)
     return null
@@ -241,7 +245,7 @@ export async function readAgentMcpServers(
  */
 export async function readAgentMcpServerNames(
   agent: McpConfigAgent,
-  context: AgentMcpConfigContext,
+  context: AgentMcpConfigContext | null,
   options: { projectPath?: string; skipProject?: (projectPath: string) => boolean } = {}
 ): Promise<{
   names: AgentMcpConfigName[]
@@ -252,7 +256,7 @@ export async function readAgentMcpServerNames(
   const locations = await agentMcpConfigLocations(agent, context, options.projectPath)
   const read = await Promise.all(
     locations.map(async (location) => {
-      const text = await readLocationText(location)
+      const text = await readLocationText(location, context?.readOnly)
       const parsed = text === null ? null : parseAgentMcpConfigText(text, location.format)
       if (!parsed) {
         if (text !== null) {

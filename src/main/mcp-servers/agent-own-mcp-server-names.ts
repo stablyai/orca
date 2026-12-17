@@ -2,12 +2,13 @@
 // launch folder's), which a server from the host's list must not take: Codex merges the two
 // entries, and others replace or shadow one with the other.
 import { homedir } from 'node:os'
-import { resolve } from 'node:path'
+import { posix, resolve } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison
 } from '../../shared/file-access/cross-platform-path'
+import { toWindowsWslUncPath } from '../../shared/file-access/wsl-paths'
 import {
   readAgentMcpServerNames,
   type AgentMcpConfigName
@@ -61,16 +62,30 @@ export async function agentOwnMcpServerNames(
 export async function agentOwnMcpConfig(
   agent: string,
   env: NodeJS.ProcessEnv,
-  cwd: string | null
+  cwd: string | null,
+  wsl?: { distro: string; homeDir: string | null }
 ): Promise<AgentOwnMcpConfig> {
   const configAgent = configAgentOf(agent)
   if (!configAgent) {
     return NO_CONFIG
   }
-  const context = { homeDir: homedir(), env, platform: process.platform, forLaunch: true }
-  const compareKey = (value: string): string =>
-    normalizeRuntimePathForComparison(isWindowsAbsolutePathLike(value) ? value : resolve(value))
+  const homeDir = wsl ? wsl.homeDir : homedir()
+  const context =
+    homeDir === null
+      ? null
+      : {
+          homeDir,
+          env,
+          platform: wsl ? ('win32' as const) : process.platform,
+          forLaunch: true,
+          readOnly: Boolean(wsl)
+        }
+  const compareKey = wsl
+    ? (value: string): string => posix.normalize(value).replace(/\/$/, '') || '/'
+    : (value: string): string =>
+        normalizeRuntimePathForComparison(isWindowsAbsolutePathLike(value) ? value : resolve(value))
   const normalizedCwd = cwd === null ? null : compareKey(cwd)
+  const projectPath = wsl && normalizedCwd ? toWindowsWslUncPath(normalizedCwd, wsl.distro) : cwd
   const inFolder = ({ projectPath }: { projectPath?: string }): boolean =>
     !projectPath || (normalizedCwd !== null && compareKey(projectPath) === normalizedCwd)
   // Every name the agent's files hold is taken, even one whose entry Orca can't read: Codex would
@@ -79,7 +94,7 @@ export async function agentOwnMcpConfig(
   // given it a second time.
   // Claude's user file holds a block per folder it ever opened; only this one's is read.
   const { names, bridges, folderDisabled } = await readAgentMcpServerNames(configAgent, context, {
-    ...(cwd === null ? {} : { projectPath: cwd }),
+    ...(projectPath === null ? {} : { projectPath }),
     skipProject: (projectPath) => !inFolder({ projectPath })
   })
   const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : null

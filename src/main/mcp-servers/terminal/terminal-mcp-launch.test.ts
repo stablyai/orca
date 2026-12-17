@@ -16,7 +16,10 @@ import { changeBotToolEntries } from '../../bots/bot-tools-file'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { ClaudeAgentTeamsService } from '../../runtime/terminal/agent-teams/claude-agent-teams-service'
 import type { AgentTeamsTerminalApi } from '../../runtime/terminal/agent-teams/claude-agent-teams-types'
+import { rememberWslHome } from '../../wsl/discovery/wsl-home-cache'
+import * as agentConfigFiles from '../agent-configs/agent-config-file-write'
 import { withTerminalMcpServers, type TerminalMcpLaunchInput } from './terminal-mcp-launch'
+import { wslAgentOwnMcpConfig } from './terminal-mcp-wsl-config'
 
 const dirs: string[] = []
 const tempDir = (prefix: string): string => {
@@ -320,6 +323,120 @@ describe('the host list in an agent terminal', () => {
       } else {
         process.env.OPENCODE_CONFIG_CONTENT = previousInline
       }
+    }
+  })
+
+  it.each([
+    {
+      scenario: 'a Windows-only config override',
+      command: 'cd ../project && opencode',
+      configDir: '\\\\wsl.localhost\\McpFixture\\home\\guest\\alt',
+      delivered: ['search']
+    },
+    {
+      scenario: 'a guest command config override',
+      command: 'cd ../project && XDG_CONFIG_HOME=/home/guest/xdg opencode',
+      configDir: null,
+      delivered: ['user-db']
+    },
+    {
+      scenario: 'a guest config override passed through env --',
+      command: 'cd ../project && env -- XDG_CONFIG_HOME=/home/guest/xdg opencode',
+      configDir: null,
+      delivered: ['user-db']
+    },
+    {
+      scenario: 'an unresolved startup directory before a config override',
+      command: 'cd /home/guest/new ; XDG_CONFIG_HOME=/home/guest/alt opencode',
+      configDir: null,
+      delivered: ['project-db', 'search', 'user-db']
+    }
+  ])(
+    'filters active WSL configs with $scenario',
+    async ({ command, configDir: overrideDir, delivered }) => {
+      const folder = tempDir('mcp-host-list-')
+      await changeBotToolEntries(folder, () =>
+        ['project-db', 'user-db', 'search'].map((name) => ({
+          server: { name, url: `https://host.example.test/${name}` }
+        }))
+      )
+      rememberWslHome('McpFixture', '\\\\wsl.localhost\\McpFixture\\home\\guest')
+      const configDir = tempDir('mcp-wsl-config-')
+      const guestFiles = new Map([
+        ['\\\\wsl.localhost\\McpFixture\\home\\guest\\project\\opencode.json', 'project-db'],
+        ['\\\\wsl.localhost\\McpFixture\\home\\guest\\source\\opencode.json', 'project-db'],
+        ['\\\\wsl.localhost\\McpFixture\\home\\guest\\.config\\opencode\\opencode.json', 'user-db'],
+        ['\\\\wsl.localhost\\McpFixture\\home\\guest\\alt\\opencode.json', 'search'],
+        ['\\\\wsl.localhost\\McpFixture\\home\\guest\\xdg\\opencode\\opencode.json', 'search']
+      ])
+      for (const name of new Set(guestFiles.values())) {
+        writeFileSync(
+          join(configDir, name),
+          JSON.stringify({ mcp: { [name]: { type: 'remote', url: `https://guest.test/${name}` } } })
+        )
+      }
+      const readConfig = agentConfigFiles.readAgentConfigText
+      const reads = vi
+        .spyOn(agentConfigFiles, 'readAgentConfigText')
+        .mockImplementation((file, options) => {
+          const name = guestFiles.get(file.replaceAll('/', '\\'))
+          return name ? readConfig(join(configDir, name), options) : Promise.resolve(null)
+        })
+      const input: TerminalMcpLaunchInput = {
+        ...launch('opencode', command),
+        cwd: '\\\\wsl$\\McpFixture\\home\\guest\\source',
+        env: { WSLENV: '', ...(overrideDir ? { OPENCODE_CONFIG_DIR: overrideDir } : {}) },
+        wsl: { distro: 'McpFixture' }
+      }
+
+      try {
+        await withTerminalMcpServers(input, { relay, hostFolder: folder })
+        expect(Object.keys(JSON.parse(input.env.OPENCODE_CONFIG_CONTENT).mcp).sort()).toEqual(
+          delivered
+        )
+      } finally {
+        reads.mockRestore()
+      }
+    }
+  )
+
+  it.each([
+    {
+      selector: 'a guest assignment',
+      prefix: 'CLAUDE_CODE_CUSTOM_OAUTH_URL=https://oauth.example.test ',
+      wslEnv: 'CLAUDE_CODE_CUSTOM_OAUTH_URL/w'
+    },
+    {
+      selector: 'a forwarded Windows variable',
+      prefix: '',
+      wslEnv: 'CLAUDE_CODE_CUSTOM_OAUTH_URL/u'
+    }
+  ])('reads the WSL Claude MCP config selected by $selector', async ({ prefix, wslEnv }) => {
+    const guestHome = '\\\\wsl.localhost\\McpClaudeFixture\\home\\guest'
+    rememberWslHome('McpClaudeFixture', guestHome)
+    const fixture = join(tempDir('mcp-wsl-claude-config-'), '.claude-custom-oauth.json')
+    writeFileSync(
+      fixture,
+      JSON.stringify({ mcpServers: { custom: { type: 'http', url: 'https://guest.test/mcp' } } })
+    )
+    const readConfig = agentConfigFiles.readAgentConfigText
+    const reads = vi
+      .spyOn(agentConfigFiles, 'readAgentConfigText')
+      .mockImplementation((file, options) =>
+        file === `${guestHome}\\.claude-custom-oauth.json`
+          ? readConfig(fixture, options)
+          : Promise.resolve(null)
+      )
+
+    try {
+      const config = await wslAgentOwnMcpConfig(
+        'claude',
+        { CLAUDE_CODE_CUSTOM_OAUTH_URL: 'https://host-oauth.example.test', WSLENV: wslEnv },
+        { cwd: null, distro: 'McpClaudeFixture', prefix, tokens: ['claude'] }
+      )
+      expect(config?.names).toEqual(['custom'])
+    } finally {
+      reads.mockRestore()
     }
   })
 

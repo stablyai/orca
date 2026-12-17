@@ -267,17 +267,18 @@ export async function claudeRefusesMcpConfig(
 /** Resolves the effective cwd after any setup `cd` prefixes; `{ ok: false }` when unresolvable. */
 export function resolveAgentCommandCwd(
   slice: UnwrappedAgentCommandSlice,
-  baseCwd: string | undefined
+  baseCwd: string | undefined,
+  path = { isAbsolute, resolve }
 ): { ok: true; cwd: string | undefined } | { ok: false } {
   if (slice.unsafeSetupDir) {
     return { ok: false }
   }
   let cwd = baseCwd
   for (const dir of slice.setupDirs) {
-    if (isAbsolute(dir)) {
+    if (path.isAbsolute(dir)) {
       cwd = dir
     } else if (cwd) {
-      cwd = resolve(cwd, dir)
+      cwd = path.resolve(cwd, dir)
     } else {
       return { ok: false }
     }
