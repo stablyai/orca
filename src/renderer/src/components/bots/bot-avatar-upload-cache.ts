@@ -19,10 +19,17 @@ const mountedUploads = new Map<
 >()
 const pendingUploads = new Map<string, PendingUpload>()
 const latestUploads = new BoundedMap<string, string>({ maxEntries: 64 })
+// Live unverified upload keys from older hosts; empty for updated hosts.
+const unverifiedUploads = new Set<string>()
 const loadListeners = new Set<(key: string) => void>()
 
 function mountedBotUploadKey(key: string, version: string): string {
   return `${key}|${version}`
+}
+
+function isSwitchedUpload(key: string, uploadKey: string): boolean {
+  const latest = latestUploads.peek(key)
+  return latest !== undefined && latest !== uploadKey
 }
 
 export function subscribeToBotUploadLoads(listener: (key: string) => void): () => void {
@@ -42,6 +49,8 @@ function selectUpload(key: string, version: string): string {
       const prevMounted = mountedUploads.get(prev)
       if (prevMounted && !prevMounted.verified) {
         prevMounted.stale = true
+      } else if (!prevMounted) {
+        unverifiedUploads.delete(prev)
       }
     }
     latestUploads.set(key, uploadKey)
@@ -52,6 +61,8 @@ function selectUpload(key: string, version: string): string {
     const nextMounted = mountedUploads.get(uploadKey)
     if (nextMounted && !nextMounted.verified) {
       nextMounted.stale = true
+    } else if (!nextMounted) {
+      unverifiedUploads.delete(uploadKey)
     }
     pendingUploads.delete(uploadKey)
   }
@@ -64,21 +75,21 @@ export function retainBotUploadSrc(bot: BotRef, version: string, src: string): (
   const uploadKey = mountedBotUploadKey(key, version)
   const cached = uploads.get(uploadKey)
   const existing = mountedUploads.get(uploadKey)
-  const isCurrent = latestUploads.peek(key) === uploadKey
+  const isCurrent = !isSwitchedUpload(key, uploadKey)
   const verified =
-    (cached?.src === src && cached.verified) || (existing?.src === src && existing.verified)
-  const stale = !verified && !isCurrent
-  const mounted =
-    existing && existing.src === src && (verified || existing.stale === stale)
-      ? existing
-      : { src, verified, stale, count: 0 }
-  mounted.verified ||= verified
-  if (mounted.verified) {
-    mounted.stale = false
-  }
+    cached?.src === src
+      ? cached.verified
+      : existing?.src === src
+        ? existing.verified && !unverifiedUploads.has(uploadKey)
+        : !unverifiedUploads.has(uploadKey)
+  const stale = !verified && (!isCurrent || Boolean(existing?.src === src && existing.stale))
+  const mounted = existing ?? { src, verified, stale, count: 0 }
+  mounted.src = src
+  mounted.verified = verified
+  mounted.stale = stale
   mounted.count += 1
   mountedUploads.set(uploadKey, mounted)
-  if ((!cached?.src || (!cached.verified && mounted.verified)) && (mounted.verified || isCurrent)) {
+  if ((!cached?.src || (!cached.verified && mounted.verified)) && !mounted.stale) {
     uploads.set(uploadKey, {
       generation: botHostGeneration(bot.hostId),
       src,
@@ -94,16 +105,17 @@ export function retainBotUploadSrc(bot: BotRef, version: string, src: string): (
     mounted.count -= 1
     if (!mounted.count && mountedUploads.get(uploadKey) === mounted) {
       mountedUploads.delete(uploadKey)
+      unverifiedUploads.delete(uploadKey)
     }
   }
 }
 
-/** Render-phase lookup. An absence or unverified read expires on a version change or reconnect. */
+/** Render-phase lookup. Absences expire on version change or reconnect; unverified reads expire on version change. */
 export function peekBotUploadSrc(bot: BotRef, version: string): string | null | undefined {
   const key = botRefKey(bot)
   const uploadKey = mountedBotUploadKey(key, version)
   const mounted = mountedUploads.get(uploadKey)
-  if (mounted && (mounted.verified || (!mounted.stale && latestUploads.peek(key) === uploadKey))) {
+  if (mounted && (mounted.verified || (!mounted.stale && !isSwitchedUpload(key, uploadKey)))) {
     return mounted.src
   }
   const cached = uploads.peek(uploadKey)
@@ -111,7 +123,7 @@ export function peekBotUploadSrc(bot: BotRef, version: string): string | null | 
     return undefined
   }
   if (cached.src) {
-    return cached.verified || latestUploads.peek(key) === uploadKey ? cached.src : undefined
+    return cached.verified || !isSwitchedUpload(key, uploadKey) ? cached.src : undefined
   }
   return latestUploads.peek(key) === uploadKey &&
     cached.generation === botHostGeneration(bot.hostId)
@@ -145,7 +157,7 @@ export function botUploadRead(
     .then(
       ({ png, verified }): UploadRead => {
         const src = png ? `data:image/png;base64,${png}` : null
-        if (src && !verified && latestUploads.peek(key) !== uploadKey) {
+        if (src && !verified && isSwitchedUpload(key, uploadKey)) {
           return 'failed'
         }
         const current = uploads.peek(uploadKey)
@@ -154,6 +166,19 @@ export function botUploadRead(
         }
         // A verified PNG is valid across reconnects. Only the newest read may record absence.
         if (src || pendingUploads.get(uploadKey)?.read === read) {
+          if (src) {
+            if (verified) {
+              unverifiedUploads.delete(uploadKey)
+            } else {
+              unverifiedUploads.add(uploadKey)
+            }
+            const existingMounted = mountedUploads.get(uploadKey)
+            if (existingMounted && (verified || !existingMounted.verified)) {
+              existingMounted.src = src
+              existingMounted.verified = verified
+              existingMounted.stale = false
+            }
+          }
           uploads.set(uploadKey, { generation, src, verified })
           if (src) {
             loadListeners.forEach((listener) => listener(key))

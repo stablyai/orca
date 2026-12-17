@@ -258,4 +258,34 @@ describe('useBotAvatarLook on a paired server', () => {
     expect(hook.result.current).toMatchObject({ src: 'data:image/png;base64,VjE=', held: false })
     expect(avatars.reads.filter((read) => read === id)).toHaveLength(3)
   })
+
+  it('keeps >64 batched verified avatars cached on a second view and does not drop >64 concurrent unverified reads', async () => {
+    avatars.answer = () => 'UE5H'
+    hostIs(CONNECTED)
+
+    const verifiedIds = Array.from({ length: 70 }, () => `bot-${++nextBot}`)
+    const first = renderHook(() =>
+      verifiedIds.map((id) => useBotAvatarLook({ id, hostId: HOST, avatar: 'upload:v1' }).src)
+    )
+    await flush()
+    expect(first.result.current).toEqual(Array(70).fill('data:image/png;base64,UE5H'))
+
+    const readsAfterFirst = avatars.reads.filter((id) => verifiedIds.includes(id)).length
+    expect(readsAfterFirst).toBe(70)
+
+    const second = renderHook(() =>
+      verifiedIds.map((id) => useBotAvatarLook({ id, hostId: HOST, avatar: 'upload:v1' }).src)
+    )
+    await flush()
+    expect(second.result.current).toEqual(Array(70).fill('data:image/png;base64,UE5H'))
+    expect(avatars.reads.filter((id) => verifiedIds.includes(id))).toHaveLength(70)
+
+    avatars.verified = false
+    const unverifiedIds = Array.from({ length: 70 }, () => `bot-${++nextBot}`)
+    const unverified = renderHook(() =>
+      unverifiedIds.map((id) => useBotAvatarLook({ id, hostId: HOST, avatar: 'upload:v1' }).src)
+    )
+    await flush()
+    expect(unverified.result.current).toEqual(Array(70).fill('data:image/png;base64,UE5H'))
+  })
 })

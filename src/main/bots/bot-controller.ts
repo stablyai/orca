@@ -35,11 +35,10 @@ import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
 import {
+  BotAvatarUploadGate,
   botForManualPicture,
   knownBotPicture,
-  readBotAvatarUpload,
-  readBotHomePicture,
-  writeBotAvatarImage
+  readBotHomePicture
 } from './bot-avatar-revision'
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
 import { withoutBotHandover } from './bot-side-chat-handover'
@@ -79,6 +78,7 @@ export type BotControllerDependencies = {
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
+  private readonly avatarUploads: BotAvatarUploadGate
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
   readonly memory: BotMemoryRecord
@@ -91,6 +91,7 @@ export class BotController {
   constructor(private readonly deps: BotControllerDependencies) {
     this.memory = hostBotMemoryRecord(deps.filesystem)
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
+    this.avatarUploads = new BotAvatarUploadGate(deps, (work) => this.serialize(work))
   }
 
   /** Off, bots take no conversations or runs, and nothing creates or opens one; their homes stay. */
@@ -263,28 +264,12 @@ export class BotController {
     expectedAvatarRevision?: number,
     expectedAvatarEpoch?: string
   ): Promise<Bot> {
-    return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
-      const bot = requireStoredBot(store, botId)
-      const next = await writeBotAvatarImage(
-        this.deps,
-        bot,
-        png,
-        () => store.getFolderWorkspaces(),
-        expectedAvatarRevision,
-        expectedAvatarEpoch
-      )
-      store.saveBot(next)
-      this.deps.notifyBotsWritten(false)
-      return next
-    })
+    return this.avatarUploads.setImage(botId, png, expectedAvatarRevision, expectedAvatarEpoch)
   }
 
-  /** The uploaded picture's PNG and stored avatar label, read together inside the controller queue. */
+  /** The uploaded picture's PNG and stored avatar label, read lock-free unless that bot's avatar is mid-write. */
   readAvatarUpload(botId: string): Promise<{ png: Buffer | null; avatar: string | null }> {
-    return this.serialize(() =>
-      readBotAvatarUpload(this.deps, requireStoredBot(requireBotStore(this.deps.getStore()), botId))
-    )
+    return this.avatarUploads.read(botId)
   }
 
   /** The uploaded picture's PNG; null when the bot shows a mascot, an emoji or its initial. */
@@ -349,6 +334,7 @@ export class BotController {
         await this.deps.filesystem.removeTree(folderPath)
       }
       store.removeBot(bot)
+      this.avatarUploads.forget(bot.id)
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.deps.forgetBot?.(bot.id)

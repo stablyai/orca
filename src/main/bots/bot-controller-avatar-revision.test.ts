@@ -317,5 +317,46 @@ describe('BotController', () => {
         vi.restoreAllMocks()
       }
     })
+
+    it('runs readAvatarUpload outside the controller queue and retries if setAvatarImage lands mid-read', async () => {
+      const bot = await bots.create({ name: 'Reviewer' })
+      await bots.setAvatarImage(bot.id, squarePng(512, 1))
+      const secondPng = squarePng(512, 2)
+      const originalReadBytes = localBotHomeFilesystem.readBytes.bind(localBotHomeFilesystem)
+      let enteredRead!: () => void
+      const readStarted = new Promise<void>((resolve) => {
+        enteredRead = resolve
+      })
+      let releaseRead!: () => void
+      const readGate = new Promise<void>((resolve) => {
+        releaseRead = resolve
+      })
+      const order: string[] = []
+
+      vi.spyOn(localBotHomeFilesystem, 'readBytes').mockImplementationOnce(async (path) => {
+        enteredRead()
+        await readGate
+        order.push('first-read')
+        return originalReadBytes(path)
+      })
+
+      try {
+        const readPromise = bots.readAvatarUpload(bot.id)
+        await readStarted
+        await bots.update(bot.id, { name: 'Fast' })
+        order.push('update')
+        const saved = await bots.setAvatarImage(bot.id, secondPng)
+        order.push('set-avatar')
+        releaseRead()
+        const observed = await readPromise
+        expect(order).toEqual(['update', 'set-avatar', 'first-read'])
+        expect(observed).toEqual({
+          png: Buffer.from(secondPng),
+          avatar: saved.avatar
+        })
+      } finally {
+        vi.restoreAllMocks()
+      }
+    })
   })
 })
