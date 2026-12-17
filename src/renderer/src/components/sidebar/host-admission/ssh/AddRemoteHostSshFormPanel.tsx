@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import type { SshFieldError } from './add-remote-host-ssh-actions'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,7 +22,7 @@ export function AddRemoteHostSshFormPanel({
   preferAdvancedOpen: boolean
   configIdentityAlias: string | null
   onFormChange: (updater: (prev: EditingTarget) => EditingTarget) => void
-  onSubmit: () => void
+  onSubmit: (report: (error: SshFieldError) => void) => void
   onCancel: () => void
   /** Absent for a server's host: this client's ~/.ssh/config says nothing about the server's. */
   onFillFromConfig?: () => void
@@ -28,6 +30,13 @@ export function AddRemoteHostSshFormPanel({
   serverLabel?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const [error, setError] = useState<SshFieldError | null>(null)
+  const submit = (): void => {
+    if (!disabled) {
+      setError(null)
+      onSubmit(setError)
+    }
+  }
   return (
     <>
       <DialogHeader>
@@ -59,8 +68,13 @@ export function AddRemoteHostSshFormPanel({
         disabled={disabled}
         preferAdvancedOpen={preferAdvancedOpen}
         configIdentityAlias={configIdentityAlias}
-        onFormChange={onFormChange}
-        onSubmit={onSubmit}
+        onFormChange={(update) => {
+          setError(null)
+          onFormChange(update)
+        }}
+        error={error}
+        onSubmit={submit}
+        onOpenRoutingSettings={onCancel}
         offerProxyConnectionReuse={!serverLabel}
       />
 
@@ -85,7 +99,7 @@ export function AddRemoteHostSshFormPanel({
           <Button type="button" variant="outline" onClick={onCancel} disabled={disabled}>
             {t('auto.components.sidebar.AddRemoteHostDialog.cancel', 'Cancel')}
           </Button>
-          <Button type="button" onClick={onSubmit} disabled={disabled}>
+          <Button type="button" onClick={submit} disabled={disabled}>
             {disabled
               ? t('auto.components.sidebar.AddRemoteHostDialog.saving', 'Saving...')
               : t('auto.components.sidebar.AddRemoteHostDialog.save', 'Save')}
