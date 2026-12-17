@@ -2,7 +2,6 @@
 // Every comment and status change mails the item's chat, one mail per action and chat; a snooze mails none.
 import {
   BOT_ITEM_LIMITS,
-  BOT_ITEM_STATUSES,
   botItemEventId,
   parseBotItemEventId
 } from '../../../../shared/bots/bot-items'
@@ -39,89 +38,16 @@ import {
   markItemsSeen,
   ownerActor
 } from './bots-items-owner-person'
-import { botItemListScope, botItemsOfPeople } from '../../../bots/bot-item-access'
-import { parseCursor, resolveItem } from './bots-items-write-support'
-import { itemsAccess } from './bots-items-caller'
-import { allOpenItems, ownerViews } from './bots-items-owner-reads'
-import {
-  botItemCountsForClient,
-  botItemEventsForClient,
-  botItemsForClient
-} from './bots-items-waiting-compat'
+import { resolveItem } from './bots-items-write-support'
+import { listOwnerItems } from './bots-items-owner-reads'
+import { botItemEventsForClient, botItemsForClient } from './bots-items-waiting-compat'
 
 const LIST = defineMethod({
   name: 'bots.items.owner.list',
   permission: 'workspace',
   share: SHARE_BY_BOT,
   params: BotItemsOwnerList,
-  handler: async (params, context) => {
-    ownerActor(context)
-    const { botItems } = context.runtime
-    const store = botItems.store()
-    // An older client names one chat; a group's panel names its rooms' member sessions.
-    const chatIds = params.chatIds ?? (params.chatId !== undefined ? [params.chatId] : undefined)
-    // A picked person's items, else the caller's default (a teammate's own) or everyone's when asked:
-    // the same scope the items commands list.
-    const scope =
-      params.person === undefined
-        ? botItemListScope(itemsAccess(context), params.everyone === true)
-        : botItemListScope(botItemsOfPeople(params.person === null ? null : [params.person]))
-    const chat = { ...(chatIds ? { chatIds, viaHandoff: true } : {}), ...scope }
-    // Read after the rows, so a mark another device moved meanwhile is the one sent.
-    const seenEventId = (): string =>
-      botItemEventId(
-        itemsSeenOf(
-          context,
-          context.runtime.bots.list().find((bot) => bot.id === params.botId)
-        )
-      )
-    if (params.uids) {
-      // What a notice named: those items (an absent one is deleted or out of scope), with the counts.
-      const named = await store.list({
-        botId: params.botId,
-        ...chat,
-        statuses: BOT_ITEM_STATUSES,
-        uids: params.uids,
-        limit: params.uids.length
-      })
-      return {
-        items: botItemsForClient(
-          await ownerViews(context, params.botId, named.items, params.summary),
-          context
-        ),
-        counts: botItemCountsForClient(named.counts, context),
-        seenEventId: seenEventId()
-      }
-    }
-    // Every open item, then closed ones a page at a time; a Closed page asked alone skips the open.
-    const closedCursor = parseCursor(params.closedCursor)
-    const open =
-      closedCursor && params.closedOnly ? [] : await allOpenItems(store, params.botId, chat)
-    const pageSize = params.closedLimit ?? BOT_ITEM_LIMITS.listPage
-    const closed = await store.list({
-      botId: params.botId,
-      ...chat,
-      statuses: ['done', 'canceled'],
-      limit: pageSize + 1,
-      ...(closedCursor ? { cursor: closedCursor } : {})
-    })
-    const closedRows = closed.items.slice(0, pageSize)
-    const lastClosed = closedRows.at(-1)
-    // An item closed between the two reads is in both: once, as Closed.
-    const closedUids = new Set(closedRows.map((item) => item.uid))
-    const stillOpen = open.filter((item) => !closedUids.has(item.uid))
-    return {
-      items: botItemsForClient(
-        await ownerViews(context, params.botId, [...stillOpen, ...closedRows], params.summary),
-        context
-      ),
-      counts: botItemCountsForClient(closed.counts, context),
-      seenEventId: seenEventId(),
-      ...(closed.items.length > pageSize && lastClosed
-        ? { nextClosedCursor: `${lastClosed.lastActivityAt}:${lastClosed.number}` }
-        : {})
-    }
-  }
+  handler: listOwnerItems
 })
 
 const SHOW = defineMethod({
