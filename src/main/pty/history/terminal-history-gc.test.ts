@@ -224,6 +224,9 @@ describe('history GC live owners', () => {
 describe('history GC daemon session folders', () => {
   it('retains a WSL tombstone and reused fish history until its owner is gone', async () => {
     const pending = join(userDataDir, 'terminal-history-wsl', 'fixture', PENDING_DELETE_DIR_NAME)
+    const hostOnly = join(pending, `${hashWorktreeId(LIVE_WORKTREE_ID)}.3.4`)
+    mkdirSync(hostOnly, { recursive: true })
+    writeFileSync(join(hostOnly, 'meta.json'), JSON.stringify({ worktreeId: LIVE_WORKTREE_ID }))
     const files = [LIVE_WORKTREE_ID, DEAD_WORKTREE_ID].map((id) => {
       const hash = hashWorktreeId(id)
       const fishSession = `orca_${hash}`

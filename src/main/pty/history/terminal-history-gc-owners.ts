@@ -1,7 +1,11 @@
 import { basename } from 'node:path'
 import { deferUntilWslDistroRunning } from '../../wsl/discovery/wsl-background-distro-gate'
 import { hashWorktreeId } from './terminal-history-id'
-import { listWslHistoryRootsAsync, readTombstoneNames } from './terminal-history-paths'
+import {
+  historyRootForTombstone,
+  listWslHistoryRootsAsync,
+  readTombstoneNames
+} from './terminal-history-paths'
 import type {
   SessionFolderGcOwners,
   SessionFolderGcScan
@@ -139,26 +143,59 @@ export async function refreshedFishHashes(scan: GcScan): Promise<Set<string>> {
   return scan.wslOwners?.hashes() ?? new Set<string>()
 }
 
-export function deferWslHistoryRetry(
-  distro: string,
-  dir: string,
-  getOwners: () => WslHistoryOwners | undefined,
-  waiting: Set<string>,
-  finish: (remove: boolean) => void
-): void {
-  const key = `history-tombstone:${dir}`
-  const resume = async (): Promise<void> => {
-    const checked = getOwners()
-    await checked?.refresh()
-    if (!waiting.has(dir)) {
-      return
-    }
-    if (checked !== getOwners() || checked?.unknown()) {
-      deferUntilWslDistroRunning(distro, key, resume)
-      return
-    }
-    waiting.delete(dir)
-    finish(!checked?.protects(basename(dir)))
+// Associate wakeups with one admission. A later authoritative GC can supersede that wait.
+type WslWait = { retryOnScan: boolean; cancel?: () => void }
+
+export class WslHistoryWaits {
+  private readonly pending = new Map<string, WslWait>()
+
+  has(dir: string): boolean {
+    return this.pending.has(dir)
   }
-  deferUntilWslDistroRunning(distro, key, resume)
+
+  hold(dir: string): void {
+    this.pending.set(dir, { retryOnScan: true })
+  }
+
+  clear(root?: string): void {
+    for (const [dir, wait] of this.pending) {
+      if (!root || (wait.retryOnScan && historyRootForTombstone(dir) === root)) {
+        wait.cancel?.()
+        this.pending.delete(dir)
+      }
+    }
+  }
+
+  defer(
+    distro: string,
+    dir: string,
+    admitted: WslHistoryOwners | undefined,
+    current: () => WslHistoryOwners | undefined,
+    finish: (owners?: WslHistoryOwners) => void
+  ): void {
+    const key = `history-tombstone:${dir}`
+    const wait: WslWait = { retryOnScan: false }
+    this.pending.set(dir, wait)
+    const resume = async (): Promise<void> => {
+      wait.retryOnScan = false
+      const latest = current()
+      const checked = admitted ?? latest
+      await checked?.refresh()
+      if (this.pending.get(dir) !== wait) {
+        return
+      }
+      if (latest !== current() || checked?.unknown()) {
+        wait.retryOnScan = true
+        wait.cancel = deferUntilWslDistroRunning(distro, key, resume)
+        return
+      }
+      if (checked?.protects(basename(dir)) || latest?.protects(basename(dir))) {
+        this.hold(dir)
+        return
+      }
+      this.pending.delete(dir)
+      finish(checked)
+    }
+    wait.cancel = deferUntilWslDistroRunning(distro, key, resume)
+  }
 }
