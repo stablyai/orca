@@ -195,7 +195,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       const request = await buildQuickCreationRequest({
         repoId,
         perforceHostId: workspaceRunContext?.hostId ?? selectedRepoExecutionHostId,
-        perforceCopyChoices: options?.perforceCopyChoices,
+        submitOptions: options,
         ephemeralVmRecipe,
         indeterminateProgress:
           Boolean(activeEphemeralVmRecipeId) || selectedRepoTarget?.kind === 'environment',
@@ -220,8 +220,6 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         pushTarget: submitPushTarget,
         agent,
         agentLaunchRoute,
-        launchInputs: options?.launchInputs,
-        legacyLaunchInputs: options?.legacyLaunchInputs,
         creationStartup: quickStartup.creationStartup,
         linkedLinearIssue,
         linkedLinearIssueWorkspaceId,

@@ -57,6 +57,21 @@ export function isPerforceCopyRowForRepo(
   )
 }
 
+/** A stored row of folder project `repo`: its root, one of its instances, or one of its copies. */
+export function isFolderProjectRowForRepo(
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
+  worktreeId: string,
+  meta: { hostId?: ExecutionHostId } | undefined,
+  rootId: string,
+  instancePrefix: string
+): boolean {
+  return (
+    worktreeId === rootId ||
+    worktreeId.startsWith(instancePrefix) ||
+    isPerforceCopyRowForRepo(repo, worktreeId, meta)
+  )
+}
+
 /** Ids of the stored Perforce copy rows of folder project `repo`. */
 export function listPerforceCopyRowIds(
   repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,

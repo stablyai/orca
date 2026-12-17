@@ -2,26 +2,33 @@ import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-w
 import { resolvePerforceCopyComposerChoice } from '@/components/perforce-copies/perforce-copy-composer-choice'
 import {
   buildQuickCreationRequest as buildRequest,
-  type QuickCreationRequestInput
+  type QuickCreationRequestInput,
+  type QuickSubmitOptions
 } from './quick-creation-request'
 
-export type { QuickSubmitOptions } from './quick-creation-request'
+export type { QuickSubmitOptions }
 
 // Why its own module: upstream keeps quick-creation-execution.ts at max-lines, so the Perforce copy
-// choice is resolved here and the execution hook only names the host it resolves for.
+// choice and the launch inputs are read from the submit options here, and the execution hook only
+// names the host the choice resolves for.
 
 /** The quick-create request, with the composer's Perforce copy choice for the workspace's host. */
 export async function buildQuickCreationRequest(
-  input: Omit<QuickCreationRequestInput, 'perforceCopy'> & {
+  input: Omit<QuickCreationRequestInput, 'perforceCopy' | 'launchInputs' | 'legacyLaunchInputs'> & {
     perforceHostId: Parameters<typeof resolvePerforceCopyComposerChoice>[1]
-    perforceCopyChoices: Parameters<typeof resolvePerforceCopyComposerChoice>[2]
+    submitOptions: QuickSubmitOptions | undefined
   }
 ): Promise<WorktreeCreationRequest> {
-  const { perforceHostId, perforceCopyChoices, ...rest } = input
+  const { perforceHostId, submitOptions, ...rest } = input
   const perforceCopy = await resolvePerforceCopyComposerChoice(
     rest.repoId,
     perforceHostId,
-    perforceCopyChoices
+    submitOptions?.perforceCopyChoices
   )
-  return buildRequest({ ...rest, perforceCopy })
+  return buildRequest({
+    ...rest,
+    launchInputs: submitOptions?.launchInputs,
+    legacyLaunchInputs: submitOptions?.legacyLaunchInputs,
+    perforceCopy
+  })
 }
