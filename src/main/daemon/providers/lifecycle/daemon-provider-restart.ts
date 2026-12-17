@@ -204,9 +204,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       {
         isCanceled: isRestartCanceled,
         ownedLaunchNonce: recoveryNonce,
-        onShutdownAccepted: () =>
-          lifecycle.noteDaemonIncarnationRetiredByRestart(currentSpawner, expectedOwner),
-        onTargetStopped: endPrimaryStoppedHost
+        ...lifecycle.createRestartCleanupHooks(currentSpawner, expectedOwner, endPrimaryStoppedHost)
       }
     )
     if (primaryCleanup.cleaned) {
@@ -237,6 +235,10 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     )
 
     // Overlap launcher and adapter leases to prevent a gap during restart adoption.
+    lifecycle.noteDaemonIncarnationLeasedAtInit(
+      currentSpawner,
+      currentSpawner.getHandle()?.observedIdentity
+    )
     await newCurrent.establishLifecycleLease()
     adoption.releaseDaemonAdoptionLease(currentSpawner.getHandle())
     assertActive()
@@ -264,8 +266,12 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     }
   } finally {
     if (!committed) {
-      // Recheck the exact unretired target on failure in case its crash arrived during listSessions or failed relaunch.
+      // Always recheck exact unretired target on failure even if one-time teardown ran before its exit arrived.
+      const targetWatchedExited = lifecycle.hasWatchedDaemonExit(expectedOwner)
       noteStopped()
+      if (targetWatchedExited) {
+        endPrimaryStoppedHost()
+      }
       try {
         if (newProvider instanceof DaemonPtyRouter) {
           newProvider.disposeRouterOnly()

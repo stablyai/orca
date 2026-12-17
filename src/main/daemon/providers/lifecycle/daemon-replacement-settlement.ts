@@ -34,6 +34,7 @@ import {
   markPendingEligibleForFlush,
   promoteConfirmedUncertainPredecessors,
   recheckAbnormalIncarnations,
+  reconcilePendingRestartStops,
   recordPendingReplacement
 } from './daemon-recovery-reconciliation'
 
@@ -55,6 +56,7 @@ export async function runIntentionalDaemonReplacement(params: {
     getLastAuthenticatedIdentity,
     flushOrDeferEligibleTelemetry
   } = params
+  reconcilePendingRestartStops(tracker)
   promoteConfirmedUncertainPredecessors(tracker)
   const pendingBefore = [...tracker.pending]
   const handleBefore = incarnationFromHandle(spawner.getHandle())
@@ -128,6 +130,7 @@ export async function runIntentionalDaemonReplacement(params: {
     })
   } catch (error) {
     clearObserved()
+    reconcilePendingRestartStops(tracker)
     promoteConfirmedUncertainPredecessors(tracker)
     const isNormalFailure =
       !(error instanceof DaemonCrashLoopError) &&
@@ -206,6 +209,7 @@ export async function runIntentionalDaemonReplacement(params: {
   const nextInc = incarnationFromHandle(nextHandle)
   tracker.completedRecoverySeq++
   dropReadoptedSurvivor(tracker, nextHandle, nextInc)
+  reconcilePendingRestartStops(tracker)
   promoteConfirmedUncertainPredecessors(tracker)
   const sameAsActive =
     activeBefore !== null && nextInc !== null && sameObservedIncarnation(activeBefore, nextInc)

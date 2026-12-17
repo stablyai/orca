@@ -32,6 +32,7 @@ export function getDeathTracker(spawner: DaemonSpawner): DaemonDeathTracker {
       pending: [],
       pendingReplacements: [],
       uncertainPredecessors: [],
+      pendingRestartStops: [],
       retiredKeys: new Set<string>(),
       lastObservedLive: null,
       observedDuringRecovery: null,
@@ -119,6 +120,9 @@ export function retireProvenIncarnation(
   )
   tracker.pendingReplacements = tracker.pendingReplacements.filter(
     (item) => !item.incumbent || !sameObservedIncarnation(item.incumbent, retired)
+  )
+  tracker.pendingRestartStops = tracker.pendingRestartStops.filter(
+    (item) => !sameObservedIncarnation(item.target, retired)
   )
   if (options?.matchOnly) {
     if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, retired)) {

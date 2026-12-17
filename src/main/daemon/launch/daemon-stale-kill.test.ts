@@ -424,16 +424,19 @@ describe('killStaleDaemon signal errors', () => {
     let m1Accepted = 0
     let m1Stopped = 0
     try {
-      await expect(
-        cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, ownerA, {
-          onShutdownAccepted: () => {
-            m1Accepted++
-          },
-          onTargetStopped: () => {
-            m1Stopped++
-          }
-        })
-      ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      const m1Promise = cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, ownerA, {
+        onShutdownAccepted: () => {
+          m1Accepted++
+        },
+        onTargetStopped: () => {
+          m1Stopped++
+        }
+      })
+      const m1Rejection = expect(m1Promise).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      await vi.advanceTimersByTimeAsync(2_000)
+      await m1Rejection
       expect(m1Accepted).toBe(0)
       expect(m1Stopped).toBe(0)
     } finally {
@@ -658,6 +661,41 @@ describe('killStaleDaemon signal errors', () => {
       await rejection
       expect(m1DrainAccepted).toBe(1)
       expect(m1DrainStopped).toBe(1)
+
+      // 1g) Round 29 M1a: Lost shutdown reply + B takeover while A drains for 95ms then exits code 0:
+      //     verifyUnackedShutdownExit waits boundedly, retires A, runs onTargetStopped, and keeps takeover guard.
+      clearDaemonExitRecords()
+      const lostChild = new EventEmitter()
+      watchLaunchedDaemonExit(lostChild, ownerA)
+      m1AAlive = true
+      let lostAccepted = 0
+      let lostStopped = 0
+      const lostPromise = verifyUnackedShutdownExit({
+        socketPath,
+        pidPath,
+        observedPid: daemonPid,
+        target: ownerA,
+        error: new Error('lost reply'),
+        options: {
+          onShutdownAccepted: () => {
+            lostAccepted++
+          },
+          onTargetStopped: () => {
+            lostStopped++
+          }
+        }
+      })
+      const lostRejection = expect(lostPromise).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      await vi.advanceTimersByTimeAsync(95)
+      m1AAlive = false
+      lostChild.emit('exit', 0, null)
+      await vi.advanceTimersByTimeAsync(100)
+      await lostRejection
+      expect(lostAccepted).toBe(1)
+      expect(lostStopped).toBe(1)
+      expect(takeLastDaemonExit(undefined, ownerA)).toBeNull()
     } finally {
       m1DrainKillSpy.mockRestore()
       await new Promise<void>((resolve) => m1BServer.close(() => resolve()))

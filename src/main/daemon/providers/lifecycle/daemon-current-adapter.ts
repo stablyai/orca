@@ -40,7 +40,15 @@ import {
   promoteConfirmedUncertainPredecessors,
   promoteEligibleAbnormalPending,
   queueUnretiredAbnormalTarget,
-  recheckAbnormalIncarnations
+  recheckAbnormalIncarnations,
+  reconcilePendingRestartStops
+} from './daemon-recovery-reconciliation'
+export {
+  createRestartCleanupHooks,
+  hasWatchedDaemonExit,
+  noteDaemonIncarnationLeasedAtInit,
+  noteDaemonIncarnationStoppedByRestart,
+  noteDaemonShutdownDispatched
 } from './daemon-recovery-reconciliation'
 import { runIntentionalDaemonReplacement } from './daemon-replacement-settlement'
 import {
@@ -60,6 +68,7 @@ function hasEligiblePendingTelemetry(tracker: DaemonDeathTracker): boolean {
 }
 
 function emitEligibleTelemetry(tracker: DaemonDeathTracker): void {
+  reconcilePendingRestartStops(tracker)
   promoteConfirmedUncertainPredecessors(tracker)
   promoteEligibleAbnormalPending(tracker)
   emitPendingDeaths(tracker, { eligibleOnly: true })
@@ -120,14 +129,6 @@ export function noteDaemonIncarnationRetiredByRestart(
   retireProvenIncarnation(getDeathTracker(spawner), identity)
 }
 
-/** Queue a verified abnormal death for a stopped restart target if it was not deliberately retired. */
-export function noteDaemonIncarnationStoppedByRestart(
-  spawner: DaemonSpawner,
-  identity: DaemonEndpointIdentity
-): void {
-  queueUnretiredAbnormalTarget(getDeathTracker(spawner), identity)
-}
-
 /** Revive a daemon observed live on direct authenticated reconnect so future exits are never suppressed. */
 export function noteDaemonIncarnationObservedLive(
   spawner: DaemonSpawner,
@@ -142,6 +143,7 @@ export function reconcilePendingDeathsOnRestartCommit(
   replacedTarget?: DaemonEndpointIdentity | null
 ): void {
   const tracker = getDeathTracker(spawner)
+  reconcilePendingRestartStops(tracker)
   promoteConfirmedUncertainPredecessors(tracker)
   const nextInc = incarnationFromHandle(spawner.getHandle())
   queueUnretiredAbnormalTarget(tracker, replacedTarget, {
@@ -220,6 +222,7 @@ export function createCurrentDaemonRespawnHandler(
         }
 
         const authInc = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
+        reconcilePendingRestartStops(tracker)
         promoteConfirmedUncertainPredecessors(tracker)
         const pendingBefore = [...tracker.pending]
         const activeBefore = selectActiveIncarnation(currentHandleInc, authInc, tracker)

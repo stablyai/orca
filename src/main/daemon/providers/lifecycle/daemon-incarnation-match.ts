@@ -16,6 +16,11 @@ export type PendingReplacementTelemetry = {
   incumbent: ObservedIncarnation | null
 }
 
+export type PendingRestartStop = {
+  target: ObservedIncarnation
+  acknowledged: boolean
+}
+
 export type DaemonDeathTracker = {
   /** Un-emitted dead incarnations preserved individually across throttles, quits, and adapter swaps. */
   pending: ObservedIncarnation[]
@@ -23,6 +28,8 @@ export type DaemonDeathTracker = {
   pendingReplacements: PendingReplacementTelemetry[]
   /** Predecessors superseded before a failed launch: only reported if an abnormal exit later arrives. */
   uncertainPredecessors: ObservedIncarnation[]
+  /** Exact restart targets whose shutdown was dispatched (and optionally acknowledged) awaiting exit classification. */
+  pendingRestartStops: PendingRestartStop[]
   /** Incarnation keys already reported dead or superseded; touched on access so pinned auth never evicts. */
   retiredKeys: Set<string>
   /** Most recent known-live incarnation preserved if an intentional replacement fails before stopping it. */
@@ -209,6 +216,9 @@ export function dropIncarnationFromQueues(
   )
   tracker.pendingReplacements = tracker.pendingReplacements.filter(
     (item) => !item.incumbent || !sameObservedIncarnation(item.incumbent, target)
+  )
+  tracker.pendingRestartStops = tracker.pendingRestartStops.filter(
+    (item) => !sameObservedIncarnation(item.target, target)
   )
 }
 

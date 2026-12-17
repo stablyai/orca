@@ -1,8 +1,14 @@
 import type { DaemonReplaceReason } from '../../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { getDaemonExitClassification, takeLastDaemonExit } from '../../launch/daemon-exit-record'
 import { trackDaemonReplaced } from '../../observability/daemon-lifecycle-event'
+import type { DaemonSpawner } from '../../launch/daemon-spawner'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
-import { emitPendingDeaths, recordPendingDeath } from './daemon-death-tracker'
+import {
+  emitPendingDeaths,
+  getDeathTracker,
+  recordPendingDeath,
+  retireProvenIncarnation
+} from './daemon-death-tracker'
 import {
   exitMatchForIncarnation,
   incarnationFromIdentity,
@@ -13,6 +19,72 @@ import {
 } from './daemon-incarnation-match'
 
 const MAX_PENDING_REPLACEMENTS = 16
+
+/** Track an exact restart target whose shutdown RPC was dispatched (and optionally acknowledged). */
+export function recordPendingRestartStop(
+  tracker: DaemonDeathTracker,
+  identity: DaemonEndpointIdentity,
+  acknowledged: boolean
+): void {
+  const target = incarnationFromIdentity(identity)
+  if (!target || (target.key && tracker.retiredKeys.has(target.key))) {
+    return
+  }
+  const existing = tracker.pendingRestartStops.find((item) =>
+    sameObservedIncarnation(item.target, target)
+  )
+  if (existing) {
+    existing.acknowledged = existing.acknowledged || acknowledged
+    return
+  }
+  tracker.pendingRestartStops.push({ target, acknowledged })
+  while (tracker.pendingRestartStops.length > MAX_PENDING_REPLACEMENTS) {
+    tracker.pendingRestartStops.shift()
+  }
+}
+
+/** Reconcile exact dispatched/acknowledged restart targets once their watched exit or disconnect arrives. */
+export function reconcilePendingRestartStops(tracker: DaemonDeathTracker): void {
+  if (tracker.pendingRestartStops.length === 0) {
+    return
+  }
+  const entries = tracker.pendingRestartStops.slice()
+  for (const entry of entries) {
+    const match = exitMatchForIncarnation(entry.target)
+    const kind = getDaemonExitClassification(match)
+    const owner =
+      entry.target.identity ??
+      (entry.target.pid !== null
+        ? {
+            pid: entry.target.pid,
+            startedAtMs: entry.target.startedAtMs,
+            launchNonce: entry.target.nonce
+          }
+        : null)
+    if (entry.acknowledged) {
+      const hasPending = tracker.pending.some((item) => sameObservedIncarnation(item, entry.target))
+      if (kind !== 'unknown' || hasPending) {
+        if (kind === 'clean') {
+          takeLastDaemonExit(undefined, match)
+        }
+        if (owner) {
+          retireProvenIncarnation(tracker, owner, { matchOnly: true })
+        }
+      }
+      continue
+    }
+    if (kind === 'clean') {
+      takeLastDaemonExit(undefined, match)
+      if (owner) {
+        retireProvenIncarnation(tracker, owner, { matchOnly: true })
+      }
+    } else if (kind === 'abnormal') {
+      tracker.pendingRestartStops = tracker.pendingRestartStops.filter(
+        (item) => !sameObservedIncarnation(item.target, entry.target)
+      )
+    }
+  }
+}
 
 export function markPendingEligibleForFlush(tracker: DaemonDeathTracker): void {
   for (const item of tracker.pending) {
@@ -79,6 +151,58 @@ export function queueUnretiredAbnormalTarget(
     getDaemonExitClassification(exitMatchForIncarnation(targetInc)) === 'abnormal'
   ) {
     recordPendingDeath(tracker, targetInc, { eligibleForFlush: options?.eligibleForFlush })
+  }
+}
+
+export function noteDaemonShutdownDispatched(
+  spawner: DaemonSpawner,
+  identity: DaemonEndpointIdentity,
+  options?: { acknowledged?: boolean }
+): void {
+  recordPendingRestartStop(getDeathTracker(spawner), identity, options?.acknowledged === true)
+}
+
+export function noteDaemonIncarnationLeasedAtInit(
+  spawner: DaemonSpawner,
+  identity: DaemonEndpointIdentity | null | undefined
+): void {
+  const leased = incarnationFromIdentity(identity ?? null)
+  const tracker = getDeathTracker(spawner)
+  if (leased && (!leased.key || !tracker.retiredKeys.has(leased.key))) {
+    recordUncertainPredecessor(tracker, leased, { eligibleForFlush: false })
+  }
+}
+
+export function hasWatchedDaemonExit(identity: DaemonEndpointIdentity): boolean {
+  return (
+    getDaemonExitClassification({
+      pid: identity.pid,
+      launchNonce: identity.launchNonce,
+      startedAtMs: identity.startedAtMs
+    }) !== 'unknown'
+  )
+}
+
+export function noteDaemonIncarnationStoppedByRestart(
+  spawner: DaemonSpawner,
+  identity: DaemonEndpointIdentity
+): void {
+  const tracker = getDeathTracker(spawner)
+  reconcilePendingRestartStops(tracker)
+  queueUnretiredAbnormalTarget(tracker, identity)
+}
+
+export function createRestartCleanupHooks(
+  spawner: DaemonSpawner,
+  target: DaemonEndpointIdentity,
+  onTargetStopped: () => void
+) {
+  return {
+    onShutdownRequested: () => noteDaemonShutdownDispatched(spawner, target),
+    onShutdownAcknowledged: () =>
+      noteDaemonShutdownDispatched(spawner, target, { acknowledged: true }),
+    onShutdownAccepted: () => retireProvenIncarnation(getDeathTracker(spawner), target),
+    onTargetStopped
   }
 }
 

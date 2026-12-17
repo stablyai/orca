@@ -23,6 +23,7 @@ import type {
 export type { CleanupDaemonForProtocolOptions }
 
 export const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
+const LOST_REPLY_TAKEOVER_EXIT_WAIT_MS = 1_500
 const OWNERSHIP_CHANGED_ERROR =
   'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
 
@@ -55,8 +56,16 @@ export async function verifyUnackedShutdownExit(params: {
   )
   // Let any already-reaped local child 'exit' callback fire before refreshing exit proof and classification.
   await new Promise<void>((resolve) => setImmediate(resolve))
-  const targetExited =
+  let targetExited =
     waitResult.targetExited || isTargetDaemonProcessExited(params.observedPid, params.target)
+  if (!targetExited && waitResult.status === 'replaced') {
+    // On lost-reply takeover, A may still be draining after unlinking its endpoint; wait boundedly for exit proof.
+    targetExited = await waitForTargetProcessExit(
+      params.observedPid,
+      params.target,
+      LOST_REPLY_TAKEOVER_EXIT_WAIT_MS
+    )
+  }
   if (!targetExited) {
     if (waitResult.status === 'replaced') {
       throw new DaemonEndpointOwnershipError(OWNERSHIP_CHANGED_ERROR)

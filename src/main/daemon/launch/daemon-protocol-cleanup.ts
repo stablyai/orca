@@ -7,7 +7,10 @@ import {
   DaemonEndpointOwnershipError,
   DaemonOperationCanceledError
 } from './daemon-endpoint-adoption'
-import { waitForDaemonEndpointAndProcessDeadStatus } from './daemon-endpoint-exit-wait'
+import {
+  isTargetDaemonProcessExited,
+  waitForDaemonEndpointAndProcessDeadStatus
+} from './daemon-endpoint-exit-wait'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import type { IdleDaemonCleanupOutcome, OrphanedDaemonCleanupResult } from './daemon-spawner-types'
 export type { IdleDaemonCleanupOutcome, OrphanedDaemonCleanupResult }
@@ -175,6 +178,7 @@ export async function cleanupDaemonForProtocol(
       try {
         await client.request('shutdown', { killSessions: true })
         shutdownAccepted = true
+        safeCallback(options?.onShutdownAcknowledged)
       } catch (error) {
         // A disconnect can precede the reply, but a failed write can leave every pane alive.
         ;({ shutdownAccepted } = await verifyUnackedShutdownExit({
@@ -205,6 +209,9 @@ export async function cleanupDaemonForProtocol(
         beforeProbe &&
         sameEndpointIdentity(expectedOwner, beforeProbe.owner)
       if (expectedOwnerPid !== undefined && !ownedTimeout) {
+        if (!options?.isCanceled?.() && isTargetDaemonProcessExited(observedPid, shutdownTarget)) {
+          safeCallback(options?.onTargetStopped)
+        }
         // A targeted stop never kills by pid: the owner it would find may be a replacement.
         throw error instanceof DaemonEndpointOwnershipError
           ? error

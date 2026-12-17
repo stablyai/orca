@@ -112,6 +112,8 @@ export type CleanupDaemonForProtocolOptions = {
   observedPid?: number
   /** Override idle-retire process exit wait (testing). */
   idleRetireWaitMs?: number
+  /** Invoked immediately when non-idle `shutdown` RPC resolves cleanly before exit waits finish. */
+  onShutdownAcknowledged?: () => void
   /** Invoked once deliberate retirement is proven (shutdownIfIdle accepted, shutdown acknowledged/cleanly exited, or stale-kill signal confirmed). */
   onShutdownAccepted?: () => void
   /** Invoked once the target daemon is verified exited/stopped (for one-time local PTY/relay teardown). */
