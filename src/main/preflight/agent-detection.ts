@@ -177,7 +177,7 @@ async function readProviderCliStatus(
 
 export async function runPreflightCheck(
   force = false,
-  context?: PreflightRuntimeContext
+  context?: PreflightRuntimeContext & { reuseWslHostedCli?: boolean }
 ): Promise<PreflightStatus> {
   const status = await readPreflightStatus(force, context)
   const nativeAbsent = nativeAbsentClis.get(status)
@@ -194,7 +194,7 @@ export async function runPreflightCheck(
     status,
     nativeAbsent,
     distro,
-    force,
+    force && !context?.reuseWslHostedCli,
     fullEntry
   )
   return { ...status, ...hosted }

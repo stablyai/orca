@@ -43,10 +43,14 @@ export type PreflightRuntimeContext = {
   projectRuntime?: ProjectExecutionRuntimeResolution
 }
 
+export type PreflightCheckOptions = {
+  force?: boolean
+  wakeWslDistro?: boolean
+  reuseWslHostedCli?: boolean
+}
+
 export type PreflightApi = {
-  check: (
-    args?: PreflightRuntimeContext & { force?: boolean; wakeWslDistro?: boolean }
-  ) => Promise<PreflightStatus>
+  check: (args?: PreflightRuntimeContext & PreflightCheckOptions) => Promise<PreflightStatus>
   /** Complete by default; background callers opt into host-owned enabled preferences. */
   detectAgents: (
     args?: PreflightRuntimeContext & {
