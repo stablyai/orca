@@ -32,9 +32,14 @@ describe('PR sidebar primary actions and header age', () => {
   })
 
   it('offers Delete Workspace on a merged or closed PR only for a linked workspace', () => {
-    expect(canDeleteReviewWorkspace({ isMainWorktree: false })).toBe(true)
-    expect(canDeleteReviewWorkspace({ isMainWorktree: true })).toBe(false)
-    expect(canDeleteReviewWorkspace({ isMainWorktree: false }, true)).toBe(false)
+    const git = { kind: 'git' as const }
+    const folder = { kind: 'folder' as const }
+    expect(canDeleteReviewWorkspace({ isMainWorktree: false }, git)).toBe(true)
+    expect(canDeleteReviewWorkspace({ isMainWorktree: true }, git)).toBe(false)
+    expect(canDeleteReviewWorkspace({ isMainWorktree: false }, folder)).toBe(false)
+    expect(canDeleteReviewWorkspace({ isMainWorktree: false, taskFolderRoot: '/t' }, folder)).toBe(
+      true
+    )
   })
 
   it('keeps header merge label short across auto-merge and queue states without disabling on click', () => {
