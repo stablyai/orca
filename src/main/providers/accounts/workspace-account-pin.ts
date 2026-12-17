@@ -12,6 +12,7 @@ import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import { AGENT_SESSION_FAILURE_COPY } from '../../../shared/agent-session/failures/agent-session-failure-copy'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
@@ -95,22 +96,43 @@ function workspacePinnedAccount(
   if (!pin || !settings) {
     return null
   }
-  const { accountId } = pin
+  return { accountId: pin.accountId, runtime: pinnedAccountRuntime(agent, pin.accountId, settings) }
+}
+
+function pinnedAccountRuntime(
+  agent: AgentAccountPinAgent,
+  accountId: string,
+  settings: NonNullable<ReturnType<NonNullable<WorkspaceAccountPinStore['getSettings']>>>
+): PinnedAccountRuntime {
   if (accountId === SYSTEM_DEFAULT_ACCOUNT_PIN) {
-    return { accountId, runtime: 'host' }
+    return 'host'
   }
   if (agent === 'claude') {
     const saved = settings.claudeManagedAccounts.find((account) => account.id === accountId)
-    return {
-      accountId,
-      runtime: !saved ? 'removed' : saved.managedAuthRuntime === 'wsl' ? 'wsl' : 'host'
-    }
+    return !saved ? 'removed' : saved.managedAuthRuntime === 'wsl' ? 'wsl' : 'host'
   }
   const saved = settings.codexManagedAccounts.find((account) => account.id === accountId)
   const wsl =
     saved?.managedHomeRuntime === 'wsl' ||
     (saved !== undefined && parseWslUncPath(saved.managedHomePath) !== null)
-  return { accountId, runtime: !saved ? 'removed' : wsl ? 'wsl' : 'host' }
+  return !saved ? 'removed' : wsl ? 'wsl' : 'host'
+}
+
+/** A pin write naming a saved WSL account would be acknowledged and then ignored, since host
+ *  launches never run one; refuse it at the write instead. */
+export function assertHostAccountPinUpdates(
+  updates: { claudeAccountId?: string | null; codexAccountId?: string | null },
+  store: WorkspaceAccountPinStore | undefined = installed
+): void {
+  const settings = store?.getSettings?.()
+  for (const agent of ['claude', 'codex'] as const) {
+    const accountId = updates[agent === 'claude' ? 'claudeAccountId' : 'codexAccountId']
+    if (settings && accountId && pinnedAccountRuntime(agent, accountId, settings) === 'wsl') {
+      throw new InvalidArgumentError(
+        `That ${AGENT_ACCOUNT_PIN_LABELS[agent]} account signs in inside WSL; a workspace can only use one of this computer's own accounts.`
+      )
+    }
+  }
 }
 
 /** The saved host account (or System default) a workspace runs `agent` on, or null when it follows

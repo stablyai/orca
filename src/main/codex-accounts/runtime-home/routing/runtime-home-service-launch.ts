@@ -237,6 +237,10 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
         await this.prepareAccountHistory(accountHome, { forLaunch: true })
         prepared = `${accountHome}\0${shared}`
       }
+      if (this.getPinnedHostAccount(target)) {
+        // Pinned during the pass: that account's history must finish before its home launches.
+        return this.prepareForCodexLaunchAsync(target, launchEnv, options)
+      }
       this.prepareAllAccountHistoryInBackground()
       this.importCodexHistoryInBackground()
       return this.prepareForCodexLaunch(target, launchEnv, options)

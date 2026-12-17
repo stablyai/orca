@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { installWorkspaceAccountPinStore } from '../../../providers/accounts/workspace-account-pin'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import { pinnedClaudePointer, refreshPinnedClaudePointers } from './claude-profile-project-pin'
+import { pinnedClaudePointer } from './claude-profile-project-pin'
+import { refreshPinnedClaudePointers } from './claude-profile-pointer-refresh'
 import { claudeHostLaunchPreparation } from './claude-account-usage-preparation'
 import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
 
@@ -74,7 +75,9 @@ it('leaves an open pane pinned through System default refusing when its pointer 
       throw new Error('System default login unreadable')
     },
     savedAccount: () => account,
-    routedHome: () => null
+    routedHome: () => null,
+    removalLock: { wait: () => undefined },
+    shellEnvResolved: true
   })
   expect(readFileSync(pointer, 'utf8')).not.toBe('')
   expect(readFileSync(pointer, 'utf8')).not.toMatch(/^(\/|[A-Za-z]:)/)

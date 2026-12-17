@@ -68,11 +68,12 @@ export type ClaudeProfileRouterSettings = Pick<
 export class ClaudeProfileRouter {
   readonly pointerPath: string
   private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
-  private readonly removalLock = profileLifecycle.createAccountRemovalLock()
+  readonly removalLock = profileLifecycle.createAccountRemovalLock()
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
-  private envResolved: boolean
+  /** False until the login shell's CLAUDE_CONFIG_DIR is known. */
+  shellEnvResolved: boolean
   constructor(
     private readonly args: {
       getSettings: () => ClaudeProfileRouterSettings
@@ -87,12 +88,12 @@ export class ClaudeProfileRouter {
     this.pointerPath = join(args.dataRoot, 'claude-profiles', 'selected-host')
     this.env = args.env ?? process.env
     // Dock launches lack CLAUDE_CONFIG_DIR exported by shell startup files.
-    this.envResolved = Boolean(args.env)
+    this.shellEnvResolved = Boolean(args.env)
     this.envReady = args.env
       ? Promise.resolve()
       : resolveLoginShellEnvironment().then(async (env) => {
           this.env = env
-          this.envResolved = true
+          this.shellEnvResolved = true
           // Recompute routing using the resolved System default.
           try {
             await this.writePointer()
@@ -194,7 +195,7 @@ export class ClaudeProfileRouter {
 
   /** Initial setup must succeed; later refreshes may time out without blocking launch. */
   async prepareLaunch(target?: claudePin.AccountPinTarget): Promise<ClaudeRuntimeAuthPreparation> {
-    const pinned = claudePin.claudeLaunchPinnedAccountId(this, target)
+    const pinned = await claudePin.resolvedLaunchPin(this, target, this.envReady)
     const selected = this.launchProfile(pinned)
     // Only fallback routing needs the shell env; account setup waits for it separately.
     if (!selected || !this.accountLogin(selected.accountId)) {
@@ -316,7 +317,7 @@ export class ClaudeProfileRouter {
       ...(userConfigDir ? { [CLAUDE_USER_CONFIG_DIR_ENV]: userConfigDir } : {})
     }
     // Defer routing until the shell env resolves; the shell function will read the updated pointer.
-    if (!this.envResolved || pin.unavailable) {
+    if (!this.shellEnvResolved || pin.unavailable) {
       return base
     }
     try {

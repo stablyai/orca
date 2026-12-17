@@ -10,6 +10,12 @@ import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { resolveWorkspaceAccountPin } from './account-selection'
 import { folderIdOfSelector } from '../../shared/workspace/identity/workspace-scope'
+import {
+  getWorktreeExecutionHostId,
+  parseExecutionHostId
+} from '../../shared/execution-host/execution-host'
+import type { Repo } from '../../shared/repository/repo-types'
+import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 
 /**
  * `--account` with `--agent claude|codex`: the saved account the workspace's sessions use from now
@@ -61,6 +67,7 @@ export async function saveWorkspaceAccountPin(
   worktree: string,
   pin: AgentAccountPinUpdates
 ): Promise<void> {
+  await refuseSshWorkspaceAccountPin(client, worktree)
   const folderWorkspaceId = folderIdOfSelector(worktree)
   if (folderWorkspaceId === undefined) {
     await client.call('worktree.set', { worktree, ...pin })
@@ -71,4 +78,22 @@ export async function saveWorkspaceAccountPin(
     requireUniqueId: true,
     updates: pin
   })
+}
+
+// SSH terminals sign in on the remote machine and never read a host account pin.
+async function refuseSshWorkspaceAccountPin(
+  client: HandlerContext['client'],
+  worktree: string
+): Promise<void> {
+  const record = (
+    await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', { worktree })
+  ).result.worktree
+  const { repo } = (await client.call<{ repo: Repo }>('repo.show', { repo: `id:${record.repoId}` }))
+    .result
+  if (parseExecutionHostId(getWorktreeExecutionHostId(record, repo))?.kind === 'ssh') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--account cannot pin an SSH workspace; its agents sign in on the remote machine. Nothing was changed.'
+    )
+  }
 }

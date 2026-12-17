@@ -12,7 +12,7 @@ import {
 } from './agent-launch-request'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import {
   getRequiredWorktreeSelector,
   resolveCurrentWorktreeSelector
@@ -68,9 +68,19 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       rawArgs
     ).catch((error: unknown) => {
       // The pin was its own request, so a failed launch leaves it saved; say so.
-      if (savesPin && error instanceof Error) {
-        error.message += ` The workspace's --account choice was saved before the launch and stays in effect.`
+      if (!savesPin || !(error instanceof Error)) {
+        throw error
       }
+      const note = ` The workspace's --account choice was saved before the launch and stays in effect.`
+      if (error instanceof RuntimeRpcFailureError) {
+        // --json renders the response, so the note must reach it with the code and recovery data.
+        const { response } = error
+        throw new RuntimeRpcFailureError({
+          ...response,
+          error: { ...response.error, message: response.error.message + note }
+        })
+      }
+      error.message += note
       throw error
     })
     printResult(result, json, formatAgentLaunch)

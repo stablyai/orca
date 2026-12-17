@@ -42,7 +42,8 @@ export function createAccountRemovalLock() {
         await previous?.catch(() => {})
         await pendingSetup?.catch(() => {})
         try {
-          // Retire first: an open pane whose pointer still names the folder would recreate it.
+          // Retire first: an open pane whose pointer still names the folder would recreate it. No
+          // pane publishes a live pointer while this removal is registered, so once is enough.
           const restore = await retireClaudeProjectPointer(dataRoot, accountId)
           try {
             await removeClaudeAccountFolder(dataRoot, accountId)
@@ -58,8 +59,6 @@ export function createAccountRemovalLock() {
             }
             throw error
           }
-          // A pane opened during removal wrote a fresh pointer.
-          await retireClaudeProjectPointer(dataRoot, accountId)
         } finally {
           homesCache.invalidateAccountHomes()
         }
