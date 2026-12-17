@@ -40,6 +40,8 @@ const workspaceDetectedAgentsQuery = defineHostQuery({
 export type WorkspaceAgentDetection = {
   ids: Set<string> | null
   failed: boolean
+  /** The last check failed, including while Retry is still running. */
+  unconfirmed: boolean
   retry: () => void
 }
 
@@ -160,6 +162,7 @@ export function useNewWorkspaceExecutionTarget(args: {
     agentDetection: {
       ids: detectedAgentIds,
       failed: canDetect && detection.isError && !detection.isFetching,
+      unconfirmed: canDetect && detection.isError,
       retry: () => void detection.refetch()
     },
     connect

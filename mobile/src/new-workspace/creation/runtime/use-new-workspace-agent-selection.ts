@@ -34,7 +34,7 @@ export function useNewWorkspaceAgentSelection(args: {
   formNotice?: string
 } {
   const t = useMobileTranslation()
-  const { ids, failed, retry } = args.detection
+  const { ids, failed, unconfirmed, retry } = args.detection
   const [selectedAgentState, setSelectedAgent] =
     useState<NewWorktreeAgentOption>(NEW_WORKTREE_BLANK_AGENT)
   const [agentOverriddenState, setAgentOverridden] = useState(false)
@@ -66,7 +66,7 @@ export function useNewWorkspaceAgentSelection(args: {
   // After a failed check only Blank terminal can start: a kept pick isn't confirmed on this target.
   const pickedAgentUsable =
     resolution.agentOverridden &&
-    (!failed || resolution.selectedAgent.id === NEW_WORKTREE_BLANK_AGENT.id)
+    (!unconfirmed || resolution.selectedAgent.id === NEW_WORKTREE_BLANK_AGENT.id)
   const canCreateWithAgent =
     ids !== null ||
     pickedAgentUsable ||
