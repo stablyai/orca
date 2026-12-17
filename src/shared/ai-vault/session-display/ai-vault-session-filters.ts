@@ -11,9 +11,10 @@ import {
 } from '../../quick-open/quick-open-path-search'
 import { splitAiVaultSearchQuery } from '../search/ai-vault-search-query-operators'
 import {
-  aiVaultSessionInScope,
-  createAiVaultScopeCwdMatcher
-} from '../scanning/ai-vault-scope-cwd-match'
+  aiVaultSessionMatchesWorkspaceScope,
+  type AiVaultWorkspaceScopeOwner
+} from './ai-vault-workspace-scope-filter'
+import { createAiVaultScopeCwdMatcher } from '../scanning/ai-vault-scope-cwd-match'
 
 import {
   type AiVaultAgent,
@@ -49,6 +50,7 @@ export type AiVaultSessionFilterState = {
   scope: AiVaultScope
   sort: AiVaultSort
   activeWorktreePaths: readonly string[]
+  activeWorktreeOwner?: AiVaultWorkspaceScopeOwner | null
   activeProjectKey?: string | null
   sessionProjectById?: ReadonlyMap<string, AiVaultSessionProject>
   projectLabelByKey?: ReadonlyMap<string, string>
@@ -98,7 +100,7 @@ export function filterAiVaultSessions(
       return false
     }
     if (filters.scope === 'workspace') {
-      if (!aiVaultSessionInScope(inWorkspace, session)) {
+      if (!aiVaultSessionMatchesWorkspaceScope(session, inWorkspace, filters.activeWorktreeOwner)) {
         return false
       }
     }

@@ -10,6 +10,8 @@ import {
   isAiVaultSessionEmpty,
   type AiVaultSessionFilterState
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import { aiVaultSessionMatchesWorkspaceScope } from '../../../../../../shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
+import { createAiVaultScopeCwdMatcher } from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 // Keep renderer imports stable while mobile reuses the shared core; Metro cannot import renderer code.
 
 /** What the list renders: a null label is a group of rows with no header of its own. */
@@ -41,6 +43,7 @@ export function useAiVaultPanelSessions(
     scope,
     sort,
     activeWorktreePaths,
+    activeWorktreeOwner,
     activeProjectKey,
     sessionProjectById,
     projectLabelByKey,
@@ -69,6 +72,7 @@ export function useAiVaultPanelSessions(
         scope,
         sort,
         activeWorktreePaths,
+        activeWorktreeOwner,
         activeProjectKey,
         sessionProjectById,
         projectLabelByKey,
@@ -77,7 +81,15 @@ export function useAiVaultPanelSessions(
     if (mode !== 'search-hits') {
       return roomRows.fold(titleMatches(sessions))
     }
-    const placed = roomRows.place(sessions)
+    const inWorkspaceCwd =
+      scope === 'workspace' ? createAiVaultScopeCwdMatcher(activeWorktreePaths) : null
+    const placed = roomRows
+      .place(sessions)
+      .filter((session) =>
+        inWorkspaceCwd === null
+          ? true
+          : aiVaultSessionMatchesWorkspaceScope(session, inWorkspaceCwd, activeWorktreeOwner)
+      )
     const listedHits = hitEvidence
       ? placed.filter(
           (session) =>
@@ -103,6 +115,7 @@ export function useAiVaultPanelSessions(
     scope,
     sort,
     activeWorktreePaths,
+    activeWorktreeOwner,
     activeProjectKey,
     sessionProjectById,
     projectLabelByKey,

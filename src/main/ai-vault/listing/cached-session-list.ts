@@ -36,6 +36,10 @@ import {
   truncateAiVaultListResult,
   type AiVaultSessionDepth
 } from '../../../shared/ai-vault/scanning/ai-vault-session-depth'
+import {
+  listWorkspaceOwnedSessionKeys,
+  workspaceScopeOwnerFromListArgs
+} from '../structured-sessions/workspace-scope-ownership'
 
 // Desktop and runtime RPC share this cache to avoid duplicate scans when mobile and desktop open together.
 const AI_VAULT_CACHE_TTL_MS = 60_000
@@ -79,8 +83,11 @@ export async function listAiVaultSessions(
   if (args?.force === true) {
     clearAiVaultBackgroundRestartCircuit()
   }
-  // A full list for the same paths holds every row a scope-only one would, so All -> Project needs no rescan.
-  const fullKey = args?.scopeOnly ? aiVaultLocalScanScopeKey({ ...args, scopeOnly: false }) : key
+  // A full list for the same paths holds every row a scope-only one would unless workspace sharing requires owner pre-filtering.
+  const fullKey =
+    args?.scopeOnly && !args.scopeWorkspaceSharesPath
+      ? aiVaultLocalScanScopeKey({ ...args, scopeOnly: false })
+      : key
   const cachedList =
     args?.force === true ? undefined : servingCachedList([key, fullKey], depth, args, now)
   if (cachedList) {
@@ -121,6 +128,11 @@ export async function listAiVaultSessions(
           scanProgress.partialSessions?.(aliased)
         }
       }
+      const workspaceOwner = workspaceScopeOwnerFromListArgs(args)
+      const scopeOwnedSessionKeys =
+        workspaceOwner?.sharesPath === true
+          ? (listWorkspaceOwnedSessionKeys(workspaceOwner) ?? undefined)
+          : undefined
       const scanned = await scanAiVaultSessionsInBackground(
         {
           includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
@@ -128,6 +140,16 @@ export async function listAiVaultSessions(
           unlimited: args?.unlimited,
           scopePaths: args?.scopePaths ? scope.scanScopePaths : undefined,
           scopeOnly: args?.scopeOnly,
+          ...(workspaceOwner
+            ? {
+                scopeWorkspaceId: workspaceOwner.worktreeId,
+                ...(workspaceOwner.priorWorktreeIds
+                  ? { scopeWorkspacePriorIds: workspaceOwner.priorWorktreeIds }
+                  : {}),
+                ...(workspaceOwner.sharesPath ? { scopeWorkspaceSharesPath: true } : {}),
+                ...(scopeOwnedSessionKeys !== undefined ? { scopeOwnedSessionKeys } : {})
+              }
+            : {}),
           ...roots,
           // Listing only: search has no conversation to index in these sessions.
           cursorAcpSessions: cursorChatAcpSessions()

@@ -48,6 +48,12 @@ export const AiVaultListSessionsParams = lazyZodSchema(() =>
         .optional(),
       scopePaths: z.array(z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH)).optional(),
       scopeOnly: OptionalBoolean,
+      scopeWorkspaceId: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH).optional(),
+      scopeWorkspacePriorIds: z
+        .array(z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH))
+        .max(32)
+        .optional(),
+      scopeWorkspaceSharesPath: OptionalBoolean,
       // Host ID only restamps cached results; desktop/web send it, mobile omits it. Scanning stays host-local.
       executionHostId: executionHostIdSchema.optional()
     })
@@ -57,10 +63,29 @@ export const AiVaultListSessionsParams = lazyZodSchema(() =>
       }
     })
     // Clamp to preserve older uncapped clients; scopes only widen discovery.
-    .transform(({ scopePaths, scopeOnly, ...params }) => ({
-      ...params,
-      ...boundedAiVaultScopeArgs(scopePaths, scopeOnly)
-    }))
+    .transform(
+      ({
+        scopePaths,
+        scopeOnly,
+        scopeWorkspaceId,
+        scopeWorkspacePriorIds,
+        scopeWorkspaceSharesPath,
+        ...params
+      }) => {
+        const bounded = boundedAiVaultScopeArgs(scopePaths, scopeOnly)
+        return {
+          ...params,
+          ...bounded,
+          ...(bounded.scopeOnly === true && scopeWorkspaceId
+            ? {
+                scopeWorkspaceId,
+                ...(scopeWorkspacePriorIds?.length ? { scopeWorkspacePriorIds } : {}),
+                ...(scopeWorkspaceSharesPath === true ? { scopeWorkspaceSharesPath: true } : {})
+              }
+            : {})
+        }
+      }
+    )
 )
 
 const AiVaultRowResumeParams = lazyZodSchema(() =>

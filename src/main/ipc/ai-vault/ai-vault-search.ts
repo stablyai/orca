@@ -5,6 +5,8 @@ import {
   searchSessionService,
   sessionSearchServiceStatus
 } from '../../ai-vault-search/session-search-service-registry'
+import { sessionSearchScopeCatalog } from '../../ai-vault-search/scope/session-search-scope-catalog'
+import { resolveWorkspaceSearchOwner } from '../../ai-vault-search/scope/workspace-search-owner-resolution'
 import {
   createSessionSearchClient,
   isUnknownSessionSearchMethod,
@@ -152,12 +154,14 @@ async function searchByExecutionHostScope(
 }
 
 async function searchLocalSessions(request: AiVaultSearchRequest): Promise<AiVaultSearchResponse> {
+  const workspaceOwner = resolveWorkspaceSearchOwner(request.within, sessionSearchScopeCatalog())
   return searchWithStructuredOwners(
     (chatNamed) => searchSessionService(request, 'ipc', undefined, { chatNamed }),
     {
       query: request.titles === false ? undefined : request.query,
       ensureHost: handlerOptions.ensureStructuredSessionOwnership,
-      opensChat: OPENS_EVERY_STRUCTURED_CHAT
+      opensChat: OPENS_EVERY_STRUCTURED_CHAT,
+      workspaceOwner
     }
   )
 }

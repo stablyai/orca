@@ -3,6 +3,10 @@ import type {
   AiVaultListResult
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
+  aiVaultWorkspaceScopeListArgs,
+  type AiVaultWorkspaceScopeOwner
+} from '../../../../../../shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
+import {
   parseRoutableExecutionHostId,
   type ExecutionHostScope
 } from '../../../../../../shared/execution-host/execution-host'
@@ -20,6 +24,7 @@ export type AiVaultSessionListRequest = {
   scopePaths: readonly string[]
   /** Workspace and Project list only their own sessions; All and the tab move lookup leave it off. */
   scopeOnly?: boolean
+  scopeWorkspaceOwner?: AiVaultWorkspaceScopeOwner | null
   executionHostScope: ExecutionHostScope
   sessionLimit: AiVaultSessionLimit
 }
@@ -37,6 +42,9 @@ export function aiVaultSessionListArgs(
     unlimited: request.sessionLimit === 'unlimited',
     scopePaths: request.scopePaths,
     ...(request.scopeOnly === true ? { scopeOnly: true } : {}),
+    ...(request.scopeOnly === true
+      ? aiVaultWorkspaceScopeListArgs(request.scopeWorkspaceOwner)
+      : {}),
     executionHostScope: request.executionHostScope,
     force: options.force,
     // A list that isn't a poll is a person's (Refresh, a host pick): it may start an idle host.
@@ -56,7 +64,8 @@ export function readCachedAiVaultSessionList(
     key: aiVaultSessionResultCacheKey(
       request.executionHostScope,
       request.scopePaths,
-      request.scopeOnly
+      request.scopeOnly,
+      request.scopeWorkspaceOwner
     ),
     limit: request.sessionLimit,
     scopePaths: request.scopePaths
@@ -70,7 +79,8 @@ export function readLastAiVaultSessionList(
     key: aiVaultSessionResultCacheKey(
       request.executionHostScope,
       request.scopePaths,
-      request.scopeOnly
+      request.scopeOnly,
+      request.scopeWorkspaceOwner
     ),
     limit: request.sessionLimit,
     scopePaths: request.scopePaths
@@ -86,7 +96,8 @@ export function cacheAiVaultSessionList(
     key: aiVaultSessionResultCacheKey(
       request.executionHostScope,
       request.scopePaths,
-      request.scopeOnly
+      request.scopeOnly,
+      request.scopeWorkspaceOwner
     ),
     executionHostScope: request.executionHostScope,
     limit: request.sessionLimit,

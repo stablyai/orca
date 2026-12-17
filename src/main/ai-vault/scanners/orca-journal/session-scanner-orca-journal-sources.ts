@@ -5,6 +5,7 @@ import type {
   AiVaultScanIssue
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { createAiVaultScopeCwdMatcher } from '../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { aiVaultWorkspaceOwnerMatchesId } from '../../../../shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
 import { buildOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type {
   AiVaultScanOptions,
@@ -118,10 +119,23 @@ export async function orcaJournalDiscoveries(
   const antigravityConversationIdSets = nativeDiscoveries.flatMap((discovery) =>
     discovery.antigravityConversationIds ? [discovery.antigravityConversationIds] : []
   )
+  const scopeOwner =
+    scopeOnly && options.scopeWorkspaceId
+      ? { worktreeId: options.scopeWorkspaceId, priorWorktreeIds: options.scopeWorkspacePriorIds }
+      : null
   const rows = rawRows.filter((row) => {
     const matchesScope = inScope ? inScope(row.cwd, dbPath) : false
     if (scopeOnly && !matchesScope) {
       return false
+    }
+    if (scopeOwner) {
+      if (row.workspaceId) {
+        if (!aiVaultWorkspaceOwnerMatchesId(scopeOwner, row.workspaceId)) {
+          return false
+        }
+      } else if (options.scopeWorkspaceSharesPath) {
+        return false
+      }
     }
     const primary = JOURNAL_PRIMARY_AGENTS.has(row.agent)
     const exhausted = exhaustiveByAgent.get(row.agent) ?? true

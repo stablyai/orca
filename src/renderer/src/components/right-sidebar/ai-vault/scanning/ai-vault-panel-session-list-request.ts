@@ -5,11 +5,16 @@ import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktre
 import { resolveAiVaultHostScopeDefaults } from '../scope/ai-vault-host-scope'
 import { DEFAULT_AI_VAULT_SCOPE } from '../scope/ai-vault-scope-state'
 import { deriveAiVaultScopeSessionPaths } from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-paths'
+import { deriveAiVaultWorkspaceScopeOwner } from '../../../../../../shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
 import { buildAiVaultProjectContext } from '../scope/ai-vault-session-projects'
 import { selectAiVaultPanelWorkspace } from '../scope/ai-vault-panel-workspace'
 import type { AiVaultSessionListRequest } from './ai-vault-session-list-request'
 import { readAiVaultViewOptions } from '../scope/ai-vault-view-options-persistence'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { aiVaultSessionOwnerWorkspaces } from '../session-list/ai-vault-session-worktree'
 
 /** Derive the active workspace request using the same store selectors as the panel hooks. */
 export function resolveAiVaultPanelSessionListRequest(
@@ -18,6 +23,7 @@ export function resolveAiVaultPanelSessionListRequest(
 ): AiVaultSessionListRequest {
   const { worktree, repo } = selectAiVaultPanelWorkspace(state, { worktreeId: workspaceId })
   const allWorktrees = getIndexedAllWorktrees(selectWorktreesByRepo(state))
+  const ownerWorkspaces = aiVaultSessionOwnerWorkspaces(allWorktrees, selectFolderWorkspaces(state))
   const projectHostSetupProjection = getProjectHostSetupProjectionFromState(state)
   const { activeProjectKey } = buildAiVaultProjectContext({
     repos: state.repos,
@@ -33,6 +39,9 @@ export function resolveAiVaultPanelSessionListRequest(
       activeProjectKey,
       projectHostSetupProjection
     }),
+    ...(DEFAULT_AI_VAULT_SCOPE === 'workspace'
+      ? { scopeWorkspaceOwner: deriveAiVaultWorkspaceScopeOwner(worktree, ownerWorkspaces) }
+      : {}),
     executionHostScope: resolveAiVaultHostScopeDefaults(
       getAiVaultResumeWorkspaceExecutionHostId(state, workspaceId),
       workspaceId

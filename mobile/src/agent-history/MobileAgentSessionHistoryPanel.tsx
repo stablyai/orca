@@ -99,6 +99,7 @@ function MobileAgentSessionHistoryPanelContent({
     refreshing,
     revalidating,
     activeWorktreePath,
+    activeWorktreeOwner,
     scopeFilterPaths,
     onSelectScope,
     onRefresh,
@@ -126,12 +127,24 @@ function MobileAgentSessionHistoryPanelContent({
           sort,
           scope,
           scopeFilterPaths,
+          activeWorktreeOwner,
           activeWorktreePath,
           now
         },
         t
       ),
-    [sessions, query, agents, sort, scope, scopeFilterPaths, activeWorktreePath, now, t]
+    [
+      sessions,
+      query,
+      agents,
+      sort,
+      scope,
+      scopeFilterPaths,
+      activeWorktreeOwner,
+      activeWorktreePath,
+      now,
+      t
+    ]
   )
 
   const showRefreshLine = useRefreshHint(revalidating)
