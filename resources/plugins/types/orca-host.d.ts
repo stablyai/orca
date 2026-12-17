@@ -2,6 +2,8 @@
 // Host API 1.11 types shared by frames (`window.orca`) and workers (`activate(orca)`).
 
 declare module 'orca/host' {
+  import type { HostMethods as PanelHostMethods } from 'orca'
+
   // Why from 'orca': authors declare `PluginRequests` and `PluginPanelEvents` there once, and
   // workers, frames and components panels all read the same contract.
   export type {
@@ -298,14 +300,17 @@ declare module 'orca/host' {
   export type HostMethodFor<S extends HostSurface> = {
     [M in HostMethodName]: S extends HostMethods[M]['surfaces'] ? M : never
   }[HostMethodName]
-  export type HostParams<M extends HostMethodName> = HostMethods[M]['params']
-  export type HostResult<M extends HostMethodName> = HostMethods[M]['result']
-  export type HostCallArgs<M extends HostMethodName> = undefined extends HostParams<M>
-    ? [params?: HostParams<M>, options?: HostCallOptions]
-    : [params: HostParams<M>, options?: HostCallOptions]
+  type SurfaceMethod<M extends HostMethodName, S extends HostSurface> = S extends 'worker'
+    ? HostMethods[M]
+    : M extends keyof PanelHostMethods ? PanelHostMethods[M] : HostMethods[M]
+  export type HostParams<M extends HostMethodName, S extends HostSurface = 'worker'> = SurfaceMethod<M, S>['params']
+  export type HostResult<M extends HostMethodName, S extends HostSurface = 'worker'> = SurfaceMethod<M, S>['result']
+  export type HostCallArgs<M extends HostMethodName, S extends HostSurface = 'worker'> = undefined extends HostParams<M, S>
+    ? [params?: HostParams<M, S>, options?: HostCallOptions]
+    : [params: HostParams<M, S>, options?: HostCallOptions]
   export type HostApi<S extends HostSurface> = {
     /** Rejects with a {@link HostCallError}. */
-    call<M extends HostMethodFor<S>>(method: M, ...args: HostCallArgs<M>): Promise<HostResult<M>>
+    call<M extends HostMethodFor<S>>(method: M, ...args: HostCallArgs<M, S>): Promise<HostResult<M, S>>
     /** Synchronous: whether this Orca offers `method` on this surface. */
     has(method: string): boolean
   }
@@ -322,7 +327,7 @@ declare module 'orca/host' {
     "workspace.changed": { context: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }
     /** What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability. */
     "editor.typography.changed": { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }
-    /** A local chat's queue may have changed. Read `chat.queue.list` with this address for the latest order and text. Multiple changes can share one event. */
+    /** A queue in an open local chat changed. The event carries only the chat ID, even when the changed item is hidden from `chat.queue.list`. Several changes can share one event. Read the queue again to get the current list. */
     "chat.queue.changed": { orcaSessionId: string }
   }
   export type PluginEventName = keyof PluginEvents
