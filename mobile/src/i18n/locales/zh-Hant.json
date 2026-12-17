@@ -930,14 +930,7 @@
       "windowWeeklyModel": "模型每週",
       "switchAccount": "切換帳戶",
       "accounts": "帳戶",
-      "accountUnavailable": "此聊天無法移到其他帳戶。請改為交接給其他代理程式。",
-      "autoContinueCancelFailed": "無法取消自動繼續。請再試一次。",
-      "autoContinueCancel": "不要繼續",
-      "statusResetAt": "已於 {{time}} 重設",
-      "statusResetsAt": "將於 {{time}} 重設",
-      "statusContinuesShortly": "Orca 即將繼續",
-      "statusContinuesThen": "Orca 屆時會繼續",
-      "statusWontContinue": "Orca 不會自動繼續"
+      "accountUnavailable": "此聊天無法移到其他帳戶。請改為交接給其他代理程式。"
     },
     "useImageUpload": {
       "attachFailed": "附加失敗",
@@ -2297,15 +2290,7 @@
         "failed": "失敗",
         "unexpected": "意外停止",
         "stopping": "正在停止…",
-        "workerCount_one": "{{count}} 個工作者",
-        "workerCount_other": "{{count}} 個工作者",
-        "taskCount_one": "{{count}} 個任務",
-        "taskCount_other": "{{count}} 個任務",
-        "failedCount": "{{count}} 個失敗",
-        "needsYouCount": "{{count}} 個需要你",
-        "runningCount": "{{count}} 個執行中",
-        "workersRegion": "工作者",
-        "stopOnComputer": "請在工作者執行所在的電腦上停止或清除工作者"
+        "unavailable": "狀態未知"
       },
       "slackMirror": {
         "retry": "重試",
@@ -2850,6 +2835,10 @@
     "filePreviewBody": {
       "emptyFile": "空檔案",
       "imageLabel": "{{title}} 圖片"
+    },
+    "filePreviewShare": {
+      "preparing": "正在準備分享檔案…",
+      "retry": "重試分享"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} 編輯器"
@@ -4666,7 +4655,6 @@
       "badge": "工作者",
       "badgeTooltip": "編排工作者",
       "keepOpen": "保持開啟",
-      "running": "完成後 2 分鐘關閉",
       "finished": "{{countdown}} 後關閉"
     },
     "terminalLayoutSheet": {

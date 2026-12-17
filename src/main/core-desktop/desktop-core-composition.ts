@@ -27,6 +27,7 @@ import {
   initializeMainProcessRuntime,
   configureRuntimeServices
 } from '../startup/runtime-startup/main-process-runtime-service'
+import { loadStoredBotGroups } from '../bots/bot-group-runtime-registry'
 import { desktopAutomationService, loadBotSubsystemsForProfile } from './bot-subsystems-demand'
 import { createRendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
 import { setupMainProcessPlugins } from '../startup/plugin-startup/lazy-main-process-plugins'
@@ -242,6 +243,7 @@ export async function composeDesktopCore(
     awaitLocalPtyProviderStartup: deps.awaitLocalPtyProviderStartup,
     registerCleanup: deps.registerCleanup
   })
+  await loadStoredBotGroups(runtime)
   if (!native.isServeMode()) {
     // Converted only by the desktop quit.
     runtime.allowOrchestrationDbConversion()
@@ -277,10 +279,8 @@ export async function composeDesktopCore(
   installAgentTurnWorktreeActivity()
   await setupMainProcessPlugins(core, store)
   startBrowserAutomation(core, runtime, native, paths.userData)
-  let releaseProviderMaintenance: () => void = () => {}
-  const providerMaintenanceReady = new Promise<void>((resolve) => {
-    releaseProviderMaintenance = resolve
-  })
+  const { promise: providerMaintenanceReady, resolve: releaseProviderMaintenance } =
+    Promise.withResolvers<void>()
   registerDeferredDesktopCoreServices(
     core,
     runtime,
