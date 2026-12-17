@@ -1752,7 +1752,9 @@
       "noProjectsYet": "No projects yet"
     },
     "newWorktreeModal": {
-      "remoteRepository": "Remote repository"
+      "remoteRepository": "Remote repository",
+      "agentDetectionFailed": "Couldn’t check installed agents",
+      "agentDetectionPending": "Checking installed agents…"
     },
     "newWorktreeModalDrawers": {
       "project": "Project",
@@ -2766,6 +2768,10 @@
     "filePreviewBody": {
       "emptyFile": "Empty file",
       "imageLabel": "{{title}} image"
+    },
+    "filePreviewShare": {
+      "preparing": "Preparing file to share…",
+      "retry": "Retry share"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} editor"
@@ -7692,6 +7698,7 @@
         "copyLink": "Copy link",
         "copyPath": "Copy path",
         "fileOutside": "{{path}} isn't in this bot's folder",
+        "fileInOtherWorkspace": "{{path}} isn't in this bot's folder. Open it from its workspace's Files.",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
         "watchingPr": "Watching PR #{{number}}"
