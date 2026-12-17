@@ -10,13 +10,14 @@
     "folder": "ws.kind == 'folder'",
     "hasWindowMarker": "place.windowMarkerLabel != null",
     "pinnedRepo": "place.inPinnedSection && repo != null && !place.showProjectName",
+    "pinnedPath": "vars.newStyle && !vars.hasWindowMarker && options.projectName != false && place.inPinnedSection && place.showProjectNameBadge == true && repo != null && !place.compactLine",
     "inlineRepo": "repo != null && !place.hideRepoBadge && !vars.pinnedRepo && !place.compactLine",
     "lineRepo": "place.compactLine && repo != null && !vars.folder",
     "hostLabel": "!vars.hasWindowMarker && options.show.host && (!vars.v2 || host.kind != 'local') ? host.contextLabel : null",
     "hostBadge": "vars.hostLabel != null && (!vars.compact || place.showProjectName)",
     "detailsRow": "!vars.v1 || options.detailsRow",
     "metaRow": "!vars.compact && vars.detailsRow",
-    "projectNameInMeta": "vars.newStyle && vars.metaRow && options.projectName != false && place.showProjectNameBadge == true && repo != null && !place.hideRepoBadge && !place.compactLine",
+    "projectNameInMeta": "vars.newStyle && vars.metaRow && options.projectName != false && place.showProjectNameBadge == true && repo != null && !place.hideRepoBadge && !place.compactLine && !vars.pinnedPath",
     "detachedInMeta": "vars.metaRow && !vars.newStyle && !vars.folder && ws.detachedHead",
     "branch": "!vars.folder && len(ws.branch) > 0 && !vars.newStyle && (!vars.compact || ws.branch != ws.name)",
     "identityInMeta": "vars.newStyle && vars.metaRow && options.show.branch && ws.identity != null",
@@ -86,7 +87,11 @@
                 { "el": "LineAgentMore", "when": "!vars.hasWindowMarker && place.compactLine" },
                 {
                   "el": "Title",
-                  "props": { "dimWhenRead": "=vars.v1", "tooltip": "=!vars.hoverDetails" }
+                  "props": {
+                    "dimWhenRead": "=vars.v1",
+                    "tooltip": "=!vars.hoverDetails",
+                    "projectPrefix": "=vars.pinnedPath"
+                  }
                 },
                 {
                   "el": "RenameError",

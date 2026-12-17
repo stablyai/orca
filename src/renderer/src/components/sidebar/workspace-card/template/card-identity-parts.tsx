@@ -241,8 +241,21 @@ function CardTitlePrSlot({
 }
 
 export const CARD_IDENTITY_PARTS = {
-  Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
+  Title: part(['dimWhenRead', 'tooltip', 'projectPrefix'], (props, _children, card) => (
     <>
+      {props.projectPrefix === true && card.repo && !card.titleRenaming && (
+        <>
+          <span
+            dir="auto"
+            className="min-w-[3ch] shrink-[999] truncate text-[13px] leading-5 text-muted-foreground"
+          >
+            {card.repo.displayName}
+          </span>
+          <span aria-hidden className="shrink-0 text-[13px] leading-5 text-muted-foreground/50">
+            /
+          </span>
+        </>
+      )}
       <CardTitle props={props} card={card} />
       {card.pinnedFolderGroupName &&
         !card.titleRenaming &&
