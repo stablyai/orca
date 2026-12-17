@@ -24,6 +24,7 @@ import type { WindowOwnershipState } from './window-ownership-state'
 import type { GroupTransferContext, HeldInput } from './window-group-quiesce'
 
 export {
+  createClosingBrowserPageCommitGuard,
   finishHeld,
   quiesceTabs,
   reportQuiesceTabsFailure,
@@ -48,6 +49,8 @@ export type CommitExtra = {
   readonly liveTarget?: string
   /** Optional revalidation run right before committing (e.g. crash recovery aborts if renderer recovered). */
   readonly beforeCommit?: () => boolean
+  /** Optional synchronous veto on the exact windows about to close before commit mutates state. */
+  readonly canCloseWindows?: (windowsToClose: readonly string[]) => boolean
 }
 
 export function noClaimChange(windows: readonly WindowClaims[]): WindowClaimMutationResult {
@@ -127,7 +130,8 @@ function commitGroups(
       insideLayoutWrite: extra.insideLayoutWrite,
       forceHolderSync: [ws],
       ...(extra.liveTarget ? { requiredLiveTargetWindowKey: extra.liveTarget } : {}),
-      ...(extra.targetView ? { resolveTargetView: extra.targetView } : {})
+      ...(extra.targetView ? { resolveTargetView: extra.targetView } : {}),
+      ...(extra.canCloseWindows ? { canCloseWindows: extra.canCloseWindows } : {})
     })
     if (result.ok) {
       return { ok: true }
@@ -168,6 +172,11 @@ export async function runCommit(
   if (extra.liveTarget && !ctx.ports.windows.isLive(extra.liveTarget)) {
     return { ok: false, code: 'target_failed' }
   }
+  // Check closing protected pages synchronously BEFORE apply so remote layouts never commit when refused.
+  if (extra.canCloseWindows && !extra.canCloseWindows([])) {
+    return { ok: false, code: 'commit_failed' }
+  }
+  const { canCloseWindows: _checkedBeforeApply, ...applyExtra } = extra
   let committed: Committed | undefined
   const reply = await apply(
     ws,
@@ -182,7 +191,7 @@ export async function runCommit(
         held,
         reason,
         {
-          ...extra,
+          ...applyExtra,
           insideLayoutWrite: true
         }
       )
@@ -203,7 +212,7 @@ export async function runCommit(
     held,
     reason,
     {
-      ...extra,
+      ...applyExtra,
       insideLayoutWrite: false
     }
   )

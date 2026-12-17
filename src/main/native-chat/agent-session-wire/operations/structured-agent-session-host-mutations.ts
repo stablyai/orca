@@ -1,7 +1,7 @@
 // Share mutation admission/planning/publication. Conversation writes need no child lease;
 // provider-only effects start their child before admission, sends start through delivery.
 
-import * as prompts from '../../../telemetry/native-chat-prompt-submissions'
+import { rememberNativeChatPrompt } from '../../../telemetry/native-chat-prompt-submissions'
 import type {
   AgentSessionCancelResult,
   AgentSessionMutationEnvelope,
@@ -27,7 +27,8 @@ import {
   openForProviderWrite,
   openForWrite,
   sendPreparation,
-  structuredAgentSessionSendBlock
+  beforeSend,
+  forgetUnadmittedSend
 } from './structured-agent-session-send-preparation'
 import {
   cancelPlan,
@@ -91,13 +92,12 @@ export function sendStructuredAgentSessionTurn(
         ...plan,
         run: async (ctx) => {
           const record = context.deps.store.getRecord(ctx.sessionId)
-          const blocked = structuredAgentSessionSendBlock(record)
+          const blocked = await beforeSend(context, record, params, caller.callerKey)
           if (blocked) {
             return blocked
           }
-          await params.beforeRun?.()
           if (params.userSend && !params.body.command) {
-            prompts.rememberNativeChatPrompt(
+            rememberNativeChatPrompt(
               ctx.journal,
               params.envelope.clientOperationId,
               ctx.agent,
@@ -114,7 +114,7 @@ export function sendStructuredAgentSessionTurn(
             if (sent.ok) {
               await params.admitted?.()
             } else {
-              prompts.forgetNativeChatPrompt(ctx.journal, params.envelope.clientOperationId)
+              forgetUnadmittedSend(context, ctx, params.envelope.clientOperationId)
             }
             return sent
           } catch (error) {
@@ -122,7 +122,7 @@ export function sendStructuredAgentSessionTurn(
             const submission = await ctx.journal.reads.submission(id)
             const queued = await ctx.journal.queuedMessages.get(id)
             if (!submission && !queued) {
-              prompts.forgetNativeChatPrompt(ctx.journal, id)
+              forgetUnadmittedSend(context, ctx, id)
             }
             throw error
           }
@@ -217,7 +217,6 @@ function abortProviderWaitForStop(
   ) {
     return null
   }
-  context.cancelStartRetry?.(envelope.sessionId)
   return context.acquireAborts.abort(envelope.sessionId, 'stopped while starting')
 }
 

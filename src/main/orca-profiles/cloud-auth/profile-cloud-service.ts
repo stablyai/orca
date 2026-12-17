@@ -19,6 +19,7 @@ import {
   exchangeOrcaCloudAuthCode,
   revokeOrcaCloudSession
 } from './profile-cloud-client'
+import { cloudSignInFailure } from './profile-cloud-request-error'
 import { beginOrcaCloudPkceFlow, type OrcaCloudBrowserReturn } from './profile-cloud-pkce'
 import { orcaCloudCallbackOutcomeOf } from './profile-cloud-callback-page'
 import {
@@ -151,7 +152,7 @@ export async function connectCurrentOrcaProfile(
     return finish({
       status: 'failed',
       auth: getCurrentOrcaProfileAuthStatus(userDataPath),
-      error: message
+      ...cloudSignInFailure(error, message)
     })
   } finally {
     endOrcaCloudSignInProgress(attempt)

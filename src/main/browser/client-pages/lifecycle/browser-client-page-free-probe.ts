@@ -1,6 +1,8 @@
 import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientPageWakeOutcome } from '../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { browserGuestShowsFormPost } from '../../guest-lifecycle/browser-guest-freeing'
+import { refreshBrowserGuestDiscardProtection } from '../../guest-lifecycle/manager/registration/browser-guest-discard-protection'
 import { attemptBrowserGuestUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
 import { noteBrowserPageGuestEvicted } from '../../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import type { BrowserClientPageMemorySaverHost } from './browser-client-page-freed-operations'
@@ -11,6 +13,12 @@ import type { BrowserClientRetainedPage } from './browser-client-page-retained-s
 export type ClientPageUnloadProbe = {
   promise: Promise<void>
   abort: () => void
+  relocation?: {
+    targetId: number
+    sourceRendererId: number
+    cancelFromSource: () => void
+    outcome: Promise<BrowserClientPageWakeOutcome>
+  }
 }
 
 export async function abortClientPageUnloadProbe(
@@ -44,16 +52,7 @@ export async function probeAndFreeBrowserClientPage(input: {
   canClose: () => boolean
 }): Promise<boolean> {
   const { browserPageId, page, guest, host } = input
-  const currentUrl = guest.getURL()
-  const normalizedUrl = currentUrl ? normalizeBrowserNavigationUrl(currentUrl) : null
-  if (
-    browserGuestShowsFormPost(guest) ||
-    !normalizedUrl ||
-    normalizedUrl.startsWith('file:') ||
-    currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
-  ) {
-    return false
-  }
+  let currentUrl: string
   const abortController = new AbortController()
   let committed = false
   let resolveProbe!: () => void
@@ -68,7 +67,24 @@ export async function probeAndFreeBrowserClientPage(input: {
   try {
     const outcome = await attemptBrowserGuestUnload(guest, {
       signal: abortController.signal,
-      canClose: input.canClose,
+      prepare: async (signal) => {
+        currentUrl = guest.getURL()
+        const normalizedUrl = currentUrl ? normalizeBrowserNavigationUrl(currentUrl) : null
+        if (
+          browserGuestShowsFormPost(guest) ||
+          !normalizedUrl ||
+          normalizedUrl.startsWith('file:') ||
+          currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
+        ) {
+          return false
+        }
+        return refreshBrowserGuestDiscardProtection(guest, signal)
+      },
+      canClose: () =>
+        host.pages.get(browserPageId) === page &&
+        !input.lifetimeSignal.aborted &&
+        input.canClose() &&
+        !browserGuestShowsFormPost(guest),
       onDestroyed: () => {
         if (host.pages.get(browserPageId) !== page || input.lifetimeSignal.aborted) {
           return
