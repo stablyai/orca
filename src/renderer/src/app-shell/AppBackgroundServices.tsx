@@ -8,7 +8,7 @@ import { RemoteHostBrowserControlNoticeHost } from '../components/browser-pane/r
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ActiveWorkspaceSyncGate } from './ActiveWorkspaceSyncGate'
 import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devices'
-import { useBotsEnabled, useHasSyncedConnectorBot } from '../lib/bot-catalog'
+import { useBotsEnabled, useHasListedBot, useHasSyncedConnectorBot } from '../lib/bot-catalog'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 import { RightSidebarBotBadgeSource } from '../components/right-sidebar/activity-bar/right-sidebar-bot-badge-source-lazy'
 
@@ -74,9 +74,10 @@ export function AppBackgroundServices(): React.JSX.Element {
   const botsEnabled = useBotsEnabled()
   // Bots with no synced connector have no icon to draw, so the publisher stays unloaded until one is listed.
   const hasSyncedBot = useHasSyncedConnectorBot(botsEnabled)
-  const warmBotBadges = botsEnabled && hasSyncedBot
+  const hasListedBot = useHasListedBot(botsEnabled)
+  const warmBotBadges = botsEnabled && hasListedBot
   useEffect(() => {
-    // Warm so a later-opened right sidebar shows the bot's badges without a 0-to-N jump.
+    // Warm so a later-opened right sidebar shows any bot's badges without a 0-to-N jump.
     if (warmBotBadges) {
       RightSidebarBotBadgeSource.preload()
     }
@@ -117,7 +118,7 @@ export function AppBackgroundServices(): React.JSX.Element {
           <AgentHibernationGate />
         </LazyBackgroundService>
       ) : null}
-      {warmBotBadges ? (
+      {botsEnabled && hasSyncedBot ? (
         <LazyBackgroundService boundaryId="app.background.bot-slack-icons-publisher">
           <BotSlackIconsPublisher />
         </LazyBackgroundService>

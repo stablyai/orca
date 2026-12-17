@@ -12,9 +12,8 @@ export function PortRowSkeleton({ port }: { port: WorkspacePort }): React.JSX.El
         <div className="flex h-5 items-center">
           <div className="h-2.5 w-28 max-w-full rounded-sm bg-muted" />
         </div>
-        <div className="flex items-center text-3xs">
+        <div className="flex h-3.5 items-center">
           <div className="h-2 w-20 max-w-full rounded-sm bg-muted/70" />
-          {' '}
         </div>
       </div>
     </div>
