@@ -19,7 +19,6 @@ import {
   type SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 import {
-  isResetlessUnnamedAgyRootInHome,
   sameAccountHome,
   UsageLimitRelaunchedCuts,
   usageLimitCutLaunch,
@@ -150,9 +149,8 @@ export class UsageLimitAccountHolds {
           movedTo = null
           savedMove = null
         }
-        const movedFromUnnamed =
-          savedMove && isResetlessUnnamedAgyRootInHome(record.provider, limited, home)
-        relaunchedOn = hit.relaunched && !movedFromUnnamed ? home : null
+        // A saved-account move off a relaunched cut already names its new destination.
+        relaunchedOn = hit.relaunched && !savedMove ? home : null
         const path = agentSessionAccountHomePath(home)
         if (auto?.accountUsage && home && path) {
           const key = JSON.stringify([binding.witness, record.provider, path])

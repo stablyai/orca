@@ -559,7 +559,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
     expect(agyCutAccount(agyApiCut!)).toBeUndefined()
   })
 
-  it('does not promote a persisted unnamed agy login on reattach or quota recovery', () => {
+  it('does not promote a persisted unnamed agy login on reattach, fresh proof, or quota recovery', () => {
     const record = makeRecord('antigravity', AGY_HOME, 1, {
       fence: 1,
       accountHome: AGY_HOME,
@@ -580,9 +580,22 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       () => false
     )
     expect(eligible?.sourceProof).toEqual({ kind: 'unknown' })
+    expect(eligible?.launchedAccountId).toBeUndefined()
     expect(agyCutAccount(eligible!)).toBeUndefined()
     expect(proveViaCommand(record, 2, { kind: 'kept' }).launchedAccount).toMatchObject({
       fence: 2,
+      route: 'unknown',
+      accountId: '?'
+    })
+    expect(
+      proveViaCommand(record, 3, {
+        kind: 'fresh',
+        route: 'managed',
+        accountHome: AGY_HOME,
+        accountId: '?'
+      }).launchedAccount
+    ).toMatchObject({
+      fence: 3,
       route: 'unknown',
       accountId: '?'
     })

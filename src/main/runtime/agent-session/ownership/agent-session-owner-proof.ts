@@ -90,7 +90,9 @@ export function launchedAgentSessionAccount(
           ? undefined
           : launchAccount.accountId
   const route: AgentSessionLaunchedAccountRoute =
-    rawRoute === 'managed' && !accountId ? 'unknown' : rawRoute
+    rawRoute === 'managed' && (!accountId || isUnnamedAgyLogin(record.provider, accountId))
+      ? 'unknown'
+      : rawRoute
   const accountHome =
     launchAccount.accountHome ??
     (accountId
