@@ -182,6 +182,9 @@ export function adoptClaudeSuccessor(
 }
 
 function refuseClaudeProviderHandles(sessionId: string, session: ClaudeSession): void {
+  if (session.providerHandleRefused) {
+    return
+  }
   session.providerHandleRefused = true
   session.providerTransitions = []
   console.warn(

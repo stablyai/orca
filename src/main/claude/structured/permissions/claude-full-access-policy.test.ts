@@ -142,6 +142,19 @@ describe('Full access across an in-CLI /clear', () => {
     expect(policy.allows('reported')).toBe(true)
   })
 
+  it('ignores a late report from the cleared session until the successor reports', () => {
+    for (const successor of [report('init', NEW), report('init', NEW, 'plan')]) {
+      const policy = launched()
+      policy.observe(request('before-reset') + RESET + report('status', OLD, 'bypassPermissions'))
+      policy.observe(request('late') + successor + request('successor'))
+      policy.observe(report('status', NEW, 'bypassPermissions') + request('reported'))
+      expect(policy.allows('before-reset')).toBe(true)
+      expect(policy.allows('late')).toBe(false)
+      expect(policy.allows('successor')).toBe(false)
+      expect(policy.allows('reported')).toBe(true)
+    }
+  })
+
   it('fails closed on a mode reported under another id when it missed the reset', () => {
     const policy = launched()
     policy.observe(` ${RESET}${report('status', NEW, 'bypassPermissions')}${request('foreign')}`)

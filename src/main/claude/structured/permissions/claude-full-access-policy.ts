@@ -82,13 +82,13 @@ export function createClaudeFullAccessPolicy(
   const observeLine = (line: string): void => {
     // Each relevant key appears literally in its frame; anything else skips the parse. The opened
     // mode matters only until Claude's first report, so later lines skip that scan. While a reset
-    // waits for its init every line is parsed, so an init without a mode still names the successor.
+    // waits, init and result lines are parsed too, so an init without a mode still names the successor.
     if (
-      !armed &&
       !line.startsWith('{"type":"conversation_reset"') &&
       !line.includes('"permissionMode"') &&
       !line.includes('"can_use_tool"') &&
-      (mode !== undefined || !line.includes('"current_permission_mode"'))
+      (mode !== undefined || !line.includes('"current_permission_mode"')) &&
+      !(armed && (line.includes('"init"') || line.includes('"result"')))
     ) {
       return
     }
@@ -137,6 +137,10 @@ export function createClaudeFullAccessPolicy(
       }
     } else if (armed && frame.type === 'result' && id === current) {
       armed = false
+    }
+    // Until the successor's init, a late report from the cleared session is not its mode.
+    if (armed) {
+      return
     }
     if (id !== current) {
       // A successor this policy missed the reset for: its reports cannot be trusted as ours.
