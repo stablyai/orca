@@ -123,7 +123,7 @@ export function AgentCatalogRow({
   const chatCommandNote = chatCommand
     ? t(
         'settings.agents.chatCommandTerminalOnly',
-        'The Command setting only applies when {{agent}} opens in the CLI. Chats launch {{agent}} with {{command}}.',
+        'Command only affects {{agent}} in the CLI. Chats start {{agent}} with {{command}}.',
         { agent: label, command: chatCommand }
       )
     : undefined
@@ -323,7 +323,7 @@ export function AgentCatalogRow({
               <p className="mt-2 text-2xs text-muted-foreground">
                 {t(
                   'settings.agents.undetectedCommandHint',
-                  'If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.',
+                  'If {{agent}} isn’t on PATH, enter its full executable path on this host.',
                   { agent: label }
                 )}
               </p>
@@ -366,7 +366,7 @@ export function AgentCatalogRow({
                       permissionChoice?.argsSetPermission
                         ? t(
                             'settings.agents.permissionArgsTerminalOnly',
-                            'These arguments may control {{agent}}’s terminal permissions, so Orca adds no flag. Chats use the Permissions choice above.',
+                            'These arguments may set {{agent}} permissions, so Orca adds no CLI flag. Chats use Permissions above.',
                             { agent: label }
                           )
                         : undefined
@@ -397,7 +397,7 @@ export function AgentCatalogRow({
               <p className="mt-2 text-2xs text-muted-foreground">
                 {t(
                   'auto.components.settings.AgentsPane.f9f127d664',
-                  'Override the binary path or name, and edit the default launch arguments or environment for this agent.'
+                  'Customize the executable, launch arguments and environment.'
                 )}
               </p>
             </div>

@@ -57,15 +57,29 @@ export function dropOutsideWindow(
   if (decision === 'local') {
     return false
   }
-  if (decision === 'cancel') {
+  const point = { x: event.screenX, y: event.screenY }
+  if (
+    !Number.isFinite(event.clientX) ||
+    !Number.isFinite(event.clientY) ||
+    !Number.isFinite(point.x) ||
+    !Number.isFinite(point.y)
+  ) {
     return true
   }
   const failed = (): void => {
     toast.error(translate('tabWindow.failed', 'Could not move to that window.'))
   }
-  const point = { x: event.screenX, y: event.screenY }
   void resolve(point.x, point.y)
-    .then((target) => (target === currentWindowKey() ? undefined : move(target, point)))
+    .then((target) => {
+      if (target === currentWindowKey()) {
+        return undefined
+      }
+      // Inside the edge margin, only transfer if the release landed on another Orca window.
+      if (decision === 'cancel' && target === null) {
+        return undefined
+      }
+      return move(target, point)
+    })
     .then((result) => {
       if (
         result === false ||

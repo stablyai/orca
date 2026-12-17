@@ -22,6 +22,16 @@ function googleLines(event: AutomationRunEvent): string[] {
   if (!google) {
     return []
   }
+  if (event.source === 'gmail') {
+    const prefix = `gmail:${google.account}:`
+    const messageId = event.key.startsWith(prefix) ? event.key.slice(prefix.length) : ''
+    if (/^[A-Za-z0-9]+$/.test(messageId)) {
+      return [
+        `\`orca gmail read gmail:msg:${messageId} --account ${google.account}\` reads just this email.`,
+        `\`orca gmail read ${google.ref} --account ${google.account}\` reads the full conversation.`
+      ]
+    }
+  }
   const read = event.source === 'gmail' ? 'orca gmail read' : 'orca calendar get'
   return [
     `Google account ${google.account}: \`${read} ${google.ref} --account ${google.account}\` reads it in full.`

@@ -343,7 +343,11 @@ function MediaDownload({
     )
   }
   if ('error' in state) {
-    return <MobileLoadErrorState error={state.error} onRetry={() => setAttempt(attempt + 1)} />
+    const error =
+      state.error === 'File changed during download. Retry the preview'
+        ? t('files.fileMediaPreview.changed', 'File changed during download. Retry the preview')
+        : state.error
+    return <MobileLoadErrorState error={error} onRetry={() => setAttempt(attempt + 1)} />
   }
   const progressPercent =
     state.total > 0 ? Math.min(100, Math.round((state.bytes / state.total) * 100)) : 0
