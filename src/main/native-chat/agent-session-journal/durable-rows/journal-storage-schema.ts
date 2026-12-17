@@ -12,6 +12,7 @@ import type {
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StorageDeclaresAll, UndeclaredStorageKeys } from './journal-storage-strict'
+import { AgentJournalHarnessSwitchSchema } from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
 import { storedRefusalReference } from './journal-storage-refusal-schema'
 import * as botSchema from '../journal-storage-bot-schema'
 
@@ -159,13 +160,7 @@ const block = lazyZodSchema(() =>
           sourceMissing: z.literal(true).optional()
         })
         .optional(),
-      harnessSwitch: z
-        .object({
-          fromAgent: z.string(),
-          toAgent: z.string(),
-          toModel: z.string().optional()
-        })
-        .optional(),
+      harnessSwitch: AgentJournalHarnessSwitchSchema.optional(),
       compaction: z
         .object({
           tokensBefore: z.number().optional(),

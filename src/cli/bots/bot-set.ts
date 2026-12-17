@@ -1,4 +1,5 @@
 import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
+import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { BotSetupEditSchema, type BotSetupEdit } from '../../shared/rpc-contract/bots-params'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -47,10 +48,12 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async ({ flags, client, json }) => {
     const setupEdit = parseBotSetSetupEdit(flags)
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
+    const botToken = !client.isRemote ? readInjectedBotToken() : undefined
     let result: Awaited<ReturnType<typeof callBots<{ bot: Bot }>>>
     try {
       result = await callBots<{ bot: Bot }>(client, 'bots.update', {
         botId: bot.id,
+        ...(botToken ? { botToken } : {}),
         updates: { setupEdit }
       })
     } catch (error) {

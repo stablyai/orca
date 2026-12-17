@@ -1,17 +1,24 @@
-import type {
-  AgentSessionMutationEnvelope,
-  AgentSessionMutationResult,
-  AgentSessionTargetSelectionResult
-} from '../../../../shared/agent-session/agent-session-wire'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type * as wire from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { structuredTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  modelSwitchStatusBody,
+  type LaunchOptionsStageTarget
+} from '../../../runtime/agent-session/records/agent-session-record-options'
+import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
+import { changeOriginOf } from '../../../runtime/rpc/callers/rpc-change-origin'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
+import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type * as hostTypes from '../host/structured-agent-session-host-types'
+import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import {
   mutateStructuredAgentSession,
   type StructuredAgentSessionMutationContext
@@ -20,10 +27,27 @@ import { openForWrite } from './structured-agent-session-send-preparation'
 import { setTargetSelectionPlan } from './structured-agent-session-mutation-plans'
 import {
   filterSupportedSwitchOptions,
+  hasConversationHistorySinceClear,
   providerDisplayName,
-  queuedPickApprovalRefusal
+  queuedPickApprovalRefusal,
+  resolveSwitchModelDisplayLabel
 } from './structured-agent-session-provider-handoff'
 import { hostSupportsTargetAgent } from './structured-agent-session-provider-switch-commit'
+
+type StageOpts = {
+  now?: () => number
+  publish?: () => void
+  botSync?: true
+  clearOnlyIfNonComposer?: boolean
+}
+
+const stripMeta = (
+  t: StructuredAgentSessionTargetSelection
+): StructuredAgentSessionTargetSelection => ({
+  agent: t.agent,
+  ...(t.options && { options: t.options }),
+  ...(t.permissionMode && { permissionMode: t.permissionMode })
+})
 
 export function resolveAdmittedTargetSelection(
   params: {
@@ -45,9 +69,10 @@ export function resolveAdmittedTargetSelection(
     params.usageLimitContinuationOfTurnItemId === undefined &&
     params.failedTurnContinuationOfTurnItemId === undefined &&
     record?.stagedTargetSelection !== undefined
+  const picked =
+    params.targetSelection ?? (inheritedFromStaged ? record.stagedTargetSelection : undefined)
   return {
-    targetSelection:
-      params.targetSelection ?? (inheritedFromStaged ? record.stagedTargetSelection : undefined),
+    targetSelection: picked ? stripMeta(picked) : undefined,
     inheritedFromStaged
   }
 }
@@ -108,14 +133,153 @@ export async function clearMatchingStagedTargetOnSwitchFailure(
   ctx.publishWorkChanged(sessionId)
 }
 
+export async function stageTargetOnRecord(
+  ctx: StructuredAgentSessionMutationContext,
+  sessionId: string,
+  target: StructuredAgentSessionTargetSelection | null,
+  changedBy?: ps.AgentSessionChangeOrigin,
+  opts?: StageOpts
+) {
+  const { deps } = ctx
+  type Staged = ps.StructuredAgentSessionStagedTargetSelection | null
+  const ok = (stagedTargetSelection: Staged) => ({
+    ok: true as const,
+    value: { stagedTargetSelection }
+  })
+  const fail = (refusal: ReturnType<typeof refuse>) => ({ ok: false as const, refusal })
+  const rec = deps.store.getRecord(sessionId)
+  if (!(deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())) {
+    const m = 'In-chat agent switching is not enabled.'
+    return fail(refuse('structured_agent_session_unsupported', { reason: 'hostDisabled' }, m))
+  }
+  if (!rec) {
+    return fail(
+      refuse('agent_session_identity_required', { reason: 'recordMissing' }, 'Session not found.')
+    )
+  }
+  const now = (opts?.now ?? ctx.now)()
+  const commit = async (ts: Staged, dismissedAt?: number | null) => {
+    const dim = dismissedAt !== undefined ? { dismissedAt } : {}
+    const cmd = { kind: 'staged-target-selection' as const, targetSelection: ts, ...dim, now }
+    await deps.store.updateRecord(sessionId, cmd)
+    const s = opts?.publish ? null : ctx.sessions.get(sessionId)
+    const pub =
+      opts?.publish ??
+      (s ? () => ctx.publish(sessionId, s.journal) : () => ctx.publishWorkChanged(sessionId))
+    pub()
+    return ok(ts)
+  }
+  const ex = rec.stagedTargetSelection
+  if (target === null || target.agent === rec.provider) {
+    if (opts?.clearOnlyIfNonComposer && !ps.isExternalStagedTarget(ex)) {
+      return ok(ex ?? null)
+    }
+    const dismissedAt = !opts?.botSync && ps.isExternalStagedTarget(ex) ? now : undefined
+    return !ex && dismissedAt === undefined ? ok(null) : commit(null, dismissedAt)
+  }
+  const refusal = refuseUnsupportedTargetPick(deps, rec, target.agent)
+  if (refusal) {
+    if (opts?.botSync && ps.isExternalStagedTarget(ex)) {
+      await commit(null)
+    }
+    return fail(refusal)
+  }
+  const options = filterSupportedSwitchOptions(deps.agents, target.agent, target.options)
+  const dir = rec.launchDirectory
+  const modelLabel = await resolveSwitchModelDisplayLabel(
+    deps,
+    target.agent,
+    options?.model,
+    sessionId,
+    dir
+  )
+  const staged: ps.StructuredAgentSessionStagedTargetSelection = {
+    agent: target.agent,
+    ...(options && { options }),
+    ...(target.permissionMode && { permissionMode: target.permissionMode }),
+    ...(modelLabel && { modelLabel }),
+    ...(changedBy && { changedBy })
+  }
+  const same =
+    ex !== undefined &&
+    ps.structuredTargetSelectionsEqual(ex, staged) &&
+    ex.modelLabel === staged.modelLabel &&
+    ps.agentSessionChangeOriginsEqual(ex.changedBy, staged.changedBy, false)
+  return same && !(opts?.botSync && rec.defaultSwitchDismissedAt !== undefined)
+    ? ok(ex)
+    : commit(staged, opts?.botSync ? null : undefined)
+}
+
+export async function stageBotLaunchTargets(
+  ctx: StructuredAgentSessionMutationContext & { publishRecordNotes: (id: string) => void },
+  targets: readonly LaunchOptionsStageTarget[] | undefined,
+  changedBy?: ps.AgentSessionChangeOrigin
+): Promise<void> {
+  const warn = (m: string, sessionId: string, error: unknown) =>
+    ctx.deps.logger.warn(m, { scope: 'bot-launch-sync', sessionId, error })
+  for (const e of targets ?? []) {
+    const o = {
+      publish: () => ctx.publishRecordNotes(e.sessionId),
+      botSync: true as const,
+      clearOnlyIfNonComposer: e.clearOnlyIfNonComposer
+    }
+    await ctx
+      .serialize(e.sessionId, async () => {
+        const res = await stageTargetOnRecord(ctx, e.sessionId, e.targetSelection, changedBy, o)
+        if (!res.ok) {
+          warn('staging bot target refused', e.sessionId, res.refusal)
+        }
+      })
+      .catch((err: unknown) => warn('staging bot target failed', e.sessionId, err))
+  }
+}
+
+type FlushHost = Pick<StructuredAgentSessionMutationContext, 'sessions'> & {
+  deps: Pick<StructuredAgentSessionMutationContext['deps'], 'store' | 'now'>
+  clientDelivery: { subscribers: { publish: (id: string, j: AgentSessionJournal) => void } }
+}
+
+export async function flushPendingModelChange(
+  host: FlushHost,
+  sessionId: string,
+  session: hostTypes.StructuredAgentSessionHostSession,
+  cur: AgentSessionRecord
+): Promise<void> {
+  const p = cur.pendingModelChange
+  const idle = cur.lease.claimStatus === 'released' && cur.lease.ownerProcess === null
+  const work = { store: host.deps.store, sessions: host.sessions }
+  if (!p || (cur.lease.claimStatus !== 'live' && !idle)) {
+    return
+  }
+  const st = (await readHostStructuredAgentSessionWork(work, sessionId, { kind: 'state' })).state
+  if (st.activeTurn !== null) {
+    return
+  }
+  const fence = cur.lease.runtimeFence
+  const clientMessageId = ps.modelSwitchDividerItemId(fence, p.changedBy.at)
+  const id = { provider: 'orca' as const, clientMessageId }
+  const has = await hasConversationHistorySinceClear(session.journal, fence)
+  const wrote = has && !(await session.journal.reads.itemBody(agentJournalItemKey(id)))
+  if (wrote) {
+    const body = modelSwitchStatusBody(cur.provider, p)
+    await session.journal.appendItem(id, body, { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE })
+  }
+  const now = host.deps.now?.() ?? Date.now()
+  const opts = { sessionId, fence, options: cur.options ?? {}, pendingModelChange: null, now }
+  await host.deps.store.replaceSessionOptions(opts)
+  if (wrote) {
+    host.clientDelivery.subscribers.publish(sessionId, session.journal)
+  }
+}
+
 export async function setStructuredAgentSessionTargetSelection(
   context: StructuredAgentSessionMutationContext,
-  caller: StructuredAgentSessionCaller,
+  caller: hostTypes.StructuredAgentSessionCaller,
   params: {
-    envelope: AgentSessionMutationEnvelope
+    envelope: wire.AgentSessionMutationEnvelope
     targetSelection: StructuredAgentSessionTargetSelection | null
   }
-): Promise<AgentSessionMutationResult<AgentSessionTargetSelectionResult>> {
+): Promise<wire.AgentSessionMutationResult<wire.AgentSessionTargetSelectionResult>> {
   const plan = setTargetSelectionPlan(
     params,
     () => context.deps.store.getRecord(params.envelope.sessionId)?.stagedTargetSelection ?? null
@@ -127,66 +291,15 @@ export async function setStructuredAgentSessionTargetSelection(
     {
       ...plan,
       run: async (ctx) => {
-        if (!(
-          context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-        )) {
-          return {
-            ok: false as const,
-            refusal: refuse(
-              'structured_agent_session_unsupported',
-              { reason: 'hostDisabled' },
-              'In-chat agent switching is not enabled.'
-            )
-          }
-        }
-        const record = context.deps.store.getRecord(ctx.sessionId)
-        if (!record) {
-          return {
-            ok: false as const,
-            refusal: refuse(
-              'agent_session_identity_required',
-              { reason: 'recordMissing' },
-              'Session not found.'
-            )
-          }
-        }
-        const target = params.targetSelection
-        if (target === null || target.agent === record.provider) {
-          if (!record.stagedTargetSelection) {
-            return { ok: true as const, value: { stagedTargetSelection: null } }
-          }
-          await context.deps.store.updateRecord(ctx.sessionId, {
-            kind: 'staged-target-selection',
-            targetSelection: null,
-            now: ctx.now()
-          })
-          ctx.publish()
-          return { ok: true as const, value: { stagedTargetSelection: null } }
-        }
-        const pickRefusal = refuseUnsupportedTargetPick(context.deps, record, target.agent)
-        if (pickRefusal) {
-          return { ok: false as const, refusal: pickRefusal }
-        }
-        const filteredOptions = filterSupportedSwitchOptions(
-          context.deps.agents,
-          target.agent,
-          target.options
-        )
-        const staged: StructuredAgentSessionTargetSelection = {
-          agent: target.agent,
-          ...(filteredOptions ? { options: filteredOptions } : {}),
-          ...(target.permissionMode ? { permissionMode: target.permissionMode } : {})
-        }
-        if (structuredTargetSelectionsEqual(record.stagedTargetSelection, staged)) {
-          return { ok: true as const, value: { stagedTargetSelection: staged } }
-        }
-        await context.deps.store.updateRecord(ctx.sessionId, {
-          kind: 'staged-target-selection',
-          targetSelection: staged,
-          now: ctx.now()
+        const active = getActiveRpcCaller()
+        const by = active
+          ? changeOriginOf({ caller: active }, 'composer', { now: ctx.now() })
+          : { at: ctx.now(), via: 'composer' as const }
+        const clean = params.targetSelection ? stripMeta(params.targetSelection) : null
+        return stageTargetOnRecord(context, ctx.sessionId, clean, by, {
+          now: ctx.now,
+          publish: ctx.publish
         })
-        ctx.publish()
-        return { ok: true as const, value: { stagedTargetSelection: staged } }
       }
     },
     openForWrite(context, params.envelope)

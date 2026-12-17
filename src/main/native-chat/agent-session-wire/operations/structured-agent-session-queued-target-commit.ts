@@ -1,4 +1,9 @@
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import {
+  isExternalStagedTarget,
+  structuredTargetSelectionsEqual
+} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionAgentSwitchFailureCause } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -15,6 +20,7 @@ import {
   filterSupportedSwitchOptions,
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
+import { flushPendingModelChange } from './structured-agent-session-target-selection'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import {
   failSwitch,
@@ -99,6 +105,9 @@ export function createHostSwitchHandoverHooks(
     }
     return 'stop'
   }
+  const canFollowDefault = (r: Pick<AgentSessionRecord, 'stagedTargetSelection'>) =>
+    r.stagedTargetSelection === undefined || isExternalStagedTarget(r.stagedTargetSelection)
+
   return {
     switchForSubmission: async (
       sessionId: string,
@@ -118,10 +127,9 @@ export function createHostSwitchHandoverHooks(
       const explicitTarget = submission.targetSelection
       const candidate =
         explicitTarget ??
-        (record.stagedTargetSelection === undefined
-          ? input.deps.resolveDefaultTargetSelection?.(record)
-          : undefined)
+        (canFollowDefault(record) ? input.deps.resolveDefaultTargetSelection?.(record) : undefined)
       if (!candidate || candidate.agent === record.provider) {
+        await flushPendingModelChange(input, sessionId, session, record)
         return 'ready'
       }
       const derived = explicitTarget === undefined
@@ -155,12 +163,12 @@ export function createHostSwitchHandoverHooks(
           return 'stop'
         }
         if (derived) {
-          target =
-            record.stagedTargetSelection === undefined
-              ? ctx.deps.resolveDefaultTargetSelection?.(record)
-              : undefined
+          target = canFollowDefault(record)
+            ? ctx.deps.resolveDefaultTargetSelection?.(record)
+            : undefined
         }
         if (!target || target.agent === record.provider) {
+          await flushPendingModelChange(input, sessionId, session, record)
           return 'ready'
         }
       }
@@ -216,12 +224,12 @@ export function createHostSwitchHandoverHooks(
         return 'stop'
       }
       if (derived) {
-        const rechecked =
-          latest.stagedTargetSelection === undefined
-            ? ctx.deps.resolveDefaultTargetSelection?.(latest)
-            : undefined
+        const rechecked = canFollowDefault(latest)
+          ? ctx.deps.resolveDefaultTargetSelection?.(latest)
+          : undefined
         if (!rechecked || rechecked.agent === latest.provider) {
           lookups.delete(sessionId)
+          await flushPendingModelChange(input, sessionId, session, latest)
           return 'ready'
         }
         const recheckedMode = queuedPickPermissionMode(
@@ -237,6 +245,7 @@ export function createHostSwitchHandoverHooks(
       }
       if (target.agent === latest.provider) {
         lookups.delete(sessionId)
+        await flushPendingModelChange(input, sessionId, session, latest)
         return 'ready'
       }
       const latestRefusal = refusalFor(ctx, latest, target.agent)
@@ -245,17 +254,30 @@ export function createHostSwitchHandoverHooks(
         return failSwitch(ctx, sessionId, session, latest, submission, target.agent, latestRefusal)
       }
       lookups.delete(sessionId)
+      const filteredOptions = filterSupportedSwitchOptions(
+        ctx.deps.agents,
+        target.agent,
+        target.options
+      )
+      const st = latest.stagedTargetSelection
+      const match =
+        st !== undefined &&
+        structuredTargetSelectionsEqual({ ...target, options: filteredOptions }, st)
+      const ext = match && isExternalStagedTarget(st)
+      const changedBy = match && (!derived || ext) ? st.changedBy : undefined
+      const source = derived || ext ? ('default-follow' as const) : undefined
       await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
         provider: target.agent,
         accountHome: existing.accountHome,
-        options: filterSupportedSwitchOptions(ctx.deps.agents, target.agent, target.options),
+        options: filteredOptions,
         permissionMode: queuedPickPermissionMode(
           target.agent,
           target.permissionMode,
           latest.permissionMode
         ),
         clientMessageId: submission.clientMessageId,
-        ...(derived ? { source: 'default-follow' as const } : {})
+        ...(source && { source }),
+        ...(changedBy && { changedBy })
       })
       return 'ready'
     },

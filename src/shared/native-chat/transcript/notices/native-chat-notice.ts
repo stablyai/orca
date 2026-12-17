@@ -23,7 +23,11 @@ import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lif
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../pending-sends/native-chat-stopped-before-start'
 import { LOOK_AROUND_OFF_NOTE_PRESENTATION } from '../../../bots/bot-look-around-off-note'
 import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../../../agent-session/lifecycle/records/agent-session-fork'
-import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
+  AGENT_SESSION_MODEL_SWITCHED_PRESENTATION,
+  type AgentSessionChangeOrigin
+} from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { NativeChatBlock, NativeChatTextBlock } from '../../native-chat-types'
 import type { AgentSessionCompactionTokens } from '../../../agent-session/conversation-context/agent-session-compaction'
 import {
@@ -61,12 +65,17 @@ export type NativeChatNoticeLook =
       /** The host has no readable record of the source: nothing to open, no name to show. */
       sourceMissing: boolean
     }
-  /** The quiet rule in the transcript marking an in-chat switch from one agent harness to another. */
+  /** The quiet rule in the transcript marking an in-chat harness or same-agent model switch. */
   | {
       kind: 'harness-switched'
       fromAgent: string
       toAgent: string
+      sameAgent?: boolean
+      fromModel?: string
       toModel?: string
+      fromModelLabel?: string
+      toModelLabel?: string
+      changedBy?: AgentSessionChangeOrigin
     }
   /** Laid out in columns, so drawn in monospace. */
   | ({ kind: 'automatic-switch' } & AutomaticSwitchMove)
@@ -133,13 +142,15 @@ export function nativeChatNoticeLook(
       sourceMissing: block.forkedFrom.sourceMissing === true
     }
   }
-  if (presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION && block.harnessSwitch) {
-    return {
-      kind: 'harness-switched',
-      fromAgent: block.harnessSwitch.fromAgent,
-      toAgent: block.harnessSwitch.toAgent,
-      ...(block.harnessSwitch.toModel ? { toModel: block.harnessSwitch.toModel } : {})
-    }
+  if (
+    (presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION ||
+      presentation === AGENT_SESSION_MODEL_SWITCHED_PRESENTATION) &&
+    block.harnessSwitch
+  ) {
+    const sw = block.harnessSwitch
+    const sameAgent =
+      presentation === AGENT_SESSION_MODEL_SWITCHED_PRESENTATION || sw.fromAgent === sw.toAgent
+    return { kind: 'harness-switched', ...sw, ...(sameAgent ? { sameAgent: true } : {}) }
   }
   const move = readAutomaticSwitchMove(messageId, block.text)
   if (move) {
