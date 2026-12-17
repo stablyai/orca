@@ -2,11 +2,13 @@ import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { MjpegFrameStream } from '../../emulator/mjpeg-frame-stream'
+import { watchSimulatorClipboard } from '../../emulator/simulator-host-clipboard'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 
 type FrameStreamSession = {
   stream: MjpegFrameStream
   disposeLifetime: () => void
+  unwatchClipboard: () => void
 }
 
 const sessions = new Map<string, FrameStreamSession>()
@@ -19,6 +21,7 @@ function stopFrameStream(streamId: string): void {
   sessions.delete(streamId)
   session.disposeLifetime()
   session.stream.stop()
+  session.unwatchClipboard()
 }
 
 function frameToArrayBuffer(frame: Buffer<ArrayBufferLike>): ArrayBuffer {
@@ -27,7 +30,10 @@ function frameToArrayBuffer(frame: Buffer<ArrayBufferLike>): ArrayBuffer {
   return arrayBuffer
 }
 
-export function registerEmulatorFrameStreamHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerEmulatorFrameStreamHandlers(
+  resolveIosDeviceForStreamUrl: (streamUrl: string) => string | null | undefined,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
   ipc.handle(
     'emulator:frameStreamStart',
     (event, args: { streamUrl: string; streamKey?: string }): { streamId: string } => {
@@ -61,12 +67,16 @@ export function registerEmulatorFrameStreamHandlers(ipc: IpcHandleRegistrar = ip
 
       const lifetime = abortWhenRendererGone(owner)
       const onRendererGone = (): void => stopFrameStream(streamId)
+      // The pane falls back to MJPEG when H.264 fails; a paired server's URL resolves to no local simulator.
+      const udid =
+        typeof args.streamUrl === 'string' ? resolveIosDeviceForStreamUrl(args.streamUrl) : null
       sessions.set(streamId, {
         stream,
         disposeLifetime: () => {
           lifetime.signal.removeEventListener('abort', onRendererGone)
           lifetime.dispose()
-        }
+        },
+        unwatchClipboard: udid ? watchSimulatorClipboard(udid) : () => {}
       })
       lifetime.signal.addEventListener('abort', onRendererGone, { once: true })
       try {

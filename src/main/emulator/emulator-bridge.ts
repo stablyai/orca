@@ -227,6 +227,8 @@ export class EmulatorBridge {
     return this.sessionRegistry.getIosVideoStreamUrl(deviceUdid)
   }
 
+  getIosDeviceForStreamUrl = (url: string) => this.sessionRegistry.getIosDeviceForStreamUrl(url)
+
   async runCapability<T>(
     capability: keyof EmulatorBackendCapabilities,
     opts: EmulatorTargetOpts | undefined,

@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { AvccFrameStream } from '../../emulator/avcc-frame-stream'
 import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
 import { emulatorProbe } from '../../emulator/emulator-probe'
+import { watchSimulatorClipboard } from '../../emulator/simulator-host-clipboard'
+import { pairedForwardAvccUrl } from '../../emulator/paired-emulator-video-url'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 
@@ -67,10 +69,8 @@ export function registerEmulatorVideoStreamHandlers(
         if (owner.isDestroyed() || subscriptions.get(streamId) !== pendingSubscription) {
           return
         }
-        const iosVideoStreamUrl = resolveIosVideoStreamUrl(
-          args.deviceId,
-          typeof args.streamUrl === 'string' ? args.streamUrl : undefined
-        )
+        const streamUrl = typeof args.streamUrl === 'string' ? args.streamUrl : undefined
+        const iosVideoStreamUrl = resolveIosVideoStreamUrl(args.deviceId, streamUrl)
         if (iosVideoStreamUrl) {
           const fail = (message: string): void => {
             stopSubscription(streamId, owner)
@@ -90,7 +90,15 @@ export function registerEmulatorVideoStreamHandlers(
             },
             onError: fail
           })
-          pendingSubscription.unsubscribe = () => stream.stop()
+          // simctl only reaches simulators on this computer, not a paired server's.
+          const unwatchClipboard =
+            pairedForwardAvccUrl(streamUrl) === null
+              ? watchSimulatorClipboard(args.deviceId)
+              : () => {}
+          pendingSubscription.unsubscribe = () => {
+            stream.stop()
+            unwatchClipboard()
+          }
           try {
             stream.start()
           } catch (error) {

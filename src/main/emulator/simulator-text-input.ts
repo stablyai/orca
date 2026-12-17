@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { runProcess } from '@orca/process-host'
 import {
   buildServeSimKeyboardFramesForCode,
@@ -24,18 +25,53 @@ function pasteboardCommand(route: PasteboardRoute, verb: 'copy' | 'paste', udid:
 // Xcode 26 and older have no devicectl pasteboard for simulators, so a route that worked goes first.
 let pasteboardRoutes: PasteboardRoute[] = ['devicectl', 'simctl']
 
+function runPasteboard(
+  route: PasteboardRoute,
+  verb: 'copy' | 'paste',
+  udid: string,
+  input?: string
+) {
+  return runProcess({
+    program: 'xcrun',
+    args: pasteboardCommand(route, verb, udid),
+    input,
+    timeoutMs: PASTEBOARD_TIMEOUT_MS,
+    // Dock launches have no locale, and simctl pbcopy then decodes stdin as Mac Roman.
+    env: psLocaleEnvironment()
+  })
+}
+
+// No clock: staging and the watcher's read can each take up to PASTEBOARD_TIMEOUT_MS. A hash, so
+// pasted secrets do not stay in memory. Copying exactly the last pasted text on the device is not synced.
+const stagedTextHashByDevice = new Map<string, string>()
+
+function textHash(text: string): string {
+  return createHash('sha256').update(text).digest('hex')
+}
+
+/** True for the text Orca last put on this pasteboard to paste it, which is no copy of the person's. */
+export function isOrcaStagedSimulatorText(udid: string, text: string): boolean {
+  return stagedTextHashByDevice.get(udid) === textHash(text)
+}
+
+/** The guest pasteboard's text, or null when no route could read it. */
+export async function readSimulatorPasteboard(udid: string): Promise<string | null> {
+  for (const route of pasteboardRoutes) {
+    const result = await runPasteboard(route, 'paste', udid)
+    if (result.code === 0) {
+      pasteboardRoutes = [route, ...pasteboardRoutes.filter((other) => other !== route)]
+      // A cut-off copy would put text on the host that the person never copied.
+      return result.stdoutTruncated ? null : result.stdout
+    }
+  }
+  return null
+}
+
 /** Exit 0 is not proof: simctl pbcopy can leave the guest pasteboard stale, so success needs a matching read-back. */
 async function stageSimulatorPasteboard(udid: string, text: string): Promise<void> {
   for (const route of pasteboardRoutes) {
-    const run = (verb: 'copy' | 'paste', input?: string) =>
-      runProcess({
-        program: 'xcrun',
-        args: pasteboardCommand(route, verb, udid),
-        input,
-        timeoutMs: PASTEBOARD_TIMEOUT_MS,
-        // Dock launches have no locale, and simctl pbcopy then decodes stdin as Mac Roman.
-        env: psLocaleEnvironment()
-      })
+    const run = (verb: 'copy' | 'paste', input?: string) => runPasteboard(route, verb, udid, input)
+    stagedTextHashByDevice.set(udid, textHash(text))
     if ((await run('copy', text)).code !== 0) {
       continue
     }
