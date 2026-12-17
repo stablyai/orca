@@ -69,23 +69,24 @@ const lastFingerprintUnknownWarnAt = new Map<string, number>()
 export function createLocalAdminFingerprintVerifier(
   repo: Pick<Repo, 'id' | 'path'>,
   previous?: WorktreeCatalogObservation
-): WorktreeCatalogVerifier | undefined {
+): WorktreeCatalogVerifier {
   // Allow one primary row. If Git reports a smaller catalog, the next read can fingerprint it again.
-  if (
+  const skipProbe =
     previous?.adminFingerprint === null &&
     previous.outcome.kind === 'rows' &&
     previous.outcome.worktrees.length > MAX_ADMIN_FINGERPRINT_LINKED_WORKTREES + 1
-  ) {
-    return undefined
-  }
   return {
     get ceilingMs(): number {
       return staggeredReconcileCeilingMs(repo.id)
     },
-    probe: (options) =>
-      options?.fresh
+    probe(options) {
+      if (skipProbe) {
+        return Promise.resolve({ fingerprint: null })
+      }
+      return options?.fresh
         ? startFreshRepoWorktreeAdminFingerprintProbe(repo.id, repo.path)
-        : startSharedRepoWorktreeAdminFingerprintProbe(repo.id, repo.path),
+        : startSharedRepoWorktreeAdminFingerprintProbe(repo.id, repo.path)
+    },
     onUnknown: (reason) => warnWorktreeAdminFingerprintUnknownOnce(repo.id, reason)
   }
 }
