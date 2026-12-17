@@ -8,6 +8,7 @@ const ROOT = join(__dirname, '../../../../..')
 // The field explains a held chat to renderer display only; it must never steer main, plugins or mobile.
 const ALLOWED = new Set([
   'src/shared/agent-session/agent-session-wire.ts',
+  'src/shared/agent-session/agent-session-status-summary-wire.ts',
   'src/shared/agent-session/view/agent-session-status-snapshot-fold.ts',
   'src/main/native-chat/agent-session-wire/observations/structured-agent-session-status-feed.ts',
   'src/main/native-chat/agent-session-wire/observations/structured-agent-session-status-summary.ts',

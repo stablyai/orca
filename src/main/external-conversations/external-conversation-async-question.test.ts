@@ -181,7 +181,7 @@ function createRig(options?: {
       state: awaits ? 'waiting' : working ? 'working' : 'done',
       prompt: '',
       connectionId: null,
-      receivedAt: Date.now(),
+      receivedAt: 2_000,
       stateStartedAt: working ? 1_000 : 2_000,
       structuredHost: 'owned'
     }
