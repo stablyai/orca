@@ -33,7 +33,7 @@ export type AgentCliReleaseSource =
   | { kind: 'claude' }
   /** npm's dist-tag named after the user's Claude update channel. */
   | { kind: 'claude-npm' }
-  | { kind: 'npm'; package: string }
+  | { kind: 'npm'; package: string; tag?: string }
   | { kind: 'homebrew-cask'; cask: string }
   | { kind: 'homebrew-formula'; formula: string }
   | { kind: 'github'; repo: string; tagPrefix: string }
@@ -219,7 +219,9 @@ export async function latestAgentCliReleaseWithFreshness(
         npmDistTagVersion('@anthropic-ai/claude-code', await claudeUpdateChannel())
       )
     case 'npm':
-      return lookUpVersion(`npm ${source.package}`, () => npmDistTagVersion(source.package))
+      return lookUpVersion(`npm ${source.package}${source.tag ? `@${source.tag}` : ''}`, () =>
+        npmDistTagVersion(source.package, source.tag)
+      )
     case 'homebrew-cask':
       return lookUpVersion(`Homebrew ${source.cask}`, () => homebrewCaskVersion(source.cask))
     case 'homebrew-formula':

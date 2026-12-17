@@ -56,7 +56,8 @@ function managedPackageOf(
   version: string
 ): OwnAgentCli['managedPackage'] {
   const { managedPackage } = cli
-  if (!managedPackage || asCliReports(agent, managedPackage.installedVersion) !== version) {
+  const packaged = managedPackage?.installedVersion
+  if (!managedPackage || (packaged && asCliReports(agent, packaged) !== version)) {
     return undefined
   }
   const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath)
@@ -93,7 +94,7 @@ export async function latestReleaseFor(
   if (!managedPackage) {
     return latestAgentCliRelease(definition.latest(installed, cli.realPath, cli.env))
   }
-  const offered = await managedPackage.candidateVersion()
+  const offered = await managedPackage.candidateVersion(installed)
   const latest = offered && asCliReports(agent, offered)
   return definition.staysOnMajor &&
     managedPackage.overridesPin &&

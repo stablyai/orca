@@ -7,13 +7,16 @@ import {
   REAL_VOLTA_CMD
 } from '../../packages/process-host/src/__fixtures__/windows-cmd-shim-bodies'
 
-const { resolveCliCommandAsync } = vi.hoisted(() => ({ resolveCliCommandAsync: vi.fn() }))
+const { resolveCliCommandAsync, launchEnv } = vi.hoisted(() => {
+  const launchEnv: Record<string, string> = { PATH: '' }
+  return { resolveCliCommandAsync: vi.fn(), launchEnv }
+})
 
 vi.mock('../../shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
   resolveCliCommandAsync
 }))
 vi.mock('../runtime/agent-session/launch/structured-agent-launch-support', () => ({
-  resolveHostStructuredAgentLaunchEnvironment: async () => ({ PATH: '' })
+  resolveHostStructuredAgentLaunchEnvironment: async () => launchEnv
 }))
 vi.mock('../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => join(tmpdir(), 'orca-profile')
@@ -23,7 +26,6 @@ vi.mock('../acp/launch/acp-launch-registry', () => ({ acpLaunchSpecFor: () => nu
 vi.mock('./agent-cli-system-package', () => ({ systemPackageFor: async () => null }))
 
 import { findOwnAgentCli, unwritableInstallDirectory } from './agent-cli-own-install'
-import { agentCliUpdateDefinition } from './agent-cli-update-agents'
 import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
 
 describe('a Windows .cmd on PATH', () => {
@@ -62,32 +64,64 @@ describe('a Windows .cmd on PATH', () => {
 })
 
 // Volta's shims as volta-core writes them: a .cmd script on Windows, a link to volta-shim elsewhere.
+// Its record of what each one runs is laid out as Volta 2.0.2 writes it.
 describe('a Volta shim on PATH', () => {
-  let dir: string
-  beforeAll(async () => {
-    dir = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-volta-')))
-    await mkdir(join(dir, 'Volta', 'bin'), { recursive: true })
-    await writeFile(join(dir, 'Volta', 'bin', 'codex.cmd'), REAL_VOLTA_CMD)
-    await mkdir(join(dir, '.volta', 'bin'), { recursive: true })
-    await writeFile(join(dir, '.volta', 'bin', 'volta-shim'), '')
+  let home: string
+  beforeEach(async () => {
+    home = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-volta-')))
+    launchEnv.CLAUDE_CONFIG_DIR = home
+    await writeFile(join(home, 'settings.json'), '{"autoUpdatesChannel":"stable"}')
+    for (const folder of ['bin', 'tools/user/bins', 'lib']) {
+      await mkdir(join(home, folder), { recursive: true })
+    }
+    await writeFile(join(home, 'lib/volta-shim'), '')
   })
-  afterAll(() => rm(dir, { recursive: true, force: true }))
+  afterEach(async () => {
+    delete launchEnv.CLAUDE_CONFIG_DIR
+    await rm(home, { recursive: true, force: true })
+  })
 
-  async function codexPlan(shim: string) {
-    resolveCliCommandAsync.mockResolvedValue(shim)
-    const cli = await findOwnAgentCli('codex', {})
-    return cli && agentCliUpdateDefinition('codex').plan('0.177.3', cli.realPath)
+  async function install(name: string, pkg: string, shim: string, program: string) {
+    await writeFile(
+      join(home, `tools/user/bins/${name}.json`),
+      JSON.stringify({ name, package: pkg, version: '1.0.0', manager: 'Npm' })
+    )
+    const file = join(home, 'tools/image/packages', pkg, program)
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, '')
+    await (shim.endsWith('.cmd')
+      ? writeFile(join(home, 'bin', shim), REAL_VOLTA_CMD)
+      : symlink(join(home, 'lib/volta-shim'), join(home, 'bin', shim)))
+    resolveCliCommandAsync.mockResolvedValue(join(home, 'bin', shim))
+    return file
   }
-  const VOLTA_PLAN = { runnable: false, command: 'volta install @openai/codex@latest' }
 
-  it('a Windows .cmd shim updates through Volta', async () => {
-    expect(await codexPlan(join(dir, 'Volta', 'bin', 'codex.cmd'))).toEqual(VOLTA_PLAN)
+  // Claude Code follows the user's channel; every other package follows npm's latest.
+  it.each([
+    ['codex', '@openai/codex', 'volta install @openai/codex@latest'],
+    ['qwen-code', '@qwen-code/qwen-code', 'volta install @qwen-code/qwen-code@latest'],
+    ['claude', '@anthropic-ai/claude-code', 'volta install @anthropic-ai/claude-code@stable']
+  ] as const)('%s updates through Volta', async (agent, pkg, command) => {
+    const windows = await install('cli', pkg, 'cli.cmd', 'cli.cmd')
+    const onWindows = await findOwnAgentCli(agent, {})
+    expect(onWindows?.realPath).toBe(windows)
+    expect(onWindows && updatePlan(agent, onWindows, '0.1.0')).toEqual({ runnable: false, command })
+    if (process.platform !== 'win32') {
+      const file = await install('cli', pkg, 'cli', 'bin/cli')
+      const cli = await findOwnAgentCli(agent, {})
+      expect(cli?.realPath).toBe(file)
+      expect(cli && updatePlan(agent, cli, '0.1.0')).toEqual({ runnable: false, command })
+    }
   })
 
-  it.skipIf(process.platform === 'win32')('a volta-shim link updates through Volta', async () => {
-    const shim = join(dir, '.volta', 'bin', 'codex')
-    await symlink(join(dir, '.volta', 'bin', 'volta-shim'), shim)
-    expect(await codexPlan(shim)).toEqual(VOLTA_PLAN)
+  // Run from a home folder with its own package.json, the shim starts that project's copy.
+  it('makes no offer for a CLI that is not the package it recorded', async () => {
+    await install('codex', '@openai/codex', 'codex.cmd', 'codex.cmd')
+    const folder = join(home, 'tools/image/packages/@openai/codex/node_modules/@openai/codex')
+    await mkdir(folder, { recursive: true })
+    await writeFile(join(folder, 'package.json'), '{"version":"0.177.3"}')
+    const cli = await findOwnAgentCli('codex', {})
+    expect(cli && (await latestReleaseFor('codex', cli, '0.170.0'))).toBeNull()
   })
 })
 
