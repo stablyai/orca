@@ -12,6 +12,8 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { FitButton, FitLabel, useIconOnlyHeaderAction } from './header-action-fit'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 
 export type PullRequestPrimaryAiAction = {
   label: string
@@ -201,12 +203,12 @@ export function ClosedReviewActions({
   )
 }
 
-/** Git removes only linked worktrees; a main checkout (or folder) never offers deletion here. */
+/** Only workspaces the Git worktree delete flow owns; main checkouts and folder-project workspaces delete elsewhere. */
 export function canDeleteReviewWorkspace(
-  worktree: Pick<Worktree, 'isMainWorktree'>,
-  hideDeleteWorkspace?: boolean
+  worktree: Pick<Worktree, 'isMainWorktree' | 'taskFolderRoot'>,
+  repo: Pick<Repo, 'kind'>
 ): boolean {
-  return !hideDeleteWorkspace && !worktree.isMainWorktree
+  return !worktree.isMainWorktree && (Boolean(worktree.taskFolderRoot) || !isFolderRepo(repo))
 }
 
 export function MergedReviewActions({
