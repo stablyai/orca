@@ -272,6 +272,7 @@ export function BrowserExtensionInstallDialogSurface({
         surface="security"
         size="form"
         className="sm:max-w-md"
+        scrollable
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           confirmRef.current?.focus()
