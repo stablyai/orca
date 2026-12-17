@@ -16279,7 +16279,7 @@
           "uncompared": "Orca konnte diese Version nicht mit der genehmigten vergleichen. Prüfe vor dem Update, worauf sie zugreifen kann.",
           "newInVersion": "Neu in dieser Version:",
           "titleMany": "{{value0}} Updates prüfen",
-          "history": "Änderungen auf GitHub ansehen"
+          "history": "Änderungen auf {{value0}} ansehen"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "seinem Herausgeber",

@@ -15508,7 +15508,7 @@
           "uncompared": "Orca가 이 버전을 승인한 버전과 비교하지 못했습니다. 업데이트하기 전에 접근 범위를 확인하세요.",
           "newInVersion": "이 버전의 새로운 점:",
           "titleMany": "업데이트 {{value0}}개 검토",
-          "history": "GitHub에서 변경 사항 보기"
+          "history": "{{value0}}에서 변경 사항 보기"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "게시자",
