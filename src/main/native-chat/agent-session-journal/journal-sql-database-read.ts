@@ -1,3 +1,6 @@
+import { journalChatEpoch } from './journal-sql-read-transaction'
+import { JournalSqlScope } from './journal-sql-scope'
+import { readJournalDomainTurnRanSince } from './journal-domain-send-and-prompt-reads'
 import type Database from '../../sqlite/sync-database'
 import { readPRWatchStorage } from '../../github/pr-watch/pr-watch-storage'
 import { readRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
@@ -122,17 +125,17 @@ function read(
           operation.limit
         )
       }
+    case 'turn-overlaps': {
+      const ran = operation.chats.map(({ sessionId, openedAt }) => {
+        const epoch = journalChatEpoch(db, sessionId)
+        return epoch === null
+          ? null
+          : readJournalDomainTurnRanSince(new JournalSqlScope(db, sessionId, epoch), openedAt)
+      })
+      return { kind: operation.kind, ran }
+    }
     case 'epoch':
-      return {
-        kind: 'epoch',
-        epoch:
-          db
-            .prepare(
-              'SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL'
-            )
-            .get(operation.sessionId)
-            ?.epoch?.toString() ?? null
-      }
+      return { kind: 'epoch', epoch: journalChatEpoch(db, operation.sessionId) }
     case 'legacy-compares':
       return {
         kind: 'legacy-compares',
