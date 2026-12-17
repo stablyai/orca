@@ -1,4 +1,7 @@
-import { PLUGIN_V1_EVENT_ALIASES } from '../../contributions/plugin-event-contribution'
+import {
+  PLUGIN_V1_EVENT_ALIASES,
+  pluginEventCapabilityGranted
+} from '../../contributions/plugin-event-contribution'
 import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../events/plugin-events'
 import { isPluginHookName } from '../../contributions/plugin-hook-contribution'
 import { PLUGIN_HOOK_SPECS } from '../../events/plugin-hook-payloads'
@@ -133,6 +136,9 @@ export async function mountWorker(module: WorkerModule, options: MountWorkerOpti
         throw new TypeError(
           `emit: that ${event} payload is not one Orca sends: ${parsed.error.issues[0]?.message ?? ''}`
         )
+      }
+      if (!pluginEventCapabilityGranted(event, host.capabilities)) {
+        return
       }
       const handlers = tables.events.get(PLUGIN_V1_EVENT_ALIASES.get(event) ?? event) ?? []
       await Promise.all([...handlers].map(async (handler) => handler(parsed.data)))

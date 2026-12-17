@@ -54,7 +54,7 @@ export const PLUGIN_EVENT_CAPABILITY: Record<PluginEventName, PluginCapabilityKi
 /** Whether a plugin with these grants (null: not approved) may hear `event`. */
 export function pluginEventCapabilityGranted(
   event: PluginEventName,
-  granted: readonly PluginCapabilityKind[] | null | undefined
+  granted: readonly string[] | null | undefined
 ): boolean {
   const required = PLUGIN_EVENT_CAPABILITY[event]
   return Boolean(granted) && (required === null || granted?.includes(required) === true)

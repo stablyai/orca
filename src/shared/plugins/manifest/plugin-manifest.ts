@@ -5,7 +5,7 @@ import {
   unsafePluginDisplayTextPaths
 } from './plugin-display-text'
 import { pluginCapabilitySchema } from '../capabilities/plugin-capabilities'
-import { orcaEngineRangeSchema } from './plugin-manifest-engine-range'
+import { orcaEngineRangeSchema, satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
 import {
   pluginContributesFields,
   pluginReservedContributesFields
@@ -28,6 +28,7 @@ import {
 import { pluginPanelWhenHiddenWarnings } from './plugin-panel-when-hidden'
 import { formatPluginSchemaIssues } from './plugin-schema-issues'
 import { pluginApiMajorSchema } from '../workers/plugin-host-api-major'
+import { PLUGIN_HOST_API_1_11_SINCE } from '../workers/plugin-host-api-1-11'
 import {
   pluginFieldDoc,
   pluginPathFieldDoc,
@@ -223,7 +224,16 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
 }
 
 /** Authoring schema: also refuses an engines.orca below the newest field it uses. */
-export const pluginManifestSchema = buildPluginManifestSchema(true)
+export const pluginManifestSchema = buildPluginManifestSchema(true).refine(
+  ({ contributes, engines }) =>
+    contributes.events.length <= 5 ||
+    satisfiesOrcaEngineRange(engines.orca.slice(2), `>=${PLUGIN_HOST_API_1_11_SINCE}`),
+  {
+    when: ({ issues }) => issues.length === 0,
+    path: ['engines', 'orca'],
+    message: `must be at least >=${PLUGIN_HOST_API_1_11_SINCE} for more than five event subscriptions`
+  }
+)
 // Why no floor at runtime: the floor only lets older hosts say "requires Orca X"; a host that
 // parses every field and meets engines.orca runs the plugin fine, so refusing it strands installs.
 const hostPluginManifestSchema = buildPluginManifestSchema(false)
