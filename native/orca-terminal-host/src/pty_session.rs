@@ -4,18 +4,24 @@ use crate::unix_pty::{
     dup_nonblocking_cloexec, spawn_unix_pty, UnixPtyChild, UnixPtyMaster, UnixPtySpawnConfig,
 };
 #[cfg(windows)]
-use crate::startup_vt_filter::{is_terminal_query_reply, StartupVisibleOutputScanner};
+use crate::startup_vt_filter::{
+    NextWriteAction, StartupVisibleOutputScanner, WindowsStartupWriteQueue,
+};
 #[cfg(windows)]
 use crate::windows_conpty::{
     spawn_windows_conpty, WinConPtyChild, WinConPtyKiller, WinConPtyMaster,
     WindowsConPtySpawnConfig,
 };
 use serde::{Deserialize, Serialize};
+#[cfg(unix)]
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+#[cfg(unix)]
 use std::time::{Duration, Instant};
+#[cfg(windows)]
+use std::time::Instant;
 
 #[cfg(unix)]
 use std::os::unix::io::{AsRawFd, RawFd};
@@ -32,10 +38,6 @@ const DISPOSE_HANGUP_GRACE: Duration = Duration::from_millis(300);
 const POST_EXIT_DRAIN_GRACE: Duration = Duration::from_millis(50);
 #[cfg(unix)]
 const POST_EXIT_DRAIN_MAX: Duration = Duration::from_millis(500);
-// Hold early Ctrl+C writes on Windows ConPTY until the shell emits its first visible byte
-// (after installing its Ctrl+C handler), bounded so silent commands still interrupt promptly.
-#[cfg(windows)]
-const WINDOWS_STARTUP_CTRL_C_GRACE: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -187,25 +189,21 @@ struct ExitCoordination {
     exit_emitted: bool,
 }
 
+#[cfg(unix)]
 struct QueuedWrite {
     bytes: Vec<u8>,
-    #[cfg(unix)]
     expected_fg_pgid: Option<i32>,
-    #[cfg(windows)]
-    deferred_ctrl_c: bool,
 }
 
+#[cfg(unix)]
 struct WriteQueue {
     chunks: VecDeque<QueuedWrite>,
     queued_bytes: usize,
     draining: bool,
     overflow_warned: bool,
-    #[cfg(windows)]
-    startup_output_ready: bool,
-    #[cfg(windows)]
-    startup_deadline: Instant,
 }
 
+#[cfg(unix)]
 impl WriteQueue {
     fn new() -> Self {
         Self {
@@ -213,10 +211,6 @@ impl WriteQueue {
             queued_bytes: 0,
             draining: false,
             overflow_warned: false,
-            #[cfg(windows)]
-            startup_output_ready: false,
-            #[cfg(windows)]
-            startup_deadline: Instant::now() + WINDOWS_STARTUP_CTRL_C_GRACE,
         }
     }
 }
@@ -253,7 +247,10 @@ pub struct PtySession {
     last_fg_pgid: AtomicI32,
     // Strict lock order: writer -> write_queue -> master -> size -> killer -> job
     writer: Mutex<Option<PtyWriter>>,
+    #[cfg(unix)]
     write_queue: Mutex<WriteQueue>,
+    #[cfg(windows)]
+    write_queue: Mutex<WindowsStartupWriteQueue>,
     #[cfg(windows)]
     write_queue_condvar: Condvar,
     #[cfg(unix)]
@@ -377,7 +374,10 @@ impl PtySession {
             uses_system_conpty,
             last_fg_pgid: AtomicI32::new(pid.and_then(|p| i32::try_from(p).ok()).unwrap_or(0)),
             writer: Mutex::new(Some(writer_file)),
+            #[cfg(unix)]
             write_queue: Mutex::new(WriteQueue::new()),
+            #[cfg(windows)]
+            write_queue: Mutex::new(WindowsStartupWriteQueue::new(Instant::now())),
             #[cfg(windows)]
             write_queue_condvar: Condvar::new(),
             master: Mutex::new(Some(master)),
@@ -842,101 +842,32 @@ impl PtySession {
         max_pending_bytes: usize,
         priority_front: bool,
     ) -> Result<(), String> {
-        const WINDOWS_WRITE_SLICE_BYTES: usize = 8 * 1024;
+        let control_headroom_cap = MAX_PENDING_WRITE_BYTES + CONTROL_WRITE_HEADROOM_BYTES;
         let need_spawn = {
             let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
-            if queue.queued_bytes.saturating_add(data.len()) > max_pending_bytes {
-                if !queue.overflow_warned {
-                    queue.overflow_warned = true;
-                    eprintln!(
-                        "orca-terminal-host: PTY {} Windows write queue saturated ({} bytes pending); dropping overflow write without closing input",
-                        self.pty_id, queue.queued_bytes
-                    );
+            match queue.enqueue(
+                data,
+                Instant::now(),
+                max_pending_bytes,
+                control_headroom_cap,
+                priority_front,
+            ) {
+                Ok(need_spawn) => {
+                    if !need_spawn {
+                        self.write_queue_condvar.notify_all();
+                    }
+                    need_spawn
                 }
-                return Err("PTY write buffer full".to_string());
-            }
-            if !queue.startup_output_ready && Instant::now() >= queue.startup_deadline {
-                queue.startup_output_ready = true;
-            }
-            queue.queued_bytes += data.len();
-            if queue.startup_output_ready {
-                if priority_front {
-                    queue.chunks.push_front(QueuedWrite {
-                        bytes: data.to_vec(),
-                        deferred_ctrl_c: false,
-                    });
-                } else {
-                    for slice in data.chunks(WINDOWS_WRITE_SLICE_BYTES) {
-                        queue.chunks.push_back(QueuedWrite {
-                            bytes: slice.to_vec(),
-                            deferred_ctrl_c: false,
-                        });
+                Err(()) => {
+                    if !queue.overflow_warned {
+                        queue.overflow_warned = true;
+                        eprintln!(
+                            "orca-terminal-host: PTY {} Windows write queue saturated ({} bytes pending); dropping overflow write without closing input",
+                            self.pty_id, queue.queued_bytes
+                        );
                     }
+                    return Err("PTY write buffer full".to_string());
                 }
-            } else {
-                let first_deferred_idx = queue
-                    .chunks
-                    .iter()
-                    .position(|chunk| chunk.deferred_ctrl_c);
-                if is_terminal_query_reply(data) {
-                    // Always deliver DA1/CPR/OSC replies ahead of deferred startup Ctrl+C so ConPTY never stalls.
-                    let insert_at = first_deferred_idx.unwrap_or(queue.chunks.len());
-                    queue.chunks.insert(
-                        insert_at,
-                        QueuedWrite {
-                            bytes: data.to_vec(),
-                            deferred_ctrl_c: false,
-                        },
-                    );
-                } else if priority_front {
-                    let deferred_ctrl_c = data.contains(&0x03);
-                    let insert_at = if deferred_ctrl_c {
-                        first_deferred_idx.unwrap_or(queue.chunks.len())
-                    } else {
-                        0
-                    };
-                    queue.chunks.insert(
-                        insert_at,
-                        QueuedWrite {
-                            bytes: data.to_vec(),
-                            deferred_ctrl_c,
-                        },
-                    );
-                } else if first_deferred_idx.is_some() {
-                    for slice in data.chunks(WINDOWS_WRITE_SLICE_BYTES) {
-                        queue.chunks.push_back(QueuedWrite {
-                            bytes: slice.to_vec(),
-                            deferred_ctrl_c: true,
-                        });
-                    }
-                } else if let Some(ctrl_c_idx) = data.iter().position(|&b| b == 0x03) {
-                    for slice in data[..ctrl_c_idx].chunks(WINDOWS_WRITE_SLICE_BYTES) {
-                        queue.chunks.push_back(QueuedWrite {
-                            bytes: slice.to_vec(),
-                            deferred_ctrl_c: false,
-                        });
-                    }
-                    for slice in data[ctrl_c_idx..].chunks(WINDOWS_WRITE_SLICE_BYTES) {
-                        queue.chunks.push_back(QueuedWrite {
-                            bytes: slice.to_vec(),
-                            deferred_ctrl_c: true,
-                        });
-                    }
-                } else {
-                    for slice in data.chunks(WINDOWS_WRITE_SLICE_BYTES) {
-                        queue.chunks.push_back(QueuedWrite {
-                            bytes: slice.to_vec(),
-                            deferred_ctrl_c: false,
-                        });
-                    }
-                }
-            }
-            if queue.draining {
-                self.write_queue_condvar.notify_all();
-                false
-            } else {
-                queue.draining = true;
-                true
             }
         };
         if need_spawn {
@@ -954,46 +885,23 @@ impl PtySession {
                                 || session.input_closed.load(Ordering::Acquire)
                                 || !session.is_alive.load(Ordering::Acquire)
                             {
-                                queue.chunks.clear();
-                                queue.queued_bytes = 0;
-                                queue.draining = false;
-                                queue.overflow_warned = false;
+                                queue.clear();
                                 break None;
                             }
-                            if let Some(front) = queue.chunks.front() {
-                                if front.deferred_ctrl_c && !queue.startup_output_ready {
-                                    let now = Instant::now();
-                                    if now < queue.startup_deadline {
-                                        let wait =
-                                            queue.startup_deadline.saturating_duration_since(now);
-                                        let (next_queue, _) = session
-                                            .write_queue_condvar
-                                            .wait_timeout(queue, wait)
-                                            .unwrap_or_else(|e| e.into_inner());
-                                        queue = next_queue;
-                                        continue;
-                                    }
-                                    queue.startup_output_ready = true;
+                            match queue.next_action(Instant::now(), MAX_PENDING_WRITE_BYTES) {
+                                NextWriteAction::Write(bytes) => break Some(bytes),
+                                NextWriteAction::Wait(wait) => {
+                                    let (next_queue, _) = session
+                                        .write_queue_condvar
+                                        .wait_timeout(queue, wait)
+                                        .unwrap_or_else(|e| e.into_inner());
+                                    queue = next_queue;
                                 }
-                            }
-                            match queue.chunks.pop_front() {
-                                Some(chunk) => {
-                                    queue.queued_bytes =
-                                        queue.queued_bytes.saturating_sub(chunk.bytes.len());
-                                    if queue.queued_bytes <= MAX_PENDING_WRITE_BYTES / 2 {
-                                        queue.overflow_warned = false;
-                                    }
-                                    break Some(chunk);
-                                }
-                                None => {
-                                    queue.draining = false;
-                                    queue.overflow_warned = false;
-                                    break None;
-                                }
+                                NextWriteAction::Idle => break None,
                             }
                         }
                     };
-                    let Some(chunk) = maybe_chunk else {
+                    let Some(bytes) = maybe_chunk else {
                         return;
                     };
                     let mut guard = session.writer.lock().unwrap_or_else(|e| e.into_inner());
@@ -1003,7 +911,7 @@ impl PtySession {
                         session.reset_write_queue();
                         return;
                     };
-                    if let Err(err) = writer.write_all(&chunk.bytes) {
+                    if let Err(err) = writer.write_all(&bytes) {
                         drop(guard);
                         session.notify_input_closed(&format!("write_failed: {err}"));
                         session.reset_write_queue();
@@ -1021,10 +929,9 @@ impl PtySession {
     }
 
     #[cfg(windows)]
-    fn mark_windows_startup_output_ready(&self) {
+    fn on_windows_startup_visible_output(&self) {
         let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
-        if !queue.startup_output_ready {
-            queue.startup_output_ready = true;
+        if queue.on_visible_output(Instant::now()) {
             self.write_queue_condvar.notify_all();
         }
     }
@@ -1037,12 +944,18 @@ impl PtySession {
 
     fn reset_write_queue(&self) {
         let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
-        queue.chunks.clear();
-        queue.queued_bytes = 0;
-        queue.draining = false;
-        queue.overflow_warned = false;
+        #[cfg(unix)]
+        {
+            queue.chunks.clear();
+            queue.queued_bytes = 0;
+            queue.draining = false;
+            queue.overflow_warned = false;
+        }
         #[cfg(windows)]
-        self.write_queue_condvar.notify_all();
+        {
+            queue.clear();
+            self.write_queue_condvar.notify_all();
+        }
     }
 
     pub fn resize(&self, cols: u16, rows: u16, pixels: Option<[u16; 2]>) -> Result<(), String> {
@@ -1766,7 +1679,7 @@ impl PtySession {
                     if let Some(scanner) = startup_scanner.as_mut() {
                         if scanner.feed(&buf[..n]) {
                             startup_scanner = None;
-                            self.mark_windows_startup_output_ready();
+                            self.on_windows_startup_visible_output();
                         }
                     }
                     if !self.disposed.load(Ordering::Acquire) {
