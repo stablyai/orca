@@ -13,6 +13,7 @@ import {
   promptDocument
 } from '../../../../../../shared/native-chat/input/composer/dom/bot-mention'
 
+export const SKILL_NODE = 'nativeChatSkill'
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
 export const FILE_REFERENCE_NODE = 'nativeChatFileReference'
 export { BOT_MENTION_NODE }

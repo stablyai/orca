@@ -29577,12 +29577,19 @@
     },
     "install": {
       "title": "{{name}} を追加しますか？",
-      "profileDescription": "{{profile}} プロファイルを使用するタブで実行されます。",
-      "description": "Orca のブラウザタブで実行されます。",
-      "noAccess": "ウェブサイト上のデータの読み取りや変更は要求しません。",
-      "canHeading": "次のことができます:",
       "cancel": "キャンセル",
-      "confirm": "拡張機能を追加"
+      "noAccessSummary": "サイトのデータにはアクセスしません",
+      "allSitesSummary": "すべてのサイトへのフルアクセス",
+      "hideDetails": "閉じる",
+      "moreDetails": "他 {{count}} 件",
+      "details": "詳細",
+      "batchTitle_one": "{{count}} 個の拡張機能を追加しますか？",
+      "batchTitle_other": "{{count}} 個の拡張機能を追加しますか？",
+      "accessLabel": "アクセス",
+      "extensionsLabel": "拡張機能",
+      "profileLabel": "プロファイル",
+      "unsupportedLabel": "Orca では未対応",
+      "add": "追加"
     },
     "uninstall": {
       "title": "{{name}} を削除しますか？",
@@ -35059,6 +35066,7 @@
     "readsVersion": "Orca は {{location}} から {{agent}} {{version}} を読み取ります。",
     "readsBehindLatest": "Orca は {{location}} から {{agent}} {{version}} を読み取ります。最新リリースは {{latest}} です。",
     "unwritableInstall": "Orca は {{agent}} を更新できません。{{directory}} にインストールされており、このアカウントには書き込み権限がありません。インストールに使ったツールで更新してください。",
+    "npmReleaseTooNew": "npm の設定で {{settings}} が指定されているため、npm は新しすぎるリリースをインストールしません。{{agent}} の最新リリースはこれに該当します。今すぐ更新するには、この設定を変更してください。",
     "statusCount_one": "{{count}} 件の CLI アップデート",
     "toastUpdating_one": "{{count}} 件中 {{current}} 件目の CLI を更新中",
     "toastDone_one": "{{count}} 件の CLI を更新しました",

@@ -29152,12 +29152,19 @@
     },
     "install": {
       "title": "添加 {{name}}？",
-      "profileDescription": "它会在使用 {{profile}} 配置文件的标签页中运行",
-      "description": "它会在 Orca 浏览器标签页中运行",
-      "noAccess": "它不会请求读取或更改网站上的数据",
-      "canHeading": "它可以：",
       "cancel": "取消",
-      "confirm": "添加扩展程序"
+      "noAccessSummary": "不访问网站数据",
+      "allSitesSummary": "可访问所有网站的全部数据",
+      "hideDetails": "收起",
+      "moreDetails": "另外 {{count}} 项",
+      "details": "详情",
+      "batchTitle_one": "添加 {{count}} 个扩展程序？",
+      "batchTitle_other": "添加 {{count}} 个扩展程序？",
+      "accessLabel": "权限",
+      "extensionsLabel": "扩展程序",
+      "profileLabel": "配置文件",
+      "unsupportedLabel": "Orca 暂不支持",
+      "add": "添加"
     },
     "uninstall": {
       "title": "移除 {{name}}？",
@@ -35052,6 +35059,7 @@
     "readsVersion": "Orca 从 {{location}} 读取到 {{agent}} {{version}}",
     "readsBehindLatest": "Orca 从 {{location}} 读取到 {{agent}} {{version}}；最新版本为 {{latest}}",
     "unwritableInstall": "Orca 无法更新 {{agent}}：它安装在 {{directory}}，当前账户没有该目录的写入权限。请使用安装它的工具进行更新。",
+    "npmReleaseTooNew": "你的 npm 配置设置了 {{settings}}，因此 npm 不会安装发布时间过近的版本，而 {{agent}} 的最新版本正是如此。要立即更新，请更改该设置",
     "showList": "展开列表",
     "toastClose": "关闭",
     "toastDone_other": "已更新 {{count}} 个 CLI",

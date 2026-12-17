@@ -30124,12 +30124,20 @@
     },
     "install": {
       "title": "¿Agregar {{name}}?",
-      "profileDescription": "Se ejecuta en las pestañas que usan el perfil {{profile}}.",
-      "description": "Se ejecuta en las pestañas del navegador de Orca.",
-      "noAccess": "No solicita leer ni cambiar datos en sitios web.",
-      "canHeading": "Puede:",
       "cancel": "Cancelar",
-      "confirm": "Agregar extensión"
+      "noAccessSummary": "Sin acceso a datos de sitios web",
+      "allSitesSummary": "Acceso total a todos los sitios web",
+      "hideDetails": "Ocultar",
+      "moreDetails": "{{count}} más",
+      "details": "Detalles",
+      "batchTitle_one": "¿Añadir {{count}} extensión?",
+      "batchTitle_many": "¿Añadir {{count}} extensiones?",
+      "batchTitle_other": "¿Añadir {{count}} extensiones?",
+      "accessLabel": "Acceso",
+      "extensionsLabel": "Extensiones",
+      "profileLabel": "Perfil",
+      "unsupportedLabel": "Aún no disponible en Orca",
+      "add": "Añadir"
     },
     "uninstall": {
       "title": "¿Eliminar {{name}}?",
@@ -35675,6 +35683,7 @@
     "readsVersion": "Orca lee {{agent}} {{version}} desde {{location}}.",
     "readsBehindLatest": "Orca lee {{agent}} {{version}} desde {{location}}; la versión más reciente es {{latest}}.",
     "unwritableInstall": "Orca no puede actualizar {{agent}}: está instalado en {{directory}}, donde esta cuenta no puede escribir. Actualízalo con la herramienta que lo instaló.",
+    "npmReleaseTooNew": "Tu configuración de npm establece {{settings}}, lo que impide que npm instale versiones demasiado recientes, y la última versión de {{agent}} lo es. Para actualizar ahora, cambia ese ajuste.",
     "failedStatus": "Falló",
     "cliOnHost": "{{cli}} en {{host}}",
     "openInstructions": "Abrir instrucciones de actualización",
