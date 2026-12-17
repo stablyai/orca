@@ -14,6 +14,10 @@ export type HistorySwipeWheel = {
   deltaY: number
   /** The sample landed on something that scrolls horizontally, or a page cancelled it. */
   blocked: boolean
+  /** Streamed remote browser page under the sample; its host-side history steps instead of Orca's. */
+  remotePageId?: string
+  /** Open bot item pane under the sample; a back swipe exits the item instead of switching workspaces. */
+  botItemPaneId?: string
 }
 
 /** What the indicator shows; null hides it. */
@@ -23,11 +27,24 @@ export type HistorySwipeIndicatorState = {
   progress: number
   /** The browser page the swipe is over, or null for Orca's own UI. */
   browserPageId: string | null
+  /** The open bot item pane a back swipe exits, when over one. */
+  botItemPaneId?: string | null
 }
 
 export type HistorySwipeUpdate =
-  | { kind: 'progress'; direction: HistorySwipeDirection; progress: number }
-  | { kind: 'commit'; direction: HistorySwipeDirection }
+  | {
+      kind: 'progress'
+      direction: HistorySwipeDirection
+      progress: number
+      remotePageId?: string
+      botItemPaneId?: string
+    }
+  | {
+      kind: 'commit'
+      direction: HistorySwipeDirection
+      remotePageId?: string
+      botItemPaneId?: string
+    }
   | { kind: 'cancel' }
 
 // Tuning in CSS px of trackpad travel (close to Safari's feel).
@@ -137,6 +154,17 @@ export class HistorySwipeGesture {
   }
 }
 
+function readOptionalTargetId(record: object, key: string): string | undefined | null {
+  if (!(key in record)) {
+    return undefined
+  }
+  const candidate = (record as Record<string, unknown>)[key]
+  if (candidate === undefined) {
+    return undefined
+  }
+  return typeof candidate === 'string' && candidate.length > 0 ? candidate : null
+}
+
 export function readHistorySwipeWheel(value: unknown): HistorySwipeWheel | null {
   if (
     typeof value !== 'object' ||
@@ -155,11 +183,18 @@ export function readHistorySwipeWheel(value: unknown): HistorySwipeWheel | null 
   ) {
     return null
   }
+  const remotePageId = readOptionalTargetId(value, 'remotePageId')
+  const botItemPaneId = readOptionalTargetId(value, 'botItemPaneId')
+  if (remotePageId === null || botItemPaneId === null) {
+    return null
+  }
   return {
     gestureId: value.gestureId,
     deltaX: value.deltaX,
     deltaY: value.deltaY,
-    blocked: value.blocked
+    blocked: value.blocked,
+    ...(remotePageId ? { remotePageId } : {}),
+    ...(botItemPaneId ? { botItemPaneId } : {})
   }
 }
 

@@ -4,6 +4,11 @@ import {
   HISTORY_SWIPE_WHEEL_CHANNEL,
   type HistorySwipeWheel
 } from '../../shared/history-swipe/history-swipe-gesture'
+import {
+  swipeLandingBotItemPaneId,
+  swipeLandingIsExcluded,
+  swipeLandingRemotePageId
+} from '../../shared/history-swipe/history-swipe-surface-targets'
 
 type HistorySwipeIpc = {
   on: (channel: string, listener: (payload: unknown) => void) => void
@@ -115,7 +120,10 @@ function effectiveViewportOverflow(
   return style[axis]
 }
 
-function isHistorySwipeIgnored(path: EventTarget[]): boolean {
+function isHistorySwipeIgnored(path: EventTarget[], appSurfaceTargets: boolean): boolean {
+  if (appSurfaceTargets && swipeLandingIsExcluded(path)) {
+    return true
+  }
   for (const target of path) {
     if (
       target instanceof Element &&
@@ -177,9 +185,15 @@ type Frozen = {
 }
 
 /** Reports wheel samples of the native gesture main is tracking for this frame (macOS only). */
-export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
+export function installHistorySwipeWheel(
+  ipc: HistorySwipeIpc,
+  options?: { appSurfaceTargets?: boolean }
+): void {
+  const appSurfaceTargets = options?.appSurfaceTargets === true
   let activeId: number | null = null
   let lastPath: EventTarget[] = []
+  let remotePageId: string | null = null
+  let botItemPaneId: string | null = null
   let frozen: Frozen[] | null = null
 
   // Why: leave a property alone if the page changed it during the lock (e.g. a modal locking scroll).
@@ -207,6 +221,8 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
     }
     frozen = null
     lastPath = []
+    remotePageId = null
+    botItemPaneId = null
   }
 
   ipc.on(HISTORY_SWIPE_GESTURE_CHANNEL, (gestureId) => {
@@ -278,9 +294,13 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
         event.stopImmediatePropagation()
       } else {
         lastPath = event.composedPath()
+        if (appSurfaceTargets) {
+          remotePageId = swipeLandingRemotePageId(lastPath)
+          botItemPaneId = remotePageId ? null : swipeLandingBotItemPaneId(lastPath)
+        }
         blocked =
           nonSwipeWheel ||
-          isHistorySwipeIgnored(lastPath) ||
+          isHistorySwipeIgnored(lastPath, appSurfaceTargets) ||
           (deltaX !== 0 && ownsHorizontalScroll(lastPath, deltaX))
       }
       // Why: a microtask runs between native listeners; a task sees page cancellation and keeps sample order.
@@ -290,7 +310,9 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
             gestureId,
             deltaX,
             deltaY,
-            blocked: blocked || event.defaultPrevented
+            blocked: blocked || event.defaultPrevented,
+            ...(remotePageId ? { remotePageId } : {}),
+            ...(botItemPaneId ? { botItemPaneId } : {})
           })
         }
       })

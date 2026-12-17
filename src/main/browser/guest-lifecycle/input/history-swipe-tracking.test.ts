@@ -33,7 +33,12 @@ import {
 const emitPhase = (phase: MacTrackpadPhase): void =>
   phaseListeners.forEach((listener) => listener(phase))
 
-function fixture(options?: { canGoBack?: boolean; canGoForward?: boolean; withPage?: boolean }) {
+function fixture(options?: {
+  allowAppSurfaceTargets?: boolean
+  canGoBack?: boolean
+  canGoForward?: boolean
+  withPage?: boolean
+}) {
   const emitter = new EventEmitter()
   const rendererEmitter = new EventEmitter()
   const frame = {}
@@ -89,6 +94,7 @@ function fixture(options?: { canGoBack?: boolean; canGoForward?: boolean; withPa
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements every WebContents member used.
     contents: contents as unknown as Electron.WebContents,
     isSuppressed: () => suppressed,
+    allowAppSurfaceTargets: options?.allowAppSurfaceTargets,
     canNavigate: (direction) => canHistorySwipeNavigate(rendererWc, direction, page),
     onUpdate: (update) => routeHistorySwipe(rendererWc, update, page)
   })
@@ -300,5 +306,59 @@ describe('history swipe tracking', () => {
     nonDarwin.beginTrackpadGesture()
     expect(nonDarwin.activeId()).toBeNull()
     nonDarwin.cleanup()
+  })
+
+  it('routes app-window swipes over streamed remote pages and open bot items even when workspace history is empty', () => {
+    const f = fixture({ withPage: false, allowAppSurfaceTargets: true })
+    f.setAppAvailability({ back: false, forward: false })
+
+    // Streamed remote browser page locks on the initial landing target and steps remote page history.
+    f.beginTrackpadGesture()
+    f.wheel({ deltaX: -80, remotePageId: 'remote-tab-9' })
+    f.wheel({ deltaX: -60, remotePageId: 'other-tab' })
+    expect(f.lockedIds).toHaveLength(1)
+    expect(f.sent[0]).toEqual([
+      'ui:historySwipe',
+      { direction: 'back', progress: 80 / 120, browserPageId: 'remote-tab-9' }
+    ])
+    emitPhase('lift')
+    expect(f.navigations()).toEqual([
+      ['ui:browserHistoryNavigate', { browserPageId: 'remote-tab-9', direction: 'back' }]
+    ])
+
+    // Open BotItemPane handles back swipes, while forward swipes still respect workspace forward availability.
+    f.sent.length = 0
+    f.beginTrackpadGesture()
+    f.wheel({ deltaX: -140, botItemPaneId: 'item-pane-3' })
+    expect(f.sent[0]).toEqual([
+      'ui:historySwipe',
+      {
+        direction: 'back',
+        progress: 140 / 120,
+        browserPageId: null,
+        botItemPaneId: 'item-pane-3'
+      }
+    ])
+    emitPhase('lift')
+    expect(f.navigations()).toEqual([['ui:botItemHistoryBack', 'item-pane-3']])
+
+    f.sent.length = 0
+    const locksBeforeForward = f.lockedIds.length
+    f.beginTrackpadGesture()
+    f.wheel({ deltaX: 140, botItemPaneId: 'item-pane-3' })
+    expect(f.lockedIds).toHaveLength(locksBeforeForward)
+    emitPhase('lift')
+    expect(f.navigations()).toEqual([])
+    f.cleanup()
+  })
+
+  it('ignores spoofed app surface target ids from untrusted guest WebContents', () => {
+    const f = fixture({ canGoBack: false, allowAppSurfaceTargets: false })
+    f.setAppAvailability({ back: true, forward: false })
+    f.beginTrackpadGesture()
+    f.wheel({ deltaX: -140, remotePageId: 'spoofed-tab', botItemPaneId: 'spoofed-item' })
+    emitPhase('lift')
+    expect(f.navigations()).toEqual([['ui:worktreeHistoryNavigate', 'back']])
+    f.cleanup()
   })
 })

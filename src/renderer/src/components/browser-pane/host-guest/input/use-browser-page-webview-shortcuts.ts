@@ -70,8 +70,29 @@ export function useBrowserPageWebviewShortcuts({
     if (!isActive) {
       return
     }
-    return window.api.ui.onBrowserHistoryNavigate(({ browserPageId, direction }) => {
-      if (browserPageId !== browserTabId) {
+    const ownsChromeMouseTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof Element)) {
+        return false
+      }
+      return (
+        target.closest('[data-browser-page-pane-id]')?.getAttribute('data-browser-page-pane-id') ===
+          browserTabId ||
+        target
+          .closest('[data-browser-page-viewport-id]')
+          ?.getAttribute('data-browser-page-viewport-id') === browserTabId
+      )
+    }
+    const claimMouseHistory = (event: MouseEvent): 'back' | 'forward' | null => {
+      const direction = event.button === 3 ? 'back' : event.button === 4 ? 'forward' : null
+      if (!direction || !ownsChromeMouseTarget(event.target)) {
+        return null
+      }
+      event.preventDefault()
+      return direction
+    }
+    const onMouseUp = (event: MouseEvent): void => {
+      const direction = claimMouseHistory(event)
+      if (!direction) {
         return
       }
       if (direction === 'back') {
@@ -79,7 +100,26 @@ export function useBrowserPageWebviewShortcuts({
       } else {
         issueBrowserGuestNavigation(webviewRef.current, (webview) => webview.goForward())
       }
-    })
+    }
+    const unsubscribeNavigate = window.api.ui.onBrowserHistoryNavigate(
+      ({ browserPageId, direction }) => {
+        if (browserPageId !== browserTabId) {
+          return
+        }
+        if (direction === 'back') {
+          issueBrowserGuestNavigation(webviewRef.current, (webview) => webview.goBack())
+        } else {
+          issueBrowserGuestNavigation(webviewRef.current, (webview) => webview.goForward())
+        }
+      }
+    )
+    window.addEventListener('mousedown', claimMouseHistory, true)
+    window.addEventListener('mouseup', onMouseUp, true)
+    return () => {
+      unsubscribeNavigate()
+      window.removeEventListener('mousedown', claimMouseHistory, true)
+      window.removeEventListener('mouseup', onMouseUp, true)
+    }
   }, [browserTabId, isActive, webviewRef])
 
   useEffect(() => {

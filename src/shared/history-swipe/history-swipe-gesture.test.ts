@@ -101,6 +101,41 @@ describe('HistorySwipeGesture', () => {
       { gestureId: 1, deltaX: -12, deltaY: 0, blocked: false }
     )
     expect(
+      readHistorySwipeWheel({
+        gestureId: 2,
+        deltaX: -16,
+        deltaY: 0,
+        blocked: false,
+        remotePageId: 'remote-tab-1',
+        botItemPaneId: 'pane-1'
+      })
+    ).toEqual({
+      gestureId: 2,
+      deltaX: -16,
+      deltaY: 0,
+      blocked: false,
+      remotePageId: 'remote-tab-1',
+      botItemPaneId: 'pane-1'
+    })
+    expect(
+      readHistorySwipeWheel({
+        gestureId: 2,
+        deltaX: -16,
+        deltaY: 0,
+        blocked: false,
+        remotePageId: ''
+      })
+    ).toBeNull()
+    expect(
+      readHistorySwipeWheel({
+        gestureId: 2,
+        deltaX: -16,
+        deltaY: 0,
+        blocked: false,
+        botItemPaneId: 42
+      })
+    ).toBeNull()
+    expect(
       readHistorySwipeWheel({ gestureId: 1.5, deltaX: 0, deltaY: 0, blocked: false })
     ).toBeNull()
     expect(
