@@ -4,6 +4,8 @@ import {
 } from '@/components/settings/runtime-environments/catalog/runtime-environments-search'
 import { getTerminalPaneSearchEntries } from '@/components/settings/terminal/terminal-search'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
+import { getSettingsPageDefinition } from './settings-pages'
+import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
@@ -42,12 +44,14 @@ export function buildSettingsNavigationMetadata(
     workspaceBoardAvailable = true,
     isDev = import.meta.env.DEV,
     showAgentDashboardExperiment = false,
+    showBunAotRuntimeExperiment = false,
     isLinearConnected = false,
     accountSelfDeleteAvailable = false,
     mcpServersAvailable = false,
     defaultWorktreeHostAvailable = false,
     promptCacheTimerEnabled = false,
     showZcodeCliSetup = !isWebClient,
+    showLocalNotifications = !isWebClient,
     showUpdateDelay = true,
     showRemoteServerUpdates = false,
     repos,
@@ -57,10 +61,11 @@ export function buildSettingsNavigationMetadata(
   }: Partial<Omit<SettingsNavigationBuildOptions, 'optInOnlyExperiments'>> &
     Pick<SettingsNavigationBuildOptions, 'isMac' | 'isWindows' | 'isWebClient' | 'repos'> & {
       showAgentDashboardExperiment?: boolean
+      showBunAotRuntimeExperiment?: boolean
       /** Whether the default host Settings describes runs Windows terminals. */
       isWindowsTerminalHost?: boolean
     },
-  t?: Translate
+  t: Translate = translate
 ): SettingsNavSection[] {
   const terminalPaneSearchEntries = getTerminalPaneSearchEntries(
     { isWindows, isLocalWindowsHost, isWindowsTerminalHost, isMac },
@@ -93,7 +98,8 @@ export function buildSettingsNavigationMetadata(
     workspaceBoardAvailable,
     isDev,
     optInOnlyExperiments: {
-      agentDashboard: showAgentDashboardExperiment
+      agentDashboard: showAgentDashboardExperiment,
+      bunAotRuntime: showBunAotRuntimeExperiment
     },
     isLinearConnected,
     accountSelfDeleteAvailable,
@@ -101,6 +107,7 @@ export function buildSettingsNavigationMetadata(
     defaultWorktreeHostAvailable,
     promptCacheTimerEnabled,
     showZcodeCliSetup,
+    showLocalNotifications,
     showUpdateDelay,
     showRemoteServerUpdates,
     repos,
@@ -119,5 +126,11 @@ export function buildSettingsNavigationMetadata(
     // Directly above Projects, as bots sit above the projects in the sidebar.
     ...buildBotSettingsSections(options),
     ...buildProjectSettingsSections(options, reposById, t)
-  ]
+  ].map((section) => {
+    const page = getSettingsPageDefinition(section.id)
+    const pageTitle = page && t(page.titleKey, page.titleDefault)
+    return pageTitle && pageTitle !== section.title
+      ? { ...section, searchKeywords: [...(section.searchKeywords ?? []), pageTitle] }
+      : section
+  })
 }

@@ -58,8 +58,12 @@ export function PickerListbox({
     if (!anchor || !floating) {
       return
     }
+    let disposed = false
+    let seq = 0
     // autoUpdate also follows moves with no resize or scroll, like dragging the floating panel.
-    return autoUpdate(anchor, floating, () => {
+    const stopAutoUpdate = autoUpdate(anchor, floating, () => {
+      seq = seq + 1
+      const currentSeq = seq
       void computePosition(anchor, floating, {
         strategy: 'fixed',
         placement: 'top-start',
@@ -68,16 +72,26 @@ export function PickerListbox({
           size({
             padding: 8,
             apply: ({ rects, availableHeight }) => {
+              if (disposed || currentSeq !== seq) {
+                return
+              }
               floating.style.width = `${rects.reference.width}px`
               floating.style.maxHeight = `min(${maxHeight}, ${Math.max(0, availableHeight)}px)`
             }
           })
         ]
       }).then(({ x, y }) => {
+        if (disposed || currentSeq !== seq) {
+          return
+        }
         floating.style.left = `${x}px`
         floating.style.top = `${y}px`
       })
     })
+    return () => {
+      disposed = true
+      stopAutoUpdate()
+    }
   }, [container, maxHeight])
   return (
     <>
