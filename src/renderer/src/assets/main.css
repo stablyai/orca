@@ -127,6 +127,7 @@
   --color-menu-separator: var(--menu-separator, var(--menu-separator-default));
   --color-agent-question: var(--agent-question);
   --color-agent-working: var(--agent-working);
+  --color-agent-done: var(--agent-done);
   --color-agent-working-text: var(--agent-working-text);
   --color-agent-question-text: var(--agent-question-text);
   --color-question-card-border: var(--question-card-border);
@@ -397,6 +398,8 @@
   --agent-question: var(--color-orange-600);
   /* The working-state yellow every agent working/monitoring glyph paints. */
   --agent-working: var(--color-yellow-500);
+  /* Unread completion green dot on sidebar workspace cards. */
+  --agent-done: var(--color-emerald-500);
   /* High-contrast amber ink for thin working/monitoring glyphs on light/dark cards. */
   --agent-working-text: var(--color-amber-700);
   /* Legible weight for text/glyphs on a tinted --agent-question surface. */
@@ -592,6 +595,7 @@
   --terminal-pane-locate: var(--color-blue-400);
   --ai-action-accent: var(--color-violet-400);
   --agent-question: var(--color-orange-500);
+  --agent-done: var(--color-emerald-400);
   --agent-working-text: var(--color-yellow-400);
   --agent-question-text: var(--color-orange-300);
   --question-card-border-mix: 16%;

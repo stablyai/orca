@@ -11,14 +11,17 @@ import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presenta
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
-import { useWorktreeCardAgentSignals } from '../surface/worktree-card-title-status'
+import {
+  useWorktreeCardAgentSignals,
+  useWorktreeCardRolledUpUnread
+} from '../surface/worktree-card-title-status'
 import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
 import type { SlotLineSignal } from '../slots/worktree-card-slot-signal'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
 import { SUMMARY_STATE_ORDER, summarizeAgentStates } from './worktree-card-agent-summary'
 
-type MarkBadgeKind = 'needs' | 'failed' | 'working' | 'monitoring' | null
+type MarkBadgeKind = 'needs' | 'failed' | 'working' | 'monitoring' | 'done' | null
 
 type AgentMarkEntry = {
   paneKey: string
@@ -45,33 +48,31 @@ const MARK_BADGE_PRIORITY: Record<Exclude<MarkBadgeKind, null>, number> = {
   needs: 0,
   failed: 1,
   working: 2,
-  monitoring: 3
+  monitoring: 3,
+  done: 4
 }
 
 function moreUrgentBadge(a: MarkBadgeKind, b: MarkBadgeKind): MarkBadgeKind {
-  if (!a) {
-    return b
-  }
-  if (!b) {
-    return a
+  if (!a || !b) {
+    return a ?? b
   }
   return MARK_BADGE_PRIORITY[a] <= MARK_BADGE_PRIORITY[b] ? a : b
 }
 
 function signalToMarkBadge(signal: SlotLineSignal | undefined): MarkBadgeKind {
-  if (!signal) {
-    return null
+  switch (signal?.kind) {
+    case 'needs':
+    case 'failed':
+      return signal.kind
+    case 'working':
+      return signal.monitoring ? 'monitoring' : 'working'
+    case 'unread':
+      return 'done'
+    case 'seen':
+    case 'idle':
+    case undefined:
+      return null
   }
-  if (signal.kind === 'needs') {
-    return 'needs'
-  }
-  if (signal.kind === 'failed') {
-    return 'failed'
-  }
-  if (signal.kind === 'working') {
-    return signal.monitoring ? 'monitoring' : 'working'
-  }
-  return null
 }
 
 function rowFallbackBadge(row: DashboardAgentRow): MarkBadgeKind {
@@ -153,7 +154,8 @@ const BADGE_MIN_DOT_STATE: Record<Exclude<MarkBadgeKind, null>, AgentDotState> =
   needs: 'permission',
   failed: 'failed',
   working: 'working',
-  monitoring: 'monitoring'
+  monitoring: 'monitoring',
+  done: 'done'
 }
 
 const DOT_STATE_RANK = new Map(SUMMARY_STATE_ORDER.map((state, index) => [state, index]))
@@ -178,7 +180,8 @@ function promoteDotStateForBadge(dotState: AgentDotState, badge: MarkBadgeKind):
 export function buildAgentMarkStackSummary(
   rootRows: readonly DashboardAgentRow[],
   signalLines: readonly SlotAgentLine[] | undefined,
-  childrenByParentPaneKey?: ReadonlyMap<string, readonly DashboardAgentRow[]>
+  childrenByParentPaneKey?: ReadonlyMap<string, readonly DashboardAgentRow[]>,
+  rolledUpUnread = false
 ): AgentMarkStackSummary {
   const totalCount = rootRows.length
   if (totalCount === 0) {
@@ -219,6 +222,14 @@ export function buildAgentMarkStackSummary(
     rootDotStates.push(promoteDotStateForBadge(rowEffectiveDotState(row), badge))
   }
 
+  if (
+    rolledUpUnread &&
+    marks.length > 0 &&
+    overflowBadge === null &&
+    marks.every((entry) => entry.badge === null)
+  ) {
+    marks[0] = { ...marks[0], badge: 'done' }
+  }
   return { marks, totalCount, overflowBadge, rootDotStates }
 }
 
@@ -251,7 +262,8 @@ function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): Rea
       aria-hidden="true"
       data-agent-mark-badge={badge}
       className={cn(
-        'pointer-events-none absolute -right-0.5 -bottom-0.5 block size-1.5 rounded-full',
+        'pointer-events-none absolute -right-0.5 -bottom-0.5 block rounded-full',
+        badge === 'done' ? 'size-2 bg-agent-done ring-1 ring-worktree-sidebar' : 'size-1.5',
         badge === 'working' && 'bg-agent-working',
         badge === 'needs' && 'bg-agent-question',
         badge === 'failed' && 'bg-destructive'
@@ -279,6 +291,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     executionHostId
   )
   const sharedSignals = useWorktreeCardAgentSignals(agents)
+  const rolledUpUnread = useWorktreeCardRolledUpUnread()
   const fallbackTree = useMemo(
     () => (sharedSignals ? null : buildAgentRowLineageTree(agents)),
     [sharedSignals, agents]
@@ -288,8 +301,14 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     sharedSignals?.childrenByParentPaneKey ?? fallbackTree!.childrenByParentPaneKey
 
   const { marks, totalCount, overflowBadge, rootDotStates } = useMemo(
-    () => buildAgentMarkStackSummary(rootRows, sharedSignals?.lines, childrenByParentPaneKey),
-    [rootRows, sharedSignals, childrenByParentPaneKey]
+    () =>
+      buildAgentMarkStackSummary(
+        rootRows,
+        sharedSignals?.lines,
+        childrenByParentPaneKey,
+        rolledUpUnread
+      ),
+    [rootRows, sharedSignals, childrenByParentPaneKey, rolledUpUnread]
   )
   const accessibleSummary = useMemo(() => {
     if (rootRows.length === 0) {

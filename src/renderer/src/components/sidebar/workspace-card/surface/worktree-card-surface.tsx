@@ -12,8 +12,25 @@ import {
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-card'
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
-import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
+import {
+  useWorktreeCardTitleStatus,
+  WorktreeCardTitleStatusProvider
+} from './worktree-card-title-status'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
+
+function WorktreeCardUnreadCornerDot(): React.JSX.Element | null {
+  const status = useWorktreeCardTitleStatus()
+  if (!status || !status.v2 || !status.unread || status.agentRows.length > 0) {
+    return null
+  }
+  return (
+    <span
+      aria-hidden="true"
+      data-worktree-unread-done-dot=""
+      className="pointer-events-none absolute bottom-1.5 left-2 block size-2 rounded-full bg-agent-done ring-1 ring-worktree-sidebar"
+    />
+  )
+}
 
 export function WorktreeCardSurface({ card }: { card: WorktreeCardController }): React.JSX.Element {
   const {
@@ -73,6 +90,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
     <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
       {templateContent}
+      {!card.compactLine && !isWindowMarker ? <WorktreeCardUnreadCornerDot /> : null}
     </WorktreeCardTitleStatusProvider>
   ) : (
     templateContent
