@@ -68,6 +68,11 @@ export const SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY = 'session-tabs.person-
 export const SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY =
   'session-tabs.activate-resume-hint.v1' as const
 
+// Why: a host with this answers accounts.moveClaudeSession, moving one Claude terminal to another
+// account; older hosts lack the method, so clients offer the move only where it exists.
+export const SESSION_TABS_CLAUDE_ACCOUNT_MOVE_RUNTIME_CAPABILITY =
+  'session-tabs.claude-account-move.v1' as const
+
 export const SESSION_TABS_RUNTIME_CAPABILITIES = [
   QODER_OWNED_TERMINAL_CREATE_CAPABILITY,
   SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
@@ -84,5 +89,6 @@ export const SESSION_TABS_RUNTIME_CAPABILITIES = [
   SESSION_TABS_MOVE_PANE_TO_NEW_TAB_RUNTIME_CAPABILITY,
   TERMINAL_AGENT_ID_RUNTIME_CAPABILITY,
   SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY,
-  SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY
+  SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY,
+  SESSION_TABS_CLAUDE_ACCOUNT_MOVE_RUNTIME_CAPABILITY
 ] as const
