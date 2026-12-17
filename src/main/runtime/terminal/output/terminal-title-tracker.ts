@@ -9,12 +9,14 @@ import {
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { TerminalGitHubPRLink } from '../../../../shared/terminal/links/terminal-github-pr-link-detector'
 
+export type TrackedTitleMeta = TerminalTitleFactMeta & { observedAtEpochMs: number }
+
 export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends OrcaRuntimeWithEmitDaemonPtyTransientFact {
   protected abstract applyTrackedPtyTitle(
     ptyId: string,
     rawTitle: string,
     normalizedTitle: string,
-    meta?: TerminalTitleFactMeta
+    meta?: TrackedTitleMeta
   ): boolean
   protected abstract confirmPtyAgentExit(ptyId: string, recoverCompletedHook?: boolean): void
   protected abstract classifyPtyTitleStatus(ptyId: string, rawTitle: string): AgentStatus | null
@@ -98,12 +100,16 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
             }
             this.recordTerminalSideEffectFact(ptyId, {
               kind: 'title',
+              observedAtEpochMs: nowMs,
               normalizedTitle,
               rawTitle,
               ...(meta?.staleWorkingTitleClear ? { staleWorkingTitleClear: true } : {})
             })
           }
-          const changed = this.applyTrackedPtyTitle(ptyId, rawTitle, normalizedTitle, meta)
+          const changed = this.applyTrackedPtyTitle(ptyId, rawTitle, normalizedTitle, {
+            ...meta,
+            observedAtEpochMs: nowMs
+          })
           const identityOnlyTitle = this.isLiveCursorNativeTitle(rawTitle, meta)
           const tracksReplicatedStatus =
             live?.applyingChunk === true && this.mobileSessionTabListeners.size > 0

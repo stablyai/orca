@@ -169,7 +169,8 @@ export class AgentTransitionDetector {
           batch.ptyId,
           paneKey,
           agentPaneWorkspace(worktreeId, batch.connectionId),
-          phase
+          phase,
+          fact.observedAtEpochMs ?? this.deps.now()
         )
       }
     }
@@ -179,11 +180,12 @@ export class AgentTransitionDetector {
     ptyId: string,
     paneKey: string,
     workspace: AgentPaneWorkspace,
-    phase: AgentPhase
+    phase: AgentPhase,
+    now: number
   ): void {
     const known = this.titlePanes.get(paneKey)
     if (known?.ptyId === ptyId) {
-      this.advance(paneKey, workspace, phase, this.deps.now(), agentPhaseTransition)
+      this.advance(paneKey, workspace, phase, now, agentPhaseTransition)
       return
     }
     // A new PTY replaces the pane's previous agent.
@@ -199,7 +201,6 @@ export class AgentTransitionDetector {
       return
     }
     this.titlePanes.set(paneKey, { ptyId, releaseExit })
-    const now = this.deps.now()
     // Publish departure before associating the pane with its new workspace.
     this.leaveIfMoved(paneKey, workspace, now)
     this.emit({ kind: 'seeded', paneKey, workspace, phase, at: now, fromTitle: true })

@@ -112,16 +112,6 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
     this.terminalRunFacts.onInput((ptyId, now) => this.terminalUse.noteTerminalUse(ptyId, now))
     // Before any store attaches, so its rows reach the stamps as seeds; titles flow without one.
     this.sortStamps.attachAgentTransitions(this.agentTransitions)
-    // Only this layer's enabled stamps pay for byte scanning; hookless titles then reach all detector readers.
-    this.onClientEvent(
-      (event) => {
-        if (event.type === 'terminalSideEffects') {
-          this.agentTransitions.noteTerminalSideEffects(event.batch)
-        }
-      },
-      // Every list's: the detector feeds orchestration, and splits the owner's feeds itself.
-      { consumesTerminalSideEffects: true, tabLists: 'every' }
-    )
     // A Done may re-tier when the workspace's unread flag changes.
     this.onUnreadStateWritten(() => this.sortStamps.noteRecordsWritten())
   }

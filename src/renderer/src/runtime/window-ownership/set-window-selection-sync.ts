@@ -83,7 +83,17 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
   }
   const botWindow = isBotWindow()
   const workspaceWindow = isWorkspaceWindow()
-  const activateAndRevealWorkspace = createOwnershipActivation(unsubs, () => reconcile())
+  const ownsSelection = (state: AppState): boolean =>
+    state.activeWorktreeId !== null &&
+    isWorkspaceOwnedByThisWindow(state.activeWorktreeId, state.activeWorkspaceExecutionHostId)
+  const activateAndRevealWorkspace = createOwnershipActivation(
+    unsubs,
+    () => reconcile(),
+    () => {
+      const state = useAppStore.getState()
+      return state.workspaceSessionReady && !ownsSelection(state)
+    }
+  )
   let syncing = false
   const releasedMissingBotKeys = new Set<string>()
   const requestedHomeFetchKeys = new Set<string>()
@@ -134,10 +144,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       }
 
       const activeId = state.activeWorktreeId
-      const activeOwned =
-        activeId !== null &&
-        isWorkspaceOwnedByThisWindow(activeId, state.activeWorkspaceExecutionHostId)
-      if (activeOwned) {
+      if (ownsSelection(state)) {
         return
       }
 

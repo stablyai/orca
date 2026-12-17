@@ -1,7 +1,9 @@
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import { OrcaRuntimeWithGetUnpersistedTrackedTitleForPty } from './terminal-title-tracker'
-import type { TerminalTitleFactMeta } from '../../../../shared/terminal/output/terminal-output-side-effects'
+import {
+  OrcaRuntimeWithGetUnpersistedTrackedTitleForPty,
+  type TrackedTitleMeta
+} from './terminal-title-tracker'
 import { detectAgentStatusFromTitle } from '../../../../shared/agent-status/title/agent-title-status'
 import { terminalTitleBlocksExplicitAgentStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { ClaudeTerminalEvidence } from '../../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-terminal-interrupt'
@@ -100,7 +102,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     ptyId: string,
     rawTitle: string,
     normalizedTitle: string,
-    meta?: TerminalTitleFactMeta,
+    meta?: TrackedTitleMeta,
     /** `statusOnly`: no title was observed, so title evidence, clocks and display stay as they are.
      *  `status`: the agent reported its status some other way, so the title is not classified.
      *  `deliverPendingMail`: false when the caller owns a filtered delivery batch. */
@@ -138,7 +140,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
           !pty.lastAgentStatusObservedLive ||
           (agentStatus === 'idle' && !statusOnly && prevTitle !== recordedTitle))
       const observedAt = this.nextTitleObservationSequence()
-      const observedAtEpochMs = identityOnlyTitle ? null : Date.now()
+      const observedAtEpochMs = identityOnlyTitle ? null : (meta?.observedAtEpochMs ?? Date.now())
       // A fresh title retires a stale-working display clear, so the row shows the agent again.
       const retiresDisplayClear = !statusOnly && pty.titleDisplayClear != null
       const retiredDisplayTitle = pty.titleDisplayClear?.title

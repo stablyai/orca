@@ -3,7 +3,14 @@
 // prompt can only learn of the turn from the wake, so the host-stamped wake edge opens the lane
 // (#70636).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import { trackSessionMirrorVisibility } from './session-mirror-attention-wake'
+import { replaceRuntimeEnvironmentRevisions } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { tagRuntimeSubscriptionReplayResponse } from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
+import type { TerminalAgentAttentionEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import {
+  advanceRuntimeEnvironmentConnectionGeneration,
+  getRuntimeEnvironmentConnectionGeneration
+} from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -53,7 +60,7 @@ vi.mock('@/diagnostics/crash-reporting/crash-breadcrumb-recorder', () => ({
     breadcrumbs.push(data)
   }
 }))
-vi.mock('../inventory/load-initial', () => ({ loadInitialWebSessionTabs: () => {} }))
+let bootstrap: PromiseWithResolvers<RuntimeRpcResponse<unknown>>
 type Dispatched = {
   paneKey?: string
   terminalTitle?: string
@@ -89,23 +96,26 @@ const HOST_TAB_ID = 'host-tab-1'
 const PANE_KEY = `${toWebTerminalSurfaceTabId(HOST_TAB_ID)}:${LEAF_ID}`
 const RUNTIME_ID = 'wsl-runtime'
 
-function surface(agentStatus: Partial<AgentStatusEntry>): RuntimeMobileSessionTerminalClientTab {
+function surface(
+  agentStatus: Partial<AgentStatusEntry>,
+  tabId = HOST_TAB_ID
+): RuntimeMobileSessionTerminalClientTab {
   return {
     type: 'terminal',
-    id: `${HOST_TAB_ID}::${LEAF_ID}`,
+    id: `${tabId}::${LEAF_ID}`,
     title: 'Claude Code',
-    parentTabId: HOST_TAB_ID,
+    parentTabId: tabId,
     leafId: LEAF_ID,
     isActive: true,
     status: 'ready',
-    terminal: 'term_agent',
+    terminal: `term_agent_${tabId}`,
     agentStatus: {
       state: 'working',
       prompt: 'build it',
       agentType: 'claude',
-      paneKey: `${HOST_TAB_ID}:${LEAF_ID}`,
+      paneKey: `${tabId}:${LEAF_ID}`,
       worktreeId: WT,
-      terminalHandle: 'term_agent',
+      terminalHandle: `term_agent_${tabId}`,
       updatedAt: NOW,
       stateStartedAt: NOW,
       stateHistory: [],
@@ -117,7 +127,7 @@ function surface(agentStatus: Partial<AgentStatusEntry>): RuntimeMobileSessionTe
 function inventory(
   stream: Stream,
   snapshotVersion: number,
-  tab: RuntimeMobileSessionTerminalClientTab
+  ...tabs: RuntimeMobileSessionTerminalClientTab[]
 ) {
   stream.onResponse({
     id: 'session.tabs.subscribeAll',
@@ -125,7 +135,7 @@ function inventory(
     result: {
       type: 'snapshots',
       authoritative: true,
-      snapshots: [makeSnapshot([tab], { snapshotVersion })]
+      snapshots: [makeSnapshot(tabs, { snapshotVersion })]
     },
     _meta: { runtimeId: RUNTIME_ID }
   })
@@ -158,7 +168,7 @@ function installMirror(): () => void {
   })!
 }
 
-async function hostRaisesAttention(): Promise<void> {
+async function hostRaisesAttention(edge?: TerminalAgentAttentionEvent['edge']): Promise<void> {
   await subscribeRuntimeClientEvents(ENV_ID, (event) => emitRuntimeClientWindowEvent(ENV_ID, event))
   const clientEvents = streams.find(
     (stream) => stream.args.method === 'runtime.clientEvents.subscribe'
@@ -166,7 +176,7 @@ async function hostRaisesAttention(): Promise<void> {
   clientEvents.onResponse({
     id: 'runtime.clientEvents.subscribe',
     ok: true,
-    result: { type: 'terminalAgentAttention', worktreeId: WT },
+    result: { type: 'terminalAgentAttention', worktreeId: WT, edge },
     _meta: { runtimeId: RUNTIME_ID }
   })
   await vi.advanceTimersByTimeAsync(0)
@@ -175,12 +185,12 @@ async function hostRaisesAttention(): Promise<void> {
 function liveUpdate(
   stream: Stream,
   snapshotVersion: number,
-  tab: RuntimeMobileSessionTerminalClientTab
+  ...tabs: RuntimeMobileSessionTerminalClientTab[]
 ): void {
   stream.onResponse({
     id: 'session.tabs.subscribeAll',
     ok: true,
-    result: { ...makeSnapshot([tab], { snapshotVersion }), type: 'updated' },
+    result: { ...makeSnapshot(tabs, { snapshotVersion }), type: 'updated' },
     _meta: { runtimeId: RUNTIME_ID }
   })
 }
@@ -233,6 +243,13 @@ const refusals = (): Breadcrumb[] =>
 describe('a window minimized before the first prompt', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW })
+    bootstrap = Promise.withResolvers()
+    const call = ({ method }: { method: string }) =>
+      method === 'session.tabs.listAll'
+        ? bootstrap.promise
+        : Promise.resolve({ ok: false, error: { message: method } })
+    vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
+    advanceRuntimeEnvironmentConnectionGeneration(ENV_ID)
     resetWebSessionTabsSyncTestState()
     // App start: the hook lane begins before settings load, then settings hydrate.
     useAppStore.setState({ agentStatusByPaneKey: acceptedAgentStatuses([]), settings: null })
@@ -247,9 +264,130 @@ describe('a window minimized before the first prompt', () => {
     TURN_END += 60_000
     DONE = doneAt(TURN_END)
     PRIOR_END -= 60_000
+    return trackSessionMirrorVisibility()
   })
   afterEach(() => {
+    replaceRuntimeEnvironmentRevisions([])
+    vi.unstubAllGlobals()
     vi.useRealTimers()
+  })
+
+  const edge = { paneKey: `${HOST_TAB_ID}:${LEAF_ID}`, phase: 'needs-you', at: NOW } as const
+  const waiting = () => surface({ state: 'waiting', toolName: 'AskUserQuestion' })
+  const stale = () =>
+    surface(
+      { state: 'waiting', stateStartedAt: NOW - 3_600_000, updatedAt: NOW - 3_600_000 },
+      'other'
+    )
+  const bootstrapWith = (...tabs: RuntimeMobileSessionTerminalClientTab[]) =>
+    bootstrap.resolve({
+      id: 'session.tabs.listAll',
+      ok: true,
+      result: { authoritative: true, snapshots: [makeSnapshot(tabs)] },
+      _meta: { runtimeId: RUNTIME_ID }
+    })
+  const announcedPanes = () => dispatch.mock.calls.map(([, event]) => event.paneKey)
+
+  it('keeps a workspace notice through a bootstrap with newer work and an hour-old wait', async () => {
+    const dispose = installMirror()
+    await hostRaisesAttention()
+    bootstrapWith(surface({ state: 'working' }), stale())
+    await vi.advanceTimersByTimeAsync(100)
+    inventory(mirrorStreams()[0]!, 2, waiting(), stale())
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(announcedPanes()).toEqual([PANE_KEY])
+    dispose()
+  })
+
+  it.each([true, false])(
+    'requires stream evidence for an isolated legacy bootstrap row (same pane %s)',
+    async (samePane) => {
+      const dispose = installMirror()
+      await hostRaisesAttention()
+      bootstrapWith(samePane ? waiting() : stale())
+      await vi.advanceTimersByTimeAsync(100)
+      expect(announcedPanes()).toEqual([])
+      inventory(mirrorStreams()[0]!, 2, waiting(), stale())
+      await vi.advanceTimersByTimeAsync(11_000)
+      expect(announcedPanes()).toEqual([PANE_KEY])
+      dispose()
+    }
+  )
+
+  it('requires pane evidence when a buffered update overtakes the initial inventory', async () => {
+    setVisible(false)
+    const dispose = installMirror()
+    await hostRaisesAttention(edge)
+    const stream = mirrorStreams()[0]!
+    inventory(stream, 1, surface({ state: 'working' }), stale())
+    liveUpdate(stream, 2, waiting(), stale())
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(announcedPanes()).toEqual([PANE_KEY])
+    dispose()
+  })
+
+  it('accepts an exact notice once when the silent listAll row arrives first', async () => {
+    const dispose = installMirror()
+    bootstrapWith(waiting(), stale())
+    await vi.advanceTimersByTimeAsync(100)
+    expect(announcedPanes()).toEqual([])
+    await hostRaisesAttention(edge)
+    await hostRaisesAttention(edge)
+    inventory(mirrorStreams()[0]!, 2, waiting(), stale())
+    await vi.advanceTimersByTimeAsync(100)
+    liveUpdate(mirrorStreams()[0]!, 3, waiting(), stale())
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(announcedPanes()).toEqual([PANE_KEY])
+    dispose()
+  })
+
+  it.each(['expiry', 'reconnect', 're-pair', 'replacement'])(
+    'rejects a late notice after %s',
+    async (change) => {
+      const dispose = installMirror()
+      bootstrapWith(waiting())
+      await vi.advanceTimersByTimeAsync(100)
+      if (change === 'expiry') {
+        await vi.advanceTimersByTimeAsync(10_000)
+      } else if (change === 'reconnect') {
+        advanceRuntimeEnvironmentConnectionGeneration(ENV_ID)
+      } else if (change === 're-pair') {
+        replaceRuntimeEnvironmentRevisions([{ id: ENV_ID, createdAt: NOW }])
+      } else {
+        inventory(mirrorStreams()[0]!, 2, surface({ state: 'working', updatedAt: NOW + 50 }))
+        await vi.advanceTimersByTimeAsync(100)
+      }
+      await hostRaisesAttention(edge)
+      await vi.advanceTimersByTimeAsync(11_000)
+      expect(announcedPanes()).toEqual([])
+      dispose()
+    }
+  )
+
+  it('only announces the exact live edge in a reconnect response', async () => {
+    const dispose = installMirror()
+    const stream = mirrorStreams()[0]!
+    inventory(stream, 1, surface({ state: 'working' }), surface({ state: 'working' }, 'other'))
+    await vi.advanceTimersByTimeAsync(100)
+    await hostRaisesAttention(edge)
+    const tabs = [waiting(), surface({ state: 'waiting' }, 'other')]
+    stream.onResponse(
+      tagRuntimeSubscriptionReplayResponse({
+        id: 'session.tabs.subscribeAll',
+        ok: true,
+        result: {
+          type: 'snapshots',
+          authoritative: true,
+          snapshots: [makeSnapshot(tabs, { snapshotVersion: 2 })]
+        },
+        _meta: { runtimeId: RUNTIME_ID }
+      })
+    )
+    await vi.advanceTimersByTimeAsync(100)
+    liveUpdate(stream, 3, ...tabs)
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(announcedPanes()).toEqual([PANE_KEY])
+    dispose()
   })
 
   it("announces the woken stream's host-stamped done without having seen the pane work", async () => {

@@ -14,11 +14,13 @@ export function registerLoadedWorktreeActivation(loaded: Activation): void {
   activation = loaded
 }
 
-export function loadWorktreeActivation(isCurrent = () => true): Promise<Activation> {
+export function loadWorktreeActivation(isCurrent?: () => boolean): Promise<Activation> {
   if (activation && !pending) {
     return Promise.resolve(activation)
   }
-  consumers.push(isCurrent)
+  if (isCurrent) {
+    consumers.push(isCurrent)
+  }
   pending ??= loadChunkWithRetry(() => import('./worktree-activation'), {
     reloadKey: 'worktree-activation',
     canRecover: () => consumers.some((needed) => needed())
@@ -33,16 +35,22 @@ export function loadWorktreeActivation(isCurrent = () => true): Promise<Activati
 
 export function withWorktreeActivation(
   run: (loaded: Activation) => void,
-  onFailure?: () => void,
-  isCurrent?: () => boolean
+  isCurrent: () => boolean,
+  onSettled?: () => void
 ): void {
+  const commit = (loaded: Activation) => {
+    onSettled?.()
+    if (isCurrent()) {
+      run(loaded)
+    }
+  }
   if (activation && !pending) {
-    run(activation)
+    commit(activation)
     return
   }
-  void loadWorktreeActivation(isCurrent).then(run, (error: unknown) => {
-    onFailure?.()
-    if (isCurrent?.() !== false) {
+  void loadWorktreeActivation(isCurrent).then(commit, (error: unknown) => {
+    onSettled?.()
+    if (isCurrent()) {
       console.error('[workspace] Failed to load activation', error)
     }
   })
@@ -51,7 +59,8 @@ export function withWorktreeActivation(
 // Ownership may have moved again while loading. Reconcile against the latest claims before opening.
 export function createOwnershipActivation(
   unsubs: (() => void)[],
-  reconcile: () => void
+  reconcile: () => void,
+  needsActivation: () => boolean
 ): (...args: Parameters<Activation['activateAndRevealWorkspace']>) => void {
   let disposed = false
   let waiting = false
@@ -68,16 +77,11 @@ export function createOwnershipActivation(
     }
     waiting = true
     withWorktreeActivation(
+      reconcile,
+      () => !disposed && needsActivation(),
       () => {
         waiting = false
-        if (!disposed) {
-          reconcile()
-        }
-      },
-      () => {
-        waiting = false
-      },
-      () => !disposed
+      }
     )
   }
 }

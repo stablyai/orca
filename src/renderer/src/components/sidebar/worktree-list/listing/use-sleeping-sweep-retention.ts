@@ -9,6 +9,10 @@ import {
   updateSleepingSweepRetention
 } from '../../../../../../shared/sidebar-list/selection/sleeping-sweep-retention'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import {
+  isRestoringWorktreeAwake,
+  commitSidebarSleepingSweepRetainedIds
+} from './sleeping-sweep-retained-ids'
 import type { VisibleWorktreeOptions } from './compute-visible-worktrees'
 
 type SweepActivityInputs = Pick<
@@ -21,23 +25,12 @@ type SweepActivityInputs = Pick<
   | 'worktreeIdsWithStructuredChat'
 >
 
-const NO_RETAINED_IDS: ReadonlySet<string> = new Set()
 const DISABLED_RETENTION_PASS = {
   retainedIds: undefined,
   nextExpiryInMs: null,
   state: null,
   restoringIds: []
 } as const
-// Why: store-side readers (removal successor) must see the same grace rows the sidebar shows.
-let committedRetainedIds = NO_RETAINED_IDS
-
-export function getSidebarSleepingSweepRetainedIds(): ReadonlySet<string> {
-  return committedRetainedIds
-}
-
-export const isRestoringWorktreeAwake = (worktreeId: string): boolean =>
-  !hasWorktreeSleepIntent(worktreeId)
-
 /** Rows the "Hide sleeping" sweep must keep through a transient PTY rebind gap (#15996). */
 export function useSleepingSweepRetention(
   args: SweepActivityInputs & {
@@ -114,10 +107,7 @@ export function useSleepingSweepRetention(
 
   useEffect(() => {
     committedStateRef.current = pass.state ?? createSleepingSweepRetentionState()
-    committedRetainedIds = retainedIds ?? NO_RETAINED_IDS
-    return () => {
-      committedRetainedIds = NO_RETAINED_IDS
-    }
+    return commitSidebarSleepingSweepRetainedIds(retainedIds)
   }, [pass.state, retainedIds])
 
   // Wake at expiry or the final grace window would retain its row until an unrelated store write.

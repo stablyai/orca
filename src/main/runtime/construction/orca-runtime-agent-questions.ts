@@ -28,8 +28,16 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithAgentTransitions>) {
     super(...args)
-    // Why here: this layer is in every build's chain (the sidebar-inputs layers are not). A window
-    // whose session mirrors are parked hears an agent finish or need input through this event.
+    // Hookless titles reach the detector even in builds without the main sidebar feed.
+    this.onClientEvent(
+      (event) => {
+        if (event.type === 'terminalSideEffects' && !event.batch.replay) {
+          this.agentTransitions.noteTerminalSideEffects(event.batch)
+        }
+      },
+      // Every list's: the detector feeds orchestration, and splits the owner's feeds itself.
+      { consumesTerminalSideEffects: true, tabLists: 'every' }
+    )
     publishTerminalAgentAttention(this.agentTransitions, (event) => this.emitClientEvent(event))
   }
 

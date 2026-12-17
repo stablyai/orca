@@ -13,7 +13,7 @@ import { useAppStore } from '@/store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
-import { isRestoringWorktreeAwake } from './use-sleeping-sweep-retention'
+import { isRestoringWorktreeAwake } from './sleeping-sweep-retained-ids'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import {
   readHiddenVmCheckouts,

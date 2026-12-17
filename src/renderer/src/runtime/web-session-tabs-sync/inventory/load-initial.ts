@@ -169,7 +169,8 @@ export function loadInitialWebSessionTabs({
               }
             : {})
         },
-        applicable
+        applicable,
+        'bootstrap'
       )
     })
     .catch((error) => {

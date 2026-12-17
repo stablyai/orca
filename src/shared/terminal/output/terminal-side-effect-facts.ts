@@ -7,7 +7,13 @@ import type { TerminalGitHubPRLink } from '../links/terminal-github-pr-link-dete
 /** Timer stale-clears restore title/cache only; a >3s pause is not task completion and must not create unread/notification attention. */
 export type TerminalSideEffectFact =
   | { kind: 'agent-status'; payload: ParsedAgentStatusPayload }
-  | { kind: 'title'; normalizedTitle: string; rawTitle: string; staleWorkingTitleClear?: boolean }
+  | {
+      kind: 'title'
+      normalizedTitle: string
+      rawTitle: string
+      observedAtEpochMs?: number
+      staleWorkingTitleClear?: boolean
+    }
   | { kind: 'bell' }
   | { kind: 'agent-working' }
   | {

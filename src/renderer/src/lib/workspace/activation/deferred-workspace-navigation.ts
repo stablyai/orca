@@ -21,23 +21,21 @@ export function cancelSidebarSteps(): void {
   }
 }
 
-export function beginWorkspaceNavigation(signal?: AbortSignal): () => boolean {
-  invalidateWorkspaceNavigation()
+export function captureWorkspaceNavigation(owner?: AbortSignal | (() => boolean)): () => boolean {
   const scheduled = generation
-  return () => scheduled === generation && !signal?.aborted
+  return () => scheduled === generation && (typeof owner === 'function' ? owner() : !owner?.aborted)
 }
 
-export function navigateWithActivation(run: Step, signal?: AbortSignal): void {
-  const isCurrent = beginWorkspaceNavigation(signal)
-  withWorktreeActivation(
-    (activation) => {
-      if (isCurrent()) {
-        run(activation)
-      }
-    },
-    undefined,
-    isCurrent
-  )
+export function beginWorkspaceNavigation(owner?: AbortSignal | (() => boolean)): () => boolean {
+  invalidateWorkspaceNavigation()
+  return captureWorkspaceNavigation(owner)
+}
+
+export function navigateWithActivation(
+  run: Step,
+  owner: AbortSignal | (() => boolean) | undefined
+): void {
+  withWorktreeActivation(run, beginWorkspaceNavigation(owner))
 }
 
 export function pendingWorkspaceCursor(): Cursor | undefined {
@@ -64,22 +62,18 @@ export function navigateHistoryStep(
   pendingHistory = steps
   withWorktreeActivation(
     (activation) => {
-      if (!isCurrent()) {
-        return
-      }
-      pendingHistory = undefined
       for (const step of steps) {
         if (!step.signal?.aborted) {
           step.run(activation)
         }
       }
     },
+    () => isCurrent() && steps.some((step) => !step.signal?.aborted),
     () => {
-      if (isCurrent()) {
+      if (pendingHistory === steps) {
         pendingHistory = undefined
       }
-    },
-    () => isCurrent() && steps.some((step) => !step.signal?.aborted)
+    }
   )
 }
 
@@ -100,14 +94,11 @@ export function queueWorkspaceStep(cursor: Cursor, step: Step, signal?: AbortSig
   }
   withWorktreeActivation(
     (activation) => {
-      clear()
-      if (isCurrent()) {
-        for (const apply of batch.steps) {
-          apply(activation)
-        }
+      for (const apply of batch.steps) {
+        apply(activation)
       }
     },
-    clear,
-    isCurrent
+    isCurrent,
+    clear
   )
 }

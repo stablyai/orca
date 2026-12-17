@@ -88,7 +88,29 @@ function pickOwnedSuccessorWorkspace(state: AppState, departedId: string): Owned
  * - source windows switch to an owned successor (else empty) when their active workspace moves out.
  */
 export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): void {
-  const activateAndRevealWorkspace = createOwnershipActivation(unsubs, () => reconcileSelection())
+  const pendingTabClaim = (state: AppState) => {
+    const claim = currentWindowWorkspaceRef()
+    return claim &&
+      (state.activeWorktreeId !== claim.workspaceKey ||
+        (state.activeWorkspaceExecutionHostId ?? null) !== claim.hostId)
+      ? claim
+      : null
+  }
+  const departedSelection = (state: AppState) =>
+    state.activeWorktreeId !== null &&
+    !isWorkspaceOwnedByThisWindow(state.activeWorktreeId, state.activeWorkspaceExecutionHostId)
+  const activateAndRevealWorkspace = createOwnershipActivation(
+    unsubs,
+    () => reconcileSelection(),
+    () => {
+      const state = useAppStore.getState()
+      return (
+        state.workspaceSessionReady &&
+        state.activeView === 'terminal' &&
+        (isTabWindow() ? !!pendingTabClaim(state) : departedSelection(state))
+      )
+    }
+  )
   let syncing = false
   const reconcileSelection = (): void => {
     if (syncing) {
@@ -105,19 +127,14 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
         if (state.activeView !== 'terminal') {
           state.setActiveView('terminal')
         }
-        const claim = currentWindowWorkspaceRef()
+        const claim = pendingTabClaim(state)
         if (claim) {
-          if (
-            state.activeWorktreeId !== claim.workspaceKey ||
-            (state.activeWorkspaceExecutionHostId ?? null) !== claim.hostId
-          ) {
-            activateAndRevealWorkspace(claim.workspaceKey, {
-              executionHostId: claim.hostId,
-              revealInSidebar: false,
-              fromOwnerRouting: true,
-              providesInitialSurface: true
-            })
-          }
+          activateAndRevealWorkspace(claim.workspaceKey, {
+            executionHostId: claim.hostId,
+            revealInSidebar: false,
+            fromOwnerRouting: true,
+            providesInitialSurface: true
+          })
         }
         return
       }
@@ -126,11 +143,7 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
         return
       }
       const activeId = state.activeWorktreeId
-      if (
-        state.activeView === 'terminal' &&
-        activeId !== null &&
-        !isWorkspaceOwnedByThisWindow(activeId, state.activeWorkspaceExecutionHostId)
-      ) {
+      if (state.activeView === 'terminal' && activeId !== null && departedSelection(state)) {
         const successor = pickOwnedSuccessorWorkspace(state, activeId)
         if (successor) {
           activateAndRevealWorkspace(successor.id, {

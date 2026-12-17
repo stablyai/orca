@@ -194,15 +194,15 @@ export function buildComposerCardProps(state: ComposerModel) {
       existingBranchWorkspace && !isProjectGroupTarget
         ? () => {
             const { activeModal, modalData } = useAppStore.getState()
-            navigateWithActivation(({ activateAndRevealWorktree }) => {
+            const isCurrent = () => {
               const current = useAppStore.getState()
-              if (
-                state.isSubmissionCancelled() ||
-                current.activeModal !== activeModal ||
-                current.modalData !== modalData
-              ) {
-                return
-              }
+              return (
+                !state.isSubmissionCancelled() &&
+                current.activeModal === activeModal &&
+                current.modalData === modalData
+              )
+            }
+            navigateWithActivation(({ activateAndRevealWorktree }) => {
               if (
                 activateAndRevealWorktree(existingBranchWorkspace.id, {
                   executionHostId: attachmentTarget.hostId ?? undefined,
@@ -212,7 +212,7 @@ export function buildComposerCardProps(state: ComposerModel) {
                 state.closeModal()
                 state.onCreated?.()
               }
-            })
+            }, isCurrent)
           }
         : undefined,
     // Create multiple applies to Git worktrees; folder creation still closes afterward.
