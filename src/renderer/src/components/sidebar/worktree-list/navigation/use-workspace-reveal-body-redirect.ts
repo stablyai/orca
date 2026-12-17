@@ -7,6 +7,7 @@ import {
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { sidebarRevealTargetKey } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
 import { watchPendingSidebarRename } from './watch-pending-sidebar-rename'
 
@@ -65,17 +66,21 @@ export function useHeldWorkspaceRevealRequest(
         stopRename = watchHeldRename(cancel)
       }
     }
+    let folded = useAppStore.getState().collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
     const unsubscribe = subscribeAppStoreKeys(
-      ['pendingRevealWorktree', 'pendingRevealSidebarRow', 'renamingWorktreeId'],
+      ['pendingRevealWorktree', 'pendingRevealSidebarRow', 'renamingWorktreeId', 'collapsedGroups'],
       () => {
         const state = useAppStore.getState()
+        const nextFolded = state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
         if (
+          (owner === 'projects' && !folded && nextFolded) ||
           state.pendingRevealWorktree ||
           state.pendingRevealSidebarRow ||
           state.renamingWorktreeId
         ) {
           cancel()
         }
+        folded = nextFolded
       }
     )
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)

@@ -6,6 +6,8 @@ import {
   requestScrollToCurrentWorkspaceRevealAndRename,
   SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT
 } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
+import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import type { SidebarRevealTarget } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
 import { useHeldWorkspaceRevealRequest } from './use-workspace-reveal-body-redirect'
@@ -14,10 +16,10 @@ afterEach(cleanup)
 
 const project = { section: 'projects', worktreeId: 'same', executionHostId: 'local' } as const
 
-function holdRename(initial: SidebarRevealTarget = project) {
+function holdRequest(request: () => void, initial: SidebarRevealTarget = project) {
   let target = initial
   const { result } = renderHook(() => useHeldWorkspaceRevealRequest('projects', () => target))
-  requestScrollToCurrentWorkspaceRevealAndRename()
+  request()
   return {
     select(next: SidebarRevealTarget) {
       target = next
@@ -36,19 +38,19 @@ function holdRename(initial: SidebarRevealTarget = project) {
 }
 
 it('releases a rename once, only to the original host-qualified workspace', () => {
-  const current = holdRename()
+  const current = holdRequest(requestScrollToCurrentWorkspaceRevealAndRename)
   expect(current.release()).toEqual([{ target: { type: 'active-workspace' }, beginRename: true }])
   expect(current.release()).toEqual([])
 
-  const moved = holdRename()
+  const moved = holdRequest(requestScrollToCurrentWorkspaceRevealAndRename)
   moved.select({ ...project, executionHostId: 'ssh:remote' })
   expect(moved.release()).toEqual([])
 })
 
 it('a newer Bots reveal supersedes a held rename even if the original project is active again', () => {
   const bot = { section: 'bots', entryKey: 'local/bot', hostDown: false } as const
-  expect(holdRename(bot).release()).toEqual([])
-  const held = holdRename()
+  expect(holdRequest(requestScrollToCurrentWorkspaceRevealAndRename, bot).release()).toEqual([])
+  const held = holdRequest(requestScrollToCurrentWorkspaceRevealAndRename)
   held.select(bot)
   requestScrollToCurrentWorkspaceReveal()
   held.select(project)
@@ -56,14 +58,29 @@ it('a newer Bots reveal supersedes a held rename even if the original project is
 })
 
 it('drops a held rename on intervening input', () => {
-  const held = holdRename()
+  const held = holdRequest(requestScrollToCurrentWorkspaceRevealAndRename)
   document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
   expect(held.release()).toEqual([])
 })
 
 it('a directly requested rename supersedes the hold even if it completes before mount', () => {
-  const held = holdRename()
+  const held = holdRequest(requestScrollToCurrentWorkspaceRevealAndRename)
   appStoreActions.setRenamingWorktreeId('another')
   appStoreActions.setRenamingWorktreeId(null)
   expect(held.release()).toEqual([])
+})
+
+it('a later Projects fold supersedes a reveal, but a reveal requested while folded survives', () => {
+  const first = holdRequest(requestScrollToCurrentWorkspaceReveal)
+  const { collapsedGroups } = useAppStore.getState()
+  useAppStore.setState({
+    collapsedGroups: new Set([...collapsedGroups, PROJECTS_SECTION_GROUP_KEY])
+  })
+  try {
+    expect(first.release()).toEqual([])
+    const next = holdRequest(requestScrollToCurrentWorkspaceReveal)
+    expect(next.release()).toHaveLength(1)
+  } finally {
+    useAppStore.setState({ collapsedGroups })
+  }
 })

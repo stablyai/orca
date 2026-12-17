@@ -51,6 +51,7 @@ export function renderSmartWorkspaceNameInput(
     selectedEmojiSuggestion,
     handleEmojiSelect,
     open,
+    resultsListRef,
     rows,
     resolvedCommandValue,
     handleSelect,
@@ -288,7 +289,11 @@ export function renderSmartWorkspaceNameInput(
               const row = rows.find((entry) => entry.value === resolvedCommandValue)
               if (row) {
                 event.preventDefault()
-                handleSelect(row)
+                event.stopPropagation()
+                // Search can finish before the lazy CommandList commits, or after an import error.
+                if (resultsListRef.current) {
+                  handleSelect(row)
+                }
                 return
               }
             }

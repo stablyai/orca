@@ -1,6 +1,8 @@
 import { useCallback, useMemo } from 'react'
 import type React from 'react'
-import { useWorktreeListKeyboardNavigation } from '../navigation/use-keyboard'
+import { useKeyboardViewport } from '../navigation/WorktreeListShortcutKeyboard'
+import { useWorkspaceNeighborPrewarm } from '../navigation/use-neighbor-prewarm'
+import { useSidebarKeyboardPreview } from '../navigation/sidebar-keyboard-cycle-state'
 import { resolveSidebarWorkspaceDeleteIntent } from '../navigation/sidebar-workspace-delete'
 import {
   handleSidebarListBlur,
@@ -15,13 +17,11 @@ export function useWorktreeViewportKeyboardNavigation(args: {
   markDirectScrollInput: () => void
 }) {
   const { props, scrollRef, markDirectScrollInput } = args
-  const navigation = useWorktreeListKeyboardNavigation({
+  useWorkspaceNeighborPrewarm(props)
+  const navigation = useKeyboardViewport({
     rows: props.rows,
-    activeWorktreeId: props.activeWorktreeId,
-    activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
     pinnedDisplayPolicy: props.pinnedDisplayPolicy,
     scrollRef,
-    activeModal: props.activeModal,
     markDirectScrollInput,
     onKeyboardSelect: props.onKeyboardSelect,
     focusedWorktree: props.focusedWorktree,
@@ -57,6 +57,9 @@ export function useWorktreeViewportKeyboardNavigation(args: {
   )
   return {
     containerProps,
-    keyboardPreview: navigation.keyboardPreview
+    keyboardPreview: useSidebarKeyboardPreview({
+      worktreeId: props.activeWorktreeId,
+      executionHostId: props.activeWorkspaceExecutionHostId
+    })
   }
 }

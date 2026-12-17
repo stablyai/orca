@@ -137,7 +137,6 @@ const WorktreeList = React.memo(function WorktreeList({
     toggleCollapsedGroup: toggleGroup,
     setCollapsedGroups
   } = getAppStoreState()
-  const activeModal = useAppStoreKey('activeModal')
   const pendingRevealWorktree = useAppStoreKey('pendingRevealWorktree')
   const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
   const collapsedGroups = useAppStoreKey('collapsedGroups')
@@ -357,7 +356,6 @@ const WorktreeList = React.memo(function WorktreeList({
         handleDeleteProjectGroup={projectGroupDialogs.handleDeleteProjectGroup}
         handleRefreshProjectGroup={projectGroupDialogs.handleRefreshProjectGroup}
         handleCreateFolderWorkspace={handleCreateFolderWorkspace}
-        activeModal={activeModal}
         pendingRevealWorktree={pendingRevealWorktree}
         pendingRevealSidebarRow={pendingRevealSidebarRow}
         clearPendingRevealWorktreeId={clearPendingRevealWorktreeId}

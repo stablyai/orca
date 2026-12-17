@@ -1,4 +1,4 @@
-import { computeVisibleWorktrees } from './compute-visible-worktrees'
+import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
 
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
@@ -17,7 +17,6 @@ import { useAppStore } from '@/store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
-import { getSettingsFocusedExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   readHiddenVmCheckouts,
   withoutHiddenVmWorktrees
@@ -44,12 +43,15 @@ import {
   currentWindowProjectScope,
   isBotWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { readBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { computeBotWindowUnmountedRows } from '@/components/bots/bot-window-shortcut-targets'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import {
+  getWindowSidebarFilters,
   selectSidebarFilterState,
   sidebarHasActiveFilters
 } from '../controls/sidebar-filter-actions'
+import { NO_HIDDEN_PROJECTS } from '../../../../../../shared/project/catalog/hidden-projects'
 import { forEachRenderedWorkspaceRow } from '../navigation/worktree-sidebar-row-preference'
 
 export type VisibleWorktreeShortcutTarget = {
@@ -87,16 +89,16 @@ export function hasWorktreeViewportKeyboardHandler(): boolean {
 }
 
 /** The unmounted list's visible rows in sidebar sort order, ranked per host copy like the mounted list. */
-function computeUnmountedVisibleWorktrees(projectWindowScope?: ProjectWindowScope): Worktree[] {
-  if (projectWindowScope?.kind === 'pending') {
-    return []
-  }
-  const state = useAppStore.getState()
+function computeUnmountedVisibleWorktrees(
+  state: ReturnType<typeof useAppStore.getState>,
+  options: VisibleWorktreeOptions,
+  projectWindowScope?: ProjectWindowScope
+): Worktree[] {
   const allWorktrees = getIndexedAllWorktrees(selectWorktreesByRepo(state)).filter(
     (w) => !w.isArchived
   )
 
-  const repoMap = getIndexedRepoMap(state.repos)
+  const { repoMap, defaultHostId } = options
 
   let sortedKeys: string[]
 
@@ -120,11 +122,8 @@ function computeUnmountedVisibleWorktrees(projectWindowScope?: ProjectWindowScop
   }
 
   const visibleHostIds = getVisibleWorkspaceHostIdSet(state)
-  const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
-  const baseOptions = buildVisibleWorktreeOptionsFromState(state, readRuntimeStatuses(), repoMap)
   const visible = computeVisibleWorktrees(selectWorktreesByRepo(state), sortedKeys, {
-    ...baseOptions,
-    ...(projectWindowScope ? { filterRepoIds: [], hidePoppedOutWorkspaces: false } : {}),
+    ...options,
     sortedByHostIdentity: true
   }).filter(
     (worktree) =>
@@ -141,6 +140,8 @@ function computeUnmountedVisibleWorktrees(projectWindowScope?: ProjectWindowScop
     scope: projectWindowScope,
     allWorktrees: withoutHidden,
     repoOf: createHostScopedRepoOf(state.repos, repoMap),
+    worktreeLineageById: options.worktreeLineageById,
+    lineageParentIdentities: options.lineageParentIdentities,
     defaultHostId
   }).scopedWorktrees
 }
@@ -164,16 +165,29 @@ export function computeUnmountedSidebarRows(): HostSectionRow[] {
   const actsAsMain = canHidePoppedOut({ effectiveWindowKey: thisWindowKey })
   const hidePoppedOut = state.hidePoppedOutWorkspaces === true && actsAsMain
   const ownership = getWindowOwnershipIndex()
-  const visibleWorktrees = computeUnmountedVisibleWorktrees(projectScope)
-  const rawRows = computeRenderedSidebarRows(
-    state,
-    readRuntimeStatuses(),
-    visibleWorktrees,
-    projectScope,
-    projectScope
-      ? undefined
-      : { hidePoppedOutWorkspaces: hidePoppedOut, windowOwnership: ownership, thisWindowKey }
-  )
+  const statuses = readRuntimeStatuses()
+  const repoMap = getIndexedRepoMap(state.repos)
+  const isTab = projectScope?.kind === 'tab'
+  const botListedWorktreeIdentities = isTab
+    ? undefined
+    : readBotListedWorktreeIdentities(state, statuses)
+  const options = {
+    ...buildVisibleWorktreeOptionsFromState(state, statuses, repoMap),
+    ...getWindowSidebarFilters(selectSidebarFilterState(state), projectScope),
+    hidePoppedOutWorkspaces: !projectScope && hidePoppedOut,
+    botListedWorktreeIdentities,
+    ...(isTab ? { hiddenProjects: NO_HIDDEN_PROJECTS } : {})
+  }
+  const visibleWorktrees = computeUnmountedVisibleWorktrees(state, options, projectScope)
+  const rawRows = computeRenderedSidebarRows(state, statuses, visibleWorktrees, projectScope, {
+    botListedWorktreeIdentities,
+    pairedDeviceIdsByEnvironment: options.hideWorkspacesFromOtherDevices
+      ? options.pairedDeviceIdsByEnvironment
+      : undefined,
+    hidePoppedOutWorkspaces: !projectScope && hidePoppedOut,
+    windowOwnership: ownership,
+    thisWindowKey
+  })
   if (projectScope) {
     return filterRowsForProjectWindow(rawRows, projectScope)
   }
@@ -183,7 +197,7 @@ export function computeUnmountedSidebarRows(): HostSectionRow[] {
     groupBy: state.groupBy,
     thisWindowKey,
     ownership,
-    repoMap: getIndexedRepoMap(state.repos),
+    repoMap,
     repos: state.repos,
     collapsedGroups: state.collapsedGroups,
     hasFilters: sidebarHasActiveFilters(selectSidebarFilterState(state), {

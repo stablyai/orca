@@ -1,40 +1,31 @@
-import { useRef } from 'react'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { getPinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
-import { computeUnmountedSidebarRows } from '../listing/visible-worktrees'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { selectSidebarCycleOrigin } from './sidebar-keyboard-cycle-state'
-import { useWorktreeListKeyboardNavigation } from './use-keyboard'
+import React, { createContext, useContext, useLayoutEffect } from 'react'
+import { useWorktreeListKeyboardNavigation, type KeyboardViewport } from './use-keyboard'
 
-const NO_ROWS: HostSectionRow[] = []
-const ignoreScrollInput = (): void => {}
+const KeyboardContext = createContext<ReturnType<typeof useWorktreeListKeyboardNavigation> | null>(
+  null
+)
 
-/** Until the viewport mounts, keep both sections in the cycle and read pending rows only on a step. */
+/** One shortcut and repeat owner, even when the list suspends or shows Retry. */
 export function WorktreeListShortcutKeyboard({
+  children,
   onPendingFocus
 }: {
+  children: React.ReactNode
   onPendingFocus?: () => void
-}): null {
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const activeWorktreeId = useAppStoreFields(
-    ['activeView', 'activeWorkspaceKey', 'activeWorktreeId'],
-    selectSidebarCycleOrigin
-  )
-  const activeWorkspaceExecutionHostId = useAppStoreKey(
-    'activeWorkspaceExecutionHostId',
-    (activeWorkspaceExecutionHostId) => activeWorkspaceExecutionHostId ?? null
-  )
-  const activeModal = useAppStoreKey('activeModal')
-  useWorktreeListKeyboardNavigation({
-    rows: NO_ROWS,
-    activeWorktreeId,
-    activeWorkspaceExecutionHostId,
-    pinnedDisplayPolicy: useAppStoreKey('settings', getPinnedWorktreeDisplayPolicy),
-    readPendingRows: onPendingFocus ? computeUnmountedSidebarRows : undefined,
-    onPendingFocus,
-    scrollRef,
-    activeModal,
-    markDirectScrollInput: ignoreScrollInput
-  })
-  return null
+}): React.JSX.Element {
+  const navigation = useWorktreeListKeyboardNavigation(onPendingFocus)
+  return <KeyboardContext.Provider value={navigation}>{children}</KeyboardContext.Provider>
+}
+
+export function useKeyboardViewport(viewport: KeyboardViewport) {
+  const navigation = useContext(KeyboardContext)
+  if (!navigation) {
+    throw new Error('Worktree viewport requires WorktreeListShortcutKeyboard')
+  }
+  const { setViewport } = navigation
+  useLayoutEffect(() => {
+    setViewport(viewport)
+    return () => setViewport(null)
+  }, [setViewport, viewport])
+  return navigation
 }

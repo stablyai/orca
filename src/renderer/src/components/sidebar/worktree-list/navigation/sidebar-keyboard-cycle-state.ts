@@ -1,8 +1,8 @@
 // What the Previous/Next workspace shortcut and both sidebar sections must read alike: the workspace
 // a step starts from, whether Bots is in the sidebar, and a held key's preview.
 import { useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
@@ -43,6 +43,13 @@ export function readSidebarCycleOrigin(
   }
 }
 
+export function useSidebarCycleOrigin(): SidebarCycleOrigin {
+  return useAppStoreFields(
+    ['activeView', 'activeWorkspaceKey', 'activeWorktreeId', 'activeWorkspaceExecutionHostId'],
+    useShallow(readSidebarCycleOrigin)
+  )
+}
+
 /** A held Previous/Next key's preview: the row it is on, and the workspace the hold started from. */
 export type SidebarKeyboardPreview = {
   worktreeId: string
@@ -70,28 +77,27 @@ function subscribePreview(listener: () => void): () => void {
 // A valid preview elsewhere suppresses the open row without changing on every repeat.
 const elsewhere = Object.freeze({ worktreeId: null, executionHostId: null, botEntryKey: undefined })
 
-export function useSidebarKeyboardPreview(): SidebarKeyboardPreview | null {
-  return usePreviewSelection((preview) => preview)
+export function useSidebarKeyboardPreview(
+  origin: SidebarCycleOrigin
+): SidebarKeyboardPreview | null {
+  return usePreviewSelection(origin, (preview) => preview)
 }
 
 export function useRowKeyboardPreview(
   includes: ((preview: SidebarKeyboardPreview) => boolean) | null
 ): SidebarKeyboardPreview | typeof elsewhere | null {
-  return usePreviewSelection((preview) =>
+  return usePreviewSelection(useSidebarCycleOrigin(), (preview) =>
     !preview || !includes ? null : includes(preview) ? preview : elsewhere
   )
 }
 
-function usePreviewSelection<T>(select: (preview: SidebarKeyboardPreview | null) => T): T {
-  const worktreeId = useAppStore(selectSidebarCycleOrigin)
-  const executionHostId = useAppStoreKey(
-    'activeWorkspaceExecutionHostId',
-    (activeWorkspaceExecutionHostId) => activeWorkspaceExecutionHostId ?? null
-  )
+function usePreviewSelection<T>(
+  origin: SidebarCycleOrigin,
+  select: (preview: SidebarKeyboardPreview | null) => T
+): T {
   const read = (): T =>
     select(
-      keyboardPreview &&
-        isSidebarCycleOriginCurrent(keyboardPreview.from, { worktreeId, executionHostId })
+      keyboardPreview && isSidebarCycleOriginCurrent(keyboardPreview.from, origin)
         ? keyboardPreview
         : null
     )

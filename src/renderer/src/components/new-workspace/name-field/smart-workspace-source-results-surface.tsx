@@ -46,7 +46,11 @@ export function SmartWorkspaceSourceResults({
           />
         </div>
       ) : null}
-      <SmartWorkspaceSourceResultList model={controller} onSelect={controller.handleSelect} />
+      <SmartWorkspaceSourceResultList
+        listRef={controller.resultsListRef}
+        model={controller}
+        onSelect={controller.handleSelect}
+      />
     </>
   )
 }

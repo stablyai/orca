@@ -25,6 +25,7 @@ import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-
 
 export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFieldProps) {
   const t = useTranslate()
+  const resultsListRef = useRef<HTMLDivElement>(null)
   const search = useWorkItemSourceSearch({
     ...props,
     defaultLinearWorkspaceId: 'all',
@@ -139,6 +140,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   const jiraRelayedWslMachine = useJiraRelayedWslMachine(props.jiraSourceContext)
   return {
     ...foundation,
+    resultsListRef,
     jiraRelayedWslMachine,
     ...actions,
     ...copy,

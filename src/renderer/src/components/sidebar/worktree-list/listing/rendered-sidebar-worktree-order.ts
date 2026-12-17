@@ -36,11 +36,11 @@ import { buildSidebarHostOptions } from '../controls/sidebar-host-options'
 import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
 import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import {
-  filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
   filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { visibleSidebarFolders } from './use-host-visible-scope'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
@@ -62,7 +62,9 @@ export function computeRenderedSidebarRows(
   statuses: RuntimeStatuses,
   visibleWorktrees: readonly Worktree[],
   projectWindowScope?: ProjectWindowScope,
-  poppedOutFilter?: {
+  visibility?: {
+    readonly botListedWorktreeIdentities?: ReadonlySet<string>
+    readonly pairedDeviceIdsByEnvironment?: ReadonlyMap<string, string>
     readonly hidePoppedOutWorkspaces: boolean
     readonly windowOwnership: WindowOwnershipLookup
     readonly thisWindowKey: string
@@ -106,13 +108,13 @@ export function computeRenderedSidebarRows(
     defaultHostId
   )
   const visibleRepos =
-    !projectWindowScope && poppedOutFilter
+    !projectWindowScope && visibility
       ? withoutPoppedOutRepos(
           hostVisibleRepos,
-          poppedOutFilter.hidePoppedOutWorkspaces,
-          poppedOutFilter.windowOwnership,
+          visibility.hidePoppedOutWorkspaces,
+          visibility.windowOwnership,
           defaultHostId,
-          poppedOutFilter.thisWindowKey
+          visibility.thisWindowKey
         )
       : hostVisibleRepos
   // The mounted list's notice inputs: their rows decide which host sections exist.
@@ -162,19 +164,19 @@ export function computeRenderedSidebarRows(
       projectHostSetups: projection.setups,
       groupingSettings: getProjectGroupingSettings(state.settings)
     },
-    folderWorkspaces: projectWindowScope
-      ? scopedFolderWorkspaces
-      : withoutPoppedOutFolderWorkspaces(
-          filterFolderWorkspacesForVisibleHosts(
-            selectFolderWorkspaces(state),
-            projectGroups,
-            visibleHostIdSet,
-            defaultHostId
-          ),
-          poppedOutFilter?.hidePoppedOutWorkspaces,
-          poppedOutFilter?.windowOwnership,
-          poppedOutFilter?.thisWindowKey
-        ),
+    folderWorkspaces: withoutPoppedOutFolderWorkspaces(
+      visibleSidebarFolders(
+        scopedFolderWorkspaces,
+        projectGroups,
+        visibleHostIdSet,
+        defaultHostId,
+        visibility?.botListedWorktreeIdentities,
+        visibility?.pairedDeviceIdsByEnvironment
+      ),
+      visibility?.hidePoppedOutWorkspaces,
+      visibility?.windowOwnership,
+      visibility?.thisWindowKey
+    ),
     // Why no hostLabelById: it only feeds display-only host context labels, never row order.
     defaultHostId,
     pinnedDisplayPolicy,

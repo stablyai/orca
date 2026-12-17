@@ -4,7 +4,10 @@ import {
   type WorkspaceRowFilters
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../../shared/workspace-view/workspace-host-visibility'
-import { withoutProjectAndHostFilters } from '../../../../../../shared/sidebar-list/project-window-scope'
+import {
+  withoutProjectAndHostFilters,
+  type ProjectWindowScope
+} from '../../../../../../shared/sidebar-list/project-window-scope'
 import type { AppState } from '../../../../store/types'
 import type {
   ExecutionHostId,
@@ -47,12 +50,12 @@ export function sidebarWorkspaceRowFilters(
   return options?.ignoreProjectAndHost ? withoutProjectAndHostFilters(filters) : filters
 }
 
-let cachedSidebarFilterState: Pick<AppState, keyof SidebarFilterState> | undefined
+type StoreFilters = Pick<AppState, keyof SidebarFilterState>
+
+let cachedSidebarFilterState: StoreFilters | undefined
 
 /** The store fields behind the sidebar filters, referentially stable while unchanged. */
-export function selectSidebarFilterState(
-  state: AppState
-): Pick<AppState, keyof SidebarFilterState> {
+export function selectSidebarFilterState(state: StoreFilters): StoreFilters {
   if (
     cachedSidebarFilterState &&
     cachedSidebarFilterState.showSleepingWorkspaces === state.showSleepingWorkspaces &&
@@ -86,6 +89,33 @@ export function selectSidebarFilterState(
     workspaceHostScope: state.workspaceHostScope
   }
   return cachedSidebarFilterState
+}
+
+export function getWindowSidebarFilters(
+  filterState: StoreFilters,
+  projectWindowScope?: ProjectWindowScope
+): StoreFilters {
+  const isTabScope = projectWindowScope?.kind === 'tab'
+  return projectWindowScope
+    ? {
+        ...filterState,
+        filterRepoIds: [],
+        visibleWorkspaceHostIds: null,
+        workspaceHostScope: 'all',
+        hidePoppedOutWorkspaces: false,
+        // Tab windows have no filter bar; inherited row filters must never hide the source workspace.
+        ...(isTabScope
+          ? {
+              showSleepingWorkspaces: true,
+              hideDefaultBranchWorkspace: false,
+              hideAutomationGeneratedWorkspaces: false,
+              hideCliCreatedWorkspaces: false,
+              hideDetachedHeadWorkspaces: false,
+              hideWorkspacesFromOtherDevices: false
+            }
+          : {})
+      }
+    : filterState
 }
 
 export function sidebarHasActiveFilters(

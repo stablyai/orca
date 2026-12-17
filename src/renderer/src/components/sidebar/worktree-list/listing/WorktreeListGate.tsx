@@ -12,7 +12,7 @@ import { WorktreeListShortcutKeyboard } from '../navigation/WorktreeListShortcut
 import { focusProjects } from '../navigation/focus-workspace-surface'
 import { useHeldWorkspaceRevealRequest } from '../navigation/use-workspace-reveal-body-redirect'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
-import { useSidebarWorktreeFilters } from './use-filters'
+import { useSidebarListFilters } from './use-sidebar-list-filters'
 import { setVisibleWorktreeShortcutTargets } from './visible-worktrees'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { WorktreeListChunk as Full, preloadWorktreeList } from './worktree-list-chunks'
@@ -73,13 +73,7 @@ function getFocusedEmptyStateButtonIndex(): number | null {
 }
 
 // Same box as the empty state, without its copy: rows are coming.
-function PendingListBody({
-  onShown,
-  onPendingFocus
-}: {
-  onShown: (shown: boolean) => void
-  onPendingFocus: () => void
-}): React.JSX.Element {
+function PendingListBody({ onShown }: { onShown: (shown: boolean) => void }): React.JSX.Element {
   useLayoutEffect(() => {
     onShown(true)
     return () => onShown(false)
@@ -89,21 +83,26 @@ function PendingListBody({
       data-worktree-sidebar-container
       data-contextual-tour-target="workspace-list"
       className="relative min-h-0 flex-1"
-    >
-      <WorktreeListShortcutKeyboard onPendingFocus={onPendingFocus} />
-    </div>
+    />
   )
 }
 
 function GateEmptyState({
-  onUnmountFocus,
-  ...props
-}: React.ComponentProps<typeof SidebarWorktreeListEmptyState> & {
+  onUnmountFocus
+}: {
   onUnmountFocus: (index: number | null) => void
 }): React.JSX.Element {
+  const { hasFilters, clearFilters } = useSidebarListFilters()
+  const projectWindowScope = useCurrentWindowProjectScope()
   // Layout cleanup runs before React detaches the node, while its button still holds focus.
   useLayoutEffect(() => () => onUnmountFocus(getFocusedEmptyStateButtonIndex()), [onUnmountFocus])
-  return <SidebarWorktreeListEmptyState {...props} />
+  return (
+    <SidebarWorktreeListEmptyState
+      hasFilters={hasFilters}
+      onClearFilters={clearFilters}
+      projectWindowScope={projectWindowScope}
+    />
+  )
 }
 
 /**
@@ -117,8 +116,6 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
     (s) => s.repos.length > 0 || s.projectGroups.length > 0 || selectFolderWorkspaces(s).length > 0
   )
   const startupCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
-  const { hasFilters, clearFilters } = useSidebarWorktreeFilters()
-  const projectWindowScope = useCurrentWindowProjectScope()
   // Sticky: the full list owns its dialogs and selection, so it never unmounts back to the gate.
   const [full, setFull] = useState(Full.isLoaded)
   const [viewportPending, setViewportPending] = useState<boolean | null>(null)
@@ -215,6 +212,17 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
   const focusWhenReady = useCallback(() => {
     pendingFocus.current = 'list'
   }, [])
+  const focusPendingProjects = useCallback(() => {
+    // A folded Retry screen cannot recover until the user can reach its button.
+    const retry = document.querySelector<HTMLElement>(
+      '[data-sidebar-projects-list] [role="alert"] button'
+    )
+    if (retry) {
+      focusProjects(() => retry)
+    } else {
+      focusWhenReady()
+    }
+  }, [focusWhenReady])
   const captureEmptyStateFocus = useCallback((index: number | null) => {
     pendingFocus.current = index
   }, [])
@@ -223,13 +231,14 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
     viewportPending ||
     awaitingChunk ||
     (listed && !full)
-  const fallback = <PendingListBody onShown={setAwaitingChunk} onPendingFocus={focusWhenReady} />
+  const fallback = <PendingListBody onShown={setAwaitingChunk} />
   let body: React.ReactNode
   if (full) {
     body = (
       <RecoverableRenderErrorBoundary
         boundaryId="sidebar.worktree-list"
         surface="sidebar"
+        onReset={focusWhenReady}
         compact
         className="min-h-0 flex-1"
       >
@@ -245,19 +254,14 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
   } else if (listed) {
     body = fallback
   } else {
-    body = (
-      <GateEmptyState
-        onUnmountFocus={captureEmptyStateFocus}
-        hasFilters={hasFilters}
-        onClearFilters={clearFilters}
-        projectWindowScope={projectWindowScope}
-      />
-    )
+    body = <GateEmptyState onUnmountFocus={captureEmptyStateFocus} />
   }
   return (
     <>
       {visible && pending ? <SidebarLoadingStatus section="workspaces" /> : null}
-      {body}
+      <WorktreeListShortcutKeyboard onPendingFocus={waiting ? focusPendingProjects : undefined}>
+        {body}
+      </WorktreeListShortcutKeyboard>
     </>
   )
 }

@@ -22,8 +22,6 @@ const SourceResults = lazyWithPreload(
   { reloadKey: 'smart-workspace-source-results' }
 )
 
-const renderNoResults = (): null => null
-
 function SmartWorkspaceSourcePopover({
   controller,
   t,
@@ -69,7 +67,18 @@ function SmartWorkspaceSourcePopover({
         surface="modal"
         // Reopening retries a chunk that failed to load.
         resetKey={sourcesOpen}
-        fallback={renderNoResults}
+        onReset={() => localInputRef.current?.focus({ preventScroll: true })}
+        fallback={({ reset }) => (
+          <div role="alert" className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+            {t(
+              'auto.components.error.boundaries.RecoverableRenderErrorBoundary.ab855c11f4',
+              'This part of Orca hit an error.'
+            )}
+            <Button type="button" variant="outline" size="xs" onClick={reset}>
+              {t('common.retry', 'Retry')}
+            </Button>
+          </div>
+        )}
       >
         <SourceResults.WithFallback
           fallback={null}
