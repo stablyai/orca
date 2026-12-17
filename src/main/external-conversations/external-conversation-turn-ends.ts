@@ -76,16 +76,22 @@ export function turnWithoutShownQuestion(
   return stripped ? { ...turn, ...stripped, promptShown: true } : turn
 }
 
+export function readTurnWithoutShown(
+  news: Extract<ChatNews, { kind: 'turn-ended' }>,
+  shownIds: ReadonlySet<string> | undefined
+): Promise<EndedChatTurn> {
+  return news.readTurn().then((turn) => turnWithoutShownQuestion(turn, shownIds))
+}
+
 /** Its reply posts after the owner's words: held while their post failed, until Retry or Dismiss,
  *  across a restart too. A quiet result still ends the turn, with no words. */
 export function endMirroredTurn(
   end: ChatTurnEnd,
   mirrored: SlackMirrorTurn,
   link: ExternalConversationLink,
-  shownAsyncIds?: (paneKey: string) => ReadonlySet<string>
+  shownAsyncIds?: ReadonlySet<string>
 ): void {
-  void end.news.readTurn().then(async (rawRead) => {
-    const read = turnWithoutShownQuestion(rawRead, shownAsyncIds?.(end.ended.paneKey))
+  void readTurnWithoutShown(end.news, shownAsyncIds).then(async (read) => {
     if (!end.current()) {
       return
     }

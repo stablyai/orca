@@ -1,4 +1,3 @@
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type {
   ConversationEvent,
   ConversationSnapshot,
@@ -52,16 +51,11 @@ function withoutAudienceOnly(entry: ConversationSnapshot['conversations'][number
  */
 export class WatchAudiences {
   private local = 0
-  private cloudWatches = 0
   private generation = 0
 
   constructor(private readonly cloud: () => boolean) {}
 
   readonly any = (): boolean => this.local > 0 || this.cloud()
-
-  /** Whether a connected cloud watch receives `prompt`. */
-  readonly cloudReceives = (prompt: ConnectorPrompt): boolean =>
-    this.cloudWatches > 0 && (this.cloud() || prompt.raisedBy !== 'orca')
 
   /** A watch begun through `start`; `watched` runs once it has begun. */
   watch(
@@ -80,32 +74,31 @@ export class WatchAudiences {
     listener: ConversationWatchListener,
     start: (listener: ConversationWatchListener) => () => void
   ): () => void {
-    const wrapped: ConversationWatchListener = host.localBridge
-      ? standingPrompts(listener)
-      : (event) => {
-          if (this.cloud()) {
-            listener(event)
-          } else if (event.kind === 'snapshot') {
-            listener({ ...event, conversations: event.conversations.map(withoutAudienceOnly) })
-          } else if (!audienceOnly(event)) {
-            listener(event)
-          }
+    if (!host.localBridge) {
+      return start((event) => {
+        if (this.cloud()) {
+          listener(event)
+        } else if (event.kind === 'snapshot') {
+          listener({ ...event, conversations: event.conversations.map(withoutAudienceOnly) })
+        } else if (!audienceOnly(event)) {
+          listener(event)
         }
-    const kind = host.localBridge ? 'local' : 'cloudWatches'
+      })
+    }
     // Counted before the watch's snapshot, which reads it.
     const generation = this.generation
-    this[kind] += 1
+    this.local += 1
     let release: (() => void) | null = null
     try {
-      release = start(wrapped)
+      release = start(standingPrompts(listener))
     } finally {
       if (!release) {
-        this[kind] -= 1
+        this.local -= 1
       }
     }
     return () => {
       if (release && generation === this.generation) {
-        this[kind] -= 1
+        this.local -= 1
       }
       release?.()
       release = null
@@ -117,7 +110,6 @@ export class WatchAudiences {
     events?.reset()
     this.generation += 1
     this.local = 0
-    this.cloudWatches = 0
   }
 }
 

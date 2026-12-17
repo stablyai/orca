@@ -14,6 +14,7 @@ import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questi
 import { createIMessageBridge } from '../imessage/imessage-bridge'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { ConnectorPromptCards } from './connector-prompt-cards'
+import { promptPublicationFor } from './external-conversation-prompt-publication'
 import { asLocalBridge } from './external-conversation-watch-audiences'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
@@ -116,7 +117,7 @@ function createRig(options?: {
   conversation?: ConversationKey
   bot?: ExternalConversationLink['bot']
   localBridge?: boolean
-  postCard?: boolean
+  postCard?: boolean | (() => Promise<{ id: string } | null>)
 }) {
   const db = new OrchestrationDb(':memory:')
   const conversation = options?.conversation ?? THREAD
@@ -160,6 +161,7 @@ function createRig(options?: {
   let skippedThrough: string | undefined
   let working = false
   let failSend = false
+  let holdNextSend: Promise<void> | null = null
   let row: AgentStatusIpcPayload | null = null
   const sentTexts: string[] = []
   const sentBodies: Record<string, unknown>[] = []
@@ -221,6 +223,11 @@ function createRig(options?: {
         beforeRun?: () => void
       }
     ) => {
+      if (holdNextSend) {
+        const gate = holdNextSend
+        holdNextSend = null
+        await gate
+      }
       if (failSend) {
         throw new Error('runtime_disconnected')
       }
@@ -301,7 +308,12 @@ function createRig(options?: {
   const retired: { id: string; kind: string }[] = []
   let cardSeq = 0
   const ops = {
-    post: async () => (options?.postCard === false ? null : { id: `card-${++cardSeq}` }),
+    post: async () =>
+      typeof options?.postCard === 'function'
+        ? options.postCard()
+        : options?.postCard === false
+          ? null
+          : { id: `card-${++cardSeq}` },
     retire: async (list: readonly { id: string }[], why: { kind: string }) => {
       for (const c of list) {
         retired.push({ id: c.id, kind: why.kind })
@@ -314,7 +326,7 @@ function createRig(options?: {
   const unwatch = seam.watch(watchHost, (event) => {
     if (event.kind !== 'snapshot') {
       events.push(event)
-      pendingHandlers.push(cards.handle(event, ops))
+      pendingHandlers.push(cards.handle(event, ops).catch(() => false))
     }
   })
 
@@ -329,6 +341,11 @@ function createRig(options?: {
     retired,
     setFailSend: (value: boolean) => {
       failSend = value
+    },
+    holdNextSend: () => {
+      const deferred = Promise.withResolvers<void>()
+      holdNextSend = deferred.promise
+      return deferred.resolve
     },
     flush: async () => {
       await Promise.all(pendingHandlers.splice(0))
@@ -646,6 +663,170 @@ describe('non-blocking async question state rule', () => {
 
     expect(r.events.filter((e) => e.kind === 'prompt')).toEqual([])
     expect(r.takeSnapshot().conversations[0]?.prompt).toBeNull()
+  })
+
+  it('refuses a queued button answer when an earlier typed message closes the question first', async () => {
+    const r = (active = createRig())
+    await r.startTurn()
+    r.ask('ask-race-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+    await r.flush()
+
+    const releaseTyped = r.holdNextSend()
+    const typed = r.seam.send(r.host, THREAD, 'typed-m-1', { text: 'Actually go with Blue' })
+    const button = r.seam.answer(r.host, THREAD, 'ask-race-1', '1')
+    releaseTyped()
+
+    expect(await typed).toEqual({ outcome: 'accepted' })
+    expect(await button).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
+    expect(r.sentTexts).toEqual(['Ask me a color', 'Actually go with Blue'])
+  })
+
+  it('keeps turn-end fallback text when a card post is still pending and later fails, or a cloud delivery has no 2xx receipt', async () => {
+    // Pending local card post that rejects after turn end still delivers turn-end fallback text.
+    const postDeferred = Promise.withResolvers<{ id: string } | null>()
+    const localRig = (active = createRig({
+      conversation: { source: 'telegram', externalId: 'telegram:bot-1:42:dm' },
+      localBridge: true,
+      postCard: () => postDeferred.promise
+    }))
+    await localRig.startTurn()
+    localRig.ask('ask-late-fail-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+    await localRig.endTurn()
+    postDeferred.reject(new Error('telegram_timeout'))
+    await localRig.flush()
+
+    expect(localRig.events.find((e) => e.kind === 'turn-ended')).toMatchObject({
+      lastAssistantMessage: 'Pick a color?\n- Red\n- Blue'
+    })
+    localRig.cleanup()
+    active = null
+
+    // Cloud prompt without a 2xx delivery receipt keeps fallback text; a 2xx receipt suppresses it.
+    const unconfirmed = (active = createRig({ postCard: false }))
+    await unconfirmed.startTurn()
+    unconfirmed.ask('ask-cloud-fail-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+    const failedEvent = unconfirmed.events.find((e) => e.kind === 'prompt')
+    expect(failedEvent && failedEvent.kind === 'prompt').toBe(true)
+    if (failedEvent?.kind === 'prompt') {
+      promptPublicationFor(failedEvent)!.start(failedEvent.prompt)(500)
+    }
+    await unconfirmed.endTurn()
+    await unconfirmed.flush()
+    expect(unconfirmed.events.find((e) => e.kind === 'turn-ended')).toMatchObject({
+      lastAssistantMessage: 'Pick a color?\n- Red\n- Blue'
+    })
+    unconfirmed.cleanup()
+    active = null
+
+    const confirmed = (active = createRig({ postCard: false }))
+    await confirmed.startTurn()
+    confirmed.ask('ask-cloud-ok-1', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+    const okEvent = confirmed.events.find((e) => e.kind === 'prompt')
+    expect(okEvent && okEvent.kind === 'prompt').toBe(true)
+    if (okEvent?.kind === 'prompt') {
+      promptPublicationFor(okEvent)!.start(okEvent.prompt)(200)
+    }
+    await confirmed.endTurn()
+    await confirmed.flush()
+    const okTurnEnd = confirmed.events.find((e) => e.kind === 'turn-ended')
+    expect(
+      okTurnEnd && 'lastAssistantMessage' in okTurnEnd ? okTurnEnd.lastAssistantMessage : undefined
+    ).toBeUndefined()
+  })
+
+  it('confirms iMessage 2-option async question only after transport submits the choice', async () => {
+    const key = { source: 'imessage' as const, externalId: 'imessage:gen-demo-2' }
+    const binding = {
+      generation: 'gen-demo-2',
+      botId: 'bot-demo-1',
+      owner: '+15550100',
+      dedicated: false,
+      address: '+15550100',
+      accountId: 'imessage-acct-2',
+      deliveryUnknown: false,
+      pause: null
+    }
+    const bot = () => ({
+      id: 'bot-demo-1',
+      name: 'Scout',
+      agent: 'codex' as const,
+      paused: false,
+      members: []
+    })
+
+    // Turn ends before iMessage posts the choice: fallback text must stay.
+    const unsubmitted = (active = createRig({
+      conversation: key,
+      localBridge: true,
+      postCard: false
+    }))
+    const bridgeA = createIMessageBridge(binding, {
+      bot,
+      host: () => unsubmitted.host,
+      seam: unsubmitted.seam,
+      journal: () => null,
+      call: async () => ({ outcome: 'deferred' as const }),
+      now: () => 2_000
+    })
+    try {
+      await unsubmitted.startTurn()
+      unsubmitted.ask('ask-imsg-2opt-unposted', [
+        { title: 'Pick a color?', options: ['Red', 'Blue'] }
+      ])
+      await unsubmitted.flush()
+      await unsubmitted.endTurn()
+      await unsubmitted.flush()
+      expect(unsubmitted.events.find((e) => e.kind === 'turn-ended')).toMatchObject({
+        lastAssistantMessage: 'Pick a color?\n- Red\n- Blue'
+      })
+    } finally {
+      bridgeA.stop()
+      unsubmitted.cleanup()
+      active = null
+    }
+
+    // Once iMessage poll submits the choice before turn end, fallback text is omitted.
+    const submitted = (active = createRig({
+      conversation: key,
+      localBridge: true,
+      postCard: false
+    }))
+    const bridgeB = createIMessageBridge(binding, {
+      bot,
+      host: () => submitted.host,
+      seam: submitted.seam,
+      journal: () => ({
+        read: async () => [
+          {
+            account: key.externalId,
+            deliveryId: 'imsg-del-1',
+            conversation: key,
+            sessionId: SESSION_ID,
+            epoch: 'e1',
+            messageId: 'm1',
+            queued: false
+          }
+        ],
+        readOwed: async () => [],
+        fillOutcomes: async () => true,
+        sent: async () => {}
+      }),
+      call: async (cmd) => (cmd.kind === 'scan' ? { rows: [] } : { outcome: 'submitted' as const }),
+      now: () => 2_000
+    })
+    try {
+      await submitted.startTurn()
+      submitted.ask('ask-imsg-2opt-posted', [{ title: 'Pick a color?', options: ['Red', 'Blue'] }])
+      await bridgeB.poll()
+      await submitted.endTurn()
+      await submitted.flush()
+      const ended = submitted.events.find((e) => e.kind === 'turn-ended')
+      expect(
+        ended && 'lastAssistantMessage' in ended ? ended.lastAssistantMessage : undefined
+      ).toBeUndefined()
+    } finally {
+      bridgeB.stop()
+    }
   })
 
   it('keeps multi-part and free-text-only questions as plain turn-end text without cards', async () => {

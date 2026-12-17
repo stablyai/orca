@@ -96,7 +96,6 @@ export type ConversationEventsDeps = {
   workLinks: (link: ExternalConversationLink) => Promise<ConnectorWorkLink[]>
   workerActivities: ConversationWorkersDeps['workerActivities']
   promptsAudience: () => boolean
-  cloudReceivesPrompt?: (prompt: ConnectorPrompt) => boolean
   mirrorTurn?: (sessionId: string) => SlackMirrorTurn | null
   actsForOf?: (sessionId: string) => ConnectorActsFor | undefined
   replyFill?: () => ConversationReplyFill | null

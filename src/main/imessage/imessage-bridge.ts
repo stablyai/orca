@@ -87,17 +87,14 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     if (!('prompt' in item)) {
       return
     }
-    if (
-      !item.prompt ||
-      ('answered' in item && item.answered) ||
-      ('closed' in item && item.closed)
-    ) {
+    if (!item.prompt) {
       pending = null
+    } else if (('answered' in item && item.answered) || ('closed' in item && item.closed)) {
+      if (pending?.prompt.promptId === item.prompt.promptId) {
+        pending = null
+      }
     } else if (pending?.prompt.promptId !== item.prompt.promptId) {
       pending = imessageChoice(item.prompt)
-      if (pending) {
-        seam.promptShown?.(key, pending.prompt.promptId)
-      }
     }
   }
   // A local bridge: it routes prompts by who raised them (asLocalBridge).
@@ -239,6 +236,9 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         const outcome = await post(owed.deliveryId, `prompt:${p.prompt.promptId}`, p.text)
         if (outcome === 'submitted') {
           p.expires = at + 300_000
+          if (pending === p) {
+            seam.promptShown?.(key, p.prompt.promptId)
+          }
         } else if (outcome === 'already-attempted' && pending === p) {
           pending = null
         }

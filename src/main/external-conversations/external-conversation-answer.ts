@@ -42,18 +42,19 @@ export async function answerConversation(
     return refused(botRefusal)
   }
   const deliverMessage = seam.send
-    ? (text: string) =>
+    ? (text: string, questionId: string) =>
         seam.send!(
           host,
           key,
           answer.deliveryId ?? `prompt-answer:${answer.promptId}:${randomUUID()}`,
           {
             text,
+            answerAsyncQuestionId: questionId,
             ...(answer.asker ? { asker: { ...answer.asker, text } } : {}),
             ...(answer.reply ? { reply: answer.reply } : {}),
             ...(answer.sent ? { sent: answer.sent } : {})
           }
-        ).catch(() => refused('agent_not_reachable'))
+        ).catch(() => ({ outcome: 'unknown' as const, reason: 'writer_failed' as const }))
     : undefined
   // The cloud knows of its own answer, so it is never told as answered in Orca. Taken before the
   // agent hears it: the agent may work on before the answer settles.

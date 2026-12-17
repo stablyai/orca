@@ -55,7 +55,7 @@ export function readJournalSqlObserver(
       context,
       work,
       input.authority,
-      Boolean(state.summary.openAsyncQuestion)
+      state.summary.openAsyncQuestion?.itemId ?? null
     )
   }
 }

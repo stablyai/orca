@@ -178,7 +178,6 @@ export class ExternalConversationSeam {
       host,
       chatDeliveries: this.chatDeliveries,
       promptsAudience: this.audiences.any,
-      cloudReceivesPrompt: this.audiences.cloudReceives,
       turnFacts: (chats) => this.turnFacts(chats)
     }))
     this.chatDeliveries.stopFollowing()

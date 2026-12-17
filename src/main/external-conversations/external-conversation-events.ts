@@ -1,10 +1,6 @@
 import { setPromptPublication } from './external-conversation-prompt-publication'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import {
-  cloudConversation,
-  type ConnectorActsFor,
-  type ConnectorPrompt
-} from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorActsFor } from '../../shared/connectors/connector-cloud-contract'
 import { liveLinkAgent } from './external-conversation-chat'
 import { isAsyncQuestionPrompt } from './external-conversation-async-questions'
 import { ChatTurns } from './external-conversation-chat-turns'
@@ -197,7 +193,6 @@ export class ConversationEvents {
         }
         if (prompt) {
           this.publishPrompt(entry, link, prompt.promptId, live !== null)
-          this.noteCloudAsync(link, prompt)
         }
         return entry
       })
@@ -231,7 +226,16 @@ export class ConversationEvents {
     withCursor: boolean
   ): void {
     const cursor = withCursor ? () => this.deps.promptCursor?.(link, promptId) : undefined
-    setPromptPublication(target, this.shown.offer(link, promptId, cursor))
+    const onDelivered = (delivered: Parameters<typeof isAsyncQuestionPrompt>[0]) => {
+      if (
+        isAsyncQuestionPrompt(delivered) &&
+        this.listeners.size > 0 &&
+        this.linkedFor(link.paneKey)?.link.sessionId === link.sessionId
+      ) {
+        this.confirmAsyncShown(link.paneKey, promptId)
+      }
+    }
+    setPromptPublication(target, this.shown.offer(link, promptId, cursor, onDelivered))
   }
 
   private syncAsync(paneKey: string, force = false): void {
@@ -255,16 +259,6 @@ export class ConversationEvents {
     }
   }
 
-  private noteCloudAsync(link: ExternalConversationLink, prompt: ConnectorPrompt): void {
-    if (
-      isAsyncQuestionPrompt(prompt) &&
-      cloudConversation(link) !== null &&
-      this.deps.cloudReceivesPrompt?.(prompt)
-    ) {
-      this.confirmedAsync.set(link.paneKey, prompt.promptId)
-    }
-  }
-
   private emit(event: ConversationEvent): void {
     this.answered.saw(event)
     if (event.kind === 'turn-started') {
@@ -277,7 +271,6 @@ export class ConversationEvents {
         const linked = this.linkedFor(event.paneKey)
         if (linked) {
           this.publishPrompt(event, linked.link, event.prompt.promptId, true)
-          this.noteCloudAsync(linked.link, event.prompt)
         }
       }
     }

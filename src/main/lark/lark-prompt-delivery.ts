@@ -176,6 +176,8 @@ export function handleLarkPromptSeamEvent(input: {
   })
 }
 
+const inFlightLarkAnswers = new WeakMap<LarkRouter, Set<string>>()
+
 export async function answerLarkPrompt(
   deps: {
     seam: () => ExternalConversationSeam | null
@@ -189,42 +191,58 @@ export async function answerLarkPrompt(
   actorOpenId: string,
   role?: 'owner' | 'member'
 ): Promise<boolean> {
-  const seam = deps.seam()
-  const actorName = deps.resolveActorName?.(prompt.appId, actorOpenId)
-  const delivery = seam
-    ? await seam.answer(
-        deps.host(),
-        { source: 'lark', externalId: prompt.externalId },
-        prompt.promptId,
-        optionId,
-        {
-          asker: {
-            userId: actorOpenId,
-            ...(actorName ? { name: actorName } : {}),
-            role: role ?? 'member',
-            text: optionId,
-            place: {
-              kind: prompt.isGroup ? 'channel' : 'direct_message',
-              id: prompt.chatId ?? prompt.externalId
-            },
-            context: []
-          },
-          reply: { account: larkReplyAccount(prompt.appId) }
-        }
-      )
-    : null
-  if (delivery?.outcome !== 'accepted') {
-    if (delivery?.outcome === 'refused' && delivery.reason === 'prompt_not_pending') {
-      deps.getRouter().promptCards.drop(prompt)
-    }
+  const router = deps.getRouter()
+  const cardKey = `${prompt.appId}:${prompt.openMessageId}`
+  let inFlight = inFlightLarkAnswers.get(router)
+  if (!inFlight) {
+    inFlight = new Set()
+    inFlightLarkAnswers.set(router, inFlight)
+  }
+  // Ignore concurrent duplicate clicks without dropping or retiring the open card.
+  if (inFlight.has(cardKey)) {
     return false
   }
-  void patchResolvedLarkPromptCard(
-    deps.getClient(prompt.appId),
-    prompt,
-    optionId,
-    actorOpenId,
-    deps.resolveActorName
-  )
-  return true
+  inFlight.add(cardKey)
+  try {
+    const seam = deps.seam()
+    const actorName = deps.resolveActorName?.(prompt.appId, actorOpenId)
+    const delivery = seam
+      ? await seam.answer(
+          deps.host(),
+          { source: 'lark', externalId: prompt.externalId },
+          prompt.promptId,
+          optionId,
+          {
+            asker: {
+              userId: actorOpenId,
+              ...(actorName ? { name: actorName } : {}),
+              role: role ?? 'member',
+              text: optionId,
+              place: {
+                kind: prompt.isGroup ? 'channel' : 'direct_message',
+                id: prompt.chatId ?? prompt.externalId
+              },
+              context: []
+            },
+            reply: { account: larkReplyAccount(prompt.appId) }
+          }
+        )
+      : null
+    if (delivery?.outcome !== 'accepted') {
+      if (delivery?.outcome === 'refused' && delivery.reason === 'prompt_not_pending') {
+        router.promptCards.drop(prompt)
+      }
+      return false
+    }
+    void patchResolvedLarkPromptCard(
+      deps.getClient(prompt.appId),
+      prompt,
+      optionId,
+      actorOpenId,
+      deps.resolveActorName
+    )
+    return true
+  } finally {
+    inFlight.delete(cardKey)
+  }
 }

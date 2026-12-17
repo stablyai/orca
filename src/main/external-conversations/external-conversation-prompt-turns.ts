@@ -76,9 +76,11 @@ export class PromptTurns {
       return null
     }
     const asyncQuestion = isAsyncQuestionPrompt(prompt)
-    const opener =
-      this.deps.turnOpener(link.sessionId) ??
-      (asyncQuestion ? (this.deps.asyncQuestionOpener?.(link.sessionId) ?? null) : null)
+    const opener = asyncQuestion
+      ? this.deps.asyncQuestionOpener
+        ? this.deps.asyncQuestionOpener(link.sessionId)
+        : this.deps.turnOpener(link.sessionId)
+      : this.deps.turnOpener(link.sessionId)
     const deliveryConv =
       opener?.body.kind === 'message' ? opener.body.connectorDelivery?.conversation : undefined
     const heard =

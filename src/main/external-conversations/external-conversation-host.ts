@@ -1,10 +1,7 @@
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type {
-  ConnectorActsFor,
-  ConnectorPrompt
-} from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorActsFor } from '../../shared/connectors/connector-cloud-contract'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ExternalConversationLinkStore } from './external-conversation-links'
 import type { ConversationPlaceNamer } from './external-conversation-place'
@@ -87,10 +84,9 @@ export function createSeamConversationEvents(params: {
   host: ExternalConversationHost
   chatDeliveries: ChatDeliveries
   promptsAudience: () => boolean
-  cloudReceivesPrompt: (prompt: ConnectorPrompt) => boolean
   turnFacts: (chats: ConversationChatHost | undefined) => ReturnType<typeof chatTurnFacts>
 }): ConversationEvents {
-  const { deps, host, chatDeliveries, promptsAudience, cloudReceivesPrompt, turnFacts } = params
+  const { deps, host, chatDeliveries, promptsAudience, turnFacts } = params
   return new ConversationEvents({
     store: deps.store,
     readHookRow: deps.readHookRow,
@@ -108,7 +104,6 @@ export function createSeamConversationEvents(params: {
     workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
     workerActivities: (links, options) => conversationWorkerActivities(host, links, options),
     promptsAudience,
-    cloudReceivesPrompt,
     mirrorTurn: (sessionId) => deps.slackMirror?.()?.turnEnded(sessionId) ?? null,
     replyFill: () => deps.replyFill?.() ?? null,
     ...chatPromptFacts(host.chat),

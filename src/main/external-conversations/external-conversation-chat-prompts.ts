@@ -181,7 +181,7 @@ export async function answerChatPrompt(
   link: ExternalConversationLink,
   answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer,
   taking?: (promptId: string) => void,
-  deliverMessage?: (text: string) => Promise<Delivery>
+  deliverMessage?: (text: string, questionId: string) => Promise<Delivery>
 ): Promise<Delivery> {
   const work = await chat?.currentWork(link.sessionId)
   const item = work

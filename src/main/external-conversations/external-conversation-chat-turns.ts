@@ -16,8 +16,8 @@ import {
   endMirroredTurn,
   endRepliedTurn,
   readOnce,
+  readTurnWithoutShown,
   turnFailure,
-  turnWithoutShownQuestion,
   type ChatTurnEnd
 } from './external-conversation-turn-ends'
 
@@ -283,7 +283,7 @@ export class ChatTurns {
     }
     // A synced Orca-typed turn the thread didn't hear posts its reply too.
     if (mirrored && !heard) {
-      return endMirroredTurn(end, mirrored, linked.link, this.deps.shownAsyncPromptIds)
+      return endMirroredTurn(end, mirrored, linked.link, this.deps.shownAsyncPromptIds?.(paneKey))
     }
     // Someone in the thread spoke during it: the thread mirrors the chat, so it gets the answer
     // whatever opened the turn.
@@ -295,8 +295,7 @@ export class ChatTurns {
     if (shared && !heard && !persistedAdopted) {
       return end.leave.settle()
     }
-    void news.readTurn().then(async (rawTurn) => {
-      const turn = turnWithoutShownQuestion(rawTurn, this.deps.shownAsyncPromptIds?.(paneKey))
+    void readTurnWithoutShown(news, this.deps.shownAsyncPromptIds?.(paneKey)).then(async (turn) => {
       const links = readOnce(() => this.toldLinks.next(paneKey, linked.link))
       // Mail finishing what its conversation asked (its workers' reports, another bot's answer to its
       // request) woke the chat, so the answer goes back there; other mail is answered in Orca.

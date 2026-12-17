@@ -211,8 +211,12 @@ export async function resolveTelegramCallback(params: {
 
 /** A prompt card's text plus a status line, clipped so the edit still fits one message. */
 function promptWithStatus(promptText: string, status: string): string {
-  const room = Math.max(0, TELEGRAM_MAX_MESSAGE_CHARS - status.length - 2)
-  return `${escapeTelegramHtml(sliceAtCodeUnitLimit(promptText, room))}\n\n${escapeTelegramHtml(status)}`
+  const clippedStatus = sliceAtCodeUnitLimit(status, TELEGRAM_MAX_MESSAGE_CHARS)
+  const room = Math.max(0, TELEGRAM_MAX_MESSAGE_CHARS - clippedStatus.length - 2)
+  const clippedPrompt = room > 0 ? sliceAtCodeUnitLimit(promptText, room) : ''
+  return clippedPrompt
+    ? `${escapeTelegramHtml(clippedPrompt)}\n\n${escapeTelegramHtml(clippedStatus)}`
+    : escapeTelegramHtml(clippedStatus)
 }
 
 /** Prompts answered in Orca, superseded, or whose turn ended lose their buttons and say so. */

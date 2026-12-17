@@ -44,7 +44,8 @@ export class ShownPrompts {
   offer(
     link: PromptLink,
     promptId: string,
-    readCursor?: () => AgentJournalCursor | undefined
+    readCursor?: () => AgentJournalCursor | undefined,
+    onDelivered?: (prompt: ConnectorPrompt) => void
   ): PromptPublication {
     const key = conversationId(link)
     const cursor = readCursor?.()
@@ -100,8 +101,11 @@ export class ShownPrompts {
           ) {
             return
           }
-          const possible =
-            typeof status !== 'number' || status >= 500 || (status >= 200 && status < 300)
+          const delivered = typeof status === 'number' && status >= 200 && status < 300
+          if (delivered) {
+            onDelivered?.(attempt.prompt)
+          }
+          const possible = typeof status !== 'number' || status >= 500 || delivered
           if (possible && (!target.last || target.last.order < attempt.order)) {
             target.last = attempt
             for (const [id, old] of target.prompts) {

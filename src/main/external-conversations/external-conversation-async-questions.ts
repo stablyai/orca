@@ -55,7 +55,7 @@ export async function answerAsyncQuestion(
   link: ExternalConversationLink,
   answer: { promptId: string; signal: AbortSignal } & ConnectorAnswer,
   taking?: (promptId: string) => void,
-  deliverMessage?: (text: string) => Promise<Delivery>
+  deliverMessage?: (text: string, questionId: string) => Promise<Delivery>
 ): Promise<Delivery> {
   const q = openAsyncQuestion(chat, link.sessionId)
   if (!q || (q.itemId !== answer.promptId && connectorWireId(q.itemId) !== answer.promptId)) {
@@ -83,7 +83,7 @@ export async function answerAsyncQuestion(
   taking?.(q.itemId)
   const claimed = claimedAsync.get(chat) ?? new Map<string, string>()
   claimedAsync.set(chat, claimed.set(link.sessionId, q.itemId))
-  const result = await deliverMessage(text)
+  const result = await deliverMessage(text, q.itemId)
   if (result.outcome === 'refused' && claimed.get(link.sessionId) === q.itemId) {
     claimed.delete(link.sessionId)
   }
