@@ -1,3 +1,4 @@
+import { listDaemonPipeVersions } from './daemon-windows-pipes'
 import { readdir } from 'node:fs/promises'
 import { hasErrorCode } from '../identity/daemon-process-inspection'
 import { endpointIsProvenDead, probeSocketConnect } from './daemon-endpoint-probe'
@@ -50,11 +51,15 @@ export async function hasLiveOrUnprovenDaemonInDir(
     }
   }
   if (options.checkCurrentSocket !== false) {
-    versions.add(PROTOCOL_VERSION)
-    // Windows named pipes do not appear in runtimeDir listings; probe known previous generations too.
+    const pipes = process.platform === 'win32' ? await listDaemonPipeVersions(runtimeDir) : null
+    if (!pipes || pipes.has(PROTOCOL_VERSION)) {
+      versions.add(PROTOCOL_VERSION)
+    }
     if (process.platform === 'win32') {
       for (const version of PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
-        versions.add(version)
+        if (!pipes || pipes.has(version)) {
+          versions.add(version)
+        }
       }
     }
   }

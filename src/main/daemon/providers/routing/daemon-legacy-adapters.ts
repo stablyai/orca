@@ -1,3 +1,4 @@
+import { listDaemonPipeVersions } from '../../endpoint/publication/daemon-windows-pipes'
 import { readdir, unlink } from 'node:fs/promises'
 import { hasErrorCode } from '../../endpoint/identity/daemon-process-inspection'
 import { shortDaemonSocketDir } from '../../endpoint/publication/daemon-socket-endpoint-path'
@@ -30,16 +31,29 @@ export type DiscoveredLegacyDaemonEndpoint = {
 async function readPresentArtifactNames(
   runtimeDir: string
 ): Promise<Set<string> | null | 'missing'> {
-  if (process.platform === 'win32') {
-    return null
-  }
   let runtimeEntries: string[]
   try {
     runtimeEntries = await readdir(runtimeDir)
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT') ? 'missing' : null
+    if (!hasErrorCode(error, 'ENOENT')) {
+      return null
+    }
+    if (process.platform !== 'win32') {
+      return 'missing'
+    }
+    runtimeEntries = []
   }
   const names = new Set(runtimeEntries)
+  if (process.platform === 'win32') {
+    const pipes = await listDaemonPipeVersions(runtimeDir)
+    if (!pipes) {
+      return null
+    }
+    for (const version of pipes) {
+      names.add(`daemon-v${version}.sock`)
+    }
+    return names
+  }
   const uid = process.getuid?.()
   if (uid !== undefined) {
     try {
