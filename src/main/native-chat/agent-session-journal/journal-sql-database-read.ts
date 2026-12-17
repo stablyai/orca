@@ -150,14 +150,20 @@ function read(
         operation.after === null
           ? db
               .prepare(
-                `SELECT session_id FROM journal_chat_state c WHERE ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`
+                `SELECT session_id,epoch FROM journal_chat_state c WHERE ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`
               )
               .all()
           : db
-              .prepare(`SELECT session_id FROM journal_chat_state c
+              .prepare(`SELECT session_id,epoch FROM journal_chat_state c
                 WHERE session_id>? AND ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`)
               .all(operation.after)
-      return { kind: 'sessions', sessionIds: rows.map((row) => String(row.session_id)) }
+      return {
+        kind: 'sessions',
+        sessions: rows.map((row) => ({
+          sessionId: String(row.session_id),
+          epoch: row.epoch == null ? null : String(row.epoch)
+        }))
+      }
     }
     case 'retired-heads': {
       // A pass ends at the highest key pending when it began, so later arrivals can't extend it.

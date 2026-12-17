@@ -68,7 +68,7 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'records'; records: JournalSqlStoredRecords }
   | { kind: 'receipt'; receipt: ReturnType<typeof readCommandReceipt> }
   | { kind: 'epoch'; epoch: string | null }
-  | { kind: 'sessions'; sessionIds: string[] }
+  | { kind: 'sessions'; sessions: { sessionId: string; epoch: string | null }[] }
   | { kind: 'chat-exists'; exists: boolean }
   | { kind: 'chat-copy-state'; state: 'copied' | 'absent' | 'pending' }
   | { kind: 'message-chats'; sessionIds: string[] }
