@@ -1,9 +1,13 @@
-import { useContext, useEffect, useState } from 'react'
-import { Image, Pressable, Text, View } from 'react-native'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Image, Pressable, Text, View, type HostInstance } from 'react-native'
 import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
 import { classifyRemoteImageRefBlock } from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
 import type { NativeChatImageRefBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
+import {
+  MobileNativeChatImageRowContext,
+  MobileNativeChatRowOverlaysContext,
+  type MobileNativeChatViewedImage
+} from '../message-actions/mobile-native-chat-row-overlays'
 import {
   isRenderableImageUri,
   readHostChatImage,
@@ -68,7 +72,10 @@ function ImageAttachmentContent({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { openImage, imageSource } = useContext(MobileNativeChatRowOverlaysContext)
+  const { openImage, registerImage, failImage, imageSource } = useContext(
+    MobileNativeChatRowOverlaysContext
+  )
+  const thumb = useRef<HostInstance>(null)
   const direct = block.url ?? block.path
   const [failedDirect, setFailedDirect] = useState<string | null>(null)
   const [round, setRound] = useState(0)
@@ -112,24 +119,36 @@ function ImageAttachmentContent({
       }
     })
   }, [hostReadFailed, imageSource])
-  const uri = renderable ?? read?.uri
+  const uri = renderable ?? read?.uri ?? null
   const label = block.alt?.trim() || t('chat.nativeChatProse.attachedImage', 'Attached image')
+  const source = renderable ?? hostPath
+  const row = useContext(MobileNativeChatImageRowContext)
+  const slot = useMemo(() => (source ? { row, source } : null), [source, row])
+  const viewed = useMemo<MobileNativeChatViewedImage | null>(
+    () => (slot ? { uri, label, slot, ...(hostReadFailed ? { failed: true } : {}) } : null),
+    [slot, uri, label, hostReadFailed]
+  )
+  // Joins before it loads, so the viewer can step to it and show it once it arrives.
+  useEffect(
+    () => (viewed ? registerImage?.(viewed, () => thumb.current) : undefined),
+    [viewed, registerImage]
+  )
   // Never the host's path (another person's folders on a shared agent): the desktop's label.
   const placeholder = `🖼 ${block.path ? mobileNativeChatImageLabel(block, t) : label}`
   if (hostPath && !read) {
     if (round === 0) {
-      return <View style={styles.imageThumb} accessibilityLabel={label} />
+      return <View ref={thumb} style={styles.imageThumb} accessibilityLabel={label} />
     }
     // A retry keeps the row's place and says it is working; the read can wait up to 15 s.
     const loading = t('chat.nativeChatProse.imageLoading', 'Loading image…')
     return (
-      <View accessible accessibilityLabel={`${label}. ${loading}`}>
+      <View ref={thumb} accessible accessibilityLabel={`${label}. ${loading}`}>
         <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>{placeholder}</Text>
         <Text style={styles.imageRetry}>{loading}</Text>
       </View>
     )
   }
-  if (!uri) {
+  if (!viewed || !uri) {
     const retry = hostPath
       ? () => setRound((value) => value + 1)
       : failedDirect
@@ -137,12 +156,15 @@ function ImageAttachmentContent({
         : null
     if (!retry) {
       return (
-        <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>{placeholder}</Text>
+        <Text ref={thumb} style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>
+          {placeholder}
+        </Text>
       )
     }
     const unavailable = t('chat.nativeChatProse.imageUnavailable', "Couldn't load image")
     return (
       <Pressable
+        ref={thumb}
         style={({ pressed }) => pressed && pressedStyle}
         onPress={retry}
         onLongPress={onLongPress}
@@ -158,6 +180,7 @@ function ImageAttachmentContent({
     )
   }
   const onError = (): void => {
+    failImage?.(viewed)
     if (renderable) {
       setFailedDirect(renderable)
     } else {
@@ -166,8 +189,9 @@ function ImageAttachmentContent({
   }
   return (
     <Pressable
+      ref={thumb}
       style={({ pressed }) => pressed && pressedStyle}
-      onPress={() => openImage?.({ uri, label })}
+      onPress={() => openImage?.(viewed)}
       onLongPress={onLongPress}
       accessibilityRole="imagebutton"
       accessibilityLabel={label}

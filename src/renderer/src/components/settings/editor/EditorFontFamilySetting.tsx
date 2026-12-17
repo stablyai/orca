@@ -27,7 +27,7 @@ export function EditorFontFamilySetting({
       title={t('auto.components.settings.EditorFontFamilySetting.458ec82128', 'Editor font family')}
       description={t(
         'auto.components.settings.EditorFontFamilySetting.description',
-        'Font used by file editors and diff views, and by Markdown code when set. Leave empty to follow the terminal font.'
+        'Applies to editors, diffs and Markdown code. Leave blank to use the terminal font.'
       )}
       keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.fontFamily)}
     >
@@ -38,7 +38,7 @@ export function EditorFontFamilySetting({
         )}
         description={t(
           'auto.components.settings.EditorFontFamilySetting.description',
-          'Font used by file editors and diff views, and by Markdown code when set. Leave empty to follow the terminal font.'
+          'Applies to editors, diffs and Markdown code. Leave blank to use the terminal font.'
         )}
         control={
           <FontAutocomplete

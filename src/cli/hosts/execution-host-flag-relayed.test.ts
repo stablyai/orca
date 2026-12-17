@@ -10,7 +10,10 @@ const noSshTargets = async () => []
 describe('--environment naming a relayed WSL host', () => {
   it('keeps the host’s own id while the computer it runs on is paired here', async () => {
     const selector = 'relayed-wsl:win-id:wsl%3AUbuntu'
-    expect(await resolveEnvironmentSelectorForStore(selector, noSshTargets)).toBe(selector)
+    expect(await resolveEnvironmentSelectorForStore(selector, noSshTargets)).toEqual({
+      selector,
+      id: selector
+    })
   })
 
   it('refuses one whose computer is no longer paired here', async () => {

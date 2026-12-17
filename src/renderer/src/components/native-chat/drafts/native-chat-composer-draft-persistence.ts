@@ -71,7 +71,7 @@ export function isKeptLocalPaste(image: NativeChatComposerDraftImage): boolean {
 
 /** Omit launch seeds; retain durable local/server pastes, reduce other pastes to unavailable names, and drop empty records. */
 function savedForm(record: DraftRecord): StoredNativeChatComposerDraft | null {
-  const { unsavedText, ...saved } = record
+  const { unsavedText, skillOrigin, ...saved } = record
   const images = saved.images.map((image) =>
     isNativeChatPastedImagePath(image.path) &&
     !isKeptLocalPaste(image) &&
@@ -83,7 +83,7 @@ function savedForm(record: DraftRecord): StoredNativeChatComposerDraft | null {
   if (text === '' && images.length === 0 && !saved.targetSelection) {
     return null
   }
-  return { ...saved, text, images }
+  return { ...saved, ...(text !== '' && skillOrigin ? { skillOrigin } : {}), text, images }
 }
 
 function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {

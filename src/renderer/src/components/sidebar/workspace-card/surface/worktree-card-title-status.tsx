@@ -4,8 +4,8 @@ import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-ag
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import { useAppStore } from '@/store'
 import {
-  useAppStoreKeys2,
-  useAppStoreKeys2When,
+  useAppStoreFields,
+  useAppStoreFieldsWhen,
   useAppStoreKeyWhen
 } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
@@ -123,11 +123,10 @@ function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
     () => (hasAgents ? createAgentRowsUnreadSelector(agents) : getEmptyUnread),
     [agents, hasAgents]
   )
-  const unread = useAppStoreKeys2When(
+  const unread = useAppStoreFieldsWhen(
     hasAgents,
-    'agentStatusByPaneKey',
-    'acknowledgedAgentsByPaneKey',
-    selectUnread,
+    ['agentStatusByPaneKey', 'acknowledgedAgentsByPaneKey'],
+    (s) => selectUnread(s.agentStatusByPaneKey, s.acknowledgedAgentsByPaneKey),
     EMPTY_UNREAD
   )
   const lineageTree = useMemo(() => buildAgentRowLineageTree(agents), [agents])
@@ -209,10 +208,9 @@ export function WorktreeCardTitleStatusProvider({
     () => composeWorktreeHostIdentity(worktree.hostId, worktree.id),
     [worktree.hostId, worktree.id]
   )
-  const activityAt = useAppStoreKeys2(
-    'worktreeActivityStamps',
-    'folderActivityStamps',
-    (worktreeActivityStamps, folderActivityStamps) =>
+  const activityAt = useAppStoreFields(
+    ['worktreeActivityStamps', 'folderActivityStamps'],
+    ({ worktreeActivityStamps, folderActivityStamps }) =>
       selectWorkspaceLastActivityAt(
         selectActivityStampsFor({ worktreeActivityStamps, folderActivityStamps }, worktree.id),
         worktree,
