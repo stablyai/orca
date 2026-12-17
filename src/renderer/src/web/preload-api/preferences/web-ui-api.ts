@@ -66,9 +66,10 @@ export function createWebUiApi(): WebUiApi {
       throw new Error('Explorer root preference is pending host support')
     }
   }
-  let zoomLevel = readLocalWebUIState().uiZoomLevel
+  const readStoredUi = () => readLocalWebUIState()
+  let zoomLevel = readStoredUi().uiZoomLevel
   const persistLocalUpdates = (updates: UIUpdates) => {
-    const next = mergeWebUIState(readLocalWebUIState(), updates)
+    const next = mergeWebUIState(readStoredUi(), updates)
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
     return next
@@ -116,7 +117,8 @@ export function createWebUiApi(): WebUiApi {
       if (isFolderOnlyUiWrite(updates)) {
         return saveLocalFolderLayout(
           updates,
-          (state) => (writeJson(UI_STORAGE_KEY, state), (zoomLevel = state.uiZoomLevel))
+          (state) => (writeJson(UI_STORAGE_KEY, state), (zoomLevel = state.uiZoomLevel)),
+          readStoredUi
         )
       }
       const next = persistLocalUpdates(updates)
@@ -307,7 +309,6 @@ export function createWebUiApi(): WebUiApi {
     // Why: paired web is a full renderer that wakes on activation; mobile wake is desktop-host-scoped and never reaches web.
     onResumeSleepingAgents: () => noopUnsubscribe,
     onSleepingMailChanged: () => noopUnsubscribe,
-    requestSleepingMailSnapshot: () => {},
     onTerminalZoom: () => noopUnsubscribe,
     ...createWebUiNativeWindowApi()
   }

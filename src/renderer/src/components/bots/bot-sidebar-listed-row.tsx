@@ -1,4 +1,13 @@
-import { useState, type JSX, type PointerEvent, type ReactNode, type RefCallback } from 'react'
+import {
+  useEffect,
+  useState,
+  type JSX,
+  type PointerEvent,
+  type ReactNode,
+  type RefCallback
+} from 'react'
+import { translate } from '@/i18n/i18n'
+import { appStoreActions } from '@/store/actions'
 import type { Bot } from '../../../../shared/bot-types'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
 import type { BotSidebarFolderListRow } from '../../../../shared/bots/bot-sidebar-folders'
@@ -10,6 +19,15 @@ import type { BotSidebarRowSelection, BotSidebarSelectionEntry } from './use-bot
 import type { BotWindowEntryWorkersHandler } from './bot-window-scope'
 
 type Entry = BotSidebarSelectionEntry
+
+let pendingFolderRenameId: string | null = null
+
+export function createNamedBotSidebarFolder(): void {
+  const id = appStoreActions.createBotSidebarFolder(translate('bots.folders.newName', 'New folder'))
+  if (id) {
+    pendingFolderRenameId = id
+  }
+}
 // oxlint-disable-next-line typescript/no-explicit-any -- SAFETY: the entry component's props are forwarded to the caller's row, not read here.
 type LooseComponent = React.ComponentType<any>
 
@@ -139,6 +157,14 @@ export function BotSidebarListedRow({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): JSX.Element {
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null)
+  const folderId = row.kind === 'folder' ? row.folder.id : null
+  useEffect(() => {
+    if (!folderId || pendingFolderRenameId !== folderId) {
+      return
+    }
+    pendingFolderRenameId = null
+    setRenamingFolderId(folderId)
+  }, [folderId])
   if (row.kind === 'folder') {
     return (
       <BotSidebarFolderHeader

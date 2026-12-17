@@ -17,29 +17,16 @@ afterEach(() => {
 })
 
 it('settles a folder-only write before the paired host answers', async () => {
-  let release = (): void => {}
-  callRuntimeResult.mockImplementation(
-    () =>
-      new Promise<void>((resolve) => {
-        release = resolve
-      })
-  )
+  callRuntimeResult.mockImplementation(() => new Promise<void>(() => {}))
   const ui = createWebUiApi()
-  const saved = await Promise.race([
-    ui
-      .set({
-        botSidebarFolders: {
-          folders: [{ id: 'work', name: 'Work', collapsed: false }],
-          membership: {}
-        },
-        botSidebarFoldersBase: { folders: [], membership: {} }
-      })
-      .then(() => 'saved'),
-    new Promise((resolve) => setTimeout(() => resolve('waiting'), 40))
-  ])
-  expect(saved).toBe('saved')
+  await ui.set({
+    botSidebarFolders: {
+      folders: [{ id: 'work', name: 'Work', collapsed: false }],
+      membership: {}
+    },
+    botSidebarFoldersBase: { folders: [], membership: {} }
+  })
   expect(callRuntimeResult).not.toHaveBeenCalled()
-  release()
 })
 
 it("keeps a paired browser's UI zoom in the browser", async () => {

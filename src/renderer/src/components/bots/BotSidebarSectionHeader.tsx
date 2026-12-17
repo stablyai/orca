@@ -9,6 +9,7 @@ import { BotCollapsedPreview } from './BotCollapsedPreview'
 import { BotsCollapseAllButton } from './BotsCollapseAllButton'
 import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
+import { createNamedBotSidebarFolder } from './bot-sidebar-listed-row'
 import type { useBotCollapseAll } from './use-bot-collapse-all'
 
 export function BotSidebarSectionHeader({
@@ -34,7 +35,7 @@ export function BotSidebarSectionHeader({
   onNewBot,
   onImport,
   onNewGroup,
-  onNewFolder
+  onNewFolder = createNamedBotSidebarFolder
 }: {
   windowScoped: boolean
   reorderable: boolean

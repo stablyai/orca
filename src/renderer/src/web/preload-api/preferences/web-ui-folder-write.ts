@@ -1,6 +1,6 @@
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import { mergeWebUIState, readLocalWebUIState } from './web-ui-state'
+import { mergeWebUIState } from './web-ui-state'
 
 const FOLDER_WRITE_KEYS = new Set(['botSidebarFolders', 'botSidebarFoldersBase'])
 const WRITE_ATTEMPTS = 5
@@ -17,10 +17,11 @@ export function isFolderOnlyUiWrite(updates: object): boolean {
 
 export async function saveLocalFolderLayout(
   updates: Parameters<typeof mergeWebUIState>[1],
-  write: (state: PersistedUIState) => void
+  write: (state: PersistedUIState) => void,
+  read: () => PersistedUIState
 ): Promise<void> {
   const next = await commitRebasedFolderLayout({
-    read: readLocalWebUIState,
+    read,
     write,
     updates,
     lock: webUiFolderLock

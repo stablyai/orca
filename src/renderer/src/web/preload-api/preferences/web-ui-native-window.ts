@@ -45,6 +45,7 @@ export function createWebUiNativeWindowApi() {
     cancelWindowClose: () => {},
     notifyWindowRevealed: () => {},
     replySleepingAgentWake: () => {},
-    notifySleepingMailAvailability: () => {}
+    notifySleepingMailAvailability: () => {},
+    requestSleepingMailSnapshot: () => {}
   } satisfies Partial<PreloadApi['ui']>
 }
