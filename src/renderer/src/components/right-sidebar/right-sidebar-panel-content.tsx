@@ -99,6 +99,7 @@ export function RightSidebarPanelContent({
           isVisible={rightSidebarOpen && effectiveTab === 'pr-checks'}
         />
       )}
+      {effectiveTab === 'automations' && <AutomationsSidebarPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-activity' && <BotActivityPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-connectors' && <BotConnectorsPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-chats' && <BotChatsPanel.WithFallback {...loading} />}

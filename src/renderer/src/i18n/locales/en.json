@@ -30444,7 +30444,8 @@
       "oneHost": "Showing one host only.",
       "allHosts": "All hosts",
       "pause": "Pause automation",
-      "resume": "Resume automation"
+      "resume": "Resume automation",
+      "hostLoadFailed": "Unable to load automations from {{host}}."
     }
   },
   "codeHost": {
