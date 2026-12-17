@@ -1,6 +1,7 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { ptyOwnership } from '../provider/ownership-state'
+import { shouldSuppressProviderQueryReply } from '../provider/backend-query-authority'
 import { getProviderForPty } from '../provider/registry'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import {
@@ -69,6 +70,9 @@ export function writePtyFromRuntimeController(
     } catch {
       return writeRefused('provider_unavailable')
     }
+    if (shouldSuppressProviderQueryReply(provider, inputKind, data)) {
+      return writeRefused('provider_refused_write')
+    }
     // Refuse unsupported settlement before effects; fire-and-forget acceptance cannot clear durable mailbox reservations.
     if (!provider.writeWithSettlement) {
       return writeRefused('provider_cannot_settle')
@@ -95,6 +99,9 @@ export function writePtyFromRuntimeController(
     } catch {
       return false
     }
+    if (shouldSuppressProviderQueryReply(provider, inputKind, data)) {
+      return false
+    }
     deps.runtime?.terminalRunFacts?.recordInput(ptyId, inputKind, data)
     try {
       const accepted = provider.write(ptyId, data) !== false
@@ -117,7 +124,9 @@ export function writePtyFromRuntimeController(
   }
   if (heldMap && heldTail) {
     try {
-      getProviderForPty(ptyId)
+      if (shouldSuppressProviderQueryReply(getProviderForPty(ptyId), inputKind, data)) {
+        return false
+      }
     } catch {
       return false
     }

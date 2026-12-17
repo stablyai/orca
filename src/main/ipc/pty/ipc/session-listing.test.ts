@@ -5,7 +5,7 @@ import { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import { setActivePtyWindowHolderBridges } from '../delivery/pty-window-holder-bridge'
 import { FakeIpcSurface, FakeWindow } from '../delivery/pty-window-holder-test-harness'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import type { PtyListedSession } from '../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtySessionListing } from '../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import { installPtySessionListingIpcHandler } from './session-listing'
 
 const priorProvider = getLocalPtyProvider()
@@ -45,11 +45,11 @@ function setup() {
   })
   installPtySessionListingIpcHandler({ getLocalPtyProviderStartupPromise: () => undefined })
   const tagged = async (win: FakeWindow) => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler returns PtyListedSession[].
-    const sessions = (await ipc.invokeFrom(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler returns PtySessionListing.
+    const { sessions } = (await ipc.invokeFrom(
       win.webContents,
       'pty:listSessions'
-    )) as PtyListedSession[]
+    )) as PtySessionListing
     return sessions.filter((session) => session.heldByOtherWindow).map((session) => session.id)
   }
   return { main, secondary, companion, tagged }

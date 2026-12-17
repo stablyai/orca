@@ -1,7 +1,7 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type {
-  PtyListedSession,
+  PtySessionListing,
   PtySessionListScope
 } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
@@ -54,7 +54,7 @@ export function resolveActivationPtyListScope(
 export async function listActivationPtySessions(
   state: WorktreeOperationRouteState,
   worktreeId: string
-): Promise<PtyListedSession[]> {
+): Promise<PtySessionListing> {
   const scope = resolveActivationPtyListScope(state, worktreeId)
   if (!scope) {
     throw new Error('Activation PTY inventory is unverifiable: no execution-owner route')

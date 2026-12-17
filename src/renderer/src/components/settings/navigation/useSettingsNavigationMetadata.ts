@@ -11,6 +11,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useSettingsNavigationWindowsHost } from './use-settings-navigation-windows-host'
 import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { isRexBackendSettingAvailable } from '@/components/settings/terminal/rex-backend-search'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { hasDefaultWorktreeHostChoice } from '@/components/settings/general/default-worktree-host-search'
@@ -139,6 +140,9 @@ export function useSettingsNavigationMetadata(
     )
   })
 
+  // The palette opens the local-only Rex result on This Device; Settings uses its active host.
+  const isRexTerminalHost = !isWebClient && isRexBackendSettingAvailable(pickedHost)
+
   return useMemo(
     () =>
       enabled
@@ -149,6 +153,7 @@ export function useSettingsNavigationMetadata(
               isLocalWindowsHost,
               isWindowsTerminalHost,
               isWebClient,
+              isRexTerminalHost,
               botsEnabled,
               hostQueuesMessages,
               typedChatPermissions,
@@ -191,6 +196,7 @@ export function useSettingsNavigationMetadata(
       isLocalWindowsHost,
       isWindowsTerminalHost,
       isWebClient,
+      isRexTerminalHost,
       botsEnabled,
       hostQueuesMessages,
       typedChatPermissions,

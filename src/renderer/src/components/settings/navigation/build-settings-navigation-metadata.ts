@@ -7,7 +7,6 @@ import type { SettingsNavSection } from '@/components/settings/navigation/settin
 import { getSettingsPageDefinition } from './settings-pages'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   buildBotSettingsSections,
   buildBotsPageSettingsSections
@@ -31,6 +30,7 @@ export function buildSettingsNavigationMetadata(
     isLocalWindowsHost = isWindows,
     isWindowsTerminalHost = isWindows,
     isWebClient,
+    isRexTerminalHost = false,
     botsEnabled = true,
     hostQueuesMessages = false,
     typedChatPermissions = false,
@@ -64,22 +64,17 @@ export function buildSettingsNavigationMetadata(
       showBunAotRuntimeExperiment?: boolean
       /** Whether the default host Settings describes runs Windows terminals. */
       isWindowsTerminalHost?: boolean
+      isRexTerminalHost?: boolean
     },
   t: Translate = translate
 ): SettingsNavSection[] {
   const terminalPaneSearchEntries = getTerminalPaneSearchEntries(
-    { isWindows, isLocalWindowsHost, isWindowsTerminalHost, isMac },
+    { isWindows, isLocalWindowsHost, isWindowsTerminalHost, isMac, isRexTerminalHost },
     t
   )
   const runtimeEnvironmentsSearchEntry = isWebClient
     ? getWebRuntimeEnvironmentsSearchEntry()
     : getRuntimeEnvironmentsSearchEntry()
-  const reposById = new Map<string, Repo>()
-  for (const repo of repos) {
-    if (!reposById.has(repo.id)) {
-      reposById.set(repo.id, repo)
-    }
-  }
   const options: SettingsNavigationBuildOptions = {
     isMac,
     isWindows,
@@ -125,7 +120,7 @@ export function buildSettingsNavigationMetadata(
     ...buildRemoteSettingsSections(options, runtimeEnvironmentsSearchEntry, t),
     // Directly above Projects, as bots sit above the projects in the sidebar.
     ...buildBotSettingsSections(options),
-    ...buildProjectSettingsSections(options, reposById, t)
+    ...buildProjectSettingsSections(options, t)
   ].map((section) => {
     const page = getSettingsPageDefinition(section.id)
     const pageTitle = page && t(page.titleKey, page.titleDefault)

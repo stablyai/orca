@@ -202,7 +202,7 @@ export const typicalPopover = defineFixture({
   store: { memorySnapshot: typicalPopoverSnapshot, workspaceSessionReady: true },
   setup: () => {
     window.api.memory.getSnapshot = async () => typicalPopoverSnapshot
-    window.api.pty.listSessions = async () => []
+    window.api.pty.listSessions = async () => ({ sessions: [] })
   },
   render: () => (
     <div className="flex h-96 items-end justify-end">
@@ -229,7 +229,7 @@ export const shortWindowPopover = defineFixture({
   store: { memorySnapshot: crowdedSnapshot, workspaceSessionReady: true },
   setup: () => {
     window.api.memory.getSnapshot = async () => crowdedSnapshot
-    window.api.pty.listSessions = async () => []
+    window.api.pty.listSessions = async () => ({ sessions: [] })
   },
   render: () => (
     <div className="flex h-90 items-end justify-end">
@@ -250,8 +250,10 @@ export const shortWindowOrphanCleanup = defineFixture({
   ...shortWindowPopover,
   setup: () => {
     shortWindowPopover.setup?.()
-    window.api.pty.listSessions = async () => [
-      { id: 'fixture-orphan', cwd: '/workspace', title: 'Terminal', agentOwnership: 'absent' }
-    ]
+    window.api.pty.listSessions = async () => ({
+      sessions: [
+        { id: 'fixture-orphan', cwd: '/workspace', title: 'Terminal', agentOwnership: 'absent' }
+      ]
+    })
   }
 })

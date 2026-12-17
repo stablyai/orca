@@ -1,6 +1,8 @@
 import type { GlobalSettings } from './global-settings-types'
 
 export const DEFAULT_EXPERIMENTAL_SETTINGS = {
+  // Keep the existing local backend unless the user explicitly enables Rex.
+  terminalLocalBackend: 'default',
   // Why: off keeps the cosmetic overlay unmounted for users who never opt in.
   experimentalPet: false,
   experimentalActivity: false,

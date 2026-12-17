@@ -1,6 +1,6 @@
+import { registerRexLocalProvider } from './provider/rex-local-registration'
 import { createLocalPtyStartupPromises } from './provider/local-startup-promises'
 
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -62,10 +62,14 @@ import {
   resolveCodexResumeLaunch,
   stripSequencedStartupResumeArgv
 } from './host-env/codex-resume'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { ensureLinuxTerminalOrcaCliShimDir } from '../../cli/launchers/linux-terminal-orca-cli-shim'
+import { refreshPtyIpcWindowOptions } from './refresh-window-options'
 import { bindTerminalPaneStatusLifecycle } from './pane/terminal-pane-status-lifecycle'
 
 export type InstallPtyIpcArgs = {
+  /** Desktop startup can opt into Rex before the first window owns a PTY. */
+  enableDesktopRex?: true
   runtime?: OrcaRuntimeService
   getSelectedCodexHomePath?: GetSelectedCodexHomePath
   getSettings?: () => GlobalSettings
@@ -79,17 +83,7 @@ let installedPtySession: PtyIpcSession | null = null
 /** Process-lifetime PTY IPC installation; re-entrant calls preserve holders and other windows. */
 export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
   if (installedPtySession) {
-    if (args.options) {
-      installedPtySession.options = {
-        ...installedPtySession.options,
-        ...(args.options.isRecoveryReloadInFlight
-          ? { isRecoveryReloadInFlight: args.options.isRecoveryReloadInFlight }
-          : {}),
-        ...(args.options.systemPrefersDark
-          ? { systemPrefersDark: args.options.systemPrefersDark }
-          : {})
-      }
-    }
+    refreshPtyIpcWindowOptions(installedPtySession, args.options)
     return installedPtySession
   }
 
@@ -122,6 +116,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     trustedTerminalHandleEnv: session.trustedTerminalHandleEnv,
     invalidateHiddenRendererPtyTail: (id) => invalidateHiddenRendererPtyTail(session, id)
   })
+  registerRexLocalProvider(args.enableDesktopRex ? getSettings : undefined)
   bindProviderListeners(session)
   setRebindProviderListeners(() => bindProviderListeners(session))
   installPtySerializeBufferIpc(session)

@@ -12,7 +12,7 @@ import {
   resolveEarlyPaneKey,
   resolveEarlyPaneSpawnReservationKey
 } from '../pane/spawn-pane-coordinates'
-import { consumeExitedPaneOperation } from '../pane/adopt-stable'
+import { consumeExitedPaneOperation } from '../pane/consume-exited-pane-operation'
 import { attachOnlyViewOf } from '../pane/attach-only-view'
 import {
   pendingRuntimePaneCreatesByOwnerKey,

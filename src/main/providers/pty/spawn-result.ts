@@ -10,6 +10,17 @@ import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/termi
 import type { OpenCodeCliCapabilities } from '../../../shared/agent-launch/startup/opencode-cli-version'
 import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 
+export type PtyProviderAttachSequence = {
+  value: number
+  generation: 'continued' | 'reset'
+  /** Order of the daemon connection that answered, so endpoint losses order against this snapshot. */
+  connection?: number
+  /** Where the painted snapshot ends when a later re-snapshot covers more than `value`, the stream's attach point. */
+  snapshotValue?: number
+  /** Only an exact match to the admitted process can reset the sequence without replacing it. */
+  sameProcessIncarnationId?: string
+}
+
 export type PtySpawnResult = TerminalLaunchResult & {
   appliedCell?: PtyCellSize
   /** Execution-host probe; absent on older hosts and reattachments. */
@@ -48,15 +59,8 @@ export type PtySpawnResult = TerminalLaunchResult & {
   snapshotFrameAnsi?: string
   /** Live state to append when omitting `snapshotFrameAnsi`. */
   snapshotFrameRestoreAnsi?: string
-  /** Attach sequence domain: reset begins a new provider generation; continued retains the absolute domain. */
-  providerSequence?: {
-    value: number
-    generation: 'continued' | 'reset'
-    /** Order of the daemon connection that answered, so endpoint losses order against this snapshot. */
-    connection?: number
-    /** Where the painted snapshot ends when a later re-snapshot covers more than `value`, the stream's attach point. */
-    snapshotValue?: number
-  }
+  /** Output sequence baseline on attach, separate from process identity. */
+  providerSequence?: PtyProviderAttachSequence
   /** Snapshot kitty flags seed hidden runtime query replies; renderers reassert after replay screen switches. */
   snapshotKittyKeyboardFlags?: number
   /** Main-reconciled renderer sequence for the flags attach boundary; providers cannot set this. */

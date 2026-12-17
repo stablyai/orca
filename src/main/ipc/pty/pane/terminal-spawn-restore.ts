@@ -1,3 +1,4 @@
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { rendererSerializerReadiness } from './serializer-state'
@@ -47,4 +48,25 @@ export function seedHeadlessTerminalFromSpawnResult(
   } else if (typeof result.replay === 'string' && result.replay.length > 0) {
     runtime.seedHeadlessTerminal(result.id, result.replay)
   }
+}
+
+/** A restoring provider holds live bytes until all ready remote views see its replacement frame. */
+export function activateSeededPtyRestore(
+  runtime: OrcaRuntimeService | undefined,
+  provider: IPtyProvider,
+  result: PtySpawnResult
+): void {
+  if (
+    result.providerSequence?.sameProcessIncarnationId &&
+    typeof result.snapshot === 'string' &&
+    typeof result.snapshotCols === 'number' &&
+    typeof result.snapshotRows === 'number'
+  ) {
+    runtime?.publishPtyReplacementScreen?.(result.id, {
+      data: result.snapshot,
+      cols: result.snapshotCols,
+      rows: result.snapshotRows
+    })
+  }
+  provider.activateRestored?.(result.id)
 }

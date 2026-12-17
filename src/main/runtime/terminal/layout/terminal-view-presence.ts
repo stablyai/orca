@@ -1,7 +1,7 @@
+import type { PtyProviderAttachSequence } from '../../../providers/pty/spawn-result'
 import { setTimeout as delay } from 'node:timers/promises'
 import { OrcaRuntimeWithRecordAgentPromptLifecycleState } from '../output/terminal-output-generation'
 import {
-  type AttachProviderSequence,
   providerSnapshotLead,
   recordEndpointLoss,
   translateProviderSnapshotSequence as translateSnapshotSequence
@@ -144,7 +144,7 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
   /** Exact renderer-domain snapshot sequence for a continued attach; call synchronously before synchronizePtyOutputSequenceFromProvider. */
   resolveProviderSnapshotSequence(
     ptyId: string,
-    providerSequence: AttachProviderSequence,
+    providerSequence: PtyProviderAttachSequence,
     runtimeSequenceAtSpawnStart?: number
   ): number | undefined {
     if (

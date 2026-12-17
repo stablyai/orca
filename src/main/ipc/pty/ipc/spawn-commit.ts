@@ -39,7 +39,6 @@ export async function commitPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawn
     return commitPtySpawn({
       state: ctx,
       nativeWindowsConptySpawn: ctx.nativeWindowsConptySpawn,
-      seedPaneKey: ctx.validatedPaneKey,
       paneBinding: ipcSpawnPaneBinding(ctx),
       registration: {
         store: ctx.deps.store,

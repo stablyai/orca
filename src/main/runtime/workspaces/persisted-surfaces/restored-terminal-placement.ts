@@ -5,6 +5,10 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import {
+  getLocalPtyBackendId,
+  type LocalPtyBackendId
+} from '../../../../shared/terminal/pty/lifecycle/pty-backend-id'
 import { getSshConnectionManager } from '../../../ssh/targets/ssh-target-registry'
 import { recordPtySurface } from '../../terminal/surface/pty-recorded-surface-topology'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
@@ -28,6 +32,7 @@ import {
   type ExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
+import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import { getExplicitWorktreeIdSelector } from '../catalog/runtime-worktree-selection'
 import { followExportedPaneKeys } from '../../terminal/identity/exported-pane-key-follow'
 
@@ -122,44 +127,77 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
     if (scope === 'all') {
       await this.unbindPanesFromOtherWorkspacesTerminals()
     }
-    // Wait for local provider startup before concluding this host lacks persistent local PTYs.
+    // Resolve the catalog once, but never make a responsive owner wait for the other census.
+    const resolved = await this.getResolvedWorktreeMap().catch((error: unknown) => {
+      console.warn('[layout] live terminal workspace census failed:', error)
+      return null
+    })
+    if (!resolved) {
+      return { placed: [], declined: [] }
+    }
+    const workspaces = [
+      ...resolved.values(),
+      ...(this.store?.getFolderWorkspaces?.() ?? []).map((folder) =>
+        this.folderWorkspaceToResolvedWorktree(folder)
+      )
+    ]
+    const placements = await Promise.all([
+      this.placeStandardOwnerAfterStartup(scope, workspaces),
+      this.placeLocalOwner(scope, workspaces, 'rex')
+    ])
+    return {
+      placed: placements.flatMap((placement) => placement.placed),
+      declined: placements.flatMap((placement) => placement.declined)
+    }
+  }
+
+  private async placeStandardOwnerAfterStartup(
+    scope: 'all' | ReadonlySet<string>,
+    workspaces: ResolvedWorktree[]
+  ): Promise<LiveTerminalPlacement> {
+    // Provider startup must not block the independent Rex census.
     if (!this.canRecoverPersistentLocalPtysFn()) {
       const startup =
         this.localPtyProviderStartupAwaiter?.() ??
         this.ptyController?.awaitLocalPtyProviderStartup?.()
       await startup?.catch(() => {})
     }
-    // A host that keeps no local terminals across restarts has none to find.
     if (!this.canRecoverPersistentLocalPtysFn()) {
       if (scope === 'all') {
-        this.markDeadBoundPanesSleeping()
+        this.markDeadBoundPanesSleeping('default')
       }
       return { placed: [], declined: [] }
     }
+    return this.placeLocalOwner(scope, workspaces, 'default')
+  }
+
+  private async placeLocalOwner(
+    scope: 'all' | ReadonlySet<string>,
+    workspaces: ResolvedWorktree[],
+    localBackend: LocalPtyBackendId
+  ): Promise<LiveTerminalPlacement> {
     let censusRead = false
+    let observedIds: ReadonlySet<string> = new Set()
     const placement = await placeUnshownLiveTerminals({
       refreshInventory: async () => {
-        // Project-group folder workspaces are not in the worktree map; they resolve on their own.
-        const workspaces = [
-          ...(await this.getResolvedWorktreeMap()).values(),
-          ...(this.store?.getFolderWorkspaces?.() ?? []).map((folder) =>
-            this.folderWorkspaceToResolvedWorktree(folder)
-          )
-        ]
         const inventory = await this.refreshPtyWorktreeRecordsWithControllerInventory(
           workspaces,
           null,
           undefined,
-          null
+          null,
+          false,
+          { localBackend }
         )
         const workspaceIds = new Set(workspaces.map((workspace) => workspace.id))
         censusRead = inventory !== null
+        observedIds = inventory?.allLivePtyIds ?? new Set()
         return inventory && { ...inventory, workspaceIds }
       },
       // A teammate's terminal comes back in their own list, never as a tab of the host's window.
       ptys: () =>
         [...this.ptysById.values()].filter(
           (pty) =>
+            observedIds.has(pty.ptyId) &&
             !teammateOfPty(pty) &&
             (scope === 'all' ||
               [...scope].some((worktreeId) => worktreeIdsEqual(worktreeId, pty.worktreeId)))
@@ -183,33 +221,42 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
     })
     // Only a census that answered proves a terminal gone; an unread one leaves panes as they are.
     if (censusRead && scope === 'all') {
-      this.reconcileLocalBoundPaneSleepStatuses()
+      this.reconcileLocalBoundPaneSleepStatuses(localBackend)
     }
     return placement
   }
 
-  private markDeadBoundPanesSleeping(): void {
+  private markDeadBoundPanesSleeping(localBackend: LocalPtyBackendId): void {
     const session = this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
     for (const paneKey of session
       ? panesBoundToGoneLocalTerminals(
           session,
-          (ptyId) => this.ptysById.get(ptyId)?.connected === true
+          (ptyId) =>
+            getLocalPtyBackendId(ptyId) !== localBackend ||
+            this.ptysById.get(ptyId)?.connected === true
         )
       : []) {
       this.notePaneSleeping(paneKey)
     }
   }
 
-  private reconcileLocalBoundPaneSleepStatuses(): void {
+  private reconcileLocalBoundPaneSleepStatuses(localBackend: LocalPtyBackendId): void {
     const session = this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
     if (!session) {
       return
     }
+    const isOtherBackend = (ptyId: string): boolean => getLocalPtyBackendId(ptyId) !== localBackend
     const isLive = (ptyId: string): boolean => this.ptysById.get(ptyId)?.connected === true
-    for (const paneKey of panesBoundToLiveLocalTerminals(session, isLive)) {
+    for (const paneKey of panesBoundToLiveLocalTerminals(
+      session,
+      (ptyId) => !isOtherBackend(ptyId) && isLive(ptyId)
+    )) {
       this.clearPaneSleepingStatus(paneKey)
     }
-    for (const paneKey of panesBoundToGoneLocalTerminals(session, isLive)) {
+    for (const paneKey of panesBoundToGoneLocalTerminals(
+      session,
+      (ptyId) => isOtherBackend(ptyId) || isLive(ptyId)
+    )) {
       this.notePaneSleeping(paneKey)
     }
   }

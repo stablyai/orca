@@ -22,7 +22,7 @@ import type {
 } from '../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import type {
-  PtyListedSession,
+  PtySessionListing,
   PtySessionListScope
 } from '../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import type { PtyMainDeliveryDiagnostics } from '../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
@@ -228,7 +228,7 @@ export type PtyApi = PtyPaneAttachApi &
     listSessions: (
       scope?: PtySessionListScope,
       admission?: ResourceViewAdmission
-    ) => Promise<PtyListedSession[]>
+    ) => Promise<PtySessionListing>
     getAuthoritativeBufferSnapshotCapabilities?: (
       ids: string[]
     ) => Promise<{ id: string; authoritative: boolean | null }[]>

@@ -113,6 +113,7 @@ export async function attachMainWindowServices(
     ipcMain
   )
   installPtyIpc({
+    enableDesktopRex: true,
     runtime,
     getSelectedCodexHomePath,
     getSettings: () => store.getSettings(),

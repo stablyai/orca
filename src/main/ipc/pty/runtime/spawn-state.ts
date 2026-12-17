@@ -34,7 +34,7 @@ import type {
   AgentSessionExecutionClaim,
   AgentSessionSurfaceBinding
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { localProvider } from '../provider/registry'
+import { getRegisteredRexPtyProvider, localProvider } from '../provider/registry'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
@@ -272,5 +272,9 @@ export function createRuntimePtySpawnState(
 
 /** Default-deny (E9): a main-side start is background unless its caller names the user's act; an adopted pane starts nothing. */
 export function isRuntimeWslBackgroundStart(ctx: RuntimePtySpawnState): boolean {
-  return !ctx.preAdoptedStablePane && ctx.args.wslUserAct !== true
+  return (
+    !ctx.preAdoptedStablePane &&
+    ctx.args.wslUserAct !== true &&
+    ctx.provider !== getRegisteredRexPtyProvider()
+  )
 }

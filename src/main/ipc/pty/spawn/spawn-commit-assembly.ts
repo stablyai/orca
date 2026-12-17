@@ -30,7 +30,10 @@ import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { admitPtySpawnOwnership, registerPersistedPtySpawn } from '../pane/spawn-registration'
 import type { PtySpawnOutcome } from './spawn-outcome'
 import type { StablePaneOwner } from '../pane/stable-owner'
-import { seedHeadlessTerminalFromSpawnResult } from '../pane/terminal-spawn-restore'
+import {
+  activateSeededPtyRestore,
+  seedHeadlessTerminalFromSpawnResult
+} from '../pane/terminal-spawn-restore'
 import type { RuntimePtySpawnArgs } from '../runtime/spawn-state'
 import { reportRuntimeResumeOutcome } from '../runtime/spawn-commit-response'
 import { savePtySpawnPaneBinding, type PtySpawnPaneBinding } from './spawn-commit-binding'
@@ -90,7 +93,6 @@ export type PtySpawnCommitInput = {
   state: PtySpawnCommitState
   nativeWindowsConptySpawn: boolean
   /** Pane key the headless model seeds under. */
-  seedPaneKey: string | null
   paneBinding?: PtySpawnPaneBinding
   expectedSourceBinding?: PtyBindingSourceExpectation
   /** A live agent session the host claimed instead of starting one. */
@@ -130,6 +132,9 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
   }
   // Seed before the first disk await so live output appends to the restored history.
   seedHeadlessTerminalFromSpawnResult(runtime, result)
+  if (result.isReattach && result.snapshot !== undefined) {
+    activateSeededPtyRestore(runtime, state.provider, result)
+  }
   seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
   const providerReattachLaunchIdentity = admitProviderReattachLaunchIdentity(result)
   if (input.adoptedAgentSession) {
