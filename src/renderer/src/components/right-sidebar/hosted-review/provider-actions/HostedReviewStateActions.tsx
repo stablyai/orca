@@ -17,8 +17,6 @@ import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 
 export type PullRequestPrimaryAiAction = {
   label: string
-  /** The label without " with AI", for a narrow header. */
-  shortLabel?: string
   busy: boolean
   disabled: boolean
   disabledReason?: string
@@ -66,7 +64,6 @@ export function AiBlockerActionButton(p: { action: PullRequestPrimaryAiAction })
               />
             }
             label={a.label}
-            short={a.shortLabel}
           />
         </Button>
       </ActionTooltip>
