@@ -169,7 +169,12 @@ export function structuredAgentSessionMutationDelegates(
     rewind: (caller: StructuredAgentSessionCaller, params: AgentSessionRewindParams) =>
       rewindStructuredAgentSession(context(), attachContext(), caller, params),
     rebindKeptAgent: (sessionId: string) =>
-      rebindKeptStructuredAgentSessionAgent(context().conversation, attachContext(), sessionId),
+      rebindKeptStructuredAgentSessionAgent(
+        context().conversation,
+        attachContext(),
+        sessionId,
+        agentStart.startStructuredAgentSessionAgentForOperation
+      ),
     // Only in-process readers omit client identity.
     readOptions: (
       sessionId: string,

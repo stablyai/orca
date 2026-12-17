@@ -6,6 +6,7 @@ import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session
 import {
   structuredAgentSessionTeardownTrigger,
   tearDownRuntime,
+  throwTeardownFailures,
   type InstalledRuntime
 } from './structured-agent-session-runtime-teardown'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -233,15 +234,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
           teardownFailures.push(error)
         }
       }
-      if (teardownFailures.length === 1) {
-        throw teardownFailures[0]
-      }
-      if (teardownFailures.length > 1) {
-        throw new AggregateError(
-          teardownFailures,
-          'structured agent-session runtime teardown failed'
-        )
-      }
+      throwTeardownFailures(teardownFailures)
     })
   } catch (error) {
     failures.push(error)
@@ -249,12 +242,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
   await catalogStopped
   await drainLegacyNativeChatVisualsMigrations()
   await agentModelCatalogStore.flushPersistence()
-  if (failures.length === 1) {
-    throw failures[0]
-  }
-  if (failures.length > 1) {
-    throw new AggregateError(failures, 'structured agent-session runtime teardown failed')
-  }
+  throwTeardownFailures(failures)
 }
 
 function describeInstallStage(stage: string): string {

@@ -86,11 +86,8 @@ export async function startWorker(
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
       : undefined
   const selected = await chooseWorkerLaunch(ctx, startParams, parentPermission, !!startFollowUp)
-  const prepared = await prepareWorkerStart(
-    withCheckedWorkerOrigin(selected, checked),
-    ctx,
-    startFollowUp
-  )
+  const input = withCheckedWorkerOrigin(selected, checked)
+  const prepared = await prepareWorkerStart(input, ctx, startFollowUp)
   const { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     prepared
   const db = runtime.getOrchestrationDb()

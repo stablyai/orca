@@ -1,3 +1,4 @@
+import { PACKED_BACKEND_AGENT_SESSION_CHUNK } from './main-chunk-classification-rules'
 import {
   classifyMainLazyChunk,
   classifyPackedBackendLazyChunk,
@@ -14,6 +15,7 @@ export type MainChunkGraphSets = {
   mainDeferredStartupStaticIds: Set<string>
   mainPluginStartupStaticIds: Set<string>
   mainPluginCatalogStaticIds: Set<string>
+  agentSessionStartupRpcIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
   watchdogWorkerIds: Set<string>
@@ -31,6 +33,11 @@ export type MainChunkGraphSets = {
   backendIds: Set<string>
   backendStaticIds: Set<string>
   backendUsageIds: Set<string>
+}
+
+// Jira shares this tiny leaf with the journal worker's lazy markdown; in workers-zod-lazy it makes GitHub PR refresh load that chunk.
+function isZodIsolatedEagerLeaf(normalizedId: string): boolean {
+  return normalizedId.endsWith('/src/shared/text/prose-url-boundary.ts')
 }
 
 export function classifyMainBuildModule(
@@ -131,7 +138,7 @@ export function classifyMainBuildModule(
   if (sets.zodIsolatedWorkerIds.has(id)) {
     return isMainStatic
       ? `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
-      : sets.zodIsolatedStaticIds.has(id)
+      : sets.zodIsolatedStaticIds.has(id) || isZodIsolatedEagerLeaf(normalizedId)
         ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
         : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
   }
@@ -200,6 +207,9 @@ export function classifyMainBuildModule(
     }
     if (sets.mainPluginStartupStaticIds.has(id) || sets.mainPluginCatalogStaticIds.has(id)) {
       return 'packed-backend-plugin-startup'
+    }
+    if (sets.agentSessionStartupRpcIds.has(id)) {
+      return PACKED_BACKEND_AGENT_SESSION_CHUNK
     }
     return sharedCount === 1 ? 'packed-backend-runtime' : classifyPackedBackendLazyChunk(id)
   }
