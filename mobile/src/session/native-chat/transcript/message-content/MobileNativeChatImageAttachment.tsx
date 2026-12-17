@@ -184,7 +184,10 @@ function ImageAttachmentContent({
   const onError = (): void => {
     failImage?.(viewed)
     if (renderable) {
-      setFailedDirect(renderable)
+      // Only a preview with a host copy to fall back to leaves the viewer, which may still load it.
+      if (imageSource && block.path && !isRenderableImageUri(block.path)) {
+        setFailedDirect(renderable)
+      }
     } else {
       setHostRead((current) => (current?.uri === uri ? { ...current, uri: null } : current))
     }
