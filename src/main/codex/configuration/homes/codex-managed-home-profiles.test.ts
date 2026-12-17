@@ -3,6 +3,9 @@ import type * as NodeOs from 'node:os'
 import type * as NodeFsPromises from 'node:fs/promises'
 import {
   type PathLike,
+  closeSync,
+  openSync,
+  writeSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -108,6 +111,10 @@ it.skipIf(process.platform === 'win32')(
     await expect(copiedCodexProfileSource(target)).rejects.toThrow(/stale/)
     const managed = join(root, 'managed')
     await Promise.all([syncManagedCodexProfiles(managed), syncManagedCodexProfiles(managed)])
+    expect(readFileSync(target, 'utf8')).toBe('model = "local"')
+    await expect(copiedCodexProfileSource(target)).rejects.toThrow(/Move .*work.config.toml/)
+    renameSync(target, join(root, 'saved'))
+    await syncManagedCodexProfiles(managed)
     expect(readFileSync(target, 'utf8')).toBe('model = "new"')
     rmSync(target)
     await publishProfileCopy(source, target)
@@ -119,20 +126,32 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it.skipIf(process.platform === 'win32').each(['copy', 'symlink'])(
-  'preserves a user replacement installed as a stale %s is retired',
-  async (kind) => {
+it('keeps an open fallback copy writable when the system profile disappears', async () => {
+  const home = join(root, 'managed')
+  const target = join(home, 'work.config.toml')
+  const source = join(root, 'user', '.codex', 'work.config.toml')
+  writeFileSync(source, 'old')
+  await publishProfileCopy(source, target)
+  const fd = openSync(target, 'a')
+  try {
+    rmSync(source)
+    await syncManagedCodexProfiles(home)
+    await expect(copiedCodexProfileSource(target)).rejects.toThrow(/stale/)
+    writeSync(fd, ' edit')
+  } finally {
+    closeSync(fd)
+  }
+  expect(readFileSync(target, 'utf8')).toBe('old edit')
+})
+
+it.skipIf(process.platform === 'win32')(
+  'preserves a user replacement installed as a stale link is retired',
+  async () => {
     const home = join(root, 'managed')
     const name = 'work.config.toml'
     const target = join(home, name)
     const source = join(root, 'user', '.codex', name)
-    if (kind === 'copy') {
-      writeFileSync(source, 'old')
-      await publishProfileCopy(source, target)
-      writeFileSync(source, 'new')
-    } else {
-      symlinkSync(source, target)
-    }
+    symlinkSync(source, target)
 
     beforeRename.mockImplementationOnce((path) => {
       if (path === target) {
@@ -141,31 +160,24 @@ it.skipIf(process.platform === 'win32').each(['copy', 'symlink'])(
         renameSync(replacement, target)
       }
     })
-    if (kind === 'symlink') {
-      afterRename.mockImplementationOnce((path) => {
-        if (path === target) {
-          writeFileSync(target, 'newer user replacement', { flag: 'wx' })
-        }
-      })
-    }
+    afterRename.mockImplementationOnce((path) => {
+      if (path === target) {
+        writeFileSync(target, 'newer user replacement', { flag: 'wx' })
+      }
+    })
 
     await syncManagedCodexProfiles(home)
+    expect(readFileSync(target, 'utf8')).toBe('newer user replacement')
+    const markers = join(home, '.orca-resource-copies')
+    const backup = readdirSync(markers).find((entry) => entry.startsWith('profile-retired-'))
+    expect(backup).toBeDefined()
+    expect(readFileSync(join(markers, backup!, `${name}.preserved`), 'utf8')).toBe(
+      'user replacement'
+    )
 
-    if (kind === 'copy') {
-      expect(readFileSync(target, 'utf8')).toBe('user replacement')
-    } else {
-      expect(readFileSync(target, 'utf8')).toBe('newer user replacement')
-      const markers = join(home, '.orca-resource-copies')
-      const backup = readdirSync(markers).find((entry) => entry.startsWith('profile-retired-'))
-      expect(backup).toBeDefined()
-      expect(readFileSync(join(markers, backup!, `${name}.preserved`), 'utf8')).toBe(
-        'user replacement'
-      )
-
-      rmSync(target)
-      await syncManagedCodexProfiles(home)
-      expect(lstatSync(target, { throwIfNoEntry: false })).toBeUndefined()
-    }
+    rmSync(target)
+    await syncManagedCodexProfiles(home)
+    expect(lstatSync(target, { throwIfNoEntry: false })).toBeUndefined()
   }
 )
 
@@ -181,35 +193,26 @@ it('ignores a copy marker left after the target and source are deleted', async (
   await expect(copiedCodexProfileSource(target)).resolves.toBeNull()
 })
 
-it.each(['legacy copy', 'edited copy', 'edit during retirement'])(
-  'treats a %s as owned by the account',
-  async (kind) => {
-    const home = join(root, 'managed')
-    const name = 'work.config.toml'
-    const target = join(home, name)
-    const source = join(root, 'user', '.codex', name)
-    writeFileSync(source, 'old')
-    await publishProfileCopy(source, target)
-    rmSync(source)
+it.each(['legacy copy', 'edited copy'])('treats a %s as owned by the account', async (kind) => {
+  const home = join(root, 'managed')
+  const name = 'work.config.toml'
+  const target = join(home, name)
+  const source = join(root, 'user', '.codex', name)
+  writeFileSync(source, 'old')
+  await publishProfileCopy(source, target)
+  rmSync(source)
 
-    if (kind === 'legacy copy') {
-      rmSync(join(home, '.orca-resource-copies', `${name}.copy.sha256`))
-    } else if (kind === 'edited copy') {
-      writeFileSync(target, 'edited')
-    } else {
-      beforeRename.mockImplementationOnce((path) => {
-        if (path === target) {
-          writeFileSync(target, 'edited')
-        }
-      })
-    }
-
-    await syncManagedCodexProfiles(home)
-    expect(await listCodexProfileNames(home)).toEqual(['work'])
-    expect(readFileSync(target, 'utf8')).toBe(kind === 'legacy copy' ? 'old' : 'edited')
-    await expect(copiedCodexProfileSource(target)).resolves.toBeNull()
+  if (kind === 'legacy copy') {
+    rmSync(join(home, '.orca-resource-copies', `${name}.copy.sha256`))
+  } else {
+    writeFileSync(target, 'edited')
   }
-)
+
+  await syncManagedCodexProfiles(home)
+  expect(await listCodexProfileNames(home)).toEqual(['work'])
+  expect(readFileSync(target, 'utf8')).toBe(kind === 'legacy copy' ? 'old' : 'edited')
+  await expect(copiedCodexProfileSource(target)).resolves.toBeNull()
+})
 
 it('restores a profile after an interruption between retirement and ownership validation', async () => {
   const home = join(root, 'managed')
