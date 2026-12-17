@@ -19,7 +19,7 @@ export type LarkSetupStep =
   | {
       kind: 'qr'
       region: LarkRegion
-      session: ConnectorLarkQrStartResult
+      session: ConnectorLarkQrStartResult | null
       expired: boolean
       error: LarkSetupError | null
     }
@@ -53,6 +53,7 @@ export type LarkSetupStep =
 
 export type LarkSetupEvent =
   | { type: 'pick_region'; region: LarkRegion }
+  | { type: 'qr_starting'; region: LarkRegion }
   | { type: 'qr_started'; session: ConnectorLarkQrStartResult }
   | { type: 'qr_domain_switched'; region: LarkRegion }
   | { type: 'qr_expired' }
@@ -106,6 +107,8 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
       return state.kind === 'region' || state.kind === 'manual'
         ? { ...state, region: event.region, error: null }
         : state
+    case 'qr_starting':
+      return { kind: 'qr', region: event.region, session: null, expired: false, error: null }
     case 'qr_started':
       return {
         kind: 'qr',
@@ -163,6 +166,9 @@ export const larkDeveloperConsoleUrl = (region: LarkRegion): string =>
 
 export const larkAppSettingsUrl = (region: LarkRegion, appId: string): string =>
   `${larkEndpoints(region).openApiBaseUrl}/app/${encodeURIComponent(appId)}`
+
+export const larkAppPermissionsUrl = (region: LarkRegion, appId: string): string =>
+  `${larkEndpoints(region).openApiBaseUrl}/app/${encodeURIComponent(appId)}/auth`
 
 export const larkAdminApprovalUrl = (region: LarkRegion, appId: string): string =>
   `${region === 'feishu' ? 'https://feishu.cn' : 'https://www.larksuite.com'}/admin/app/${encodeURIComponent(appId)}`
