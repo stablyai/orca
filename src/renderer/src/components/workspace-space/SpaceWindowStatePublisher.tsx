@@ -24,7 +24,7 @@ async function revealWorkspaceSpaceChangeLazy(
   const { revealWorkspaceSpaceChange } =
     await import('../status-bar/workspace-storage/table/workspace-space-open-change')
   if (isCurrent()) {
-    await revealWorkspaceSpaceChange(worktreeId, executionHostId, change, isCurrent)
+    await revealWorkspaceSpaceChange(worktreeId, executionHostId, change, 'owner', isCurrent)
   }
 }
 

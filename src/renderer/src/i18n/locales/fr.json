@@ -2133,6 +2133,15 @@
     "keepAwake": {
       "teamDisabled": "« Empêcher la mise en veille de l'ordinateur » est désactivé par votre équipe."
     },
+    "keepScreenOn": {
+      "title": "Garder l’écran allumé",
+      "description": "L’écran reste allumé pendant qu’Orca empêche la mise en veille de cet ordinateur. Si cette option est désactivée, l’écran peut s’éteindre et se verrouiller.",
+      "descriptionRequired": "Cet ordinateur peut se mettre en veille quand son écran s’éteint. Orca garde donc l’écran allumé tant qu’il empêche la mise en veille.",
+      "menuDescription": "Ne pas laisser l’écran s’éteindre",
+      "menuRequired": "Nécessaire pour que cet ordinateur reste éveillé",
+      "keywordScreen": "écran",
+      "keywordLock": "verrouillage"
+    },
     "artifacts": {
       "teamDisabled": "Le partage d’artefacts est désactivé par votre équipe.",
       "hostReadFailed": "Impossible de charger les paramètres de publication d’artefacts depuis {{host}}.",
@@ -16362,7 +16371,7 @@
           "uncompared": "Orca n’a pas pu comparer cette version à celle que vous avez approuvée. Vérifiez ce à quoi elle peut accéder avant de mettre à jour.",
           "newInVersion": "Nouveau dans cette version :",
           "titleMany": "Examiner {{value0}} mises à jour",
-          "history": "Voir ses modifications sur GitHub"
+          "history": "Voir ses modifications sur {{value0}}"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "son éditeur",
@@ -23961,7 +23970,6 @@
         "fromSender": "De",
         "pausedSendFailedWaiting": "Envoi impossible. Quand l'agent aura terminé, appuyez sur Envoyer pour réessayer.",
         "save": "Enregistrer",
-        "editingMessage": "Modification du message",
         "editChanged": "Ce message a changé pendant que vous le modifiiez. Votre modification se trouve dans le champ de discussion.",
         "editChangedPrompt": "Ce message a changé pendant que vous le modifiiez. Votre modification sera dans le champ de discussion une fois que vous aurez répondu à l'agent.",
         "editChangedNotSaved": "Ce message a changé pendant que vous le modifiiez. Votre modification n'a pas été enregistrée.",
@@ -28024,8 +28032,6 @@
       "recover": "Passer à {{branch}}",
       "copy": "Copier le nom de la branche",
       "create": "Créer la branche {{name}} à partir de {{branch}}",
-      "open": "Ouvrir l’espace de travail",
-      "occupied": "Extraite dans {{path}}",
       "remote": "distante",
       "statusFailed": "Orca n’a pas pu lire les modifications de cette copie de travail. Actualisez le contrôle de code source avant de changer.",
       "statusUnknown": "Lisez les modifications de cette copie de travail avant de changer.",

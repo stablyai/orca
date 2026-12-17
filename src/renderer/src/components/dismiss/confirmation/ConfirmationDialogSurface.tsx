@@ -122,6 +122,8 @@ export function ConfirmationDialogSurface({
           ? (cancelButtonRef.current ?? confirmButtonRef.current)
           : firstInputRef.current
     target?.focus()
+    // Why: queued confirms reuse the scrolled dialog; re-focusing a focused button doesn't scroll.
+    target?.scrollIntoView({ block: 'nearest' })
   }, [activeRequestId, initialFocus])
 
   const openingGesture = displayedRequest?.options.ignoresOpeningGesture
@@ -147,6 +149,7 @@ export function ConfirmationDialogSurface({
     <Dialog open={activeRequest !== null} onOpenChange={(open) => !open && settle(false)}>
       <DialogContent
         size="confirm"
+        scrollable
         surface={options?.surface}
         className={options?.aboveMenus ? 'z-[80]' : undefined}
         overlayClassName={options?.aboveMenus ? 'z-[80]' : undefined}
