@@ -131,7 +131,7 @@ export async function miseShimTarget(
   const key = [mise, envKey, program].join('\n')
   const [shimInfo, configStamp] = await Promise.all([
     statStamp(program, true),
-    miseConfigStamp(env)
+    miseConfigStamp(env, envKey)
   ])
   const command = basename(program).replace(/\.(?:exe|cmd)$/i, '')
   const entry = getStampedLookup(
@@ -284,7 +284,7 @@ export async function miseToolFor(
   const entry = getStampedLookup(
     inventories,
     [mise, envKey].join('\n'),
-    await miseConfigStamp(env),
+    await miseConfigStamp(env, envKey),
     `mise tools from ${mise}`,
     (): InventoryExtra => ({ missed: new Map() }),
     () => () => listMiseTools(mise, env)

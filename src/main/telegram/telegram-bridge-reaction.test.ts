@@ -500,6 +500,14 @@ describe('Telegram acknowledgement reaction lifecycle', () => {
     if (routed.kind === 'message') {
       await bridge.dispatchInbound(routed)
     }
+    watchListener!({
+      kind: 'turn-started',
+      conversation: { source: 'telegram', externalId: EXT_ID },
+      worktreeId: 'ws-scout',
+      paneKey: 'pane-1',
+      at: nowMs,
+      deliveryId: `tg:${BOT_ID}:500001:41`
+    })
     const clearCalls = (messageId: number) =>
       fake.recordedCalls.filter(
         (c) =>
@@ -591,6 +599,14 @@ describe('Telegram acknowledgement reaction lifecycle', () => {
     if (routed2.kind === 'message') {
       await bridge.dispatchInbound(routed2)
     }
+    watchListener!({
+      kind: 'turn-started',
+      conversation: { source: 'telegram', externalId: EXT_ID },
+      worktreeId: 'ws-scout',
+      paneKey: 'pane-1',
+      at: nowMs,
+      deliveryId: `tg:${BOT_ID}:500001:410`
+    })
     nowMs += 12 * 60_000
     await vi.advanceTimersByTimeAsync(5_000)
     expect(fake.recordedCalls.filter((c) => c.method === 'deleteMessage')).toHaveLength(1)
@@ -607,7 +623,7 @@ describe('Telegram acknowledgement reaction lifecycle', () => {
     await vi.waitFor(() =>
       expect(fake.recordedCalls.filter((c) => c.method === 'deleteMessage')).toHaveLength(2)
     )
-    expect(clearCalls(410)).toHaveLength(1)
+    await vi.waitFor(() => expect(clearCalls(410)).toHaveLength(1))
     const typingAfterStop = typingCount()
     await vi.advanceTimersByTimeAsync(15_000)
     expect(typingCount()).toBe(typingAfterStop)
@@ -659,6 +675,14 @@ describe('Telegram acknowledgement reaction lifecycle', () => {
       })
       if (routed.kind === 'message') {
         await bridge.dispatchInbound(routed)
+        watchListener!({
+          kind: 'turn-started',
+          conversation: { source: 'telegram', externalId: EXT_ID },
+          worktreeId: 'ws-scout',
+          paneKey: 'pane-1',
+          at: nowMs,
+          deliveryId: `tg:${BOT_ID}:500001:${messageId}`
+        })
       }
     }
 

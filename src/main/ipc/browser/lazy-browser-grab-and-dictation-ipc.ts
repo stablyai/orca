@@ -1,5 +1,4 @@
-import { ipcMain } from 'electron'
-import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { onDocPreviewGrantRevoked } from '../../browser/document-preview/doc-preview-grant-registry'
 import {
@@ -43,23 +42,25 @@ function subscribeToPreviewGrantRevocation(): void {
   })
 }
 
-export function registerLazyBrowserGrabHandlers(): void {
+export function registerLazyBrowserGrabHandlers(registrar: IpcHandleRegistrar): void {
   subscribeToPreviewGrantRevocation()
-  for (const channel of BROWSER_GRAB_IPC_CHANNELS) {
-    ipcMain.removeHandler(channel)
-  }
-  registerLazyIpcHandleGroup(BROWSER_GRAB_IPC_CHANNELS, async (ipc) => {
-    const { registerBrowserGrabHandlers } = await import('./browser-grab-ipc')
-    registerBrowserGrabHandlers(ipc)
-  })
+  registerLazyIpcHandleGroup(
+    BROWSER_GRAB_IPC_CHANNELS,
+    async (ipc) => {
+      const { registerBrowserGrabHandlers } = await import('./browser-grab-ipc')
+      registerBrowserGrabHandlers(ipc)
+    },
+    registrar
+  )
 }
 
-export function registerLazyBrowserDictationHandlers(): void {
-  for (const channel of BROWSER_DICTATION_IPC_CHANNELS) {
-    ipcMain.removeHandler(channel)
-  }
-  registerLazyIpcHandleGroup(BROWSER_DICTATION_IPC_CHANNELS, async (ipc) => {
-    const { registerBrowserDictationHandlers } = await import('./browser-dictation-ipc')
-    registerBrowserDictationHandlers(ipc)
-  })
+export function registerLazyBrowserDictationHandlers(registrar: IpcHandleRegistrar): void {
+  registerLazyIpcHandleGroup(
+    BROWSER_DICTATION_IPC_CHANNELS,
+    async (ipc) => {
+      const { registerBrowserDictationHandlers } = await import('./browser-dictation-ipc')
+      registerBrowserDictationHandlers(ipc)
+    },
+    registrar
+  )
 }
