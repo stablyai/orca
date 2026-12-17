@@ -438,6 +438,23 @@ describe('WorkspaceLifecycleQueue', () => {
     expect(queue.pausedKeys().includes(KEY)).toBe(true)
     retry()
   })
+
+  it('refuses a forced Sleep admitted after a close pause is already set', async () => {
+    const { queue, retry } = manualRetryQueue()
+    await queue.submit(KEY, {
+      kind: 'close',
+      run: async () => 'closed',
+      outcome: () => 'unverifiable',
+      observe: async () => {
+        throw new Error('lost')
+      }
+    })
+    expect(queue.pausedKeys().includes(KEY)).toBe(true)
+    await expect(
+      queue.submit(KEY, { kind: 'sleep', force: true, run: async () => 'forced' })
+    ).rejects.toThrow('workspace_lifecycle_paused')
+    retry()
+  })
 })
 
 describe('WorkspaceLifecycleQueue creates', () => {
