@@ -50,6 +50,126 @@ describe('normalizeDefaultWorktreeHostId', () => {
   })
 })
 
+describe('legacy GHES project aliases', () => {
+  it('resolves a saved port-bearing project id to a unique remote-only setup at that endpoint', () => {
+    const repo = makeRepo({
+      id: 'repo-remote-only',
+      path: '/work/orca',
+      gitRemoteIdentity: {
+        canonicalKey: 'ghe.example/owner/repo',
+        remoteName: 'origin',
+        remoteUrl: 'https://ghe.example:8080/owner/repo.git'
+      }
+    })
+    const setup = makeSetup({
+      id: 'setup-remote-only',
+      projectId: 'github:ghe.example/owner/repo',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      repoId: repo.id,
+      path: repo.path
+    })
+    const result = resolveWorkspaceCreationTarget({
+      eligibleRepos: [repo],
+      projects: [
+        {
+          id: 'github:ghe.example:8080/owner/repo',
+          displayName: 'repo',
+          badgeColor: '#111',
+          sourceRepoIds: [],
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
+      projectHostSetups: [setup],
+      projectId: 'github:ghe.example:8080/owner/repo'
+    })
+    expect(result.status).toBe('ready')
+    if (result.status === 'ready') {
+      expect(result.target.repoId).toBe(repo.id)
+      expect(result.target.projectId).toBe(setup.projectId)
+    }
+  })
+
+  it('does not redirect a saved port-bearing project id to another endpoint', () => {
+    const repo = makeRepo({
+      id: 'repo-other-port',
+      path: '/work/orca',
+      gitRemoteIdentity: {
+        canonicalKey: 'ghe.example/owner/repo',
+        remoteName: 'origin',
+        remoteUrl: 'https://ghe.example:8443/owner/repo.git'
+      }
+    })
+    const result = resolveWorkspaceCreationTarget({
+      eligibleRepos: [repo],
+      projects: [
+        {
+          id: 'github:ghe.example:8080/owner/repo',
+          displayName: 'repo',
+          badgeColor: '#111',
+          sourceRepoIds: [],
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
+      projectHostSetups: [
+        makeSetup({
+          id: 'setup-other-port',
+          projectId: 'github:ghe.example/owner/repo',
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          repoId: repo.id,
+          path: repo.path
+        })
+      ],
+      projectId: 'github:ghe.example:8080/owner/repo'
+    })
+    expect(result).toMatchObject({ status: 'unavailable', reason: 'project-has-no-ready-setup' })
+  })
+
+  it('fails closed when multiple project IDs claim the same proven endpoint', () => {
+    const repo = makeRepo({
+      id: 'repo-ambiguous',
+      path: '/work/orca',
+      gitRemoteIdentity: {
+        canonicalKey: 'ghe.example/owner/repo',
+        remoteName: 'origin',
+        remoteUrl: 'https://ghe.example:8080/owner/repo.git'
+      }
+    })
+    const result = resolveWorkspaceCreationTarget({
+      eligibleRepos: [repo],
+      projects: [
+        {
+          id: 'github:ghe.example:8080/owner/repo',
+          displayName: 'repo',
+          badgeColor: '#111',
+          sourceRepoIds: [],
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
+      projectHostSetups: [
+        makeSetup({
+          id: 'setup-a',
+          projectId: 'github:ghe.example/owner/repo',
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          repoId: repo.id,
+          path: repo.path
+        }),
+        makeSetup({
+          id: 'setup-b',
+          projectId: 'github:ghe.example:8080/owner/repo?duplicate',
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          repoId: repo.id,
+          path: repo.path
+        })
+      ],
+      projectId: 'github:ghe.example:8080/owner/repo'
+    })
+    expect(result.status).toBe('unavailable')
+  })
+})
+
 describe('resolveWorkspaceCreationTarget', () => {
   const projectOrca: Project = {
     id: 'github:stablyai/orca',

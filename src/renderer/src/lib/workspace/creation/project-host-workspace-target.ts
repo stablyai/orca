@@ -6,6 +6,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import {
   getProjectIdentityKey,
+  isProjectIdentityEndpointAlias,
   projectHostSetupProjectionFromRepos
 } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import type { Project, ProjectHostSetup } from '../../../../../shared/project/project-types'
@@ -176,6 +177,21 @@ export function resolveWorkspaceCreationTarget(
   const setups = actionableHostIds
     ? allSetups.filter((setup) => actionableHostIds.has(setup.hostId))
     : allSetups
+  const exactProjectSetupExists = Boolean(
+    projectId && setups.some((setup) => setup.projectId === projectId)
+  )
+  const aliasProjectIds = new Set<string>()
+  if (projectId && !exactProjectSetupExists) {
+    for (const setup of setups) {
+      const repo = (reposById.get(setup.repoId) ?? []).find(
+        (candidate) => getRepoExecutionHostId(candidate) === setup.hostId
+      )
+      if (repo && isProjectIdentityEndpointAlias(projectId, repo)) {
+        aliasProjectIds.add(setup.projectId)
+      }
+    }
+  }
+  const effectiveProjectId = aliasProjectIds.size === 1 ? [...aliasProjectIds][0] : projectId
 
   if (projectHostSetupId) {
     const matchingSetups = allSetups.filter((entry) => entry.id === projectHostSetupId)
@@ -216,13 +232,17 @@ export function resolveWorkspaceCreationTarget(
     return { status: 'unavailable', reason: 'setup-not-found' }
   }
 
-  if (projectId && !model?.projects.some((project) => project.id === projectId)) {
+  if (
+    projectId &&
+    !model?.projects.some((project) => project.id === projectId) &&
+    aliasProjectIds.size !== 1
+  ) {
     return { status: 'unavailable', reason: 'project-not-found' }
   }
 
-  if (projectId && hostId) {
+  if (effectiveProjectId && hostId) {
     const hostSetup = setups.find(
-      (setup) => setup.projectId === projectId && setup.hostId === hostId
+      (setup) => setup.projectId === effectiveProjectId && setup.hostId === hostId
     )
     if (hostSetup && !isReadySetup(hostSetup)) {
       return { status: 'unavailable', reason: 'setup-not-ready' }
@@ -230,7 +250,7 @@ export function resolveWorkspaceCreationTarget(
     const target = findReadySetupTarget(
       setups,
       reposById,
-      (setup) => setup.projectId === projectId && setup.hostId === hostId
+      (setup) => setup.projectId === effectiveProjectId && setup.hostId === hostId
     )
     if (target) {
       return { status: 'ready', target }
@@ -238,7 +258,7 @@ export function resolveWorkspaceCreationTarget(
     return { status: 'unavailable', reason: 'project-not-set-up-on-host' }
   }
 
-  if (projectId) {
+  if (effectiveProjectId) {
     const focusedHostId =
       focusedHostScope && focusedHostScope !== ALL_EXECUTION_HOSTS_SCOPE ? focusedHostScope : null
     const candidateHosts = [preferredHostId, focusedHostId, activeHostId].filter(
@@ -249,13 +269,18 @@ export function resolveWorkspaceCreationTarget(
         setups,
         reposById,
         (setup) =>
-          setup.projectId === projectId && sameExecutionHostId(setup.hostId, candidateHostId)
+          setup.projectId === effectiveProjectId &&
+          sameExecutionHostId(setup.hostId, candidateHostId)
       )
       if (hostTarget) {
         return { status: 'ready', target: hostTarget }
       }
     }
-    const target = findReadySetupTarget(setups, reposById, (setup) => setup.projectId === projectId)
+    const target = findReadySetupTarget(
+      setups,
+      reposById,
+      (setup) => setup.projectId === effectiveProjectId
+    )
     if (target) {
       return { status: 'ready', target }
     }

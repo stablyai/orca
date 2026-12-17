@@ -133,6 +133,15 @@ export function getProjectIdentityKey(
   return `${REPO_PROJECT_ID_PREFIX}${repo.id}`
 }
 
+/** Match a legacy port-bearing provider ID only when the repo proves that exact endpoint. */
+export function isProjectIdentityEndpointAlias(projectId: string, repo: Repo): boolean {
+  const endpointIdentity = getGitRemoteProviderIdentity(repo)
+  if (!endpointIdentity?.host) {
+    return false
+  }
+  return getProjectIdForProviderIdentity(endpointIdentity) === projectId
+}
+
 /** A registration supplies the ID. Other folders can join it only by explicit setup. */
 export function isRepoKeyedProjectId(projectId: string): boolean {
   return (
