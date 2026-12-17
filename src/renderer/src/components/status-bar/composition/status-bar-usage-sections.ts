@@ -168,7 +168,16 @@ export function getStatusBarCountdownResetTimestamps(
   p: ProviderRateLimits | null,
   mode: StatusBarUsageMode
 ): (number | null | undefined)[] {
-  if (!p || mode !== 'verbose' || p.status === 'idle' || p.status === 'unavailable') {
+  if (!p || p.status === 'idle' || p.status === 'unavailable') {
+    return []
+  }
+  if (mode === 'compact' && p.provider === 'claude' && p.session && p.weekly) {
+    // Why: only a spent window can hide the other, so wake at its reset and not every minute.
+    return getStackedWindows(p)
+      .filter((window) => clampUsedPercent(window.usedPercent) >= 100)
+      .map((window) => window.resetsAt)
+  }
+  if (mode !== 'verbose') {
     return []
   }
   if (p.buckets?.length) {
