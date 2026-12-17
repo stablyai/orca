@@ -163,6 +163,8 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
     const tree = view({ chats: [home(), { ...source(), closed: true }], homeOpen: true })
     expect(linesOf(tree)).toEqual([['home', ['kept']]])
     expect(tree.notes.get('kept')).toBe('from-closed-chat')
+    const folded = view({ chats: [home(), { ...source(), closed: true }] })
+    expect(folded.chats[0]?.trailing).toEqual({ kind: 'time', at: 1 })
   })
 
   it('leaves a live line under its own chat while that chat has a tab', () => {
