@@ -1,47 +1,73 @@
-import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { loadBotSubsystems, loadedBotSubsystems } from '../runtime/construction/bot-subsystems-slot'
-import { hasBotGroupRecords } from '../runtime/orchestration/db/orchestration-state-probe'
+import { botWorkAllowed } from '../runtime/construction/bot-work-allowed'
+import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 export const botGroupRuntimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
 
-/** Null until the bot subsystems load, including during discovery of stored rooms. */
-export function loadedBotGroups(runtime: OrcaRuntimeService): BotGroupRuntime | null {
+/** A member session requires a readable record proving it still belongs to a room. */
+export function loadedBotGroups(
+  runtime: OrcaRuntimeService,
+  memberSessionId?: string
+): BotGroupRuntime | null {
   try {
-    return botGroupRuntimes.get(runtime) ?? loadedBotSubsystems()?.runtimeBotGroups(runtime) ?? null
+    const groups = loadedBotSubsystems()?.runtimeBotGroups(runtime) ?? botGroupRuntimes.get(runtime)
+    return memberSessionId && !groups?.store.memberOf(memberSessionId) ? null : (groups ?? null)
   } catch (error) {
-    console.warn('[bot-groups] could not initialize room storage', error)
+    console.warn('[bot-groups] could not read room storage', error)
     return null
   }
 }
 
-/** Startup and the sidebar share the existing handle. Only a saved room needs recovery. */
-export async function loadStoredBotGroups(
-  runtime: OrcaRuntimeService
+/** Discovery failures must reach the sidebar so it retains the host's last good list. */
+export async function discoverStoredBotGroups(
+  runtime: OrcaRuntimeService,
+  startup = false
 ): Promise<BotGroupRuntime | null> {
-  try {
-    const db = runtime.getExistingOrchestrationDbForReceipts()
-    if (!db || !hasBotGroupRecords(db)) {
-      return null
-    }
-    if (!loadedBotSubsystems()) {
-      await loadBotSubsystems()
-    }
-    if (
-      isHostShuttingDown() ||
-      db.isClosed ||
-      runtime.getExistingOrchestrationDbForReceipts() !== db
-    ) {
-      return null
-    }
-    return loadedBotGroups(runtime)
-  } catch (error) {
-    console.warn('[bot-groups] could not discover stored rooms', error)
+  const db = runtime.getExistingOrchestrationDbForReceipts()
+  if (!db) {
     return null
   }
+  const state = db.botGroupStorageState()
+  if (state !== 'populated') {
+    if (startup && state === 'empty') {
+      retireOrphanRoomMail(runtime, db)
+    }
+    return null
+  }
+  const bots = loadedBotSubsystems() ?? (await loadBotSubsystems())
+  if (
+    isHostShuttingDown() ||
+    db.isClosed ||
+    runtime.getExistingOrchestrationDbForReceipts() !== db
+  ) {
+    throw new Error('Room storage is no longer available.')
+  }
+  return bots.runtimeBotGroups(runtime)
+}
+
+function retireOrphanRoomMail(runtime: OrcaRuntimeService, db: OrchestrationDb): void {
+  const retire = () => {
+    if (db.isClosed || runtime.getExistingOrchestrationDbForReceipts() !== db || !allowed()) {
+      return
+    }
+    for (const id of db.listBotGroupIdsWithUnreadRoomMail()) {
+      db.retireDeletedBotGroupMail(id)
+    }
+  }
+  const allowed = botWorkAllowed(runtime, retire)
+  retire()
+}
+
+/** Startup tolerates unavailable storage and retires orphan mail even without rooms to load. */
+export function loadStoredBotGroups(runtime: OrcaRuntimeService): Promise<BotGroupRuntime | null> {
+  return discoverStoredBotGroups(runtime, true).catch((error: unknown) => {
+    console.warn('[bot-groups] could not discover stored rooms', error)
+    return null
+  })
 }
 
 /** A group member session with its room's runtime, loading the bot subsystems; null for any other. */
@@ -66,21 +92,5 @@ export function groupHomeMemberBot(
   workspaceKey: string,
   sessionId: string | undefined
 ): { botId: string; folderWorkspaceId: string } | undefined {
-  const groups = botGroupRuntimes.get(runtime)
-  if (!groups?.homeFolderIds().some((id) => folderWorkspaceKey(id) === workspaceKey)) {
-    return undefined
-  }
-  const group = groups.store
-    .list()
-    .find((g) => folderWorkspaceKey(g.folderWorkspaceId) === workspaceKey)
-  if (!group) {
-    return undefined
-  }
-  const members = botGroupRoomMembers(group).flat()
-  const botId =
-    members.find((member) => member.sessionId === sessionId)?.botId ??
-    (group.replyMode.kind === 'bot' ? group.replyMode.botId : undefined) ??
-    members[0]?.botId
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
-  return bot ? { botId: bot.id, folderWorkspaceId: bot.folderWorkspaceId } : undefined
+  return botGroupRuntimes.get(runtime)?.homeMemberBot(workspaceKey, sessionId)
 }

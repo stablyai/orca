@@ -1,10 +1,7 @@
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { botGroupRoomMailAddress } from '../../../shared/bots/bot-group-room-mail'
 import { loadedBotGroups } from '../../bots/bot-group-runtime-registry'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
-import { hasBotGroupTable } from '../orchestration/db/orchestration-state-probe'
 import type { StructuredMailOwner } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { botWorkAllowed } from './bot-work-allowed'
 import {
@@ -29,20 +26,14 @@ export function botHostInstaller(runtime: OrcaRuntimeService) {
 
 /** The database can open during construction, so check ownership when the scheduled work runs. */
 export function restoreBotGroups(runtime: OrcaRuntimeService, isCurrent: () => boolean): void {
-  whenBotSubsystemsLoaded((bots) => {
-    const start = () => {
-      if (isCurrent() && !isHostShuttingDown()) {
-        bots.startBotGroupsSoon(runtime, () => isCurrent() && allowed())
-      }
-    }
-    const allowed = botWorkAllowed(runtime, start)
-    start()
-  })
+  whenBotSubsystemsLoaded((bots) => bots.startBotGroupsSoon(runtime, isCurrent))
 }
 
 export function localBotGroupsForOwnership(runtime: OrcaRuntimeService) {
   return loadedBotSubsystems()?.listLocalBotGroupsForOwnership(runtime) ?? []
 }
+
+const UNVERIFIED_GROUP_REQUEST = 'This group request can no longer be verified.'
 
 export function assertBotGroupQueuedMessage(
   runtime: OrcaRuntimeService,
@@ -53,7 +44,7 @@ export function assertBotGroupQueuedMessage(
   if (bots) {
     bots.assertBotGroupQueuedMessageAllowed(runtime, sessionId, messageId)
   } else if (isBotGroupMemberSession(sessionId)) {
-    throw new Error('This group request can no longer be verified.')
+    throw new Error(UNVERIFIED_GROUP_REQUEST)
   }
 }
 
@@ -72,7 +63,7 @@ export function lazyBotMailOwner(runtime: OrcaRuntimeService): StructuredMailOwn
     beforeSend: (input) => {
       const active = current(input.sessionId)
       if (!active && isBotGroupMemberSession(input.sessionId)) {
-        throw new Error('This group request can no longer be verified.')
+        throw new Error(UNVERIFIED_GROUP_REQUEST)
       }
       active?.beforeSend(input)
     },
@@ -103,13 +94,7 @@ export function takeBotGroupRoomMail(
       return
     }
     try {
-      // A deleted room has no recovery pass after restart, even if an import fails.
-      if (hasBotGroupTable(db) && !db.botGroupExists(groupId)) {
-        const rows = db.listUnreadBotGroupRoomMail(botGroupRoomMailAddress(groupId))
-        db.markAsRead(
-          rows.map((row) => row.id),
-          { kind: 'orca' }
-        )
+      if (db.retireDeletedBotGroupMail(groupId)) {
         return
       }
     } catch (error) {

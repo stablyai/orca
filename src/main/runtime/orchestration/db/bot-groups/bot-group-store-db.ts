@@ -26,10 +26,9 @@ import {
   markBotGroupOperationsDelivered,
   retargetBotGroupMessage,
   runBotGroupTransaction,
-  updateBotGroupMessage,
-  type BotGroupMessagesDbMethods
+  updateBotGroupMessage
 } from './bot-group-messages-db'
-import { bindBotGroupPeerMail, getBotGroupPeerMailOperation } from './bot-group-peer-mail-db'
+import { botGroupMailDbMethods } from './bot-group-peer-mail-db'
 import {
   deleteBotGroupReplyIntent,
   ensureBotGroupReplyIntents,
@@ -124,23 +123,19 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
   return indexRemoteAsks(this)
 }
 
+function parseRecord(record: unknown): unknown {
+  try {
+    return JSON.parse(String(record))
+  } catch {
+    return null
+  }
+}
+
 function readRecords(conn: OrchestrationDbConnection): unknown[] {
   return conn.db
     .prepare('SELECT record FROM bot_groups ORDER BY rowid')
     .all()
-    .map((row) => JSON.parse(String(row.record)))
-}
-
-function isBotGroupSidebarRow(
-  row: unknown
-): row is { group_id: unknown; sidebar_order: unknown; latest: unknown } {
-  return (
-    typeof row === 'object' &&
-    row !== null &&
-    'group_id' in row &&
-    'sidebar_order' in row &&
-    'latest' in row
-  )
+    .map((row) => parseRecord(row.record))
 }
 
 export function listBotGroups(this: OrchestrationDbConnection): BotGroup[] {
@@ -151,19 +146,15 @@ export function listBotGroups(this: OrchestrationDbConnection): BotGroup[] {
 }
 
 export function listBotGroupListing(this: OrchestrationDbConnection): BotGroup[] {
-  const rows = new Map<string, { sidebar_order: unknown; latest: unknown }>()
+  const rows = new Map<string, Record<string, unknown>>()
   for (const row of this.db
     .prepare('SELECT group_id, sidebar_order, latest FROM bot_group_sidebar')
     .all()) {
-    if (isBotGroupSidebarRow(row)) {
-      rows.set(String(row.group_id), row)
-    }
+    rows.set(String(row.group_id), row)
   }
   return listBotGroups.call(this).map((group) => {
     const row = rows.get(group.id)
-    const latest = row?.latest
-      ? BotGroupLatestSchema.safeParse(JSON.parse(String(row.latest)))
-      : null
+    const latest = row?.latest ? BotGroupLatestSchema.safeParse(parseRecord(row.latest)) : null
     return {
       ...group,
       ...(typeof row?.sidebar_order === 'number' ? { sidebarOrder: row.sidebar_order } : {}),
@@ -227,7 +218,10 @@ export function botGroupExists(this: OrchestrationDbConnection, groupId: string)
   return this.db.prepare('SELECT 1 FROM bot_groups WHERE id = ?').get(groupId) !== undefined
 }
 
-export function putBotGroup(this: OrchestrationDbConnection, group: BotGroup): void {
+export function putBotGroup(
+  this: OrchestrationDbConnection,
+  group: BotGroup | LegacyBotGroup
+): void {
   this.db
     .prepare(
       'INSERT INTO bot_groups(id, record) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET record = excluded.record'
@@ -254,62 +248,45 @@ export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string)
   })
 }
 
-export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods & {
-  ensureBotGroupTables: typeof ensureBotGroupTables
-  listBotGroups: typeof listBotGroups
-  listBotGroupListing: typeof listBotGroupListing
-  setBotGroupSidebarOrder: typeof setBotGroupSidebarOrder
-  setBotGroupLatest: typeof setBotGroupLatest
-  storedBotGroupReplyOrder: typeof storedBotGroupReplyOrder
-  reserveBotGroupReplyIntent: typeof reserveBotGroupReplyIntent
-  listBotGroupReplyIntents: typeof listBotGroupReplyIntents
-  deleteBotGroupReplyIntent: typeof deleteBotGroupReplyIntent
-  listLegacyBotGroups: typeof listLegacyBotGroups
-  getBotGroup: typeof getBotGroup
-  botGroupExists: typeof botGroupExists
-  putBotGroup: typeof putBotGroup
-  runBotGroupTransaction: typeof runBotGroupTransaction
-  deleteBotGroup: typeof deleteBotGroup
-  bindBotGroupPeerMail: typeof bindBotGroupPeerMail
-  getBotGroupPeerMailOperation: typeof getBotGroupPeerMailOperation
-} & typeof botGroupReplyDbMethods
+const botGroupStoreDbMethods = {
+  ensureBotGroupTables,
+  listBotGroups,
+  listBotGroupListing,
+  setBotGroupSidebarOrder,
+  setBotGroupLatest,
+  storedBotGroupReplyOrder,
+  reserveBotGroupReplyIntent,
+  listBotGroupReplyIntents,
+  deleteBotGroupReplyIntent,
+  ...botGroupReplyDbMethods,
+  listLegacyBotGroups,
+  getBotGroup,
+  botGroupExists,
+  putBotGroup,
+  runBotGroupTransaction,
+  deleteBotGroup,
+  listBotGroupMessages,
+  listBotGroupRoomMessages,
+  getBotGroupMessage,
+  getBotGroupRemoteAskMessage,
+  getBotGroupOperationMessage,
+  appendBotGroupMessage,
+  updateBotGroupMessage,
+  retargetBotGroupMessage,
+  bindBotGroupWorker,
+  getBotGroupWorkerOperation,
+  ...botGroupMailDbMethods,
+  listPendingBotGroupTurns,
+  getBotGroupPendingContext,
+  markBotGroupOperationsDelivered,
+  findBotGroupMailLine,
+  listBotGroupRemoteAnswerMessages,
+  listUnreadBotGroupRoomMail,
+  listBotGroupIdsWithUnreadRoomMail
+}
+
+export type BotGroupStoreDbMethods = typeof botGroupStoreDbMethods
 
 export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    ensureBotGroupTables,
-    listBotGroups,
-    listBotGroupListing,
-    setBotGroupSidebarOrder,
-    setBotGroupLatest,
-    storedBotGroupReplyOrder,
-    reserveBotGroupReplyIntent,
-    listBotGroupReplyIntents,
-    deleteBotGroupReplyIntent,
-    ...botGroupReplyDbMethods,
-    listLegacyBotGroups,
-    getBotGroup,
-    botGroupExists,
-    putBotGroup,
-    runBotGroupTransaction,
-    deleteBotGroup,
-    listBotGroupMessages,
-    listBotGroupRoomMessages,
-    getBotGroupMessage,
-    getBotGroupRemoteAskMessage,
-    getBotGroupOperationMessage,
-    appendBotGroupMessage,
-    updateBotGroupMessage,
-    retargetBotGroupMessage,
-    bindBotGroupWorker,
-    getBotGroupWorkerOperation,
-    bindBotGroupPeerMail,
-    getBotGroupPeerMailOperation,
-    listPendingBotGroupTurns,
-    getBotGroupPendingContext,
-    markBotGroupOperationsDelivered,
-    findBotGroupMailLine,
-    listBotGroupRemoteAnswerMessages,
-    listUnreadBotGroupRoomMail,
-    listBotGroupIdsWithUnreadRoomMail
-  })
+  Object.assign(ctor.prototype, botGroupStoreDbMethods)
 }

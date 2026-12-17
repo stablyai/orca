@@ -8,12 +8,7 @@ export function botGroupSessionMembershipCurrent(
   runtime: OrcaRuntimeService,
   sessionId: string
 ): boolean {
-  if (!isBotGroupMemberSession(sessionId)) {
-    return true
-  }
-  // Fails closed: without loaded groups no room can vouch for the session.
-  const groups = loadedBotGroups(runtime)
-  return groups !== null && groups.store.memberOf(sessionId) !== null
+  return !isBotGroupMemberSession(sessionId) || loadedBotGroups(runtime, sessionId) !== null
 }
 
 /** Any caller, a person or an agent, may operate a group member session while it is still a member. */

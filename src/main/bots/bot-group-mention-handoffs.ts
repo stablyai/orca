@@ -176,10 +176,7 @@ export async function handOffGroupMentions(
   })
   for (const line of woken) {
     for (const wokenTurn of line.turns) {
-      if (!isCurrent()) {
-        return
-      }
-      void deliverTurn(groups, line, wokenTurn, undefined, isCurrent)
+      void deliverTurn(groups, line, wokenTurn)
     }
   }
 }

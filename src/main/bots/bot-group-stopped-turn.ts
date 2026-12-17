@@ -1,4 +1,10 @@
-import type { BotGroupMessage, BotGroupTurn } from '../../shared/bots/bot-group'
+import { BotFailureError } from '../../shared/bots/bot-failure-copy'
+import {
+  isBotGroupMemberSession,
+  type BotGroupMessage,
+  type BotGroupTurn
+} from '../../shared/bots/bot-group'
+import { assertBotRunWanted, type BotRunFields } from './bot-run-message-body'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 export function groupOperationTurn(
@@ -35,4 +41,64 @@ export function stoppedGroupQueuedMessage(
 ): BotGroupMessage | undefined {
   const found = groupOperationTurn(groups, sessionId, operationId)
   return found && isGroupTurnStopped(groups, found.message, found.turn) ? found.message : undefined
+}
+
+export function assertGroupQueuedMessageAllowed(
+  groups: BotGroupRuntime,
+  sessionId: string,
+  operationId: string
+): void {
+  if (!isBotGroupMemberSession(sessionId)) {
+    return
+  }
+  const found = groupOperationTurn(groups, sessionId, operationId)
+  if (!found) {
+    throw new BotFailureError('groupRequestUnverifiable')
+  }
+  try {
+    assertTurnActive(groups, found.message, found.turn)
+  } catch (error) {
+    recordTurnError(groups, found.message.id, operationId, error)
+    groups.changed(found.message.groupId)
+    throw error
+  }
+}
+
+export function assertTurnActive(
+  groups: BotGroupRuntime,
+  message: BotGroupMessage,
+  turn: BotGroupTurn,
+  run?: BotRunFields
+): void {
+  assertBotRunWanted(run)
+  if (isGroupTurnStopped(groups, message, turn)) {
+    throw new BotFailureError('groupTurnInactive')
+  }
+  const bot = groups.runtime.bots.list().find((bot) => bot.id === turn.botId)
+  if (!bot || bot.paused || !groups.runtime.bots.enabled()) {
+    throw new BotFailureError('groupBotUnavailable')
+  }
+}
+
+export function recordTurnError(
+  groups: BotGroupRuntime,
+  messageId: string,
+  operationId: string,
+  error: unknown
+): void {
+  const current = groups.store.message(messageId)
+  if (current) {
+    groups.store.update({
+      ...current,
+      turns: current.turns.map((item) =>
+        item.operationId === operationId
+          ? {
+              ...item,
+              error: error instanceof Error ? error.message : String(error),
+              ...(error instanceof BotFailureError ? { failure: error.data.botFailure } : {})
+            }
+          : item
+      )
+    })
+  }
 }

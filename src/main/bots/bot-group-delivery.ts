@@ -1,11 +1,6 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { z } from 'zod'
-import {
-  isBotGroupMemberSession,
-  type BotGroupMessage,
-  type BotGroupSend,
-  type BotGroupTurn
-} from '../../shared/bots/bot-group'
+import type { BotGroupMessage, BotGroupSend, BotGroupTurn } from '../../shared/bots/bot-group'
 import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
 import { cutBotGroupThreadTitle } from '../../shared/bots/bot-group-schema'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -14,13 +9,15 @@ import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requ
 import * as attachments from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { hasAttachmentStoreReference } from './bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
+import { botWorkAttempt, pendingBotWorkResume } from '../runtime/construction/bot-work-allowed'
+import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { requireStructuredHost } from './bot-chat-session'
-import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-run-message-body'
+import { botRunAdmission, type BotRunFields } from './bot-run-message-body'
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
-import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
+import { assertTurnActive, recordTurnError } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
@@ -150,66 +147,6 @@ function titleThread(groups: BotGroupRuntime, threadId: string, message: BotGrou
   groups.named(titled)
 }
 
-export function assertGroupQueuedMessageAllowed(
-  groups: BotGroupRuntime,
-  sessionId: string,
-  operationId: string
-): void {
-  if (!isBotGroupMemberSession(sessionId)) {
-    return
-  }
-  const found = groupOperationTurn(groups, sessionId, operationId)
-  if (!found) {
-    throw new BotFailureError('groupRequestUnverifiable')
-  }
-  try {
-    assertTurnActive(groups, found.message, found.turn)
-  } catch (error) {
-    recordTurnError(groups, found.message.id, operationId, error)
-    groups.changed(found.message.groupId)
-    throw error
-  }
-}
-
-function assertTurnActive(
-  groups: BotGroupRuntime,
-  message: BotGroupMessage,
-  turn: BotGroupTurn,
-  run?: BotRunFields
-): void {
-  assertBotRunWanted(run)
-  if (isGroupTurnStopped(groups, message, turn)) {
-    throw new BotFailureError('groupTurnInactive')
-  }
-  const bot = groups.runtime.bots.list().find((bot) => bot.id === turn.botId)
-  if (!bot || bot.paused || !groups.runtime.bots.enabled()) {
-    throw new BotFailureError('groupBotUnavailable')
-  }
-}
-
-export function recordTurnError(
-  groups: BotGroupRuntime,
-  messageId: string,
-  operationId: string,
-  error: unknown
-): void {
-  const current = groups.store.message(messageId)
-  if (current) {
-    groups.store.update({
-      ...current,
-      turns: current.turns.map((item) =>
-        item.operationId === operationId
-          ? {
-              ...item,
-              error: error instanceof Error ? error.message : String(error),
-              ...(error instanceof BotFailureError ? { failure: error.data.botFailure } : {})
-            }
-          : item
-      )
-    })
-  }
-}
-
 /** Resolves to the sent body's fingerprint once the member's session took the turn. `run`: the
  *  automation run this post is, sent as that run like a run in any other chat. */
 export async function deliverTurn(
@@ -217,23 +154,40 @@ export async function deliverTurn(
   message: BotGroupMessage,
   turn: BotGroupTurn,
   run?: BotRunFields,
-  isCurrent: () => boolean = () => true
+  owns: () => boolean = groups.ownsDatabase
 ): Promise<string | undefined> {
-  const context = groups.store.pendingContext(turn.operationId)
-  if (context === null || groups.deliveries.has(turn.operationId)) {
+  if (isHostShuttingDown() || groups.db?.isClosed || groups.deliveries.has(turn.operationId)) {
     return undefined
   }
+  const context = groups.store.pendingContext(turn.operationId)
+  if (context === null) {
+    return undefined
+  }
+  let resume: Promise<void> | undefined
+  const isCurrent = botWorkAttempt(() => {
+    if (isHostShuttingDown()) {
+      return false
+    }
+    resume = pendingBotWorkResume(groups.runtime)
+    return !resume && (owns?.() ?? true)
+  })
   groups.deliveries.add(turn.operationId)
   try {
+    if (!isCurrent()) {
+      return undefined
+    }
     const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
     const journal = isCurrent() && (await host.journalReads(turn.sessionId))
     if (!journal || (await journal.operationSent(turn.operationId))) {
       return undefined
     }
-    const beforeRun = () => {
+    const assertCurrent = () => {
       if (!isCurrent()) {
-        throw new Error('Group recovery stopped.')
+        throw new Error('Group delivery stopped.')
       }
+    }
+    const beforeRun = () => {
+      assertCurrent()
       assertTurnActive(groups, message, turn, run)
     }
     beforeRun()
@@ -261,6 +215,7 @@ export async function deliverTurn(
           .runtimeFence,
         personsMessage: true,
         beforeRun,
+        admitting: assertCurrent,
         ...botRunAdmission(run, beforeRun, turn.sessionId, turn.operationId, body)
       }
     })
@@ -278,6 +233,11 @@ export async function deliverTurn(
     if (isCurrent()) {
       groups.store.delivered([turn.operationId])
       groups.changed(message.groupId)
+    } else if (resume) {
+      // A veto can race the journal refusal. Retry only after releasing this operation.
+      void resume
+        .then(() => deliverTurn(groups, message, turn, run, owns))
+        .catch((error: unknown) => console.warn('[bot-groups] could not resume a turn', error))
     }
   }
 }

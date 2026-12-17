@@ -10,7 +10,7 @@ import {
   BotGroupRenameThread,
   BotGroupReorder
 } from '../../../../shared/bots/bot-group'
-import { loadStoredBotGroups } from '../../../bots/bot-group-runtime-registry'
+import { discoverStoredBotGroups } from '../../../bots/bot-group-runtime-registry'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
@@ -48,7 +48,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: null,
     handler: async (_params, { runtime }) => {
-      const groups = runtime.bots.enabled() ? await loadStoredBotGroups(runtime) : null
+      const groups = runtime.bots.enabled() ? await discoverStoredBotGroups(runtime) : null
       return { groups: groups?.store.listing() ?? [] }
     }
   }),

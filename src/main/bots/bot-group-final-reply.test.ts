@@ -16,10 +16,11 @@ import { runtimeBotGroups } from './bot-group-runtime'
 import { journalSubmission } from './bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
+const operationSent = vi.hoisted(() => vi.fn(async () => true))
 vi.mock('./bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
-    journalReads: () => ({ operationWindow: journal, operationSent: async () => true })
+    journalReads: () => ({ operationWindow: journal, operationSent })
   })
 }))
 
@@ -81,9 +82,11 @@ function room() {
     getExistingOrchestrationDbForReceipts: () => db,
     bots: {
       assertEnabled: () => {},
+      enabled: () => true,
       list: () => [
         { id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' },
-        { id: 'bot-1', name: 'Bob', avatar: null, agent: 'claude' }
+        { id: 'bot-1', name: 'Bob', avatar: null, agent: 'claude' },
+        { id: 'bot-2', name: 'Eve', avatar: null, agent: 'claude' }
       ]
     },
     notifyBotGroupsChanged: () => {}
@@ -102,7 +105,8 @@ function room() {
     createdAt: 0,
     members: [
       { botId: 'bot-0', sessionId: SESSION },
-      { botId: 'bot-1', sessionId: 'bot-group-member-bob' }
+      { botId: 'bot-1', sessionId: 'bot-group-member-bob' },
+      { botId: 'bot-2', sessionId: 'bot-group-member-eve' }
     ],
     replyMode: { kind: 'all' }
   })
@@ -204,4 +208,26 @@ it('keeps a recovered mention replayable if ownership ends while the room queue 
   expect(store.message('mail:report')?.turns[0].handedOff).toEqual(['bot-1'])
   expect(store.pendingReplyIntents(0)).toEqual([])
   await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
+})
+
+it('settles both mention reservations when only one journal read finishes during quit', async () => {
+  const { groups, store, append } = room()
+  append('original')
+  journal.mockResolvedValueOnce({
+    snapshot: snapshot('original', 'success', say('@Bob @Eve finish'))
+  })
+  const bob = Promise.withResolvers<boolean>()
+  const eve = Promise.withResolvers<boolean>()
+  operationSent.mockReturnValueOnce(bob.promise).mockReturnValueOnce(eve.promise)
+  await noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
+  expect(store.pending()).toHaveLength(2)
+  markHostQuitPending()
+  onTestFinished(clearHostQuitPending)
+  bob.resolve(true)
+  await vi.waitFor(() => expect(groups.deliveries.size).toBe(1))
+  expect(store.pending()).toHaveLength(2)
+  clearHostQuitPending()
+  groups.resumePending(() => true)
+  eve.resolve(true)
+  await vi.waitFor(() => expect(store.pending()).toEqual([]))
 })

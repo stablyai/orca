@@ -1,4 +1,5 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { makeTestBot } from '../../bots/bot.test-fixture'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import { botGroupRoomMailAddress } from '../../../shared/bots/bot-group-room-mail'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
@@ -265,4 +266,33 @@ it('retains a saved room’s mail across a rejected import', async () => {
   vi.doUnmock('../../bots/bot-subsystems')
   await slot.loadBotSubsystems()
   expect(unread()).toEqual([])
+})
+
+it('keeps accepted owner turns pending when shutdown interrupts host installation', async () => {
+  const { runtime, slot, quit } = await coldRuntime()
+  const groups = (await slot.loadBotSubsystems()).runtimeBotGroups(runtime)
+  const bots = ['Bob', 'Eve'].map((name) => makeTestBot({ id: name, name }))
+  vi.spyOn(runtime.bots, 'list').mockReturnValue(bots)
+  groups.store.put({
+    ...room,
+    members: bots.map(({ id }) => ({ botId: id, sessionId: `bot-group-member-${id}` }))
+  })
+  const host = Promise.withResolvers<void>()
+  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockReturnValue(host.promise)
+  await groups.send({ groupId: room.id, messageId: 'owner', revision: 1, text: 'Check' })
+  expect(groups.deliveries.size).toBe(2)
+  quit.markHostQuitPending()
+  quit.markHostShuttingDown()
+  host.reject(new Error('structured_sessions_shutting_down'))
+  await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
+  expect(
+    groups.store
+      .pending()
+      .map(({ turn }) => turn.botId)
+      .sort()
+  ).toEqual(['Bob', 'Eve'])
+  expect(groups.store.message('owner')?.turns.map((turn) => turn.error)).toEqual([
+    undefined,
+    undefined
+  ])
 })
