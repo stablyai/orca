@@ -228,8 +228,13 @@ export function MobileNativeChatToolLine({
   const commandAlone = label?.command === true && verb !== null && target.length > 0
   // Mobile swaps a shell command for its description or tidied line, so keep the sheet openable
   // whenever the collapsed row doesn't already show the whole command.
+  // A step that left a task running reads as that task: its row says how the task stands.
+  const task = useMobileNativeChatLaunchedTask(call?.callId, t)
+  const taskTold = Boolean(task?.result.sentence || task?.result.output || task?.result.path)
   const canOpenDetail =
-    hasDetail || mobileNativeChatStepHasHiddenCommand({ commandDetail, description, target })
+    hasDetail ||
+    taskTold ||
+    mobileNativeChatStepHasHiddenCommand({ commandDetail, description, target })
   const exitCode = mobileNativeChatStepExitCode(call?.exitCode)
   const filePath = label?.filePath ?? null
   // One target per row: the file opens from the step's sheet, or from the row when it has nothing else.
@@ -239,8 +244,6 @@ export function MobileNativeChatToolLine({
   const valueType = chatMetaType(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
   const duration = call ? mobileNativeChatStepDuration(call.durationMs, t) : null
-  // A step that left a task running reads as that task: its row says how the task stands.
-  const task = useMobileNativeChatLaunchedTask(call?.callId, t)
   const lifecycle = call ? agentJournalToolCallLifecycle(call) : undefined
   const status = failed
     ? 'failed'
