@@ -131,8 +131,9 @@ export class DesktopRuntimeRpcServer {
     this.demanded = true
     this.assertPairingAllowed()
     if (this.server) {
-      this.server.retryPendingMetadata()
-      return this.server
+      const server = this.server
+      await server.ensurePairingListener()
+      return server
     }
     this.loading ??= this.load().finally(() => {
       this.loading = undefined

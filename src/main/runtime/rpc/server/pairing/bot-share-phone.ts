@@ -40,7 +40,7 @@ export async function provisionBotSharePhone(
   if (!share) {
     throw new Error('share_phone_refused')
   }
-  const { device, added } = await bindBotShareDevice(deps.store, {
+  const { device, added } = await bindBotShareDevice(deps, {
     botId,
     accountId,
     devicePublicKey: params.devicePublicKey,

@@ -17,6 +17,7 @@ export type BotShareOfferAsk = BotShareGrant & {
 
 export type BotShareOfferDeps = {
   store: BotShareDeviceStore
+  assertCurrent: () => void
   relay: Pick<MobileRelayPairingProvider, 'createPairingRelay'>
   hostPublicKeyB64: string
   bindRelay: (deviceId: string, binding: RelayDeviceBinding) => Promise<boolean>
@@ -27,13 +28,13 @@ export async function mintBotShareOffer(
   deps: BotShareOfferDeps,
   ask: BotShareOfferAsk
 ): Promise<BotTeamShareOffer> {
-  const { device } = await bindBotShareDevice(deps.store, ask)
+  const { device } = await bindBotShareDevice(deps, ask)
   return await inviteBotShareDevice(deps, device)
 }
 
 /** The ask's row: the one its key already has under the same bot, account and parent, else a new one. */
 export async function bindBotShareDevice(
-  store: BotShareDeviceStore,
+  { store, assertCurrent }: BotShareOfferDeps,
   ask: BotShareOfferAsk
 ): Promise<{ device: BotShareDevice; added: boolean }> {
   if (!isDevicePublicKeyB64(ask.devicePublicKey)) {
@@ -51,7 +52,8 @@ export async function bindBotShareDevice(
       scope: ask.phone ? 'mobile' : 'runtime',
       devicePublicKeyB64: ask.devicePublicKey,
       ...ask.phone
-    }
+    },
+    assertCurrent
   )
 }
 
@@ -60,19 +62,23 @@ export async function inviteBotShareDevice(
   deps: BotShareOfferDeps,
   device: BotShareDevice
 ): Promise<BotTeamShareOffer> {
+  deps.assertCurrent()
   const { relay, binding } = await deps.relay.createPairingRelay(device.deviceId)
-  const current = deps.store.get(device.deviceId)
-  if (!current) {
-    // Revoked while the invite was minted: the cloud must forget that invite too.
+  try {
+    deps.assertCurrent()
+    const current = deps.store.get(device.deviceId)
+    if (!current) {
+      throw new Error('share_device_revoked')
+    }
+    if (!holdsResumeCredential(current, binding)) {
+      if (!(await deps.bindRelay(device.deviceId, binding))) {
+        throw new Error('relay_binding_failed')
+      }
+      deps.assertCurrent()
+    }
+  } catch (error) {
     deps.revokeRelay(binding)
-    throw new Error('share_device_revoked')
-  }
-  if (
-    !holdsResumeCredential(current, binding) &&
-    !(await deps.bindRelay(device.deviceId, binding))
-  ) {
-    deps.revokeRelay(binding)
-    throw new Error('relay_binding_failed')
+    throw error
   }
   return {
     v: 1,

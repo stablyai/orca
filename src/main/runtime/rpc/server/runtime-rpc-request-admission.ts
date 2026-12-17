@@ -244,6 +244,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcLocalState {
   }
 
   metadataDirty = false
+  revalidateWebSocket?: () => Promise<boolean>
 
   /** Republishes metadata lost to a dead runtime. A fenced candidate has published none, so it starts at commit. */
   watchMetadataOwnership(): void {
@@ -256,8 +257,15 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcLocalState {
       ownedRuntimeId: this.runtime.getRuntimeId(),
       pollIntervalMs: this.metadataOwnershipPollMs,
       needsRefresh: () => this.metadataDirty,
-      republish: (previous) =>
-        this.metadataOwnershipWatch === watch && this.writeMetadata(previous),
+      republish: async (previous) => {
+        if (
+          this.metadataOwnershipWatch !== watch ||
+          (await this.revalidateWebSocket?.()) === false
+        ) {
+          return false
+        }
+        return this.metadataOwnershipWatch === watch && this.writeMetadata(previous)
+      },
       onReclaim: (previous) => {
         console.warn(
           `[runtime] Reclaimed orca-runtime.json from a dead runtime (pid ${previous?.pid ?? 'none'}); republished pid ${this.pid}.`

@@ -132,11 +132,13 @@ export class BotShareDeviceStore {
    *  so concurrent asks for the same device never make two rows. */
   async findOrAdd(
     match: (device: BotShareDevice) => boolean,
-    input: Omit<BotShareDevice, 'deviceId' | 'pairedAt'>
+    input: Omit<BotShareDevice, 'deviceId' | 'pairedAt'>,
+    assertCurrent?: () => void
   ): Promise<{ device: BotShareDevice; added: boolean }> {
     let found: BotShareDevice | undefined
     let added: BotShareDevice | undefined
     await this.save((devices) => {
+      assertCurrent?.()
       found = devices.find(match)
       if (found) {
         return null

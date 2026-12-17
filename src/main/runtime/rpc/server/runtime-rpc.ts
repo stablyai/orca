@@ -33,6 +33,9 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
   override async start(): Promise<void> {
     if (this.stopping) {
       this.local.listenerShutdown = new AbortController()
+      if (this.local.keypair === null) {
+        this.local.keypair = undefined
+      }
       this.stopping = false
       this.stopWatchingShares = this.watchShares()
     }
@@ -122,6 +125,9 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
   }
 
   async stop({ keepLocal = false } = {}): Promise<void> {
+    this.mobilePairingOfferGeneration += 1
+    this.mobileRelayPairingOfferInFlight = null
+    this.mobileRelayPairingOfferQueue = Promise.resolve()
     this.registryActive = false
     this.deviceRegistry?.setOnPairedDevicesChanged(null)
     this.stopWatchingShares()
@@ -157,6 +163,8 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
       this.deviceRegistry?.flushPendingLastSeen()
       this.deviceRegistry = null
       this.wsBoundHost = null
+      this.lastBinding = undefined
+      this.local.revalidateWebSocket = undefined
       this.webSocketSourceGuard = null
       this.botShareDevices = null
       this.e2eeKeypair = null

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -251,6 +251,44 @@ it('restarts eager serve only when the original key is restored', async () => {
   await writeFile(keyFile, original)
   await server.start()
   expect(server.getE2EEPublicKey()).toBe(accepted)
+  expect(read().transports).toHaveLength(2)
+  expect(server.createPairingOffer({ address: '127.0.0.1' }).available).toBe(true)
+})
+
+it('keeps loopback through a failed identity check and widens after the key returns', async () => {
+  const { desktop, read, keyFile } = await profile()
+  const server = desktop()
+  await server.start()
+  const paired = await server.pairing()
+  const original = read()
+  const key = await readFile(keyFile)
+  const offer = async () =>
+    requestRuntimePairingOffer(await server.pairing(), { address: '127.0.0.1', reach: 'network' })
+  await rm(keyFile)
+  expect((await offer()).available).toBe(false)
+  expect(paired.getBoundWebSocketHost()).toBe('127.0.0.1')
+  expect(read()).toEqual(original)
+  await writeFile(keyFile, key)
+  expect((await offer()).available).toBe(true)
+  expect(paired.getBoundWebSocketHost()).toBe('0.0.0.0')
+  expect(read().authToken).toBe(original.authToken)
+})
+
+it('retries a failed initial key read on the next eager start', async () => {
+  const { options, keyFile, read } = await profile()
+  const server = new OrcaRuntimeRpcServer(options)
+  cleanups.push(() => server.stop())
+  const original = writeNewE2EEKeypair(options.userDataPath)
+  const key = await readFile(keyFile)
+  await rm(keyFile)
+  await mkdir(keyFile)
+  await server.start()
+  expect(read().transports).toHaveLength(1)
+  await server.stop()
+  await rm(keyFile, { recursive: true })
+  await writeFile(keyFile, key)
+  await server.start()
+  expect(server.getE2EEPublicKey()).toBe(original.publicKeyB64)
   expect(read().transports).toHaveLength(2)
   expect(server.createPairingOffer({ address: '127.0.0.1' }).available).toBe(true)
 })

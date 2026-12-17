@@ -180,7 +180,10 @@ it.each(['desktop', 'orcad', 'candidate'])(
     const device = new DeviceRegistry(userDataPath).addDevice('Owner laptop', 'runtime')
     const events: ClientHostedBrowserRowsEvent[] = []
     runtime.setNotifier({
-      clientHostedBrowserRowsChanged: (event) => events.push(event),
+      clientHostedBrowserRowsChanged: (event) => {
+        events.push(event)
+        throw new Error('Browser row observer failed')
+      },
       worktreesChanged() {},
       reposChanged() {},
       activateWorktree() {},

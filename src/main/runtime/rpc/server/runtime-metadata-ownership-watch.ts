@@ -18,7 +18,7 @@ export type RuntimeMetadataOwnershipWatchOptions = {
   userDataPath: string
   ownedPid: number
   ownedRuntimeId: string
-  republish: (previous: RuntimeMetadata | null) => boolean
+  republish: (previous: RuntimeMetadata | null) => Promise<boolean>
   needsRefresh: () => boolean
   pollIntervalMs?: number
   isProcessRunning?: (pid: number) => boolean
@@ -66,7 +66,7 @@ export function watchRuntimeMetadataOwnership(
       return
     }
     try {
-      if (!options.republish(current)) {
+      if (!(await options.republish(current))) {
         return
       }
     } catch (error) {

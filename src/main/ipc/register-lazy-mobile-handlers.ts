@@ -51,9 +51,10 @@ export function registerLazyMobileHandlers(
         { getRelayStatus: dependencies.getRelayStatus },
         {
           handle(channel, listener) {
-            ipc.handle(channel, (event, ...args) => {
+            ipc.handle(channel, async (event, ...args) => {
               rpcServer.assertPairingAllowed()
-              server.retryPendingMetadata()
+              await server.ensurePairingListener()
+              rpcServer.assertPairingAllowed()
               return listener(event, ...args)
             })
           }

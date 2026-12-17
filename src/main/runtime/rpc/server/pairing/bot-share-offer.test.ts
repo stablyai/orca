@@ -39,6 +39,7 @@ function setup() {
   })
   const deps = {
     store,
+    assertCurrent: () => {},
     relay: { createPairingRelay },
     hostPublicKeyB64: Buffer.from(nacl.box.keyPair().publicKey).toString('base64'),
     bindRelay: (deviceId: string, binding: RelayDeviceBinding) =>

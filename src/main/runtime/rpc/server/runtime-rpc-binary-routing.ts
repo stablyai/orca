@@ -150,7 +150,11 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
       }
       this.announcePairedDevicesChanged(change)
     })
-    this.runtime.republishClientHostedBrowserRows()
+    try {
+      this.runtime.republishClientHostedBrowserRows()
+    } catch (error) {
+      console.error('[runtime] Failed to publish restored browser rows:', error)
+    }
   }
 
   /** A paired-device change; RuntimeRpcMobileDevices also tells relayed servers. */

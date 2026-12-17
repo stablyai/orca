@@ -39,14 +39,30 @@ export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
   }
 
   private async botShareOfferDeps(): Promise<BotShareOfferDeps> {
+    const { signal } = this.local.listenerShutdown
     const store = this.botShareDevices
-    const relay = await this.ensureRelayPairingProvider()
     const hostPublicKeyB64 = this.e2eeKeypair?.publicKeyB64
+    const assertCurrent = () => {
+      if (
+        signal.aborted ||
+        store !== this.botShareDevices ||
+        !this.registryActive ||
+        !this.local.pairingAllowed ||
+        this.local.idleStopFenced ||
+        this.pairingInitializationFailure
+      ) {
+        throw new Error('share_offer_unavailable')
+      }
+    }
+    assertCurrent()
+    const relay = await this.ensureRelayPairingProvider()
+    assertCurrent()
     if (!store || !relay || !hostPublicKeyB64) {
       throw new Error('share_offer_unavailable')
     }
     return {
       store,
+      assertCurrent,
       relay,
       hostPublicKeyB64,
       bindRelay: (deviceId, binding) => this.setRelayDeviceBinding(deviceId, binding),

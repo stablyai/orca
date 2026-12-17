@@ -76,8 +76,7 @@ export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
         fallbackPort: binding.fallbackPort,
         assertRunning
       })
-      this.local.activeTransports.push(transport)
-      this.local.transports.push({ kind: 'websocket', endpoint })
+      this.trackWebSocket(transport, endpoint)
       assertRunning?.()
       binding.record(transport)
     } catch (error) {
@@ -95,6 +94,42 @@ export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
     this.queueRelayPhonesChanged()
     void this.phoneCredentialOutbox.drain()
     return undefined
+  }
+
+  protected lastBinding?: { host: string; port: number }
+
+  protected trackWebSocket(transport: WebSocketTransport, endpoint: string): void {
+    const { signal } = this.local.listenerShutdown
+    const keypair = this.local.keypair
+    this.local.activeTransports.push(transport)
+    this.transports.push({ kind: 'websocket', endpoint })
+    this.pairingInitializationFailure = null
+    this.local.revalidateWebSocket = async () => {
+      const matches = keypair && (await matchesStoredE2EEKeypair(this.userDataPath, keypair))
+      if (signal.aborted || this.stopping || !this.local.activeTransports.includes(transport)) {
+        return false
+      }
+      if (!matches) {
+        this.pairingInitializationFailure = pairingUnavailable(
+          'e2ee_key_unavailable',
+          E2EE_KEY_UNAVAILABLE_GUIDANCE
+        )
+        this.local.metadataDirty = true
+        await this.dropWebSocket(transport)
+      }
+      return !signal.aborted && this.local.pairingAllowed
+    }
+  }
+
+  protected async dropWebSocket(transport: WebSocketTransport): Promise<void> {
+    this.local.revalidateWebSocket = undefined
+    this.detachWebSocketWiring?.()
+    this.detachWebSocketWiring = null
+    this.wsBoundHost = null
+    const index = this.local.activeTransports.indexOf(transport)
+    this.transports.splice(index, 1)
+    this.local.activeTransports.splice(index, 1)
+    await transport.stop()
   }
 
   // Default to loopback until explicit network pairing or a connected network-reach grant; local-only browser grants (STA-2370) and Relay-only phones (#36632) must never trigger reconnect exposure.
@@ -163,6 +198,7 @@ export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
       throw error
     }
     this.wsBoundHost = options.host
+    this.lastBinding = { host: options.host, port: wsTransport.resolvedPort }
     return {
       transport: wsTransport,
       endpoint: formatWsEndpoint(options.host, wsTransport.resolvedPort)
