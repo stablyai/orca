@@ -95,7 +95,8 @@ export class AcpStructuredOptions {
     },
     origin: 'new' | 'loaded' = 'loaded'
   ): void {
-    this.configOptions = response.configOptions ?? []
+    const reported = response.configOptions ?? []
+    this.configOptions = this.dialect.normalizeConfigOptions?.(reported) ?? reported
     this.models = response.models ?? null
     this.resolvesConfig = origin === 'new'
     this.appliedInput.clear()
@@ -193,7 +194,7 @@ export class AcpStructuredOptions {
       return
     }
     const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
-    this.configOptions = configOptions
+    this.configOptions = this.dialect.normalizeConfigOptions?.(configOptions) ?? configOptions
     if (
       applied &&
       this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
