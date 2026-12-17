@@ -232,7 +232,6 @@ describe('RelayOriginPool reconnect spreading', () => {
   // random 0.999 puts each wait just under its cap: 3 s abnormal, 10 s drain, 2 s expired token.
   it.each([
     [1006, 2_997],
-    [4404, 2_997],
     [4408, 2_997],
     [4409, 2_997],
     [4503, 9_990],
@@ -307,6 +306,55 @@ describe('RelayOriginPool reconnect spreading', () => {
     pool.closeNow()
   })
 
+  it('lets a failing director climb past the flapping cap toward the full backoff', async () => {
+    let failing = false
+    const { director } = countingDirector(() =>
+      failing
+        ? new Response(null, { status: 503 })
+        : Response.json({ ...ASSIGNMENT, assignmentEpoch: 2 })
+    )
+    const pool = await openPool(director)
+    for (let flap = 0; flap < 8; flap++) {
+      origins.created.at(-1)!.drop(1006)
+      await runAttempt(pool, 6_000)
+    }
+    failing = true
+    origins.created.at(-1)!.drop(1006)
+    // The flapping host's first reconnect stays within a minute...
+    expect(waitMs(pool)).toBe(59_940)
+    await runAttempt(pool, 6_000)
+    // ...but a director failure keeps climbing from there (128 s), not capped at a minute.
+    expect(waitMs(pool)).toBe(127_872)
+    pool.closeNow()
+  })
+
+  it('stops waiting and never re-asks the director once the pool closes mid-spread', async () => {
+    const { director, assigns } = countingDirector()
+    const pool = await openPool(director)
+    origins.created[0].drop(1006)
+    const attempt = pool.recoveryAttemptSettled()
+
+    pool.closeNow()
+    await attempt
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(assigns()).toBe(0)
+    expect(pool.recoveryRetryAt).toBeNull()
+  })
+
+  it('spreads a data-path recovery, re-asking although its control is live', async () => {
+    const { director, assigns } = countingDirector()
+    const pool = await openPool(director)
+    const [first] = origins.created
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pool only compares the origin by identity.
+    first.options.onDataPathUnhealthy(first as never)
+
+    expect(waitMs(pool)).toBe(2_997)
+    await vi.advanceTimersByTimeAsync(2_997)
+    expect(assigns()).toBe(1)
+    pool.closeNow()
+  })
+
   it('jitters on top of a director Retry-After instead of retrying every host at once', async () => {
     const { director } = countingDirector(
       () => new Response(null, { status: 503, headers: { 'retry-after': '5' } })
@@ -360,6 +408,35 @@ describe('RelayOriginPool reconnect spreading', () => {
     expect(renewAuthorization).toHaveBeenCalledTimes(1)
     expect(assigns()).toBe(2)
     expect(pool.hasLiveControl()).toBe(true)
+    pool.closeNow()
+  })
+
+  it('gives up trusting the pool when the director refuses a freshly renewed token too', async () => {
+    const { director, assigns } = countingDirector(() => new Response(null, { status: 401 }))
+    const renewAuthorization = vi.fn(async () => true)
+    const pool = await openPool(director, { renewAuthorization })
+    origins.created[0].drop(1006)
+    await runAttempt(pool)
+    expect(pool.isRecovering()).toBe(true)
+
+    await runAttempt(pool, 6_000)
+    expect(renewAuthorization).toHaveBeenCalledTimes(1)
+    expect(assigns()).toBe(2)
+    // The coordinator rebuilds instead of the pool renewing and re-asking on every step.
+    expect(pool.isRecovering()).toBe(false)
+    pool.closeNow()
+  })
+
+  it('skips the forced renewal when the renewal timer already delivered a new token', async () => {
+    const { director, assigns } = countingDirector()
+    const renewAuthorization = vi.fn(async () => true)
+    const pool = await openPool(director, { renewAuthorization })
+    origins.created[0].drop(4401)
+    pool.refreshAuthorization('relay-jwt-2')
+    await runAttempt(pool)
+
+    expect(renewAuthorization).not.toHaveBeenCalled()
+    expect(assigns()).toBe(1)
     pool.closeNow()
   })
 

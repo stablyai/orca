@@ -130,6 +130,7 @@ export class RelayOriginPool {
 
   refreshAuthorization(relayJwt: string): void {
     this.relayJwt = relayJwt
+    this.authorization.renewed()
     for (const origin of this.origins) {
       origin.refreshAuthorization(relayJwt)
     }
@@ -222,14 +223,14 @@ export class RelayOriginPool {
         // Starts the episode synchronously, before handleDrain returns.
         await this.pacing.waitFirstAttempt(this.pacing.begin(cause))
         this.assertCurrent()
-        // A failover or rotation rebind (whose 4408 on the old socket started this) restored the
-        // control meanwhile; asking the director now would only displace a working control.
-        if (cause.kind === 'close' && origin === this.activeOrigin && origin.hasLiveControl()) {
-          this.drainingOrigins.delete(origin)
-          this.options.onStatus('registered')
-          this.recovery.succeeded()
-          return
-        }
+      }
+      // A failover or rotation rebind (whose 4408 on the old socket started this) restored the
+      // control meanwhile; asking the director now would only displace a working control.
+      if (this.pacing.closeCaused && origin === this.activeOrigin && origin.hasLiveControl()) {
+        this.drainingOrigins.delete(origin)
+        this.options.onStatus('registered')
+        this.recovery.succeeded()
+        return
       }
       await this.authorization.renewIfStale(() => this.assertCurrent())
       if (!this.relayJwt) {
@@ -280,6 +281,7 @@ export class RelayOriginPool {
       }
       this.options.onStatus('registered')
       this.recovery.succeeded()
+      this.authorization.succeeded()
       // The backoff resets at the next episode, and only if this connection proves stable.
       this.pacing.connected()
       this.rotation.schedule()

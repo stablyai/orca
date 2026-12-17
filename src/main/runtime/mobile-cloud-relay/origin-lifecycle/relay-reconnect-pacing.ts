@@ -10,10 +10,12 @@ const DRAIN_SPREAD_MS = 10_000
 // An expired token: spread the forced refresh, then re-assign with the new token.
 const AUTH_SPREAD_MS = 2_000
 
-// Only a connection that lived this long earns a fresh backoff; a flapping path keeps backing off,
-// capped so it never strands the host for the full director ceiling.
+// Only a connection that lived this long earns a fresh backoff. A flapping path keeps backing off
+// from at most this ladder step (64 s), so a flaky host is never stranded at the 5 min ceiling
+// while a failing director still climbs to it.
 const STABLE_CONNECTION_MS = 60_000
-const SHORT_LIVED_BACKOFF_MAX_MS = 60_000
+const SHORT_LIVED_MAX_STEP = 6
+const FIRST_RECONNECT_MAX_MS = 60_000
 
 // Data-path recovery re-asks the director at most once a minute per host, whichever origin asks.
 const DATA_PATH_RECOVERY_INTERVAL_MS = 60_000
@@ -53,7 +55,7 @@ export class RelayReconnectPacing {
   } | null = null
   private connectedAt: number | null = null
   private spreadMs = 0
-  private shortLived = false
+  private cause: RelayReconnectCause | null = null
   // Cells that failed since the last success: each gets the short cap once.
   private readonly failedCells = new Set<string>()
   private lastDataPathRecoveryAt: number | null = null
@@ -84,17 +86,24 @@ export class RelayReconnectPacing {
     return true
   }
 
+  /** The current recovery episode began with the control closing (not a drain or data-path ask). */
+  get closeCaused(): boolean {
+    return this.cause?.kind === 'close'
+  }
+
   /** Starts a recovery episode and returns its first-reconnect delay. */
   begin(cause: RelayReconnectCause): number {
     const stable =
       this.connectedAt !== null && Date.now() - this.connectedAt >= STABLE_CONNECTION_MS
     if (stable) {
       this.retry.reset()
+    } else {
+      this.retry.limitAttempts(SHORT_LIVED_MAX_STEP)
     }
+    this.cause = cause
     this.spreadMs = spreadMsFor(cause)
-    this.shortLived = !stable
     this.degraded = !stable
-    return this.retry.nextDelayMs(0, SHORT_LIVED_BACKOFF_MAX_MS, this.spreadMs)
+    return this.retry.nextDelayMs(0, FIRST_RECONNECT_MAX_MS, this.spreadMs)
   }
 
   waitFirstAttempt(ms: number): Promise<void> {
@@ -130,12 +139,14 @@ export class RelayReconnectPacing {
 
   scheduleRetry(retryAfterMs: number, retry: () => void, answeredCellUrl: string | null): void {
     this.degraded = true
-    const caps = [
-      answeredCellUrl && this.isNewCellFailure(answeredCellUrl) ? CELL_CONNECT_RETRY_MAX_MS : null,
-      this.shortLived ? SHORT_LIVED_BACKOFF_MAX_MS : null
-    ].filter((cap): cap is number => cap !== null)
-    const maxMs = caps.length > 0 ? Math.min(...caps) : undefined
-    this.retry.schedule(retryAfterMs, retry, maxMs, this.spreadMs)
+    const newCell = answeredCellUrl !== null && this.isNewCellFailure(answeredCellUrl)
+    // A shared Retry-After re-synchronizes the hosts the first spread separated: keep that spread.
+    this.retry.schedule(
+      retryAfterMs,
+      retry,
+      newCell ? CELL_CONNECT_RETRY_MAX_MS : undefined,
+      retryAfterMs > 0 ? this.spreadMs : 0
+    )
   }
 
   private isNewCellFailure(cellUrl: string): boolean {

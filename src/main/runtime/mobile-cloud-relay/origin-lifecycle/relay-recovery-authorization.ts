@@ -4,6 +4,7 @@ import { RelayHttpError } from '../director/relay-http-client'
 /** Whether the relay token must be renewed before the next recovery attempt re-asks the director. */
 export class RelayRecoveryAuthorization {
   private stale = false
+  private unauthorized = 0
 
   // The broker's renewal is single-flight, so a renewal timer firing alongside shares one exchange.
   constructor(private readonly renew: (() => Promise<boolean>) | undefined) {}
@@ -12,10 +13,23 @@ export class RelayRecoveryAuthorization {
     this.stale ||= code === MOBILE_RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL
   }
 
-  /** A director 401 is a stale relay token: true when renewing it lets the retry succeed. */
+  /** A token renewed elsewhere (the renewal timer) needs no second exchange. */
+  renewed(): void {
+    this.stale = false
+  }
+
+  succeeded(): void {
+    this.unauthorized = 0
+  }
+
+  /**
+   * A director 401 is a stale relay token: true when renewing it may let the retry succeed. A
+   * second 401 in a row came after a renewal, so another one would not help.
+   */
   noteFailure(error: unknown): boolean {
-    const refreshable =
-      error instanceof RelayHttpError && error.statusCode === 401 && Boolean(this.renew)
+    const is401 = error instanceof RelayHttpError && error.statusCode === 401
+    this.unauthorized = is401 ? this.unauthorized + 1 : 0
+    const refreshable = is401 && Boolean(this.renew) && this.unauthorized === 1
     this.stale ||= refreshable
     return refreshable
   }

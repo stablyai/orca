@@ -96,6 +96,11 @@ export class RelayRetrySchedule {
     this.attempt = 0
   }
 
+  /** Steps the ladder back to at most `attempts`, keeping the backoff earned so far below it. */
+  limitAttempts(attempts: number): void {
+    this.attempt = Math.min(this.attempt, attempts)
+  }
+
   // Keeps the attempt count: a superseding reconcile still backs off from it.
   cancel(): void {
     if (this.timer) {
