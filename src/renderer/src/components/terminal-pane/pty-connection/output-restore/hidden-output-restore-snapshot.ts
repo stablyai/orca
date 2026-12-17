@@ -166,11 +166,17 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
             session.writeReplayData(RESET_AFTER_BYTE_GAP)
             session.requestRemoteProgramRedraw('restore-imageless')
           } else {
-            for (const replayChunk of buildMainModelSnapshotReplayWrites(snapshot, {
+            const writes = buildMainModelSnapshotReplayWrites(snapshot, {
               skipAltFrame: skippedAltFrame,
               paneOnAlternateScreen: session.isPaneOnAlternateScreen()
-            })) {
-              session.writeReplayData(replayChunk)
+            })
+            if (snapshot.alternateScreen) {
+              for (const chunk of writes) {
+                session.writeReplayData(chunk)
+              }
+            } else {
+              // A press between the clear and repaint anchors the drag in empty scrollback.
+              session.writeReplayData(...writes)
             }
           }
           const hasLiveAgent = session.hasLiveAgentReattachStatusOrTitleSignal(snapshot.lastTitle)

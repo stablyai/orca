@@ -96,10 +96,10 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
   }
 
   // Hold replay guard through xterm’s parse callback so queued query replies cannot leak into shell stdin.
-  session.writeReplayData = (data: string): void => {
+  session.writeReplayData = (...chunks: string[]): void => {
     // Drain old background bytes before replay so deferred writes cannot overwrite the new image.
     flushTerminalOutput(session.pane.terminal)
-    data = session.idleCursorReset.processOutput(data)
+    const data = session.idleCursorReset.processReplay(chunks)
     replayIntoTerminal(session.pane, session.deps.replayingPanesRef, data, {
       breadcrumbIdentity: {
         tabId: session.deps.tabId,
