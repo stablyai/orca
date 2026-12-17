@@ -40,6 +40,7 @@ import {
   MIN_WIDTH
 } from './main-window/main-window-visual-lifecycle'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
+import { installWebviewHtmlFullscreenEscape } from './presentation/webview-html-fullscreen-escape'
 import { rectHasVisibleAreaOnAnyDisplay } from './presentation/window-bounds-validation'
 import { installWindowsPathRegistryChangeListener } from '../pty/environment/windows-path-registry-change'
 import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/agent-session-runtime-end-record'
@@ -227,6 +228,7 @@ export function createMainWindow(
     nativeSettings
   })
   installMainWindowWebviewSecurity(mainWindow)
+  installWebviewHtmlFullscreenEscape(mainWindow)
   installNativeUnloadCoordinator(mainWindow, opts?.onBeforeReload)
   const activity = installMainWindowActivityRelay(mainWindow, initiallyShown)
   if (pumpHiddenFrames) {

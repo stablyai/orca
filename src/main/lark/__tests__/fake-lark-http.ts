@@ -1,5 +1,6 @@
 // HTTP Open API routes for FakeLarkServer (auth, bot info, messages, reactions, files, chats).
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { handleFakeHistoryHttp, type FakeLarkListMessagesRequest } from './fake-lark-messages'
 
 export type FakeLarkAppConfig = {
   appId: string
@@ -11,9 +12,15 @@ export type FakeLarkAppConfig = {
   replyInThreadUnsupported?: boolean
   recalledMessageIds?: string[]
   reactionError?: { httpStatus: number; code: number; msg: string }
+  deleteReactionError?: { httpStatus: number; code: number; msg: string }
   patchError?: { httpStatus: number; code: number; msg: string }
   sendErrors?: { msgType?: string; httpStatus: number; code: number; msg: string }[]
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
+  chatMembersPageSize?: number
+  chatMembersError?: { httpStatus: number; code: number; msg: string }
+  threadMessages?: Record<string, Record<string, unknown>[]>
+  listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
+  listMessagesDelayMs?: number
 }
 
 /** Subset of official Lark emoji_type keys from /server-docs/im-v1/message-reaction/emojis-introduce. */
@@ -67,6 +74,7 @@ export type FakeLarkHttpState = {
   tokens: Map<string, string>
   ops: RecordedMessageOp[]
   reactions: { messageId: string; emojiType: string }[]
+  deletedReactions: { messageId: string; reactionId: string }[]
   uploads: { fileName: string; fileKey: string }[]
   resources: Map<string, FakeLarkResource>
   resourceRequests: { messageId: string; fileKey: string; type?: string }[]
@@ -74,6 +82,8 @@ export type FakeLarkHttpState = {
   wsClientConfig: FakeLarkWsClientConfig
   endpointOverrides: FakeLarkEndpointOverride[]
   endpointCalls: { appId: string; locale?: string }[]
+  listMessagesRequests: FakeLarkListMessagesRequest[]
+  chatMemberRequests: { appId: string; chatId: string }[]
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -218,25 +228,32 @@ export function handleFakeLarkHttp(
   const reactionMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions$/.exec(path)
   if (reactionMatch && req.method === 'POST') {
     if (app.reactionError) {
-      sendJson(res, app.reactionError.httpStatus, {
-        code: app.reactionError.code,
-        msg: app.reactionError.msg
-      })
-      return
+      const { httpStatus, code, msg } = app.reactionError
+      return sendJson(res, httpStatus, { code, msg })
     }
     const data = readFakeRecord(body)
     const rt =
-      typeof data.reaction_type === 'object' && data.reaction_type !== null
-        ? data.reaction_type
-        : {}
+      typeof data.reaction_type === 'object' && data.reaction_type ? data.reaction_type : {}
     const emojiType = 'emoji_type' in rt && typeof rt.emoji_type === 'string' ? rt.emoji_type : ''
     if (!VALID_LARK_EMOJI_TYPES.has(emojiType)) {
-      sendJson(res, 400, { code: 231001, msg: 'reaction type is invalid.' })
-      return
+      return sendJson(res, 400, { code: 231001, msg: 'reaction type is invalid.' })
     }
     state.reactions.push({ messageId: reactionMatch[1]!, emojiType })
-    sendJson(res, 200, { code: 0, data: { reaction_id: `rx_${state.reactions.length}` } })
-    return
+    return sendJson(res, 200, { code: 0, data: { reaction_id: `rx_${state.reactions.length}` } })
+  }
+  const deleteReactionMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions\/([^/]+)$/.exec(
+    path
+  )
+  if (deleteReactionMatch && req.method === 'DELETE') {
+    if (app.deleteReactionError) {
+      const { httpStatus, code, msg } = app.deleteReactionError
+      return sendJson(res, httpStatus, { code, msg })
+    }
+    state.deletedReactions.push({
+      messageId: decodeURIComponent(deleteReactionMatch[1]!),
+      reactionId: decodeURIComponent(deleteReactionMatch[2]!)
+    })
+    return sendJson(res, 200, { code: 0, data: {} })
   }
   const resourceMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/resources\/([^/]+)$/.exec(path)
   if (resourceMatch && req.method === 'GET') {
@@ -257,11 +274,8 @@ export function handleFakeLarkHttp(
   const msgMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)$/.exec(path)
   if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
     if (req.method === 'PATCH' && app.patchError) {
-      sendJson(res, app.patchError.httpStatus, {
-        code: app.patchError.code,
-        msg: app.patchError.msg
-      })
-      return
+      const { httpStatus, code, msg } = app.patchError
+      return sendJson(res, httpStatus, { code, msg })
     }
     const data = req.method === 'PATCH' ? readFakeRecord(body) : {}
     state.ops.push({
@@ -269,44 +283,30 @@ export function handleFakeLarkHttp(
       messageId: msgMatch[1]!,
       ...(req.method === 'PATCH' ? { content: str(data.content) } : {})
     })
-    sendJson(res, 200, { code: 0 })
-    return
+    return sendJson(res, 200, { code: 0 })
   }
   if (path === '/open-apis/im/v1/files' && req.method === 'POST') {
     const fileKey = `file_v2_${state.uploads.length + 1}`
     const nameMatch = /filename="([^"]+)"/.exec(body)
     state.uploads.push({ fileName: nameMatch?.[1] ?? 'file', fileKey })
-    sendJson(res, 200, { code: 0, data: { file_key: fileKey } })
-    return
+    return sendJson(res, 200, { code: 0, data: { file_key: fileKey } })
   }
   if (path === '/open-apis/im/v1/chats' && req.method === 'GET') {
-    sendJson(res, 200, {
-      code: 0,
-      data: {
-        items: (app.chats ?? []).map((c) => ({ chat_id: c.chatId, name: c.name })),
-        has_more: false
-      }
-    })
-    return
+    const items = (app.chats ?? []).map((c) => ({ chat_id: c.chatId, name: c.name }))
+    return sendJson(res, 200, { code: 0, data: { items, has_more: false } })
   }
-  const membersMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)\/members$/.exec(path)
-  if (membersMatch && req.method === 'GET') {
-    const chat = (app.chats ?? []).find((c) => c.chatId === membersMatch[1])
-    sendJson(res, 200, {
-      code: 0,
-      data: {
-        items: (chat?.members ?? []).map((m) => ({ member_id: m.openId, name: m.name })),
-        has_more: false
-      }
+  if (
+    handleFakeHistoryHttp({
+      app,
+      path,
+      method: req.method,
+      url: new URL(req.url ?? '/', state.baseUrl),
+      listMessagesRequests: state.listMessagesRequests,
+      chatMemberRequests: state.chatMemberRequests,
+      res,
+      sendJson
     })
-    return
-  }
-  if (path === '/open-apis/im/v1/messages' && req.method === 'GET') {
-    if (app.groupMsgMissing) {
-      sendJson(res, 403, { code: 99991672, msg: 'missing im:message.group_msg' })
-      return
-    }
-    sendJson(res, 200, { code: 0, data: { items: [], has_more: false } })
+  ) {
     return
   }
   sendJson(res, 404, { code: 404, msg: `unhandled ${req.method} ${path}` })

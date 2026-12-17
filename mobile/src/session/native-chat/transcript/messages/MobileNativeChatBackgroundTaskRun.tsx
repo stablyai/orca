@@ -1,9 +1,13 @@
-import { Text, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBackgroundTaskRun } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-background-task-run'
-import { AGENT_STATE_DOT_SIZE, AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
+import { ChevronRight, CircleAlert } from 'lucide-react-native'
+import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
+import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
+import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileBackgroundTaskSay } from '../../input/tasks/mobile-background-task-copy'
@@ -14,8 +18,14 @@ import {
   chatRowType,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
-  TURN_LINE_HEIGHT
+  TURN_LINE_HEIGHT,
+  scaledTranscriptGlyphSize
 } from './mobile-native-chat-message-styles'
+import { MobileNativeChatElapsed } from './MobileNativeChatElapsed'
+import {
+  mobileNativeChatLooksLikeCommand,
+  mobileNativeChatTidyCommand
+} from '../tool-results/mobile-native-chat-step-words'
 import { EVENT_GLYPH_SIZE } from './MobileNativeChatEventRow'
 
 export function MobileNativeChatBackgroundTaskRun({
@@ -28,79 +38,140 @@ export function MobileNativeChatBackgroundTaskRun({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const [sheet, setSheet] = useState<'closed' | 'open' | 'closing'>('closed')
   const row = nativeChatBackgroundTaskRun(block, mobileBackgroundTaskSay(t))
   const meta = chatMetaType(fontScale)
+  const working = row.dotState === 'working'
+  const failed = row.dotState === 'failed'
+  // The task's name, or for want of one its command cut to what it runs, in the code face.
+  const command = mobileNativeChatLooksLikeCommand(row.label)
+  const label = command ? mobileNativeChatTidyCommand(row.label) : row.label
+  const fullCommand = command && row.label.trim() !== label.trim() ? row.label : null
+  // Only a failure says more than its line inline; any outcome, output, or path opens in its sheet.
+  const failure = failed ? (row.commandOutputLastLine ?? row.sentence) : null
+  const hasDetail =
+    row.sentence !== null ||
+    row.commandOutput !== null ||
+    row.output !== null ||
+    fullCommand !== null
+  const glyphSize = scaledTranscriptGlyphSize(fontScale, EVENT_GLYPH_SIZE)
+  const sheetSubtitle = row.status
+    ? row.status.charAt(0).toLocaleUpperCase() + row.status.slice(1)
+    : undefined
   return (
-    <View testID="background-task-run" style={styles.run}>
-      <View style={styles.header}>
-        {/* Faint for every kind, as on desktop: a settled monitor must not look live. It keeps the icon
-            column's size at every text size, as event rows' marks do. */}
+    <View testID="background-task-run">
+      <Pressable
+        style={({ pressed }) => [styles.header, hasDetail && pressed && pressedStyle]}
+        onPress={hasDetail ? () => setSheet('open') : undefined}
+        disabled={!hasDetail}
+        accessibilityRole={hasDetail ? 'button' : undefined}
+        accessibilityHint={
+          hasDetail ? t('chat.nativeChatToolLine.opensDetails', 'Opens its details') : undefined
+        }
+      >
         <View style={styles.glyphSlot}>
-          <BackgroundTaskKindIcon
-            kind={row.kind}
-            size={EVENT_GLYPH_SIZE}
-            color={colors.textMuted}
-          />
-        </View>
-        <Text
-          selectable={INLINE_TEXT_SELECTION}
-          style={[styles.label, chatRowType(fontScale)]}
-          numberOfLines={1}
-        >
-          {row.label}
-        </Text>
-        {/* The state sits with its word, so the title starts on the text column like every other row. */}
-        <View style={styles.state}>
-          {row.dotState === 'working' ? (
-            <View
-              aria-hidden
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              style={styles.workingDotBox}
-            >
-              <View style={styles.workingDot} />
-            </View>
+          {working ? (
+            <LoadingSpinner
+              size={scaledTranscriptGlyphSize(fontScale, 14)}
+              color={colors.textMuted}
+            />
+          ) : failed ? (
+            <CircleAlert size={glyphSize} color={colors.statusRed} strokeWidth={2} />
           ) : (
-            <AgentStateDot state={row.dotState} />
+            // Faint for every kind, as on desktop: a settled monitor must not look live.
+            <BackgroundTaskKindIcon
+              kind={row.kind}
+              size={EVENT_GLYPH_SIZE}
+              color={colors.textMuted}
+            />
           )}
-          <Text selectable={INLINE_TEXT_SELECTION} style={[styles.status, meta]}>
-            {row.status}
-          </Text>
         </View>
-      </View>
-      {row.sentence === null ? null : (
         <Text
-          selectable={INLINE_TEXT_SELECTION}
-          style={[styles.detail, meta, row.dotState === 'failed' && styles.failed]}
-        >
-          {row.sentence}
-        </Text>
-      )}
-      {row.commandOutputLastLine ? (
-        // Captured stdout: its last line, where the result or error is; desktop holds the rest.
-        <Text
-          selectable={INLINE_TEXT_SELECTION}
-          style={[styles.detail, styles.output, meta, row.dotState === 'failed' && styles.failed]}
+          selectable={!hasDetail && INLINE_TEXT_SELECTION}
+          style={[styles.label, chatRowType(fontScale), command && styles.command]}
           numberOfLines={1}
         >
-          {row.commandOutputLastLine}
+          {label}
+        </Text>
+        <View style={styles.trailing}>
+          <Text
+            selectable={!hasDetail && INLINE_TEXT_SELECTION}
+            style={[styles.status, meta, failed && styles.failed]}
+            numberOfLines={1}
+          >
+            {failed ? t('chat.eventRow.failedValue', 'failed') : row.status}
+            {working && block.startedAt !== undefined ? (
+              <>
+                {' · '}
+                <MobileNativeChatElapsed startedAt={block.startedAt} settledAt={null} counting />
+              </>
+            ) : null}
+          </Text>
+          {hasDetail ? (
+            <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+          ) : null}
+        </View>
+      </Pressable>
+      {failure ? (
+        <Text
+          selectable={INLINE_TEXT_SELECTION}
+          style={[styles.detail, styles.output, meta, styles.failed]}
+          numberOfLines={1}
+        >
+          {failure}
         </Text>
       ) : null}
-      {row.output === null ? null : (
-        <Text
-          selectable={INLINE_TEXT_SELECTION}
-          style={[styles.detail, styles.output, meta]}
-          numberOfLines={1}
+      {hasDetail && sheet !== 'closed' ? (
+        <BottomDrawer
+          visible={sheet === 'open'}
+          onClose={() => setSheet('closing')}
+          onAfterClose={() => setSheet((current) => (current === 'closing' ? 'closed' : current))}
         >
-          {row.output}
-        </Text>
-      )}
+          <SheetHeader title={label} subtitle={sheetSubtitle} onClose={() => setSheet('closing')} />
+          <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
+            {fullCommand ? (
+              <>
+                <Text style={[styles.sheetSection, chatRowType(fontScale)]}>
+                  {t('chat.toolSheet.command', 'Command')}
+                </Text>
+                <View style={styles.codeBox}>
+                  <Text selectable style={[styles.codeText, meta]}>
+                    {fullCommand}
+                  </Text>
+                </View>
+              </>
+            ) : null}
+            {row.sentence ? (
+              <Text selectable style={[styles.sheetText, failed && styles.failed]}>
+                {row.sentence}
+              </Text>
+            ) : null}
+            {row.commandOutput ? (
+              <>
+                <Text style={[styles.sheetSection, chatRowType(fontScale)]}>
+                  {t('chat.toolSheet.output', 'Output')}
+                </Text>
+                <View style={styles.codeBox}>
+                  <Text selectable style={[styles.codeText, meta, failed && styles.failed]}>
+                    {row.commandOutput}
+                  </Text>
+                </View>
+              </>
+            ) : null}
+            {row.output ? (
+              <Text selectable style={[styles.outputPath, meta]}>
+                {row.output}
+              </Text>
+            ) : null}
+            <View style={styles.sheetEnd} />
+          </ScrollView>
+        </BottomDrawer>
+      ) : null}
     </View>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  run: {},
   header: {
     minHeight: TURN_LINE_HEIGHT,
     flexDirection: 'row',
@@ -113,30 +184,24 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm
   },
-  workingDotBox: {
-    width: AGENT_STATE_DOT_SIZE,
-    height: AGENT_STATE_DOT_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  workingDot: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.agentWorking
-  },
   label: {
     flexShrink: 1,
     color: colors.textPrimary
   },
-  state: {
+  command: {
+    fontFamily: typography.monoFamily,
+    color: colors.textSecondary
+  },
+  trailing: {
     marginLeft: 'auto',
-    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xsm
+    gap: 6,
+    flexShrink: 0,
+    paddingLeft: spacing.sm
   },
   status: {
+    flexShrink: 0,
     color: colors.textMuted
   },
   // Under the title, on the transcript's text column.
@@ -149,5 +214,38 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   output: {
     fontFamily: typography.monoFamily
+  },
+  sheetScroll: {
+    maxHeight: 480
+  },
+  sheetBody: {
+    paddingHorizontal: spacing.lg,
+    gap: spacing.sm
+  },
+  sheetSection: {
+    color: colors.textMuted,
+    marginTop: spacing.xs
+  },
+  sheetText: {
+    ...type.body,
+    color: colors.textPrimary
+  },
+  codeBox: {
+    borderRadius: radii.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.chatPanel,
+    padding: spacing.sm
+  },
+  codeText: {
+    color: colors.textPrimary,
+    fontFamily: typography.monoFamily
+  },
+  outputPath: {
+    color: colors.textMuted,
+    fontFamily: typography.monoFamily
+  },
+  sheetEnd: {
+    height: spacing.lg
   }
 }))
