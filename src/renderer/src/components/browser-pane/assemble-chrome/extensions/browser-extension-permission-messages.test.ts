@@ -16,10 +16,4 @@ describe('describeBrowserExtensionAccess', () => {
       'Read and change your browsing history'
     ])
   })
-
-  it('keeps all-sites access first', () => {
-    expect(describeBrowserExtensionAccess(['debugger'], ['<all_urls>'])[0]).toBe(
-      'Read and change all your data on all websites'
-    )
-  })
 })

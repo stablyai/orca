@@ -202,7 +202,7 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
       ) : null}
 
       {detailsOpen ? (
-        <div className="scrollbar-sleek flex max-h-60 flex-col gap-3 overflow-y-auto text-[13px]">
+        <div className="scrollbar-sleek flex max-h-60 flex-col gap-3 overflow-y-auto text-[13px] wrap-anywhere">
           {access.length > 0 ? (
             <DetailsSection label={t('browserExtensions.install.accessLabel', 'Access')}>
               <ul className="list-disc space-y-0.5 pl-5">
@@ -217,7 +217,7 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
               {batch.map((extension) => (
                 <div key={extension.name} className="flex min-w-0 items-center gap-2 py-0.5">
                   <ExtensionIcon extension={extension} className="size-[18px] rounded-[5px]" />
-                  <span className="min-w-0 wrap-anywhere">{extension.name}</span>
+                  <span className="min-w-0">{extension.name}</span>
                 </div>
               ))}
             </DetailsSection>
