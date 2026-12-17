@@ -387,6 +387,57 @@ describe('WorkspaceLifecycleQueue', () => {
     expect(await other).toBe('woken')
     expect(clock).toBe(500)
   })
+
+  it('keeps older forced Sleeps ahead of newer forced Sleeps', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const log: string[] = []
+    const hold = gated(log, 'hold', 'close', 'closed')
+    const first = gated(log, 'force-1', 'sleep', 'first', { force: true })
+    const second = gated(log, 'force-2', 'sleep', 'second', { force: true })
+    const holding = queue.submit(KEY, hold.command)
+    const firstReply = queue.submit(KEY, first.command)
+    const secondReply = queue.submit(KEY, second.command)
+    await flush()
+    expect(log).toEqual(['start hold'])
+    hold.release()
+    await flush()
+    expect(log).toEqual(['start hold', 'end hold', 'start force-1'])
+    first.release()
+    await flush()
+    second.release()
+    expect(await Promise.all([holding, firstReply, secondReply])).toEqual([
+      'closed',
+      'first',
+      'second'
+    ])
+    expect(log).toEqual([
+      'start hold',
+      'end hold',
+      'start force-1',
+      'end force-1',
+      'start force-2',
+      'end force-2'
+    ])
+  })
+
+  it('refuses queued forced Sleeps when a close pause fences the workspace', async () => {
+    const { queue, retry } = manualRetryQueue()
+    const hold = gated([], 'close', 'close', 'closed', {
+      outcome: () => 'unverifiable',
+      observe: async () => {
+        throw new Error('lost')
+      }
+    })
+    const forced = gated([], 'force', 'sleep', 'forced', { force: true })
+    const closing = queue.submit(KEY, hold.command)
+    const sleeping = queue.submit(KEY, forced.command)
+    await flush()
+    hold.release()
+    await expect(closing).resolves.toBe('closed')
+    await expect(sleeping).rejects.toThrow('workspace_lifecycle_paused')
+    expect(queue.pausedKeys().includes(KEY)).toBe(true)
+    retry()
+  })
 })
 
 describe('WorkspaceLifecycleQueue creates', () => {

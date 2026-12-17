@@ -13,6 +13,7 @@ type QueuedKind = {
 
 type PauseSlot = {
   paused: { kind: WorkspaceLifecycleKind; observe: (() => Promise<void>) | null } | null
+  entries: (QueuedKind & Cancellable)[]
 }
 
 /** Drop matching queued entries and settle each with `message`. */
@@ -41,15 +42,29 @@ function isQueuedForcedSleep(entry: QueuedKind): boolean {
   return entry.state === 'queued' && entry.kind === 'sleep' && entry.command?.force === true
 }
 
-/** Place a forced hostGone Sleep ahead of other queued work, else keep arrival order. */
+/** Place a forced hostGone Sleep ahead of ordinary work, keeping forced Sleep FIFO order. */
 export function enqueueLifecycleEntry<T extends QueuedKind & { seq: number }>(
   entries: T[],
   entry: T,
   forceSleepFront: boolean
 ): void {
   if (forceSleepFront) {
-    const firstQueued = entries.findIndex((queued) => queued.state === 'queued')
-    entries.splice(firstQueued === -1 ? entries.length : firstQueued, 0, entry)
+    let firstQueued = -1
+    let afterForced = -1
+    for (let i = 0; i < entries.length; i += 1) {
+      const queued = entries[i]
+      if (queued.state !== 'queued') {
+        continue
+      }
+      if (firstQueued === -1) {
+        firstQueued = i
+      }
+      if (isQueuedForcedSleep(queued)) {
+        afterForced = i + 1
+      }
+    }
+    const at = afterForced !== -1 ? afterForced : firstQueued === -1 ? entries.length : firstQueued
+    entries.splice(at, 0, entry)
     return
   }
   // Late lookups must not insert ordinary work ahead of an already-queued forced Sleep.
@@ -66,6 +81,17 @@ export function enqueueLifecycleEntry<T extends QueuedKind & { seq: number }>(
     }
   }
   entries.splice(after === -1 ? entries.length : after, 0, entry)
+}
+
+/** Forced Sleeps queued behind an unverifiable delete/close must refuse so batch peers settle. */
+export function cancelForcedSleepsBehindFence<T extends QueuedKind & Cancellable>(
+  entries: T[]
+): T[] {
+  return cancelQueuedEntries(
+    entries,
+    (entry) => isQueuedForcedSleep(entry),
+    'workspace_lifecycle_paused'
+  )
 }
 
 /** hostGone Sleep may bypass only a sleep pause; delete/close observation stays required. */
@@ -86,6 +112,10 @@ export function applyLifecycleHeadResult(
 ): void {
   if (result.outcome === 'unverifiable') {
     queue.paused = { kind: headKind, observe: command.observe ?? null }
+    // Close/delete pauses fence forced Sleep; refuse queued ones so batch peers settle.
+    if (headKind === 'close' || headKind === 'delete') {
+      queue.entries = cancelForcedSleepsBehindFence(queue.entries)
+    }
     return
   }
   if (headKind === 'delete' && !result.threw) {
@@ -93,14 +123,23 @@ export function applyLifecycleHeadResult(
     onDeletedSettled()
     return
   }
-  // Successful hostGone Sleep clears the sleep pause it bypassed.
+  // Successful hostGone Sleep clears the sleep pause it bypassed; refusals do not.
   if (
     headKind === 'sleep' &&
     command.force === true &&
     !result.threw &&
     result.outcome === 'settled' &&
-    queue.paused?.kind === 'sleep'
+    queue.paused?.kind === 'sleep' &&
+    forcedSleepClearsPause(result.value)
   ) {
     queue.paused = null
   }
+}
+
+/** A refused Sleep returns a failure value; only a settled attempt clears the old pause. */
+function forcedSleepClearsPause(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || !('failure' in value)) {
+    return true
+  }
+  return (value as { failure?: unknown }).failure === undefined
 }

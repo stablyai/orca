@@ -1,6 +1,5 @@
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
-import type { LaunchHostRepo } from '../catalog/worktree-launch-host-repo'
 import {
   explicitKey,
   observeTerminals,
@@ -8,17 +7,20 @@ import {
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey
 } from '../lifecycle/workspace-lifecycle-commands'
-import type { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import type { RemoteWorkspaceCall } from './remote-workspace-terminal-sleep'
 import type { WorkspaceSleepAttempt, WorkspaceSleepQueue } from './workspace-sleep-execution'
-import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { LifecycleCommand } from '../lifecycle/workspace-lifecycle-command'
+import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
+import type { WorkspaceSleepRuntime } from './workspace-sleep-runtime'
 
-type SleepQueueRuntime = {
-  workspaceLifecycle: WorkspaceLifecycleQueue | null
-  workspaceSleepPlatform: WorkspaceSleepPlatform | null
-  listRepos: () => LaunchHostRepo[]
-}
+type SleepQueueRuntime = Pick<
+  WorkspaceSleepRuntime,
+  | 'workspaceLifecycle'
+  | 'workspaceSleepPlatform'
+  | 'listRepos'
+  | 'showManagedWorktree'
+  | 'listTerminals'
+>
 
 /** Bind each sleep target to its host-scoped lifecycle queue. */
 export function createWorkspaceSleepQueue(
