@@ -19,6 +19,11 @@ use std::time::{Duration, Instant};
 #[cfg(unix)]
 use std::os::unix::io::{AsRawFd, RawFd};
 
+#[cfg(windows)]
+mod powershell_startup;
+#[cfg(windows)]
+use powershell_startup::PowerShellStartup;
+
 const READ_BUF_SIZE: usize = 64 * 1024;
 pub const MAX_SESSION_META_BYTES: usize = 16 * 1024;
 const MAX_PENDING_WRITE_BYTES: usize = 16 * 1024 * 1024;
@@ -190,6 +195,8 @@ struct QueuedWrite {
 
 #[derive(Default)]
 struct WriteQueue {
+    #[cfg(windows)]
+    powershell_startup: Option<PowerShellStartup>,
     chunks: VecDeque<QueuedWrite>,
     queued_bytes: usize,
     draining: bool,
@@ -229,6 +236,8 @@ pub struct PtySession {
     // Strict lock order: writer -> write_queue -> master -> size -> killer -> job
     writer: Mutex<Option<PtyWriter>>,
     write_queue: Mutex<WriteQueue>,
+    #[cfg(windows)]
+    windows_write_ready: Condvar,
     #[cfg(unix)]
     master: Mutex<Option<UnixPtyMaster>>,
     #[cfg(windows)]
@@ -350,7 +359,13 @@ impl PtySession {
             uses_system_conpty,
             last_fg_pgid: AtomicI32::new(pid.and_then(|p| i32::try_from(p).ok()).unwrap_or(0)),
             writer: Mutex::new(Some(writer_file)),
-            write_queue: Mutex::new(WriteQueue::default()),
+            write_queue: Mutex::new(WriteQueue {
+                #[cfg(windows)]
+                powershell_startup: PowerShellStartup::new(&req.file, &req.args),
+                ..WriteQueue::default()
+            }),
+            #[cfg(windows)]
+            windows_write_ready: Condvar::new(),
             master: Mutex::new(Some(master)),
             size: Mutex::new((cols, rows)),
             #[cfg(windows)]
@@ -827,10 +842,23 @@ impl PtySession {
                 return Err("PTY write buffer full".to_string());
             }
             queue.queued_bytes += data.len();
-            if priority_front {
-                queue.chunks.push_front(QueuedWrite {
+            // The DA1 reply must precede even SIGINT or bundled ConPTY can stall at startup.
+            let startup_reply = |bytes: &[u8]| {
+                queue.powershell_startup.is_some() && PowerShellStartup::is_da1_reply(bytes)
+            };
+            let reply = startup_reply(data);
+            if priority_front || reply {
+                let after_reply = queue
+                    .chunks
+                    .front()
+                    .is_some_and(|c| startup_reply(&c.bytes));
+                let chunk = QueuedWrite {
                     bytes: data.to_vec(),
-                });
+                };
+                queue.chunks.insert(usize::from(after_reply), chunk);
+                if reply {
+                    self.windows_write_ready.notify_one();
+                }
             } else {
                 for slice in data.chunks(WINDOWS_WRITE_SLICE_BYTES) {
                     queue.chunks.push_back(QueuedWrite {
@@ -857,10 +885,7 @@ impl PtySession {
                         return;
                     }
                     let maybe_chunk = {
-                        let mut queue = session
-                            .write_queue
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner());
+                        let mut queue = session.wait_for_windows_write();
                         match queue.chunks.pop_front() {
                             Some(chunk) => {
                                 queue.queued_bytes =
@@ -904,9 +929,36 @@ impl PtySession {
         Ok(())
     }
 
+    #[cfg(windows)]
+    fn wait_for_windows_write(&self) -> std::sync::MutexGuard<'_, WriteQueue> {
+        let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
+        // Ctrl+C would terminate PowerShell before it binds its handler. Leave the
+        // entire write in order and wait without holding the queue or the writer.
+        while let (Some(startup), Some(chunk)) = (&queue.powershell_startup, queue.chunks.front()) {
+            if !chunk.bytes.contains(&0x03) {
+                break;
+            }
+            let remaining = startup.remaining();
+            if remaining.is_zero() {
+                queue.powershell_startup = None;
+                break;
+            }
+            (queue, _) = self
+                .windows_write_ready
+                .wait_timeout(queue, remaining)
+                .unwrap_or_else(|e| e.into_inner());
+        }
+        queue
+    }
+
     fn reset_write_queue(&self) {
         let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
         queue.chunks.clear();
+        #[cfg(windows)]
+        {
+            queue.powershell_startup = None;
+            self.windows_write_ready.notify_one();
+        }
         queue.queued_bytes = 0;
         queue.draining = false;
         queue.overflow_warned = false;
@@ -1610,8 +1662,28 @@ impl PtySession {
     }
 
     #[cfg(windows)]
+    fn observe_powershell_startup(&self, output: &[u8]) -> bool {
+        let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(startup) = &mut queue.powershell_startup else {
+            return false;
+        };
+        if !startup.saw_shell_output(output) {
+            return true;
+        }
+        queue.powershell_startup = None;
+        self.windows_write_ready.notify_one();
+        false
+    }
+
+    #[cfg(windows)]
     fn run_windows_reader(&self, mut reader: std::fs::File, emit_data: DataCallback) {
         let mut buf = vec![0u8; READ_BUF_SIZE];
+        let mut check_startup = self
+            .write_queue
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .powershell_startup
+            .is_some();
         // Keep draining until ConPTY closes the output pipe (Ok(0) / Err) even after dispose(),
         // because ClosePseudoConsole blocks until the output pipe is drained.
         loop {
@@ -1622,6 +1694,9 @@ impl PtySession {
                 Ok(0) => break,
                 Ok(n) => {
                     if !self.disposed.load(Ordering::Acquire) {
+                        if check_startup {
+                            check_startup = self.observe_powershell_startup(&buf[..n]);
+                        }
                         emit_data(self.pty_id, 0, &buf[..n]);
                     }
                 }
@@ -1631,6 +1706,9 @@ impl PtySession {
         }
         drop(reader);
         self.handle_reader_done();
+        if check_startup {
+            self.reset_write_queue();
+        }
     }
 }
 
