@@ -49,14 +49,14 @@ export function useNativeChatSessionOptionCommand(args: {
     const sends = activeSendsRef.current
     return () => {
       mountedRef.current = false
-      for (const observer of observers) {
-        observer.dispose()
-      }
-      observers.clear()
       for (const send of sends) {
         send.abort()
       }
       sends.clear()
+      for (const observer of observers) {
+        observer.dispose()
+      }
+      observers.clear()
     }
   }, [])
 

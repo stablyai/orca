@@ -219,6 +219,41 @@ it('never falls back to a direct SSH Enter refused after unmount', async () => {
     pending.resolve(false)
     await vi.advanceTimersByTimeAsync(0)
     expect(await result).toBeInstanceOf(Error)
-    expect(written).toEqual(['/model sonnet'])
+    expect(written[0]).toBe('/model sonnet')
+    expect(written).not.toContain('\r')
+    expect(written.length).toBe(2)
   })
+})
+
+it('observes fast local PTY output emitted before writeAccepted resolves', async () => {
+  vi.useFakeTimers()
+  let output!: (data: string) => void
+  vi.spyOn(sidecar, 'subscribeToPtyData').mockImplementation((_: string, watch) => {
+    output = watch
+    return () => {}
+  })
+  const pending = Promise.withResolvers<boolean>()
+  const written: string[] = []
+  vi.stubGlobal('api', {
+    pty: {
+      writeAccepted: async (_: string, data: string) => {
+        written.push(data)
+        if (data === '\r') {
+          output('Set model to sonnet\r\n')
+          return pending.promise
+        }
+        return true
+      },
+      write: (_: string, data: string) => written.push(data)
+    }
+  })
+  const { send, unmount } = renderModelSwitch('local-pty')
+  await act(async () => {
+    const result = send()
+    await vi.advanceTimersByTimeAsync(6000)
+    pending.resolve(true)
+    expect(await result).toEqual({ outcome: 'applied' })
+    expect(written).toEqual(['/model sonnet', '\r'])
+  })
+  unmount()
 })

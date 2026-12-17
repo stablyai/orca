@@ -48,16 +48,19 @@ export async function sendRuntimePtyInputVerified(
   if (!owner) {
     let accepted: boolean
     if (!options?.requireWriteSettlement && isOwnershipReleaseHeld(ptyId)) {
+      options?.onAdmitted?.()
       accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
     } else if (isPtyDetachedFromWindow(ptyId)) {
       return false
     } else if (options?.requireWriteSettlement) {
       // Only the provider options cross IPC. Renderer cancellation and admission stay local.
+      options?.onAdmitted?.()
       accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind, {
         requireWriteSettlement: true,
         requireStartupDialog: options.requireStartupDialog
       })
     } else {
+      options?.onAdmitted?.()
       accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind)
       if (!accepted) {
         if (options?.isCancelled?.() || isPtyDetachedFromWindow(ptyId)) {
@@ -74,9 +77,6 @@ export async function sendRuntimePtyInputVerified(
     }
     if (accepted) {
       recordRuntimeTerminalInputForPtyId(ptyId)
-      if (!options?.isCancelled?.()) {
-        options?.onAdmitted?.()
-      }
     }
     return accepted
   }
