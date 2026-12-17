@@ -308,8 +308,9 @@ class BrowserSessionRegistry {
     }
   }
 
-  clearRoutePartitionPolicies = (partition: string): void =>
+  clearRoutePartitionPolicies(partition: string): void {
     clearBrowserRoutePartitionPolicies(partition)
+  }
 
   createProfile(
     scope: BrowserSessionProfileScope,

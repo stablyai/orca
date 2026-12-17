@@ -1,9 +1,7 @@
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { BrowserError } from '../../../browser/browser-error'
-
 type SidecarRequest = (m: RuntimeMetadata, method: string, params: unknown) => Promise<unknown>
 type CacheToken = { epoch: number; generation: number; setDefaultSeq: number }
-
 const readSidecarDefaultProfileId = (result: unknown): string | null => {
   const v =
     result && typeof result === 'object' && !Array.isArray(result) && 'defaultProfileId' in result
@@ -48,6 +46,13 @@ export class ElectronSidecarDefaultProfileCache {
       }
     }
   }
+  recordRpcError(method: string, captured: CacheToken): void {
+    const mutating = method === 'browserProfileSetDefault' || method === 'browserProfileDelete'
+    if (captured.generation === this.generation && mutating) {
+      this.epoch += 1
+      this.value = undefined
+    }
+  }
   resolve(
     metadata: RuntimeMetadata | null,
     isAvailable: boolean,
@@ -59,8 +64,8 @@ export class ElectronSidecarDefaultProfileCache {
     }
     if (!this.pendingLookup) {
       const { epoch, generation } = this.captureEpoch()
-      const clear = (p: Promise<string | null>): void => {
-        if (this.pendingLookup === p) {
+      const clear = () => {
+        if (this.pendingLookup === lookup) {
           this.pendingLookup = null
         }
       }
@@ -73,25 +78,24 @@ export class ElectronSidecarDefaultProfileCache {
                 ? (this.value = readSidecarDefaultProfileId(res))
                 : (this.value ?? null)
           }
-          clear(lookup)
-          return retried ? null : this.resolve(metadata, isAvailable, request, true)
+          clear()
+          if (retried) {
+            throw new BrowserError('browser_unavailable', 'Default profile changed during lookup')
+          }
+          return this.resolve(metadata, isAvailable, request, true)
         })
         .catch((error: unknown) => {
-          if (this.generation !== generation) {
-            return null
+          const c = error instanceof BrowserError ? error.code : undefined
+          const unsupported = c === 'method_not_found' || c === 'browser_profile_unavailable'
+          if (this.generation === generation && !unsupported) {
+            throw error
           }
-          if (
-            error instanceof BrowserError &&
-            (error.code === 'method_not_found' || error.code === 'browser_profile_unavailable')
-          ) {
-            if (this.epoch === epoch) {
-              this.value = null
-            }
-            return null
+          if (unsupported && this.generation === generation && this.epoch === epoch) {
+            this.value = null
           }
-          throw error
+          return null
         })
-        .finally(() => clear(lookup))
+        .finally(clear)
       this.pendingLookup = lookup
     }
     return this.pendingLookup

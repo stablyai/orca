@@ -262,6 +262,7 @@ export class ElectronServeBrowserProcess {
         this.defaultProfileCache.recordRpcResult(method, res, profileEpoch)
         return res
       } catch (error) {
+        this.defaultProfileCache.recordRpcError(method, profileEpoch)
         if (
           targetPage &&
           error instanceof BrowserError &&
