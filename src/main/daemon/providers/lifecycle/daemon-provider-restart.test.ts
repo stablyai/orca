@@ -19,6 +19,8 @@ import { DaemonCrashLoopError } from '../../launch/daemon-respawn-throttle'
 import { DaemonSpawner } from '../../launch/daemon-spawner'
 import * as daemonLifecycleEvent from '../../observability/daemon-lifecycle-event'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
+import { DaemonPtyAdapterSubscriptionFanout } from '../routing/daemon-pty-adapter-subscription-fanout'
+import { DegradedDaemonListeners } from '../routing/degraded-daemon-listeners'
 import {
   createCurrentDaemonRespawnHandler,
   noteDaemonIncarnationObservedLive,
@@ -356,7 +358,8 @@ describe('daemon restart', () => {
       expect(takeLastDaemonExit(undefined, idB)).toBeNull()
 
       // 3a) Real restartDaemon commit after unacknowledged code-139 crash WITHOUT concurrent daemon_died:
-      //     commit path must emit 1 died_respawn for primary and consume exit 139.
+      //     emit exit 139 inside the successor launcher (AFTER cleanup/endPrimaryStoppedHost returned) so
+      //     reconcilePendingDeathsOnRestartCommit(currentSpawner, expectedOwner) is strictly gated.
       const leaseSpy = vi
         .spyOn(DaemonPtyAdapter.prototype, 'establishLifecycleLease')
         .mockResolvedValue()
@@ -369,22 +372,24 @@ describe('daemon restart', () => {
         watchLaunchedDaemonExit(childM3, primary)
         const spawnerM3 = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, launchNonce) => ({
-            launchNonce: launchNonce ?? 'commit-fresh-B',
-            observedIdentity: {
-              pid: 309,
-              startedAtMs: 6_000,
-              launchNonce: launchNonce ?? 'commit-fresh-B'
-            },
-            shutdown: async () => {}
-          })
+          launcher: async (_s, _t, _p, launchNonce) => {
+            childM3.emit('exit', 139, null)
+            return {
+              launchNonce: launchNonce ?? 'commit-fresh-B',
+              observedIdentity: {
+                pid: 309,
+                startedAtMs: 6_000,
+                launchNonce: launchNonce ?? 'commit-fresh-B'
+              },
+              shutdown: async () => {}
+            }
+          }
         })
         activeSpawner = spawnerM3
         cleanupDaemonForProtocol.mockImplementation(async (targetDir: string) => {
           if (targetDir === '/runtime/relay') {
             return { cleaned: true, killedCount: 0 }
           }
-          childM3.emit('exit', 139, null)
           return { cleaned: true, killedCount: 0 }
         })
         warnSpy.mockClear()
@@ -399,51 +404,118 @@ describe('daemon restart', () => {
         healthSpy.mockRestore()
       }
 
-      // 3b) Unacknowledged code-139 crash + takeover rejection WITHOUT concurrent daemon_died:
-      //     onTargetStopped queues A before takeover rejects, so once B authenticates and later crashes,
-      //     BOTH A and B emit died_respawn and both exit records are consumed.
-      connectedRelay = lazyRelayClient
-      const childTakeoverA = new EventEmitter()
-      watchLaunchedDaemonExit(childTakeoverA, primary)
-      const takeoverIdB = { pid: 212, startedAtMs: 7_000, launchNonce: 'takeover-crash-B' }
-      const childTakeoverB = new EventEmitter()
-      watchLaunchedDaemonExit(childTakeoverB, takeoverIdB)
-      const spawnerM3b = new DaemonSpawner({
-        runtimeDir: dir,
-        launcher: async () => {
-          throw new Error('relaunch failed')
+      // 3b) Unacknowledged code-139 crash during listSessions (before shutdown, no onTargetStopped) OR
+      //     after onTargetStopped during failed relaunch, WITHOUT concurrent daemon_died:
+      //     finally rechecks exact unretired expectedOwner so B's later crash emits BOTH A and B.
+      for (const failMode of ['before-shutdown', 'during-relaunch'] as const) {
+        connectedRelay = lazyRelayClient
+        const childFailA = new EventEmitter()
+        watchLaunchedDaemonExit(childFailA, primary)
+        const failIdB = {
+          pid: failMode === 'before-shutdown' ? 212 : 213,
+          startedAtMs: 7_000,
+          launchNonce: `fail-B-${failMode}`
         }
-      })
-      activeSpawner = spawnerM3b
-      cleanupDaemonForProtocol.mockImplementation(
-        async (
-          targetDir: string,
-          _protocol: number,
-          _owner: unknown,
-          opts?: { onTargetStopped?: () => void }
-        ) => {
-          if (targetDir === '/runtime/relay') {
+        const childFailB = new EventEmitter()
+        watchLaunchedDaemonExit(childFailB, failIdB)
+        const spawnerFail = new DaemonSpawner({
+          runtimeDir: dir,
+          launcher: async () => {
+            if (failMode === 'during-relaunch') {
+              childFailA.emit('exit', 139, null)
+            }
+            throw new Error('relaunch failed')
+          }
+        })
+        activeSpawner = spawnerFail
+        cleanupDaemonForProtocol.mockImplementation(
+          async (
+            targetDir: string,
+            _protocol: number,
+            _owner: unknown,
+            opts?: { onTargetStopped?: () => void }
+          ) => {
+            if (targetDir === '/runtime/relay') {
+              return { cleaned: true, killedCount: 0 }
+            }
+            if (failMode === 'before-shutdown') {
+              childFailA.emit('exit', 139, null)
+              throw new DaemonEndpointOwnershipError('disconnected during listSessions')
+            }
+            opts?.onTargetStopped?.()
             return { cleaned: true, killedCount: 0 }
           }
-          childTakeoverA.emit('exit', 139, null)
-          opts?.onTargetStopped?.()
-          throw new DaemonEndpointOwnershipError('successor claimed endpoint')
+        )
+        await expect(restartDaemon(confirmed)).rejects.toThrow()
+        noteDaemonIncarnationObservedLive(spawnerFail, failIdB)
+        childFailB.emit('exit', 139, null)
+        warnSpy.mockClear()
+        const respawnFail = createCurrentDaemonRespawnHandler(spawnerFail, () => failIdB)
+        await expect(respawnFail('daemon_died')).rejects.toThrow('relaunch failed')
+        expect(warnSpy).toHaveBeenCalledWith(
+          '[daemon] Daemon process died (pid 101, code 139) — respawning'
+        )
+        expect(warnSpy).toHaveBeenCalledWith(
+          `[daemon] Daemon process died (pid ${failIdB.pid}, code 139) — respawning`
+        )
+        expect(takeLastDaemonExit(undefined, primary)).toBeNull()
+        expect(takeLastDaemonExit(undefined, failIdB)).toBeNull()
+      }
+
+      // 3c) Outside restart: direct reconnect to B just before or after A's watched code-139 crash
+      //     retains A for abnormal exit evidence so B's subsequent death emits BOTH A and B.
+      for (const order of ['before-auth', 'after-auth'] as const) {
+        const directA = {
+          pid: order === 'before-auth' ? 601 : 603,
+          startedAtMs: 1_000,
+          launchNonce: `direct-A-${order}`
         }
-      )
-      await expect(restartDaemon(confirmed)).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
-      noteDaemonIncarnationObservedLive(spawnerM3b, takeoverIdB)
-      childTakeoverB.emit('exit', 139, null)
-      warnSpy.mockClear()
-      const respawnM3b = createCurrentDaemonRespawnHandler(spawnerM3b, () => takeoverIdB)
-      await expect(respawnM3b('daemon_died')).rejects.toThrow('relaunch failed')
-      expect(warnSpy).toHaveBeenCalledWith(
-        '[daemon] Daemon process died (pid 101, code 139) — respawning'
-      )
-      expect(warnSpy).toHaveBeenCalledWith(
-        '[daemon] Daemon process died (pid 212, code 139) — respawning'
-      )
-      expect(takeLastDaemonExit(undefined, primary)).toBeNull()
-      expect(takeLastDaemonExit(undefined, takeoverIdB)).toBeNull()
+        const directB = {
+          pid: order === 'before-auth' ? 602 : 604,
+          startedAtMs: 2_000,
+          launchNonce: `direct-B-${order}`
+        }
+        const cA = new EventEmitter()
+        const cB = new EventEmitter()
+        watchLaunchedDaemonExit(cA, directA)
+        watchLaunchedDaemonExit(cB, directB)
+        let dStep = 0
+        const directSpawner = new DaemonSpawner({
+          runtimeDir: dir,
+          launcher: async () => {
+            dStep++
+            if (dStep === 1) {
+              return {
+                launchNonce: directA.launchNonce,
+                observedIdentity: directA,
+                shutdown: async () => {}
+              }
+            }
+            throw new Error('direct respawn failed')
+          }
+        })
+        await directSpawner.ensureRunning()
+        noteDaemonIncarnationObservedLive(directSpawner, directA)
+        if (order === 'before-auth') {
+          cA.emit('exit', 139, null)
+          noteDaemonIncarnationObservedLive(directSpawner, directB)
+        } else {
+          noteDaemonIncarnationObservedLive(directSpawner, directB)
+          cA.emit('exit', 139, null)
+        }
+        cB.emit('exit', 139, null)
+        warnSpy.mockClear()
+        const directRespawn = createCurrentDaemonRespawnHandler(directSpawner, () => directB)
+        await expect(directRespawn('daemon_died')).rejects.toThrow('direct respawn failed')
+        expect(warnSpy).toHaveBeenCalledWith(
+          `[daemon] Daemon process died (pid ${directA.pid}, code 139) — respawning`
+        )
+        expect(warnSpy).toHaveBeenCalledWith(
+          `[daemon] Daemon process died (pid ${directB.pid}, code 139) — respawning`
+        )
+        expect(takeLastDaemonExit(undefined, directA)).toBeNull()
+        expect(takeLastDaemonExit(undefined, directB)).toBeNull()
+      }
 
       // 4) L2 + M4: Throwing PTY exit listener during takeover teardown must NOT skip relay hostStopped,
       //    must NOT mask DaemonEndpointOwnershipError, and real fanoutSyntheticExits isolates per listener/pane.
@@ -486,14 +558,29 @@ describe('daemon restart', () => {
       })
       const seen1: string[] = []
       const seen2: string[] = []
-      realAdapter.onExit((event) => {
+      const routedFanout = new DaemonPtyAdapterSubscriptionFanout([realAdapter], () => {})
+      routedFanout.onExit((event) => {
         seen1.push(event.id)
         if (event.id === 'pane-1') {
-          throw new Error('first listener failed')
+          throw new Error('first routed listener failed')
         }
       })
-      realAdapter.onExit((event) => {
+      routedFanout.onExit((event) => {
         seen2.push(event.id)
+      })
+      const degradedListeners = new DegradedDaemonListeners()
+      const degSeen2: string[] = []
+      degradedListeners.onExit((event) => {
+        if (event.id === 'pane-1') {
+          throw new Error('first degraded listener failed')
+        }
+      })
+      degradedListeners.onExit((event) => {
+        degSeen2.push(event.id)
+      })
+      realAdapter.onExit((payload) => {
+        const isolate = 'replacedByRestart' in payload && payload.replacedByRestart === true
+        degradedListeners.emitExit(payload, { isolateErrors: isolate })
       })
       realAdapter.seedActive(['pane-1', 'pane-2'])
       realAdapter.fanoutSyntheticExits(-1, {
@@ -502,6 +589,8 @@ describe('daemon restart', () => {
       })
       expect(seen1).toEqual(['pane-1', 'pane-2'])
       expect(seen2).toEqual(['pane-1', 'pane-2'])
+      expect(degSeen2).toEqual(['pane-1', 'pane-2'])
+      routedFanout.dispose()
       realAdapter.dispose()
     } finally {
       fanoutShouldThrow = false

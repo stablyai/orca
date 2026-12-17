@@ -66,7 +66,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
         (payload) => {
           this.freshSpawns.clearFallbackColdRestore(payload.id)
           this.ownerRecovery.forgetRoute(payload.id)
-          this.listeners.emitExit(payload)
+          this.listeners.emitExit(payload, { isolateErrors: payload.replacedByRestart === true })
         }
       )
     )

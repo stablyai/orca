@@ -1,37 +1,16 @@
 import { recoverConfirmedMacPrimaries } from '../../executable-host/macos/macos-retired-primary'
 import { getWindowsAdministratorStatus } from '../../../windows/windows-administrator-status'
 import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import {
-  rebindLocalProviderListeners,
-  unbindLocalProviderListeners
-} from '../../../ipc/pty/provider/listener-lifecycle'
+import * as listenerLifecycle from '../../../ipc/pty/provider/listener-lifecycle'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
-import {
-  DaemonEndpointOwnershipError,
-  cleanupFailedDaemonAdoption,
-  releaseDaemonAdoptionLease
-} from '../../launch/daemon-endpoint-adoption'
-import {
-  getDaemonHistoryDir as getHistoryDir,
-  getDaemonRuntimeDirPath,
-  getDaemonRuntimeDir as getRuntimeDir
-} from '../../launch/daemon-launch-paths'
-import {
-  disposeProviderSubscriptionsOnly,
-  getCurrentDaemonAdapter,
-  getLegacyDaemonAdapters,
-  type DaemonProvider
-} from './daemon-provider-routing'
+import * as adoption from '../../launch/daemon-endpoint-adoption'
+import * as launchPaths from '../../launch/daemon-launch-paths'
+import * as routing from './daemon-provider-routing'
 import * as daemonState from './daemon-provider-state'
 import * as deferred from './daemon-provider-deferred-restart'
 import { adoptRetainedRelay } from '../routing/daemon-legacy-adapters'
-import {
-  createCurrentDaemonAdapter,
-  noteDaemonIncarnationRetiredByRestart,
-  noteDaemonIncarnationStoppedByRestart,
-  reconcilePendingDeathsOnRestartCommit
-} from './daemon-current-adapter'
+import * as lifecycle from './daemon-current-adapter'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { isHoldingForNewerProtocolDaemon } from '../routing/daemon-newer-protocol-hold'
@@ -65,7 +44,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   }
   if (options.relayOnly) {
     return deferred.retryRelayRestart(
-      getDaemonRuntimeDirPath(),
+      launchPaths.getDaemonRuntimeDirPath(),
       options.confirmedRelay,
       isRestartCanceled
     )
@@ -74,7 +53,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   const targeted = options.expectedDaemonPid !== undefined
   const elevated = !targeted && options.elevated === true
   const initial = daemonState.getDaemonProvider()
-  const initialAdapter = initial && getCurrentDaemonAdapter(initial)
+  const initialAdapter = initial && routing.getCurrentDaemonAdapter(initial)
   const pinned =
     initialAdapter?.getDaemonIdentity() ?? initialAdapter?.getLastAuthenticatedDaemonIdentity()
   const knownRelay = targeted ? null : deferred.currentRestartRelay()
@@ -91,12 +70,12 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   const currentAdapter = daemonState.getDaemonProvider()
   if (!currentSpawner || !currentAdapter) {
     if (options.confirmedDaemon) {
-      throw new DaemonEndpointOwnershipError('Terminal service unavailable for restart')
+      throw new adoption.DaemonEndpointOwnershipError('Terminal service unavailable for restart')
     }
     throw new Error('restartDaemon called before initDaemonPtyProvider')
   }
 
-  const currentOnly = getCurrentDaemonAdapter(currentAdapter)
+  const currentOnly = routing.getCurrentDaemonAdapter(currentAdapter)
   // Refresh a disconnected adapter for the next confirmation, never for an already approved stop.
   if (!targeted && !options.confirmedDaemon && !currentOnly.getDaemonIdentity()) {
     await currentOnly.establishLifecycleLease().catch(() => {})
@@ -111,12 +90,12 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     (targeted && options.expectedDaemonPid !== expectedOwner.pid) ||
     (connected && !sameEndpointIdentity(expectedOwner, connected))
   ) {
-    throw new DaemonEndpointOwnershipError(
+    throw new adoption.DaemonEndpointOwnershipError(
       'Terminal restart found a different daemon than expected'
     )
   }
   const handle = currentSpawner.getHandle()
-  const runtimeDir = getRuntimeDir()
+  const runtimeDir = launchPaths.getDaemonRuntimeDir()
   const { relay, incomplete } =
     targeted || knownRelay
       ? { relay: knownRelay, incomplete: false }
@@ -194,12 +173,16 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     deferredKills
   let notified = false
   const primaryRelayHost = daemonState.getProviderRelayHostClient()
+  const noteStopped = (): void =>
+    safeCallback(() =>
+      lifecycle.noteDaemonIncarnationStoppedByRestart(currentSpawner, expectedOwner)
+    )
   const endPrimaryStoppedHost = (): void => {
     if (notified) {
       return
     }
     notified = true
-    safeCallback(() => noteDaemonIncarnationStoppedByRestart(currentSpawner, expectedOwner))
+    noteStopped()
     const restartExit = { replacedByRestart: true as const, cause: HOST_LOST_EXIT_CAUSE }
     safeCallback(() => currentOnly.fanoutSyntheticExits(-1, restartExit))
     if (currentAdapter instanceof DegradedDaemonPtyProvider) {
@@ -210,7 +193,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
 
   let launched = false
   let newCurrent: DaemonPtyAdapter | undefined
-  let newProvider: DaemonProvider | undefined
+  let newProvider: routing.DaemonProvider | undefined
   let committed = false
   try {
     assertActive()
@@ -222,7 +205,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
         isCanceled: isRestartCanceled,
         ownedLaunchNonce: recoveryNonce,
         onShutdownAccepted: () =>
-          noteDaemonIncarnationRetiredByRestart(currentSpawner, expectedOwner),
+          lifecycle.noteDaemonIncarnationRetiredByRestart(currentSpawner, expectedOwner),
         onTargetStopped: endPrimaryStoppedHost
       }
     )
@@ -246,11 +229,16 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     launched = true
     assertActive()
     const launchNonce = deferred.requireFreshDaemonLaunch(currentSpawner.getHandle())
-    newCurrent = createCurrentDaemonAdapter(currentSpawner, info, runtimeDir, getHistoryDir())
+    newCurrent = lifecycle.createCurrentDaemonAdapter(
+      currentSpawner,
+      info,
+      runtimeDir,
+      launchPaths.getDaemonHistoryDir()
+    )
 
     // Overlap launcher and adapter leases to prevent a gap during restart adoption.
     await newCurrent.establishLifecycleLease()
-    releaseDaemonAdoptionLease(currentSpawner.getHandle())
+    adoption.releaseDaemonAdoptionLease(currentSpawner.getHandle())
     assertActive()
     newProvider = createRestartedProvider(currentAdapter, newCurrent, runtimeDir)
     if (newProvider instanceof DaemonPtyRouter) {
@@ -260,13 +248,13 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     assertActive()
     // Keep the original provider and its listeners intact through every vetoable await.
     endPrimaryStoppedHost()
-    unbindLocalProviderListeners()
-    disposeProviderSubscriptionsOnly(currentAdapter)
+    listenerLifecycle.unbindLocalProviderListeners()
+    routing.disposeProviderSubscriptionsOnly(currentAdapter)
     currentOnly.retireForRestart()
     daemonState.replaceDaemonProvider(newProvider)
     committed = true
-    reconcilePendingDeathsOnRestartCommit(currentSpawner, expectedOwner)
-    rebindLocalProviderListeners()
+    lifecycle.reconcilePendingDeathsOnRestartCommit(currentSpawner, expectedOwner)
+    listenerLifecycle.rebindLocalProviderListeners()
     if (!targeted && getSeveredDaemon() === quarantine) {
       clearSeveredDaemon()
     }
@@ -276,14 +264,16 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     }
   } finally {
     if (!committed) {
+      // Recheck the exact unretired target on failure in case its crash arrived during listSessions or failed relaunch.
+      noteStopped()
       try {
         if (newProvider instanceof DaemonPtyRouter) {
           newProvider.disposeRouterOnly()
         }
         if (newCurrent) {
-          await cleanupFailedDaemonAdoption(currentSpawner, newCurrent)
+          await adoption.cleanupFailedDaemonAdoption(currentSpawner, newCurrent)
         } else if (launched) {
-          releaseDaemonAdoptionLease(currentSpawner.getHandle())
+          adoption.releaseDaemonAdoptionLease(currentSpawner.getHandle())
         }
       } finally {
         if (daemonState.getFullDaemonShutdownSeq() !== startShutdownSeq) {
@@ -295,14 +285,14 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
 }
 
 export function createRestartedProvider(
-  currentAdapter: DaemonProvider,
+  currentAdapter: routing.DaemonProvider,
   newCurrent: DaemonPtyAdapter,
   runtimeDir: string
 ): DaemonPtyAdapter | DaemonPtyRouter {
   // Preserve legacy adapter instances and newer-protocol holds on the new router.
-  const legacyAdapters = getLegacyDaemonAdapters(currentAdapter).filter(
-    (a) => !a.hasRetiredForIdle()
-  )
+  const legacyAdapters = routing
+    .getLegacyDaemonAdapters(currentAdapter)
+    .filter((a) => !a.hasRetiredForIdle())
   if (legacyAdapters.length === 0 && !isHoldingForNewerProtocolDaemon()) {
     return newCurrent
   }

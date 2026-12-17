@@ -12,6 +12,7 @@ import {
   incarnationFromOwner,
   markKeyRetired,
   pickNewerCandidate,
+  recordUncertainPredecessor,
   sameObservedIncarnation,
   type DaemonDeathTracker,
   type ObservedIncarnation,
@@ -57,7 +58,7 @@ export function reviveObservedIncarnation(
   }
 }
 
-/** Revive a directly reconnected daemon and drop any stale pending death for it. */
+/** Revive a directly reconnected daemon, drop any stale pending death for it, and retain any superseded live incarnation for abnormal exit evidence. */
 export function observeDirectAuthenticatedLive(
   tracker: DaemonDeathTracker,
   identity: DaemonEndpointIdentity
@@ -65,6 +66,14 @@ export function observeDirectAuthenticatedLive(
   const live = incarnationFromIdentity(identity)
   if (!live) {
     return
+  }
+  const prevLive = tracker.lastObservedLive
+  if (
+    prevLive &&
+    !sameObservedIncarnation(prevLive, live) &&
+    (!prevLive.key || !tracker.retiredKeys.has(prevLive.key))
+  ) {
+    recordUncertainPredecessor(tracker, prevLive, { eligibleForFlush: false })
   }
   dropIncarnationFromQueues(tracker, live)
   reviveObservedIncarnation(tracker, live)

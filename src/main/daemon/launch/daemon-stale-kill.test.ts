@@ -16,7 +16,7 @@ import {
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonHelloTimeoutError } from '../transport/client/daemon-client-hello-handshake'
-import { verifyUnackedShutdownExit } from './daemon-cleanup-probes'
+import { settleNonIdleShutdownExit, verifyUnackedShutdownExit } from './daemon-cleanup-probes'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import {
   clearDaemonExitRecords,
@@ -608,6 +608,60 @@ describe('killStaleDaemon signal errors', () => {
       expect(takeLastDaemonExit(undefined, ownerA)).toBeNull()
     } finally {
       m2TimeoutKillSpy.mockRestore()
+    }
+
+    // 1f) Round 28 M1: Acknowledged A released socket/pid to live B while A finishes disposal after setImmediate:
+    //     settleNonIdleShutdownExit retires A immediately, completes onTargetStopped once A exits, and keeps takeover guard.
+    rmSync(socketPath, { force: true })
+    rmSync(pidPath, { force: true })
+    clearDaemonExitRecords()
+    const m1Child = new EventEmitter()
+    watchLaunchedDaemonExit(m1Child, ownerA)
+    publishDaemonPidFile(pidPath, { pid: daemonPid + 3, startedAtMs: 4, launchNonce: 'live-B-m1' })
+    const m1BServer = createServer((sock) => sock.resume())
+    await new Promise<void>((resolve) => m1BServer.listen(socketPath, resolve))
+    let m1AAlive = true
+    const m1DrainKillSpy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid === daemonPid && signal === 0 && !m1AAlive) {
+        throw errno('ESRCH')
+      }
+      return true
+    })
+    let m1DrainAccepted = 0
+    let m1DrainStopped = 0
+    try {
+      const acceptedGate = Promise.withResolvers<void>()
+      const settlePromise = settleNonIdleShutdownExit({
+        socketPath,
+        pidPath,
+        observedPid: daemonPid,
+        target: ownerA,
+        shutdownAccepted: true,
+        unackedShutdownVerified: false,
+        options: {
+          onShutdownAccepted: () => {
+            m1DrainAccepted++
+            acceptedGate.resolve()
+          },
+          onTargetStopped: () => {
+            m1DrainStopped++
+          }
+        }
+      })
+      const rejection = expect(settlePromise).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      await acceptedGate.promise
+      expect(m1DrainAccepted).toBe(1)
+      expect(m1DrainStopped).toBe(0)
+      m1AAlive = false
+      m1Child.emit('exit', 0, null)
+      await vi.advanceTimersByTimeAsync(100)
+      await rejection
+      expect(m1DrainAccepted).toBe(1)
+      expect(m1DrainStopped).toBe(1)
+    } finally {
+      m1DrainKillSpy.mockRestore()
+      await new Promise<void>((resolve) => m1BServer.close(() => resolve()))
+      rmSync(socketPath, { force: true })
     }
 
     // 2) Acknowledged A exits cleanly, but successor B claims socketPath before the first exit probe:
