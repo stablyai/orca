@@ -3,7 +3,7 @@ import type { AgentSessionExecutionLocation } from '../../../shared/agent-sessio
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
-import { probeLocalPid, type AcpLocalPidProbe } from '../timeline/acp-background-task-timeline'
+import { probeLocalPid, type AcpLocalPidProbe } from '../timeline/acp-local-pid-probe'
 
 export type AcpStructuredLocationSpec = {
   managedRuntime?: Pick<ManagedRuntime, 'pin'>

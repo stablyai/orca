@@ -31,9 +31,11 @@ export type RemoteServerUpdatesSlice = {
   refreshRemoteServerUpdates: (
     options?: UpdateCheckOptions
   ) => Promise<RemoteServerUpdateCheck | undefined>
+  /** `updateAnyway` sends a held row's confirmation; Update all (no ids) skips held rows. */
   startRemoteServerUpdates: (
     environmentIds?: readonly string[],
-    expectedCheck?: RemoteServerUpdateCheck
+    expectedCheck?: RemoteServerUpdateCheck,
+    options?: { updateAnyway?: true }
   ) => Promise<void>
 }
 

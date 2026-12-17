@@ -17,6 +17,9 @@ export type AcpStructuredChild = Pick<
   | 'spec'
   | 'cwd'
   | 'visualsScratchFolder'
+  | 'orcaCliCommand'
+  | 'windowsPathext'
+  | 'hasActiveWorkerDispatch'
   | 'permissionModes'
   | 'permission'
   | 'launchArgsGrantFullAccess'
@@ -53,6 +56,10 @@ export type AcpStructuredChild = Pick<
   closing?: Promise<boolean>
   releaseSpawnWindow?: () => void
   dispose: () => void
+}
+
+export function readWindowsPathext(env: Readonly<Record<string, string>>): string | undefined {
+  return Object.entries(env).find(([key]) => key.toUpperCase() === 'PATHEXT')?.[1]
 }
 
 export function isAcpReadySession(
