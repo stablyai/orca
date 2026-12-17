@@ -1,4 +1,5 @@
-import { appWindows } from '../window/app-window-registry'
+import { BrowserWindow } from 'electron'
+import { isRendererShortcutRecorderFocused } from '../window/renderer-focus-mirror'
 import { appMenuShortcutHint } from './app-menu-shortcut-hint'
 import { translateMain } from '../i18n/main-i18n'
 
@@ -35,11 +36,19 @@ export function createAppMenuQuitItems(
     macAppName === undefined
       ? translateMain('menu.exit', 'Exit')
       : translateMain('menu.quitApp', `Quit ${macAppName}`, { appName: macAppName })
-  // macOS keeps its menu when there is no window to route shortcuts.
-  const nativeQuit = process.platform === 'darwin' && appWindows().length === 0
-  const quitItem = {
-    ...appMenuShortcutHint(label, bindings, process.platform, nativeQuit),
-    click: handlers.onQuit
+  // macOS still needs a key equivalent when every window is minimized or a native panel has focus.
+  const quitItem: Electron.MenuItemConstructorOptions = {
+    ...appMenuShortcutHint(label, bindings, process.platform, process.platform === 'darwin'),
+    click: (_item, window, event) => {
+      if (
+        event?.triggeredByAccelerator &&
+        window instanceof BrowserWindow &&
+        isRendererShortcutRecorderFocused(window.webContents)
+      ) {
+        return
+      }
+      handlers.onQuit()
+    }
   }
   const { onQuitAndStopAllSessions } = handlers
   if (!onQuitAndStopAllSessions) {

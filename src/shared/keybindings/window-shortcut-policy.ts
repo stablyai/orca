@@ -1,4 +1,4 @@
-import { textInputOwnsComposition } from './text-input-shortcut-policy'
+import { matchesQuitShortcut } from './text-input-shortcut-policy'
 import { getKeybindingDefinition } from './definitions'
 import { isKeybindingAllowedInTerminal, isKeybindingPotentialTerminalConflict } from './effective'
 import { keybindingMatchesAction, matchKeybindingDigitIndex } from './matching'
@@ -199,10 +199,7 @@ export function resolveWindowShortcutAction(
     return { type: 'openSettings' }
   }
 
-  if (
-    keybindingMatchesAction('app.quit', input, platform, keybindings, options) &&
-    !textInputOwnsComposition(input)
-  ) {
+  if (matchesQuitShortcut(input, platform, keybindings, options)) {
     return { type: 'quit' }
   }
 
@@ -331,7 +328,7 @@ export function getWindowShortcutActionId(action: WindowShortcutAction): Keybind
 
 export function windowShortcutActionCapturesTerminal(action: WindowShortcutAction): boolean {
   const actionId = getWindowShortcutActionId(action)
-  if (!actionId) {
+  if (!actionId || actionId === 'app.quit') {
     return false
   }
   const definition = getKeybindingDefinition(actionId)

@@ -1,4 +1,5 @@
 import { formatKeybindingList } from '../../shared/keybindings/formatting'
+import { platformModifiers } from '../../shared/keybindings/matching-key'
 import { parseKeybinding } from '../../shared/keybindings/parser'
 
 type ShortcutHintMenuItemFields = Pick<
@@ -34,17 +35,17 @@ function toMenuAccelerator(binding: string, platform: NodeJS.Platform): string |
     return null
   }
   const parts: string[] = []
-  const isMac = platform === 'darwin'
-  if (parsed.control || (parsed.mod && !isMac)) {
+  const { control, meta, alt, shift } = platformModifiers(parsed, platform)
+  if (control) {
     parts.push('Ctrl')
   }
-  if (parsed.meta || (parsed.mod && isMac)) {
-    parts.push(isMac ? 'Cmd' : 'Super')
+  if (meta) {
+    parts.push(platform === 'darwin' ? 'Cmd' : 'Super')
   }
-  if (parsed.alt) {
+  if (alt) {
     parts.push('Alt')
   }
-  if (parsed.shift) {
+  if (shift) {
     parts.push('Shift')
   }
   parts.push(ELECTRON_KEY_TOKENS[parsed.key] ?? parsed.key)
@@ -58,19 +59,18 @@ export function appMenuShortcutHint(
   platform: NodeJS.Platform,
   registerAccelerator = false
 ): ShortcutHintMenuItemFields {
-  if (platform === 'darwin' && !registerAccelerator) {
-    return bindings.length > 0
-      ? { label: `${label}\t${formatKeybindingList(bindings, platform)}` }
-      : { label }
+  if (!bindings.length) {
+    return { label }
   }
-  // Chromium's views menus draw a label tab as a literal arrow (#34491); show the first binding natively instead.
-  const accelerator = bindings
-    .map((binding) => toMenuAccelerator(binding, platform))
-    .find((value) => value !== null)
-  if (accelerator) {
-    return { label, accelerator, registerAccelerator }
+  // Chromium views draw a label tab as a literal arrow (#34491). Show the first binding natively.
+  if (platform !== 'darwin' || registerAccelerator) {
+    const accelerator = bindings
+      .map((binding) => toMenuAccelerator(binding, platform))
+      .find((value) => value !== null)
+    if (accelerator) {
+      return { label, accelerator, registerAccelerator }
+    }
   }
-  return bindings.length
-    ? { label: `${label} (${formatKeybindingList(bindings, platform)})` }
-    : { label }
+  const hint = formatKeybindingList(bindings, platform)
+  return { label: platform === 'darwin' ? `${label}\t${hint}` : `${label} (${hint})` }
 }
