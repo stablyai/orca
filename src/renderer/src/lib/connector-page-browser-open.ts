@@ -72,8 +72,18 @@ async function openInBotWorkspace(
     !isCurrentTabWindowWorkspace(workspaceId, host.id)
   ) {
     if (!isFloatingTerminalOwnedByThisWindow()) {
-      const claimed = await claimFloatingTerminalForThisWindow()
-      if (!claimed || signal.aborted || !reveal.canReveal()) {
+      if (!(await claimFloatingTerminalForThisWindow()) || signal.aborted) {
+        return null
+      }
+      // A release can finish without a transfer, and its ownership push can race the reply.
+      const owned =
+        isFloatingTerminalOwnedByThisWindow() ||
+        isWorkspaceOwnedByThisWindow(
+          FLOATING_TERMINAL_WORKTREE_ID,
+          'local',
+          await window.api.ownership?.get()
+        )
+      if (!owned || signal.aborted || !reveal.canReveal()) {
         return null
       }
     }
