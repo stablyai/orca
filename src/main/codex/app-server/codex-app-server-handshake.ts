@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { MCP_APP_MIME_TYPE } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { CodexAppServerConnection } from './codex-app-server-connection-types'
 
@@ -5,8 +6,16 @@ import type { CodexAppServerConnection } from './codex-app-server-connection-typ
 export async function initializeCodexAppServerConnection(
   connection: CodexAppServerConnection,
   timeoutMs: number | null,
-  mcpApps = false
+  mcpApps = false,
+  log?: { logger?: StructuredAgentSessionLogger; sessionId: string }
 ): Promise<unknown> {
+  const advertise = mcpApps && !connection.relay?.missingMcpApps
+  if (mcpApps && !advertise) {
+    log?.logger?.warn(
+      'Kept Codex process did not negotiate MCP Apps. Apps will be enabled on the next idle restart.',
+      { scope: 'codex-mcp-apps', sessionId: log.sessionId }
+    )
+  }
   const result = await connection.request(
     'initialize',
     {
@@ -18,7 +27,7 @@ export async function initializeCodexAppServerConnection(
         // Lets a user thread in Full Access show an MCP server's form instead of Codex declining it.
         extensions: {
           'openai/standard-form-input': {},
-          ...(mcpApps ? { 'io.modelcontextprotocol/ui': { mimeTypes: [MCP_APP_MIME_TYPE] } } : {})
+          ...(advertise ? { 'io.modelcontextprotocol/ui': { mimeTypes: [MCP_APP_MIME_TYPE] } } : {})
         }
       }
     },

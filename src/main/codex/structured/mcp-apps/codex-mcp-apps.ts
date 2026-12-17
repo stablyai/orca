@@ -6,6 +6,7 @@ import {
   readMcpAppResourceUri,
   readMcpAppToolResult
 } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { McpAppCaptureQueue } from '../../../native-chat/mcp-apps/mcp-app-capture-queue'
 import { captureMcpAppSnapshot } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import type { AgentJournalMcpApp } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { McpAppConfirmationRequired } from '../../../native-chat/mcp-apps/mcp-app-confirmation'
@@ -24,7 +25,6 @@ const CODEX_MCP_APP_CALL_TIMEOUT_MS = 5 * 60_000
 // An app calling tools in a loop reads its server's listing once in this window, not per call.
 const LISTING_TTL_MS = 30_000
 const MAX_KEPT = 64
-const MAX_QUEUED_CAPTURES = 4
 const listings = new Map<string, { at: number; tools: Promise<Record<string, unknown>> }>()
 // Captures already made or under way, by item: a resumed thread replays items it sent before.
 const captures = new Map<string, { target: string; capture: Promise<AgentJournalMcpApp | null> }>()
@@ -89,9 +89,7 @@ export function mergeMcpAppItem(item: CodexThreadItem, active?: CodexThreadItem)
 
 /** Snapshots the app a completed MCP tool call rendered; any failure leaves the plain tool row. */
 export class CodexMcpAppCapture {
-  // One capture at a time, so a burst of results holds one document in memory, not one each.
-  private queue: Promise<unknown> = Promise.resolve()
-  private readonly queued = { preview: 0, completion: 0 }
+  private readonly queue = new McpAppCaptureQueue()
 
   private readonly previews = new McpAppPreviews()
   trackPreview(threadId: string, turnId: string | null, item: CodexThreadItem) {
@@ -167,11 +165,10 @@ export class CodexMcpAppCapture {
     const cancelled = running || result ? undefined : 'The tool ended without a result.'
     const run = (): Promise<AgentJournalMcpApp | null> => {
       const kind = running ? 'preview' : 'completion'
-      if (!request || this.queued[kind] >= MAX_QUEUED_CAPTURES) {
+      if (!request) {
         return Promise.resolve(null)
       }
-      this.queued[kind]++
-      const capture = this.queue.then(() =>
+      return this.queue[kind].schedule(() =>
         codexMcpTool(request, threadId, server, tool)
           .catch(() => null)
           .then((definition) =>
@@ -189,8 +186,6 @@ export class CodexMcpAppCapture {
             )
           )
       )
-      this.queue = capture.catch(() => null).finally(() => this.queued[kind]--)
-      return capture
     }
     const target = JSON.stringify([server, tool, resourceUri])
     const cached = captures.get(key)

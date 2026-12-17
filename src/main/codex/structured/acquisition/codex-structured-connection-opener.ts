@@ -75,6 +75,7 @@ export function codexConnectionOpener(
   >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
   startup: {
+    mcpApps?: boolean
     attempt?: { readonly cancelled: boolean }
     signal?: AbortSignal | undefined
     start?: StructuredLaunchRequest['start']
@@ -97,6 +98,7 @@ export function codexConnectionOpener(
   const launchOwn = spawnRelayedCodexAppServerConnection({
     chatKey: sessionId,
     ...(appBound ? { only: 'reattach' as const } : {}),
+    mcpApps: startup.mcpApps === true,
     toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
   })
   const own =

@@ -24,15 +24,20 @@ export function writeMcpAppRow(
     const revision =
       previous ?? (body.kind === 'tool-call' ? journalMcpApp(body)?.revision : undefined)
     if (!admission.accepted && admission.reason === 'backpressure' && revision && sink.written) {
-      // A retry can outlive the turn. Only replace the matching terminal fallback.
-      void sink
-        .written()
-        .then((barrier) => {
-          if (barrier.ok) {
-            revise(bytes, { ...resolution, expectedAppRevision: revision }, options)
+      const written = sink.written.bind(sink)
+      const retry = async () => {
+        // A retry can outlive the turn. Never overwrite a different app or recreate a removed row.
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (!(await written()).ok) {
+            return
           }
-        })
-        .catch(() => {})
+          const next = revise(bytes, { ...resolution, expectedAppRevision: revision }, options)
+          if (next.accepted || next.reason !== 'backpressure') {
+            return
+          }
+        }
+      }
+      void retry().catch(() => {})
     }
     return
   }

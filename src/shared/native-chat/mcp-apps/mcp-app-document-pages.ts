@@ -3,6 +3,14 @@ import { MCP_APP_MAX_HTML_BYTES, type McpAppSnapshot } from './native-chat-mcp-a
 
 // At most six JSON bytes per UTF-16 unit. A first page may also carry 3 MiB of tool data.
 const PAGE_SIZE = 128 * 1024
+export function mcpAppPageEnd(html: string, offset: number): number {
+  let end = Math.min(html.length, offset + PAGE_SIZE)
+  if (end < html.length && /[\uD800-\uDBFF]/.test(html.charAt(end - 1))) {
+    end--
+  }
+  return end
+}
+
 export function mcpAppDocumentPage(
   snapshot: McpAppSnapshot,
   revision: string,
@@ -12,11 +20,7 @@ export function mcpAppDocumentPage(
   if (offset < 0 || offset >= length || length > MCP_APP_MAX_HTML_BYTES) {
     return { ok: false, reason: 'gone' }
   }
-  let end = Math.min(length, offset + PAGE_SIZE)
-  if (end < length && /[\uD800-\uDBFF]/.test(snapshot.html.charAt(end - 1))) {
-    end--
-  }
-  const html = snapshot.html.slice(offset, end)
+  const html = snapshot.html.slice(offset, mcpAppPageEnd(snapshot.html, offset))
   return {
     ok: true,
     revision,
