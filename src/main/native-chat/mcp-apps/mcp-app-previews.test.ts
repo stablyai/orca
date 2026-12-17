@@ -31,6 +31,7 @@ it('never attaches a late preview after its row has completed', async () => {
   }
   const delayed = Promise.withResolvers<typeof app>()
   const attached: string[] = []
+  const ready = Promise.withResolvers<void>()
   previews.start(
     'a',
     () => delayed.promise,
@@ -39,11 +40,15 @@ it('never attaches a late preview after its row has completed', async () => {
   previews.start(
     'b',
     () => delayed.promise,
-    () => attached.push('b')
+    () => {
+      attached.push('b')
+      ready.resolve()
+    }
   )
   const finished = previews.finish('a', null, 'cancelled', async () => null)
-  delayed.resolve(app)
   await finished
+  delayed.resolve(app)
+  await ready.promise
   expect(attached).toEqual(['b'])
 })
 
@@ -99,8 +104,8 @@ it('never hands a completed call to a different guest, even during preview captu
     async () => selected,
     selected
   )
-  loading.resolve(preview)
   expect(await finished).toEqual(selected)
+  loading.resolve(preview)
 
   const ready = Promise.withResolvers<void>()
   previews.start(

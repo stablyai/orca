@@ -83,7 +83,12 @@ export class ClaudeMcpAppCapture {
     }
     const source = this.source()
     if (source && claudeSupportsMcpApps(source.capabilities)) {
-      this.previews.start(call.id, () => this.capture(source, call, null), attach, parent !== null)
+      this.previews.start(
+        call.id,
+        (current) => this.capture(source, call, null, undefined, current),
+        attach,
+        parent !== null
+      )
     }
   }
 
@@ -118,7 +123,8 @@ export class ClaudeMcpAppCapture {
     source: ClaudeMcpAppSource,
     call: { id: string; name: string; input: unknown },
     result: ReturnType<typeof readMcpAppToolResult>,
-    cancelled?: string
+    cancelled?: string,
+    current?: () => boolean
   ): Promise<AgentJournalMcpApp | null> {
     // Only app tools wait their turn; a result from any other tool is let go here.
     const entry = await claudeMcpToolIndex(source.mcp).lookup(call.name)
@@ -128,19 +134,21 @@ export class ClaudeMcpAppCapture {
       return null
     }
     const lane = result || cancelled ? this.queue.completion : this.queue.preview
-    return lane.schedule(() =>
-      captureMcpAppSnapshot(
-        {
-          server: entry.server,
-          tool: entry.tool,
-          resourceUri: app.resourceUri,
-          toolDefinition: app.definition,
-          input: call.input,
-          result,
-          cancelled
-        },
-        (server, uri) => source.mcp.readResource(server, uri)
-      )
+    return lane.schedule(
+      () =>
+        captureMcpAppSnapshot(
+          {
+            server: entry.server,
+            tool: entry.tool,
+            resourceUri: app.resourceUri,
+            toolDefinition: app.definition,
+            input: call.input,
+            result,
+            cancelled
+          },
+          (server, uri) => source.mcp.readResource(server, uri)
+        ),
+      current
     )
   }
 }

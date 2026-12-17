@@ -163,28 +163,30 @@ export class CodexMcpAppCapture {
           }
         : value
     const cancelled = running || result ? undefined : 'The tool ended without a result.'
-    const run = (): Promise<AgentJournalMcpApp | null> => {
+    const run = (current?: () => boolean): Promise<AgentJournalMcpApp | null> => {
       const kind = running ? 'preview' : 'completion'
       if (!request) {
         return Promise.resolve(null)
       }
-      return this.queue[kind].schedule(() =>
-        codexMcpTool(request, threadId, server, tool)
-          .catch(() => null)
-          .then((definition) =>
-            captureMcpAppSnapshot(
-              {
-                server,
-                tool,
-                resourceUri,
-                ...(definition ? { toolDefinition: definition } : {}),
-                input: item.arguments,
-                result,
-                cancelled
-              },
-              (name, uri) => readResource(request, threadId, name, uri)
-            )
-          )
+      return this.queue[kind].schedule(
+        () =>
+          codexMcpTool(request, threadId, server, tool)
+            .catch(() => null)
+            .then((definition) =>
+              captureMcpAppSnapshot(
+                {
+                  server,
+                  tool,
+                  resourceUri,
+                  ...(definition ? { toolDefinition: definition } : {}),
+                  input: item.arguments,
+                  result,
+                  cancelled
+                },
+                (name, uri) => readResource(request, threadId, name, uri)
+              )
+            ),
+        current
       )
     }
     const target = JSON.stringify([server, tool, resourceUri])

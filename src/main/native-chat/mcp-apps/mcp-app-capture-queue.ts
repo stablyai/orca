@@ -7,14 +7,16 @@ class CaptureLane {
   private tail: Promise<unknown> = Promise.resolve()
   private pending = 0
 
-  schedule(read: () => Capture): Capture {
-    if (this.pending >= 4) {
+  schedule(read: () => Capture, current?: () => boolean): Capture {
+    if (this.pending >= 4 || current?.() === false) {
       return Promise.resolve(null)
     }
     this.pending++
-    const result = this.tail.then(read).finally(() => {
-      this.pending--
-    })
+    const result = this.tail
+      .then(() => (current?.() === false ? null : read()))
+      .finally(() => {
+        this.pending--
+      })
     this.tail = result.catch(() => null)
     return result
   }
