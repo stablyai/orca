@@ -23,6 +23,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   server.stop()
+  vi.useRealTimers()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -152,4 +153,50 @@ it('clears a lead permission wait after a sibling subagent hook', async () => {
   expect(row()?.state).toBe('waiting')
   expect(approve()).toBe(true)
   expect(row()?.state).toBe('working')
+})
+
+it('announces a live permission when a newer parallel request is answered by a hook', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const alerts: (string | undefined)[] = []
+  server.setListener((event) => {
+    if (event.payload.state === 'waiting' && !event.payload.claudePermissionWait) {
+      alerts.push(event.toolUseId)
+    }
+  })
+  const tool = (name: string) => ({
+    tool_name: 'Bash',
+    tool_input: { command: `printf '${name}'` },
+    tool_use_id: `toolu_${name}`
+  })
+  const permission = async (name: string) => {
+    const { tool_use_id: _omitted, ...fields } = tool(name)
+    await hook({ hook_event_name: 'PermissionRequest', ...fields })
+  }
+
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'run commands' })
+  await hook({ hook_event_name: 'PreToolUse', ...tool('a') })
+  await hook({ hook_event_name: 'PreToolUse', ...tool('b') })
+  await permission('a')
+  await vi.advanceTimersByTimeAsync(100)
+  await permission('b')
+  await hook({ hook_event_name: 'PostToolUse', ...tool('b') })
+  expect(alerts).toEqual([])
+  const newestHookAt = row()!.receivedAt
+  await vi.advanceTimersByTimeAsync(1_100)
+  expect(alerts).toEqual(['toolu_a'])
+  expect(row()!.receivedAt).toBeGreaterThan(newestHookAt)
+  expect(row()?.state).toBe('waiting')
+
+  await hook({ hook_event_name: 'PreToolUse', ...tool('c') })
+  await permission('c')
+  await hook({ hook_event_name: 'PostToolUse', ...tool('a') })
+  await vi.advanceTimersByTimeAsync(1_100)
+  expect(alerts).toEqual(['toolu_a'])
+
+  await hook({ hook_event_name: 'PostToolUse', ...tool('c') })
+  await hook({ hook_event_name: 'PreToolUse', ...tool('d') })
+  await permission('d')
+  await hook({ hook_event_name: 'PostToolUse', ...tool('d') })
+  await vi.advanceTimersByTimeAsync(1_100)
+  expect(alerts).toEqual(['toolu_a'])
 })
