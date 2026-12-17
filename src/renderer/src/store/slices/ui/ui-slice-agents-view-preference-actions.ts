@@ -1,5 +1,6 @@
 import type { UISlice } from './ui-slice-contract'
 import {
+  DEFAULT_ACTIVITY_INBOX_SOURCE_FILTER,
   DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
   DEFAULT_AGENTS_GROUP_BY,
   DEFAULT_AGENTS_READ_FILTER
@@ -76,6 +77,11 @@ export function createAgentsViewPreferenceActions(set: AppStoreSet): Partial<UIS
         window.api.ui.set({ agentsCollapsedGroups: [...next] }).catch(console.error)
         return { agentsCollapsedGroups: next }
       }),
+    activityInboxSourceFilter: DEFAULT_ACTIVITY_INBOX_SOURCE_FILTER,
+    setActivityInboxSourceFilter: (v) => {
+      set({ activityInboxSourceFilter: v })
+      window.api.ui.set({ activityInboxSourceFilter: v }).catch(console.error)
+    },
     activityInboxStatusFilter: DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
     setActivityInboxStatusFilter: (v) => {
       set({ activityInboxStatusFilter: v })

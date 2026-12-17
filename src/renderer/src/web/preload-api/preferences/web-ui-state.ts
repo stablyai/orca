@@ -98,6 +98,7 @@ export function mergeHostWebUIState(
     _agentsReadFilterDefaultedToUnread: local._agentsReadFilterDefaultedToUnread,
     agentsGroupBy: local.agentsGroupBy,
     agentsCollapsedGroups: local.agentsCollapsedGroups,
+    activityInboxSourceFilter: local.activityInboxSourceFilter,
     activityInboxStatusFilter: local.activityInboxStatusFilter,
     activityClearedAtByPaneKey: local.activityClearedAtByPaneKey,
     manuallyUnreadTurnsByPaneKey: local.manuallyUnreadTurnsByPaneKey,
