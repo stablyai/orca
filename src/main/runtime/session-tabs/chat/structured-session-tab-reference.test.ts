@@ -151,7 +151,6 @@ describe('chat tab reference publication', () => {
         runtime as unknown as Parameters<typeof projectVisibleStructuredSessionTabsBatch>[0],
         [{ sessionId: SESSION, workspaceId: WORKTREE, agent: 'codex' }],
         {
-          readSavedOrder: false,
           getLocalSession: () => null,
           fallbackSavedOrder: () => undefined,
           reopenClosedTabs: () => {}
@@ -285,7 +284,6 @@ describe('chat reference provenance across layout changes', () => {
       runtime as unknown as Parameters<typeof projectVisibleStructuredSessionTabsBatch>[0],
       [{ sessionId: SESSION, workspaceId: WORKTREE, agent: 'codex' }],
       {
-        readSavedOrder: false,
         getLocalSession: () => null,
         fallbackSavedOrder: () => undefined,
         reopenClosedTabs: () => {}
@@ -303,7 +301,6 @@ describe('chat reference provenance across layout changes', () => {
       runtime as unknown as Parameters<typeof projectVisibleStructuredSessionTabsBatch>[0],
       [{ sessionId: SESSION, workspaceId: WORKTREE, agent: 'codex' }],
       {
-        readSavedOrder: false,
         getLocalSession: () => null,
         fallbackSavedOrder: () => undefined,
         reopenClosedTabs: () => {}
@@ -432,7 +429,6 @@ describe('chat reference evidence and batch scope regressions', () => {
       runtime as unknown as Parameters<typeof projectVisibleStructuredSessionTabsBatch>[0],
       [{ sessionId: SESSION, workspaceId: WORKTREE, agent: 'codex' }],
       {
-        readSavedOrder: false,
         getLocalSession: () => null,
         fallbackSavedOrder: () => undefined,
         reopenClosedTabs: () => {}

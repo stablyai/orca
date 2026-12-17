@@ -1,5 +1,5 @@
 import { recoverChatTabReferences } from '../../../main/runtime/session-tabs/chat/structured-session-chat-tab-reference'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { build, testContext, WS } from '../commands/workspace-layout-command.test-fixture'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 import { ownedEditorFileId } from '../../workspace-session/workspace-session-pane-ownership'
@@ -15,8 +15,6 @@ import {
   chatSessionForTabId,
   normalizeBrowserPageReference
 } from '../../../cli/tab-reference/copied-tab-reference'
-
-vi.mock('../layout-owner-switch', () => ({ ORCA_LAYOUT_OWNER_IS_MAIN: true }))
 
 const view = { groups: {}, panes: {}, editorDrafts: {} }
 const facts = { tabLabels: {}, terminalRows: {}, browserTabs: {} }

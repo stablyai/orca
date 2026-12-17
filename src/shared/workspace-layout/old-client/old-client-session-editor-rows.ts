@@ -51,14 +51,9 @@ const tabRowProps = (
   tab: LayoutContentTab,
   scope: EditorRowScope,
   file: LayoutEditorFile,
-  untitledEntityId = tab.entityId
+  isUntitled = untitledOf(scope, file, tab.entityId).isUntitled === true
 ) => {
-  const tabReference = editorReference(
-    file,
-    tab,
-    scope,
-    untitledOf(scope, untitledEntityId).isUntitled === true
-  )
+  const tabReference = editorReference(file, tab, scope, isUntitled)
   return {
     color: tab.color ?? null,
     isPinned: tab.isPinned === true,
@@ -154,6 +149,7 @@ function markdownPreviewRow(
   const source = sourceShown ? editorTabFile(scope.workspace, sourceFileId) : undefined
   const sourceId = source && sourceFileId ? sourceFileId : tab.entityId
   const sourceFile = source ?? preview
+  const untitled = untitledOf(scope, source, sourceId)
   return {
     type: 'markdown',
     id: tab.id,
@@ -167,9 +163,9 @@ function markdownPreviewRow(
     sourceFileId: sourceId,
     sourceFilePath: sourceFile.filePath,
     sourceRelativePath: sourceFile.relativePath,
-    ...untitledOf(scope, source, sourceId),
+    ...untitled,
     documentVersion: documentVersionOf(scope, sourceId),
-    ...tabRowProps(tab, scope, preview, sourceId),
+    ...tabRowProps(tab, scope, preview, untitled.isUntitled === true),
     ...editorRowHost(preview)
   }
 }

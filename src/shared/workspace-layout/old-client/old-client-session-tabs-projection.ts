@@ -101,8 +101,11 @@ export function projectSessionTabs(
     facts,
     generatedTitlesEnabled,
     disambiguatedTerminalTitles,
+    chatSlotCounts,
     ...(reported?.editorFiles ? { reportedEditorFiles: reported.editorFiles } : {}),
-    activeTabId: activeGroupId ? (groupViews[activeGroupId]?.activeTabId ?? null) : null
+    activeTabId: activeGroupId ? (groupViews[activeGroupId]?.activeTabId ?? null) : null,
+    filePathPlatform: filePathOptions?.platform,
+    filePathWebClient: filePathOptions?.webClient
   }
   const tabs: RuntimeMobileSessionSnapshotTab[] = []
   const tabGroups: RuntimeMobileSessionTabGroup[] = []

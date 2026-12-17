@@ -88,7 +88,7 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
     )
     // The host's saved visible rows are the host's own list (HOST_STATE_PERSON): only an owner
     // person's write makes one, so a teammate's chat the owner opened restores to the owner.
-    const { changedWorktrees } = this.projectVisibleSessionRows(
+    const visibleRows = this.projectVisibleSessionRows(
       restored.filter((session) => host?.isSessionTabVisible(session.sessionId) === true)
     )
     this.personChatTabs.restore()
