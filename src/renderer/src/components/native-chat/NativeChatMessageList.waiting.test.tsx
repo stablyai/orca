@@ -155,7 +155,7 @@ it('keeps a running turn Thinking when a later message failed or waits behind it
   expect(activity()).toBe('Thinking')
 
   const echo: NativeChatMessage = { ...row('pending:1', 'user', 'Then.'), pendingSend: 'queued' }
-  view.rerender(list('codex', [...working, echo], true))
+  view.rerender(list('claude', [...working, echo], true))
   expect(activity()).toBe('Thinking')
 })
 

@@ -168,6 +168,7 @@ export function NativeChatMessageList({
     botChat,
     unfoldedForFind
   } = useNativeChatTranscriptSlots({
+    transcriptKey,
     timedRows,
     typography,
     agentName: session.agent,

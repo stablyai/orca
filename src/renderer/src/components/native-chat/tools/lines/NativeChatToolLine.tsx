@@ -98,6 +98,7 @@ function ToolLineLiveStep({ call }: { call: NativeChatToolCallBlock }): React.JS
       clock={facts.startedAt !== null}
       joiner="dot"
       className="truncate text-chat-foreground"
+      title={facts.title ?? undefined}
     />
   )
 }
@@ -167,7 +168,15 @@ export function NativeChatToolLine({
         )}
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
           {live && isCall ? (
-            <ToolLineLiveStep call={block} />
+            label?.filePath ? (
+              <NativeChatToolFileTarget
+                path={label.filePath}
+                label={<ToolLineLiveStep call={block} />}
+                className="flex min-w-0"
+              />
+            ) : (
+              <ToolLineLiveStep call={block} />
+            )
           ) : (
             <>
               {label?.verb && label.verb !== name ? <span className="sr-only">{name} </span> : null}

@@ -38,9 +38,11 @@ const line = (over?: Partial<NativeChatLiveLine>): NativeChatLiveLine => ({
   ...over
 })
 
-type Args = [NativeChatLiveLine | null, NativeChatMessage[], ('step' | 'gap' | null)?]
+type Args = [NativeChatLiveLine | null, NativeChatMessage[], ('step' | 'gap' | null)?, string?]
 const renderShown = (...initialProps: Args) =>
-  renderHook((a: Args) => useNativeChatShownLiveLine(a[0], a[2] ?? null, a[1]), { initialProps })
+  renderHook((a: Args) => useNativeChatShownLiveLine(a[0], a[2] ?? null, a[1], a[3] ?? 'a'), {
+    initialProps
+  })
 
 it('keeps the shown gap line across a fast completed call and reasoning blocks without re-arming its wait', () => {
   const view = renderShown(line(), [ask, ran], 'gap')
@@ -78,5 +80,19 @@ it('drops the shown line when reply text streams above a queued send', () => {
   view.rerender([line(), [ask, ran, queuedAsk]])
   expect(view.result.current.line).not.toBeNull()
   view.rerender([line(), [ask, ran, reply, queuedAsk]])
+  expect(view.result.current.line).toBeNull()
+})
+
+it('waits again in a switched chat and drops the line under a reply that ends in an image', () => {
+  const view = renderShown(line(), [ask, ran])
+  tick()
+  view.rerender([line(), [msg('ask2', 'user', 'Go.')], null, 'b'])
+  expect(view.result.current.line).toBeNull()
+  tick()
+  const pictured: NativeChatMessage = {
+    ...reply,
+    blocks: [...reply.blocks, { type: 'image-ref', url: 'x.png' }]
+  }
+  view.rerender([line(), [ask, ran, pictured], null, 'b'])
   expect(view.result.current.line).toBeNull()
 })

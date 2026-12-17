@@ -46,11 +46,13 @@ export function useNativeChatTranscriptSlots({
   line,
   structureMessages,
   agentName,
+  transcriptKey = '',
   ...input
 }: Omit<NativeChatTranscriptSlotsInput, 'liveReasoningId' | 'workers' | 'usageLimitNoticeDraws'> & {
   /** `messages` as of their last change other than a streaming reply's text, row for row. */
   structureMessages?: readonly NativeChatMessage[]
   agentName?: string
+  transcriptKey?: string
   line: {
     /** The row drawn under the transcript, if any. */
     tailRow: 'awaiting-input' | 'activity' | null
@@ -301,7 +303,7 @@ export function useNativeChatTranscriptSlots({
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  const shown = useNativeChatShownLiveLine(liveLine, trailingRunLive, messages)
+  const shown = useNativeChatShownLiveLine(liveLine, trailingRunLive, messages, transcriptKey)
   const { runThinking } = shown
   return { slots, forkPoint, liveLine: shown.line, runThinking, botChat, unfoldedForFind }
 }

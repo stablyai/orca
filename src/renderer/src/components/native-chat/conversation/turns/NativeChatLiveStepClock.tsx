@@ -25,6 +25,7 @@ export function NativeChatLiveStepText({
   detail,
   mark,
   className,
+  title,
   id
 }: {
   label: string
@@ -38,6 +39,7 @@ export function NativeChatLiveStepText({
   /** Marks that belong to the label, e.g. its done check; they sit between it and the detail. */
   mark?: React.ReactNode
   className?: string
+  title?: string
   id?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -77,6 +79,7 @@ export function NativeChatLiveStepText({
         ref={shimmer ? observeOffscreenAnimation : undefined}
         onAnimationStart={shimmer ? handleShimmerAnimationStart : undefined}
         id={id}
+        title={title}
         aria-live="polite"
         className={cn('min-w-0', shimmer && LIVE_SHIMMER, className)}
       >

@@ -15,7 +15,7 @@ const GENERIC_LINE_HOLD_MS = 1_500
 /** The quiet trailing run says "Thinking" in its own header instead of a bottom line. */
 export const NativeChatRunThinkingContext = createContext(false)
 
-type Held = { key: string; inRun: boolean }
+type Held = { key: string; inRun: boolean; chat: string }
 
 /** The live line to draw. One slot ends the turn: a running call names itself, the generic line
  *  waits until the turn shows nothing new for a while, and once the slot shows it stays until
@@ -24,7 +24,8 @@ type Held = { key: string; inRun: boolean }
 export function useNativeChatShownLiveLine(
   liveLine: NativeChatLiveLine | null,
   trailingRunLive: 'step' | 'gap' | null,
-  messages: readonly NativeChatMessage[]
+  messages: readonly NativeChatMessage[],
+  transcriptKey: string
 ): { line: NativeChatLiveLine | null; runThinking: boolean } {
   const generic = useMemo(
     () => liveLine !== null && nativeChatLiveLineIsGenericWorking(liveLine),
@@ -38,12 +39,12 @@ export function useNativeChatShownLiveLine(
   const [held, setHeld] = useState<Held | null>(null)
   const specific = liveLine !== null && !generic
   const [wasSpecific, setWasSpecific] = useState(false)
-  let next = held
+  let next = held?.chat === transcriptKey ? held : null
   if (specific !== wasSpecific) {
     setWasSpecific(specific)
     // A specific line (thinking, waiting) mounts the slot; the generic line takes it over in place.
     if (specific && quietKey !== null) {
-      next = { key: quietKey, inRun: false }
+      next = { key: quietKey, inRun: false, chat: transcriptKey }
     }
   }
   if (
@@ -54,7 +55,7 @@ export function useNativeChatShownLiveLine(
   }
   // Content after the run moves the line to the bottom; it never moves back into the header.
   if (next?.inRun && !runEndsTurn) {
-    next = { key: next.key, inRun: false }
+    next = { ...next, inRun: false }
   }
   if (next !== held) {
     setHeld(next)
@@ -69,11 +70,15 @@ export function useNativeChatShownLiveLine(
       return
     }
     const timer = setTimeout(
-      () => setHeld((current) => current ?? { key: quietKey, inRun: runEndsTurnRef.current }),
+      () =>
+        setHeld(
+          (current) =>
+            current ?? { key: quietKey, inRun: runEndsTurnRef.current, chat: transcriptKey }
+        ),
       GENERIC_LINE_HOLD_MS
     )
     return () => clearTimeout(timer)
-  }, [quietKey])
+  }, [quietKey, transcriptKey])
   const runThinking = generic && next !== null && next.inRun
   return { line: (generic && next === null) || runThinking ? null : liveLine, runThinking }
 }

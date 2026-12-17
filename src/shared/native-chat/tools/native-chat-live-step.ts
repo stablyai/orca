@@ -212,8 +212,8 @@ export function nativeChatTailRowKey(message: NativeChatMessage | undefined): st
   return `${message.id}\u0000${message.blocks.length}\u0000${textLength}`
 }
 
-/** The row ends in reply text it draws. */
+/** The row ends in reply text it draws; images the reply attaches after it count as its end. */
 export function nativeChatTailShowsText(message: NativeChatMessage | undefined): boolean {
-  const last = message?.blocks.at(-1)
+  const last = message?.blocks.findLast((block) => block.type !== 'image-ref')
   return message?.role === 'assistant' && last?.type === 'text' && last.text.length > 0
 }
