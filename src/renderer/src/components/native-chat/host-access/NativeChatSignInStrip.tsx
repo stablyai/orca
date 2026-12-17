@@ -13,6 +13,7 @@ import {
   useAntigravityChatSignInControls
 } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
 import { AntigravityChatSignInFlowPanel } from '@/components/provider-accounts/AntigravityChatSignInFlowPanel'
+import { AntigravityVerificationCallout } from '@/components/provider-accounts/AntigravityVerificationCallout'
 import { useNativeChatAntigravityAuth } from '@/components/native-chat/antigravity-auth/native-chat-antigravity-auth'
 import { NativeChatAntigravitySignInButton } from '@/components/native-chat/antigravity-auth/NativeChatAntigravitySignInButton'
 import {
@@ -79,11 +80,23 @@ export function NativeChatSignInStrip(props: {
   const { prompt, view, agent, host } = props.state
   const signIn = useAntigravityChatSignInControls({ owner: host, disabled: false })
   const failed = prompt === 'failed'
+  const verification = failed ? signIn.verification : null
   const alternatives = antigravityChatAuthAlternatives(auth?.detection ?? null)
   const title = (
-    <p className="font-semibold text-foreground">{nativeChatSignInTitle(props.agentLabel, t)}</p>
+    <p className="font-semibold text-foreground">
+      {verification
+        ? t('accounts.antigravity.verificationTitle', 'Account verification required')
+        : nativeChatSignInTitle(props.agentLabel, t)}
+    </p>
   )
-  const subLine = failed ? (
+  const subLine = verification ? (
+    <AntigravityVerificationCallout
+      compact
+      verification={verification}
+      retryDisabled={signIn.signInDisabled}
+      onRetry={signIn.start}
+    />
+  ) : failed ? (
     <p role="alert" className="mt-0.5 text-xs text-destructive">
       {failedLine(view, t)}
     </p>
@@ -114,8 +127,8 @@ export function NativeChatSignInStrip(props: {
               {title}
               {subLine}
             </div>
-            {/* Another window's sign-in shows only its status here. */}
-            {prompt === 'signingIn' ? null : (
+            {/* Another window's sign-in shows only its status here; verification has its own actions. */}
+            {prompt === 'signingIn' || verification ? null : (
               <NativeChatAntigravitySignInButton
                 auth={auth}
                 alternatives={alternatives}
