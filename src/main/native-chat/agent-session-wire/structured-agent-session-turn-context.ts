@@ -21,6 +21,8 @@ export type StructuredAgentSessionTurnContextPlan = {
   instructionsKey?: string
   /** Keys of home files and recent-chats digest this turn vouches for; recorded once taken. */
   botContextKeys?: AgentSessionBotContextKeys
+  /** The agent may have taken the turn. Invalidate affected bases without confirming delivery. */
+  uncertain?: () => AgentSessionBotContextKeys | undefined
   /** The agent took the turn: what was sent is now what it has. `instructionsRecorded` says whether
    *  `instructionsKey`'s receipt was written; when not, the next turn sends them again. */
   given: (receipt: { instructionsRecorded: boolean }) => void

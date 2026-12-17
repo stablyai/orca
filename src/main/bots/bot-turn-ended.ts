@@ -1,11 +1,10 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botGroupRoomOfSession, markBotGroupRoomUnread } from './bot-group-runtime'
 import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
-import type { BotRecentChatsSection } from './bot-recent-chats'
 import type { BotTurnNoteRead } from './bot-active-work'
 import { isRegisteredLookOpening } from './bot-look-around-runtime'
 import { createBotTurnAudience } from './bot-turn-audience'
-import { createBotTurnNotes } from './bot-turn-notes'
+import { type BotTurnNotes, createBotTurnNotes } from './bot-turn-notes'
 import type { Bot } from '../../shared/bot-types'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
@@ -56,7 +55,7 @@ export type BotSessionHooks = {
   requestFailed: (failure: StructuredAgentSessionRequestFailure) => void
   groupRoomOf: (sessionId: string) => BotGroupRoomOfSession | null
   /** What a bot's other chats did lately, for a turn of one of its chats the owner may hear it in. */
-  recentChats: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
+  recentChats: BotTurnNotes['recentChats']
   /** The turn's own notes (`BotTurnNotes.turnNote`), for a turn starting now. */
   unansweredQuestionNote: BotTurnNoteRead
   /** A bot's chats on this host, closed ones too, each with whether it takes mail. */

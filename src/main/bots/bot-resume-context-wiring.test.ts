@@ -57,6 +57,7 @@ async function setupWiredBotChat(options?: {
   soul?: string
   firstRun?: boolean
   legacyNoKeys?: boolean
+  lists?: Parameters<typeof createBotTurnContext>[6]
   turnEndWaitMs?: number
   beforeTurnEndRead?: (turnId: string) => Promise<void>
 }) {
@@ -91,7 +92,7 @@ async function setupWiredBotChat(options?: {
       undefined,
       memoryRecord,
       undefined,
-      async () => RECENT_DIGEST,
+      options?.lists ?? (async () => ({ chats: RECENT_DIGEST })),
       undefined,
       undefined,
       options?.turnEndWaitMs
@@ -558,4 +559,24 @@ it('persists only the SOUL.md content the turn wrote so a concurrent external ed
   const resumed = await chat.sendAndComplete(textMsg('After restart'))
   expect(resumed).toContain('Your SOUL.md was updated')
   expect(resumed).toContain(SOUL_EXTERNAL.trim())
+})
+
+it('invalidates a possibly delivered list on disk even when its old value returns', async () => {
+  let changed = false
+  const chat = await setupWiredBotChat({
+    lists: async () => ({
+      chats: changed ? { text: 'New conversation', key: 'new' } : RECENT_DIGEST,
+      work: { text: 'Unchanged task', key: 'fixed' }
+    })
+  })
+  await chat.sendAndComplete(textMsg('Start'))
+  changed = true
+  rig!.dispatch.mockRejectedValueOnce(new Error('lost acknowledgement'))
+  expect(await chat.sendAndComplete(textMsg('Next'))).toContain('New conversation')
+  await chat.restartOrca()
+  changed = false
+  const recovered = await chat.sendAndComplete(textMsg('After restart'))
+  expect(recovered).toContain(RECENT_DIGEST.text)
+  expect(recovered).not.toContain('Unchanged task')
+  expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
 })

@@ -2,10 +2,14 @@ import { basename, dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import { botContextNoteOf } from '../../shared/bots/bot-context-note'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotTurnContext } from './bot-turn-context'
+import { botActiveWorkSection } from './bot-active-work'
+import { botRecentChatsSection } from './bot-recent-chats'
+import { createBotTurnNotes } from './bot-turn-notes'
 import { TAKEN } from './bot-turn-rules.test-fixture'
 
 const FOLDER = '/home/me/.orca/bots/scout'
@@ -214,7 +218,7 @@ it('after compaction, whichever turn comes first resends the files, and only onc
 it('preserves the recent-chats digest across resume and clears it on compaction or /clear', async () => {
   const digest = { text: '[Orca: your other chats active in the last 48 h]\nchat-2', key: 'k1' }
   const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', 'person', {
-    recentChats: async () => digest
+    recentChats: async () => ({ chats: digest })
   })
   await chat.started()
   expect((await chat.send())?.text).toContain(digest.text)
@@ -278,3 +282,168 @@ it.each(['person', 'mail'] as const)(
     expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
   }
 )
+
+function listChat() {
+  const state = { chats: ['tango'], work: [7], offline: false, account: '', name: 'Scout' }
+  const { recentChats } = createBotTurnNotes({
+    audience: () =>
+      state.account
+        ? { kind: 'teammates', people: [{ accountId: state.account, name: state.account }] }
+        : { kind: 'owner' },
+    agent: () => 'codex',
+    recentChats: async () => {
+      if (state.offline) {
+        throw new Error('unavailable')
+      }
+      return botRecentChatsSection(
+        state.name,
+        state.chats.map((id) => ({
+          id,
+          title: id,
+          lastActivityAt: 0,
+          lastSaid: null,
+          workers: [],
+          self: false
+        })),
+        0
+      )
+    },
+    activeWork: async () =>
+      botActiveWorkSection(
+        state.work.map((n) => makeTestBotItem(n)),
+        [],
+        { now: 0 }
+      ),
+    bot: () => null,
+    routeIdleItems: () => undefined
+  })
+  const open = (recorded?: {
+    instructionsKey?: string
+    botContextKeys?: AgentSessionBotContextKeys
+  }) =>
+    bot('Scout', '', 'person', {
+      recentChats,
+      recordedKeys: recorded?.botContextKeys,
+      recordedRules: recorded?.instructionsKey
+    })
+  return { state, open }
+}
+
+it('sends only changed lists, and retries each unconfirmed clear independently', async () => {
+  const { state, open } = listChat()
+  const chat = open()
+  await chat.started()
+  const first = await chat.send()
+  expect(first?.text).toContain('tango')
+  expect(first?.text).toContain('Item 7')
+  expect(await chat.send()).toBeNull()
+  state.chats.push('foxtrot')
+  const chats = await chat.send()
+  expect(chats?.text).toContain('foxtrot')
+  expect(chats?.text).toContain('tango')
+  expect(chats?.text).not.toContain('Item 7')
+  state.work = [8]
+  const work = await chat.send()
+  expect(work?.text).toContain('Item 8')
+  expect(work?.text).not.toContain('tango')
+  state.work = [9]
+  state.chats = ['echo']
+  const both = await chat.send()
+  expect(both?.text).toContain('echo')
+  expect(both?.text).toContain('Item 9')
+  state.offline = true
+  state.work = []
+  await chat.send(false)
+  await chat.resumed()
+  const cleared = await chat.send()
+  expect(cleared?.text).toContain('no live work')
+  expect(cleared?.text).not.toContain('no other chats')
+  state.offline = false
+  expect(await chat.send()).toBeNull()
+  state.chats = []
+  await chat.send(false)
+  expect((await chat.send())?.text).toContain('no other chats')
+  expect(await chat.send()).toBeNull()
+})
+
+it('recovers a legacy digest one list at a time across restarts', async () => {
+  const { state, open } = listChat()
+  state.offline = true
+  state.chats = []
+  const chat = open({ botContextKeys: { recentChats: 'a'.repeat(64) } })
+  await chat.resumed()
+  expect((await chat.send())?.text).toContain('Item 7')
+  state.offline = false
+  const cold = open(chat.recorded())
+  await cold.resumed()
+  const next = await cold.send()
+  expect(next?.text).toContain('no other chats')
+  expect(next?.text).not.toContain('Item 7')
+  expect(await cold.send()).toBeNull()
+})
+
+it.each(['person', 'mail'] as const)(
+  'reasserts empty lists after a rewind starting with %s',
+  async (kind) => {
+    const { state, open } = listChat()
+    const chat = open()
+    await chat.started()
+    await chat.send()
+    state.chats = []
+    state.work = []
+    await chat.send()
+    expect(await chat.send()).toBeNull()
+    state.offline = true
+    const first = await chat.send(true, kind, null)
+    const person = kind === 'mail' ? await chat.send() : first
+    expect(person?.text).toContain('no live work')
+    state.offline = false
+    const next = await chat.send()
+    expect(next?.text).toContain('no other chats')
+    expect(next?.text).not.toContain('no live work')
+    expect(await chat.send()).toBeNull()
+  }
+)
+
+it('distinguishes lost receipts from a fresh or confirmed empty thread', async () => {
+  const { state, open } = listChat()
+  state.chats = []
+  state.work = []
+  const chat = open()
+  await chat.resumed()
+  const repair = await chat.send()
+  expect(repair?.text).toContain('no other chats')
+  expect(repair?.text).toContain('no live work')
+  const cold = open(chat.recorded())
+  await cold.resumed()
+  expect(await cold.send()).toBeNull()
+  await cold.started()
+  expect(await cold.send()).toBeNull()
+})
+
+it('never reuses a different audience’s work receipt or resends owner chats to teammates', async () => {
+  const { state, open } = listChat()
+  const chat = open()
+  await chat.started()
+  await chat.send()
+  state.account = 'a'
+  state.work = [8]
+  const scoped = await chat.send()
+  expect(scoped?.text).toContain('Item 8')
+  expect(scoped?.text).not.toContain('Item 7')
+  expect(scoped?.text).not.toContain('tango')
+  state.account = 'b'
+  expect((await chat.send())?.text).toContain('Item 8')
+})
+
+it('refreshes the chat command address without repeating unchanged work', async () => {
+  const { state, open } = listChat()
+  const chat = open()
+  await chat.started()
+  await chat.send()
+  state.name = 'Robin'
+  const renamed = await chat.send()
+  expect(renamed?.text).toContain('--to bot:Robin')
+  expect(renamed?.text).not.toContain('Item 7')
+  expect(await chat.send()).toBeNull()
+})

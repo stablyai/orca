@@ -6,7 +6,8 @@ import {
   botTurnFingerprint as fingerprint,
   readBotMemoryTopics
 } from './bot-turn-memory-update'
-import type { BotRecentChatsSection } from './bot-recent-chats'
+import { botListKey, botTurnListsUpdate } from './bot-turn-lists'
+import type { BotTurnNotes } from './bot-turn-notes'
 import { type BotTurnNoteRead, withNoteGiven } from './bot-active-work'
 import {
   type BotTurnLinkedSkills,
@@ -57,11 +58,8 @@ export function createBotTurnContext(
     'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   > = createBotMemoryRecord(fs),
   linkedSkills: BotTurnLinkedSkills = NO_BOT_TURN_LINKED_SKILLS,
-  /** What the bot's other chats did lately, as this turn's message may hear of it. */
-  recentChats: (
-    botId: string,
-    sessionId: string
-  ) => Promise<BotRecentChatsSection | null> = async () => null,
+  /** The chats and live work visible to this turn. */
+  recentChats: BotTurnNotes['recentChats'] = async () => null,
   /** Idle work for this chat and, outside automation runs, its owner-question reminders. */
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
   /** Current metadata, so a rename also reaches an already-running chat. */
@@ -249,17 +247,23 @@ export function createBotTurnContext(
         message.memorySource || message.origin === 'connector'
           ? null
           : await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
-      const recentKey = recent ? fingerprint(recent.key) : null
-      const others = recent && recentKey !== entry.recentChats ? recent.text : null
-      const nextRecent =
-        recentKey && recentKey !== entry.recentChats ? { recentChats: recentKey } : undefined
+      const lists = recent && botTurnListsUpdate(entry.lists, recent)
+      const listKeys = lists ? { recentChats: botListKey(lists.next) } : undefined
       const idleKey = unanswered?.idleKey
       const botContextKeys =
-        home.contextKeys || nextRecent || idleKey
-          ? { ...home.contextKeys, ...nextRecent, ...(idleKey ? { idleItems: idleKey } : {}) }
+        home.contextKeys || listKeys || idleKey
+          ? { ...home.contextKeys, ...listKeys, ...(idleKey ? { idleItems: idleKey } : {}) }
           : undefined
+      const isCurrent = () => {
+        const current = given.get(sessionId)
+        return (
+          compactionGeneration(sessionId) === gen &&
+          current?.launchedHomeKeys === stored.launchedHomeKeys &&
+          current.lists === entry.lists
+        )
+      }
       const workNotes = [work, unanswered?.text].filter(Boolean)
-      const updates = [...home.updates, skillsNow?.text, others].filter(Boolean)
+      const updates = [...home.updates, skillsNow?.text, lists?.text].filter(Boolean)
       if (updates.length === 0 && !rules && workNotes.length === 0 && !unanswered) {
         return withOrcaRules(sessionId, entry, held, null)
       }
@@ -267,13 +271,20 @@ export function createBotTurnContext(
         text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
         ...(home.note ? { note: home.note } : {}),
         ...(botContextKeys ? { botContextKeys } : {}),
+        uncertain: () => {
+          if (lists && isCurrent()) {
+            update(sessionId, { lists: lists.uncertain })
+            return { recentChats: botListKey(lists.uncertain) }
+          }
+          return undefined
+        },
         given: withNoteGiven(unanswered, () => {
-          if ((compactions.get(sessionId) ?? 0) !== gen) {
+          if (!isCurrent()) {
             return
           }
           update(sessionId, {
             ...home.given(),
-            ...(recentKey ? { recentChats: recentKey } : {}),
+            ...(lists ? { lists: lists.next } : {}),
             ...(skillsNow ? { skills: skillsNow.skills } : {}),
             ...(idleKey ? { idleItems: idleKey } : {})
           })
