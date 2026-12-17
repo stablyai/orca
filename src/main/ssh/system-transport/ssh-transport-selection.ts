@@ -1,3 +1,4 @@
+import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import {
@@ -18,7 +19,9 @@ type TransportResolvedConfig = Pick<
   'proxyUseFdpass' | 'proxyCommand' | 'proxyJump'
 >
 
-const IDENTITY_BATCH_SIZE = 4
+// Across connections and loopback checks, leave a default libuv worker for unrelated I/O.
+const identitySlots = new PrioritySemaphore(2)
+let pairInFlight = false
 
 async function identityRequiresSystemSsh(keyPath: string): Promise<boolean> {
   const resolvedPath = resolveSshConfigHomePath(keyPath)
@@ -31,20 +34,26 @@ async function identityRequiresSystemSsh(keyPath: string): Promise<boolean> {
   return publicIdentity !== null && isOpenSshSecurityKeyPublicKey(publicIdentity)
 }
 
-function batchRequiresSystemSsh(paths: string[]): Promise<boolean> {
-  if (paths.length === 0) {
-    return Promise.resolve(false)
-  }
-  // A slow unrelated identity must not delay a match. Only a negative result needs every read.
+function checkIdentityPair(first: string, second: string, release: () => void): Promise<boolean> {
+  pairInFlight = true
+  // Return on a match, but keep the slot and the single extra read reserved until both settle.
   return new Promise((resolve, reject) => {
-    let remaining = paths.length
-    for (const path of paths) {
-      identityRequiresSystemSsh(path).then((matches) => {
-        remaining -= 1
-        if (matches || remaining === 0) {
-          resolve(matches)
-        }
-      }, reject)
+    let remaining = 2
+    for (const path of [first, second]) {
+      identityRequiresSystemSsh(path)
+        .then((matches) => {
+          if (matches) {
+            resolve(true)
+          }
+        }, reject)
+        .finally(() => {
+          remaining -= 1
+          if (remaining === 0) {
+            pairInFlight = false
+            release()
+            resolve(false)
+          }
+        })
     }
   })
 }
@@ -81,12 +90,18 @@ export async function requiresSystemSshForSecurityKey(
     resolvedPaths.length === 0 && !resolved && !target.identityFile && !target.identityFileNone
       ? listDefaultIdentityFilePaths()
       : resolvedPaths
-  // Bound concurrent reads while overlapping filesystem latency on network homes.
-  for (let i = 0; i < identityPaths.length; i += IDENTITY_BATCH_SIZE) {
-    const batch = identityPaths.slice(i, i + IDENTITY_BATCH_SIZE)
-    if (await batchRequiresSystemSsh(batch)) {
-      // Inspect all keys, but without system ssh leave agent/password auth available through ssh2.
+  for (let i = 0; i < identityPaths.length; i++) {
+    const release = await identitySlots.acquire(0)
+    // Check the preferred identity alone so a first match never starts a speculative read.
+    const pair = i > 0 && i + 1 < identityPaths.length && !pairInFlight
+    const matches = pair
+      ? await checkIdentityPair(identityPaths[i], identityPaths[i + 1], release)
+      : await identityRequiresSystemSsh(identityPaths[i]).finally(release)
+    if (matches) {
       return findSystemSsh() !== null
+    }
+    if (pair) {
+      i++
     }
   }
   return false
