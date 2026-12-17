@@ -33497,7 +33497,6 @@
       "there": "allí",
       "executionComputer": "el ordenador en el que se ejecuta este agente",
       "yourComputer": "tu equipo",
-      "confirmRoleWarning": "Cualquier persona con los roles {{roles}} en {{server}} —incluidas las que se agreguen más adelante— puede hacerle peticiones a {{name}} y usar sus herramientas. Las aprobaciones siguen dependiendo de ti.",
       "reachDiscord": "Publicar en Discord como {{name}}",
       "reachTelegram": "Publicar en Telegram como {{name}}",
       "reachLark": "Publicar en Feishu / Lark como {{name}}"
@@ -35122,13 +35121,9 @@
         "appAlreadyLinked": "Esta aplicación de {{service}} ya está conectada en otro equipo. Desconéctala allí o usa una aplicación diferente."
       },
       "whoCanAsk": {
-        "searchIn": "Buscar personas en {{org}}",
         "peopleIn": "Personas en {{org}}",
-        "noMatch": "Ninguna persona coincide con «{{query}}»",
-        "noMatchDetail": "Las personas que {{name}} ha visto en {{org}} aparecen aquí.",
         "outsiders": "Al resto de las personas en {{org}} se les indica que solo el propietario o las personas invitadas pueden preguntar.",
-        "notYet": "Vuelve a conectar {{service}} para agregar personas de {{org}}.",
-        "loadFailed": "No se pudieron cargar las personas de {{service}}. Inténtalo de nuevo."
+        "notYet": "Vuelve a conectar {{service}} para agregar personas de {{org}}."
       },
       "connection": {
         "diagnosticsCopied": "Diagnóstico copiado al portapapeles",

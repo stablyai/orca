@@ -65,6 +65,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       const record = ctx.deps.store.getRecord(sessionId)
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      const queueBoundary = ctx.deps.adapter.queueBoundaryState?.(sessionId)
       return {
         authority: captureHostStructuredAgentSessionWork(
           { store: ctx.deps.store, sessions },
@@ -96,6 +97,7 @@ export function wireStructuredAgentSessionQueuedMessages(
           (ctx.deps.adapter.steeringMode?.(sessionId) ??
             ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue',
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
+        ...(queueBoundary ? { queueBoundary } : {}),
         ...(record ? { provider: record.provider } : {}),
         ...(record?.providerSwitchedAtFence !== undefined
           ? { providerSwitchedAtFence: record.providerSwitchedAtFence }
