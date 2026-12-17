@@ -23,7 +23,8 @@ export function registerWorktreeSleepHandlers(
   ipc.handle('worktrees:sleep', (_event, request: WorkspaceSleepRequest) =>
     context.runtime.sleepWorkspaces({
       targets: request.targets,
-      markChatsAsleep: request.markChatsAsleep
+      markChatsAsleep: request.markChatsAsleep,
+      hostGone: request.hostGone
     })
   )
   // Reopening during sleep must preserve the running VM.

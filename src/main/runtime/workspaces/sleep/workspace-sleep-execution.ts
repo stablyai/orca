@@ -188,7 +188,9 @@ export async function sleepWorkspace(
   batch: { chatsSettled: () => void; batchChatsSettled: Promise<unknown> },
   reopened: () => boolean,
   projectMovePauseId?: string,
-  admit?: WorkspaceChatStopAdmission
+  admit?: WorkspaceChatStopAdmission,
+  /** Opt-in: lost-contact terminal stops still suspend the recipe VM (#71641). */
+  hostGone = false
 ): Promise<WorkspaceSleepAttempt> {
   const { worktreeId } = target
   const move = projectMovePauseId ? { projectMovePauseId } : {}
@@ -220,8 +222,10 @@ export async function sleepWorkspace(
   } finally {
     batch.chatsSettled()
   }
+  // Lost contact alone keeps the workspace open unless the caller said the host is gone.
+  const proceedDespiteUnverifiable = hostGone && unverifiable && failure !== undefined
   // A VM may carry another workspace's host: the whole batch's chats settle before any suspends.
-  if (!failure && !refused && deps.suspendVm) {
+  if ((!failure || proceedDespiteUnverifiable) && !refused && deps.suspendVm) {
     await batch.batchChatsSettled
     try {
       // Reopened mid-sleep, even while the suspend waits its turn: it is the user's again, so
@@ -232,18 +236,19 @@ export async function sleepWorkspace(
       vmSuspendFailure = messageOf(error)
     }
   }
+  const keptOpen = failure !== undefined && !proceedDespiteUnverifiable
   const records = target.terminalHost.kind === 'self' ? deps.ownRecords(worktreeId) : null
   deps.notify({
     worktreeId,
     phase: 'ended',
-    slept: !failure && !refused,
+    slept: !keptOpen && !refused,
     stoppedPtyIds,
     records,
     ...move
   })
   return {
     worktreeId,
-    ...(failure ? { failure } : {}),
+    ...(keptOpen && failure ? { failure } : {}),
     ...(vmSuspendFailure ? { vmSuspendFailure } : {}),
     chatFailed: chats.failed,
     receipts: chats.receipts,
