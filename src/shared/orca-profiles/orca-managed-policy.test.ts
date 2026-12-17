@@ -66,6 +66,7 @@ describe('parseRawManagedPolicy', () => {
       { disableOrcaCloud: true, requireSignIn: true },
       { disableOrcaCloud: true, allowedOrgIds: ['org_acme'] },
       { disableBots: true, DisableBots: false },
+      { requireSignIn: true, RequireSignIn: true },
       { disableRemoteControl: 'false' },
       { disableTelemetry: 'true' },
       { disableBrowserDataImport: null }

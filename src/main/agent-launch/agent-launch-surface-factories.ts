@@ -23,6 +23,10 @@ import type { SetupTrustMismatch } from '../../shared/worktree/create-types'
 import type { AgentLaunchParams } from '../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { toAgentLaunchPreferences } from '../../shared/agent-launch/choices/agent-launch-preferences'
 import {
+  readLaunchPermissionChoice,
+  supportsLaunchPermissionMode
+} from '../../shared/agent-launch/permissions/tui-agent-permission-choice'
+import {
   isStructuredOnlyWorkerLaunchPreferences,
   structuredOnlyModelLaunchRefusal
 } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
@@ -165,12 +169,12 @@ export function assertTerminalLaunchAdmissible(
   intent: AgentLaunchIntent | AgentLaunchParams,
   mode: AgentLaunchMode
 ): void {
+  const selected =
+    mode === 'terminal'
+      ? terminalLaunchOptions(intent)
+      : (intent.chatOptions ?? intent.sessionOptions)
   if (managedAgentPolicy) {
     const requested = requestedPermissionMode(intent.sessionOptions, intent.chatOptions)
-    const selected =
-      mode === 'terminal'
-        ? terminalLaunchOptions(intent)
-        : (intent.chatOptions ?? intent.sessionOptions)
     if (
       hasLaunchOverrides(intent) ||
       requestedPermissionMode(selected) !== requested ||
@@ -181,6 +185,17 @@ export function assertTerminalLaunchAdmissible(
       )
     }
     managedPermissionMode(intent.agent, requested, 'root')
+  }
+  const permission = readLaunchPermissionChoice(selected)
+  const surface = mode === 'terminal' ? 'terminal' : 'chat'
+  if (
+    (permission === 'ask' || permission === 'auto') &&
+    !supportsLaunchPermissionMode(intent.agent, surface, permission)
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `${intent.agent} does not support ${permission} permission mode on ${surface}.`
+    )
   }
   if (
     mode === 'terminal' &&

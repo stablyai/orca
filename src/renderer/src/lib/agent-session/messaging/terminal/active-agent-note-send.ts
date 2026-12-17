@@ -63,7 +63,7 @@ export async function sendNotesToActiveAgentSession({
     return reportNoteSendFailure(
       await sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal, prompt, {
         submit,
-        ...(managedAgentPolicy && noteTarget.agent && terminal.incarnationId
+        ...(noteTarget.agent && terminal.incarnationId
           ? { expectedAgent: noteTarget.agent, expectedIncarnationId: terminal.incarnationId }
           : {})
       }),

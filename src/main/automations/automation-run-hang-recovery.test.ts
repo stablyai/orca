@@ -4,6 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
+import { installManagedPolicy } from '../../shared/orca-profiles/managed-device-policy'
+import { parseRawManagedPolicy } from '../../shared/orca-profiles/orca-managed-policy'
 import type { AutomationServiceOptions } from './automation-service-options'
 import { TERMINAL_AGENT_START_LIMIT_MS } from './dispatch/automation-launch-steps'
 import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot-automation-launch'
@@ -299,6 +301,29 @@ describe('a run that never launches', () => {
     })
     expect(launch).toHaveBeenCalledTimes(1)
     service.stop()
+  })
+
+  it('strands even the newest pending run when device policy prevents catch-up', async () => {
+    const { store, automation } = await storeWithAutomation()
+    const run = store.createAutomationRun(automation, Date.now() - 60_000, 'scheduled')
+    const service = new AutomationService(store, {
+      terminalObserver: {
+        resolveRunTerminal: () => null,
+        observeCompletion: () => new Promise(() => {})
+      }
+    })
+    installManagedPolicy(parseRawManagedPolicy({ disableUnattendedAgents: true }, 'macos-mdm'))
+    try {
+      service.start()
+      await vi.waitFor(() =>
+        expect(store.listAutomationRuns(automation.id)).toContainEqual(
+          expect.objectContaining({ id: run.id, status: 'dispatch_failed' })
+        )
+      )
+    } finally {
+      service.stop()
+      installManagedPolicy({ status: 'none' })
+    }
   })
 
   it('reruns the newest unclaimed scheduled run once after a restart within Grace', async () => {

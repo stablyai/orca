@@ -1,6 +1,7 @@
 import { managedAgentPolicy } from '../../../../../../shared/orca-profiles/managed-device-policy'
 import {
   assertManagedAgentSettings,
+  ManagedAgentLaunchError,
   managedPermissionMode,
   requestedPermissionMode
 } from '../../../../../../shared/orca-profiles/managed-agent-launch'
@@ -93,7 +94,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(
     : undefined
   if (managedMode) {
     if (args.resumeFrom || fork) {
-      throw new Error('Resume the original managed session instead of copying its history.')
+      throw new ManagedAgentLaunchError('Resume the original chat instead of copying its history.')
     }
     assertManagedAgentSettings(args.agent, args.runtime.requireStore().getSettings())
   }

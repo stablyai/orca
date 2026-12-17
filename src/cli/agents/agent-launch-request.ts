@@ -10,6 +10,7 @@ import {
   type AgentLaunchSurface
 } from '../../shared/agent-launch/contracts/agent-launch-surface'
 import { checkAgentLaunchModelPreferences } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
+import { supportsLaunchPermissionMode } from '../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { isManagedPermissionMode } from '../../shared/orca-profiles/orca-managed-policy'
 import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
@@ -87,6 +88,12 @@ export function readCliAgentLaunch(
   target: { createsWorktree: boolean }
 ): CliAgentLaunch {
   const { surface, permissionMode } = readAgentSelectionFlags(flags)
+  if (surface && permissionMode && !supportsLaunchPermissionMode(agent, surface, permissionMode)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `${agent} does not support --permission-mode ${permissionMode} on ${surface}.`
+    )
+  }
   const checked = checkAgentLaunchModelPreferences({
     agent,
     surface,

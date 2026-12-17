@@ -69,9 +69,8 @@ export function runningAgentMessageTarget(target: RunningAgentSendTarget): Agent
         kind: 'terminal',
         tabId: target.tabId,
         leafId: target.leafId,
-        ...(managedAgentPolicy
-          ? { ptyId: target.ptyId, agent: runningAgentSendTargetAgentType(target) }
-          : {})
+        ptyId: target.ptyId,
+        agent: runningAgentSendTargetAgentType(target)
       }
     : {
         kind: 'structured-session',

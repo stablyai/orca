@@ -67,10 +67,24 @@ export function devicePolicyStatus(build: string | null) {
     status: state.status === 'invalid' ? 'invalid' : source ? 'valid' : 'absent',
     supportedControls: [
       ...DEVICE_RESTRICTIONS,
+      'requireSignIn',
+      'allowedOrgIds',
+      'ssoDomainHint',
+      'offlineGraceHours',
       'allowedAgents',
       'allowedPermissionModes',
       'defaultPermissionMode'
     ],
+    ...(state.status === 'active'
+      ? {
+          requireSignIn: state.policy.requireSignIn,
+          allowedOrgIds: state.policy.allowedOrgIds,
+          ssoDomainHint: state.policy.ssoDomainHint,
+          offlineGraceHours: state.policy.offlineGraceHours
+        }
+      : state.status === 'none'
+        ? { requireSignIn: false }
+        : {}),
     ...managedAgentPolicy,
     effectiveRestrictions,
     reasons: Object.fromEntries(effectiveRestrictions.map((key) => [key, restrictionReason(key)])),

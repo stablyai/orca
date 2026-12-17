@@ -214,6 +214,7 @@ const REASON_WORDS = {
   // Unknown methods justify the code's update advice; unsupported agents/locations or absent chat hosts do not. Only hostUnsupported names the unsupported cause; missing client capabilities retain older copy.
   structured_agent_session_unsupported: {
     clientCapabilityMissing: causeWords('notAvailable', 'hostFinding'),
+    devicePolicy: causeWords('notAvailable', 'actFirst'),
     hostDisabled: causeWords('notAvailable', 'hostFinding'),
     hostUnsupported: causeWords('cannotRunHere', 'hostFinding')
   },

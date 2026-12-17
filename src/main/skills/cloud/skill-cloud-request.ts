@@ -1,3 +1,4 @@
+import { assertDeviceAllows } from '../../../shared/orca-profiles/managed-device-policy'
 import { resolveArtifactCloudApiUrl } from '../../artifacts/artifact-cloud-config'
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import { createSkillCloudDeadline } from './skill-cloud-deadline'
@@ -14,6 +15,7 @@ export async function skillCloudRequest<T>(input: {
   fetcher?: typeof fetch
   timeoutMs?: number
 }): Promise<T> {
+  assertDeviceAllows('disableOrcaCloud')
   const apiUrl = resolveArtifactCloudApiUrl(input.apiUrl)
   const url = new URL(input.path, `${apiUrl}/`)
   if (url.origin !== apiUrl || !url.pathname.startsWith('/v1/')) {

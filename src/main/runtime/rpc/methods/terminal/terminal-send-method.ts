@@ -68,10 +68,6 @@ export const TERMINAL_SEND_METHODS = [
         assertSequenceBinding
       ) => {
         const inputSource = terminalInputSourceForClient(params.client, caller)
-        const guard = managedTerminalSendGuard(runtime, params)
-        if (guard === false) {
-          return refusedSend(params.terminal)
-        }
         await assertTerminalSendTextsWithinLimit(params)
         if (params.text) {
           await assertLegacyAiVaultResumeCommandAllowed(params.text, () =>
@@ -98,6 +94,10 @@ export const TERMINAL_SEND_METHODS = [
         )
         if (replayObservation) {
           return replayObservation
+        }
+        const guard = managedTerminalSendGuard(runtime, params)
+        if (guard === false) {
+          return refusedSend(params.terminal)
         }
         if (isGuardedCombinedTerminalSend(params)) {
           return refusedSend(params.terminal)

@@ -71,7 +71,8 @@ export function assertCliDeviceAccess(
     key === 'plugin dev load' ||
     key === 'plugin dev reload' ||
     key === 'plugin restart' ||
-    key === 'plugin enable'
+    key === 'plugin enable' ||
+    key === 'plugin system on'
   ) {
     assertDeviceAllows('disablePlugins')
   } else if (key === 'auth login' || key === 'skills share' || group === 'artifacts') {

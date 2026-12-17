@@ -19,7 +19,7 @@ import { reconcileOrcadDecommission } from './orcad-decommission-recovery'
 import { cancelRemoteOrcadManagedStop } from './orcad-managed-remote-stop'
 import {
   managedOrcadSlot,
-  requireManagedOrcadInfrastructure,
+  requireManagedOrcadTargetStore,
   resolveLinkedOrcadContext
 } from './orcad-managed-runtime-context'
 import { closeOrcadManagedTunnel, ensureOrcadManagedTunnel } from './orcad-managed-tunnel'
@@ -197,11 +197,11 @@ async function unlinkEnvironmentLocally(
   deployment: OrcadSshDeploymentLink,
   policy: ManagedOrcadStopPolicy
 ): Promise<void> {
+  const claims = requireManagedOrcadTargetStore().getOrcadRuntimeClaims()
   // Remove registration before releasing claims so crashes leave a resumable hidden target.
   await removeManagedOrcadEnvironment(userDataPath, environment.id)
   await policy.retireLocalState(environment.id)
   await closeOrcadManagedTunnel(environment.id)
-  const { claims } = requireManagedOrcadInfrastructure()
   claims.releaseForUserRemoval(deployment.sshTargetId, environment.id)
   clearManagedOrcadUpdateDeferral(environment.id)
   await claims.flush()

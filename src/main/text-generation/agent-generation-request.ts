@@ -3,7 +3,11 @@ import {
   type GenerationArgument
 } from '../../shared/source-control/ai/generation/generation-argument'
 import { conversationNameTaskPrompt } from '../../shared/source-control/ai/generation/conversation-name-generation'
-import { isDeviceRestricted } from '../../shared/orca-profiles/managed-device-policy'
+import {
+  isDeviceRestricted,
+  managedAgentPolicy
+} from '../../shared/orca-profiles/managed-device-policy'
+import { deviceAllowsAgent } from '../../shared/orca-profiles/managed-agent-launch'
 import {
   textGenerationFailure,
   textGenerationFailureCodeFields
@@ -54,6 +58,15 @@ export async function runGenerationRequest(input: {
 }): Promise<InternalTextGenerationResult> {
   if (isDeviceRestricted('disableUnattendedAgents')) {
     return { success: false, error: 'Background generation is disabled by device policy.' }
+  }
+  if (
+    !deviceAllowsAgent(input.params.agentId) ||
+    (managedAgentPolicy && input.params.agentCommandOverride?.trim())
+  ) {
+    return {
+      success: false,
+      error: 'Select an allowed agent without a custom command for managed generation.'
+    }
   }
   const params = {
     ...input.params,

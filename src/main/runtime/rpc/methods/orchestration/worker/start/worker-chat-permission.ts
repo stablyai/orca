@@ -5,6 +5,7 @@ import {
 import {
   hasTypedAgentPermission,
   resolveAgentPermission,
+  supportsLaunchPermissionMode,
   type AgentPermissionSettings
 } from '../../../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -75,12 +76,31 @@ export function workerDispatchPermission(
     callerSession?: OrchestrationEntryCaller
     parentPermission?: CoordinatorChatPermission
   },
-  agent: string | undefined,
+  agent: TuiAgent | undefined,
   surface: 'structured' | 'terminal'
 ) {
   const { runtime, params, callerSession, parentPermission } = args
   if (!managedAgentPolicy) {
-    return params.permissionMode
+    const requested = params.permissionMode
+    if (requested) {
+      const target = surface === 'structured' ? 'chat' : 'terminal'
+      if (!agent || !supportsLaunchPermissionMode(agent, target, requested)) {
+        throw new OrchestrationError(
+          'invalid_argument',
+          'The selected worker cannot apply this permission mode.',
+          { effectsApplied: false }
+        )
+      }
+      const ceiling = parentPermission?.mode
+      if (ceiling && ceiling !== 'own' && accessRank(requested) > accessRank(ceiling)) {
+        throw new OrchestrationError(
+          'invalid_argument',
+          'A worker cannot exceed its coordinator’s permission mode.',
+          { effectsApplied: false }
+        )
+      }
+    }
+    return requested
   }
   const parent = managedWorkerParent(runtime, params.from, callerSession)
   if (

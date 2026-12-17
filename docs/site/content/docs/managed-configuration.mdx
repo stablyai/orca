@@ -26,7 +26,7 @@ For enterprise control over plugin sources, see [Centrally managed catalogs](/do
 | `ssoDomainHint`     | Hostname string                      | _Optional_                         | Passed as `domain_hint` during sign-in to route directly to your identity provider.                  |
 | `offlineGraceHours` | Integer (`1`–`720`)                  | `72`                               | Hours a signed-in device may continue working offline before requiring an online refresh.            |
 
-Key names are matched case-insensitively (`RequireSignIn` and `requireSignIn` are both accepted).
+Key names are case-insensitive. Use only one spelling of each key. For example, `RequireSignIn` and `requireSignIn` are each valid, but supplying both makes the whole policy invalid, even if their values agree.
 
 ## Device restrictions
 
@@ -71,9 +71,11 @@ Use string arrays (Windows: `REG_MULTI_SZ`) and a string default. Only `claude` 
 
 ## Inspect the device
 
+**Before upgrading**, run the new standalone CLI's `orca policy status --json` on each managed device while the previous Desktop and `orcad` are still installed. Verify the candidate `build`, the expected `source` and `status: "valid"` in the output, not just the command's exit code. Older versions could accept keys repeated with different capitalization. If the report says `Duplicate managed policy key`, consolidate each pair into one entry with the intended value in the deployed configuration and repeat the check before restarting. Restarting alone won't correct an invalid policy.
+
 Stop Desktop and background runtimes before changing policy, then restart them. Stop agents and workers before tightening restrictions: policy changes don't revoke running sessions.
 
-Run `orca policy status --json` on each host. No running Desktop, network connection or sign-in is needed. Check `build`, `source`, `status` (`absent`, `valid` or `invalid`), `supportedControls`, `effectiveRestrictions`, `reasons` and, for managed launches, the three agent fields above. An absent policy is not evidence of enrollment. The report omits credentials, file paths, launch arguments and work content.
+Run `orca policy status --json` on each host. No running Desktop, network connection or sign-in is needed. Check `build`, `source`, `status` (`absent`, `valid` or `invalid`), `supportedControls`, `effectiveRestrictions`, `reasons`, the sign-in rules and, for managed launches, the three agent fields above. An absent policy is not evidence of enrollment. The report omits credentials, file paths, launch arguments and work content.
 
 If the policy is invalid, protected operations are blocked. Use the local error to correct the device settings.
 

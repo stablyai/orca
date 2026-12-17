@@ -146,9 +146,6 @@ export function applyAgentPickerEdit(
   draft: AgentPickerDraft,
   edit: AgentPickerEdit
 ): AgentPickerDraft {
-  if (managedAgentPolicy && edit.kind === 'permission') {
-    return { ...draft, choices: { ...draft.choices, permissionMode: edit.value } }
-  }
   if (entry.textGeneration && edit.kind === 'choice') {
     const choices = { ...draft.choices, options: { ...draft.choices.options } }
     const changed = new Set(draft.textChanges)
@@ -247,8 +244,10 @@ export function applyAgentPickerEdit(
   if ([...keys].some((key) => analysis.opaqueKeys.has(key))) {
     return draft
   }
-  const domain =
-    patch.permissionMode && patch.permissionMode !== 'default'
+  // Managed controls author structured choices, never a replacement command line.
+  const domain = managedAgentPolicy
+    ? draft
+    : patch.permissionMode && patch.permissionMode !== 'default'
       ? editAgentPickerPermission(entry, draft, patch.permissionMode)
       : edit.kind === 'speed' ||
           (edit.kind === 'remove-chip' && (edit.key === 'fastMode' || edit.key === 'serviceTier'))

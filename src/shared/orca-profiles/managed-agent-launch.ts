@@ -2,6 +2,8 @@ import type { AgentStartupSettings } from '../agent-launch/startup/agent-startup
 import { managedAgentPolicy } from './managed-device-policy'
 import { isManagedPermissionMode, type ManagedPermissionMode } from './orca-managed-policy'
 
+export class ManagedAgentLaunchError extends Error {}
+
 export function deviceAllowsAgent(agent: string): boolean {
   return !managedAgentPolicy || managedAgentPolicy.allowedAgents.some((id) => id === agent)
 }
@@ -21,10 +23,12 @@ export function managedPermissionMode(
     return undefined
   }
   if (!deviceAllowsAgent(agent)) {
-    throw new Error('Agent not allowed by device policy.')
+    throw new ManagedAgentLaunchError(
+      'Agent not allowed by device policy. Select a permitted agent.'
+    )
   }
   if (origin !== 'root' && (!deviceAllowsAgent(origin.agent) || !deviceAllowsMode(origin.mode))) {
-    throw new Error('A permitted parent launch is required by device policy.')
+    throw new ManagedAgentLaunchError('A permitted parent launch is required by device policy.')
   }
   const mode =
     requested !== undefined
@@ -33,7 +37,9 @@ export function managedPermissionMode(
         ? managedAgentPolicy.defaultPermissionMode
         : origin.mode
   if (!deviceAllowsMode(mode) || (origin !== 'root' && origin.mode === 'ask' && mode !== 'ask')) {
-    throw new Error('Missing or forbidden agent permission mode. Start a new permitted session.')
+    throw new ManagedAgentLaunchError(
+      'Missing or forbidden agent permission mode. Start a new permitted session.'
+    )
   }
   return mode
 }
@@ -44,6 +50,7 @@ export function assertManagedChatStart(
   record: RecordedChat,
   basis: {
     permissionMode?: string
+    readOnly: string | null
     launchEnv(): Record<string, string>
     commandSettings(): AgentStartupSettings
   }
@@ -53,7 +60,9 @@ export function assertManagedChatStart(
   }
   if (
     !managedChatMatches(record) ||
-    basis.permissionMode !== record.permissionMode ||
+    (basis.readOnly
+      ? basis.permissionMode !== 'ask' || !deviceAllowsMode('ask')
+      : basis.permissionMode !== record.permissionMode) ||
     Object.keys(basis.launchEnv()).length
   ) {
     throw new Error('This recorded chat cannot start under the current device policy.')
@@ -85,14 +94,16 @@ export function assertManagedAgentSettings(agent: string, settings: AgentStartup
   }
   const selected = managedAgentPolicy.allowedAgents.find((id) => id === agent)
   if (!selected) {
-    throw new Error('Agent not allowed by device policy.')
+    throw new ManagedAgentLaunchError(
+      'Agent not allowed by device policy. Select a permitted agent.'
+    )
   }
   if (
     settings.agentCmdOverrides?.[selected]?.trim() ||
     settings.agentDefaultArgs?.[selected]?.trim() ||
     Object.keys(settings.agentDefaultEnv?.[selected] ?? {}).length
   ) {
-    throw new Error(
+    throw new ManagedAgentLaunchError(
       'Remove custom agent commands, arguments and environment overrides before a managed launch.'
     )
   }
@@ -154,7 +165,7 @@ export function requestedPermissionMode(
     for (const mode of [group.permissionMode, group.mode]) {
       if (mode !== undefined) {
         if (selected !== undefined && selected !== mode) {
-          throw new Error('Conflicting agent permission modes.')
+          throw new ManagedAgentLaunchError('Conflicting agent permission modes. Choose one mode.')
         }
         selected = mode
       }

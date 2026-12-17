@@ -20,11 +20,7 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { createCoalescingKeyedRunner } from '../../shared/concurrency/coalescing-keyed-runner'
 import { clearAutomationDispatchTokens } from './ownership/dispatch-tokens'
 import { AutomationRunCompletionWatcher } from './observation/run-completion-watcher'
-import {
-  holdRestartCatchUp,
-  settleRestartCatchUp,
-  type RestartCatchUp
-} from './dispatch/automation-restart-catch-up'
+import * as restart from './dispatch/automation-restart-catch-up'
 import { createAutomationRunWriter, type AutomationRunWriter } from './run-history/run-writer'
 import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
@@ -58,7 +54,7 @@ export class AutomationService {
   private dispatchGeneration = 0
   private readonly allowRemoteHostScheduling: boolean
   /** Settled by the first admitted pass: held rows rerun within Grace, stranded owners hear of it. */
-  private restartCatchUp: RestartCatchUp | null = null
+  private restartCatchUp: restart.RestartCatchUp | null = null
   private readonly automationLanes = new Map<string, Promise<void>>()
   /** Shares this service's lanes and tick; `drain` closes unused completed run terminals. */
   readonly runTerminalRetention: RunTerminalRetention | null
@@ -95,7 +91,11 @@ export class AutomationService {
   }
 
   start(): void {
-    if (this.timer || policy.isDeviceRestricted('disableUnattendedAgents')) {
+    if (this.timer) {
+      return
+    }
+    if (policy.isDeviceRestricted('disableUnattendedAgents')) {
+      this.completionWatcher?.reconcileRetainedRuns(this.store.listAutomationRuns())
       return
     }
     this.stopped = false
@@ -104,10 +104,10 @@ export class AutomationService {
       void this.evaluateDueRuns()
       void this.runTerminalRetention?.sweep()
     }, this.tickMs)
-    const { reconciled, catchUp } = holdRestartCatchUp(this.store, Boolean(this.completionWatcher))
-    this.restartCatchUp = catchUp
+    const retained = restart.holdRestartCatchUp(this.store, Boolean(this.completionWatcher))
+    this.restartCatchUp = retained.catchUp
     // Settles unclaimed pending rows before catch-up could claim one again.
-    this.completionWatcher?.reconcileRetainedRuns(reconciled)
+    this.completionWatcher?.reconcileRetainedRuns(retained.reconciled)
     reportAutomationScheduleDrift(this.store.listAutomations())
     if (this.availableLauncher()) {
       void this.evaluateDueRuns()
@@ -259,7 +259,7 @@ export class AutomationService {
       }
       const catchUp = this.restartCatchUp
       this.restartCatchUp = null
-      await settleRestartCatchUp(catchUp, pass)
+      await restart.settleRestartCatchUp(catchUp, pass)
       await runDueAutomations(pass)
     }).catch((error: unknown) => console.error('[automations] scheduler pass failed', error))
   }

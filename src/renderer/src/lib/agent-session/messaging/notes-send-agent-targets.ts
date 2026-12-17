@@ -149,7 +149,8 @@ function deriveTitleHintAgentTarget(
       kind: 'terminal',
       tabId: tab.id,
       leafId,
-      ...(managedAgentPolicy ? { ptyId, agent: agentType } : {})
+      ptyId,
+      agent: agentType
     },
     agentType,
     tabTitle: tab.title,
@@ -192,7 +193,7 @@ function mergeLaunchAgentTitleTarget(
     // Sleep/resume can leave stale hook status; prefer fresh live-title evidence on the same launch-owned pane.
     if (existing.agentType && existing.agentType !== 'unknown') {
       target.agentType = existing.agentType
-      if (managedAgentPolicy && target.messageTarget.kind === 'terminal') {
+      if (target.messageTarget.kind === 'terminal') {
         target.messageTarget.agent = existing.agentType
       }
     }

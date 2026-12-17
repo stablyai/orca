@@ -5,6 +5,7 @@ import {
   AGENT_SESSION_WIRE_REFUSAL_CODES,
   agentSessionRefusalFromReference,
   isAgentSessionRefusalError,
+  refuse,
   refuseUnclassified,
   type AgentSessionWireRefusal,
   type AgentSessionWireRefusalCode
@@ -12,6 +13,7 @@ import {
 import { isAgentSessionCreateAdmissionRefusal } from '../../../../../../shared/agent-session/failures/agent-session-definitive-refusal'
 import { AgentConversationCopyError } from '../../../../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import { tuiAgentDisplayName } from '../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { ManagedAgentLaunchError } from '../../../../../../shared/orca-profiles/managed-agent-launch'
 
 export type StructuredCreateRefused = { refusal: AgentSessionWireRefusal }
 
@@ -38,6 +40,9 @@ function wireRefusalCode(error: unknown): AgentSessionWireRefusalCode | null {
 const PRECOMMIT_REFUSAL_MESSAGE = 'Orca cannot open a structured agent chat for this workspace.'
 
 function precommitRefusal(error: unknown, agent?: string): AgentSessionWireRefusal {
+  if (error instanceof ManagedAgentLaunchError) {
+    return refuse('structured_agent_session_unsupported', { reason: 'devicePolicy' }, error.message)
+  }
   // A refusal the host raised keeps its situation; a bare code names none.
   if (isAgentSessionRefusalError(error)) {
     const refusal = agentSessionRefusalFromReference(
