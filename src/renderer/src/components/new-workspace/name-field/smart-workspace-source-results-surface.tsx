@@ -77,3 +77,13 @@ export function renderSmartWorkspaceSourceResults(
     </PopoverContent>
   )
 }
+
+export function SmartWorkspaceSourceResults({
+  controller,
+  t
+}: {
+  controller: SmartWorkspaceNameFieldController
+  t: Translate
+}): React.JSX.Element {
+  return renderSmartWorkspaceSourceResults(controller, t)
+}

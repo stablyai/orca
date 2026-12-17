@@ -30,7 +30,7 @@ import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { SidebarWorktreeListDialogs } from '../rows/ProjectGroupDialogs'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
-import { useWorktreeLoadingStatus, WorktreeViewport } from '../viewport/WorktreeViewport'
+import { useWorktreeViewportPending, WorktreeViewport } from '../viewport/WorktreeViewport'
 import { selectSidebarCycleOrigin } from '../navigation/sidebar-keyboard-cycle-state'
 import { cancelPendingProjectsReveal } from '../navigation/pending-reveal-inputs'
 import { markSidebarWorktreeActiveImmediately } from '../rows/option-dom'
@@ -58,7 +58,7 @@ import {
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
-type WorktreeListProps = {
+export type WorktreeListProps = {
   visible: boolean
   scrollOffsetRef: React.MutableRefObject<number>
   scrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
@@ -68,7 +68,11 @@ type WorktreeListProps = {
   onWorkspaceBoardDragPreviewCommit?: () => void
   onWorkspaceBoardDragPreviewCancel?: () => void
   projectsCollapseTarget?: HTMLElement | null
+  /** Rows waiting on the lazy viewport; the gate draws the loading status. */
+  onViewportPendingChange?: (pending: boolean) => void
 }
+
+const ignoreViewportPending = (): void => {}
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
@@ -114,7 +118,8 @@ const WorktreeList = React.memo(function WorktreeList({
   onWorkspaceBoardDragPreviewStart = NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK,
   onWorkspaceBoardDragPreviewCommit = NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK,
   onWorkspaceBoardDragPreviewCancel = NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK,
-  projectsCollapseTarget
+  projectsCollapseTarget,
+  onViewportPendingChange = ignoreViewportPending
 }: WorktreeListProps) {
   const allWorktrees = useAllWorktrees()
   const repoMap = useRepoMap()
@@ -277,23 +282,19 @@ const WorktreeList = React.memo(function WorktreeList({
   // Clear Filters must outrank empty project headers when filtering hides every workspace.
   const showEmptyState =
     projectWindowScope?.kind === 'pending' || markedSectionRows.length === 0 || filtersHideAllRows
-  const { loadingStatus, viewportContentRef } = useWorktreeLoadingStatus(visible, showEmptyState)
+  const viewportContentRef = useWorktreeViewportPending(showEmptyState, onViewportPendingChange)
   if (showEmptyState) {
     return (
-      <>
-        {loadingStatus}
-        <SidebarWorktreeListEmptyState
-          hasFilters={hasFilters}
-          onClearFilters={clearFilters}
-          projectWindowScope={projectWindowScope}
-        />
-      </>
+      <SidebarWorktreeListEmptyState
+        hasFilters={hasFilters}
+        onClearFilters={clearFilters}
+        projectWindowScope={projectWindowScope}
+      />
     )
   }
 
   return (
     <>
-      {loadingStatus}
       {projectsCollapseTarget && projectCollapseKeys.length > 0
         ? createPortal(
             <ProjectsCollapseAllButton

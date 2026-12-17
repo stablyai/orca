@@ -2,6 +2,8 @@ import React from 'react'
 import { Button } from '@/components/ui/button'
 import { Command } from '@/components/ui/command'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { SmartWorkspaceSourceTabs } from '../source-search/SmartWorkspaceSourceTabs'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
@@ -9,9 +11,19 @@ import type { Translate } from '@/i18n/use-translate'
 import { WorkspaceEmojiSuggestionPopover } from '@/components/workspace-emoji/WorkspaceEmojiSuggestionPopover'
 import { renderSmartWorkspaceCrossRepoDialog } from './smart-workspace-cross-repo-dialog'
 import { renderSmartWorkspaceNameInput } from './smart-workspace-name-input-surface'
-import { renderSmartWorkspaceSourceResults } from './smart-workspace-source-results-surface'
 import { getJiraSourceStatusMessage } from '../source-search/jira-source-status-message'
 import type { SmartWorkspaceNameFieldController } from './use-smart-workspace-name-field-controller'
+
+// The popover opens only after interaction; mounting this with the field warms it before then.
+const SourceResults = lazyWithPreload(
+  () =>
+    import('./smart-workspace-source-results-surface').then((module) => ({
+      default: module.SmartWorkspaceSourceResults
+    })),
+  { reloadKey: 'smart-workspace-source-results' }
+)
+
+const renderNoResults = (): null => null
 
 export function renderSmartWorkspaceNameField(
   controller: SmartWorkspaceNameFieldController,
@@ -69,7 +81,15 @@ export function renderSmartWorkspaceNameField(
           <PopoverAnchor asChild>
             <div className="relative min-w-0">{renderSmartWorkspaceNameInput(controller, t)}</div>
           </PopoverAnchor>
-          {renderSmartWorkspaceSourceResults(controller, t)}
+          <RecoverableRenderErrorBoundary
+            boundaryId="new-workspace.source-results"
+            surface="modal"
+            // Reopening retries a chunk that failed to load.
+            resetKey={open}
+            fallback={renderNoResults}
+          >
+            <SourceResults.WithFallback fallback={null} controller={controller} t={t} />
+          </RecoverableRenderErrorBoundary>
         </Command>
       </Popover>
       {jiraSource.intent ? (
