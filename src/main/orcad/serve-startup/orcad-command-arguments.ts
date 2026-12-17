@@ -139,10 +139,15 @@ export function resolveOrcadWebClientRoot(
   slot: string = resolveOrcadInstallRoot()
 ): string | undefined {
   const candidates = [
-    { root: join(slot, ...ORCAD_WEB_CLIENT_DIR.split('/')), marker: WEB_CLIENT_FILES_FILENAME },
-    ...(requested ? [{ root: resolve(requested), marker: WEB_CLIENT_INDEX_FILENAME }] : [])
+    {
+      root: join(slot, ...ORCAD_WEB_CLIENT_DIR.split('/')),
+      markers: [WEB_CLIENT_FILES_FILENAME, WEB_CLIENT_INDEX_FILENAME]
+    },
+    ...(requested ? [{ root: resolve(requested), markers: [WEB_CLIENT_INDEX_FILENAME] }] : [])
   ]
-  const found = candidates.find(({ root, marker }) => existsSync(join(root, marker)))
+  const found = candidates.find(({ root, markers }) =>
+    markers.every((marker) => existsSync(join(root, marker)))
+  )
   if (!found && requested) {
     warn(
       `[orcad] no ${WEB_CLIENT_INDEX_FILENAME} in ${resolve(requested)}; serving without the browser client`
