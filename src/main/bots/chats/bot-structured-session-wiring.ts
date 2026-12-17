@@ -19,8 +19,7 @@ import {
   createSessionLaunchedToolsStore,
   sessionHostMcpChanges,
   sessionLaunchToolsChanged,
-  sessionLaunchToolsOutdated,
-  sessionMcpLaunchTools
+  sessionLaunchToolsOutdated
 } from '../../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../../mcp-servers/session-host-mcp-delivery'
 import {
@@ -42,6 +41,7 @@ import {
   isWorkerSession
 } from './bot-session-instructions'
 import { createBotSessionMentions } from '../turns/bot-session-mentions'
+import { createBotSessionToolServerResolver } from './bot-session-tool-servers'
 import type { BotController } from '../core/bot-controller'
 import type { BotWorkRecord } from '../work/bot-work-record'
 import {
@@ -102,6 +102,8 @@ export function botStructuredSessionWiring(
     botChats?: (bot: Bot, sessionId: string) => Promise<readonly BotChatRow[]>
     /** The bots on these paired servers as last read, without waiting on the network. */
     pairedBotRosters?: (servers: ReadonlySet<string>) => Promise<readonly KnownPairedBotRoster[]>
+    /** A worker's bot identity from its trusted Dispatch ancestry, never its working folder. */
+    workerBotId?: (sessionId: string) => string | null
     /** A paired computer's name while it is connected; null otherwise. */
     clientName?: (installationId: string) => string | null
     /** Moves saved values an older Orca left behind out of reach; a launch waits for it. */
@@ -153,6 +155,11 @@ export function botStructuredSessionWiring(
   }
   const botOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
     lookup.byHome(r.location.workspaceId)
+  // A worker's Dispatch ancestry names its bot; the folder lookup is the fallback for bot chats.
+  const botOfSkillRecord = (
+    record: Pick<AgentSessionRecord, 'location' | 'sessionId'>
+  ): Bot | null =>
+    botById(deps.workerBotId?.(record.sessionId) ?? '') ?? botOfRecord(record) ?? null
   const readOnlySession = (id: string): 'look-around' | 'reply-only' | null =>
     deps.lookAround.botOfLook(id) !== null
       ? 'look-around'
@@ -161,7 +168,7 @@ export function botStructuredSessionWiring(
         : null
   const ownSkills = createBotOwnSkillsTurnSync({
     botById,
-    botOfRecord,
+    botOfRecord: botOfSkillRecord,
     isReadOnlySession: (id) => readOnlySession(id) !== null,
     scrubToolSecrets: deps.scrubToolSecrets,
     platform: deps.platform ?? process.platform
@@ -295,22 +302,14 @@ export function botStructuredSessionWiring(
     }),
     onContextCleared: createBotContextClearedHook({ ...deps, botOfRecord }),
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
-    resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
-      const bot = botOfRecord(record)
-      const { tools, launched } = await sessionMcpLaunchTools(bot, record, launchDirectory, {
-        relays,
-        ...(spawnToken ? { spawnToken } : {}),
-        isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
-        ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {})
-      })
-      launchedTools.set(record.sessionId, launched)
-      if (launched && bot) {
-        launchedBotIds.set(record.sessionId, bot.id)
-      } else {
-        launchedBotIds.delete(record.sessionId)
-      }
-      return tools
-    },
+    resolveSessionToolServers: createBotSessionToolServerResolver({
+      store: deps.store,
+      botOfRecord,
+      botById,
+      workerBotId: deps.workerBotId,
+      launchedTools,
+      launchedBotIds
+    }),
     launchTools: {
       changed: async (id) => {
         const l = launchedTools.get(id)
@@ -326,7 +325,7 @@ export function botStructuredSessionWiring(
       }
     },
     resolveSessionOwnSkills: async (record) => {
-      const bot = botOfRecord(record)
+      const bot = botOfSkillRecord(record)
       return bot
         ? botOwnSkillFolders(botHomeFolder(bot)).catch((error: unknown) => {
             console.warn("[bots] the bot's own skills could not be read", bot.id, error)
@@ -335,11 +334,11 @@ export function botStructuredSessionWiring(
         : []
     },
     prepareSessionLinkedSkills: async (record) => {
-      const bot = botOfRecord(record)
+      const bot = botOfSkillRecord(record)
       return bot ? (await syncLinkedSkills(bot)).linked : NO_LINKED_SKILLS
     },
     resolveSessionLinkedSkills: async (record) => {
-      const bot = botOfRecord(record)
+      const bot = botOfSkillRecord(record)
       if (!bot) {
         return NO_LINKED_SKILLS
       }

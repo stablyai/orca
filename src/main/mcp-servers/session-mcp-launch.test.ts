@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import { useBotToolCredentialsRoot } from '../bots/tools/bot-tool-credentials'
-import { changeBotToolEntries } from '../bots/tools/bot-tools-file'
+import { changeBotToolEntries, writeBotToolServers } from '../bots/tools/bot-tools-file'
 import { mcpServerConnection } from './mcp-server-connection'
 import { sessionMcpLaunchTools } from './session-mcp-launch'
 
@@ -40,6 +40,29 @@ const session = (provider: string, workspaceId: string) => ({
 })
 
 describe('the MCP servers a chat launches with', () => {
+  it("keeps a bot's relay rooted at home when its worker starts elsewhere", async () => {
+    const botFolder = tempDir('bot-home-')
+    const workerFolder = tempDir('worker-cwd-')
+    const linear = { name: 'linear', command: 'npx', args: ['linear-mcp'] }
+    await writeBotToolServers(botFolder, [linear])
+    const grants: { owner: string; folders: unknown }[] = []
+    const botRelay = {
+      grant: async (owner: string, folders: unknown) => {
+        grants.push({ owner, folders })
+        return { origin: 'http://127.0.0.1:4100', token: 'the-token' }
+      }
+    }
+
+    await sessionMcpLaunchTools(
+      { id: 'scout', hostMcpServers: false },
+      session('claude', 'folder:worker'),
+      workerFolder,
+      { relay: botRelay, botFolder }
+    )
+
+    expect(grants).toEqual([{ owner: 'scout', folders: { bot: botFolder } }])
+  })
+
   it('scopes host servers to each bot’s home folder and ignores spoofed workspace claims', async () => {
     const hostFolder = tempDir('mcp-host-list-')
     const onlyBotA = { name: 'only-a', command: 'npx', args: ['only-a-mcp'] }

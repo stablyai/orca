@@ -29,7 +29,7 @@ const MAX_CONCURRENT_SYNC_BOTS = 4
 
 export function createBotOwnSkillsTurnSync(deps: {
   botById: (botId: string) => Bot | undefined
-  botOfRecord: (record: Pick<AgentSessionRecord, 'location'>) => Bot | null
+  botOfRecord: (record: Pick<AgentSessionRecord, 'location' | 'sessionId'>) => Bot | null
   isReadOnlySession: (sessionId: string) => boolean
   scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
   platform: NodeJS.Platform
