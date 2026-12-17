@@ -1,6 +1,8 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
 import {
   pinnedAccountIdForLaunch,
   pinnedAccountUnavailable
@@ -35,9 +37,23 @@ export function pinnedProfile<T>(pin: string, describe: (accountId: string) => T
   return pin === SYSTEM_DEFAULT_ACCOUNT_PIN ? null : describe(pin)
 }
 
-/** Avoid rewriting an unchanged pointer on every launch. */
-export function writeClaudePointerFile(path: string, home: string): void {
-  if (!existsSync(path) || readFileSync(path, 'utf8') !== home) {
+// A file, not a folder, so account-home listings of this directory skip it.
+const ACCOUNT_POINTER_PREFIX = 'pinned-account-'
+const accountPointer = (profilesDir: string, accountId: string): string =>
+  join(profilesDir, `${ACCOUNT_POINTER_PREFIX}${accountId}`)
+
+const RETIRED_POINTER = 'unavailable'
+// Not absolute, so the shell's `claude` refuses; unlike a retired pointer, the next refresh replaces it.
+const UNREFRESHED_POINTER = 'unrefreshed'
+
+/** Avoid rewriting an unchanged pointer on every launch. `keepRetired` refuses rather than
+ *  overwrite a removed account's refusal, which open panes still read. */
+export function writeClaudePointerFile(path: string, home: string, keepRetired = false): void {
+  const current = existsSync(path) ? readFileSync(path, 'utf8') : null
+  if (keepRetired && current === RETIRED_POINTER) {
+    throw pinnedAccountUnavailable('claude')
+  }
+  if (current !== home) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     writeFileAtomically(path, home, { mode: 0o600 })
   }
@@ -82,37 +98,17 @@ export function revalidatedPin(
   return pin
 }
 
-// A file, not a folder, so account-home listings of this directory skip it.
-const ACCOUNT_POINTER_PREFIX = 'pinned-account-'
-const accountPointer = (profilesDir: string, accountId: string): string =>
-  join(profilesDir, `${ACCOUNT_POINTER_PREFIX}${accountId}`)
-
-const RETIRED_POINTER = 'unavailable'
-// Not absolute, so the shell's `claude` refuses; unlike a retired pointer, the next refresh replaces it.
-const UNREFRESHED_POINTER = 'unrefreshed'
-
-/** Removal retires the pointer; a launch that captured the account before removal must refuse
- *  rather than overwrite the refusal open panes still read. Account ids are never reused. */
-function assertClaudePointerNotRetired(pointer: string): void {
-  if (existsSync(pointer) && readFileSync(pointer, 'utf8') === RETIRED_POINTER) {
-    throw pinnedAccountUnavailable('claude')
-  }
-}
-
-/** Each pinned account keeps its own pointer outside its folder, so its panes ignore the selection
- *  and removal can leave a refusal behind. Null writes the pointer of a pin that cannot run. */
-export function writeClaudeProjectPointer(
+/** The pointer a pinned account's panes read and the home it should name. Null names the pointer
+ *  of a pin that cannot run. */
+function projectPointerFile(
   router: ClaudeProjectPinRouter,
   accountId: string | null
-): string {
+): { pointer: string; home: string } {
   const system = accountId === SYSTEM_DEFAULT_ACCOUNT_PIN
   const pointer =
     accountId === null || system
       ? join(dirname(router.pointerPath), system ? 'pinned-system-default' : 'pinned-unavailable')
       : accountPointer(dirname(router.pointerPath), accountId)
-  if (accountId !== null && !system) {
-    assertClaudePointerNotRetired(pointer)
-  }
   // Empty runs System default, which a covered account's login already is; a value that names no
   // folder makes the shell's `claude` refuse rather than run another login.
   const home =
@@ -121,39 +117,94 @@ export function writeClaudeProjectPointer(
       : system || router.coveredBySystemDefault(accountId)
         ? ''
         : router.accountHome(accountId)
-  writeClaudePointerFile(pointer, home)
+  return { pointer, home }
+}
+
+/** Each pinned account keeps its own pointer outside its folder, so its panes ignore the selection
+ *  and removal can leave a refusal behind. Null writes the pointer of a pin that cannot run. */
+export function writeClaudeProjectPointer(
+  router: ClaudeProjectPinRouter,
+  accountId: string | null
+): string {
+  const { pointer, home } = projectPointerFile(router, accountId)
+  // Account ids are never reused, so a retired account pointer must keep refusing.
+  writeClaudePointerFile(
+    pointer,
+    home,
+    accountId !== null && accountId !== SYSTEM_DEFAULT_ACCOUNT_PIN
+  )
   return pointer
+}
+
+// Retiring and refreshing a pointer read it before writing, so each pointer's writes run in turn.
+const pointerQueues = new Map<string, Promise<unknown>>()
+function serializePointer<T>(pointer: string, run: () => Promise<T>): Promise<T> {
+  const next = (pointerQueues.get(pointer) ?? Promise.resolve()).catch(() => {}).then(run)
+  pointerQueues.set(pointer, next)
+  void next
+    .catch(() => {})
+    .finally(() => {
+      if (pointerQueues.get(pointer) === next) {
+        pointerQueues.delete(pointer)
+      }
+    })
+  return next
+}
+
+async function readPointer(pointer: string): Promise<string | null> {
+  try {
+    return await readFile(pointer, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return null
+    }
+    throw error
+  }
 }
 
 /** Open panes reread their account's pointer, so a System default login change must reach it
  *  whenever the selection pointer is refreshed; retired pointers keep their refusal. */
-export function publishClaudePointers(router: ClaudeProjectPinRouter, selectionHome: string): void {
-  writeClaudePointerFile(router.pointerPath, selectionHome)
+export async function refreshPinnedClaudePointers(router: ClaudeProjectPinRouter): Promise<void> {
   const profilesDir = dirname(router.pointerPath)
-  const names = existsSync(profilesDir) ? readdirSync(profilesDir) : []
+  const names = await readdir(profilesDir).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') {
+      return []
+    }
+    throw error
+  })
   for (const name of names) {
     const accountId = name.slice(ACCOUNT_POINTER_PREFIX.length)
     if (!name.startsWith(ACCOUNT_POINTER_PREFIX) || !router.savedAccount(accountId)) {
       continue
     }
     const pointer = join(profilesDir, name)
-    try {
-      if (readFileSync(pointer, 'utf8') !== RETIRED_POINTER) {
-        writeClaudeProjectPointer(router, accountId)
+    await serializePointer(pointer, async () => {
+      try {
+        const current = await readFile(pointer, 'utf8')
+        const { home } = projectPointerFile(router, accountId)
+        if (current !== RETIRED_POINTER && current !== home) {
+          await writePluginFileAtomically(pointer, home, { mode: 0o600 })
+        }
+      } catch (error) {
+        console.warn('[claude-profile] Could not refresh a pinned account pointer:', error)
+        await refuseUnrefreshedPointer(pointer)
       }
-    } catch (error) {
-      console.warn('[claude-profile] Could not refresh a pinned account pointer:', error)
-      refuseUnrefreshedPointer(pointer)
-    }
+    })
   }
+}
+
+export function refreshInBackground(refresh: Promise<void> | null): void {
+  refresh?.catch((error: unknown) => {
+    console.warn('[claude-profile] Could not refresh the pinned account pointers:', error)
+  })
 }
 
 /** A stale empty pointer would run whatever System default became, so open panes refuse until the
  *  next refresh. Written in place, since the atomic rename is what may have failed. */
-function refuseUnrefreshedPointer(pointer: string): void {
+async function refuseUnrefreshedPointer(pointer: string): Promise<void> {
   try {
-    if (readFileSync(pointer, 'utf8') !== RETIRED_POINTER) {
-      writeFileSync(pointer, UNREFRESHED_POINTER, { mode: 0o600 })
+    if ((await readFile(pointer, 'utf8')) !== RETIRED_POINTER) {
+      await writeFile(pointer, UNREFRESHED_POINTER, { mode: 0o600 })
     }
   } catch (error) {
     console.warn('[claude-profile] Could not mark a pinned account pointer unrefreshed:', error)
@@ -162,14 +213,26 @@ function refuseUnrefreshedPointer(pointer: string): void {
 
 /** Open panes pinned to a removed account keep its pointer, so it must refuse rather than read as
  *  empty, which runs System default. Returns a restore for a removal that then fails. */
-export function retireClaudeProjectPointer(dataRoot: string, accountId: string): () => void {
+export function retireClaudeProjectPointer(
+  dataRoot: string,
+  accountId: string
+): Promise<() => Promise<void>> {
   const pointer = accountPointer(join(dataRoot, 'claude-profiles'), accountId)
-  if (!existsSync(pointer)) {
-    return () => {}
-  }
-  const previous = readFileSync(pointer, 'utf8')
-  writeClaudePointerFile(pointer, RETIRED_POINTER)
-  return () => writeClaudePointerFile(pointer, previous)
+  return serializePointer(pointer, async () => {
+    const previous = await readPointer(pointer)
+    if (previous === null) {
+      return async () => {}
+    }
+    if (previous !== RETIRED_POINTER) {
+      await writePluginFileAtomically(pointer, RETIRED_POINTER, { mode: 0o600 })
+    }
+    return () =>
+      serializePointer(pointer, async () => {
+        if ((await readPointer(pointer)) !== previous) {
+          await writePluginFileAtomically(pointer, previous, { mode: 0o600 })
+        }
+      })
+  })
 }
 
 export type ClaudeTerminalPin =
@@ -190,21 +253,25 @@ export function pinnedClaudePointer(
     if (!accountId) {
       return { accountId: null, pointer: selectionPointer }
     }
-    if (accountId !== SYSTEM_DEFAULT_ACCOUNT_PIN) {
-      const pointer = accountPointer(dirname(router.pointerPath), accountId)
-      assertClaudePointerNotRetired(pointer)
-    }
   } catch (error) {
     console.warn('[claude-profile] Could not use the workspace account pin:', error)
     accountId = null
   }
-  if (accountId) {
+  // The pin's own pointer, else the one that refuses; a retired account pointer refuses its write.
+  let failure: unknown
+  for (const candidate of accountId ? [accountId, null] : [null]) {
     try {
-      return { accountId, pointer: writeClaudeProjectPointer(router, accountId) }
+      const pointer = writeClaudeProjectPointer(router, candidate)
+      return candidate
+        ? { accountId: candidate, pointer }
+        : { accountId: null, pointer, unavailable: true }
     } catch (error) {
-      // The shell still opens; its `claude` refuses rather than run another login.
-      console.warn('[claude-profile] Could not publish the pinned account pointer:', error)
+      failure = error
+      if (candidate) {
+        // The shell still opens; its `claude` refuses rather than run another login.
+        console.warn('[claude-profile] Could not publish the pinned account pointer:', error)
+      }
     }
   }
-  return { accountId: null, pointer: writeClaudeProjectPointer(router, null), unavailable: true }
+  throw failure
 }

@@ -43,13 +43,13 @@ export function createAccountRemovalLock() {
         await pendingSetup?.catch(() => {})
         try {
           // Retire first: an open pane whose pointer still names the folder would recreate it.
-          const restore = retireClaudeProjectPointer(dataRoot, accountId)
+          const restore = await retireClaudeProjectPointer(dataRoot, accountId)
           try {
             await removeClaudeAccountFolder(dataRoot, accountId)
           } catch (error) {
             // The account stays, so its panes keep running it rather than refuse.
             try {
-              restore()
+              await restore()
             } catch (restoreError) {
               console.warn(
                 '[claude-profile] Could not restore a pinned account pointer:',
@@ -59,7 +59,7 @@ export function createAccountRemovalLock() {
             throw error
           }
           // A pane opened during removal wrote a fresh pointer.
-          retireClaudeProjectPointer(dataRoot, accountId)
+          await retireClaudeProjectPointer(dataRoot, accountId)
         } finally {
           homesCache.invalidateAccountHomes()
         }

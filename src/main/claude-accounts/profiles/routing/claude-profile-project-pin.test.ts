@@ -4,11 +4,20 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { installWorkspaceAccountPinStore } from '../../../providers/accounts/workspace-account-pin'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import { pinnedClaudePointer, publishClaudePointers } from './claude-profile-project-pin'
+import { pinnedClaudePointer, refreshPinnedClaudePointers } from './claude-profile-project-pin'
 import { claudeHostLaunchPreparation } from './claude-account-usage-preparation'
 import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
 
 const roots: string[] = []
+const account: ClaudeManagedAccount = {
+  id: 'acct-a',
+  email: 'a@example.com',
+  managedAuthPath: '',
+  authMethod: 'subscription-oauth',
+  createdAt: 0,
+  updatedAt: 0,
+  lastAuthenticatedAt: 0
+}
 afterEach(() => {
   installWorkspaceAccountPinStore(undefined)
   roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true }))
@@ -17,15 +26,6 @@ afterEach(() => {
 it('leaves an open pinned pane refusing, not on System default, after its account is removed', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-pin-'))
   roots.push(root)
-  const account: ClaudeManagedAccount = {
-    id: 'acct-a',
-    email: 'a@example.com',
-    managedAuthPath: '',
-    authMethod: 'subscription-oauth',
-    createdAt: 0,
-    updatedAt: 0,
-    lastAuthenticatedAt: 0
-  }
   const settings: ClaudeProfileRouterSettings = {
     claudeManagedAccounts: [account],
     activeClaudeManagedAccountId: null,
@@ -40,6 +40,7 @@ it('leaves an open pinned pane refusing, not on System default, after its accoun
   })
   mkdirSync(router.accountHome('acct-a'), { recursive: true })
   installWorkspaceAccountPinStore({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pin reads only claudeAccountId
     getFolderWorkspace: () => ({ claudeAccountId: 'acct-a' }) as never,
     getRepoForHost: () => undefined,
     peekWorktreeMetaForHost: () => undefined
@@ -58,7 +59,7 @@ it('leaves an open pinned pane refusing, not on System default, after its accoun
   expect(readFileSync(pin.pointer, 'utf8')).toBe('unavailable')
 })
 
-it('leaves an open pane pinned through System default refusing when its pointer cannot be refreshed', () => {
+it('leaves an open pane pinned through System default refusing when its pointer cannot be refreshed', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-pin-'))
   roots.push(root)
   const profiles = join(root, 'claude-profiles')
@@ -66,18 +67,15 @@ it('leaves an open pane pinned through System default refusing when its pointer 
   const pointer = join(profiles, 'pinned-account-acct-a')
   // Empty: System default covered the account when the pane opened.
   writeFileSync(pointer, '')
-  publishClaudePointers(
-    {
-      pointerPath: join(profiles, 'pointer'),
-      accountHome: (id) => join(profiles, id),
-      coveredBySystemDefault: () => {
-        throw new Error('System default login unreadable')
-      },
-      savedAccount: () => ({}) as ClaudeManagedAccount,
-      routedHome: () => null
+  await refreshPinnedClaudePointers({
+    pointerPath: join(profiles, 'pointer'),
+    accountHome: (id) => join(profiles, id),
+    coveredBySystemDefault: () => {
+      throw new Error('System default login unreadable')
     },
-    ''
-  )
+    savedAccount: () => account,
+    routedHome: () => null
+  })
   expect(readFileSync(pointer, 'utf8')).not.toBe('')
   expect(readFileSync(pointer, 'utf8')).not.toMatch(/^(\/|[A-Za-z]:)/)
 })
