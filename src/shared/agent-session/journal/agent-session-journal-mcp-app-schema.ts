@@ -23,5 +23,9 @@ export const JournalMcpApp = lazyZodSchema(() =>
 
 /** The same app on a tool-call block, named by its journal row. */
 export const BlockMcpApp = lazyZodSchema(() =>
-  z.object({ ...mcpAppFields(), itemId: z.string().min(1) })
+  z.object({
+    ...mcpAppFields(),
+    itemId: z.string().min(1),
+    legacyRow: z.string().min(1).max(64).optional()
+  })
 )

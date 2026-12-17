@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  dropMcpAppModelContext,
   replaceMcpAppEpoch,
   reconcileMcpAppContext,
   setMcpAppModelContext,
@@ -171,4 +172,28 @@ it('omits a cleared entry and a removed replacement at provider handoff', async 
     '<mcp-app-context id="c">\nThe s app (t) in this chat reports:\nkeep\n</mcp-app-context>'
   )
   send?.delivered()
+})
+
+it('keeps reserved context under capacity pressure until dispatch releases it', async () => {
+  const session = 'busy'
+  const update = (itemId: string) =>
+    setMcpAppModelContext(session, { itemId, server: 's', tool: 't', text: itemId })
+  update('first')
+  {
+    const pending = reserveMcpAppModelContext(session, async () => true)
+    for (let i = 1; i <= 8; i++) {
+      update(String(i))
+    }
+    using send = await pending
+    expect(send?.text).toContain('\nfirst\n')
+    expect(inspectMcpAppModelContext(session, '1')).toBeNull()
+    using full = await reserveMcpAppModelContext(session, async () => true)
+    expect(() => update('overflow')).toThrow(/full/)
+    expect(full?.text).toContain('\nfirst\n')
+    expect(full?.text).toContain('\n8\n')
+  }
+  update('retry')
+  expect(inspectMcpAppModelContext(session, 'first')).toBeNull()
+  expect(inspectMcpAppModelContext(session, 'retry')).toMatchObject({ text: 'retry' })
+  dropMcpAppModelContext(session)
 })

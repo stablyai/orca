@@ -193,6 +193,18 @@ host.postMessage({orca:${JSON.stringify(MCP_APP_DOCUMENT_HANDSHAKE)},proof:${JSO
 })();</script>`
 }
 
+function hasClosedTemplate(html: string): boolean {
+  if (!/shadowrootmode/i.test(html) || typeof document === 'undefined') {
+    return false
+  }
+  // Inert template contents decode character references without activating scripts or loading resources.
+  const fragment = document.createElement('template')
+  fragment.innerHTML = html
+  return Array.from(fragment.content.querySelectorAll('template[shadowrootmode]')).some(
+    (template) => template.getAttribute('shadowrootmode')?.toLowerCase() === 'closed'
+  )
+}
+
 export function buildMcpAppDocument(input: {
   html: string
   csp: McpAppCsp | undefined
@@ -204,10 +216,7 @@ export function buildMcpAppDocument(input: {
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(mcpAppContentSecurityPolicy(input.csp))}">`,
     // A meta tag, unlike an inline style, survives the app's own <html style>.
     `<meta name="color-scheme" content="${input.colorScheme}">`,
-    bootstrapScript(
-      input.proof,
-      /\bshadowrootmode\s*=\s*["']?(?:closed\b|[a-z]*&)/i.test(input.html)
-    )
+    bootstrapScript(input.proof, hasClosedTemplate(input.html))
   ].join('')
   // Ours leads: any character the app puts first, even a no-break space, would start the body and
   // move the policy out of the head, where the browser ignores it. Only the parser's whitespace

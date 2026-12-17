@@ -53,6 +53,7 @@ export const AgentSessionMcpAppModelContextParams = lazyZodSchema(() =>
   z
     .object({
       ...AppRow(),
+      legacyRow: z.string().min(1).max(64).optional(),
       inspect: z.literal(true).optional(),
       removeIf: z.string().uuid().optional(),
       content: z
