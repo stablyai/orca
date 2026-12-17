@@ -164,7 +164,8 @@ export function ToolRun({
   previousTodoWrite,
   previousUpdatePlan,
   fontScale = 1,
-  viewedImages
+  viewedImages,
+  flat = false
 }: MobileNativeChatToolRunProps): React.JSX.Element {
   const styles = useThemedStyles(toolStylesSheet)
   const colors = useMobileColors()
@@ -202,7 +203,7 @@ export function ToolRun({
   const latestCall = live ? calls.at(-1) : undefined
   const latestWords =
     (latestCall ? mobileNativeChatStepDescription(latestCall.input) : null) ??
-    (latestCallLabel ? mobileNativeChatTidyCommand(latestCallLabel) : null)
+    (latestCallLabel ? mobileNativeChatTidyCommand(latestCallLabel) || null : null)
   const failed = header.failedCallCount > 0
   const fallbackLabel =
     header.fallbackLabel === 'result'
@@ -218,6 +219,38 @@ export function ToolRun({
   ].filter((mark) => mark !== null)
   const type = toolType(fontScale)
   const iconSize = TOOL_GLYPH_SIZE * fontScale
+  const members = (
+    <ToolRunMemberList
+      blocks={blocks}
+      previousTodoWrite={previousTodoWrite}
+      previousUpdatePlan={previousUpdatePlan}
+      disclosureId={disclosureId}
+      asides={asides}
+      fontScale={fontScale}
+    />
+  )
+  if (flat) {
+    const interruptedCopy =
+      header.interruptedCallCount > 0
+        ? nativeChatToolActivityCopy(t, { value0: header.interruptedCallCount })
+        : null
+    // Its steps sit on the transcript's own columns, one per line, in the order they ran.
+    return (
+      <View testID={mobileNativeChatMemberId('run')}>
+        {viewedImages ? <View style={styles.viewedImages}>{viewedImages}</View> : null}
+        {members}
+        {interruptedCopy ? (
+          <Text
+            style={[styles.lineMeta, styles.flatInterrupted, type.meta]}
+            numberOfLines={1}
+            accessibilityLabel={interruptedCopy.interruptedCallsLabel}
+          >
+            {interruptedCopy.interruptedCount}
+          </Text>
+        ) : null}
+      </View>
+    )
+  }
 
   return (
     <View style={styles.run} testID={mobileNativeChatMemberId('run')}>
@@ -250,7 +283,7 @@ export function ToolRun({
             type.row,
             live && latestWords && styles.headerSentenceLive
           ]}
-          numberOfLines={2}
+          numberOfLines={1}
         >
           {(live ? latestWords : null) ?? sentence ?? fallbackLabel}
         </Text>
@@ -263,7 +296,7 @@ export function ToolRun({
           </Text>
         ) : null}
 
-        <View style={open ? styles.caretOpen : undefined}>
+        <View style={[styles.rowEnd, open && styles.caretOpen]}>
           <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
         </View>
       </Pressable>
@@ -276,14 +309,7 @@ export function ToolRun({
           memoryKey={runKey}
           owner={disclosureId}
         >
-          <ToolRunMemberList
-            blocks={blocks}
-            previousTodoWrite={previousTodoWrite}
-            previousUpdatePlan={previousUpdatePlan}
-            disclosureId={disclosureId}
-            asides={asides}
-            fontScale={fontScale}
-          />
+          {members}
         </ToolRunMembers>
       ) : null}
     </View>

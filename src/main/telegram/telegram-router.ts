@@ -126,8 +126,10 @@ export class TelegramRouter {
         this.privateTopics.set(topicKey, { threadId: msg.message_thread_id, at: now })
         return { kind: 'ignore' }
       }
-      let threadId = msg.is_topic_message ? msg.message_thread_id : undefined
-      const recent = threadId === undefined ? this.privateTopics.get(topicKey) : undefined
+      let threadId =
+        msg.is_topic_message && msg.message_thread_id !== 1 ? msg.message_thread_id : undefined
+      const recent =
+        msg.message_thread_id === undefined ? this.privateTopics.get(topicKey) : undefined
       if (recent && now - recent.at <= ANDROID_TOPIC_WINDOW_MS) {
         threadId = recent.threadId
         this.privateTopics.delete(topicKey)
@@ -277,10 +279,13 @@ export class TelegramRouter {
     if (!(await this.deps.claimOwner?.(botRef.telegramBotId, from, msg.text))) {
       return { kind: 'ignore' }
     }
+    const messageThreadId =
+      msg.is_topic_message && msg.message_thread_id !== 1 ? msg.message_thread_id : undefined
     return {
       kind: 'notice',
       botRef,
       chatId: msg.chat.id,
+      ...(messageThreadId !== undefined ? { messageThreadId } : {}),
       text: `Hi ${displayNameOf(from)}! Send me a message anytime to ask ${bot.name}.`
     }
   }
