@@ -110,7 +110,13 @@ export async function resolveClaudeAcquisitionLaunch(args: {
       .resolveLaunch({
         identity: launchIdentity,
         spawnToken: input.spawnToken,
-        ...(input.permissionMode ? { permissionMode: input.permissionMode } : {})
+        start: {
+          startedFor: input.startedFor,
+          passive: false,
+          current: () => !attempt.cancelled && !input.signal?.aborted
+        },
+        ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
+        ...(input.targetAccountId !== undefined ? { targetAccountId: input.targetAccountId } : {})
       })
       .catch((error: unknown) => {
         throw launchPreparationFailure(error)

@@ -1,8 +1,4 @@
-import {
-  claudeAccountUsagePreparation,
-  claudeHostLaunchEnv,
-  claudeHostLaunchPreparation
-} from './claude-account-usage-preparation'
+import * as claudePrep from './claude-account-usage-preparation'
 import { claudeSystemDefaultRunsAnotherAccount } from './claude-profile-routed-home'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import * as profileLifecycle from './claude-profile-launch-preparation'
@@ -222,6 +218,10 @@ export class ClaudeProfileRouter {
     return profile.home
   }
 
+  prepareAccountLaunch(accountId: string | null): Promise<ClaudeRuntimeAuthPreparation> {
+    return claudePrep.claudeAccountLaunchPreparation(this, accountId, this.envReady)
+  }
+
   /** Wait for setup before deleting so it cannot recreate the folder or race junction unlinking. */
   removeAccount(accountId: string): Promise<void> {
     return this.removalLock.remove(this.args.dataRoot, accountId, this.setups, this.homesCache)
@@ -289,7 +289,7 @@ export class ClaudeProfileRouter {
   }
 
   launchEnv(): ClaudeEnvPatch {
-    return claudeHostLaunchEnv(this.pointerPath, this.routedHome())
+    return claudePrep.claudeHostLaunchEnv(this.pointerPath, this.routedHome())
   }
 
   /** A broken account selection must not prevent opening a terminal. */
@@ -322,7 +322,7 @@ export class ClaudeProfileRouter {
   }
 
   preparation(): ClaudeRuntimeAuthPreparation {
-    return claudeHostLaunchPreparation(this, this.routedProfile())
+    return claudePrep.claudeHostLaunchPreparation(this, this.routedProfile())
   }
 
   /** Compare pre-routing terminals against the selection; null means no account is selected. */
@@ -336,7 +336,7 @@ export class ClaudeProfileRouter {
 
   /** Read usage from the same login the account would launch with. */
   accountUsagePreparation(accountId: string): ClaudeRuntimeAuthPreparation {
-    return claudeAccountUsagePreparation(this, accountId)
+    return claudePrep.claudeAccountUsagePreparation(this, accountId)
   }
 
   async accountSelectionHomes(launchEnv: NodeJS.ProcessEnv = process.env): Promise<string[]> {

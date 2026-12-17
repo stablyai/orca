@@ -152,7 +152,9 @@ export function claudeStructuredLaunchPart(
     }
     const sources = await resolveClaudeChildEnvSources(envDeps)
     const followDesktopSelection =
-      !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
+      basis.targetAccountId === undefined &&
+      !keptAccountHome &&
+      (await followsDesktopClaudeSelection(sources.overlay))
     // Overlap the version probe with remaining launch preparation.
     const probeEnv = await claudeProbeEnvAsync(sources)
     const probeLaunch = {
@@ -163,7 +165,8 @@ export function claudeStructuredLaunchPart(
         router,
         probeEnv,
         accountHome.path,
-        followDesktopSelection
+        followDesktopSelection,
+        basis.targetAccountId
       )
     }
     const launchFlags = resolveClaudeLaunchFlags(
@@ -211,7 +214,9 @@ export function claudeStructuredLaunchPart(
       }))
     // Fixed homes can be checked before the final account-routing recheck.
     const resumedWithoutRouter =
-      router || followDesktopSelection ? undefined : await resumes(accountHome.path)
+      router || followDesktopSelection || basis.targetAccountId !== undefined
+        ? undefined
+        : await resumes(accountHome.path)
     // Resolve auth after awaited launch preparation; account routing is rechecked below.
     // Claude's agent runs under the terminal daemon wherever it can.
     const tools = await basis.toolServers(true)
@@ -235,11 +240,15 @@ export function claudeStructuredLaunchPart(
       sources,
       { runtimeOnPath: false }
     )
+    if (basis.start?.current() === false) {
+      throw new Error('Claude launch superseded')
+    }
     const accountRecipe = await prepareClaudeLaunchAccount(
       router,
       baseEnv,
       accountHome.path,
-      followDesktopSelection
+      followDesktopSelection,
+      basis.targetAccountId
     )
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.

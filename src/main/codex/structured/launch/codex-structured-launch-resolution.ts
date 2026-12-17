@@ -25,10 +25,12 @@ import {
 
 import {
   agentSessionAccountHomesEqual,
+  isLegacyAgentSessionAccountHome,
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
+  assertExplicitCodexLaunchAccount,
   verifyCodexLaunchAccountBinding,
   type CodexPreparedLaunchAccount
 } from './codex-structured-launch-account'
@@ -62,10 +64,11 @@ import {
 export type CodexStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
   savedSession: SavedProviderTurnReads
-  /** The selected account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
+  /** The selected or explicit account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,
-    launchDirectory: string
+    launchDirectory: string,
+    targetAccountId?: string | null
   ) => Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null>
   resolveCommand?: (options?: {
     pathEnv?: string | null
@@ -172,7 +175,17 @@ export function codexStructuredLaunchPart(
     const model = record.options?.model
     const visuals = await basis.visuals()
     const launchDirectory = await basis.launchDirectory()
-    const preparedSelection = await deps.prepareLaunchAccountHome?.(record, launchDirectory)
+    if (basis.start?.current() === false) {
+      throw new Error('Codex launch superseded')
+    }
+    const preparedSelection = await deps.prepareLaunchAccountHome?.(
+      record,
+      launchDirectory,
+      basis.targetAccountId
+    )
+    if (basis.start?.current() === false) {
+      throw new Error('Codex launch superseded')
+    }
     const preparedAccount: CodexPreparedLaunchAccount | null =
       preparedSelection && 'home' in preparedSelection ? preparedSelection : null
     const selectedHome: AgentSessionAccountHome | null | undefined = preparedAccount
@@ -185,6 +198,9 @@ export function codexStructuredLaunchPart(
       : recordHome
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
     const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
+    if (basis.targetAccountId !== undefined) {
+      assertExplicitCodexLaunchAccount(basis.targetAccountId, launchAccount)
+    }
     const placed = codexPooledRunOf(record.sessionId)
     const kept =
       placed !== null &&
@@ -199,12 +215,15 @@ export function codexStructuredLaunchPart(
     if (basis.start?.current() === false) {
       throw new Error('Codex launch superseded')
     }
+    const lastLaunched = record.launchedAccount?.accountHome
+    const sourceHome =
+      lastLaunched && isLegacyAgentSessionAccountHome(lastLaunched) ? lastLaunched : recordHome
     if (
       !kept &&
       !basis.start?.passive &&
       resumeThreadId &&
       selectedHome &&
-      !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
+      !agentSessionAccountHomesEqual(selectedHome, sourceHome)
     ) {
       if (!(await waitForConfirmedCodexThreadUnload(resumeThreadId))) {
         throw new KeptProviderRelayUnreachableError(record.sessionId, 'tree-close-unproven')
@@ -214,7 +233,7 @@ export function codexStructuredLaunchPart(
       }
       await moveCodexThreadIntoAccountHome({
         threadId: resumeThreadId,
-        fromHome: recordHome.path,
+        fromHome: sourceHome.path,
         toHome: accountHome.path
       })
     }

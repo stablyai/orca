@@ -84,6 +84,8 @@ export type AttachFlowInput = {
   startupOptions?: Readonly<Record<string, string>>
   /** See `StructuredAgentSessionStartupAttempt.accountFence`. */
   accountFence?: AgentSessionAccountHome
+  /** See `StructuredAgentSessionStartupAttempt.targetAccountId`. */
+  targetAccountId?: string | null
   restartAccountCurrent?: Provider.RestartAccountCheck
   launchPermissionMode?: (record: AgentSessionRecord) => Promise<Permission | undefined>
   /** Publish journal before new-owner sends; distinguish newly starting, retained live and resting owners. */

@@ -176,10 +176,11 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   launchTools?: StructuredAgentSessionHostDeps['launchTools']
   /** This host's folder-trust choices for a Claude chat's start; absent writes no trust. */
   workspaceTrust?: StructuredChatWorkspaceTrust
-  /** That account home, prepared for a start of `record` in `launchDirectory`. */
+  /** That account home, or an explicit target, prepared for a start of `record` in `launchDirectory`. */
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,
-    launchDirectory: string
+    launchDirectory: string,
+    targetAccountId?: string | null
   ) => Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null>
 } & Pick<
     StructuredAgentSessionHostDeps,

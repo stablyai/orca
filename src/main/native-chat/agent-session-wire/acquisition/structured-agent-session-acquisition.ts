@@ -93,7 +93,8 @@ export async function acquireOwner(
       ...(input.acquireSignal ? { signal: input.acquireSignal } : {}),
       ...(input.startupOptions ? { startupOptions: input.startupOptions } : {}),
       ...(input.startupAttemptId ? { attemptId: input.startupAttemptId } : {}),
-      ...(input.accountFence ? { accountFence: input.accountFence } : {})
+      ...(input.accountFence ? { accountFence: input.accountFence } : {}),
+      ...(input.targetAccountId !== undefined ? { targetAccountId: input.targetAccountId } : {})
     })
     const progress = input.onStartupAttempt?.(attempt)
     const acquired = await input.adapter
