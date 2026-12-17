@@ -87,18 +87,18 @@ async function recoverRetiredProfiles(home: string): Promise<void> {
   }
 }
 
-async function retireProfile(
+async function retireProfileLink(
   file: string,
   target: BigIntStats,
-  linkSource?: string
-): Promise<boolean> {
+  linkSource: string
+): Promise<void> {
   if (target.ino === 0n) {
-    return false
+    return
   }
   const parent = resourceCopyDirectory(dirname(file))
   await mkdir(parent, { recursive: true })
   if (!(await lstat(parent)).isDirectory()) {
-    return false
+    return
   }
   // Move first so the inode check and deletion only touch Orca's private path.
   const directory = await mkdtemp(join(parent, retirementPrefix))
@@ -110,15 +110,13 @@ async function retireProfile(
       entry.dev === target.dev &&
       entry.ino === target.ino &&
       entry.birthtimeNs === target.birthtimeNs &&
-      (linkSource === undefined
-        ? await isMirroredProfile(file, entry)
-        : entry.isSymbolicLink() && (await readlink(retired)) === linkSource)
+      entry.isSymbolicLink() &&
+      (await readlink(retired)) === linkSource
     if (!owned) {
       await restoreRetiredProfile(retired, file, entry)
-      return false
+      return
     }
     await unlink(retired)
-    return true
   } finally {
     // A replacement that could not be restored remains available in this directory.
     await rmdir(directory).catch(() => undefined)
@@ -130,26 +128,13 @@ async function mirrorProfile(source: string, file: string): Promise<void> {
   const target = await lstat(file, { bigint: true }).catch(absent)
   if (target?.isSymbolicLink()) {
     if (!valid && (await readlink(file)) === source) {
-      await retireProfile(file, target, source)
+      await retireProfileLink(file, target, source)
     }
     return
   }
+  // An editor may still hold the copy open. Only the user can move it aside.
   if (target) {
-    if (!target.isFile() || !(await isMirroredProfile(file, target))) {
-      return
-    }
-    if (valid) {
-      const profile = codexProfileNameFromFileName(basename(file))!
-      if (
-        (await readCodexProfileFile(profile, file)) ===
-        (await readCodexProfileFile(profile, source))
-      ) {
-        return
-      }
-    }
-    if (!(await retireProfile(file, target))) {
-      return
-    }
+    return
   }
   await removeProfileMarker(file)
   if (!valid) {
@@ -291,13 +276,15 @@ export async function copiedCodexProfileSource(
     return null
   }
   const profile = codexProfileNameFromFileName(name)!
+  const stale = new Error(
+    `The managed Codex profile "${profile}" is stale. Move "${file}" aside and ensure "${source}" exists before retrying.`
+  )
   if (
+    !(await stat(source).catch(absent))?.isFile() ||
     (contents ?? (await readCodexProfileFile(profile, file))) !==
-    (await readCodexProfileFile(profile, source))
+      (await readCodexProfileFile(profile, source))
   ) {
-    throw new Error(
-      `The managed Codex profile "${profile}" is stale. Retry the launch to refresh it.`
-    )
+    throw stale
   }
   return source
 }
