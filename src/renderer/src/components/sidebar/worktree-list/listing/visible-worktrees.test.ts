@@ -13,7 +13,11 @@ import {
   repo,
   worktree
 } from '../grouping/worktree-list-groups-test-fixtures'
-import { getRenderedProjectCollapseKeys, setAllProjectsCollapsed } from './project-collapse-all'
+import {
+  areAllProjectsCollapsed,
+  getRenderedProjectCollapseKeys,
+  setAllProjectsCollapsed
+} from './project-collapse-all'
 import { computeUnmountedSidebarRows, getVisibleWorktreeShortcutTargets } from './visible-worktrees'
 
 afterEach(() => {
@@ -51,6 +55,29 @@ it.each(['flat', 'nested'])(
     )
   }
 )
+
+it('folds open SSH Pinned with an already folded project and preserves Local Pinned', () => {
+  const collapsedGroups = new Set(['pinned', 'project:repo:repo-remote'])
+  const remote = { ...remoteWorktree, hostId: 'ssh:gpu-vm' } as const
+  useAppStore.setState({
+    groupBy: 'repo',
+    showSleepingWorkspaces: true,
+    visibleWorkspaceHostIds: ['ssh:gpu-vm'],
+    repos: [repo, remoteRepo],
+    worktreesByRepo: {
+      [remoteRepo.id]: [
+        remote,
+        { ...remote, id: 'pin', path: `${remote.path}-pin`, isPinned: true }
+      ]
+    },
+    collapsedGroups
+  })
+  const keys = getRenderedProjectCollapseKeys(computeUnmountedSidebarRows())
+  const collapse = !areAllProjectsCollapsed(keys, collapsedGroups)
+  const folded = setAllProjectsCollapsed(collapsedGroups, keys, collapse)
+  expect(folded).toEqual(new Set(['pinned', 'project:repo:repo-remote', 'pinned:host:ssh:gpu-vm']))
+  expect(setAllProjectsCollapsed(folded, keys, false)).toEqual(new Set(['pinned']))
+})
 
 it('pending shortcuts skip other devices and bot workers, retaining top-level bot workspaces', () => {
   const bot = makeTestBot()
