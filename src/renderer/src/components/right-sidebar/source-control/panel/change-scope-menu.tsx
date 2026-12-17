@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GitGraph, Search } from 'lucide-react'
 import {
   DropdownMenuContent,
@@ -7,6 +7,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
+import { SWITCHER_SEARCH } from '@/components/ui/switcher-search'
+import { cn } from '@/lib/class-names'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -71,6 +73,25 @@ function CommitRow({
         <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">{age}</span>
       ) : null}
     </DropdownMenuRadioItem>
+  )
+}
+
+// The checks list skeleton's static shade and row widths (CheckRowsLoading), so list skeletons read as one.
+const SKELETON_BAR_CLASS = 'shrink-0 rounded bg-muted-foreground/15'
+const SKELETON_ROW_WIDTHS = ['w-2/5', 'w-1/3', 'w-1/2', 'w-1/4', 'w-3/8']
+
+/** Placeholder commit rows: a CommitRow's height, inset, subject and age columns, and check gutter. */
+function CommitRowsLoading(): React.JSX.Element {
+  return (
+    <>
+      {SKELETON_ROW_WIDTHS.map((width) => (
+        <div key={width} aria-hidden="true" className="flex h-6 items-center gap-2 px-2.5">
+          <span className={cn(SKELETON_BAR_CLASS, 'h-2.5', width)} />
+          <span className={cn(SKELETON_BAR_CLASS, 'ms-auto h-2 w-5')} />
+          <span className="size-3.5 shrink-0" />
+        </div>
+      ))}
+    </>
   )
 }
 
@@ -142,17 +163,30 @@ export function SourceControlChangeScopeMenuContent({
     setQueryContextKey(historyContextKey)
     setQuery('')
   }
+  const contentRef = useRef<HTMLDivElement>(null)
   const filterRef = useRef<HTMLInputElement>(null)
   const commitListRef = useRef<HTMLDivElement>(null)
   const [filterFocused, setFilterFocused] = useState(false)
   const result = historyState.result
   const commits = useMemo(() => result?.items ?? [], [result])
+  const loading = !result && historyState.status !== 'error'
+  const showsFilter = !result || commits.length > 1
   const hasQuery = query.trim() !== ''
   const visibleCommits = useMemo(() => filterHistoryCommits(commits, query), [commits, query])
   const commitsById = useMemo(() => new Map(commits.map((item) => [item.id, item])), [commits])
   const showsLatestNote = !!result?.hasMore && !hasQuery
   const commitListScrolls =
     commits.length > 1 && visibleCommits.length + (showsLatestNote ? 1 : 0) > COMMIT_LIST_ROWS
+  useLayoutEffect(() => {
+    // The filter leaves once 0 or 1 commits load; keep focus in the menu, on the checked row if any.
+    const content = contentRef.current
+    if (!showsFilter && content && !content.contains(document.activeElement)) {
+      const row =
+        content.querySelector<HTMLElement>('[aria-checked="true"]') ??
+        content.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)
+      row?.focus()
+    }
+  }, [showsFilter])
   const filterLabel = t(
     'auto.components.right.sidebar.SourceControl.scopeFilterCommits',
     'Filter commits'
@@ -180,19 +214,33 @@ export function SourceControlChangeScopeMenuContent({
       </div>
     ) : (
       <div className={MENU_NOTE_CLASS}>
-        {!result
-          ? t('auto.components.right.sidebar.SourceControl.scopeLoadingCommits', 'Loading commits…')
-          : result.branch
-            ? t(
-                'auto.components.right.sidebar.SourceControl.scopeNoBranchCommitsYet',
-                'No commits on this branch yet'
-              )
-            : t('auto.components.right.sidebar.SourceControl.scopeNoCommitsYet', 'No commits yet')}
+        {result?.branch
+          ? t(
+              'auto.components.right.sidebar.SourceControl.scopeNoBranchCommitsYet',
+              'No commits on this branch yet'
+            )
+          : t('auto.components.right.sidebar.SourceControl.scopeNoCommitsYet', 'No commits yet')}
       </div>
     )
 
   let commitRows: React.ReactNode
-  if (commits.length === 0) {
+  if (loading) {
+    commitRows = (
+      <>
+        <DropdownMenuSeparator />
+        <div
+          role="group"
+          aria-busy="true"
+          aria-label={t(
+            'auto.components.right.sidebar.SourceControl.scopeLoadingCommits',
+            'Loading commits…'
+          )}
+        >
+          <CommitRowsLoading />
+        </div>
+      </>
+    )
+  } else if (commits.length === 0) {
     commitRows = (
       <>
         <DropdownMenuSeparator />
@@ -246,6 +294,7 @@ export function SourceControlChangeScopeMenuContent({
 
   return (
     <DropdownMenuContent
+      ref={contentRef}
       align="start"
       density="compact"
       collisionPadding={8}
@@ -267,9 +316,9 @@ export function SourceControlChangeScopeMenuContent({
         }
       }}
     >
-      {commits.length > 1 ? (
-        <div className="-mx-1.5 mb-1 flex h-6 items-center gap-2 border-b border-menu-separator px-4">
-          <Search className="size-3.5 shrink-0 text-muted-foreground" />
+      {showsFilter ? (
+        <div className={cn(SWITCHER_SEARCH.row, '-mx-1.5 -mt-1.5 mb-1')}>
+          <Search className={cn('shrink-0', SWITCHER_SEARCH.icon)} />
           <input
             ref={filterRef}
             type="text"
@@ -292,7 +341,10 @@ export function SourceControlChangeScopeMenuContent({
             }}
             placeholder={filterLabel}
             aria-label={filterLabel}
-            className="h-full min-w-0 flex-1 bg-transparent text-[13px] leading-4 outline-none placeholder:text-muted-foreground"
+            className={cn(
+              SWITCHER_SEARCH.input,
+              'bg-transparent outline-none placeholder:text-muted-foreground'
+            )}
           />
         </div>
       ) : null}

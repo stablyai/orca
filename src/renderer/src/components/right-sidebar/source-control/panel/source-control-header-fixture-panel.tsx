@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type {
   GitBranchLineTotal,
@@ -56,6 +56,8 @@ export type Scenario = {
   picked?: number
   /** Draw the Changes and Committed sections under the file-list header. */
   sections?: boolean
+  /** The commits menu's history read: still loading, failed, or loading for this long after the menu opens. */
+  history?: 'loading' | 'error' | { loadsAfterMs: number }
 }
 
 const FILES: GitStatusEntry[] = [
@@ -115,6 +117,15 @@ export function Panel(scenario: Scenario) {
       : (scenario.scope ?? ALL_CHANGES_SCOPE)
   })
   const [menuOpen, setMenuOpen] = useState(false)
+  const [historyLoaded, setHistoryLoaded] = useState(scenario.history === undefined)
+  const loadsAfterMs = typeof scenario.history === 'object' ? scenario.history.loadsAfterMs : null
+  useEffect(() => {
+    if (!menuOpen || loadsAfterMs === null) {
+      return
+    }
+    const timer = window.setTimeout(() => setHistoryLoaded(true), loadsAfterMs)
+    return () => window.clearTimeout(timer)
+  }, [menuOpen, loadsAfterMs])
   const [viewMode, setViewMode] = useState(scenario.viewMode ?? 'list')
   const isFolderCard = scenario.layout === 'folderCard'
   const hasGit = scenario.layout !== 'noGit'
@@ -165,7 +176,12 @@ export function Panel(scenario: Scenario) {
     compareBaseRef,
     entries: files.map((entry) => ({ ...entry, added: 12, removed: 3 })),
     gitHistoryContextKey: 'fixture-history',
-    gitHistoryState: { status: 'ready', result: page },
+    gitHistoryState:
+      scenario.history === 'error'
+        ? { status: 'error', error: 'fatal: could not read history' }
+        : historyLoaded
+          ? { status: 'ready', result: page }
+          : { status: 'loading' },
     openAllDiffs: () => {},
     openHistoryCommitDiff: async () => {},
     refreshGitHistory: async () => {},

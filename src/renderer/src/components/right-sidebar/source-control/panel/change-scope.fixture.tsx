@@ -78,3 +78,15 @@ export const [detached280, detached350] = atSidebarWidths(
   openScopeMenu
 )
 export const [customBase280, customBase350] = atSidebarWidths({ customBase: true, behind: 6 })
+export const [historyLoading280, historyLoading350] = atSidebarWidths(
+  { ...BEHIND, history: 'loading' },
+  openScopeMenu
+)
+export const [historyError280, historyError350] = atSidebarWidths(
+  { ...BEHIND, history: 'error' },
+  openScopeMenu
+)
+export const [historyLoads280, historyLoads350] = atSidebarWidths(
+  { ...BEHIND, commits: 8, history: { loadsAfterMs: 600 } },
+  openScopeMenu
+)
