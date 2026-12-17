@@ -107,7 +107,6 @@ function makeFixture(
     return store.get(uid)!.questionEvent!
   }
   const acts: ConnectorActionRequest[] = []
-  const markedPressed: { uid: string; askEventId: number }[] = []
   const changed = vi.fn()
   const sendOwedMail = vi.fn()
   const botRecord = {
@@ -138,7 +137,6 @@ function makeFixture(
     bot: () => botRecord,
     hostAccountId: () => 'acct-owner',
     hostId: () => 'host-1',
-    markPressed: (itemUid, askEventId) => markedPressed.push({ uid: itemUid, askEventId }),
     changed,
     sendOwedMail,
     act: async (request) => {
@@ -165,7 +163,7 @@ function makeFixture(
     sendOwedMail,
     now: () => NOW + 1_000
   }
-  return { store, uid, ask, acts, markedPressed, changed, sendOwedMail, deps, answerDeps }
+  return { store, uid, ask, acts, changed, sendOwedMail, deps, answerDeps }
 }
 
 describe('parseBotItemAskChoice', () => {
@@ -188,7 +186,7 @@ describe('parseBotItemAskChoice', () => {
 
 describe('handleBotItemAskPress', () => {
   it('records one answer via ownerComment, moves item to working, and is idempotent on deliveryId redelivery', async () => {
-    const { store, uid, ask, acts, markedPressed, changed, sendOwedMail, deps } = makeFixture()
+    const { store, uid, ask, acts, changed, sendOwedMail, deps } = makeFixture()
     const askEventId = ask()
     const input = {
       botId: 'b1',
@@ -216,7 +214,6 @@ describe('handleBotItemAskPress', () => {
       person: { accountId: 'acct-alice', name: 'Alice' }
     })
     expect(acts).toHaveLength(0)
-    expect(markedPressed).toEqual([{ uid, askEventId }])
     expect(changed).toHaveBeenCalledTimes(1)
     expect(sendOwedMail).toHaveBeenCalledTimes(1)
 
@@ -381,10 +378,7 @@ describe('handleBotItemAskPress', () => {
       [dmLink, 'slack:T1:D7'],
       [dmThreadLink, 'slack:T1:D7:1792.9']
     ] as const) {
-      const { store, uid, ask, acts, markedPressed, changed, sendOwedMail, deps } = makeFixture(
-        'b1',
-        link
-      )
+      const { store, uid, ask, acts, changed, sendOwedMail, deps } = makeFixture('b1', link)
       const askEventId = ask()
       const choice = { postId: botItemQuestionPostId(uid, askEventId), index: 0 }
 
@@ -415,7 +409,6 @@ describe('handleBotItemAskPress', () => {
       })
       expect(pressed).toEqual({ outcome: 'accepted' })
       expect(store.get(uid)?.status).toBe('working')
-      expect(markedPressed).toEqual([{ uid, askEventId }])
       expect(changed).toHaveBeenCalledTimes(1)
       expect(sendOwedMail).toHaveBeenCalledTimes(1)
 
