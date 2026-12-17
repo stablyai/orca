@@ -214,7 +214,8 @@ export function NativeChatComposerToolbar({
           <PopoverContent
             side="top"
             align="start"
-            className="w-72"
+            tone="menu"
+            className="w-72 max-w-full"
             onInteractOutside={focusReturn.onInteractOutside}
             onCloseAutoFocus={focusReturn.onCloseAutoFocus}
           >
