@@ -239,6 +239,7 @@ export function buildDefaultSettings(args: {
     skipCodexRateLimitResetConfirm: false,
     skipClaudeRateLimitResetConfirm: false,
     defaultTaskViewPreset: 'all',
+    githubSavedFilters: [],
     defaultTaskSource: 'github',
     visibleTaskProviders: [...TASK_PROVIDERS],
     visibleTaskProvidersDefaultedForJira: true,
