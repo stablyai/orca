@@ -1,3 +1,5 @@
+import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { TOOL_RELAY_FRONT_EVENT } from '../daemon/protocol/daemon-tool-relay-front-protocol'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { newerDaemonRelayClientInstance } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
@@ -10,17 +12,24 @@ const CONNECT_WAIT_MS = 1_000
  * attach and exit events go only to the client attached to it, which a run still waiting on its
  * start never has here, so a hello is the one signal such a run can get.
  */
-const watchers = new Map<string, Set<() => void>>()
+type Wake = (relayId?: string) => void
+const watchers = new Map<string, Set<Wake>>()
+const keptWatchers = new Map<string, Set<Wake>>()
 const watched = new WeakSet<DaemonClient>()
 
-export function watchProviderRelayInstance(instance: string, wake: () => void): () => void {
-  const set = watchers.get(instance) ?? new Set<() => void>()
+export function watchProviderRelayInstance(
+  instance: string,
+  wake: Wake,
+  event: 'hello' | 'kept' = 'hello'
+): () => void {
+  const registry = event === 'hello' ? watchers : keptWatchers
+  const set = registry.get(instance) ?? new Set<Wake>()
   set.add(wake)
-  watchers.set(instance, set)
+  registry.set(instance, set)
   return () => {
     set.delete(wake)
-    if (set.size === 0 && watchers.get(instance) === set) {
-      watchers.delete(instance)
+    if (set.size === 0 && registry.get(instance) === set) {
+      registry.delete(instance)
     }
   }
 }
@@ -34,6 +43,17 @@ export function watchProviderRelayClient(client: DaemonClient): void {
     const instance = client.getDaemonIdentity()?.launchNonce
     for (const wake of (instance ? watchers.get(instance) : undefined) ?? []) {
       wake()
+    }
+  })
+  client.onEvent((event) => {
+    if (jsonProperty(event, 'event') === TOOL_RELAY_FRONT_EVENT) {
+      const payload = jsonProperty(event, 'payload')
+      const ended = jsonProperty(payload, 'keptEnded')
+      if (typeof ended === 'string' || jsonProperty(payload, 'keptChanged') === true) {
+        keptWatchers
+          .get(client.getDaemonIdentity()?.launchNonce ?? '')
+          ?.forEach((wake) => wake(typeof ended === 'string' ? ended : undefined))
+      }
     }
   })
 }

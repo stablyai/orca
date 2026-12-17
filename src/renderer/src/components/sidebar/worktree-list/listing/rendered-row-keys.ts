@@ -1,4 +1,4 @@
-import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { workspaceRowKey } from './renderable-rows'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 
@@ -18,7 +18,7 @@ export function hasRenderedSidebarRowKey(
       }
     } else if (row.type === 'folder-workspace') {
       if (
-        getFolderWorkspaceHostIdentity(row.folderWorkspace) === rowKey ||
+        workspaceRowKey(row) === rowKey ||
         folderWorkspaceKey(row.folderWorkspace.id) === rowKey
       ) {
         return true
@@ -47,7 +47,7 @@ export function collectRenderedSidebarRowKeys(sectionRows: readonly HostSectionR
     } else if (row.type === 'item') {
       keys.add(row.rowKey)
     } else if (row.type === 'folder-workspace') {
-      keys.add(getFolderWorkspaceHostIdentity(row.folderWorkspace))
+      keys.add(workspaceRowKey(row))
       keys.add(folderWorkspaceKey(row.folderWorkspace.id))
     } else if (row.type === 'pending-creation') {
       keys.add(`pending:${row.creationId}`)
