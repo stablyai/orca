@@ -45,7 +45,7 @@ it('never attaches a late preview after its row has completed', async () => {
   expect(attached).toEqual(['b'])
 })
 
-it('reserves the cancellation envelope before admitting a running snapshot', () => {
+it('keeps oversized results unavailable and distinct from cancellation', () => {
   const input = { text: 'x'.repeat(3145693) }
   expect(encodeMcpAppCall({ input, result: null })).toBeNull()
   const smaller = { text: input.text.slice(150) }
@@ -54,10 +54,15 @@ it('reserves the cancellation envelope before admitting a running snapshot', () 
     input: smaller,
     result: { content: [{ type: 'text', text: 'y'.repeat(256) }] }
   })
-  expect(encoded?.cancelled).toBe(true)
-  expect(encoded?.bytes.toString()).toContain(
-    '"cancelled":"The tool result exceeds the app size limit."'
-  )
+  expect(encoded?.cancelled).toBe(false)
+  expect(JSON.parse(encoded!.bytes.toString())).toEqual({
+    input: null,
+    unavailable: true,
+    result: {
+      isError: true,
+      content: [{ type: 'text', text: 'The tool result exceeds the app size limit.' }]
+    }
+  })
 })
 
 it('terminates published previews on settlement or loss of the snapshot store', async () => {
@@ -226,12 +231,14 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     }
     expect(saved.viewId).toBe(fallback.viewId)
     expect(saved.revision).not.toBe(fallback.revision)
-    expect((await readMcpAppSnapshot(saved))?.result).toEqual(result)
+    expect(await readMcpAppSnapshot(saved, false)).toMatchObject({ input: {}, result, html: '' })
+    expect((await readMcpAppSnapshot(app))?.input).toBeNull()
     const failed = await finishMcpAppSnapshot(app, { ...result, isError: true })
     if (!failed) {
       throw new Error('Missing diagnostic snapshot')
     }
     expect(await hasSuccessfulMcpAppResult(app)).toBe(false)
+    expect((await readMcpAppSnapshot(failed))?.input).toBeNull()
     expect(await hasSuccessfulMcpAppResult(failed)).toBe(false)
     expect(await hasSuccessfulMcpAppResult(saved)).toBe(true)
   } finally {

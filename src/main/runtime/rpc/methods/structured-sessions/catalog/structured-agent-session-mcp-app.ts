@@ -107,6 +107,9 @@ const notAnApp = (): never => {
   throw new Error('This tool call has no app.')
 }
 
+// Only HTML is needed beyond page one. Retain at most four bounded documents, never tool data.
+const pagedHtml = new Map<string, string>()
+
 export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
   // A chat's viewers see its rows, not the apps' inputs and raw results, which a row bounds.
   defineMethod({
@@ -143,7 +146,22 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       if (checkPreview && resolved.previewState === 'running') {
         return { ok: true, snapshot: { html: '', input: null, result: null, preview: true } }
       }
-      const snapshot = await readMcpAppSnapshot(resolved)
+      const pageKey =
+        !checkPreview && htmlOffset !== undefined && app.revision
+          ? JSON.stringify([
+              sessionId,
+              itemId,
+              viewId,
+              app.legacyRow,
+              app.revision,
+              resolved.documentPath
+            ])
+          : undefined
+      const html = pageKey && htmlOffset ? pagedHtml.get(pageKey) : undefined
+      const snapshot =
+        html !== undefined
+          ? { html, input: null, result: null }
+          : await readMcpAppSnapshot(resolved, !checkPreview)
       if (!snapshot) {
         return { ok: false, reason: 'gone' }
       }
@@ -152,15 +170,23 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           ok: true,
           snapshot: {
             html: '',
-            input: null,
+            input: snapshot.input,
             result: snapshot.result,
             cancelled: snapshot.cancelled,
             unavailable: snapshot.unavailable
           }
         }
       }
-      if (htmlOffset !== undefined && app.revision) {
-        return mcpAppDocumentPage(snapshot, app.revision, htmlOffset)
+      if (pageKey && htmlOffset !== undefined && app.revision) {
+        const page = mcpAppDocumentPage(snapshot, app.revision, htmlOffset)
+        pagedHtml.delete(pageKey)
+        if (page.ok && htmlOffset + page.snapshot.html.length < snapshot.html.length) {
+          pagedHtml.set(pageKey, snapshot.html)
+          if (pagedHtml.size > 4) {
+            pagedHtml.delete(pagedHtml.keys().next().value!)
+          }
+        }
+        return page
       }
       if (app.revision && Buffer.byteLength(JSON.stringify(snapshot)) > 3 * 1024 * 1024) {
         return { ok: false, reason: 'gone' }

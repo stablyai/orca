@@ -157,7 +157,7 @@ export async function hasSuccessfulMcpAppResult(app: AgentJournalMcpApp): Promis
   try {
     await store.whenWritten(app.snapshotPath)
     const call: unknown = JSON.parse(await readFile(app.snapshotPath, 'utf8'))
-    if (!isRecord(call) || call.cancelled) {
+    if (!isRecord(call) || call.cancelled || call.unavailable) {
       return false
     }
     const { result } = call
@@ -171,9 +171,34 @@ export async function hasSuccessfulMcpAppResult(app: AgentJournalMcpApp): Promis
   }
 }
 
-/** Only this app's files inside this host's store; null for any other path or a gone file. */
+type SnapshotRow = Pick<
+  AgentJournalMcpApp,
+  'snapshotPath' | 'documentPath' | 'cancelled' | 'previewState'
+>
+
+// A preview may already run server scripts. Only a successful call releases its arguments.
 export async function readMcpAppSnapshot(
-  app: Pick<AgentJournalMcpApp, 'snapshotPath' | 'documentPath' | 'cancelled' | 'previewState'>
+  app: SnapshotRow,
+  includeHtml = true
+): Promise<McpAppSnapshot | null> {
+  const snapshot = await readStoredSnapshot(app, includeHtml)
+  if (
+    snapshot &&
+    (app.previewState ||
+      snapshot.cancelled ||
+      snapshot.unavailable ||
+      !snapshot.result ||
+      snapshot.result.isError)
+  ) {
+    snapshot.input = null
+  }
+  return snapshot
+}
+
+/** Only this app's files inside this host's store; null for any other path or a gone file. */
+async function readStoredSnapshot(
+  app: SnapshotRow,
+  includeHtml: boolean
 ): Promise<McpAppSnapshot | null> {
   const store = getAgentSessionAttachmentStore()
   const inStore = (path: string, extension: string): boolean =>
@@ -187,7 +212,7 @@ export async function readMcpAppSnapshot(
   try {
     const [call, html] = await Promise.all([
       readFile(app.snapshotPath, 'utf8').then((text): unknown => JSON.parse(text)),
-      readFile(app.documentPath, 'utf8')
+      includeHtml ? readFile(app.documentPath, 'utf8') : ''
     ])
     return isRecord(call)
       ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this host wrote it from a checked snapshot.
@@ -237,11 +262,16 @@ export function encodeMcpAppCall(
   // Never send truncated JSON, or leave the guest waiting for an oversized result.
   const fallback = JSON.stringify({
     ...call,
-    result: null,
-    cancelled: oversize
+    input: null,
+    ...(call.cancelled
+      ? { result: null, cancelled: 'The tool call was cancelled.' }
+      : {
+          result: { isError: true, content: [{ type: 'text', text: oversize }] },
+          unavailable: true
+        })
   })
   return Buffer.byteLength(fallback) <= MCP_APP_MAX_SNAPSHOT_BYTES
-    ? { bytes: Buffer.from(fallback), cancelled: true }
+    ? { bytes: Buffer.from(fallback), cancelled: !!call.cancelled }
     : null
 }
 
@@ -252,7 +282,7 @@ export async function finishMcpAppSnapshot(
   cancelled?: string
 ): Promise<AgentJournalMcpApp | null> {
   const store = getAgentSessionAttachmentStore()
-  const snapshot = await readMcpAppSnapshot(app)
+  const snapshot = await readStoredSnapshot(app, false)
   if (!store || !snapshot) {
     return null
   }
