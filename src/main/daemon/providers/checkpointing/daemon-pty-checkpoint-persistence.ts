@@ -1,10 +1,54 @@
 import { foldDurableHistorySnapshot } from './daemon-durable-history-snapshot'
 import { DaemonPtyCheckpointScheduler } from './daemon-pty-checkpoint-scheduler'
+import { logSleepFolderRead, readDaemonWslSleepCwdWithFacts } from '../wsl/daemon-wsl-sleep-cwd'
+import { FinalCheckpointWaitExpiredError } from '../adapter/daemon-pty-lifecycle-errors'
 import { readDaemonLiveSleepCwd } from '../adapter/daemon-live-sleep-cwd'
 import type { SnapshotCheckpointResult } from '../adapter/daemon-pty-runtime-state'
 import type { GetSnapshotResult, TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
 
 export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpointScheduler {
+  protected async checkpointForSleep(id: string, deadlineMs?: number): Promise<void> {
+    const sleepWslDistro = this.wslDistrosBySessionId.get(id)
+    const sleepPaneKey = this.wslPaneKeysBySessionId.get(id)
+    const live = this.activeSessionIds.has(id)
+    const startedAt = Date.now()
+    const read =
+      sleepWslDistro && sleepPaneKey
+        ? // A live pane's own wsl.exe keeps its distro running.
+          await readDaemonWslSleepCwdWithFacts(
+            { paneKey: sleepPaneKey, wslDistro: sleepWslDistro, live },
+            deadlineMs
+          )
+        : { cwd: live ? await readDaemonLiveSleepCwd(this.client, id, deadlineMs) : null }
+    const sleepCwd = read.cwd
+    // Device runs need to see why a WSL pane woke at its spawn folder (awin 5e).
+    const sleepFolder = {
+      wslDistro: sleepWslDistro,
+      paneKey: sleepPaneKey,
+      live,
+      elapsedMs: Date.now() - startedAt
+    }
+    logSleepFolderRead(id, read, sleepFolder)
+    const committed = await this.runExclusiveCheckpoint(
+      async () => {
+        // Set inside: a caller past its deadline leaves this checkpoint running without it.
+        if (sleepCwd) {
+          this.probedShellCwds.set(id, sleepCwd)
+        }
+        try {
+          await this.checkpointSessions([id], { final: true, teardown: true })
+        } finally {
+          this.probedShellCwds.delete(id)
+        }
+      },
+      { callerDeadlineMs: deadlineMs }
+    )
+    // Caller timeout leaves the checkpoint running; preserve the live PTY until recovery data is verified.
+    if (!committed) {
+      throw new FinalCheckpointWaitExpiredError(id)
+    }
+  }
+
   // Defer without appending so cooldown preserves a consistent log prefix; keep the session dirty for retry.
   protected async writeSessionCheckpoint(
     sessionId: string,

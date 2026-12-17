@@ -1,5 +1,6 @@
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { SessionMeta } from '../storage/terminal-history-metadata'
+import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import type { TerminalModes } from '../../protocol/terminal-modes'
 import type { TerminalOwner } from '../../../../shared/terminal/pty/lifecycle/terminal-owner'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
@@ -34,6 +35,8 @@ export type ColdRestoreDetection =
       sessionId: string
       restoreInfo: ColdRestoreInfo
       hasUnreadableRecovery: boolean
+      /** Only a successfully replayed torn log can be compared with the surviving daemon. */
+      matchesLive?: (live: TerminalSnapshot | null) => boolean
       /** No snapshot recorded a folder, so `restoreInfo.cwd` is where the session started. */
       cwdFromSpawn?: true
     }
@@ -42,6 +45,7 @@ export type ColdRestoreDetection =
 export type IncrementalLogRestore = {
   restoreInfo: ColdRestoreInfo | null
   readFailed: boolean
+  matchesLive?: (live: TerminalSnapshot | null) => boolean
   cwdFromSpawn?: true
   /** A continuation took over the replay, so no restore info was serialized. */
   continued?: true
@@ -111,6 +115,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
   log: TerminalHistoryLogContents
   wslDistro?: string
   continueLogReplay?: IncrementalLogReplayContinuation
+  liveScrollbackRows?: number
 }): Promise<IncrementalLogRestore> {
   const { meta, checkpoint, log, wslDistro, continueLogReplay } = opts
   let emulator: DurableHistoryReplayEmulator | undefined
@@ -167,6 +172,10 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
         meta
       ),
       readFailed: log.truncatedTail,
+      matchesLive:
+        log.truncatedTail && opts.liveScrollbackRows !== undefined
+          ? emulator.captureLiveComparison(snapshot, opts.liveScrollbackRows)
+          : undefined,
       ...(cwd === null ? { cwdFromSpawn: true } : {})
     }
   } catch (error) {

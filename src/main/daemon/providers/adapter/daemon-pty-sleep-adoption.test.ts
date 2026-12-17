@@ -1,4 +1,6 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
+import { readFile, truncate } from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   decodeTerminalStreamFrame,
@@ -196,5 +198,63 @@ it.each(['reattach', 'Sleep'])(
       scrollbackAnsi: expect.stringContaining('OLDEST'),
       snapshotAnsi: expect.stringContaining('LATEST SCREEN')
     })
+  }
+)
+
+it.each(['matching', 'newer'])(
+  'protects a torn resize log when retrying Sleep with %s live output',
+  async (state) => {
+    const { adapter, options, subprocess } = harness
+    const history = adapter.getHistoryManager()!
+    const first = `OLDEST\r\n${'saved\r\n'.repeat(1_499)}`
+    const last = 'COMPLETE\r\n'
+    await history.openSession(id, { cwd: '', ...grid })
+    await history.appendIncrements(id, 1, [{ kind: 'output', data: first }])
+    await history.appendIncrements(id, 2, [
+      { kind: 'output', data: last },
+      { kind: 'resize', ...grid }
+    ])
+    history.suspendSession(id)
+    const path = join(options.historyPath, id, 'output.log')
+    const prefix = (await readFile(path)).subarray(0, -1)
+    await truncate(path, prefix.length)
+
+    const client = new DaemonClient(options)
+    const sleep = () => adapter.shutdown(id, { keepHistory: true, immediate: true })
+    try {
+      await client.ensureConnected()
+      subprocess.emitData(first)
+      await client.request('takePendingOutput', { sessionId: id })
+      subprocess.emitData(last)
+      await client.request('resize', { sessionId: id, ...grid })
+      await client.request('takePendingOutput', { sessionId: id })
+      await expect(sleep()).rejects.toThrow()
+      expect(await adapter.probePtyLiveness(id)).toBe(true)
+
+      vi.mocked(emulatorLoader.loadHeadlessEmulator).mockResolvedValue(
+        await import('../../emulation/headless-emulator-entry')
+      )
+      if (state === 'newer') {
+        subprocess.emitData('UNSAVED\r\n')
+        await expect(sleep()).rejects.toThrow()
+        expect(await adapter.probePtyLiveness(id)).toBe(true)
+        expect(await client.request('takePendingOutput', { sessionId: id })).toMatchObject({
+          seq: 3,
+          records: [{ kind: 'output', data: 'UNSAVED\r\n' }]
+        })
+      } else {
+        await sleep()
+        expect(await adapter.probePtyLiveness(id)).toBe(false)
+        const wake = await adapter.spawn({ sessionId: id, ...grid })
+        expect(wake.coldRestore?.scrollback).toContain('OLDEST')
+        expect(wake.coldRestore?.scrollback).toContain('COMPLETE')
+      }
+      expect(history.hasWriter(id)).toBe(false)
+      const preserved = await readFile(path)
+      expect(preserved).toHaveLength(prefix.length)
+      expect(preserved.equals(prefix)).toBe(true)
+    } finally {
+      client.disconnect()
+    }
   }
 )

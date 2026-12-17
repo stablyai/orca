@@ -45,6 +45,8 @@ const coldRestoreReplaySemaphore = new PrioritySemaphore(1)
 
 type ColdRestoreDetectionOptions = {
   ignoreCleanEnd?: boolean
+  /** Sleep can verify a torn log against the daemon’s shorter scrollback window. */
+  liveScrollbackRows?: number
   wslDistro?: string
   /** Offered the log replay instead of its serialization; a taken-over replay detects nothing. */
   continueLogReplay?: IncrementalLogReplayContinuation
@@ -119,8 +121,7 @@ export class HistoryReader {
       sessionDir,
       meta,
       checkpoint,
-      opts?.wslDistro,
-      opts?.continueLogReplay
+      opts
     )
     if (logRestore.continued) {
       return { status: 'none' }
@@ -131,6 +132,9 @@ export class HistoryReader {
         sessionId,
         restoreInfo: logRestore.restoreInfo,
         hasUnreadableRecovery: checkpointReadFailed || logRestore.readFailed,
+        ...(!checkpointReadFailed && logRestore.matchesLive
+          ? { matchesLive: logRestore.matchesLive }
+          : {}),
         ...(logRestore.cwdFromSpawn ? { cwdFromSpawn: true } : {})
       }
     }
@@ -235,8 +239,7 @@ export class HistoryReader {
     sessionDir: string,
     meta: SessionMeta,
     checkpoint: TerminalCheckpointFile | null,
-    wslDistro?: string,
-    continueLogReplay?: IncrementalLogReplayContinuation
+    opts?: ColdRestoreDetectionOptions
   ): Promise<IncrementalLogRestore> {
     const logPath = join(sessionDir, 'output.log')
     try {
@@ -272,14 +275,7 @@ export class HistoryReader {
         return { restoreInfo: null, readFailed: true }
       }
 
-      return await coldRestoreInfoFromIncrementalLog({
-        sessionId,
-        meta,
-        checkpoint,
-        log,
-        wslDistro,
-        continueLogReplay
-      })
+      return await coldRestoreInfoFromIncrementalLog({ ...opts, sessionId, meta, checkpoint, log })
     } finally {
       release()
     }
