@@ -138,17 +138,18 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
-  const settings = args.runtime.requireStore().getSettings()
+  const settings = applyAgentCopyById(
+    args.runtime.requireStore().getSettings(),
+    args.launchPreferences?.agentCopy
+  )
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
   const selection = requested?.model
     ? supportedStructuredSeedOptions(
         args.agent,
-        // A copy's own saved effort for the model, as a chat founded as that copy would seed it.
-        structuredLaunchModelSeedOptions(
-          applyAgentCopyById(settings, args.launchPreferences?.agentCopy),
-          args.agent,
-          { ...requested, model: requested.model }
-        )
+        structuredLaunchModelSeedOptions(settings, args.agent, {
+          ...requested,
+          model: requested.model
+        })
       )
     : requested
   const support = agentChatPermissionModes(args.agent)
