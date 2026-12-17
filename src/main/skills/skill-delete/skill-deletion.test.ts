@@ -11,7 +11,7 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SkillDeleteRequest } from '../../../shared/skills/deletion/skill-delete-contract'
 import { deleteSkills } from './skill-deletion'
 
@@ -27,7 +27,12 @@ import { skillDeleteJournalPath } from './skill-delete-recovery'
 
 const roots: string[] = []
 
+beforeEach(() => {
+  vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+})
+
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
   vi.restoreAllMocks()
 })
