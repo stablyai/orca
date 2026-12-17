@@ -43,6 +43,24 @@ export function markIncarnationProvenStopped(
   }
 }
 
+export function retainUnprovenGuard(
+  tracker: DaemonDeathTracker,
+  candidate: ObservedIncarnation
+): void {
+  if (candidate.pid === null || (candidate.key && tracker.provenStoppedKeys.has(candidate.key))) {
+    return
+  }
+  const prev =
+    tracker.lastUnprovenGuard &&
+    (!tracker.lastUnprovenGuard.key ||
+      !tracker.provenStoppedKeys.has(tracker.lastUnprovenGuard.key))
+      ? tracker.lastUnprovenGuard
+      : null
+  tracker.lastUnprovenGuard = prev
+    ? pickNewerCandidate(prev, candidate, tracker.observedOrderByKey)
+    : candidate
+}
+
 export function noteObservedOrder(
   tracker: DaemonDeathTracker,
   inc: ObservedIncarnation | null | undefined,

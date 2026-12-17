@@ -99,6 +99,8 @@ export function retireProvenIncarnation(
   markKeyRetired(tracker, retired.key)
   if (options?.provenStopped !== false) {
     match.markIncarnationProvenStopped(tracker, retired)
+  } else {
+    match.retainUnprovenGuard(tracker, retired)
   }
   for (const item of tracker.pending) {
     if (match.sameObservedIncarnation(item, retired)) {

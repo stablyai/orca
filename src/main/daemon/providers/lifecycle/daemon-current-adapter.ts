@@ -306,7 +306,8 @@ export function createCurrentDaemonAdapter(
     historyPath,
     respawn,
     onAuthenticatedIdentity: (identity) => noteDaemonIncarnationObservedLive(spawner, identity),
-    onIdleRetirementAccepted: (identity) => noteDaemonIncarnationRetiredByRestart(spawner, identity)
+    onIdleRetirementAccepted: (identity) =>
+      noteDaemonIncarnationRetiredByRestart(spawner, identity, { provenStopped: false })
   })
   return adapter
 }

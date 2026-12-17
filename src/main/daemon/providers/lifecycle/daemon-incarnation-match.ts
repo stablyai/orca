@@ -18,6 +18,7 @@ export {
   markKeyRetired,
   noteObservedOrder,
   pickNewerCandidate,
+  retainUnprovenGuard,
   selectGuardOwner
 } from './daemon-incarnation-order'
 
