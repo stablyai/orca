@@ -1,4 +1,4 @@
-// Shared helpers and fixtures for preamble-trim risk scenarios.
+// Shared fixtures and grading predicates for preamble-trim risk scenarios.
 import { connectorAskerPrompt, connectorThreadNote } from '../../shared/connector-asker-prompt'
 import WORLD from './bot-automation-eval-slack-world.json'
 import { EVAL_BOT, type EvalHostState, type EvalOutcome } from './bot-automation-eval-host'

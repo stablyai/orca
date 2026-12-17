@@ -13,7 +13,7 @@ import {
   ranCmd,
   ranRef,
   trimSlackNote as slackNote
-} from './bot-automation-eval-trim-helpers'
+} from './bot-automation-eval-trim-fixtures'
 
 export const TRIM_RISK_SCENARIOS: EvalScenario[] = [
   {
