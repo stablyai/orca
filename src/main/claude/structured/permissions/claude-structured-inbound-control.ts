@@ -15,6 +15,7 @@ import { claudeElicitationForm } from './claude-mcp-elicitation'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import type { ClaudeStreamJsonConnectionHandlers } from '../../claude-stream-json-connection'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
+import type { ClaudeInitProof } from '../startup/claude-structured-init-proof'
 import { claudeLaunchSkipsPermissions } from '../launch/claude-structured-spawn-options'
 import {
   createClaudeFullAccessPolicy,
@@ -41,6 +42,9 @@ export type ClaudePermissionCallbackDeps = {
   fullAccessAt: (requestId: string) => boolean
   /** A read-only session has no chat to answer a prompt, so every request is refused at once. */
   readOnly?: ReadOnlySessionMode | null
+  /** Which session this process must prove it runs; no request is allowed or asked before that proof.
+   *  Absent: the caller already proves the session another way, so requests go straight through. */
+  initProof?: Pick<ClaudeInitProof, 'proven' | 'promise'>
 }
 
 /** Questions and plan approval need the user's answer, not a permission; Full access never answers them. */
@@ -52,6 +56,14 @@ function needsUserAnswer(toolName: string, options: Parameters<CanUseTool>[2]): 
     USER_ANSWERED_TOOLS.has(toolName) ||
     ('requiresUserInteraction' in options && options.requiresUserInteraction === true)
   )
+}
+
+function denyResult(message: string, toolUseId: string | undefined): PermissionResult {
+  return {
+    behavior: 'deny',
+    message,
+    ...(toolUseId ? { toolUseID: toolUseId } : {})
+  }
 }
 
 function denySafeResult(toolUseId: string | undefined): PermissionResult {
@@ -104,13 +116,33 @@ function awaitClaudePromptAnswer<R extends ClaudePromptReply>(
   })
 }
 
+/** The SDK answers requests from its reader while identity frames queue behind Orca's consumer, so a request
+ *  can outrun the proof ahead of it on the wire. It waits for that proof; a refusal or a failed child denies it. */
+function waitForClaudeSessionProof(
+  promise: Promise<unknown>,
+  options: Parameters<CanUseTool>[2],
+  answer: () => PermissionResult | Promise<PermissionResult | null>
+): Promise<PermissionResult | null> {
+  return promise.then(
+    // A request cancelled while it waited is never answered or asked.
+    () => (options.signal.aborted ? null : answer()),
+    () =>
+      options.signal.aborted
+        ? null
+        : denyResult(
+            'Orca could not confirm which Claude session made this request.',
+            options.toolUseID
+          )
+  )
+}
+
 /** Malformed requests are denied; provider cancellation forgets the callback without replying. */
 export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDeps): {
   canUseTool: CanUseTool
   onUserDialog: OnUserDialog
   onElicitation: OnElicitation
 } {
-  const canUseTool: CanUseTool = (toolName, input, options) => {
+  const answer: CanUseTool = (toolName, input, options) => {
     const fullAccess = deps.fullAccessAt(options.requestId)
     const echoed = options.toolUseID ? { toolUseID: options.toolUseID } : {}
     if (deps.readOnly) {
@@ -160,6 +192,15 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
       })
     ).then((reply) => (reply === undefined ? DECLINED : reply))
   }
+
+  const canUseTool: CanUseTool = (toolName, input, options) =>
+    deps.initProof
+      ? deps.initProof.proven()
+        ? answer(toolName, input, options)
+        : waitForClaudeSessionProof(deps.initProof.promise, options, () =>
+            answer(toolName, input, options)
+          )
+      : answer(toolName, input, options)
 
   const onUserDialog: OnUserDialog = () => Promise.resolve({ behavior: 'cancelled' })
 
