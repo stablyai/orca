@@ -57,3 +57,21 @@ it('words each failure as the cloud does, without mentions', () => {
     'Scout is paused. Ask the bot’s owner to turn it back on.'
   ])
 })
+
+it('names the model a weeklyModel limit counts against', () => {
+  const mac = { botName: 'Scout', platform: 'darwin' }
+  expect(
+    connectorFailureSentence(
+      {
+        category: 'usage_limit',
+        agentName: 'Claude Code',
+        usageLimit: { window: 'weeklyModel', resetsAt: AT + 72 * HOUR, model: 'Fable' },
+        timeZone: 'UTC'
+      },
+      mac,
+      AT
+    )
+  ).toBe(
+    'The bot’s owner’s Claude Code account hit its weekly Fable limit until Fri 12:00 PM UTC. Send again then.'
+  )
+})
