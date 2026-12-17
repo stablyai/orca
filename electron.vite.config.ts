@@ -276,6 +276,8 @@ export const electronViteConfig: UserConfig = {
       }
     },
     plugins: [
+      // The server packs this output as its browser client, so a dark build must be marked here too.
+      createDarkBuildMarkerPlugin(),
       react(reactPluginOptions()),
       tailwindcss(),
       createRendererCssSupportedFallbacksPlugin(),

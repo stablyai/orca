@@ -94,7 +94,7 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
     target.endsWith('-musl') ? 'musl' : 'glibc'
   )
   // Slots built before the browser client moved into the server have no web file list.
-  const webClient = existsSync(join(directory, ORCAD_WEB_CLIENT_FILES))
+  const webClient = (await pathExists(ORCAD_WEB_CLIENT_FILES))
     ? orcadWebClientFilenames(await readFile(join(directory, ORCAD_WEB_CLIENT_FILES), 'utf8'))
     : []
   const filenames = orcadArtifactFilenames(

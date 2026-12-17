@@ -1,4 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { compareCodeUnits } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import {
@@ -7,6 +8,10 @@ import {
   orcadWebClientFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-web-client-artifacts.ts'
 import { readOrcadMobileWebAssetFilenames } from './orcad-mobile-web-bundle.mjs'
+
+const { assertNoDarkOutputOfOffSwitches } = createRequire(import.meta.url)(
+  '../../../dark-build-switches.cjs'
+)
 
 const ROOT = join(import.meta.dirname, '../../../..')
 const RENDERER_DIR = join(ROOT, 'out', 'renderer')
@@ -18,6 +23,8 @@ export function stageOrcadWebClient(outputDir, rendererDir = RENDERER_DIR) {
     console.log(`[orcad] no ${filesPath}; building without the paired browser client`)
     return
   }
+  // The release template refuses the variable itself.
+  assertNoDarkOutputOfOffSwitches([rendererDir])
   const filesText = readFileSync(filesPath, 'utf8')
   const prefix = `${ORCAD_WEB_CLIENT_DIR}/`
   for (const filename of orcadWebClientFilenames(filesText)) {
