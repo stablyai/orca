@@ -199,11 +199,13 @@ describe('hang watchdog sleep vs starvation across linux, darwin, and win32', ()
     try {
       // Stall at 10 s, then real Mac sleep (60 s gap WITH suspend receipt): ends stall by sleep, 0 hangs.
       await vi.advanceTimersByTimeAsync(10_000)
-      await writes.waitForCount(1)
+      // Separate the initial marker and its context from the suspend receipt so writes cannot coalesce.
+      await writes.waitForCount(2)
       send({ type: 'power-event', event: 'suspend', observedAt: Date.now() })
+      await writes.waitForCount(3)
       vi.setSystemTime(Date.now() + 60_000)
       await vi.advanceTimersByTimeAsync(5_000)
-      await writes.waitForCount(3)
+      await writes.waitForCount(4)
       const afterSleep = writes.readObservations()?.observations ?? []
       expect(captureCount).toBe(0)
       expect(afterSleep[0]?.tier).toBe('stall')

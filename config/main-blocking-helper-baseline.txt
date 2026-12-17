@@ -102,10 +102,10 @@
 1 src/main/bots/sharing/bot-share-picks-store.ts
 3 src/main/bots/sharing/bot-share-sources.ts
 1 src/main/bots/team-share/bot-share-phone-credentials.ts # per phone key removal writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
-4 src/main/bots/tool-oauth/bot-tool-credential-source.ts
+5 src/main/bots/tool-oauth/bot-tool-credential-source.ts # +1: endRefusedBotToolSignIn, once per sign-in the app refuses right after a refresh
 1 src/main/bots/tool-oauth/bot-tool-oauth-revoke.ts
 4 src/main/bots/tool-oauth/bot-tool-oauth-sign-in.ts
-12 src/main/bots/tool-oauth/bot-tool-oauth-tokens.ts
+14 src/main/bots/tool-oauth/bot-tool-oauth-tokens.ts # +2: loseGrant, the existing lost-grant commit shared with the refused-fresh-token path (failure only)
 3 src/main/bots/tool-oauth/bot-tool-owned-sign-in.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
 3 src/main/bots/tool-oauth/bot-tool-sign-in-attempts.ts
 7 src/main/bots/tool-oauth/bot-tool-sign-in-flows.ts
@@ -841,11 +841,12 @@
 2 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts # journal legacy retirement: <=2 reads of the small (64 KiB-capped) profile lock file per attempt; attempts back off 1m->1h and stop once retired or refused
 14 src/main/orcad/instance-lock/orcad-instance-lock-reclaim.ts
 1 src/main/orcad/instance-lock/orcad-instance-lock-record.ts
-20 src/main/orcad/instance-lock/orcad-instance-lock.ts
+24 src/main/orcad/instance-lock/orcad-instance-lock.ts # one-shot orcad start: lock acquisition is synchronous by design; +4 for the ended-PID-namespace reclaim (WSL distro restarted by wsl --terminate)
 1 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
+8 src/main/orcad/instance-lock/orcad-lock-ended-pid-namespace.ts # one-shot orcad start and the stale-lock reclaim tool: WSL checks and the /proc namespace view, only for a same-boot lock from another PID namespace; status reads place processes whose ns link is unreadable (systemd --user)
 2 src/main/orcad/instance-lock/orcad-lock-holder-locality.ts
 7 src/main/orcad/instance-lock/orcad-process-start-time.ts
-12 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts
+13 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts # one-shot CLI reclaim tool: +1 for the ended-PID-namespace verdict a normal WSL host start would reach
 1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts
 2 src/main/orcad/launcher.ts
 10 src/main/orcad/main.ts # +1 one-shot: `--orcad-native-preflight` prints one report and exits; the same node-pty check ran before behind a dynamic import this ratchet could not see
