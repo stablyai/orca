@@ -5,7 +5,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import { Store } from '../../persistence/loading-store/store'
-import { parseSshConfig } from '../config/ssh-config-parser'
+import * as parser from '../config/ssh-config-parser'
 import * as reader from '../config/ssh-config-worker-client'
 import { SshConnectionStore } from './ssh-connection-store'
 
@@ -27,13 +27,17 @@ function createProfile(): Store {
 }
 
 function config(text: string) {
-  return { text, hosts: parseSshConfig(text) }
+  return { text, hosts: parser.parseSshConfig(text) }
 }
 
 function holdFirstRead(first: string, next: string) {
   const started = Promise.withResolvers<void>()
   const resume = Promise.withResolvers<void>()
-  const read = vi.spyOn(reader, 'readSshConfigForImport').mockResolvedValue(config(next))
+  const current = vi.spyOn(parser, 'loadUserSshConfigWithText').mockReturnValue(config(first))
+  const read = vi.spyOn(reader, 'readSshConfigForImport').mockImplementation(async () => {
+    current.mockReturnValue(config(next))
+    return config(next)
+  })
   read.mockImplementationOnce(async () => {
     started.resolve()
     await resume.promise
@@ -41,6 +45,7 @@ function holdFirstRead(first: string, next: string) {
   })
   onTestFinished(() => {
     resume.resolve()
+    current.mockRestore()
     read.mockRestore()
   })
   return { started: started.promise, resume: resume.resolve }
@@ -116,10 +121,14 @@ it('keeps later removals suppressed when a failed read releases a queued restore
   const old = new SshConnectionStore(store)
   const target = old.addTarget({ label: 'alpha', host: 'alpha', port: 22, username: 'fixture' })
   store.addDeletedSshConfigAlias('beta')
+  const current = vi
+    .spyOn(parser, 'loadUserSshConfigWithText')
+    .mockReturnValue(config('Host alpha\nHost beta'))
   const read = vi
     .spyOn(reader, 'readSshConfigForImport')
     .mockResolvedValue(config('Host alpha\nHost beta'))
   onTestFinished(() => {
+    current.mockRestore()
     read.mockRestore()
   })
   const failure = Promise.withResolvers<never>()
@@ -282,3 +291,34 @@ it('allows queued imports to advance a route through a passphrase hint update', 
   })
   await rebound.refreshSshRouteSnapshot()
 })
+
+it.each(['existing', 'removed', 'new'])(
+  'rejects stale config before changing a %s target',
+  async (mode) => {
+    const store = createProfile()
+    const registry = new SshConnectionStore(store)
+    if (mode !== 'new') {
+      const target = registry.addTarget({
+        label: 'alpha',
+        configHost: 'alpha',
+        source: 'ssh-config',
+        host: '127.0.0.1',
+        port: 22,
+        username: 'fixture'
+      })
+      if (mode === 'removed') {
+        registry.removeTarget(target.id)
+      }
+    }
+    const before = structuredClone(registry.listTargets())
+    const held = holdFirstRead('Host alpha\n HostName 127.0.0.2', '')
+    const pending = registry.importFromSshConfig({ reAdopt: true })
+    await held.started
+    vi.mocked(parser.loadUserSshConfigWithText).mockReturnValue(config(''))
+    held.resume()
+    await expect(pending).rejects.toThrow('SSH config changed')
+    expect(registry.listSuppressedSshConfigAliases()).toEqual(mode === 'removed' ? ['alpha'] : [])
+    await registry.importFromSshConfig()
+    expect(registry.listTargets()).toEqual(before)
+  }
+)

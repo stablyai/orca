@@ -17,14 +17,16 @@ function configFields(candidate: SshTarget) {
   }
 }
 
-function changesSshConfigFields(target: SshTarget, updates: Partial<SshTarget>): boolean {
-  const fields = configFields(target)
-  return (
-    ('source' in updates && updates.source !== target.source) ||
-    (Object.keys(fields) as (keyof typeof fields)[]).some(
-      (key) => key in updates && updates[key] !== fields[key]
-    )
-  )
+function changesSshConfigFields<T extends object>(
+  fields: T,
+  updates: Partial<NoInfer<T>>
+): boolean {
+  for (const key in fields) {
+    if (Object.hasOwn(updates, key) && updates[key] !== fields[key]) {
+      return true
+    }
+  }
+  return false
 }
 
 export function sshConfigTargetUpdate(
@@ -34,16 +36,15 @@ export function sshConfigTargetUpdate(
 ) {
   const nextFields = configFields(candidate)
   // Skip unchanged writes/reports; stamp legacy imports as config-managed once.
-  const keys = Object.keys(nextFields) as (keyof typeof nextFields)[]
   const isDirty =
-    existing.source !== 'ssh-config' || keys.some((key) => existing[key] !== nextFields[key])
+    existing.source !== 'ssh-config' || changesSshConfigFields(configFields(existing), nextFields)
   if (!isDirty) {
     return null
   }
   if (
     !original ||
     original.source !== existing.source ||
-    keys.some((key) => original[key] !== existing[key])
+    changesSshConfigFields(configFields(original), configFields(existing))
   ) {
     return 'conflict' as const
   }
@@ -77,7 +78,11 @@ export function rememberSshEdit(
   previous?: SshTarget,
   updates?: Partial<SshTarget>
 ): void {
-  if (updates && (!previous || !changesSshConfigFields(previous, updates))) {
+  if (
+    updates &&
+    (!previous ||
+      !changesSshConfigFields({ ...configFields(previous), source: previous.source }, updates))
+  ) {
     return
   }
   for (const originals of waiting.get(store) ?? []) {
