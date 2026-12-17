@@ -13,7 +13,8 @@ export type BotTurnLists = {
   scope?: readonly string[]
 }
 
-export type BotListReceipt = { chats: string; work: string }
+// Only live sends can be revoked. The stored key contains no message IDs.
+export type BotListReceipt = { chats: string; work: string; chatsFrom?: string; workFrom?: string }
 
 const EMPTY = '-'
 const UNKNOWN = '?'
@@ -48,7 +49,23 @@ function listUpdate(
   return before === key ? null : { text: list?.text ?? clear, key }
 }
 
-export function botTurnListsUpdate(before: BotListReceipt, lists: BotTurnLists) {
+function invalidate(before: BotListReceipt, chats: boolean, work: boolean): BotListReceipt {
+  return {
+    chats: chats ? UNKNOWN : before.chats,
+    chatsFrom: chats ? undefined : before.chatsFrom,
+    work: work ? UNKNOWN : before.work,
+    workFrom: work ? undefined : before.workFrom
+  }
+}
+
+export function unrunBotLists(before: BotListReceipt | undefined, id: string) {
+  if (before && (before.chatsFrom === id || before.workFrom === id)) {
+    return invalidate(before, before.chatsFrom === id, before.workFrom === id)
+  }
+  return undefined
+}
+
+export function botTurnListsUpdate(before: BotListReceipt, lists: BotTurnLists, id?: string) {
   const chats = listUpdate(
     before.chats,
     lists.chats,
@@ -60,8 +77,13 @@ export function botTurnListsUpdate(before: BotListReceipt, lists: BotTurnLists) 
   }
   return {
     text: [chats?.text, work?.text].filter(Boolean).join('\n\n'),
-    next: { chats: chats?.key ?? before.chats, work: work?.key ?? before.work },
+    next: {
+      chats: chats?.key ?? before.chats,
+      chatsFrom: chats ? id : before.chatsFrom,
+      work: work?.key ?? before.work,
+      workFrom: work ? id : before.workFrom
+    },
     // A lost acknowledgement invalidates only what this send may have replaced.
-    uncertain: { chats: chats ? UNKNOWN : before.chats, work: work ? UNKNOWN : before.work }
+    uncertain: invalidate(before, !!chats, !!work)
   }
 }

@@ -6,7 +6,7 @@ import {
   botTurnFingerprint as fingerprint,
   readBotMemoryTopics
 } from './bot-turn-memory-update'
-import { botListKey, botTurnListsUpdate } from './bot-turn-lists'
+import { botListKey, botTurnListsUpdate, unrunBotLists } from './bot-turn-lists'
 import type { BotTurnNotes } from './bot-turn-notes'
 import { type BotTurnNoteRead, withNoteGiven } from './bot-active-work'
 import {
@@ -164,6 +164,14 @@ export function createBotTurnContext(
       }
     },
     compactionGeneration,
+    unrun: (sessionId, id) => {
+      const lists = unrunBotLists(given.get(sessionId)?.lists, id)
+      if (!lists) {
+        return undefined
+      }
+      update(sessionId, { lists })
+      return { recentChats: botListKey(lists) }
+    },
     launchUpdate: async (sessionId, message, held) => {
       const stored = await storedAfterTurn(sessionId)
       if (!stored) {
@@ -245,7 +253,7 @@ export function createBotTurnContext(
       const rules = carriesBotFirstRunRules(message)
         ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
         : null
-      const lists = recent && botTurnListsUpdate(entry.lists, recent)
+      const lists = recent && botTurnListsUpdate(entry.lists, recent, clientMessageId)
       const listKeys = lists ? { recentChats: botListKey(lists.next) } : undefined
       const idleKey = unanswered?.idleKey
       const botContextKeys =
@@ -299,16 +307,9 @@ export function createBotTurnContext(
         firstRunEnd.track(sessionId, done)
       }
     },
-    turnEnded: (sessionId, turnId, readItems, writeNote, _ended, recordBotContextKeys) => {
+    turnEnded: (sessionId, turnId, readItems, writeNote, _ended, saveKeys) => {
       const memory = { fs, chats, record, given, update, readTopics, compactionGeneration }
-      const done = endBotTurnMemory(
-        memory,
-        sessionId,
-        turnId,
-        readItems,
-        writeNote,
-        recordBotContextKeys
-      )
+      const done = endBotTurnMemory(memory, sessionId, turnId, readItems, writeNote, saveKeys)
       if (done) {
         turnEnd.track(sessionId, done)
       }

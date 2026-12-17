@@ -51,6 +51,8 @@ export type StructuredAgentSessionTurnContext = {
   /** The host instructions key this session's launch rendered, and whether its start gives them to
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */
   launchedInstructions?: (sessionId: string) => AgentSessionLaunchedInstructions | null
+  /** A provider proved this input never ran after admitting it on write. */
+  unrun?: (sessionId: string, clientMessageId: string) => AgentSessionBotContextKeys | undefined
   /** The provider compacted this conversation; earlier turn updates may have been summarized away. */
   compacted?: (sessionId: string) => void
   /** Monotonic per-session compaction counter; lets an in-flight turn drop stale keys in `taken`. */
