@@ -59,35 +59,31 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   {
     id: 'chat.increaseReasoningEffort',
     conflictGroups: ['global', 'tabs', 'chat'],
-    implicitDefaultYields: true,
     title: 'Increase reasoning effort',
     group: 'Chat',
     scope: 'chat',
     searchKeywords: ['codex', 'effort', 'reasoning', 'increase'],
-    defaultBindings: { darwin: [], win32: ['Alt+Shift+ArrowUp'], linux: ['Alt+Shift+ArrowUp'] },
+    defaultBindings: platformBindings([]),
     runsInChatPrompt: true
   },
   {
     id: 'chat.decreaseReasoningEffort',
     conflictGroups: ['global', 'tabs', 'chat'],
-    implicitDefaultYields: true,
     title: 'Decrease reasoning effort',
     group: 'Chat',
     scope: 'chat',
     searchKeywords: ['codex', 'effort', 'reasoning', 'decrease'],
-    defaultBindings: { darwin: [], win32: ['Alt+Shift+ArrowDown'], linux: ['Alt+Shift+ArrowDown'] },
+    defaultBindings: platformBindings([]),
     runsInChatPrompt: true
   },
   {
-    // Option+Shift+Arrow extends word selection on macOS.
     id: 'chat.previousModel',
     title: 'Previous model',
     group: 'Chat',
     scope: 'chat',
     conflictGroups: ['global', 'tabs', 'chat'],
-    implicitDefaultYields: true,
     searchKeywords: ['shortcut', 'codex', 'model'],
-    defaultBindings: { darwin: [], linux: ['Alt+Shift+ArrowLeft'], win32: ['Alt+Shift+ArrowLeft'] }
+    defaultBindings: platformBindings([])
   },
   {
     id: 'chat.nextModel',
@@ -95,13 +91,8 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     group: 'Chat',
     scope: 'chat',
     conflictGroups: ['global', 'tabs', 'chat'],
-    implicitDefaultYields: true,
     searchKeywords: ['shortcut', 'codex', 'model'],
-    defaultBindings: {
-      darwin: [],
-      linux: ['Alt+Shift+ArrowRight'],
-      win32: ['Alt+Shift+ArrowRight']
-    }
+    defaultBindings: platformBindings([])
   },
   {
     id: 'terminal.toggleNativeChat',

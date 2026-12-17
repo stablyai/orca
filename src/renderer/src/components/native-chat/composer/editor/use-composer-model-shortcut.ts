@@ -38,7 +38,7 @@ export function useComposerModelShortcut(surface?: ComposerModelSurface) {
       latest.current = undefined
     }
   }, [surface])
-  const pending = useNativeChatViewRef('model-shortcut-pending', false)
+  const pending = useNativeChatViewRef<AbortController | null>('model-shortcut-pending', null)
 
   const owner = useRef<Element | null>(null)
   const effort = useCodexEffortShortcuts({
@@ -134,12 +134,20 @@ export function useComposerModelShortcut(surface?: ComposerModelSurface) {
       const identity = surface.sessionIdentity ?? surface.setSessionOption
       const choices = model.kind.choices
       const lookup = new AbortController()
-      const cancel = () => lookup.abort()
+      const cancel = () => {
+        if (pending.current === lookup) {
+          pending.current = null
+        }
+        lookup.abort()
+      }
       active.addEventListener('blur', cancel, { once: true })
       runSessionOptionSurfaceCall(
-        true,
-        (value) => {
-          pending.current = Boolean(value)
+        lookup,
+        (request) => {
+          // An aborted catalog read may settle after the next lookup or write starts.
+          if (request || pending.current === lookup) {
+            pending.current = request
+          }
         },
         async () => {
           const target = await adjacentComposerModel(
