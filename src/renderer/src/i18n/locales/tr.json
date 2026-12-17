@@ -8233,6 +8233,7 @@
               "statusEnabled": "Etkin",
               "statusOff": "Kapalı",
               "recentCombinedActivity": "Son Claude, Codex, OpenCode ve Muse token etkinliklerinin toplamı.",
+              "usageUnavailableForDay": "{{day}} tarihine ait kullanım verileri mevcut değil.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} token",
               "sessionCount_other": "{{formatted}} oturum",
