@@ -1,22 +1,39 @@
 // Run the guard's relaunch verdict for a slot marked by another boot or PID namespace in /bin/sh.
 import { spawnSync } from 'node:child_process'
-import { describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import { posixSlotLaunchGuardCommands } from './orcad-remote-pid-marker'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
+const roots: string[] = []
+
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 type Verdict = {
   probe: string
-  lockExists: boolean
-  lockHolderDead: boolean
+  /** orcad.lock contents; absent when undefined. */
+  lock?: Record<string, unknown>
+  youngLock?: boolean
+  lockHolderDead?: boolean
   owned?: boolean
+  dataRootLocal?: boolean
+  lockLocal?: boolean
   os?: 'linux-x64' | 'darwin-arm64'
 }
 
-/** The guard's own `case "$orcad_ns_probe"` text, so a dropped arm fails here. */
-function probeCase(os: Verdict['os']): string {
-  const commands = posixSlotLaunchGuardCommands({
+const LONG_AGO_SECONDS = 1_000_000_000
+const FAR_FUTURE_SECONDS = 4_000_000_000
+const NAMED_LOCK = { pid: 4242, linuxPidNs: '[111]', bootId: 'boot-a' }
+
+function guardCommands(os: Verdict['os']): string[] {
+  return posixSlotLaunchGuardCommands({
     host: getRemoteHostPlatform(os ?? 'linux-x64'),
     lockPath: '/x/launch.lock',
     pidFile: '/x/pid',
@@ -27,6 +44,10 @@ function probeCase(os: Verdict['os']): string {
     server: '',
     standalone: ''
   })
+}
+
+/** The guard's own `case "$orcad_ns_probe"` text, so a dropped arm fails here. */
+function probeCase(commands: string[]): string {
   const command = commands.find((c) => c.includes('case "$orcad_ns_probe" in'))
   expect(command).toBeDefined()
   const start = command!.indexOf('case "$orcad_ns_probe" in')
@@ -34,14 +55,34 @@ function probeCase(os: Verdict['os']): string {
   return command!.slice(start, end)
 }
 
+function jstrDefinition(commands: string[]): string {
+  const definition = /orcad_jstr\(\) \{.*?head -n 1; \};/u.exec(commands.join(' '))?.[0]
+  expect(definition).toBeDefined()
+  return definition!
+}
+
+// BSD stat spells `-c %Y` as `-f %m`.
+const STAT_SHIM =
+  'stat() { if [ "$1" = -c ] && ! command stat -c %Y / >/dev/null 2>&1; then command stat -f %m "$3"; else command stat "$@"; fi; }; '
+
 /** 1 when the guard would treat the marked slot as provably ownerless. */
 function relaunchAllowed(verdict: Verdict): string {
+  const root = mkdtempSync(join(tmpdir(), 'orcad-verdict-'))
+  roots.push(root)
+  const lockPath = join(root, 'orcad.lock')
+  if (verdict.lock) {
+    writeFileSync(lockPath, JSON.stringify(verdict.lock))
+    // A far-future mtime stands for a lock written moments ago; the guard compares it with `date +%s`.
+    const at = verdict.youngLock ? FAR_FUTURE_SECONDS : LONG_AGO_SECONDS
+    utimesSync(lockPath, at, at)
+  }
+  const commands = guardCommands(verdict.os)
   const script =
-    `orcad_ns_probe=${verdict.probe}; orcad_is_local_fs=1; orcad_data_root_owned=${verdict.owned === false ? 0 : 1}; ` +
-    `orcad_inst_lock=${verdict.lockExists ? '/' : '/nonexistent-orcad-lock'}; orcad_local_reboot=0; ` +
-    'orcad_path_is_local() { return 0; }; orcad_rfile_ready() { return 1; }; ' +
-    `orcad_inst_lock_dead() { return ${verdict.lockHolderDead ? 0 : 1}; }; ` +
-    `${probeCase(verdict.os)} printf "%s" "$orcad_local_reboot"`
+    `orcad_ns_probe=${verdict.probe}; orcad_is_local_fs=${verdict.dataRootLocal === false ? 0 : 1}; ` +
+    `orcad_data_root_owned=${verdict.owned === false ? 0 : 1}; orcad_inst_lock=${JSON.stringify(lockPath)}; orcad_local_reboot=0; ` +
+    `orcad_path_is_local() { return ${verdict.lockLocal === false ? 1 : 0}; }; orcad_rfile_ready() { return 1; }; ` +
+    `orcad_inst_lock_dead() { return ${verdict.lockHolderDead === false ? 1 : 0}; }; ` +
+    `${STAT_SHIM}${jstrDefinition(commands)} ${probeCase(commands)} printf "%s" "$orcad_local_reboot"`
   const result = spawnSync('/bin/sh', ['-c', script], { encoding: 'utf8' })
   expect(result.stderr).toBe('')
   return result.stdout
@@ -51,46 +92,58 @@ describeOnPosix('relaunch after an interrupted start in another boot or PID name
   it.each(['MISSING_SOCK', 'BAD_META', 'REFUSED'])(
     'relaunches when %s and the orcad.lock holder is proven dead',
     (probe) => {
-      expect(relaunchAllowed({ probe, lockExists: true, lockHolderDead: true })).toBe('1')
+      expect(relaunchAllowed({ probe, lock: NAMED_LOCK })).toBe('1')
     }
   )
 
   it.each(['MISSING_SOCK', 'BAD_META', 'REFUSED'])(
     'stays blocked when %s and the orcad.lock holder may be live',
     (probe) => {
-      expect(relaunchAllowed({ probe, lockExists: true, lockHolderDead: false })).toBe('0')
+      expect(relaunchAllowed({ probe, lock: NAMED_LOCK, lockHolderDead: false })).toBe('0')
     }
   )
 
-  it('needs an orcad.lock to prove dead when the endpoint metadata is missing or stale', () => {
-    expect(relaunchAllowed({ probe: 'BAD_META', lockExists: false, lockHolderDead: true })).toBe(
-      '0'
-    )
+  it.each(['MISSING_SOCK', 'BAD_META'])(
+    'stays blocked when %s on a non-local data root',
+    (probe) => {
+      expect(relaunchAllowed({ probe, lock: NAMED_LOCK, dataRootLocal: false })).toBe('0')
+    }
+  )
+
+  it.each(['MISSING_SOCK', 'BAD_META'])('stays blocked when %s with a non-local lock', (probe) => {
+    expect(relaunchAllowed({ probe, lock: NAMED_LOCK, lockLocal: false })).toBe('0')
+  })
+
+  it.each(['MISSING_SOCK', 'BAD_META'])(
+    'stays blocked when %s and orcad.lock names no PID namespace',
+    (probe) => {
+      expect(relaunchAllowed({ probe, lock: { pid: 4242, bootId: 'boot-a' } })).toBe('0')
+    }
+  )
+
+  it.each(['MISSING_SOCK', 'BAD_META'])(
+    'stays blocked when %s and no orcad.lock exists',
+    (probe) => {
+      expect(relaunchAllowed({ probe })).toBe('0')
+    }
+  )
+
+  it('waits out a lock young enough to be a live orcad still starting', () => {
+    expect(relaunchAllowed({ probe: 'BAD_META', lock: NAMED_LOCK, youngLock: true })).toBe('0')
+    expect(relaunchAllowed({ probe: 'MISSING_SOCK', lock: NAMED_LOCK, youngLock: true })).toBe('1')
   })
 
   it('stays blocked when the data root was not marked by this slot', () => {
-    expect(
-      relaunchAllowed({
-        probe: 'MISSING_SOCK',
-        lockExists: true,
-        lockHolderDead: true,
-        owned: false
-      })
-    ).toBe('0')
+    expect(relaunchAllowed({ probe: 'MISSING_SOCK', lock: NAMED_LOCK, owned: false })).toBe('0')
   })
 
   it.each(['BUSY', 'UNKNOWN'])('stays blocked on %s', (probe) => {
-    expect(relaunchAllowed({ probe, lockExists: true, lockHolderDead: true })).toBe('0')
+    expect(relaunchAllowed({ probe, lock: NAMED_LOCK })).toBe('0')
   })
 
   it('keeps macOS on its existing CLEAN-only rule', () => {
-    expect(
-      relaunchAllowed({
-        probe: 'MISSING_SOCK',
-        lockExists: true,
-        lockHolderDead: true,
-        os: 'darwin-arm64'
-      })
-    ).toBe('0')
+    expect(relaunchAllowed({ probe: 'MISSING_SOCK', lock: NAMED_LOCK, os: 'darwin-arm64' })).toBe(
+      '0'
+    )
   })
 })

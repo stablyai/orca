@@ -34,6 +34,12 @@ import {
   clearOrcadActivationFailure,
   lastOrcadActivationFailure
 } from './orcad-activation-failure-note'
+import {
+  describeOrcadLaunchBlocked,
+  ORCAD_RECOVERY_LAUNCH_BLOCKED_CODE,
+  orcadLaunchBlockClearsItself,
+  orcadLaunchBlockedReason
+} from './orcad-launch-blocked'
 
 export type OrcadActivationRecoveryResult =
   | { outcome: 'none' }
@@ -93,6 +99,18 @@ export async function recoverInterruptedOrcadActivation(
         outcome: 'pending',
         code: 'orcad_recovery_transaction_still_fresh',
         reason: `The activation fence is held by a run that may still be working. ${failed}Retry after the install lock recovery window.`
+      }
+    }
+    const blocked = orcadLaunchBlockedReason(error)
+    if (blocked !== null) {
+      // Retried unverifiable work would hit the same refusal on every connect; surface it instead.
+      return {
+        outcome: 'refused',
+        verdict: 'unverifiable',
+        code: orcadLaunchBlockClearsItself(blocked)
+          ? ORCAD_RECOVERY_UNVERIFIABLE_CODE
+          : ORCAD_RECOVERY_LAUNCH_BLOCKED_CODE,
+        reason: describeOrcadLaunchBlocked(blocked)
       }
     }
     return {
