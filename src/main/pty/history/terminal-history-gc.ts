@@ -43,7 +43,7 @@ export type HistoryGcOwners = {
   localRepoPaths: ReadonlyMap<string, string>
   referencedSessionIds: SessionFolderGcOwners['referencedSessionIds']
   /** Null when the daemon inventory is unknown; session folders are then kept. */
-  liveSessionIds?: ReadonlySet<string> | null
+  liveSessionIds?: SessionFolderGcOwners['liveSessionIds'] | null
 }
 
 type GcRootScan = {

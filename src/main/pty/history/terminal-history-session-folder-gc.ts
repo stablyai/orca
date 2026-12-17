@@ -14,7 +14,7 @@ export type SessionFolderGcOwners = {
   /** Repos only this machine hosts; only their worktrees can be proven gone by a local stat. */
   localRepoPaths: ReadonlyMap<string, string>
   /** Every daemon session still running, whatever its worktree. */
-  liveSessionIds: ReadonlySet<string>
+  liveSessionIds: ReadonlySet<string> | (() => Promise<ReadonlySet<string> | null>)
   /** The candidates' session ids that a saved session on any host still references. */
   referencedSessionIds: (
     candidates: readonly { sessionId: string; worktreeId: string }[]
@@ -22,6 +22,7 @@ export type SessionFolderGcOwners = {
 }
 
 export type SessionFolderGcScan = SessionFolderGcOwners & {
+  inventory?: Promise<ReadonlySet<string> | null>
   liveWorktreeIds: ReadonlySet<string>
   goneByWorktreeId: Map<string, Promise<boolean>>
   /** Built on first use; caches each parent folder's mount proof for the whole scan. */
@@ -50,9 +51,17 @@ export async function isSessionFolderOfGoneWorktree(
   owner: { sessionId: string; worktreeId: string },
   scan: SessionFolderGcScan
 ): Promise<boolean> {
+  if (scan.liveWorktreeIds.has(owner.worktreeId)) {
+    return false
+  }
+  // A deferred Windows daemon needs a full pipe scan. Only request it for a possible orphan.
+  const live =
+    typeof scan.liveSessionIds === 'function'
+      ? await (scan.inventory ??= scan.liveSessionIds())
+      : scan.liveSessionIds
   if (
-    scan.liveWorktreeIds.has(owner.worktreeId) ||
-    scan.liveSessionIds.has(owner.sessionId) ||
+    !live ||
+    live.has(owner.sessionId) ||
     (await isTerminalHistorySessionDirRecoveryProtectedAsync(entryPath))
   ) {
     return false
