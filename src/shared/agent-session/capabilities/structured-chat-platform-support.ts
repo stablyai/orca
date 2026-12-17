@@ -1,6 +1,6 @@
 export function structuredChatUnavailableOnPlatform(
-  _agent: string,
-  _platform: string | null | undefined
+  agent: string,
+  platform: string | null | undefined
 ): boolean {
-  return false
+  return agent === 'freehand' && platform === 'win32'
 }

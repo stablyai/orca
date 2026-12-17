@@ -102,6 +102,12 @@ export const AutomationLaunchSetupPatch = lazyZodSchema(() =>
     })
 )
 
+const AutomationAgent = lazyZodSchema(() =>
+  TuiAgent.refine((agent) => agent !== 'freehand', {
+    message: 'Freehand is currently available only in workspace chats.'
+  })
+)
+
 export const AutomationCreate = lazyZodSchema(() =>
   z
     .object({
@@ -109,7 +115,7 @@ export const AutomationCreate = lazyZodSchema(() =>
       name: requiredString('Missing automation name'),
       prompt: requiredString('Missing automation prompt'),
       precheck: AutomationPrecheck,
-      agentId: TuiAgent,
+      agentId: AutomationAgent,
       extraAgentArgs: ExtraAgentArgs,
       launchSetupPatch: AutomationLaunchSetupPatch.optional(),
       runContext: WorkspaceRunContext,
@@ -147,7 +153,7 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       name: OptionalString,
       prompt: OptionalString,
       precheck: AutomationPrecheck,
-      agentId: TuiAgent.optional(),
+      agentId: AutomationAgent.optional(),
       extraAgentArgs: ExtraAgentArgs,
       launchSetupPatch: AutomationLaunchSetupPatch.optional(),
       runContext: WorkspaceRunContext,

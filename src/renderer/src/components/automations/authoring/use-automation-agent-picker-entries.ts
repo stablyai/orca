@@ -27,7 +27,8 @@ export function useAutomationAgentPickerEntries(
   surface: 'chat' | 'terminal'
 ) {
   const projections = useMemo(() => new WeakMap<AgentPickerEntry, Projection>(), [])
-  const entries = observed.map((entry): AgentPickerEntry => {
+  const available = observed.filter(({ agent }) => agent !== 'freehand')
+  const entries = available.map((entry): AgentPickerEntry => {
     const own = entry.agent === draft.agentId
     const chat =
       automationChatSupport(state, { ...draft, agentId: entry.agent }, workspace) === true

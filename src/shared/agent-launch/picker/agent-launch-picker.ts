@@ -21,6 +21,7 @@ import {
   type NewTabAgentMenuRow
 } from './agent-launch-picker-rows'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
@@ -247,7 +248,9 @@ export function agentPickerEntriesFromRows(
       rows: own,
       surfaces: [
         ...(chat ? ['chat' as const] : []),
-        ...(detected.includes(agent) ? ['terminal' as const] : [])
+        ...(detected.includes(agent) && !TUI_AGENT_CONFIG[agent].chatOnly
+          ? ['terminal' as const]
+          : [])
       ],
       defaultSurface: chatDefault ? 'chat' : 'terminal',
       ...seed(agent),

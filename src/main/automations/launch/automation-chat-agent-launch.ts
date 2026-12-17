@@ -34,6 +34,9 @@ export async function launchAutomationChatAgent(
   runtime: OrcaRuntimeService,
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
+  if (request.automation.agentId === 'freehand') {
+    throw new AutomationRunLaunchError('Freehand is currently available only in workspace chats.')
+  }
   try {
     const accepted = await launchChat(runtime, request)
     // Display lookups after this never fail a run whose prompt the agent took.

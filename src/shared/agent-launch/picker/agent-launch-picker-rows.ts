@@ -6,6 +6,7 @@ import {
 } from '../choices/structured-native-chat-launch-route'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import { filterEnabledTuiAgents, TUI_AGENT_AUTO_PICK_ORDER } from '../catalog/tui-agent-selection'
 import type { AgentSessionChatProgram } from '../../agent-session/agent-discovery/agent-session-agent-availability'
 import { agentSessionInstallCommand } from '../../agent-session/lifecycle/launch/agent-session-setup-commands'
@@ -94,7 +95,10 @@ export function buildNewTabAgentMenuRows(args: {
 }): NewTabAgentMenuRow[] {
   const { settings } = args
   const defaultAgent = settings?.defaultTuiAgent
-  const installed = filterEnabledTuiAgents(args.detectedOnHost ?? [], settings?.disabledTuiAgents)
+  const installed = filterEnabledTuiAgents(
+    (args.detectedOnHost ?? []).filter((agent) => !TUI_AGENT_CONFIG[agent]?.chatOnly),
+    settings?.disabledTuiAgents
+  )
   if (args.hostChatAnswer('claude') === 'no-chats') {
     return orderAgentLaunchPickerAgents(defaultAgent, installed).map((agent) => ({
       kind: 'terminal',

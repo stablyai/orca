@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentCatalogEntry } from './agent-catalog'
 
 export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
@@ -153,6 +154,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.jcode_label', 'Jcode'),
       cmd: 'jcode',
       homepageUrl: 'https://github.com/1jehuang/jcode'
+    },
+    {
+      id: 'freehand',
+      label: TUI_AGENT_DISPLAY_NAMES.freehand,
+      cmd: 'freehand',
+      searchAliases: ['microsoft freehand'],
+      homepageUrl: 'https://github.com/microsoft/FreeHand'
     },
     {
       id: 'reasonix',

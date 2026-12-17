@@ -25,6 +25,7 @@ export type TuiAgentDetectionRuntime = NodeJS.Platform | 'wsl'
 
 export type TuiAgentConfig = {
   detectCmd: string
+  chatOnly?: true
   /** Additional executable names that identify the same agent on PATH. */
   detectCmdAliases?: readonly string[]
   /** Other commands that must also be present before this agent counts as installed. Distro CLIs only: a WSL-host launch refuses Windows-only ones. */

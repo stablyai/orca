@@ -73,7 +73,10 @@ export function resolveBareAgentLaunchCommand(args: {
 
   const cmdOverrides = args.settings.agentCmdOverrides ?? {}
   for (const agent of Object.keys(TUI_AGENT_CONFIG) as TuiAgent[]) {
-    if (!isTuiAgentEnabled(agent, args.settings.disabledTuiAgents)) {
+    if (
+      TUI_AGENT_CONFIG[agent].chatOnly ||
+      !isTuiAgentEnabled(agent, args.settings.disabledTuiAgents)
+    ) {
       continue
     }
     const override = cmdOverrides[agent]?.trim()

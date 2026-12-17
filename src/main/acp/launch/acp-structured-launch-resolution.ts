@@ -160,6 +160,9 @@ export function acpStructuredLaunchPart(
       version
     } = invocation
     noteManagedServerUse(spec.agent, spec.managedRuntime, version)
+    if (spec.agent === 'freehand' && (basis.toolFree || basis.readOnly)) {
+      throw new Error('Freehand cannot run a chat that requires tool restrictions.')
+    }
     const cwd = await basis.launchDirectory()
     const visuals = canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null
     const linked = await basis.linkedSkills()

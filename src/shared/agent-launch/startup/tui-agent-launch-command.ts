@@ -93,6 +93,9 @@ export function resolveAgentLaunchCommand(args: {
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
   agentHostPlatform?: NodeJS.Platform | null
 }): ResolvedAgentLaunchCommand {
+  if (TUI_AGENT_CONFIG[args.agent].chatOnly) {
+    return { ok: false, error: `${args.agent} is available only in native chat.` }
+  }
   const override = args.cmdOverrides[args.agent]
   const command =
     override ||
