@@ -60,27 +60,21 @@ async function recoverCleanupBackups(args: {
   cleanups: readonly ManagedSkillCopyBackupCleanup[]
   pendingBackup: string | undefined
   platform: NodeJS.Platform
+  onIncomplete?: () => void
 }): Promise<{
   cleanups: ManagedSkillCopyBackupCleanup[] | undefined
   changed: boolean
   parentInvalid: boolean
 }> {
-  const {
-    home,
-    realHome,
-    agentSkillsDir,
-    parentIdentity,
-    entry,
-    cleanups,
-    pendingBackup,
-    platform
-  } = args
+  const { home, realHome, agentSkillsDir, parentIdentity, entry, cleanups, pendingBackup } = args
+  const { platform, onIncomplete } = args
   const remaining: ManagedSkillCopyBackupCleanup[] = []
   let changed = false
   const verifyParent = () =>
     verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity)
   const abort = (index: number) => {
     remaining.push(...cleanups.slice(index))
+    onIncomplete?.()
     return { cleanups: remaining.length > 0 ? remaining : undefined, changed, parentInvalid: true }
   }
   for (let i = 0; i < cleanups.length; i += 1) {
@@ -95,6 +89,7 @@ async function recoverCleanupBackups(args: {
     const backup = join(agentSkillsDir, item.name)
     const backupState = await inspectPathState(backup)
     if (backupState.state === 'unreadable') {
+      onIncomplete?.()
       remaining.push(item)
       continue
     }
@@ -114,6 +109,8 @@ async function recoverCleanupBackups(args: {
             entry,
             item.name
           )
+        } else {
+          onIncomplete?.()
         }
         remaining.push(item)
         continue
@@ -124,11 +121,14 @@ async function recoverCleanupBackups(args: {
     }
     if (await removeBackupDir(backup)) {
       changed = true
-    } else if (item.status === 'unverified') {
-      remaining.push({ name: item.name, status: 'retiring' })
-      changed = true
     } else {
-      remaining.push(item)
+      onIncomplete?.()
+      if (item.status === 'unverified') {
+        remaining.push({ name: item.name, status: 'retiring' })
+        changed = true
+      } else {
+        remaining.push(item)
+      }
     }
   }
   return { cleanups: remaining.length > 0 ? remaining : undefined, changed, parentInvalid: false }
@@ -164,17 +164,19 @@ export async function recoverPendingSkillCopyBackups(args: {
     }
     return changed
   }
-  const agentsDirReal =
-    (await realFolderUnderRoot(home, realHome, ['.agents', 'skills'])) === 'real'
-  const parentStat = agentsDirReal
-    ? await lstat(agentSkillsDir, { bigint: true }).catch(() => null)
-    : null
+  const agentsDirState = await realFolderUnderRoot(home, realHome, ['.agents', 'skills'])
+  const parentStat =
+    agentsDirState === 'real'
+      ? await lstat(agentSkillsDir, { bigint: true }).catch(() => null)
+      : null
   const parentIdentity: DirIdentity | null =
     parentStat?.isDirectory() && !parentStat.isSymbolicLink()
       ? { dev: parentStat.dev, ino: parentStat.ino }
       : null
   if (!parentIdentity) {
-    onIncomplete?.()
+    if (agentsDirState !== 'other') {
+      onIncomplete?.()
+    }
     return false
   }
   for (const [entry, initialRecord] of pendingEntries) {
@@ -192,7 +194,8 @@ export async function recoverPendingSkillCopyBackups(args: {
         entry,
         cleanups: record.cleanupBackups,
         pendingBackup: record.pendingBackup,
-        platform
+        platform,
+        onIncomplete
       })
       if (cleaned.changed) {
         record = withBackupFields(record, {
@@ -204,7 +207,6 @@ export async function recoverPendingSkillCopyBackups(args: {
         changed = true
       }
       if (cleaned.parentInvalid) {
-        onIncomplete?.()
         break
       }
     }
@@ -250,6 +252,9 @@ export async function recoverPendingSkillCopyBackups(args: {
         break
       }
       const retired = await removeBackupDir(backup)
+      if (!retired) {
+        onIncomplete?.()
+      }
       recorded.set(
         entry,
         clearPendingBackup(record, retired ? undefined : { name: backupName, status: 'retiring' })

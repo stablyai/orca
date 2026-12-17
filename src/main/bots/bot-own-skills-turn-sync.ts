@@ -39,6 +39,7 @@ export function createBotOwnSkillsTurnSync(deps: {
   })
   const pendingBots = new Set<string>()
   const activeSyncs = new Map<string, Promise<void>>()
+  const activeLaunches = new Map<string, Set<Promise<void>>>()
   let disposed = false
 
   const watches = createBotSkillsWatchStore({
@@ -51,7 +52,9 @@ export function createBotOwnSkillsTurnSync(deps: {
 
   const unregisterSuspend = registerBotOwnSkillsSuspendListener((botId) => {
     watches.remove(botId)
-    return activeSyncs.get(botId)
+    const active = activeSyncs.get(botId)
+    const pending = [...(active ? [active] : []), ...(activeLaunches.get(botId) ?? [])]
+    return pending.length > 0 ? Promise.allSettled(pending).then(() => undefined) : undefined
   })
 
   const isEligibleWatch = (entry: BotSkillsWatch): boolean =>
@@ -87,14 +90,15 @@ export function createBotOwnSkillsTurnSync(deps: {
     if (entry.debounceTimer) {
       return
     }
-    entry.debounceTimer = setTimeout(
+    const timer = setTimeout(
       () => {
         entry.debounceTimer = null
         enqueueSync(entry)
       },
       computeSkillsSyncDelayMs(entry, delayMs)
     )
-    entry.debounceTimer.unref?.()
+    timer.unref?.()
+    entry.debounceTimer = timer
   }
 
   const attachHooks = {
@@ -104,29 +108,6 @@ export function createBotOwnSkillsTurnSync(deps: {
     touchWatch: watches.touch,
     scheduleSync,
     enqueueSync
-  }
-
-  const finishBotSync = (
-    nextId: string,
-    entry: BotSkillsWatch,
-    changedEntries: Set<string> | undefined,
-    incomplete: boolean,
-    versionBeforeSync: number
-  ): void => {
-    if (disposed || !deps.botById(nextId) || isBotOwnSkillsSyncSuspended(nextId)) {
-      watches.remove(nextId)
-      return
-    }
-    settleSkillsWatchAfterSync({
-      entry,
-      current: watches.get(nextId),
-      changedEntries,
-      incomplete,
-      hadNewEvents: entry.eventVersion !== versionBeforeSync,
-      probeWatching: (target) => probeWatchedSkillsDir(target, attachHooks),
-      enqueueSync,
-      scheduleSync
-    })
   }
 
   const botNeedsCopySync = (bot: Bot): boolean =>
@@ -179,7 +160,20 @@ export function createBotOwnSkillsTurnSync(deps: {
           if (activeSyncs.get(nextId) === run) {
             activeSyncs.delete(nextId)
           }
-          finishBotSync(nextId, entry, changedEntries, incomplete, versionBeforeSync)
+          if (disposed || !deps.botById(nextId) || isBotOwnSkillsSyncSuspended(nextId)) {
+            watches.remove(nextId)
+          } else {
+            settleSkillsWatchAfterSync({
+              entry,
+              current: watches.get(nextId),
+              changedEntries,
+              incomplete,
+              hadNewEvents: entry.eventVersion !== versionBeforeSync,
+              probeWatching: (target) => probeWatchedSkillsDir(target, attachHooks),
+              enqueueSync,
+              scheduleSync
+            })
+          }
           pumpQueue()
         })
       activeSyncs.set(nextId, run)
@@ -210,6 +204,12 @@ export function createBotOwnSkillsTurnSync(deps: {
         watches.remove(tracked.botId)
       }
       return null
+    }
+    if (
+      liveRecord &&
+      (!tracked || tracked.botId !== bot.id || tracked.provider !== liveRecord.provider)
+    ) {
+      sessionProviders.set(sessionId, { botId: bot.id, provider: liveRecord.provider })
     }
     return isCopyModeBot(bot, liveRecord?.provider ?? tracked?.provider) ? bot : null
   }
@@ -246,28 +246,34 @@ export function createBotOwnSkillsTurnSync(deps: {
       const watchingBefore = watchBefore?.mode === 'watching'
       let linked = false
       let linkIncomplete = false
+      const launchLink = linkBotOwnSkills(home, {
+        agent: copyMode ? 'antigravity' : agent,
+        platform: deps.platform,
+        onIncomplete: () => {
+          linkIncomplete = true
+        }
+      })
+      const botLaunches = activeLaunches.get(bot.id) ?? new Set<Promise<void>>()
+      botLaunches.add(launchLink)
+      activeLaunches.set(bot.id, botLaunches)
       try {
-        await linkBotOwnSkills(home, {
-          agent: copyMode ? 'antigravity' : agent,
-          platform: deps.platform,
-          onIncomplete: () => {
-            linkIncomplete = true
-          }
-        })
+        await launchLink
         linked = true
       } catch (error) {
         console.warn("[bots] the bot's own skills could not be linked", bot.id, error)
+      } finally {
+        botLaunches.delete(launchLink)
+        if (botLaunches.size === 0) {
+          activeLaunches.delete(bot.id)
+        }
       }
       if (!copyMode || disposed || isBotOwnSkillsSyncSuspended(bot.id)) {
         return
       }
       const entry = watches.getOrCreate(bot.id, home)
       if (entry.mode !== 'watching') {
-        await attachBotSkillsWatcher(
-          entry,
-          !linked || linkIncomplete || !watchingBefore || entry !== watchBefore,
-          attachHooks
-        )
+        const dirty = !linked || linkIncomplete || !watchingBefore || entry !== watchBefore
+        await attachBotSkillsWatcher(entry, dirty, attachHooks)
       }
       reconcileLaunchWatchState({
         entry,
@@ -292,13 +298,7 @@ export function createBotOwnSkillsTurnSync(deps: {
       if (existing && existing.home === home) {
         watches.touch(existing)
         if (existing.mode === 'watching' || existing.mode === 'missing-skills-dir') {
-          if (
-            activeSyncs.has(bot.id) ||
-            existing.debounceTimer ||
-            hasPendingSkillsDirty(existing)
-          ) {
-            enqueueSync(existing)
-          }
+          enqueueSync(existing)
           probeWatchedSkillsDir(existing, attachHooks)
         } else if (existing.mode !== 'attaching') {
           void attachBotSkillsWatcher(existing, true, attachHooks)

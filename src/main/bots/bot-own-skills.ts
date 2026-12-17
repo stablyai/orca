@@ -126,7 +126,9 @@ export async function readBotOwnSkills(
             signal
           })
         : scanned
-    agentFound.push(...normalized.map((skill) => ({ ...skill, found })))
+    for (const skill of normalized) {
+      agentFound.push({ ...skill, found })
+    }
   }
   return { skillsDir: join(home, BOT_OWN_SKILLS_FOLDER), skills, agentFound }
 }
@@ -226,7 +228,11 @@ export async function linkBotOwnSkills(
         ? await ownSkillEntries(home, realHome, platform, true, notifyIncomplete)
         : []
     if (skillsState === 'missing' && req.createMissingSkillsDir) {
-      await mkdir(join(realHome, BOT_OWN_SKILLS_FOLDER), { recursive: true })
+      await mkdir(join(realHome, BOT_OWN_SKILLS_FOLDER)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'EEXIST') {
+          throw error
+        }
+      })
     }
     const activeKeys = new Set(skills.map((skill) => normalizeSkillEntryKey(skill.entry, platform)))
     for (const [found, folder] of AGENT_FOLDERS) {
@@ -260,7 +266,14 @@ export async function linkBotOwnSkills(
         ...(found === 'agents' && req.copy ? { onIncomplete: notifyIncomplete } : {})
       })
       if (!dirLinked && state === 'real') {
-        await pruneDanglingSkillLinks(realHome, targetDir, folder, activeKeys, platform)
+        await pruneDanglingSkillLinks(
+          realHome,
+          targetDir,
+          folder,
+          activeKeys,
+          platform,
+          found === 'agents' && req.copy ? notifyIncomplete : undefined
+        )
       }
       if (dirLinked || skills.length === 0 || state === 'other') {
         if (manifestDirty && recorded) {

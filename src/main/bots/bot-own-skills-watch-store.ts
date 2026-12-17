@@ -1,11 +1,13 @@
 // Bounded LRU registry and pure state helpers for per-bot own-skills watchers.
 import type { FSWatcher } from 'node:fs'
+import { BoundedMap } from '../../shared/collections/bounded-map'
 
 export type SkillsWatchMode = 'attaching' | 'watching' | 'missing-skills-dir' | 'fallback'
 export type SkillsDirIdentity = { dev: bigint; ino: bigint }
 
 export const MAX_WATCHED_BOTS = 64
 export const MAX_DIRTY_ENTRIES_BEFORE_FULL = 64
+export const MAX_SEEN_FILE_SIGS = 2_048
 export const WATCH_DEBOUNCE_MS = 25
 export const WATCH_FOLLOWUP_GAP_MS = 500
 export const WATCH_IDLE_CLOSE_MS = 10 * 60 * 1_000
@@ -19,6 +21,8 @@ export type BotSkillsWatch = {
   watcher: FSWatcher | null
   dirtyAll: boolean
   dirtyEntries: Set<string>
+  seenFileSigs: BoundedMap<string, { sig: string; atimeNs: bigint }>
+  attachedAtNs: bigint
   eventVersion: number
   flushRequested: boolean
   lastSyncFinishedAtMs: number
@@ -39,6 +43,10 @@ export function createBotSkillsWatchEntry(botId: string, home: string): BotSkill
     watcher: null,
     dirtyAll: false,
     dirtyEntries: new Set(),
+    seenFileSigs: new BoundedMap<string, { sig: string; atimeNs: bigint }>({
+      maxEntries: MAX_SEEN_FILE_SIGS
+    }),
+    attachedAtNs: 0n,
     eventVersion: 0,
     flushRequested: false,
     lastSyncFinishedAtMs: 0,
@@ -252,7 +260,12 @@ export function createBotSkillsWatchStore(deps: {
       clearTimeout(entry.idleTimer)
     }
     entry.idleTimer = setTimeout(() => {
-      if (watches.get(entry.botId) === entry && !deps.isActive(entry.botId)) {
+      if (watches.get(entry.botId) !== entry) {
+        return
+      }
+      if (deps.isActive(entry.botId)) {
+        touch(entry)
+      } else {
         remove(entry.botId)
       }
     }, WATCH_IDLE_CLOSE_MS)

@@ -6,7 +6,7 @@
 //   waiting on an in-flight own-skills copy sync.
 // - Editing 1 of K skills must scope the copy sync to only that skill rather than walking all K.
 import type * as FsPromisesModule from 'node:fs/promises'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,7 +24,7 @@ const counts = vi.hoisted(
     readdirCalls: number
     perSkillLstatCalls: number
     skillsRootLstatCalls: number
-    trackedHome: string
+    trackedHomes: string[]
     blockNextLink: boolean
     releaseBlockedLink: (() => void) | null
     lastLinkDone: Promise<void> | null
@@ -37,30 +37,36 @@ const counts = vi.hoisted(
     readdirCalls: 0,
     perSkillLstatCalls: 0,
     skillsRootLstatCalls: 0,
-    trackedHome: '',
+    trackedHomes: [],
     blockNextLink: false,
     releaseBlockedLink: null,
     lastLinkDone: null
   })
 )
 
+const normalizeTrackPath = (target: string): string => {
+  const slash = target.replaceAll('\\', '/')
+  return process.platform === 'win32' ? slash.toLowerCase() : slash
+}
+
 const classifySkillsPath = (target: string): 'none' | 'root' | 'nested' => {
-  if (!counts.trackedHome) {
+  if (counts.trackedHomes.length === 0) {
     return 'none'
   }
-  const normalized = target.replaceAll('\\', '/')
-  const homeNorm = counts.trackedHome.replaceAll('\\', '/')
-  const ownNorm = `${homeNorm}/skills`
-  const agentNorm = `${homeNorm}/.agents/skills`
-  if (normalized === ownNorm) {
-    return 'root'
-  }
-  if (
-    normalized.startsWith(`${ownNorm}/`) ||
-    normalized === agentNorm ||
-    normalized.startsWith(`${agentNorm}/`)
-  ) {
-    return 'nested'
+  const normalized = normalizeTrackPath(target)
+  for (const homeNorm of counts.trackedHomes) {
+    const ownNorm = `${homeNorm}/skills`
+    const agentNorm = `${homeNorm}/.agents/skills`
+    if (normalized === ownNorm) {
+      return 'root'
+    }
+    if (
+      normalized.startsWith(`${ownNorm}/`) ||
+      normalized === agentNorm ||
+      normalized.startsWith(`${agentNorm}/`)
+    ) {
+      return 'nested'
+    }
   }
   return 'none'
 }
@@ -223,7 +229,7 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
     counts.releaseBlockedLink = null
     await counts.lastLinkDone?.catch(() => {})
     counts.lastLinkDone = null
-    counts.trackedHome = ''
+    counts.trackedHomes = []
     disposeWiring?.()
     disposeWiring = undefined
     vi.restoreAllMocks()
@@ -235,8 +241,9 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
   async function setupBotWith10Skills(id: string, opts?: { withForeignLink?: boolean }) {
     const bot = makeTestBot({ id, folder: id, agent: 'antigravity' })
     const home = botHomeFolder(bot)
-    counts.trackedHome = home
     await mkdir(home, { recursive: true })
+    const realHome = await realpath(home)
+    counts.trackedHomes = [...new Set([normalizeTrackPath(home), normalizeTrackPath(realHome)])]
     await writeFile(join(home, 'SOUL.md'), '# Bot\n')
     for (let i = 0; i < 10; i += 1) {
       await writeSkillWithFiles(home, `skill-${i}`, 9)
@@ -256,6 +263,10 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
         join(home, '.agents/skills/foreign'),
         process.platform === 'win32' ? 'junction' : 'dir'
       )
+    }
+    if (process.platform === 'win32') {
+      // ast-grep-ignore: test-no-real-time-wait -- advance past the 20 ms Windows attach margin + 15.6 ms NTFS tick before fs.watch attaches
+      await new Promise((resolve) => setTimeout(resolve, 40))
     }
     const wiring = botStructuredSessionWiring({
       store: () => ({ getBots: () => [bot], getRepos: () => [], getSettings: () => ({}) }),
@@ -295,6 +306,11 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000)
     await wiring.prepareSessionLaunch(record, home)
     await wiring.resolveSessionInstructions(record, home, null, false)
+    if (process.platform === 'win32') {
+      // ast-grep-ignore: test-no-real-time-wait -- proving no spurious post-launch sync fires past the 25 ms debounce window on Windows IOCP
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(counts.linkCalls).toBe(1)
+    }
     const claimTurn = async (
       msgId: string,
       fence: number,
@@ -371,22 +387,13 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
     })
 
     // Freeze setTimeout so any 2s delivery wait timer can never silently time out and mask a block.
-    const realSetTimeout = globalThis.setTimeout
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
-      const claims = Promise.all([
+      await Promise.all([
         s.claimTurn('steer-during-sync', 2, { steerTurnId: 't-edit' }),
         s.claimTurn('queued-during-sync', 3, { queuedMessageId: 'q-1' }),
         s.claimTurn('followup-during-sync', 4)
-      ]).then(() => 'immediate' as const)
-
-      const outcome = await Promise.race([
-        claims,
-        new Promise<'blocked-on-sync'>((resolve) =>
-          realSetTimeout(() => resolve('blocked-on-sync'), 200)
-        )
       ])
-      expect(outcome).toBe('immediate')
       expect(counts.releaseBlockedLink).not.toBeNull()
     } finally {
       vi.useRealTimers()

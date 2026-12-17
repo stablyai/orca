@@ -170,20 +170,21 @@ export async function pruneOrphanedSkillCopies(args: {
     onIncomplete?.()
     return false
   }
-  const agentsDirReal =
-    parentState.state === 'present' &&
-    (await realFolderUnderRoot(home, realHome, ['.agents', 'skills'])) === 'real'
-  const parentStat = agentsDirReal
-    ? await lstat(agentSkillsDir, { bigint: true }).catch(() => null)
-    : null
+  const agentsDirState =
+    parentState.state === 'present'
+      ? await realFolderUnderRoot(home, realHome, ['.agents', 'skills'])
+      : 'missing'
+  const parentStat =
+    agentsDirState === 'real'
+      ? await lstat(agentSkillsDir, { bigint: true }).catch(() => null)
+      : null
   const parentIdentity: DirIdentity | null =
     parentStat?.isDirectory() && !parentStat.isSymbolicLink()
       ? { dev: parentStat.dev, ino: parentStat.ino }
       : null
   const candidates: PruneCandidate[] = []
   for (const [entry, record] of recorded.entries()) {
-    const key = normalizeSkillEntryKey(entry, platform)
-    if (record.pendingBackup || activeKeys.has(key) || (onlyKeys && !onlyKeys.has(key))) {
+    if (!isCandidate(entry, record)) {
       continue
     }
     const absence = await sourceSkillAbsence(realHome, entry)
@@ -197,7 +198,7 @@ export async function pruneOrphanedSkillCopies(args: {
       if (parentState.state === 'missing') {
         recorded.delete(entry)
         changed = true
-      } else if (agentsDirReal) {
+      } else if (agentsDirState !== 'other') {
         onIncomplete?.()
       }
       continue
@@ -289,6 +290,7 @@ export async function pruneOrphanedSkillCopies(args: {
           })
         })
         changed = true
+        onIncomplete?.()
       }
     } else {
       const restored = await renameWithWindowsRetry(trash, dest)

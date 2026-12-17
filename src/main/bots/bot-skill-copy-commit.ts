@@ -212,6 +212,9 @@ async function swapStagedSkillCopy(args: {
       expectedRecord: previous,
       backupDigest: item.liveDigest!
     })
+    if (cleanup?.status === 'retiring') {
+      args.onIncomplete?.()
+    }
     recorded.set(item.entry, buildFinalEntry(item, cleanup ?? undefined))
     return true
   }

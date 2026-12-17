@@ -137,20 +137,29 @@ export async function pruneDanglingSkillLinks(
   targetDir: string,
   folder: string,
   activeKeys: ReadonlySet<string>,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  onIncomplete?: () => void
 ): Promise<void> {
-  const entries = await readdir(targetDir, { withFileTypes: true }).catch(() => [])
+  const entries = await readdir(targetDir, { withFileTypes: true }).catch((error: unknown) => {
+    if (!isDefinitiveAbsence(error)) {
+      onIncomplete?.()
+    }
+    return []
+  })
   for (const entry of entries) {
     if (!entry.isSymbolicLink() || activeKeys.has(normalizeSkillEntryKey(entry.name, platform))) {
       continue
     }
     const target = join(targetDir, entry.name)
     const source = join(realHome, BOT_OWN_SKILLS_FOLDER, entry.name)
-    if (!(await linksTo(target, source, platform))) {
+    if (!(await linksTo(target, source, platform, onIncomplete))) {
       continue
     }
     if (await lstat(source).then(() => false, isDefinitiveAbsence)) {
       await unlink(target).catch((error: NodeJS.ErrnoException) => {
+        if (!isDefinitiveAbsence(error)) {
+          onIncomplete?.()
+        }
         console.warn(
           '[bots] a dangling skill link could not be removed',
           folder,

@@ -1,5 +1,5 @@
 import type * as FsModule from 'node:fs'
-import { lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -42,6 +42,10 @@ import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { linkBotOwnSkills } from './bot-own-skills'
 import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
+import { isWindowsAccessOnlyStat } from './bot-own-skills-watch'
+import { createBotSkillsWatchEntry } from './bot-own-skills-watch-store'
+import { recoverPendingSkillCopyBackups } from './bot-skill-copy-recovery'
+import { pruneOrphanedSkillCopies } from './bot-skill-copy-staging-guard'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
 import { makeTestBot } from './bot.test-fixture'
 
@@ -325,5 +329,115 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
     await writeSkill(s.home, 'base', '# after-dispose')
     s.reply('t6')
     expect(await s.readCopy('base')).toContain('# after-manifest-retry')
+  })
+
+  it('drops Windows access-only reads without losing post-attach writes or looping on future mtimes', () => {
+    const entry = createBotSkillsWatchEntry('bot-win-filter', '/tmp/bot')
+    const attach = 1_800_000_000_000_000_000n
+    entry.attachedAtNs = attach
+    const stat = (times: { mtimeNs: bigint; ctimeNs: bigint; atimeNs: bigint; size?: bigint }) => ({
+      isFile: () => true,
+      isDirectory: () => false,
+      dev: 1n,
+      ino: 42n,
+      size: times.size ?? 100n,
+      mtimeNs: times.mtimeNs,
+      ctimeNs: times.ctimeNs,
+      atimeNs: times.atimeNs
+    })
+
+    // Pre-attach file read: dropped on first sight and on repeated same-tick reads even with a future mtime.
+    const pre = attach - 100_000_000n
+    const now = attach + 10_000_000n
+    const futureMtime = attach + 60_000_000_000n
+    const preRead = stat({ mtimeNs: futureMtime, ctimeNs: pre, atimeNs: attach + 1_000_000n })
+    expect(isWindowsAccessOnlyStat(entry, 'a\\SKILL.md', preRead, now)).toBe(true)
+    expect(isWindowsAccessOnlyStat(entry, 'a\\SKILL.md', preRead, now)).toBe(true)
+
+    // Backward wall-clock step or missing ctime (FAT/exFAT 0n or libuv's 1240428288s wrap): never dropped.
+    expect(isWindowsAccessOnlyStat(entry, 'clock\\SKILL.md', preRead, attach - 50_000_000n)).toBe(
+      false
+    )
+    const zeroCtime = stat({ mtimeNs: pre, ctimeNs: 0n, atimeNs: attach + 1_000_000n })
+    expect(isWindowsAccessOnlyStat(entry, 'fat0\\SKILL.md', zeroCtime, now)).toBe(false)
+    expect(isWindowsAccessOnlyStat(entry, 'fat0\\SKILL.md', zeroCtime, now)).toBe(false)
+    const wrappedFatCtime = stat({
+      mtimeNs: attach + 5_000_000n,
+      ctimeNs: 1_240_428_288_000_000_000n,
+      atimeNs: attach + 6_000_000n
+    })
+    expect(isWindowsAccessOnlyStat(entry, 'fat32\\SKILL.md', wrappedFatCtime, now)).toBe(false)
+    expect(isWindowsAccessOnlyStat(entry, 'fat32\\SKILL.md', wrappedFatCtime, now)).toBe(false)
+
+    // Unseen file written in place after attach and immediately read before lstat runs: never dropped.
+    const postWrite = attach + 5_000_000n
+    const postWriteThenRead = stat({
+      mtimeNs: postWrite,
+      ctimeNs: postWrite,
+      atimeNs: postWrite + 1_000_000n
+    })
+    expect(isWindowsAccessOnlyStat(entry, 'b\\note.txt', postWriteThenRead, now)).toBe(false)
+    // Same-tick same-size rewrite after that still triggers; later-tick reads (including duplicate events) are dropped.
+    expect(isWindowsAccessOnlyStat(entry, 'b\\note.txt', postWriteThenRead, now)).toBe(false)
+    const laterRead = stat({
+      mtimeNs: postWrite,
+      ctimeNs: postWrite,
+      atimeNs: postWrite + 30_000_000n
+    })
+    expect(isWindowsAccessOnlyStat(entry, 'b\\note.txt', laterRead, now)).toBe(true)
+    expect(isWindowsAccessOnlyStat(entry, 'b\\note.txt', laterRead, now)).toBe(true)
+    // Subsequent edit with changed size/mtime triggers again.
+    const edited = stat({
+      size: 105n,
+      mtimeNs: postWrite + 50_000_000n,
+      ctimeNs: postWrite + 50_000_000n,
+      atimeNs: postWrite + 60_000_000n
+    })
+    expect(isWindowsAccessOnlyStat(entry, 'b\\note.txt', edited, now)).toBe(false)
+  })
+
+  it('never reports incomplete on a user-owned .agents/skills file during recovery or prune', async () => {
+    const home = join(root, 'user-owned-agents-skills')
+    await mkdir(join(home, '.agents'), { recursive: true })
+    await writeFile(join(home, '.agents', 'skills'), 'user-owned file', 'utf8')
+    const realHome = await realpath(home)
+    const agentSkillsDir = join(realHome, '.agents', 'skills')
+    const onIncomplete = vi.fn()
+    const recorded = new Map([
+      [
+        'gone-with-backup',
+        {
+          digest: 'a'.repeat(64),
+          pendingBackup: '.gone-with-backup.orca-old-1-uuid',
+          cleanupBackups: [
+            {
+              name: '.gone-with-backup.orca-old-0-uuid',
+              status: 'unverified' as const,
+              digest: 'b'.repeat(64)
+            }
+          ]
+        }
+      ],
+      ['gone-orphan', { digest: 'c'.repeat(64) }]
+    ])
+
+    await recoverPendingSkillCopyBackups({
+      home,
+      realHome,
+      agentSkillsDir,
+      recorded,
+      platform: 'win32',
+      onIncomplete
+    })
+    await pruneOrphanedSkillCopies({
+      home,
+      realHome,
+      agentSkillsDir,
+      recorded,
+      activeKeys: new Set(),
+      platform: 'win32',
+      onIncomplete
+    })
+    expect(onIncomplete).not.toHaveBeenCalled()
   })
 })

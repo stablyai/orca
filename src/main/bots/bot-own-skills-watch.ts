@@ -76,6 +76,65 @@ export function probeWatchedSkillsDir(
     })
 }
 
+// 20 ms exceeds Windows' 15.625 ms NTFS clock tick so a post-attach write is never treated as pre-attach.
+export const WINDOWS_ACCESS_TICK_MARGIN_NS = 20_000_000n
+// FAT/exFAT leaves ChangeTime=0 (1601-01-01); libuv's 32-bit FILETIME-to-Unix wrap yields 1240428288s.
+const WINDOWS_ZERO_CTIME_WRAP_NS = 1_240_428_288_000_000_000n
+
+// oxlint-disable-next-line unicorn/prefer-date-now -- real OS wall clock matching NTFS timestamps even when Date.now is spied on
+const wallClockNs = (): bigint => BigInt(new Date().getTime()) * 1_000_000n
+
+export function isWindowsAccessOnlyStat(
+  entry: Pick<BotSkillsWatch, 'seenFileSigs' | 'attachedAtNs'>,
+  relPath: string,
+  stat: {
+    isFile(): boolean
+    isDirectory(): boolean
+    dev: bigint
+    ino: bigint
+    size: bigint
+    mtimeNs: bigint
+    ctimeNs: bigint
+    atimeNs: bigint
+  },
+  nowNs = wallClockNs()
+): boolean {
+  if (!stat.isFile() && !stat.isDirectory()) {
+    return false
+  }
+  const key = relPath.replaceAll('\\', '/').toLowerCase()
+  const sig = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
+  const prior = entry.seenFileSigs.get(key)
+  entry.seenFileSigs.set(key, { sig, atimeNs: stat.atimeNs })
+  if (prior !== undefined && prior.sig !== sig) {
+    return false
+  }
+  const hasRealCtime = stat.ctimeNs > 0n && stat.ctimeNs !== WINDOWS_ZERO_CTIME_WRAP_NS
+  // libuv on Windows subscribes to FILE_NOTIFY_CHANGE_LAST_ACCESS. On first sight, drop only
+  // reads whose real ctime predates watcher attach (when the wall clock has not stepped back)
+  // so post-attach write+read is never lost and future mtimes never loop.
+  const preAttachRead =
+    hasRealCtime &&
+    nowNs >= entry.attachedAtNs &&
+    entry.attachedAtNs > WINDOWS_ACCESS_TICK_MARGIN_NS &&
+    stat.ctimeNs < entry.attachedAtNs - WINDOWS_ACCESS_TICK_MARGIN_NS &&
+    stat.atimeNs > stat.ctimeNs
+  const repeatRead =
+    prior !== undefined &&
+    (stat.atimeNs > prior.atimeNs ||
+      (hasRealCtime && stat.atimeNs > stat.ctimeNs + WINDOWS_ACCESS_TICK_MARGIN_NS))
+  return preAttachRead || repeatRead
+}
+
+async function isWindowsAccessOnlyChange(
+  entry: BotSkillsWatch,
+  skillsDir: string,
+  relPath: string
+): Promise<boolean> {
+  const stat = await lstat(join(skillsDir, relPath), { bigint: true }).catch(() => null)
+  return stat !== null && isWindowsAccessOnlyStat(entry, relPath, stat)
+}
+
 export function attachBotSkillsWatcher(
   entry: BotSkillsWatch,
   markDirtyOnAttach: boolean,
@@ -133,6 +192,8 @@ export function attachBotSkillsWatcher(
         return
       }
       closeNativeSkillsWatcher(entry)
+      entry.seenFileSigs.clear()
+      entry.attachedAtNs = wallClockNs()
       const isRootDeleted = watchedDirectoryDeletionCheck(skillsDir, process.platform)
       const nativeWatcher = watch(
         skillsDir,
@@ -163,9 +224,32 @@ export function attachBotSkillsWatcher(
             if (eventType === 'rename') {
               probeWatchedSkillsDir(entry, hooks)
             }
-          } else {
-            markSkillsWatchDirtyEntry(entry, target.name)
+            hooks.scheduleSync(entry)
+            return
           }
+          const relName = typeof filename === 'string' ? filename : null
+          // Windows may report deletions/renames using an 8.3 short alias (e.g. MYLONG~1).
+          if (process.platform === 'win32' && eventType === 'rename' && target.name.includes('~')) {
+            markSkillsWatchDirtyAll(entry)
+            hooks.scheduleSync(entry)
+            return
+          }
+          if (process.platform === 'win32' && eventType === 'change' && relName) {
+            void isWindowsAccessOnlyChange(entry, skillsDir, relName).then((accessOnly) => {
+              if (
+                accessOnly ||
+                !hooks.isCurrent(entry, gen) ||
+                entry.watcher !== nativeWatcher ||
+                isBotOwnSkillsSyncSuspended(entry.botId)
+              ) {
+                return
+              }
+              markSkillsWatchDirtyEntry(entry, target.name)
+              hooks.scheduleSync(entry)
+            })
+            return
+          }
+          markSkillsWatchDirtyEntry(entry, target.name)
           hooks.scheduleSync(entry)
         }
       )
