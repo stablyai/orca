@@ -12,12 +12,19 @@ import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { botRefKey } from '@/lib/bot-hosts'
 import {
-  botItemLastRead,
-  botItemsLastRead,
-  useBotItems
-} from '@/components/bots/items/use-bot-items'
-import { botItemForChat } from './activity-inbox-chat-item'
+  cancelPendingBotThreadOpen,
+  runBotThreadOpen
+} from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { botItemsLastRead } from '@/components/bots/items/use-bot-items'
+import {
+  botNeedsYouItemsLastRead,
+  readBotChatItems,
+  useBotNeedsYouItems
+} from './use-bot-needs-you-items'
+import { botItemForChat, chatSessionIdOfTab } from './activity-inbox-chat-item'
+import { isBotDroppedByLiveHost } from './activity-inbox'
 import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
 import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
@@ -185,6 +192,47 @@ function showBotHomePanel(): void {
   setRightSidebarOpen(true)
 }
 
+/** Opens the item for a bot home chat from cache, or does one chat-scoped read on demand. */
+function openBotChatItem(bot: Bot, thread: AgentPaneThread): void {
+  const cached =
+    botItemForChat(thread, botNeedsYouItemsLastRead(bot)) ??
+    botItemForChat(thread, botItemsLastRead(bot))
+  if (cached) {
+    cancelPendingBotThreadOpen()
+    openBotItem(bot, cached.uid)
+    return
+  }
+  const ownedHere = isWorkspaceOwnedByThisWindow(
+    folderWorkspaceKey(bot.folderWorkspaceId),
+    bot.hostId
+  )
+  if (ownedHere) {
+    showBotHomePanel()
+  }
+  const chatId = chatSessionIdOfTab(thread.tab.id)
+  if (!chatId) {
+    cancelPendingBotThreadOpen()
+    return
+  }
+  void runBotThreadOpen(
+    `activity-chat-item:${botRefKey(bot)}:${chatId}`,
+    async (signal) => {
+      const read = await readBotChatItems(bot, chatId).catch(() => null)
+      if (signal.aborted || !read) {
+        return
+      }
+      if (ownedHere && useAppStore.getState().activeWorktreeId !== thread.worktree.id) {
+        return
+      }
+      const item = botItemForChat(thread, read.items)
+      if (item) {
+        openBotItem(bot, item.uid)
+      }
+    },
+    { supersede: true }
+  )
+}
+
 function AgentEntryRow({
   entry,
   isFirst,
@@ -223,14 +271,7 @@ function AgentEntryRow({
         // about, else its Home. A workspace nested under the home is no bot page, and an item request
         // nothing takes would fire later, when the bot next opens.
         if (bot && findBotByWorkspace([bot], thread.worktree.id) !== null) {
-          const item = botItemForChat(thread, botItemsLastRead(bot))
-          if (item) {
-            openBotItem(bot, item.uid)
-          } else if (
-            isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)
-          ) {
-            showBotHomePanel()
-          }
+          openBotChatItem(bot, thread)
         }
       }}
     />
@@ -254,19 +295,23 @@ function ItemEntryRow({
   const t = useTranslate()
   const ask = item.question?.gist ?? item.waitingAsk
   // Kept only because it was opened, it left Needs you (answered, snoozed or moved on): not proof of an answer.
-  // Said only once a fresh read of the bot's items, from a host live now, shows it; until then (a host
+  // Said only once a fresh read of the bot's Needs you items, from a host live now, shows it; until then (a host
   // reconnecting or offline) the row keeps its question. Only a kept row reads them.
-  const list = useBotItems(entry.gone ? bot : null)
+  const list = useBotNeedsYouItems(entry.gone ? bot : null)
   const hostLive = useSyncExternalStore(
     subscribeToBotChanges,
     () => entry.gone === true && readBotHostState(bot.hostId) === 'live'
+  )
+  const botDropped = useSyncExternalStore(
+    subscribeToBotChanges,
+    () => entry.gone === true && isBotDroppedByLiveHost(bot.hostId, bot.id)
   )
   const now = useNow(60_000, entry.gone === true)
   const status =
     entry.gone && botItemLeftNeedsYou(list, item.uid, now, hostLive)
       ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
       : ask || t('activityInbox.itemNeedsYou', 'Needs you')
-  const canOpenInBot = !(entry.gone && !botItemLastRead(bot, item.uid))
+  const canOpenInBot = !(entry.gone && botDropped)
   const controls = useActivityInboxRowControls(entry)
   const openFullInBot = (): void => {
     onClosePopover?.()
