@@ -44,14 +44,16 @@ export function useHostChatQueueFollowUps(
   const [pick, setPick] = useState<boolean | null>(null)
   const [unverified, setUnverified] = useState(false)
   const latestWrite = useRef(0)
-  // Only a current-connection report sent after the unverified write began clears the lock.
-  const verifiedBy = useRef<(() => boolean) | null>(null)
+  // Only a current-connection report sent after the unverified write began clears the lock; any
+  // report from a replacement preference is fresh, so it clears it too.
+  const verifiedBy = useRef<{ owner: object; reportedAfterWrite: () => boolean } | null>(null)
 
   useEffect(
     () =>
       preference?.onReport(() => {
         setPick(null)
-        if (verifiedBy.current?.() !== false) {
+        const pending = verifiedBy.current
+        if (!pending || pending.owner !== preference || pending.reportedAfterWrite()) {
           verifiedBy.current = null
           setUnverified(false)
         }
@@ -81,7 +83,7 @@ export function useHostChatQueueFollowUps(
       // A report sent any time after the write began shows the current value, so it settles the write.
       const reportedAfterWrite = preference.reportedSince()
       const markUnverified = (): void => {
-        verifiedBy.current = reportedAfterWrite
+        verifiedBy.current = { owner: preference, reportedAfterWrite }
         setUnverified(true)
       }
       setPick(next)

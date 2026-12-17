@@ -95,3 +95,14 @@ it('settles a write only with a report from the current connection', () => {
   stream.emit({ type: 'changed', value: false })
   expect(reportedAfterWrite()).toBe(true)
 })
+
+it('does not settle a write with a read sent before it, even one landing after the reread failed', async () => {
+  const { preference, reads } = setup()
+  const reportedAfterWrite = preference.reportedSince()
+  reads[0](true)
+  await flush()
+  expect(preference.getReportedSnapshot()).toBe(true)
+  expect(reportedAfterWrite()).toBe(false)
+  stream.emit({ type: 'changed', value: true })
+  expect(reportedAfterWrite()).toBe(true)
+})

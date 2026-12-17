@@ -127,18 +127,26 @@ export default function HostChatSettingsScreen({
   const writesStarted = useRef(0)
   // Writes snapshot this, not render state, so a queued write sees the settled result of the one before.
   const settingsRef = useRef<HostChatSettings | null>(null)
-  const showSettings = (owner: RpcClient, next: HostChatSettings) => {
-    settingsRef.current = next
-    setShown({ client: owner, settings: next })
+  // Bumped on disconnect: a reconnect may hand back the same client, which must read again first.
+  const acquisition = useRef(0)
+  const showSettings = (owner: RpcClient, next: HostChatSettings, epoch: number) => {
+    if (epoch === acquisition.current) {
+      settingsRef.current = next
+      setShown({ client: owner, settings: next })
+    }
   }
   const [idlePickerOpen, setIdlePickerOpen] = useState(false)
 
   useEffect(() => {
     if (!client) {
+      acquisition.current += 1
+      settingsRef.current = null
+      setShown(null)
       setIdlePickerOpen(false)
       return
     }
     let cancelled = false
+    const epoch = acquisition.current
     const writesAtStart = writesStarted.current
     const generation = client.getGeneration?.()
     setReadFailed(false)
@@ -153,7 +161,7 @@ export default function HostChatSettingsScreen({
         }
         // A write that started after this read already replied with newer settings.
         if (!cancelled && writesAtStart === writesStarted.current) {
-          showSettings(client, verdict.accepted ? (verdict.value ?? {}) : {})
+          showSettings(client, verdict.accepted ? (verdict.value ?? {}) : {}, epoch)
           setUnverified(false)
         }
       })
@@ -213,7 +221,8 @@ export default function HostChatSettingsScreen({
       }
       // Only writes that reply with full settings make an earlier read stale.
       writesStarted.current += 1
-      showSettings(client, { ...previous, [key]: value })
+      const epoch = acquisition.current
+      showSettings(client, { ...previous, [key]: value }, epoch)
       const writeGeneration = client.getGeneration?.()
       try {
         const reply = await hostChatSettingWrite.request(client, { [key]: value })
@@ -223,13 +232,17 @@ export default function HostChatSettingsScreen({
         }
         // A reply from before a transport migration is saved but may be stale: reread below.
         if (client.getGeneration?.() === writeGeneration) {
-          showSettings(client, verdict.value)
+          showSettings(client, verdict.value, epoch)
           return
         }
       } catch (error) {
         if (!isRpcDeliveryUnknown(error)) {
           // Revert only this key; a read may have landed since the snapshot.
-          showSettings(client, { ...(settingsRef.current ?? previous), [key]: previous[key] })
+          showSettings(
+            client,
+            { ...(settingsRef.current ?? previous), [key]: previous[key] },
+            epoch
+          )
           setWriteNotice('failed')
           return
         }
@@ -244,7 +257,7 @@ export default function HostChatSettingsScreen({
       // A refused or pre-migration reread reports nothing current, so the guess and its lock stay.
       const current = reread?.accepted && client.getGeneration?.() === rereadGeneration
       if (current) {
-        showSettings(client, reread.value ?? {})
+        showSettings(client, reread.value ?? {}, epoch)
         setUnverified(false)
       } else if (client.getGeneration?.() !== rereadGeneration) {
         setReadAttempt((attempt) => attempt + 1)
