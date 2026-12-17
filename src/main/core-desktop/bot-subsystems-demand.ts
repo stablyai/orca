@@ -1,4 +1,7 @@
 import { access, readFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
+import { botsRootFolder } from '../bots/bot-home'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -71,10 +74,23 @@ async function exists(path: string): Promise<boolean> {
   )
 }
 
+/** Bot and group homes live in the bots folder, and a group room outlives its last bot. */
+function hasBotsFolderHome(store: ProfileStore): boolean {
+  const botsRoot = normalizeRuntimePathForComparison(botsRootFolder())
+  return store
+    .getFolderWorkspaces()
+    .some(
+      (home) =>
+        !home.connectionId &&
+        normalizeRuntimePathForComparison(dirname(home.folderPath)) === botsRoot
+    )
+}
+
 /** Anything the bot subsystems would act on at startup; with none, they load on first demand. */
 export async function profileUsesBotSubsystems(store: ProfileStore): Promise<boolean> {
   if (
     store.getBots().length > 0 ||
+    hasBotsFolderHome(store) ||
     store.listAutomations().length > 0 ||
     store.listAutomationRuns().length > 0 ||
     hasExternalConversationLinks(store) ||

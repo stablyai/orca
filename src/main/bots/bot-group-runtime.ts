@@ -12,8 +12,9 @@ import type {
   StructuredMailOwner
 } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { botGroupRuntimes } from './bot-group-runtime-registry'
 import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotGroupStore } from './bot-group-store'
 import { migrateBotGroupHomes } from './bot-group-home-migration'
@@ -54,37 +55,6 @@ import { botGroupRoomChat } from './bot-group-automation-run'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
 import type { BotChatLookup } from '../runtime/integrations/automations/runtime-automation-target'
 
-const runtimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
-
-/** Cached home folder ids of loaded bot groups without lazily opening SQLite on alert paths. */
-export function loadedBotGroupHomeFolderIds(runtime: OrcaRuntimeService): readonly string[] {
-  return runtimes.get(runtime)?.homeFolderIds() ?? []
-}
-/** The bot acting in the group home `workspaceKey`: the member whose chat the session is,
- *  else the room's reply bot, else its first member. */
-export function groupHomeMemberBot(
-  runtime: OrcaRuntimeService,
-  workspaceKey: string,
-  sessionId: string | undefined
-): { botId: string; folderWorkspaceId: string } | undefined {
-  const groups = runtimes.get(runtime)
-  if (!groups?.homeFolderIds().some((id) => folderWorkspaceKey(id) === workspaceKey)) {
-    return undefined
-  }
-  const group = groups.store
-    .list()
-    .find((g) => folderWorkspaceKey(g.folderWorkspaceId) === workspaceKey)
-  if (!group) {
-    return undefined
-  }
-  const members = botGroupRoomMembers(group).flat()
-  const botId =
-    members.find((member) => member.sessionId === sessionId)?.botId ??
-    (group.replyMode.kind === 'bot' ? group.replyMode.botId : undefined) ??
-    members[0]?.botId
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
-  return bot ? { botId: bot.id, folderWorkspaceId: bot.folderWorkspaceId } : undefined
-}
 /** `homeChat`, also finding the group rooms a bot is a member of, where its automations may run. */
 export function withGroupRoomChats(
   runtime: OrcaRuntimeService,
@@ -101,7 +71,7 @@ export function listLocalBotGroupsForOwnership(
   if (!runtime.bots.enabled()) {
     return []
   }
-  const existing = runtimes.get(runtime)
+  const existing = botGroupRuntimes.get(runtime)
   if (existing) {
     return existing.ownershipGroupRefs()
   }
@@ -116,10 +86,10 @@ export function listLocalBotGroupsForOwnership(
 }
 
 export function runtimeBotGroups(runtime: OrcaRuntimeService): BotGroupRuntime {
-  let groups = runtimes.get(runtime)
+  let groups = botGroupRuntimes.get(runtime)
   if (!groups) {
     groups = new BotGroupRuntime(runtime)
-    runtimes.set(runtime, groups)
+    botGroupRuntimes.set(runtime, groups)
   }
   return groups
 }

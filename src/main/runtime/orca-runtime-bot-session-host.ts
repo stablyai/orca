@@ -14,7 +14,7 @@ import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
-import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
+import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime-registry'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

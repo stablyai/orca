@@ -1,5 +1,5 @@
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
-import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
+import { loadedBotGroups } from '../../../../bots/bot-group-runtime-registry'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type {
   AgentJournalAgentHandoffItem,
@@ -93,12 +93,13 @@ export function prepareWorkerStartCard(
   // A paired Orca has no chat here to show the card in, and is no bot here.
   const callerSession = sessionCallerOf(caller)
   const publish = prepareAgentCreationCard(callerSession?.sessionId)
-  const groupWork =
+  const groups =
     callerSession && isBotGroupMemberSession(callerSession.sessionId)
-      ? {
-          groups: runtimeBotGroups(runtime),
-          operation: runtimeBotGroups(runtime).captureLiveOperation(callerSession.sessionId)
-        }
+      ? loadedBotGroups(runtime)
+      : null
+  const groupWork =
+    callerSession && groups
+      ? { groups, operation: groups.captureLiveOperation(callerSession.sessionId) }
       : null
   const botWork = prepareBotWorkerStart(
     {
