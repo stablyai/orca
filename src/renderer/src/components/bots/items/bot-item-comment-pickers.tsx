@@ -68,6 +68,7 @@ export function useBotItemCommentPickers(args: {
     draft,
     caret,
     agentCommands: NO_COMMANDS,
+    skillsOnly: true,
     recalledFromHistory: false,
     disabled: false,
     textareaRef: input,
