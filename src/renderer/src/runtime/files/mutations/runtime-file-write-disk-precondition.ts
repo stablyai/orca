@@ -24,14 +24,12 @@ import {
   isRuntimeConnectionChangedError
 } from './runtime-file-mutation-rpc'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { captureRuntimeTargetPairing } from '../../rpc/environment-revisions/runtime-target-pairing'
-import type {
-  RuntimeFileOperationArgs,
-  RuntimeReadableFileContent
-} from '../runtime-file-client-types'
-
-type ReadDisk = () => Promise<RuntimeReadableFileContent>
+import { readWorktreeFileContent } from '../reads/runtime-file-read-client'
+import {
+  captureRuntimeEnvironmentRequestRevision,
+  getRuntimeEnvironmentRevision
+} from '../../rpc/environment-revisions/runtime-environment-revision'
+import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 
 /** `files.write` params; the guarded method adds `diskPrecondition`. */
 export type RemoteFileWriteParams = {
@@ -47,10 +45,22 @@ type RemoteFileContext = RuntimeFileOperationArgs & {
   target: RuntimeClientTarget & { kind: 'environment' }
 }
 
-async function diskHoldsWrittenContent(readDisk: ReadDisk, content: string): Promise<boolean> {
+async function diskHoldsWrittenContent(
+  context: RemoteFileContext,
+  filePath: string,
+  content: string,
+  pairingRevision: number | undefined
+): Promise<boolean> {
+  // Why the save's pairing: a host the environment was re-paired to proves nothing about this write.
+  const samePairing = (): boolean =>
+    getRuntimeEnvironmentRevision(context.target.environmentId) === pairingRevision
   try {
-    const current = await readDisk()
+    if (!samePairing()) {
+      return false
+    }
+    const current = await readWorktreeFileContent(context, filePath)
     return (
+      samePairing() &&
       !current.isBinary &&
       getDiskBaselineSignature(current.content) === getWrittenContentDiskSignature(content)
     )
@@ -72,29 +82,11 @@ export async function writeRemoteFileIfUnchanged(
   beforeSend?: () => void
 ): Promise<FileWriteResult> {
   // Why once per save: a retry may follow a reconnect, never a re-pair to another host.
-  const pairing = captureRuntimeTargetPairing(
-    context.target,
-    context.expectedEnvironmentPairingRevision,
-    beforeSend
-  )
-  pairing.assertCurrent()
-  const readDisk: ReadDisk = async () => {
-    const { readWorktreeFileContent } = await loadChunkWithRetry(
-      () => import('../reads/runtime-file-read-client'),
-      { reloadKey: 'remote-save-disk-read', canRecover: () => false }
-    ).catch((cause: unknown) => {
-      // A missing module must never satisfy a missing-file precondition.
-      throw new Error('Could not load the disk reader for this save.', { cause })
-    })
-    pairing.assertCurrent()
-    const current = await readWorktreeFileContent({ ...context, target: pairing.target }, filePath)
-    pairing.assertCurrent()
-    return current
-  }
+  const pairingRevision = captureRuntimeEnvironmentRequestRevision(context.target.environmentId)
   const attempt = async (): Promise<FileWriteResult> =>
     parseFileWriteResult(
       await callRuntimeFileMutationWithCapabilities<unknown>(
-        pairing.target,
+        context.target,
         'files.write',
         async (capabilities) => {
           if (hostEnforcesPrecondition(capabilities, precondition)) {
@@ -104,11 +96,11 @@ export async function writeRemoteFileIfUnchanged(
             }
           }
           const diskConflict = await checkDiskPreconditionFromClient(
-            readDisk,
+            context,
+            filePath,
             precondition,
             content
           )
-          pairing.assertCurrent()
           if (diskConflict === 'identical') {
             return { result: FILE_WRITE_UNCHANGED }
           }
@@ -123,24 +115,24 @@ export async function writeRemoteFileIfUnchanged(
             : { params }
         },
         15_000,
-        pairing.revision
+        pairingRevision,
+        beforeSend
       )
     )
   try {
     return await attempt()
   } catch (error) {
-    if (!pairing.isCurrent()) {
-      throw error
-    }
-    if (isRuntimeConnectionChangedError(error)) {
+    if (
+      isRuntimeConnectionChangedError(error) &&
+      getRuntimeEnvironmentRevision(context.target.environmentId) === pairingRevision
+    ) {
       // Why: nothing was sent; one retry re-probes the new connection's capabilities.
       return attempt()
     }
     // Why: a reply lost to the transport may follow a write that landed; keeping it avoids refusing the next save.
     if (
       isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error)) &&
-      (await diskHoldsWrittenContent(readDisk, content)) &&
-      pairing.isCurrent()
+      (await diskHoldsWrittenContent(context, filePath, content, pairingRevision))
     ) {
       return FILE_WRITE_OK
     }
@@ -153,13 +145,14 @@ export async function writeRemoteFileIfUnchanged(
  * A read failure that doesn't prove the disk state fails the save rather than writing unverified.
  */
 async function checkDiskPreconditionFromClient(
-  readDisk: ReadDisk,
+  context: RemoteFileContext,
+  filePath: string,
   precondition: FileWriteDiskPrecondition,
   content: string
 ): Promise<FileWriteDiskComparison> {
   let current: { content: string; isBinary: boolean }
   try {
-    current = await readDisk()
+    current = await readWorktreeFileContent(context, filePath)
   } catch (error) {
     return diskConflictFromReadFailure(precondition, error)
   }

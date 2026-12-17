@@ -2,7 +2,7 @@ import type { DirEntry } from '../../../../../../shared/file-listing/directory-e
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
-import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { basename, joinPath } from '../../../path'
 import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
@@ -131,8 +131,7 @@ export function applyMarkdownTemplatePlaceholders(
 
 export async function listMarkdownDocumentTemplates(
   context: RuntimeFileOperationArgs,
-  worktreePath: string,
-  assertCurrent: () => void
+  worktreePath: string
 ): Promise<MarkdownDocumentTemplate[]> {
   const templates: MarkdownDocumentTemplate[] = []
   const rootPath = joinPath(worktreePath, MARKDOWN_TEMPLATE_ROOT)
@@ -151,7 +150,6 @@ export async function listMarkdownDocumentTemplates(
       return
     }
 
-    assertCurrent()
     let entries: DirEntry[]
     try {
       entries = await readRuntimeDirectory(context, dirPath)
@@ -214,14 +212,8 @@ export async function readMarkdownDocumentTemplateContent(
     worktreeId: string
     connectionId?: string
   },
-  template: MarkdownDocumentTemplate,
-  assertCurrent: () => void
+  template: MarkdownDocumentTemplate
 ): Promise<string> {
-  const { readRuntimeFileContent } = await loadChunkWithRetry(
-    () => import('@/runtime/files/reads/runtime-file-read-client'),
-    { reloadKey: 'markdown-template-read', canRecover: () => false }
-  )
-  assertCurrent()
   const result = await readRuntimeFileContent({
     target: context.target,
     filePath: template.filePath,
@@ -230,7 +222,6 @@ export async function readMarkdownDocumentTemplateContent(
     connectionId: context.connectionId
   })
 
-  assertCurrent()
   if (result.isBinary) {
     throw new Error(`Markdown template "${template.templateRelativePath}" is not a text file.`)
   }

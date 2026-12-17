@@ -1,7 +1,7 @@
 import { editorPlacementIntent } from '../tabs/editor-placement-intent'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
-import { createUntitledMarkdownFileWithTemplateSelection } from '@/lib/editor/file-operations/create-untitled-markdown'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { createUntitledFileInActiveWorkspace } from '../opening/untitled-file-creation'
 import type { OpenFile } from '../types/open-file'
 import { resolveMarkdownPreviewTarget } from '../file-ids/editor-file-ids'
@@ -23,23 +23,7 @@ import {
   promotePreviewTabsThroughLayoutOwner
 } from '../../tabs/preview-tab-promotion'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
-
-type FileReadAuthority = Pick<
-  OpenFile,
-  'externalSshTargetId' | 'terminalArtifactGrantId' | 'readOnly'
->
-
-/** A preview reads its source's file, so it must read with the same host, grant and client-local flag (#31034). */
-function inheritFileReadAuthority(
-  file: FileReadAuthority,
-  source: FileReadAuthority | undefined
-): FileReadAuthority {
-  return {
-    externalSshTargetId: file.externalSshTargetId ?? source?.externalSshTargetId,
-    terminalArtifactGrantId: file.terminalArtifactGrantId ?? source?.terminalArtifactGrantId,
-    readOnly: file.readOnly === true || source?.readOnly === true ? true : undefined
-  }
-}
+import { inheritFileReadAuthority } from './markdown-preview-read-authority'
 
 export function createMarkdownPreviewActions(
   set: EditorSet,
@@ -56,14 +40,29 @@ export function createMarkdownPreviewActions(
       const created = await createUntitledFileInActiveWorkspace(
         get,
         groupId,
-        createUntitledMarkdownFileWithTemplateSelection,
+        async (context) => {
+          const { createUntitledMarkdownFileWithTemplateSelection } = await loadChunkWithRetry(
+            () => import('@/lib/editor/file-operations/create-untitled-markdown'),
+            { reloadKey: 'markdown-preview-actions', canRecover: () => false }
+          )
+          return createUntitledMarkdownFileWithTemplateSelection(
+            context.worktreePath,
+            context.worktreeId,
+            context.connectionId,
+            context.target,
+            context.operationProvenance,
+            context.expectedSshConnectionGeneration,
+            context.expectedSshTargetId,
+            context.expectedExecutionHostId,
+            context.assertOperationCurrent
+          )
+        },
         'Failed to create untitled markdown file.'
       )
       if (created) {
         get().recordFeatureInteraction('markdown-file-created')
       }
     },
-
     openMarkdownPreview: (file, options) => {
       const initialState = get()
       const placementWorkspaceId = options?.placementWorkspaceId ?? file.worktreeId
@@ -113,12 +112,13 @@ export function createMarkdownPreviewActions(
       let previewRelativePath = file.relativePath
       set((s) => {
         const existing = s.openFiles.find((openFile) => openFile.id === id)
-        const source = s.openFiles.find((openFile) => openFile.id === sourceFileId)
-        // With the source tab closed, keep the preview's read authority.
+        // Why: with the source tab closed, a retarget keeps the authority the preview already reads with.
         const { externalSshTargetId, terminalArtifactGrantId, readOnly } = inheritFileReadAuthority(
           file,
-          source ?? existing
+          s.openFiles.find((openFile) => openFile.id === sourceFileId) ??
+            s.openFiles.find((openFile) => openFile.id === id)
         )
+        const source = s.openFiles.find((openFile) => openFile.id === sourceFileId)
         const operationProvenance =
           file.externalSshTargetId !== undefined
             ? (file.operationProvenance ?? source?.operationProvenance)

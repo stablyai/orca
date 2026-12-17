@@ -1,6 +1,3 @@
-import { isDeferredUntitledFile } from '@/lib/editor/file-operations/deferred-untitled-file'
-import { createUntitledFileOnDisk } from '@/lib/editor/file-operations/create-untitled-file-on-disk'
-import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorModelSiblingTabs } from './editor-code-view-tab'
@@ -30,7 +27,6 @@ export const EDITOR_NOT_UTF8_SAVE_MESSAGE = "This file isn't UTF-8 text, so it w
 /** Require a known baseline or explicit overwrite; older hosts fall back to client compare-before-write. */
 export type EditorSavePrecondition =
   | { kind: 'guarded'; signature: string; allowMissing: boolean; requireLosslessUtf8?: boolean }
-  | { kind: 'create' }
   | { kind: 'explicit-overwrite' }
   | { kind: 'blocked'; reason: 'no-baseline' }
 
@@ -73,9 +69,7 @@ export function editorSavePrecondition(
   }
   const baseline = file.lastKnownDiskSignature
   if (baseline === undefined) {
-    return isDeferredUntitledFile(file)
-      ? { kind: 'create' }
-      : { kind: 'blocked', reason: 'no-baseline' }
+    return { kind: 'blocked', reason: 'no-baseline' }
   }
   // Autosave must not resurrect deleted files; explicit saves may.
   return {
@@ -144,17 +138,6 @@ export function writeEditorSave(
   beforeSend?: () => void,
   grant?: EditorSaveGrant | Promise<EditorSaveGrant>
 ): Promise<FileWriteResult> {
-  if (write.kind === 'create') {
-    if (grant) {
-      throw new Error('An untitled file must belong to its workspace.')
-    }
-    const { target, assertCurrent } = captureRuntimeTargetPairing(
-      context.target,
-      context.expectedEnvironmentPairingRevision,
-      beforeSend
-    )
-    return createUntitledFileOnDisk({ ...context, target }, filePath, content, assertCurrent)
-  }
   const precondition =
     write.kind === 'guarded'
       ? {

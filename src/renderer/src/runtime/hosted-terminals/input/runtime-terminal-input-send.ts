@@ -14,7 +14,8 @@ export function sendRuntimePtyInput(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  owner?: RemotePtyOwner
+  owner?: RemotePtyOwner,
+  admissionSignal?: AbortSignal
 ): boolean {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (tooLarge === true) {
@@ -29,13 +30,13 @@ export function sendRuntimePtyInput(
     void tooLarge
       .then((resolvedTooLarge) => {
         if (!resolvedTooLarge) {
-          sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, owner)
+          sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, owner, admissionSignal)
         }
       })
       .catch(() => {})
     return true
   }
-  return sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, owner)
+  return sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, owner, admissionSignal)
 }
 
 // Only local writes accept launch kind; terminal.send’s query-reply kind is mobile-only, so host classifies desktop remote writes by bytes.
@@ -43,9 +44,10 @@ function sendRuntimePtyInputWithinLimit(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  pinnedOwner?: RemotePtyOwner
+  pinnedOwner?: RemotePtyOwner,
+  admissionSignal?: AbortSignal
 ): boolean {
-  if (pinnedOwner && !pinnedOwner.isCurrent()) {
+  if (admissionSignal?.aborted || (pinnedOwner && !pinnedOwner.isCurrent())) {
     return false
   }
   const owner = pinnedOwner ?? getRemoteRuntimePtyOwner(ptyId)
@@ -61,7 +63,7 @@ function sendRuntimePtyInputWithinLimit(
     owner.target,
     'terminal.send',
     { terminal: owner.terminal, text: data, client: DESKTOP_RUNTIME_CLIENT },
-    { timeoutMs: 15_000 }
+    { timeoutMs: 15_000, admissionSignal }
   )
     .then((result) => {
       if (result.send.accepted === true) {

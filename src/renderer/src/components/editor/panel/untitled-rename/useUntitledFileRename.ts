@@ -1,4 +1,3 @@
-import { isDeferredUntitledFile } from '@/lib/editor/file-operations/deferred-untitled-file'
 import { useCallback, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { dirname, joinPath } from '@/lib/path'
@@ -67,15 +66,10 @@ export function useUntitledFileRename({
 
         await requestEditorSaveQuiesce({ fileId: renameDialogFile.id })
         acquisition.assertCurrent()
-        const state = useAppStore.getState()
-        const draft = state.editorDrafts[renameDialogFile.id]
-        const file = state.openFiles.find((item) => item.id === renameDialogFile.id)
-        if (draft !== undefined || isDeferredUntitledFile(file)) {
+        const draft = useAppStore.getState().editorDrafts[renameDialogFile.id]
+        if (draft !== undefined) {
           try {
-            await requestEditorFileSave({
-              fileId: renameDialogFile.id,
-              fallbackContent: draft ?? ''
-            })
+            await requestEditorFileSave({ fileId: renameDialogFile.id, fallbackContent: draft })
           } catch {
             setRenameError(
               translate(

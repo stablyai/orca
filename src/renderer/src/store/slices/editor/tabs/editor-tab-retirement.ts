@@ -1,4 +1,3 @@
-import { shouldDeleteUntouchedUntitledFile } from './untitled-file-cleanup'
 import { closedEditorTabOrder } from '../closing/recently-closed-editor-tabs'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
@@ -50,7 +49,7 @@ export function editorTabsRetirement(
       for (const { tab, file, position } of closed) {
         if (
           file.mode === 'markdown-preview' ||
-          shouldDeleteUntouchedUntitledFile(file, file.id in before.editorDrafts)
+          (file.isUntitled && !file.isDirty && !before.editorDrafts[file.id])
         ) {
           continue
         }

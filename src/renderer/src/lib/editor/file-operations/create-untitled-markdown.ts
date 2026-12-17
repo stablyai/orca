@@ -1,8 +1,22 @@
-import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  createRuntimePath,
+  deleteRuntimePath,
+  writeRuntimeFile
+} from '../../../runtime/files/mutations/runtime-file-mutation-client'
+import { runtimePathExists } from '../../../runtime/files/metadata/runtime-file-metadata-client'
+import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import {
+  applyMarkdownTemplatePlaceholders,
+  getMarkdownTemplateTitleForFileName,
+  listMarkdownDocumentTemplates,
+  readMarkdownDocumentTemplateContent,
+  type MarkdownDocumentTemplate
+} from '../markdown/documents/markdown-document-templates'
+import { requestMarkdownTemplateSelection } from '../markdown/documents/markdown-template-picker-request'
+import { basename, joinPath } from '../../path'
 import type { EditorFileOperationProvenance } from './editor-file-operation-provenance'
-import type { MarkdownDocumentTemplate } from '../markdown/documents/markdown-document-templates'
+import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 
 export type UntitledMarkdownFileInfo = {
   filePath: string
@@ -15,7 +29,7 @@ export type UntitledMarkdownFileInfo = {
   operationProvenance?: EditorFileOperationProvenance
 }
 
-export type CreateUntitledMarkdownOptions = {
+type CreateUntitledMarkdownOptions = {
   template?: MarkdownDocumentTemplate
   /** Recovered text goes into a new `<name> (recovered)<ext>` file, never the original path; without content the file starts empty for a caller-held draft. */
   recoveredDocument?: { originalPath: string; content?: string }
@@ -27,47 +41,6 @@ export type CreateUntitledMarkdownOptions = {
   expectedSshConnectionGeneration?: number
   expectedExecutionHostId?: 'local' | `ssh:${string}`
   assertOperationCurrent?: () => void
-  reservePath?: (path: string) => boolean
-}
-
-export type UntitledFileCreationContext = CreateUntitledMarkdownOptions & {
-  worktreePath: string
-  worktreeId: string
-  connectionId?: string
-  target: RuntimeClientTarget
-}
-
-async function loadUntitledFileCreation(
-  worktreePath: string,
-  worktreeId: string,
-  connectionId: string | undefined,
-  target: RuntimeClientTarget,
-  options: CreateUntitledMarkdownOptions
-) {
-  if (options.operationProvenance && !options.assertOperationCurrent) {
-    throw new Error("Couldn't verify which host owns this file. Reopen the file and try again.")
-  }
-  const { target: guardedTarget, assertCurrent } = captureRuntimeTargetPairing(
-    target,
-    options.operationProvenance?.generation.runtimePairingRevision,
-    options.assertOperationCurrent
-  )
-  assertCurrent()
-  const creation = await loadChunkWithRetry(() => import('./untitled-markdown-creation'), {
-    reloadKey: 'create-untitled-file',
-    canRecover: () => false
-  })
-  assertCurrent()
-  const context = {
-    target: guardedTarget,
-    worktreePath,
-    worktreeId,
-    connectionId,
-    expectedExecutionHostId: options.expectedExecutionHostId,
-    expectedSshTargetId: options.expectedSshTargetId,
-    expectedSshConnectionGeneration: options.expectedSshConnectionGeneration
-  }
-  return { creation, context, assertCurrent }
 }
 
 /** Create a file and return openFile metadata; throw permission/collision exhaustion errors so callers cannot silently drop failures. */
@@ -78,40 +51,155 @@ export async function createUntitledMarkdownFile(
   target: RuntimeClientTarget,
   options: CreateUntitledMarkdownOptions = {}
 ): Promise<UntitledMarkdownFileInfo> {
-  const { creation, context, assertCurrent } = await loadUntitledFileCreation(
-    worktreePath,
-    worktreeId,
-    connectionId,
+  const recovered = options.recoveredDocument
+  const newFile = options.newFile
+  const fileNameFor = recovered
+    ? recoveredFileName(recovered.originalPath)
+    : untitledFileNameWith(newFile?.extension ?? '.md')
+  const MAX_ATTEMPTS = 100
+  const context = {
     target,
-    options
-  )
-  return creation.createUntitledFile(context, options, assertCurrent)
+    worktreeId,
+    worktreePath,
+    connectionId,
+    expectedExecutionHostId: options.expectedExecutionHostId,
+    expectedSshTargetId: options.expectedSshTargetId,
+    expectedSshConnectionGeneration: options.expectedSshConnectionGeneration
+  }
+  const assertCurrent = (): void => {
+    if (options.operationProvenance) {
+      requireOperationAssertion(options.assertOperationCurrent)()
+    }
+  }
+  const templateContent = options.template
+    ? await readMarkdownDocumentTemplateContent(context, options.template)
+    : null
+
+  // Existence is only a hint: createFile uses wx, so retry EEXIST races with the next name. Probe via the same runtime/SSH-aware files API, never the local shell.
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+    const fileName = fileNameFor(attempt)
+    const filePath = joinPath(worktreePath, fileName)
+
+    assertCurrent()
+    if (await runtimePathExists(context, filePath)) {
+      continue
+    }
+
+    try {
+      assertCurrent()
+      await createRuntimePath(context, filePath, 'file')
+      const content =
+        recovered?.content ??
+        (newFile ? newFile.content || null : null) ??
+        (templateContent === null
+          ? null
+          : applyMarkdownTemplatePlaceholders(templateContent, {
+              title: getMarkdownTemplateTitleForFileName(fileName),
+              filename: fileName,
+              now: options.now
+            }))
+      if (content !== null) {
+        let written: Awaited<ReturnType<typeof writeRuntimeFile>>
+        try {
+          assertCurrent()
+          // Why guarded: only the empty file this create made may be filled, never another writer's.
+          written = await writeRuntimeFile(context, filePath, content, undefined, {
+            expectedSignature: getDiskBaselineSignature('')
+          })
+        } catch (error) {
+          assertCurrent()
+          // Why: recovered text must never cost a file that replaced ours; a template leftover may go.
+          if (!recovered) {
+            await deleteRuntimePath(context, filePath).catch(() => undefined)
+          }
+          throw error
+        }
+        if (!written.ok) {
+          continue
+        }
+      }
+
+      return {
+        filePath,
+        relativePath: fileName,
+        worktreeId,
+        language: detectLanguage(fileName),
+        isUntitled: true,
+        deleteUntouchedOnClose:
+          recovered?.content !== undefined || templateContent !== null || newFile?.content
+            ? false
+            : undefined,
+        operationProvenance: options.operationProvenance,
+        mode: 'edit'
+      }
+    } catch (err) {
+      const isEexist =
+        err instanceof Error && (err.message.includes('EEXIST') || err.message.includes('exists'))
+      if (isEexist && attempt < MAX_ATTEMPTS) {
+        continue
+      }
+      throw err
+    }
+  }
+
+  throw new Error(`Unable to create untitled markdown file after ${MAX_ATTEMPTS} attempts.`)
 }
 
-export async function createUntitledMarkdownFileWithTemplateSelection({
-  worktreePath,
-  worktreeId,
-  connectionId,
-  target,
-  ...options
-}: UntitledFileCreationContext): Promise<UntitledMarkdownFileInfo | null> {
-  const { creation, context, assertCurrent } = await loadUntitledFileCreation(
-    worktreePath,
-    worktreeId,
-    connectionId,
+export async function createUntitledMarkdownFileWithTemplateSelection(
+  worktreePath: string,
+  worktreeId: string,
+  connectionId: string | undefined,
+  target: RuntimeClientTarget,
+  operationProvenance?: EditorFileOperationProvenance,
+  expectedSshConnectionGeneration?: number,
+  expectedSshTargetId?: string,
+  expectedExecutionHostId?: 'local' | `ssh:${string}`,
+  assertOperationCurrent?: () => void
+): Promise<UntitledMarkdownFileInfo | null> {
+  if (operationProvenance) {
+    requireOperationAssertion(assertOperationCurrent)()
+  }
+  const context = {
     target,
-    options
-  )
-  const selection = await creation.selectTemplate(context, assertCurrent)
+    worktreeId,
+    worktreePath,
+    connectionId,
+    expectedExecutionHostId,
+    expectedSshTargetId,
+    expectedSshConnectionGeneration
+  }
+  const templates = await listMarkdownDocumentTemplates(context, worktreePath)
+  const selection = await requestMarkdownTemplateSelection(templates)
+
   if (selection.type === 'cancel') {
     return null
   }
-  return creation.createUntitledFile(
-    context,
-    {
-      ...options,
-      template: selection.type === 'template' ? selection.template : undefined
-    },
-    assertCurrent
-  )
+
+  return createUntitledMarkdownFile(worktreePath, worktreeId, connectionId, target, {
+    template: selection.type === 'template' ? selection.template : undefined,
+    operationProvenance,
+    expectedSshTargetId,
+    expectedSshConnectionGeneration,
+    expectedExecutionHostId,
+    assertOperationCurrent
+  })
+}
+
+function untitledFileNameWith(extension: string): (attempt: number) => string {
+  return (attempt) => (attempt === 1 ? `untitled${extension}` : `untitled-${attempt}${extension}`)
+}
+
+function recoveredFileName(originalPath: string): (attempt: number) => string {
+  const name = basename(originalPath)
+  const dot = name.lastIndexOf('.')
+  const stem = (dot > 0 ? name.slice(0, dot) : name) || 'untitled'
+  const ext = dot > 0 ? name.slice(dot) : ''
+  return (attempt) => `${stem} (recovered${attempt === 1 ? '' : ` ${attempt}`})${ext}`
+}
+
+function requireOperationAssertion(assertCurrent: (() => void) | undefined): () => void {
+  if (!assertCurrent) {
+    throw new Error("Couldn't verify which host owns this file. Reopen the file and try again.")
+  }
+  return assertCurrent
 }

@@ -73,8 +73,8 @@ export function useNativeChatSessionOptionCommand(args: {
       }
       const sendController = new AbortController()
       const owner = captureRemotePtyOwner(target.ptyId, () => {
-        // The output stream can disappear while terminal.send awaits runtime compatibility.
-        if (sendController.signal.reason === OUTPUT_LOST) {
+        // Cancellation can race the compatibility check before terminal.send.
+        if (sendController.signal.aborted) {
           throw commandRejected()
         }
       })
@@ -142,6 +142,7 @@ export function useNativeChatSessionOptionCommand(args: {
         const outcome = observer ? await observer.result : undefined
         return { outcome }
       } finally {
+        sendController.abort()
         activeSendsRef.current.delete(sendController)
         setIsDispatching(activeSendsRef.current.size > 0)
         if (observer) {
