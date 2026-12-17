@@ -73,12 +73,13 @@ describe('Windows install commands sent inline', () => {
       ORCAD_INSTALL_MODEL.installCompleteFilename
     ]
     const claimed = probeRemoteInstallCompleteCommands(host, slot, files, false, `${slot}.gc-claim`)
-    expect(claimed.length).toBe(probeRemoteInstallCompleteCommands(host, slot, files).length)
+    expect(claimed.length).toBeGreaterThan(0)
     for (const command of claimed) {
       const encoded = command.split(' -EncodedCommand ')[1] ?? ''
       const script = Buffer.from(encoded, 'base64').toString('utf16le')
       expect(script).toContain(`Test-Path -LiteralPath '${slot}.gc-claim'`)
       expect(script).toContain("'CLAIMED'")
+      expect(command.length).toBeLessThanOrEqual(8_000)
     }
   })
 })

@@ -186,7 +186,9 @@ export async function acquireInstallLock(
       // Not bounded by this attempt's deadline: a held claim marks this slot being deleted, so
       // even a zero-wait caller must not reuse it meanwhile. The claim wait has its own bound.
       await waitForRelayGcClaimRelease(conn, remoteRelayDir, host, options?.signal, {
-        busyError: () => installLockBusyError(lockDir, Date.now() - start, true)
+        busyError: () => installLockBusyError(lockDir, Date.now() - start, true),
+        // A held claim can stall a once-instant reuse for minutes: report it like a busy lock.
+        onClaimed: (givesUpInMs) => options?.onWait?.({ takeoverInMs: null, givesUpInMs })
       })
     }
     lostToGcClaim = false

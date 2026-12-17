@@ -1,5 +1,5 @@
 // A slot that GC is claiming must never read as reusable, whether the claim lands before the
-// pre-lock reuse probes or between a zero-wait lock's claim probe and its lock creation.
+// pre-lock reuse probes or between a zero-wait sweep's claim probe and its lock creation.
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,12 +11,12 @@ import { createLocalOrcadHostTransport } from './orcad-local-host-transport'
 import type * as RecordedProbe from './orcad-remote-node-runtime-recorded-probe'
 import { REMOTE_NODE_RUNTIME_READY } from './orcad-remote-node-runtime-report'
 import {
+  acquireInstallLockOrReuse,
   checkCachedSlotReuseBeforeLock,
   checkCompleteSlotReuseBeforeLock,
   type InstallOrcadBundleOptions
 } from './orcad-remote-stage-reuse'
 import { relayGcClaimPath } from './remote-install-gc-claim'
-import { acquireInstallLock, RemoteInstallLockGcClaimBusyError } from './remote-install-lock'
 import { ORCAD_INSTALL_MODEL, RELAY_INSTALL_MODEL } from './remote-install-model'
 
 vi.mock('./orcad-remote-node-runtime-recorded-probe', async (importOriginal) => ({
@@ -93,21 +93,30 @@ describeOnPosix('pre-lock reuse with a held cleanup claim', () => {
   })
 })
 
-describeOnPosix('zero-wait lock that loses its recheck to a cleanup claim', () => {
-  it('reports the claim, not a plain busy lock, at the deadline', async () => {
-    const { slot, claim } = completeSlot([])
-    mkdirSync(slot, { recursive: true })
+describeOnPosix('zero-wait sweep that loses its recheck to a cleanup claim', () => {
+  it('takes the full lock wait instead of reusing the slot or failing', async () => {
+    const { slot, claim } = completeSlot([
+      ...RELAY_INSTALL_MODEL.requiredArtifacts(host),
+      RELAY_INSTALL_MODEL.installCompleteFilename
+    ])
     const lockDir = join(slot, RELAY_INSTALL_LOCK_NAME)
     const base = createLocalOrcadHostTransport()
-    // GC claims the slot right after our lock is created, before the under-lock recheck.
+    let claimed = false
+    let claimProbes = 0
+    // GC claims the slot right after the sweep creates its lock (so the under-lock recheck loses),
+    // then finishes before the full wait probes the claim again.
     const conn: OrcadHostTransport = Object.create(base, {
       exec: {
         value: async (command: string, options?: object) => {
+          if (command.includes(claim) && command.includes('LOCKED') && ++claimProbes === 3) {
+            rmSync(claim, { recursive: true })
+          }
           const channel = await base.exec(command, options)
           // Registered before the caller's own close listener, so the claim exists by the time
           // the lock-creation result is read.
           channel.once('close', () => {
-            if (existsSync(lockDir) && !existsSync(claim)) {
+            if (!claimed && existsSync(lockDir)) {
+              claimed = true
               mkdirSync(claim)
             }
           })
@@ -117,9 +126,19 @@ describeOnPosix('zero-wait lock that loses its recheck to a cleanup claim', () =
       execWithClosedStdin: { value: undefined }
     })
 
-    await expect(acquireInstallLock(conn, slot, host, { waitTimeoutMs: 0 })).rejects.toBeInstanceOf(
-      RemoteInstallLockGcClaimBusyError
-    )
-    expect(existsSync(lockDir)).toBe(false)
+    await expect(
+      acquireInstallLockOrReuse({
+        conn,
+        probeConn: conn,
+        remoteDir: slot,
+        host,
+        installModel: RELAY_INSTALL_MODEL,
+        lockOptions: {},
+        reuseOnlySweep: true,
+        onLockState: () => {}
+      })
+    ).resolves.toBe('acquired-for-install')
+    expect(claimProbes).toBe(4)
+    expect(existsSync(lockDir)).toBe(true)
   })
 })
