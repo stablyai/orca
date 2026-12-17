@@ -33,6 +33,7 @@ import {
   sendTabFolderCommand
 } from './tab-folder-commands'
 import type { TabFolderRollup } from './tab-folder-status'
+import { useTabFolderChipDrop } from './tab-folder-chip-drop'
 
 export type TabFolderRailTab = {
   id: string
@@ -123,6 +124,11 @@ function TabFolderChip({
   const renameAfterMenuCloses = useRef(false)
   const focusFrame = useRef<number | null>(null)
   const folderId = folder?.id
+  const { setNodeRef: setDropRef, drop } = useTabFolderChipDrop(
+    { kind: 'tab-folder-chip', worktreeId, groupId, folderId: folderId ?? null },
+    // A teammate's viewed workspace is theirs to group.
+    !editing && isOwnWorkspaceKey(worktreeId)
+  )
   useEffect(() => {
     if (folderId) {
       clearTabFolderRenameRequest(folderId)
@@ -172,6 +178,9 @@ function TabFolderChip({
   const stateClasses = bucket.active
     ? 'border-(--tab-folder-color) bg-accent text-foreground'
     : 'border-transparent text-muted-foreground hover:bg-pill-hover-bg hover:text-foreground'
+  // Chips a dragged tab can land on take the drop overlay's blue edge; the one under it, its fill too.
+  const dropClasses =
+    drop === 'over' ? 'relative' : drop === 'accepts' ? 'ring-1 ring-chart-2/50' : ''
 
   if (editing && folder) {
     return (
@@ -203,16 +212,25 @@ function TabFolderChip({
 
   const chip = (
     <button
+      ref={setDropRef}
       type="button"
       data-tab-folder-chip={bucket.key}
       data-active={bucket.active ? 'true' : 'false'}
+      data-tab-folder-drop={drop === 'none' ? undefined : drop}
       aria-pressed={bucket.active}
-      className={`${CHIP_CLASSES} ${stateClasses}`}
+      className={`${CHIP_CLASSES} ${stateClasses} ${dropClasses}`}
       style={style}
       onClick={onOpen}
       // Radix opens the menu at the pointer; other open menus close first.
       onContextMenu={() => window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))}
     >
+      {drop === 'over' ? (
+        <span
+          aria-hidden
+          className="tab-drop-overlay inset-0"
+          style={{ borderRadius: 'inherit' }}
+        />
+      ) : null}
       <span className="size-2 shrink-0 rounded-full bg-(--tab-folder-color)" />
       <span className="min-w-0 truncate font-medium">{name}</span>
       {tabs.length > 1 ? (
