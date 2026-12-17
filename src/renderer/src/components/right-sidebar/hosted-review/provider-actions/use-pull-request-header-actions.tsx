@@ -21,7 +21,6 @@ import type { HostedReviewActionInfo } from './use-hosted-review-actions'
 import {
   HeaderActionTooltip,
   AiBlockerActionButton,
-  canDeleteReviewWorkspace,
   MergedReviewActions,
   shouldUseAutoMergePrimary,
   type PullRequestPrimaryAiAction
@@ -83,7 +82,7 @@ export function usePullRequestHeaderActions(props: {
   overflowAction: PullRequestHeaderOverflowAction | null
   actionError: string | null
 } {
-  const { review, worktree, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace } = props
+  const { review, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace } = props
   const t = useTranslate()
   const { mergePresentation, mergeMethods, selectedMergeMethod, setSelectedMergeMethod } = actions
   const menuDisabled =
@@ -94,12 +93,13 @@ export function usePullRequestHeaderActions(props: {
   const aiButton = aiBlocker ? <AiBlockerActionButton action={aiBlocker} /> : null
   const { isGitLab, readying, stateUpdating, actionError } = actions
   if (review.state !== 'open') {
-    const deleteAction = canDeleteReviewWorkspace(worktree, hideDeleteWorkspace) ? (
-      <MergedReviewActions
-        isDeletingWorktree={actions.isDeletingWorktree}
-        onDeleteWorktree={actions.handleDeleteWorktree}
-      />
-    ) : null
+    const deleteAction =
+      !hideDeleteWorkspace && actions.canDeleteWorkspace ? (
+        <MergedReviewActions
+          isDeletingWorktree={actions.isDeletingWorktree}
+          onDeleteWorktree={actions.handleDeleteWorktree}
+        />
+      ) : null
     if (review.state === 'merged') {
       return {
         inlineActions: deleteAction,
