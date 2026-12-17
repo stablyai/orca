@@ -15,6 +15,7 @@ import type {
   JournalConnectorReplyRow
 } from '../../../shared/agent-session/journal/journal-connector-reply'
 import type { JournalStoredOutputPreparedRow } from './journal-stored-output-oversized'
+import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
 
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
@@ -62,6 +63,16 @@ export type JournalSqlDatabaseRead =
   | { kind: 'stored-output-prepare-oversized'; rowid: number }
   | { kind: 'usage-limit-chats'; sessionIds: readonly string[] }
   | { kind: 'running-root-chats'; sessionIds: readonly string[] }
+  | {
+      kind: 'turns-ran-since'
+      sessionIds: readonly string[]
+      openedAt: number | null
+      limit?: number
+    }
+  | {
+      kind: 'bot-memory-sources-batch'
+      sessions: readonly { sessionId: string; after: number | null }[]
+    }
 
 export type JournalSqlDatabaseReadResult =
   | { kind: 'turn-overlaps'; ran: (boolean | null)[] }
@@ -91,3 +102,5 @@ export type JournalSqlDatabaseReadResult =
   | JournalStoredOutputPreparedRow
   | { kind: 'usage-limit-chats'; sessionIds: string[] | null }
   | { kind: 'running-root-chats'; sessionIds: string[] | null }
+  | { kind: 'turns-ran-since'; sessionIds: string[]; unconverted: string[] }
+  | { kind: 'bot-memory-sources-batch'; sources: BotMemorySources; unconverted: string[] }

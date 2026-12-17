@@ -6,7 +6,7 @@ import type {
 import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import type { UpdaterRun } from './agent-cli-updater-process'
-import { npmFailureReason, type NpmRunLogs } from './agent-cli-npm-failure'
+import { npmFailureReason, stripNpmTempLogPointers, type NpmRunLogs } from './agent-cli-npm-failure'
 import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
 
 // Spinners send the cursor back to the line start with a large count (e.g. ESC[999D); a short move
@@ -61,7 +61,7 @@ export async function manualUpdateResult(
       ? updated.program
       : `${updated.program} (${updated.realPath})`
   const reads = agentCliVersionReadNote(agent, location, after, latest)
-  const ran = [output, reads].filter(Boolean).join('\n\n')
+  const ran = await stripNpmTempLogPointers([output, reads].filter(Boolean).join('\n\n'), npm.dir)
   // The update has run by now; a reason that can't be read must not cost its result.
   const reason = await npmFailureReason({
     agent,

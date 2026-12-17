@@ -27,18 +27,18 @@ const pendingByWebContentsId = new Map<
 
 function trackWebContentsDisposal(contents: WebContents): void {
   const id = contents.id
-  if (readyWebContentsIds.has(id)) {
+  if (readyWebContentsIds.has(id) || pendingByWebContentsId.has(id)) {
     return
   }
-  readyWebContentsIds.add(id)
   contents.once('destroyed', () => {
     readyWebContentsIds.delete(id)
     pendingByWebContentsId.delete(id)
   })
 }
 
-function setPendingBotOpen(webContentsId: number, request: BotOpenRequest): void {
-  pendingByWebContentsId.set(webContentsId, {
+function setPendingBotOpen(contents: WebContents, request: BotOpenRequest): void {
+  trackWebContentsDisposal(contents)
+  pendingByWebContentsId.set(contents.id, {
     request,
     until: Date.now() + PENDING_BOT_OPEN_TTL_MS
   })
@@ -47,6 +47,7 @@ function setPendingBotOpen(webContentsId: number, request: BotOpenRequest): void
 /** Consume any buffered bot-open request for this window and mark it ready for live pushes. */
 export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | null {
   trackWebContentsDisposal(sender)
+  readyWebContentsIds.add(sender.id)
   const entry = pendingByWebContentsId.get(sender.id)
   pendingByWebContentsId.delete(sender.id)
   if (!entry || Date.now() > entry.until) {
@@ -111,7 +112,7 @@ async function deliverBotOpenToOwner(
     window.webContents.isLoadingMainFrame() ||
     !readyWebContentsIds.has(webContentsId)
   ) {
-    setPendingBotOpen(webContentsId, request)
+    setPendingBotOpen(window.webContents, request)
     return true
   }
   pendingByWebContentsId.delete(webContentsId)
@@ -155,7 +156,9 @@ export async function routeBotOpenInMain(request: BotOpenRequest): Promise<boole
     return true
   }
 
-  return await deliverBotOpenToOwner(homeOwnerKey, request, { focus: true })
+  return await deliverBotOpenToOwner(homeOwnerKey, request, {
+    focus: request.target.kind !== 'web' || !request.target.background
+  })
 }
 
 export function registerBotOpenRoutingIpc(

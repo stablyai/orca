@@ -160,7 +160,7 @@ export class LarkHttpTransport {
     method: string,
     path: string,
     body?: unknown,
-    options?: { maxRateLimitRetries?: number }
+    options?: { maxRateLimitRetries?: number; timeoutMs?: number }
   ): Promise<LarkRawRecord> {
     return this.executeWithAuthRetry(async (token) => {
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
@@ -172,7 +172,12 @@ export class LarkHttpTransport {
         headers,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
       }
-      return this.request(path, init, (response) => this.readJsonResponse(path, response))
+      return this.request(
+        path,
+        init,
+        (response) => this.readJsonResponse(path, response),
+        options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined
+      )
     }, options?.maxRateLimitRetries)
   }
 

@@ -475,6 +475,7 @@
     "hostStatus": {
       "continuedOutside": "Continuou fora deste chat.",
       "continuedOutsideRewound": "Continuou fora deste chat. As respostas anteriores acima não fazem mais parte do histórico desta conversa.",
+      "continuedInNewHome": "Continuou em um novo chat principal.",
       "antigravityOutdated": "Sua Antigravity CLI é anterior à versão 1.5.15. Um subagente em segundo plano pode ser interrompido quando este chat fica ocioso, e um comando em segundo plano concluído pode não aparecer até a sua próxima mensagem. Execute \"agy update\" e inicie um novo chat.",
       "antigravityUpdated": "Antigravity CLI atualizada. Inicie um novo chat para usar a nova versão.",
       "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
@@ -581,6 +582,10 @@
       "accountSwitch": "Concluindo este turno com {{from}}. Sua próxima mensagem usará {{to}}.",
       "antigravityNativeAccountChanged": "A conta nativa do Antigravity mudou. Selecione a conta novamente em “Contas” antes de iniciar o agy.",
       "accountNotMoved": "Não foi possível transferir este chat para {{to}}: {{reason}}",
+      "accountSwitchFromUnknown": "Este turno termina com a conta anterior. Sua próxima mensagem usará {{to}}.",
+      "accountSwitchToUnknown": "Este turno termina com {{from}}. Sua próxima mensagem usará a conta selecionada.",
+      "accountSwitchBothUnknown": "Este turno termina com a conta anterior. Sua próxima mensagem usará a conta selecionada.",
+      "accountNotMovedToUnknown": "Não foi possível mover este chat para a conta selecionada: {{reason}}",
       "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",
       "signIn": "Entrar",
       "signInHint": "Abre um terminal no computador que executa este chat",
@@ -973,14 +978,7 @@
       "windowWeeklyModel": "uso semanal do modelo",
       "switchAccount": "Trocar conta",
       "accounts": "Contas",
-      "accountUnavailable": "Este chat não pode ser transferido para outra conta. Passe-o para outro agente.",
-      "autoContinueCancelFailed": "Não foi possível cancelar a continuação automática. Tente novamente.",
-      "autoContinueCancel": "Não continuar",
-      "statusResetAt": "Redefinido às {{time}}",
-      "statusResetsAt": "Redefine às {{time}}",
-      "statusContinuesShortly": "O Orca continuará em breve",
-      "statusContinuesThen": "O Orca continuará então",
-      "statusWontContinue": "O Orca não continuará automaticamente"
+      "accountUnavailable": "Este chat não pode ser transferido para outra conta. Passe-o para outro agente."
     },
     "useImageUpload": {
       "attachFailed": "Falha ao anexar",
@@ -2385,17 +2383,7 @@
         "failed": "Falhou",
         "unexpected": "Parou inesperadamente",
         "stopping": "Parando…",
-        "workerCount_many": "{{count}} workers",
-        "workerCount_one": "{{count}} worker",
-        "workerCount_other": "{{count}} workers",
-        "taskCount_many": "{{count}} tarefas",
-        "taskCount_one": "{{count}} tarefa",
-        "taskCount_other": "{{count}} tarefas",
-        "failedCount": "{{count}} com falha",
-        "needsYouCount": "{{count}} aguardando você",
-        "runningCount": "{{count}} em execução",
-        "workersRegion": "Workers",
-        "stopOnComputer": "Pare ou limpe os workers no computador em que são executados"
+        "unavailable": "Status desconhecido"
       },
       "steer": {
         "notAnswered": "Não respondida",
@@ -3136,6 +3124,21 @@
       "workspaceCount_other": "{{count}} espaços de trabalho",
       "workspaceListUnavailable": "Lista de espaços de trabalho indisponível",
       "workspaceCount_many": "{{count}} espaços de trabalho"
+    },
+    "search": {
+      "placeholder": "Buscar ou começar algo novo",
+      "start": "Começar",
+      "newWorkspace": "Novo espaço de trabalho",
+      "newBot": "Novo bot",
+      "workspaces": "Espaços de trabalho",
+      "agents": "Agentes",
+      "noResults": "Nenhum bot, espaço de trabalho ou agente corresponde a “{{query}}”.",
+      "hint": "Busque bots, espaços de trabalho e agentes em todos os computadores."
+    },
+    "start": {
+      "title": "Começar",
+      "sideChatWith": "Chat paralelo com",
+      "allBots": "Todos os bots"
     }
   },
   "hooks": {
@@ -3226,6 +3229,8 @@
       "terminals_other": "{{count}} terminais",
       "upToDate": "Atualizado",
       "alreadyCurrent": "O Orca está atualizado",
+      "olderThanClient": "Mais antigo que este app",
+      "olderThanHost": "Mais antigo que {{host}}",
       "serverUpdateAnyway": "Atualizar {{server}} mesmo assim?",
       "updateAnyway": "Atualizar mesmo assim",
       "notNow": "Agora não",
@@ -4778,7 +4783,6 @@
       "badge": "Worker",
       "badgeTooltip": "Worker de orquestração",
       "keepOpen": "Manter aberto",
-      "running": "Fecha 2 min após o fim",
       "finished": "Fecha em {{countdown}}"
     },
     "terminalLayoutSheet": {
