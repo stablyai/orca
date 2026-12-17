@@ -26,13 +26,17 @@ import {
   fileRangePage,
   readFileHandleRange
 } from '../../../filesystem/local-file-io/local-file-range-read'
+import {
+  decodeTextFileForViewer,
+  type DecodedTextFileContent
+} from '../../../filesystem/local-file-io/legacy-text-file-decoding'
 
 const OPEN_NOFOLLOW = typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0
 
 export async function readLocalTerminalArtifactFileFromHandle(
   handle: FileHandle,
   grant: TerminalFileGrant
-): Promise<string> {
+): Promise<DecodedTextFileContent> {
   const fileStat = await handle.stat()
   if (fileStat.isDirectory()) {
     throw new Error('Cannot read a directory')
@@ -48,7 +52,7 @@ export async function readLocalTerminalArtifactFileFromHandle(
   if (isBinaryBuffer(buffer)) {
     throw new Error('binary_file')
   }
-  return buffer.toString('utf8')
+  return decodeTextFileForViewer(buffer)
 }
 
 export async function readLocalTerminalArtifactPreviewFromHandle(
@@ -85,8 +89,8 @@ export async function readLocalTerminalArtifactPreviewFromHandle(
     }
   }
 
-  const content = await readLocalTerminalArtifactFileFromHandle(handle, grant)
-  return { content, isBinary: false }
+  const decoded = await readLocalTerminalArtifactFileFromHandle(handle, grant)
+  return { ...decoded, isBinary: false }
 }
 
 export async function assertLocalTerminalArtifactPathStillCanonical(

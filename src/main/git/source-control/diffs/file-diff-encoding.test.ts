@@ -153,6 +153,35 @@ it('decodes the short GBK diff explicitly and still requires conversion consent'
     )
   ).resolves.toBe('not-utf8')
   expect(await readFile(path)).toEqual(shortGbkModified)
+  if (result.modifiedRawDiskSignature === undefined) {
+    throw new Error('Expected a raw working-tree digest')
+  }
+  const rawDiskSignature = result.modifiedRawDiskSignature
+  await expect(
+    checkLocalDiskWritePrecondition(
+      path,
+      {
+        expectedSignature: result.modifiedUtf8DiskSignature,
+        allowMissing: false,
+        requireLosslessUtf8: true,
+        allowLegacyConversion: true
+      },
+      '// edited\n'
+    )
+  ).resolves.toBe('changed')
+  await expect(
+    checkLocalDiskWritePrecondition(
+      path,
+      {
+        expectedSignature: result.modifiedUtf8DiskSignature,
+        allowMissing: false,
+        requireLosslessUtf8: true,
+        allowLegacyConversion: true,
+        expectedRawSignature: rawDiskSignature
+      },
+      '// edited\n'
+    )
+  ).resolves.toBeNull()
 })
 
 it('guesses staged GBK and GB18030 by default and preserves valid UTF-8', async () => {

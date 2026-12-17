@@ -94,6 +94,7 @@ export type FilesystemApi = {
       isImage?: boolean
       mimeType?: string
       fileIdentity?: string
+      decodedLegacy?: true
     }>
     /** A PDF preview's bytes, for the renderer that minted its orca-media URL only. */
     readPreviewRange: (args: { url: string; offset: number; length: number }) => Promise<Uint8Array>

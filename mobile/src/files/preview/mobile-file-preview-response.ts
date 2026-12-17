@@ -3,6 +3,7 @@ import { classifyMobileArtifact } from './mobile-artifact-kind'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import type { SupportedUiLocale } from '../../../../src/shared/i18n/ui-locale'
+import { parseFileWriteResult } from '../../../../src/shared/file-write/file-write-disk-precondition'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import { isMarkdownPath } from '../explorer/file-tree'
 import { isTerminalArtifactGrantError } from '../terminal-artifacts/terminal-artifact-grant-error'
@@ -33,6 +34,8 @@ export type MobileFilePreviewResult =
       byteLength: number
       /** Loaded past the single-read cap, so the phone can show it but not edit it. */
       readOnly?: true
+      /** Decoded from legacy bytes; no explicit conversion flow exists on the phone. */
+      decodedLegacy?: true
     }
   | {
       status: 'empty'
@@ -92,6 +95,16 @@ export function previewError(message: string): MobileFilePreviewResult {
       message: translate(
         'files.filePreviewResponse.fileTooLarge',
         'File too large for mobile preview'
+      ),
+      reconnect: false
+    }
+  }
+  if (normalized === 'not_utf8' || normalized === 'not-utf8') {
+    return {
+      status: 'error',
+      message: translate(
+        'files.filePreviewScreen.notUtf8',
+        "This file isn't UTF-8 text, so it can't be saved here"
       ),
       reconnect: false
     }
@@ -169,16 +182,15 @@ export function formatPreviewByteLength(
   })
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 function normalizeImagePreviewResult(result: unknown): MobileFilePreviewResult {
-  if (!result || typeof result !== 'object') {
+  if (!isRecord(result)) {
     return previewError('binary_file')
   }
-  const preview = result as {
-    content?: unknown
-    isBinary?: unknown
-    isImage?: unknown
-    mimeType?: unknown
-  }
+  const preview = result
   if (
     preview.isBinary !== true ||
     preview.isImage !== true ||
@@ -200,15 +212,10 @@ function normalizeTextPreviewResult(
   relativePath: string,
   result: unknown
 ): MobileFilePreviewResult {
-  if (!result || typeof result !== 'object') {
+  if (!isRecord(result)) {
     return previewError('Unable to load preview')
   }
-  const preview = result as {
-    content?: unknown
-    truncated?: unknown
-    byteLength?: unknown
-    isBinary?: unknown
-  }
+  const preview = result
   if (preview.isBinary === true) {
     return previewError('binary_file')
   }
@@ -224,7 +231,9 @@ function normalizeTextPreviewResult(
     kind,
     content: preview.content,
     truncated: preview.truncated === true,
-    byteLength: typeof preview.byteLength === 'number' ? preview.byteLength : preview.content.length
+    byteLength:
+      typeof preview.byteLength === 'number' ? preview.byteLength : preview.content.length,
+    ...(preview.decodedLegacy === true ? { decodedLegacy: true as const } : {})
   }
 }
 
@@ -237,6 +246,24 @@ function textKindForPreviewPath(relativePath: string): MobileFilePreviewTextKind
     return 'svg'
   }
   return isMarkdownPath(relativePath) ? 'markdown' : 'text'
+}
+
+export function terminalArtifactWriteOutcome(
+  write: { accepted: true; payload: unknown } | { accepted: false; refusal: RpcFailure['error'] }
+): MobileFilePreviewResult | { status: 'saved' } {
+  if (!write.accepted) {
+    return previewErrorFromRefusal(write.refusal)
+  }
+  const result = parseFileWriteResult(write.payload)
+  if (result.ok) {
+    return { status: 'saved' }
+  }
+  if (result.diskConflict === 'not-utf8') {
+    return previewError('not_utf8')
+  }
+  return result.diskConflict === 'changed'
+    ? terminalArtifactPreviewChangedError()
+    : previewError('File not found')
 }
 
 export function saveErrorMessageFromPreviewResult(result: MobileFilePreviewResult): string {

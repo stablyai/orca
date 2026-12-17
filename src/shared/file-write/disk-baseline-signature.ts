@@ -41,12 +41,25 @@ export function diskBaselineSignatureLength(signature: string): number | null {
 
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
 
+/** Same FNV lanes over raw bytes, for proving a lossy text signature still names the original bytes. */
+export function getRawBytesSignature(bytes: Uint8Array): string {
+  let hashA = 2166136261
+  let hashB = 84696351
+  for (let i = 0; i < bytes.length; i += 1) {
+    const byte = bytes[i]
+    hashA ^= byte
+    hashA = Math.imul(hashA, 16777619)
+    hashB = Math.imul(hashB ^ byte, 1099511627)
+  }
+  return `raw-${(hashA >>> 0).toString(16)}-${(hashB >>> 0).toString(16)}-${bytes.length.toString(16)}`
+}
+
 /** Signature of what disk holds after a UTF-8 write of `content`, which stores each lone surrogate as U+FFFD. */
 export function getWrittenContentDiskSignature(content: string): string {
   return getDiskBaselineSignature(content.replace(LONE_SURROGATE, '�'))
 }
 
-/** Why sound: every UTF-8-decoded unit, U+FFFD for a malformed run included, consumes 1–3 bytes. */
-export function utf8ByteSizeCanDecodeToLength(byteSize: number, utf16Length: number): boolean {
-  return byteSize >= utf16Length && byteSize <= utf16Length * 3
+/** Why sound: each UTF-16 unit takes 1-3 UTF-8 bytes, or up to 4 for a GB18030 legacy read. */
+export function textByteSizeCanDecodeToLength(byteSize: number, utf16Length: number): boolean {
+  return byteSize >= utf16Length && byteSize <= utf16Length * 4
 }

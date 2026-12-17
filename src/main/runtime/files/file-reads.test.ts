@@ -16,6 +16,7 @@ import { RuntimeFileAccess } from './file-access'
 import { RuntimeFileMutations } from './file-mutations'
 import { RuntimeFileReads } from './file-reads'
 import type { ResolvedRuntimeFileWorktree } from './file-target'
+import { MOBILE_FILE_READ_MAX_BYTES } from './file-preview-budget'
 import { RuntimeFileWatches } from './watch/file-watches'
 
 let base: string
@@ -214,4 +215,43 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
       allowLinks
     )
   ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
+})
+
+it('keeps a capped GB18030 read truncated when its decoded text shrinks below the cap', async () => {
+  invalidateAuthorizedRootsCache()
+  base = await realpath(await mkdtemp(join(tmpdir(), 'orca-runtime-legacy-read-')))
+  const root = join(base, 'project')
+  await mkdir(root)
+  installFakeAppEnvironment({ getPath: (name) => join(base, name) })
+  const bytes = Buffer.concat([
+    Buffer.from('a'),
+    Buffer.from('8130d330'.repeat(131_073), 'hex'),
+    Buffer.from('tail')
+  ])
+  await writeFile(join(root, 'legacy.txt'), bytes)
+  const store = partialRuntimeStore({
+    getFolderWorkspaces: () => [
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: authorization reads only the folder path and id.
+      { id: 'folder:legacy', folderPath: root, projectGroupId: 'tests' } as FolderWorkspace
+    ],
+    getSettings: () => ({
+      followSymlinkedDirectories: false,
+      floatingTerminalCwd: root,
+      floatingTerminalTrustedCwds: [root]
+    })
+  })
+  const reads = new RuntimeFileReads({
+    requireStore: () => store,
+    resolveRuntimeFileTarget: async () => ({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads use only the worktree id and path.
+      worktree: { id: 'folder:legacy', path: root } as ResolvedRuntimeFileWorktree,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+  })
+
+  const result = await reads.readMobileFile('id:folder:legacy', 'legacy.txt')
+  expect(bytes.length).toBeGreaterThan(MOBILE_FILE_READ_MAX_BYTES + 1)
+  expect(result.truncated).toBe(true)
+  expect(result.byteLength).toBe(bytes.length)
+  expect(result.decodedLegacy).toBeUndefined()
 })

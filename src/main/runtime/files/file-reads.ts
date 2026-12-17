@@ -24,6 +24,10 @@ import {
 } from './file-preview-budget'
 import { readLocalFileRange } from '../../filesystem/local-file-io/local-file-range-read'
 import {
+  decodeTextFileForViewer,
+  type DecodedTextFileContent
+} from '../../filesystem/local-file-io/legacy-text-file-decoding'
+import {
   openLocalRegularFile,
   readLocalFilePrefix
 } from '../../filesystem/local-file-io/local-regular-file-read'
@@ -75,15 +79,15 @@ export class RuntimeFileReads {
     }
 
     const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
-    const content = await readLocalMobileFile(filePath, store, options)
-    const truncated = truncateMobileFilePreview(content)
-
+    const decoded = await readLocalMobileFile(filePath, store, options)
+    const clamped = truncateMobileFilePreview(decoded.content, decoded.complete)
     return {
       worktree: worktree.id,
       relativePath,
-      content: truncated.content,
-      truncated: truncated.truncated,
-      byteLength: truncated.byteLength
+      content: clamped.content,
+      truncated: clamped.truncated,
+      byteLength: decoded.size,
+      ...(!clamped.truncated && decoded.decodedLegacy ? { decodedLegacy: true as const } : {})
     }
   }
 
@@ -112,7 +116,7 @@ export class RuntimeFileReads {
       return assertPreviewWithinTransportBudget({ content: '', isBinary: true }, maxContentBytes)
     }
     return assertPreviewWithinTransportBudget(
-      { content: buffer.toString('utf-8'), isBinary: false },
+      { ...(await decodeTextFileForViewer(buffer)), isBinary: false },
       maxContentBytes
     )
   }
@@ -287,9 +291,9 @@ async function readLocalMobileFile(
   filePath: string,
   store: RuntimeStore,
   options: { allowProjectFolderLinks?: boolean }
-): Promise<string> {
+): Promise<DecodedTextFileContent & { complete: boolean; size: number }> {
   // Bound preview reads so large files cannot block the WebSocket.
-  const { bytes } = await readLocalRuntimeFilePrefix(
+  const { bytes, size, complete } = await readLocalRuntimeFilePrefix(
     filePath,
     store,
     MOBILE_FILE_READ_MAX_BYTES + 1,
@@ -299,7 +303,7 @@ async function readLocalMobileFile(
   if (isBinaryBuffer(bytes)) {
     throw new Error('binary_file')
   }
-  return bytes.toString('utf8')
+  return { ...(await decodeTextFileForViewer(bytes)), complete, size }
 }
 
 export async function readLocalRuntimeFilePrefix(
@@ -307,13 +311,13 @@ export async function readLocalRuntimeFilePrefix(
   store: RuntimeStore,
   maxBytes: number,
   options: { allowProjectFolderLinks?: boolean } = {}
-): Promise<{ bytes: Buffer; size: number }> {
+): Promise<{ bytes: Buffer; size: number; complete: boolean }> {
   const { handle, stats } = await openLocalRegularFile(
     await authorizeRuntimeReadPath(filePath, store, options)
   )
   try {
     const bytes = await readLocalFilePrefix(handle, Math.min(stats.size, maxBytes))
-    return { bytes, size: stats.size }
+    return { bytes, size: stats.size, complete: bytes.length === stats.size }
   } finally {
     await handle.close()
   }

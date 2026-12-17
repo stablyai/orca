@@ -8,6 +8,7 @@ import {
   FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
   FILE_WRITE_IF_UNCHANGED_METHOD,
   hostEnforcesPrecondition,
+  preconditionProofUnavailable,
   FILE_WRITE_UNCHANGED,
   parseFileWriteResult,
   type FileWriteDiskComparison,
@@ -19,6 +20,7 @@ import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remo
 import { assertFileMutationOwnershipCapability } from '../../../../shared/file-write/file-mutation-ownership'
 import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { readLocalRuntimeFilePrefix } from '../file-reads'
+import { decodeTextFileForViewer } from '../../../filesystem/local-file-io/legacy-text-file-decoding'
 import {
   requireLocalRuntimeFileRoute,
   requireRuntimeFileProvider,
@@ -86,7 +88,7 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
           route.pairingRevision
         )
       }
-      const { bytes, size } = await readLocalRuntimeFilePrefix(
+      const { bytes, size, complete } = await readLocalRuntimeFilePrefix(
         file.filePath,
         runtime.requireStore(),
         maxBytes
@@ -94,7 +96,13 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
       if (isBinaryBuffer(bytes)) {
         throw new Error('binary_file')
       }
-      return { content: bytes.toString('utf8'), byteLength: size }
+      const decoded = await decodeTextFileForViewer(bytes)
+      return {
+        content: decoded.content,
+        byteLength: size,
+        complete,
+        ...(decoded.decodedLegacy ? { decodedLegacy: true as const } : {})
+      }
     },
     writeFileIfUnchanged: async (worktreeId, file, content, precondition) => {
       const route = await routeFor(worktreeId, file)
@@ -182,13 +190,28 @@ async function readFileOnEnvironment(
     throw new Error('invalid_runtime_response')
   }
   const cut = utf8ByteLength(read.content)
+  // byteLength is raw disk size; legacy decoding can expand it past the UTF-8 length.
+  const reportedSize =
+    typeof read.byteLength === 'number' && Number.isFinite(read.byteLength) && read.byteLength >= 0
+      ? read.byteLength
+      : cut
+  const decodedLegacy = read.decodedLegacy === true ? { decodedLegacy: true as const } : {}
   if (read.truncated !== true) {
-    return { content: read.content, byteLength: cut }
+    return {
+      content: read.content,
+      byteLength: reportedSize,
+      complete: true,
+      ...decodedLegacy
+    }
   }
-  // Truncated reads report their cut; stat separately for the phone's full-size label.
+  // Truncated reads may come from an older host that reports only a decoded cut; stat for raw size.
   const stat = await callEnvironment(call, environmentId, 'files.stat', address, pairingRevision)
   const size = isRecord(stat) && typeof stat.size === 'number' ? stat.size : 0
-  return { content: read.content, byteLength: Math.max(size, cut + 1) }
+  return {
+    content: read.content,
+    byteLength: size > 0 ? size : Math.max(reportedSize, cut + 1),
+    complete: false
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -218,6 +241,9 @@ async function writeFileOnEnvironment(
     content,
     // The server must write locally, never forward the mutation onward.
     expectedExecutionHostId: 'local'
+  }
+  if (preconditionProofUnavailable(capabilities, diskPrecondition)) {
+    return { ok: false, diskConflict: 'changed' }
   }
   if (hostEnforcesPrecondition(capabilities, diskPrecondition)) {
     return parseFileWriteResult(
@@ -255,5 +281,10 @@ async function diskConflictOnServer(
   if (!isRecord(read) || typeof read.content !== 'string' || read.truncated === true) {
     return compareDiskWritePrecondition(precondition, undefined, write.content)
   }
-  return compareDiskWritePrecondition(precondition, read.content, write.content)
+  return compareDiskWritePrecondition(
+    precondition,
+    read.content,
+    write.content,
+    read.decodedLegacy === true
+  )
 }

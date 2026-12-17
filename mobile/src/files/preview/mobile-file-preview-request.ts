@@ -21,6 +21,7 @@ import {
   previewError,
   previewErrorFromRefusal,
   terminalArtifactPreviewChangedError,
+  terminalArtifactWriteOutcome,
   type MobileFilePreviewResult
 } from './mobile-file-preview-response'
 import {
@@ -217,7 +218,7 @@ export async function saveMobileTerminalArtifactPreview(
     return previewError('Save canceled')
   }
   if (write.accepted) {
-    return { status: 'saved' }
+    return terminalArtifactWriteOutcome(write)
   }
 
   if (typeof options.baseContent !== 'string') {
@@ -245,10 +246,7 @@ export async function saveMobileTerminalArtifactPreview(
   options.onTerminalArtifactSourceRefreshed?.(refreshed)
   writeSource = verified.source
   write = await writeTerminalArtifactPreview(client, writeSource, content)
-  if (!write.accepted) {
-    return previewErrorFromRefusal(write.refusal)
-  }
-  return { status: 'saved' }
+  return terminalArtifactWriteOutcome(write)
 }
 
 async function verifyTerminalArtifactBaseContent(

@@ -63,6 +63,8 @@ export function useCombinedDiffSectionSave({
       const loaded = writtenContent ?? loadedResult?.modifiedContent
       const utf8DiskSignature =
         writtenContent === undefined ? loadedResult?.modifiedUtf8DiskSignature : undefined
+      const rawDiskSignature =
+        writtenContent === undefined ? loadedResult?.modifiedRawDiskSignature : undefined
       const markConflict = (): void =>
         setSections((prev) =>
           prev.map((s) =>
@@ -85,7 +87,10 @@ export function useCombinedDiffSectionSave({
               content,
               undefined,
               mode === 'overwrite' || loaded === undefined
-                ? { kind: 'explicit-overwrite' }
+                ? {
+                    kind: 'explicit-overwrite',
+                    ...(mode === 'convert' ? { allowLegacyConversion: true as const } : {})
+                  }
                 : {
                     kind: 'guarded',
                     signature: utf8DiskSignature ?? getDiskBaselineSignature(loaded),
@@ -93,7 +98,9 @@ export function useCombinedDiffSectionSave({
                     // Why: text without U+FFFD decoded losslessly, so only U+FFFD needs the host's byte check.
                     requireLosslessUtf8:
                       mode !== 'convert' &&
-                      (utf8DiskSignature !== undefined || loaded.includes('\uFFFD'))
+                      (utf8DiskSignature !== undefined || loaded.includes('\uFFFD')),
+                    ...(mode === 'convert' ? { allowLegacyConversion: true as const } : {}),
+                    ...(rawDiskSignature ? { expectedRawSignature: rawDiskSignature } : {})
                   }
             )
           }
@@ -129,7 +136,8 @@ export function useCombinedDiffSectionSave({
                 ? {
                     ...s.diffResult,
                     modifiedContent: content,
-                    modifiedUtf8DiskSignature: undefined
+                    modifiedUtf8DiskSignature: undefined,
+                    modifiedRawDiskSignature: undefined
                   }
                 : null
             // Typing during the write is newer intent; advance only the baseline.

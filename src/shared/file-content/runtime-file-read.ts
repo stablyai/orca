@@ -6,6 +6,8 @@ export type RuntimeFileReadResult = {
   content: string
   truncated: boolean
   byteLength: number
+  /** True when legacy text was auto-detected; saves still need conversion consent. */
+  decodedLegacy?: true
 }
 
 export type RuntimeFilePreviewResult = {
@@ -14,6 +16,8 @@ export type RuntimeFilePreviewResult = {
   isImage?: boolean
   mimeType?: string
   imageDimensions?: RasterImageDimensions
+  /** True when legacy text was auto-detected; saves still need conversion consent. */
+  decodedLegacy?: true
 }
 
 export type RuntimeFileReadChunkResult = {

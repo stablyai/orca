@@ -5,7 +5,6 @@ import {
   MOBILE_MARKDOWN_EDIT_MAX_BYTES,
   MOBILE_MARKDOWN_READ_MAX_BYTES,
   truncateMobileMarkdownRead,
-  utf8ByteLength,
   type RuntimeMarkdownReadTabResult,
   type RuntimeMarkdownSaveTabResult
 } from '../../../../shared/editor/markdown/mobile-markdown-document'
@@ -21,7 +20,14 @@ import type {
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { findListedEditorFile } from '../../session-tabs/restoration/headless-editor-tabs'
 
-export type MarkdownDiskFile = { content: string; byteLength: number }
+export type MarkdownDiskFile = {
+  content: string
+  /** Raw disk size, independent of decoded UTF-8 length. */
+  byteLength: number
+  /** False when the host returned only a prefix of the raw file or decoded output. */
+  complete: boolean
+  decodedLegacy?: true
+}
 
 type MarkdownFileAddress = Pick<
   PersistedOpenFile,
@@ -101,11 +107,14 @@ function tabReadOnlyReason(
 function readOnlyReason(
   tab: ListedMarkdownTab,
   file: PersistedOpenFile,
-  byteLength: number
+  disk: Pick<MarkdownDiskFile, 'byteLength' | 'complete' | 'decodedLegacy'>
 ): RuntimeMarkdownReadTabResult['readOnlyReason'] {
   return (
     tabReadOnlyReason(tab, file) ??
-    (byteLength > MOBILE_MARKDOWN_EDIT_MAX_BYTES ? 'file_too_large' : undefined)
+    // Why: a prefix can be small in raw bytes yet incomplete, and its raw size must not re-enable editing.
+    (!disk.complete ? 'file_too_large' : undefined) ??
+    (disk.byteLength > MOBILE_MARKDOWN_EDIT_MAX_BYTES ? 'file_too_large' : undefined) ??
+    (disk.decodedLegacy ? 'not_utf8' : undefined)
   )
 }
 
@@ -121,7 +130,8 @@ export async function readMarkdownTabFromDisk(
     MOBILE_MARKDOWN_READ_MAX_BYTES + READ_SLACK_BYTES
   )
   const preview = truncateMobileMarkdownRead(disk.content)
-  const reason = readOnlyReason(tab, file, disk.byteLength)
+  const reason = readOnlyReason(tab, file, disk)
+  const truncated = !disk.complete || preview.truncated
   return {
     tabId: tab.id,
     filePath: file.filePath,
@@ -132,9 +142,7 @@ export async function readMarkdownTabFromDisk(
     source: 'file',
     editable: reason === undefined,
     ...(reason ? { readOnlyReason: reason } : {}),
-    ...(disk.byteLength > utf8ByteLength(preview.content)
-      ? { truncated: true, byteLength: disk.byteLength }
-      : {})
+    ...(truncated ? { truncated: true, byteLength: disk.byteLength } : {})
   }
 }
 
@@ -177,7 +185,7 @@ async function saveOnce(
   }
   const io = await host.forSave(worktreeId, file)
   const disk = await io.readFile(worktreeId, file, MOBILE_MARKDOWN_EDIT_MAX_BYTES + 1)
-  const reason = readOnlyReason(tab, file, disk.byteLength)
+  const reason = readOnlyReason(tab, file, disk)
   if (reason) {
     throw new Error(reason)
   }

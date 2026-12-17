@@ -8,6 +8,9 @@ export const FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY =
 // Why separate: v1 hosts can rewrite identical text and cannot enforce lossless automatic saves.
 export const FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY = 'files.write.identical-noop.v1' as const
 
+// Why separate: older hosts strip the raw digest, so a digest-backed conversion must not downgrade to their text check.
+export const FILE_WRITE_RAW_SIGNATURE_RUNTIME_CAPABILITY = 'files.write.raw-signature.v1' as const
+
 export const FILE_WRITE_IF_UNCHANGED_METHOD = 'files.writeIfUnchanged'
 
 // Why: earlier hosts refuse `files.writeIfUnchanged` from phones, so a phone offers Edit only with this.
@@ -18,10 +21,24 @@ export function hostEnforcesPrecondition(
   capabilities: readonly unknown[],
   precondition: FileWriteDiskPrecondition
 ): boolean {
+  if (precondition.expectedRawSignature !== undefined) {
+    return capabilities.includes(FILE_WRITE_RAW_SIGNATURE_RUNTIME_CAPABILITY)
+  }
   return (
     capabilities.includes(FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY) ||
     (capabilities.includes(FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY) &&
       precondition.requireLosslessUtf8 !== true)
+  )
+}
+
+/** A digest-backed precondition the host cannot enforce must refuse, never silently downgrade to a text check. */
+export function preconditionProofUnavailable(
+  capabilities: readonly unknown[],
+  precondition: FileWriteDiskPrecondition
+): boolean {
+  return (
+    precondition.expectedRawSignature !== undefined &&
+    !capabilities.includes(FILE_WRITE_RAW_SIGNATURE_RUNTIME_CAPABILITY)
   )
 }
 
@@ -30,8 +47,12 @@ export type FileWriteDiskPrecondition = {
   expectedSignature: string
   /** A missing file is written (recreated) instead of refused. */
   allowMissing?: boolean
-  /** Refuse a file that isn't valid UTF-8 rather than convert it unasked. */
+  /** Refuse ambiguous replacement text rather than rewrite it unasked. */
   requireLosslessUtf8?: boolean
+  /** Explicit user consent to replace non-UTF-8 bytes with UTF-8. */
+  allowLegacyConversion?: true
+  /** Digest of the original disk bytes; a lossy text signature alone cannot prove them unchanged. */
+  expectedRawSignature?: string
   /** Permission bits (at most 0o777) for a file this write creates; an existing file keeps its own. */
   createMode?: number
 }
@@ -52,7 +73,8 @@ export const FILE_WRITE_UNCHANGED: FileWriteResult = { ok: true, unchanged: true
 export function compareDiskWritePrecondition(
   precondition: FileWriteDiskPrecondition,
   current: string | null | undefined,
-  content: string
+  content: string,
+  currentDecodedLegacy?: boolean
 ): FileWriteDiskComparison {
   if (current === null) {
     return precondition.allowMissing === true ? null : 'missing'
@@ -60,12 +82,20 @@ export function compareDiskWritePrecondition(
   if (current === undefined) {
     return 'changed'
   }
+  const allowLegacyConversion = precondition.allowLegacyConversion === true
   // Why: U+FFFD may stand for bytes a decode dropped, so decoded equality proves nothing.
   if (current === content && !current.includes('\uFFFD')) {
-    return 'identical'
+    if (!currentDecodedLegacy || !allowLegacyConversion) {
+      return 'identical'
+    }
+    // A conversion writes UTF-8, so the requested baseline must still be verified.
+    return getDiskBaselineSignature(current) === precondition.expectedSignature ? null : 'changed'
   }
   if (getDiskBaselineSignature(current) !== precondition.expectedSignature) {
     return 'changed'
+  }
+  if (currentDecodedLegacy && !allowLegacyConversion) {
+    return 'not-utf8'
   }
   // Why: decoded text can't tell a real U+FFFD from replaced bytes, so a reader of text stays conservative.
   return precondition.requireLosslessUtf8 && current.includes('\uFFFD') ? 'not-utf8' : null

@@ -45,3 +45,86 @@ describe('readLocalFileContent size limits', () => {
     expect((await readLocalFileContent(binary)).isBinary).toBe(true)
   })
 })
+
+describe('readLocalFileContent text encodings', () => {
+  let dir: string
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'orca-legacy-encoding-'))
+  })
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  it('decodes GB2312/GBK and GB18030 text and marks it as legacy', async () => {
+    const short = path.join(dir, 'short.c')
+    const long = path.join(dir, 'long.c')
+    const euro = path.join(dir, 'euro.c')
+    await writeFile(short, Buffer.from('2f2f20b2e2cad4d6d0cec40a', 'hex'))
+    await writeFile(
+      long,
+      Buffer.from('2f2f20d6d0bbaac8cbc3f1b9b2bacdb9facab9d3c3bcf2cce5d6d0cec4a1a39534b2350a', 'hex')
+    )
+    await writeFile(euro, Buffer.from('2f2f20bcdbb8f1a3ba80313030', 'hex'))
+
+    expect(await readLocalFileContent(short)).toEqual({
+      content: '// 测试中文\n',
+      isBinary: false,
+      decodedLegacy: true
+    })
+    expect(await readLocalFileContent(long)).toEqual({
+      content: '// 中华人民共和国使用简体中文。𠮷\n',
+      isBinary: false,
+      decodedLegacy: true
+    })
+    expect(await readLocalFileContent(euro)).toEqual({
+      content: '// 价格：€100',
+      isBinary: false,
+      decodedLegacy: true
+    })
+  })
+
+  it('decodes a single GBK character below the detection confidence floor', async () => {
+    const file = path.join(dir, 'one.c')
+    await writeFile(file, Buffer.from('b2e2', 'hex'))
+
+    expect(await readLocalFileContent(file)).toEqual({
+      content: '测',
+      isBinary: false,
+      decodedLegacy: true
+    })
+  })
+
+  it('decodes a four-byte-only GB18030 character', async () => {
+    const file = path.join(dir, 'four-byte.txt')
+    await writeFile(file, Buffer.from('8130d330', 'hex'))
+
+    expect(await readLocalFileContent(file)).toEqual({
+      content: 'ђ',
+      isBinary: false,
+      decodedLegacy: true
+    })
+  })
+
+  it('finds GBK text after a long ASCII prefix', async () => {
+    const file = path.join(dir, 'prefixed.c')
+    const prefix = 'a'.repeat(16 * 1024)
+    await writeFile(
+      file,
+      Buffer.concat([Buffer.from(prefix), Buffer.from('2f2f20b2e2cad4d6d0cec40a', 'hex')])
+    )
+
+    expect(await readLocalFileContent(file)).toEqual({
+      content: `${prefix}// 测试中文\n`,
+      isBinary: false,
+      decodedLegacy: true
+    })
+  })
+
+  it('keeps valid UTF-8 text untouched and unmarked', async () => {
+    const file = path.join(dir, 'utf8.c')
+    const text = '// 测试中文 𠮷\n'
+    await writeFile(file, text)
+
+    expect(await readLocalFileContent(file)).toEqual({ content: text, isBinary: false })
+  })
+})

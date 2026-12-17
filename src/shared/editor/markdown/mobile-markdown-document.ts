@@ -10,6 +10,7 @@ export type RuntimeMarkdownReadOnlyReason =
   | 'unsupported_tab'
   | 'unsupported_untitled'
   | 'file_too_large'
+  | 'not_utf8'
 
 export type RuntimeMarkdownReadTabResult = {
   tabId: string

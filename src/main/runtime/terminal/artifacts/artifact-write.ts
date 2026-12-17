@@ -1,6 +1,8 @@
 import { chmod, constants, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { isUtf8 } from 'node:buffer'
+import type { FileWriteResult } from '../../../../shared/file-write/file-write-disk-precondition'
 import type { RuntimeTerminalFileGrants } from './file-grants'
 import { MOBILE_FILE_READ_MAX_BYTES } from '../../files/file-preview-budget'
 import { isMobileBinaryPath } from '../../files/mobile-file-kind'
@@ -21,8 +23,9 @@ export async function writeTerminalArtifactFile(
   grantId: string,
   absolutePath: string,
   content: string,
-  clientId?: string
-): Promise<{ ok: true }> {
+  clientId?: string,
+  allowLegacyConversion?: boolean
+): Promise<FileWriteResult> {
   if (Buffer.byteLength(content, 'utf8') > MOBILE_FILE_READ_MAX_BYTES) {
     throw new Error('file_too_large')
   }
@@ -40,6 +43,7 @@ export async function writeTerminalArtifactFile(
     grant.absolutePath,
     async () => {
       let originalMode: number | null = null
+      let legacyText = false
       const handle = await openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)
       try {
         const fileStats = await handle.stat()
@@ -56,8 +60,13 @@ export async function writeTerminalArtifactFile(
         if (isBinaryBuffer(buffer)) {
           throw new Error('binary_file')
         }
+        legacyText = !isUtf8(buffer)
       } finally {
         await handle.close()
+      }
+      if (legacyText && allowLegacyConversion !== true) {
+        // Why: a refusal envelope is the only signal older phones recognize as not-saved.
+        throw new Error('not_utf8')
       }
       const tempPath = join(
         dirname(grant.absolutePath),

@@ -75,6 +75,9 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   if (result.kind === 'text' && !result.largeDiffRenderLimit && right?.utf8DiskSignature) {
     result.modifiedUtf8DiskSignature = await right.utf8DiskSignature()
     result.modifiedFromCommit = true
+    if (right.rawDiskSignature) {
+      result.modifiedRawDiskSignature = await right.rawDiskSignature()
+    }
   }
   return result
 }

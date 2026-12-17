@@ -7,6 +7,7 @@ import { IMAGE_FILE_MIME_TYPES } from '../file-preview/image-mime-types'
 import { FONT_FILE_MIME_TYPES } from '../file-preview/font-file-extensions'
 import { MEDIA_FILE_MIME_TYPES } from '../file-preview/media-mime-types'
 import type { RuntimeFileReadChunkResult } from '../file-content/runtime-file-read'
+import { decodeTextFileBytesSync } from '../text/legacy-text-decoding'
 import {
   NodeFileReadTooLargeError,
   readNodeFileHandleWithinLimit
@@ -158,7 +159,7 @@ export async function readAuthorizedDocPreviewFile(
     }
     return isBinaryBuffer(buffer)
       ? { content: '', isBinary: true }
-      : { content: buffer.toString('utf8'), isBinary: false }
+      : { content: decodeTextFileBytesSync(buffer).content, isBinary: false }
   } catch (error) {
     if (error instanceof NodeFileReadTooLargeError) {
       throw new Error('file_too_large')

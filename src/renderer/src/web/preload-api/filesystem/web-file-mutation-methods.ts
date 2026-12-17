@@ -19,6 +19,7 @@ import {
   FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
   FILE_WRITE_IF_UNCHANGED_METHOD,
   hostEnforcesPrecondition,
+  preconditionProofUnavailable,
   FILE_WRITE_UNCHANGED,
   parseFileWriteResult,
   type FileWriteDiskComparison,
@@ -124,7 +125,7 @@ function parseFileChunk(value: unknown): RuntimeFileReadChunkResult {
 async function readWholeTextFile(
   session: WebFileMutationSession,
   file: ResolvedWebRuntimeFile
-): Promise<string | undefined> {
+): Promise<{ content: string; decodedLegacy?: true } | undefined> {
   const address = {
     worktree: toRuntimeWorktreeSelector(file.worktree.id),
     relativePath: file.relativePath
@@ -139,8 +140,13 @@ async function readWholeTextFile(
   if (paged.kind !== 'ok') {
     return undefined
   }
-  const text = pagedTextFileResult(paged.bytes)
-  return text.isBinary ? undefined : text.content
+  const text = await pagedTextFileResult(paged.bytes)
+  return text.isBinary
+    ? undefined
+    : {
+        content: text.content,
+        ...(text.decodedLegacy ? { decodedLegacy: true as const } : {})
+      }
 }
 
 /** Paired servers may predate the precondition; read through the same preview the editor loaded from, then compare. */
@@ -161,7 +167,7 @@ async function checkWebDiskPreconditionFromClient(
     if (error instanceof Error && error.message === 'file_too_large') {
       // Why undefined on failure: a host that can't page it keeps the earlier answer, 'changed'.
       const text = await readWholeTextFile(session, file).catch(() => undefined)
-      return compareDiskWritePrecondition(precondition, text, content)
+      return compareDiskWritePrecondition(precondition, text?.content, content, text?.decodedLegacy)
     }
     return diskConflictFromReadFailure(precondition, error)
   }
@@ -173,7 +179,12 @@ async function checkWebDiskPreconditionFromClient(
     typeof preview.content === 'string'
       ? preview.content
       : undefined
-  return compareDiskWritePrecondition(precondition, text, content)
+  const decodedLegacy =
+    typeof preview === 'object' &&
+    preview !== null &&
+    'decodedLegacy' in preview &&
+    preview.decodedLegacy === true
+  return compareDiskWritePrecondition(precondition, text, content, decodedLegacy)
 }
 
 export function createWebFileMutationMethods(
@@ -217,6 +228,9 @@ export function createWebFileMutationMethods(
           async (capabilities) => {
             if (!diskPrecondition) {
               return { method: 'files.write', params }
+            }
+            if (preconditionProofUnavailable(capabilities, diskPrecondition)) {
+              return { ok: false, diskConflict: 'changed' as const }
             }
             if (hostEnforcesPrecondition(capabilities, diskPrecondition)) {
               return {

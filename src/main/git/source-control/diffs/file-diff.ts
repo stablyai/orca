@@ -290,6 +290,9 @@ async function loadDiff(
     !(await leftConversion.hasDriver)
   if (result.kind === 'text' && !result.largeDiffRenderLimit && rightBlob.utf8DiskSignature) {
     result.modifiedUtf8DiskSignature = await rightBlob.utf8DiskSignature()
+    if (rightBlob.rawDiskSignature) {
+      result.modifiedRawDiskSignature = await rightBlob.rawDiskSignature()
+    }
   }
   return { result, reusable }
 }

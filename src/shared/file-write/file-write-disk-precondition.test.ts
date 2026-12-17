@@ -2,10 +2,31 @@ import { describe, expect, it } from 'vitest'
 import { getDiskBaselineSignature } from './disk-baseline-signature'
 import {
   compareDiskWritePrecondition,
-  diskConflictFromReadFailure
+  diskConflictFromReadFailure,
+  FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
+  FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY,
+  FILE_WRITE_RAW_SIGNATURE_RUNTIME_CAPABILITY,
+  hostEnforcesPrecondition,
+  preconditionProofUnavailable
 } from './file-write-disk-precondition'
 
 describe('disk write precondition', () => {
+  it('requires the raw-signature capability to enforce a digest-backed precondition', () => {
+    const precondition = { expectedSignature: 'sig', expectedRawSignature: 'raw-1' }
+    const legacyCaps = [
+      FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
+      FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY
+    ]
+    expect(hostEnforcesPrecondition(legacyCaps, precondition)).toBe(false)
+    expect(preconditionProofUnavailable(legacyCaps, precondition)).toBe(true)
+    const proofCaps = [...legacyCaps, FILE_WRITE_RAW_SIGNATURE_RUNTIME_CAPABILITY]
+    expect(hostEnforcesPrecondition(proofCaps, precondition)).toBe(true)
+    expect(preconditionProofUnavailable(proofCaps, precondition)).toBe(false)
+    // Without a digest, capability handling is unchanged.
+    expect(hostEnforcesPrecondition(legacyCaps, { expectedSignature: 'sig' })).toBe(true)
+    expect(preconditionProofUnavailable(legacyCaps, { expectedSignature: 'sig' })).toBe(false)
+  })
+
   it('compares decoded disk text against the baseline signature', () => {
     const precondition = { expectedSignature: getDiskBaselineSignature('base') }
     expect(compareDiskWritePrecondition(precondition, 'base', 'mine')).toBeNull()
@@ -35,6 +56,58 @@ describe('disk write precondition', () => {
       compareDiskWritePrecondition({ ...precondition, requireLosslessUtf8: true }, current, decoded)
     ).toBe('not-utf8')
     expect(compareDiskWritePrecondition(precondition, current, decoded)).toBeNull()
+  })
+
+  it('requires explicit conversion consent when a matched baseline was decoded from legacy bytes', () => {
+    const decoded = '// 测试中文\n'
+    const precondition = { expectedSignature: getDiskBaselineSignature(decoded) }
+    expect(
+      compareDiskWritePrecondition(
+        { ...precondition, requireLosslessUtf8: true },
+        decoded,
+        '// 编辑\n',
+        true
+      )
+    ).toBe('not-utf8')
+    expect(compareDiskWritePrecondition(precondition, decoded, '// 编辑\n', true)).toBe('not-utf8')
+    expect(
+      compareDiskWritePrecondition(
+        { ...precondition, allowLegacyConversion: true },
+        decoded,
+        '// 编辑\n',
+        true
+      )
+    ).toBeNull()
+    expect(
+      compareDiskWritePrecondition(
+        { ...precondition, requireLosslessUtf8: true },
+        decoded,
+        decoded,
+        true
+      )
+    ).toBe('identical')
+    expect(
+      compareDiskWritePrecondition(
+        { ...precondition, allowLegacyConversion: true },
+        decoded,
+        decoded,
+        true
+      )
+    ).toBeNull()
+    expect(compareDiskWritePrecondition(precondition, 'newer', '// 编辑\n', true)).toBe('changed')
+  })
+
+  it('never lets equal legacy text authorize a conversion over a different baseline', () => {
+    const decoded = '// legacy\n'
+    const precondition = { expectedSignature: getDiskBaselineSignature('older text') }
+    expect(
+      compareDiskWritePrecondition(
+        { ...precondition, allowLegacyConversion: true },
+        decoded,
+        decoded,
+        true
+      )
+    ).toBe('changed')
   })
 
   it.each([

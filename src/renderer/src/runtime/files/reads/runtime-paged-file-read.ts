@@ -28,6 +28,7 @@ import {
   isRenewableGrantError,
   renewTerminalArtifactGrant
 } from '../grants/runtime-terminal-artifact-grant'
+import { decodeTextFileBytes } from '../../../../../shared/text/legacy-text-decoding'
 
 // Why: under files.readChunk's 512 KiB cap, and a multiple of 3 so its base64 has no padding.
 const PAGED_READ_CHUNK_BYTES = 384 * 1024
@@ -237,18 +238,18 @@ export async function readRemoteFilePreview(
     if (paged.kind !== 'ok') {
       throw error
     }
-    return pagedFilePreviewResult(remoteFilePath(remote), paged.bytes, {
+    return await pagedFilePreviewResult(remoteFilePath(remote), paged.bytes, {
       preferBinaryBytes: options.preferBinaryBytes
     })
   }
 }
 
 /** The `files.readPreview` result for bytes the host was too large to send in one reply. */
-export function pagedFilePreviewResult(
+export async function pagedFilePreviewResult(
   relativePath: string,
   bytes: Uint8Array<ArrayBuffer>,
   options?: { preferBinaryBytes?: boolean }
-): RendererRuntimeFilePreviewResult {
+): Promise<RendererRuntimeFilePreviewResult> {
   const mimeType = previewableBinaryMimeType(relativePath)
   if (mimeType) {
     if (options?.preferBinaryBytes) {
@@ -256,16 +257,23 @@ export function pagedFilePreviewResult(
     }
     return { content: bytesToBase64(bytes), isBinary: true, isImage: true, mimeType }
   }
-  return pagedTextFileResult(bytes)
+  return await pagedTextFileResult(bytes)
 }
 
+const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
 /** Text the way local reads decode it: a NUL in the probe window marks the file binary. */
-export function pagedTextFileResult(bytes: Uint8Array): RuntimeFilePreviewResult {
+export async function pagedTextFileResult(bytes: Uint8Array): Promise<RuntimeFilePreviewResult> {
   if (bytes.subarray(0, BINARY_PROBE_BYTES).includes(0)) {
     return { content: '', isBinary: true }
   }
   // Why: keep a BOM like the host's Buffer decode, or a save would silently drop it.
-  return { content: new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes), isBinary: false }
+  const decoded = await decodeTextFileBytes(bytes, yieldToEventLoop)
+  return {
+    content: decoded.content,
+    isBinary: false,
+    ...(decoded.decodedLegacy ? { decodedLegacy: true as const } : {})
+  }
 }
 
 /** The image/PDF previews the host's `files.readPreview` sends whole; one table for both sides. */

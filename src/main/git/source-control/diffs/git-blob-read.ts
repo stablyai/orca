@@ -18,6 +18,7 @@ import { gitReportedPath, literalPathspec } from '../git-pathspec'
 import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
+import { getRawBytesSignature } from '../../../../shared/file-write/disk-baseline-signature'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
 import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
@@ -30,6 +31,7 @@ export type GitBlobReadResult = {
   isBinary: boolean
   exists: boolean
   utf8DiskSignature?: () => Promise<string>
+  rawDiskSignature?: () => Promise<string>
   /** Unknown presence: never cache a diff whose empty side came from an incomplete read. */
   failed?: boolean
   /** Fetching or pruning an object changes the preview without changing the index or HEAD. */
@@ -315,13 +317,14 @@ async function bufferToBlob(
       (!isBinary && inspectLegacy ? await decodeLegacyGitDiffText(buffer, options) : undefined))
     : undefined
   if (decoded !== undefined) {
-    return {
-      content: decoded,
-      isBinary: false,
-      exists: true,
-      // Saves compare original disk bytes, and oversized diffs won't need a signature.
-      ...(retainUtf8DiskSignature ? { utf8DiskSignature: () => diskSignatureOfUtf8(buffer) } : {})
-    }
+    // Saves compare original disk bytes, and oversized diffs won't need a signature.
+    const diskSignatures = retainUtf8DiskSignature
+      ? {
+          utf8DiskSignature: () => diskSignatureOfUtf8(buffer),
+          rawDiskSignature: async () => getRawBytesSignature(buffer)
+        }
+      : {}
+    return { content: decoded, isBinary: false, exists: true, ...diskSignatures }
   }
   return {
     content: isBinary

@@ -56,7 +56,9 @@ export async function readRemoteFileContent(
     // Replies stop at 512KiB; page the whole file or later editable saves truncate it.
     const paged = await readRemoteFileInChunks(remote)
     if (paged.kind === 'ok') {
-      return pagedTextFileResult(paged.bytes)
+      const decoded = await pagedTextFileResult(paged.bytes)
+      // Why: client-decoded legacy text may not match the host writer's baseline, so keep its bytes untouched.
+      return decoded.decodedLegacy ? { ...decoded, readOnly: true } : decoded
     }
     throw new Error(
       paged.kind === 'unsupported'
@@ -64,5 +66,9 @@ export async function readRemoteFileContent(
         : `Remote file is too large to open in the editor (${paged.size} bytes)`
     )
   }
-  return { content: result.content, isBinary: false }
+  return {
+    content: result.content,
+    isBinary: false,
+    ...(result.decodedLegacy ? { decodedLegacy: true as const } : {})
+  }
 }
