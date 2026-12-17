@@ -1,6 +1,9 @@
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
 import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 
+/** OMP answers in milliseconds, or about half a second with image compaction on. */
+const STUCK_AFTER_MS = 2_000
+
 /** Asks for the agent's context breakdown between turns, through a command the chat never shows.
  *  A prompt sent mid-turn would cancel that turn, so this runs only once the chat is idle. */
 export function askAcpContextReport(
@@ -48,7 +51,13 @@ function ask(child: AcpStructuredChild, lane: AcpStructuredLane, now: () => numb
     })
     return
   }
-  hidden.begin(() => void connection.cancel().catch(() => undefined))
+  const askedAt = now()
+  hidden.begin(() => {
+    // Only a stuck command: the cancel also stops work the agent started by itself.
+    if (now() - askedAt >= STUCK_AFTER_MS) {
+      void connection.cancel().catch(() => undefined)
+    }
+  })
   let answered = false
   // Settled in wire order: the next prompt's output may already be behind the answer.
   const settled = (outcome: unknown): void => {

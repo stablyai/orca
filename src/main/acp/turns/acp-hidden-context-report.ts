@@ -29,8 +29,8 @@ export class AcpHiddenContextReport {
     this.cancel = cancel
   }
 
-  /** Call before sending a prompt: the agent runs prompts in order, so an unanswered command would
-   *  hold it up. Cancels once, since a second cancel would stop that prompt instead. */
+  /** Call before sending a prompt: the agent runs prompts in order, so a stuck command would hold
+   *  it up. Never cancels after that, as it would stop the prompt instead. */
   makeWay(): void {
     const { cancel } = this
     this.cancel = null

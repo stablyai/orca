@@ -1,4 +1,5 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import {
@@ -6,7 +7,12 @@ import {
   removeScriptedAcpRunFolders
 } from './testing/acp-scripted-run.test-fixture'
 
-afterEach(removeScriptedAcpRunFolders)
+afterEach(async () => {
+  vi.useRealTimers()
+  await removeScriptedAcpRunFolders()
+})
+
+const Prompt = z.object({ prompt: z.array(z.object({ text: z.string() })) })
 
 // Captured from OMP 19.6.1.
 const REPORT = [
@@ -37,7 +43,9 @@ async function openOmpRun(commands: string[]) {
     sent: () =>
       agent.frames
         .filter(({ method }) => method === 'session/prompt' || method === 'session/cancel')
-        .map(({ params }) => (params as { prompt?: { text: string }[] }).prompt?.[0]?.text),
+        .map(({ method, params }) =>
+          method === 'session/cancel' ? method : Prompt.parse(params).prompt[0]?.text
+        ),
     answer: async (index: number, stopReason = 'end_turn') => {
       const prompts = agent.frames.filter(({ method }) => method === 'session/prompt')
       agent.reply(prompts[index]!, { stopReason })
@@ -61,7 +69,7 @@ it('records the breakdown without showing it, and a message sent meanwhile keeps
   expect(chat.prompts()[1]?.params).toMatchObject({ prompt: [{ type: 'text', text: '/context' }] })
 
   await chat.send('second')
-  expect(chat.prompts()).toHaveLength(3)
+  expect(chat.sent()).toEqual(['first', '/context', 'second'])
   chat.say(REPORT, 'm2')
   await chat.answer(1)
   chat.say('two', 'm3')
@@ -117,19 +125,21 @@ it('shows a reply whole when the command is never answered', async () => {
   expect(JSON.stringify(chat.steps)).toContain('"two"')
 })
 
-it('cancels an unanswered command once, before the next message, and hides its late reply', async () => {
+it('cancels a stuck command once, before the next message, and hides its late reply', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
   const chat = await openOmpRun(['context'])
   await chat.send('first')
   await chat.answer(0)
+  vi.setSystemTime(Date.now() + 2_000)
   await chat.send('second')
-  expect(chat.sent()).toEqual(['first', '/context', undefined, 'second'])
+  expect(chat.sent()).toEqual(['first', '/context', 'session/cancel', 'second'])
 
   chat.say(REPORT, 'm1')
   await chat.answer(1, 'cancelled')
   chat.say('two', 'm2')
   await chat.answer(2)
 
-  expect(chat.sent()).toEqual(['first', '/context', undefined, 'second', '/context'])
+  expect(chat.sent()).toEqual(['first', '/context', 'session/cancel', 'second', '/context'])
   const written = JSON.stringify(chat.steps)
   expect(written).toContain('"two"')
   expect(written).not.toContain('Context window:')
