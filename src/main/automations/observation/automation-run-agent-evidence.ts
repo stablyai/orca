@@ -100,7 +100,12 @@ export function judgeHeldRunTurn(
 export type RunAgentReply = { text: string; truncated: boolean }
 
 /** This run's latest finished turn: whether it was cut off, and what the agent answered. */
-export type RunAgentTurn = { interrupted: boolean; reply: RunAgentReply | null; needsSignIn?: true }
+export type RunAgentTurn = {
+  doneAt: number
+  interrupted: boolean
+  reply: RunAgentReply | null
+  needsSignIn?: true
+}
 
 const CLAUDE_LOGIN_ERROR =
   /^(?:Login reached its time limit|Not logged in) \u00b7 Please run \/login$/
@@ -124,10 +129,11 @@ export function runAgentTurn(
   const row = (paneKey ? evidence.getAgentStatusRowsForPane(paneKey) : [])
     .filter((entry) => isTurnDoneSince(entry, sentAt))
     .toSorted((left, right) => (turnDoneAt(right) ?? 0) - (turnDoneAt(left) ?? 0))[0]
-  if (!paneKey || !row) {
+  const doneAt = row && turnDoneAt(row)
+  if (!paneKey || !row || doneAt === undefined) {
     return null
   }
-  const turn: RunAgentTurn = { interrupted: turnInterrupted(row), reply: null }
+  const turn: RunAgentTurn = { doneAt, interrupted: turnInterrupted(row), reply: null }
   // Terminal text can quote Claude's sign-in screen in a successful run.
   if (
     row.agentType === 'claude' &&
@@ -156,12 +162,19 @@ export function captureRunAgentTurn(
   runStartedAt: number
 ): JudgedRun & { stop: () => void } {
   let latest = runAgentTurn(evidence, run, runStartedAt)
+  const turn = (): RunAgentTurn | null => {
+    const current = runAgentTurn(evidence, run, runStartedAt)
+    if (current && (!latest || current.doneAt >= latest.doneAt)) {
+      latest = current
+    }
+    return latest
+  }
   const stop = evidence.subscribeStatusChanges((paneKey) => {
     if (paneKey === run.terminalPaneKey) {
-      latest = runAgentTurn(evidence, run, runStartedAt) ?? latest
+      turn()
     }
   })
-  return { evidence, run, turn: () => runAgentTurn(evidence, run, runStartedAt) ?? latest, stop }
+  return { evidence, run, turn, stop }
 }
 
 /** A proven agent exit's verdict: exit 0 completes the run unless its latest turn was cut off. */
