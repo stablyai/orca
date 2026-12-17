@@ -9,6 +9,7 @@ import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktre
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   getWorkspacePortScanTargets,
+  hasFreshWorkspacePortScan,
   workspacePortScanKeyForTarget
 } from './workspace-port-scan-requests'
 import {
@@ -31,16 +32,26 @@ async function refreshOnOpen(scope: ScanScope, signal: AbortSignal): Promise<voi
     replaceWorkspacePortScans: appStoreActions.replaceWorkspacePortScans,
     getWorkspacePortScansByKey: () => useAppStore.getState().workspacePortScansByKey
   }
+  const state = useAppStore.getState()
+  const needsScan = (target: RuntimeClientTarget): boolean => {
+    const key = workspacePortScanKeyForTarget(target)
+    return !hasFreshWorkspacePortScan(key, state.workspacePortScansByKey[key])
+  }
   if (typeof scope !== 'string') {
+    if (!needsScan(scope)) {
+      return
+    }
     return refreshWorkspacePortScanForTarget({ ...publisher, runtimeTarget: scope })
   }
-  const state = useAppStore.getState()
   const activeHost =
     scope === 'all' ? getExecutionHostIdForWorktree(state, state.activeWorktreeId) : null
   // Skipped polls retain external listeners but never workspace rows.
   const targets = getWorkspacePortScanTargets().filter((target) => {
     const scan = state.workspacePortScansByKey[workspacePortScanKeyForTarget(target)]
-    return scope !== 'tooltip' || !scan?.ports.some((port) => port.kind === 'workspace')
+    return (
+      needsScan(target) &&
+      (scope !== 'tooltip' || !scan?.ports.some((port) => port.kind === 'workspace'))
+    )
   })
   await Promise.all(
     targets.map((runtimeTarget) =>
