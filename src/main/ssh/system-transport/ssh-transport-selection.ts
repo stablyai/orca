@@ -18,6 +18,8 @@ type TransportResolvedConfig = Pick<
   'proxyUseFdpass' | 'proxyCommand' | 'proxyJump'
 >
 
+const IDENTITY_BATCH_SIZE = 4
+
 async function identityRequiresSystemSsh(keyPath: string): Promise<boolean> {
   const resolvedPath = resolveSshConfigHomePath(keyPath)
   const identity = (await readSshIdentityFile(resolvedPath)).contents
@@ -61,8 +63,11 @@ export async function requiresSystemSshForSecurityKey(
     resolvedPaths.length === 0 && !resolved && !target.identityFile && !target.identityFileNone
       ? listDefaultIdentityFilePaths()
       : resolvedPaths
-  for (const keyPath of identityPaths) {
-    if (await identityRequiresSystemSsh(keyPath)) {
+  // Bound concurrent reads while overlapping filesystem latency on network homes.
+  for (let i = 0; i < identityPaths.length; i += IDENTITY_BATCH_SIZE) {
+    const batch = identityPaths.slice(i, i + IDENTITY_BATCH_SIZE)
+    const matches = await Promise.all(batch.map(identityRequiresSystemSsh))
+    if (matches.includes(true)) {
       // Inspect all keys, but without system ssh leave agent/password auth available through ssh2.
       return findSystemSsh() !== null
     }
