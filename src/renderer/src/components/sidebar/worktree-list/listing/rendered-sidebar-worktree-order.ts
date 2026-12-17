@@ -150,7 +150,8 @@ export function computeRenderedSidebarRows(
           visibleWorktrees,
           filterRepoIds: effectiveFilterRepoIds,
           hiddenProjects,
-          pendingVmRepoIds: readHiddenVmCheckouts().repoIds
+          pendingVmRepoIds: readHiddenVmCheckouts().repoIds,
+          hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace
         }),
     importedWorktreesByRepo: buildImportedWorktreesCardCandidates(noticeInputs),
     newExternalWorktreesInboxByRepo: buildNewExternalWorktreesInboxCandidates(noticeInputs),
