@@ -21,6 +21,8 @@ import {
 } from './bot-items-cleanup-holds-read'
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
+import { readItemSlackOrigin } from './bot-item-slack-intents'
+import type { BotItemSlackOrigin } from './bot-item-slack-origin'
 
 export type BotItemListQuery = {
   botId: string
@@ -118,6 +120,9 @@ export class BotItemsReads extends BotItemsTables {
     const startedIn = made?.started_in
     return { item, startedIn: typeof startedIn === 'string' && startedIn ? startedIn : null }
   }
+
+  /** Immutable Slack binding from the item's `made` event; null for legacy URL-only or non-Slack items. */
+  itemSlackOrigin = (uid: string): BotItemSlackOrigin | null => readItemSlackOrigin(this.db, uid)
 
   /** Whom the item was added for, as its `made` event kept it; null when the add could not tell. */
   madeActsFor(uid: string): BotRequestAsker[] | null {
