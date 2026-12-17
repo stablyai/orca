@@ -1,4 +1,4 @@
-import { withTimeoutResult } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { omittedTriggers } from './connector-hello'
 import { readActiveProfileCloud } from '../orca-profiles/profile-index-store'
 import { displayText } from './connector-places'
@@ -19,14 +19,11 @@ export async function previewTriggerOmissions(
   const hostKey = machine.shareSend?.hostKey() ?? null
   const previewBots = machine.previewBots?.()
   const bots = previewBots ? undefined : machine.bots()
-  const profile = await withTimeoutResult(
+  const cloud = await withTimeout(
     readActiveProfileCloud(options.userDataPath),
-    PREVIEW_PROFILE_TIMEOUT_MS
+    PREVIEW_PROFILE_TIMEOUT_MS,
+    undefined
   )
-  if (!profile.ok) {
-    return []
-  }
-  const cloud = profile.value
   return omittedTriggers(
     {
       ...machine,
