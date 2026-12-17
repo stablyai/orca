@@ -13,6 +13,7 @@ import {
 import { discardCopilotListingSession } from './copilot-listing-session-discard'
 import { copilotUserHome, resolveCopilotUserLaunchArgs } from './copilot-acp-user-launch-args'
 import { COPILOT_TRANSCRIPT_IMPORT } from './copilot-transcript-import'
+import { readCopilotSessionModel } from './copilot-session-model'
 
 // Chats and terminals share Copilot's session store; `--resume` also takes ID prefixes.
 const COPILOT_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -66,7 +67,20 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
     listsOnDemand: true,
-    discardSession: discardCopilotListingSession
+    discardSession: discardCopilotListingSession,
+    // Plans whose models are all hidden from the picker (e.g. Copilot Free) list none over ACP,
+    // yet `--model auto` still runs; without this row the picker reads as a failed search.
+    emptyListingModels: [
+      {
+        id: 'auto',
+        label: 'Auto',
+        description: 'Copilot picks a model your plan allows',
+        isDefault: true,
+        efforts: [],
+        effortsKnown: false
+      }
+    ],
+    resumedSessionModel: readCopilotSessionModel
   },
   skillRoots: loadCopilotSkillRoots,
   instructions: deliverCopilotInstructions,

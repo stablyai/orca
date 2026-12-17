@@ -47,6 +47,10 @@ export type AcpStructuredSession = {
   failureClose: string | null
   /** Null while provider events can still reach the journal. */
   journalClosed: string | null
+  /** The agent loaded or resumed a saved session rather than starting a new one. */
+  resumed?: boolean
+  /** The model a resumed session last ran on, per the agent's own records. */
+  resumedModel?: string
   historyCatchUp?: AbortController
   resumeCursor?: string
   persistedResumeCursor?: string

@@ -47,8 +47,9 @@ export class AcpStructuredOptions {
   // A control without refreshed options leaves the prior current values unproven.
   private readonly unobservedCurrent = new Set<string>()
   writeRevision = 0
-  /** Orca's own writes in flight; config changes outside them are the agent's own. */
+  /** Orca's own writes in flight or being applied; config changes outside them are the agent's own. */
   writing = 0
+  applyingOwnWrite = false
   /** While Orca's hidden model command runs, its reply belongs to it, never to the chat. */
   commandReply: string | null = null
   // What a launch-line or model-command selection resolved to. The agent never echoes the raw
@@ -194,10 +195,9 @@ export class AcpStructuredOptions {
     }
     const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
     this.configOptions = configOptions
-    if (
-      applied &&
-      this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
-    ) {
+    // 欠けたモデル欄は変更の証拠にならない
+    const expected = applied && (this.dialect.chatModelIds?.get(applied) ?? applied)
+    if (expected && (this.currentValues().model ?? expected) !== expected) {
       this.invalidateInput('model')
     }
     const settled = this.writing === 0 && this.unsettled.size === 0
@@ -221,7 +221,7 @@ export class AcpStructuredOptions {
     obs('fastMode', this.idSelect(this.dialect.fastConfigId))
     obs('thinking', this.idSelect(this.dialect.thinkingConfigId))
     const proof = this.selectorProof
-    if (!proof || this.writing > 0) {
+    if (!proof || this.writing > 0 || this.applyingOwnWrite) {
       return
     }
     // A role or :level selector carries thinking too; missing values are no concrete change.
