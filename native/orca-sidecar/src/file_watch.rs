@@ -635,10 +635,8 @@ mod os {
                 let end = (offset + 12)
                     .saturating_add(word(offset + 8) as usize)
                     .min(buf.len());
-                let wide: Vec<u16> = buf[offset + 12..end]
-                    .chunks_exact(2)
-                    .map(|b| u16::from_le_bytes([b[0], b[1]]))
-                    .collect();
+                let (pairs, _) = buf[offset + 12..end].as_chunks::<2>();
+                let wide: Vec<u16> = pairs.iter().map(|b| u16::from_le_bytes(*b)).collect();
                 let name = String::from_utf16_lossy(&wide).to_uppercase();
                 if name == self.name {
                     let gone = matches!(action, FILE_ACTION_REMOVED | FILE_ACTION_RENAMED_OLD_NAME);
