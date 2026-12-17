@@ -30,6 +30,8 @@ import { openAgentSessionHistoryModal } from '../right-sidebar/ai-vault/panel/ag
 import { openBotAutomation } from './bot-automation-open'
 import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from './workspace-agent-target'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { terminalLayoutContainsLeaf } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
@@ -237,10 +239,19 @@ export function openBotSession(
 }
 
 export function openBotChatRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']>): void {
-  // A terminal run has no chat: its terminal is what opens, else its run record.
-  const host = parseExecutionHostId(bot.hostId)
-  if (run.worktreeId && run.paneKey) {
-    revealWorkerPane(run.worktreeId, run.paneKey, host?.kind === 'runtime' ? host.id : undefined)
+  cancelPendingChatOpen()
+  const { worktreeId, paneKey = '' } = run
+  const pane = parsePaneKey(paneKey)
+  const state = useAppStore.getState()
+  // A run can retain its pane key after the tab or split closes.
+  if (
+    worktreeId &&
+    pane &&
+    state.tabsByWorktree[worktreeId]?.some((tab) => tab.id === pane.tabId) &&
+    terminalLayoutContainsLeaf(state.terminalLayoutsByTabId[pane.tabId]?.root, pane.leafId)
+  ) {
+    const host = parseExecutionHostId(bot.hostId)
+    revealWorkerPane(worktreeId, paneKey, host?.kind === 'runtime' ? host.id : undefined)
   } else {
     openBotAutomation(bot.hostId, run.automationId, run.runId)
   }
