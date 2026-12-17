@@ -203,7 +203,7 @@ export function ComposerMemberBaseBranchesSection({
       </Button>
       {expanded && (
         <div className="max-h-56 space-y-1.5 overflow-y-auto border-t px-2.5 py-2 scrollbar-sleek">
-          {gitMembers.map((member) => {
+          {gitMembers.map((member, index) => {
             const checked = selected.has(member.id)
             const required = member === anchor || (checked && count === 1)
             const unknown =
@@ -212,7 +212,7 @@ export function ComposerMemberBaseBranchesSection({
               checkResult.hostId === validationHostId &&
               checkResult.overrides === overrides &&
               checkResult.unknownMemberIds.has(member.id)
-            const errorId = `${errorIdPrefix}-${member.id}`
+            const errorId = `${errorIdPrefix}-${index}`
             return (
               <div key={member.id} className="flex flex-col gap-0.5">
                 <div className="flex items-center justify-between gap-2">
