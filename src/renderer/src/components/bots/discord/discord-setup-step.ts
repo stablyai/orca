@@ -53,6 +53,40 @@ export function withDiscordServer(
     : [...servers, clean]
 }
 
+/** True when another agent on this account answers in `guildId`, so mentioning this one needs its handle. */
+export function discordNeedsHandle(
+  bot: Pick<Bot, 'id' | 'hostId'>,
+  accountBots: readonly Bot[],
+  guildId: string,
+  guildDefaultBotId: string | null = null
+): boolean {
+  if (guildDefaultBotId && guildDefaultBotId !== bot.id) {
+    return true
+  }
+  return accountBots.some(
+    (other) =>
+      !(other.id === bot.id && other.hostId === bot.hostId) &&
+      botDiscordServers(other).some((entry) => entry.guildId === guildId)
+  )
+}
+
+export function discordInstallBaseline(
+  bot: Pick<Bot, 'discordServers'>,
+  guilds: readonly ConnectorDiscordGuild[],
+  pending: { readonly baselineGuildIds: ReadonlySet<string> } | null,
+  hostBots: readonly Pick<Bot, 'discordServers'>[]
+): ReadonlySet<string> {
+  return new Set([
+    ...botDiscordServers(bot).map((e) => e.guildId),
+    ...(pending
+      ? [
+          ...pending.baselineGuildIds,
+          ...hostBots.flatMap((entry) => botDiscordServers(entry).map((e) => e.guildId))
+        ]
+      : guilds.filter((e) => e.installed && e.joined).map((e) => e.guildId))
+  ])
+}
+
 export function findNewlyConnectedDiscordGuild(
   guilds: readonly ConnectorDiscordGuild[],
   knownGuildIds: ReadonlySet<string>,

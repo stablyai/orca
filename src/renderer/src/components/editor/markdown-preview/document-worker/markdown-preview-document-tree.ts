@@ -96,25 +96,40 @@ function sourceBounds(node: Nodes): { sourceLine: number | null; sourceEndLine: 
   }
 }
 
+const previewParser = unified().use(remarkParse).use(MARKDOWN_REMARK_PLUGINS).freeze()
+const previewNormalizerWithHtml = unified()
+  .use(remarkRehype, { allowDangerousHtml: true })
+  .use(rehypeRaw)
+  .use(MARKDOWN_REHYPE_NORMALIZATION_PLUGINS)
+  .freeze()
+const previewNormalizerNoHtml = unified()
+  .use(remarkRehype, { allowDangerousHtml: true })
+  .use(MARKDOWN_REHYPE_NORMALIZATION_PLUGINS)
+  .freeze()
+
+/** The preview's tree before math and code expansion: raw HTML parsed, sanitized, headings slugged. */
+export function normalizeMarkdownPreviewTree(
+  transformed: MarkdownRoot,
+  containsHtml = hasHtml(transformed)
+): Root {
+  const normalizer = containsHtml ? previewNormalizerWithHtml : previewNormalizerNoHtml
+  return normalizer.runSync(transformed)
+}
+
 export function parseMarkdownPreviewDocument(content: string): {
   tree: Root
   document: MarkdownPreviewDocument
 } {
-  const parser = unified().use(remarkParse).use(MARKDOWN_REMARK_PLUGINS)
-  const parsed = parser.parse(content)
+  const parsed = previewParser.parse(content)
   assertDocumentBudget(parsed)
   // Raw HTML may span Markdown blocks, so normalize it before dividing the document.
   const containsHtml = hasHtml(parsed)
   // Only the remark pass gets the source; rehype-raw would compute positions from it.
-  const transformed = parser.runSync(parsed, content)
+  const transformed = previewParser.runSync(parsed, content)
   if (!isMarkdownRoot(transformed)) {
     throw new Error('Invalid preview document.')
   }
-  const tree = unified()
-    .use(remarkRehype, { allowDangerousHtml: true })
-    .use(containsHtml ? [rehypeRaw] : [])
-    .use(MARKDOWN_REHYPE_NORMALIZATION_PLUGINS)
-    .runSync(transformed)
+  const tree = normalizeMarkdownPreviewTree(transformed, containsHtml)
   assertDocumentBudget(tree)
   tree.children = tree.children.filter(
     (node) => node.type !== 'text' || node.value.trim().length > 0
@@ -144,7 +159,7 @@ function hasHtml(node: MarkdownNodes): boolean {
   return 'children' in node && node.children.some((child) => hasHtml(child))
 }
 
-const expansion = unified().use(MARKDOWN_REHYPE_EXPANSION_PLUGINS)
+const expansion = unified().use(MARKDOWN_REHYPE_EXPANSION_PLUGINS).freeze()
 
 export function markdownPreviewBlockHasMath(node: Nodes): boolean {
   if (
@@ -181,7 +196,7 @@ export function renderMarkdownPreviewBlock(
   return { index, tree: expanded, oversized }
 }
 
-function isMarkdownRoot(node: { type: string }): node is MarkdownRoot {
+export function isMarkdownRoot(node: { type: string }): node is MarkdownRoot {
   return node.type === 'root' && 'children' in node && Array.isArray(node.children)
 }
 

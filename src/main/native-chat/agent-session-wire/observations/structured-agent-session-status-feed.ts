@@ -19,7 +19,9 @@ import {
   renamedStructuredStatusSummary,
   releasedStructuredStatusSummary,
   retainedStructuredStatusSummaries,
-  structuredAgentSessionStatusSummary
+  structuredAgentSessionStatusSummary,
+  heldStatusSummaries,
+  withoutUsageLimitSwitch
 } from './structured-agent-session-status-summary'
 import { structuredStatusChildWorkFields } from './structured-agent-session-status-child-work'
 import type { StructuredAgentSessionJournalProjection } from './structured-agent-session-status-journal-projection'
@@ -164,11 +166,10 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Seed unopened lists and the phone sink without reactions or saved-status writes. */
   publishSavedGroup = createSavedStructuredStatusGroup(
-    (id) => this.deps.sessions.has(id),
+    () => this.deps,
     this.published,
     this.sink.bind(this),
-    this.broadcast.bind(this),
-    () => this.deps.statusSink?.()
+    this.broadcast.bind(this)
   )
 
   publish(
@@ -188,7 +189,21 @@ export class StructuredAgentSessionStatusFeed {
   ): void {
     const record = this.deps.getConversation(sessionId)
     this.retireSettledChildrenOnNewTurn(sessionId, session, projection.acceptedSendKey)
-    const summary = structuredAgentSessionStatusSummary({
+    const switchCut = projection.signedOutContinue ?? projection.usageLimitCut
+    const switchHold = this.deps.switchHoldsEnd?.(sessionId, switchCut) ?? false
+    const pendingSwitch = switchHold !== false && switchHold !== 'moved'
+    const usageLimitContinue = pendingSwitch
+      ? undefined
+      : this.deps.readUsageLimitContinue?.(sessionId, switchCut)
+    const switchHeld =
+      pendingSwitch ||
+      (switchHold === 'moved' &&
+        (switchCut?.switchOnly ||
+          switchCut?.signedOut !== undefined ||
+          (usageLimitContinue?.state === 'scheduled' &&
+            usageLimitContinue.limitedAccount === undefined &&
+            (usageLimitContinue.continueAt ?? usageLimitContinue.resetsAt) <= this.deps.now())))
+    const rawSummary = structuredAgentSessionStatusSummary({
       sessionId,
       session,
       starting: this.deps.starting?.(sessionId),
@@ -196,13 +211,15 @@ export class StructuredAgentSessionStatusFeed {
       record,
       state: projection.state,
       stopping: projection.stopping,
-      usageLimitContinue: this.deps.readUsageLimitContinue?.(sessionId, projection.usageLimitCut),
+      usageLimitContinue: switchHeld ? undefined : usageLimitContinue,
       runningPermissionMode: this.deps.runningPermissionMode?.(sessionId),
       childWork: this.childWorkFields(sessionId, session.params.provider),
       namingFailure: this.deps.namingFailure?.(sessionId),
       now: this.deps.now
     })
-    notifyStructuredStatusPublication(this.deps, summary)
+    const cut = switchCut
+    const { held, summary } = heldStatusSummaries(rawSummary, switchHeld, switchHold, cut)
+    notifyStructuredStatusPublication(this.deps, held)
     const publication = this.published.get(sessionId)
     const previous = publication?.summary
     const summaryChanged = !previous || !structuredStatusSummariesEqual(previous, summary)
@@ -215,7 +232,7 @@ export class StructuredAgentSessionStatusFeed {
         publication.work = projection.work ?? publication.work
       }
       if (!this.ownership.matchesLocation(sessionId, session.params.location)) {
-        this.sink(summary, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
+        this.sink(held, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
       }
       return
     }
@@ -226,11 +243,11 @@ export class StructuredAgentSessionStatusFeed {
     })
     if (summaryChanged) {
       if (!reportOnly || !this.ownership.matchesLocation(sessionId, session.params.location)) {
-        this.sink(summary, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
+        this.sink(held, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
       }
       this.broadcast({ type: 'status', session: summary })
     }
-    notifyStructuredStatusObservers(this.deps, summary, previous, {
+    notifyStructuredStatusObservers(this.deps, held, withoutUsageLimitSwitch(previous), {
       reportOnly,
       replay: options?.replay === true,
       firstInputSubmissionKey: projection.firstInputSubmissionKey
@@ -264,19 +281,18 @@ export class StructuredAgentSessionStatusFeed {
     sessionId: string,
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer,
-    observed?: StatusProjectionObserver
+    observed?: StatusProjectionObserver,
+    onDrained?: () => void
   ): void {
-    this.ownership.publishChildWorkAfterWrites(
-      this.deps,
-      sessionId,
-      evidence,
-      producer,
-      (session) => {
-        if (this.ownership.admitChildWork(this.deps, sessionId, session, evidence, producer)) {
-          this.publish(sessionId, session.journal, undefined, observed)
+    const publish = (session: StatusFeedSession, drained: boolean): void => {
+      if (this.ownership.admitChildWork(this.deps, sessionId, session, evidence, producer)) {
+        this.publish(sessionId, session.journal, undefined, observed)
+        if (drained) {
+          onDrained?.()
         }
       }
-    )
+    }
+    this.ownership.publishChildWorkAfterWrites(this.deps, sessionId, evidence, producer, publish)
   }
 
   drainChildWork = (sessionId?: string): Promise<void> =>
@@ -285,28 +301,22 @@ export class StructuredAgentSessionStatusFeed {
   readCommandDetail = (id: string, childWorkId: string) =>
     this.ownership.readCommandDetail(id, childWorkId)
 
-  readChildWork(sessionId: string): AgentChildWorkView[] | undefined {
+  private readChildSafe<T>(sessionId: string, read: () => T, fallback: T): T {
     try {
-      return this.ownership.readChildWork(sessionId)
+      return read()
     } catch (error) {
       this.logFailure('child-work-read', 'child work read failed', sessionId, error)
-      return undefined
+      return fallback
     }
   }
-
-  childWorkOpen = (sessionId: string): boolean => this.ownership.childWorkOpen(sessionId)
-
+  readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
+    this.readChildSafe(sessionId, () => this.ownership.readChildWork(sessionId), undefined)
+  childWorkOpen = (sessionId: string, filter?: 'non-agent'): boolean =>
+    this.ownership.childWorkOpen(sessionId, filter)
   captureChildWorkStops = (sessionId: string, handleIds: readonly string[]) =>
     this.ownership.captureChildWorkStops(sessionId, handleIds)
-
-  childWorkIncomplete = (sessionId: string): boolean => {
-    try {
-      return this.ownership.childWorkIncomplete(sessionId)
-    } catch (error) {
-      this.logFailure('child-work-read', 'child work read failed', sessionId, error)
-      return false
-    }
-  }
+  childWorkIncomplete = (sessionId: string): boolean =>
+    this.readChildSafe(sessionId, () => this.ownership.childWorkIncomplete(sessionId), false)
 
   readChildWorkRecords = (sessionId: string) => this.ownership.readChildWorkRecords(sessionId)
 

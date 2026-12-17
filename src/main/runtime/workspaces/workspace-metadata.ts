@@ -9,6 +9,7 @@ import {
   persistRuntimeManagedWorktreeSortOrder,
   updateRuntimeManagedWorktreeMetadata
 } from './metadata/runtime-managed-worktree-metadata'
+import { releaseBotHomeOwners } from './metadata/release-bot-home-owners'
 import type { CrossStoreParentRef } from '../../../shared/worktree/lineage-types'
 import { RuntimeWorktreeReviewBase } from './metadata/runtime-worktree-review-base'
 import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -117,10 +118,20 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
       if (lineage?.noParent === true) {
         const folderKey = folderWorkspaceKey(folder.id)
         this.store.removeWorkspaceLineage?.((link) => link.childWorkspaceKey === folderKey)
+        this.store.removeCrossStoreWorkspaceLineage?.(
+          (link) => link.childWorkspaceKey === folderKey
+        )
+        if (!handedOverBotOwner) {
+          this.store.updateFolderWorkspace?.(folder.id, { botOwner: undefined })
+        }
       }
       if (handedOverBotOwner) {
         this.store.updateFolderWorkspace?.(folder.id, {
-          botOwner: { ...handedOverBotOwner, how: 'handed-over' }
+          botOwner: {
+            installationId: handedOverBotOwner.installationId,
+            botId: handedOverBotOwner.botId,
+            how: 'handed-over'
+          }
         })
       }
       this.invalidateResolvedWorktreeCache()
@@ -144,11 +155,15 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     })
   }
 
-  /** Drops every link under a deleted bot's home on this host: same-store ones, and ones to a home on
-   *  the computer `homeInstallationId` names. */
-  releaseBotHome(botHomeKey: WorkspaceKey, homeInstallationId?: string): { released: number } {
+  /** Drops every link and releases durable botOwner stamps under a deleted bot's home on this host. */
+  releaseBotHome(
+    botHomeKey: WorkspaceKey,
+    homeInstallationId?: string,
+    botId?: string,
+    options?: { remote?: boolean }
+  ): { released: number } {
     const store = this.requireStore()
-    const released = [
+    const releasedLineage = [
       ...(store.removeWorkspaceLineage?.((lineage) => lineage.parentWorkspaceKey === botHomeKey) ??
         []),
       ...(homeInstallationId
@@ -158,13 +173,22 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
           ) ?? [])
         : [])
     ]
-    if (released.length === 0) {
+    const releasedKeys = new Set<string>(releasedLineage)
+    for (const key of releaseBotHomeOwners({
+      store,
+      homeInstallationId,
+      botId,
+      remote: options?.remote
+    })) {
+      releasedKeys.add(key)
+    }
+    if (releasedKeys.size === 0) {
       return { released: 0 }
     }
     this.invalidateResolvedWorktreeCache()
     this.notifyFolderWorkspaceChanged()
     const repoIds = new Set(
-      released.flatMap((key) => {
+      [...releasedKeys].flatMap((key) => {
         const parsed = parseWorkspaceKey(key)
         return parsed?.type === 'worktree' ? [getRepoIdFromWorktreeId(parsed.worktreeId)] : []
       })
@@ -172,7 +196,7 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     for (const repoId of repoIds) {
       this.notifyWorktreesChanged(repoId)
     }
-    return { released: released.length }
+    return { released: releasedKeys.size }
   }
 
   persistManagedWorktreeSortOrder(

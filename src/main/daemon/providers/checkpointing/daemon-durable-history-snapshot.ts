@@ -83,6 +83,7 @@ export async function foldDurableHistorySnapshot(opts: {
     return liveSnapshot
   }
   return await buildDurableCheckpointSnapshot({
+    sessionId: opts.sessionId,
     liveSnapshot,
     restoreInfo,
     pendingRecords,
@@ -97,6 +98,7 @@ function replaysLikeConpty(resizeModel: string | null | undefined): boolean {
 
 /** Live owns current state; disk contributes only normal-buffer rows evicted from live. */
 export async function buildDurableCheckpointSnapshot(opts: {
+  sessionId: string
   liveSnapshot: TerminalSnapshot
   restoreInfo: ColdRestoreInfo | null
   pendingRecords: readonly PendingOutputRecord[]
@@ -150,6 +152,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
     console.warn('[history] durable snapshot rebuild failed:', error)
     return liveSnapshot
   } finally {
+    replay.reportIfSlow(opts.sessionId)
     emulator.dispose()
   }
 }

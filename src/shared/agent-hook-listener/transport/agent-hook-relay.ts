@@ -59,6 +59,8 @@ export type AgentHookRelayEnvelope = {
   source: AgentHookSource
   paneKey: string
   agentPresence?: AgentProcessPresence
+  /** The agent's end hook named a user's quit; older relays omit it, leaving the command mark. */
+  endedByUser?: true
   /** Ephemeral Orca launch identity stamped into the PTY env for this process. */
   launchToken?: string
   /** Optional support proof and exact host turn fence for explicit interrupt reconciliation. */
@@ -111,6 +113,8 @@ export type AgentHookRelayEnvelope = {
   version?: string
   /** Pre-normalized by the relay; ingestRemote validates again at the SSH trust boundary. */
   evidenceAgeMs?: number
+  /** Guest-clock age of a spooled event handed over on attach; absent on live and cached-row envelopes. */
+  spooledAgeMs?: number
   payload: ParsedAgentStatusPayload
 }
 

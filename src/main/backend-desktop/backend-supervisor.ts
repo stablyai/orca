@@ -61,7 +61,7 @@ export class BackendSupervisor {
   }
 
   constructor(
-    private readonly store: UsageWorktreeSource,
+    private readonly store: UsageWorktreeSource | null,
     private readonly options?: BackendSupervisorOptions
   ) {
     if (!capturedBootstrap) {
@@ -69,10 +69,11 @@ export class BackendSupervisor {
     }
     this.role = options?.role ?? (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND ? 'runtime' : 'usage')
     this.documents = new BackendDocumentPortBroker({
+      tracksTerminalWindows: this.role === 'runtime',
       isDesiredRunning: () => this.desiredRunning,
       onActivity: () => this.idleStop.clear(),
-      onDocumentRetired: (id) => {
-        this.child?.postMessage({ type: 'retire', document: id })
+      onDocumentRetired: (id, reason) => {
+        this.child?.postMessage({ type: 'retire', document: id, reason })
         this.scheduleIdleStopIfUnused()
       },
       acquireReady: (admittedPurpose) => ({
@@ -106,15 +107,10 @@ export class BackendSupervisor {
     }
   }
 
-  getConnectionState(): BackendConnectionState {
-    return this.connectionTracker.current
-  }
-  onConnectionStateChanged(listener: (state: BackendConnectionState) => void): () => void {
-    return this.connectionTracker.onChange(listener)
-  }
-  restart(): Promise<void> {
-    return this.ensureReady(true)
-  }
+  getConnectionState = (): BackendConnectionState => this.connectionTracker.current
+  onConnectionStateChanged = (listener: (state: BackendConnectionState) => void): (() => void) =>
+    this.connectionTracker.onChange(listener)
+  restart = (): Promise<void> => this.ensureReady(true)
 
   automationClient(provider: 'claudeUsage' | 'codexUsage'): AutomationUsageClient {
     return {
@@ -126,17 +122,35 @@ export class BackendSupervisor {
     }
   }
 
-  async callControl(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
+  /** Forwards a runtime call without resetting crash backoff or bypassing the give-up cap. */
+  callRuntimeControl = (
+    method: string,
+    params: unknown,
+    signal?: AbortSignal,
+    options?: { idleExempt?: boolean }
+  ): Promise<unknown> => this.invokeControl(method, params, signal, false, options)
+  callControl = (method: string, params: unknown, signal?: AbortSignal): Promise<unknown> =>
+    this.invokeControl(method, params, signal, true)
+  private async invokeControl(
+    method: string,
+    params: unknown,
+    signal: AbortSignal | undefined,
+    ensureStart: boolean,
+    options?: { idleExempt?: boolean }
+  ): Promise<unknown> {
     this.idleStop.clear()
     this.activeControlCalls += 1
     try {
-      const ready = this.ensureReady(true)
+      const ready = ensureStart ? this.ensureReady(true) : this.ready
       const control = this.control
+      if (!ready) {
+        throw new Error(backendRoleMessages(this.role).disconnected)
+      }
       await ready
       if (!this.desiredRunning || !control || this.control !== control) {
         throw new Error(backendRoleMessages(this.role).disconnected)
       }
-      return await control.call(method, params, signal)
+      return await control.call(method, params, signal, options)
     } finally {
       this.activeControlCalls -= 1
       this.scheduleIdleStopIfUnused()
@@ -144,11 +158,8 @@ export class BackendSupervisor {
   }
 
   private clearChildState(): void {
-    this.child = null
-    this.control = null
-    this.incarnation = undefined
-    this.ready = null
-    this.disposeFailedStartup = undefined
+    this.child = this.control = this.ready = null
+    this.incarnation = this.disposeFailedStartup = undefined
   }
 
   private isUnused(): boolean {
