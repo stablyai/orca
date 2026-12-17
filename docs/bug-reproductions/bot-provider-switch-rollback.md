@@ -47,6 +47,10 @@ versions need separate compatibility testing.
 
 ## Interrupted switch recovery
 
+On restart, the host reconciles the provider in an existing Home’s `bot.json`
+with the saved bot before retiring the journal. A mismatched bot ID or failed
+write keeps recovery pending. Other metadata stays intact.
+
 When the journal identifies the affected sessions, the host keeps those sessions
 on hold while it retries recovery. Other chats can start. Repair storage or
 directory permissions if the hold persists. On Windows, Node cannot flush a

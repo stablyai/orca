@@ -323,7 +323,7 @@ async function install(
     attempt.stage = 'recovering bot provider switches'
     const { recoverBotSwitch } = await import('./bot-switch-recovery')
     assertInstalling(signal)
-    await recoverBotSwitch(recordStore.store, stateDirectory, deps.botSwitchCommit, deps.isBotHome)
+    await recoverBotSwitch(recordStore.store, stateDirectory, deps.botSwitchRecord, deps.isBotHome)
     assertInstalling(signal)
     attempt.stage = 'installing chat host'
     return await installOnJournal({ ...deps, logger }, recordStore, catalogOwner)

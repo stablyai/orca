@@ -1,3 +1,5 @@
+import { beginBotSwitch, openBotSwitchJournal } from './bot-switch-journal'
+import { reconcileSwitchHome } from '../runtime/agent-session/installation/bot-switch-recovery'
 import { botSwitchLaunch } from './bot-provider-coordination'
 import { BotChatTargets } from '../../shared/rpc-contract/bots-params'
 import { mkdtemp, rm, readFile } from 'node:fs/promises'
@@ -95,4 +97,38 @@ it('distinguishes an explicit effort reset from omission on the same provider', 
     model: 'example',
     options: { serviceTier: 'fast' }
   })
+})
+
+it('repairs the Home provider on restart before retiring the interrupted switch', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-switch-'))
+  try {
+    const initial = makeTestBot({ id: 'test', folder: 'test', agent: 'codex' })
+    const store = {
+      getRecord: () => null,
+      updateRecord: async () => {
+        throw new Error('unexpected update')
+      }
+    }
+    await openBotSwitchJournal(store, root)
+    expect(await beginBotSwitch(store, initial.id, [])).not.toBeNull()
+    const home = join(root, initial.folder)
+    await writeBotHome(localBotHomeFilesystem, home, {
+      ...initial,
+      agent: 'claude',
+      avatarRevision: 7
+    })
+    const journal = join(root, 'bot-provider-switch.json')
+    await openBotSwitchJournal({ ...store }, root, undefined, undefined, undefined, async (id) => {
+      expect(id).toBe(initial.id)
+      await readFile(journal)
+      await reconcileSwitchHome(initial, root)
+    })
+    expect(JSON.parse(await readFile(join(home, 'bot.json'), 'utf8'))).toMatchObject({
+      agent: 'codex',
+      avatarRevision: 7
+    })
+    await expect(readFile(journal)).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })

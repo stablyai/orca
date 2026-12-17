@@ -220,14 +220,13 @@ type BotAgentLaunchPickerProps = {
    *  shown (the shown one may be this agent's fallback for it). */
   keptPermission?: BotPermissionIntent
   /** `permissionPicked` when the owner chose its permission (or cleared it), not only kept the shown one. */
-  onChange: (setup: BotAgentSetup, permissionPicked?: boolean) => void
+  onChange: (setup: BotAgentSetup, permissionPicked?: boolean, resetEffort?: boolean) => void
 }
 
 const UNKNOWN_HOST_PERMISSION: BotHostPermissionState = { status: 'unknown' }
 
 export function BotAgentLaunchPicker(props: BotAgentLaunchPickerProps): React.JSX.Element {
-  const { withPermission = true } = props
-  if (!withPermission) {
+  if (props.withPermission === false) {
     return (
       <BotAgentLaunchPickerInner
         {...props}
@@ -339,7 +338,8 @@ function BotAgentLaunchPickerInner({
         return
       }
       if (draft) {
-        onChange(botAgentSetupFromDraft(agent, draft), permissionPicked)
+        const reset: [true] | [] = draft.delegated?.includes('effort') ? [true] : []
+        onChange(botAgentSetupFromDraft(agent, draft), permissionPicked, ...reset)
       } else if (agent !== value.agent) {
         // Another agent's row: its own defaults, and the bot's permission where it offers it.
         const permissionMode = permissionOn(agent, carried)

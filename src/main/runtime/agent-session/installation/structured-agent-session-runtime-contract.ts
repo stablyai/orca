@@ -1,3 +1,4 @@
+import type { Bot } from '../../../../shared/bot-types'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
@@ -26,7 +27,7 @@ import type { StructuredChatWorkspaceTrust } from '../../../agent-launch/trust/a
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
   /** Host state root. The record store and the journal database both hang off it. */
   stateDirectory: string
-  botSwitchCommit?: (id: string) => string | undefined
+  botSwitchRecord?: (id: string) => Bot | undefined
   owedItemAttachmentUploads?: (
     stateDirectory: string,
     root: string

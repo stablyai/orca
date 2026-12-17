@@ -170,7 +170,8 @@ async function initialize(
   directory: string,
   committed: (bot: string) => string | undefined = () => undefined,
   publish?: Publish,
-  affected: (session: string) => boolean = () => true
+  affected: (session: string) => boolean = () => true,
+  repair?: Repair
 ) {
   const file = join(directory, 'bot-provider-switch.json')
   const slot: Slot = { file, active: new Map() }
@@ -194,7 +195,7 @@ async function initialize(
   }
   if (batch) {
     const saved = committed(batch.bot) === batch.id
-    const recovery = ownBatch(store, slot, batch)
+    const recovery = ownBatch(store, slot, batch, repair)
     // Known sessions remain fenced by the pending batch; unrelated chats may start.
     await recovery.finish(saved, publish).catch(() => {
       if (slot.pending) {
@@ -269,7 +270,8 @@ async function writeJournal(slot: Slot, batch: Batch, owned: ReturnType<typeof o
   }
 }
 
-function ownBatch(store: Store, slot: Slot, batch: Batch) {
+type Repair = (bot: string) => Promise<void>
+function ownBatch(store: Store, slot: Slot, batch: Batch, repair?: Repair) {
   const { promise, resolve } = Promise.withResolvers<void>()
   const pending: Pending = {
     id: batch.id,
@@ -287,6 +289,7 @@ function ownBatch(store: Store, slot: Slot, batch: Batch) {
     if (!committed) {
       await restore(store, batch)
     }
+    await repair?.(batch.bot)
     for (const row of batch.rows) {
       await publish(row.session)
     }

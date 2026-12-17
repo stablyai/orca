@@ -215,11 +215,10 @@ export function BotSwitchDialog({
               withPermission={false}
               variant="switcher"
               disabled={saving || busy}
-              onChange={(next) => {
+              onChange={(next, _permission, resetEffort) => {
                 const cleared =
-                  next.agent === pick.agent &&
                   !next.launch?.options?.effort &&
-                  (selected?.resetEffort || !!pick.launch?.options?.effort)
+                  (resetEffort || (next.agent === pick.agent && selected?.resetEffort))
                 setPick(cleared ? { ...next, resetEffort: true } : next)
               }}
             />
