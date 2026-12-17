@@ -135,9 +135,9 @@ async function setupOpenCode2Status(ctx) {
       }
     };
   } catch {
+    // Keep shell XDG restore even when status reporting setup fails.
     try { await hooks?.dispose?.(); } catch {}
-    await disposeShell();
-    return noop;
+    return disposeShell;
   }
 }
 `
