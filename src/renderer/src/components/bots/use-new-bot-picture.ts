@@ -67,6 +67,9 @@ export type NewBotPicture = {
   avatarOutfit: string | undefined
   /** The upload shown, as base64 PNG; null when a mascot is. */
   shownUpload: string | null
+  /** Whether the owner changed anything — a pick, upload, color, outfit or typed description — so
+   *  leaving must confirm the discard. */
+  dirty: boolean
   /** Saves an upload to the bot just made; the bot as it is afterwards. */
   saveUpload: (bot: Bot) => Promise<Bot>
   reset: () => void
@@ -93,6 +96,7 @@ export function useNewBotPicture(
 ): NewBotPicture {
   const t = useTranslate()
   const [choiceKey] = useState(newAvatarDraftKey)
+  const [dirty, setDirty] = useState(false)
   const [value, setValue] = useState<BotPictureValue>(() =>
     initialUpload ? { kind: 'custom' } : firstMascot(mascot)
   )
@@ -118,16 +122,25 @@ export function useNewBotPicture(
   return {
     value,
     custom,
-    descriptionDraft: { value: description, onChange: setDescription },
+    descriptionDraft: {
+      value: description,
+      onChange: (next) => {
+        setDirty(true)
+        setDescription(next)
+      }
+    },
     onChange: (next) => {
       noteBotPictureChoice(choiceKey)
+      setDirty(true)
       setValue(next)
     },
     onUpload: (png, after) => {
+      setDirty(true)
       setUpload({ png, after })
       setValue({ kind: 'custom' })
     },
     placeUpload: (png) => {
+      setDirty(true)
       setUpload({
         png,
         after: showingUpload && upload ? upload.after : pictureMascotIndex(value, custom)
@@ -138,6 +151,7 @@ export function useNewBotPicture(
     onColorChange: host.colors
       ? (next) => {
           noteBotPictureChoice(choiceKey)
+          setDirty(true)
           setColor(next)
         }
       : undefined,
@@ -145,6 +159,7 @@ export function useNewBotPicture(
     onOutfitChange: host.outfits
       ? (next) => {
           noteBotPictureChoice(choiceKey)
+          setDirty(true)
           setOutfit(next)
         }
       : undefined,
@@ -154,6 +169,7 @@ export function useNewBotPicture(
     avatarColor: showingUpload || !color ? undefined : color,
     avatarOutfit: showingUpload || !host.outfits || !pickedOutfit ? undefined : pickedOutfit,
     shownUpload: showingUpload ? upload.png : null,
+    dirty,
     saveUpload: async (bot) =>
       showingUpload
         ? // Settings can try again if the upload is refused.
@@ -169,6 +185,7 @@ export function useNewBotPicture(
           )
         : bot,
     reset: () => {
+      setDirty(false)
       setDescription('')
       setColor(look?.color ?? null)
       setOutfit(look?.outfit ?? null)

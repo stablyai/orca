@@ -67,13 +67,16 @@ export function hostedReviewBranchCacheKey(identity: HostedReviewBranchCacheIden
     identity.linkedBitbucketPR ?? '',
     identity.linkedAzureDevOpsPR ?? '',
     identity.linkedGiteaPR ?? '',
-    identity.localGitExecOptions ? JSON.stringify(identity.localGitExecOptions) : ''
+    identity.localGitExecOptions ? JSON.stringify(identity.localGitExecOptions) : '',
+    // A selected-base miss cannot answer a branch-wide read or authorize another base.
+    identity.creationBaseBranch ?? ''
   ].join(KEY_SEPARATOR)
 }
 
-// Only merged visibility depends on HEAD; commits must not defeat negative-cache pacing.
+// Only merged and GitLab closed visibility depend on HEAD; commits must not defeat negative-cache pacing.
 function isHeadSensitive(entry: CacheEntry): boolean {
-  return entry.review?.state === 'merged'
+  const review = entry.review
+  return review?.state === 'merged' || (review?.provider === 'gitlab' && review.state === 'closed')
 }
 
 function refreshIntervalMs(entry: CacheEntry, active: boolean): number {

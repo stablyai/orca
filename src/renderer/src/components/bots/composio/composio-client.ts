@@ -8,6 +8,7 @@ import { botHostTarget, botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hos
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
+import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
 import { botToolErrorMessage } from '../bot-tools-client'
 import { retryBotToolCheck } from '../bot-tools-revision'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -156,23 +157,34 @@ export function declineComposioKey(bot: BotRef): Promise<unknown> {
   return callBotRpc(bot, 'bots.composio.declineKey', { botId: bot.id })
 }
 
-/** Opens the app's sign-in at Composio in the default browser, where the owner's accounts are. */
-export async function connectComposioApp(
+export function isGoogleBackedComposioApp(app: string): boolean {
+  return /^(gmail$|google|youtube)/.test(app)
+}
+
+export async function prepareComposioAppConnect(
   bot: BotRef,
   app: string,
   /** A setup card's Connect, with the app's name for the chat's lines. */
   card?: { name: string; reason?: 'expired' }
-): Promise<void> {
+): Promise<string> {
   const { url } = await callBotRpc<{ url: string }>(bot, 'bots.composio.connect', {
     botId: bot.id,
     app,
     ...(card ? { card } : {})
   })
   changed(bot)
-  openComposioPage(url)
+  return url
 }
 
-/** Composio's sign-in and API key pages open in the default browser, where the owner's accounts are. */
+/** Opens Composio's sign-in for actions that go straight to the browser. */
+export async function connectComposioApp(bot: BotRef, app: string): Promise<void> {
+  const url = await prepareComposioAppConnect(bot, app)
+  await openConnectorPageByDefault('cloud', bot, url, {
+    googleBacked: isGoogleBackedComposioApp(app)
+  })
+}
+
+/** Composio's management and help pages open in the default browser. */
 export function openComposioPage(url: string): void {
   void window.api.shell.openUrl(url)
 }

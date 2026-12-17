@@ -1,5 +1,7 @@
 export type WatcherProcessFailureScope = 'subscription' | 'supervisor'
 
+export const WATCHER_ROOT_DELETED = 'File watcher root was deleted'
+
 export type WatcherProcessFailureCode =
   | 'entry_missing'
   | 'process_unavailable'
@@ -38,4 +40,17 @@ export function isWatcherCrashFuseFailure(error: unknown): boolean {
     isWatcherProcessFailure(error) &&
     (error.code === 'supervisor_crash_fuse' || error.code === 'process_unavailable')
   )
+}
+
+// Sidecar and Parcel wordings of Linux's inotify watch limit (fs.inotify.max_user_watches).
+const WATCH_LIMIT_MESSAGE = /\bENOSPC\b|No space left on device/
+
+/** Linux ran out of inotify watches; a later subscribe can succeed once other watches are released. */
+export function isWatcherWatchLimitFailure(error: unknown): boolean {
+  return error instanceof Error && WATCH_LIMIT_MESSAGE.test(error.message)
+}
+
+/** The native subscribe crawl exceeded its timeout and the supervisor restarted the wedged child. */
+export function isWatcherSubscribeTimeoutFailure(error: unknown): boolean {
+  return isWatcherProcessFailure(error) && error.code === 'subscribe_timeout'
 }

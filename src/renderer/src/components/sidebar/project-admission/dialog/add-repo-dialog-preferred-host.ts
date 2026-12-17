@@ -1,0 +1,23 @@
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import type { DroppedHostPath } from '../host-selection/add-repo-wsl-host-folder-picker'
+import type { AddRepoDialogEntryRequest } from './add-repo-dialog-types'
+
+/** The host the dialog opens for; a dropped or refused Windows folder pins this computer over any default. */
+export function addRepoDialogPreferredHostId({
+  entryRequest,
+  droppedHostPath,
+  droppedLocalPath
+}: {
+  entryRequest: AddRepoDialogEntryRequest | null
+  droppedHostPath: DroppedHostPath | null
+  droppedLocalPath: string
+}): ExecutionHostId | null {
+  return (
+    entryRequest?.hostId ??
+    droppedHostPath?.hostId ??
+    (droppedLocalPath ? LOCAL_EXECUTION_HOST_ID : null)
+  )
+}

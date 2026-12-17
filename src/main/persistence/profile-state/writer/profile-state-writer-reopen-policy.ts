@@ -1,3 +1,6 @@
+import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
+import { isSqliteStorageFailure } from '../../../sqlite/sqlite-read-failure'
+
 const REOPEN_LOG_INTERVAL_MS = 10 * 60_000
 const MAX_REOPEN_BACKOFF_MS = 60_000
 
@@ -8,8 +11,12 @@ export class ProfileStateWriterReopenPolicy {
   private failure: { error: unknown; failures: number; retryAtMs: number } | undefined
   private bypassOnce = false
   private interrupted: unknown
+  private delayed = false
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly onSaveDelayChanged?: (delayed: boolean) => void
+  ) {}
 
   get count(): number {
     return this.reopens
@@ -53,14 +60,20 @@ export class ProfileStateWriterReopenPolicy {
 
   recordSuccess(): void {
     this.failure = undefined
+    this.reportDelay(false)
     this.interrupted = undefined
     // A bypass granted during a backoff must not carry over to a later, unrelated one.
     this.bypassOnce = false
   }
 
-  /** Logs and returns the delay before a retry, or null when the failure is terminal (a revision conflict). */
-  recordFailure(error: unknown): { retryInMs: number } | null {
-    if (isRevisionConflict(error)) {
+  recordSlowStart(): void {
+    this.reportDelay(true)
+  }
+
+  recordFailure(error: unknown, firstStart = false): { retryInMs: number } | null {
+    if (isTerminalOpenFailure(error) || (firstStart && !isRetryableStartFailure(error))) {
+      this.failure = undefined
+      this.reportDelay(false)
       return null
     }
     const failures = (this.failure?.failures ?? 0) + 1
@@ -68,12 +81,34 @@ export class ProfileStateWriterReopenPolicy {
     const retryInMs =
       failures === 1 ? 0 : Math.min(1_000 * 2 ** (failures - 2), MAX_REOPEN_BACKOFF_MS)
     this.failure = { error, failures, retryAtMs: this.now() + retryInMs }
+    this.reportDelay(true)
     console.warn(
-      `[persistence] Could not reopen the idle profile writer; retrying in ${retryInMs} ms:`,
+      `[persistence] Could not start the profile writer. Retrying in ${retryInMs} ms.`,
       error
     )
     return { retryInMs }
   }
+
+  private reportDelay(delayed: boolean): void {
+    if (this.delayed === delayed) {
+      return
+    }
+    this.delayed = delayed
+    try {
+      this.onSaveDelayChanged?.(delayed)
+    } catch (error) {
+      console.error('[persistence] Could not report delayed saving:', error)
+    }
+  }
+}
+
+function isRetryableStartFailure(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause : undefined
+  return (
+    storageCapacityErrorCode(error) !== null ||
+    isSqliteStorageFailure(error) ||
+    isSqliteStorageFailure(cause)
+  )
 }
 
 /** A throwing listener must not replace the conflict the caller is about to see. */
@@ -88,11 +123,11 @@ export function reportTerminalReopenFailure(
   }
 }
 
-function isRevisionConflict(error: unknown): boolean {
+function isTerminalOpenFailure(error: unknown): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
-    error.code === 'profile-state-revision-conflict'
+    (error.code === 'profile-state-revision-conflict' || error.code === 'wal-shm-unsupported')
   )
 }

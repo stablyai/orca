@@ -1,6 +1,12 @@
+import { basename } from 'node:path'
 import type { Worker } from 'node:worker_threads'
+import { stringifyStructuredJson } from '../../shared/runtime/structured-json-codec'
+import { createBackendChildIpcParent } from '../backend/backend-ipc-port'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
+import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
+import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import { sampleUtilityWorkerHeaps } from './utility-worker-heap-sampler'
+import { resolveBundledBunAotWorkerPath } from '../worker-threads/worker-thread-entry-path'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { setWorkerLargeSendLog } from '../worker-threads/worker-send-ledger'
 import {
@@ -19,6 +25,8 @@ import {
 } from './utility-worker-host-protocol'
 
 installFatalSignalListenerGuard()
+stripElectronJsFlagsFromExecArgv()
+stripInternalCompileCacheEnv()
 
 type WorkerPort = UtilityWorkerPort<UtilityWorkerPortRequest>
 
@@ -29,10 +37,14 @@ type UtilityParentPort = {
   ): unknown
   postMessage(message: UtilityWorkerHostEvent): void
 }
-// Electron types it as always set, but only a utility process has one.
-const parent: UtilityParentPort | undefined = process.parentPort
+// Electron sets process.parentPort; Bun AOT (`orca-runtime`) talks over child_process IPC.
+const isIpcParent = !process.parentPort
+const parent: UtilityParentPort | undefined =
+  process.parentPort ??
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendChildIpcParent implements UtilityParentPort over multiplexed IPC.
+  (createBackendChildIpcParent() as UtilityParentPort | undefined)
 if (!parent) {
-  throw new Error('The worker host must run as an Electron utility process')
+  throw new Error('The worker host must run as an Electron utility process or IPC child')
 }
 
 const LOADED = 'orca-hosted-worker-loaded'
@@ -71,9 +83,30 @@ require(${JSON.stringify(filename)})
 post(${JSON.stringify(LOADED)})`
 }
 
+/** Runs the bundled Bun AOT worker entry and signals LOADED only after module load succeeds. */
+function hostedAotEntrySource(filename: string): string {
+  return `const { parentPort } = require('node:worker_threads')
+require(${JSON.stringify(filename)})
+parentPort.postMessage(${JSON.stringify(LOADED)})`
+}
+
 function relay(id: number, bytes: Uint8Array, seq?: number): void {
   const port = ports.get(id)
   if (!port) {
+    return
+  }
+  if (isIpcParent) {
+    const json = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8')
+    for (let start = 0; start < json.length; start += UTILITY_WORKER_MESSAGE_CHUNK_BYTES) {
+      const end = Math.min(start + UTILITY_WORKER_MESSAGE_CHUNK_BYTES, json.length)
+      const more = end < json.length
+      send(port, {
+        type: 'json-message',
+        json: json.slice(start, end),
+        more,
+        ...(seq === undefined ? {} : { seq })
+      })
+    }
     return
   }
   for (let start = 0; start < bytes.byteLength; start += UTILITY_WORKER_MESSAGE_CHUNK_BYTES) {
@@ -107,29 +140,56 @@ function host(
   port: WorkerPort
 ): void {
   let worker: ReturnType<typeof spawnWorkerThread>
+  const bundledPath = isIpcParent ? resolveBundledBunAotWorkerPath(request.filename) : null
   try {
     if (request.largeSendLog) {
       setWorkerLargeSendLog(request.largeSendLog)
     }
-    worker = spawnWorkerThread(hostedEntrySource(request.filename), {
-      eval: true,
-      name: request.name,
-      workerData: request.workerData,
-      execArgv: []
-    })
+    if (isIpcParent) {
+      if (!bundledPath) {
+        throw new Error(`Unsupported Bun AOT utility worker entry: ${basename(request.filename)}`)
+      }
+      worker = spawnWorkerThread(hostedAotEntrySource(bundledPath), {
+        eval: true,
+        name: request.name,
+        workerData: request.workerData,
+        execArgv: []
+      })
+    } else {
+      worker = spawnWorkerThread(hostedEntrySource(request.filename), {
+        eval: true,
+        name: request.name,
+        workerData: request.workerData,
+        execArgv: []
+      })
+    }
   } catch (error) {
     send(port, { type: 'error', error: failure(error) })
     send(port, { type: 'exit', code: 1 })
     return
   }
   const { id } = request
+  if (request.relayBudgetBytes !== undefined) {
+    budget.setWorkerLimit(id, request.relayBudgetBytes)
+  }
   ports.set(id, port)
-  // Everything but replies waits behind this worker's own held replies, never another worker's.
-  worker.on('message', (bytes: Uint8Array | typeof LOADED) =>
-    bytes === LOADED
-      ? budget.after(id, () => send(port, { type: 'loaded' }))
-      : budget.offer(id, bytes)
-  )
+  if (isIpcParent) {
+    worker.on('message', (message: unknown) => {
+      if (message === LOADED) {
+        budget.after(id, () => send(port, { type: 'loaded' }))
+        return
+      }
+      const encoded = Buffer.from(stringifyStructuredJson(message), 'utf8')
+      budget.offer(id, encoded)
+    })
+  } else {
+    // Everything but replies waits behind this worker's own held replies, never another worker's.
+    worker.on('message', (bytes: Uint8Array | typeof LOADED) =>
+      bytes === LOADED
+        ? budget.after(id, () => send(port, { type: 'loaded' }))
+        : budget.offer(id, bytes)
+    )
+  }
   workers.set(id, worker)
   heaps.workersChanged()
   worker.on('error', (error) =>
@@ -169,7 +229,11 @@ parent.on('message', ({ data, ports: transferred }) => {
     return
   }
   if (data.type === 'ack') {
-    budget.ack(data.seq)
+    if ('seqs' in data) {
+      budget.ackBatch(data.seqs)
+    } else {
+      budget.ack(data.seq)
+    }
     return
   }
   const port = transferred[0]

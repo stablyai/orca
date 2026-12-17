@@ -116,10 +116,11 @@ export function refreshAntigravityChatAuthDetectionAt(
   if (revision < 0 || entry.revision === revision) {
     return
   }
-  // The first revision seen only records where this client starts; mount already reads.
+  // The first revision seen only records where this client starts; mount already reads,
+  // unless an earlier detection already landed before this revision was observed.
   const first = entry.revision < 0
   entry.revision = revision
-  if (!first) {
+  if (!first || entry.fetchedAt > 0) {
     void refreshAntigravityChatAuthDetection(owner, { force: true })
   }
 }

@@ -58,10 +58,15 @@ function readErrorType(body: string): string | null {
   }
 }
 
-function classifyFailure(status: number, body: string): OpenCodeGoUsageApiOutcome {
+function classifyFailure(
+  status: number,
+  body: string,
+  orgId: string | undefined
+): OpenCodeGoUsageApiOutcome {
   const errorType = readErrorType(body)
   // Error names stay stable across consoles; a bare 403 can be an edge block, not an entitlement verdict.
-  if (errorType === 'EntitlementError') {
+  // OpenCode reads any 403 for a Console org as no Go there (usage-limits.ts readGo).
+  if (errorType === 'EntitlementError' || (orgId !== undefined && status === 403)) {
     return { kind: 'no-subscription' }
   }
   if (errorType === 'AuthError' || status === 401) {
@@ -85,6 +90,7 @@ function isTransientTransportFailure(error: unknown): boolean {
 
 async function fetchUsageResponse(
   apiKey: string,
+  orgId: string | undefined,
   signal: AbortSignal,
   maxAttempts: number
 ): Promise<Response> {
@@ -94,7 +100,9 @@ async function fetchUsageResponse(
         method: 'GET',
         headers: {
           Authorization: `Bearer ${apiKey}`,
-          Accept: 'application/json'
+          Accept: 'application/json',
+          // Console sign-ins can span orgs; OpenCode names the org it is reading.
+          ...(orgId ? { 'x-opencode-org-id': orgId } : {})
         },
         signal
       })
@@ -111,7 +119,8 @@ async function fetchUsageResponse(
 /** Fetch via the default Electron session for app-wide proxy handling; the key stays in Authorization, never logs/results/telemetry. */
 export async function fetchOpenCodeGoUsageWithApiKey(
   apiKey: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  orgId?: string
 ): Promise<OpenCodeGoUsageApiOutcome> {
   await ensureElectronProxyFromEnvironment({
     probeUrl: OPENCODE_GO_USAGE_API_URL
@@ -122,12 +131,15 @@ export async function fetchOpenCodeGoUsageWithApiKey(
     // Retries share one timeout so a stalled endpoint still fails within API_TIMEOUT_MS.
     response = await fetchUsageResponse(
       apiKey,
+      orgId,
       abortSignalWithTimeout(signal, API_TIMEOUT_MS),
       previousRequestFailedInTransport ? 1 : FETCH_ATTEMPTS
     )
     previousRequestFailedInTransport = false
   } catch (error) {
-    previousRequestFailedInTransport = true
+    if (!signal?.aborted) {
+      previousRequestFailedInTransport = true
+    }
     // Exception messages may embed the authenticated request; return a fixed prefix.
     return {
       kind: 'failed',
@@ -138,7 +150,7 @@ export async function fetchOpenCodeGoUsageWithApiKey(
 
   const body = await response.text().catch(() => '')
   if (!response.ok) {
-    return classifyFailure(response.status, body)
+    return classifyFailure(response.status, body, orgId)
   }
   const windows = parseOpenCodeGoUsageApiPayload(body)
   if (!windows) {

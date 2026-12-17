@@ -1,47 +1,40 @@
+import { runHostDaemonLaunch } from '../../startup/quit/host-shutdown-state'
 import { randomUUID } from 'node:crypto'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
-import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
-import { DaemonClient } from '../transport/client/daemon-client'
-import {
-  DaemonEndpointOwnershipError,
-  holdDaemonAdoptionLease,
-  reconcileDaemonPidOwnership
-} from './daemon-endpoint-adoption'
-import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startup/first-window-startup-services'
 import {
   DAEMON_CHILD_STARTUP_TIMEOUT_MS,
+  resolveAotDaemonRustPtyHostBin
+} from './daemon-launched-child-spawn'
+import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
+import { beginDaemonAdoption, holdDaemonAdoptionLease } from './daemon-endpoint-adoption'
+import type { DaemonClient } from '../transport/client/daemon-client'
+import { createPreservedDaemonHandle } from './daemon-preserved-handle'
+import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startup/first-window-startup-services'
+import {
   DaemonEndpointUnavailableError,
   launchDaemonChild,
-  terminateLaunchedDaemonChild
+  launchedDaemonHandle,
+  cleanupFailedChildLease
 } from './daemon-launched-child'
 import { getDaemonEntryPath, probeDaemonSocket as probeSocket } from './daemon-launch-paths'
-import {
-  materializeRelocatedDaemonHost,
-  pruneDaemonHostStaging
-} from '../executable-host/windows/daemon-host-relocation'
+import { materializeRelocatedDaemonHost } from '../executable-host/windows/daemon-host-relocation'
+import { pruneDaemonHostStaging } from '../executable-host/windows/daemon-host-prune'
 import {
   appImageDaemonIdentityPath,
   resolveAppImageDaemonLaunch
 } from '../executable-host/linux/daemon-appimage-launch'
 import { resolveAppImageGenerationDaemonLaunch } from '../executable-host/linux/daemon-appimage-generation-launch'
 import { waitForAppImageCopyPreExtraction } from '../../cli/appimage/appimage-copy-pre-extraction'
+import * as macFork from '../executable-host/macos/macos-daemon-fork-reason'
 import { launchMacDaemonFromStableBundle } from '../executable-host/macos/macos-daemon-launchd'
-import { DAEMON_RECOVERY_BUDGET_MS, daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
-import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
-import {
-  getDaemonPidPath,
-  type DaemonLauncher,
-  type DaemonProcessHandle,
-  unlinkOwnedDaemonPidFile
-} from './daemon-spawner'
-import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import { prepareDaemonReplacement } from './daemon-replacement-preflight'
+import { DAEMON_RECOVERY_BUDGET_MS } from './daemon-recovery-budget'
+import { getDaemonPidPath, type DaemonLauncher, type DaemonProcessHandle } from './daemon-spawner'
+import { type DaemonLaunchPolicy, prepareDaemonReplacement } from './daemon-replacement-preflight'
+export type { DaemonLaunchPolicy }
+import { createSameProtocolHandoverAttempt } from './daemon-live-handover'
 import { resolveDaemonFdClosingExec } from './daemon-fd-closing-exec'
 import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
-import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
-import { noteSeveredDaemon } from '../providers/lifecycle/daemon-host-image-state'
-import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 
 // Carry the adapter's cause into launch reporting even if the outgoing daemon self-retires first.
 let attributedReplaceReason: DaemonReplaceReason | null = null
@@ -54,87 +47,53 @@ export function attributeNextDaemonReplacement(reason: DaemonReplaceReason): voi
   attributedReplaceReason = reason
 }
 
-// Check every adoption: severed AppImage daemons can answer RPCs but must not receive new terminals.
-function createPreservedDaemonHandle(
-  runtimeDir: string,
-  pidPath: string,
-  mode?: 'degraded-new-pty-fallback'
-): DaemonProcessHandle {
-  const handle: DaemonProcessHandle = {
-    adopted: true,
-    shutdown: async () => {
-      await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION)
-    }
-  }
-  const hostImage = inspectDaemonHostImage(readDaemonPidRecord(pidPath))
-  if (hostImage.verdict === 'severed') {
-    console.warn(
-      `[daemon] DEGRADED MODE: keeping daemon PID ${hostImage.pid} whose AppImage files are gone. Existing sessions keep working; fresh terminals run on the local provider WITHOUT daemon persistence until you restart the terminal daemon.`
-    )
-    noteSeveredDaemon(hostImage)
-    handle.mode = 'degraded-new-pty-fallback'
-    handle.quarantine = 'host-image-severed'
-    return handle
-  }
-  if (mode) {
-    handle.mode = mode
-  }
-  return handle
-}
-
-export type DaemonLaunchPolicy = {
-  macosLoginSessionWatch?: boolean
-  startupTimeoutMs?: number
-  spawnAdmission?: 'observe' | 'enforce'
-  /** Replace a stale-version daemon once it drains on every platform, not only macOS. */
-  recycleStaleDaemonOnEveryPlatform?: boolean
-}
-
 export function createOutOfProcessLauncher(
   runtimeDir: string,
-  { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission }: DaemonLaunchPolicy = {}
+  policy: DaemonLaunchPolicy = {}
 ): DaemonLauncher {
-  return async (socketPath, tokenPath, suppliedPidPath, suppliedLaunchNonce) => {
-    const entryPath = getDaemonEntryPath()
+  const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission } = policy
+  const launch: DaemonLauncher = async (
+    socketPath,
+    tokenPath,
+    pid,
+    nonce,
+    signal,
+    restartOwner,
+    isRestartCanceled
+  ) => {
+    signal?.throwIfAborted()
+    const entryPath = getDaemonEntryPath(policy.entryFileName)
     // Adoption and preflight share one absolute recovery budget.
     const launchStartedAtMs = Date.now()
     const recoveryDeadlineMs = launchStartedAtMs + DAEMON_RECOVERY_BUDGET_MS
-    const pidPath = suppliedPidPath ?? getDaemonPidPath(runtimeDir)
-    const launchNonce = suppliedLaunchNonce ?? randomUUID()
+    const pidPath = pid ?? getDaemonPidPath(runtimeDir)
+    const launchNonce = nonce ?? randomUUID()
     // Consume before any await; the respawn closure must write this slot without yielding to another launch.
     const attributedReason = attributedReplaceReason
     attributedReplaceReason = null
     // Prove endpoint directories private and ours before adoption or health probes.
     ensureDaemonSocketDir(socketPath)
-    let adoptionClient: DaemonClient | null = new DaemonClient({
-      socketPath,
-      tokenPath
-    })
-    try {
-      // Acquire the full pair before control-only probes so an inherited deadline cannot expire in between.
-      // Bound all connect/hello steps by recovery time instead of giving each a fresh timeout.
-      await adoptionClient.ensureConnectedWithin(daemonRecoveryProbeTimeoutMs(recoveryDeadlineMs))
-      await reconcileDaemonPidOwnership(adoptionClient, pidPath)
-    } catch {
-      adoptionClient.disconnect()
-      adoptionClient = null
-    }
-    const releaseAdoptionClient = (): void => {
-      adoptionClient?.disconnect()
-      adoptionClient = null
-    }
-    const preserveDaemon = async (
-      mode?: 'degraded-new-pty-fallback'
-    ): Promise<DaemonProcessHandle> => {
-      const connectedClient = adoptionClient ?? undefined
-      adoptionClient = null
-      return holdDaemonAdoptionLease(createPreservedDaemonHandle(runtimeDir, pidPath, mode), {
-        socketPath,
-        tokenPath,
-        pidPath,
-        connectedClient
-      })
-    }
+    const { initialOwner, adoptionIdentity, takeAdoptionClient, releaseAdoptionClient } =
+      await beginDaemonAdoption(socketPath, tokenPath, pidPath, recoveryDeadlineMs)
+    const leaseHandle = (
+      handle: DaemonProcessHandle,
+      extra?: { expectedIdentity?: DaemonEndpointIdentity }
+    ): Promise<DaemonProcessHandle> =>
+      holdDaemonAdoptionLease(handle, { socketPath, tokenPath, pidPath, ...extra })
+
+    const preserveDaemon = (
+      mode?: 'degraded-new-pty-fallback',
+      reusedClient?: DaemonClient
+    ): Promise<DaemonProcessHandle> =>
+      holdDaemonAdoptionLease(
+        (identity) => createPreservedDaemonHandle(runtimeDir, pidPath, identity, mode),
+        {
+          socketPath,
+          tokenPath,
+          pidPath,
+          connectedClient: reusedClient ?? takeAdoptionClient() ?? undefined
+        }
+      )
     try {
       const environment = getAppEnvironment()
       const appImage = resolveAppImageDaemonLaunch({
@@ -146,125 +105,193 @@ export function createOutOfProcessLauncher(
         resolveAppImageGenerationDaemonLaunch({ entryPath, appVersion: environment.getVersion() })
       let generation = resolveGeneration()
       const extractedGeneration = generation && 'launch' in generation ? generation.launch : null
+      const launchParams = {
+        entryPath,
+        userDataPath: environment.getPath('userData'),
+        socketPath,
+        tokenPath,
+        pidPath,
+        launchNonce,
+        macosLoginSessionWatch,
+        startupTimeoutMs,
+        spawnAdmission
+      }
+      const spawnDaemonProcess = async (
+        overrides: Partial<typeof launchParams> & {
+          macLabelSuffix?: string
+          stagedMacHandover?: boolean
+          incumbentIsMacLaunchd?: boolean
+          macDeadlineMs: number
+          gen: typeof extractedGeneration
+          pruneStaging?: boolean
+        }
+      ) => {
+        signal?.throwIfAborted()
+        const targetParams = { ...launchParams, ...overrides }
+        const macResult = await launchMacDaemonFromStableBundle(
+          {
+            ...targetParams,
+            recovery:
+              restartOwner && isRestartCanceled
+                ? {
+                    owner: restartOwner,
+                    isCanceled: () => signal?.aborted === true || isRestartCanceled()
+                  }
+                : undefined,
+            runtimeDir,
+            macLaunchdLabelSuffix: overrides.macLabelSuffix,
+            stagedMacHandover: overrides.stagedMacHandover,
+            entryFileName: policy.entryFileName
+          },
+          overrides.macDeadlineMs,
+          signal
+        )
+        if (macResult.kind === 'launched') {
+          return { kind: 'mac' as const, handle: macResult.handle }
+        }
+        // Never downgrade a healthy packaged macOS launchd incumbent to an Electron fork during staged handover.
+        if (
+          overrides.stagedMacHandover &&
+          overrides.incumbentIsMacLaunchd !== false &&
+          macFork.macDaemonForkDowngradesLaunchd(macResult.reason)
+        ) {
+          return { kind: 'declined' as const, reason: macResult.reason }
+        }
+        const relocatedHost = await materializeRelocatedDaemonHost()
+        if (overrides.pruneStaging) {
+          void pruneDaemonHostStaging()
+        }
+        const [fdClosingExec, rustPtyHostBin] = await Promise.all([
+          resolveDaemonFdClosingExec(),
+          policy.entryFileName === 'daemon-relay-entry.js'
+            ? Promise.resolve(undefined)
+            : resolveAotDaemonRustPtyHostBin(relocatedHost?.execPath)
+        ])
+        signal?.throwIfAborted()
+        const launched = await launchDaemonChild(
+          {
+            ...targetParams,
+            forkEntryPath: relocatedHost ? relocatedHost.entryPath : entryPath,
+            relocatedExecPath: relocatedHost?.execPath,
+            appImage: relocatedHost ? undefined : (appImage ?? undefined),
+            extractedGeneration: overrides.gen ?? undefined,
+            fdClosingExec,
+            rustPtyHostBin
+          },
+          signal
+        )
+        return { kind: 'child' as const, launched }
+      }
+      const refreshAppImageGeneration = async () => {
+        if (
+          generation &&
+          'fallback' in generation &&
+          generation.fallback === 'no-extracted-copy' &&
+          (await waitForAppImageCopyPreExtraction())
+        ) {
+          generation = resolveGeneration()
+        }
+        return generation && 'launch' in generation ? generation.launch : null
+      }
+      const tryLiveHandover =
+        policy.entryFileName === 'daemon-relay-entry.js'
+          ? undefined
+          : createSameProtocolHandoverAttempt({
+              runtimeDir,
+              socketPath,
+              tokenPath,
+              pidPath,
+              leaseHandle,
+              launchStaged: async (socketPath, tokenPath, pidPath, launchOptions) => {
+                const staged = await spawnDaemonProcess({
+                  socketPath,
+                  tokenPath,
+                  pidPath,
+                  launchNonce: randomUUID(),
+                  macLabelSuffix: policy.macLaunchdLabelSuffix,
+                  stagedMacHandover: true,
+                  incumbentIsMacLaunchd: macFork.isMacLaunchdIncumbentIdentity(
+                    launchOptions?.incumbentIdentity,
+                    launchParams.userDataPath
+                  ),
+                  macDeadlineMs: launchStartedAtMs + MAC_STABLE_LAUNCH_HANDOFF_MS,
+                  gen: await refreshAppImageGeneration()
+                })
+                if (staged.kind === 'declined') {
+                  throw new Error(
+                    `macOS launchd staged launch declined: ${staged.reason ?? 'unknown'}`
+                  )
+                }
+                return staged.kind === 'mac' ? staged.handle : launchedDaemonHandle(staged.launched)
+              }
+            })
+      signal?.throwIfAborted()
       const preservedHandle = await prepareDaemonReplacement({
         runtimeDir,
         socketPath,
         tokenPath,
-        // Match the identity recorded by surviving AppImage daemons.
         entryPath:
           extractedGeneration?.identityPath ??
           (appImage ? appImageDaemonIdentityPath(appImage) : entryPath),
         recoveryDeadlineMs,
         attributedReason,
+        initialOwner,
+        restartOwner,
+        isRestartCanceled,
+        isRestartInFlight: policy.isRestartInFlight,
+        adoptionIdentity,
         releaseAdoptionClient,
+        takeAdoptionClient,
         preserveDaemon,
-        launchNonce
+        tryLiveHandover,
+        launchNonce,
+        signal
       })
       if (preservedHandle) {
         return preservedHandle
       }
 
-      // Wait only for a new launch so first-release extraction can free it from the current mount.
-      if (
-        generation &&
-        'fallback' in generation &&
-        generation.fallback === 'no-extracted-copy' &&
-        (await waitForAppImageCopyPreExtraction())
-      ) {
-        generation = resolveGeneration()
-      }
-      const launchGeneration = generation && 'launch' in generation ? generation.launch : null
-      const userDataPath = environment.getPath('userData')
-      const macHandle = await launchMacDaemonFromStableBundle(
-        {
-          entryPath,
-          userDataPath,
-          runtimeDir,
-          socketPath,
-          tokenPath,
-          pidPath,
-          launchNonce,
-          macosLoginSessionWatch,
-          ...(spawnAdmission ? { spawnAdmission } : {})
-        },
-        launchStartedAtMs + MAC_STABLE_LAUNCH_HANDOFF_MS
-      )
-      if (macHandle) {
-        return macHandle
-      }
-      // Lazily stage the Windows host outside the NSIS updater's kill zone; null falls back to the installed host.
-      const relocatedHost = materializeRelocatedDaemonHost()
-      pruneDaemonHostStaging()
-      const forkEntryPath = relocatedHost ? relocatedHost.entryPath : entryPath
+      const launchGeneration = await refreshAppImageGeneration()
       if (generation && 'fallback' in generation) {
         console.warn(
           `[daemon] AppImage daemon host fallback reason=${generation.fallback}: starting it on Electron, ${appImage ? 'from its own mount' : 'from the current mount'}`
         )
       }
-      const fdClosingExec = await resolveDaemonFdClosingExec()
       let launched
       try {
-        launched = await launchDaemonChild({
-          entryPath,
-          forkEntryPath,
-          relocatedExecPath: relocatedHost?.execPath,
-          appImage: relocatedHost ? undefined : (appImage ?? undefined),
-          extractedGeneration: launchGeneration ?? undefined,
-          userDataPath,
-          socketPath,
-          tokenPath,
-          pidPath,
-          launchNonce,
-          macosLoginSessionWatch,
-          startupTimeoutMs,
-          fdClosingExec,
-          ...(spawnAdmission ? { spawnAdmission } : {})
+        const spawned = await spawnDaemonProcess({
+          macLabelSuffix: policy.macLaunchdLabelSuffix,
+          macDeadlineMs: launchStartedAtMs + MAC_STABLE_LAUNCH_HANDOFF_MS,
+          gen: launchGeneration,
+          pruneStaging: true
         })
+        if (spawned.kind === 'mac') {
+          return spawned.handle
+        }
+        launched = spawned.launched
       } catch (error) {
         if (!(error instanceof DaemonEndpointUnavailableError) || error.reason !== 'occupied') {
           throw error
         }
-        // Adopt the endpoint winner; retrying launch loses the same race and strands persistent sessions.
         console.warn(
           '[daemon] Endpoint was taken by another daemon during startup — adopting it instead'
         )
-        // Adoption repairs PID records that name another incarnation.
-        return await holdDaemonAdoptionLease(createPreservedDaemonHandle(runtimeDir, pidPath), {
-          socketPath,
-          tokenPath,
-          pidPath
-        })
+        return await preserveDaemon()
       }
 
       try {
-        return await holdDaemonAdoptionLease(
-          { shutdown: () => terminateLaunchedDaemonChild(launched.child) },
-          { socketPath, tokenPath, pidPath, expectedIdentity: launched.identity }
-        )
+        return await leaseHandle(launchedDaemonHandle(launched), {
+          expectedIdentity: launched.identity
+        })
       } catch (error) {
-        if (error instanceof DaemonEndpointOwnershipError) {
-          await terminateLaunchedDaemonChild(launched.child)
-          unlinkOwnedDaemonPidFile(pidPath, launched.identity.pid, launched.identity.launchNonce)
-          throw error
-        }
-        // Another client may adopt this child; remove its PID record only after exit.
-        let pidRecordRemoved = false
-        const removeExitedPidRecord = (): void => {
-          if (pidRecordRemoved) {
-            return
-          }
-          pidRecordRemoved = true
-          unlinkOwnedDaemonPidFile(pidPath, launched.identity.pid, launched.identity.launchNonce)
-        }
-        launched.child.once('exit', removeExitedPidRecord)
-        if (childProcessHasExited(launched.child)) {
-          launched.child.off('exit', removeExitedPidRecord)
-          removeExitedPidRecord()
-        }
+        await cleanupFailedChildLease(launched, pidPath, error)
         throw error
       }
     } catch (error) {
       releaseAdoptionClient()
+      if (signal?.aborted) {
+        throw error
+      }
       // A publisher refuses endpoints it cannot prove dead; try adopting the owner before falling back to local PTYs.
       // Recovery time bounds the replacement decision; rescue adoption needs its own usable probe budget.
       if (await probeSocket(socketPath)) {
@@ -280,4 +307,10 @@ export function createOutOfProcessLauncher(
       throw error
     }
   }
+  return (socketPath, tokenPath, pidPath, nonce, signal, restartOwner, isRestartCanceled) =>
+    runHostDaemonLaunch(
+      (combined) =>
+        launch(socketPath, tokenPath, pidPath, nonce, combined, restartOwner, isRestartCanceled),
+      signal
+    )
 }

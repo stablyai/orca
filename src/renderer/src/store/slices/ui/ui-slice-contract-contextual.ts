@@ -11,8 +11,50 @@ import type { OrcaHookTrustKind } from '../../../../../shared/workspace-setup/ho
 import type { SettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { WslMovedProject } from '../../../../../shared/wsl-move/wsl-moved-project'
+import type { WorktreeNavHistorySlice } from './workspace-navigation-history'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { UISliceCore } from './ui-slice-contract-core'
+import type { UISlicePreferences } from './ui-slice-contract-preferences'
 
-export type WorktreeCardsIntroChoice = 'new' | 'classic'
+export type AppRailPreferences = Partial<
+  Pick<
+    GlobalSettings,
+    | 'appRailAutoHide'
+    | 'showTasksButton'
+    | 'showAutomationsButton'
+    | 'showArtifactsButton'
+    | 'showSkillsButton'
+    | 'showPluginsButton'
+    | 'showMobileButton'
+  >
+>
+
+export type AppRailPreview = Pick<UISliceCore, 'activeView' | 'sidebarOpen'> &
+  Pick<UISlicePreferences, 'sidebarBody'> & {
+    workspaceIdAtCursor: string | null
+    workspaceHistory?: Pick<
+      WorktreeNavHistorySlice,
+      'worktreeNavHistory' | 'worktreeNavHistoryIndex'
+    >
+    history: Pick<WorktreeNavHistorySlice, 'worktreeNavHistory' | 'worktreeNavHistoryIndex'>
+    page: Pick<
+      UISliceCore,
+      | Extract<keyof UISliceCore, `previousViewBefore${string}`>
+      | 'taskPageData'
+      | 'githubTaskDrawerWorkItem'
+      | 'automationsPageBotFilterRequest'
+      | 'automationsPageLocationRequest'
+      | 'pendingAutomationRunNavigation'
+    >
+    preferences: AppRailPreferences
+    preferenceEdits: ReadonlyMap<string, symbol>
+    saving: boolean
+    startedAt: number
+  }
+
+export type AppRailIntroStage = 'intro' | 'preview'
+
+export type WorktreeCardsIntroChoice = 'classic' | 'v1' | 'v2'
 
 export type UISliceContextual = {
   openSettingsPage: () => void
@@ -49,6 +91,8 @@ export type UISliceContextual = {
     | 'quick-open'
     | 'worktree-palette'
     | 'workspace-cleanup'
+    | 'workspace-cleanup-setup'
+    | 'delete-old-orca-chats'
     | 'project-added'
     | 'worktree-visibility'
     | 'setup-guide'
@@ -110,10 +154,15 @@ export type UISliceContextual = {
   markOrcaHookScriptConfirmed: (
     repoId: string,
     kind: OrcaHookTrustKind,
-    contentHash: string
+    contentHash: string,
+    hostId?: ExecutionHostId
   ) => void
-  markOrcaHookRepoAlwaysTrusted: (repoId: string) => void
-  clearOrcaHookTrustForRepo: (repoId: string) => void
+  markOrcaHookRepoAlwaysTrusted: (repoId: string, hostId?: ExecutionHostId) => void
+  clearOrcaHookTrustForRepo: (
+    repoId: string,
+    hostId?: ExecutionHostId,
+    options?: { silent?: boolean }
+  ) => void
   setupScriptPromptDismissedRepoIds: readonly string[]
   dismissSetupScriptPrompt: (repoHostIdentity: string) => void
   setupGuideSidebarDismissed: boolean
@@ -133,21 +182,37 @@ export type UISliceContextual = {
   dismissUsagePercentageDisplayChangeNotice: () => void
   statusBarCompactChangeNoticeDismissed: boolean
   dismissStatusBarCompactChangeNotice: () => void
+  /** Onboarding closed 2+ launches and 24h ago; later nudges wait for it. Read-only, decided by main at launch. */
+  onboardingSettled: boolean
   usageEmptyStateDismissed: boolean
   dismissUsageEmptyState: () => void
-  pluginsAlphaNoticeDismissed: boolean
-  dismissPluginsAlphaNotice: () => void
   codexTerminalServerIsolationNoticeSeen: boolean
   markCodexTerminalServerIsolationNoticeSeen: () => void
+  botFollowUpsChangeNoticeSeen: boolean
+  markBotFollowUpsChangeNoticeSeen: () => void
   codexSharedSettingsNoticeSeen: boolean
   markCodexSharedSettingsNoticeSeen: () => void
-  worktreeCardsUpdateNoticeSeen: boolean
-  markWorktreeCardsUpdateNoticeSeen: () => void
+  localBaseRefSuggestionFirstSkipped: boolean
+  markLocalBaseRefSuggestionFirstSkipped: () => void
   worktreeCardsIntroNoticeSeen: boolean
   markWorktreeCardsIntroNoticeSeen: () => void
-  /** Open intro note's switch position; 'new' previews the new cards without saving. Not persisted. */
+  worktreeCardsV2IntroNoticeSeen: boolean
+  markWorktreeCardsV2IntroNoticeSeen: () => void
+  worktreeCardsMinimalDisplayIntroSeen: boolean
+  markWorktreeCardsMinimalDisplayIntroSeen: () => void
+  appRailIntroSeen: boolean
+  markAppRailIntroSeen: () => Promise<void>
+  /** Open App rail intro: the announcement card, or a preview that shows the rail without saving it. Not persisted. */
+  appRailPreview: AppRailPreview | null
+  updateAppRailPreferences: (updates: AppRailPreferences) => void
+  appRailIntroStage: AppRailIntroStage | null
+  setAppRailIntroStage: (stage: AppRailIntroStage | null) => void
+  /** Open intro note's switch position; previews the chosen card style without saving. Not persisted. */
   worktreeCardsIntroChoice: WorktreeCardsIntroChoice | null
   setWorktreeCardsIntroChoice: (choice: WorktreeCardsIntroChoice | null) => void
+  /** Whether the new-user Minimal card display intro note is open. Not persisted. */
+  worktreeCardsMinimalDisplayIntroOpen: boolean
+  setWorktreeCardsMinimalDisplayIntroOpen: (open: boolean) => void
   /** One-shot pointer at the options button after someone keeps the new cards. Not persisted. */
   worktreeCardsIntroKeptHintOpen: boolean
   setWorktreeCardsIntroKeptHintOpen: (open: boolean) => void

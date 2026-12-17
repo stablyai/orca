@@ -3,18 +3,21 @@ import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import {
   botGroupRoomMembers,
-  indexBotGroupJournal,
   type BotGroup,
   type BotGroupCreate,
   type BotGroupMember,
   type BotGroupUpdate
 } from '../../shared/bots/bot-group'
+import { indexFrozenBotGroupJournal } from './bot-group-frozen-turn-items'
+import { groupTakesOver } from './bot-group-follow-up-delivery'
 import type { Bot } from '../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { requireStructuredHost, startBotSession } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
+import { publishMembershipRevocation } from './bot-group-membership-revocation'
+import { removeBotGroupHome } from './bot-home-workspace'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
@@ -57,12 +60,13 @@ export async function createBotGroup(
       createdAt: Date.now()
     }
     groups.store.put(group)
+    groups.trackHomeFolderId?.(group.folderWorkspaceId)
     groups.changed()
     return group
   } catch (error) {
     await closeSessions(groups, members)
     if (home) {
-      await groups.runtime.deleteFolderWorkspace(home.folderWorkspaceId)
+      await removeBotGroupHome(groups.runtime, home).catch(() => undefined)
     }
     throw error
   }
@@ -188,9 +192,11 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
     const group = groups.store.get(groupId)
     groups.store.deleteGroup(groupId)
+    groups.untrackHomeFolderId?.(group.folderWorkspaceId)
+    publishMembershipRevocation(botGroupRoomMembers(group).flat())
     groups.changed()
     await closeSessions(groups, botGroupRoomMembers(group).flat())
-    await groups.runtime.deleteFolderWorkspace(group.folderWorkspaceId)
+    await removeBotGroupHome(groups.runtime, group)
   })
 }
 
@@ -221,7 +227,7 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
     return group
   }
   const host = await requireStructuredHost(groups.runtime)
-  const frozen = new Map<string, ReturnType<typeof indexBotGroupJournal>>()
+  const frozen = new Map<string, ReturnType<typeof indexFrozenBotGroupJournal>>()
   const messages = groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)
   for (const { sessionId } of leaving) {
     // Only the turns the member ran in this room, and the rows that place them.
@@ -231,7 +237,7 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
     const { snapshot } = await (
       await host.journalReads(sessionId)
     ).operationWindow({ operationIds })
-    frozen.set(sessionId, indexBotGroupJournal(snapshot))
+    frozen.set(sessionId, indexFrozenBotGroupJournal(snapshot, groupTakesOver(groups, group.id)))
   }
   groups.store.transaction(() => {
     groups.store.put(group)
@@ -246,17 +252,19 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
         ...message,
         turns: message.turns.map((turn) => {
           const read = frozen.get(turn.sessionId)
-          return read
-            ? {
-                ...turn,
-                revoked: true,
-                frozenItems: read(turn.operationId, turn.workerDispatchIds)
-              }
-            : turn
+          if (!read) {
+            return turn
+          }
+          const { items: frozenItems, ...continuation } = read(
+            turn.operationId,
+            turn.workerDispatchIds
+          )
+          return { ...turn, ...continuation, revoked: true, frozenItems }
         })
       })
     }
   })
+  publishMembershipRevocation(leaving)
   await closeSessions(groups, leaving)
   groups.changed()
   return group
@@ -309,10 +317,7 @@ async function startMembers(
   return members
 }
 
-async function closeSessions(
-  groups: BotGroupRuntime,
-  sessions: readonly BotGroupMember[]
-): Promise<void> {
+const closeSessions = async (groups: BotGroupRuntime, sessions: readonly BotGroupMember[]) => {
   // Settled, so one session that will not close never leaves the others open.
   await Promise.allSettled(sessions.map((member) => closeMemberChat(groups.runtime, member)))
 }

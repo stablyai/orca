@@ -5,7 +5,12 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 
 const MAX_FILE_URI_LENGTH = 2048
 // Bound file URI candidates before URL parsing/filesystem probes so dumped tokens cannot stall hover.
-const FILE_URI_REGEX = /\bfile:\/\/[^\s"`<>|]{1,2049}/gi
+// Why one slash: Java's File.toURI() (the Nu Html Checker, for one) prints `file:/home/a.html` and `file:/C:/a.html`.
+const FILE_URI_TOKEN = /file:\/\/?[^\s"`<>|]{1,2049}/
+const FILE_URI_REGEX = new RegExp(`\\b${FILE_URI_TOKEN.source}`, 'gi')
+const FILE_URI_DESTINATION_REGEX = new RegExp(`^${FILE_URI_TOKEN.source}$`, 'i')
+// A scheme with no path (`file:/`, `file://` in prose) would otherwise resolve to the filesystem root.
+const SCHEME_ONLY_FILE_URI_REGEX = /^file:\/*$/i
 
 const TRAILING_PROSE_CHARS = new Set(['.', ',', ';', ':', '!', '?', '>', '"', "'", '`'])
 
@@ -49,6 +54,9 @@ function trimTrailingProse(uriText: string): string {
 
 // Reject remote hostnames in this platform-free pass; local probes cannot resolve them. OSC handling retains Windows UNC support with its platform context.
 function toFileUriLink(uriText: string, startIndex: number): ParsedTerminalFileLink | null {
+  if (SCHEME_ONLY_FILE_URI_REGEX.test(uriText)) {
+    return null
+  }
   let url: URL
   try {
     url = new URL(uriText)
@@ -67,6 +75,13 @@ function toFileUriLink(uriText: string, startIndex: number): ParsedTerminalFileL
     endIndex: startIndex + uriText.length,
     displayText: uriText
   }
+}
+
+export function parseTerminalFileUriDestination(uriText: string): ParsedTerminalFileLink | null {
+  if (uriText.length > MAX_FILE_URI_LENGTH || !FILE_URI_DESTINATION_REGEX.test(uriText)) {
+    return null
+  }
+  return toFileUriLink(uriText, 0)
 }
 
 export function detectTerminalFileUriLinks(lineText: string): ParsedTerminalFileLink[] {

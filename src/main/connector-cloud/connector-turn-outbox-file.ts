@@ -40,6 +40,8 @@ const StoredOutbox = lazyZodSchema(() =>
         failure: ConnectorFailure.optional().catch(undefined),
         links: z.array(ConnectorWorkLink).optional().catch(undefined),
         mirror: z.literal(true).optional().catch(undefined),
+        turnFor: z.enum(['owner', 'someone_else', 'none']).optional().catch(undefined),
+        answerDeliveryId: z.string().min(1).optional().catch(undefined),
         stateOnly: z.literal(true).optional().catch(undefined),
         resumes: z.literal(true).optional().catch(undefined)
       })

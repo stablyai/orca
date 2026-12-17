@@ -1,5 +1,6 @@
 // What a subagent roster entry says under its name, shared by desktop and mobile.
 
+import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
 import { formatAgentToolPreviewLine } from '../../../agent-status/presentation/agent-tool-preview'
 import { createMarkdownCodeSpanScanner } from '../../../markdown/markdown-code-span-scanner'
 import { claudeListedModelLabel } from '../../../agent-session/options/model-catalog/claude-model-list-probe'
@@ -35,8 +36,10 @@ export function subagentMessageText(markdown: string): string {
   const { masked, restore } = maskCodeSpans(markdown)
   return restore(
     masked
-      .replace(/^\s*```.*$/gm, '')
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/^\s*(?:```|~~~).*$/gm, '')
+      // An address with no spaces may hold escaped parentheses or one balanced level, as in
+      // app/(marketing)/page.tsx; any other ends at its first `)`.
+      .replace(/!?\[([^[\]]*)\]\((?:(?:[^()\\\s]|\\.|\((?:[^()\\\s]|\\.)*\))*|[^)]*)\)/g, '$1')
       .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+)/gm, '')
       .replace(/[`*~]|__/g, '')
   ).trim()
@@ -81,9 +84,18 @@ export function subagentModelLabel(model: string): string {
 }
 
 /** `general-purpose` reads as `General purpose`; Codex's bare `default` role says nothing. */
-export function subagentRoleLabel(agentType: string | undefined): string | null {
+export function subagentRoleLabel(
+  agentType: string | undefined,
+  t: CopyTranslate = englishTranslate
+): string | null {
   const words = agentType?.replace(/[-_]+/g, ' ').trim()
-  return words && words !== 'default' ? words.charAt(0).toUpperCase() + words.slice(1) : null
+  if (!words || words === 'default') {
+    return null
+  }
+  if (words === 'general purpose' || words === 'General purpose') {
+    return t('components.native-chat.subagents.role.generalPurpose', 'General purpose')
+  }
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 /** `Opus 5.5 · High`, from whichever the provider reported. */

@@ -42,10 +42,12 @@ export const piRpcMessageSchema = lazyZodSchema(() =>
     content: z.union([z.string(), z.array(piRpcContentSchema)]),
     stopReason: z.string().optional(),
     errorMessage: z.string().optional(),
+    provider: z.string().optional(),
     usage: piRpcUsageSchema.optional(),
     timestamp: z.number().optional()
   })
 )
+export type PiRpcMessage = z.infer<typeof piRpcMessageSchema>
 export const piRpcMessageEventSchema = lazyZodSchema(() =>
   z.object({
     type: z.enum(['message_start', 'message_update', 'message_end']),

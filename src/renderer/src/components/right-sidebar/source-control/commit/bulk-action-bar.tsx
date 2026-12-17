@@ -78,6 +78,10 @@ export function BulkActionBar({
             className="h-7 w-7 ml-0.5 text-muted-foreground hover:text-foreground hover:bg-muted"
             onClick={onClear}
             disabled={isExecuting}
+            aria-label={t(
+              'auto.components.right.sidebar.BulkActionBar.clearSelection',
+              'Clear selection'
+            )}
           >
             <X className="size-3.5" />
           </Button>

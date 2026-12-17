@@ -1,0 +1,9 @@
+{
+  "capturedAt": "2026-12-03T22:07:17.727Z",
+  "platform": "win32",
+  "command": ["<pi-1.8.0>", "--no-session", "--no-extensions", "--no-skills", "--approve"],
+  "cols": 100,
+  "rows": 30,
+  "note": "pi 1.8.0 on Windows, empty scratch cwd, --approve, isolated agent dir, no credentials, no extensions; typed a one-line draft without Enter",
+  "exitCode": 0
+}
