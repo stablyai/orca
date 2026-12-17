@@ -45,6 +45,8 @@ import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
   checksStatus: ActivityItemStatus | null
+  /** The Pull request tab is shown and the active workspace has a PR. */
+  showsPullRequest: boolean
   activeFolderWorkspaceKey: string | null
   pluginSystemEnabled: boolean
   pluginFetchStatus: PluginPanelsFetchStatus
@@ -209,6 +211,7 @@ export function useRightSidebarActivityItems({
   return {
     visibleItems,
     checksStatus,
+    showsPullRequest: pullRequestTab !== null && visibleItems.some((item) => item.id === 'checks'),
     activeFolderWorkspaceKey,
     pluginSystemEnabled,
     pluginFetchStatus,

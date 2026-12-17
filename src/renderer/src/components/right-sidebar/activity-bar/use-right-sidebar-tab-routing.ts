@@ -8,7 +8,7 @@ import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-inst
 import type { RightSidebarActivityItems } from './use-right-sidebar-activity-items'
 
 // Routing ignores the Pull request tab's status.
-type RoutingItems = Omit<RightSidebarActivityItems, 'checksStatus'>
+type RoutingItems = Omit<RightSidebarActivityItems, 'checksStatus' | 'showsPullRequest'>
 import { openBotConnectorPage } from '@/components/bots/bot-connector-page'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import { appStoreActions } from '@/store/actions'

@@ -10,7 +10,8 @@ export const FEATURE_EDUCATION_CONTEXTUAL_TOUR_IDS = [
   'automations',
   'floating-workspace',
   'workspace-creation',
-  'projects-collapse-all'
+  'projects-collapse-all',
+  'pull-request-page'
 ] as const satisfies readonly ContextualTourId[]
 
 export const FEATURE_EDUCATION_SOURCES = [
@@ -24,6 +25,7 @@ export const FEATURE_EDUCATION_SOURCES = [
   'floating_workspace_visible',
   'workspace_creation_visible',
   'project_header_collapsed',
+  'pull_request_page_visible',
   'workspace_creation_modal',
   'setup_guide_parallel_work',
   'unknown'
