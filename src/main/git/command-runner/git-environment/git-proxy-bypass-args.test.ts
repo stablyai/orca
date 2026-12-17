@@ -31,6 +31,20 @@ it('emits nothing when the Settings proxy is unset', () => {
   expect(gitProxyBypassConfigArgs()).toEqual([])
 })
 
+it('keeps the argument fragment within the Windows command-line budget', () => {
+  const rules = Array.from({ length: 600 }, (_, index) => `h${index}:1`).join(';')
+  setNetworkProxySettingsSource(() => ({
+    httpProxyUrl: 'http://proxy.example:3128',
+    httpProxyBypassRules: rules
+  }))
+
+  const args = gitProxyBypassConfigArgs()
+
+  expect(args.join(' ').length).toBeLessThanOrEqual(24_000)
+  expect(args.length).toBeGreaterThan(0)
+  expect(args.length).toBeLessThan(600 * 4)
+})
+
 it('reads Settings once for the environment and its arguments', () => {
   let reads = 0
   setNetworkProxySettingsSource(() => {

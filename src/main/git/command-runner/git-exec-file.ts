@@ -103,9 +103,10 @@ async function gitExecFileAsyncUnlocked(
       }
       const gitProxy = network && !resolved.wsl ? gitProxyEnvironment(effectiveOptions.env) : null
       effectiveOptions = gitProxy ? { ...effectiveOptions, env: gitProxy.env } : effectiveOptions
-      const bypassArgs = gitProxy?.bypassArgs ?? []
-      const spawnCommand =
-        bypassArgs.length > 0 ? { ...resolved, args: [...bypassArgs, ...resolved.args] } : resolved
+      const bypass = gitProxy?.bypassArgs ?? []
+      const spawnCommand = bypass.length
+        ? { ...resolved, args: [...bypass, ...resolved.args] }
+        : resolved
       const isNetworkCommand =
         effectiveOptions.useConfiguredSshCommandForNetwork || commandClass === 'network'
       const policy: {
@@ -232,9 +233,7 @@ async function gitExecFileAsyncUnlocked(
             }
             const fallback = resolveGitCommand(args, effectiveOptions, true, true)
             result = await capture(
-              bypassArgs.length
-                ? { ...fallback, args: [...bypassArgs, ...fallback.args] }
-                : fallback
+              bypass.length ? { ...fallback, args: [...bypass, ...fallback.args] } : fallback
             )
             // Why: matching failures can be normal Git control flow; only a successful login retry proves the direct environment was insufficient.
             disableDirectWslGitAfterSuccessfulFallback(wasMissing, resolved)

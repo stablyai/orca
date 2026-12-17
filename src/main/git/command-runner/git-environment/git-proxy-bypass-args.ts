@@ -5,6 +5,9 @@ import {
 import { readNetworkProxySettings } from '../../../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { withSettingsProxyEnv } from '../../../network/configured-proxy-child-env'
 
+// Windows CreateProcess caps the whole command line at 32,767 characters.
+const MAX_BYPASS_ARGS_CHARS = 24_000
+
 /** One Settings read for the child environment and its bypass arguments. */
 export function gitProxyEnvironment(env: NodeJS.ProcessEnv | undefined): {
   env: NodeJS.ProcessEnv | undefined
@@ -23,12 +26,18 @@ export function gitProxyBypassConfigArgs(settings = readNetworkProxySettings()):
     return []
   }
   const args: string[] = []
+  let used = 0
   for (const { scheme, host, port } of chromiumBypassRulesToExactTargets(
     settings?.httpProxyBypassRules
   )) {
     const authority = port ? `${host}:${port}` : host
     for (const urlScheme of scheme ? [scheme] : ['http', 'https']) {
-      args.push('-c', `http.${urlScheme}://${authority}.proxy=`)
+      const arg = `http.${urlScheme}://${authority}.proxy=`
+      if (used + arg.length + 4 > MAX_BYPASS_ARGS_CHARS) {
+        return args
+      }
+      args.push('-c', arg)
+      used += arg.length + 4
     }
   }
   return args
