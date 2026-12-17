@@ -10,7 +10,7 @@ import {
 import { FlatList, StyleSheet, Text, View } from 'react-native'
 import { Plus } from 'lucide-react-native'
 
-import { radii, spacing } from '../../theme/mobile-theme'
+import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
@@ -45,6 +45,12 @@ type Props<T extends PickerListItem> = {
   search?: PickerListSearch<T>
   /** One accent row in its own group under the list, such as "Add project…"; it stays in view however long the list. */
   action?: { label: string; onPress: () => void }
+  /** Richer content under a row's label, such as an account's usage. */
+  renderDetail?: (item: T) => ReactNode
+  /** A muted line under the list that says what a pick changes. */
+  footnote?: string
+  /** What a screen reader says for a row when its label alone can't tell it from another. */
+  accessibilityLabelFor?: (item: T) => string
 }
 
 export function PickerListDrawer<T extends PickerListItem>({
@@ -59,7 +65,10 @@ export function PickerListDrawer<T extends PickerListItem>({
   onClose,
   renderIcon,
   search,
-  action
+  action,
+  renderDetail,
+  footnote,
+  accessibilityLabelFor
 }: Props<T>) {
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
@@ -154,6 +163,8 @@ export function PickerListDrawer<T extends PickerListItem>({
           <ListRow
             title={item.label}
             subtitle={item.detail || undefined}
+            detail={renderDetail?.(item)}
+            accessibilityLabel={accessibilityLabelFor?.(item)}
             leading={renderIcon ? (renderIcon(item) ?? null) : undefined}
             selected={isSelected ? isSelected(item) : item.id === selectedId}
             onPress={() => closeThenSelect(item)}
@@ -171,6 +182,7 @@ export function PickerListDrawer<T extends PickerListItem>({
           />
         </ListGroup>
       ) : null}
+      {footnote ? <Text style={styles.footnote}>{footnote}</Text> : null}
     </BottomDrawer>
   )
 }
@@ -201,6 +213,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   action: {
     marginTop: spacing.md
+  },
+  footnote: {
+    ...type.footnote,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.lg
   },
   emptyContent: {
     minHeight: spacing.xl

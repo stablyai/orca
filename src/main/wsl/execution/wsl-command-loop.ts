@@ -185,12 +185,26 @@ export function startWslCommandLoop(
     alive = false
     fail(error.message)
   })
+  // Why at 'exit', not 'close': 'close' waits for the pipes to drain, and a second command on a
+  // busy dying loop meanwhile starts a new loop before a fenced transport heard the stop.
+  let exitNoted = false
+  const noteExit = (code: number | null): void => {
+    if (exitNoted) {
+      return
+    }
+    exitNoted = true
+    if (!stopRequested && !(code !== null && WSL_COMMAND_LOOP_SCRIPT_EXITS.includes(code))) {
+      unrequestedExitListener()
+    }
+  }
+  child.on('exit', (code) => {
+    noteExit(code)
+  })
   child.on('close', (code, signal) => {
     alive = false
     try {
-      if (!stopRequested && !(code !== null && WSL_COMMAND_LOOP_SCRIPT_EXITS.includes(code))) {
-        unrequestedExitListener()
-      }
+      // A child that emitted no 'exit' (a spawn failure) is noted here, once.
+      noteExit(code)
     } finally {
       // A throwing listener must not leave readiness pending or a running command unsettled.
       if (!isReady) {
