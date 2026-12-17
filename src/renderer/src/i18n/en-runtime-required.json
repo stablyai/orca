@@ -2184,6 +2184,10 @@
     }
   },
   "browserExtensions": {
+    "install": {
+      "batchTitle_one": "Add {{count}} extension?",
+      "batchTitle_other": "Add {{count}} extensions?"
+    },
     "permission": {
       "manyOtherSites_one": "Read and change your data on {{hosts}} and {{count}} other site",
       "manyOtherSites_other": "Read and change your data on {{hosts}} and {{count}} other sites"
