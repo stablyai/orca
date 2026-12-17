@@ -191,7 +191,7 @@ export function peerTurnRows(
 }
 
 /** One of the bot's conversations at a turn end, and where its last end read through. */
-export type BotTurnBeside = { sessionId: string; scannedThrough: number | null }
+export type BotTurnBeside = { sessionId: string; scannedThrough: number | null; epoch?: number }
 
 /** The bot's other conversations at a turn end, each read once and only when asked: where the facts
  *  the turn's window wrote came from, and whether no other turn ran beside it since `opened`. The
@@ -204,51 +204,66 @@ export function besideTurn(
   conversations: () => readonly BotTurnBeside[],
   maxConcurrent: number
 ) {
-  let listed: readonly BotTurnBeside[] | undefined
-  const others = () => (listed ??= conversations())
+  const peerKey = (peers: readonly BotTurnBeside[]): string =>
+    peers.map((peer) => `${peer.sessionId}:${peer.epoch ?? ''}`).join('\0')
+  let sourceKey: string | undefined
   let source: Promise<string | null> | undefined
+  let concurrentKey: string | undefined
   let concurrent: Promise<BotTurnBeside[]> | undefined
-  // An unreadable conversation may have run beside this one.
-  const alongside = () =>
-    (concurrent ??= (async () => {
-      const peers = others()
-      if (peers.length === 0) {
-        return []
-      }
-      const limit = maxConcurrent + 1
-      const byId = new Map(peers.map((peer) => [peer.sessionId, peer]))
-      const ran = await chats
-        .turnsRanSince(
-          peers.map((peer) => peer.sessionId),
-          opened,
-          limit
-        )
-        .catch(() => peers.slice(0, limit).map((peer) => peer.sessionId))
-      return ran.flatMap((id) => {
-        const peer = byId.get(id)
-        return peer ? [peer] : []
-      })
-    })())
+  // An unreadable conversation may have run beside this one. Re-check if peer activity changed.
+  const alongside = () => {
+    const peers = conversations()
+    const key = peerKey(peers)
+    if (concurrent === undefined || concurrentKey !== key) {
+      concurrentKey = key
+      concurrent = (async () => {
+        if (peers.length === 0) {
+          return []
+        }
+        const limit = maxConcurrent + 1
+        const byId = new Map(peers.map((peer) => [peer.sessionId, peer]))
+        const ran = await chats
+          .turnsRanSince(
+            peers.map((peer) => peer.sessionId),
+            opened,
+            limit
+          )
+          .catch(() => peers.slice(0, limit).map((peer) => peer.sessionId))
+        return ran.flatMap((id) => {
+          const peer = byId.get(id)
+          return peer ? [peer] : []
+        })
+      })()
+    }
+    return concurrent
+  }
   const turnSources = (): BotMemorySources => botMemorySourcesOf(own.turn.map(({ body }) => body))
   return {
-    label: () =>
-      (source ??= (async (): Promise<string | null> => {
-        const peerBatch = others().map(({ sessionId, scannedThrough }) => ({
-          sessionId,
-          after: scannedThrough
-        }))
-        // Unread history may hold an outside source: no label beats crediting the owner. The turn's
-        // own rows, already in that history, come after it.
-        const [ownHistory, peerSources] = await Promise.all([
-          own.scannedThrough === null ? chats.sourcesAfter(own.sessionId, null) : null,
-          peerBatch.length > 0 ? chats.sourcesAfterMany(peerBatch) : NO_BOT_MEMORY_SOURCES
-        ])
-        return botMemorySourceLabel([
-          ...(ownHistory ? [ownHistory] : []),
-          turnSources(),
-          peerSources
-        ])
-      })()),
+    label: () => {
+      const peers = conversations()
+      const key = peerKey(peers)
+      if (source === undefined || sourceKey !== key) {
+        sourceKey = key
+        source = (async (): Promise<string | null> => {
+          const peerBatch = peers.map(({ sessionId, scannedThrough }) => ({
+            sessionId,
+            after: scannedThrough
+          }))
+          // Unread history may hold an outside source: no label beats crediting the owner. The turn's
+          // own rows, already in that history, come after it.
+          const [ownHistory, peerSources] = await Promise.all([
+            own.scannedThrough === null ? chats.sourcesAfter(own.sessionId, null) : null,
+            peerBatch.length > 0 ? chats.sourcesAfterMany(peerBatch) : NO_BOT_MEMORY_SOURCES
+          ])
+          return botMemorySourceLabel([
+            ...(ownHistory ? [ownHistory] : []),
+            turnSources(),
+            peerSources
+          ])
+        })()
+      }
+      return source
+    },
     alongside,
     alone: async () => (await alongside()).length === 0
   }

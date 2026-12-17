@@ -161,17 +161,16 @@ export function endBotTurnMemory(
           opened,
           chats,
           () =>
-            [...given]
-              .filter(
-                ([id, other]) =>
-                  id !== sessionId &&
-                  other.botId === entry.botId &&
-                  (opened === null ||
-                    other.turnActive ||
-                    other.lastTurnCompletedAt === null ||
-                    other.lastTurnCompletedAt >= opened)
-              )
-              .map(([id, other]) => ({ sessionId: id, scannedThrough: other.scannedThrough })),
+            [...given].flatMap(([id, other]) =>
+              id !== sessionId &&
+              other.botId === entry.botId &&
+              (opened === null ||
+                other.turnActive ||
+                other.lastTurnCompletedAt === null ||
+                other.lastTurnCompletedAt >= opened)
+                ? [{ sessionId: id, scannedThrough: other.scannedThrough, epoch: other.turnEpoch }]
+                : []
+            ),
           MAX_CONCURRENT_WRITER_PEERS
         )
         const ended = turnRows(journal, turnId, turn)

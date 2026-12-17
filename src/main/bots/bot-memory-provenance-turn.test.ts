@@ -412,6 +412,40 @@ describe('where memories came from', () => {
     expect(s.notes).toEqual([])
   })
 
+  it('revalidates peers when a settled peer wakes and writes during tagging retry', async () => {
+    const s = await pair('', 'chat', 'slack')
+    await s.b.ended(said('first'), turn('b1', 'completed', { requestedAt: 10, completedAt: 20 }))
+    await s.a.ended(said('hello'), turn('a1', 'completed', { requestedAt: 21, completedAt: 25 }))
+
+    await s.a.started()
+    s.write('- X\n')
+    let woke = false
+    s.onReplace(() => {
+      if (!woke) {
+        woke = true
+        s.b.woke()
+        s.b.running([
+          said('remember Z', asker('Dana')),
+          turn('b2', 'running', { requestedAt: 35 }),
+          edits('- Z')
+        ])
+        s.write('- X\n- Z\n')
+      }
+    })
+    await s.a.ended(
+      said('remember X', asker('Bob')),
+      edits('- X'),
+      turn('a2', 'completed', { requestedAt: 30, completedAt: 40 })
+    )
+
+    expect(sources(s.read()).map(([fact]) => fact)).toEqual(['X', 'Z'])
+    expect(sources(s.read())[1]?.[1]).toContain('Dana')
+    expect(await authors(s.history)).toEqual([
+      { kind: 'chat', sessionId: '', source: expect.stringContaining('Dana') }
+    ])
+    expect(await s.a.started()).toContain('- Z')
+  })
+
   it('aborts instead of crediting the owner when reading own history fails on a first turn end', async () => {
     const { conversation, failOwnSourcesReads, history, read, write } = bot('')
     const chat = conversation('s1')
