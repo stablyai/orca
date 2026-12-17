@@ -926,14 +926,7 @@
       "windowWeeklyModel": "haftalık model",
       "switchAccount": "Hesap değiştir",
       "accounts": "Hesaplar",
-      "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
-      "autoContinueCancelFailed": "Otomatik devam iptal edilemedi. Tekrar deneyin.",
-      "autoContinueCancel": "Devam etme",
-      "statusResetAt": "{{time}} saatinde sıfırlandı",
-      "statusResetsAt": "{{time}} saatinde sıfırlanır",
-      "statusContinuesShortly": "Orca birazdan devam edecek",
-      "statusContinuesThen": "Orca o zaman devam edecek",
-      "statusWontContinue": "Orca otomatik olarak devam etmeyecek"
+      "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin."
     },
     "useImageUpload": {
       "attachFailed": "Eklenemedi",
@@ -2329,15 +2322,7 @@
         "failed": "Başarısız oldu",
         "unexpected": "Beklenmedik şekilde durdu",
         "stopping": "Durduruluyor…",
-        "workerCount_one": "{{count}} alt ajan",
-        "workerCount_other": "{{count}} alt ajan",
-        "taskCount_one": "{{count}} görev",
-        "taskCount_other": "{{count}} görev",
-        "failedCount": "{{count}} başarısız",
-        "needsYouCount": "{{count}} sizi bekliyor",
-        "runningCount": "{{count}} çalışıyor",
-        "workersRegion": "Alt ajanlar",
-        "stopOnComputer": "Alt ajanları çalıştıkları bilgisayardan durdurun veya temizleyin"
+        "unavailable": "Durum bilinmiyor"
       },
       "steer": {
         "notAnswered": "Yanıtlanmadı",
@@ -4668,7 +4653,6 @@
       "badge": "Çalışan",
       "badgeTooltip": "Orkestrasyon çalışanı",
       "keepOpen": "Açık tut",
-      "running": "Bitince 2 dk sonra kapanır",
       "finished": "{{countdown}} sonra kapanır"
     },
     "terminalLayoutSheet": {
