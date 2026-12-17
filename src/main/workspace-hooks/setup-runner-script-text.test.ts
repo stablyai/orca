@@ -358,6 +358,10 @@ describe('buildWindowsRunnerScript', () => {
       'pushd "100%% done" && set "BASE=%%home%%" && set/install.cmd',
       ['pushd "100%% done" && set "BASE=%%home%%" && call set/install.cmd', CHECK]
     ],
+    [
+      'CD/d "%TARGET%" && set/a X=13%%5 && cd/tool.cmd',
+      ['CD/d "%TARGET%" && set/a X=13%%5 && call cd/tool.cmd', CHECK]
+    ],
     ['iffy.exe "a b"', ['call iffy.exe "a b"', CHECK]],
     ['echo a ^^\necho b', ['call echo a ^^', CHECK, 'call echo b', CHECK]],
     ['(\n) else for x ) else for y', ['(', ') else for x ) else for y', CHECK]]

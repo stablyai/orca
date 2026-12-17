@@ -102,7 +102,7 @@ const CMD_WORD_TERMINATORS = ' \t&|<>()"^:/'
 const COMMAND_PREFIX_CHARS = ' \t@('
 const NOT_CALLED_WORDS = new Set(['call', 'goto', 'if'])
 // CALL expands %variables% again and doubles carets in quoted paths.
-const PATH_AND_ENV_BUILTINS = new Set(['cd', 'chdir', 'pushd', 'set'])
+const PATH_AND_ENV_BUILTINS = /^(?:(?:cd|chdir)(?:\/d)?|set(?:\/[ap])?|pushd)(?=$|[ \t"&|<>()^:])/i
 
 // call returns from npm/pnpm batch shims but cannot run if, for, rem, labels or ( ) blocks,
 // so call each command those statements run instead of the whole line.
@@ -191,7 +191,7 @@ function callEachCommand(
       continue
     }
     atCommandStart = false
-    const builtin = PATH_AND_ENV_BUILTINS.has(word) && line[wordEnd] !== '/'
+    const builtin = PATH_AND_ENV_BUILTINS.test(line.slice(index))
     if (char !== ')' && !builtin && !NOT_CALLED_WORDS.has(word)) {
       text += `${line.slice(copied, index)}call `
       copied = index
