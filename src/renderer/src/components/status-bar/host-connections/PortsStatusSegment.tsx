@@ -26,10 +26,11 @@ import { SelectedTextCopyMenu } from '@/components/clipboard/SelectedTextCopyMen
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { PortRowSkeleton, WorkspaceGroupRowsSkeleton } from './ports-status-popover-row-skeletons'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
-// Port rows carry the open/kill/browser actions; they load on the trigger's hover or focus, not at startup.
+// Port rows carry the open/kill/browser actions; they load on the trigger's hover, focus or press, not at startup.
 const loadPortRows = () => import('./ports-status-popover-rows')
 const WorkspaceGroupRows = lazyWithPreload(
   () => loadPortRows().then((module) => ({ default: module.WorkspaceGroupRows })),
@@ -144,6 +145,8 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
               type="button"
               {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
               onPointerEnter={preloadPortRows}
+              onPointerDown={preloadPortRows}
+              onTouchStart={preloadPortRows}
               onFocus={preloadPortRows}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 hover:bg-accent/70"
               aria-label={t(
@@ -232,7 +235,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
                       <WorkspaceGroupRows.WithFallback
                         key={group.key}
                         recoveryEnabled={false}
-                        fallback={null}
+                        fallback={<WorkspaceGroupRowsSkeleton group={group} />}
                         group={group}
                         hostLabel={
                           multiHost ? hostLabel(group.runtimeTarget, group.scanKey) : undefined
@@ -291,7 +294,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
                             <PortRow.WithFallback
                               key={key}
                               recoveryEnabled={false}
-                              fallback={null}
+                              fallback={<PortRowSkeleton port={port} />}
                               port={port}
                               runtimeTarget={runtimeTarget}
                               hostLabel={multiHost ? hostLabel(runtimeTarget, scanKey) : undefined}
