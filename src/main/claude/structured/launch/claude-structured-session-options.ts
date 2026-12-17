@@ -13,6 +13,7 @@ import {
 } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import { wireClaudeModels } from './claude-structured-catalog-listing'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import { baseModelId } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
 
 export function claudeObservedEffort(
   effort: string | null | undefined,
@@ -63,6 +64,34 @@ export function observeClaudeSettingsEffort(
   return effort
 }
 
+function hasWindowSuffix(model: string): boolean {
+  return baseModelId(model) !== model.toLowerCase()
+}
+
+function claudeModelFamily(model: string): string {
+  return baseModelId(model)
+    .replace(/^claude-/, '')
+    .replace(/-\d+(?:-\d+)*$/, '')
+}
+
+/** `applied.model` can resolve `opus[1m]` to `claude-opus-5-5`, losing the window the setting ran. */
+function claudeSettingsModel(
+  settings: unknown,
+  appliedModel: string | null | undefined
+): string | null | undefined {
+  const effectiveModel = text(record(record(settings)?.effective)?.model)
+  if (
+    !appliedModel ||
+    !effectiveModel ||
+    !hasWindowSuffix(effectiveModel) ||
+    hasWindowSuffix(appliedModel) ||
+    claudeModelFamily(effectiveModel) !== claudeModelFamily(appliedModel)
+  ) {
+    return appliedModel
+  }
+  return effectiveModel
+}
+
 /** CLI resolution of env, settings and defaults; null effort sends none, and older CLIs omit the block. */
 export function readClaudeSettingsApplied(
   settings: unknown
@@ -71,7 +100,7 @@ export function readClaudeSettingsApplied(
   if (!applied) {
     return null
   }
-  const model = text(applied.model)
+  const model = claudeSettingsModel(settings, text(applied.model))
   const effort = claudeSettingsEffortFacts(settings).raw
   return {
     ...(model ? { model } : {}),
