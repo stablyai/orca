@@ -254,7 +254,8 @@ export function NativeChatToolRun({
               mark={thinkingShows ? settledMarks : null}
               shownLabel={thinkingFit.shownLabel}
               labelRef={thinkingFit.labelRef}
-              rowRef={thinkingShows ? thinkingFit.rowRef : undefined}
+              rowRef={thinkingFit.rowRef}
+              fillRow={thinkingShows}
               className={
                 stepFacts
                   ? 'truncate text-chat-foreground'

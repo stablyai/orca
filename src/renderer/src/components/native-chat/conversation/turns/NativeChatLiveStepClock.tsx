@@ -27,6 +27,7 @@ export function NativeChatLiveStepText({
   shownLabel,
   labelRef,
   rowRef,
+  fillRow = false,
   className,
   id
 }: {
@@ -44,8 +45,10 @@ export function NativeChatLiveStepText({
   shownLabel?: string | null
   /** The label element, for measuring; unused while it shimmers. */
   labelRef?: React.Ref<HTMLSpanElement>
-  /** Given, the row fills its line, so its width is the label's room beside the trail. */
+  /** The row holding the label and its trail, for measuring. */
   rowRef?: React.Ref<HTMLSpanElement>
+  /** The row fills its line, so its width is the label's room beside the trail. */
+  fillRow?: boolean
   className?: string
   id?: string
 }): React.JSX.Element {
@@ -81,7 +84,7 @@ export function NativeChatLiveStepText({
   return (
     <span
       ref={rowRef}
-      className={trails ? cn('flex min-w-0 items-baseline', rowRef && 'flex-1') : 'contents'}
+      className={trails ? cn('flex min-w-0 items-baseline', fillRow && 'flex-1') : 'contents'}
     >
       {parts.durationFirst ? leaf : null}
       {/* Announce the step, never the ticking clock. */}
