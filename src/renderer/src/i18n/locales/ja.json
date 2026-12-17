@@ -7164,6 +7164,7 @@
               "9365b14a4e": "新規入力",
               "3de9bf87fc": "まだモデルがありません",
               "recentCombinedActivity": "最近の Claude、Codex、OpenCode、Muse のトークンアクティビティの組み合わせ。",
+              "usageUnavailableForDay": "{{day}} の使用状況データは利用できません。",
               "statusScanning": "走査",
               "statusEnabled": "有効",
               "statusOff": "オフ",
