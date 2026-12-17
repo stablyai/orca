@@ -179,6 +179,7 @@ export function renderFolderWorkspaceOption(args: {
           activationRowKey={rowKey}
           renameRowKey={rowKey}
           inPinnedSection={pinned}
+          hideRepoBadge={ctx.groupBy === 'repo' && !pinned}
           pinnedFolderGroupName={pinned ? row.projectGroup.name : undefined}
           activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(row) : 'primary'}
           onSelectionGesture={ctx.onSelectionGesture}

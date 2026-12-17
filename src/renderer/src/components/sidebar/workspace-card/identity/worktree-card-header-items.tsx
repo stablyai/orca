@@ -225,7 +225,10 @@ export function WorktreeCardPrimaryBadge(props: IdentityBadgeProps): React.JSX.E
           renderIdentityIcon(
             props,
             t('auto.components.sidebar.WorktreeCard.0d224eff10', 'Primary worktree'),
-            <House className="size-3" aria-hidden="true" />
+            <House
+              className="size-3 opacity-45 transition-opacity group-hover/worktree-card:opacity-85"
+              aria-hidden="true"
+            />
           )
         ) : (
           <Badge
