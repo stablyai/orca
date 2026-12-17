@@ -7,6 +7,7 @@ import {
 } from '../../workers/plugin-host-api'
 import { PLUGIN_HOST_API_MAJOR } from '../../workers/plugin-host-api-major'
 import { missingPluginParamCapability } from '../../capabilities/plugin-capability-gate'
+import { isPluginJsonObject } from '../../manifest/plugin-json-object'
 
 import { hostError } from './testing-host-error'
 import { resolvePluginEditorTypography } from '../../workers/plugin-host-api-editor-typography'
@@ -161,6 +162,14 @@ export function createMockHost(
         'capability_denied',
         `${method} with ${missing.param} needs the ${missing.capability} capability`
       )
+    }
+    if (
+      method === 'agents.list' &&
+      surface !== 'worker' &&
+      isPluginJsonObject(parsedParams.data) &&
+      parsedParams.data.includeQueueIds
+    ) {
+      return refuse('not_permitted', 'only a worker can request chat queue IDs')
     }
     return parsedParams.data
   }

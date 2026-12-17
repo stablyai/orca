@@ -32,7 +32,7 @@ const queueListResult = lazyZodSchema(() =>
 export const PLUGIN_CHAT_QUEUE_API = {
   'chat.queue.list': spec({
     summary:
-      'Your waiting messages in an open native chat on this host, in send order. Pass the bare Orca session ID from `orca agent list`. Returns the first 50 messages and the full `totalCount`. `truncated` marks a partial list. Each text has at most 2048 UTF-16 code units, with `textTruncated` set if shortened. `enqueuedAt` is Unix time in milliseconds or null for older messages. Excludes bot chats, automated prompts, agent mail and attachments.',
+      'Your waiting messages in an open native chat on this host, in send order. Pass the bare `orcaSessionId` from `agents.list({ includeQueueIds: true })` or `orca agent list`. Returns the first 50 messages and the full `totalCount`. `truncated` marks a partial list. Each text has at most 2048 UTF-16 code units, with `textTruncated` set if shortened. `enqueuedAt` is Unix time in milliseconds or null for older messages. Excludes bot chats, automated prompts, agent mail and attachments.',
     since: 11,
     scope: 'any-workspace',
     capability: 'queue:read',

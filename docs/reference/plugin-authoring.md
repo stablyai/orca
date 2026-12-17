@@ -181,11 +181,25 @@ host still checks each call. In `agent.status.changed`, `state` and `mainAgent.s
 and `done`. Every event's payload is in the [host API reference](plugin-host-api.md#events).
 
 To read waiting prompts in an open native chat on this host, request `queue:read` in a trusted
-worker. Pass the bare `orcaSessionId` from `orca agent list --json` to
-[`chat.queue.list`](plugin-host-api.md#chatqueuelist). To follow changes, declare
-`{ "on": "chat.queue.changed" }` in `contributes.events`. Subscribe before the first read and
-refresh that chat when the event arrives. The event carries only the ID. Several changes can
-share one event. Keep message text out of logs.
+worker. Pass the bare `orcaSessionId` to [`chat.queue.list`](plugin-host-api.md#chatqueuelist).
+If you already list agents with `agent:read`, you can request the queue ID alongside the
+provider's `sessionId`. Keep using `sessionId` for provider operations such as `agent.resume`.
+
+```ts
+const { agents } = await orca.host.call('agents.list', { workspaceId, includeQueueIds: true })
+const counts = new Map<string, number>()
+for (const { orcaSessionId } of agents) {
+  if (!orcaSessionId) continue
+  const { totalCount } = await orca.host.call('chat.queue.list', { orcaSessionId })
+  counts.set(orcaSessionId, totalCount)
+}
+```
+
+Only eligible rows include `orcaSessionId`. The ID stays the same across `/clear`. To follow
+changes, declare `{ "on": "chat.queue.changed" }` in `contributes.events`. Subscribe before the
+first read and refresh that chat when the event arrives. The event carries only the ID.
+Several changes can share one event. If a chat closes before the read completes, discard
+its cached queue on `unavailable`. Keep message text out of logs.
 
 A worker command can take over one of Orca's own actions with `"replaces": "<action>"` in
 `contributes.commands` (the same actions a declarative `action` may name; `engines.orca`

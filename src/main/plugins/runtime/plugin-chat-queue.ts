@@ -1,4 +1,5 @@
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import { isPersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import type { PluginHostResult } from '../../../shared/plugins/workers/plugin-host-api'
@@ -14,6 +15,7 @@ import {
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { PluginService } from '../plugin-service'
+import type { PluginAgentStatusRow } from '../workers/host-api/plugin-workspace-projection'
 
 function openChat(host: StructuredAgentSessionHost, id: string) {
   if (!isOrcaSessionId(id)) {
@@ -43,7 +45,22 @@ function openChat(host: StructuredAgentSessionHost, id: string) {
   ) {
     return null
   }
-  return { orcaSessionId, sessionId: live.sessionId }
+  return { orcaSessionId, sessionId: live.sessionId, workspaceId }
+}
+
+export function pluginQueueIdForAgent(row: PluginAgentStatusRow): string | undefined {
+  if (!row.structuredHost || row.connectionId !== null || row.restoredUnconfirmed) {
+    return undefined
+  }
+  const sessionId = chatPaneKeySessionId(row.paneKey)
+  const host = getStructuredAgentSessionHost()
+  if (!sessionId || !host) {
+    return undefined
+  }
+  const chat = openChat(host, sessionId)
+  return chat?.sessionId === sessionId && chat.workspaceId === row.worktreeId
+    ? chat.orcaSessionId
+    : undefined
 }
 
 export async function readPluginChatQueue(

@@ -130,10 +130,10 @@ declare module 'orca/host' {
       result: { output: JsonValue }
       surfaces: "panel" | "editor"
     }
-    /** The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. Since host API 1.2; `workspaceId` since 1.10. */
+    /** The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. A worker with `queue:read` can pass `includeQueueIds: true` to get `orcaSessionId` for chats it can read with `chat.queue.list`. `sessionId` remains the provider’s ID. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. Since host API 1.2; `workspaceId` since 1.10; `includeQueueIds` since 1.11. */
     "agents.list": {
-      params: { workspaceId?: string } | undefined
-      result: { agents: { terminalId: string | null; title: string | null; agent: string | null; state: "working" | "blocked" | "waiting" | "done"; stateStartedAt: number; sessionId?: string | null; task?: { title: string } | null }[] }
+      params: { workspaceId?: string; includeQueueIds?: true } | undefined
+      result: { agents: { terminalId: string | null; title: string | null; agent: string | null; state: "working" | "blocked" | "waiting" | "done"; stateStartedAt: number; sessionId?: string | null; orcaSessionId?: string; task?: { title: string } | null }[] }
       surfaces: "worker" | "panel" | "editor"
     }
     /** Delivers a workspace, agent or editor event to this panel as `orca.on(event)`; needs the event's read capability, when it has one. The frame APIs call it for you. Since host API 1.2. */
@@ -280,7 +280,7 @@ declare module 'orca/host' {
       result: { sessions: { sessionId: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Your waiting messages in an open native chat on this host, in send order. Pass the bare Orca session ID from `orca agent list`. Returns the first 50 messages and the full `totalCount`. `truncated` marks a partial list. Each text has at most 2048 UTF-16 code units, with `textTruncated` set if shortened. `enqueuedAt` is Unix time in milliseconds or null for older messages. Excludes bot chats, automated prompts, agent mail and attachments. Since host API 1.11. */
+    /** Your waiting messages in an open native chat on this host, in send order. Pass the bare `orcaSessionId` from `agents.list({ includeQueueIds: true })` or `orca agent list`. Returns the first 50 messages and the full `totalCount`. `truncated` marks a partial list. Each text has at most 2048 UTF-16 code units, with `textTruncated` set if shortened. `enqueuedAt` is Unix time in milliseconds or null for older messages. Excludes bot chats, automated prompts, agent mail and attachments. Since host API 1.11. */
     "chat.queue.list": {
       params: { orcaSessionId: string }
       result: { messages: { messageId: string; text: string; enqueuedAt: number | null; textTruncated: boolean }[]; totalCount: number; truncated: boolean }

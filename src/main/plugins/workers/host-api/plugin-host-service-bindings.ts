@@ -22,6 +22,7 @@ import type { PluginEditorTypographySource } from '../../appearance/plugin-edito
 
 export type PluginRuntimeDelegate = {
   listChatQueue?: PluginHostServices['listChatQueue']
+  queueIdForAgent?: PluginHostServices['queueIdForAgent']
   resolveActiveWorktreeContext(): Promise<{
     worktreeId: string
     identityKey?: string
@@ -80,6 +81,7 @@ export function bindPluginHostServices(input: {
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
     listChatQueue: delegate.listChatQueue,
+    queueIdForAgent: delegate.queueIdForAgent,
     renderer: input.renderer ?? null,
     resolveActiveWorktreeContext: async () => {
       const context = await delegate.resolveActiveWorktreeContext()

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { hostTestOperationId } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
@@ -9,7 +10,75 @@ import {
   CHAT,
   liveTurn
 } from '../../runtime/agent-conversations/agent-conversation-send-wait-turns.test-fixture'
-import { readPluginChatQueue, watchPluginChatQueues } from './plugin-chat-queue'
+import { executePluginHostCall } from '../workers/host-api/plugin-host-methods'
+import { bindPluginHostServices } from '../workers/host-api/plugin-host-service-bindings'
+import {
+  pluginQueueIdForAgent,
+  readPluginChatQueue,
+  watchPluginChatQueues
+} from './plugin-chat-queue'
+
+it('reveals a queue address only for the matching tab to an opted-in worker with both grants', async () => {
+  const chat = await createQueuedMessageTestRig({ sessionId: CHAT })
+  try {
+    setStructuredAgentSessionHost(chat.host)
+    await chat.store.setSessionTabVisibility(CHAT, true)
+    const worktreeId = chat.store.getConversation(CHAT)!.location.workspaceId
+    const row = {
+      worktreeId,
+      paneKey: chatPaneKey(CHAT),
+      connectionId: null,
+      providerSession: { id: 'provider-session' },
+      state: 'working' as const,
+      stateStartedAt: 1
+    }
+    const services = bindPluginHostServices({
+      pluginsDataDir: chat.root,
+      delegate: {
+        resolveActiveWorktreeContext: async () => ({
+          worktreeId,
+          branch: 'main',
+          path: chat.root,
+          displayName: 'main'
+        }),
+        listTerminals: async () => ({ terminals: [] }),
+        sendTerminal: async () => ({ accepted: false }),
+        dispatchPluginNotification: async () => ({ delivered: false }),
+        listAgentStatuses: () => [
+          { ...row, structuredHost: 'owned' },
+          { ...row, paneKey: 'terminal:leaf' }
+        ],
+        queueIdForAgent: pluginQueueIdForAgent
+      }
+    })
+    const request = {
+      pluginId: 'test.queues',
+      method: 'agents.list',
+      params: { includeQueueIds: true },
+      grantedCapabilities: ['agent:read', 'queue:read'] as const,
+      surface: 'worker' as const,
+      services
+    }
+    const hidden = { sessionId: 'provider-session' }
+    const plain = await executePluginHostCall({ ...request, params: {} })
+    expect(plain).toMatchObject({ ok: true, value: { agents: [hidden, hidden] } })
+    const denied = await executePluginHostCall({ ...request, grantedCapabilities: ['agent:read'] })
+    expect(denied).toMatchObject({ ok: false, code: 'capability_denied' })
+    const panel = await executePluginHostCall({ ...request, surface: 'panel' })
+    expect(panel).toMatchObject({ ok: false, code: 'not_permitted' })
+    const listed = await executePluginHostCall(request)
+    expect(listed).toMatchObject({
+      ok: true,
+      value: { agents: [{ ...hidden, orcaSessionId: CHAT }, hidden] }
+    })
+    expect(plain).not.toHaveProperty('value.agents.0.orcaSessionId')
+    expect(plain).not.toHaveProperty('value.agents.1.orcaSessionId')
+    expect(listed).not.toHaveProperty('value.agents.1.orcaSessionId')
+  } finally {
+    setStructuredAgentSessionHost(null)
+    await chat.dispose()
+  }
+})
 
 it('reports committed reorders without sending text and drops a read that lost access', async () => {
   let member = true

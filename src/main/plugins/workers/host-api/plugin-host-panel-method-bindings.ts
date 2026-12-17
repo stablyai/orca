@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   PLUGIN_HOST_API,
   type PluginJsonValue
@@ -9,6 +11,8 @@ import type {
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
+import { pluginHostRpc, pluginWorkspaceSelector } from './plugin-host-runtime-call'
+import { projectPluginWorkspaceAgents } from './plugin-workspace-projection'
 
 /** What `plugin.request`, `events.subscribe` and data-change notices reach (PluginPanelBridge). */
 export type PluginPanelBridgeServices = {
@@ -38,8 +42,38 @@ function requireBridge(
 }
 
 const api = PLUGIN_HOST_API
+const worktreeShowAnswer = lazyZodSchema(() => z.object({ worktree: z.object({ id: z.string() }) }))
 
 export const PLUGIN_PANEL_BRIDGE_HANDLERS = {
+  'agents.list': bind(api['agents.list'], async (params, { services, scope, surface }) => {
+    if (params?.includeQueueIds && surface !== 'worker') {
+      throw new PluginHostCallError('not_permitted', 'only a worker can request chat queue IDs')
+    }
+    const worktreeId = params?.workspaceId
+      ? worktreeShowAnswer.parse(
+          await pluginHostRpc(services)(
+            'worktree.show',
+            { worktree: pluginWorkspaceSelector(params.workspaceId), matchFolderWorkspaces: true },
+            scope.signal ? { signal: scope.signal } : {}
+          )
+        ).worktree.id
+      : (await services.resolveActiveWorktreeContext())?.worktreeId
+    if (!worktreeId) {
+      return { agents: [] }
+    }
+    const terminals = await services.listWorktreeTerminals(worktreeId).catch(() => [])
+    scope.assertActive()
+    return {
+      agents: projectPluginWorkspaceAgents(
+        worktreeId,
+        terminals,
+        services.listAgentStatuses(),
+        // Only read when the workspace has agents: it reads the orchestration database.
+        () => services.listAgentTaskTitles?.() ?? new Map(),
+        params?.includeQueueIds ? services.queueIdForAgent : undefined
+      )
+    }
+  }),
   'plugin.request': bind(
     api['plugin.request'],
     async ({ name, input, timeoutMs }, { pluginId, services, scope }) => {
