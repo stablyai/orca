@@ -21,7 +21,7 @@ export type BotSkillsWatch = {
   watcher: FSWatcher | null
   dirtyAll: boolean
   dirtyEntries: Set<string>
-  seenFileSigs: BoundedMap<string, { sig: string; atimeNs: bigint }>
+  seenFileSigs: BoundedMap<string, { sig: string; atimeNs: bigint; seenAtNs: bigint }>
   attachedAtNs: bigint
   eventVersion: number
   flushRequested: boolean
@@ -43,7 +43,7 @@ export function createBotSkillsWatchEntry(botId: string, home: string): BotSkill
     watcher: null,
     dirtyAll: false,
     dirtyEntries: new Set(),
-    seenFileSigs: new BoundedMap<string, { sig: string; atimeNs: bigint }>({
+    seenFileSigs: new BoundedMap<string, { sig: string; atimeNs: bigint; seenAtNs: bigint }>({
       maxEntries: MAX_SEEN_FILE_SIGS
     }),
     attachedAtNs: 0n,

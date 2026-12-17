@@ -105,25 +105,34 @@ export function isWindowsAccessOnlyStat(
   const key = relPath.replaceAll('\\', '/').toLowerCase()
   const sig = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
   const prior = entry.seenFileSigs.get(key)
-  entry.seenFileSigs.set(key, { sig, atimeNs: stat.atimeNs })
+  entry.seenFileSigs.set(key, { sig, atimeNs: stat.atimeNs, seenAtNs: nowNs })
   if (prior !== undefined && prior.sig !== sig) {
     return false
   }
   const hasRealCtime = stat.ctimeNs > 0n && stat.ctimeNs !== WINDOWS_ZERO_CTIME_WRAP_NS
-  // libuv on Windows subscribes to FILE_NOTIFY_CHANGE_LAST_ACCESS. On first sight, drop only
-  // reads whose real ctime predates watcher attach (when the wall clock has not stepped back)
-  // so post-attach write+read is never lost and future mtimes never loop.
-  const preAttachRead =
+  // Windows ReadDirectoryChangesW emits 'change' for FILE_NOTIFY_CHANGE_LAST_ACCESS reads and
+  // delayed NTFS directory-entry flushes (where atime === ctime). On first sight, drop only
+  // events whose real ctime predates watcher attach (when the wall clock has not stepped back);
+  // on repeat sightings, compare against prior.seenAtNs so a late-arriving same-tick rewrite is kept.
+  const preAttachEvent =
     hasRealCtime &&
     nowNs >= entry.attachedAtNs &&
     entry.attachedAtNs > WINDOWS_ACCESS_TICK_MARGIN_NS &&
-    stat.ctimeNs < entry.attachedAtNs - WINDOWS_ACCESS_TICK_MARGIN_NS &&
-    stat.atimeNs > stat.ctimeNs
-  const repeatRead =
+    stat.ctimeNs < entry.attachedAtNs - WINDOWS_ACCESS_TICK_MARGIN_NS
+  const priorInsideTick =
     prior !== undefined &&
+    hasRealCtime &&
+    prior.seenAtNs >= stat.ctimeNs - WINDOWS_ACCESS_TICK_MARGIN_NS &&
+    prior.seenAtNs <= stat.ctimeNs + WINDOWS_ACCESS_TICK_MARGIN_NS
+  const unchangedPastTick =
+    prior !== undefined &&
+    !priorInsideTick &&
     (stat.atimeNs > prior.atimeNs ||
-      (hasRealCtime && stat.atimeNs > stat.ctimeNs + WINDOWS_ACCESS_TICK_MARGIN_NS))
-  return preAttachRead || repeatRead
+      (hasRealCtime &&
+        nowNs >= prior.seenAtNs &&
+        prior.seenAtNs > WINDOWS_ACCESS_TICK_MARGIN_NS &&
+        stat.ctimeNs < prior.seenAtNs - WINDOWS_ACCESS_TICK_MARGIN_NS))
+  return preAttachEvent || unchangedPastTick
 }
 
 async function isWindowsAccessOnlyChange(
@@ -234,7 +243,12 @@ export function attachBotSkillsWatcher(
             hooks.scheduleSync(entry)
             return
           }
-          if (process.platform === 'win32' && eventType === 'change' && relName) {
+          if (
+            process.platform === 'win32' &&
+            eventType === 'change' &&
+            relName &&
+            !skillsDir.startsWith('\\\\')
+          ) {
             void isWindowsAccessOnlyChange(entry, skillsDir, relName).then((accessOnly) => {
               if (
                 accessOnly ||

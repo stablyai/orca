@@ -346,13 +346,15 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
       atimeNs: times.atimeNs
     })
 
-    // Pre-attach file read: dropped on first sight and on repeated same-tick reads even with a future mtime.
+    // Pre-attach file read or delayed NTFS metadata flush (atime === ctime): dropped on first sight and repeat reads.
     const pre = attach - 100_000_000n
     const now = attach + 10_000_000n
     const futureMtime = attach + 60_000_000_000n
     const preRead = stat({ mtimeNs: futureMtime, ctimeNs: pre, atimeNs: attach + 1_000_000n })
     expect(isWindowsAccessOnlyStat(entry, 'a\\SKILL.md', preRead, now)).toBe(true)
     expect(isWindowsAccessOnlyStat(entry, 'a\\SKILL.md', preRead, now)).toBe(true)
+    const preNtfsFlush = stat({ mtimeNs: pre, ctimeNs: pre, atimeNs: pre })
+    expect(isWindowsAccessOnlyStat(entry, 'flush\\SKILL.md', preNtfsFlush, now)).toBe(true)
 
     // Backward wall-clock step or missing ctime (FAT/exFAT 0n or libuv's 1240428288s wrap): never dropped.
     expect(isWindowsAccessOnlyStat(entry, 'clock\\SKILL.md', preRead, attach - 50_000_000n)).toBe(
@@ -376,16 +378,35 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
       ctimeNs: postWrite,
       atimeNs: postWrite + 1_000_000n
     })
-    expect(isWindowsAccessOnlyStat(entry, 'b\\note.txt', postWriteThenRead, now)).toBe(false)
-    // Same-tick same-size rewrite after that still triggers; later-tick reads (including duplicate events) are dropped.
-    expect(isWindowsAccessOnlyStat(entry, 'b\\note.txt', postWriteThenRead, now)).toBe(false)
+    expect(
+      isWindowsAccessOnlyStat(entry, 'b\\note.txt', postWriteThenRead, postWrite + 3_000_000n)
+    ).toBe(false)
+    // Same-tick same-size rewrite whose lstat lands >20 ms later is still kept even if read in between.
+    const lateRewriteRead = stat({
+      mtimeNs: postWrite,
+      ctimeNs: postWrite,
+      atimeNs: postWrite + 24_000_000n
+    })
+    expect(
+      isWindowsAccessOnlyStat(entry, 'b\\note.txt', lateRewriteRead, postWrite + 25_000_000n)
+    ).toBe(false)
+    // Post-attach delayed NTFS flush (atime === ctime) once prior.seenAtNs is past the 20 ms tick is dropped.
+    const postFlush = stat({ mtimeNs: postWrite, ctimeNs: postWrite, atimeNs: postWrite })
+    expect(isWindowsAccessOnlyStat(entry, 'c\\note.txt', postFlush, postWrite + 25_000_000n)).toBe(
+      false
+    )
+    expect(isWindowsAccessOnlyStat(entry, 'c\\note.txt', postFlush, postWrite + 30_000_000n)).toBe(
+      true
+    )
+    // Later-tick pure read (including duplicate events) is dropped.
+    const laterNow = postWrite + 40_000_000n
     const laterRead = stat({
       mtimeNs: postWrite,
       ctimeNs: postWrite,
       atimeNs: postWrite + 30_000_000n
     })
-    expect(isWindowsAccessOnlyStat(entry, 'b\\note.txt', laterRead, now)).toBe(true)
-    expect(isWindowsAccessOnlyStat(entry, 'b\\note.txt', laterRead, now)).toBe(true)
+    expect(isWindowsAccessOnlyStat(entry, 'b\\note.txt', laterRead, laterNow)).toBe(true)
+    expect(isWindowsAccessOnlyStat(entry, 'b\\note.txt', laterRead, laterNow)).toBe(true)
     // Subsequent edit with changed size/mtime triggers again.
     const edited = stat({
       size: 105n,
@@ -393,7 +414,9 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
       ctimeNs: postWrite + 50_000_000n,
       atimeNs: postWrite + 60_000_000n
     })
-    expect(isWindowsAccessOnlyStat(entry, 'b\\note.txt', edited, now)).toBe(false)
+    expect(isWindowsAccessOnlyStat(entry, 'b\\note.txt', edited, postWrite + 60_000_000n)).toBe(
+      false
+    )
   })
 
   it('never reports incomplete on a user-owned .agents/skills file during recovery or prune', async () => {

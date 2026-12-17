@@ -266,7 +266,10 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
     }
     if (process.platform === 'win32') {
       // ast-grep-ignore: test-no-real-time-wait -- advance past the 20 ms Windows attach margin + 15.6 ms NTFS tick before fs.watch attaches
-      await new Promise((resolve) => setTimeout(resolve, 40))
+      await new Promise((resolve) => setTimeout(resolve, 60))
+    } else if (process.platform === 'darwin') {
+      // ast-grep-ignore: test-no-real-time-wait -- let macOS FSEvents settle setup writes before fs.watch attaches
+      await new Promise((resolve) => setTimeout(resolve, 150))
     }
     const wiring = botStructuredSessionWiring({
       store: () => ({ getBots: () => [bot], getRepos: () => [], getSettings: () => ({}) }),
@@ -310,6 +313,11 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
       // ast-grep-ignore: test-no-real-time-wait -- proving no spurious post-launch sync fires past the 25 ms debounce window on Windows IOCP
       await new Promise((resolve) => setTimeout(resolve, 50))
       expect(counts.linkCalls).toBe(1)
+    } else if (process.platform === 'darwin') {
+      // ast-grep-ignore: test-no-real-time-wait -- drain any late macOS FSEvents setup replay (libuv 50 ms latency) before measuring
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      wiring.turnContext.turnReplied?.(id, 'setup-drain', emptyReadItems)
+      await counts.lastLinkDone
     }
     const claimTurn = async (
       msgId: string,
