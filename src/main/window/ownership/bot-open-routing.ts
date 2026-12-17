@@ -10,7 +10,7 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
-import { appWindowByKey } from '../app-window-registry'
+import { appWindowByKey, isAppWindowRendererCrashed } from '../app-window-registry'
 import { ownerOf, ownerOfTab } from '../app-window-routing'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 
@@ -66,8 +66,8 @@ async function resolveOwnerWindow(
   ownerKey: string
 ): Promise<{ readonly window: BrowserWindow; readonly created: boolean } | null> {
   const live = appWindowByKey(ownerKey)
-  if (live && !live.window.isDestroyed() && !live.window.webContents.isDestroyed()) {
-    return { window: live.window, created: false }
+  if (live) {
+    return isAppWindowRendererCrashed(live) ? null : { window: live.window, created: false }
   }
   if (ownerKey !== MAIN_WINDOW_KEY) {
     return null
@@ -76,7 +76,7 @@ async function resolveOwnerWindow(
     return null
   }
   const reopened = appWindowByKey(MAIN_WINDOW_KEY)
-  if (!reopened || reopened.window.isDestroyed() || reopened.window.webContents.isDestroyed()) {
+  if (!reopened || isAppWindowRendererCrashed(reopened)) {
     return null
   }
   return { window: reopened.window, created: true }
