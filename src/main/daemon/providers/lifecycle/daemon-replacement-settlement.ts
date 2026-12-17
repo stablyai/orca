@@ -34,6 +34,7 @@ import {
   sameObservedIncarnation,
   type ObservedIncarnation
 } from './daemon-incarnation-match'
+import { isDaemonRestartInFlight } from './daemon-restart-state'
 
 const MAX_PENDING_REPLACEMENTS = 16
 
@@ -227,6 +228,7 @@ export async function runIntentionalDaemonReplacement(params: {
     const isNormalFailure =
       !(error instanceof DaemonCrashLoopError) &&
       !isLaunchCancellationError(error, launchSignal) &&
+      !isDaemonRestartInFlight() &&
       spawner.getShutdownGeneration() === entryShutdownGen
     if (!activeBeforeProvenReplaced && isActiveConfirmedCrashed()) {
       recordPendingDeath(tracker, activeBefore)

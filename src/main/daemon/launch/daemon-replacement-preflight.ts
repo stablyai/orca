@@ -79,14 +79,23 @@ export async function prepareDaemonReplacement(
     launchNonce
   } = options
   const isAborted = () => options.signal?.aborted === true || options.isRestartCanceled?.() === true
+  let blockedByRestart = false
   // A restart can join an ordinary startup while it is probing the incumbent.
-  const mayReplace = () =>
-    !isAborted() &&
-    (options.restartOwner === undefined
-      ? !options.isRestartInFlight?.()
-      : !!options.restartOwner &&
-        !!incumbent &&
-        sameEndpointIdentity(options.restartOwner, incumbent))
+  const mayReplace = () => {
+    if (isAborted()) {
+      return false
+    }
+    if (options.restartOwner === undefined) {
+      if (options.isRestartInFlight?.()) {
+        blockedByRestart = true
+        return false
+      }
+      return true
+    }
+    return (
+      !!options.restartOwner && !!incumbent && sameEndpointIdentity(options.restartOwner, incumbent)
+    )
+  }
   const isCanceled = () => !mayReplace()
   const pidPath = getDaemonPidPath(runtimeDir)
   const probeHealth = () => checkDaemonHealth(socketPath, tokenPath)
@@ -258,7 +267,11 @@ export async function prepareDaemonReplacement(
     !(await reclaimPreviousBootDaemonPid(pidPath, socketPath, isAborted, incumbent)) &&
     inspectProcessLiveness(incumbent.pid).status !== 'exited'
   ) {
-    throw new DaemonEndpointOwnershipError('Terminal daemon recovery requires a new confirmation')
+    const canceled = isAborted() || blockedByRestart
+    throw new DaemonEndpointOwnershipError(
+      'Terminal daemon recovery requires a new confirmation',
+      canceled ? { canceled: true } : undefined
+    )
   }
   const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, undefined, {
     isCanceled: isAborted,
@@ -277,8 +290,10 @@ export async function prepareDaemonReplacement(
       return await reprobeOwner()
     } catch {
       options.signal?.throwIfAborted()
+      const canceled = isAborted() || blockedByRestart
       throw new DaemonEndpointOwnershipError(
-        'Daemon replacement aborted: the existing daemon could not be confirmed stopped'
+        'Daemon replacement aborted: the existing daemon could not be confirmed stopped',
+        canceled ? { canceled: true } : undefined
       )
     }
   }

@@ -93,13 +93,12 @@ export function reviveObservedIncarnation(
   tracker: DaemonDeathTracker,
   incarnation: ObservedIncarnation | null
 ): void {
-  if (!incarnation) {
-    return
-  }
-  if (incarnation.key) {
+  if (incarnation?.key) {
     tracker.retiredKeys.delete(incarnation.key)
   }
-  tracker.lastObservedLive = incarnation
+  if (incarnation) {
+    tracker.lastObservedLive = incarnation
+  }
 }
 
 /** Revive a directly reconnected daemon and drop any stale pending death for it. */
@@ -145,6 +144,9 @@ export function retireProvenIncarnation(
   tracker.pending = remaining
   tracker.uncertainPredecessors = tracker.uncertainPredecessors.filter(
     (item) => !sameObservedIncarnation(item, retired)
+  )
+  tracker.pendingReplacements = tracker.pendingReplacements.filter(
+    (item) => !item.incumbent || !sameObservedIncarnation(item.incumbent, retired)
   )
   if (options?.matchOnly) {
     if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, retired)) {

@@ -20,13 +20,17 @@ import {
   watchLaunchedDaemonExit
 } from '../../launch/daemon-exit-record'
 import { createPreservedDaemonHandle } from '../../launch/daemon-preserved-handle'
+import { prepareDaemonReplacement } from '../../launch/daemon-replacement-preflight'
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from '../../launch/daemon-respawn-throttle'
 import { DaemonSpawner, type DaemonProcessHandle } from '../../launch/daemon-spawner'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { DaemonReplaceReason } from '../../../../shared/telemetry/daemon-lifecycle-telemetry'
 import {
   createCurrentDaemonAdapter,
-  createCurrentDaemonRespawnHandler
+  createCurrentDaemonRespawnHandler,
+  noteDaemonIncarnationObservedLive,
+  noteDaemonIncarnationRetiredByRestart,
+  reconcilePendingDeathsOnRestartCommit
 } from './daemon-current-adapter'
 
 const DIED_EVENT = [
@@ -350,6 +354,140 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
       expect(trackMock).toHaveBeenCalledTimes(1) // only churn-68
       await expect(respawn('daemon_died')).rejects.toThrow('down')
       expect(trackMock).toHaveBeenCalledTimes(1) // stale auth A still retired!
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('rechecks abnormal exits after mid-recovery reconnects, cancels restart-blocked preflight without phantom death, and drops deferred replacements on late proven retirement', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-current-adapter-r17-'))
+    dirs.push(dir)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      // 1) Transient direct reconnect drops pending A mid-recovery, then A exits 139 and B launches ->
+      // MUST still emit 1 died_respawn consuming code 139!
+      const idA = id(7501, 1_000, 'reconn-A')
+      const idB = id(7502, 2_000, 'reconn-B')
+      const childA = new EventEmitter()
+      let step = 0
+      let spawner1!: DaemonSpawner
+      spawner1 = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async () => {
+          step++
+          if (step === 1) {
+            watchLaunchedDaemonExit(childA, idA)
+            return { launchNonce: idA.launchNonce, observedIdentity: idA, shutdown: async () => {} }
+          }
+          // Concurrent listProcesses reconnects to A mid-recovery, then A dies 139 and B launches.
+          noteDaemonIncarnationObservedLive(spawner1, idA)
+          childA.emit('exit', 139, null)
+          return { launchNonce: idB.launchNonce, observedIdentity: idB, shutdown: async () => {} }
+        }
+      })
+      await spawner1.ensureRunning()
+      warnSpy.mockClear()
+      const respawn1 = createCurrentDaemonRespawnHandler(spawner1, () => idA)
+      await respawn1('daemon_died')
+      expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 7501, code 139) — respawning'
+      )
+      expect(takeLastDaemonExit(undefined, idA)).toBeNull()
+
+      // 2) Manual restart starting mid-probe blocks preflight with typed cancellation so still-live A
+      // does NOT emit died_respawn before restart confirms its deliberate stop.
+      trackMock.mockClear()
+      const restartDir = mkdtempSync(join(tmpdir(), 'orca-r17-restart-block-'))
+      dirs.push(restartDir)
+      const idLiveA = id(process.pid, 1_000, 'restart-live-A')
+      const idNextB = id(7602, 2_000, 'restart-next-B')
+      let rStep = 0
+      const spawner2 = new DaemonSpawner({
+        runtimeDir: restartDir,
+        launcher: async (socketPath, tokenPath, _pidPath, launchNonce) => {
+          rStep++
+          if (rStep === 1) {
+            return {
+              launchNonce: idLiveA.launchNonce,
+              observedIdentity: idLiveA,
+              shutdown: async () => {}
+            }
+          }
+          if (rStep === 2) {
+            await prepareDaemonReplacement({
+              runtimeDir: restartDir,
+              socketPath,
+              tokenPath,
+              entryPath: join(restartDir, 'entry.js'),
+              recoveryDeadlineMs: 1_000_000_000_000,
+              attributedReason: null,
+              initialOwner: idLiveA,
+              adoptionIdentity: null,
+              isRestartInFlight: () => true,
+              releaseAdoptionClient: () => {},
+              takeAdoptionClient: () => null,
+              preserveDaemon: async () => {
+                throw new Error('rescue failed')
+              },
+              launchNonce: launchNonce ?? 'next-nonce'
+            })
+          }
+          return {
+            launchNonce: idNextB.launchNonce,
+            observedIdentity: idNextB,
+            shutdown: async () => {}
+          }
+        }
+      })
+      await spawner2.ensureRunning()
+      const respawn2 = createCurrentDaemonRespawnHandler(spawner2, () => idLiveA)
+      await expect(respawn2('daemon_died')).rejects.toThrow('requires a new confirmation')
+      // Still-live A MUST NOT emit died_respawn when manual restart blocked replacement!
+      expect(trackMock).not.toHaveBeenCalled()
+      // Manual restart confirms deliberate stop of A and commits B -> still 0 died_respawn!
+      noteDaemonIncarnationRetiredByRestart(spawner2, idLiveA)
+      await spawner2.ensureRunning()
+      reconcilePendingDeathsOnRestartCommit(spawner2)
+      expect(trackMock).not.toHaveBeenCalled()
+
+      // 3) Late proven retirement after deferred inferred replacement settles during pending quit
+      // drops A from pendingReplacements so quit veto emits neither stale_bundle nor died_respawn.
+      trackMock.mockClear()
+      const idLateA = id(7701, 1_000, 'late-retire-A')
+      const idLateB = id(7702, 2_000, 'late-retire-B')
+      const childLateA = new EventEmitter()
+      let lateStep = 0
+      const spawner3 = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          lateStep++
+          if (lateStep === 1) {
+            watchLaunchedDaemonExit(childLateA, idLateA)
+            return {
+              launchNonce: idLateA.launchNonce,
+              observedIdentity: idLateA,
+              shutdown: async () => {}
+            }
+          }
+          onIncumbentReplaced?.(null)
+          return {
+            launchNonce: idLateB.launchNonce,
+            observedIdentity: idLateB,
+            shutdown: async () => {}
+          }
+        }
+      })
+      await spawner3.ensureRunning()
+      const respawn3 = createCurrentDaemonRespawnHandler(spawner3, () => idLateA)
+      markHostQuitPending()
+      await respawn3('stale_bundle')
+      noteDaemonIncarnationRetiredByRestart(spawner3, idLateA)
+      childLateA.emit('exit', 139, null)
+      clearHostQuitPending()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(trackMock).not.toHaveBeenCalled()
     } finally {
       warnSpy.mockRestore()
     }

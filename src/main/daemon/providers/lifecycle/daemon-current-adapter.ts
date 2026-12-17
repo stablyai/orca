@@ -5,6 +5,7 @@ import {
   pendingHostUninstallValidation
 } from '../../../startup/quit/host-shutdown-state'
 import { takeDaemonAdoptionLeaseRelease } from '../../launch/daemon-endpoint-adoption'
+import { getDaemonExitClassification } from '../../launch/daemon-exit-record'
 import { DaemonCrashLoopError } from '../../launch/daemon-respawn-throttle'
 import {
   getDaemonPidPath,
@@ -29,6 +30,7 @@ import {
 import {
   incarnationFromHandle,
   incarnationFromIdentity,
+  incarnationFromOwner,
   runSerializedQueue,
   sameObservedIncarnation
 } from './daemon-incarnation-match'
@@ -165,22 +167,52 @@ export function createCurrentDaemonRespawnHandler(
 
       const authInc = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
       promoteConfirmedUncertainPredecessors(tracker)
-      recordPendingDeath(tracker, selectActiveIncarnation(currentHandleInc, authInc, tracker))
+      const activeBefore = selectActiveIncarnation(currentHandleInc, authInc, tracker)
+      recordPendingDeath(tracker, activeBefore)
       spawner.resetHandle()
+
+      let activeBeforeProvenReplaced = false
+      const recheckAbnormalActiveBefore = (survivor: typeof activeBefore): void => {
+        if (
+          !activeBefore ||
+          activeBeforeProvenReplaced ||
+          (activeBefore.key && tracker.retiredKeys.has(activeBefore.key)) ||
+          (survivor && sameObservedIncarnation(activeBefore, survivor))
+        ) {
+          return
+        }
+        if (
+          getDaemonExitClassification({
+            pid: activeBefore.pid,
+            launchNonce: activeBefore.nonce,
+            startedAtMs: activeBefore.startedAtMs
+          }) === 'abnormal'
+        ) {
+          recordPendingDeath(tracker, activeBefore)
+        }
+      }
 
       try {
         await spawner.ensureRunning(undefined, undefined, undefined, {
           onIncumbentReplaced: (incumbent) => {
             if (incumbent) {
+              if (
+                activeBefore &&
+                sameObservedIncarnation(activeBefore, incarnationFromOwner(incumbent))
+              ) {
+                activeBeforeProvenReplaced = true
+              }
               retireProvenIncarnation(tracker, incumbent, { matchOnly: true })
             }
           }
         })
       } catch (error) {
         promoteConfirmedUncertainPredecessors(tracker)
+        recheckAbnormalActiveBefore(null)
         if (
           !(error instanceof DaemonCrashLoopError) &&
           !isLaunchCancellationError(error, launchSignal) &&
+          !isDaemonRestartInFlight() &&
           spawner.getShutdownGeneration() === entryShutdownGen
         ) {
           markPendingEligibleForFlush(tracker)
@@ -199,6 +231,7 @@ export function createCurrentDaemonRespawnHandler(
       tracker.completedRecoverySeq++
       dropReadoptedSurvivor(tracker, nextHandle, nextInc)
       promoteConfirmedUncertainPredecessors(tracker)
+      recheckAbnormalActiveBefore(nextInc)
       if (nextInc) {
         tracker.uncertainPredecessors = []
       }
