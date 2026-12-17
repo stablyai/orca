@@ -28,6 +28,7 @@ import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cl
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
+import { botStructuredSessionWiring } from '../../../bots/bot-structured-session-wiring'
 import { workerDockSourceOfSession } from '../../orchestration/dock/worker-dock-source'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -67,7 +68,8 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
     OrcaRuntimeService['structuredAgentCatalogDependencies']
   >
   botStructuredSessionHostDeps: (
-    requireStore: () => RuntimeStore
+    requireStore: () => RuntimeStore,
+    wire: typeof botStructuredSessionWiring
   ) => ReturnType<OrcaRuntimeService['botStructuredSessionHostDeps']>
   usageLimitAutoContinueHostDeps: () => StructuredHostDeps['usageLimitAutoContinue']
   resolveStructuredAgentLaunchAccountHome: NonNullable<StructuredHostDeps['launchAccountHome']>
@@ -151,7 +153,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       claimKeyId: context.claimKeyId,
       logger,
       ...context.structuredAgentCatalogDependencies(),
-      ...context.botStructuredSessionHostDeps(() => context.requireStore()),
+      ...context.botStructuredSessionHostDeps(
+        () => context.requireStore(),
+        botStructuredSessionWiring
+      ),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       isWorkspaceGone: (workspaceId, hostId) =>

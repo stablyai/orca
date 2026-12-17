@@ -3,9 +3,9 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import {
-  handleRunningAntigravityTerminalsAfterSelect,
+  loadAntigravityAccountSwitchSessions,
   readAntigravityRunningSessionsPolicy
-} from '@/lib/provider-accounts/antigravity-account-switch-sessions'
+} from '@/lib/provider-accounts/antigravity-account-switch-prompt'
 import {
   announceAntigravityAccountSwitch,
   announceAntigravityAccountSwitchFailure
@@ -216,6 +216,11 @@ function AntigravitySwitcherForOwner({
         try {
           const previous = state
           const startedAt = captureSequence()
+          // Load in parallel with the switch RPC and contain chunk errors so a succeeded switch is never reported as failed.
+          const sessionsPromise = loadAntigravityAccountSwitchSessions().catch((error: unknown) => {
+            console.error('Failed to load Antigravity account switch session handler:', error)
+            return null
+          })
           const next = await selectAntigravityAccount(
             owner.target,
             runtimeTarget,
@@ -223,8 +228,10 @@ function AntigravitySwitcherForOwner({
             readAntigravityRunningSessionsPolicy()
           )
           apply(next, startedAt)
+          const sessions = await sessionsPromise
           if (
-            handleRunningAntigravityTerminalsAfterSelect({
+            !sessions ||
+            sessions.handleRunningAntigravityTerminalsAfterSelect({
               owner: owner.target,
               target: runtimeTarget,
               previous,

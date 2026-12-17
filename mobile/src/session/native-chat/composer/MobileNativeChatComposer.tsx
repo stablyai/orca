@@ -145,10 +145,10 @@ export function MobileNativeChatComposer({
       }
       onChangeText(text)
     },
-    onPickSkill: (skill) => {
+    onPickSkill: (skill, atCommandPosition) => {
       onPickSkill?.({ name: skill.token.slice(1), token: skill.token, path: skill.path })
       if (!editSession) {
-        recordMobileNativeChatSkillPick(sendSurfaceId, skill)
+        recordMobileNativeChatSkillPick(sendSurfaceId, skill, atCommandPosition)
       }
     },
     refuseCommand: editSession?.refuseCommand ?? orca.refusesPick,

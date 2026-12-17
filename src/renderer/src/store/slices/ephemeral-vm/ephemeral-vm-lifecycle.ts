@@ -6,10 +6,6 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { getRepoHostIdentityForParts } from '../../../../../shared/repository/repo-host-identity'
 import { splitWorktreeId } from '../../../../../shared/worktree/id'
-import {
-  getRecipeSetupScriptPromptDismissalKey,
-  getSetupScriptPromptDismissalKey
-} from '../../../runtime/repo-hooks/setup-script-prompt'
 import type { EphemeralVmRuntimeRecord } from '../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import {
   getEphemeralVmHostState,
@@ -159,29 +155,10 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
       if (sequence !== refreshSequence) {
         return latestRefresh
       }
-      if (sameRuntimes(get().ephemeralVmRuntimesByWorkspaceId, next)) {
-        return
+      if (!sameRuntimes(get().ephemeralVmRuntimesByWorkspaceId, next)) {
+        set({ ephemeralVmRuntimesByWorkspaceId: next })
       }
-      set({ ephemeralVmRuntimesByWorkspaceId: next })
-
-      // A checkout can be dismissed before the VM has attached to its workspace.
-      const { setupScriptPromptDismissedRepoIds, dismissSetupScriptPrompt } = get()
-      if (!setupScriptPromptDismissedRepoIds.length) {
-        return
-      }
-      const dismissed = new Set(setupScriptPromptDismissedRepoIds)
-      for (const vm of Object.values(next)) {
-        if (
-          !vm.sourceRepoId ||
-          dismissed.has(getRecipeSetupScriptPromptDismissalKey(vm.sourceRepoId))
-        ) {
-          continue
-        }
-        const checkout = getEphemeralVmCheckoutIdentity(vm)
-        if (checkout && dismissed.has(getSetupScriptPromptDismissalKey(checkout))) {
-          dismissSetupScriptPrompt(checkout, vm.sourceRepoId)
-        }
-      }
+      get().resolvePendingSetupScriptDismissals()
     })()
     latestRefresh = refresh
     return refresh

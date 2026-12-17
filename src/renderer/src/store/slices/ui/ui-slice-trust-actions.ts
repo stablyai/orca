@@ -1,10 +1,7 @@
-import { isRepoOnCatalogHost } from '../../../../../shared/execution-host/execution-host'
 import { findLastVisitedLiveWorkspaceId } from './workspace-navigation-history'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import {
-  getRecipeSetupScriptPromptDismissalKey,
-  getSetupScriptPromptDismissalKey
-} from '../../../runtime/repo-hooks/setup-script-prompt'
+import { createSetupScriptPromptDismissalActions } from './setup-script-prompt-dismissal-actions'
+import { syncPairedHostOrcaHookTrustMutation } from '../../../runtime/repo-hooks/remote-orca-hook-trust'
 import {
   withOrcaHookRepoAlwaysTrusted,
   withOrcaHookScriptConfirmed
@@ -13,7 +10,7 @@ import {
 export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
     trustedOrcaHooks: {},
-    markOrcaHookScriptConfirmed: (repoId, kind, contentHash) =>
+    markOrcaHookScriptConfirmed: (repoId, kind, contentHash, hostId) => {
       set((s) => {
         const next = withOrcaHookScriptConfirmed(s.trustedOrcaHooks, repoId, kind, contentHash)
         if (next === s.trustedOrcaHooks) {
@@ -21,8 +18,10 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
         }
         window.api.ui.set({ trustedOrcaHooks: next }).catch(console.error)
         return { trustedOrcaHooks: next }
-      }),
-    markOrcaHookRepoAlwaysTrusted: (repoId) =>
+      })
+      syncPairedHostOrcaHookTrustMutation(hostId, { action: 'confirm', repoId, kind, contentHash })
+    },
+    markOrcaHookRepoAlwaysTrusted: (repoId, hostId) => {
       set((s) => {
         const next = withOrcaHookRepoAlwaysTrusted(s.trustedOrcaHooks, repoId)
         if (next === s.trustedOrcaHooks) {
@@ -30,8 +29,10 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
         }
         window.api.ui.set({ trustedOrcaHooks: next }).catch(console.error)
         return { trustedOrcaHooks: next }
-      }),
-    clearOrcaHookTrustForRepo: (repoId) =>
+      })
+      syncPairedHostOrcaHookTrustMutation(hostId, { action: 'alwaysTrust', repoId })
+    },
+    clearOrcaHookTrustForRepo: (repoId, hostId, options) => {
       set((s) => {
         if (!(repoId in s.trustedOrcaHooks)) {
           return s
@@ -40,25 +41,10 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
         delete next[repoId]
         window.api.ui.set({ trustedOrcaHooks: next }).catch(console.error)
         return { trustedOrcaHooks: next }
-      }),
-    setupScriptPromptDismissedRepoIds: [],
-    dismissSetupScriptPrompt: (repoHostIdentity, recipeSourceRepoId) =>
-      set((s) => {
-        const keys = [getSetupScriptPromptDismissalKey(repoHostIdentity)]
-        if (
-          recipeSourceRepoId &&
-          s.repos.some((repo) => repo.id === recipeSourceRepoId && isRepoOnCatalogHost(repo))
-        ) {
-          keys.push(getRecipeSetupScriptPromptDismissalKey(recipeSourceRepoId))
-        }
-        const missing = keys.filter((key) => !s.setupScriptPromptDismissedRepoIds.includes(key))
-        if (!repoHostIdentity || !missing.length) {
-          return s
-        }
-        const next = [...s.setupScriptPromptDismissedRepoIds, ...missing]
-        window.api.ui.set({ setupScriptPromptDismissedRepoIds: next }).catch(console.error)
-        return { setupScriptPromptDismissedRepoIds: next }
-      }),
+      })
+      syncPairedHostOrcaHookTrustMutation(hostId, { action: 'clear', repoId }, options)
+    },
+    ...createSetupScriptPromptDismissalActions(set, get),
     setupGuideSidebarDismissed: false,
     setSetupGuideSidebarDismissed: (dismissed) =>
       set((s) => {

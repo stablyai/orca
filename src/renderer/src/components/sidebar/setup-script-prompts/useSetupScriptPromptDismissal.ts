@@ -4,6 +4,7 @@ import { isSetupScriptPromptDismissed } from '@/runtime/repo-hooks/setup-script-
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getEphemeralVmCheckoutIdentity } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
+import { isRepoOnCatalogHost } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { buildSetupScriptPromptActionTelemetry } from '../../../../../shared/workspace-setup/setup-script-telemetry'
@@ -19,10 +20,11 @@ export function useSetupScriptPromptDismissal(input: {
   const { activeRepo, activeWorktree, activeRepoHostIdentity, editedSetupDraft, promptState } =
     input
   const dismissedRepoIds = useAppStoreKey('setupScriptPromptDismissedRepoIds')
-  const vm = useAppStoreEntry(
-    'ephemeralVmRuntimesByWorkspaceId',
-    activeRepo && activeWorktree?.repoId === activeRepo.id ? activeWorktree.id : null
-  )
+  const workspaceId =
+    activeRepo && !isRepoOnCatalogHost(activeRepo) && activeWorktree?.repoId === activeRepo.id
+      ? activeWorktree.id
+      : null
+  const vm = useAppStoreEntry('ephemeralVmRuntimesByWorkspaceId', workspaceId)
   const recipeSourceRepoId =
     vm && activeRepoHostIdentity && getEphemeralVmCheckoutIdentity(vm) === activeRepoHostIdentity
       ? vm.sourceRepoId
@@ -53,9 +55,9 @@ export function useSetupScriptPromptDismissal(input: {
           })
         )
       }
-      appStoreActions.dismissSetupScriptPrompt(activeRepoHostIdentity, recipeSourceRepoId)
+      appStoreActions.dismissSetupScriptPrompt(activeRepoHostIdentity, workspaceId ?? undefined)
     }
-  }, [activeRepo, activeRepoHostIdentity, promptState, recipeSourceRepoId])
+  }, [activeRepo, activeRepoHostIdentity, promptState, workspaceId])
 
   return { dismissed, handleDismiss }
 }
