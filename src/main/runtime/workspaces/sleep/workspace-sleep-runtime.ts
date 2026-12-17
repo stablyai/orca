@@ -11,7 +11,6 @@ import {
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
   WorkspaceSleepNotice,
   WorkspaceSleepOutcome,
@@ -21,19 +20,14 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import type { RemoteWorkspaceCall } from './remote-workspace-terminal-sleep'
 import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
 import { sleepWorkspaces } from './workspace-sleep-batch'
+import { createWorkspaceSleepQueue } from './workspace-sleep-queue-adapter'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { LaunchHostRepo } from '../catalog/worktree-launch-host-repo'
 import type { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { WORKSPACE_DELETED_ERROR } from '../lifecycle/workspace-lifecycle-command'
+import { queueTerminalWorkspaceCommand } from '../lifecycle/workspace-lifecycle-commands'
 import type { RestoredPane, StartedPty } from '../../terminal/recovery/restored-pane-start'
-import {
-  explicitKey,
-  observeTerminals,
-  queueTerminalWorkspaceCommand,
-  runWorkspaceLifecycleCommand,
-  workspaceLifecycleKey
-} from '../lifecycle/workspace-lifecycle-commands'
 
 export type WorkspaceSleepRuntime = {
   readonly workspaceLifecycle: WorkspaceLifecycleQueue | null
@@ -309,43 +303,6 @@ export class WorkspaceSleepCoordinator {
   }
 
   private queue(): WorkspaceSleepQueue {
-    const { runtime } = this
-    const environmentKey = (environmentId: string, worktreeId: string): string =>
-      workspaceLifecycleKey(toRuntimeExecutionHostId(environmentId), worktreeId)
-    return {
-      paused: (target) => {
-        const host = target.terminalHost
-        const key =
-          host.kind === 'environment'
-            ? environmentKey(host.environmentId, target.worktreeId)
-            : explicitKey(runtime.listRepos(), `id:${target.worktreeId}`)
-        return key !== null && runtime.workspaceLifecycle?.pausedKeys().includes(key) === true
-      },
-      submit: (target, command) => {
-        const host = target.terminalHost
-        const selector = `id:${target.worktreeId}`
-        if (host.kind === 'environment') {
-          const call = environmentCall(runtime.workspaceSleepPlatform, host.environmentId)
-          const key = environmentKey(host.environmentId, target.worktreeId)
-          return runWorkspaceLifecycleCommand(runtime.workspaceLifecycle, key, {
-            ...command,
-            // Any answer from the server, even a refusal, is the server answering.
-            observe: async () => {
-              try {
-                await call('terminal.list', { worktree: selector, limit: 1 }, 15_000)
-              } catch (error) {
-                if (!(error instanceof Error && 'code' in error)) {
-                  throw error
-                }
-              }
-            }
-          })
-        }
-        return queueTerminalWorkspaceCommand(runtime, selector, {
-          ...command,
-          observe: observeTerminals(runtime, selector)
-        })
-      }
-    }
+    return createWorkspaceSleepQueue(this.runtime, environmentCall)
   }
 }

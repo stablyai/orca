@@ -57,6 +57,8 @@ export type WorkspaceSleepQueue = {
   ) => Promise<WorkspaceSleepAttempt>
   /** Waits behind a pause: it will not stop its chats while this batch waits to suspend VMs. */
   paused: (target: WorkspaceSleepTarget) => boolean
+  /** hostGone cannot bypass delete/close observation; refuse so batch peers are not stalled. */
+  blocksHostGone: (target: WorkspaceSleepTarget) => boolean
 }
 
 const CHAT_STOP_TIMEOUT_MS = 120_000

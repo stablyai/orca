@@ -17,6 +17,7 @@ import {
   type WorkspaceCreationHandle
 } from './workspace-lifecycle-creations'
 import {
+  applyLifecycleHeadResult,
   blocksForcedHostGoneSleep,
   canBypassLifecyclePause,
   cancelQueuedEntries,
@@ -158,6 +159,10 @@ export class WorkspaceLifecycleQueue {
     return [...this.queues].flatMap(([key, queue]) => (queue.paused ? [key] : []))
   }
 
+  pausedKind(key: string): WorkspaceLifecycleKind | undefined {
+    return this.queues.get(key)?.paused?.kind
+  }
+
   private enqueue<T>(key: string, command: LifecycleCommand<T>, seq: number): Promise<T> {
     const queue = this.queueFor(key)
     const pendingDelete = queue.entries.find((entry) => entry.kind === 'delete')
@@ -291,18 +296,14 @@ export class WorkspaceLifecycleQueue {
     this.revision.bump()
     const result = await attemptLifecycleCommand(command)
     queue.entries.splice(queue.entries.indexOf(head), 1)
-    if (result.outcome === 'unverifiable') {
-      queue.paused = { kind: head.kind, observe: command.observe ?? null }
-    } else if (head.kind === 'delete' && !result.threw) {
-      // Deleted: nothing is left to observe.
-      queue.paused = null
+    applyLifecycleHeadResult(queue, head.kind, command, result, () => {
       queue.settling += 1
       this.membership(() => {
         queue.settling -= 1
         this.revision.bump()
         this.forgetIfIdle(key, queue)
       })
-    }
+    })
     head.settle(result)
     this.revision.bump()
   }
