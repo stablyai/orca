@@ -101,8 +101,9 @@ export function loadLibprocAddon(): LibprocAddon | null {
   return cachedAddon
 }
 
-// A lookup stuck on a dead mount pins its worker thread in the kernel; cap them so the rest of the libuv pool stays free.
-const MAX_OUTSTANDING_PATH_READS = 2
+// A lookup stuck on a dead mount pins its worker thread in the kernel; with table reads' cap (libproc-native-reads.ts)
+// this keeps a libuv thread free for fs work.
+const MAX_OUTSTANDING_PATH_READS = 1
 // Path lookups take microseconds; past this the mount is wedged and lsof -b answers instead. lsof can block in the same
 // PROC_PIDVNODEPATHINFO, but in a child process (one per pid), not on this process's thread pool.
 const PATH_READ_TIMEOUT_MS = 250
