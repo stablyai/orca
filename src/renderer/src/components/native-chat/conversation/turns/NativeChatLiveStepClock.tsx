@@ -23,6 +23,7 @@ export function NativeChatLiveStepText({
   joiner,
   shimmer = true,
   detail,
+  labelRef,
   className,
   id
 }: {
@@ -34,6 +35,8 @@ export function NativeChatLiveStepText({
   shimmer?: boolean
   /** Shimmering words in the clock's place, e.g. "Thinking"; ignored while a clock shows. */
   detail?: string
+  /** The label element, for measuring; unused while it shimmers. */
+  labelRef?: React.Ref<HTMLSpanElement>
   className?: string
   id?: string
 }): React.JSX.Element {
@@ -71,7 +74,7 @@ export function NativeChatLiveStepText({
       {parts.durationFirst ? leaf : null}
       {/* Announce the step, never the ticking clock. */}
       <span
-        ref={shimmer ? observeOffscreenAnimation : undefined}
+        ref={shimmer ? observeOffscreenAnimation : labelRef}
         onAnimationStart={shimmer ? handleShimmerAnimationStart : undefined}
         id={id}
         aria-live="polite"

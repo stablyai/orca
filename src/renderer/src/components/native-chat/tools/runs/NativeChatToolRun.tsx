@@ -25,6 +25,7 @@ import {
 } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
 import { NativeChatLiveStepText } from '../../conversation/turns/NativeChatLiveStepClock'
 import { NativeChatRunThinkingContext } from '../../conversation/slots/use-native-chat-shown-live-line'
+import { useNativeChatRunThinkingFit } from './use-native-chat-run-thinking-fit'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { nativeChatToolRunHeader } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
 import { nativeChatToolRunIconName } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
@@ -158,6 +159,8 @@ export function NativeChatToolRun({
   // Between calls the run reads settled; once the turn goes quiet its header says it is thinking.
   // Only a run between calls reads the context, so its edges re-render that header alone.
   const thinking = gap && use(NativeChatRunThinkingContext)
+  const thinkingFit = useNativeChatRunThinkingFit(thinking)
+  const thinkingShows = thinking && thinkingFit.oneLine !== null
   const pulses = live && !gap
   // A running member row carries the live signal, so the header above it stays still.
   const headerPulses = pulses && step === undefined
@@ -231,13 +234,17 @@ export function NativeChatToolRun({
               shimmer={stepFacts !== null}
               joiner="dot"
               detail={
-                thinking ? t('components.native-chat.status.thinking', 'Thinking') : undefined
+                thinkingShows ? t('components.native-chat.status.thinking', 'Thinking') : undefined
               }
+              labelRef={thinkingFit.labelRef}
               className={
                 stepFacts
                   ? 'truncate text-chat-foreground'
                   : cn(
-                      'line-clamp-2 whitespace-normal break-words text-sm leading-relaxed transition-colors',
+                      'text-sm leading-relaxed transition-colors',
+                      thinkingShows && thinkingFit.oneLine
+                        ? 'truncate'
+                        : 'line-clamp-2 whitespace-normal break-words',
                       headerPulses
                         ? 'max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none'
                         : 'text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
