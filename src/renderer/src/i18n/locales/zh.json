@@ -7164,6 +7164,7 @@
               "9365b14a4e": "新输入",
               "3de9bf87fc": "还没有型号",
               "recentCombinedActivity": "近期 Claude、Codex、OpenCode 和 Muse 的综合 Token 活动",
+              "usageUnavailableForDay": "{{day}} 的使用数据不可用。",
               "statusScanning": "扫描中",
               "statusEnabled": "已启用",
               "statusOff": "关",
@@ -29152,12 +29153,19 @@
     },
     "install": {
       "title": "添加 {{name}}？",
-      "profileDescription": "它会在使用 {{profile}} 配置文件的标签页中运行",
-      "description": "它会在 Orca 浏览器标签页中运行",
-      "noAccess": "它不会请求读取或更改网站上的数据",
-      "canHeading": "它可以：",
       "cancel": "取消",
-      "confirm": "添加扩展程序"
+      "noAccessSummary": "不访问网站数据",
+      "allSitesSummary": "可访问所有网站的全部数据",
+      "hideDetails": "收起",
+      "moreDetails": "另外 {{count}} 项",
+      "details": "详情",
+      "batchTitle_one": "添加 {{count}} 个扩展程序？",
+      "batchTitle_other": "添加 {{count}} 个扩展程序？",
+      "accessLabel": "权限",
+      "extensionsLabel": "扩展程序",
+      "profileLabel": "配置文件",
+      "unsupportedLabel": "Orca 暂不支持",
+      "add": "添加"
     },
     "uninstall": {
       "title": "移除 {{name}}？",

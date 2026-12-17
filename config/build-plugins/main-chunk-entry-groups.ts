@@ -1,6 +1,9 @@
 import type { Rollup } from 'vite'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
-import { PACKED_BACKEND_AGENT_SESSION_CHUNK } from './main-chunk-classification-rules'
+import {
+  PACKED_BACKEND_AGENT_SESSION_CHUNK,
+  PACKED_BACKEND_ORCHESTRATION_DB_CHUNK
+} from './main-chunk-classification-rules'
 
 // Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
 export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
@@ -99,6 +102,7 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   },
   {
     // Keep cloud startup’s shared bots separate from the on-demand bot deep link.
+    // Automation IPC loads on first use; inside the workspace chunk it would load every bot module.
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}bots`,
     pattern:
       /\/src\/(?:main|shared)\/(?:bots(?!\/shared-)|automations|orchestration|runtime\/orchestration|lark|telegram|external-conversations|connector-cloud)\/|\/src\/main\/ipc\/automations\.ts$/
@@ -212,6 +216,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-backend-plugin-startup', priority: 23.92 },
   // Above every lazy domain so none of them is required by it.
   { name: PACKED_BACKEND_AGENT_SESSION_CHUNK, priority: 23.91 },
+  { name: PACKED_BACKEND_ORCHESTRATION_DB_CHUNK, priority: 23.905 },
   ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.filter(
     (name) => name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`
   ).map((name, index) => ({
@@ -313,6 +318,10 @@ export function classifyPackedBackendLazyChunk(id: string): string {
   }
   // MCP hosting shares its SDK transport with agent MCP skills; in integrations it makes GitHub PR refresh load agents.
   if (/\/src\/(?:main|shared)\/mcp-servers\//.test(normalized)) {
+    return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`
+  }
+  // Worker output reads need only the provider transcript decoders; in bots they would also load every bot module.
+  if (normalized.includes('/src/main/runtime/orchestration/workers/transcripts/')) {
     return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`
   }
   for (const rule of MAIN_LAZY_DOMAIN_RULES) {

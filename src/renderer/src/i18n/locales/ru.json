@@ -8565,6 +8565,7 @@
               "statusEnabled": "Включено",
               "statusOff": "Выключено",
               "recentCombinedActivity": "Недавнее использование токенов Claude, Codex, OpenCode и Muse вместе.",
+              "usageUnavailableForDay": "Данные об использовании за {{day}} недоступны.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Токены: {{tokens}}",
               "sessionCount_one": "{{formatted}} сессия",
@@ -30282,12 +30283,21 @@
   "browserExtensions": {
     "install": {
       "cancel": "Отмена",
-      "canHeading": "Расширение может:",
-      "confirm": "Добавить расширение",
-      "description": "Расширение работает во вкладках браузера Orca.",
-      "noAccess": "Расширение не запрашивает разрешение на чтение или изменение данных на сайтах.",
-      "profileDescription": "Расширение работает во вкладках, использующих профиль {{profile}}.",
-      "title": "Добавить {{name}}?"
+      "title": "Добавить {{name}}?",
+      "noAccessSummary": "Нет доступа к данным сайтов",
+      "allSitesSummary": "Полный доступ ко всем сайтам",
+      "hideDetails": "Скрыть",
+      "moreDetails": "ещё {{count}}",
+      "details": "Подробнее",
+      "batchTitle_one": "Добавить {{count}} расширение?",
+      "batchTitle_few": "Добавить {{count}} расширения?",
+      "batchTitle_many": "Добавить {{count}} расширений?",
+      "batchTitle_other": "Добавить {{count}} расширения?",
+      "accessLabel": "Доступ",
+      "extensionsLabel": "Расширения",
+      "profileLabel": "Профиль",
+      "unsupportedLabel": "Пока нет в Orca",
+      "add": "Добавить"
     },
     "permissions": {
       "deny": "Отклонить",
