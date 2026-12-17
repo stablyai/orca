@@ -1,8 +1,12 @@
-import { OrcaRuntimeWithHeadlessEmulatorDeferral } from './headless-emulator-deferral'
+import { OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer } from './headless-terminal-hydration'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
-import { getLoadedHeadlessEmulator } from '../../../daemon/emulation/headless-emulator-loader'
+import { onHeadlessReady, type HeadlessTerminalModel } from './headless-emulator-gate'
+import type { HeadlessEmulatorOptions } from '../../../daemon/emulation/headless-emulator'
 import { shouldForwardHeadlessTerminalQueryReply } from './headless-terminal-query-reply-policy'
-import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
+import {
+  isNativeWindowsConptyPty,
+  shouldModelAnswerHiddenPtyQueries
+} from './terminal-model-query-authority'
 import { getTerminalViewAttributes } from '../view/terminal-view-attribute-store'
 import { PtyShellOwnershipMirror } from '../query/pty-shell-ownership-mirror'
 import { PROCESS_BOUNDARY_GROUND } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
@@ -15,7 +19,7 @@ import {
 } from '../../../../shared/terminal/pty/native-process/xterm-conpty-options'
 import { getRegisteredSshState } from '../../../ssh/targets/ssh-target-registry'
 
-export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends OrcaRuntimeWithHeadlessEmulatorDeferral {
+export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer {
   /** SSH and paired-runtime panes run on their host's PTY, so the ConPTY model follows that machine. */
   private windowsPtyForHeadlessPty(ptyId: string): XtermConptyOptions | undefined {
     // Why the id too: main's copy starts on the first byte, before a restored relay PTY has a record.
@@ -40,21 +44,21 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
   }
 
   /** Create runtime emulators with query forwarding and ConPTY DA1 override for seed, hydration and live bytes; daemon emulators use another factory. */
-  protected createPtyHeadlessTerminalState(
+  protected getOrCreateHeadlessTerminal(
     ptyId: string,
-    dims: { cols: number; rows: number }
-  ): RuntimeHeadlessTerminal {
+    size?: { cols: number; rows: number }
+  ): HeadlessTerminalModel {
+    const existing = this.headlessEmulatorGate.get(ptyId)
+    if (existing) {
+      return existing
+    }
+    const dims = size ?? this.getTerminalSize(ptyId) ?? { cols: 80, rows: 24 }
     let state: RuntimeHeadlessTerminal | null = null
     const pathFlavor = this.pathFlavorForPty(this.ptysById.get(ptyId))
     // When the owning daemon holds authoritative scrollback, avoid duplicating 5,000 rows (~5.7 MiB/terminal) in main.
     const providerOwnsScrollback =
       this.ptyController?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
-    const HeadlessEmulator = getLoadedHeadlessEmulator()
-    if (!HeadlessEmulator) {
-      // headlessEmulatorGate defers every model creation until the chunk loads.
-      throw new Error('Terminal model created before the headless emulator loaded')
-    }
-    const emulator = new HeadlessEmulator({
+    const options: HeadlessEmulatorOptions = {
       cols: dims.cols,
       rows: dims.rows,
       scrollback: providerOwnsScrollback ? 0 : this.headlessTerminalScrollbackRows,
@@ -76,168 +80,180 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
           this.ptyController?.write(ptyId, reply, 'query-reply')
         }
       }
+    }
+    return this.headlessEmulatorGate.start(ptyId, (HeadlessEmulator) => {
+      const emulator = new HeadlessEmulator(options)
+      if (isNativeWindowsConptyPty(ptyId)) {
+        emulator.installConptyPrimaryDeviceAttributesOverride()
+      }
+      // Read latest viewer attributes at parse time; remain silent before the first push.
+      emulator.installViewAttributeResponder(() => getTerminalViewAttributes())
+      const viewAttributes = getTerminalViewAttributes()
+      if (viewAttributes) {
+        emulator.applyPushedViewAttributes(viewAttributes)
+      }
+      const constructed: RuntimeHeadlessTerminal = {
+        emulator,
+        outputSequence: 0,
+        writeChain: Promise.resolve(),
+        providerOwnsScrollback,
+        ownership: new PtyShellOwnershipMirror(async () => {
+          const controller = this.ptyController
+          const lifecycleGeneration = this.getPtyLifecycleGeneration(ptyId)
+          if (
+            !controller?.confirmShellForeground ||
+            this.headlessTerminals.get(ptyId) !== constructed
+          ) {
+            return false
+          }
+          const confirmed = await controller.confirmShellForeground(ptyId)
+          return (
+            confirmed &&
+            this.headlessTerminals.get(ptyId) === constructed &&
+            this.getPtyLifecycleGeneration(ptyId) === lifecycleGeneration
+          )
+        })
+      }
+      state = constructed
+      return state
     })
-    if (isNativeWindowsConptyPty(ptyId)) {
-      emulator.installConptyPrimaryDeviceAttributesOverride()
-    }
-    // Read latest viewer attributes at parse time; remain silent before the first push.
-    emulator.installViewAttributeResponder(() => getTerminalViewAttributes())
-    const viewAttributes = getTerminalViewAttributes()
-    if (viewAttributes) {
-      emulator.applyPushedViewAttributes(viewAttributes)
-    }
-    const constructed: RuntimeHeadlessTerminal = {
-      emulator,
-      outputSequence: 0,
-      writeChain: Promise.resolve(),
-      providerOwnsScrollback,
-      ownership: new PtyShellOwnershipMirror(async () => {
-        const controller = this.ptyController
-        const lifecycleGeneration = this.getPtyLifecycleGeneration(ptyId)
-        if (
-          !controller?.confirmShellForeground ||
-          this.headlessTerminals.get(ptyId) !== constructed
-        ) {
-          return false
-        }
-        const confirmed = await controller.confirmShellForeground(ptyId)
-        return (
-          confirmed &&
-          this.headlessTerminals.get(ptyId) === constructed &&
-          this.getPtyLifecycleGeneration(ptyId) === lifecycleGeneration
-        )
-      })
-    }
-    state = constructed
-    return state
   }
 
-  /** Idempotently retrofit ConPTY DA1 when spawn metadata arrives after live bytes created the emulator (terminal-query-authority.md). */
   protected ensureNativeWindowsConptyDa1Override(ptyId: string): void {
-    if (this.headlessEmulatorGate.shouldDefer(false)) {
-      this.headlessEmulatorGate.defer(() => this.ensureNativeWindowsConptyDa1Override(ptyId))
-      return
-    }
     if (isNativeWindowsConptyPty(ptyId)) {
-      this.headlessTerminals.get(ptyId)?.emulator.installConptyPrimaryDeviceAttributesOverride()
+      onHeadlessReady(this.headlessEmulatorGate.get(ptyId), (state) =>
+        state.emulator.installConptyPrimaryDeviceAttributesOverride()
+      )
     }
   }
 
-  protected getOrCreateHeadlessTerminal(
-    ptyId: string,
-    size = this.getTerminalSize(ptyId)
-  ): RuntimeHeadlessTerminal {
-    const existing = this.headlessTerminals.get(ptyId)
-    if (existing) {
-      return existing
-    }
-    const state = this.createPtyHeadlessTerminalState(ptyId, size ?? { cols: 80, rows: 24 })
-    this.headlessTerminals.set(ptyId, state)
-    return state
+  /** Capture reply ownership synchronously at ingestion; never re-read it when the queued write runs. */
+  protected shouldAnswerQueriesForLiveChunk(ptyId: string): boolean {
+    return shouldModelAnswerHiddenPtyQueries({
+      ptyId,
+      settings: this.store?.getSettings(),
+      hasRemoteViewSubscriber: this.hasRemoteTerminalViewSubscriber(ptyId)
+    })
+  }
+
+  /** True when this PTY's queries go unanswered unless its single receiving remote view answers them. */
+  isSoleRemoteTerminalQueryOwner(ptyId: string): boolean {
+    return (
+      this.terminalViewSubscribers.remoteAnsweringQueriesCount(ptyId) === 1 &&
+      shouldModelAnswerHiddenPtyQueries({
+        ptyId,
+        settings: this.store?.getSettings(),
+        hasRemoteViewSubscriber: false
+      })
+    )
+  }
+
+  /** Answer stateless queries a sole remote view owned at ingestion but will never receive. */
+  answerYieldedTerminalQueries(ptyId: string, statelessQueryData: string): void {
+    onHeadlessReady(
+      this.headlessEmulatorGate.get(ptyId),
+      (state) => {
+        state.writeChain = state.writeChain
+          .then(async () => {
+            // Why drop, not retry: injecting mid-escape corrupts live parsing, and a deferred reply risks arriving after the query timed out.
+            if (state.emulator.partialEscapeTailAnsi === '') {
+              await state.emulator.write(statelessQueryData, { forwardQueryReplies: true })
+            }
+          })
+          .catch(() => {})
+      },
+      statelessQueryData.length * 2
+    )
   }
 
   protected replaceHeadlessTerminalAfterExecutionContextChange(
     ptyId: string,
-    retryLateSeed = true,
-    deferredSize?: { cols: number; rows: number } | null
+    retryLateSeed = true
   ): void {
-    if (this.headlessEmulatorGate.shouldDefer(true)) {
-      const size = this.getTerminalSize(ptyId)
-      this.headlessEmulatorGate.defer(() =>
-        this.replaceHeadlessTerminalAfterExecutionContextChange(ptyId, retryLateSeed, size)
-      )
-      return
-    }
     this.disposeHeadlessTerminal(ptyId)
     this.providerSnapshotPreferredPtys.add(ptyId)
-    const dims = (deferredSize === undefined ? this.getTerminalSize(ptyId) : deferredSize) ?? {
-      cols: 80,
-      rows: 24
-    }
-    const state = this.createPtyHeadlessTerminalState(ptyId, dims)
-    this.headlessTerminals.set(ptyId, state)
     const generation = this.getPtyLifecycleGeneration(ptyId)
-    let seedTimedOut = false
-    let seeded = false
-    state.writeChain = state.writeChain
-      .then(async () => {
-        if (this.headlessTerminals.get(ptyId) !== state) {
-          return
-        }
-        const { snapshot, late } = await this.awaitProviderTerminalBuffer(ptyId)
-        if (this.headlessTerminals.get(ptyId) !== state) {
-          return
-        }
-        if (!snapshot) {
-          seedTimedOut = late !== null
-          void late?.then((landed) => {
-            if (
-              this.headlessTerminals.get(ptyId) !== state ||
-              this.getPtyLifecycleGeneration(ptyId) !== generation
-            ) {
-              return
-            }
-            if (!retryLateSeed) {
-              return
-            }
-            if (!landed) {
-              // The provider gave nothing, so trust the live model.
-              this.providerSnapshotPreferredPtys.delete(ptyId)
-            } else {
-              // Live bytes moved this model on, so the late image is stale; capture once more.
-              this.replaceHeadlessTerminalAfterExecutionContextChange(ptyId, false)
-            }
-          })
-          return
-        }
-        const data = `${snapshot.scrollbackAnsi ?? ''}${snapshot.data}`
-        // Why: a newer live OSC 7 can arrive while the snapshot is in flight;
-        // only seed metadata while no post-correction CWD has won the race.
-        if (!this.terminalCwdByPtyId.has(ptyId)) {
-          this.recordOsc7MetadataForPty(ptyId, data)
-        }
-        await state.emulator.write(data)
-        if (this.headlessTerminals.get(ptyId) !== state) {
-          return
-        }
-        if (snapshot.cwd !== undefined) {
-          state.emulator.setCwd(snapshot.cwd)
-          if (!this.terminalCwdByPtyId.has(ptyId) && snapshot.cwd?.trim()) {
-            this.terminalCwdByPtyId.set(ptyId, snapshot.cwd)
+    onHeadlessReady(this.getOrCreateHeadlessTerminal(ptyId), (state) => {
+      let seedTimedOut = false
+      let seeded = false
+      state.writeChain = state.writeChain
+        .then(async () => {
+          if (this.headlessTerminals.get(ptyId) !== state) {
+            return
           }
-        }
-        if (snapshot.oscLinks !== undefined) {
-          state.emulator.setRestoredOscLinks(snapshot.oscLinks)
-        }
-        state.ownership.seedOwner(snapshot.terminalOwner, {
-          alternateScreen: state.emulator.isAlternateScreen
+          const { snapshot, late } = await this.awaitProviderTerminalBuffer(ptyId)
+          if (this.headlessTerminals.get(ptyId) !== state) {
+            return
+          }
+          if (!snapshot) {
+            seedTimedOut = late !== null
+            void late?.then((landed) => {
+              if (
+                this.headlessTerminals.get(ptyId) !== state ||
+                this.getPtyLifecycleGeneration(ptyId) !== generation
+              ) {
+                return
+              }
+              if (!retryLateSeed) {
+                return
+              }
+              if (!landed) {
+                // The provider gave nothing, so trust the live model.
+                this.providerSnapshotPreferredPtys.delete(ptyId)
+              } else {
+                // Live bytes moved this model on, so the late image is stale; capture once more.
+                this.replaceHeadlessTerminalAfterExecutionContextChange(ptyId, false)
+              }
+            })
+            return
+          }
+          const data = `${snapshot.scrollbackAnsi ?? ''}${snapshot.data}`
+          // Why: a newer live OSC 7 can arrive while the snapshot is in flight;
+          // only seed metadata while no post-correction CWD has won the race.
+          if (!this.terminalCwdByPtyId.has(ptyId)) {
+            this.recordOsc7MetadataForPty(ptyId, data)
+          }
+          await state.emulator.write(data)
+          if (this.headlessTerminals.get(ptyId) !== state) {
+            return
+          }
+          if (snapshot.cwd !== undefined) {
+            state.emulator.setCwd(snapshot.cwd)
+            if (!this.terminalCwdByPtyId.has(ptyId) && snapshot.cwd?.trim()) {
+              this.terminalCwdByPtyId.set(ptyId, snapshot.cwd)
+            }
+          }
+          if (snapshot.oscLinks !== undefined) {
+            state.emulator.setRestoredOscLinks(snapshot.oscLinks)
+          }
+          state.ownership.seedOwner(snapshot.terminalOwner, {
+            alternateScreen: state.emulator.isAlternateScreen
+          })
+          state.outputSequence = snapshot.seq
+          seeded = true
         })
-        state.outputSequence = snapshot.seq
-        seeded = true
-      })
-      .catch(() => {
-        // Best-effort: live bytes already chain behind this replacement state.
-      })
-      .finally(() => {
-        // An unseeded model stays partial, so readers keep preferring the provider; a retry also dropped the bytes its predecessor held.
-        if (
-          this.headlessTerminals.get(ptyId) === state &&
-          (seeded || (retryLateSeed && !seedTimedOut))
-        ) {
-          this.providerSnapshotPreferredPtys.delete(ptyId)
-        }
-      })
+        .catch(() => {
+          // Best-effort: live bytes already chain behind this replacement state.
+        })
+        .finally(() => {
+          // An unseeded model stays partial, so readers keep preferring the provider; a retry also dropped the bytes its predecessor held.
+          if (
+            this.headlessTerminals.get(ptyId) === state &&
+            (seeded || (retryLateSeed && !seedTimedOut))
+          ) {
+            this.providerSnapshotPreferredPtys.delete(ptyId)
+          }
+        })
+    })
   }
 
   protected resizeHeadlessTerminal(ptyId: string, cols: number, rows: number): void {
-    if (this.headlessEmulatorGate.shouldDefer(false)) {
-      this.headlessEmulatorGate.defer(() => this.resizeHeadlessTerminal(ptyId, cols, rows))
-      return
-    }
-    const state = this.headlessTerminals.get(ptyId)
-    if (!state) {
-      return
-    }
+    onHeadlessReady(this.headlessEmulatorGate.get(ptyId), (state) =>
+      this.resizeModel(state, cols, rows)
+    )
+  }
+
+  private resizeModel(state: RuntimeHeadlessTerminal, cols: number, rows: number): void {
     const unpainted = state.unrepaintedReflowGrid
     // Why: a PTY resize off the reflowed grid makes the TUI repaint; an echo of it does not.
     if (unpainted && (unpainted.cols !== cols || unpainted.rows !== rows)) {
@@ -266,35 +282,24 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     if (cols <= 0 || rows <= 0) {
       return
     }
-    if (this.headlessEmulatorGate.shouldDefer(false)) {
-      this.headlessEmulatorGate.defer(() => this.reflowHeadlessTerminalToPtyGrid(ptyId, cols, rows))
-      return
-    }
-    const state = this.headlessTerminals.get(ptyId)
-    if (!state) {
-      return
-    }
-    const applied = state.emulator.getAppliedSize()
-    this.resizeHeadlessTerminal(ptyId, cols, rows)
-    // Why: nothing resized the PTY, so the TUI does not repaint and its cells keep the old grid.
-    if (applied.cols !== cols || applied.rows !== rows) {
-      state.unrepaintedReflowGrid = { cols, rows }
-    }
+    onHeadlessReady(this.headlessEmulatorGate.get(ptyId), (state) => {
+      const applied = state.emulator.getAppliedSize()
+      this.resizeModel(state, cols, rows)
+      // Why: nothing resized the PTY, so the TUI does not repaint and its cells keep the old grid.
+      if (applied.cols !== cols || applied.rows !== rows) {
+        state.unrepaintedReflowGrid = { cols, rows }
+      }
+    })
   }
 
   // Public: desktop-initiated clears (ipc/pty.ts) must also drop this mobile
   // mirror or a resubscribing mobile client resurrects the cleared scrollback.
   async clearHeadlessTerminalBuffer(ptyId: string): Promise<void> {
-    if (this.headlessEmulatorGate.shouldDefer(false)) {
-      return this.headlessEmulatorGate.deferResult(() => this.clearHeadlessTerminalBuffer(ptyId))
-    }
-    const state = this.headlessTerminals.get(ptyId)
-    if (!state) {
-      return
-    }
-    // Queue clears after earlier output so it cannot repopulate cleared mobile scrollback.
-    state.writeChain = state.writeChain.then(() => state.emulator.clearScrollback())
-    await state.writeChain
+    return this.headlessEmulatorGate.run(ptyId, (state) => {
+      // Queue clears after earlier output so it cannot repopulate cleared mobile scrollback.
+      state.writeChain = state.writeChain.then(() => state.emulator.clearScrollback())
+      return state.writeChain
+    })
   }
 
   // Public: Reset Terminal must ground this model too; park/reveal and mobile restore from it.
@@ -302,25 +307,14 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     // Why now, not on the chain: onPtyData scans live bytes into these on arrival.
     // Focus is outside their model, so the plain ground is exact.
     this.scanProviderModeTrackers(ptyId, PROCESS_BOUNDARY_GROUND)
-    if (this.headlessEmulatorGate.shouldDefer(false)) {
-      return this.headlessEmulatorGate.deferResult(() =>
-        this.groundHeadlessTerminalInputModes(ptyId)
-      )
-    }
-    return this.groundHeadlessTerminalInputModes(ptyId)
-  }
-
-  private async groundHeadlessTerminalInputModes(ptyId: string): Promise<void> {
-    const state = this.headlessTerminals.get(ptyId)
-    if (!state) {
-      return
-    }
-    // Why on the chain: the ground must land after every PTY chunk already queued.
-    const completion = state.writeChain.then(async () => {
-      await state.emulator.write(state.ownership.groundInputModes())
-      state.rendererSeedEscapeTail = undefined
+    return this.headlessEmulatorGate.run(ptyId, (state) => {
+      // Why on the chain: the ground must land after every PTY chunk already queued.
+      const completion = state.writeChain.then(async () => {
+        await state.emulator.write(state.ownership.groundInputModes())
+        state.rendererSeedEscapeTail = undefined
+      })
+      state.writeChain = completion.catch(() => {})
+      return completion
     })
-    state.writeChain = completion.catch(() => {})
-    await completion
   }
 }

@@ -1,3 +1,4 @@
+import { HeadlessEmulatorGate } from '../output/headless-emulator-gate'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import type { EndpointLoss } from '../output/provider-sequence-reconciliation'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -153,6 +154,14 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   protected titleObservationSequence = 0
 
   protected headlessTerminals = new Map<string, RuntimeHeadlessTerminal>()
+
+  protected readonly headlessEmulatorGate = new HeadlessEmulatorGate(
+    this.headlessTerminals,
+    (ptyId) => {
+      this.headlessHydrationState.delete(ptyId)
+      this.providerSnapshotPreferredPtys.add(ptyId)
+    }
+  )
 
   protected ptyOutputSequenceById = new Map<string, number>()
 
@@ -325,7 +334,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
       return pty !== undefined && pty.connectionId === null && pty.connected
     },
     hasMainTerminalState: (ptyId) =>
-      this.headlessTerminals.has(ptyId) || this.providerSnapshotPreferredPtys.has(ptyId),
+      this.headlessEmulatorGate.has(ptyId) || this.providerSnapshotPreferredPtys.has(ptyId),
     attachProvider: (ptyId) => this.ptyController?.attach?.(ptyId) ?? null
   })
 

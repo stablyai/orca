@@ -121,17 +121,18 @@ export async function buildDurableCheckpointSnapshot(opts: {
     return diskCheckpointWithLiveIdentity(restoreInfo, liveSnapshot)
   }
 
-  // Replay from the dimensions used to seed the live session.
-  const { DurableHistoryReplayEmulator: ReplayEmulator } =
-    await import('../../history/restoration/durable-history-replay-emulator')
-  const emulator = new ReplayEmulator({
-    cols: restoreInfo?.cols ?? liveSnapshot.cols,
-    rows: restoreInfo?.rows ?? liveSnapshot.rows,
-    scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
-    windowsPty: historyReplayWindowsPty(opts.resizeModel)
-  })
-  const replay = new ColdRestoreReplayWriter(emulator)
+  let emulator: DurableHistoryReplayEmulator | undefined
+  let replay: ColdRestoreReplayWriter | undefined
   try {
+    const { DurableHistoryReplayEmulator } =
+      await import('../../history/restoration/durable-history-replay-emulator')
+    emulator = new DurableHistoryReplayEmulator({
+      cols: restoreInfo?.cols ?? liveSnapshot.cols,
+      rows: restoreInfo?.rows ?? liveSnapshot.rows,
+      scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
+      windowsPty: historyReplayWindowsPty(opts.resizeModel)
+    })
+    replay = new ColdRestoreReplayWriter(emulator)
     if (restoreInfo) {
       // Match the live seed even when the original checkpoint held a dead TUI's alternate screen.
       const segments = opts.isFirstTake
@@ -154,8 +155,8 @@ export async function buildDurableCheckpointSnapshot(opts: {
     console.warn('[history] durable snapshot rebuild failed:', error)
     return liveSnapshot
   } finally {
-    replay.reportIfSlow(opts.sessionId)
-    emulator.dispose()
+    replay?.reportIfSlow(opts.sessionId)
+    emulator?.dispose()
   }
 }
 

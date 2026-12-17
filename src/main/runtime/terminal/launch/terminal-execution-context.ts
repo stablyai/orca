@@ -37,7 +37,11 @@ export abstract class OrcaRuntimeWithPreparePtyExecutionContext extends OrcaRunt
     if (pty) {
       this.terminalIdentity.setPtyWslDistro(pty, wslDistro)
     }
-    if (!options.resetIncarnation && previous !== wslDistro && this.headlessTerminals.has(ptyId)) {
+    if (
+      !options.resetIncarnation &&
+      previous !== wslDistro &&
+      this.headlessEmulatorGate.has(ptyId)
+    ) {
       // Why: bytes parsed with two distro namespaces would leave an internally
       // inconsistent CWD; rebuild from the provider's authoritative snapshot.
       this.terminalCwdByPtyId.delete(ptyId)

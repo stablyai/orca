@@ -1,3 +1,4 @@
+import { PendingHeadlessTerminal, retainedChunkBytes } from './headless-emulator-gate'
 import type {
   RuntimeHeadlessTerminal,
   RuntimePtyWorktreeRecord
@@ -18,14 +19,9 @@ import {
   detectAgentStatusFromTitle,
   normalizeTerminalTitle
 } from '../../../../shared/agent-status/title/agent-title-status'
-import { shouldModelAnswerHiddenPtyQueries } from './terminal-model-query-authority'
 import { advancePartialEscapeTail } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 
 export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends OrcaRuntimeWithSerializeMainTerminalBuffer {
-  protected abstract getOrCreateHeadlessTerminal(
-    ptyId: string,
-    size?: { cols: number; rows: number } | null
-  ): RuntimeHeadlessTerminal
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
   protected abstract markPaneLiveTitlesDirty(ref: string): void
   protected abstract settleLostAgentSession(ptyId: string): void
@@ -64,25 +60,18 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
   }
 
   // Create emulator state synchronously and chain renderer hydration first so concurrent live bytes cannot be overwritten by a late seed (docs/mobile-prefer-renderer-scrollback.md).
-  // `deferred` carries the inputs read when the call arrived before the emulator chunk loaded.
-  maybeHydrateHeadlessFromRenderer(
-    ptyId: string,
-    deferred?: { size: { cols: number; rows: number } | null; outputSequence: number }
-  ): Promise<boolean> | null {
+  maybeHydrateHeadlessFromRenderer(ptyId: string, live = false): Promise<boolean> | null {
     if (this.headlessHydrationState.has(ptyId)) {
       return null
     }
     const providerSnapshotPreferred = this.providerSnapshotPreferredPtys.has(ptyId)
-    if (this.headlessTerminals.has(ptyId) && !providerSnapshotPreferred) {
+    if (this.headlessEmulatorGate.has(ptyId) && !providerSnapshotPreferred) {
       // Daemon-snapshot seed already populated the emulator — skip hydration.
       this.headlessHydrationState.set(ptyId, 'done')
       return null
     }
     const controller = this.ptyController
-    if (!controller?.serializeBuffer || !controller.hasRendererSerializer) {
-      return null
-    }
-    if (!controller.hasRendererSerializer(ptyId)) {
+    if (!controller?.serializeBuffer || !controller.hasRendererSerializer?.(ptyId)) {
       // Renderer hasn't registered yet (or never will). Live writes lazy-
       // create the state via trackHeadlessTerminalData on this same tick.
       return null
@@ -95,73 +84,85 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
     }
 
     this.headlessHydrationState.set(ptyId, 'pending')
-    const dims = (deferred ? deferred.size : this.getTerminalSize(ptyId)) ?? { cols: 80, rows: 24 }
-    // Why: hydration writes below never set forwardQueryReplies (main-side
-    // replay guard) — renderer-buffer snapshots can embed stale queries.
-    const state = this.createPtyHeadlessTerminalState(ptyId, dims)
-    state.outputSequence = deferred?.outputSequence ?? this.getPtyOutputSequence(ptyId)
-    this.headlessTerminals.set(ptyId, state)
-
-    // Queue seed before live writes on the same state; awaiting before publishing state would lose concurrent bytes.
-    let seeded = false
-    state.writeChain = state.writeChain.then(async () => {
-      if (this.headlessTerminals.get(ptyId) !== state) {
-        return
-      }
-      try {
-        // Retain normal-buffer scrollback while a TUI is in alt-screen so pre-TUI history remains restorable (#6106).
-        // This emulator's retention: a hidden-output reveal repaints the pane from this model.
-        const rendered = await controller.serializeBuffer!(ptyId, {
-          scrollbackRows: state.providerOwnsScrollback ? 0 : this.headlessTerminalScrollbackRows
-        })
-        if (
-          this.headlessTerminals.get(ptyId) !== state ||
-          !rendered ||
-          rendered.data.length === 0
-        ) {
-          return
-        }
-        this.recordOsc7MetadataForPty(ptyId, rendered.data)
-        this.recordRecentPtyOutput(ptyId, rendered.data)
-        // Resize to renderer's dims so the seed reflows correctly into the
-        // emulator's grid, then resize back to PTY dims (if known) so live
-        // writes use the correct cell layout.
-        if (rendered.cols !== dims.cols || rendered.rows !== dims.rows) {
-          state.emulator.resize(rendered.cols, rendered.rows)
-        }
-        await state.emulator.write(rendered.data)
+    const { cols, rows } = this.getTerminalSize(ptyId) ?? { cols: 80, rows: 24 }
+    const outputSequence = this.getPtyOutputSequence(ptyId)
+    const model = this.getOrCreateHeadlessTerminal(ptyId, { cols, rows })
+    const hydrate = (state: RuntimeHeadlessTerminal): Promise<boolean> => {
+      state.outputSequence = outputSequence
+      // Queue seed before live writes on the same state; awaiting before publishing state would lose concurrent bytes.
+      let seeded = false
+      state.writeChain = state.writeChain.then(async () => {
         if (this.headlessTerminals.get(ptyId) !== state) {
           return
         }
-        // Why: the renderer parsed live bytes queued behind this seed while serializing; writing them again doubles TUI frames and splits escapes.
-        if (typeof rendered.seq === 'number') {
-          state.rendererSeedSeq = rendered.seq
+        try {
+          // Retain normal-buffer scrollback while a TUI is in alt-screen so pre-TUI history remains restorable (#6106).
+          // This emulator's retention: a hidden-output reveal repaints the pane from this model.
+          const rendered = await controller.serializeBuffer!(ptyId, {
+            scrollbackRows: state.providerOwnsScrollback ? 0 : this.headlessTerminalScrollbackRows
+          })
+          if (
+            this.headlessTerminals.get(ptyId) !== state ||
+            !rendered ||
+            rendered.data.length === 0
+          ) {
+            return
+          }
+          // A snapshot with unknown coverage cannot safely be followed by the same live bytes.
+          if (live || this.getPtyOutputSequence(ptyId) !== outputSequence) {
+            if (
+              rendered.seq === undefined ||
+              !Number.isSafeInteger(rendered.seq) ||
+              rendered.seq < 0
+            ) {
+              return
+            }
+          } else {
+            this.recordOsc7MetadataForPty(ptyId, rendered.data)
+            this.recordRecentPtyOutput(ptyId, rendered.data)
+          }
+          // Resize to renderer's dims so the seed reflows correctly into the
+          // emulator's grid, then resize back to PTY dims (if known) so live
+          // writes use the correct cell layout.
+          if (rendered.cols !== cols || rendered.rows !== rows) {
+            state.emulator.resize(rendered.cols, rendered.rows)
+          }
+          await state.emulator.write(rendered.data)
+          if (this.headlessTerminals.get(ptyId) !== state) {
+            return
+          }
+          // Why: the renderer parsed live bytes queued behind this seed while serializing; writing them again doubles TUI frames and splits escapes.
+          if (typeof rendered.seq === 'number') {
+            state.rendererSeedSeq = rendered.seq
+          }
+          if (cols !== rendered.cols || rows !== rendered.rows) {
+            state.emulator.resize(cols, rows)
+          }
+          // Synthetic hook titles bypass xterm; prefer main's tracked title, using renderer title only for a cold tracker.
+          state.ownership.seedOwner(undefined, {
+            alternateScreen: state.emulator.isAlternateScreen
+          })
+          const seedTitle = this.getTrackedRawTitleForPty(ptyId) ?? rendered.lastTitle
+          if (seedTitle) {
+            state.emulator.setLastTitle(seedTitle)
+            this.applySeededAgentStatus(ptyId, seedTitle)
+          }
+          this.providerSnapshotPreferredPtys.delete(ptyId)
+          seeded = true
+        } catch {
+          // Hydration is best-effort. Live writes continue via the same
+          // writeChain that this catch-arm leaves intact.
+        } finally {
+          if (this.headlessTerminals.get(ptyId) === state) {
+            this.headlessHydrationState.set(ptyId, 'done')
+          }
         }
-        const ptyDims = this.getTerminalSize(ptyId)
-        if (ptyDims && (ptyDims.cols !== rendered.cols || ptyDims.rows !== rendered.rows)) {
-          state.emulator.resize(ptyDims.cols, ptyDims.rows)
-        }
-        // Synthetic hook titles bypass xterm; prefer main's tracked title, using renderer title only for a cold tracker.
-        state.ownership.seedOwner(undefined, {
-          alternateScreen: state.emulator.isAlternateScreen
-        })
-        const seedTitle = this.getTrackedRawTitleForPty(ptyId) ?? rendered.lastTitle
-        if (seedTitle) {
-          state.emulator.setLastTitle(seedTitle)
-          this.applySeededAgentStatus(ptyId, seedTitle)
-        }
-        this.providerSnapshotPreferredPtys.delete(ptyId)
-        seeded = true
-      } catch {
-        // Hydration is best-effort. Live writes continue via the same
-        // writeChain that this catch-arm leaves intact.
-      } finally {
-        if (this.headlessTerminals.get(ptyId) === state) {
-          this.headlessHydrationState.set(ptyId, 'done')
-        }
-      }
-    })
-    return state.writeChain.then(() => seeded)
+      })
+      return state.writeChain.then(() => seeded)
+    }
+    return model instanceof PendingHeadlessTerminal
+      ? model.deferResult(hydrate, false)
+      : hydrate(model)
   }
 
   // Historical seeds update display status only, never live evidence, waiters or orchestration delivery.
@@ -196,53 +197,51 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
     this.markPaneLiveTitlesDirty(ptyId)
   }
 
-  /** Capture reply ownership synchronously at ingestion; never re-read it when the queued write runs. */
-  protected shouldAnswerQueriesForLiveChunk(ptyId: string): boolean {
-    return shouldModelAnswerHiddenPtyQueries({
-      ptyId,
-      settings: this.store?.getSettings(),
-      hasRemoteViewSubscriber: this.hasRemoteTerminalViewSubscriber(ptyId)
-    })
-  }
-
-  /** True when this PTY's queries go unanswered unless its single receiving remote view answers them. */
-  isSoleRemoteTerminalQueryOwner(ptyId: string): boolean {
-    return (
-      this.terminalViewSubscribers.remoteAnsweringQueriesCount(ptyId) === 1 &&
-      shouldModelAnswerHiddenPtyQueries({
-        ptyId,
-        settings: this.store?.getSettings(),
-        hasRemoteViewSubscriber: false
-      })
-    )
-  }
-
-  /** Answer stateless queries a sole remote view owned at ingestion but will never receive. */
-  answerYieldedTerminalQueries(ptyId: string, statelessQueryData: string): void {
-    const state = this.headlessTerminals.get(ptyId)
-    if (!state) {
-      return
-    }
-    state.writeChain = state.writeChain
-      .then(async () => {
-        // Why drop, not retry: injecting mid-escape corrupts live parsing, and a deferred reply risks arriving after the query timed out.
-        if (state.emulator.partialEscapeTailAnsi === '') {
-          await state.emulator.write(statelessQueryData, { forwardQueryReplies: true })
-        }
-      })
-      .catch(() => {})
-  }
-
   protected trackHeadlessTerminalData(
     ptyId: string,
     data: string,
     outputSequence: number,
     forwardQueryReplies = false,
-    preScanned?: PreScannedHeadlessTerminalChunk,
-    deferred?: { size: { cols: number; rows: number } | null; outputObservedAt: number }
+    preScanned?: PreScannedHeadlessTerminalChunk
   ): void {
-    const state = this.getOrCreateHeadlessTerminal(ptyId, deferred?.size)
-    const outputObservedAt = deferred?.outputObservedAt ?? Date.now()
+    const model = this.getOrCreateHeadlessTerminal(ptyId)
+    const outputObservedAt = Date.now()
+    if (model instanceof PendingHeadlessTerminal) {
+      model.defer(
+        (state) =>
+          this.queueHeadlessWrite(
+            state,
+            ptyId,
+            data,
+            outputSequence,
+            outputObservedAt,
+            forwardQueryReplies,
+            preScanned
+          ),
+        retainedChunkBytes(data, preScanned)
+      )
+      return
+    }
+    this.queueHeadlessWrite(
+      model,
+      ptyId,
+      data,
+      outputSequence,
+      outputObservedAt,
+      forwardQueryReplies,
+      preScanned
+    )
+  }
+
+  private queueHeadlessWrite(
+    state: RuntimeHeadlessTerminal,
+    ptyId: string,
+    data: string,
+    outputSequence: number,
+    outputObservedAt: number,
+    forwardQueryReplies: boolean,
+    preScanned?: PreScannedHeadlessTerminalChunk
+  ): void {
     const completion = state.writeChain.then(async () => {
       // Capture reply ownership at ingestion, then scan inside the chain so live bytes and seeds retain total order.
       state.ownership.scan(data)

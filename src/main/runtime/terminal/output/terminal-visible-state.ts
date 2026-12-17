@@ -1,3 +1,4 @@
+import { PendingHeadlessTerminal } from './headless-emulator-gate'
 import { OrcaRuntimeWithCaptureProviderTerminalBuffer } from './provider-buffer-capture'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
 import type { RuntimeTerminalProjection } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -19,7 +20,6 @@ import {
 import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
 import type { RuledScreen } from '../wait/screen-input-veto'
 import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
-import { loadHeadlessEmulator } from '../../../daemon/emulation/headless-emulator-loader'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 
@@ -28,7 +28,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     const knownAlternateScreen = this.isTerminalAlternateScreen(ptyId)
     const providerModeUnknown =
       this.providerSnapshotPreferredPtys.has(ptyId) && !this.providerModeTrackersByPtyId.has(ptyId)
-    if (!providerModeUnknown && !knownAlternateScreen && !this.headlessTerminals.has(ptyId)) {
+    if (!providerModeUnknown && !knownAlternateScreen && !this.headlessEmulatorGate.has(ptyId)) {
       return preview
     }
     const visibleState = await this.readVisibleTerminalState(ptyId)
@@ -77,6 +77,17 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
   protected async loadVisibleTerminalState(
     ptyId: string
   ): Promise<RuntimeVisibleTerminalState | null> {
+    const model = this.headlessEmulatorGate.get(ptyId)
+    if (model instanceof PendingHeadlessTerminal) {
+      const state = await model.ready.promise
+      if (!state) {
+        return null
+      }
+      await state.writeChain
+      if (this.headlessTerminals.get(ptyId) !== state) {
+        return null
+      }
+    }
     if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
       return this.readHeadlessVisibleTerminalState(ptyId)
     }
@@ -181,11 +192,15 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
   protected async readHeadlessVisibleTerminalState(
     ptyId: string
   ): Promise<RuntimeVisibleTerminalState | null> {
-    const state = this.headlessTerminals.get(ptyId)
-    if (!state) {
+    const model = this.headlessEmulatorGate.get(ptyId)
+    if (!model) {
       return null
     }
     const generation = this.getPtyLifecycleGeneration(ptyId)
+    const state = model instanceof PendingHeadlessTerminal ? await model.ready.promise : model
+    if (!state) {
+      return null
+    }
     await state.writeChain
     if (
       this.headlessTerminals.get(ptyId) !== state ||
@@ -287,28 +302,6 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
       return null
     }
     return state
-  }
-
-  protected async parseVisibleSnapshot(snapshot: {
-    data: string
-    cols: number
-    rows: number
-  }): Promise<RuntimeTerminalProjection> {
-    if (snapshot.data.length === 0) {
-      return { lines: [] }
-    }
-    const HeadlessEmulator = await loadHeadlessEmulator()
-    const emulator = new HeadlessEmulator({
-      cols: snapshot.cols,
-      rows: snapshot.rows,
-      scrollback: 0
-    })
-    try {
-      await emulator.write(`\x1b[2J\x1b[3J\x1b[H${snapshot.data}`)
-      return projectTerminalVisibleLines(emulator)
-    } finally {
-      emulator.dispose()
-    }
   }
 
   protected async readRendererVisibleSnapshotLines(

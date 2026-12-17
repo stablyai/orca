@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
 import { SUPPORTED_UI_LOCALES } from '../../src/shared/i18n/ui-locale'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
+import { maxUnpackedMainChunks } from './main-chunk-budget.json'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import { classifyMainBuildModule, type MainChunkGraphSets } from './main-chunk-classification'
 import {
@@ -56,7 +57,7 @@ export {
 }
 
 // +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation.
-export const MAX_UNPACKED_MAIN_CHUNKS = 33
+export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length

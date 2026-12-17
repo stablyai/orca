@@ -5,22 +5,19 @@ export type HeadlessEmulatorClass = typeof HeadlessEmulator
 let loaded: HeadlessEmulatorClass | null = null
 let pending: Promise<HeadlessEmulatorClass> | null = null
 
-/** Keeps @xterm/headless out of desktop boot chunks; loads on the first terminal instead. */
-export function loadHeadlessEmulator(): Promise<HeadlessEmulatorClass> {
-  if (loaded) {
-    return Promise.resolve(loaded)
+async function importEmulator(): Promise<HeadlessEmulatorClass> {
+  try {
+    const { HeadlessEmulator } = await import('./headless-emulator')
+    loaded = HeadlessEmulator
+    return loaded
+  } catch (error) {
+    pending = null
+    throw error
   }
-  pending ??= import('./headless-emulator').then(
-    (module) => {
-      loaded = module.HeadlessEmulator
-      return loaded
-    },
-    (error: unknown) => {
-      // A failed chunk load retries on the next call instead of pinning the rejection.
-      pending = null
-      throw error
-    }
-  )
+}
+
+export function loadHeadlessEmulator(): Promise<HeadlessEmulatorClass> {
+  pending ??= importEmulator()
   return pending
 }
 
@@ -28,10 +25,14 @@ export function getLoadedHeadlessEmulator(): HeadlessEmulatorClass | null {
   return loaded
 }
 
-/** Spawn/attach barrier: a PTY's first byte must find the emulator loaded; a failed load is left to the runtime's deferral. */
+export function isHeadlessEmulatorLoading(): boolean {
+  return pending !== null && loaded === null
+}
+
+/** Let spawn issue I/O before the bundled CommonJS read. Early output joins this same load. */
 export async function preloadHeadlessEmulator(): Promise<void> {
-  if (loaded) {
-    return
+  if (!loaded) {
+    pending ??= new Promise<void>((resolve) => setImmediate(resolve)).then(importEmulator)
+    await pending.catch(() => {})
   }
-  await loadHeadlessEmulator().catch(() => {})
 }

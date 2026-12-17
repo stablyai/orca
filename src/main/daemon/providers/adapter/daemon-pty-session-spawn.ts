@@ -31,7 +31,7 @@ import {
 } from '../../../pty/history/terminal-history'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
-import * as headlessEmulatorLoader from '../../emulation/headless-emulator-loader'
+import { preloadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 
 export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
   // Checked again in doSpawn: retirement can close admission while spawn awaits.
@@ -128,10 +128,6 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     historyRecovery: HistoryRecoveryContext,
     minted = false
   ): Promise<PtySpawnResult> {
-    // Spawn and attach load the runtime's terminal model before the session's first byte can arrive.
-    if (!headlessEmulatorLoader.getLoadedHeadlessEmulator()) {
-      await headlessEmulatorLoader.preloadHeadlessEmulator()
-    }
     this.assertSpawnAdmission()
     if (
       opts.agentSessionEnsure &&
@@ -211,6 +207,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     if (this.killedSessionTombstones.has(sessionId)) {
       throw new TerminalKilledError(sessionId)
     }
+    void preloadHeadlessEmulator()
     await holdPassiveRestoreOfStoppedWslDistro(opts, wslDistro)
 
     if (opts.isNewSession) {

@@ -37,11 +37,31 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
   protected abstract readWholeScreenModel(
     ptyId: string | null | undefined
   ): RuntimeHeadlessTerminal | null
-  protected abstract parseVisibleSnapshot(snapshot: {
+
+  protected async parseVisibleSnapshot(snapshot: {
     data: string
     cols: number
     rows: number
-  }): Promise<RuntimeTerminalProjection>
+  }): Promise<RuntimeTerminalProjection> {
+    if (snapshot.data.length === 0) {
+      return { lines: [] }
+    }
+    const HeadlessEmulator = await loadHeadlessEmulator().catch(() => null)
+    if (!HeadlessEmulator) {
+      return { lines: [] }
+    }
+    const emulator = new HeadlessEmulator({
+      cols: snapshot.cols,
+      rows: snapshot.rows,
+      scrollback: 0
+    })
+    try {
+      await emulator.write(`\x1b[2J\x1b[3J\x1b[H${snapshot.data}`)
+      return projectTerminalVisibleLines(emulator)
+    } finally {
+      emulator.dispose()
+    }
+  }
 
   protected async captureProviderTerminalBuffer(
     ptyId: string,
@@ -155,7 +175,7 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
       !providerModeUnknown &&
       !knownAlternateScreen &&
       !conpty &&
-      !this.headlessTerminals.has(ptyId)
+      !this.headlessEmulatorGate.has(ptyId)
     ) {
       return read
     }
@@ -267,7 +287,10 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
     if (data.length === 0) {
       return { lines: [] }
     }
-    const HeadlessEmulator = await loadHeadlessEmulator()
+    const HeadlessEmulator = await loadHeadlessEmulator().catch(() => null)
+    if (!HeadlessEmulator) {
+      return { lines: [] }
+    }
     const emulator = new HeadlessEmulator({
       cols: snapshot.cols,
       rows: snapshot.rows,

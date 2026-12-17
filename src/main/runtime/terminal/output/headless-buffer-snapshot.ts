@@ -1,3 +1,4 @@
+import { PendingHeadlessTerminal, type HeadlessTerminalModel } from './headless-emulator-gate'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { OrcaRuntimeWithRestoredAgentDialogScreen } from './restored-agent-dialog-screen'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
@@ -19,7 +20,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
   >()
   private readonly headlessExitHolds = new Map<
     string,
-    { count: number; exited: RuntimeHeadlessTerminal | null }
+    { count: number; exited: HeadlessTerminalModel | null }
   >()
 
   protected async serializeHeadlessTerminalBuffer(
@@ -41,7 +42,8 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     // Restore dangling escapes last, after resets, so the next live chunk completes them (#7329).
     pendingEscapeTailAnsi?: string
   } | null> {
-    const state = this.readableHeadlessTerminal(ptyId)
+    const model = this.readableHeadlessTerminal(ptyId)
+    const state = model instanceof PendingHeadlessTerminal ? await model.ready.promise : model
     if (!state) {
       return null
     }
@@ -101,13 +103,17 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     const state = this.readableHeadlessTerminal(ptyId)
     // Why not await writeChain: a reveal must not wait for main to parse a flood backlog.
     // A lagging model may hold older colors than the pane painted before hiding; unknown keeps the pane's.
-    return state && state.outputSequence >= parsedThroughSeq ? state.emulator.colorState : undefined
+    return state &&
+      !(state instanceof PendingHeadlessTerminal) &&
+      state.outputSequence >= parsedThroughSeq
+      ? state.emulator.colorState
+      : undefined
   }
 
   // An exited PTY's held model answers only while no live PTY has taken its id.
-  private readableHeadlessTerminal(ptyId: string): RuntimeHeadlessTerminal | undefined {
+  private readableHeadlessTerminal(ptyId: string): HeadlessTerminalModel | undefined {
     return (
-      this.headlessTerminals.get(ptyId) ??
+      this.headlessEmulatorGate.get(ptyId) ??
       (this.ptysById.get(ptyId)?.connected === true
         ? undefined
         : (this.headlessExitHolds.get(ptyId)?.exited ?? undefined))
@@ -131,50 +137,54 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
       }
       this.headlessExitHolds.delete(ptyId)
       if (hold.exited) {
-        disposeHeadlessEmulator(hold.exited)
+        this.disposeHeldModel(hold.exited)
       }
     }
   }
 
-  protected disposeHeadlessTerminalOnExit(ptyId: string): void {
-    if (this.headlessEmulatorGate.shouldDefer(false)) {
-      this.headlessEmulatorGate.defer(() => this.disposeHeadlessTerminalOnExit(ptyId))
-      return
+  private disposeHeldModel(model: HeadlessTerminalModel): void {
+    if (model instanceof PendingHeadlessTerminal) {
+      this.headlessEmulatorGate.cancel(model)
+    } else {
+      disposeHeadlessEmulator(model)
     }
+  }
+
+  protected disposeHeadlessTerminalOnExit(ptyId: string): void {
     const hold = this.headlessExitHolds.get(ptyId)
-    const state = this.headlessTerminals.get(ptyId)
-    if (!hold || !state) {
+    const model = this.headlessEmulatorGate.get(ptyId)
+    if (!hold || !model) {
       this.disposeHeadlessTerminal(ptyId)
       return
     }
     this.headlessHydrationState.delete(ptyId)
-    // Out of the live map, so a same-id PTY starts fresh; the last hold's release disposes the emulator.
-    this.detachHeadlessTerminal(ptyId, state)
     if (hold.exited) {
-      disposeHeadlessEmulator(hold.exited)
+      this.disposeHeldModel(hold.exited)
     }
-    hold.exited = state
+    hold.exited = model
+    // A held image belongs only to this publication. Never reinsert it under a reused PTY id.
+    if (model instanceof PendingHeadlessTerminal) {
+      this.headlessEmulatorGate.hold(model, (state) => {
+        hold.exited = state
+        if (state) {
+          silenceHeadlessEmulator(state)
+        }
+      })
+    } else {
+      this.headlessTerminals.delete(ptyId)
+      silenceHeadlessEmulator(model)
+    }
   }
 
   protected disposeHeadlessTerminal(ptyId: string): void {
-    if (this.headlessEmulatorGate.shouldDefer(false)) {
-      this.headlessEmulatorGate.defer(() => this.disposeHeadlessTerminal(ptyId))
-      return
-    }
+    this.headlessEmulatorGate.dispose(ptyId)
     this.headlessHydrationState.delete(ptyId)
     const state = this.headlessTerminals.get(ptyId)
-    if (!state) {
-      return
+    if (state) {
+      this.headlessTerminals.delete(ptyId)
+      silenceHeadlessEmulator(state)
+      disposeHeadlessEmulator(state)
     }
-    this.detachHeadlessTerminal(ptyId, state)
-    disposeHeadlessEmulator(state)
-  }
-
-  private detachHeadlessTerminal(ptyId: string, state: RuntimeHeadlessTerminal): void {
-    this.headlessTerminals.delete(ptyId)
-    // Sever reply forwarding before queued writes finish so reused PTY ids cannot receive stale replies.
-    state.emulator.disableQueryReplyForwarding()
-    state.ownership.dispose()
   }
 
   resolveLeafForHandle(handle: string): { ptyId: string | null } | null {
@@ -300,6 +310,11 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     }
     return found?.terminal
   }
+}
+
+function silenceHeadlessEmulator(state: RuntimeHeadlessTerminal): void {
+  state.emulator.disableQueryReplyForwarding()
+  state.ownership.dispose()
 }
 
 function disposeHeadlessEmulator(state: RuntimeHeadlessTerminal): void {

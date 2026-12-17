@@ -1,9 +1,10 @@
-// Spawn and attach load the PTY mirror's emulator before a byte arrives; main tests that feed bytes directly start there too.
+// Existing direct-ingestion tests assume a warm PTY mirror. The gate suite exercises first use.
 import { beforeAll, expect } from 'vitest'
 import { loadHeadlessEmulator } from '../../../../src/main/daemon/emulation/headless-emulator-loader'
 
 beforeAll(async () => {
-  if (expect.getState().testPath?.replaceAll('\\', '/').includes('/src/main/')) {
+  const path = expect.getState().testPath?.replaceAll('\\', '/')
+  if (path?.includes('/src/main/') && !path.endsWith('/headless-emulator-gate.test.ts')) {
     await loadHeadlessEmulator()
   }
 })

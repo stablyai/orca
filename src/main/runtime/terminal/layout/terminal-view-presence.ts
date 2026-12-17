@@ -348,6 +348,6 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
   }
 
   hasHeadlessTerminalState(ptyId: string): boolean {
-    return this.headlessTerminals.has(ptyId)
+    return this.headlessEmulatorGate.has(ptyId)
   }
 }

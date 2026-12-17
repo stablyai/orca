@@ -112,19 +112,19 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
   continueLogReplay?: IncrementalLogReplayContinuation
 }): Promise<IncrementalLogRestore> {
   const { meta, checkpoint, log, wslDistro, continueLogReplay } = opts
-  // Lazy so @xterm/headless stays off desktop boot; only cold restore needs it.
-  const { DurableHistoryReplayEmulator: ReplayEmulator } =
-    await import('./durable-history-replay-emulator')
-  const emulator = new ReplayEmulator({
-    cols: checkpoint?.cols ?? meta.cols,
-    rows: checkpoint?.rows ?? meta.rows,
-    scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
-    wslDistro,
-    windowsPty: historyReplayWindowsPty(meta.resizeModel)
-  })
-  const replay = new ColdRestoreReplayWriter(emulator)
+  let emulator: DurableHistoryReplayEmulator | undefined
+  let replay: ColdRestoreReplayWriter | undefined
   let continuing = false
   try {
+    const { DurableHistoryReplayEmulator } = await import('./durable-history-replay-emulator')
+    emulator = new DurableHistoryReplayEmulator({
+      cols: checkpoint?.cols ?? meta.cols,
+      rows: checkpoint?.rows ?? meta.rows,
+      scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
+      wslDistro,
+      windowsPty: historyReplayWindowsPty(meta.resizeModel)
+    })
+    replay = new ColdRestoreReplayWriter(emulator)
     if (checkpoint) {
       if (
         !(await replay.write(checkpoint.scrollbackAnsi ?? '')) ||
@@ -176,7 +176,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
     // Degrade to checkpoint-only restore instead of failing spawn.
     return { restoreInfo: null, readFailed: true }
   } finally {
-    replay.reportIfSlow(opts.sessionId)
-    emulator.dispose()
+    replay?.reportIfSlow(opts.sessionId)
+    emulator?.dispose()
   }
 }

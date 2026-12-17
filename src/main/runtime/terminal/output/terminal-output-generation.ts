@@ -1,3 +1,4 @@
+import { onHeadlessReady } from './headless-emulator-gate'
 import { OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector } from './terminal-derived-agent-facts'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
@@ -265,12 +266,13 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
       this.providerSnapshotPreferredPtys.delete(ptyId)
     }
 
-    const headless = this.headlessTerminals.get(ptyId)
-    if (headless && !wasInitialized && providerSequence.generation === 'continued') {
+    if (!wasInitialized && providerSequence.generation === 'continued') {
       // Why: daemon bytes can reach main just before spawn resolves. Queue the
       // baseline behind those writes so their emulator sequence is rebased too.
-      headless.writeChain = headless.writeChain.then(() => {
-        headless.outputSequence = synchronizedSequence
+      onHeadlessReady(this.headlessEmulatorGate.get(ptyId), (state) => {
+        state.writeChain = state.writeChain.then(() => {
+          state.outputSequence = synchronizedSequence
+        })
       })
     }
     return synchronizedSequence

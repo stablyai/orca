@@ -1,3 +1,4 @@
+import { PendingHeadlessTerminal } from './headless-emulator-gate'
 import { OrcaRuntimeWithCreatePtyHeadlessTerminalState } from './headless-terminal-state'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type {
@@ -67,6 +68,10 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
   ) {
+    const model = this.headlessEmulatorGate.get(ptyId)
+    if (model instanceof PendingHeadlessTerminal) {
+      await this.headlessEmulatorGate.writes(ptyId)
+    }
     if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
       if (
         (opts.scrollbackRows ?? 0) > 0 &&
