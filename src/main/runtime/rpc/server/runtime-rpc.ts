@@ -18,8 +18,7 @@ export type RuntimeRpcClientActivity = {
 }
 
 export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
-  private readonly stopFollowingSharing: () => void
-  private readonly stopWatchingBots: () => void
+  private stopWatchingShares: () => void
 
   constructor(options: OrcaRuntimeRpcServerOptions, local?: RuntimeRpcLocalServer) {
     super(options, local)
@@ -27,13 +26,31 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
       this.local.pairingAdmin = () => this.ownerPairingAdmin()
       this.runtime.botShareDevices = this
     }
+    this.stopWatchingShares = this.watchShares()
+  }
+
+  override async start(): Promise<void> {
+    if (this.stopping) {
+      this.local.listenerShutdown = new AbortController()
+      this.stopping = false
+      this.stopWatchingShares = this.watchShares()
+    }
+    try {
+      await super.start()
+    } catch (error) {
+      await this.stop()
+      throw error
+    }
+  }
+
+  private watchShares(): () => void {
     // A teammate's view of another's workspace ends with that share, as the owner's view does.
-    this.stopWatchingBots = this.runtime.onBotsWritten(() => {
+    const stopWatchingBots = this.runtime.onBotsWritten(() => {
       const bots = this.runtime.bots.list()
       this.mobileSocketWiring?.closeSockets((socket) => peerViewEnded(socket.device, bots))
     })
     // Sharing off: every teammate's socket closes at once; their devices stay stored for when it's back.
-    this.stopFollowingSharing = onTeamSharingSwitched((on) => {
+    const stopFollowingSharing = onTeamSharingSwitched((on) => {
       if (on) {
         void this.phoneCredentialOutbox.drain()
       } else {
@@ -44,6 +61,10 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
         )
       }
     })
+    return () => {
+      stopFollowingSharing()
+      stopWatchingBots()
+    }
   }
 
   /** Each bot's teammates with a share device on it: who already accepted its share. */
@@ -91,8 +112,8 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
   }
 
   async stop({ keepLocal = false } = {}): Promise<void> {
-    this.stopFollowingSharing()
-    this.stopWatchingBots()
+    this.deviceRegistry?.setOnPairedDevicesChanged(null)
+    this.stopWatchingShares()
     this.mobileDesktopRelay?.dispose()
     this.mobileDesktopRelay = null
     // Fence new exposure and await pending rebind before snapshotting transports, or late wide listeners can leak into cleared arrays (STA-2370).
@@ -123,6 +144,7 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
     } finally {
       // Relay input is fenced before quit; direct auth may still update lastSeen while transports close.
       this.deviceRegistry?.flushPendingLastSeen()
+      this.deviceRegistry = null
       // Direct sockets have closed; relay sockets may still close later, so close() also records who is attached.
       this.clientConnectionLog?.close()
       this.clientConnectionLog = null

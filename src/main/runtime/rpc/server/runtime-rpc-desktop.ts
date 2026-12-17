@@ -36,9 +36,9 @@ export class DesktopRuntimeRpcServer {
     runtime.setAgentSenderPeerKey(() => this.local.peerKey)
     runtime.botShareDevices = {
       getE2EEPublicKey: () => this.local.peerKey,
-      isOwnerDevice: (id) => this.server?.isOwnerDevice(id) ?? false,
-      teammateOfDevice: (id) => this.server?.teammateOfDevice(id) ?? null,
-      reachedAccounts: () => this.server?.reachedAccounts() ?? new Map(),
+      isOwnerDevice: (id) => this.current?.isOwnerDevice(id) ?? false,
+      teammateOfDevice: (id) => this.current?.teammateOfDevice(id) ?? null,
+      reachedAccounts: () => this.current?.reachedAccounts() ?? new Map(),
       mintBotShareOffer: async (ask) => (await this.pairing()).mintBotShareOffer(ask),
       revokeBotShareDevices: async (...args) =>
         (await this.pairing()).revokeBotShareDevices(...args),
@@ -60,7 +60,7 @@ export class DesktopRuntimeRpcServer {
   }
 
   get current(): OrcaRuntimeRpcServer | undefined {
-    return this.server
+    return this.localReady ? this.server : undefined
   }
 
   whenPairingReady(callback: Configure): void {
@@ -72,13 +72,13 @@ export class DesktopRuntimeRpcServer {
   }
 
   start(): Promise<void> {
-    this.assertRunning()
+    this.local.assertRunning()
     this.startup ??= this.startLocalServer().catch(async (error) => {
       const server = this.server
       this.server = undefined
       this.localReady = false
       try {
-        await server?.stop()
+        await server?.stop({ keepLocal: true })
       } finally {
         this.startup = undefined
       }
@@ -96,6 +96,7 @@ export class DesktopRuntimeRpcServer {
           await this.ensurePairing()
           return
         } catch (error) {
+          this.local.assertRunning()
           if (hasExplicitListener(this.options)) {
             throw error
           }
@@ -105,6 +106,7 @@ export class DesktopRuntimeRpcServer {
       await this.local.initializeLocalIdentity()
     })
     this.localReady = true
+    this.server?.activateDeviceRegistry()
     this.notifyReady()
   }
 
@@ -141,26 +143,30 @@ export class DesktopRuntimeRpcServer {
     try {
       server.setMobileDesktopRelayHosts(this.hosts)
       this.configure(server)
-      await server.startWebSocket(() => this.assertPairingAllowed())
+      const failure = await server.startWebSocket(() => this.assertPairingAllowed())
       this.assertPairingAllowed()
-      this.server = server
-      // Only now can the desktop proxy identify the owner's restored pages.
-      if (server.getDeviceRegistry()) {
-        this.options.runtime.republishClientHostedBrowserRows()
+      if (failure) {
+        // Return this request's unavailable reason without caching it for the next demand.
+        return server
       }
-    } catch (error) {
-      this.server = undefined
-      await server.stop({ keepLocal: true })
-      throw error
+      this.server = server
+    } finally {
+      if (!this.server) {
+        await server.stop({ keepLocal: true })
+      }
     }
     // Startup publishes both endpoints together before relay and push start.
-    if (this.localReady && server.getWebSocketEndpoint()) {
+    if (!this.localReady) {
+      return server
+    }
+    if (server.getWebSocketEndpoint()) {
       try {
         this.local.refreshMetadata()
       } catch (error) {
         console.error('[runtime] Failed to publish WebSocket endpoint:', error)
       }
     }
+    server.activateDeviceRegistry()
     this.notifyReady()
     return server
   }
@@ -203,14 +209,8 @@ export class DesktopRuntimeRpcServer {
   }
 
   assertPairingAllowed(): void {
-    this.assertRunning()
+    this.local.assertRunning()
     if (this.deferUntilVeto()) {
-      throw new Error('Runtime RPC server is stopping')
-    }
-  }
-
-  private assertRunning(): void {
-    if (this.stopping || isHostShuttingDown()) {
       throw new Error('Runtime RPC server is stopping')
     }
   }
@@ -222,6 +222,8 @@ export class DesktopRuntimeRpcServer {
     if (!this.localReady || this.loading) {
       await Promise.allSettled([this.startup, this.loading])
     }
-    await (this.server ?? this.local).stop()
+    const server = this.server
+    this.server = undefined
+    await (server ?? this.local).stop()
   }
 }

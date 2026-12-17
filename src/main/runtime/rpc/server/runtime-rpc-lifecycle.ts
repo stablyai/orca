@@ -3,7 +3,8 @@ import {
   loadHostDescriptor,
   publishHostDescriptor
 } from '../../hosts/platform-probe/host-descriptor'
-import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './pairing/e2ee-keypair'
+import { loadOrCreateE2EEKeypair, type StoredE2EEKeypair } from './pairing/e2ee-keypair'
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { ServeNetworkSourceGuardArgs } from './serve-network-source-policy'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
 
@@ -34,8 +35,8 @@ import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
 
 /** Owns discovery, request limits and the Unix socket or named pipe for the entire session. */
 export class RuntimeRpcLocalServer extends RuntimeRpcRequestAdmission {
-  readonly listenerShutdown = new AbortController()
-  keypair?: E2EEKeypair | null
+  listenerShutdown = new AbortController()
+  keypair?: StoredE2EEKeypair | null
   private descriptor?: Awaited<ReturnType<typeof loadHostDescriptor>>
 
   get peerKey(): string | null {
@@ -116,9 +117,15 @@ export class RuntimeRpcLocalServer extends RuntimeRpcRequestAdmission {
     return this.mobileRelayHostCatalog
   }
 
-  async start(prepare?: () => Promise<void>): Promise<void> {
+  assertRunning(): void {
+    if (this.listenerShutdown.signal.aborted || isHostShuttingDown()) {
+      throw new Error('Runtime RPC server is stopping')
+    }
+  }
+
+  async start(prepare: () => Promise<void>): Promise<boolean> {
     if (this.activeTransports.length > 0) {
-      return
+      return false
     }
 
     const transportMeta = createRuntimeTransportMetadata(
@@ -166,13 +173,15 @@ export class RuntimeRpcLocalServer extends RuntimeRpcRequestAdmission {
     this.activeTransports.push(socketTransport)
     this.transports.push(transportMeta)
     try {
-      await prepare?.()
+      await prepare()
+      this.assertRunning()
       this.writeMetadata()
     } catch (error) {
       await this.stop().catch(() => {})
       throw error
     }
     this.watchMetadataOwnership()
+    return true
   }
 
   // Skip contention with a known sibling. The writer rechecks this owner under the lock.

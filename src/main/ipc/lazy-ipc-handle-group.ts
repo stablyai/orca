@@ -13,7 +13,8 @@ export type IpcHandleRegistrar = {
 export function registerLazyIpcHandleGroup(
   channels: readonly string[],
   load: (ipc: IpcHandleRegistrar) => Promise<void>,
-  registrar: IpcHandleRegistrar = ipcMain
+  registrar: IpcHandleRegistrar = ipcMain,
+  shouldCache: () => boolean = () => true
 ): void {
   let loadedHandlers: Map<string, IpcHandleListener> | null = null
   let loadingPromise: Promise<Map<string, IpcHandleListener>> | null = null
@@ -30,11 +31,12 @@ export function registerLazyIpcHandleGroup(
             handlers.set(channel, listener)
           }
         })
-        loadedHandlers = handlers
+        if (shouldCache()) {
+          loadedHandlers = handlers
+        }
         return handlers
-      })().catch((error: unknown) => {
+      })().finally(() => {
         loadingPromise = null
-        throw error
       })
     }
     return loadingPromise

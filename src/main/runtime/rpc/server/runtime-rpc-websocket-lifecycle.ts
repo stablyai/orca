@@ -12,6 +12,7 @@ import { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import { RuntimeRpcWebSocketDispatch } from './runtime-rpc-websocket-dispatch'
 import {
   formatWsEndpoint,
+  type PairingOfferUnavailable,
   WS_BIND_HOST_ALL_INTERFACES,
   WS_BIND_HOST_LOOPBACK
 } from './runtime-rpc-pairing-types'
@@ -19,8 +20,8 @@ import { forgetPeerViewPicks } from '../../../bots/team-share/teammate-peer-view
 import { prepareWebSocketBinding } from './runtime-rpc-lifecycle'
 
 export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
-  start(): Promise<void> {
-    return this.local.start(async () => {
+  async start(): Promise<void> {
+    const started = await this.local.start(async () => {
       try {
         await this.startWebSocket()
       } catch (error) {
@@ -30,9 +31,12 @@ export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
         console.error('[runtime] Failed to start WebSocket transport:', error)
       }
     })
+    if (started) {
+      this.activateDeviceRegistry()
+    }
   }
 
-  async startWebSocket(assertRunning?: () => void): Promise<void> {
+  async startWebSocket(assertRunning?: () => void): Promise<PairingOfferUnavailable | undefined> {
     if (!this.enableWebSocket) {
       return
     }
@@ -44,7 +48,7 @@ export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
     assertRunning?.()
     const identity = this.loadPairingIdentity(storedKeyMatches)
     if (!identity.ok) {
-      return
+      return identity.failure
     }
     this.hostDescriptor = await this.local.publishIdentity()
     assertRunning?.()
@@ -77,6 +81,7 @@ export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
     }
     this.queueRelayPhonesChanged()
     void this.phoneCredentialOutbox.drain()
+    return undefined
   }
 
   // Default to loopback until explicit network pairing or a connected network-reach grant; local-only browser grants (STA-2370) and Relay-only phones (#36632) must never trigger reconnect exposure.

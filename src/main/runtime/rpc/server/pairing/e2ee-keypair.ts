@@ -27,18 +27,26 @@ export type E2EEKeypair = {
   publicKeyB64: string
 }
 
-// Advertise the key derived from the listener's secret, not a mismatched stored public key; leave the file intact.
-function keypairFromSecret(secretKey: Uint8Array, storedPublicKey: Uint8Array): E2EEKeypair {
-  const { publicKey } = nacl.box.keyPair.fromSecretKey(secretKey)
-  if (!Buffer.from(publicKey).equals(Buffer.from(storedPublicKey))) {
-    console.warn(
-      '[e2ee] stored public key does not match the secret key; advertising the derived key'
-    )
-  }
-  return { publicKey, secretKey, publicKeyB64: Buffer.from(publicKey).toString('base64') }
+export type StoredE2EEKeypair = E2EEKeypair & {
+  matchesStoredFields(file: KeypairFile): boolean
 }
 
-export function loadOrCreateE2EEKeypair(userDataPath: string): E2EEKeypair {
+// Legacy files may store a stale public key. Only the derived key is advertised.
+function storedKeypair(
+  keys: nacl.BoxKeyPair,
+  { publicKeyB64, secretKeyB64 }: KeypairFile
+): StoredE2EEKeypair {
+  return {
+    ...keys,
+    publicKeyB64: Buffer.from(keys.publicKey).toString('base64'),
+    matchesStoredFields: (file) =>
+      file.v === KEYPAIR_VERSION &&
+      file.publicKeyB64 === publicKeyB64 &&
+      file.secretKeyB64 === secretKeyB64
+  }
+}
+
+export function loadOrCreateE2EEKeypair(userDataPath: string): StoredE2EEKeypair {
   const filePath = join(userDataPath, KEYPAIR_FILENAME)
 
   if (existsSync(filePath)) {
@@ -50,10 +58,16 @@ export function loadOrCreateE2EEKeypair(userDataPath: string): E2EEKeypair {
       }
       const raw: KeypairFile = JSON.parse(readFileSync(filePath, 'utf-8'))
       if (raw.v === KEYPAIR_VERSION && raw.publicKeyB64 && raw.secretKeyB64) {
-        const publicKey = Uint8Array.from(Buffer.from(raw.publicKeyB64, 'base64'))
+        const publicKey = Buffer.from(raw.publicKeyB64, 'base64')
         const secretKey = Uint8Array.from(Buffer.from(raw.secretKeyB64, 'base64'))
         if (publicKey.length === 32 && secretKey.length === 32) {
-          return keypairFromSecret(secretKey, publicKey)
+          const keys = nacl.box.keyPair.fromSecretKey(secretKey)
+          if (!publicKey.equals(keys.publicKey)) {
+            console.warn(
+              '[e2ee] stored public key does not match the secret key; advertising the derived key'
+            )
+          }
+          return storedKeypair(keys, raw)
         }
       }
     } catch (error) {
@@ -74,7 +88,7 @@ export function loadOrCreateE2EEKeypair(userDataPath: string): E2EEKeypair {
 // A delayed listener must never regenerate or adopt another host's credentials.
 export async function matchesStoredE2EEKeypair(
   userDataPath: string,
-  keypair: E2EEKeypair
+  keypair: StoredE2EEKeypair
 ): Promise<boolean> {
   try {
     const { buffer } = await readNodeFileWithinLimit(
@@ -82,12 +96,7 @@ export async function matchesStoredE2EEKeypair(
       MAX_KEYPAIR_FILE_BYTES,
       { regularFileOnly: true }
     )
-    const file: KeypairFile = JSON.parse(buffer.toString('utf8'))
-    return (
-      file.v === KEYPAIR_VERSION &&
-      file.publicKeyB64 === keypair.publicKeyB64 &&
-      file.secretKeyB64 === Buffer.from(keypair.secretKey).toString('base64')
-    )
+    return keypair.matchesStoredFields(JSON.parse(buffer.toString('utf8')))
   } catch {
     return false
   }
@@ -98,7 +107,7 @@ export function writeNewE2EEKeypair(
   userDataPath: string,
   write: (path: string, value: unknown) => boolean = (path, value) =>
     writeSecureJsonFile(path, value, { durable: 'compatible' })
-): E2EEKeypair {
+): StoredE2EEKeypair {
   const keypair = nacl.box.keyPair()
   const publicKeyB64 = Buffer.from(keypair.publicKey).toString('base64')
   const secretKeyB64 = Buffer.from(keypair.secretKey).toString('base64')
@@ -106,5 +115,5 @@ export function writeNewE2EEKeypair(
   const data: KeypairFile = { v: KEYPAIR_VERSION, publicKeyB64, secretKeyB64 }
   write(join(userDataPath, KEYPAIR_FILENAME), data)
 
-  return { publicKey: keypair.publicKey, secretKey: keypair.secretKey, publicKeyB64 }
+  return storedKeypair(keypair, data)
 }

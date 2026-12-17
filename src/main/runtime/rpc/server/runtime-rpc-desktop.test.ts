@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
 import {
   clearHostQuitPending,
   markHostQuitPending
@@ -174,31 +175,68 @@ it.each(['missing', 'replaced', 'wrong secret', 'wrong public key'])(
       await server.start()
       const publicKey = runtime.botShareDevices!.getE2EEPublicKey()
       expect(publicKey).toBeTruthy()
+      const original = await readFile(file, 'utf8')
+      const ready: string[] = []
+      server.whenPairingReady((active) => ready.push(active.getE2EEPublicKey()!))
       if (change === 'missing') {
         await rm(file)
       } else if (change === 'replaced') {
         writeNewE2EEKeypair(path)
       } else {
-        const saved = JSON.parse(await readFile(file, 'utf8'))
+        const saved = JSON.parse(original)
         saved[change === 'wrong secret' ? 'secretKeyB64' : 'publicKeyB64'] =
           Buffer.alloc(32).toString('base64')
         await writeFile(file, JSON.stringify(saved))
       }
       const before = await readFile(file, 'utf8').catch(() => null)
-      const pairing = await server.pairing()
-      expect(pairing.createPairingOffer({})).toMatchObject({
-        available: false,
-        reason: 'e2ee_key_unavailable'
+      const { authToken, transports } = readRuntimeMetadata(path)!
+      const offer = () =>
+        sendRequest(transports[0]!.endpoint, {
+          id: 'offer',
+          method: 'pairing.createOffer',
+          authToken,
+          params: { scope: 'runtime', address: '127.0.0.1' }
+        })
+      expect(await offer()).toMatchObject({
+        ok: true,
+        result: { available: false, reason: 'e2ee_key_unavailable' }
       })
-      expect(pairing.getWebSocketEndpoint()).toBeNull()
+      expect(server.current).toBeUndefined()
+      expect(ready).toEqual([])
+      expect(readRuntimeMetadata(path)?.transports).toHaveLength(1)
       expect(runtime.botShareDevices!.getE2EEPublicKey()).toBe(publicKey)
       expect(await readFile(file, 'utf8').catch(() => null)).toBe(before)
+
+      await writeFile(file, original)
+      expect(await offer()).toMatchObject({ ok: true, result: { available: true } })
+      expect(ready).toEqual([publicKey])
+      expect(server.current?.getWebSocketEndpoint()).toBeTruthy()
     } finally {
       await server.stop()
       await rm(path, { recursive: true, force: true })
     }
   }
 )
+
+it('advertises the derived key when the original file has a stale public key', async () => {
+  const path = await mkdtemp(join(tmpdir(), 'orca-rpc-'))
+  const server = desktop(path)
+  try {
+    const { publicKeyB64 } = writeNewE2EEKeypair(path)
+    const file = join(path, 'orca-e2ee-keypair.json')
+    const saved = JSON.parse(await readFile(file, 'utf8'))
+    saved.publicKeyB64 = Buffer.alloc(32).toString('base64')
+    await writeFile(file, JSON.stringify(saved))
+    await server.start()
+    expect(server.current).toBeUndefined()
+    const offer = (await server.pairing()).createPairingOffer({ address: '127.0.0.1' })
+    expect(offer.available && parsePairingCode(offer.pairingUrl)?.publicKeyB64).toBe(publicKeyB64)
+    expect(await readFile(file, 'utf8')).toBe(JSON.stringify(saved))
+  } finally {
+    await server.stop()
+    await rm(path, { recursive: true, force: true })
+  }
+})
 
 it('rejects an occupied explicit port and can retry startup after it is released', async () => {
   const path = await mkdtemp(join(tmpdir(), 'orca-rpc-'))
@@ -232,29 +270,37 @@ it('rejects an occupied explicit port and can retry startup after it is released
   }
 })
 
-it('never binds if stop interrupts host descriptor publication', async () => {
-  const path = await mkdtemp(join(tmpdir(), 'orca-rpc-'))
-  const runtime = new OrcaRuntimeService()
-  let attempt: DesktopRuntimeRpcServer['current']
-  const server = new DesktopRuntimeRpcServer(
-    { runtime, userDataPath: path, enableWebSocket: true, wsPort: 0 },
-    null,
-    (candidate) => {
-      attempt = candidate
+it.each([true, false])(
+  'cancels discovery during host descriptor publication with saved device = %s',
+  async (saved) => {
+    const path = await mkdtemp(join(tmpdir(), 'orca-rpc-'))
+    const runtime = new OrcaRuntimeService()
+    let attempt: DesktopRuntimeRpcServer['current']
+    const server = new DesktopRuntimeRpcServer(
+      { runtime, userDataPath: path, enableWebSocket: true, wsPort: 0 },
+      null,
+      (candidate) => {
+        attempt = candidate
+      }
+    )
+    let stopping: Promise<void> | undefined
+    runtime.onBotShareHostKeyReady(() => {
+      stopping = server.stop()
+    })
+    try {
+      if (saved) {
+        new DeviceRegistry(path).addDevice('CLI', 'runtime')
+      }
+      await expect(server.start()).rejects.toThrow('stopping')
+      await stopping
+      expect(readRuntimeMetadata(path)).toBeNull()
+      if (saved) {
+        expect(attempt?.getBoundWebSocketHost()).toBeNull()
+      }
+      expect(server.current).toBeUndefined()
+    } finally {
+      await server.stop()
+      await rm(path, { recursive: true, force: true })
     }
-  )
-  let stopping: Promise<void> | undefined
-  runtime.onBotShareHostKeyReady(() => {
-    stopping = server.stop()
-  })
-  try {
-    new DeviceRegistry(path).addDevice('CLI', 'runtime')
-    await server.start()
-    await stopping
-    expect(attempt?.getBoundWebSocketHost()).toBeNull()
-    expect(server.current).toBeUndefined()
-  } finally {
-    await server.stop()
-    await rm(path, { recursive: true, force: true })
   }
-})
+)

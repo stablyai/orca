@@ -38,6 +38,7 @@ export function registerLazyMobileHandlers(
     }
     return dependencies.consumePendingPairingNotifications(event.sender.id)
   })
+  let cacheHandlers = false
   registerLazyIpcHandleGroup(
     LAZY_MOBILE_CHANNELS,
     async (ipc) => {
@@ -46,6 +47,7 @@ export function registerLazyMobileHandlers(
       const { registerMobileHandlers } = await import('./mobile')
       rpcServer.assertPairingAllowed()
       registerMobileHandlers(server, { getRelayStatus: dependencies.getRelayStatus }, ipc)
+      cacheHandlers = server === rpcServer.current
     },
     {
       handle(channel, listener) {
@@ -58,6 +60,8 @@ export function registerLazyMobileHandlers(
           ipcMain.handle(channel, listener)
         }
       }
-    }
+    },
+    // An unavailable identity answers this invocation only. The next one retries validation.
+    () => cacheHandlers
   )
 }

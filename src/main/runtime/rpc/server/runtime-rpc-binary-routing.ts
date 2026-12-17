@@ -130,17 +130,21 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     this.botShareDevices = identity.ok ? identity.botShareDevices : null
     this.e2eeKeypair = identity.ok ? identity.e2eeKeypair : null
     this.pairingInitializationFailure = identity.ok ? null : identity.failure
-    this.deviceRegistry?.setOnPairedDevicesChanged((change) => {
+    return identity
+  }
+
+  // Restored owner pages can be published once discovery and the desktop proxy are live.
+  activateDeviceRegistry(): void {
+    if (!this.deviceRegistry) {
+      return
+    }
+    this.deviceRegistry.setOnPairedDevicesChanged((change) => {
       if (!change.labelOnly) {
         this.runtime.republishClientHostedBrowserRows()
       }
       this.announcePairedDevicesChanged(change)
     })
-    // Desktop publishes when its device proxy can resolve this server.
-    if (Object.is(this.runtime.botShareDevices, this)) {
-      this.runtime.republishClientHostedBrowserRows()
-    }
-    return identity
+    this.runtime.republishClientHostedBrowserRows()
   }
 
   /** A paired-device change; RuntimeRpcMobileDevices also tells relayed servers. */
