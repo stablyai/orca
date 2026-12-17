@@ -19,10 +19,16 @@ export function withViewerChatTabs(
   }))
 }
 
-/** The chats the sidebar lists: Home always, on any agent, owned or shared, made yet or not; the rest
- *  only with an open tab (an older host doesn't say, so its open chats all list). */
-export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
-  return chats.filter((chat) => !chat.closed && (chat.origin === 'home' || chat.tab !== false))
+/** Home, open tabs (all chats on older hosts), and optionally the viewer's live tabless chats. */
+export function botSidebarListedChats(
+  chats: readonly BotChatTreeChat[],
+  ownLive?: (chat: BotChatTreeChat) => boolean
+): BotChatTreeChat[] {
+  return chats.filter(
+    (chat) =>
+      !chat.closed &&
+      (chat.origin === 'home' || chat.tab !== false || (chat.live !== 'idle' && ownLive?.(chat)))
+  )
 }
 
 /** The viewer's own live lines: 0 while one waits on the owner, 1 while one works. */
@@ -57,12 +63,12 @@ export type BotSidebarWorkspaceLike = {
   botOwner?: { how?: string; released?: true; originChatSessionId?: string }
 }
 
-function workspaceHostKey(workspace: BotSidebarWorkspaceLike): string {
+export function workspaceHostKey(workspace: BotSidebarWorkspaceLike): string {
   return workspace.identity?.executionHostId ?? workspace.hostId ?? LOCAL_EXECUTION_HOST_ID
 }
 
 /** Translates a host emitted by the bot's runtime (`local` means `botHostId`) into viewer host coordinates. */
-function botRuntimeHostToViewer(host: string, botHostId: string): string {
+export function botRuntimeHostToViewer(host: string, botHostId: string): string {
   return host === LOCAL_EXECUTION_HOST_ID ? botHostId : host
 }
 
@@ -183,9 +189,10 @@ export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
   workspaceChats: Readonly<Record<string, string>>,
   lineLive: BotLineLive = EMPTY_LINE_LIVE,
   workspaceChatsByHost?: Readonly<Record<string, string>>,
-  botHostId?: string
+  botHostId?: string,
+  ownLive?: (chat: BotChatTreeChat) => boolean
 ): BotSidebarChatGroup<T>[] {
-  const open = botSidebarListedChats(chats)
+  const open = botSidebarListedChats(chats, ownLive)
   const listed = [
     ...open.filter((chat) => chat.origin === 'home'),
     ...open.filter((chat) => chat.origin !== 'home')

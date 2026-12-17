@@ -1,5 +1,7 @@
 // A bot's chats in the left list with the workspaces their workers made: one model the desktop sidebar
-// and the phone's host list both draw, so order, folds, paging and trailing text never diverge.
+// and the phone's host list share. Desktop opts into live tabless chats and standalone workers.
+import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
+import { botWorkspaceHostKey } from './bot-workspace-chats'
 import { visibleWithOverflow } from '../list-overflow'
 import {
   botChatTreeWorkerIsWorking,
@@ -8,11 +10,14 @@ import {
   type BotChatFold,
   type BotChatTranslate,
   type BotChatTreeChat,
+  type BotChatTreeWorker,
   type ChatFoldCounts
 } from './bot-chat-tree'
 import {
   botLiveWorkspaceIds,
   botSidebarLineNotes,
+  botRuntimeHostToViewer,
+  workspaceHostKey,
   createWorkspaceOriginChatResolver,
   groupBotWorkspacesByChat,
   chatLinesLimit,
@@ -42,7 +47,7 @@ export function botSidebarWorkerPagingLabel(
 
 export type BotSidebarChatView<T> = {
   chat: BotChatTreeChat
-  /** It has workspaces under it, so it folds. */
+  workers: BotChatTreeWorker[]
   foldable: boolean
   open: boolean
   trailing: BotSidebarChatTrailing | null
@@ -68,7 +73,7 @@ export function botListsUnderRow(row: { folded: boolean; hostDown: boolean }): b
   return !row.folded && !row.hostDown
 }
 
-/** A bot's sidebar chats from the host's read: the chats with an open tab, each with its workspaces. */
+/** A bot's sidebar chats from the host's read: listed chats with their workers and workspaces. */
 export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   input: {
     /** In `orderBotChats` order. */
@@ -85,8 +90,13 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     stepsOf: (chatId: string) => number
     /** The viewer's own live lines; one whose chat is not listed moves under Home Chat. */
     lineLive?: BotLineLive
+    liveWork?: {
+      isOwn: (chat: BotChatTreeChat) => boolean
+      childrenOf: (line: T) => readonly T[]
+    }
   } & ({ activeLineId: string | null } | { activeLine: T | undefined })
 ): BotSidebarTree<T> {
+  const { liveWork, botHostId = LOCAL_EXECUTION_HOST_ID } = input
   const lineLive = input.lineLive ?? EMPTY_LINE_LIVE
   const groups = groupBotWorkspacesByChat(
     input.chats,
@@ -94,7 +104,8 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     input.workspaceChats,
     lineLive,
     input.workspaceChatsByHost,
-    input.botHostId
+    botHostId,
+    liveWork?.isOwn
   )
   const liveIds = botLiveWorkspaceIds(input.chats, lineLive)
   // Lines under Home Chat whose own chat is not listed: the viewer's live work from a chat with no tab here.
@@ -104,7 +115,7 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     input.workspaces,
     input.workspaceChats,
     input.workspaceChatsByHost,
-    input.botHostId
+    botHostId
   )
   const moved = (line: T): boolean => {
     const chatId = resolveOriginChat(line)
@@ -114,14 +125,45 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     'activeLine' in input
       ? (line: T) => line === input.activeLine
       : (line: T) => line.id === input.activeLineId
+  const drawn = new Set<string>()
+  if (liveWork) {
+    const visit = (line: T): void => {
+      const key = botWorkspaceHostKey(workspaceHostKey(line), line.id)
+      if (!drawn.has(key)) {
+        drawn.add(key)
+        liveWork.childrenOf(line).forEach(visit)
+      }
+    }
+    for (const group of groups) {
+      group.workspaces.forEach(visit)
+    }
+    // An active workspace outside the groups still appears as a stray.
+    for (const line of input.workspaces) {
+      if (isActiveLine(line)) {
+        visit(line)
+      }
+    }
+  }
+  const covered = (worker: BotChatTreeWorker): boolean => {
+    const id = worker.worktreeId ?? worker.placedWorktreeId
+    const host = botRuntimeHostToViewer(worker.hostId ?? LOCAL_EXECUTION_HOST_ID, botHostId)
+    return id !== undefined && drawn.has(botWorkspaceHostKey(host, id))
+  }
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
-    const foldable = workspaces.length > 0
+    const workers = liveWork
+      ? chat.running.filter(
+          (worker) =>
+            (worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker)) && !covered(worker)
+        )
+      : []
+    const foldable = workspaces.length > 0 || workers.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
     const steps = input.stepsOf(chat.chatId)
     const limit = chatLinesLimit(workspaces, liveIds, steps)
     const page = visibleWithOverflow(workspaces, limit, isActiveLine)
     return {
       chat,
+      workers,
       foldable,
       open,
       trailing: chatTrailing(

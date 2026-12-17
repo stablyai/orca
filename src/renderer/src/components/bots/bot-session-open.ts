@@ -236,17 +236,21 @@ export function openBotSession(
   )
 }
 
+export function openBotChatRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']>): void {
+  // A terminal run has no chat: its terminal is what opens, else its run record.
+  const host = parseExecutionHostId(bot.hostId)
+  if (run.worktreeId && run.paneKey) {
+    revealWorkerPane(run.worktreeId, run.paneKey, host?.kind === 'runtime' ? host.id : undefined)
+  } else {
+    openBotAutomation(bot.hostId, run.automationId, run.runId)
+  }
+}
+
 /** Opens a chat row from the Chats panel inside `workspaceId` (defaulting to the agent's Home). */
 export function openWorkspaceChatRow(bot: Bot, chat: BotChatTreeChat, workspaceId?: string): void {
   const { run } = chat
   if (run) {
-    // A terminal run has no chat: its terminal is what opens, else its run record.
-    const host = parseExecutionHostId(bot.hostId)
-    if (run.worktreeId && run.paneKey) {
-      revealWorkerPane(run.worktreeId, run.paneKey, host?.kind === 'runtime' ? host.id : undefined)
-    } else {
-      openBotAutomation(bot.hostId, run.automationId, run.runId)
-    }
+    openBotChatRun(bot, run)
     return
   }
   const resolved = resolveWorkspaceAction(bot, workspaceId)
