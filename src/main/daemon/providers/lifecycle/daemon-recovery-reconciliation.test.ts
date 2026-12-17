@@ -624,5 +624,174 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
       '[daemon] Daemon process died (pid 9161, code 139) — respawning'
     )
     expect(takeLastDaemonExit(undefined, idUpA)).toBeNull()
+
+    // 8) Quit veto firing mid-recovery MUST serialize behind active recovery so B's exit record is NOT
+    // consumed before preflight/stale-kill inspects it (no double-counting stale_bundle + died_respawn).
+    trackMock.mockClear()
+    const idSerA = id(9171, 1_000, 'ser-veto-A')
+    const idSerB = id(9172, 2_000, 'ser-veto-B')
+    const idSerC = id(9173, 3_000, 'ser-veto-C')
+    const childSerB = new EventEmitter()
+    const inPreflight = Promise.withResolvers<void>()
+    const releasePreflight = Promise.withResolvers<void>()
+    let serStep = 0
+    let sSer!: DaemonSpawner
+    sSer = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        serStep++
+        if (serStep === 1) {
+          return {
+            launchNonce: idSerA.launchNonce,
+            observedIdentity: idSerA,
+            shutdown: async () => {}
+          }
+        }
+        if (serStep === 2) {
+          onIncumbentReplaced?.(idSerA)
+          watchLaunchedDaemonExit(childSerB, idSerB)
+          noteDaemonIncarnationObservedLive(sSer, idSerB)
+          throw new Error('lease B failed during pending quit')
+        }
+        // Step 3: active recovery is mid-preflight inspecting B's exit while quit is vetoed!
+        inPreflight.resolve()
+        await releasePreflight.promise
+        // Veto flush MUST NOT have consumed B's exit record yet!
+        expect(takeLastDaemonExit(undefined, idSerB)?.code).toBe(139)
+        // Re-record exit as if peekDaemonExitRecord had seen code 139 without consuming it:
+        const replayChild = new EventEmitter()
+        watchLaunchedDaemonExit(replayChild, idSerB)
+        replayChild.emit('exit', 139, null)
+        onIncumbentReplaced?.(null)
+        return {
+          launchNonce: idSerC.launchNonce,
+          observedIdentity: idSerC,
+          shutdown: async () => {}
+        }
+      }
+    })
+    await sSer.ensureRunning()
+    const rSer = createCurrentDaemonRespawnHandler(sSer, () => idSerA)
+    markHostQuitPending()
+    await expect(rSer('stale_bundle')).rejects.toThrow('lease B failed during pending quit')
+    childSerB.emit('exit', 139, null)
+    const activeRecovery = rSer('stale_bundle')
+    await inPreflight.promise
+    clearHostQuitPending()
+    await Promise.resolve()
+    await Promise.resolve()
+    // Veto flush stayed queued behind activeRecovery -> 0 events emitted mid-flight!
+    expect(trackMock).not.toHaveBeenCalled()
+    warnSpy.mockClear()
+    releasePreflight.resolve()
+    await activeRecovery
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[daemon] Daemon process died (pid 9172, code 139) — respawning'
+    )
+
+    // 9) Clean code-0 exit on B after lease failure is NOT consumed before owning classification:
+    // intentional fresh launch emits 0 died_respawn, and automatic daemon_died still logs `(pid ..., code 0)`.
+    for (const mode of ['stale_bundle', 'daemon_died'] as const) {
+      trackMock.mockClear()
+      const idC0A = id(9181, 1_000, `c0-lease-A-${mode}`)
+      const idC0B = id(9182, 2_000, `c0-lease-B-${mode}`)
+      const idC0C = id(9183, 3_000, `c0-lease-C-${mode}`)
+      const childC0B = new EventEmitter()
+      let c0Step = 0
+      let sC0!: DaemonSpawner
+      sC0 = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          c0Step++
+          if (c0Step === 1) {
+            return {
+              launchNonce: idC0A.launchNonce,
+              observedIdentity: idC0A,
+              shutdown: async () => {}
+            }
+          }
+          if (c0Step === 2) {
+            onIncumbentReplaced?.(idC0A)
+            watchLaunchedDaemonExit(childC0B, idC0B)
+            noteDaemonIncarnationObservedLive(sC0, idC0B)
+            throw new Error('lease B failed')
+          }
+          return {
+            launchNonce: idC0C.launchNonce,
+            observedIdentity: idC0C,
+            shutdown: async () => {}
+          }
+        }
+      })
+      await sC0.ensureRunning()
+      const rC0 = createCurrentDaemonRespawnHandler(sC0, () => idC0A)
+      await expect(rC0('stale_bundle')).rejects.toThrow('lease B failed')
+      childC0B.emit('exit', 0, null)
+      warnSpy.mockClear()
+      await rC0(mode)
+      if (mode === 'stale_bundle') {
+        expect(trackMock).not.toHaveBeenCalled()
+      } else {
+        expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+        expect(warnSpy).toHaveBeenCalledWith(
+          '[daemon] Daemon process died (pid 9182, code 0) — respawning'
+        )
+      }
+    }
+
+    // 10) Unchanged-connection ensureConnected() (no new hello on connectedListeners) MUST NOT drop
+    // B from uncertainPredecessors -> when C later connects and B exits 139, quit veto still flushes B!
+    trackMock.mockClear()
+    const idUnchA = id(9191, 1_000, 'unchanged-A')
+    const idUnchB = id(9192, 2_000, 'unchanged-B')
+    const idUnchC = id(9193, 3_000, 'unchanged-C')
+    const childUnchB = new EventEmitter()
+    let uStep = 0
+    let sUnch!: DaemonSpawner
+    let uAdapter!: ReturnType<typeof createCurrentDaemonAdapter>
+    sUnch = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        uStep++
+        if (uStep === 1) {
+          return {
+            launchNonce: idUnchA.launchNonce,
+            observedIdentity: idUnchA,
+            shutdown: async () => {}
+          }
+        }
+        onIncumbentReplaced?.(idUnchA)
+        watchLaunchedDaemonExit(childUnchB, idUnchB)
+        vi.spyOn(uAdapter['client'], 'getDaemonIdentity').mockReturnValue(idUnchB)
+        uAdapter['client'].connectedListeners.eachIsolated((listener) => listener())
+        throw new Error('lease B failed')
+      }
+    })
+    const uInfo = await sUnch.ensureRunning()
+    uAdapter = createCurrentDaemonAdapter(sUnch, uInfo, dir, join(dir, 'history'))
+    vi.spyOn(uAdapter['client'], 'ensureConnected').mockResolvedValue(undefined)
+    vi.spyOn(uAdapter['client'], 'notify').mockImplementation(() => true)
+    const rUnch = createCurrentDaemonRespawnHandler(sUnch, () => idUnchA)
+    markHostQuitPending()
+    await expect(rUnch('stale_bundle')).rejects.toThrow('lease B failed')
+    // Stale unchanged-connection ensureConnected() (no connectedListeners hello!) must NOT clear uncertain B.
+    await uAdapter['ensureConnected']()
+    // C connects later via real connectedListeners hello, then B exits 139 -> quit veto MUST flush B!
+    vi.spyOn(uAdapter['client'], 'getDaemonIdentity').mockReturnValue(idUnchC)
+    uAdapter['client'].connectedListeners.eachIsolated((listener) => listener())
+    childUnchB.emit('exit', 139, null)
+    warnSpy.mockClear()
+    clearHostQuitPending()
+    await Promise.resolve()
+    await Promise.resolve()
+    uAdapter.dispose()
+    expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[daemon] Daemon process died (pid 9192, code 139) — respawning'
+    )
+    expect(takeLastDaemonExit(undefined, idUnchB)).toBeNull()
   })
 })

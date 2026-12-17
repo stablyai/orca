@@ -34,6 +34,7 @@ export function getDeathTracker(spawner: DaemonSpawner): DaemonDeathTracker {
       lastObservedLive: null,
       observedDuringRecovery: null,
       tail: Promise.resolve(),
+      recoveryInFlight: false,
       completedRecoverySeq: 0,
       vetoFlushScheduled: false
     }

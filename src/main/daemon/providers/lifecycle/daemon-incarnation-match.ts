@@ -31,6 +31,8 @@ export type DaemonDeathTracker = {
   observedDuringRecovery: ObservedIncarnation[] | null
   /** Per-spawner serialization tail from handle snapshot through lease transfer and tracker update. */
   tail: Promise<void>
+  /** True while a serialized recovery operation is actively running on this spawner. */
+  recoveryInFlight: boolean
   /** Incremented whenever a serialized recovery completes with a live handle. */
   completedRecoverySeq: number
   /** Guard so reversible quit/uninstall vetoes schedule at most one pending flush continuation. */

@@ -75,12 +75,22 @@ function scheduleVetoFlush(tracker: DaemonDeathTracker, ignoreRestartFence = fal
   }
   tracker.vetoFlushScheduled = true
   void reversibleFence.finally(() => {
-    tracker.vetoFlushScheduled = false
-    if (!isTelemetryDeferred()) {
-      emitEligibleTelemetry(tracker)
+    const flush = (): void => {
+      tracker.vetoFlushScheduled = false
+      if (!isTelemetryDeferred()) {
+        emitEligibleTelemetry(tracker)
+      } else {
+        // Another reversible fence (e.g. restart/quit/validation) may still be open.
+        scheduleVetoFlush(tracker)
+      }
+    }
+    if (tracker.recoveryInFlight) {
+      // Never consume exit records or flush mid-recovery while stale-kill/preflight is inspecting them.
+      void runSerializedQueue(tracker, async () => {
+        flush()
+      })
     } else {
-      // Another reversible fence (e.g. restart/quit/validation) may still be open.
-      scheduleVetoFlush(tracker)
+      flush()
     }
   })
 }
@@ -151,110 +161,115 @@ export function createCurrentDaemonRespawnHandler(
         : null
 
     return runSerializedQueue(tracker, async () => {
-      if (spawner.getShutdownGeneration() !== entryShutdownGen || isAdapterClosed?.() === true) {
-        throw new Error('Daemon respawn canceled during shutdown')
-      }
-      if (isDaemonRestartInFlight()) {
-        // Carry a still-unretired observed death into restart reconciliation unless an earlier call already recovered it.
-        if (
-          reason === 'daemon_died' &&
-          tracker.completedRecoverySeq === entryRecoverySeq &&
-          observedAtCall &&
-          (!observedAtCall.key || !tracker.retiredKeys.has(observedAtCall.key))
-        ) {
-          recordPendingDeath(tracker, observedAtCall)
-        }
-        throw new LocalPtyProviderChangedError()
-      }
-      const launchSignal = getHostDaemonLaunchSignal()
-
-      if (reason !== 'daemon_died') {
-        return runIntentionalDaemonReplacement({
-          spawner,
-          tracker,
-          reason,
-          entryShutdownGen,
-          launchSignal,
-          getLastAuthenticatedIdentity,
-          flushOrDeferEligibleTelemetry
-        })
-      }
-
-      const currentHandleInc = incarnationFromHandle(spawner.getHandle())
-      // Coalesce duplicate death reports if an earlier queued recovery already succeeded and installed a live handle.
-      if (tracker.completedRecoverySeq !== entryRecoverySeq && currentHandleInc) {
-        return undefined
-      }
-
-      const authInc = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
-      promoteConfirmedUncertainPredecessors(tracker)
-      const pendingBefore = [...tracker.pending]
-      const activeBefore = selectActiveIncarnation(currentHandleInc, authInc, tracker)
-      recordPendingDeath(tracker, activeBefore)
-      spawner.resetHandle()
-
-      const provenReplacedThisCall: ObservedIncarnation[] = []
-      const observedDuringCall: ObservedIncarnation[] = []
-      tracker.observedDuringRecovery = observedDuringCall
-
+      tracker.recoveryInFlight = true
       try {
-        await spawner.ensureRunning(undefined, undefined, undefined, {
-          onIncumbentReplaced: (incumbent) => {
-            if (incumbent) {
-              provenReplacedThisCall.push(incarnationFromOwner(incumbent))
-              retireProvenIncarnation(tracker, incumbent, { matchOnly: true })
-            }
+        if (spawner.getShutdownGeneration() !== entryShutdownGen || isAdapterClosed?.() === true) {
+          throw new Error('Daemon respawn canceled during shutdown')
+        }
+        if (isDaemonRestartInFlight()) {
+          // Carry a still-unretired observed death into restart reconciliation unless an earlier call already recovered it.
+          if (
+            reason === 'daemon_died' &&
+            tracker.completedRecoverySeq === entryRecoverySeq &&
+            observedAtCall &&
+            (!observedAtCall.key || !tracker.retiredKeys.has(observedAtCall.key))
+          ) {
+            recordPendingDeath(tracker, observedAtCall)
           }
-        })
-      } catch (error) {
+          throw new LocalPtyProviderChangedError()
+        }
+        const launchSignal = getHostDaemonLaunchSignal()
+
+        if (reason !== 'daemon_died') {
+          return await runIntentionalDaemonReplacement({
+            spawner,
+            tracker,
+            reason,
+            entryShutdownGen,
+            launchSignal,
+            getLastAuthenticatedIdentity,
+            flushOrDeferEligibleTelemetry
+          })
+        }
+
+        const currentHandleInc = incarnationFromHandle(spawner.getHandle())
+        // Coalesce duplicate death reports if an earlier queued recovery already succeeded and installed a live handle.
+        if (tracker.completedRecoverySeq !== entryRecoverySeq && currentHandleInc) {
+          return undefined
+        }
+
+        const authInc = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
+        promoteConfirmedUncertainPredecessors(tracker)
+        const pendingBefore = [...tracker.pending]
+        const activeBefore = selectActiveIncarnation(currentHandleInc, authInc, tracker)
+        recordPendingDeath(tracker, activeBefore)
+        spawner.resetHandle()
+
+        const provenReplacedThisCall: ObservedIncarnation[] = []
+        const observedDuringCall: ObservedIncarnation[] = []
+        tracker.observedDuringRecovery = observedDuringCall
+
+        try {
+          await spawner.ensureRunning(undefined, undefined, undefined, {
+            onIncumbentReplaced: (incumbent) => {
+              if (incumbent) {
+                provenReplacedThisCall.push(incarnationFromOwner(incumbent))
+                retireProvenIncarnation(tracker, incumbent, { matchOnly: true })
+              }
+            }
+          })
+        } catch (error) {
+          if (tracker.observedDuringRecovery === observedDuringCall) {
+            tracker.observedDuringRecovery = null
+          }
+          promoteConfirmedUncertainPredecessors(tracker)
+          const isNormalFailure =
+            !(error instanceof DaemonCrashLoopError) &&
+            !isLaunchCancellationError(error, launchSignal) &&
+            spawner.getShutdownGeneration() === entryShutdownGen
+          recheckAbnormalIncarnations(
+            tracker,
+            [activeBefore, ...pendingBefore, ...observedDuringCall, tracker.lastObservedLive],
+            provenReplacedThisCall,
+            null,
+            { eligibleForFlush: isNormalFailure, retainSuperseded: true }
+          )
+          if (isNormalFailure) {
+            markPendingEligibleForFlush(tracker)
+          }
+          if (spawner.getShutdownGeneration() === entryShutdownGen) {
+            flushOrDeferEligibleTelemetry(tracker)
+          }
+          throw error
+        }
         if (tracker.observedDuringRecovery === observedDuringCall) {
           tracker.observedDuringRecovery = null
         }
+
+        const nextHandle = spawner.getHandle()
+        const release = takeDaemonAdoptionLeaseRelease(nextHandle)
+        if (spawner.getShutdownGeneration() !== entryShutdownGen) {
+          release?.()
+          throw new Error('Daemon respawn canceled during shutdown')
+        }
+        const nextInc = incarnationFromHandle(nextHandle)
+        tracker.completedRecoverySeq++
+        dropReadoptedSurvivor(tracker, nextHandle, nextInc)
         promoteConfirmedUncertainPredecessors(tracker)
-        const isNormalFailure =
-          !(error instanceof DaemonCrashLoopError) &&
-          !isLaunchCancellationError(error, launchSignal) &&
-          spawner.getShutdownGeneration() === entryShutdownGen
         recheckAbnormalIncarnations(
           tracker,
           [activeBefore, ...pendingBefore, ...observedDuringCall, tracker.lastObservedLive],
           provenReplacedThisCall,
-          null,
-          { eligibleForFlush: isNormalFailure, retainSuperseded: true }
+          nextInc,
+          { eligibleForFlush: true }
         )
-        if (isNormalFailure) {
-          markPendingEligibleForFlush(tracker)
-        }
-        if (spawner.getShutdownGeneration() === entryShutdownGen) {
-          flushOrDeferEligibleTelemetry(tracker)
-        }
-        throw error
+        markPendingEligibleForFlush(tracker)
+        flushOrDeferEligibleTelemetry(tracker)
+        reviveObservedIncarnation(tracker, nextInc)
+        return release
+      } finally {
+        tracker.recoveryInFlight = false
       }
-      if (tracker.observedDuringRecovery === observedDuringCall) {
-        tracker.observedDuringRecovery = null
-      }
-
-      const nextHandle = spawner.getHandle()
-      const release = takeDaemonAdoptionLeaseRelease(nextHandle)
-      if (spawner.getShutdownGeneration() !== entryShutdownGen) {
-        release?.()
-        throw new Error('Daemon respawn canceled during shutdown')
-      }
-      const nextInc = incarnationFromHandle(nextHandle)
-      tracker.completedRecoverySeq++
-      dropReadoptedSurvivor(tracker, nextHandle, nextInc)
-      promoteConfirmedUncertainPredecessors(tracker)
-      recheckAbnormalIncarnations(
-        tracker,
-        [activeBefore, ...pendingBefore, ...observedDuringCall, tracker.lastObservedLive],
-        provenReplacedThisCall,
-        nextInc,
-        { eligibleForFlush: true }
-      )
-      markPendingEligibleForFlush(tracker)
-      flushOrDeferEligibleTelemetry(tracker)
-      reviveObservedIncarnation(tracker, nextInc)
-      return release
     })
   }
 }

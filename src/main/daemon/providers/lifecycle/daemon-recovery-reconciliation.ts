@@ -56,9 +56,7 @@ export function promoteConfirmedUncertainPredecessors(
       recordPendingDeath(tracker, candidate, {
         eligibleForFlush: candidate.eligibleForFlush === true || options?.eligibleForFlush === true
       })
-    } else if (kind === 'clean') {
-      takeLastDaemonExit(undefined, match)
-    } else {
+    } else if (kind !== 'clean') {
       stillUncertain.push(candidate)
     }
   }
