@@ -38,6 +38,11 @@ export class WslBridgePtyPresence {
     return false
   }
 
+  /** Empty for an unnamed WSL distro, undefined for a PTY outside the bridge. */
+  distroKeyForPty(ptyId: string): string | undefined {
+    return this.distroByPty.get(ptyId)
+  }
+
   count(distro: string): number {
     const key = wslHookRelayStateKey(distro)
     let live = 0

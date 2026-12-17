@@ -9,6 +9,7 @@ import {
   installClaudeObservedConfigDirs,
   installClaudeProfileEnvironment
 } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeStatusLineTarget } from '../../agent-hooks/observations/claude-statusline-target'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import {
   affectsAccountCatalog,
@@ -110,10 +111,14 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
 
   let claudeSelectionRevision = 0
   setStatusLine((event) => {
+    const source = claudeStatusLineTarget(event.paneKey)
+    if (!source) {
+      return
+    }
     const revision = claudeSelectionRevision
     onDemand(({ rateLimits }) => {
       if (revision === claudeSelectionRevision) {
-        rateLimits.ingestLiveClaudeRateLimits(event)
+        rateLimits.ingestLiveClaudeRateLimits(event, source)
       }
     })
   })

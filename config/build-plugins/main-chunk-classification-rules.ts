@@ -190,6 +190,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/updater/releases/updater-release-policy.ts',
   // Helpers lazy-bots shares with workspace and remote; inside it they would load every bot module.
   '/src/shared/concurrency/coalescing-keyed-runner.ts',
+  '/src/shared/markdown/markdown-glob-stars.ts',
   // Chat status lines the Google setup cards share with lazy-bots and orchestration-db cards.
   '/src/main/bots/bot-chat-status-line.ts',
   // Boot agentSession.availability, preflight RPCs and plugin workspace names; inside

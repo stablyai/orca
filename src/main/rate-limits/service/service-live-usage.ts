@@ -3,6 +3,7 @@ import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
 import type {
   ProviderRateLimits,
+  RateLimitRuntimeTarget,
   RateLimitWindow
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
@@ -30,6 +31,21 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
   protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
 
+  protected acceptRawClaudeRateLimits(
+    event: ClaudeStatusLineRateLimits,
+    source: RateLimitRuntimeTarget
+  ): void {
+    // An unnamed default WSL target must still resolve to the reporting pane's distro.
+    const account = this.lastClaudeAuthSnapshot?.readingAccount
+    if (
+      source.runtime !== (account?.runtime ?? 'host') ||
+      source.wslDistro !== (account?.wslDistro?.toLowerCase() ?? null)
+    ) {
+      return
+    }
+    this.acceptLiveClaudeRateLimits(event)
+  }
+
   protected acceptLiveClaudeRateLimits(
     event: ClaudeStatusLineRateLimits,
     slot?: LiveUsageAccount
@@ -43,7 +59,6 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
           readingAccount: slot.account
         }
       : this.lastClaudeAuthSnapshot
-    // Raw status-line receipts carry no launch revision and stay scoped to the selected home.
     if (
       !snapshot ||
       this.publicationStopped ||
@@ -68,7 +83,11 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         : null
     const now = Date.now()
     const reportHome =
-      slot && configDir ? (liveUsageHomeKey(configDir) ?? configDir) : snapshot.configDir
+      snapshot.readingAccount?.runtime === 'wsl'
+        ? (snapshot.home ?? null)
+        : slot && configDir
+          ? (liveUsageHomeKey(configDir) ?? configDir)
+          : snapshot.configDir
     // Pair paneKey with sessionId so a conversation resumed in two panes cannot interleave into a fake reset.
     const reporterKey = event.sessionId
       ? event.paneKey

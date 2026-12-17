@@ -1,6 +1,11 @@
 import { join, resolve } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, assert, expect, it, vi } from 'vitest'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { readClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { wslBridgePtyPresence } from '../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
+import { paneKeyPtyId, ptyPaneKey, rememberPaneKeyForPty } from '../../ipc/pty/pane/key-state'
+import { ptyOwnership } from '../../ipc/pty/provider/ownership-state'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import { UsageReadingsStore } from '../readings/usage-readings-store'
 import { RateLimitService } from './rate-limit-service'
@@ -70,5 +75,73 @@ it('drops a queued receipt after an account switch even when the folder is reuse
     expect((await limits.getState()).claude).toBeNull()
   } finally {
     limits.stop()
+  }
+})
+
+const ubuntu = { runtime: 'wsl', wslDistro: 'Ubuntu' } as const
+const ubuntuAuth: ClaudeRuntimeAuthPreparation = {
+  ...ubuntu,
+  configDir: '//wsl.localhost/Ubuntu/home/demo/.claude',
+  envPatch: {},
+  provenance: 'wsl:Ubuntu:system',
+  readingAccount: { ...ubuntu, accountId: null }
+}
+
+it('does not replay a cold Windows System Default report into the selected WSL account', async () => {
+  vi.stubEnv('CLAUDE_CONFIG_DIR', undefined)
+  const limits = service()
+  limits.setClaudeFetchTarget(ubuntu)
+  limits.setClaudeAuthPreparationResolver(async () => ubuntuAuth)
+  try {
+    const report = readClaudeStatusLineRateLimits({
+      fields: { configDir: '', paneKey: 'windows-pane' },
+      payload: { rate_limits: { five_hour: { used_percentage: 91 } } }
+    })
+    assert(report)
+    limits.ingestLiveClaudeRateLimits(report)
+    expect((await limits.getState()).claude).toBeNull()
+  } finally {
+    limits.stop()
+  }
+})
+
+it('matches each pane to the resolved default distro before and after auth', async () => {
+  vi.stubEnv('CLAUDE_CONFIG_DIR', home)
+  const limits = service()
+  limits.setClaudeFetchTarget({ runtime: 'wsl' })
+  const ready = Promise.withResolvers<ClaudeRuntimeAuthPreparation>()
+  limits.setClaudeAuthPreparationResolver(() => ready.promise)
+  const paneKey = 'tab:2accf54f-8f99-4f9b-8ffa-8ab707d9495e'
+  const ptyId = 'claude-usage'
+  const post = (percent: number) =>
+    limits.ingestLiveClaudeRateLimits({
+      paneKey,
+      configDir: null,
+      fiveHour: { used_percentage: percent },
+      sevenDay: null
+    })
+  try {
+    rememberPaneKeyForPty(ptyId, paneKey)
+    ptyOwnership.set(ptyId, LOCAL_EXECUTION_HOST_ID)
+    wslBridgePtyPresence.noteLive(ptyId, 'Debian')
+    post(83)
+    wslBridgePtyPresence.noteLive(ptyId, 'ubuntu')
+    post(32)
+    ready.resolve(ubuntuAuth)
+    expect((await limits.getState()).claude).toMatchObject({
+      session: { usedPercent: 32 },
+      usageMetadata: { readingAccount: { runtime: 'wsl', wslDistro: 'Ubuntu', accountId: null } }
+    })
+    wslBridgePtyPresence.noteLive(ptyId, null)
+    post(75)
+    wslBridgePtyPresence.noteExited(ptyId)
+    post(91)
+    expect((await limits.getState()).claude?.session?.usedPercent).toBe(32)
+  } finally {
+    limits.stop()
+    wslBridgePtyPresence.noteExited(ptyId)
+    ptyOwnership.delete(ptyId)
+    ptyPaneKey.delete(ptyId)
+    paneKeyPtyId.delete(paneKey)
   }
 })
