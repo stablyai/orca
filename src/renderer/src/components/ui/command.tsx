@@ -19,6 +19,7 @@ import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-ke
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { DialogOverlay } from '@/components/ui/dialog'
 import { observeCommandPaletteScrollbarGutter } from './command-palette-gutter'
+import { SWITCHER_SEARCH } from './switcher-search'
 import {
   COMMAND_ITEM_BASE_CLASS,
   commandGroupVariants,
@@ -189,8 +190,7 @@ export function CommandInput({
         variant === 'menu' && 'h-8 py-0 text-[13px]',
         variant === 'pill' && 'h-full py-0 text-[13px]',
         variant === 'picker' && 'h-full py-0 text-[13px]',
-        variant === 'switcher' &&
-          'h-9 min-w-0 flex-1 rounded-none py-0 text-[13px] leading-[18.57px]',
+        variant === 'switcher' && SWITCHER_SEARCH.input,
         className
       )}
       {...props}
@@ -210,9 +210,7 @@ export function CommandInput({
   return (
     <div
       className={cn(
-        variant === 'switcher'
-          ? 'flex h-[38px] shrink-0 items-center gap-2 border-b border-border bg-transparent px-[11px] py-0'
-          : commandInputVariants({ variant }),
+        variant === 'switcher' ? SWITCHER_SEARCH.row : commandInputVariants({ variant }),
         wrapperClassName
       )}
       data-cmdk-input-wrapper=""
@@ -222,7 +220,7 @@ export function CommandInput({
           'mr-2 h-4 w-4 shrink-0 opacity-50',
           variant === 'menu' && 'hidden',
           variant === 'pill' && 'mr-2 size-3.5 text-muted-foreground opacity-70',
-          variant === 'switcher' && 'mr-0 size-3.5 opacity-50',
+          variant === 'switcher' && SWITCHER_SEARCH.icon,
           variant === 'palette' && 'mr-3 text-muted-foreground/60 opacity-100',
           variant === 'picker' && 'size-3.5 text-muted-foreground opacity-100',
           iconClassName

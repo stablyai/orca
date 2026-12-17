@@ -133,28 +133,6 @@ function openMenu(): void {
 }
 
 describe('SourceControlChangeScopeBar menu', () => {
-  it('offers scopes as radio items, starts on the checked one and returns focus on Escape', async () => {
-    renderBar()
-    openMenu()
-    const all = await screen.findByRole('menuitemradio', { name: /All changes/ })
-    expect(all.getAttribute('aria-checked')).toBe('true')
-    await waitFor(() => expect(document.activeElement).toBe(all))
-    expect(
-      screen.getByRole('menuitemradio', { name: /Uncommitted/ }).getAttribute('aria-checked')
-    ).toBe('false')
-    expect(screen.getByText('Commits on this branch')).toBeTruthy()
-
-    fireEvent.keyDown(all, { key: 'ArrowDown' })
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        screen.getByRole('menuitemradio', { name: /Uncommitted/ })
-      )
-    )
-    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
-    expect(document.activeElement).toBe(screen.getByTestId('source-control-change-scope-trigger'))
-  })
-
   it('supports keyboard entry, typing and exit through the commit filter', async () => {
     renderBar({
       summary: { ...READY, commitsAhead: 12 },
@@ -173,51 +151,32 @@ describe('SourceControlChangeScopeBar menu', () => {
     })
     const trigger = screen.getByTestId('source-control-change-scope-trigger')
     fireEvent.keyDown(trigger, { key: 'ArrowDown' })
-    const all = await screen.findByRole('menuitemradio', { name: /All changes/ })
-    await waitFor(() => expect(document.activeElement).toBe(all))
-    const uncommitted = screen.getByRole('menuitemradio', { name: /Uncommitted/ })
-    fireEvent.keyDown(all, { key: 'ArrowDown' })
-    await waitFor(() => expect(document.activeElement).toBe(uncommitted))
-    const filter = screen.getByRole('textbox', { name: 'Filter commits' })
-    fireEvent.keyDown(uncommitted, { key: 'ArrowDown' })
+    const filter = await screen.findByRole('textbox', { name: 'Filter commits' })
     await waitFor(() => expect(document.activeElement).toBe(filter))
     fireEvent.keyDown(filter, { key: 'C' })
     fireEvent.change(filter, { target: { value: 'Change 12' } })
     expect(document.activeElement).toBe(filter)
     expect(screen.queryByRole('menuitemradio', { name: /^Change 1\b/ })).toBeNull()
-    const commit = screen.getByRole('menuitemradio', { name: /^Change 12/ })
+    const all = screen.getByRole('menuitemradio', { name: /All commits/ })
     fireEvent.keyDown(filter, { key: 'ArrowDown' })
-    await waitFor(() => expect(document.activeElement).toBe(commit))
-    fireEvent.keyDown(commit, { key: 'ArrowUp' })
-    await waitFor(() => expect(document.activeElement).toBe(filter))
-    fireEvent.keyDown(filter, { key: 'ArrowUp' })
-    await waitFor(() => expect(document.activeElement).toBe(uncommitted))
-    fireEvent.keyDown(uncommitted, { key: 'ArrowDown' })
+    await waitFor(() => expect(document.activeElement).toBe(all))
+    fireEvent.keyDown(all, { key: 'ArrowUp' })
     await waitFor(() => expect(document.activeElement).toBe(filter))
     fireEvent.keyDown(filter, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     expect(document.activeElement).toBe(trigger)
 
-    openMenu()
-    const reopenedFilter = await screen.findByRole<HTMLInputElement>('textbox', {
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    const reopened = await screen.findByRole<HTMLInputElement>('textbox', {
       name: 'Filter commits'
     })
-    expect(reopenedFilter.value).toBe('')
-  })
-
-  it('shows a picked commit with its meta line and returns to All changes with ×', async () => {
-    renderBar()
-    openMenu()
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Retire PR recovery/ }))
-    const trigger = screen.getByTestId('source-control-change-scope-trigger')
-    await waitFor(() => expect(trigger.textContent).toContain('Retire PR recovery epochs'))
-    expect(screen.getByTestId('source-control-change-scope').textContent).toContain(
-      '191266b · Jinjing'
+    expect(reopened.value).toBe('')
+    fireEvent.change(reopened, { target: { value: 'Change 12' } })
+    fireEvent.keyDown(reopened, { key: 'Enter' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(screen.getByTestId('source-control-change-scope-trigger').textContent).toContain(
+      'Change 12'
     )
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show all changes' }))
-    expect(trigger.textContent).toContain('All changes')
-    expect(screen.queryByRole('button', { name: 'Show all changes' })).toBeNull()
   })
 
   it('retries a failed refresh even when cached history remains available', async () => {
@@ -225,40 +184,5 @@ describe('SourceControlChangeScopeBar menu', () => {
     openMenu()
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Retry' }))
     expect(calls.refreshGitHistory).toHaveBeenCalledWith({ wakeWslDistro: true })
-  })
-})
-
-describe('SourceControlChangeScopeBar summary', () => {
-  it('reads no rows for a closed menu on a picked commit, and counts them once the menu opens', async () => {
-    let rowReads = 0
-    const counted = (path: string): ScopeRow => ({
-      status: 'modified',
-      added: 1,
-      removed: 0,
-      get path() {
-        rowReads += 1
-        return path
-      }
-    })
-    renderBar({
-      initialScope: {
-        kind: 'commit',
-        commit: COMMIT,
-        pickedBaseOid: 'b1',
-        pickedFromBranchPage: true
-      },
-      // a.ts is both uncommitted and on the branch: All changes counts it once.
-      entries: [counted('a.ts')],
-      branchEntries: [counted('a.ts'), counted('b.ts')]
-    })
-    expect(rowReads).toBe(0)
-
-    openMenu()
-    expect(
-      (await screen.findByRole('menuitemradio', { name: /All changes/ })).textContent
-    ).toContain('2 files · 1 commit')
-    expect(screen.getByRole('menuitemradio', { name: /Uncommitted/ }).textContent).toContain(
-      '1 file'
-    )
   })
 })

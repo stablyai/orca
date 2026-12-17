@@ -65,7 +65,15 @@ export const menuItemVariants = cva(
 
 /** Checkbox and radio rows: inset to leave room for the indicator at the left edge. */
 export const menuIndicatorItemVariants = cva(
-  ['relative', ROW_BASE, ROW_FOCUS, ROW_DISABLED, "[&_svg:not([class*='size-'])]:size-3.5"],
+  [
+    'relative',
+    ROW_BASE,
+    ROW_FOCUS,
+    ROW_DISABLED,
+    // The row Enter picks from a menu's search, as on dropdown items.
+    'data-[search-default]:bg-black/8 dark:data-[search-default]:bg-white/14',
+    "[&_svg:not([class*='size-'])]:size-3.5"
+  ],
   {
     variants: { density: INDICATOR_ROW_DENSITY },
     defaultVariants: { density: 'default' }

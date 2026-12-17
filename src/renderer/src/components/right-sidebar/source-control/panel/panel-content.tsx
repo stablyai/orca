@@ -113,9 +113,11 @@ export function SourceControlPanelContent({
     normalizedFilter,
     stickyFilterActive
   )
-  const commitSurfaceShown =
-    scopeKind !== 'commit' &&
-    shouldRenderCommitArea(unresolvedConflicts.length, conflictOperation, recovery.supported)
+  const commitSurfaceShown = shouldRenderCommitArea(
+    unresolvedConflicts.length,
+    conflictOperation,
+    recovery.supported
+  )
   const showGenericEmptyState =
     scopeKind === 'all' &&
     statusReadError === undefined &&
@@ -243,18 +245,6 @@ export function SourceControlPanelContent({
           workingTreeAbsentPaths={workingTreeAbsentPaths}
         />
       )}
-
-      {scopeKind === 'uncommitted' &&
-      !hasUncommittedEntries &&
-      !normalizedFilter &&
-      statusReadError === undefined ? (
-        <div className="px-4 py-3 text-xs text-muted-foreground">
-          {t(
-            'auto.components.right.sidebar.SourceControl.scopeNoUncommitted',
-            'No uncommitted changes.'
-          )}
-        </div>
-      ) : null}
 
       {scopeKind === 'all' &&
       shouldShowSourceControlCompareUnavailableCard(

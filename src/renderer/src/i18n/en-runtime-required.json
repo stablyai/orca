@@ -527,11 +527,7 @@
             "discardStagedKeptWorktree_one": "Unstaged {{count}} file without changing its working copy",
             "discardStagedKeptWorktree_other": "Unstaged {{count}} files without changing their working copies",
             "noteCount_one": "{{count}} note",
-            "noteCount_other": "{{count}} notes",
-            "scopeCommitCount_one": "{{count}} commit",
-            "scopeCommitCount_other": "{{count}} commits",
-            "scopeFileCount_one": "{{count}} file",
-            "scopeFileCount_other": "{{count}} files"
+            "noteCount_other": "{{count}} notes"
           },
           "checks": {
             "panel": {
