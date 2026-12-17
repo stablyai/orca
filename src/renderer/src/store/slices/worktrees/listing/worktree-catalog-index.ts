@@ -1,3 +1,4 @@
+import { linkOf, type Keyed } from '../../../record-transitions/keyed-record-transitions'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AppState } from '../../../types'
 
@@ -131,22 +132,37 @@ export function getIndexedWorktreeById(
   return getWorktreeSnapshot(worktreesByRepo).worktreeMap.get(worktreeId)
 }
 
-const hasAnyWorktreesCache = new WeakMap<AppState['worktreesByRepo'], boolean>()
+type Buckets = AppState['worktreesByRepo']
+const populatedRepoCounts = new WeakMap<Keyed, { buckets: Buckets; count: number }>()
 
-export function getCachedHasAnyWorktrees(worktreesByRepo: AppState['worktreesByRepo']): boolean {
-  const cached = hasAnyWorktreesCache.get(worktreesByRepo)
+function populated(buckets: Buckets, id: string): number {
+  return Object.hasOwn(buckets, id) && buckets[id].length > 0 ? 1 : 0
+}
+
+export function getCachedHasAnyWorktrees(buckets: Buckets): boolean {
+  const cached = populatedRepoCounts.get(buckets)
   if (cached !== undefined) {
-    return cached
+    return cached.count > 0
   }
 
-  // Cache always-mounted scanner lookup by slice identity to avoid global rescans on unrelated writes.
-  let hasWorktrees = false
-  for (const repoId in worktreesByRepo) {
-    if (Object.hasOwn(worktreesByRepo, repoId) && worktreesByRepo[repoId].length > 0) {
-      hasWorktrees = true
-      break
+  const link = linkOf(buckets)
+  if (link && 'previous' in link) {
+    const previous = link.previous.deref()
+    const prior = previous && populatedRepoCounts.get(previous)
+    if (prior) {
+      let count = prior.count
+      for (const id of link.keys) {
+        count += populated(buckets, id) - populated(prior.buckets, id)
+      }
+      populatedRepoCounts.set(buckets, { buckets, count })
+      return count > 0
     }
   }
-  hasAnyWorktreesCache.set(worktreesByRepo, hasWorktrees)
-  return hasWorktrees
+
+  let count = 0
+  for (const id in buckets) {
+    count += populated(buckets, id)
+  }
+  populatedRepoCounts.set(buckets, { buckets, count })
+  return count > 0
 }
