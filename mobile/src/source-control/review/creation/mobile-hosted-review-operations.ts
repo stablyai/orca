@@ -1,9 +1,12 @@
+import { BITBUCKET_DRAFT_CREATION_REPLY_TIMEOUT_MS } from '../../../../../src/shared/source-control/hosted-review/bitbucket-draft-creation-budget'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
 import { hostedReviewBaseNeedsExactRefSupport } from '../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 import {
+  BITBUCKET_DRAFT_CREATION_RUNTIME_CAPABILITY,
+  BITBUCKET_DRAFT_CREATION_UPDATE_REQUIRED_MESSAGE,
   HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY,
   HOSTED_REVIEW_EXACT_BASE_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
@@ -56,11 +59,16 @@ export async function sendMobileHostedReviewCreate(
   sender: UnvalidatedRpcRequestPort,
   params: RpcSendParams<'hostedReview.create'>
 ): ReturnType<typeof hostedReviewCreateRun.request> {
-  if (!hostedReviewBaseNeedsExactRefSupport(params.base)) {
+  const needsDraftSupport = params.provider === 'bitbucket' && params.draft === true
+  const needsExactBaseSupport = hostedReviewBaseNeedsExactRefSupport(params.base)
+  const updateMessage = needsDraftSupport
+    ? BITBUCKET_DRAFT_CREATION_UPDATE_REQUIRED_MESSAGE
+    : HOSTED_REVIEW_EXACT_BASE_UPDATE_REQUIRED_MESSAGE
+  if (!needsExactBaseSupport && !needsDraftSupport) {
     return hostedReviewCreateRun.request(sender, params)
   }
   if (!isRpcClient(sender)) {
-    throw new Error(HOSTED_REVIEW_EXACT_BASE_UPDATE_REQUIRED_MESSAGE)
+    throw new Error(updateMessage)
   }
 
   const route = () => sender.requestRoute?.(params) ?? { client: sender }
@@ -83,7 +91,10 @@ export async function sendMobileHostedReviewCreate(
     ])
     const sourceId = status.hostDescriptor?.installationId
     if (
-      !status.capabilities?.includes(HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY) ||
+      (needsExactBaseSupport &&
+        !status.capabilities?.includes(HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY)) ||
+      (needsDraftSupport &&
+        !status.capabilities?.includes(BITBUCKET_DRAFT_CREATION_RUNTIME_CAPABILITY)) ||
       !status.runtimeId ||
       !sourceId ||
       (relay &&
@@ -91,11 +102,15 @@ export async function sendMobileHostedReviewCreate(
           !supportsExactGitHubOperations(relayStatus) ||
           client.carriesRpcEnvelope?.() === false))
     ) {
-      throw new Error(HOSTED_REVIEW_EXACT_BASE_UPDATE_REQUIRED_MESSAGE)
+      throw new Error(updateMessage)
     }
-    return await hostedReviewCreateRun.request(client, params, {
+    const request = { ...params, ...(needsDraftSupport ? { bitbucketDraftOptIn: true } : {}) }
+    return await hostedReviewCreateRun.request(client, request, {
       ...options,
       timeoutMs: 60_000,
+      ...(needsDraftSupport
+        ? { responseTimeoutMs: BITBUCKET_DRAFT_CREATION_REPLY_TIMEOUT_MS }
+        : {}),
       envelope: { expectedRuntimeSource: { sourceId, runtimeId: status.runtimeId } }
     })
   } finally {

@@ -8,6 +8,7 @@ export type HostedReviewLocalGitOptions = {
 }
 
 export type HostedReviewExecutionOptions = {
+  bitbucketDraftDeadline?: number
   localGitExecOptions?: HostedReviewLocalGitOptions
   /** Configured Orca shared links are clean only when untracked real symlinks, never user files. */
   sharedLinkPaths?: readonly string[]
