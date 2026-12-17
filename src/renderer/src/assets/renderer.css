@@ -3,3 +3,12 @@
 /* The fixture explorer imports main.css directly to include its own utilities. */
 @source not '../**/*.fixture.{ts,tsx}';
 @source not '../component-fixtures/**';
+
+/* Hidden windows can queue animation events and retain their detached targets until the next paint. */
+:root.window-hidden,
+:root.window-hidden *,
+:root.window-hidden *::before,
+:root.window-hidden *::after {
+  transition: none !important;
+  animation: none !important;
+}
