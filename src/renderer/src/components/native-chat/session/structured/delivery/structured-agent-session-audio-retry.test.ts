@@ -35,6 +35,44 @@ describe('native recording retry', () => {
     vi.useRealTimers()
   })
 
+  it('orders a recovered retry between an in-flight message and the next send', async () => {
+    const calls = deferredCalls()
+    const recording = sendStructuredAgentSessionMessage({
+      sessionId: SESSION,
+      target,
+      text: '',
+      audioDataUrl: 'data:audio/wav;base64,AAAA',
+      audioAdmitted: () => true
+    })!
+    await flush()
+    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
+    expect(await recording.outcome).toBe('unconfirmed')
+    const before = sendStructuredAgentSessionMessage({
+      sessionId: SESSION,
+      target,
+      text: 'before'
+    })!
+    await flush()
+    calls[0].resolve(refusedSend)
+    await flush()
+    retryStructuredAgentSessionPendingSend(recording.clientMessageId)
+    await flush()
+    expect(calls).toHaveLength(2)
+    calls[1].resolve(okSubmission(before.clientMessageId, 'accepted'))
+    await expect(before.outcome).resolves.toBe('recorded')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(calls).toHaveLength(3)
+    const after = sendStructuredAgentSessionMessage({ sessionId: SESSION, target, text: 'after' })!
+    await flush()
+    expect(calls).toHaveLength(3)
+    calls[2].resolve(okSubmission(recording.clientMessageId, 'accepted'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(calls).toHaveLength(4)
+    calls[3].resolve(okSubmission(after.clientMessageId, 'accepted'))
+    await expect(after.outcome).resolves.toBe('recorded')
+    expect(phases()).toEqual([])
+  })
+
   it('keeps late refusals retryable with the reopened chat model and blocks intervening text', async () => {
     const calls = deferredCalls()
     let supported = true

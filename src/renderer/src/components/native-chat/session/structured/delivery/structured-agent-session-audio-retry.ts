@@ -1,4 +1,5 @@
 import type * as SendRuntime from './structured-agent-session-send-runtime'
+import { claimStructuredAgentSessionSendChain } from './structured-agent-session-upload-queue'
 import type { AgentSessionWriteNoticePart } from '../../../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
 import {
@@ -31,6 +32,15 @@ export function holdAudioForRetry(
   }
   const { clientMessageId, sessionId } = entry
   const { target, resolve, settlement } = runtime
+  // Only a deadline releases the original FIFO slot. Ordinary refusals still
+  // own it, so claiming again there would make the retry wait on itself.
+  const predecessor =
+    entry.phase === 'unconfirmed'
+      ? claimStructuredAgentSessionSendChain(
+          sessionId,
+          settlement.then((result) => result.outcome)
+        )
+      : undefined
   runtime.activity.settle(false)
   clearTimeout(runtime.deadline)
   runtimes.delete(clientMessageId)
@@ -49,7 +59,14 @@ export function holdAudioForRetry(
     },
     drop: discard,
     resolveHeld: resolve,
-    retry: () => {
+    retry: async () => {
+      if (predecessor) {
+        await predecessor
+        // Discard, journal reconciliation or another Retry may have won while waiting.
+        if (reservations.get(clientMessageId)?.settlement !== settlement) {
+          return
+        }
+      }
       const current = findStructuredAgentSessionPendingSend(sessionId, clientMessageId)
       if (
         !current ||
