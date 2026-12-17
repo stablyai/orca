@@ -1,7 +1,3 @@
-import {
-  invalidateFailedBitbucketReadiness,
-  retainFailedBitbucketReadiness
-} from './bitbucket-readiness-failure'
 import type { StateCreator } from 'zustand'
 import type {
   CreateHostedReviewResult,
@@ -47,6 +43,11 @@ import {
   queueHostedReviewRevalidation,
   registerInflightHostedReviewRequest
 } from './hosted-review-request-state'
+
+import {
+  invalidateFailedBitbucketReadiness,
+  retainFailedBitbucketReadiness
+} from './bitbucket-readiness-failure'
 
 export type HostedReviewSlice = {
   hostedReviewCache: Record<string, HostedReviewCacheEntry<HostedReviewInfo>>
@@ -130,7 +131,6 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
     if (repo === null) {
       return null
     }
-    const target = hostedReviewRepoOwnerTarget(repo)
     const cacheKey =
       options?.exactReviewKey ??
       getHostedReviewCacheKey(
@@ -160,6 +160,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
       return cached.data
     }
 
+    const currentHeadOid = options?.currentHeadOid ?? null
     const inflightRequest = inflightHostedReviewRequests.get(requestKey)
     const settleForCaller = hostedReviewCallerSettlement(
       () => get().hostedReviewCache[cacheKey],
@@ -182,7 +183,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
         try {
           const args = hostedReviewBranchLookupArgs(branch, options)
           const { review, readOutcome } = await requestHostedReviewForBranch(
-            target,
+            hostedReviewRepoOwnerTarget(repo),
             { repo: repo?.id ?? options?.repoId ?? repoPath, repoPath, ...args },
             { repoPath, ...hostedReviewOwnerIpcArgs(options), ...args },
             options?.background
@@ -278,7 +279,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
       registerInflightHostedReviewRequest(requestKey, {
         promise: request,
         options,
-        currentHeadOid: options?.currentHeadOid ?? null,
+        currentHeadOid,
         generation,
         startedAt: requestStartedAt
       })
