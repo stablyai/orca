@@ -56,7 +56,10 @@ const LIST_ISSUES_QUERY = `
       orderBy: $orderBy
       includeArchived: $includeArchived
     ) {
-      nodes { ${ISSUE_FIELDS} }
+      nodes {
+        ${ISSUE_FIELDS}
+        parent { id }
+      }
       pageInfo { hasNextPage endCursor }
     }
   }
