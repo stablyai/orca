@@ -194,3 +194,25 @@ it('preserves an edit to the same target until the next fresh sync', async () =>
   await rebound.refreshSshRouteSnapshot()
   expect(rebound.getTarget(initial.id)?.host).toBe('127.0.0.4')
 })
+
+it('shares only unstarted refreshes before a profile write and recovers after their failure', async () => {
+  const store = createProfile()
+  const old = new SshConnectionStore(store)
+  const held = holdFirstRead('', 'Host alpha\n HostName 127.0.0.3')
+  const active = old.refreshSshRouteSnapshot()
+  await held.started
+  vi.mocked(reader.readSshConfigForImport).mockRejectedValueOnce(new Error('unavailable'))
+  const first = old.refreshSshRouteSnapshot()
+  const second = old.refreshSshRouteSnapshot()
+  const rebound = new SshConnectionStore(store)
+  const writing = rebound.importFromSshConfig()
+  const after = old.refreshSshRouteSnapshot()
+  held.resume()
+  const results = await Promise.allSettled([first, second])
+  expect((await active).configHosts).toEqual([])
+  await writing
+  expect((await after).configHosts).toEqual([{ host: 'alpha', hostname: '127.0.0.3' }])
+  await rebound.refreshSshRouteSnapshot()
+  expect(rebound.listTargets()[0]?.host).toBe('127.0.0.3')
+  expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected'])
+})

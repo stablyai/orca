@@ -35,6 +35,7 @@ const ROUTE_SNAPSHOT_TTL_MS = 5 * 60_000
 const routeQueues = new WeakMap<Store, Promise<unknown>>()
 
 export class SshConnectionStore {
+  private queuedRefresh?: Promise<SshRouteSnapshot>
   private latestRouteSnapshot: SshRouteSnapshot | null = null
 
   constructor(
@@ -209,9 +210,18 @@ export class SshConnectionStore {
 
   /** Builds a fresh snapshot through the same queue imports use. */
   refreshSshRouteSnapshot(): Promise<SshRouteSnapshot> {
-    return this.enqueueRouteRun(async () =>
-      this.buildSshRouteSnapshot(await readSshConfigForImport())
-    )
+    // Only an unstarted queue tail can see edits made before this request.
+    if (this.queuedRefresh && routeQueues.get(this.store) === this.queuedRefresh) {
+      return this.queuedRefresh
+    }
+    const refresh: Promise<SshRouteSnapshot> = this.enqueueRouteRun(async () => {
+      if (this.queuedRefresh === refresh) {
+        this.queuedRefresh = undefined
+      }
+      return this.buildSshRouteSnapshot(await readSshConfigForImport())
+    })
+    this.queuedRefresh = refresh
+    return refresh
   }
 
   private enqueueRouteRun<T>(run: () => Promise<T>): Promise<T> {
