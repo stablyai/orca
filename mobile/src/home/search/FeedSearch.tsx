@@ -41,11 +41,9 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
     [data.bots.rows, props.active]
   )
   const hasBots = sideChatBots.length > 0
-  useEffect(() => {
-    if (!hasBots) {
-      setStartOpen(false)
-    }
-  }, [hasBots])
+  if (startOpen && !hasBots) {
+    setStartOpen(false)
+  }
   const [debouncedQuery, setDebouncedQuery] = useState('')
   useEffect(() => {
     if (!query.trim()) {
