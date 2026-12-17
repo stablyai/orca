@@ -42,6 +42,7 @@ export type PiHistoryJournalView = {
   hasRows: boolean
   /** Include entries from every file in the conversation lineage. */
   accounted: ReadonlySet<string>
+  latestImport?: { entry: string; sequence: number }
   /** Newest chat turn or accepted prompt, including prompts whose turn row never landed. */
   ownWorkSequence: number
 }
@@ -83,7 +84,26 @@ export function samePiHistoryJournalView(
     a.physicalCursor?.sequence === b.physicalCursor?.sequence &&
     a.hasRows === b.hasRows &&
     a.ownWorkSequence === b.ownWorkSequence &&
+    a.latestImport?.entry === b.latestImport?.entry &&
+    a.latestImport?.sequence === b.latestImport?.sequence &&
     a.accounted.size === b.accounted.size &&
     [...a.accounted].every((id) => b.accounted.has(id))
   )
+}
+
+/** Undefined refuses ambiguous own work. A null anchor starts at the root. */
+export function piHistoryBoundary(
+  claim: PiHistoryClaim | null,
+  view: PiHistoryJournalView
+): { anchor: string | null; claimed: string | null } | undefined {
+  const usable = usablePiHistoryClaim(claim, view)
+  if (view.ownWorkSequence > (usable?.sequence ?? 0)) {
+    return undefined
+  }
+  // At-rest imports advance the visible branch without advancing the RPC resume cursor.
+  // They can locate a rewind, but cannot vouch for work performed by the chat.
+  const latest = view.latestImport
+  const claimed = usable?.entry ?? null
+  const anchor = latest && (!usable || latest.sequence > usable.sequence) ? latest.entry : claimed
+  return { anchor, claimed }
 }

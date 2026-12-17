@@ -9,20 +9,34 @@ import type { JournalSqlScope } from './journal-sql-scope'
 export function readJournalDomainPiHistory(
   scope: JournalSqlScope,
   lineage: ReadonlySet<string>
-): Pick<PiHistoryJournalView, 'ownWorkSequence' | 'accounted'> {
+): Pick<PiHistoryJournalView, 'ownWorkSequence' | 'accounted' | 'latestImport'> {
   const { db, prefix } = scope
-  const entries = db.prepare(`SELECT item_id,ordinal FROM journal_items
+  const entries = db.prepare(`SELECT item_id,ordinal,sequence,kind FROM journal_items
     WHERE session_id=? AND epoch=? AND item_id>=? AND item_id<? AND hidden=0
     AND kind IN ('message','tool-call','diff','approval','question','status','turn')`)
   const records = new Map<string, number>()
+  let latestImport: PiHistoryJournalView['latestImport']
+  let latestOrdinal = -1
   for (const sessionId of lineage) {
     const start = agentJournalItemKey({ provider: 'legacy', agent: 'pi', sessionId, recordId: '' })
     for (const row of entries.iterate(...prefix, start, `${start.slice(0, -1)};`)) {
       const identity = parseAgentJournalItemKey(String(row.item_id))
       if (identity?.provider === 'legacy' && identity.sessionId === sessionId) {
+        // A settlement can write multiple items at one sequence. Its divider is not a Pi entry.
+        const sequence = Number(row.sequence)
+        const ordinal = Number(row.ordinal)
+        if (
+          row.kind !== 'status' &&
+          (!latestImport ||
+            sequence > latestImport.sequence ||
+            (sequence === latestImport.sequence && ordinal > latestOrdinal))
+        ) {
+          latestImport = { entry: identity.recordId, sequence }
+          latestOrdinal = ordinal
+        }
         records.set(
           identity.recordId,
-          Math.min(records.get(identity.recordId) ?? Infinity, Number(row.ordinal))
+          Math.min(records.get(identity.recordId) ?? Infinity, ordinal)
         )
       }
     }
@@ -54,6 +68,7 @@ export function readJournalDomainPiHistory(
     AND a.accepted_sequence IS NOT NULL AND a.queued=1)`)
     .get(...prefix, ownWorkSequence)
   return {
+    ...(latestImport ? { latestImport } : {}),
     accounted: new Set([...records].sort((a, b) => a[1] - b[1]).map(([id]) => id)),
     ownWorkSequence: Number(prompt?.sequence ?? ownWorkSequence)
   }
