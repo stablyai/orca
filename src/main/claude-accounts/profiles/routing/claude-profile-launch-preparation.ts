@@ -28,8 +28,11 @@ export async function prepareClaudeProfileForLaunch(
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */
 export function createAccountRemovalLock() {
   const removals = new Map<string, Promise<void>>()
+  // Finished removals: their retired pointers must never be restored, even before settings drop them.
+  const removed = new Set<string>()
   return {
     wait: (accountId: string): Promise<void> | undefined => removals.get(accountId),
+    removed: (accountId: string): boolean => removed.has(accountId),
     async remove(
       dataRoot: string,
       accountId: string,
@@ -47,8 +50,9 @@ export function createAccountRemovalLock() {
           const restore = await retireClaudeProjectPointer(dataRoot, accountId)
           try {
             await removeClaudeAccountFolder(dataRoot, accountId)
+            removed.add(accountId)
           } catch (error) {
-            // The account stays, so its panes keep running it rather than refuse.
+            // The account stays; its panes refuse until the next refresh writes its checked route.
             try {
               await restore()
             } catch (restoreError) {

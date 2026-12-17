@@ -83,6 +83,28 @@ it('leaves an open pane pinned through System default refusing when its pointer 
   expect(readFileSync(pointer, 'utf8')).not.toMatch(/^(\/|[A-Za-z]:)/)
 })
 
+it('keeps an open pane refusing when System default stops covering an account whose folder is gone', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-pin-'))
+  roots.push(root)
+  const profiles = join(root, 'claude-profiles')
+  mkdirSync(profiles)
+  const pointer = join(profiles, 'pinned-account-acct-a')
+  // Empty: System default covered the account when the pane opened; its own folder never existed.
+  writeFileSync(pointer, '')
+  await refreshPinnedClaudePointers({
+    pointerPath: join(profiles, 'pointer'),
+    accountHome: (id) => join(profiles, id),
+    coveredBySystemDefault: () => false,
+    savedAccount: () => account,
+    routedHome: () => null,
+    removalLock: { wait: () => undefined },
+    shellEnvResolved: true
+  })
+  // An absolute path would make the shell's `claude` create the folder and run without a login.
+  expect(readFileSync(pointer, 'utf8')).not.toBe('')
+  expect(readFileSync(pointer, 'utf8')).not.toMatch(/^(\/|[A-Za-z]:)/)
+})
+
 it('restores at start a pointer a removal retired but never finished, and only then', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-pin-'))
   roots.push(root)

@@ -64,17 +64,34 @@ async function readPointer(pointer: string): Promise<string | null> {
   }
 }
 
+/** The home a refresh may publish: a missing account folder refuses until a later refresh finds it,
+ *  since the shell's `claude` would otherwise create it and run without a login. */
+async function refreshedHome(router: ClaudeProjectPinRouter, accountId: string): Promise<string> {
+  const { home } = projectPointerFile(router, accountId)
+  if (home === '' || home === RETIRED_POINTER) {
+    return home
+  }
+  const present = await stat(home).then(
+    (folder) => folder.isDirectory(),
+    () => false
+  )
+  return present ? home : UNREFRESHED_POINTER
+}
+
 /** Open panes reread their account's pointer, so a System default login change must reach it
  *  whenever the selection pointer is refreshed. Retired pointers keep their refusal, except that
- *  `reconcileRetired` restores a saved, usable account's: a removal that retired it never finished. */
+ *  `reconcileRetired` restores a saved, usable account's: a removal that retired it never finished.
+ *  Resolves false when some pointer could not be checked, so reconciliation can run again. */
 export async function refreshPinnedClaudePointers(
   router: ClaudeProjectPinRouter,
   reconcileRetired?: { removing(accountId: string): unknown }
-): Promise<void> {
+): Promise<boolean> {
   const profilesDir = dirname(router.pointerPath)
+  let complete = true
   // Launches need only their own pointers; the next publication retries this scan.
   const names = await readdir(profilesDir).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') {
+      complete = false
       console.warn('[claude-profile] Could not list the pinned account pointers:', error)
     }
     return []
@@ -88,6 +105,10 @@ export async function refreshPinnedClaudePointers(
     await serializePointer(pointer, async () => {
       try {
         const current = await readFile(pointer, 'utf8')
+        // Coverage by System default is unknown until the login shell resolves.
+        if (current === UNREFRESHED_POINTER && !router.shellEnvResolved) {
+          return
+        }
         const retired =
           current === RETIRED_POINTER &&
           !(
@@ -95,21 +116,23 @@ export async function refreshPinnedClaudePointers(
             (await retiredByUnfinishedRemoval(router, accountId, reconcileRetired))
           )
         let epoch = pointerEpochs.get(pointer)
-        let { home } = projectPointerFile(router, accountId)
+        let home = await refreshedHome(router, accountId)
         let changed = !retired && current !== home
         while (changed) {
           await writePluginFileAtomically(pointer, home, { mode: 0o600 })
           // A launch published meanwhile; rewrite what it found current, which this write replaced.
           changed = pointerEpochs.get(pointer) !== epoch
           epoch = pointerEpochs.get(pointer)
-          home = projectPointerFile(router, accountId).home
+          home = await refreshedHome(router, accountId)
         }
       } catch (error) {
+        complete = false
         console.warn('[claude-profile] Could not refresh a pinned account pointer:', error)
         await refuseUnrefreshedPointer(pointer)
       }
     })
   }
+  return complete
 }
 
 const reconciledRouters = new WeakSet<ClaudeProjectPinRouter>()
@@ -119,18 +142,30 @@ const reconciledRouters = new WeakSet<ClaudeProjectPinRouter>()
  *  pointers a removal retired but never finished. */
 export function publishClaudePointers(
   router: ClaudeProjectPinRouter,
-  removals: { wait(accountId: string): unknown },
+  removals: { wait(accountId: string): unknown; removed(accountId: string): boolean },
   writeSelection: () => void
 ): Promise<void> {
   const reconcile = router.shellEnvResolved && !reconciledRouters.has(router)
   if (reconcile) {
     reconciledRouters.add(router)
   }
-  const refreshPinned = (): Promise<void> =>
-    refreshPinnedClaudePointers(
+  const refreshPinned = async (): Promise<void> => {
+    const complete = await refreshPinnedClaudePointers(
       router,
-      reconcile ? { removing: (accountId) => removals.wait(accountId) } : undefined
-    )
+      reconcile
+        ? { removing: (accountId) => removals.wait(accountId) || removals.removed(accountId) }
+        : undefined
+    ).catch((error: unknown) => {
+      if (reconcile) {
+        reconciledRouters.delete(router)
+      }
+      throw error
+    })
+    // An unchecked pointer may still be one an unfinished removal retired; the next publication retries.
+    if (reconcile && !complete) {
+      reconciledRouters.delete(router)
+    }
+  }
   try {
     writeSelection()
   } catch (error) {
@@ -182,7 +217,8 @@ async function refuseUnrefreshedPointer(pointer: string): Promise<void> {
 }
 
 /** Open panes pinned to a removed account keep its pointer, so it must refuse rather than read as
- *  empty, which runs System default. Returns a restore for a removal that then fails. */
+ *  empty, which runs System default. Returns a restore for a removal that then fails: the route may
+ *  have changed meanwhile, so it refuses until the next refresh writes the account's checked one. */
 export function retireClaudeProjectPointer(
   dataRoot: string,
   accountId: string
@@ -198,8 +234,9 @@ export function retireClaudeProjectPointer(
     }
     return () =>
       serializePointer(pointer, async () => {
-        if ((await readPointer(pointer)) !== previous) {
-          await writePluginFileAtomically(pointer, previous, { mode: 0o600 })
+        const restored = previous === RETIRED_POINTER ? previous : UNREFRESHED_POINTER
+        if ((await readPointer(pointer)) !== restored) {
+          await writePluginFileAtomically(pointer, restored, { mode: 0o600 })
         }
       })
   })

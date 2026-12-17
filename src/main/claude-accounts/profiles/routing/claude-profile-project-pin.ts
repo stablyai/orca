@@ -105,9 +105,10 @@ export async function resolvedLaunchPin(
 }
 
 /** Before setup, which would recreate a removed folder: a launch that waited keeps its captured
- *  account rather than re-resolving the workspace pin, so a removal meanwhile refuses it. */
+ *  account rather than re-resolving the workspace pin, so a removal meanwhile refuses it, as does a
+ *  missing folder System default stopped covering meanwhile. */
 export function revalidatedPin(
-  router: Pick<ClaudeProjectPinRouter, 'savedAccount'>,
+  router: Pick<ClaudeProjectPinRouter, 'savedAccount' | 'routedHome'>,
   pin: string | null,
   removals: { wait(accountId: string): Promise<void> | undefined }
 ): string | null {
@@ -117,6 +118,9 @@ export function revalidatedPin(
     (!router.savedAccount(pin) || removals.wait(pin))
   ) {
     throw pinnedAccountUnavailable('claude')
+  }
+  if (pin) {
+    router.routedHome('checked', pin)
   }
   return pin
 }

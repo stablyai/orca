@@ -6,6 +6,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { isWslDistroRunning } from '../wsl/discovery/wsl-background-distro-gate'
 import { getDefaultWslDistro, getWslHome } from '../wsl/discovery/distro-catalog'
 import { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
+import { refreshInBackground } from './profiles/routing/claude-profile-pointer-refresh'
 import { ClaudeWslProfileRouter } from './profiles/wsl/claude-profile-wsl-router'
 import {
   installClaudeObservedConfigDirs,
@@ -123,7 +124,11 @@ export class ClaudeRuntimeAuthService {
   ): Promise<void> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
-      await this.router.removeAccount(accountId)
+      await this.router.removeAccount(accountId).catch((error: unknown) => {
+        // The account stays: write its checked route over the refusal the failed removal left.
+        refreshInBackground(this.router.writePointer())
+        throw error
+      })
       return
     }
     // Deleted distros must not block account removal.

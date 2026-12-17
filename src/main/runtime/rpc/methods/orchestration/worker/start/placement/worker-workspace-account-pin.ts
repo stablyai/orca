@@ -8,6 +8,7 @@ import { OrchestrationError } from '../../../../../../orchestration/orchestratio
 import { folderIdOfSelector } from '../../../../../../../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { RpcCallerScope } from '../../../../../callers/rpc-caller-scope'
+import { assertHostAccountPinUpdates } from '../../../../../../../providers/accounts/workspace-account-pin'
 
 /** `--account` sets only the started agent's account; another provider's pin is never written here. */
 export function assertWorkerAccountPinForAgent(
@@ -46,6 +47,7 @@ export async function saveWorkerWorkspaceAccountPin(
   if (Object.keys(pin).length === 0) {
     return
   }
+  assertHostAccountPinUpdates(pin)
   onStage('account_pin')
   const folderWorkspaceId = folderIdOfSelector(worktreeId)
   if (folderWorkspaceId === undefined) {
