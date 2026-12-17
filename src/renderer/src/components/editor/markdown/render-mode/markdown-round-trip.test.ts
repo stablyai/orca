@@ -389,7 +389,11 @@ describe('rich markdown ordered list start numbers', () => {
     ['- parent\n  0. zero\n  1. one', '- parent\n  0. zero\n  1. one'],
     ['1. one\n   0. zero\n   1. one', '1. one\n   0. zero\n   1. one'],
     ['1. one\n2. two', '1. one\n2. two'],
-    ['3. three\n4. four', '3. three\n4. four']
+    ['3. three\n4. four', '3. three\n4. four'],
+    [
+      '1. [x] done\n8. \n   ```ts\n   read()\n   ```\n7) trailing',
+      '1. [x] done\n2. \n   ```ts\n   read()\n   ```\n3. trailing'
+    ]
   ])('keeps the first number of %j across two saves', (markdown, expected) => {
     const once = roundTripMarkdown(markdown)
     expect(once).toBe(expected)
