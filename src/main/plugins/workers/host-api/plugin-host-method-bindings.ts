@@ -4,6 +4,7 @@ import {
   PLUGIN_HOST_API,
   PLUGIN_HOST_METHOD_NAMES,
   type PluginHostMethodName,
+  type PluginHostResult,
   type PluginJsonValue
 } from '../../../../shared/plugins/workers/plugin-host-api'
 import {
@@ -13,7 +14,6 @@ import {
   type PluginAgentStatusRow,
   type PluginWorkspaceTerminal
 } from './plugin-workspace-projection'
-import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
   PLUGIN_PANEL_BRIDGE_HANDLERS,
@@ -38,7 +38,7 @@ import {
 } from './plugin-host-runtime-call'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
-import { PluginHostCallError } from './plugin-host-call-scope'
+import { PluginHostCallError, type PluginHostCallScope } from './plugin-host-call-scope'
 import type {
   PluginActionConfirmation,
   PluginConfirmationSubject
@@ -74,6 +74,7 @@ export type PluginDesktopFrameServices = {
 }
 
 export type PluginHostServices = {
+  listChatQueue?(orcaSessionId: string): Promise<PluginHostResult<'chat.queue.list'>>
   appearance?: PluginAppearanceService | null
   /** This Orca's own editor settings; absent where no profile is loaded (relay conformance). */
   editorTypography?: PluginEditorTypographySource | null
@@ -139,6 +140,14 @@ const worktreeShowAnswer = z.object({ worktree: z.object({ id: z.string() }) })
 const OK = { ok: true } as const
 
 const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
+  'chat.queue.list': bind(api['chat.queue.list'], async (params, ctx) => {
+    const result = await ctx.services.listChatQueue?.(params.orcaSessionId).catch(() => null)
+    ctx.scope.assertActive()
+    if (!result) {
+      throw new PluginHostCallError('unavailable', 'chat queue is unavailable')
+    }
+    return result
+  }),
   'appearance.read': bind(api['appearance.read'], async (_params, { services }) => {
     if (!services.appearance) {
       throw new PluginHostCallError('unavailable', 'desktop appearance service is unavailable')

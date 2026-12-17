@@ -21,6 +21,7 @@ import type { PluginAppearanceService } from '../../appearance/plugin-appearance
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
 export type PluginRuntimeDelegate = {
+  listChatQueue?: PluginHostServices['listChatQueue']
   resolveActiveWorktreeContext(): Promise<{
     worktreeId: string
     identityKey?: string
@@ -78,6 +79,7 @@ export function bindPluginHostServices(input: {
       ? statusBarServices(input.statusBar, input.declaredStatusBarItemIds, input.statusBarRevision)
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
+    listChatQueue: delegate.listChatQueue,
     renderer: input.renderer ?? null,
     resolveActiveWorktreeContext: async () => {
       const context = await delegate.resolveActiveWorktreeContext()

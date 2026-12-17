@@ -71,6 +71,7 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
   'terminal.close': { closed: true },
   'automation.list': { automations: [], truncated: false },
   'agent.listSessions': { sessions: [], truncated: false },
+  'chat.queue.list': { messages: [], totalCount: 0, truncated: false },
   // Orca's default size: the editor follows a 14 px terminal font, unzoomed (the family is platform-specific).
   'editor.readTypography': resolvePluginEditorTypography({ terminalFontSize: 14 }, 0)
 }

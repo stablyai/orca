@@ -96,6 +96,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',
         PLUGIN_CAPABILITY_DESCRIPTIONS['history:read']
       )
+    case 'queue:read':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.queueRead',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['queue:read']
+      )
     default:
       return fallback
   }

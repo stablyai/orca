@@ -180,6 +180,13 @@ capability kinds the user approved (such as `['storage:own']`), fixed when the w
 host still checks each call. In `agent.status.changed`, `state` and `mainAgent.state` are one of `working`, `blocked`, `waiting`
 and `done`. Every event's payload is in the [host API reference](plugin-host-api.md#events).
 
+To read waiting prompts in an open native chat on this host, request `queue:read` in a trusted
+worker. Pass the bare `orcaSessionId` from `orca agent list --json` to
+[`chat.queue.list`](plugin-host-api.md#chatqueuelist). To follow changes, declare
+`{ "on": "chat.queue.changed" }` in `contributes.events`. Subscribe before the first read and
+refresh that chat when the event arrives. The event carries only the ID. Several changes can
+share one event. Keep message text out of logs.
+
 A worker command can take over one of Orca's own actions with `"replaces": "<action>"` in
 `contributes.commands` (the same actions a declarative `action` may name; `engines.orca`
 `>=1.4.248`). When that action fires from its shortcut, the palette or a menu, Orca runs the

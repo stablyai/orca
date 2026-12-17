@@ -80,11 +80,16 @@ export function renderPluginHostMethodMembers(
 }
 
 /** Members of a `PluginEvents` type literal: event name → payload a worker handler receives. */
-export function renderPluginEventPayloadMembers(indent = ''): string {
-  return PLUGIN_EVENT_NAMES.map((name) => {
-    const payload = zodTypeText(PLUGIN_EVENT_PAYLOAD_SCHEMAS[name], 'output', HOST_TYPE_TEXT)
-    return `${docComment(indent, PLUGIN_EVENT_SUMMARIES[name])}${indent}${JSON.stringify(name)}: ${payload}\n`
-  }).join('')
+export function renderPluginEventPayloadMembers(
+  indent = '',
+  names: readonly (typeof PLUGIN_EVENT_NAMES)[number][] = PLUGIN_EVENT_NAMES
+): string {
+  return names
+    .map((name) => {
+      const payload = zodTypeText(PLUGIN_EVENT_PAYLOAD_SCHEMAS[name], 'output', HOST_TYPE_TEXT)
+      return `${docComment(indent, PLUGIN_EVENT_SUMMARIES[name])}${indent}${JSON.stringify(name)}: ${payload}\n`
+    })
+    .join('')
 }
 
 /** Members of a `PluginHooks` type literal: hook name → the event a handler gets and what it

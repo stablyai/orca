@@ -15,6 +15,7 @@ import { sharedMcpProcesses } from '../../mcp-servers/shared-process/shared-mcp-
 import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/plugin-resident-worker'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
+import { readPluginChatQueue, watchPluginChatQueues } from './plugin-chat-queue'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
@@ -125,7 +126,9 @@ export function bindPluginRuntime(
     statuses,
     pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
   )
+  delegate.listChatQueue = (id) => readPluginChatQueue(runtime, id)
   service.setRuntimeDelegate(delegate)
+  registerCleanup?.(watchPluginChatQueues(service))
   installPluginHookRunner(service, runtime)
   const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)
   registerCleanup?.(stopOpenedTerminalPruning)
