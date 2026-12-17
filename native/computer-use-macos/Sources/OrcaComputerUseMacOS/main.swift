@@ -1820,7 +1820,10 @@ private func enclosingScrollTarget(
                 if crossedWebArea { break }
             }
         }
-        if role == kAXWindowRole as String || role == "AXApplication" {
+        if AccessibilityWindowRole.isWindow(
+            role: role,
+            subrole: { ax.stringAttribute(node, kAXSubroleAttribute as String) }
+        ) || role == "AXApplication" {
             break
         }
         current = ax.copyElement(node, kAXParentAttribute as String)
@@ -2317,7 +2320,7 @@ private func ancestorChain(of element: AXUIElement, in window: AXUIElement) -> [
 private func containingWindow(_ element: AXUIElement) -> AXUIElement? {
     var current = element
     for _ in 0..<64 {
-        if stringAttribute(current, kAXRoleAttribute as String) == kAXWindowRole as String {
+        if isAccessibilityWindow(current) {
             return current
         }
         if let window = copyElement(current, kAXWindowAttribute as String) {
@@ -2664,9 +2667,15 @@ private func screenshotOptions(_ params: [String: JSONValue]) -> ScreenshotOptio
     )
 }
 
+private func isAccessibilityWindow(_ element: AXUIElement) -> Bool {
+    AccessibilityWindowRole.isWindow(
+        role: stringAttribute(element, kAXRoleAttribute as String),
+        subrole: { stringAttribute(element, kAXSubroleAttribute as String) }
+    )
+}
+
 private func usableWindow(_ element: AXUIElement) -> Bool {
-    stringAttribute(element, kAXRoleAttribute as String) == kAXWindowRole as String &&
-        boolAttribute(element, kAXMinimizedAttribute as String) != true
+    isAccessibilityWindow(element) && boolAttribute(element, kAXMinimizedAttribute as String) != true
 }
 
 private func focusedElement(appElement: AXUIElement) -> AXUIElement? {
@@ -2968,6 +2977,10 @@ private final class AccessibilityActionability: ElementActionabilityAccessibilit
 
     func role(of element: AXUIElement) -> String? {
         read(element, kAXRoleAttribute as String) as? String
+    }
+
+    func subrole(of element: AXUIElement) -> String? {
+        read(element, kAXSubroleAttribute as String) as? String
     }
 
     func parent(of element: AXUIElement) -> AXUIElement? {

@@ -12,6 +12,7 @@ import {
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import { readPaneConsoleProcessIds, type ReadConsoleProcessIds } from './console-attached-processes'
 import { candidateMatchesContextPath, normalizeContextPaths } from './context-path-match'
+import { withoutPiShellToolChildren } from './pi-shell-tool-children'
 import {
   queryWindowsPaneProcessInventory,
   type WindowsProcessCandidate,
@@ -182,7 +183,10 @@ function resolveShellForegroundProcessFromWindowsCandidates(
   candidates: readonly WindowsProcessCandidate[],
   contextPaths: readonly string[] | undefined
 ): WindowsForegroundIdentity {
-  const recognizedCandidates = createRecognizedWindowsProcessCandidates(candidates, contextPaths)
+  const recognizedCandidates = withoutPiShellToolChildren(
+    createRecognizedWindowsProcessCandidates(candidates, contextPaths),
+    candidates
+  )
   const contextCandidates = recognizedCandidates.filter((candidate) => candidate.contextMatch)
   if (contextCandidates.length > 0) {
     return resolveRecognizedWindowsProcessCandidates(contextCandidates, candidates)
