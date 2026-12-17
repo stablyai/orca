@@ -43,6 +43,19 @@ type LiveRequest = {
   timers: number[]
 }
 
+function queueRevealTimeout(
+  entry: LiveRequest,
+  attempt: (entry: LiveRequest, last?: boolean) => void,
+  finish: (entry: LiveRequest) => void
+): void {
+  entry.timers.push(
+    window.setTimeout(() => {
+      attempt(entry, true)
+      finish(entry)
+    }, BOTS_REVEAL_MAX_WAIT_MS)
+  )
+}
+
 /** The Bots section's side of "Reveal current": listens for the request, unfolds the path, and
  *  reveals the deepest mounted row, holding the bot row as the reveal until its chat read answers.
  *  `listShown`: the section is unfolded and has rows. `entries`: each row's home, for its fold. */
@@ -237,17 +250,13 @@ export function useBotsSidebarReveal(
         timers: []
       }
       live.current = entry
-      entry.timers.push(
-        window.setTimeout(() => {
-          attempt(entry, true)
-          finish(entry)
-        }, BOTS_REVEAL_MAX_WAIT_MS)
-      )
+      queueRevealTimeout(entry, attempt, finish)
       setRequest(next)
     }
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     return () => {
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
+      stop(live.current)
     }
   }, [attempt, finish, stop])
 

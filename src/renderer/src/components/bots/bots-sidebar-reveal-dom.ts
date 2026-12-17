@@ -3,7 +3,7 @@ import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-o
 import {
   squadIdForEntryKey,
   type BotSquad,
-  type BotSquadFoldMap
+  type BotSquadFold
 } from '../../../../shared/bots/bot-squads'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -58,7 +58,7 @@ export function unfoldBotsRevealPath(
     collapsedGroups: ReadonlySet<string>
     toggleCollapsedGroup: (key: string) => void
     botSquads: readonly BotSquad[]
-    botSquadFolds: BotSquadFoldMap
+    botSquadFolds: Record<string, BotSquadFold>
     setBotSquadFold: (squadId: string, state: 'open' | 'folded') => void
   },
   target: SidebarBotsRevealTarget,
