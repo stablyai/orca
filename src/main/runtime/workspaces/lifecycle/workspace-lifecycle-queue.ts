@@ -23,6 +23,11 @@ import {
   cancelQueuedEntries,
   enqueueLifecycleEntry
 } from './workspace-lifecycle-queue-cancel'
+import {
+  awaitLifecycleOwner,
+  forgetIdleLifecycleQueue,
+  type LifecyclePause
+} from './workspace-lifecycle-queue-pause'
 
 type Entry = {
   kind: WorkspaceLifecycleKind
@@ -35,11 +40,9 @@ type Entry = {
   settle: (attempt: LifecycleAttempt) => void
 }
 
-type Pause = { kind: WorkspaceLifecycleKind; observe: (() => Promise<void>) | null }
-
 type WorkspaceQueue = {
   entries: Entry[]
-  paused: Pause | null
+  paused: LifecyclePause | null
   /** A finished create or delete, held until a fresh listing shows its membership. */
   settling: number
   draining: boolean
@@ -49,7 +52,6 @@ type WorkspaceQueue = {
 
 type Signal = { promise: Promise<void>; notify: () => void }
 
-const OBSERVE_RETRY_MS = 5_000
 // Long enough for a lookup on a reachable host, so its command keeps its place in the order.
 const LOOKUP_ORDER_WAIT_MS = 500
 
@@ -308,45 +310,15 @@ export class WorkspaceLifecycleQueue {
     this.revision.bump()
   }
 
-  /** Wait for owner observation before lifting the pause; forced delete returns early, silent owners retry later. */
-  private async awaitOwner(queue: WorkspaceQueue, paused: Pause): Promise<void> {
-    if (!paused.observe) {
-      queue.paused = null
-      this.revision.bump()
-      return
-    }
-    const woken = new Promise<'woken'>((resolve) => (queue.wake = () => resolve('woken')))
-    try {
-      const answered = await Promise.race([
-        paused.observe().then(
-          () => true,
-          () => false
-        ),
-        woken
-      ])
-      if (answered === true) {
-        await new Promise<void>((done) => this.membership(done))
-        if (queue.paused === paused) {
-          queue.paused = null
-          this.revision.bump()
-        }
-      } else if (answered === false) {
-        await Promise.race([this.retryDelay(OBSERVE_RETRY_MS), woken])
-      }
-    } finally {
-      queue.wake = null
-    }
+  private awaitOwner(queue: WorkspaceQueue, paused: LifecyclePause): Promise<void> {
+    return awaitLifecycleOwner(queue, paused, {
+      bump: () => this.revision.bump(),
+      membership: this.membership,
+      retryDelay: this.retryDelay
+    })
   }
 
   private forgetIfIdle(key: string, queue: WorkspaceQueue): void {
-    if (
-      queue.entries.length === 0 &&
-      !queue.paused &&
-      queue.settling === 0 &&
-      !queue.draining &&
-      this.queues.get(key) === queue
-    ) {
-      this.queues.delete(key)
-    }
+    forgetIdleLifecycleQueue(this.queues, key, queue)
   }
 }
