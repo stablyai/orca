@@ -5,11 +5,7 @@ import {
   WORKTREE_ID
 } from '../../terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { committingSpawn } from '../../terminal/layout/bind-first-pane.test-fixture'
-
-// Switch off: the window-owned path every released desktop and server runs today.
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
+import { sleptPaneAwaitsWake } from './slept-workspace-wake'
 
 /** A headless server with one live shell pane; its provider's stops wait on `releaseStops`. */
 async function headlessServerWithOnePane() {
@@ -74,7 +70,7 @@ async function headlessServerWithOnePane() {
       `id:${WORKTREE_ID}`,
       created.tabId,
       leafId,
-      intent ? { intent } : {}
+      intent ? { intent, person: 'owner' } : { person: 'owner' }
     )
   const paneState = async () => {
     const tab = (await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)).tabs[0]
@@ -117,30 +113,55 @@ describe('opening a pane while its server is putting it to sleep', () => {
     expect(server.spawn).toHaveBeenCalledTimes(1)
     expect(await server.paneState()).toEqual({ status: 'pending-handle', ptyId: 'pty-1' })
   })
-})
 
-it('does not restart a live pane that still carries a sleep record', async () => {
-  const server = await headlessServerWithOnePane()
-  const { paneKey, tabId } = server.created
-  const record: SleepingAgentSessionRecord = {
-    paneKey,
-    tabId,
-    worktreeId: WORKTREE_ID,
-    agent: 'codex',
-    providerSession: { key: 'session_id', id: 'conversation' },
-    prompt: 'resume',
-    state: 'done',
-    origin: 'worktree-sleep',
-    capturedAt: 1,
-    updatedAt: 1
-  }
-  const session = server.sessions.getWorkspaceSession()
-  server.sessions.setWorkspaceSession({
-    ...session,
-    sleepingAgentSessionsByPaneKey: { [paneKey]: record }
+  it('does not restart a live pane that still carries a sleep record', async () => {
+    const server = await headlessServerWithOnePane()
+    const { paneKey, tabId } = server.created
+    const record: SleepingAgentSessionRecord = {
+      paneKey,
+      tabId,
+      worktreeId: WORKTREE_ID,
+      agent: 'codex',
+      providerSession: { key: 'session_id', id: 'conversation' },
+      prompt: 'resume',
+      state: 'done',
+      origin: 'worktree-sleep',
+      capturedAt: 1,
+      updatedAt: 1
+    }
+    const session = server.sessions.getWorkspaceSession()
+    server.sessions.setWorkspaceSession({
+      ...session,
+      sleepingAgentSessionsByPaneKey: { [paneKey]: record }
+    })
+    await server.activate('user')
+    await server.activate()
+    expect(server.spawn).toHaveBeenCalledTimes(1)
+    expect(await server.paneState()).toEqual({ status: 'ready', ptyId: 'pty-1' })
   })
-  await server.activate('user')
-  await server.activate()
-  expect(server.spawn).toHaveBeenCalledTimes(1)
-  expect(await server.paneState()).toEqual({ status: 'ready', ptyId: 'pty-1' })
+
+  it('treats a pane with a sleep record and no connected terminal as awaiting wake', async () => {
+    const server = await headlessServerWithOnePane()
+    const { paneKey, tabId } = server.created
+    const leafId = paneKey.slice(tabId.length + 1)
+    const record: SleepingAgentSessionRecord = {
+      paneKey,
+      tabId,
+      worktreeId: WORKTREE_ID,
+      agent: 'codex',
+      providerSession: { key: 'session_id', id: 'conversation' },
+      prompt: 'resume',
+      state: 'done',
+      origin: 'worktree-sleep',
+      capturedAt: 1,
+      updatedAt: 1
+    }
+    const session = {
+      ...server.sessions.getWorkspaceSession(),
+      sleepingAgentSessionsByPaneKey: { [paneKey]: record }
+    }
+    const pane = { worktreeId: WORKTREE_ID, tabId, leafId }
+
+    expect(sleptPaneAwaitsWake(session, pane, new Map())).toBe(true)
+  })
 })

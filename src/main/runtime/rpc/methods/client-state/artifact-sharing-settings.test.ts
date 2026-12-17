@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import WebSocket from 'ws'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/cli-agent-caller-capability'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { createDefaultLocalOrcaProfile } from '../../../../../shared/orca-profiles/orca-profiles'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
@@ -68,12 +71,14 @@ function makeHost() {
       return readPersistedState(dataFile).settings.artifactSharingEnabled
     },
     call: (callerScope: RpcCallerScope, method: string, params?: unknown) =>
-      new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS, callerScope }).dispatch({
-        id: 'settings',
-        authToken: 'test',
-        method,
-        params
-      })
+      new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+        { id: 'settings', authToken: 'test', method, params },
+        {
+          callerScope,
+          pairedDeviceId: 'device-1',
+          clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
+        }
+      )
   }
 }
 
@@ -123,7 +128,12 @@ it('refuses publishing changes from a browser and persists paired desktop consen
       v2TokenCapabilities: true
     })
     const browser = new WebSocket(connection.endpoint, { origin: 'https://orca.example.test' })
-    const desktop = new RemoteRuntimeRequestConnection(connection)
+    const desktop = new RemoteRuntimeRequestConnection(
+      connection,
+      ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+    )
+    // The orca CLI reaches a host with the desktop's own pairing.
+    const cli = new RemoteRuntimeRequestConnection(connection, [CLI_AGENT_CALLER_CLIENT_CAPABILITY])
     try {
       await once(browser, 'open', { signal: AbortSignal.timeout(5_000) })
       expect(handshake.acceptReadyText(await exchange(browser, handshake.helloText()))).toBe(
@@ -149,8 +159,12 @@ it('refuses publishing changes from a browser and persists paired desktop consen
         ok: false,
         error: {
           code: 'invalid_argument',
-          message: 'Change artifact publishing from the Orca desktop app.'
+          message: 'Change this setting from the Orca desktop app.'
         }
+      })
+      await expect(cli.request('settings.update', patch, 5_000)).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'invalid_argument' }
       })
       expect(readPersistedGrant()).toBe(false)
       await expect(desktop.request('settings.update', patch, 5_000)).resolves.toMatchObject({
@@ -161,6 +175,7 @@ it('refuses publishing changes from a browser and persists paired desktop consen
     } finally {
       browser.close()
       desktop.close()
+      cli.close()
     }
   } finally {
     await server.stop()

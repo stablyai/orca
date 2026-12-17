@@ -1,7 +1,6 @@
-import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
-import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { recordTerminalFreezeGateBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 
-const hiddenClaims = new Map<string, { count: number; graphics: number }>()
+const hiddenClaims = new Map<string, { count: number; graphics: number; mounted: number }>()
 
 type VisibilityClaim = { ptyId: string; visible: boolean }
 
@@ -15,12 +14,17 @@ export type RendererPtyVisibilityClaimOwner = object & {
 const visibilityClaimsByOwner = new Map<RendererPtyVisibilityClaimOwner, VisibilityClaim>()
 const visibleClaimCounts = new Map<string, number>()
 
-function sendHiddenState(ptyId: string, hidden: boolean, retainGraphics = false): void {
-  recordTerminalFreezeBreadcrumb(hidden ? 'renderer-gate-mark' : 'renderer-gate-unmark', {
-    id: redactPtyIdForDiagnostics(ptyId)
-  })
+function sendHiddenState(
+  ptyId: string,
+  hidden: boolean,
+  retainGraphics = false,
+  retainTail = false
+): void {
+  recordTerminalFreezeGateBreadcrumb(hidden, ptyId)
   const pty = (globalThis as { window?: Window }).window?.api?.pty
-  if (retainGraphics) {
+  if (retainTail) {
+    pty?.setHiddenRendererPty?.(ptyId, hidden, retainGraphics, true)
+  } else if (retainGraphics) {
     pty?.setHiddenRendererPty?.(ptyId, hidden, true)
   } else {
     pty?.setHiddenRendererPty?.(ptyId, hidden)
@@ -37,17 +41,22 @@ function sendVisibility(ptyId: string, visible: boolean): void {
  */
 export function acquireHiddenRendererPtyDeliveryClaim(
   ptyId: string,
-  retainGraphics = false
+  retainGraphics = false,
+  retainTail = false
 ): () => void {
-  const claims = hiddenClaims.get(ptyId) ?? { count: 0, graphics: 0 }
+  const claims = hiddenClaims.get(ptyId) ?? { count: 0, graphics: 0, mounted: 0 }
   const wasRetaining = claims.graphics > 0
+  const wasMounted = claims.mounted > 0
   claims.count += 1
   if (retainGraphics) {
     claims.graphics += 1
   }
+  if (retainTail) {
+    claims.mounted += 1
+  }
   hiddenClaims.set(ptyId, claims)
-  if (claims.count === 1 || (!wasRetaining && retainGraphics)) {
-    sendHiddenState(ptyId, true, retainGraphics)
+  if (claims.count === 1 || (!wasRetaining && retainGraphics) || (!wasMounted && retainTail)) {
+    sendHiddenState(ptyId, true, claims.graphics > 0, claims.mounted > 0)
   }
 
   let released = false
@@ -63,11 +72,14 @@ export function acquireHiddenRendererPtyDeliveryClaim(
     if (retainGraphics) {
       claims.graphics -= 1
     }
+    if (retainTail) {
+      claims.mounted -= 1
+    }
     if (claims.count === 0) {
       hiddenClaims.delete(ptyId)
       sendHiddenState(ptyId, false)
-    } else if (retainGraphics && claims.graphics === 0) {
-      sendHiddenState(ptyId, true)
+    } else if ((retainGraphics && claims.graphics === 0) || (retainTail && claims.mounted === 0)) {
+      sendHiddenState(ptyId, true, claims.graphics > 0, claims.mounted > 0)
     }
   }
 }

@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageRow } from '../../db/orchestration-records'
+import { parseObjectPayload } from '../../../rpc/methods/orchestration/messaging/message-payload'
 
 /** Returns the task id when the escalation broke the circuit (task is now failed), else null. */
 export function applyEscalationToDispatch(
@@ -7,17 +8,8 @@ export function applyEscalationToDispatch(
   msg: MessageRow,
   onLog: (msg: string) => void
 ): string | null {
-  let taskId: string | undefined
-  let dispatchId: string | undefined
-  if (msg.payload) {
-    try {
-      const payload = JSON.parse(msg.payload)
-      taskId = payload.taskId
-      dispatchId = payload.dispatchId
-    } catch {}
-  }
-
-  if (!taskId || !dispatchId) {
+  const { taskId, dispatchId } = parseObjectPayload(msg.payload)
+  if (typeof taskId !== 'string' || !taskId || typeof dispatchId !== 'string' || !dispatchId) {
     onLog(`Rejected escalation from ${msg.from_handle}: missing exact Dispatch binding`)
     return null
   }

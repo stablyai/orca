@@ -1,5 +1,6 @@
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { ButtonKeyHint } from '@/components/ui/ButtonKeyHint'
 
 type NativeChatApprovalOptionProps = {
   label: string
@@ -7,8 +8,10 @@ type NativeChatApprovalOptionProps = {
   primary: boolean
   /** The request's text: focus starts on the default answer, past it. */
   describedBy?: string
-  /** A sign-in request's secondary answer reads as a quiet link. */
-  urlRequest: boolean
+  /** Reads as a quiet link: a sign-in request's back-out, or the footer's Deny. */
+  ghost: boolean
+  /** Shows that Enter answers with it. */
+  enterHint?: boolean
   quiet: boolean
   disabled: boolean
   sending: boolean
@@ -19,7 +22,8 @@ export function NativeChatApprovalOption({
   label,
   primary,
   describedBy,
-  urlRequest,
+  ghost,
+  enterHint = false,
   quiet,
   disabled,
   sending,
@@ -37,17 +41,18 @@ export function NativeChatApprovalOption({
         quiet ? 'h-6 px-2.5 text-xs font-medium' : 'px-4 py-1.5 text-sm font-semibold',
         primary
           ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-          : urlRequest
+          : ghost
             ? 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
             : quiet
               ? 'bg-chat-foreground/5 text-chat-foreground hover:bg-chat-foreground/10'
               : 'border border-border bg-background text-foreground hover:bg-accent hover:text-accent-foreground'
       )}
     >
-      {sending ? (
+      {sending || enterHint ? (
         <span className="inline-flex items-center gap-1.5">
-          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+          {sending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
           {label}
+          {enterHint ? <ButtonKeyHint /> : null}
         </span>
       ) : (
         label

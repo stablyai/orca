@@ -7,7 +7,9 @@ import {
   WORKTREE_TEARDOWN_FORCE_HINT,
   WORKTREE_TEARDOWN_TIMEOUT_PREFIX
 } from '../../../../shared/worktree/removal/removal'
+import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { settleBeforeDeadline } from './settle-before-deadline'
+import { sweepNotebookKernelsForWorktree } from './notebook-kernel-worktree-teardown'
 import {
   clearStoppedPtyState,
   sweepProviderByPrefix,
@@ -83,6 +85,14 @@ export async function killAllProcessesForWorktree(
   // Start structured closure before PTYs so intentional stops are recorded; await alongside them so serial provider round trips cannot consume their budget. Structured refusal still precedes PTY verdict.
   const structuredSweep = sweepStructuredSessions(worktreeId, deps, deadline, sweeps)
   void structuredSweep.catch(() => undefined)
+  const notebookSweep = sweepNotebookKernelsForWorktree(
+    worktreeId,
+    deps,
+    deadline,
+    deadlineError,
+    sweeps
+  )
+  void notebookSweep.catch(() => undefined)
   const stopAttempts = new Map<string, Promise<boolean>>()
   const stopPty = (
     ptyId: string,
@@ -110,6 +120,7 @@ export async function killAllProcessesForWorktree(
     ? settleBeforeDeadline(
         sweeps.track(() =>
           deps.runtime!.stopTerminalsForWorktree(worktreeId, {
+            list: 'every',
             deadline,
             stopPty,
             ...(deps.resolvedWorktreeId ? { resolvedWorktreeId: deps.resolvedWorktreeId } : {}),
@@ -171,6 +182,7 @@ export async function killAllProcessesForWorktree(
     void sweep.catch(() => undefined)
   }
   const structured = await structuredSweep
+  await notebookSweep
   const structuredStopped = structured.closed
   let runtimeResult: { stopped: number }
   let providerStopped: number
@@ -298,9 +310,10 @@ async function sweepStructuredSessions(
   }
   // Folder removals share the root and ignore refusals; only proof-requiring removal can block deletion.
   if (deps.requirePhysicalStop && !deps.allowUnverifiedStop) {
-    // Keep the desktop-recognized prefix so Force Delete remains available.
-    throw new Error(
-      `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}${describeUnclosedStructuredSessions(unstopped)}. ${WORKTREE_TEARDOWN_FORCE_HINT}`
+    // Keep the prefix for older clients; newer ones read the observation from the error's data.
+    throw new StructuredSessionTeardownRefusedError(
+      `${RUNNING_AGENT_SESSION_REMOVAL_PREFIX} ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}${describeUnclosedStructuredSessions(unstopped)}. ${WORKTREE_TEARDOWN_FORCE_HINT}`,
+      unstopped.some((session) => session.status === 'live') ? 'live' : 'unverifiable'
     )
   }
   // Warn with the actual unclosed verdict; do not claim unverifiable children are still attached.

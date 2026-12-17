@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url)
 const {
   ORCAD_SERVER_ENTRY_FILENAME
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
-const { turnedOnDarkBuildDefines } = require('../../../dark-build-switches.cjs')
+const { darkBuildDefines } = require('../../../dark-build-switches.cjs')
 
 export const ORCAD_ENTRY_POINT = 'src/main/orcad/main.ts'
 export const ORCAD_LAUNCHER_ENTRY_POINT = 'src/main/orcad/launcher.ts'
@@ -45,14 +45,20 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   codexHistoryDiskUsage:
     'src/main/codex/history/disk-usage/codex-history-disk-usage-worker-entry.ts',
   codexAccountCopies: 'src/main/codex/history/shared-store/codex-account-copies-worker-entry.ts',
+  githubCacheWriter:
+    'src/main/persistence/loading-store/github-cache/github-cache-writer-worker-entry.ts',
   codexRolloutHistoryReferences:
     'src/main/codex/history/cleanup/codex-rollout-history-references-worker-entry.ts',
   codexProjectTrust: 'src/main/codex/trust/project-trust/codex-project-trust-worker-entry.ts',
   claudeConversationFork: 'src/main/claude/transcripts/claude-conversation-fork-worker-entry.ts',
   usageScanWorker: 'src/main/usage/scan-worker/usage-scan-worker-entry.ts',
+  workspaceSpaceScanWorker:
+    'src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.ts',
   sttWorker: 'src/main/speech/stt-worker.ts',
   computerSidecar: 'src/main/computer/computer-sidecar.ts',
-  googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts'
+  googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts',
+  cookieSourceSites:
+    'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'
 }
 
 /** Each child ships flat beside orcad.js under its source basename; the runtime resolvers look there. */
@@ -74,8 +80,10 @@ export const ORCAD_COMMONJS_MODULE_OPTIONS = {
   define: {
     'import.meta.url': '__orcadModuleUrl',
     'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
-    // Why only when on: an undeclared switch already reads as off, so other builds keep their bytes.
-    ...turnedOnDarkBuildDefines()
+    // Slot-only natives (the registry binding) fail closed instead of searching parent node_modules.
+    'process.env.ORCA_ORCAD_SLOT_BUNDLE': JSON.stringify('1'),
+    // Define every dark switch explicitly so shipped orcad builds fold dark-switch branches to false.
+    ...darkBuildDefines()
   },
   logOverride: { 'empty-import-meta': 'error' }
 }
@@ -119,11 +127,38 @@ const claudeSdkAsciiDeviceNames = {
   }
 }
 
+// undici's runtime feature table lazily probes node:sqlite for its unused cache store.
+const undiciDisableNodeSqliteProbe = {
+  name: 'undici-disable-node-sqlite-probe',
+  setup(pluginBuild) {
+    pluginBuild.onLoad(
+      { filter: /[\\/]undici[\\/]lib[\\/]util[\\/]runtime-features\.js$/ },
+      async ({ path }) => {
+        const source = await readFile(path, 'utf8')
+        const probe = "'node:sqlite': () => require('node:sqlite')"
+        if (!source.includes(probe)) {
+          throw new Error(
+            `${path} no longer contains ${probe}; update undiciDisableNodeSqliteProbe`
+          )
+        }
+        return {
+          contents: source.replace(
+            probe,
+            "'node:sqlite': () => { const err = new Error('disabled'); err.code = 'ERR_UNKNOWN_BUILTIN_MODULE'; throw err }"
+          ),
+          resolveDir: dirname(path)
+        }
+      }
+    )
+  }
+}
+
 // Every orcad bundle (server, children, CLI) must share these, or one ships a UMD build that cannot load (#33592).
 export const ORCAD_BUNDLE_PLUGINS = [
   jsoncParserEsm,
   externalNativeAddons,
-  claudeSdkAsciiDeviceNames
+  claudeSdkAsciiDeviceNames,
+  undiciDisableNodeSqliteProbe
 ]
 
 // One non-ASCII character makes V8 store the ~11MB bundle as ~21MB two-byte text; esbuild escapes strings but leaves regex/tagged-template literals.

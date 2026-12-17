@@ -147,6 +147,7 @@ export const NEVER_TRANSLATE_VALUES = new Set([
   'XML',
   'SQL',
   'CSS',
+  'HTML',
   'Token',
   'token',
   'HTTP/1.1',
@@ -344,10 +345,12 @@ function applyBrandMistranslationFixes(enValue, localeValue, locale, key = '') {
 
 function applyCjkLatinTermSpacing(localeValue, locale) {
   // Why: CJK UI copy should keep protected Latin workflow terms readable when MT glues them to native text.
+  // Keep attached Korean verb endings on fast-forward without changing existing word breaks.
+  const verbGuard = locale === 'ko' ? '(?!fast-forward(?:할|하기|하려면|합니다)(?![가-힣]))' : ''
   let result = localeValue
     .replace(
       new RegExp(
-        `(${CJK_LATIN_SPACED_TERM_PATTERN})([\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7af])`,
+        `${verbGuard}(${CJK_LATIN_SPACED_TERM_PATTERN})([\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7af])`,
         'g'
       ),
       '$1 $2'
@@ -365,9 +368,10 @@ function applyCjkLatinTermSpacing(localeValue, locale) {
     )
   if (locale === 'ko') {
     // Re-glue Korean particles only at whole-token boundaries (Orca 에/PR 을); keep content-word spaces (Jira 이슈/Orca 로고/agent 에뮬레이터).
+    // Suffixes, the copula and hedged particles (Orca 용/Orca 입니다/GitHub 나/GitHub 이(가)) stay outside the repeating group so 용 cannot chain with 도 and glue Orca 용도.
     result = result.replace(
       new RegExp(
-        `(${CJK_LATIN_SPACED_TERM_PATTERN}) ((?:에서|에게|에는|에선|으로|로서|로써|부터|까지|보다|처럼|은|는|이|가|을|를|와|과|의|에|로|도|만)+)(?=$|[\\s.,!?…·:;)\\]}"'」』])`,
+        `(${CJK_LATIN_SPACED_TERM_PATTERN}) ((?:에서|에게|에는|에선|으로|로서|로써|부터|까지|보다|처럼|은|는|이|가|을|를|와|과|의|에|로|도|만)+|용이?|입니다|이?나|이\\(가\\)|을\\(를\\)|은\\(는\\)|와\\(과\\))(?=$|[\\s.,!?…·:;)\\]}"'」』])`,
         'g'
       ),
       '$1$2'

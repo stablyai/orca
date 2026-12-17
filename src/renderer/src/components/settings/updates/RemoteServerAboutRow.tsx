@@ -1,18 +1,21 @@
 import type React from 'react'
 import { useId } from 'react'
 import { Check, CircleAlert, Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { cn } from '@/lib/class-names'
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
-import { getRemoteServerUpdatePhaseLabel } from '../runtime-environments/updates/RemoteServerUpdateStatus'
+import { isRemoteServerCurrentButOlderThanClient } from '../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
+import {
+  getRemoteServerUpdateEntryLabel,
+  getRemoteServerUpdatePhaseLabel
+} from '../runtime-environments/updates/RemoteServerUpdateStatus'
 import {
   getRemoteServerEntryHelp,
   getRemoteServerVersionDescription
 } from '../runtime-environments/updates/remote-server-update-entry-copy'
 import { MiddleEllipsisLabel } from '../../new-workspace/run-target/MiddleEllipsisLabel'
+import { RemoteServerManualUpdateLabel } from '../runtime-environments/updates/RemoteServerManualUpdateLabel'
 import { ServerRestartButton } from './ServerRestartButton'
 import {
   UPDATING_PHASES,
@@ -25,7 +28,9 @@ function statusDotClass(entry: RemoteServerUpdateEntry): string {
     case 'available':
       return 'bg-theme-accent'
     case 'current':
-      return 'bg-status-success'
+      return isRemoteServerCurrentButOlderThanClient(entry)
+        ? 'bg-muted-foreground'
+        : 'bg-status-success'
     case 'manual':
       return 'bg-status-warning'
     case 'offline':
@@ -74,7 +79,7 @@ function statusText(
     return getRemoteServerUpdatePhaseLabel('checking', t)
   }
   // The check mark and new version already say it.
-  return entry.phase === 'updated' ? '' : getRemoteServerUpdatePhaseLabel(entry.phase, t)
+  return entry.phase === 'updated' ? '' : getRemoteServerUpdateEntryLabel(entry, t)
 }
 
 export function RemoteServerAboutRow({
@@ -109,9 +114,6 @@ export function RemoteServerAboutRow({
       ? Math.max(0, Math.min(100, Math.round(entry.progress)))
       : null
   const status = statusText(entry, t, intlLocale)
-  const manualHelpTitle = t('settings.about.servers.manualHelp', 'Manual update for {{name}}', {
-    name: entry.name
-  })
 
   let subtitle: React.ReactNode
   if (armed) {
@@ -178,7 +180,9 @@ export function RemoteServerAboutRow({
             label={
               failed
                 ? t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry')
-                : t('settings.about.action.update', 'Update')
+                : entry.updateAnyway
+                  ? t('auto.components.settings.managedServers.row.updateAnyway', 'Update anyway')
+                  : t('settings.about.action.update', 'Update')
             }
             armedLabel={t('settings.about.servers.restartOne', 'Restart?')}
             question={getServerRestartQuestion([entry], t)}
@@ -189,36 +193,19 @@ export function RemoteServerAboutRow({
             restingName={
               failed
                 ? t('settings.about.servers.retryOne', 'Retry {{name}}', { name: entry.name })
-                : t('settings.about.servers.updateOne', 'Update {{name}}', { name: entry.name })
+                : entry.updateAnyway
+                  ? // The visible label plus the server, so every language keeps the label in the name.
+                    `${t('auto.components.settings.managedServers.row.updateAnyway', 'Update anyway')} ${entry.name}`
+                  : t('settings.about.servers.updateOne', 'Update {{name}}', { name: entry.name })
             }
             describedBy={failed && help ? errorId : undefined}
             onArm={onArm}
             onDisarm={onDisarm}
             onConfirm={onConfirm}
           />
-        ) : entry.phase === 'manual' && help ? (
-          // The install procedure is a long, host-specific sentence; it opens from the status.
-          <span className="shrink-0 whitespace-nowrap text-settings-detail">
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  type="button"
-                  variant="link-muted"
-                  size="inlineInherit"
-                  aria-label={manualHelpTitle}
-                >
-                  {status}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                side="top"
-                align="end"
-                aria-label={manualHelpTitle}
-                className="w-72 max-w-[calc(100vw-2rem)]"
-              >
-                <p className="p-3 text-settings-detail">{help}</p>
-              </PopoverContent>
-            </Popover>
+        ) : entry.phase === 'manual' ? (
+          <span className="shrink-0 text-settings-detail">
+            <RemoteServerManualUpdateLabel entry={entry} />
           </span>
         ) : status ? (
           <span className="shrink-0 whitespace-nowrap text-settings-detail text-muted-foreground tabular-nums">

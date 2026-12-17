@@ -1,13 +1,12 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { buildRenderRowKeyIndex, type RenderRow } from './render-row'
 import {
   composeWorktreeHostIdentity,
-  getWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
 } from '../../../../../../shared/worktree/host-qualified-identity'
-import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { isPinnedWorktreeRow, workspaceRowIdentity } from './renderable-rows'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import {
   getFolderWorkspaceRowGeometry,
@@ -65,7 +64,7 @@ export function buildLineageRowProjection(
   newCardStyle: boolean,
   statusLane = newCardStyle,
   // Compact lines (as under a bot) stack flush in normal flow, with no gaps between rows.
-  // `v2`: Experimental v2 cards, which have no leading status lane and wider inner padding.
+  // `v2`: Minimal (v2) cards, which have no leading status lane and wider inner padding.
   { compactLine = false, v2 = false }: { compactLine?: boolean; v2?: boolean } = {}
 ) {
   const rowGap = compactLine ? 0 : 6
@@ -119,7 +118,9 @@ export function buildLineageRowProjection(
         const geometry = getFolderWorkspaceRowGeometry({
           experimentalNewWorktreeCardStyle: newCardStyle,
           isFolderBackedWorkspaceChild:
-            groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
+            !isPinnedWorktreeRow(row) &&
+            groupBy === 'repo' &&
+            row.projectGroup.createdFrom === 'folder-scan',
           isGrouped,
           groupDepth: row.groupDepth,
           lineageDepth: row.depth
@@ -226,10 +227,7 @@ function buildOccurrencesByIdentity(rows: readonly RenderRow[]): Map<string, num
     if (row.type !== 'item' && row.type !== 'folder-workspace') {
       continue
     }
-    const identity =
-      row.type === 'item'
-        ? getWorktreeHostIdentity(row.worktree)
-        : getFolderWorkspaceHostIdentity(row.folderWorkspace)
+    const identity = workspaceRowIdentity(row)
     const occurrences = occurrencesByIdentity.get(identity)
     if (occurrences) {
       occurrences.push(index)
@@ -310,8 +308,8 @@ export function useLineageRowProjection({
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
 }) {
-  const statusLane = useAppStore((s) =>
-    newCardStyle && !newCardStyleV2 ? s.worktreeCardProperties.includes('status') : false
+  const statusLane = useAppStoreKey('worktreeCardProperties', (worktreeCardProperties) =>
+    newCardStyle && !newCardStyleV2 ? worktreeCardProperties.includes('status') : false
   )
   const projection = useMemo(
     () =>

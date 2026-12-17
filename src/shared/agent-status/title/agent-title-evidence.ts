@@ -26,7 +26,8 @@ import { stripLeadingAgentTitleDecorationOrEmpty } from './agent-title-decoratio
 import {
   getPiCompatibleSyntheticAgentLabel,
   getPiCompatibleTitleBrand,
-  isLegacyPiCompatibleTitle
+  isLegacyPiCompatibleTitle,
+  piCompatibleTerminalAgent
 } from './providers/pi-compatible-synthetic-title'
 import { isDshTerminalTitle } from './providers/dsh-terminal-title'
 import { hasQoderTitleLabelPayload, isQoderTerminalTitle } from './providers/qoder-terminal-title'
@@ -123,6 +124,11 @@ function collectVendorMarkers(segments: readonly string[]): TerminalAgent[] {
   const markers = new Set<TerminalAgent>()
   for (const segment of segments) {
     // Only a leading identity-position sigil counts; the same glyph inside task text is decoration.
+    const geminiSigil = GEMINI_GLYPHS.some((glyph) => segment.startsWith(glyph))
+    // Qoder and DSH titles share the glyphs.
+    if (geminiSigil && !isQoderTerminalTitle(segment) && !isDshTerminalTitle(segment)) {
+      markers.add('gemini')
+    }
     if (
       segment.startsWith(`${CLAUDE_IDLE} `) ||
       segment === CLAUDE_IDLE ||
@@ -189,13 +195,9 @@ function collectAnchoredNames(
       anchored.add('antigravity')
     }
 
-    const piCompatible = getPiCompatibleSyntheticAgentLabel(segment)
-    if (piCompatible === 'Pi') {
-      anchored.add('pi')
-    } else if (piCompatible === 'Kimchi') {
-      anchored.add('kimchi')
-    } else if (piCompatible === 'OMP') {
-      anchored.add('omp')
+    const piCompatible = piCompatibleTerminalAgent(getPiCompatibleSyntheticAgentLabel(segment))
+    if (piCompatible) {
+      anchored.add(piCompatible)
     }
   }
 
@@ -203,10 +205,11 @@ function collectAnchoredNames(
 }
 
 /** Only neutral headers advance; payload pipes never become candidates. */
-function observerFrameStart(title: string): number {
+export function observerFrameStart(title: string): number {
   let start = 0
+  // MCode's leading part is its status label, not a wrapper; its app-name suffix owns the whole frame.
   let boundary = title.indexOf(WRAPPER_SEPARATOR)
-  while (boundary >= 0) {
+  while (boundary >= 0 && agentForWholeTitle(title) !== 'minimax-code') {
     // Retain the separator's first space for whitespace-delimited native brands.
     const header = title.slice(start, boundary + 1)
     const undecorated = stripLeadingAgentTitleDecorationOrEmpty(header).trim()
@@ -255,10 +258,9 @@ function collectObserverAnchors(title: string): TerminalAgent[] {
   } else if (isQoderTerminalTitle(segment)) {
     agent = segment.includes('Qoder CLI CN') ? 'qoder-cn' : 'qoder'
   } else if (piBrand || isLegacyPiCompatibleTitle(segment)) {
-    agent = piBrand === 'OMP' ? 'omp' : piBrand === 'Kimchi' ? 'kimchi' : 'pi'
+    agent = piCompatibleTerminalAgent(piBrand) ?? 'pi'
   } else if (GEMINI_GLYPHS.some((glyph) => segment.startsWith(glyph))) {
-    // Qoder and DSH were matched above; a bare Gemini-family glyph names no supported agent.
-    agent = null
+    agent = 'gemini'
   } else if (genericClaude) {
     agent = agentForNativeFrame(segment) === 'claude' ? 'claude' : null
   } else {
@@ -273,13 +275,7 @@ function collectObserverAnchors(title: string): TerminalAgent[] {
       agentForWholeTitle(segment) ??
       agentForSyntheticTitle(segment) ??
       (ANTIGRAVITY_MODEL_TITLE_RE.test(undecorated) ? 'antigravity' : null) ??
-      (getPiCompatibleSyntheticAgentLabel(segment) === 'OMP'
-        ? 'omp'
-        : getPiCompatibleSyntheticAgentLabel(segment) === 'Kimchi'
-          ? 'kimchi'
-          : getPiCompatibleSyntheticAgentLabel(segment) === 'Pi'
-            ? 'pi'
-            : null) ??
+      piCompatibleTerminalAgent(getPiCompatibleSyntheticAgentLabel(segment)) ??
       (!suffixAgent ? agentForShellCommand(segment) : null)
   }
   if (agent) {

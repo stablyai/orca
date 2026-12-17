@@ -27,10 +27,8 @@ import {
   scheduleDeferredSettledHint
 } from './acp-deferred-permission-retry'
 
-export {
-  acpDeferredPermissionHooks,
-  type AcpDeferredPermissionHooks
-} from './acp-live-permission-mode'
+export { type AcpDeferredPermissionHooks } from './acp-live-permission-mode'
+export { acpDeferredPermissionHooks } from './acp-deferred-permission-hooks'
 
 type FailedPermission = {
   mode: AgentChatPermissionMode
@@ -96,6 +94,11 @@ export function applyAcpPermissionModeWithDeferral(
   hooks?: AcpDeferredPermissionHooks
 ): Promise<void> {
   if (!session.spec.permissionModeConfig) {
+    if (mode === 'auto') {
+      return Promise.reject(
+        new Error(`${session.spec.agent} requires a restart to switch to ${mode}`)
+      )
+    }
     if (!session.launchArgsGrantFullAccess) {
       session.permission = mode
       session.options.applied.set('permissionMode', mode === 'full-access' ? 'full-access' : 'ask')

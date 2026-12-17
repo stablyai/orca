@@ -1,3 +1,4 @@
+import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import {
   DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES,
   type DelegatedPhone
@@ -16,8 +17,23 @@ type GrantsEntry = {
   result?: DelegatedPhoneGrants
 }
 
-/** Null when the phone list cannot be read: sending it as empty would revoke every phone. */
-export type ListRelayedPhones = () => readonly DelegatedPhone[] | null
+/** Null when the phone list cannot be read: sending it as empty would revoke every phone.
+ *  Per server: relayed desktop/web clients are listed only for the WSL hosts they reached. */
+export type ListRelayedPhones = (environmentId: string) => readonly DelegatedPhone[] | null
+
+/** This relaying desktop's own device list could not be read, so no grant can be synced. */
+export class UnreadableRelayedDevicesError extends RemoteRuntimeClientError {
+  constructor(message: string) {
+    super('remote_runtime_unavailable', message)
+  }
+}
+
+/** The list that can't be read is the relaying desktop's, never the server's. */
+export function unreadableRelayedDevicesMessage(audience: RelayedClientAudience): string {
+  return audience === 'computer'
+    ? 'The computer relaying this connection cannot read its paired devices right now.'
+    : 'This computer cannot read its paired phones right now.'
+}
 
 /** Each server's delegated phone grants, synced once per fence and shared by racing phones.
  *  A phone dropped here reaches every server that may hold it: now if in contact, else on return. */
@@ -36,8 +52,16 @@ export class DelegatedPhoneGrantCache {
     private readonly servers: RelayedPhoneServers
   ) {
     const stopContact = hosts.onStatusChanged((contact) => {
-      // WSL's bulk status call carries no contact.
+      // WSL's bulk status call carries no contact: a recorded server not yet synced this launch is
+      // checked, so a restart drops the children it no longer relays on first contact.
       if (!contact) {
+        void this.servers.list().then((ids) => {
+          for (const id of ids.filter((recorded) => !this.entries.has(recorded))) {
+            // Its readiness is unknown here; a stopped host just fails the check, never starts.
+            this.inContact.delete(id)
+            this.check(id)
+          }
+        })
         return
       }
       const wasInContact = this.inContact.get(contact.environmentId) === true
@@ -64,13 +88,13 @@ export class DelegatedPhoneGrantCache {
   /** Paired phones changed (or became readable): servers that may still hold a dropped phone get
    *  the new list now. Added phones sync on their first relayed request. */
   phonesChanged(): void {
-    const phones = this.listPhones()
-    if (!phones) {
-      return
-    }
-    const listed = new Set(phones.map((phone) => phone.phoneKey))
     const checked = new Set<string>()
     for (const [environmentId, entry] of this.entries) {
+      const phones = this.listPhones(environmentId)
+      if (!phones) {
+        return
+      }
+      const listed = new Set(phones.map((phone) => phone.phoneKey))
       if ([...entry.sent].some((phoneKey) => !listed.has(phoneKey))) {
         checked.add(environmentId)
         this.check(environmentId)
@@ -109,7 +133,7 @@ export class DelegatedPhoneGrantCache {
 
   // Whether the server may hold a phone no longer listed. Unknown servers hold one only if recorded.
   private async needsSync(environmentId: string): Promise<boolean> {
-    const phones = this.listPhones()
+    const phones = this.listPhones(environmentId)
     // Out of contact: the check on its return covers it.
     if (!phones || this.inContact.get(environmentId) === false) {
       return false
@@ -156,13 +180,10 @@ export class DelegatedPhoneGrantCache {
   }
 
   private sync(host: MobileDesktopRelayHost): Promise<DelegatedPhoneGrants> {
-    const phones = this.listPhones()
+    const phones = this.listPhones(host.environmentId)
     if (!phones) {
       return Promise.reject(
-        new RemoteRuntimeClientError(
-          'remote_runtime_unavailable',
-          'This computer cannot read its paired phones right now.'
-        )
+        new UnreadableRelayedDevicesError(unreadableRelayedDevicesMessage('phone'))
       )
     }
     const { environmentId } = host

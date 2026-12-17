@@ -2,7 +2,10 @@ import {
   tokenizeCustomCommandTemplate,
   type CommandTokenSpan
 } from '../../source-control/ai/generation/commit-message-prompt'
-import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
+import {
+  POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES,
+  quotePowerShellLiteral
+} from '../../shell/launch/powershell-native-argument'
 
 /** posix output must parse identically across Unix shells including fish; remote/WSL shell detection is not reliable enough to choose a separate dialect. */
 export type AgentStartupShell = 'posix' | 'powershell' | 'cmd'
@@ -40,6 +43,7 @@ function tokenizeWindowsStartupCommand(
   let token = ''
   let tokenStart = 0
   let divergesFromShell = false
+  let shellExpands = false
   let quote: "'" | '"' | null = null
   let tokenStarted = false
   for (let index = 0; index < value.length; index += 1) {
@@ -58,8 +62,12 @@ function tokenizeWindowsStartupCommand(
         tokenStart = index
       }
       tokenStarted = true
-      if (shell === 'powershell' && quote === '"' && (next === 'n' || next === 'r')) {
-        token += next === 'n' ? '\n' : '\r'
+      if (
+        shell === 'powershell' &&
+        quote === '"' &&
+        (next === 'n' || next === 'r' || next === 't')
+      ) {
+        token += next === 'n' ? '\n' : next === 'r' ? '\r' : '\t'
         index += 1
         continue
       }
@@ -83,6 +91,19 @@ function tokenizeWindowsStartupCommand(
         quote === '"' &&
         char === '$' &&
         (value[index + 1] === '(' || value[index + 1] === '{')
+      // cmd expands %VAR% inside quotes too; ! stays literal, as Orca's cmd quoting assumes delayed expansion is off.
+      shellExpands ||= shell === 'cmd' ? char === '%' : quote === '"' && char === '$'
+      // quotePowerShellLiteral doubles ‘ ’ ‚ ‛; a lone one stays text so typed smart apostrophes still launch.
+      if (
+        shell === 'powershell' &&
+        quote === "'" &&
+        POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES.includes(char) &&
+        POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES.includes(value[index + 1])
+      ) {
+        token += value[index + 1]
+        index += 1
+        continue
+      }
       if (char === quote) {
         if (shell === 'cmd' && char === '"') {
           const backslashes = countPrecedingBackslashes(value, index)
@@ -100,8 +121,8 @@ function tokenizeWindowsStartupCommand(
               quote = null
             }
           }
-        } else if (shell === 'powershell' && quote === "'" && value[index + 1] === "'") {
-          token += "'"
+        } else if (shell === 'powershell' && value[index + 1] === quote) {
+          token += quote
           index += 1
         } else {
           quote = null
@@ -125,10 +146,11 @@ function tokenizeWindowsStartupCommand(
     } else if (/\s/.test(char)) {
       if (tokenStarted) {
         tokens.push(token)
-        spans.push({ start: tokenStart, end: index, divergesFromShell })
+        spans.push({ start: tokenStart, end: index, divergesFromShell, shellExpands })
         token = ''
         tokenStarted = false
         divergesFromShell = false
+        shellExpands = false
       }
     } else {
       if (!tokenStarted) {
@@ -143,6 +165,8 @@ function tokenizeWindowsStartupCommand(
           ('(){}'.includes(char) ||
             (char === '#' && !tokenStarted) ||
             (char === '$' && (value[index + 1] === '(' || value[index + 1] === '{'))))
+      shellExpands ||=
+        shell === 'cmd' ? char === '%' : char === '$' || (char === '@' && !tokenStarted)
       token += char
       tokenStarted = true
     }
@@ -152,7 +176,7 @@ function tokenizeWindowsStartupCommand(
   }
   if (tokenStarted) {
     tokens.push(token)
-    spans.push({ start: tokenStart, end: value.length, divergesFromShell })
+    spans.push({ start: tokenStart, end: value.length, divergesFromShell, shellExpands })
   }
   return { ok: true, tokens, spans }
 }

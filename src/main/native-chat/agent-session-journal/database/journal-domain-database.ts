@@ -25,6 +25,7 @@ import {
 } from './journal-legacy-reconcile'
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
+import { JournalSqlWriteVolumeDatabase } from './journal-sql-write-volume-database'
 
 /** Run once on the writer worker, before opening its steady-state writable connection. */
 export async function initializeJournalDomainDatabase(stateDirectory: string): Promise<string> {
@@ -127,15 +128,28 @@ function removeAbandonedInitializers(directory: string): void {
   }
 }
 
-export function openJournalDomainDatabase(filename: string): OpenJournalDatabase {
-  const db = new Database(filename)
+export function openJournalDomainDatabase(
+  filename: string,
+  measureWriteVolume = false
+): OpenJournalDatabase {
+  const db =
+    measureWriteVolume === true
+      ? new JournalSqlWriteVolumeDatabase(filename, { timeout: JOURNAL_BUSY_TIMEOUT_MS })
+      : new Database(filename, { timeout: JOURNAL_BUSY_TIMEOUT_MS })
   let transferred = false
   try {
     const stored = journalPragmaNumber(db, 'user_version')
     if (stored > JOURNAL_DOMAIN_SCHEMA_VERSION) {
       db.close()
       transferred = true
-      return { db: new Database(filename, { readonly: true, fileMustExist: true }), readOnly: true }
+      return {
+        db: new Database(filename, {
+          readonly: true,
+          fileMustExist: true,
+          timeout: JOURNAL_BUSY_TIMEOUT_MS
+        }),
+        readOnly: true
+      }
     }
     if (stored === 0) {
       db.pragma('auto_vacuum = INCREMENTAL')
@@ -150,6 +164,10 @@ export function openJournalDomainDatabase(filename: string): OpenJournalDatabase
     // Before any chat opens or reader starts, so recovery settles the whole saved text.
     tryFoldJournalTextTails(db)
     ensurePRWatchTables(db)
+    db.pragma('analysis_limit = 400')
+    if (stored < JOURNAL_DOMAIN_SCHEMA_VERSION) {
+      db.pragma('optimize = 0x10002')
+    }
     hardenSqliteDatabaseFiles(filename)
     transferred = true
     return { db, readOnly: false }

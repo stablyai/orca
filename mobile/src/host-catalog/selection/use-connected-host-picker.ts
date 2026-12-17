@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react'
+import type { Translate } from '../../i18n/mobile-i18n'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { hostEndpointLabel } from '../../transport/hosts/host-endpoint-label'
 import type { HostProfile } from '../host-profile'
 
 /** Picker rows for desktops, telling apart two that share a name and endpoint. */
-export function hostPickerOptions(hosts: HostProfile[]) {
+export function hostPickerOptions(t: Translate, hosts: HostProfile[]) {
   const entries = hosts.map((host) => ({
     host,
-    endpointLabel: hostEndpointLabel(host.endpoint)
+    endpointLabel: hostEndpointLabel(host.endpoint, t)
   }))
   const endpointCounts = new Map<string, number>()
   for (const entry of entries) {
@@ -25,6 +27,7 @@ export function hostPickerOptions(hosts: HostProfile[]) {
 
 /** Runs an action on the only offered host, or on the one picked when several are offered. */
 export function useConnectedHostPicker(connectedHosts: HostProfile[]) {
+  const t = useMobileTranslation()
   const [offer, setOffer] = useState<{ hostIds: readonly string[]; open: boolean }>({
     hostIds: [],
     open: false
@@ -72,7 +75,7 @@ export function useConnectedHostPicker(connectedHosts: HostProfile[]) {
     pickHost,
     pickerProps: {
       visible,
-      options: hostPickerOptions(offeredHosts),
+      options: hostPickerOptions(t, offeredHosts),
       selected: '',
       onSelect,
       onClose: close,

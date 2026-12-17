@@ -13,6 +13,9 @@ const LEGACY_PI_COMPATIBLE_TITLE_RE = /^\s*(?:[\u2800-\u28ff]\s+)?\u03C0(?:\s*[-
 const PI_COMPATIBLE_SEPARATOR_RE =
   /^\s*(?:[\u2800-\u28ff]\s+(?=\S+\s+-(?:\s|$)))?(\u03C0|Pi|OMP|Kimchi)(?::|\s+([!>:\-\u2800-\u28ff]))(?=\s|$)/u
 
+// Only Orca's leading spinner distinguishes maintenance from a native session named "~ ...".
+export const PI_IDLE_COMPACTION_TITLE_RE = /^\s*[\u2800-\u28ff] (\u03C0|Pi|OMP) ~ /u
+
 const PI_COMPATIBLE_LEADING_BRAND_RE = /^(\s*(?:[\u2800-\u28ff]\s+)?)(?:\u03C0|Pi|OMP|Kimchi)/u
 
 function containsBrailleSpinner(title: string): boolean {
@@ -23,6 +26,15 @@ function containsBrailleSpinner(title: string): boolean {
     }
   }
   return false
+}
+
+const PI_COMPATIBLE_TERMINAL_AGENT = { Pi: 'pi', OMP: 'omp', Kimchi: 'kimchi' } as const
+
+/** The terminal agent a Pi-compatible label names. */
+export function piCompatibleTerminalAgent(
+  label: PiCompatibleSyntheticAgentLabel | null
+): (typeof PI_COMPATIBLE_TERMINAL_AGENT)[PiCompatibleSyntheticAgentLabel] | null {
+  return label ? PI_COMPATIBLE_TERMINAL_AGENT[label] : null
 }
 
 export function getPiCompatibleSyntheticAgentLabel(
@@ -88,7 +100,8 @@ export function getPiCompatibleTitleSeparatorStatus(
 
 /** Brand a π/Pi/OMP title leads with, so owner-rebranded frames (`⠋ OMP - session - cwd`) keep their identity. */
 export function getPiCompatibleTitleBrand(title: string): PiCompatibleSyntheticAgentLabel | null {
-  const brand = PI_COMPATIBLE_SEPARATOR_RE.exec(title)?.[1]
+  const brand =
+    PI_COMPATIBLE_SEPARATOR_RE.exec(title)?.[1] ?? PI_IDLE_COMPACTION_TITLE_RE.exec(title)?.[1]
   if (!brand) {
     return null
   }

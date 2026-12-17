@@ -16,6 +16,7 @@ import {
   hostedReviewBaseLabel,
   normalizeHostedReviewHeadRef
 } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
+import { hostedReviewProviderSupportsDraft } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import {
   hostedReviewCopy,
   mobileHostedReviewCreateIntentProgressMessage
@@ -37,6 +38,7 @@ import {
 } from '../../../commits/mobile-commit-failure-recovery'
 import { useMobileCommitFailureRecovery } from '../../../commits/use-mobile-commit-failure-recovery'
 import { MobileCommitFailurePanel } from '../../../commits/MobileCommitFailurePanel'
+import { textGenerationErrorText } from '../../../commits/text-generation-failure-copy'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prSheetStylesSheet as sheetStylesSheet } from '../pr-tab-styles'
 import { PrBasePicker } from './PrBasePicker'
@@ -205,7 +207,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
       if (result.success) {
         update({ title: result.fields.title || fields.title, body: result.fields.body })
       } else if (!result.canceled) {
-        setMessage({ text: result.error, error: true })
+        setMessage({ text: textGenerationErrorText(result), error: true })
       }
     } catch (err) {
       if (generation === generationRef.current) {
@@ -381,18 +383,20 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
               // Generated text describes the base it was asked about, so the base waits for it.
               disabled={creating || generating}
             />
-            <ListRow
-              key="draft"
-              title={t('pullRequest.createSheet.draft', 'Create as draft')}
-              accessory={
-                <MobileSwitch
-                  value={fields.draft}
-                  onValueChange={(value) => update({ draft: value })}
-                  disabled={creating}
-                  accessibilityLabel={t('pullRequest.createSheet.draft', 'Create as draft')}
-                />
-              }
-            />
+            {hostedReviewProviderSupportsDraft(fields.provider) ? (
+              <ListRow
+                key="draft"
+                title={t('pullRequest.createSheet.draft', 'Create as draft')}
+                accessory={
+                  <MobileSwitch
+                    value={fields.draft}
+                    onValueChange={(value) => update({ draft: value })}
+                    disabled={creating}
+                    accessibilityLabel={t('pullRequest.createSheet.draft', 'Create as draft')}
+                  />
+                }
+              />
+            ) : null}
           </ListGroup>
           {commitFailure ? (
             <MobileCommitFailurePanel failure={commitFailure} action={commitFailureAction} />

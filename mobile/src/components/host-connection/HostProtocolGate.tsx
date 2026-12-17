@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
 import { isRemoteExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
 import { firstParam } from '../../navigation/route-param-reader'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
@@ -9,6 +10,7 @@ import { useHostStatusGates } from '../../transport/connection/host-status-gates
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { HostSettingsChangeEventsContext } from '../../query/settings-query-signal'
 import { HostStatusGatesContext } from './host-protocol-gates-context'
 import { ProtocolBlockScreen } from './ProtocolBlockScreen'
 
@@ -87,6 +89,9 @@ export function HostProtocolGate({
   if (blocked) {
     return blockedView ?? <ProtocolBlockScreen verdict={compatVerdict} />
   }
+  const settingsEventsSupported = gates.hostCapabilities.includes(
+    SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY
+  )
   // Why: the host sidebar needs the same status fields; sharing the result avoids a second status.get per route.
   return (
     <HostStatusGatesContext.Provider value={gates}>
@@ -96,7 +101,9 @@ export function HostProtocolGate({
           // Hide pending stack from TalkBack too; touch overlay alone does not block Android screen-reader navigation.
           importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
         >
-          {children}
+          <HostSettingsChangeEventsContext.Provider value={settingsEventsSupported}>
+            {children}
+          </HostSettingsChangeEventsContext.Provider>
         </View>
         {covered ? (
           // Cover mounted routes during pending status instead of destroying nested navigation.

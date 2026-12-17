@@ -1,12 +1,17 @@
-/** A phone a paired desktop relays here asks for a pairing of its own, so it keeps reaching this
- *  server while that desktop sleeps. The offer is chained to the phone's delegated row: unpairing
- *  the phone on the desktop, or revoking the desktop here, revokes it too. */
+/** Chained mobile pairing offers minted on behalf of an already-paired caller (a relayed phone or
+ *  a paired desktop). Never widens the listener (STA-2370); revoking the caller revokes the offer. */
 import type {
   DelegatedPhoneServerOfferParams,
   DelegatedPhoneServerOfferResult
 } from '../../../../../shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
+import type {
+  PairedDesktopCreateMobileOfferParams,
+  PairedDesktopListMobileResult,
+  PairedDesktopMobileOfferResult,
+  PairedDesktopRevokeMobileResult
+} from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import type { MobilePairingOffer, PairingOfferUnavailable } from '../runtime-rpc-pairing-types'
-import type { DeviceEntry } from './device-entry'
+import { isPairedMobileDevice, type DeviceEntry } from './device-entry'
 import {
   getDefaultPairingAddress,
   pinnedListenerAddress,
@@ -14,28 +19,98 @@ import {
 } from './network/pairing-network-interfaces'
 import type { RuntimeRpcMobilePairing } from '../runtime-rpc-mobile-pairing'
 
-// The phone confirms it right away; a leaked offer stops working soon after.
+// Unscanned chained offers expire quickly so a leaked QR stops working on its own.
 const DELEGATED_OFFER_TTL_MS = 10 * 60 * 1000
 
 const NO_LAN_ROUTE_GUIDANCE =
   'This server only listens on itself, so your phone can’t reach it on your network. Pair your phone with Orca Relay on your computer, or open this server to your network.'
 
+const DESKTOP_NO_LAN_ROUTE_GUIDANCE =
+  'This host only listens on itself, so your phone can’t reach it on your local network. Use Orca Relay instead.'
+
 const NO_ROUTE_GUIDANCE =
   'Sign this server in to Orca so your phone can reach it through Orca Relay while your computer sleeps.'
 
+type ChainedOfferServer = Pick<
+  RuntimeRpcMobilePairing,
+  | 'createMobilePairingOffer'
+  | 'getBoundWebSocketHost'
+  | 'getDeviceRegistry'
+  | 'discardPendingMobilePairingDevice'
+>
+
 export async function createDelegatedPhoneServerOffer(
-  server: Pick<
-    RuntimeRpcMobilePairing,
-    | 'createMobilePairingOffer'
-    | 'getBoundWebSocketHost'
-    | 'getDeviceRegistry'
-    | 'discardPendingMobilePairingDevice'
-  >,
+  server: ChainedOfferServer,
   caller: DeviceEntry,
   params: DelegatedPhoneServerOfferParams,
   lookup?: DefaultRouteInterfaceLookup
 ): Promise<DelegatedPhoneServerOfferResult> {
-  // STA-2370: never widen for a phone. A direct route only when the listener already answers off this host.
+  const offered = await createChainedMobileOffer(
+    server,
+    caller,
+    {
+      connectionMode: params.connectionMode ?? 'local-only',
+      name: caller.name,
+      fallbackToLocalOnRelayFailure: true,
+      noLanGuidance: NO_LAN_ROUTE_GUIDANCE,
+      revokedGuidance: 'This phone was unpaired.'
+    },
+    lookup
+  )
+  if (!offered.available) {
+    return { available: false, reason: offered.reason, guidance: offered.guidance }
+  }
+  return {
+    available: true,
+    pairingUrl: offered.pairingUrl,
+    deviceId: offered.deviceId,
+    connectionMode: offered.connectionMode
+  }
+}
+
+export async function createPairedDesktopMobileOffer(
+  server: ChainedOfferServer,
+  caller: DeviceEntry,
+  params: PairedDesktopCreateMobileOfferParams,
+  lookup?: DefaultRouteInterfaceLookup,
+  originClientInstanceId?: string
+): Promise<PairedDesktopMobileOfferResult> {
+  const offered = await createChainedMobileOffer(
+    server,
+    caller,
+    {
+      connectionMode: params.connectionMode,
+      rotate: params.rotate,
+      name: `Mobile ${new Date().toLocaleDateString()}`,
+      fallbackToLocalOnRelayFailure: false,
+      noLanGuidance: DESKTOP_NO_LAN_ROUTE_GUIDANCE,
+      revokedGuidance: 'This computer’s pairing was revoked.'
+    },
+    lookup
+  )
+  if (offered.available && originClientInstanceId) {
+    const registry = server.getDeviceRegistry()
+    if (registry?.getDevice(offered.deviceId)?.originClientInstanceId !== originClientInstanceId) {
+      registry?.setOriginClientInstance(offered.deviceId, originClientInstanceId)
+    }
+  }
+  return offered
+}
+
+async function createChainedMobileOffer(
+  server: ChainedOfferServer,
+  caller: DeviceEntry,
+  options: {
+    connectionMode: 'automatic' | 'local-only'
+    rotate?: boolean
+    name: string
+    fallbackToLocalOnRelayFailure: boolean
+    noLanGuidance: string
+    revokedGuidance: string
+  },
+  lookup?: DefaultRouteInterfaceLookup
+): Promise<PairedDesktopMobileOfferResult> {
+  // STA-2370: never widen for a chained offer. A direct route only when the listener already answers off this host.
   const bound = server.getBoundWebSocketHost()
   const address =
     bound !== null && pinnedListenerAddress(bound) !== null
@@ -43,18 +118,19 @@ export async function createDelegatedPhoneServerOffer(
       : null
   const offer = {
     address,
-    name: caller.name,
+    name: options.name,
+    rotate: options.rotate,
     offerTtlMs: DELEGATED_OFFER_TTL_MS,
     createdByDeviceId: caller.deviceId,
     // The caller's reach, so this pairing never makes a restart bind every interface.
     reach: caller.pairingReach ?? 'network',
     exposure: 'as-bound'
   } as const
-  const offered = await mintOffer(server, offer, address, params)
+  const offered = await mintOffer(server, offer, address, options)
   // Revoked while the offer was minted: the cascade already ran and would never reach it.
   if (offered.available && !server.getDeviceRegistry()?.getDevice(caller.deviceId)) {
     server.discardPendingMobilePairingDevice(offered.deviceId)
-    return { available: false, reason: 'revoked', guidance: 'This phone was unpaired.' }
+    return { available: false, reason: 'revoked', guidance: options.revokedGuidance }
   }
   return offered
 }
@@ -63,45 +139,59 @@ async function mintOffer(
   server: Pick<RuntimeRpcMobilePairing, 'createMobilePairingOffer'>,
   offer: Omit<Parameters<RuntimeRpcMobilePairing['createMobilePairingOffer']>[0], 'connectionMode'>,
   address: string | null,
-  params: DelegatedPhoneServerOfferParams
-): Promise<DelegatedPhoneServerOfferResult> {
-  // Only a mode the relaying desktop stamped opens Relay; anything else stays on the LAN.
-  if (params.connectionMode === 'automatic') {
+  options: {
+    connectionMode: 'automatic' | 'local-only'
+    fallbackToLocalOnRelayFailure: boolean
+    noLanGuidance: string
+  }
+): Promise<PairedDesktopMobileOfferResult> {
+  const direct = address !== null
+  if (options.connectionMode === 'automatic') {
     // The server's own Relay sign-in and team policy decide whether it can mint here.
     const relayed = await server.createMobilePairingOffer({ ...offer, connectionMode: 'automatic' })
     // A newer request took the mint's turn: retrying beats a LAN-only pairing that refuses Relay.
     if (
       relayed.available ||
+      !options.fallbackToLocalOnRelayFailure ||
       !address ||
       relayed.relayFailure?.code === 'relay_request_superseded'
     ) {
-      return answer(relayed)
+      return answer(relayed, direct)
     }
   }
   if (!address) {
     return {
       available: false,
       reason: 'no_route',
-      // Relay is off for this phone, so only a listener that answers off this host would help.
-      guidance: params.connectionMode === 'automatic' ? NO_ROUTE_GUIDANCE : NO_LAN_ROUTE_GUIDANCE
+      guidance: options.connectionMode === 'automatic' ? NO_ROUTE_GUIDANCE : options.noLanGuidance
     }
   }
-  return answer(await server.createMobilePairingOffer({ ...offer, connectionMode: 'local-only' }))
+  return answer(
+    await server.createMobilePairingOffer({ ...offer, connectionMode: 'local-only' }),
+    true
+  )
 }
 
-function answer(offer: MobilePairingOffer): DelegatedPhoneServerOfferResult {
+function answer(offer: MobilePairingOffer, direct: boolean): PairedDesktopMobileOfferResult {
   if (!offer.available) {
-    return { available: false, reason: offer.reason, guidance: phoneGuidance(offer) }
+    return {
+      available: false,
+      reason: offer.reason,
+      guidance: phoneGuidance(offer),
+      ...(offer.relayFailure ? { relayFailure: offer.relayFailure } : {})
+    }
   }
   return {
     available: true,
     pairingUrl: offer.pairingUrl,
     deviceId: offer.deviceId,
-    connectionMode: offer.connectionMode
+    connectionMode: offer.connectionMode,
+    direct,
+    offerExpiresAt: offer.offerExpiresAt
   }
 }
 
-// The phone can act only on the server's Relay sign-in; anything else is worth one more try.
+// The caller can act on the server's Relay sign-in; anything else is worth one more try.
 function phoneGuidance(offer: PairingOfferUnavailable): string {
   switch (offer.relayFailure?.code) {
     case undefined:
@@ -113,4 +203,81 @@ function phoneGuidance(offer: PairingOfferUnavailable): string {
     default:
       return 'Orca Relay could not create a pairing invite for this server. Try again.'
   }
+}
+
+export function listPairedDesktopMobileDevices(
+  devices: readonly DeviceEntry[],
+  callerDeviceId: string
+): PairedDesktopListMobileResult {
+  const byId = new Map(devices.map((device) => [device.deviceId, device]))
+  const supersededAnchorIds = buildSupersededMobileAnchorIds(devices)
+  return {
+    devices: devices
+      .filter((device) =>
+        isPairedDesktopOwnedMobile(device, callerDeviceId, byId, supersededAnchorIds)
+      )
+      .sort((a, b) => b.pairedAt - a.pairedAt)
+      .map(({ deviceId, name, pairedAt, lastSeenAt }) => ({
+        deviceId,
+        name,
+        pairedAt,
+        lastSeenAt: lastSeenAt > 0 ? lastSeenAt : null
+      }))
+  }
+}
+
+export function revokePairedDesktopMobileDevice(
+  devices: readonly DeviceEntry[],
+  callerDeviceId: string,
+  deviceId: string,
+  revoke: (device: DeviceEntry) => boolean
+): PairedDesktopRevokeMobileResult {
+  const byId = new Map(devices.map((device) => [device.deviceId, device]))
+  const candidate = byId.get(deviceId)
+  if (
+    !candidate ||
+    !isPairedDesktopOwnedMobile(
+      candidate,
+      callerDeviceId,
+      byId,
+      buildSupersededMobileAnchorIds(devices)
+    )
+  ) {
+    return { status: 'not_found' }
+  }
+  return { status: revoke(candidate) ? 'revoked' : 'cleanup_failed' }
+}
+
+function buildSupersededMobileAnchorIds(devices: readonly DeviceEntry[]): ReadonlySet<string> {
+  const superseded = new Set<string>()
+  for (const candidate of devices) {
+    if (
+      candidate.scope === 'mobile' &&
+      candidate.credentialKind === 'device-key' &&
+      candidate.ephemeral !== true &&
+      candidate.forkedFrom !== undefined
+    ) {
+      superseded.add(candidate.forkedFrom)
+    }
+  }
+  return superseded
+}
+
+function isPairedDesktopOwnedMobile(
+  device: DeviceEntry,
+  callerDeviceId: string,
+  byId: ReadonlyMap<string, DeviceEntry>,
+  supersededAnchorIds: ReadonlySet<string>
+): boolean {
+  if (!isPairedMobileDevice(device)) {
+    return false
+  }
+  const owned =
+    device.createdByDeviceId === callerDeviceId ||
+    (device.forkedFrom !== undefined &&
+      byId.get(device.forkedFrom)?.createdByDeviceId === callerDeviceId)
+  if (!owned) {
+    return false
+  }
+  return !(device.credentialKind === undefined && supersededAnchorIds.has(device.deviceId))
 }

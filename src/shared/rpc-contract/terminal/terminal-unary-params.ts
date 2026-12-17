@@ -81,6 +81,8 @@ export const TerminalCreateParams = lazyZodSchema(() =>
     presentation: z.enum(['background', 'focused']).optional(),
     tabId: OptionalString,
     leafId: OptionalString,
+    // The new tab joins this pane's tab group; unknown here, or dropped by an older host, places as before.
+    callerPaneKey: OptionalString,
     spawnIntent: SpawnIntentParam.optional(),
     shell: WindowsShellOverrideParam.optional(),
     // Local layout-owner window already wrote tabId/leafId to main; main starts its first pane.

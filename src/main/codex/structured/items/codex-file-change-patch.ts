@@ -16,9 +16,7 @@ function fileChangeSection(change: CodexFileChange): string | null {
   // Only an update carries the Moved to marker; raw add/delete content may end in that text.
   const update = whole ? null : splitMoveMarker(change.diff)
   const oldPath = type === 'add' ? null : change.path
-  // Rollout history spells the move `movePath`, but both sources append the marker.
-  const newPath =
-    type === 'delete' ? null : (readString(kind, 'move_path') ?? update?.movedTo ?? change.path)
+  const newPath = type === 'delete' ? null : (readString(kind, 'move_path') ?? change.path)
   if (
     UNSAFE_HEADER_PATH.test(change.path) ||
     (newPath !== null && UNSAFE_HEADER_PATH.test(newPath))

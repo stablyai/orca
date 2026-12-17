@@ -226,10 +226,7 @@ export function sendTrackedRawLeaseRequest(input: {
   return input.pending.track(req)
 }
 
-async function proveViaRetiredRoot(
-  host: AcpSharedServerHost,
-  allowDrainWithSiblings: boolean
-): Promise<boolean> {
+async function proveViaRetiredRoot(host: AcpSharedServerHost): Promise<boolean> {
   if (host.exited) {
     return true
   }
@@ -237,7 +234,7 @@ async function proveViaRetiredRoot(
   if (host.closed) {
     return host.lostBeforeExit ? false : host.waitForStop()
   }
-  return allowDrainWithSiblings ? host.drainForUnprovenClose() : host.retireForUnprovenClose()
+  return host.retireForUnprovenClose()
 }
 
 export async function closeSharedLease(input: {
@@ -269,7 +266,7 @@ export async function closeSharedLease(input: {
     ? await input.sessions.closeAll(input.host, input.closeTimeoutMs)
     : false
   if (!proven && !input.host.exited) {
-    const exited = await proveViaRetiredRoot(input.host, createsSettled)
+    const exited = await proveViaRetiredRoot(input.host)
     if (!exited && !input.host.exited) {
       return false
     }

@@ -4,7 +4,10 @@ import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { FrameApplyLiveTitles } from './frame-apply-live-titles'
+import type { LocalRetirements } from '../frames/frame-local-pane-observations'
 import { verifyRendererFrameApply } from './renderer-layout-cache-oracle-harness'
+import { isRendererLayoutCacheOracleEnabled } from './renderer-open-files-oracle-harness'
 
 export type LayoutFrameApplyObservation = {
   before: AppState
@@ -24,9 +27,13 @@ export type LayoutFrameApplyObservation = {
   hidesHosted: 'desktopOnly' | 'everyHosted'
   /** Whether the frame source binds terminal rows to live terminals before mount. */
   bindsRows?: boolean
+  /** Locally replaced terminals derived for this flush before store writes. */
+  retiredLocalPtyIds?: LocalRetirements
   /** `state` with the moved tabs selected whose selection the flush wrote with its frame (each
    *  intent is taken once), as the flush selected them. */
   selectTakenMovedTabs: (state: AppState) => AppState
+  /** The titles the tab bar shows over the store's rows, before and after the flush. */
+  liveTitles?: FrameApplyLiveTitles
 }
 
 type LayoutFrameApplyObserver = (observation: LayoutFrameApplyObservation) => void
@@ -39,6 +46,11 @@ export function observeLayoutFrameApply(next: LayoutFrameApplyObserver | null): 
 
 export function layoutFrameApplyObserver(): LayoutFrameApplyObserver | null {
   return observer
+}
+
+/** True only when a test observer or the layout-cache oracle will inspect the observation. */
+export function isLayoutFrameApplyObserved(): boolean {
+  return observer !== null || isRendererLayoutCacheOracleEnabled()
 }
 
 export function notifyLayoutFrameApplied(observation: LayoutFrameApplyObservation): void {

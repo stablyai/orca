@@ -1,4 +1,7 @@
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
@@ -71,17 +74,6 @@ vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async 
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
 
 const start = Date.parse('2026-11-22T12:00:00Z')
-
-class TestRateLimitService extends RateLimitService {
-  async refreshAutomatically(): Promise<RateLimitState> {
-    await this.fetchAll()
-    return this.getState()
-  }
-
-  publishClaude(limits: ProviderRateLimits): void {
-    this.updateState({ ...this.state, claude: limits })
-  }
-}
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -177,274 +169,6 @@ it('publishes local usage without a window activation and limits repeated owner 
   }
 })
 
-it('waits out Kimchi Retry-After in automatic full cycles but allows manual refresh', async () => {
-  vi.useFakeTimers()
-  const now = Date.parse('2026-11-26T12:00:00Z')
-  vi.setSystemTime(now)
-  vi.mocked(fetchKimiRateLimits).mockResolvedValue({
-    provider: 'kimi',
-    session: null,
-    weekly: null,
-    updatedAt: 0,
-    error: null,
-    status: 'unavailable'
-  })
-  const limited: ProviderRateLimits = {
-    provider: 'kimchi',
-    session: null,
-    weekly: null,
-    monthly: null,
-    updatedAt: now,
-    error: 'Limited',
-    status: 'error',
-    usageMetadata: { failureKind: 'rate-limited', retryAtMs: now + 600_000 }
-  }
-  vi.mocked(fetchKimchiRateLimits).mockResolvedValue(limited)
-  const service = new RateLimitService()
-
-  try {
-    expect((await service.refresh()).kimchi).toEqual(limited)
-
-    await service.refreshIfStale()
-    expect(vi.mocked(fetchKimchiRateLimits)).toHaveBeenCalledTimes(1)
-    expect((await service.getState()).kimchi).toEqual(limited)
-
-    await service.refresh()
-    expect(vi.mocked(fetchKimchiRateLimits)).toHaveBeenCalledTimes(2)
-  } finally {
-    service.stop()
-  }
-})
-
-it('preserves sibling usage published during a Kimchi retry credential check', async () => {
-  vi.useFakeTimers()
-  const now = Date.parse('2026-11-26T12:00:00Z')
-  vi.setSystemTime(now)
-  vi.mocked(fetchKimiRateLimits).mockImplementation(unavailable('kimi'))
-  const limited: ProviderRateLimits = {
-    provider: 'kimchi',
-    session: null,
-    weekly: null,
-    monthly: null,
-    updatedAt: now,
-    error: 'Limited',
-    status: 'error',
-    usageMetadata: {
-      source: 'cli',
-      authProvenance: 'current-account',
-      failureKind: 'rate-limited',
-      retryAtMs: now + 600_000
-    }
-  }
-  vi.mocked(fetchKimchiRateLimits).mockResolvedValue(limited)
-  vi.mocked(readKimchiUsageAuth).mockResolvedValue({
-    status: 'ok',
-    auth: {
-      apiKey: 'current-key',
-      apiBaseUrl: 'https://api.cast.ai',
-      credentialSource: 'config',
-      authProvenance: 'current-account'
-    }
-  })
-  const service = new TestRateLimitService()
-
-  try {
-    expect((await service.refresh()).kimchi).toEqual(limited)
-
-    let resolveAuth: ((value: Awaited<ReturnType<typeof readKimchiUsageAuth>>) => void) | undefined
-    vi.mocked(readKimchiUsageAuth).mockClear()
-    vi.mocked(readKimchiUsageAuth).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          resolveAuth = resolve
-        })
-    )
-    vi.mocked(readKimchiUsageAuth).mockResolvedValue({
-      status: 'ok',
-      auth: {
-        apiKey: 'current-key',
-        apiBaseUrl: 'https://api.cast.ai',
-        credentialSource: 'config',
-        authProvenance: 'current-account'
-      }
-    })
-    let resolveKimi: ((value: ProviderRateLimits) => void) | undefined
-    vi.mocked(fetchKimiRateLimits).mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveKimi = resolve
-        })
-    )
-
-    const refreshing = service.refreshAutomatically()
-    await vi.waitFor(() => expect(readKimchiUsageAuth).toHaveBeenCalledTimes(1))
-    service.publishClaude({
-      provider: 'claude',
-      session: {
-        usedPercent: 72,
-        windowMinutes: 300,
-        resetsAt: null,
-        resetDescription: null
-      },
-      weekly: null,
-      updatedAt: now + 1,
-      error: null,
-      status: 'ok',
-      usageMetadata: { source: 'live-session', authProvenance: 'current-claude-account' }
-    })
-    resolveAuth?.({
-      status: 'ok',
-      auth: {
-        apiKey: 'current-key',
-        apiBaseUrl: 'https://api.cast.ai',
-        credentialSource: 'config',
-        authProvenance: 'current-account'
-      }
-    })
-
-    await vi.waitFor(() => expect(resolveKimi).toBeDefined())
-    resolveKimi?.(await unavailable('kimi')())
-    await refreshing
-    expect((await service.getState()).claude?.session?.usedPercent).toBe(72)
-  } finally {
-    service.stop()
-  }
-})
-
-it('bypasses Kimchi Retry-After when the signed-in account changes', async () => {
-  vi.useFakeTimers()
-  const now = Date.parse('2026-11-26T12:00:00Z')
-  vi.setSystemTime(now)
-  vi.mocked(fetchKimiRateLimits).mockImplementation(unavailable('kimi'))
-  vi.mocked(readKimchiUsageAuth).mockResolvedValue({
-    status: 'ok',
-    auth: {
-      apiKey: 'old-key',
-      apiBaseUrl: 'https://api.cast.ai',
-      credentialSource: 'config',
-      authProvenance: 'old-account'
-    }
-  })
-  const limited: ProviderRateLimits = {
-    provider: 'kimchi',
-    session: null,
-    weekly: null,
-    monthly: null,
-    updatedAt: now,
-    error: 'Limited',
-    status: 'error',
-    usageMetadata: {
-      source: 'cli',
-      authProvenance: 'old-account',
-      failureKind: 'rate-limited',
-      retryAtMs: now + 600_000
-    }
-  }
-  vi.mocked(fetchKimchiRateLimits).mockResolvedValue(limited)
-  const service = new TestRateLimitService()
-
-  try {
-    expect((await service.refresh()).kimchi).toEqual(limited)
-    await service.refreshAutomatically()
-    expect(fetchKimchiRateLimits).toHaveBeenCalledTimes(1)
-
-    vi.mocked(readKimchiUsageAuth).mockResolvedValue({
-      status: 'ok',
-      auth: {
-        apiKey: 'new-key',
-        apiBaseUrl: 'https://api.cast.ai',
-        credentialSource: 'config',
-        authProvenance: 'new-account'
-      }
-    })
-    vi.mocked(fetchKimchiRateLimits).mockResolvedValue({
-      provider: 'kimchi',
-      session: null,
-      weekly: null,
-      monthly: {
-        usedPercent: 12,
-        windowMinutes: 43_200,
-        resetsAt: null,
-        resetDescription: null
-      },
-      updatedAt: now,
-      error: null,
-      status: 'ok',
-      usageMetadata: { source: 'cli', authProvenance: 'new-account' }
-    })
-
-    await expect(service.refreshAutomatically()).resolves.toMatchObject({
-      kimchi: {
-        status: 'ok',
-        monthly: { usedPercent: 12 },
-        usageMetadata: { authProvenance: 'new-account' }
-      }
-    })
-    expect(fetchKimchiRateLimits).toHaveBeenCalledTimes(2)
-  } finally {
-    service.stop()
-  }
-})
-
-it('discards Kimchi usage when credentials change while sibling providers settle', async () => {
-  let resolveKimi: ((value: ProviderRateLimits) => void) | undefined
-  vi.mocked(fetchKimiRateLimits).mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        resolveKimi = resolve
-      })
-  )
-  vi.mocked(fetchKimchiRateLimits).mockResolvedValue({
-    provider: 'kimchi',
-    session: null,
-    weekly: null,
-    monthly: {
-      usedPercent: 16,
-      windowMinutes: 43_200,
-      resetsAt: null,
-      resetDescription: null
-    },
-    updatedAt: Date.now(),
-    error: null,
-    status: 'ok',
-    usageMetadata: { source: 'cli', authProvenance: 'old-account' }
-  })
-  vi.mocked(readKimchiUsageAuth).mockResolvedValue({
-    status: 'ok',
-    auth: {
-      apiKey: 'new-key',
-      apiBaseUrl: 'https://api.cast.ai',
-      credentialSource: 'config',
-      authProvenance: 'new-account'
-    }
-  })
-  const service = new RateLimitService()
-
-  try {
-    const refreshing = service.refresh()
-    await vi.waitFor(() => expect(fetchKimchiRateLimits).toHaveBeenCalledTimes(1))
-    expect(readKimchiUsageAuth).not.toHaveBeenCalled()
-    resolveKimi?.(await unavailable('kimi')())
-
-    await expect(refreshing).resolves.toMatchObject({
-      kimchi: {
-        provider: 'kimchi',
-        session: null,
-        weekly: null,
-        monthly: null,
-        status: 'error',
-        error: 'Kimchi account changed during refresh',
-        usageMetadata: {
-          authProvenance: 'new-account',
-          failureKind: 'missing-credentials'
-        }
-      }
-    })
-  } finally {
-    service.stop()
-  }
-})
-
 it('preserves a Codex reading when its home becomes gated during a full read', async () => {
   const service = new RateLimitService()
   const codex = vi.mocked(fetchCodexRateLimits)
@@ -534,6 +258,374 @@ it('starts Claude backoff when a hold expires during full refresh preparation', 
     expect((await service.refreshIfStale()).claude?.session?.usedPercent).toBe(72)
   } finally {
     homePrepared.resolve(ready)
+    service.stop()
+  }
+})
+
+it('skips disabled Kimi usage, aborts an in-flight read on disable, and resumes only Kimi when re-enabled', async () => {
+  const service = new RateLimitService()
+  let kimiEnabled = false
+  const kimiHome = vi.fn(async () => ({
+    runtime: 'host' as const,
+    wslDistro: null,
+    path: '/kimi'
+  }))
+  service.setKimiHomeResolver(kimiHome)
+  service.setProviderUsagePolicyResolver((provider) =>
+    provider === 'kimi' && !kimiEnabled ? 'disabled' : 'enabled'
+  )
+  vi.mocked(fetchCodexRateLimits).mockImplementation(async () => reading('codex', 36))
+
+  try {
+    const initial = await service.refresh()
+    expect(initial.kimi?.status).toBe('unavailable')
+    expect(initial.codex?.session?.usedPercent).toBe(36)
+    expect(kimiHome).not.toHaveBeenCalled()
+    expect(fetchKimiRateLimits).not.toHaveBeenCalled()
+
+    // Re-enabling Kimi with no viewer schedules no network request until refreshed or watched.
+    kimiEnabled = true
+    service.reconcileProviderUsage()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchKimiRateLimits).not.toHaveBeenCalled()
+
+    // Disabling Kimi mid-flight aborts its request signal and discards any late result without stopping Codex.
+    const started = Promise.withResolvers<AbortSignal | undefined>()
+    const pendingKimi = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchKimiRateLimits).mockImplementationOnce((options) => {
+      started.resolve(options?.signal)
+      return pendingKimi.promise
+    })
+    const inFlight = service.refresh()
+    const signal = await started.promise
+    kimiEnabled = false
+    service.reconcileProviderUsage()
+    expect(signal?.aborted).toBe(true)
+    pendingKimi.resolve(reading('kimi', 21))
+    const afterAbort = await inFlight
+    expect(afterAbort.kimi?.status).toBe('unavailable')
+    expect(afterAbort.codex?.session?.usedPercent).toBe(36)
+
+    // Re-enabling Kimi while a viewer is active refreshes only Kimi, with zero sibling admissions.
+    const releaseViewer = service.addUsageViewer()
+    try {
+      vi.mocked(fetchCodexRateLimits).mockClear()
+      vi.mocked(fetchActiveClaudeRateLimits).mockClear()
+      vi.mocked(fetchKimiRateLimits).mockClear()
+      vi.mocked(fetchKimiRateLimits).mockImplementationOnce(async () => reading('kimi', 52))
+      kimiEnabled = true
+      service.reconcileProviderUsage()
+      await vi.waitFor(async () => {
+        expect((await service.getState()).kimi?.session?.usedPercent).toBe(52)
+      })
+      expect(fetchKimiRateLimits).toHaveBeenCalledTimes(1)
+      expect(fetchCodexRateLimits).not.toHaveBeenCalled()
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+
+      // Disabling and re-enabling stale Kimi during an active cycle queues only a Kimi-only refresh.
+      vi.setSystemTime(start + 305_000)
+      const codexStarted = Promise.withResolvers<void>()
+      const kimiStarted2 = Promise.withResolvers<void>()
+      const pendingCodex = Promise.withResolvers<ProviderRateLimits>()
+      const pendingKimi2 = Promise.withResolvers<ProviderRateLimits>()
+      vi.mocked(fetchCodexRateLimits).mockImplementationOnce(() => {
+        codexStarted.resolve()
+        return pendingCodex.promise
+      })
+      vi.mocked(fetchKimiRateLimits)
+        .mockImplementationOnce(() => {
+          kimiStarted2.resolve()
+          return pendingKimi2.promise
+        })
+        .mockImplementationOnce(async () => reading('kimi', 64))
+      vi.mocked(fetchActiveClaudeRateLimits).mockClear()
+
+      const activeCycle = service.refresh()
+      await Promise.all([codexStarted.promise, kimiStarted2.promise])
+      kimiEnabled = false
+      service.reconcileProviderUsage()
+      kimiEnabled = true
+      service.reconcileProviderUsage()
+      pendingKimi2.resolve(reading('kimi', 11))
+      pendingCodex.resolve(reading('codex', 40))
+      await activeCycle
+      await vi.waitFor(async () => {
+        expect((await service.getState()).kimi?.session?.usedPercent).toBe(64)
+      })
+      expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+      expect(fetchActiveClaudeRateLimits).toHaveBeenCalledTimes(1)
+    } finally {
+      releaseViewer()
+    }
+  } finally {
+    service.stop()
+  }
+})
+
+it('refreshes only Kimi when a viewer arrives after Kimi was re-enabled with fresh siblings', async () => {
+  const service = new RateLimitService()
+  let kimiEnabled = false
+  service.setProviderUsagePolicyResolver((provider) =>
+    provider === 'kimi' && !kimiEnabled ? 'disabled' : 'enabled'
+  )
+  vi.mocked(fetchCodexRateLimits).mockImplementation(async () => reading('codex', 36))
+
+  try {
+    expect((await service.refresh()).kimi?.status).toBe('unavailable')
+    kimiEnabled = true
+    service.reconcileProviderUsage()
+    expect((await service.getState()).kimi).toBeNull()
+
+    vi.mocked(fetchCodexRateLimits).mockClear()
+    vi.mocked(fetchActiveClaudeRateLimits).mockClear()
+    vi.mocked(fetchKimiRateLimits).mockClear()
+    vi.mocked(fetchKimiRateLimits).mockImplementationOnce(async () => reading('kimi', 44))
+    const releaseViewer = service.addUsageViewer()
+    try {
+      const state = await service.refreshIfStale()
+      expect(state.kimi?.session?.usedPercent).toBe(44)
+      expect(state.codex?.session?.usedPercent).toBe(36)
+      expect(fetchKimiRateLimits).toHaveBeenCalledTimes(1)
+      expect(fetchCodexRateLimits).not.toHaveBeenCalled()
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+    } finally {
+      releaseViewer()
+    }
+  } finally {
+    service.stop()
+  }
+})
+
+it('refreshes only Kimi when a paired viewer connects mid-cycle and restores a stale suspended Kimi reading', async () => {
+  const service = new RateLimitService()
+  service.setProviderUsagePolicyResolver((provider, context) =>
+    provider === 'kimi' ? (context?.hasPairedViewer ? 'enabled' : 'disabled') : 'enabled'
+  )
+  vi.mocked(fetchCodexRateLimits).mockImplementation(async () => reading('codex', 36))
+  vi.mocked(fetchKimiRateLimits).mockImplementationOnce(async () => reading('kimi', 19))
+
+  try {
+    const firstViewer = service.addUsageViewer()
+    expect((await service.refresh()).kimi?.session?.usedPercent).toBe(19)
+    firstViewer()
+    expect((await service.getState()).kimi?.status).toBe('unavailable')
+
+    // Advance past refetch debounce and start a shared cycle while Kimi is disabled (no viewer).
+    vi.setSystemTime(start + 305_000)
+    const codexStarted = Promise.withResolvers<void>()
+    const pendingCodex = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchCodexRateLimits).mockClear()
+    vi.mocked(fetchActiveClaudeRateLimits).mockClear()
+    vi.mocked(fetchKimiRateLimits).mockClear()
+    vi.mocked(fetchCodexRateLimits).mockImplementationOnce(() => {
+      codexStarted.resolve()
+      return pendingCodex.promise
+    })
+    vi.mocked(fetchKimiRateLimits).mockImplementationOnce(async () => reading('kimi', 73))
+
+    const inFlight = service.refresh()
+    await codexStarted.promise
+
+    // A paired viewer connects mid-cycle, restoring the stale suspended Kimi reading.
+    const secondViewer = service.addUsageViewer()
+    try {
+      await service.refreshIfStale()
+      pendingCodex.resolve(reading('codex', 42))
+      await inFlight
+      await vi.waitFor(async () => {
+        expect((await service.getState()).kimi?.session?.usedPercent).toBe(73)
+      })
+      expect(fetchKimiRateLimits).toHaveBeenCalledTimes(1)
+      expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+      expect(fetchActiveClaudeRateLimits).toHaveBeenCalledTimes(1)
+    } finally {
+      secondViewer()
+    }
+  } finally {
+    service.stop()
+  }
+})
+
+it('waits five minutes to resend a login after a refresh throws', async () => {
+  const service = new RateLimitService()
+  const claude = vi.mocked(fetchActiveClaudeRateLimits)
+  claude.mockImplementation(async () => claudeFailure('Sign in again'))
+  let lookups = 0
+  // Fails only on the lookup that follows the provider requests.
+  service.setCodexHomePathResolver(() => {
+    lookups += 1
+    if (lookups % 2 === 0) {
+      throw new Error('EACCES')
+    }
+    return { kind: 'ready', codexHomePath: null }
+  })
+
+  try {
+    await expect(service.refreshIfStale()).rejects.toThrow('EACCES')
+    expect(claude).toHaveBeenCalledTimes(1)
+
+    vi.setSystemTime(start + 299_000)
+    await service.refreshIfStale()
+    expect(claude).toHaveBeenCalledTimes(1)
+    await expect(service.refresh()).rejects.toThrow('EACCES')
+    expect(claude).toHaveBeenCalledTimes(2)
+
+    vi.setSystemTime(start + 598_000)
+    await service.refreshIfStale()
+    expect(claude).toHaveBeenCalledTimes(2)
+    vi.setSystemTime(start + 599_000)
+    await expect(service.refreshIfStale()).rejects.toThrow('EACCES')
+    expect(claude).toHaveBeenCalledTimes(3)
+  } finally {
+    service.stop()
+  }
+})
+
+it('recovers a focused Claude stale-token failure on backoff and pauses timers while unwatched', async () => {
+  const claude = vi.mocked(fetchActiveClaudeRateLimits)
+  const codex = vi.mocked(fetchCodexRateLimits)
+  let claudeAttempt = 0
+  claude.mockImplementation(async () => {
+    claudeAttempt += 1
+    return claudeAttempt <= 2
+      ? {
+          provider: 'claude',
+          session: null,
+          weekly: null,
+          updatedAt: Date.now(),
+          error: 'Claude usage updates the next time Claude runs.',
+          status: 'error',
+          usageMetadata: { failureKind: 'stale-token', source: 'oauth' }
+        }
+      : reading('claude', 42)
+  })
+  codex.mockImplementation(async () => reading('codex', 15))
+  vi.mocked(fetchKimiRateLimits).mockImplementation(async () => reading('kimi', 10))
+
+  const service = new RateLimitService()
+  let focused = false
+  let visible = false
+  const win = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
+    isVisible: () => visible,
+    isMinimized: () => false,
+    isFocused: () => focused,
+    webContents: { send: vi.fn() }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attach uses only the window methods above.
+  service.attach(win as unknown as BrowserWindow)
+  service.start({ fetchImmediately: false })
+
+  try {
+    // Hidden and unfocused: no startup fetch and no idle poll wakes after 1h.
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
+    expect((await service.getState()).claude).toBeNull()
+
+    // Showing before focus bootstraps once; focusing admits one immediate retry, then scheduled backoff (60s for streak 2) recovers Claude alone.
+    visible = true
+    win.emit('show')
+    await vi.waitFor(() => expect(claude).toHaveBeenCalledTimes(1))
+    expect((await service.getState()).claude?.status).toBe('error')
+    expect((await service.getState()).codex?.session?.usedPercent).toBe(15)
+    expect(codex).toHaveBeenCalledTimes(1)
+
+    focused = true
+    win.emit('focus')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(claude).toHaveBeenCalledTimes(2)
+    expect(codex).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(claude).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(claude).toHaveBeenCalledTimes(3)
+    expect(codex).toHaveBeenCalledTimes(1)
+    expect((await service.getState()).claude?.session?.usedPercent).toBe(42)
+
+    // Blurring stops further background polls even across an hour of idle time.
+    focused = false
+    win.emit('blur')
+    codex.mockImplementation(async () => reading('codex', 99))
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
+    expect((await service.getState()).codex?.session?.usedPercent).toBe(15)
+  } finally {
+    service.stop()
+  }
+})
+
+it('immediately retries unavailable Codex when its host auth.json appears before MIN_REFETCH_MS', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-codex-cred-watch-'))
+  const service = new RateLimitService()
+  const codex = vi.mocked(fetchCodexRateLimits)
+  service.setCodexHomePathResolver(() => ({ kind: 'ready', codexHomePath: dir }))
+
+  try {
+    codex.mockImplementation(async () => ({
+      provider: 'codex',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'Codex not signed in',
+      status: 'unavailable'
+    }))
+    expect((await service.refresh()).codex?.status).toBe('unavailable')
+    expect(codex).toHaveBeenCalledTimes(1)
+
+    // Unchanged missing auth.json stays debounced.
+    vi.setSystemTime(start + 10_000)
+    await service.refreshIfStale()
+    expect(codex).toHaveBeenCalledTimes(1)
+
+    // External `codex login` creates auth.json -> next refreshIfStale recovers immediately.
+    writeFileSync(join(dir, 'auth.json'), '{"tokens":{}}')
+    codex.mockImplementation(async () => reading('codex', 28))
+    vi.setSystemTime(start + 20_000)
+    expect((await service.refreshIfStale()).codex?.session?.usedPercent).toBe(28)
+    expect(codex).toHaveBeenCalledTimes(2)
+  } finally {
+    service.stop()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('preserves Kimi usage past 30m during delegated-refresh-required and recovers via refreshKimi', async () => {
+  const service = new RateLimitService()
+  const kimi = vi.mocked(fetchKimiRateLimits)
+
+  try {
+    kimi.mockImplementation(async () => ({
+      ...reading('kimi', 34),
+      weekly: {
+        usedPercent: 18,
+        windowMinutes: 10_080,
+        resetsAt: start + 2 * 24 * 60 * 60 * 1000,
+        resetDescription: null
+      }
+    }))
+    expect((await service.refresh()).kimi?.weekly?.usedPercent).toBe(18)
+
+    // After 45m (> 30m generic stale threshold, < 24h long threshold), Kimi's 15m OAuth token expires.
+    vi.setSystemTime(start + 45 * 60 * 1000)
+    kimi.mockImplementation(async () => ({
+      provider: 'kimi',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'Kimi session expired — run kimi on the computer running Orca, then retry usage.',
+      status: 'error',
+      usageMetadata: { failureKind: 'delegated-refresh-required', source: 'oauth' }
+    }))
+    const afterExpiry = await service.refresh()
+    expect(afterExpiry.kimi?.status).toBe('error')
+    expect(afterExpiry.kimi?.weekly?.usedPercent).toBe(18)
+
+    // Explicit refreshKimi forces a fresh Kimi-only check and clears the stale error once token renews.
+    kimi.mockImplementation(async () => reading('kimi', 52))
+    const refreshed = await service.refreshKimi()
+    expect(refreshed.kimi?.status).toBe('ok')
+    expect(refreshed.kimi?.session?.usedPercent).toBe(52)
+  } finally {
     service.stop()
   }
 })

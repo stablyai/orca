@@ -1,6 +1,7 @@
 // What this computer does with an item a paired server queued for it, decided once at import, in
-// one write, so a slow admission never holds the pull: an ask its people allowed is admitted after
-// the acknowledgment, one they introduced waits for a person, anything else is declined.
+// one write, so a slow admission never holds the pull: an ask from an always-allowed server is
+// admitted after the acknowledgment; one from any other server (unset or switch off) waits behind
+// that server's prompt; one for no active agent is declined.
 import { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { isGeneratedId } from '../../db/generated-id'
@@ -15,14 +16,14 @@ import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safet
 import { queuePeerMailReply } from '../peer-mail/peer-mail-delivery'
 import { notifyPeerMailQueued } from '../peer-mail/peer-mail-waiters'
 import { peerMailSenderSnapshot } from '../peer-mail/peer-mail-sender-snapshot'
+import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { storePeerMailForAgent } from '../../../rpc/methods/orchestration/federation/peer-mail-agent-store'
 import {
   dropPairedServerAsk,
   getPairedServerAsk,
+  getPairedServerAccess,
   holdPairedServerAsk,
-  isIntroduced,
-  isServerAllowed,
-  isServerKnown,
+  listPairedServerAsks,
   type PairedServerAskRow
 } from '../../db/federation/paired-server-asks-store'
 import type { PairedServerAsks } from './paired-server-asks-pull'
@@ -45,26 +46,45 @@ export const PAIRED_SERVER_ITEM_KINDS: ReadonlySet<string> = new Set([
   'client_ask_withdraw'
 ])
 
-function isDeclined(db: OrchestrationDb, conversationId: string, messageId: string): boolean {
+function isSettled(db: OrchestrationDb, conversationId: string, messageId: string): boolean {
   return (
     db.db
       .prepare(
         `SELECT 1 FROM federation_relay_items
-         WHERE dispatch_id = ? AND direction = 'to_home' AND message_id = ?`
+         WHERE dispatch_id = ? AND direction = 'to_home' AND message_id IN (?, ?)`
       )
-      .get(conversationId, `${messageId}_declined`) !== undefined
+      .get(conversationId, `${messageId}_declined`, `${messageId}_unpaired`) !== undefined
   )
 }
 
-/** Its asker hears "Declined" with no reason: by the reply route, so a question settles by its id.
+/** Why an ask was settled without delivery, as its asker reads it; plain "Declined" when no reason helps it. */
+export type PairedServerDeclineReason =
+  | { kind: 'declined' }
+  | { kind: 'no_active_bot' }
+  | { kind: 'unpaired' }
+
+function declineBody(machine: string, to: string, reason: PairedServerDeclineReason): string {
+  switch (reason.kind) {
+    case 'no_active_bot':
+      return `No active bot named ${parseBotAddress(to) ?? to} on ${machine}.`
+    case 'unpaired':
+      return `${machine} was unpaired from this computer.`
+    case 'declined':
+      return `Declined on ${machine}.`
+  }
+}
+
+/** Its asker hears it was declined or unpaired by the reply route, so a question settles by its id.
  *  The notice's id follows the ask's, so a replayed import queues no second one. */
 export function declinePairedServerAsk(
   runtime: Pick<OrcaRuntimeService, 'readMachineName'>,
   db: OrchestrationDb,
-  ask: { conversationId: string; messageId: string; to: string; subject: string }
+  ask: { conversationId: string; messageId: string; to: string; subject: string },
+  reason: PairedServerDeclineReason = { kind: 'declined' }
 ): void {
-  const noticeId = `${ask.messageId}_declined`
-  if (isDeclined(db, ask.conversationId, ask.messageId)) {
+  const noticeId =
+    reason.kind === 'unpaired' ? `${ask.messageId}_unpaired` : `${ask.messageId}_declined`
+  if (isSettled(db, ask.conversationId, ask.messageId)) {
     return
   }
   const machine = runtime.readMachineName()
@@ -72,7 +92,7 @@ export function declinePairedServerAsk(
     senderLabel: `${ask.to} on ${machine}`,
     fromAddress: ask.to,
     subject: replySubject(ask.subject),
-    body: `Declined on ${machine}.`,
+    body: declineBody(machine, ask.to, reason),
     threadId: ask.messageId,
     replyTo: ask.messageId,
     notice: { requestId: ask.messageId }
@@ -83,17 +103,23 @@ export function declinePairedServerAsk(
 /** A held ask is declined once: its row goes, and its asker is told, even when it can't be read. */
 export function declineHeldPairedServerAsk(
   runtime: Pick<OrcaRuntimeService, 'readMachineName' | 'getOrchestrationDb'>,
-  row: PairedServerAskRow
+  row: PairedServerAskRow,
+  reason?: PairedServerDeclineReason
 ): void {
   const db = runtime.getOrchestrationDb()
   const ask = ClientAskPayload.safeParse(safeJson(row.payload))
   if (dropPairedServerAsk(db, row.message_id)) {
-    declinePairedServerAsk(runtime, db, {
-      conversationId: row.conversation_id,
-      messageId: row.message_id,
-      to: ask.success ? ask.data.to : `bot:${row.bot_id}`,
-      subject: ask.success ? ask.data.subject : 'Message'
-    })
+    declinePairedServerAsk(
+      runtime,
+      db,
+      {
+        conversationId: row.conversation_id,
+        messageId: row.message_id,
+        to: ask.success ? ask.data.to : `bot:${row.bot_id}`,
+        subject: ask.success ? ask.data.subject : 'Message'
+      },
+      reason
+    )
   }
 }
 
@@ -178,23 +204,33 @@ function decideAsk(
     root_session: ask.rootSession,
     payload: JSON.stringify(ask)
   }
-  if (bot && isServerAllowed(db, asks.serverKey, bot.id)) {
+  const decline = (reason: PairedServerDeclineReason) =>
+    declinePairedServerAsk(
+      runtime,
+      db,
+      {
+        conversationId: item.conversationId,
+        messageId: item.messageId,
+        to: ask.to,
+        subject: ask.subject
+      },
+      reason
+    )
+  const access = getPairedServerAccess(db, asks.serverKey)?.state
+  if (!bot || bot.paused || !runtime.bots.enabled()) {
+    decline({ kind: 'no_active_bot' })
+  } else if (access === 'allowed') {
     holdPairedServerAsk(db, { ...row, bot_id: bot.id, state: 'admit' })
-  } else if (
-    bot &&
-    (isIntroduced(db, asks.serverKey, ask.rootSession, bot.id) ||
-      // Allowed once and removed since: the server asks through a card again, from any chat.
-      isServerKnown(db, asks.serverKey, bot.id))
-  ) {
-    holdPairedServerAsk(db, { ...row, bot_id: bot.id, state: 'card' })
-    notifyPairedServerCardsChanged(runtime, [bot.id])
   } else {
-    declinePairedServerAsk(runtime, db, {
-      conversationId: item.conversationId,
-      messageId: item.messageId,
-      to: ask.to,
-      subject: ask.subject
-    })
+    // Unset or switch off ('dismissed'): ask each time, never decline silently.
+    holdPairedServerAsk(db, { ...row, bot_id: bot.id, state: 'card' })
+    // Only the server's first waiting ask shows a prompt; a later one joins its waiting list, which
+    // the server chat's ask rows read on a chats notice.
+    if (listPairedServerAsks(db, { state: 'card', serverKey: asks.serverKey }).length === 1) {
+      notifyPairedServerCardsChanged(runtime, [bot.id])
+    } else {
+      runtime.notifyBotsChanged({ kinds: ['chats'] })
+    }
   }
 }
 
@@ -223,7 +259,8 @@ export async function importPairedServerItem(
       card.conversation_id === item.conversationId &&
       dropPairedServerAsk(db, card.message_id, 'card')
     ) {
-      notifyPairedServerCardsChanged(runtime, [card.bot_id])
+      // The server's prompt may move to the agent its next waiting ask names.
+      notifyPairedServerCardsChanged(runtime)
     }
     return { card: false }
   }
@@ -245,7 +282,14 @@ export async function importPairedServerItem(
           body: data.body,
           peerFingerprint: asks.pairing,
           environmentId: asks.environmentId,
-          senderSnapshot: peerMailSenderSnapshot(data.senderLabel, data.sender),
+          senderSnapshot: peerMailSenderSnapshot(data.senderLabel, data.sender, {
+            ownInstallationId:
+              typeof runtime.getRuntimeId === 'function'
+                ? getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId
+                : undefined,
+            verifiedHostId: asks.sharedHost ? undefined : asks.serverInstallationId,
+            teammate: asks.sharedHost === true
+          }),
           admits: (to) => tookPart(db, item.conversationId, to),
           keepLegacyAttachedRouting: true
         },
@@ -263,11 +307,11 @@ export async function importPairedServerItem(
     console.warn(`[orchestration] Dropped an unreadable ask ${item.messageId} from a paired server`)
     return { card: false }
   }
-  // Already decided: held, admitted, or declined (its notice is queued under its id).
+  // Already decided: held, admitted, or settled (its notice is queued under its id).
   if (
     db.getPeerMailMessage(item.messageId) ||
     isHeld(db, item.messageId) ||
-    isDeclined(db, item.conversationId, item.messageId)
+    isSettled(db, item.conversationId, item.messageId)
   ) {
     return { card: false }
   }

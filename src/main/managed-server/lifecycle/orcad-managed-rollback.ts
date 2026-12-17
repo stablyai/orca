@@ -70,8 +70,8 @@ export async function rollbackManagedOrcadEnvironment(
               : 'orcad_rollback_terminals_running',
           reason:
             census.liveSessions === null
-              ? 'The server did not answer how many terminals it runs. Retry when it answers.'
-              : 'Close the terminals running on this server before rolling it back.'
+              ? 'The server could not count its terminals and kept chats. Retry when it answers.'
+              : 'Close any terminals or kept chats on this server before rolling it back.'
         }
       }
       const targetBuildHash = await readRemoteOrcadBuildHash(slot, targetDir)

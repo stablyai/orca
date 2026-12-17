@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { BROWSER_CLIENT_PAGE_RELOCATION_PROTECTED } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { wakeBrowserClientPage } from '../../host-guest/client-pages/browser-client-page-renderer-installation'
-import { isBrowserClientPageFreed } from '../../host-guest/client-pages/browser-client-page-freed-pages'
+import {
+  isBrowserClientPageDiscardPending,
+  isBrowserClientPageFreed
+} from '../../host-guest/client-pages/browser-client-page-freed-pages'
 import { whenBrowserClientPageContainerShown } from '../../host-guest/client-pages/browser-client-page-paint-retention'
 import { consumeBrowserPageDeferredNavigation } from '../../navigate/browser-page-deferred-navigation'
 import type { BrowserGuestMetadata } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-metadata'
@@ -24,6 +28,7 @@ export function useClientHostedPageAttachment(
   const retryGuestRecoveryRef = useRef<() => void>(() => {})
   const stopWakeRef = useRef<() => void>(() => {})
   const retryRef = useRef<RetryState>('idle')
+  const forceRelocateRef = useRef(false)
   const updatePageStateRef = useRef(onUpdatePageState)
   useLayoutEffect(() => {
     updatePageStateRef.current = onUpdatePageState
@@ -38,14 +43,22 @@ export function useClientHostedPageAttachment(
     if (error === null) {
       stopWakeRef.current()
       retryRef.current = 'idle'
+      forceRelocateRef.current = false
     }
     setAttachmentError(error)
   }, [])
 
   /** A missing page may be one Memory Saver freed: once the pane shows, main remakes it. */
   const wakeWhenShown = useCallback(
-    (container: HTMLElement, pageHostGeneration: number, code: string): (() => void) => {
+    (
+      container: HTMLElement,
+      pageHostGeneration: number,
+      code: string,
+      onUnavailable?: () => void
+    ): (() => void) => {
       stopWakeRef.current()
+      const force = forceRelocateRef.current
+      forceRelocateRef.current = false
       const ownsRetry = retryRef.current === 'pending'
       const settleRetry = (): void => {
         if (ownsRetry && retryRef.current === 'waking') {
@@ -77,13 +90,20 @@ export function useClientHostedPageAttachment(
             settleRetry()
             setRemountRevision((revision) => revision + 1)
           },
-          () => {
+          (outcome) => {
             if (ownsRetry && retryRef.current === 'waking') {
               updatePageStateRef.current(browserPageId, { loading: false })
             }
             settleRetry()
-            setAttachmentError(code)
-          }
+            if (outcome === 'protected') {
+              setAttachmentError(BROWSER_CLIENT_PAGE_RELOCATION_PROTECTED)
+            } else if (onUnavailable) {
+              onUnavailable()
+            } else {
+              setAttachmentError(code)
+            }
+          },
+          force ? { force: true } : undefined
         )
       })
       stopWakeRef.current = () => {
@@ -102,15 +122,17 @@ export function useClientHostedPageAttachment(
   // A guest Memory Saver freed is not a failure: it comes back when the pane is next shown.
   const recoverLostGuest = useCallback(
     (container: HTMLElement, pageHostGeneration: number): void => {
-      if (isBrowserClientPageFreed(browserPageId)) {
-        wakeWhenShown(
-          container,
-          pageHostGeneration,
-          'browser_client_page_renderer_visible_page_unavailable'
-        )
-      } else {
+      const freed = isBrowserClientPageFreed(browserPageId)
+      if (!freed && !isBrowserClientPageDiscardPending(browserPageId)) {
         retryGuestRecoveryRef.current()
+        return
       }
+      wakeWhenShown(
+        container,
+        pageHostGeneration,
+        'browser_client_page_renderer_visible_page_unavailable',
+        freed ? undefined : () => retryGuestRecoveryRef.current()
+      )
     },
     [browserPageId, wakeWhenShown]
   )
@@ -135,6 +157,14 @@ export function useClientHostedPageAttachment(
     },
     [browserPageId]
   )
+  // Explicitly discards unsaved state in the original window and relocates the page here.
+  const reopenHere = useCallback((): void => {
+    stopWakeRef.current()
+    forceRelocateRef.current = true
+    retryRef.current = 'pending'
+    updatePageStateRef.current(browserPageId, { loading: true })
+    setRemountRevision((revision) => revision + 1)
+  }, [browserPageId])
   return {
     attachmentError,
     setAttachmentError: setPaneAttachmentError,
@@ -144,7 +174,12 @@ export function useClientHostedPageAttachment(
       retryGuestRecoveryRef,
       onGuestMissing: attachmentError ? retryAttachment : undefined
     },
+    standInRelocation: {
+      relocationProtected: attachmentError === BROWSER_CLIENT_PAGE_RELOCATION_PROTECTED,
+      onReopenHere: reopenHere
+    },
     wakeWhenShown,
-    recoverLostGuest
+    recoverLostGuest,
+    reopenHere
   }
 }

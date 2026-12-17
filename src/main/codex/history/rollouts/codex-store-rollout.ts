@@ -14,10 +14,11 @@ import { COMPRESSED_ROLLOUT_SUFFIX, plainWins } from './codex-rollout-compressed
 export async function findCodexStoreRollout(
   sessionsDir: string,
   threadId: string,
-  options: { strictErrors?: boolean } = {}
+  options: { strictErrors?: boolean; assertCurrent?: () => void } = {}
 ): Promise<string | null> {
   const found = await resolveSessionFilePath('codex', threadId, {
     codexSessionsDirs: [sessionsDir],
+    assertCurrent: options.assertCurrent,
     strictErrors: options.strictErrors,
     includeCompressedCodex: !isLegacySharedCodexHome(dirname(sessionsDir))
   })
@@ -27,12 +28,15 @@ export async function findCodexStoreRollout(
   // Codex compresses without checking for hard links, so a home a chat moved out of can hold a
   // frozen `.zst` while the home it moved to keeps appending to the plain form. Only a tie-break,
   // so an unreadable unrelated home never refuses the store's own rollout.
+  options.assertCurrent?.()
   const plain = await resolveSessionFilePath('codex', threadId, {
-    codexSessionsDirs: hostCodexSessionsDirs().filter((dir) => dir !== sessionsDir)
+    codexSessionsDirs: hostCodexSessionsDirs().filter((dir) => dir !== sessionsDir),
+    assertCurrent: options.assertCurrent
   })
   if (!plain) {
     return found
   }
+  options.assertCurrent?.()
   const [plainStats, compressedStats] = await Promise.all(
     [plain, found].map((path) => stat(path, { bigint: true }).catch(() => null))
   )

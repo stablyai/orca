@@ -146,10 +146,12 @@ describe('floating workspace default cohort', () => {
         experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2,
         worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings,
         experimentalAppRail: settings.experimentalAppRail,
+        experimentalActivityCenter: settings.experimentalActivityCenter,
         showMobileButton: settings.showMobileButton,
         worktreeCardsIntroNoticeSeen: ui.worktreeCardsIntroNoticeSeen,
         worktreeCardsUpdateNoticeSeen: ui.worktreeCardsUpdateNoticeSeen,
         worktreeCardsV2IntroNoticeSeen: ui.worktreeCardsV2IntroNoticeSeen,
+        worktreeCardsMinimalDisplayIntroSeen: ui.worktreeCardsMinimalDisplayIntroSeen,
         nativeChatMarkNewMessages: settings.nativeChatMarkNewMessages,
         nativeChatResumeWorkOnRestart: settings.nativeChatResumeWorkOnRestart,
         floatingWorkspaceInSettings: settings.floatingWorkspaceInSettings,
@@ -170,11 +172,13 @@ describe('floating workspace default cohort', () => {
       experimentalNewWorktreeCardStyle: true,
       experimentalWorktreeCardV2: true,
       worktreeCardStyleInSettings: false,
-      experimentalAppRail: false,
+      experimentalAppRail: true,
+      experimentalActivityCenter: true,
       showMobileButton: false,
       worktreeCardsIntroNoticeSeen: true,
       worktreeCardsUpdateNoticeSeen: true,
       worktreeCardsV2IntroNoticeSeen: true,
+      worktreeCardsMinimalDisplayIntroSeen: false,
       nativeChatMarkNewMessages: false,
       nativeChatResumeWorkOnRestart: false,
       floatingWorkspaceInSettings: false,
@@ -186,6 +190,11 @@ describe('floating workspace default cohort', () => {
     })
     rmSync(testState.dir, { recursive: true, force: true })
     writeDataFile(TELEMETRY_ONLY)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
+    expect(await readCohorts()).toEqual(untouched)
+    rmSync(testState.dir, { recursive: true, force: true })
+    // An already imported telemetry-only SQLite profile must get the same first-load cohorts.
+    writePersistedStateJson(dataFile(), JSON.stringify(TELEMETRY_ONLY))
     updateAgentHookSettingsFromProfileState(offlineLocation(), true)
     expect(await readCohorts()).toEqual(untouched)
   })
@@ -205,7 +214,7 @@ describe('floating workspace default cohort', () => {
   it('seeds a provably empty SQLite authority', () => {
     // A fresh startup leaves an empty revision-zero database before its first write.
     openProfileStateDatabase(profileStateDatabaseFile(testState.dir), 'persistence-test').db.close()
-    updateAgentHookSettingsInProfileState(offlineLocation(), true)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
     const store = createStore()
     expect(store.getSettings().floatingWorkspaceInSettings).toBe(false)
     expect(store.getSettings().floatingTerminalEnabled).toBe(false)
@@ -236,6 +245,7 @@ describe('floating workspace default cohort', () => {
     expect(withTelemetry.settings.experimentalNewWorktreeCardStyle).toBe(true)
     expect(withTelemetry.ui.worktreeCardsIntroNoticeSeen).toBe(true)
     expect(withTelemetry.ui.worktreeCardsUpdateNoticeSeen).toBe(true)
+    expect(withTelemetry.ui.appRailIntroSeen).toBe(true)
   })
 
   it('preserves existing ui state when updating agent hooks on a non-empty SQLite authority', () => {
@@ -257,20 +267,26 @@ describe('floating workspace default cohort', () => {
 
   it('rejects an offline write that raced the first save, and its retry keeps the new cohort', async () => {
     openProfileStateDatabase(profileStateDatabaseFile(testState.dir), 'persistence-test').db.close()
+    const winningAudience = { version: 1, membership: 'eligible', basis: 'chat-ui-on' }
     // The startup's first save commits through its own connection after the writer saw revision 0.
     race.afterOfflineRead = () =>
       writePersistedStateJson(
         dataFile(),
         JSON.stringify({
           ...newProfileSeededState(),
+          chatUiLaunchTipAudience: winningAudience,
           settings: { ...newProfileSeededState().settings, theme: 'light' }
         })
       )
-    expect(() => updateAgentHookSettingsInProfileState(offlineLocation(), true)).toThrow(
+    expect(() => updateAgentHookSettingsFromProfileState(offlineLocation(), true)).toThrow(
       ProfileStateRevisionConflictError
     )
-    updateAgentHookSettingsInProfileState(offlineLocation(), true)
-    const settings = createStore().getSettings()
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual(winningAudience)
+    updateAgentHookSettingsFromProfileState(offlineLocation(), true)
+    expect(readPersistedState().chatUiLaunchTipAudience).toEqual(winningAudience)
+    const store = createStore()
+    expect(store.getChatUiLaunchTipVariant()).toBe('chat-ui-on')
+    const settings = store.getSettings()
     expect(settings.floatingWorkspaceInSettings).toBe(false)
     expect(settings.floatingTerminalEnabled).toBe(false)
     expect(settings.theme).toBe('light')
@@ -305,6 +321,20 @@ describe('floating workspace default cohort', () => {
     ).toEqual({ floatingTerminalEnabled: true })
   })
 
+  it('skips the intro after an existing user turns App rail off and relaunches', async () => {
+    writeDataFile({ repos: [makeRepo()], settings: { experimentalAppRail: true } })
+    const store = createStore()
+    await store.flushPendingOrThrowAsync({ trackedOnly: true })
+    store.updateSettings({ experimentalAppRail: false })
+    await store.flushPendingOrThrowAsync({ trackedOnly: true })
+    expect(readPersistedState().ui.appRailIntroSeen).toBe(true)
+    await closeTestStores()
+
+    const reopened = createStore()
+    expect(reopened.getSettings().experimentalAppRail).toBe(false)
+    expect(reopened.getUI().appRailIntroSeen).toBe(true)
+  })
+
   it('keeps existing v1/classic profiles on their card style with switcher, while new profiles get v2 without switcher', async () => {
     // Existing v1 profile: stays on v1, keeps switcher, v2 intro notice remains unseen.
     writeDataFile({
@@ -319,6 +349,9 @@ describe('floating workspace default cohort', () => {
       worktreeCardStyleInSettings: true
     })
     expect(existingV1.getUI().worktreeCardsV2IntroNoticeSeen).not.toBe(true)
+    // Existing profiles keep the rail off and stay due for its one-time intro.
+    expect(existingV1.getSettings().experimentalAppRail).toBe(false)
+    expect(existingV1.getUI().appRailIntroSeen).not.toBe(true)
     await closeTestStores()
 
     // Existing Classic profile: stays on classic, keeps switcher.
@@ -346,7 +379,9 @@ describe('floating workspace default cohort', () => {
     expect(fresh.getUI()).toMatchObject({
       worktreeCardsIntroNoticeSeen: true,
       worktreeCardsUpdateNoticeSeen: true,
-      worktreeCardsV2IntroNoticeSeen: true
+      worktreeCardsV2IntroNoticeSeen: true,
+      worktreeCardsMinimalDisplayIntroSeen: false,
+      appRailIntroSeen: true
     })
   })
 })

@@ -1,3 +1,4 @@
+import type { TranscriptResumableCursor } from '../../ai-vault/transcripts/session-transcript-consumers'
 import type { SessionSearchStore } from './session-search-store'
 import type { SessionSearchFileIdentity } from './session-search-file-cursor'
 
@@ -12,9 +13,11 @@ export type SessionSearchFileRow = {
   state: SessionSearchFileState
   failCount: number
   failedMtimeMs: number | null
+  sessionRowId?: number | null
+  cwdMissing?: boolean
 }
 
-export type SessionSearchResumableCursor = { byteOffset: number; prefixHash: string }
+export type SessionSearchResumableCursor = TranscriptResumableCursor
 
 export type SessionSearchStateCounts = {
   current: number
@@ -43,6 +46,7 @@ export type SessionSearchIndexStore = Pick<
   | 'setRetentionCutoffMs'
 > & {
   readonly acceptingReads?: boolean
+  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): Promise<boolean>
   prepare?(): Promise<void>
   flush?(): Promise<void>
 }

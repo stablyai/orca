@@ -1,9 +1,9 @@
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
-  toSshExecutionHostId
+  normalizeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type {
@@ -21,6 +21,7 @@ import {
 } from '../surface/pane-start-statuses'
 import { TERMINAL_PANE_CLOSED } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
+import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 
 type Spawn = NonNullable<RuntimePtyController['spawn']>
 type PaneStartStatusSink = Pick<PaneStartStatuses, 'set' | 'clear'>
@@ -48,7 +49,8 @@ type AfterAdmission = () => Promise<Partial<Parameters<Spawn>[0]>>
 
 /** The pane its placement names: a new tab, or a split beside its parent pane. */
 function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
-  const { worktreeId: workspace, tabId, leafId, placement } = args
+  const { tabId, leafId, placement } = args
+  const workspace = tabListOfPty(args)
   if (placement?.kind === 'split') {
     const { parentLeafId, direction } = placement
     return {
@@ -92,8 +94,9 @@ function paneStillWritten(
   return collectLeafIds(layout?.root).includes(args.leafId)
 }
 
+/** The saved partition the pane's layout is in: the teammates' for their own workspace. */
 function hostIdOf(args: AdmittedSpawnArgs): string | undefined {
-  return args.connectionId ? toSshExecutionHostId(args.connectionId) : undefined
+  return paneSessionPartition(tabListOfPty(args), args.connectionId)
 }
 
 /** Takes back a pane the runtime wrote for a start that then failed, so it leaves no tab. */
@@ -202,22 +205,25 @@ export async function spawnInAdmittedPane(
       throw new Error(admissionRefusal(admitted, args.placement?.kind === 'split'))
     }
     admittedAs = admitted
-    const looked = afterAdmission ? await afterAdmission() : {}
+    const looked = afterAdmission ? await afterAdmission() : undefined
     noteCallerOpenedTerminal(spawnArgs.preAllocatedHandle)
     // SAFETY: Callers require spawn; a lost capability during admission keeps the original failure.
-    return controller.spawn!({ ...spawnArgs, ...looked })
+    return controller.spawn!(looked ? { ...spawnArgs, ...looked } : spawnArgs)
   }
   try {
-    // A reconnect into its own pane skips admission: the pane is already written.
+    // A reconnect into its own pane skips admission: the pane is already written. A spawn bound to
+    // no pane has none to write.
     run = args.paneSpawnOperation?.mustExist
       ? { outcome: undefined, result: await start('exists') }
-      : await startInAdmittedPane(
-          store,
-          admissionFor(args),
-          hostIdOf(args),
-          start,
-          startStatus?.keepOnFailure
-        )
+      : args.persistHostSessionBinding === false
+        ? { outcome: undefined, result: await start(undefined) }
+        : await startInAdmittedPane(
+            store,
+            admissionFor(args),
+            hostIdOf(args),
+            start,
+            startStatus?.keepOnFailure
+          )
   } catch (error) {
     if (
       admittedAs === 'admitted' &&

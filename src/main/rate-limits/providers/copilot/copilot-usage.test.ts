@@ -197,6 +197,122 @@ describe('Copilot CLI AI credits usage provider (#47203)', () => {
     ).toEqual([COPILOT_AIC_BUCKET_NAME, COPILOT_CHAT_BUCKET_NAME, COPILOT_COMPLETIONS_BUCKET_NAME])
   })
 
+  it('labels Copilot Free by SKU and omits quotas with no allowance instead of showing 100% used (#56769)', () => {
+    const limits = mapCopilotUserToRateLimits({
+      login: 'freeuser',
+      host: 'github.com',
+      credentialSource: 'gh-cli',
+      response: {
+        login: 'freeuser',
+        access_type_sku: 'free_limited_copilot',
+        copilot_plan: 'individual',
+        quota_reset_date: '2027-01-01',
+        quota_snapshots: {
+          premium_interactions: {
+            entitlement: 0,
+            remaining: 0,
+            has_quota: false,
+            percent_remaining: 0
+          },
+          chat: { entitlement: 200, remaining: 200 },
+          completions: { entitlement: 2000, remaining: 2000 }
+        }
+      }
+    })
+    expect(limits.status).toBe('ok')
+    expect(limits.planType).toBe('Free')
+    expect(limits.buckets?.map((b) => [b.name, b.usedPercent])).toEqual([
+      [COPILOT_CHAT_BUCKET_NAME, 0],
+      [COPILOT_COMPLETIONS_BUCKET_NAME, 0]
+    ])
+  })
+
+  it('keeps an exhausted Pro AI credits quota at 100% used (#56769)', () => {
+    const pro = mapCopilotUserToRateLimits({
+      login: 'prouser',
+      host: 'github.com',
+      credentialSource: 'gh-cli',
+      response: {
+        login: 'prouser',
+        access_type_sku: 'monthly_subscriber_quota',
+        copilot_plan: 'individual',
+        quota_snapshots: {
+          premium_interactions: { entitlement: 300, remaining: 0, percent_remaining: 0 },
+          chat: { entitlement: 0, remaining: 0, percent_remaining: 100, unlimited: true }
+        }
+      }
+    })
+    expect(pro.planType).toBe('Pro')
+    expect(pro.buckets?.map((b) => [b.name, b.usedPercent])).toEqual([
+      [COPILOT_AIC_BUCKET_NAME, 100],
+      [COPILOT_CHAT_BUCKET_NAME, 0]
+    ])
+  })
+
+  it('shows an unlimited Business seat whose org budget ran out as 100% used, not 0%', () => {
+    const blocked = { unlimited: true, has_quota: false, percent_remaining: 100, entitlement: 0 }
+    const business = mapCopilotUserToRateLimits({
+      login: 'bizuser',
+      host: 'github.com',
+      credentialSource: 'gh-cli',
+      response: {
+        login: 'bizuser',
+        copilot_plan: 'business',
+        access_type_sku: 'copilot_for_business_seat_quota',
+        quota_snapshots: { premium_interactions: blocked, chat: blocked, completions: blocked }
+      }
+    })
+    expect(business.buckets?.map((b) => [b.name, b.usedPercent])).toEqual([
+      [COPILOT_AIC_BUCKET_NAME, 100],
+      [COPILOT_CHAT_BUCKET_NAME, 0],
+      [COPILOT_COMPLETIONS_BUCKET_NAME, 0]
+    ])
+  })
+
+  it('shows a blocked unlimited seat as 100% used even when overage is permitted', () => {
+    const overage = mapCopilotUserToRateLimits({
+      login: 'bizuser',
+      host: 'github.com',
+      credentialSource: 'gh-cli',
+      response: {
+        login: 'bizuser',
+        copilot_plan: 'business',
+        quota_snapshots: {
+          premium_interactions: {
+            unlimited: true,
+            has_quota: false,
+            overage_permitted: true,
+            percent_remaining: 100,
+            entitlement: 0
+          }
+        }
+      }
+    })
+    expect(overage.buckets?.map((b) => [b.name, b.usedPercent])).toEqual([
+      [COPILOT_AIC_BUCKET_NAME, 100]
+    ])
+  })
+
+  it('reports token-billed Business seats with zero entitlement as unavailable, not 0% rows (#56769)', () => {
+    const tokenBilled = { entitlement: 0, remaining: 0, percent_remaining: 100 }
+    const business = mapCopilotUserToRateLimits({
+      login: 'bizuser',
+      host: 'github.com',
+      credentialSource: 'gh-cli',
+      response: {
+        login: 'bizuser',
+        copilot_plan: 'business',
+        quota_snapshots: {
+          premium_interactions: tokenBilled,
+          chat: tokenBilled,
+          completions: tokenBilled
+        }
+      }
+    })
+    expect(business.status).toBe('unavailable')
+    expect(business.buckets).toEqual([])
+  })
+
   it('pins host on gh fetch, rejects mismatched gh accounts, and falls back to verified CLI cache', async () => {
     const seenHosts: string[] = []
     const cliLogin = async () => ({ login: 'work-user', host: 'github.com' })

@@ -1,5 +1,5 @@
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isOwnerNotSetUpPlaceholder } from '../usage/owner-usage-rate-limits'
+import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 
 export type StatusRosterEntry = {
   visible: ProviderRateLimits | null
@@ -9,14 +9,12 @@ export type StatusRosterEntry = {
 export function collectStatusRosterProviders(
   entries: readonly StatusRosterEntry[]
 ): ProviderRateLimits[] {
-  return (
+  return sortUsageRosterProviders(
     entries
       .filter(
         (entry): entry is StatusRosterEntry & { visible: ProviderRateLimits } =>
           entry.show && entry.visible !== null
       )
       .map((entry) => entry.visible)
-      // Why: the usage row clips from the end, so placeholders give way first.
-      .sort((a, b) => Number(isOwnerNotSetUpPlaceholder(a)) - Number(isOwnerNotSetUpPlaceholder(b)))
   )
 }

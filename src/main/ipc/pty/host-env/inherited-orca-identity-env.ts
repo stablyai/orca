@@ -6,6 +6,7 @@
 import {
   BOT_TOOLS_TOKEN_ENV,
   MCP_TOKEN_ENV,
+  ORCA_ACP_DIRECT_MCP_AGENT_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV,
@@ -31,6 +32,7 @@ export const INHERITED_ORCA_IDENTITY_ENV_KEYS = [
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV,
+  ORCA_ACP_DIRECT_MCP_AGENT_ENV,
   // Shared Antigravity server exports these to child shells; strip so nested providers cannot inherit them.
   'ANTIGRAVITY_CONVERSATION_ID',
   'ANTIGRAVITY_APP_DATA_DIR',
@@ -56,6 +58,7 @@ export const INHERITED_ORCA_IDENTITY_ENV_KEYS = [
 export const INHERITED_ORCA_TEAM_ENV_KEYS = ['ORCA_AGENT_TEAMS_SHIM_BIN'] as const
 
 /** Run by each host process before it starts any child, so every spawn path starts from a clean env.
+ *  Call it from the host entry body, never at import time: shared chunks also load into the CLI.
  *  The built Electron main runs the same drop from its banner (config/build-plugins). */
 export function dropInheritedOrcaIdentityEnv(env: NodeJS.ProcessEnv = process.env): void {
   if (env[AGENT_TEAMS_TEAM_ID_ENV]) {

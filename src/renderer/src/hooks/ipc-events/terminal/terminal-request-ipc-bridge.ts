@@ -78,20 +78,22 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
                   : {}),
                 ...(data.launchToken ? { launchToken: data.launchToken } : {}),
                 ...(data.launchAgent ? { launchAgent: data.launchAgent } : {}),
+                ...(data.command && data.sessionOptions
+                  ? { launchSessionOptions: data.sessionOptions }
+                  : {}),
                 ...(data.trustWorktreeId ? { trustWorktreeId: data.trustWorktreeId } : {}),
                 ...(data.startupCommandDelivery
                   ? { startupCommandDelivery: data.startupCommandDelivery }
                   : {})
               }
             : undefined
-        const createOptions =
-          tabOptions || pendingStartup || data.afterTabId
-            ? {
-                ...tabOptions,
-                ...(pendingStartup ? { pendingStartup } : {}),
-                ...(data.afterTabId ? { afterTabId: data.afterTabId } : {})
-              }
-            : undefined
+        const createOptions = {
+          ...tabOptions,
+          ...(pendingStartup ? { pendingStartup } : {}),
+          ...(data.afterTabId ? { afterTabId: data.afterTabId } : {}),
+          // IPC request callers synchronously apply title, reveal, or background mount right after createTab.
+          drawLocally: true
+        }
         const tab = store.createTab(
           worktreeId,
           data.targetGroupId,

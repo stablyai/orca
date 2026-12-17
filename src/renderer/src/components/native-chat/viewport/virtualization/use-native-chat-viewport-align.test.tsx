@@ -4,10 +4,8 @@ import { act, cleanup, render } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
-import {
-  useNativeChatTranscriptWindow,
-  type NativeChatTranscriptWindow
-} from './use-native-chat-transcript-window'
+import { useNativeChatTranscriptWindow } from './use-native-chat-transcript-window'
+import type { NativeChatTranscriptWindow } from './native-chat-transcript-window-types'
 
 const VIEWPORT_PX = 400
 const ROW_PX = 100
@@ -101,14 +99,76 @@ function mountTranscript(tail: readonly string[]) {
     const top = view.current?.virtualItems.find((item) => item.key === `subagent-head:${id}`)?.start
     return top === undefined ? undefined : top - scroller.scrollTop
   }
-  return { scroller, runFrames, jumpTo, show, rowInView }
+  return { scroller, view, runFrames, jumpTo, show, rowInView }
 }
 
 describe('useNativeChatViewportAlign', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
+
+  it.each([
+    [750, 900, 140, 100],
+    [900, 750, 100, 140],
+    [288.015625, 288.03125, 44, 22]
+  ])(
+    'anchors a backward reader only for a cached row reflowing from %s to %s px',
+    (from, to, oldSize, newSize) => {
+      let measure: (width: number, height: number) => void
+      vi.stubGlobal(
+        'ResizeObserver',
+        class implements ResizeObserver {
+          constructor(private readonly callback: ResizeObserverCallback) {}
+          observe(target: Element): void {
+            if (target.hasAttribute('data-index')) {
+              measure = (width, height) => {
+                const box = [{ inlineSize: width, blockSize: height }]
+                this.callback(
+                  [
+                    {
+                      target,
+                      borderBoxSize: box,
+                      contentBoxSize: box,
+                      devicePixelContentBoxSize: box,
+                      contentRect: new DOMRect(0, 0, width, height)
+                    }
+                  ],
+                  this
+                )
+              }
+            }
+          }
+          unobserve(): void {}
+          disconnect(): void {}
+        }
+      )
+      const { scroller, view } = mountTranscript(range('row-', 80))
+      const row = render(<div key="first" data-index="14" ref={view.current?.measureRow} />)
+      act(() => measure(from, oldSize))
+      const scrollBack = (): number => {
+        act(() => scroller.scrollTo({ top: scroller.scrollTop - 10 }))
+        return scroller.scrollTop
+      }
+      act(() => scroller.scrollTo({ top: 2000 }))
+
+      let top = scrollBack()
+      act(() => measure(from, oldSize + 5))
+      expect(scroller.scrollTop).toBe(top)
+      top = scrollBack()
+      row.rerender(<div key="remounted" data-index="14" ref={view.current?.measureRow} />)
+      act(() => measure(to, newSize))
+      expect(scroller.scrollTop).toBe(top + newSize - (oldSize + 5))
+      top = scrollBack()
+      act(() => measure(to, newSize + 5))
+      expect(scroller.scrollTop).toBe(top)
+      // A width-only observation never enters resizeItem's adjustment callback.
+      act(() => measure(from, newSize + 5))
+      act(() => measure(from, newSize + 10))
+      expect(scroller.scrollTop).toBe(top)
+    }
+  )
 
   it('keeps a jump on its row when older history is prepended while the jump settles', () => {
     const tail = range('new-', 200)
@@ -117,7 +177,7 @@ describe('useNativeChatViewportAlign', () => {
     // The reading position restored onto the second-to-last turn, which sits too low to reach the top.
     transcript.jumpTo(198)
     const landed = transcript.rowInView('new-198')
-    expect(landed).toBe(180)
+    expect(landed).toBe(184)
 
     // The rest of the initial history lands before the jump's reconcile settles.
     transcript.show([...range('old-', 30), ...tail])
@@ -154,5 +214,21 @@ describe('useNativeChatViewportAlign', () => {
     transcript.show([...range('old-', 30), ...tail.filter((id) => id !== 'new-150')])
 
     expect(transcript.rowInView('new-151')).toBe(readerAt)
+  })
+
+  it('restores an off-window Find anchor into its row after an inset jump', () => {
+    const transcript = mountTranscript(range('new-', 200))
+    // A reader returning mid-message leaves scroll padding below zero.
+    const row = document.createElement('div')
+    row.dataset.index = '20'
+    act(() => transcript.view.current?.alignToViewportTop(row, 'start', 60))
+    transcript.runFrames()
+    expect(transcript.rowInView('new-20')).toBe(-60)
+
+    // Find closes with its anchor on a row the window has not mounted.
+    act(() => transcript.view.current?.restoreFindAnchor('subagent-head:new-150', 30))
+    transcript.runFrames()
+
+    expect(transcript.rowInView('new-150')).toBe(-30)
   })
 })

@@ -21,10 +21,7 @@ import {
 } from '../../leasing-ssh-ptys/secret-validation'
 import { readGitHubCacheDatabase } from '../github-cache/github-cache-database'
 import { retainLegacyOpenCodeGoApiKey } from './legacy-opencode-go-api-key-migration'
-import {
-  gcStaleWorktreeMeta,
-  normalizeWorktreeLinkedItemMetadata
-} from '../../tracking-repos/worktree-metadata-normalization'
+import { normalizeWorktreeLinkedItemMetadata } from '../../tracking-repos/worktree-metadata-normalization'
 import { migrateLoadedAutomations } from './loaded-automation-migrations'
 import {
   ENCRYPTED_SSH_PTY_OWNER_LEASE_MAX_LENGTH,
@@ -122,7 +119,7 @@ export class LoadedStateParsingOperations {
         rawSavedProfile = parsed
         parsed = this.cohorts.migrateCohortSeeds(parsed, true)
         // Freeze audience before defaults or migrations alter the saved Chat UI state.
-        chatUiLaunchTipAudience = this.cohorts.captureChatUiLaunchTipAudience(parsed)
+        chatUiLaunchTipAudience = this.cohorts.captureChatUiLaunchTipAudience(rawSavedProfile)
         this.runtime.originalExperimentalNativeChat =
           parsed.settings && Object.hasOwn(parsed.settings, 'experimentalNativeChat')
             ? { experimentalNativeChat: parsed.settings.experimentalNativeChat }
@@ -251,10 +248,6 @@ export class LoadedStateParsingOperations {
       this.runtime.loadNeedsSave = true
     }
 
-    if (gcStaleWorktreeMeta(result) > 0) {
-      this.runtime.loadNeedsSave = true
-    }
-
     // The retired upgrade tip's audience record is dropped from saved state.
     const loaded: PersistedState & { nativeChatUpgradeTipAudience?: unknown } = result
     const { nativeChatUpgradeTipAudience: retiredUpgradeTipAudience, ...current } = loaded
@@ -267,7 +260,7 @@ export class LoadedStateParsingOperations {
       ...this.cohorts.carryChatUiChoices(
         this.cohorts.seedDeleteOrcaChatsWithWorkspace(
           this.cohorts.keepMobileButtonForExistingProfiles(
-            this.cohorts.keepAppRailOffForExistingProfiles(
+            this.cohorts.keepAppRailAndActivityCenterOffForExistingProfiles(
               this.cohorts.seedWorktreeCardStyle(
                 this.cohorts.keepResumeOnRestartOffForExistingProfiles(
                   this.cohorts.migrateTelemetry(
