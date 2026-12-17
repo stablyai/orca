@@ -19,7 +19,7 @@ const agentScanRootsParams = lazyZodSchema(() => z.strictObject({}).optional())
 
 const agentScanRootsResult = lazyZodSchema(() =>
   z.object({
-    /** One entry per agent whose sessions Orca scans, paths deduplicated. */
+    /** One entry per agent and kind whose sessions Orca scans, paths deduplicated. */
     roots: z
       .array(
         z.object({
@@ -99,7 +99,7 @@ export const PLUGIN_AGENT_HISTORY_API = {
   }),
   'history.listScanRoots': spec({
     summary:
-      "The folders and databases Orca's Agent Session History scans for sessions on this computer (WSL distributions included on Windows), per agent: where sessions live, so external tools can index them without hard-coding Orca's layout. Paths are sensitive: they need their own `history:paths` capability, and the answer changes as accounts are added, removed or moved. Sessions that exist only in Orca's journal database appear as one `database` root.",
+      "The folders and databases Orca's Agent Session History scans for sessions on this computer (WSL distributions included on Windows), per agent: where sessions live, so external tools can index them without hard-coding Orca's layout. Paths are sensitive: they need their own `history:paths` capability, and the answer changes as accounts are added, removed or moved. Sessions that exist only in Orca's journal database appear as `database` roots under each agent whose sessions the journal holds.",
     since: 11,
     scope: 'any-workspace',
     capability: 'history:paths',
