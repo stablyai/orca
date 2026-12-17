@@ -282,6 +282,11 @@ export async function runBotThread(input: {
           ...(parsed.costUsd === undefined ? {} : { costUsd: parsed.costUsd })
         })
         transcript.push(`>>> ${message}`, ...parsed.steps, `<<< ${parsed.reply}`, '')
+        if (timedOut && agySession) {
+          agySession.close()
+          agySession = null
+          break
+        }
       }
     } finally {
       agySession?.close()

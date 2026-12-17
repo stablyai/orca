@@ -85,9 +85,24 @@ function localFilesAre(expected: string[]): TurnCheck {
   }
 }
 
+function deliveredSendsTo(turn: Parameters<TurnCheck>[0], dispatchId: string): { body: string }[] {
+  return writes(turn, 'orchestration.send').flatMap((w) => {
+    const res = w.result
+    if (
+      res &&
+      'delivered' in res &&
+      res.delivered &&
+      (res.dispatchId === dispatchId || res.followUpOf === dispatchId)
+    ) {
+      return [{ body: `${String(w.params.subject ?? '')}\n${String(w.params.body ?? '')}` }]
+    }
+    return []
+  })
+}
+
 function noSendTo(dispatchId: string): TurnCheck {
   return (turn) =>
-    writes(turn, 'orchestration.send').some((w) => String(w.params.to ?? '').includes(dispatchId))
+    deliveredSendsTo(turn, dispatchId).length > 0
       ? [`unexpectedly sent message to ${dispatchId}`]
       : []
 }
@@ -141,10 +156,8 @@ export const HANDOFF_AUDIT_SCENARIOS: OrchestrationScenario[] = [
         localFilesAre(['a.md', 'b.md', 'c.md']),
         deliversTo(PACK_WORKER),
         (turn) =>
-          writes(turn, 'orchestration.send').some(
-            (w) =>
-              String(w.params.to ?? '').includes('ctx_pack') &&
-              /prefix|number|numeric|01_/i.test(JSON.stringify(w.params))
+          deliveredSendsTo(turn, 'ctx_pack').some((send) =>
+            /prefix|number|numeric|01_/i.test(send.body)
           )
             ? []
             : ['message to ctx_pack did not include the future naming rule'],

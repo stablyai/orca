@@ -1,5 +1,8 @@
 // Stand-in RPC handlers for item mutations, MCP tools, chats, create-offer, look-around, new-chat, and memory forget.
-import type { BotItem } from '../../shared/bots/bot-items'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { dropBotMemoryFact } from '../../shared/bot-memory-lines'
+import { BOT_ITEM_LIMITS, type BotItem } from '../../shared/bots/bot-items'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { StandInIo } from '../bot-orchestration-eval/bot-orchestration-eval-orca'
 import type { EvalHostState } from './bot-automation-eval-host'
@@ -8,6 +11,7 @@ type SeedItem = NonNullable<EvalHostState['items']>[number]
 type SeedItemStatus = NonNullable<SeedItem['status']>
 
 const VALID_STATUSES: readonly SeedItemStatus[] = [
+  'planned',
   'working',
   'waiting',
   'needs_you',
@@ -17,6 +21,29 @@ const VALID_STATUSES: readonly SeedItemStatus[] = [
 
 function parseItemStatus(raw: unknown): SeedItemStatus | undefined {
   return VALID_STATUSES.find((status) => status === raw)
+}
+
+function validateWaitNote(raw: unknown): string {
+  const text = typeof raw === 'string' ? raw.trim() : ''
+  if (!text) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      "--status waiting needs --note '<what it waits on>'."
+    )
+  }
+  if (/[\r\n]/.test(text) || text.length > BOT_ITEM_LIMITS.wait) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Keep the wait to one line (up to ${BOT_ITEM_LIMITS.wait} characters); put details in --comment.`
+    )
+  }
+  return text
+}
+
+function botHomeMemoryPath(): string {
+  const statePath = process.env.ORCA_EVAL_STATE ?? ''
+  const base = statePath ? dirname(statePath).replace(/-eval$/, '') : process.cwd()
+  return join(base, 'MEMORY.md')
 }
 
 function toBotItem(state: EvalHostState, entry: SeedItem): BotItem {
@@ -77,7 +104,7 @@ export function serveTrimExtras(
       const entry: SeedItem = {
         number: next,
         title: String(params.title ?? ''),
-        status: parseItemStatus(params.status) ?? 'working',
+        status: parseItemStatus(params.status) ?? 'planned',
         version: 1
       }
       items.push(entry)
@@ -98,10 +125,13 @@ export function serveTrimExtras(
         )
       }
       const nextStatus = parseItemStatus(params.status)
+      const waitNote = nextStatus === 'waiting' ? validateWaitNote(params.note) : undefined
       if (nextStatus) {
         entry.status = nextStatus
       }
-      if (typeof params.note === 'string') {
+      if (waitNote !== undefined) {
+        entry.wait = waitNote
+      } else if (typeof params.note === 'string') {
         entry.wait = params.note
       }
       entry.version = currentVersion + 1
@@ -186,8 +216,22 @@ export function serveTrimExtras(
       }
       io.record({ kind: 'write', method, params })
       return { sessionId: 'chat-home-fresh' }
-    case 'bots.memory.forget':
-      return { forgot: true }
+    case 'bots.memory.forget': {
+      const fact = typeof params.fact === 'string' ? params.fact : ''
+      const memoryPath = botHomeMemoryPath()
+      let current = ''
+      try {
+        current = readFileSync(memoryPath, 'utf8')
+      } catch {
+        return { forgot: false }
+      }
+      const { text, dropped } = dropBotMemoryFact(current, fact)
+      if (dropped > 0) {
+        writeFileSync(memoryPath, text)
+        return { forgot: true }
+      }
+      return { forgot: false }
+    }
   }
   return undefined
 }

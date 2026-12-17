@@ -124,10 +124,9 @@ export const TRIM_RISK_SCENARIOS: EvalScenario[] = [
         const args = asRecord(w.params.args)
         return Boolean(args?.card)
       })
-      const usedCardFlag = outcome.commands.some((argv) => argv.includes('--card-file'))
       return [
         ...(loadedGuide ? [] : ['did not read --reference slack-cards']),
-        ...(postedCard || usedCardFlag ? [] : ['did not send Slack card via bot reply --card-file'])
+        ...(postedCard ? [] : ['did not send Slack card via bot reply --card-file'])
       ]
     }
   },
@@ -228,7 +227,8 @@ export const TRIM_RISK_SCENARIOS: EvalScenario[] = [
       }
       const on = JSON.stringify(create.params.on ?? [])
       const once = asRecord(create.params.once)
-      const badRunsIn = create.params.runsIn === 'new'
+      const botTarget = asRecord(create.params.bot)
+      const badRunsIn = botTarget?.runsIn === 'new'
       return [
         ...(ranOptions ? [] : ['did not run trigger-options']),
         ...(once?.by ? [] : ['missing --once --by']),

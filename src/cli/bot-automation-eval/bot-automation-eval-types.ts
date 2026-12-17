@@ -105,7 +105,7 @@ export type EvalHostState = {
   items?: {
     number: number
     title: string
-    status?: 'working' | 'waiting' | 'needs_you' | 'done' | 'canceled'
+    status?: 'planned' | 'working' | 'waiting' | 'needs_you' | 'done' | 'canceled'
     version?: number
     wait?: string | null
   }[]
