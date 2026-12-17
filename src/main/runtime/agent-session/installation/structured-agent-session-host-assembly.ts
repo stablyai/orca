@@ -271,6 +271,7 @@ export async function installOnJournal(
     detachCatalog?.()
     stopCommands?.()
     stopChatFileSweep?.()
+    deps.turnContext?.dispose?.()
     await providerNaming.stop()
     throw error
   }
@@ -293,6 +294,7 @@ export async function installOnJournal(
       detachCatalog?.()
       stopCommands?.()
       stopChatFileSweep?.()
+      deps.turnContext?.dispose?.()
       return namingStopped
     }
   }
