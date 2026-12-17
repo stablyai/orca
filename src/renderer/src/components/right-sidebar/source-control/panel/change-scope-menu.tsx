@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { GitGraph } from 'lucide-react'
+import { GitGraph, Search } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -22,6 +22,8 @@ import {
 
 const MENU_ITEM_SELECTOR = '[role="menuitemradio"], [role="menuitem"]'
 const MENU_NOTE_CLASS = 'px-2.5 py-1 text-xs text-muted-foreground'
+/** The commit list shows this many 24px rows (max-h-60), then scrolls. */
+const COMMIT_LIST_ROWS = 10
 
 const MINUTE_S = 60
 const HOUR_S = 60 * MINUTE_S
@@ -50,14 +52,20 @@ function commitAge(item: GitHistoryItem, intlLocale: string): string {
 function CommitRow({
   value,
   label,
-  age
+  age,
+  searchDefault
 }: {
   value: string
   label: string
   age: string
+  searchDefault?: boolean
 }): React.JSX.Element {
   return (
-    <DropdownMenuRadioItem value={value} indicator="trailing-check">
+    <DropdownMenuRadioItem
+      value={value}
+      indicator="trailing-check"
+      data-search-default={searchDefault || undefined}
+    >
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {age ? (
         <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">{age}</span>
@@ -135,11 +143,16 @@ export function SourceControlChangeScopeMenuContent({
     setQuery('')
   }
   const filterRef = useRef<HTMLInputElement>(null)
+  const commitListRef = useRef<HTMLDivElement>(null)
+  const [filterFocused, setFilterFocused] = useState(false)
   const result = historyState.result
   const commits = useMemo(() => result?.items ?? [], [result])
   const hasQuery = query.trim() !== ''
   const visibleCommits = useMemo(() => filterHistoryCommits(commits, query), [commits, query])
   const commitsById = useMemo(() => new Map(commits.map((item) => [item.id, item])), [commits])
+  const showsLatestNote = !!result?.hasMore && !hasQuery
+  const commitListScrolls =
+    commits.length > 1 && visibleCommits.length + (showsLatestNote ? 1 : 0) > COMMIT_LIST_ROWS
   const filterLabel = t(
     'auto.components.right.sidebar.SourceControl.scopeFilterCommits',
     'Filter commits'
@@ -198,27 +211,11 @@ export function SourceControlChangeScopeMenuContent({
     commitRows = (
       <>
         <DropdownMenuSeparator />
-        <div className="px-1.5 pt-0.5 pb-1">
-          <input
-            ref={filterRef}
-            type="text"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              // Keep menu typeahead from moving focus off the field while typing.
-              if (event.key !== 'Escape' && event.key !== 'Tab') {
-                event.stopPropagation()
-              }
-            }}
-            placeholder={filterLabel}
-            aria-label={filterLabel}
-            className="h-6 w-full rounded-md border border-input bg-transparent px-2 text-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring"
-          />
-        </div>
         {/* Ten 24px rows, then the list scrolls; Git Graph stays pinned below it. */}
-        <div className="max-h-60 overflow-y-auto scrollbar-sleek">
-          {visibleCommits.map((item) => (
+        <div ref={commitListRef} className="max-h-60 overflow-y-auto scrollbar-sleek">
+          {visibleCommits.map((item, index) => (
             <CommitRow
+              searchDefault={filterFocused && hasQuery && index === 0}
               key={item.id}
               value={`commit:${item.id}`}
               label={item.subject}
@@ -233,7 +230,7 @@ export function SourceControlChangeScopeMenuContent({
               )}
             </div>
           ) : null}
-          {result?.hasMore && !hasQuery ? (
+          {showsLatestNote ? (
             <div className={MENU_NOTE_CLASS}>
               {t(
                 'auto.components.right.sidebar.SourceControl.scopeShowingLatestCommits',
@@ -257,18 +254,48 @@ export function SourceControlChangeScopeMenuContent({
       data-testid="source-control-change-scope-menu"
       onKeyDownCapture={(event) => moveThroughCommitFilter(event, filterRef.current)}
       onOpenAutoFocus={(event) => {
-        // Start on the checked row, like a native select.
+        // Start in the filter so typing narrows at once; without one, on the checked row like a native select.
         const content = event.currentTarget
-        const checked =
-          content instanceof HTMLElement
+        const target =
+          filterRef.current ??
+          (content instanceof HTMLElement
             ? content.querySelector<HTMLElement>('[aria-checked="true"]')
-            : null
-        if (checked) {
+            : null)
+        if (target) {
           event.preventDefault()
-          checked.focus()
+          target.focus()
         }
       }}
     >
+      {commits.length > 1 ? (
+        <div className="-mx-1.5 mb-1 flex h-6 items-center gap-2 border-b border-menu-separator px-4">
+          <Search className="size-3.5 shrink-0 text-muted-foreground" />
+          <input
+            ref={filterRef}
+            type="text"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onFocus={() => setFilterFocused(true)}
+            onBlur={() => setFilterFocused(false)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' || event.key === 'Tab') {
+                return
+              }
+              // Keep menu typeahead from moving focus off the field while typing.
+              event.stopPropagation()
+              if (event.key === 'Enter' && hasQuery && !isImeOwnedKeyboardEvent(event)) {
+                event.preventDefault()
+                commitListRef.current
+                  ?.querySelector<HTMLElement>('[role="menuitemradio"]:not([data-disabled])')
+                  ?.click()
+              }
+            }}
+            placeholder={filterLabel}
+            aria-label={filterLabel}
+            className="h-full min-w-0 flex-1 bg-transparent text-[13px] leading-4 outline-none placeholder:text-muted-foreground"
+          />
+        </div>
+      ) : null}
       <DropdownMenuRadioGroup
         value={changeScopeKey(scope)}
         onValueChange={(value) => {
@@ -282,11 +309,18 @@ export function SourceControlChangeScopeMenuContent({
           }
         }}
       >
-        <CommitRow
-          value="all"
-          label={t('auto.components.right.sidebar.SourceControl.scopeAllCommits', 'All commits')}
-          age=""
-        />
+        {/* Outside the scroller; while it scrolls, reserve the same gutter so every check shares one edge. */}
+        <div
+          className={
+            commitListScrolls ? 'overflow-y-hidden scrollbar-sleek [scrollbar-gutter:stable]' : ''
+          }
+        >
+          <CommitRow
+            value="all"
+            label={t('auto.components.right.sidebar.SourceControl.scopeAllCommits', 'All commits')}
+            age=""
+          />
+        </div>
         {commitRows}
       </DropdownMenuRadioGroup>
       {commits.length > 0 && historyState.status === 'error' ? emptyNote : null}

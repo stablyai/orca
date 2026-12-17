@@ -151,33 +151,32 @@ describe('SourceControlChangeScopeBar menu', () => {
     })
     const trigger = screen.getByTestId('source-control-change-scope-trigger')
     fireEvent.keyDown(trigger, { key: 'ArrowDown' })
-    const all = await screen.findByRole('menuitemradio', { name: /All commits/ })
-    await waitFor(() => expect(document.activeElement).toBe(all))
-    const filter = screen.getByRole('textbox', { name: 'Filter commits' })
-    fireEvent.keyDown(all, { key: 'ArrowDown' })
+    const filter = await screen.findByRole('textbox', { name: 'Filter commits' })
     await waitFor(() => expect(document.activeElement).toBe(filter))
     fireEvent.keyDown(filter, { key: 'C' })
     fireEvent.change(filter, { target: { value: 'Change 12' } })
     expect(document.activeElement).toBe(filter)
     expect(screen.queryByRole('menuitemradio', { name: /^Change 1\b/ })).toBeNull()
-    const commit = screen.getByRole('menuitemradio', { name: /^Change 12/ })
+    const all = screen.getByRole('menuitemradio', { name: /All commits/ })
     fireEvent.keyDown(filter, { key: 'ArrowDown' })
-    await waitFor(() => expect(document.activeElement).toBe(commit))
-    fireEvent.keyDown(commit, { key: 'ArrowUp' })
-    await waitFor(() => expect(document.activeElement).toBe(filter))
-    fireEvent.keyDown(filter, { key: 'ArrowUp' })
     await waitFor(() => expect(document.activeElement).toBe(all))
-    fireEvent.keyDown(all, { key: 'ArrowDown' })
+    fireEvent.keyDown(all, { key: 'ArrowUp' })
     await waitFor(() => expect(document.activeElement).toBe(filter))
     fireEvent.keyDown(filter, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     expect(document.activeElement).toBe(trigger)
 
-    openMenu()
-    const reopenedFilter = await screen.findByRole<HTMLInputElement>('textbox', {
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    const reopened = await screen.findByRole<HTMLInputElement>('textbox', {
       name: 'Filter commits'
     })
-    expect(reopenedFilter.value).toBe('')
+    expect(reopened.value).toBe('')
+    fireEvent.change(reopened, { target: { value: 'Change 12' } })
+    fireEvent.keyDown(reopened, { key: 'Enter' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(screen.getByTestId('source-control-change-scope-trigger').textContent).toContain(
+      'Change 12'
+    )
   })
 
   it('retries a failed refresh even when cached history remains available', async () => {
