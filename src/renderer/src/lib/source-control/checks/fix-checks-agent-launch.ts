@@ -1,5 +1,6 @@
 import type { StartFixChecksAgentArgs } from './fix-checks-agent-launch-request'
 import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
@@ -95,6 +96,7 @@ async function resolveSavedAgentOverride(
 
 async function pickExistingWorktreeAgent(
   worktreeId: string,
+  repoId: string,
   recipe: SourceControlActionRecipe
 ): Promise<TuiAgent | null> {
   const workspace = worktreeLaunchWorkspace(worktreeId)
@@ -105,7 +107,6 @@ async function pickExistingWorktreeAgent(
     ensureAgentLaunchPreferences(useAppStore.getState(), workspace)
   ])
   const state = useAppStore.getState()
-  const repoId = state.allWorktrees().find((entry) => entry.id === worktreeId)?.repoId
   const agent = resolveChecksActionAgent(
     state,
     'fixChecks',
@@ -190,10 +191,13 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
         )
   const targetWorktreeId = args.worktreeId ?? attachedWorkspace?.id ?? null
   if (targetWorktreeId) {
-    const targetWorktree = args.ownerHostId
-      ? store.getKnownWorktreeById(targetWorktreeId, args.ownerHostId)
-      : (attachedWorkspace ??
-        store.allWorktrees().find((worktree) => worktree.id === targetWorktreeId))
+    const hostId =
+      args.ownerHostId ??
+      (attachedWorkspace
+        ? attachedWorkspace.hostId
+        : (getResolvedExecutionHostIdForWorktree(store, targetWorktreeId) ?? undefined))
+    const targetWorktree =
+      attachedWorkspace ?? (hostId && store.getKnownWorktreeById(targetWorktreeId, hostId))
     if (!targetWorktree) {
       toast.error(
         translate(
@@ -203,11 +207,11 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
       )
       return false
     }
-    const send = !args.ownerHostId && agentActionSender(targetWorktreeId, targetWorktree.hostId)
+    const send = !args.ownerHostId && agentActionSender(targetWorktreeId, hostId)
     if (send) {
       return send({ action: 'fix-checks', repoId: args.repoId, basePrompt: args.basePrompt })
     }
-    const agent = await pickExistingWorktreeAgent(targetWorktreeId, recipe)
+    const agent = await pickExistingWorktreeAgent(targetWorktreeId, targetWorktree.repoId, recipe)
     const prompt = agent ? commandInput() : ''
     if (!agent || !prompt) {
       return false
@@ -232,7 +236,7 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
     let revealFailed = false
     const result = launchAgentInNewTabWithOutcome({
       requestId: args.requestId ?? createNonSecureContextUuid(),
-      workspaceExecutionHostId: targetWorktree.hostId,
+      workspaceExecutionHostId: hostId,
       agent,
       worktreeId: targetWorktreeId,
       groupId: args.groupId ?? targetWorktreeId,
@@ -244,7 +248,7 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
       beforeSurfaceOpen: () => {
         // Why: the launcher owns the initial surface, so revealing must not seed a sibling shell.
         const revealed = activateAndRevealWorktreeWithOutcome(targetWorktreeId, {
-          executionHostId: targetWorktree.hostId,
+          executionHostId: hostId,
           providesInitialSurface: true
         })
         revealFailed = !reportAgentWorkspaceActivation(
