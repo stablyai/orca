@@ -252,7 +252,6 @@ export function usePullRequestHeaderActions(props: {
             disabled={mergeDisabled}
             aria-description={mergeActionHint}
             onClick={onPrimaryMerge}
-            tooltip={false}
             label={mergeLabel}
             icon={<MergeIcon className={cn('size-3.5', spin)} />}
           />
