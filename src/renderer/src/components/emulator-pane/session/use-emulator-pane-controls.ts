@@ -22,9 +22,10 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
   )
 
   const sendButton = useCallback(
-    async (name: string) => {
+    async (name: string, device?: string) => {
       await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.button', {
         name,
+        device,
         worktree: worktreeId
       })
     },

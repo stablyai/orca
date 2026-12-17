@@ -62,7 +62,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     const fallback = t('emulator.pane.shakeFailed', 'Could not shake the device.')
     setShaking(true)
     setShakeError(null)
-    void sendButton('shake').then(
+    // Named so a device switched from the CLI meanwhile is not the one shaken.
+    void sendButton('shake', deviceId).then(
       () => setShaking(false),
       (shakeFailure: unknown) => {
         setShaking(false)

@@ -11,6 +11,8 @@ const SWING_FORCE = 30
 
 // A second shake must not read a mid-swing value as the one to restore.
 const pendingShakes = new Map<string, Promise<void>>()
+// Kept until a restore succeeds, so a failed one is not mistaken for the original next time.
+const unrestored = new Map<string, string>()
 
 export function androidShake(
   runner: AndroidCommandRunner,
@@ -37,7 +39,9 @@ export function androidShake(
       }
       return stdout
     }
-    const original = (await sensor('get', 'acceleration')).match(/acceleration = (\S+)/)?.[1]
+    const original =
+      unrestored.get(serial) ??
+      (await sensor('get', 'acceleration')).match(/acceleration = (\S+)/)?.[1]
     if (!original) {
       throw new EmulatorError('emulator_error', `Could not read the accelerometer of ${serial}.`)
     }
@@ -49,7 +53,9 @@ export function androidShake(
         await sleep(SWING_HOLD_MS)
       }
     } finally {
+      unrestored.set(serial, original)
       await sensor('set', 'acceleration', original)
+      unrestored.delete(serial)
     }
   })
 }
