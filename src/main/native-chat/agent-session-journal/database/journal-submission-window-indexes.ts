@@ -36,12 +36,6 @@ export const JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX = `CREATE INDEX IF NOT
   ON journal_items(session_id, epoch, turn_item_id, sequence, sequence_index, ordinal, item_id)
   WHERE hidden=0 AND root=1 AND kind='status' AND turn_item_id IS NOT NULL AND ${JOURNAL_PREDICTION_DENIED_STATUS_SQL};`
 
-/** A subagent group's rows by position, so a history window finds a group's oldest member in one seek. */
-export const JOURNAL_ITEMS_SUBAGENT_GROUP_INDEX_NAME = 'journal_items_subagent_group'
-export const JOURNAL_ITEMS_SUBAGENT_GROUP_INDEX = `CREATE INDEX IF NOT EXISTS ${JOURNAL_ITEMS_SUBAGENT_GROUP_INDEX_NAME}
-  ON journal_items(session_id, epoch, subagent_group_key, sequence)
-  WHERE hidden=0 AND subagent_group_key IS NOT NULL;`
-
 export const JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX = `CREATE INDEX IF NOT EXISTS journal_submission_queued_card_settled
   ON journal_submission_attempts(session_id, epoch, ${SEND_QUEUED_CARD_SQL}) WHERE current=1 AND ${SETTLED_SEND_STATE_SQL};`
 
@@ -83,7 +77,6 @@ ${JOURNAL_PRODUCER_ORDINAL_INDEX}
 ${JOURNAL_ITEMS_USAGE_LIMIT_STATUS_INDEX}
 ${JOURNAL_ITEMS_TURN_WORK_POSITION_INDEX}
 ${JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX}
-${JOURNAL_ITEMS_SUBAGENT_GROUP_INDEX}
 CREATE INDEX IF NOT EXISTS journal_items_root_turn_position
   ON journal_items(session_id, epoch, sequence, sequence_index, ordinal, item_id) WHERE ${OPENER_TURN_ROW_SQL};
 CREATE INDEX IF NOT EXISTS journal_items_outline_source

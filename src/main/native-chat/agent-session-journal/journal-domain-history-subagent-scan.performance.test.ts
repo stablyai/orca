@@ -14,16 +14,16 @@ import {
 } from './journal-domain-history-window'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
-const TURNS = 120
 const TURN_SPAN = 20
-const slot = (turnsBack: number, index: number) => (TURNS - 1 - turnsBack) * TURN_SPAN + 11 + index
 
-/** 120 turns of one turn row and nine replies each, plus subagent rows at the given sequences. */
-function openJournal(subagents: readonly { sequence: number; groupId: string }[]) {
+/** Turns of one turn row and nine replies each, plus subagent rows at the given turns back. */
+function openJournal(turns: number, subagents: readonly { turnsBack: number; index: number }[]) {
+  const slot = (turnsBack: number, index: number) =>
+    (turns - 1 - turnsBack) * TURN_SPAN + 11 + index
   const db = new Database(':memory:')
   migrateJournalDomainSchema(db)
   db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
-    VALUES('chat','workspace','epoch',?,1)`).run(TURNS * TURN_SPAN)
+    VALUES('chat','workspace','epoch',?,1)`).run(turns * TURN_SPAN)
   const write = (itemId: string, sequence: number, body: AgentJournalItemBody) => {
     const item: AgentJournalRenderItem = {
       itemId,
@@ -36,7 +36,7 @@ function openJournal(subagents: readonly { sequence: number; groupId: string }[]
     writeJournalDomainCurrentItem(db, target, { item, hidden: false, ownerFence: 1 })
   }
   runJournalTransaction(db, () => {
-    for (let t = 0; t < TURNS; t += 1) {
+    for (let t = 0; t < turns; t += 1) {
       const base = t * TURN_SPAN
       write(`turn-${t}`, base + 1, {
         kind: 'turn',
@@ -53,7 +53,8 @@ function openJournal(subagents: readonly { sequence: number; groupId: string }[]
         })
       }
     }
-    for (const { sequence, groupId } of subagents) {
+    for (const { turnsBack, index } of subagents) {
+      const sequence = slot(turnsBack, index)
       write(`subagent-${sequence}`, sequence, {
         kind: 'message',
         role: 'assistant',
@@ -64,7 +65,7 @@ function openJournal(subagents: readonly { sequence: number; groupId: string }[]
             id: `agent-${sequence}`,
             label: 'helper',
             state: 'completed',
-            groupId
+            groupId: 'g'
           }
         ]
       })
@@ -106,20 +107,31 @@ function hydrateWindow(db: Database.Database) {
   }
 }
 
-// PR #72221: a hydrate read with subagent rows scanned the whole 1,000-header cap instead of stopping at its ten-turn window.
-it('reads hydrate headers only as far as the window and its subagent groups reach', () => {
-  const inside = openJournal([0, 1, 2].map((index) => ({ sequence: slot(0, index), groupId: 'g' })))
-  const crossing = openJournal([
-    { sequence: slot(0, 0), groupId: 'g' },
-    { sequence: slot(20, 0), groupId: 'g' }
-  ])
-  try {
-    // Ten turns of ten rows, three subagent rows, one lookahead row.
-    expect(hydrateWindow(inside)).toEqual({ headersRead: 104, oldest: slot(9, -10), rows: 103 })
-    // The group's older member sits ten turns below the window: the scan runs to it and keeps it.
-    expect(hydrateWindow(crossing)).toEqual({ headersRead: 203, oldest: slot(20, 0), rows: 202 })
-  } finally {
-    inside.close()
-    crossing.close()
+// PR #72221: a hydrate read with subagent rows scanned the whole 1,000-header cap instead of stopping near its ten-turn window.
+it('reads hydrate headers within twice the window whatever the journal size', () => {
+  for (const turns of [120, 1200]) {
+    const read = (subagents: readonly { turnsBack: number; index: number }[]) => {
+      const db = openJournal(turns, subagents)
+      try {
+        const { headersRead, oldest, rows } = hydrateWindow(db)
+        return { headersRead, turnsBack: turns - 1 - Math.floor(oldest / TURN_SPAN), rows }
+      } finally {
+        db.close()
+      }
+    }
+    // Ten turns of ten rows plus one lookahead row.
+    expect(read([])).toMatchObject({ headersRead: 101, rows: 100 })
+    // A group inside the window reads on to twice the window, then keeps only the window.
+    expect(read([0, 1, 2].map((index) => ({ turnsBack: 0, index })))).toMatchObject({
+      headersRead: 207,
+      rows: 103
+    })
+    // A group whose older member sits ten turns below the window: the scan reaches it and keeps it.
+    expect(
+      read([
+        { turnsBack: 0, index: 0 },
+        { turnsBack: 20, index: 0 }
+      ])
+    ).toMatchObject({ headersRead: 203, turnsBack: 20, rows: 202 })
   }
 })
