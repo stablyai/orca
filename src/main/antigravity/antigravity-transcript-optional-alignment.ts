@@ -1,5 +1,8 @@
 import {
+  antigravityAssistantsExplicitlyDiffer,
+  antigravityAssistantsMatch,
   antigravityRewindIsConfirmed,
+  antigravityRewindTurnMatches,
   antigravityUserPromptsMatch,
   findAntigravityReconcileMatchedPrefix,
   type AntigravityJournalTurn,
@@ -30,53 +33,67 @@ export type OptionalAlignmentResult =
 export function collectPreservedTurnItemIds(
   turns: readonly AntigravityJournalTurn[]
 ): ReadonlySet<string> | undefined {
-  const ids = new Set<string>()
-  for (const turn of turns) {
-    for (const turnItemId of turn.turnItemIds) {
-      ids.add(turnItemId)
-    }
-  }
+  const ids = new Set(turns.flatMap((turn) => [...turn.turnItemIds]))
   return ids.size > 0 ? ids : undefined
 }
 
-function reconstructOptionalPrefix(
+function findUnconfirmedUnskippedRewind(
   journalTurns: readonly AntigravityJournalTurn[],
-  firstOptional: number,
-  choice: Uint8Array,
-  width: number,
-  endRow: number,
-  finalS: number
-): {
-  keptPrefix: AntigravityJournalTurn[]
-  keptIndices: number[]
-  omitted: { index: number; turn: AntigravityJournalTurn }[]
-} {
-  const keptPrefix = journalTurns.slice(0, firstOptional)
-  const keptIndices = Array.from({ length: firstOptional }, (_, i) => i)
-  if (endRow === -1) {
-    return { keptPrefix, keptIndices, omitted: [] }
+  transcriptTurns: readonly AntigravityTranscriptTurn[],
+  keptTurns: readonly AntigravityJournalTurn[],
+  keptIndices: readonly number[],
+  omitted: readonly { index: number; turn: AntigravityJournalTurn }[],
+  matchedPrefix: number
+): OptionalAlignmentResult | null {
+  if (matchedPrefix >= transcriptTurns.length || omitted.length === 0) {
+    return null
   }
-  const suffix: AntigravityJournalTurn[] = []
-  const suffixIndices: number[] = []
-  const omitted: { index: number; turn: AntigravityJournalTurn }[] = []
-  let curS = finalS
-  for (let row = endRow; row >= 0; row--) {
-    const index = firstOptional + row
-    const turn = journalTurns[index]!
-    if (choice[row * width + curS] === 1) {
-      suffix.push(turn)
-      suffixIndices.push(index)
-    } else {
-      omitted.push({ index, turn })
-      curS--
+  const alignedIndexByOrigIndex = new Map<number, number>()
+  for (let i = 0; i < Math.min(matchedPrefix, keptIndices.length); i++) {
+    alignedIndexByOrigIndex.set(keptIndices[i]!, i)
+  }
+  let keptPos = 0
+  for (const entry of omitted) {
+    while (keptPos < keptIndices.length && keptIndices[keptPos]! < entry.index) {
+      keptPos++
+    }
+    if (keptPos >= keptIndices.length) {
+      break
+    }
+    const unskipped = [...keptTurns.slice(0, keptPos), ...journalTurns.slice(entry.index)]
+    const unskippedPrefix = findAntigravityReconcileMatchedPrefix(
+      unskipped,
+      transcriptTurns,
+      keptPos
+    )
+    if (unskippedPrefix >= unskipped.length) {
+      continue
+    }
+    const checkStart = Math.max(unskippedPrefix, matchedPrefix - 1)
+    if (!unskipped.slice(checkStart).some((turn) => !turn.importedOnly)) {
+      continue
+    }
+    const commonLength = Math.min(unskipped.length, transcriptTurns.length)
+    for (let index = checkStart + 1; index < commonLength; index++) {
+      const journalTurn = unskipped[index]!
+      const transcriptTurn = transcriptTurns[index]!
+      if (!antigravityRewindTurnMatches(journalTurn, transcriptTurn)) {
+        continue
+      }
+      const origIndex = entry.index + (index - keptPos)
+      const alignedIndex = alignedIndexByOrigIndex.get(origIndex)
+      const disambiguatedKeptTurn =
+        alignedIndex !== undefined &&
+        !journalTurn.importedOnly &&
+        antigravityAssistantsExplicitlyDiffer(journalTurn, transcriptTurn) &&
+        antigravityAssistantsMatch(journalTurn, transcriptTurns[alignedIndex]!)
+      if (!disambiguatedKeptTurn) {
+        // Do not skip an optional turn when keeping it preserves a later aligned native turn.
+        return { kind: 'partial', journalTurns: unskipped, matchedPrefix: unskippedPrefix }
+      }
     }
   }
-  suffix.reverse()
-  suffixIndices.reverse()
-  omitted.reverse()
-  keptPrefix.push(...suffix)
-  keptIndices.push(...suffixIndices)
-  return { keptPrefix, keptIndices, omitted }
+  return null
 }
 
 export function alignPreservingRequiredTurns(
@@ -84,12 +101,8 @@ export function alignPreservingRequiredTurns(
   transcriptTurns: readonly AntigravityTranscriptTurn[]
 ): OptionalAlignmentResult {
   const firstOptional = journalTurns.findIndex(isOptionalAntigravityTurn)
-  if (firstOptional === -1) {
-    return { kind: 'no-match' }
-  }
-  const total = journalTurns.length
   const recorded = transcriptTurns.length
-  if (firstOptional > recorded) {
+  if (firstOptional === -1 || firstOptional > recorded) {
     return { kind: 'no-match' }
   }
   for (let i = 0; i < firstOptional; i++) {
@@ -97,13 +110,8 @@ export function alignPreservingRequiredTurns(
       return { kind: 'no-match' }
     }
   }
-  let optionalCount = 0
-  for (let i = firstOptional; i < total; i++) {
-    if (isOptionalAntigravityTurn(journalTurns[i]!)) {
-      optionalCount++
-    }
-  }
-  const rows = total - firstOptional
+  const optionalCount = journalTurns.slice(firstOptional).filter(isOptionalAntigravityTurn).length
+  const rows = journalTurns.length - firstOptional
   const width = optionalCount + 1
   if (rows * width > MAX_OPTIONAL_ALIGNMENT_CELLS) {
     return { kind: 'budget-exceeded' }
@@ -147,24 +155,55 @@ export function alignPreservingRequiredTurns(
     maxPrevSkip = nextMaxSkip
   }
 
+  const reconstructPrefix = (endRow: number, finalS: number) => {
+    const keptPrefix = journalTurns.slice(0, firstOptional)
+    const keptIndices = Array.from({ length: firstOptional }, (_, i) => i)
+    const omitted: { index: number; turn: AntigravityJournalTurn }[] = []
+    if (endRow === -1) {
+      return { keptPrefix, keptIndices, omitted }
+    }
+    const suffix: AntigravityJournalTurn[] = []
+    const suffixIndices: number[] = []
+    let curS = finalS
+    for (let row = endRow; row >= 0; row--) {
+      const index = firstOptional + row
+      const turn = journalTurns[index]!
+      if (choice[row * width + curS] === 1) {
+        suffix.push(turn)
+        suffixIndices.push(index)
+      } else {
+        omitted.push({ index, turn })
+        curS--
+      }
+    }
+    suffix.reverse()
+    suffixIndices.reverse()
+    omitted.reverse()
+    keptPrefix.push(...suffix)
+    keptIndices.push(...suffixIndices)
+    return { keptPrefix, keptIndices, omitted }
+  }
+
   if (completedRows === rows) {
     for (let s = 0; s <= maxPrevSkip; s++) {
       if (prev[s] === 0) {
         continue
       }
-      const { keptPrefix } = reconstructOptionalPrefix(
-        journalTurns,
-        firstOptional,
-        choice,
-        width,
-        rows - 1,
-        s
-      )
+      const { keptPrefix, keptIndices, omitted } = reconstructPrefix(rows - 1, s)
       if (
         findAntigravityReconcileMatchedPrefix(keptPrefix, transcriptTurns, keptPrefix.length) ===
         keptPrefix.length
       ) {
-        return { kind: 'matched', journalTurns: keptPrefix, matchedPrefix: keptPrefix.length }
+        return (
+          findUnconfirmedUnskippedRewind(
+            journalTurns,
+            transcriptTurns,
+            keptPrefix,
+            keptIndices,
+            omitted,
+            keptPrefix.length
+          ) ?? { kind: 'matched', journalTurns: keptPrefix, matchedPrefix: keptPrefix.length }
+        )
       }
     }
   }
@@ -192,14 +231,7 @@ export function alignPreservingRequiredTurns(
     | undefined
 
   for (const { endRow, s } of endpoints) {
-    const { keptPrefix, keptIndices, omitted } = reconstructOptionalPrefix(
-      journalTurns,
-      firstOptional,
-      choice,
-      width,
-      endRow,
-      s
-    )
+    const { keptPrefix, keptIndices, omitted } = reconstructPrefix(endRow, s)
     const suffixStart = firstOptional + endRow + 1
     const rawCandidate = [...keptPrefix, ...journalTurns.slice(suffixStart)]
     const rawMatchedPrefix = findAntigravityReconcileMatchedPrefix(
@@ -229,44 +261,16 @@ export function alignPreservingRequiredTurns(
     rawMatchedPrefix < keptIndices.length
       ? omitted.filter((entry) => entry.index < keptIndices[rawMatchedPrefix]!)
       : omitted
-  let firstDeletedOrigIndex =
-    rawMatchedPrefix < keptIndices.length
-      ? keptIndices[rawMatchedPrefix]!
-      : firstOptional + bestConfirmed.endRow + 1
-  while (
-    firstDeletedOrigIndex < journalTurns.length &&
-    isOptionalAntigravityTurn(journalTurns[firstDeletedOrigIndex]!)
-  ) {
-    firstDeletedOrigIndex++
-  }
-  const hasNativeRewoundTurn = journalTurns
-    .slice(firstDeletedOrigIndex)
-    .some((turn) => !turn.importedOnly)
-  if (hasNativeRewoundTurn) {
-    let keptPos = 0
-    for (const entry of keptOmitted) {
-      while (keptPos < keptIndices.length && keptIndices[keptPos]! < entry.index) {
-        keptPos++
-      }
-      const firstDeletedInUnskipped = keptPos + (firstDeletedOrigIndex - entry.index)
-      if (firstDeletedInUnskipped >= transcriptTurns.length) {
-        continue
-      }
-      const unskipped = [...rawCandidate.slice(0, keptPos), ...journalTurns.slice(entry.index)]
-      const unskippedPrefix = findAntigravityReconcileMatchedPrefix(
-        unskipped,
-        transcriptTurns,
-        keptPos
-      )
-      const checkStart = Math.max(unskippedPrefix, firstDeletedInUnskipped - 1)
-      if (
-        unskippedPrefix < unskipped.length &&
-        !antigravityRewindIsConfirmed(unskipped, transcriptTurns, checkStart)
-      ) {
-        // Do not skip an optional turn when keeping it preserves a later aligned rewound turn.
-        return { kind: 'partial', journalTurns: unskipped, matchedPrefix: unskippedPrefix }
-      }
-    }
+  const unconfirmed = findUnconfirmedUnskippedRewind(
+    journalTurns,
+    transcriptTurns,
+    rawCandidate,
+    keptIndices,
+    keptOmitted,
+    rawMatchedPrefix
+  )
+  if (unconfirmed) {
+    return unconfirmed
   }
   const preservedTurns = keptOmitted.map((entry) => entry.turn)
   const transcriptTail = transcriptTurns.slice(rawMatchedPrefix)

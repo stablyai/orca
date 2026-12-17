@@ -119,7 +119,7 @@ export function antigravityUserPromptsMatch(
   )
 }
 
-function antigravityAssistantsMatch(
+export function antigravityAssistantsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
 ): boolean {
@@ -134,6 +134,19 @@ function antigravityAssistantsMatch(
     return false
   }
   return true
+}
+
+export function antigravityAssistantsExplicitlyDiffer(
+  journalTurn: AntigravityJournalTurn,
+  transcriptTurn: AntigravityTranscriptTurn
+): boolean {
+  return (
+    journalTurn.hasAssistText &&
+    journalTurn.assistTextDigest !== null &&
+    transcriptTurn.hasAssistText &&
+    (transcriptTurn.fullAssistDigest !== null || transcriptTurn.boundedAssistDigest !== null) &&
+    !antigravityAssistantsMatch(journalTurn, transcriptTurn)
+  )
 }
 
 /**
@@ -169,6 +182,20 @@ export function findAntigravityReconcileMatchedPrefix(
   return rewindTo
 }
 
+export function antigravityRewindTurnMatches(
+  journalTurn: AntigravityJournalTurn,
+  transcriptTurn: AntigravityTranscriptTurn
+): boolean {
+  return (
+    journalTurn.userItemId !== null &&
+    (journalTurn.hasNonText && journalTurn.userTextEmpty
+      ? transcriptTurn.user !== null &&
+        journalTurn.hasAssistText &&
+        antigravityAssistantsMatch(journalTurn, transcriptTurn)
+      : antigravityUserPromptsMatch(journalTurn, transcriptTurn))
+  )
+}
+
 /**
  * Confirms an at-rest rewind before tombstoning native turns: a real rewind diverges and stays
  * diverged, whereas a single-turn matcher miss lines up again on later turns at the same index.
@@ -190,16 +217,7 @@ export function antigravityRewindIsConfirmed(
   }
   const commonLength = Math.min(journalTurns.length, transcriptTurns.length)
   for (let index = matchedPrefix + 1; index < commonLength; index++) {
-    const journalTurn = journalTurns[index]!
-    const transcriptTurn = transcriptTurns[index]!
-    if (
-      journalTurn.userItemId !== null &&
-      (journalTurn.hasNonText && journalTurn.userTextEmpty
-        ? transcriptTurn.user !== null &&
-          journalTurn.hasAssistText &&
-          antigravityAssistantsMatch(journalTurn, transcriptTurn)
-        : antigravityUserPromptsMatch(journalTurn, transcriptTurn))
-    ) {
+    if (antigravityRewindTurnMatches(journalTurns[index]!, transcriptTurns[index]!)) {
       return false
     }
   }
