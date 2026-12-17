@@ -73,3 +73,28 @@ export function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
     signal.addEventListener('abort', onAbort, { once: true })
   })
 }
+
+// Keep one-shot topic hints and buffered context across retries of this poll response.
+export async function dispatchTelegramMessage(
+  run: () => Promise<void>,
+  media: boolean,
+  signal: AbortSignal,
+  warn: (error: unknown) => void
+): Promise<boolean> {
+  if (!media) {
+    await run()
+    return true
+  }
+  for (let n = 1; n <= 3 && !signal.aborted; n++) {
+    try {
+      await run()
+      return true
+    } catch (error) {
+      warn(error)
+      if (n < 3) {
+        await abortableDelay(100 * n, signal)
+      }
+    }
+  }
+  return false
+}

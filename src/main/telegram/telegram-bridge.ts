@@ -107,7 +107,7 @@ export class TelegramBridge {
     }
   }
 
-  async dispatchInbound(routed: TelegramRoutedMessage): Promise<void> {
+  async dispatchInbound(routed: TelegramRoutedMessage, signal?: AbortSignal): Promise<void> {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.botRef.telegramBotId)
     if (!seam || !client) {
@@ -124,9 +124,9 @@ export class TelegramBridge {
         this.deps.getClient(telegramBotId) === client
           ? this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now())
           : Promise.resolve(false),
-      { agent: routed.bot.agent, ensureChat: () => this.deps.host().chat?.ensure() }
+      { signal, agent: routed.bot.agent, ensureChat: () => this.deps.host().chat?.ensure() }
     )
-    if (!text || this.deps.getClient(telegramBotId) !== client) {
+    if (signal?.aborted || !text || this.deps.getClient(telegramBotId) !== client) {
       return
     }
     this.startWatching()

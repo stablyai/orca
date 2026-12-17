@@ -100,20 +100,41 @@ function mapTelegramDownloadError(error: unknown): InboundAttachmentError {
   return new InboundAttachmentError('failed')
 }
 
+async function waitForPreparation<T>(pending: Promise<T>, stop: AbortSignal): Promise<T | null> {
+  const cancelled = Promise.withResolvers<null>()
+  const cancel = () => cancelled.resolve(null)
+  stop.addEventListener('abort', cancel, { once: true })
+  try {
+    return await Promise.race([pending, cancelled.promise])
+  } finally {
+    stop.removeEventListener('abort', cancel)
+  }
+}
+
 export async function prepareInboundTelegramText(
   client: TelegramBotApiClient,
   msg: TelegramMessage,
   target: { chatId: number; kind: 'dm' | 'topic' | 'chain'; threadId?: number },
   parts: (string | undefined)[],
   claimNotices: () => Promise<boolean>,
-  options?: { agent?: string; ensureChat?: () => Promise<unknown> | undefined }
+  options?: {
+    signal?: AbortSignal
+    agent?: string
+    ensureChat?: () => Promise<unknown> | undefined
+  }
 ): Promise<{ text: string; images: string[] }> {
-  const resolved = await resolveInboundAttachments(
+  const stop = options?.signal
+  if (stop?.aborted) {
+    return { text: '', images: [] }
+  }
+  const pending = resolveInboundAttachments(
     {
       listAttachments: listTelegramAttachments,
       async downloadAttachment(item, { maxBytes, signal }) {
         try {
-          const file = await client.getFile(item.key, signal)
+          const request = stop ? AbortSignal.any([stop, signal]) : signal
+          request.throwIfAborted()
+          const file = await client.getFile(item.key, request)
           if (file.file_size !== undefined && file.file_size > maxBytes) {
             throw new InboundAttachmentError('too_large')
           }
@@ -121,7 +142,7 @@ export async function prepareInboundTelegramText(
             throw new InboundAttachmentError('failed')
           }
           // The download URL holds the token; it stays inside the transport, and errors here are not kept.
-          return Buffer.from(await client.downloadFile(file.file_path, signal, maxBytes))
+          return Buffer.from(await client.downloadFile(file.file_path, request, maxBytes))
         } catch (error) {
           throw mapTelegramDownloadError(error)
         }
@@ -130,9 +151,14 @@ export async function prepareInboundTelegramText(
     msg,
     options
   )
+  // Store initialization can outlive a disconnect. Never send notices or dispatch after abort.
+  const resolved = stop ? await waitForPreparation(pending, stop) : await pending
+  if (!resolved || stop?.aborted) {
+    return { text: '', images: [] }
+  }
   const threadId = target.kind === 'topic' ? target.threadId : undefined
   // Claimed once per message, so a retried update does not post its skip notice again.
-  if (resolved.notice && (await claimNotices())) {
+  if (resolved.notice && (await claimNotices()) && !stop?.aborted) {
     await client
       .sendMessage({
         chatId: target.chatId,

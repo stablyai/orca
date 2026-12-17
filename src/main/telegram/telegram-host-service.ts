@@ -12,6 +12,7 @@ import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-t
 import { displayNameOf, resolveTelegramOwnerPlace } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
+import { dispatchTelegramMessage } from './telegram-update-batch'
 import { hasTelegramAttachments } from './telegram-media'
 import { TelegramClaimCodes } from './telegram-claim-codes'
 import {
@@ -105,25 +106,24 @@ export class TelegramHostService {
         try {
           const d = await this.router.routeUpdate(cred, update, deferred)
           if (d.kind === 'message') {
-            await this.bridge.dispatchInbound(d)
+            const run = () => this.bridge.dispatchInbound(d, deferred ? signal : undefined)
+            if (!(await dispatchTelegramMessage(run, !!deferred, signal, this.warnUpdateError))) {
+              return
+            }
           } else if (d.kind === 'callback') {
             await this.bridge.handleCallback(d)
           } else if (d.kind === 'notice') {
-            const sent = await this.clients
-              .get(cred.telegramBotId)
-              ?.sendMessage(d)
-              .then(
-                () => true,
-                () => false
-              )
+            const client = this.clients.get(cred.telegramBotId)
+            const sent = await client?.sendMessage(d).catch(() => undefined)
             if (!sent) {
               d.unsent?.()
             }
           }
           if (deferred && !signal.aborted) {
-            for (const key of deferred) {
-              await this.stateStore.claimMessage(cred.telegramBotId, key, deps.now?.())
-            }
+            const id = cred.telegramBotId
+            await Promise.all(
+              deferred.map((key) => this.stateStore.claimMessage(id, key, deps.now?.()))
+            )
           }
         } catch (error) {
           this.warnUpdateError(error)

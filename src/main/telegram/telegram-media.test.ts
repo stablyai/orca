@@ -86,7 +86,7 @@ describe('telegram media', () => {
     expect(caption.slice(0, -footer.length)).toMatch(/^(?:&amp;)+a*…$/)
   })
 
-  it.each(['retry', 'order', 'restart'])(
+  it.each(['retry', 'order', 'restart', 'disconnect'])(
     'keeps inbound photo delivery recoverable through %s',
     async (scenario) => {
       const fake = new FakeTelegramServer()
@@ -113,13 +113,20 @@ describe('telegram media', () => {
       const downloading = Promise.withResolvers<void>()
       let failCount = scenario === 'retry' ? 1 : 0
       let attempts = 0
+      const destinations: string[] = []
       const delivered: string[] = []
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double for seam delivery retry
       const seam = {
         receipts: { known: () => false },
         watch: () => () => {},
         linkedChat: () => null,
-        start: async (_h: unknown, _k: unknown, _id: string, input: { prompt: string }) => {
+        start: async (
+          _h: unknown,
+          key: { externalId: string },
+          _id: string,
+          input: { prompt: string }
+        ) => {
+          destinations.push(key.externalId)
           attempts += 1
           if (failCount > 0) {
             failCount -= 1
@@ -153,6 +160,19 @@ describe('telegram media', () => {
       let host = createHost()
       try {
         await host.start()
+        if (scenario === 'retry') {
+          fake.pushUpdate(token, {
+            update_id: 0,
+            message: {
+              message_id: 20,
+              date: 1700000000,
+              chat: { id: 5001, type: 'private' },
+              from: { id: 5001, is_bot: false, first_name: 'Maya' },
+              forum_topic_created: { name: 'Review' },
+              message_thread_id: 42
+            }
+          })
+        }
         fake.pushUpdate(token, {
           update_id: 1,
           message: {
@@ -193,6 +213,12 @@ describe('telegram media', () => {
         })
         if (scenario !== 'retry') {
           await downloading.promise
+          if (scenario === 'disconnect') {
+            await host.detachBot(botId)
+            expect(await host.credentialStore.listBots()).toEqual([])
+            expect(stateStore.getOffset(botId)).toBe(0)
+            return
+          }
           await vi.waitFor(() => expect(delivered.some((t) => t.includes('other chat'))).toBe(true))
           await stateStore.flush()
           const disk = new TelegramStateStore(join(dir, 'state.json'))
@@ -221,6 +247,10 @@ describe('telegram media', () => {
         }
         await vi.waitFor(() => expect(delivered).toHaveLength(1), { timeout: 3_000 })
         expect(attempts).toBe(2)
+        expect(destinations).toEqual([
+          'telegram:800303:5001:topic:42',
+          'telegram:800303:5001:topic:42'
+        ])
         expect(delivered[0]).toContain('check this photo')
 
         // Exhausting all 3 attempts stops retrying and leaves the claim released.
