@@ -180,10 +180,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     reason: DaemonRespawnReason,
     liveSuffix = ''
   ): Promise<boolean> {
-    if (this.respawnAdoptionClosed) {
-      return false
-    }
-    const count = await this.getDaemonLiveSessionCount()
+    const count = this.respawnAdoptionClosed ? null : await this.getDaemonLiveSessionCount()
     if (this.respawnAdoptionClosed) {
       return false
     }
@@ -265,19 +262,20 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
   }
 
   protected async getDaemonLiveSessionCount(): Promise<number | null> {
-    if (this.respawnAdoptionClosed) {
+    if (this.respawnAdoptionClosed || this.clientDisconnectedForTeardown) {
       return null
     }
     try {
       await this.client.ensureConnected()
-      const result = this.respawnAdoptionClosed
-        ? null
-        : await this.client.request<ListSessionsResult>('listSessions', undefined)
-      if (this.respawnAdoptionClosed || !result) {
+      const result =
+        this.clientDisconnectedForTeardown || this.respawnAdoptionClosed
+          ? null
+          : await this.client.request<ListSessionsResult>('listSessions', undefined)
+      if (this.clientDisconnectedForTeardown) {
         this.client.disconnect()
         return null
       }
-      return countLiveDaemonSessions(result)
+      return this.respawnAdoptionClosed || !result ? null : countLiveDaemonSessions(result)
     } catch {
       return null
     }
@@ -301,7 +299,11 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       throw new Error('Daemon adapter closed before respawn')
     }
     if (reason !== 'daemon_died' || !this.crashLoopThrottled) {
-      console.warn(message)
+      try {
+        console.warn(message)
+      } catch {
+        // Broken stderr must never block daemon recovery.
+      }
     }
     this.removeEventListener?.()
     this.removeEventListener = null

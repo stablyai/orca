@@ -76,6 +76,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   // Restart leaves history recoverable while permanently closing this adapter's spawn path.
   retireForRestart(): void {
     this.dispose(false)
+    this.clientDisconnectedForTeardown = true
     this.client.disconnect()
   }
 
@@ -111,6 +112,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     if (!disconnectClient) {
       return
     }
+    this.clientDisconnectedForTeardown = true
     // Daemon-side teardown writes final checkpoints; adapter disposal marks history ended to prevent false restores.
     if (this.historyManager) {
       void this.historyManager
@@ -204,10 +206,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     }
     if (result.state === 'busy') {
       this.reopenAfterRefusedIdleRetirement()
-      return {
-        ...result,
-        admissionReopened: true
-      }
+      return { ...result, admissionReopened: true }
     }
     // The daemon may have accepted before contact was lost; keep admission and respawn fenced.
     this.idleRetirementState = 'unverifiable'
@@ -239,17 +238,17 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   }
 
   private reconcileRetiredAdmission(): void {
+    const launchNonce = this.client.getDaemonIdentity()?.launchNonce
     if (
       !this.releaseRetiredFenceOnSuccessor ||
       this.retiredInstance === undefined ||
-      this.disconnectOnlyPromise
+      this.disconnectOnlyPromise ||
+      launchNonce === undefined ||
+      launchNonce === this.retiredInstance
     ) {
       return
     }
-    const launchNonce = this.client.getDaemonIdentity()?.launchNonce
-    if (launchNonce !== undefined && launchNonce !== this.retiredInstance) {
-      this.reopenAfterRefusedIdleRetirement()
-    }
+    this.reopenAfterRefusedIdleRetirement()
   }
 
   private wslBridgePanesForQuit(): { sessionId: string; paneKey: string; wslDistro: string }[] {
@@ -332,6 +331,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
         // Closing auth sockets still permits the daemon to retire itself once empty.
       }
     }
+    this.clientDisconnectedForTeardown = true
     this.client.disconnect()
   }
 }

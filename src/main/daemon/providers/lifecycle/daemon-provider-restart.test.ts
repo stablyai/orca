@@ -130,10 +130,11 @@ describe('daemon restart', () => {
     warn.mockRestore()
   })
 
-  it('waits for an in-flight spawner start and rejects restart instead of discarding a concurrent fresh owner', async () => {
+  it('waits for an in-flight spawner start before destructive work, allows pre-existing stale handles, and records deliberate stops', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-restart-overlap-'))
     dirs.push(dir)
     const freshOwner = { pid: 303, startedAtMs: 3_000, launchNonce: 'concurrent-fresh-B' }
+    const enteredWait = Promise.withResolvers<void>()
     const gate = Promise.withResolvers<void>()
     let launchSeq = 0
     const realSpawner = new DaemonSpawner({
@@ -156,19 +157,44 @@ describe('daemon restart', () => {
       }
     })
     await realSpawner.ensureRunning()
+    const origWait = realSpawner.waitForIdleStart.bind(realSpawner)
+    vi.spyOn(realSpawner, 'waitForIdleStart').mockImplementation(async () => {
+      enteredWait.resolve()
+      await origWait()
+    })
+    const resetWindowSpy = vi.spyOn(realSpawner, 'resetRespawnWindow')
     activeSpawner = realSpawner
 
-    // Start a concurrent respawn that settles while restart waits before cleanup.
+    // Start a concurrent respawn; release gate only AFTER restartDaemon enters waitForIdleStart().
     realSpawner.resetHandle()
     const inFlightRespawn = realSpawner.ensureRunning()
     cleanupDaemonForProtocol.mockResolvedValue({ cleaned: true, killedCount: 0 })
 
     const restartPromise = restartDaemon(confirmed)
+    await enteredWait.promise
     gate.resolve()
     await inFlightRespawn
 
     await expect(restartPromise).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+    expect(resetWindowSpy).not.toHaveBeenCalled()
     expect(cleanupDaemonForProtocol).not.toHaveBeenCalled()
     expect(realSpawner.getHandle()?.observedIdentity).toEqual(freshOwner)
+
+    // Pre-existing stale handle A cached while confirmed verified owner is primary: restart must proceed!
+    const staleHandle = {
+      launchNonce: 'stale-A',
+      observedIdentity: { pid: 99, startedAtMs: 500, launchNonce: 'stale-A' },
+      shutdown: async () => {}
+    }
+    activeSpawner = {
+      getHandle: () => staleHandle,
+      resetRespawnWindow: () => {},
+      resetHandle: () => {},
+      waitForIdleStart: async () => {},
+      ensureRunning
+    }
+    cleanupDaemonForProtocol.mockResolvedValue({ cleaned: true, killedCount: 0 })
+    await expect(restartDaemon(confirmed)).rejects.toThrow('stop after cleanup')
+    expect(cleanupDaemonForProtocol).toHaveBeenCalled()
   })
 })

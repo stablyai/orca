@@ -13,11 +13,13 @@ import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protoco
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonRespawnReason } from '../adapter/daemon-pty-adapter-options'
 import {
-  emitPendingDeath,
+  dropReadoptedSurvivor,
+  emitPendingDeaths,
   getDeathTracker,
   incarnationFromHandle,
   incarnationFromIdentity,
   markKeyRetired,
+  recordPendingDeath,
   sameObservedIncarnation,
   selectActiveIncarnation
 } from './daemon-death-tracker'
@@ -35,7 +37,7 @@ function isShutdownOrAborted(launchSignal: AbortSignal, error?: unknown): boolea
   )
 }
 
-/** Mark an incarnation retired after a user-initiated restart so stale auth cannot emit `died_respawn`. */
+/** Mark an incarnation retired once a user-initiated restart proves it stopped the daemon. */
 export function noteDaemonIncarnationRetiredByRestart(
   spawner: DaemonSpawner,
   identity: DaemonEndpointIdentity
@@ -46,9 +48,7 @@ export function noteDaemonIncarnationRetiredByRestart(
     return
   }
   markKeyRetired(tracker, retired.key)
-  if (tracker.pending && sameObservedIncarnation(tracker.pending, retired)) {
-    tracker.pending = null
-  }
+  tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, retired))
 }
 
 export function createCurrentDaemonRespawnHandler(
@@ -74,16 +74,9 @@ export function createCurrentDaemonRespawnHandler(
       const nextHandle = spawner.getHandle()
       const release = takeDaemonAdoptionLeaseRelease(nextHandle)
       const nextInc = incarnationFromHandle(nextHandle)
-      if (tracker.pending) {
-        const readoptedPending =
-          nextHandle?.adopted === true &&
-          nextInc !== null &&
-          sameObservedIncarnation(nextInc, tracker.pending)
-        if (readoptedPending) {
-          tracker.pending = null
-        } else if (!isShutdownOrAborted(launchSignal)) {
-          emitPendingDeath(tracker)
-        }
+      dropReadoptedSurvivor(tracker, nextHandle, nextInc)
+      if (!isShutdownOrAborted(launchSignal)) {
+        emitPendingDeaths(tracker)
       }
       if (nextInc) {
         for (const prior of [handleBefore, authBefore]) {
@@ -97,28 +90,14 @@ export function createCurrentDaemonRespawnHandler(
 
     const handleInc = incarnationFromHandle(spawner.getHandle())
     const authInc = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
-    const active = selectActiveIncarnation(handleInc, authInc, tracker)
-    if (active) {
-      if (tracker.pending && active.key && tracker.pending.key !== active.key) {
-        const priorKeys = [
-          ...(tracker.pending.key ? [tracker.pending.key] : []),
-          ...(tracker.pending.supersededKeys ?? [])
-        ]
-        tracker.pending = {
-          ...active,
-          supersededKeys: [...(active.supersededKeys ?? []), ...priorKeys]
-        }
-      } else if (!tracker.pending || (active.pid !== null && tracker.pending.pid === null)) {
-        tracker.pending = active
-      }
-    }
+    recordPendingDeath(tracker, selectActiveIncarnation(handleInc, authInc, tracker))
     spawner.resetHandle()
 
     try {
       await spawner.ensureRunning()
     } catch (error) {
       if (!(error instanceof DaemonCrashLoopError) && !isShutdownOrAborted(launchSignal, error)) {
-        emitPendingDeath(tracker)
+        emitPendingDeaths(tracker)
       }
       throw error
     }
@@ -126,15 +105,9 @@ export function createCurrentDaemonRespawnHandler(
     const nextHandle = spawner.getHandle()
     const release = takeDaemonAdoptionLeaseRelease(nextHandle)
     const nextInc = incarnationFromHandle(nextHandle)
-    const readoptedSameSurvivor =
-      nextHandle?.adopted === true &&
-      tracker.pending !== null &&
-      nextInc !== null &&
-      sameObservedIncarnation(nextInc, tracker.pending)
-    if (readoptedSameSurvivor) {
-      tracker.pending = null
-    } else if (!isShutdownOrAborted(launchSignal)) {
-      emitPendingDeath(tracker)
+    dropReadoptedSurvivor(tracker, nextHandle, nextInc)
+    if (!isShutdownOrAborted(launchSignal)) {
+      emitPendingDeaths(tracker)
     }
     return release
   }

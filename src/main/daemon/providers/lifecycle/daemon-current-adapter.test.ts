@@ -285,4 +285,73 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
     await expect(respawn('stale_bundle')).rejects.toBeInstanceOf(DaemonCrashLoopError)
     expect(spawner.getHandle()?.launchNonce).toBe('once')
   })
+
+  it('preserves pending A across vetoed quit when B survives, keeps pinned stale auth retired past 65 launches, and ignores older auth while newer B is pending', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-current-adapter-queue-'))
+    dirs.push(dir)
+    const pidPath = join(dir, 'daemon.pid')
+    let nowMs = 1_000
+    const idA = id(6001, 1_000, 'q-A')
+    const idB = id(6002, 2_000, 'q-B')
+    let nextHandle!: () => DaemonProcessHandle
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const spawner = new DaemonSpawner({
+        runtimeDir: dir,
+        respawnThrottle: new DaemonRespawnThrottle({
+          maxAttempts: 200,
+          windowMs: 60_000,
+          now: () => nowMs
+        }),
+        launcher: async () => nextHandle()
+      })
+      nextHandle = () => ({
+        launchNonce: idA.launchNonce,
+        observedIdentity: idA,
+        shutdown: async () => {}
+      })
+      await spawner.ensureRunning()
+      const respawn = createCurrentDaemonRespawnHandler(spawner, () => idA)
+
+      // A dies during pending quit -> B launches (A stays pending, 0 emitted).
+      markHostQuitPending()
+      nextHandle = () => ({
+        launchNonce: idB.launchNonce,
+        observedIdentity: idB,
+        shutdown: async () => {}
+      })
+      await respawn('daemon_died')
+      clearHostQuitPending()
+      expect(trackMock).not.toHaveBeenCalled()
+
+      // Quit vetoed: B hits transient disconnect and is re-adopted as survivor -> A MUST still emit!
+      nextHandle = () => createPreservedDaemonHandle(dir, pidPath, idB)
+      await respawn('daemon_died')
+      expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+
+      // Pin stale auth A across 68 launches without reconnect -> A must stay retired (never emit a 69th!).
+      trackMock.mockClear()
+      for (let i = 1; i <= 68; i++) {
+        const cur = id(7000 + i, 3_000 + i, `churn-${i}`)
+        nextHandle = () => ({
+          launchNonce: cur.launchNonce,
+          observedIdentity: cur,
+          shutdown: async () => {}
+        })
+        await respawn('daemon_died')
+      }
+      expect(trackMock).toHaveBeenCalledTimes(68)
+      // Failed retry with handle=null and stale auth A must emit 0.
+      trackMock.mockClear()
+      nextHandle = () => {
+        throw new Error('down')
+      }
+      await expect(respawn('daemon_died')).rejects.toThrow('down')
+      expect(trackMock).toHaveBeenCalledTimes(1) // only churn-68
+      await expect(respawn('daemon_died')).rejects.toThrow('down')
+      expect(trackMock).toHaveBeenCalledTimes(1) // stale auth A still retired!
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
 })

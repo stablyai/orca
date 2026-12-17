@@ -172,6 +172,8 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     ? await recoverConfirmedMacPrimaries(runtimeDir, confirmed, isRestartCanceled, expectedOwner)
     : undefined
   assertActive()
+  // Check for a concurrent fresh owner before resetting throttle state or stopping fallback PTYs.
+  await assertRestartSpawnerOwner(currentSpawner, expectedOwner, handle, assertActive)
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.
   currentSpawner.resetRespawnWindow()
   const fallbackKilledCount =
@@ -207,7 +209,6 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   try {
     const primaryRelayHost = daemonState.getProviderRelayHostClient()
     assertActive()
-    await assertRestartSpawnerOwner(currentSpawner, expectedOwner, assertActive)
     const primaryCleanup = await cleanupDaemonForProtocol(
       runtimeDir,
       PROTOCOL_VERSION,
@@ -219,6 +220,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     )
     if (primaryCleanup.cleaned) {
       // A shutdown reply alone does not prove the endpoint retired.
+      noteDaemonIncarnationRetiredByRestart(currentSpawner, expectedOwner)
       endCurrentSessions()
       deferred.endProviderRelaysOfStoppedHost(primaryRelayHost)
     }
@@ -233,7 +235,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     const relayCleanup = targeted ? { killedCount: 0, failure: undefined } : await cleanupRelay()
 
     assertActive()
-    await assertRestartSpawnerOwner(currentSpawner, expectedOwner, assertActive)
+    await assertRestartSpawnerOwner(currentSpawner, expectedOwner, handle, assertActive)
     currentSpawner.resetHandle()
     const info = await currentSpawner.ensureRunning(undefined, expectedOwner, isRestartCanceled)
     launched = true
@@ -256,7 +258,6 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     unbindLocalProviderListeners()
     disposeProviderSubscriptionsOnly(currentAdapter)
     currentOnly.retireForRestart()
-    noteDaemonIncarnationRetiredByRestart(currentSpawner, expectedOwner)
     daemonState.replaceDaemonProvider(newProvider)
     committed = true
     rebindLocalProviderListeners()

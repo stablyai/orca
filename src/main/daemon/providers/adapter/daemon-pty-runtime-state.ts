@@ -99,6 +99,7 @@ export abstract class DaemonPtyRuntimeState {
   protected packagedAppVersion: string | null
   protected pendingRespawnAdoptionRelease: (() => void) | null = null
   protected respawnAdoptionClosed = false
+  protected clientDisconnectedForTeardown = false
   protected idleRetirementAdmissionClosed = false
   protected idleRetirementState: 'open' | 'checking' | 'retiring' | 'unverifiable' = 'open'
   protected respawnPromise: Promise<void> | null = null
