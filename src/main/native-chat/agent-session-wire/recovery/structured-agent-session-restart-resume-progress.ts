@@ -66,21 +66,16 @@ export function createRestartResumeProgress(
             : 'unconfirmed'
       )
     },
-    clear(ids?: ReadonlySet<string>): void {
-      if (!ids) {
-        active = false
-      }
+    clear(): void {
+      active = false
       for (const [sessionId, session] of owned) {
-        if (ids && !ids.has(sessionId)) {
-          continue
-        }
-        owned.delete(sessionId)
         if (session.restartResume?.operationId !== operationId) {
           continue
         }
         delete session.restartResume
         publish?.(sessionId)
       }
+      owned.clear()
     }
   }
 }

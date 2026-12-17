@@ -20,16 +20,17 @@ const NO_QUIET: QuietTurns = { rows: new Set(), turns: new Set() }
 function nativeChatQuietTurns(
   input: Pick<
     NativeChatTranscriptSlotsInput,
-    'turnKeys' | 'turnDiffs' | 'openedPullRequests' | 'turnStatuses' | 'leavingTurnKeys'
+    'turnKeys' | 'turnDiffs' | 'openedPullRequests' | 'turnStatuses' | 'leavingTurnKeys' | 'botChat'
   >,
   rows: readonly NativeChatMessage[]
 ): { quiet: QuietTurns; leaving: QuietTurns } {
-  const { turnKeys, turnDiffs, openedPullRequests, turnStatuses, leavingTurnKeys } = input
+  const { turnKeys, turnDiffs, openedPullRequests, turnStatuses, leavingTurnKeys, botChat } = input
   const all = quietTurns(
     rows,
     turnKeys,
     turnStatuses.completedByTurn,
-    (key) => turnDiffs.has(key) || openedPullRequests?.has(key) === true
+    (key) => turnDiffs.has(key) || openedPullRequests?.has(key) === true,
+    { botChat }
   )
   if (!leavingTurnKeys?.size) {
     return { quiet: all, leaving: NO_QUIET }

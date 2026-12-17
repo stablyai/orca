@@ -174,7 +174,7 @@ export function MobileEmulatorSettingsPane({
             )}
             description={t(
               'auto.components.settings.MobileEmulatorSettingsPane.f9af91ea26',
-              'Shows the New Mobile Emulator action and allows agents to attach to the active emulator.'
+              'Show New Mobile Emulator and let agents connect to the active emulator.'
             )}
             checked={enabled}
             onChange={() => updateSettings({ mobileEmulatorEnabled: !enabled })}
@@ -240,6 +240,21 @@ export function MobileEmulatorSettingsPane({
             enabled={enabled}
             updateSettings={updateSettings}
           />
+
+          <div id={MOBILE_EMULATOR_SETTING_ANCHORS.androidClipboard}>
+            <SettingsSwitchRow
+              label={t('emulator.clipboard.label', 'Copy from Android to this computer')}
+              description={t(
+                'emulator.clipboard.description',
+                'Sync copied Android text to this computer for newly opened devices. Android shows a notice for each copy.'
+              )}
+              checked={settings.mobileEmulatorAndroidClipboardSync !== false}
+              disabled={!enabled}
+              onChange={(checked) =>
+                void updateSettings({ mobileEmulatorAndroidClipboardSync: checked })
+              }
+            />
+          </div>
         </SearchableSetting>
       </SettingsGroup>
 

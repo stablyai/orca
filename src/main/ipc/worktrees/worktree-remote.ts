@@ -4,8 +4,10 @@ import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creatio
 
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
-import type { BrowserWindow } from 'electron'
-import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
+import {
+  broadcastToFullWindowsOrFallback,
+  type BroadcastableWindow
+} from '../../host/full-window-broadcast-port'
 import { existsSync } from 'node:fs'
 import { rmdir } from 'node:fs/promises'
 import { join as joinPath } from 'node:path'
@@ -21,6 +23,7 @@ import {
   resolveTrustedCompanionSetupSteps
 } from '../../runtime/workspaces/task-folder/companion-setup-script'
 import type { Store } from '../../persistence/loading-store/store'
+import type { WorktreeMetaCreateMutation } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type {
@@ -41,7 +44,7 @@ import type {
   Worktree,
   WorktreeHeadIdentity
 } from '../../../shared/worktree/types'
-import { getPRForBranch } from '../../github/client/lookup/get-pr-for-branch'
+import { getLocalGitHubPrForBranch } from '../../github/client/lookup/local-worktree-branch-pr'
 import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
@@ -72,7 +75,6 @@ import {
   resolveExactLocalBranchRef
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import { resolveWorktreeCreateBase } from '../../workspaces/creation/worktree-create-base'
-import { getHostedReviewForBranch } from '../../source-control/hosted-review'
 import type { ForgeProviderId } from '../../source-control/forge-provider'
 import { validateGitPushTarget } from '../../git/remotes/push-target-validation'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
@@ -86,7 +88,7 @@ import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-se
 import { getEffectiveHooksAsync, loadHooksAsync } from '../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
-  resolveSetupRunnerShell
+  resolveSetupRunnerShellAsync
 } from '../../workspace-hooks/worktree-runner-script'
 import {
   getDefaultTabsLaunch,
@@ -581,20 +583,6 @@ async function resolveCreateBranchName(
   return branchNameOverride
 }
 
-function hasLocalGitOptions(gitOptions: { wslDistro?: string }): boolean {
-  return Object.keys(gitOptions).length > 0
-}
-
-function getLocalGitHubPrForBranch(
-  repoPath: string,
-  branchName: string,
-  gitOptions: { wslDistro?: string }
-): ReturnType<typeof getPRForBranch> {
-  return hasLocalGitOptions(gitOptions)
-    ? getPRForBranch(repoPath, branchName, null, null, null, { localGitExecOptions: gitOptions })
-    : getPRForBranch(repoPath, branchName)
-}
-
 type SelectedReviewBranchInput = Pick<
   CreateWorktreeArgs,
   | 'branchNameOverride'
@@ -645,7 +633,7 @@ function isSelectedReviewBranchOverride(
 }
 
 function isMatchingSelectedGitHubPr(
-  existingPR: Awaited<ReturnType<typeof getPRForBranch>>,
+  existingPR: Awaited<ReturnType<typeof getLocalGitHubPrForBranch>>,
   args: SelectedReviewBranchInput,
   branchName: string
 ): boolean {
@@ -693,6 +681,7 @@ async function getSelectedHostedReviewForBranch(
   if (!selectedReview) {
     return null
   }
+  const { getHostedReviewForBranch } = await import('../../source-control/hosted-review')
   const review = await getHostedReviewForBranch({
     repoPath: repo.path,
     executionHostId: getStoredRepoExecutionHostId(repo),
@@ -978,14 +967,17 @@ export async function configureCreatedWorktreePushTarget(
   )
 }
 
-export function notifyWorktreesChanged(mainWindow: BrowserWindow | null, repoId: string): void {
+export function notifyWorktreesChanged(
+  mainWindow: BroadcastableWindow | null,
+  repoId: string
+): void {
   // Invalidate before notifying so observer list requests see the changed catalog.
   runWorktreeChangeInvalidators(repoId)
   broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:changed', { repoId })
 }
 
 export function notifyWorktreeGitStatusMetadataChanged(
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   repoId: string,
   worktreePaths: readonly string[] | null = null
 ): void {
@@ -997,7 +989,7 @@ export function notifyWorktreeGitStatusMetadataChanged(
 }
 
 export function notifyWorktreeHeadIdentitiesChanged(
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   repoId: string,
   identities: WorktreeHeadIdentity[]
 ): void {
@@ -1010,7 +1002,7 @@ export function notifyWorktreeHeadIdentitiesChanged(
 
 // Report fetching/creating separately; checkout carries Git progress and null marks completion.
 export function emitCreateWorktreeProgress(
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   phase: 'fetching' | 'creating',
   creationId?: string,
   detail?: Pick<CreateWorktreeProgressEvent, 'checkout' | 'worktreeId'>
@@ -1023,7 +1015,7 @@ export function createLocalWorktree(
   args: CreateWorktreeArgsWithSystemProvenance,
   repo: Repo,
   store: Store,
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   runtime: OrcaRuntimeService,
   timing: WorktreeCreateTimingRecorder = createWorktreeCreateTimingRecorder(),
   onWorkspaceCreated?: (worktreeId: string) => void
@@ -1057,7 +1049,7 @@ async function performLocalWorktreeCreate(
   args: CreateWorktreeArgsWithSystemProvenance,
   repo: Repo,
   store: Store,
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   rearm: PreparationRearmHolder,
   timing: WorktreeCreateTimingRecorder,
   runtime: OrcaRuntimeService,
@@ -1307,7 +1299,7 @@ async function performLocalWorktreeCreate(
   let selectedExistingLocalBranchName: string | null = null
   let selectedReuseBranchName: string | null = null
   let lastBranchConflictKind: 'local' | 'remote' | null = null
-  let lastExistingPR: Awaited<ReturnType<typeof getPRForBranch>> | null = null
+  let lastExistingPR: Awaited<ReturnType<typeof getLocalGitHubPrForBranch>> | null = null
   let lastExistingReviewNumber: number | null = null
   const shouldRetireGeneratedName =
     args.nameWasGenerated === true && isGeneratedWorktreeCreateName(sanitizedName)
@@ -1537,7 +1529,12 @@ async function performLocalWorktreeCreate(
                 lastExistingPR = await getLocalGitHubPrForBranch(
                   repo.path,
                   branchName,
-                  localWorktreeGitOptions
+                  localWorktreeGitOptions,
+                  {
+                    number: selectedReview.number,
+                    request: args,
+                    preference: repo.issueSourcePreference
+                  }
                 )
               } catch {
                 lookupFailed = true
@@ -1933,9 +1930,10 @@ async function performLocalWorktreeCreate(
   const now = Date.now()
   // Review head SHA/ref seeds creation; Source Control comparison uses the review target branch.
   const metadataBaseRef = args.compareBaseRef ?? remoteTrackingBase?.ref ?? baseBranch
-  const metaUpdates: Partial<WorktreeMeta> = {
+  const metaUpdates: Partial<WorktreeMeta> & WorktreeMetaCreateMutation = {
     // Path IDs can be reused after external deletion; rotate instance identity to reject stale lineage.
     instanceId: randomUUID(),
+    replaceExisting: true,
     ...(args.comment ? { comment: args.comment } : {}),
     ...(store.getProjectHostSetups
       ? getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
@@ -2159,7 +2157,7 @@ async function performLocalWorktreeCreate(
           worktreePath,
           setupScript,
           localWorktreeGitOptionArgs[0],
-          resolveSetupRunnerShell(settings),
+          await resolveSetupRunnerShellAsync(settings),
           createdYamlHooks?.setupAgentStartupPolicy
         )
       } catch (error) {

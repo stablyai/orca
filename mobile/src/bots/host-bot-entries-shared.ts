@@ -25,6 +25,12 @@ export type HostBotSectionInputs = {
   /** Every live row on the host page, unfiltered, so a bot's lines show whatever the filters hide. */
   rows: readonly Worktree[]
   listings: readonly HostBotListing[]
+  /** First bot reads or relay discovery are still in flight (guards empty copy and premature "+"). */
+  loading?: boolean
+  /** Delayed visible loading indicator (~200 ms); defaults to `loading`. */
+  showLoading?: boolean
+  /** Relay discovery completed with no fresh snapshot for this connection. */
+  discoveryFailed?: boolean
   collapsedGroups: ReadonlySet<string>
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
   search: string
