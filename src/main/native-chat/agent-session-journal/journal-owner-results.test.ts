@@ -1,11 +1,12 @@
 import { expect, it } from 'vitest'
-import { botResultsDisplay } from '../../../shared/automation-bot-target'
+import { pairedAutomationCard } from '../../runtime/rpc/methods/structured-sessions/subscriptions/paired-automation-card'
+import type { AgentJournalAutomationSavedItem } from '../../../shared/agent-journal-orca-card-items'
 import { AutomationBotTarget } from '../../../shared/rpc-contract/automation-bot-params'
 import { storedItemBody } from './durable-rows/journal-storage-schema'
 
 it('round-trips the owner DM as a legacy-readable label that cannot authorize delivery', () => {
   const bot = AutomationBotTarget.parse({ botId: 'bot', runsIn: 'new', resultsTo: 'owner' })
-  const body = {
+  const body: AgentJournalAutomationSavedItem = {
     kind: 'automation-saved',
     change: 'created',
     automation: {
@@ -19,9 +20,18 @@ it('round-trips the owner DM as a legacy-readable label that cannot authorize de
       workspaceId: null,
       bot: { botId: 'bot' }
     },
-    resultsTo: botResultsDisplay(bot.resultsTo)
+    resultsTo: bot.resultsTo
   }
-  const saved = storedItemBody.parse(JSON.parse(JSON.stringify(body)))
-  expect(saved).toMatchObject({ resultsTo: { owner: true, label: 'your DM' } })
-  expect(AutomationBotTarget.safeParse({ ...bot, resultsTo: body.resultsTo }).success).toBe(false)
+  const stored = storedItemBody.parse(JSON.parse(JSON.stringify(body)))
+  const item = { itemId: 'item', sequence: 1, revision: 1, observedAt: 1, body }
+  const wire = pairedAutomationCard(item)
+  expect(wire.body).toEqual({ ...stored, resultsTo: { label: 'your DM' } })
+  expect(item.body).toEqual(stored)
+  expect(stored).toMatchObject({ resultsTo: 'owner' })
+  if (wire.body.kind !== 'automation-saved') {
+    throw new Error('Expected automation')
+  }
+  expect(AutomationBotTarget.safeParse({ ...bot, resultsTo: wire.body.resultsTo }).success).toBe(
+    false
+  )
 })

@@ -76,7 +76,7 @@ import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { refusingStructuredAgentSessionCreatesClosedFirst } from './creation/structured-agent-session-close-before-create'
 import * as queuedImages from './attachments/structured-agent-session-queued-image-capability'
-import { projectReceiptDeviceHistory } from './subscriptions/structured-agent-session-receipt-devices'
+import { projectSessionDisplayHistory } from './subscriptions/structured-agent-session-display'
 
 export const STRUCTURED_AGENT_SESSION_METHODS = [
   defineMethod({
@@ -234,7 +234,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       const host = await requireInstalledHost(ctx, params.sessionId)
       const readsCurrentRequests = clientReadsCurrentRequests(ctx)
       const scope = ctx.clientKind === 'mobile' && readsCurrentRequests ? 'own-agent' : undefined
-      return projectReceiptDeviceHistory(
+      return projectSessionDisplayHistory(
         projectTurnItemHistory(
           queuedImages.projectQueuedImageCardHistory(
             projectBackgroundTaskHistory(
