@@ -51,6 +51,7 @@ export type JournalSqlDatabaseRead =
       keys?: readonly JournalConnectorReplyKey[]
       unfilledOnly?: true
     }
+  | { kind: 'connector-answer-index'; account: string }
   | { kind: 'connector-replies-owed'; account: string; after: string | null; limit: number }
   | {
       kind: 'connector-reply-unsent'
@@ -84,6 +85,10 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'attachment-sessions'; sessionIds: string[] }
   | { kind: 'forgotten-chats'; sessionIds: string[] }
   | { kind: 'deleted-chats'; chats: DeletedChat[] }
+  | {
+      kind: 'connector-answer-index'
+      rows: { deliveryId: string; externalId: string; answerDeliveryId: string; source: string }[]
+    }
   | { kind: 'connector-replies'; rows: JournalConnectorReplyRow[] }
   | { kind: 'connector-reply-unsent'; unsent: boolean }
   | JournalStoredOutputPreparedRow

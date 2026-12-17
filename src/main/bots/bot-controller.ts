@@ -256,7 +256,19 @@ export class BotController {
       }
       store.saveBot(next)
       if (options?.durable) {
-        await persistBotStore(store)
+        try {
+          await persistBotStore(store)
+        } catch (error) {
+          store.saveBot(home.bot)
+          if (home.known || pictureChoice) {
+            await writeBotHome(
+              this.deps.filesystem,
+              botHomeFolder(home.bot, this.deps.botsRoot()),
+              home.bot
+            ).catch(() => undefined)
+          }
+          throw error
+        }
       }
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)

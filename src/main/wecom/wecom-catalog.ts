@@ -1,3 +1,4 @@
+import { removalStaged, finishUnreadableRemoval } from './wecom-deletion-marker'
 import { changeConnection } from '../bots/bot-connector-mutations'
 import type { WeComBotCredential, WeComCredentialStore } from './wecom-credential-store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -106,9 +107,15 @@ export async function recoverWeComBindings(
       if (!entry || entry.botId !== botId || !active()) {
         return
       }
-      if (entry.pendingRemoval && !deps.getBots().some((bot) => bot.id === entry.botId)) {
+      if (!deps.getBots().some((bot) => bot.id === entry.botId)) {
         try {
-          await store.deleteBot(wecomBotId, entry.installationId)
+          const staged = await removalStaged(store.path, botId)
+          if (staged || entry.pendingRemoval) {
+            await store.deleteBotsForBot(botId)
+            if (staged) {
+              await finishUnreadableRemoval(store.path, botId)
+            }
+          }
         } catch {
           console.warn('[wecom] could not finish pending removal')
         }

@@ -196,7 +196,14 @@ export async function runWeComCardAction(params: {
     return false
   }
   if (!result.ok) {
-    params.setError(result.error ?? params.failureMessage)
+    params.setError(
+      result.error === 'wecom_saved_not_started'
+        ? translate(
+            'bots.wecom.card.savedOffline',
+            'Saved, but the connection did not start. Enable WeCom and reconnect.'
+          )
+        : (result.error ?? params.failureMessage)
+    )
     return false
   }
   return true

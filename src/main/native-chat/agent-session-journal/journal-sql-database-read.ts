@@ -16,6 +16,7 @@ import { readMeta } from './database/journal-legacy-reconcile-marks'
 import { readDeletedChats } from './journal-deleted-chats'
 import {
   hasUnsentJournalConnectorReply,
+  readConnectorAnswerIndex,
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from './connector-replies/journal-connector-replies-read'
@@ -112,6 +113,8 @@ function read(
           operation.turnStartedAt
         )
       }
+    case 'connector-answer-index':
+      return { kind: operation.kind, rows: readConnectorAnswerIndex(db, operation.account) }
     case 'connector-replies-owed':
       return {
         kind: 'connector-replies',

@@ -78,9 +78,10 @@ export class WeComHostService {
         if (!node || (await this.scheduled.handle(routed))) {
           return
         }
-        await this.bridge.dispatchInbound(routed)
+        const accepted = await this.bridge.dispatchInbound(routed)
         const current = this.live.get(routed.credential.wecomBotId)
         if (
+          accepted &&
           current &&
           current.connectionState !== 'taken_over' &&
           sameRegistration(routed.credential, current.credential)
@@ -141,25 +142,25 @@ export class WeComHostService {
   }
 
   /** Idempotent: a second call for the same BotID keeps the live connection instead of re-subscribing. */
-  connectBot(credential: WeComBotCredential): void {
+  connectBot(credential: WeComBotCredential): boolean {
     if (
       this.closed ||
       !this.isEnabled() ||
       !this.deps.getBots().some((bot) => bot.id === credential.botId)
     ) {
-      return
+      return false
     }
     const existing = this.live.get(credential.wecomBotId)
     if (existing && existing.client.connectionState !== 'failed') {
       if (existing.client.replacedByAnotherHost) {
-        return
+        return false
       }
       if (existing.credential.secret === credential.secret) {
         // The same binding saved again: keep the socket exactly as it is.
         if (!sameRegistration(existing.credential, credential)) {
           existing.credential = credential
         }
-        return
+        return true
       }
     }
     existing?.client.close()
@@ -194,6 +195,7 @@ export class WeComHostService {
       connectionState: 'connecting'
     })
     client.connect()
+    return true
   }
 
   private acceptCallback(wecomBotId: string, reqId: string, body: WeComInboundBody): void {
@@ -225,8 +227,7 @@ export class WeComHostService {
     }
     this.live.get(wecomBotId)?.client.close()
     this.live.delete(wecomBotId)
-    this.connectBot(stored)
-    return this.live.has(wecomBotId)
+    return this.connectBot(stored)
   }
 
   async disconnectBot(

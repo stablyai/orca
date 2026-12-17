@@ -30,11 +30,23 @@ export const WeComBotCredentialSchema = lazyZodSchema(() =>
   })
 )
 
+// Record parsers can drop keys inherited from Object.prototype. Validate entries as
+// tuples so every accepted BotID survives a round trip, including "__proto__".
+function registrationMap<T extends z.ZodType>(value: T) {
+  return z
+    .preprocess(
+      (input) =>
+        input && typeof input === 'object' && !Array.isArray(input) ? Object.entries(input) : null,
+      z.array(z.tuple([z.string().min(1), value]))
+    )
+    .transform((entries) => Object.fromEntries(entries))
+}
+
 const WeComBotsFileSchema = lazyZodSchema(() =>
   z.object({
     version: z.literal(1),
-    unlinks: z.record(z.string().min(1), z.string().min(1)).optional(),
-    bots: z.record(z.string().min(1), WeComBotCredentialSchema)
+    unlinks: registrationMap(z.string().min(1)).optional(),
+    bots: registrationMap(WeComBotCredentialSchema)
   })
 )
 

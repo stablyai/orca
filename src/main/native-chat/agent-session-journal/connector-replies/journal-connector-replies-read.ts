@@ -122,6 +122,21 @@ export function readOwedJournalConnectorReplies(
     .map(replyRowOf)
 }
 
+// A single SQLite statement sees an atomic fill in full or not at all. Keep prose paged.
+export function readConnectorAnswerIndex(db: Database.Database, account: string) {
+  return db
+    .prepare(`SELECT delivery_id,external_id,answer_delivery_id,source
+    FROM journal_connector_replies WHERE account=? AND outcome IS NOT NULL
+    AND sent_at IS NULL ORDER BY delivery_id`)
+    .all(account)
+    .map((row) => ({
+      deliveryId: String(row.delivery_id),
+      externalId: String(row.external_id),
+      answerDeliveryId: String(row.answer_delivery_id),
+      source: String(row.source)
+    }))
+}
+
 function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
   const outcome = JOURNAL_CONNECTOR_REPLY_OUTCOMES.find((known) => known === row.outcome)
   return {

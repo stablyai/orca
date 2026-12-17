@@ -83,7 +83,23 @@ export class WeComCredentialStore {
     )
   }
 
-  saveBot(input: WeComBotCredentialInput): Promise<WeComBotCredential> {
+  // Before publishing a first card, record how to undo it. Publishing its credential
+  // clears this intent atomically, so startup never treats a partial setup as a claim.
+  stageSetup(botId: string, wecomBotId: string): Promise<void> {
+    return this.serialized(async () => {
+      const state = await readRegistrations(this.filePath)
+      if (state.bots[wecomBotId] || state.unlinks[wecomBotId]) {
+        throw new Error('wecom_binding_changed')
+      }
+      state.unlinks[wecomBotId] = botId
+      await writeRegistrations(this.filePath, state)
+    })
+  }
+
+  saveBot(
+    input: WeComBotCredentialInput,
+    options?: { finishSetup: boolean }
+  ): Promise<WeComBotCredential> {
     return this.serialized(async () => {
       const state = await readRegistrations(this.filePath)
       const map = state.bots
@@ -92,7 +108,12 @@ export class WeComCredentialStore {
         installationId: input.installationId ?? randomId(),
         updatedAt: input.updatedAt ?? new Date().toISOString()
       })
-      if (state.unlinks[saved.wecomBotId]) {
+      if (options?.finishSetup) {
+        if (state.unlinks[saved.wecomBotId] !== saved.botId || map[saved.wecomBotId]) {
+          throw new Error('wecom_binding_changed')
+        }
+        delete state.unlinks[saved.wecomBotId]
+      } else if (state.unlinks[saved.wecomBotId]) {
         throw new Error('wecom_unlink_pending')
       }
       const prior = map[saved.wecomBotId]

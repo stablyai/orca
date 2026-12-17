@@ -62,6 +62,16 @@ describe('WeComCredentialStore', () => {
     return { store: new WeComCredentialStore(filePath), filePath }
   }
 
+  it('round-trips a __proto__ registration and its pending unlink across unrelated writes', async () => {
+    const { store } = makeStore()
+    await store.saveBot({ botId: 'bot', wecomBotId: '__proto__', secret: 'test-only' })
+    await store.saveBot({ botId: 'other', wecomBotId: 'second', secret: 'test-other' })
+    expect((await store.getBot('__proto__'))?.botId).toBe('bot')
+    await store.beginUnlink('bot', '__proto__')
+    expect((await store.pendingUnlinks())['__proto__']).toBe('bot')
+    expect((await store.getBot('second'))?.botId).toBe('other')
+  })
+
   it('refuses to save a connection without encryption', async () => {
     const { store, filePath } = makeStore()
     setSecretStore({

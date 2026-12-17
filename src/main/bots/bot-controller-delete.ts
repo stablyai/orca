@@ -45,9 +45,8 @@ export async function deleteStoredBot(
     store.saveBot(bot)
     throw error
   }
-  await finishRemoval?.()
   notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
-  await deps.forgetBot?.(bot.id)
+  await Promise.all([deps.forgetBot?.(bot.id), finishRemoval?.()])
   deps.notifyBotsWritten(true)
   return { deleted: true }
 }

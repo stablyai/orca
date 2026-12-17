@@ -132,6 +132,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
         : null,
     prepareConnectorRemoval: (bot) => localConnectors.prepareWeComRemoval(this, bot),
     forgetBot: async (botId) => {
+      localConnectors.forgetLocalConnectorBots(this, botId)
       const pendingPicks = this.botSharePicks()
       void pendingPicks.then((picks) => picks.forget(botId)).catch(() => undefined)
       this.lookAround.forget(botId)
@@ -142,7 +143,6 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       const salvage = hostSalvageStore()
       void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
-      localConnectors.forgetLocalConnectorBots(this, botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
   })

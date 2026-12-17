@@ -111,25 +111,36 @@ export const BOT_WECOM_METHODS = [
               : {}),
             updatedAt: new Date().toISOString()
           }
+          let staged = false
           try {
-            await ctx.runtime.bots.update(botId, (bot) => ({
-              ...(!confirmedOwner
-                ? {
-                    members: bot.members.filter(
-                      (m) => m.source !== 'wecom' || m.workspaceId !== wecomBotId
-                    )
+            if (!stored && !previous) {
+              await host.credentialStore.stageSetup(botId, wecomBotId)
+              staged = true
+            }
+            await ctx.runtime.bots.update(
+              botId,
+              (bot) => ({
+                ...(!confirmedOwner
+                  ? {
+                      members: bot.members.filter(
+                        (m) => m.source !== 'wecom' || m.workspaceId !== wecomBotId
+                      )
+                    }
+                  : {}),
+                wecomBots: [
+                  ...(bot.wecomBots ?? []).filter((entry) => entry.wecomBotId !== wecomBotId),
+                  {
+                    wecomBotId,
+                    ...(previous?.botName ? { botName: previous.botName } : {}),
+                    ...(confirmedOwner ? { ownerWecomUserId: confirmedOwner } : {}),
+                    ...(confirmedOwner && confirmedOwnerName
+                      ? { ownerName: confirmedOwnerName }
+                      : {})
                   }
-                : {}),
-              wecomBots: [
-                ...(bot.wecomBots ?? []).filter((entry) => entry.wecomBotId !== wecomBotId),
-                {
-                  wecomBotId,
-                  ...(previous?.botName ? { botName: previous.botName } : {}),
-                  ...(confirmedOwner ? { ownerWecomUserId: confirmedOwner } : {}),
-                  ...(confirmedOwner && confirmedOwnerName ? { ownerName: confirmedOwnerName } : {})
-                }
-              ]
-            }))
+                ]
+              }),
+              { durable: staged }
+            )
             // The encrypted record alone can start a socket on restart. Publish it only after the card.
             const stillLinked = () =>
               ctx.runtime.bots
@@ -140,31 +151,42 @@ export const BOT_WECOM_METHODS = [
                     botWeComBots(bot).some((entry) => entry.wecomBotId === wecomBotId)
                 )
             if (!stillLinked()) {
-              return fail('bot_not_found')
+              throw new Error('bot_not_found')
             }
-            let savedCredential: WeComBotCredential
-            try {
-              savedCredential = await host.credentialStore.saveBot(credential)
-            } catch (error) {
-              if (!previous && stillLinked()) {
-                await ctx.runtime.bots.update(botId, (bot) => ({
-                  wecomBots: (bot.wecomBots ?? []).filter(
-                    (entry) => entry.wecomBotId !== wecomBotId
-                  )
-                }))
-              }
-              throw error
-            }
+            const savedCredential = await host.credentialStore.saveBot(credential, {
+              finishSetup: staged
+            })
+            staged = false
             if (!stillLinked()) {
               await host.credentialStore.deleteBot(wecomBotId, savedCredential.installationId)
               return fail('bot_not_found')
             }
-            host.connectBot(savedCredential)
+            if (!host.connectBot(savedCredential)) {
+              return fail('wecom_saved_not_started')
+            }
             const status = (await host.listBotStates(botId)).find(
               (entry) => entry.wecomBotId === wecomBotId
             )
             return ok({ bot: status ?? toWeComStatus(savedCredential) })
           } catch (error) {
+            if (staged) {
+              try {
+                if (
+                  ctx.runtime.bots
+                    .list()
+                    .some(
+                      (bot) =>
+                        bot.id === botId &&
+                        botWeComBots(bot).some((entry) => entry.wecomBotId === wecomBotId)
+                    )
+                ) {
+                  await removeWeComCard(ctx.runtime, botId, wecomBotId)
+                }
+                await host.credentialStore.finishUnlink(botId, wecomBotId)
+              } catch {
+                console.warn('[wecom] interrupted setup will be cleaned up on startup')
+              }
+            }
             return fail(error instanceof Error ? error.message : 'connect_failed')
           }
         })

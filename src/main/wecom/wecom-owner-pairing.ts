@@ -39,17 +39,22 @@ export async function pairWeComOwner(
       current.installationId === credential.installationId
   )
   if (!updated) {
-    return
+    throw new Error('wecom_binding_changed')
   }
   deps.onCredentialUpdated?.(credential.wecomBotId, updated)
   deps.stateStore.purgeBot(credential.wecomBotId)
   deps.onRepliesDropped?.(credential.wecomBotId)
-  await deps.onOwnerPaired?.({
-    wecomBotId: credential.wecomBotId,
-    botId: credential.botId,
-    ownerWecomUserId: senderUserId
-  })
   deps.onStateChanged?.()
+  // The owner is committed. A catalog outage must not free the consumed pairing code.
+  try {
+    await deps.onOwnerPaired?.({
+      wecomBotId: credential.wecomBotId,
+      botId: credential.botId,
+      ownerWecomUserId: senderUserId
+    })
+  } catch {
+    console.warn('[wecom] owner saved; catalog repair pending')
+  }
 }
 
 export function ownerPairing(

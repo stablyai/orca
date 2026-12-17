@@ -1,3 +1,4 @@
+import { stageUnreadableRemoval } from '../wecom/wecom-deletion-marker'
 import type { Bot } from '../../shared/bot-types'
 // A deleted bot takes every local connector's connection, credentials and dedupe state with it.
 import type { LarkHostService } from '../lark/lark-host-install'
@@ -41,12 +42,11 @@ export async function prepareWeComRemoval(
   }
   try {
     await store.stageRemoval(bot.id)
-  } catch (error) {
+  } catch {
     if (bot.wecomBots?.length) {
-      throw error
+      await stageUnreadableRemoval(store.path, bot.id)
     }
-    console.warn('[wecom] could not check for legacy credentials on an unlinked bot')
-    return undefined
+    console.warn('[wecom] credential file unavailable; deferring cleanup of deleted bot')
   }
   return async () => {
     try {

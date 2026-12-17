@@ -25,6 +25,10 @@ import type { ConnectorReplyBody } from './connector-replies'
 
 export type ConnectorReplyJournal = {
   read(sessionId?: string): Promise<JournalConnectorReplyRow[]>
+  /** Membership of filled, unsent answers in a single snapshot, in delivery id order. */
+  readAnswerIndex?(
+    account: string
+  ): Promise<{ deliveryId: string; externalId: string; answerDeliveryId: string; source: string }[]>
   /** One page of an account's filled, unsent rows after a delivery id, in delivery id order. */
   readOwed(
     account: string,

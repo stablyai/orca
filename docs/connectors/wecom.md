@@ -40,7 +40,7 @@ For up to 30 minutes after a request, the running host can forward the assistant
 - **Connected elsewhere** means another client holds the connection. Stop it before choosing **Reconnect**.
 - **Credential refused** means you should check the BotID and Secret in the WeCom admin console.
 - If a group receives no response, verify the sender has access and mentions the bot. If a reminder has no confirmation, check the syntax and connection before retrying.
-- If Orca cannot decrypt the connection store, setup leaves the file intact. Restore access to the original system keychain or restore the encrypted file from a backup on the same host.
+- If Orca cannot decrypt the connection store, setup leaves the file intact. Restore access to the original system keychain or restore the encrypted file from a backup on the same host. If neither is possible, deleting the Orca Bot still disconnects it. Orca preserves the unreadable file and records the deletion separately. Once the file is readable again, startup removes the deleted Bot’s registrations without reconnecting them. To retain the Bot, restore access before disconnecting just one registration.
 - When one chat refuses a scheduled message, Orca retries that job after 30 seconds. Other chats can still receive their reminders. Orca keeps up to 1,000 command receipts per connection for up to seven days so a repeated callback can reuse its confirmation.
 
 ## Using an older release

@@ -89,6 +89,42 @@ function createDrainer(owed: JournalConnectorReplyRow[], now = 10_000) {
 }
 
 describe('WeComReplyDrainer', () => {
+  it('defers both halves of an answer filled across the page cursor during a drain', async () => {
+    const rows = Array.from({ length: 50 }, (_, i) =>
+      row({ deliveryId: String(i + 2).padStart(3, '0') })
+    )
+    const { journal, drainer, store, frames, sent } = createDrainer(rows)
+    const first = row({ deliveryId: '001' })
+    for (const deliveryId of ['001', '101']) {
+      store.rememberReplyBinding({
+        wecomBotId: BOT,
+        externalId: first.conversation.externalId,
+        deliveryId,
+        reqId: deliveryId,
+        createdAt: 9000
+      })
+    }
+    journal.readAnswerIndex = async () => {
+      const snapshot = rows.map((r) => ({
+        deliveryId: r.deliveryId,
+        answerDeliveryId: r.fill!.answerDeliveryId,
+        source: r.conversation.source,
+        externalId: r.conversation.externalId
+      }))
+      if (rows.length === 50) {
+        rows.unshift(first)
+        rows.push(row({ deliveryId: '101', fill: first.fill }))
+      }
+      return snapshot
+    }
+    await drainer.drain(BOT)
+    expect(frames).toHaveLength(0)
+    await drainer.drain(BOT)
+    expect(frames.map((f) => f.reqId)).toEqual(['001'])
+    expect(sent.size).toBe(2)
+    drainer.stop()
+  })
+
   it('sends one answer for nonadjacent requests across journal pages and settles both', async () => {
     const rows = Array.from({ length: 102 }, (_, i) =>
       row({ deliveryId: String(i).padStart(3, '0') })

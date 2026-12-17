@@ -34759,6 +34759,7 @@
       "card": {
         "failed": "Something went wrong. Try again.",
         "saved": "Saved. Connecting to WeCom…",
+        "savedOffline": "Saved, but the connection did not start. Enable WeCom and reconnect.",
         "reconnecting": "Reconnecting to WeCom…",
         "disconnectTitle": "Disconnect this WeCom bot?",
         "disconnectBody": "{{name}} stops answering in WeCom, and the saved Secret is deleted from this computer.",

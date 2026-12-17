@@ -120,7 +120,7 @@ export class WeComBridge {
     return this.drainer.drain(onlyWeComBotId)
   }
 
-  async dispatchInbound(routed: WeComRoutedMessage): Promise<void> {
+  async dispatchInbound(routed: WeComRoutedMessage): Promise<boolean> {
     const seam = this.deps.seam()
     if (!seam) {
       // Nothing can answer here: throwing keeps the callback unseen, so a re-push retries later.
@@ -156,9 +156,13 @@ export class WeComBridge {
     })
     void opening
       .then((opened) => {
-        this.deps.stateStore.updateReplyBinding(externalId, routed.msgid, {
-          placeholderAccepted: opened.accepted
-        })
+        if (
+          this.deps.stateStore.getReplyBinding(externalId, routed.msgid)?.reqId === routed.reqId
+        ) {
+          this.deps.stateStore.updateReplyBinding(externalId, routed.msgid, {
+            placeholderAccepted: opened.accepted
+          })
+        }
       })
       .catch(() => undefined)
 
@@ -167,7 +171,7 @@ export class WeComBridge {
     if (this.deps.active && !this.deps.active(routed)) {
       this.forgetPlaceholder(externalId, routed.msgid)
       this.deps.stateStore.forgetReplyBinding(externalId, routed.msgid)
-      return
+      throw new Error('wecom_delivery_interrupted')
     }
     const asker = {
       name: routed.senderName,
@@ -194,6 +198,7 @@ export class WeComBridge {
       if (delivered.outcome === 'refused') {
         throw new Error('wecom_delivery_refused')
       }
+      return delivered.outcome === 'accepted'
     } catch (error: unknown) {
       this.deps.stateStore.forgetReplyBinding(externalId, routed.msgid)
       console.warn('[wecom] could not start a turn; telling the asker', {
@@ -210,6 +215,7 @@ export class WeComBridge {
         stream: { id: streamId, startedAt: now, accepted },
         now: this.now()
       })
+      return false
     }
   }
 }

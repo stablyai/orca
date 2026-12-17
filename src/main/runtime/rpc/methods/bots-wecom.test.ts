@@ -119,6 +119,31 @@ describe('bots.wecom RPC over the real host', () => {
     return { server, ctx, bots, credentialStore, service }
   }
 
+  it('removes the unfinished first card on restart and allows a fresh connection', async () => {
+    const { ctx, bots, credentialStore, service } = await setup()
+    await credentialStore.stageSetup('bot-a', BOT_ID)
+    bots[0]!.wecomBots = [{ wecomBotId: BOT_ID }]
+    await service.start()
+    expect(bots[0]!.wecomBots).toEqual([])
+    const connect = handlerOf<ConnectorWeComResult<unknown>>('bots.wecom.connect')
+    expect(
+      (await connect({ botId: 'bot-a', wecomBotId: BOT_ID, secret: 'test-only' }, ctx)).ok
+    ).toBe(true)
+    expect(await credentialStore.pendingUnlinks()).toEqual({})
+  })
+
+  it('reports a saved but inactive registration when the host stops during setup', async () => {
+    const { ctx, credentialStore, service } = await setup(async () => {
+      service.stop()
+    })
+    const connect = handlerOf<ConnectorWeComResult<unknown>>('bots.wecom.connect')
+    expect(
+      await connect({ botId: 'bot-a', wecomBotId: BOT_ID, secret: 'test-only' }, ctx)
+    ).toMatchObject({ ok: false, error: 'wecom_saved_not_started' })
+    expect((await credentialStore.getBot(BOT_ID))?.botId).toBe('bot-a')
+    expect(service.getClient(BOT_ID)).toBeNull()
+  })
+
   it('releases the socket despite unrelated deletion and repairs an interrupted disconnect on restart', async () => {
     let writable = false
     const { ctx, bots, credentialStore, service } = await setup(async () => {

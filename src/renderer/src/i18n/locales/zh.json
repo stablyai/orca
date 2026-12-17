@@ -34688,6 +34688,7 @@
       "card": {
         "failed": "出了点问题，请重试。",
         "saved": "已保存，正在连接企业微信…",
+        "savedOffline": "已保存，但连接未启动。请启用企业微信后重新连接。",
         "reconnecting": "正在重新连接企业微信…",
         "disconnectTitle": "断开这个企业微信机器人？",
         "disconnectBody": "{{name}} 将不再在企业微信里回答，保存在这台电脑上的 Secret 也会被删除。",

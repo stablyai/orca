@@ -57,6 +57,14 @@ export class JournalSqlConnectorReplies {
     return result.unsent
   }
 
+  async readAnswerIndex(account: string) {
+    const result = await this.db.readers.database({ kind: 'connector-answer-index', account })
+    if (result.kind !== 'connector-answer-index') {
+      throw new Error('journal reader returned no answer index')
+    }
+    return result.rows
+  }
+
   /** One page of an account's filled, unsent rows after a delivery id (null: from the start). */
   async readOwed(
     account: string,

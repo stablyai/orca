@@ -1609,6 +1609,7 @@
     "bots.wecom.card.reconnect",
     "bots.wecom.card.reconnecting",
     "bots.wecom.card.saved",
+    "bots.wecom.card.savedOffline",
     "bots.wecom.card.secret",
     "bots.wecom.card.secretPlaceholder",
     "bots.wecom.card.takenOver",
