@@ -2715,6 +2715,15 @@
     "keepAwake": {
       "teamDisabled": "“Bilgisayarı uyanık tut” ekibiniz tarafından kapatıldı."
     },
+    "keepScreenOn": {
+      "title": "Ekranı açık tut",
+      "description": "Orca bu bilgisayarı uyanık tutarken ekran açık kalır. Bu ayar kapalıyken ekran kapanabilir ve kilitlenebilir.",
+      "descriptionRequired": "Bu bilgisayar ekranı kapandığında uykuya geçebilir; bu yüzden Orca bilgisayarı uyanık tutarken ekranı da açık tutar.",
+      "menuDescription": "Ekranın kapanmasına izin verme",
+      "menuRequired": "Bu bilgisayarın uyanık kalması için gerekli",
+      "keywordScreen": "ekran",
+      "keywordLock": "kilit"
+    },
     "mcpServers": {
       "custom": {
         "noneChecked": "Eklemek için bir sunucu işaretleyin.",
@@ -16285,7 +16294,7 @@
           "uncompared": "Orca bu sürümü onayladığınız sürümle karşılaştıramadı. Güncellemeden önce nelere erişebildiğini kontrol edin.",
           "newInVersion": "Bu sürümde yeni:",
           "titleMany": "{{value0}} güncellemeyi incele",
-          "history": "Değişiklikleri GitHub’da gör"
+          "history": "Değişiklikleri {{value0}}’da gör"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "yayıncı",
