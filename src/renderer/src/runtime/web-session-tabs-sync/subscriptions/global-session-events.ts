@@ -31,7 +31,6 @@ export type GlobalSessionEventArgs = {
   expectedTrackingGeneration: number
   visibilityGeneration: number
   background?: boolean
-  onInventoryApplied?: () => void
   isCurrent: () => boolean
   event: unknown
   response: RuntimeRpcResponse<unknown>

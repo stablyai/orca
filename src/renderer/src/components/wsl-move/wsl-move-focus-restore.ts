@@ -11,12 +11,13 @@ import {
   parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { captureWorkspaceNavigation } from '@/lib/workspace/activation/deferred-workspace-navigation'
+import { withWorktreeActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { wasLastSleptByUser } from '@/lib/workspace/sleep/workspace-sleep-cause'
 
-export function restoreWslMoveFocus(progress: WslMoveProgressEvent): void {
+export function restoreWslMoveFocus(progress: WslMoveProgressEvent): (() => void) | undefined {
   const outcome = progress.result?.outcome
   const focus = progress.focusBeforePause
   if ((outcome !== 'refused' && outcome !== 'reset') || !focus) {
@@ -27,26 +28,38 @@ export function restoreWslMoveFocus(progress: WslMoveProgressEvent): void {
     return
   }
   const workspaceId = getActiveSidebarWorkspaceId(focus.activeWorkspaceKey, focus.activeWorktreeId)
-  if (!workspaceId || wasLastSleptByUser(workspaceId)) {
-    return
-  }
-  const state = useAppStore.getState()
-  if (
-    getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId) !== null ||
-    state.activeView !== 'terminal'
-  ) {
+  if (!workspaceId) {
     return
   }
   const scope = parseWorkspaceKey(workspaceId)
-  const row =
-    scope?.type === 'folder'
-      ? findFolderWorkspaceOwner(state, scope.folderWorkspaceId, LOCAL_EXECUTION_HOST_ID)
-      : findWorktreeById(state, workspaceId, LOCAL_EXECUTION_HOST_ID)
-  if (!row) {
+  let cancelled = false
+  const isCurrent = captureWorkspaceNavigation(() => {
+    const state = useAppStore.getState()
+    if (
+      cancelled ||
+      state.activeView !== 'terminal' ||
+      state.activePendingCreationId != null ||
+      getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId) !== null ||
+      wasLastSleptByUser(workspaceId)
+    ) {
+      return false
+    }
+    return Boolean(
+      scope?.type === 'folder'
+        ? findFolderWorkspaceOwner(state, scope.folderWorkspaceId, LOCAL_EXECUTION_HOST_ID)
+        : findWorktreeById(state, workspaceId, LOCAL_EXECUTION_HOST_ID)
+    )
+  })
+  if (!isCurrent()) {
     return
   }
-  activateAndRevealWorkspace(workspaceId, {
-    revealInSidebar: false,
-    executionHostId: LOCAL_EXECUTION_HOST_ID
-  })
+  withWorktreeActivation(({ activateAndRevealWorkspace }) => {
+    activateAndRevealWorkspace(workspaceId, {
+      revealInSidebar: false,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+  }, isCurrent)
+  return () => {
+    cancelled = true
+  }
 }

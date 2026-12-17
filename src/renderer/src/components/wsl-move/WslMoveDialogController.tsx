@@ -26,14 +26,18 @@ export default function WslMoveDialogController(): React.JSX.Element | null {
   // D3a-2: the per-distro move state for the host rows' status lines, only while hosts are on.
   useEffect(() => followWslMoveOrchestratorStatus(), [])
   // A run this window did not start (it reloaded mid-move) still gets its progress and reload.
-  useEffect(
-    () =>
-      window.api.wslMove.onProgress((progress) => {
-        adoptWslMoveProgress(progress)
-        restoreWslMoveFocus(progress)
-      }),
-    []
-  )
+  useEffect(() => {
+    let cancelRestore: (() => void) | undefined
+    const unsubscribe = window.api.wslMove.onProgress((progress) => {
+      cancelRestore?.()
+      adoptWslMoveProgress(progress)
+      cancelRestore = restoreWslMoveFocus(progress)
+    })
+    return () => {
+      cancelRestore?.()
+      unsubscribe()
+    }
+  }, [])
   // Opening a bridge project is the trigger bridge users give; main checks it runs.
   const activePath = useAppStore((s) =>
     s.activeWorktreeId ? (findWorktreeById(s, s.activeWorktreeId)?.path ?? null) : null

@@ -86,14 +86,19 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
   const ownsSelection = (state: AppState): boolean =>
     state.activeWorktreeId !== null &&
     isWorkspaceOwnedByThisWindow(state.activeWorktreeId, state.activeWorkspaceExecutionHostId)
-  const activateAndRevealWorkspace = createOwnershipActivation(
+  let hasDestination = false
+  const requestActivation = createOwnershipActivation(
     unsubs,
     () => reconcile(),
     () => {
       const state = useAppStore.getState()
-      return state.workspaceSessionReady && !ownsSelection(state)
+      return hasDestination && state.workspaceSessionReady && !ownsSelection(state)
     }
   )
+  const activateAndRevealWorkspace = (...args: Parameters<typeof requestActivation>): void => {
+    hasDestination = true
+    requestActivation(...args)
+  }
   let syncing = false
   const releasedMissingBotKeys = new Set<string>()
   const requestedHomeFetchKeys = new Set<string>()
@@ -103,6 +108,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       return
     }
     syncing = true
+    hasDestination = false
     try {
       rekeyActiveSelectionForMigratedLocalWorktrees()
       const state = useAppStore.getState()
@@ -220,6 +226,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       (!prev.workspaceSessionReady ||
         next.activeWorktreeId !== prev.activeWorktreeId ||
         (workspaceWindow && next.activeView !== prev.activeView) ||
+        next.deleteStateByWorktreeId !== prev.deleteStateByWorktreeId ||
         selectWorktreesByRepo(next) !== selectWorktreesByRepo(prev) ||
         ((botWindow || workspaceWindow) &&
           selectFolderWorkspaces(next) !== selectFolderWorkspaces(prev)))

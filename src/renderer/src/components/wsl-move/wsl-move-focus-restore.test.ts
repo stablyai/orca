@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadWorktreeActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
 import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
 
 const { state, activateAndRevealWorkspace, findWorktreeById, findFolderWorkspaceOwner } =
@@ -40,7 +41,8 @@ const refused: WslMoveProgressEvent = {
 const LOCAL = { revealInSidebar: false, executionHostId: 'local' }
 
 describe("a refused move's focus", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await loadWorktreeActivation()
     state.activeWorktreeId = null
     state.activeWorkspaceKey = null
     state.activeView = 'terminal'

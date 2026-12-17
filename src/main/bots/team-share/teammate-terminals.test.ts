@@ -228,8 +228,13 @@ it('sleeps a teammate’s own terminals alone, telling only their devices', asyn
 it('tells only a terminal’s own list’s devices of its bells and titles', async () => {
   const r = await rig()
   const { owners, mates } = await bothTerminals(r)
-  const sideEffectBatches = (deviceId: string) => {
+  const sideEffectBatches = async (deviceId: string) => {
     const replies = r.stream(deviceId, 'runtime.clientEvents.subscribe', {})
+    await vi.waitFor(() =>
+      expect(replies).toContainEqual(
+        expect.objectContaining({ result: expect.objectContaining({ type: 'ready' }) })
+      )
+    )
     return () =>
       replies.flatMap((reply) => {
         const event = z
@@ -243,13 +248,15 @@ it('tells only a terminal’s own list’s devices of its bells and titles', asy
         return event?.type === 'terminalSideEffects' ? [event.batch] : []
       })
   }
-  const sideEffects = (deviceId: string) => {
-    const batches = sideEffectBatches(deviceId)
+  const sideEffects = async (deviceId: string) => {
+    const batches = await sideEffectBatches(deviceId)
     return () => batches().map((batch) => batch.ptyId)
   }
-  const owners$ = sideEffects('owner-desk')
-  const mates$ = sideEffectBatches('mate-desk')
-  const others$ = sideEffects('other-desk')
+  const [owners$, mates$, others$] = await Promise.all([
+    sideEffects('owner-desk'),
+    sideEffectBatches('mate-desk'),
+    sideEffects('other-desk')
+  ])
   // The owner's window's own feed, and a main-side listener taking the default (host) lists.
   const windowFeed: string[] = []
   const hostListener: string[] = []
@@ -264,9 +271,6 @@ it('tells only a terminal’s own list’s devices of its bells and titles', asy
       }
     },
     { consumesTerminalSideEffects: true }
-  )
-  await vi.waitFor(() =>
-    expect(r.runtime['countTerminalSideEffectConsumingClientEventListeners']()).toBeGreaterThan(2)
   )
   for (const ptyId of [mates.ptyId, owners.ptyId]) {
     r.runtime.onPtyData(ptyId, '\x1b]0;Build\x1b\\\x07', 1_794_657_600_000)

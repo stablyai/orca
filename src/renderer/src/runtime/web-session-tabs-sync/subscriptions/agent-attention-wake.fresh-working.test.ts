@@ -288,6 +288,87 @@ describe('a window minimized before the first prompt', () => {
     })
   const announcedPanes = () => dispatch.mock.calls.map(([, event]) => event.paneKey)
 
+  it('keeps a legacy wake when the only pane confirming listAll has no fresh evidence', async () => {
+    const dispose = installMirror()
+    const stream = mirrorStreams()[0]!
+    await hostRaisesAttention()
+    bootstrapWith(stale())
+    await vi.advanceTimersByTimeAsync(100)
+    inventory(stream, 2, stale())
+    await vi.advanceTimersByTimeAsync(100)
+    expect(announcedPanes()).toEqual([])
+    liveUpdate(stream, 3, waiting(), stale())
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(announcedPanes()).toEqual([PANE_KEY])
+    dispose()
+  })
+
+  it.each(['before', 'after'])(
+    'confirms a notice %s listAll on the same published version',
+    async (order) => {
+      const dispose = installMirror()
+      const peer = surface({ state: 'working', updatedAt: NOW + 42 }, 'second')
+      if (order === 'before') {
+        await hostRaisesAttention()
+      }
+      bootstrapWith(waiting(), peer)
+      await vi.advanceTimersByTimeAsync(100)
+      if (order === 'after') {
+        await hostRaisesAttention()
+      }
+      expect(announcedPanes()).toEqual([])
+      const before = useAppStore.getState().agentStatusByPaneKey.get(PANE_KEY)
+      inventory(mirrorStreams()[0]!, 1, waiting(), peer)
+      await vi.advanceTimersByTimeAsync(11_000)
+      expect(useAppStore.getState().agentStatusByPaneKey.get(PANE_KEY)).toBe(before)
+      expect(announcedPanes()).toEqual([PANE_KEY])
+      dispose()
+    }
+  )
+
+  it('retains a visible notice for a first appearance and rejects a stale one-row update', async () => {
+    const dispose = installMirror()
+    const stream = mirrorStreams()[0]!
+    const at = NOW + 60_000
+    inventory(stream, 1, surface({ updatedAt: at }, 'second'))
+    await vi.advanceTimersByTimeAsync(100)
+    await hostRaisesAttention()
+    liveUpdate(stream, 2, surface({ state: 'waiting' }, 'other'))
+    await vi.advanceTimersByTimeAsync(100)
+    expect(announcedPanes()).toEqual([])
+    liveUpdate(stream, 3, surface({ state: 'waiting', updatedAt: at, stateStartedAt: at }))
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(announcedPanes()).toEqual([PANE_KEY])
+    dispose()
+  })
+
+  it.each([false, true])(
+    'keeps replay metadata silent until exact evidence (expired %s)',
+    async (expired) => {
+      const dispose = installMirror()
+      const stream = mirrorStreams()[0]!
+      inventory(stream, 1, surface({ state: 'working' }))
+      await vi.advanceTimersByTimeAsync(100)
+      stream.onResponse(
+        tagRuntimeSubscriptionReplayResponse({
+          id: 'session.tabs.subscribeAll',
+          ok: true,
+          result: { type: 'updated', ...makeSnapshot([waiting()], { snapshotVersion: 2 }) },
+          _meta: { runtimeId: RUNTIME_ID }
+        })
+      )
+      await vi.advanceTimersByTimeAsync(5_000)
+      liveUpdate(stream, 3, surface({ ...waiting().agentStatus, updatedAt: NOW + 25 }))
+      await vi.advanceTimersByTimeAsync(expired ? 5_001 : 100)
+      expect(announcedPanes()).toEqual([])
+      await hostRaisesAttention(edge)
+      await hostRaisesAttention(edge)
+      await vi.advanceTimersByTimeAsync(11_000)
+      expect(announcedPanes()).toEqual(expired ? [] : [PANE_KEY])
+      dispose()
+    }
+  )
+
   it('keeps a workspace notice through a bootstrap with newer work and an hour-old wait', async () => {
     const dispose = installMirror()
     await hostRaisesAttention()

@@ -4,120 +4,46 @@ import {
 } from '@/lib/window-activity/window-park-visibility'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TerminalAgentAttentionEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
-import type { HostSessionMirrorPatchFrame } from '../hydration/mirror-settle'
+import type {
+  HostSessionMirrorPatchFrame,
+  HostSessionMirrorPatchVerdict
+} from '../hydration/mirror-settle'
+import { latestSessionTabsSnapshotByWorktree, sessionTabsFreshnessKey } from '../state'
+import { sessionTabsFrameOtherOwner } from '../identity/session-tabs-frame-owner'
+import {
+  clearAttentionHostClocks,
+  isFreshLegacyAttention,
+  observeAttentionHostClock
+} from '../snapshots/attention-host-clock'
 import { useAppStore } from '@/store/index'
-import { observeAgentHookCompletionForNotification } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
-import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import {
   attentionRow,
   ATTENTION_HOLD_MS,
-  latestHostObservation,
-  matchesAttentionEdge,
-  mirrorNotificationPayload
+  attentionStamp,
+  type MirrorCompletionNotification
 } from '../snapshots/wake-attention-edge'
+import {
+  announceSilentAttention,
+  clearSilentAttention,
+  remaining,
+  type AttentionFence
+} from './silent-mirror-attention'
 
-type SessionMirrorWaker = (environmentId: string, holdMs: number) => boolean
-type AttentionFence = {
-  environmentId: string
-  worktreeId: string
-  deadline: number
-  generation: number
-  revision: number | undefined
-}
-export type PendingWake = AttentionFence & {
+type SessionMirrorWaker = (environmentId: string, holdMs: number) => void
+type PendingWake = AttentionFence & {
   edge: TerminalAgentAttentionEvent['edge']
-  bootstrapRow?: AgentStatusEntry
   expiry: ReturnType<typeof setTimeout>
 }
 
 const wakers = new Set<SessionMirrorWaker>()
 const pending = new Set<PendingWake>()
-let silent = new WeakMap<AgentStatusEntry, AttentionFence & { hostPaneKey: string }>()
 
-// Key by the committed row so a replacement, retraction or close invalidates the evidence.
-export function rememberSilentAttention(
-  frame: HostSessionMirrorPatchFrame,
-  rows: ReadonlyMap<AgentStatusEntry, AgentStatusEntry>
-): void {
-  const {
-    source,
-    environmentId,
-    worktreeId,
-    expectedEnvironmentConnectionGeneration: generation
-  } = frame
-  if (!source || generation === undefined) {
-    return
-  }
-  const deadline = performance.now() + ATTENTION_HOLD_MS
-  for (const tab of source.tabs) {
-    if (tab.type === 'terminal' && tab.agentStatus) {
-      const row = rows.get(tab.agentStatus)
-      if (row?.worktreeId === worktreeId) {
-        silent.set(row, {
-          environmentId,
-          worktreeId,
-          generation,
-          deadline,
-          revision: frame.expectedEnvironmentPairingRevision,
-          hostPaneKey: tab.agentStatus.paneKey
-        })
-      }
-    }
-  }
-}
-
-function announceSilentAttention(
-  environmentId: string,
-  worktreeId: string,
-  edge: NonNullable<PendingWake['edge']>
-): boolean {
-  const pane = parsePaneKey(edge.paneKey)
-  if (!pane) {
-    return false
-  }
-  const paneKey = makePaneKey(toWebTerminalSurfaceTabId(pane.tabId), pane.leafId)
-  const row = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
-  const match = row && silent.get(row)
-  if (
-    !row ||
-    !match ||
-    match.environmentId !== environmentId ||
-    match.worktreeId !== worktreeId ||
-    match.hostPaneKey !== edge.paneKey ||
-    remaining(match) <= 0 ||
-    !matchesAttentionEdge(row, edge)
-  ) {
-    return false
-  }
-  silent.delete(row)
-  observeAgentHookCompletionForNotification({
-    paneKey,
-    worktreeId,
-    hostAttestedEdge: true,
-    payload: mirrorNotificationPayload(row)
-  })
-  return true
-}
-
-export function acceptSessionMirrorAttention(wake: PendingWake): void {
-  if (wake.bootstrapRow) {
-    silent.delete(wake.bootstrapRow)
-  }
+function acceptSessionMirrorAttention(wake: PendingWake): void {
   clearTimeout(wake.expiry)
   pending.delete(wake)
-}
-
-function remaining(wake: AttentionFence): number {
-  if (
-    wake.generation !== getRuntimeEnvironmentConnectionGeneration(wake.environmentId) ||
-    wake.revision !== getRuntimeEnvironmentRevision(wake.environmentId)
-  ) {
-    return 0
-  }
-  return wake.deadline - performance.now()
 }
 
 function holdPending(waker: SessionMirrorWaker): void {
@@ -136,7 +62,8 @@ export function trackSessionMirrorVisibility(): () => void {
   return () => {
     unsubscribe()
     pending.forEach(acceptSessionMirrorAttention)
-    silent = new WeakMap()
+    clearSilentAttention()
+    clearAttentionHostClocks()
   }
 }
 
@@ -154,10 +81,7 @@ export function wakeSessionMirrorsForAgentAttention(
   edge?: TerminalAgentAttentionEvent['edge']
 ): void {
   for (const waker of wakers) {
-    // Only a current stream's own inventory lets us rely on live updates from a workspace-only host.
-    if (waker(environmentId, ATTENTION_HOLD_MS) && !edge && getWindowParkVisible()) {
-      return
-    }
+    waker(environmentId, ATTENTION_HOLD_MS)
   }
   if (edge && announceSilentAttention(environmentId, worktreeId, edge)) {
     return
@@ -174,39 +98,109 @@ export function wakeSessionMirrorsForAgentAttention(
   pending.add(wake)
 }
 
-// Bootstrap, the active workspace or the global stream can win the race to commit a row.
-export function pendingSessionMirrorAttention(
-  frames: readonly HostSessionMirrorPatchFrame[],
-  replay: boolean
-): Map<AgentStatusEntry, PendingWake[]> | undefined {
-  if (!pending.size) {
-    return
+function isCurrentReceipt(frame: HostSessionMirrorPatchFrame): boolean {
+  const { source, environmentId, worktreeId } = frame
+  const latest = latestSessionTabsSnapshotByWorktree.get(
+    sessionTabsFreshnessKey(environmentId, worktreeId)
+  )
+  return Boolean(
+    source &&
+    latest &&
+    latest.publicationEpoch === source.publicationEpoch &&
+    latest.snapshotVersion === source.snapshotVersion &&
+    !sessionTabsFrameOtherOwner(useAppStore.getState(), environmentId, worktreeId)
+  )
+}
+
+export function prepareSessionMirrorAttention(
+  verdict: HostSessionMirrorPatchVerdict,
+  mode: MirrorCompletionNotification
+) {
+  const bySource = new Map<RuntimeMobileSessionTabsResult, HostSessionMirrorPatchFrame>()
+  for (const frame of verdict.frames) {
+    if (frame.source && frame.decision.apply) {
+      bySource.set(frame.source, frame)
+      observeAttentionHostClock(frame)
+    }
   }
   const matches = new Map<AgentStatusEntry, PendingWake[]>()
+  const confirmations = new Map<AgentStatusEntry, PendingWake[]>()
+  const committed: PendingWake[] = []
   for (const wake of pending) {
-    if (replay && !wake.edge) {
+    if ((mode === 'replay' && !wake.edge) || remaining(wake) <= 0) {
       continue
     }
-    const frame = frames.find(
+    const frame = verdict.frames.find(
       (frame) =>
-        frame.decision.apply &&
         frame.environmentId === wake.environmentId &&
         frame.worktreeId === wake.worktreeId &&
         frame.expectedEnvironmentConnectionGeneration === wake.generation &&
         frame.expectedEnvironmentPairingRevision === wake.revision
     )
-    if (frame?.source && remaining(wake) > 0) {
-      const row = attentionRow(
-        frame.source,
-        wake.edge,
-        wake.edge ? 0 : latestHostObservation(frames, wake.environmentId)
-      )
-      if (row) {
-        const matchesForRow = matches.get(row) ?? []
-        matchesForRow.push(wake)
-        matches.set(row, matchesForRow)
+    if (!frame?.source) {
+      continue
+    }
+    const row = attentionRow(frame.source, wake.edge)
+    if (!row) {
+      continue
+    }
+    if (frame.decision.apply) {
+      const wakes = matches.get(row) ?? []
+      wakes.push(wake)
+      matches.set(row, wakes)
+    }
+    // An equal-version stream receipt can attest listAll without applying the inventory twice.
+    if (
+      !wake.edge &&
+      mode !== 'bootstrap' &&
+      (verdict.fullInventory
+        ? verdict.fullInventory.authoritative && (frame.decision.apply || isCurrentReceipt(frame))
+        : frame.decision.apply) &&
+      isFreshLegacyAttention(wake.environmentId, row)
+    ) {
+      const wakes = confirmations.get(row) ?? []
+      wakes.push(wake)
+      confirmations.set(row, wakes)
+    }
+  }
+
+  function matchTransition(row: AgentStatusEntry, knownPane: boolean): boolean {
+    const wakes = matches.get(row)
+    if (!wakes) {
+      return false
+    }
+    const eligible = knownPane
+      ? wakes
+      : wakes.filter(
+          (wake) =>
+            wake.edge || (mode !== 'bootstrap' && isFreshLegacyAttention(wake.environmentId, row))
+        )
+    committed.push(...eligible)
+    return eligible.length > 0
+  }
+
+  function commit(): void {
+    committed.forEach(acceptSessionMirrorAttention)
+    for (const [row, wakes] of confirmations) {
+      const wake = wakes.find((wake) => pending.has(wake) && remaining(wake) > 0)
+      const at = attentionStamp(row)
+      if (
+        wake &&
+        at !== undefined &&
+        announceSilentAttention(
+          wake.environmentId,
+          wake.worktreeId,
+          {
+            paneKey: row.paneKey,
+            phase: row.state === 'done' ? 'done' : 'needs-you',
+            at
+          },
+          true
+        )
+      ) {
+        wakes.forEach(acceptSessionMirrorAttention)
       }
     }
   }
-  return matches
+  return { matchTransition, bySource, commit }
 }

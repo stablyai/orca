@@ -5,7 +5,6 @@ import {
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { TerminalAgentAttentionEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { HostSessionMirrorPatchFrame } from '../hydration/mirror-settle'
 
 export const ATTENTION_HOLD_MS = 10_000
 
@@ -13,7 +12,7 @@ export type MirrorCompletionNotification = boolean | 'bootstrap' | 'replay' | 'b
 type Edge = NonNullable<TerminalAgentAttentionEvent['edge']>
 type EdgeFields = Pick<AgentStatusEntry, 'state' | 'stateStartedAt' | 'turnEndedAt'>
 
-function attentionStamp(row: EdgeFields): number | undefined {
+export function attentionStamp(row: EdgeFields): number | undefined {
   if (row.state === 'done') {
     return row.turnEndedAt
   }
@@ -31,38 +30,10 @@ export function matchesAttentionEdge(row: EdgeFields, edge: Edge): boolean {
   )
 }
 
-// A quiet pane's last update may itself be hours old. Compare the whole inventory on the host clock.
-export function latestHostObservation(
-  frames: readonly HostSessionMirrorPatchFrame[],
-  environmentId: string
-): number {
-  let latest = -Infinity
-  for (const frame of frames) {
-    if (frame.environmentId !== environmentId || !frame.source) {
-      continue
-    }
-    latest = Math.max(latest, frame.source.tabListChangedAt ?? -Infinity)
-    for (const tab of frame.source.tabs) {
-      if (tab.type === 'terminal' && tab.agentStatus) {
-        const row = tab.agentStatus
-        latest = Math.max(
-          latest,
-          row.updatedAt,
-          row.stateStartedAt,
-          row.evidenceObservedAt ?? -Infinity,
-          row.turnEndedAt ?? -Infinity
-        )
-      }
-    }
-  }
-  return latest
-}
-
 // Match before remapping the host's pane key. Old hosts can attest only one unambiguous newest edge.
 export function attentionRow(
   snapshot: RuntimeMobileSessionTabsResult,
-  edge: Edge | undefined,
-  hostTime: number
+  edge: Edge | undefined
 ): AgentStatusEntry | undefined {
   let newest: AgentStatusEntry | undefined
   let latest = -Infinity
@@ -82,7 +53,7 @@ export function attentionRow(
       continue
     }
     const at = attentionStamp(row)
-    if (at !== undefined && at >= latest && hostTime - at < ATTENTION_HOLD_MS) {
+    if (at !== undefined && at >= latest) {
       newest = at === latest ? undefined : row
       latest = at
     }

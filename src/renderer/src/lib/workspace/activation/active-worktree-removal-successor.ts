@@ -1,4 +1,3 @@
-import type { activateAndRevealWorktree } from './worktree-activation'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
@@ -60,25 +59,43 @@ function toRemovedActiveRow(state: AppState, row: Worktree): RemovedActiveRow {
   }
 }
 
-/** False when there is no successor or its activation is refused. */
+function removalSuccessor(state: AppState, removed: RemovedActiveRow): Worktree | null {
+  return pickActiveWorktreeSuccessor(state, removed, getSidebarSleepingSweepRetainedIds())
+}
+
 function activateRemovalSuccessor(
-  state: AppState,
+  getState: () => AppState,
   removed: RemovedActiveRow,
-  activate: typeof activateAndRevealWorktree
-): boolean {
-  const successor = pickActiveWorktreeSuccessor(
-    state,
-    removed,
-    getSidebarSleepingSweepRetainedIds()
-  )
-  // Keep successor focus from replacing the removed row's spatial context.
-  return Boolean(
-    successor &&
-    activate(successor.id, {
+  isCurrent: () => boolean,
+  clearSelection: () => void
+): void {
+  const first = removalSuccessor(getState(), removed)
+  if (!first) {
+    clearSelection()
+    return
+  }
+  let successor = first
+  const stillNeeded = () => {
+    if (!isCurrent()) {
+      return false
+    }
+    const current = removalSuccessor(getState(), removed)
+    if (!current) {
+      clearSelection()
+      return false
+    }
+    successor = current
+    return true
+  }
+  withWorktreeActivation(({ activateAndRevealWorktree }) => {
+    const opened = activateAndRevealWorktree(successor.id, {
       revealInSidebar: false,
       executionHostId: successor.hostId
     })
-  )
+    if (!opened) {
+      clearSelection()
+    }
+  }, stillNeeded)
 }
 
 /** Leave the active workspace once its confirmed deletion has marked it deleting. */
@@ -106,12 +123,9 @@ export function leaveActiveWorktreeBeingDeleted(
     )
   })
   if (isCurrent()) {
-    withWorktreeActivation(({ activateAndRevealWorktree }) => {
-      const current = useAppStore.getState()
-      if (!activateRemovalSuccessor(current, removed, activateAndRevealWorktree)) {
-        current.setActiveWorktree(null)
-      }
-    }, isCurrent)
+    activateRemovalSuccessor(useAppStore.getState, removed, isCurrent, () => {
+      useAppStore.getState().setActiveWorktree(null)
+    })
   }
 }
 
@@ -150,18 +164,21 @@ export function installActiveWorktreeRemovalSuccessor(store = useAppStore): () =
             isWorktreeRetiredByRemoval(row)
         : state.activeWorktreeId === null && !row
     })
+    const clearSelection = () => {
+      witness = null
+      if (retiring) {
+        store.getState().setActiveWorktree(null)
+      }
+    }
+    if (retiring && !removalSuccessor(store.getState(), removed)) {
+      clearSelection()
+      return
+    }
     // Let removal's synchronous follow-up writes finish before opening the successor.
     queueMicrotask(() => {
-      if (!isCurrent()) {
-        return
+      if (isCurrent()) {
+        activateRemovalSuccessor(store.getState, removed, isCurrent, clearSelection)
       }
-      withWorktreeActivation(({ activateAndRevealWorktree }) => {
-        const current = store.getState()
-        witness = null
-        if (!activateRemovalSuccessor(current, removed, activateAndRevealWorktree) && retiring) {
-          current.setActiveWorktree(null)
-        }
-      }, isCurrent)
     })
   }
   const retireAcceptedSelection = (state: AppState): boolean => {

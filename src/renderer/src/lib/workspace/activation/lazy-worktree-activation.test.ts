@@ -60,6 +60,29 @@ it.each([false, true])(
 )
 
 const row = makeWorktree({ id: 'repo::/feature', repoId: 'repo', hostId: 'local' })
+const sibling = makeWorktree({ id: 'repo::/sibling', repoId: 'repo', hostId: 'local' })
+
+it('clears a retired selection and withdraws recovery when its last sibling disappears', async () => {
+  const effects = interceptRecovery()
+  const retired = { ...row, removing: true, removalRecorded: true } as const
+  useAppStore.setState({
+    activeView: 'terminal',
+    activeWorktreeId: row.id,
+    activeWorkspaceExecutionHostId: 'local',
+    worktreesByRepo: { repo: [retired, sibling] }
+  })
+  const stop = installActiveWorktreeRemovalSuccessor()
+  try {
+    await Promise.resolve()
+    expect(useAppStore.getState().activeWorktreeId).toBe(row.id)
+    useAppStore.setState({ worktreesByRepo: { repo: [retired] } })
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+    await expect(loadWorktreeActivation(() => false)).rejects.toThrow()
+    expect(effects).toEqual([])
+  } finally {
+    stop()
+  }
+})
 
 it.each(['retired', 'dropped', 'deleting'])(
   'withdraws cold %s selection recovery on departure',
@@ -70,11 +93,13 @@ it.each(['retired', 'dropped', 'deleting'])(
       activeView: 'terminal',
       activeWorktreeId: row.id,
       activeWorkspaceExecutionHostId: 'local',
-      worktreesByRepo: { repo: [retired ? { ...row, removing: true, removalRecorded: true } : row] }
+      worktreesByRepo: {
+        repo: [retired ? { ...row, removing: true, removalRecorded: true } : row, sibling]
+      }
     })
     const stop = installActiveWorktreeRemovalSuccessor()
     if (phase === 'dropped') {
-      useAppStore.setState({ activeWorktreeId: null, worktreesByRepo: { repo: [] } })
+      useAppStore.setState({ activeWorktreeId: null, worktreesByRepo: { repo: [sibling] } })
     } else if (phase === 'deleting') {
       useAppStore.setState({
         deleteStateByWorktreeId: {

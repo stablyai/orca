@@ -31,7 +31,6 @@ export type GlobalSessionInventoryEventArgs = {
   expectedEnvironmentPairingRevision?: number
   expectedTrackingGeneration: number
   visibilityGeneration: number
-  onInventoryApplied?: () => void
   isCurrent: () => boolean
   event: { type: 'snapshots'; snapshots: RuntimeMobileSessionTabsResult[]; authoritative?: boolean }
   replayed: boolean
@@ -46,7 +45,6 @@ export function handleGlobalSessionInventoryEvent({
   expectedEnvironmentPairingRevision,
   expectedTrackingGeneration,
   visibilityGeneration,
-  onInventoryApplied,
   isCurrent,
   event,
   replayed,
@@ -163,9 +161,6 @@ export function handleGlobalSessionInventoryEvent({
         freshSnapshots,
         replayed ? 'replay' : false
       )
-      if (!replayed && event.authoritative && applicable.length === event.snapshots.length) {
-        onInventoryApplied?.()
-      }
       const freshSet = new Set(freshSnapshots)
       for (const { index, snapshot } of applicable) {
         if (unchanged[index]) {

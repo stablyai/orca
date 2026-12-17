@@ -95,7 +95,6 @@ export function installGlobalSessionTabsSubscriptions({
     return undefined
   }
 
-  const hydratedStreams = new Map<string, () => boolean>()
   const subscriptionSpecs: WindowVisibilitySubscriptionSpec[] = []
   const environmentIdBySpec: string[] = []
   const coordinator = new VisibilityResumeCoordinator({
@@ -130,7 +129,6 @@ export function installGlobalSessionTabsSubscriptions({
           background,
           isCurrent,
           awaitingVisibilityResumeInventory: { value: visibilityGeneration > 0 },
-          onInventoryApplied: () => hydratedStreams.set(environmentId, isCurrent),
           coordinator
         }
         // A wake's stream answers with its own inventory; the bootstrap read would count as use.
@@ -207,7 +205,6 @@ export function installGlobalSessionTabsSubscriptions({
     if (index !== -1) {
       dispose.wakeWhileHidden([index], holdMs)
     }
-    return hydratedStreams.get(environmentId)?.() === true
   })
   return Object.assign(
     () => {
