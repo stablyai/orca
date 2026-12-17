@@ -3,10 +3,9 @@ import {
   agentCliManualUpdate,
   type AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
-import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
+import { agentCliUpdateDefinition } from './agent-cli-update-agents'
 import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
 import type { OwnAgentCli } from './agent-cli-own-install'
-import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
 const SELF_UPDATE = { runnable: true, args: ['update'] } as const
 const claude = agentCliUpdateDefinition('claude')
@@ -213,33 +212,38 @@ describe('cursor and grok unified CLI release sources', () => {
       '/Users/a/.local/share/cursor-agent/versions/2026.12.04-3564be9/cursor-agent',
       { kind: 'acp-registry', id: 'cursor' }
     ],
+    // Native, npm and unified installs each follow another feed, which only Grok's own check knows.
     [
       'grok',
-      '2.0.15',
-      '/Users/a/.grok/downloads/agent-host-2.0.15-macos-aarch64',
-      { kind: 'grok-unified' }
+      '1.0.110',
+      '/Users/a/.grok/downloads/grok-macos-aarch64',
+      { kind: 'grok-update-check' }
     ],
+    ['grok', '1.0.100', 'C:\\Users\\a\\.grok\\bin\\grok.exe', { kind: 'grok-update-check' }],
+    // Homebrew's cask is the unified build, and can trail the feed Grok's own check reads.
     [
       'grok',
-      '2.0.15',
-      'C:\\Users\\a\\.grok\\bin\\grok.exe',
-      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
-    ],
-    ['grok', '1.0.106', '/Users/a/.grok/bin/grok', { kind: 'npm', package: '@xai-official/grok' }],
-    [
-      'grok',
-      '2.0.0',
-      '/usr/local/lib/node_modules/@xai-official/grok/bin/grok',
-      { kind: 'npm', package: '@xai-official/grok' }
-    ],
-    [
-      'grok',
-      '2.0.0',
-      '/opt/homebrew/bin/grok',
-      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
+      '2.0.21',
+      '/opt/homebrew/Caskroom/grok-build/2.0.21/agent-host-2.0.21-macos-aarch64',
+      { kind: 'homebrew-cask', cask: 'grok-build' }
     ]
   ] as const)('%s %s at %s', (agent, installed, realPath, expected) => {
     expect(agentCliUpdateDefinition(agent).latest(installed, realPath)).toMatchObject(expected)
+  })
+
+  // `grok update` changes nothing on these installs.
+  it.each([
+    [
+      '/opt/homebrew/Caskroom/grok-build/2.0.21/agent-host-2.0.21-macos-aarch64',
+      { runnable: false, command: 'brew upgrade --cask grok-build' }
+    ],
+    [
+      'C:\\Users\\a\\AppData\\Local\\Microsoft\\WinGet\\Packages\\xAI.GrokBuild_Microsoft.Winget.Source_8wekyb3d8bbwe\\grok.exe',
+      { runnable: false, command: 'winget upgrade --id xAI.GrokBuild -e' }
+    ],
+    ['/Users/a/.grok/downloads/grok-macos-aarch64', SELF_UPDATE]
+  ])('grok at %s updates through its owner', (realPath, plan) => {
+    expect(agentCliUpdateDefinition('grok').plan('1.0.110', realPath)).toEqual(plan)
   })
 
   it('strips calendar commit hashes while preserving unified semver prereleases', () => {
@@ -300,33 +304,5 @@ describe('installs this account cannot write', () => {
     }
     const kimi = { ...found('/usr/bin/kimi', 'kimi'), managedPackage: old }
     expect(updatePlan('kimi', kimi, '0.12.0')).not.toMatchObject({ command: old.upgradeCommand })
-  })
-})
-
-describe('updater limits', () => {
-  it.each([
-    ['codex', '/Users/a/.local/bin/codex'],
-    ['antigravity', '/Users/a/.local/bin/agy']
-  ] as const)('lets %s download silently up to the longer limit', (agent, realPath) => {
-    expect(agentCliUpdaterLimits(agent, realPath)).toEqual({
-      idleStop: false,
-      timeoutMs: SILENT_DOWNLOAD_UPDATER_MAX_MS
-    })
-  })
-
-  it('lets an npm install go silent within the usual limit', () => {
-    expect(
-      agentCliUpdaterLimits(
-        'claude',
-        '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js'
-      )
-    ).toEqual({ idleStop: false, timeoutMs: UPDATER_MAX_MS })
-  })
-
-  it('keeps the idle stop for a native claude install', () => {
-    expect(agentCliUpdaterLimits('claude', '/Users/a/.local/bin/claude')).toEqual({
-      idleStop: true,
-      timeoutMs: UPDATER_MAX_MS
-    })
   })
 })
