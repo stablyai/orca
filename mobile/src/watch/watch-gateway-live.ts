@@ -1,4 +1,3 @@
-import { mergeWatchThreadChats } from './watch-thread-target'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
@@ -13,12 +12,13 @@ import type {
 import { startWatchHostActivity, type WatchHostActivity } from './watch-host-activity'
 import { agentPromptRespond } from './watch-agent-prompt-operations'
 import { createWatchGatewayController, type WatchGatewayHandlers } from './watch-gateway'
+import { type WatchStoredPrompt, type WatchWorktreeRow } from './watch-host-snapshot-read'
 import {
-  assembleWatchSources,
-  type WatchStoredPrompt,
-  type WatchWorktreeRow
-} from './watch-host-snapshot-read'
-import { commitWatchHostRefresh, pushWatchFeed } from './watch-host-refresh'
+  commitWatchHostRefresh,
+  pushWatchFeed,
+  startWatchPromptDelivery,
+  watchLiveSources
+} from './watch-host-refresh'
 import {
   preserveWatchChatAliases,
   rememberWatchChatSession,
@@ -51,29 +51,21 @@ export function startWatchGateway(options: {
   const stops = new Map<string, () => void>()
   const watchGeneration = new Map<string, number>()
   const answeredPrompts = new Set<string>()
+  const worktreesReady = new Set<string>()
   let controller: ReturnType<typeof createWatchGatewayController>
-
-  function sources() {
-    const entries = [...activity.values()]
-    const live = assembleWatchSources({ hosts: hosts.values(), rows, prompts, feed })
-    return {
-      ...live,
-      chats: mergeWatchThreadChats(
-        live.chats,
-        entries.flatMap((entry) => entry.chats),
-        live.feed
-      ),
-      items: entries.flatMap((entry) => entry.items),
-      bots: entries.flatMap((entry) => entry.bots),
-      needsYou: entries.flatMap((entry) => entry.needsYou),
-      usage: [...usage.values()].flat()
-    }
-  }
 
   controller = createWatchGatewayController({
     now,
     hosts: () => [...hosts.values()].map(({ client: _client, ...host }) => host),
-    sources,
+    sources: () =>
+      watchLiveSources({
+        activity: activity.values(),
+        hosts: hosts.values(),
+        rows,
+        prompts,
+        feed,
+        usage: usage.values()
+      }),
     hostLoaded: (hostId, kind) => (kind === 'item' ? activity.has(hostId) : rows.has(hostId)),
     schedule: (delayMs, run) => {
       const timer = setTimeout(run, delayMs)
@@ -164,6 +156,10 @@ export function startWatchGateway(options: {
     }
   })
 
+  const promptDelivery = startWatchPromptDelivery(hosts, worktreesReady, (command) =>
+    controller.handleCommand(command)
+  )
+
   function watchHost(host: WatchLiveHost): () => void {
     let stopped = false
     let refreshQueued = false
@@ -186,7 +182,9 @@ export function startWatchGateway(options: {
         rows,
         prompts,
         answered: answeredPrompts,
-        publish: () => controller.publish()
+        publish: () => controller.publish(),
+        worktreesReady,
+        flushPrompts: () => promptDelivery.flush()
       }).finally(() => {
         refreshing = false
         if (refreshQueued && !stopped) {
@@ -273,6 +271,7 @@ export function startWatchGateway(options: {
           prompts.delete(host.hostId)
           usage.delete(host.hostId)
           activity.delete(host.hostId)
+          worktreesReady.delete(host.hostId)
           stops.set(host.hostId, watchHost(host))
         }
       }
@@ -285,11 +284,14 @@ export function startWatchGateway(options: {
           prompts.delete(hostId)
           activity.delete(hostId)
           usage.delete(hostId)
+          worktreesReady.delete(hostId)
           feed = feed.filter((item) => item.hostId !== hostId)
         }
       }
       controller.publish()
+      promptDelivery.flush()
     },
+    handleNotification: promptDelivery.accept,
     stop() {
       hosts.clear()
       stopCommands()

@@ -94,6 +94,7 @@ export type AgentSessionSubscribersHooks = SubscriberFieldHooks & {
     journal: AgentSessionJournal,
     renewActivity?: boolean
   ) => void
+  onQueueWake?: (sessionId: string) => void
   readCurrentWork?: (
     sessionId: string,
     journal: AgentSessionJournal

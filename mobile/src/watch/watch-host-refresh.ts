@@ -1,6 +1,10 @@
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { WatchFeedItem } from './watch-contract'
+import type { WatchFeedItem, WatchUsage } from './watch-contract'
+import type { WatchHostActivity } from './watch-host-activity'
+import { createWatchPromptDelivery } from './watch-prompt-delivery'
+import { mergeWatchThreadChats } from './watch-thread-target'
 import {
+  assembleWatchSources,
   readWatchPrompts,
   readWatchWorktrees,
   watchFeedItemFromNotification,
@@ -37,6 +41,8 @@ export async function commitWatchHostRefresh(input: {
   prompts: Map<string, WatchStoredPrompt[]>
   answered: Set<string>
   publish: () => void
+  worktreesReady?: Set<string>
+  flushPrompts?: () => void
 }): Promise<void> {
   const started = input.client.getGeneration?.()
   const [nextRows, nextPrompts] = await Promise.all([
@@ -50,8 +56,18 @@ export async function commitWatchHostRefresh(input: {
   ) {
     return
   }
-  if (nextRows) {
-    input.rows.set(input.hostId, nextRows)
+  if (nextRows.ok) {
+    input.rows.set(input.hostId, nextRows.rows)
+  }
+  if (input.worktreesReady) {
+    if (nextRows.ok) {
+      input.worktreesReady.add(input.hostId)
+    } else {
+      input.worktreesReady.delete(input.hostId)
+    }
+  }
+  if (nextRows.ok) {
+    input.flushPrompts?.()
   }
   if (nextPrompts) {
     const prefix = `${input.hostId}\0`
@@ -68,7 +84,48 @@ export async function commitWatchHostRefresh(input: {
       nextPrompts.filter((prompt) => !input.answered.has(`${input.hostId}\0${prompt.promptId}`))
     )
   }
-  if (nextRows || nextPrompts) {
+  if (nextRows.ok || nextPrompts) {
     input.publish()
   }
+}
+
+export function watchLiveSources(input: {
+  activity: Iterable<WatchHostActivity>
+  hosts: Iterable<{ hostId: string; client: RpcClient }>
+  rows: Map<string, WatchWorktreeRow[]>
+  prompts: Map<string, WatchStoredPrompt[]>
+  feed: WatchFeedItem[]
+  usage: Iterable<WatchUsage[]>
+}) {
+  const entries = [...input.activity]
+  const live = assembleWatchSources({
+    hosts: input.hosts,
+    rows: input.rows,
+    prompts: input.prompts,
+    feed: input.feed
+  })
+  return {
+    ...live,
+    chats: mergeWatchThreadChats(
+      live.chats,
+      entries.flatMap((entry) => entry.chats),
+      live.feed
+    ),
+    items: entries.flatMap((entry) => entry.items),
+    bots: entries.flatMap((entry) => entry.bots),
+    needsYou: entries.flatMap((entry) => entry.needsYou),
+    usage: [...input.usage].flat()
+  }
+}
+
+export function startWatchPromptDelivery(
+  hosts: ReadonlyMap<string, { connection: string }>,
+  ready: ReadonlySet<string>,
+  deliver: Parameters<typeof createWatchPromptDelivery>[0]['deliver']
+) {
+  return createWatchPromptDelivery({
+    connectionOf: (hostId) => hosts.get(hostId)?.connection,
+    worktreesReady: (hostId) => ready.has(hostId),
+    deliver
+  })
 }

@@ -10,6 +10,7 @@ import { useOpenNotificationRoute } from '../notifications/navigation/use-open-n
 import { deriveHostFingerprint } from '../notifications/payload-identity/push-host-fingerprint'
 import { watchUsagePaceSchema, type WatchHost } from './watch-contract'
 import { watchGatewayEnabled } from './watch-gateway-availability'
+import { setWatchPromptResponseHandler } from './watch-prompt-actions'
 import { startWatchGateway, type WatchLiveHost } from './watch-gateway-live'
 
 function watchConnection(state: ConnectionState): WatchHost['connection'] {
@@ -153,7 +154,11 @@ export function WatchGatewayHost() {
     })
     gatewayRef.current = gateway
     gateway.setHosts(linkedHosts())
+    const stopActions = setWatchPromptResponseHandler((response) => {
+      gateway.handleNotification(response)
+    })
     return () => {
+      stopActions()
       gateway.stop()
       gatewayRef.current = null
     }

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Activity, CircleCheck, CircleDashed } from 'lucide-react'
+import { Activity, Check, CircleCheck, CircleDashed, CircleStop } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -58,7 +58,7 @@ type Props = {
   tooltipSide?: StateIndicatorTooltipSide
   /** Program-reported 0–100; live states then draw a filling ring instead of the spinner/glyph. */
   progress?: number
-  /** Unread completion is spoken in the label only; the card's status lane owns the one unread dot. */
+  /** Unread completion uses an emerald CircleCheck and announces unread; read completions settle to a neutral Check. */
   unread?: boolean
 }
 
@@ -149,13 +149,27 @@ export const AgentStateDot = React.memo(function AgentStateDot({
       </span>
     )
   } else if (state === 'done') {
-    // A check distinguishes reported completion from live/idle dots; sidebar StatusIndicator intentionally differs.
+    // Unread completions stand out in emerald; read completions settle quietly.
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
         aria-label={label}
       >
-        <CircleCheck className={cn('text-emerald-500', icon)} aria-hidden="true" />
+        {unread ? (
+          <CircleCheck className={cn('text-emerald-500', icon)} aria-hidden="true" />
+        ) : (
+          <Check className={cn('text-muted-foreground/75', icon)} aria-hidden="true" />
+        )}
+      </span>
+    )
+  } else if (state === 'interrupted') {
+    // User Stop is muted, not a fault or completion.
+    indicator = (
+      <span
+        className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
+        aria-label={stateLabel}
+      >
+        <CircleStop className={cn('text-muted-foreground/75', icon)} aria-hidden="true" />
       </span>
     )
   } else if (state === 'unverifiable' || state === 'unconfirmed') {
@@ -189,11 +203,8 @@ export const AgentStateDot = React.memo(function AgentStateDot({
             'block rounded-full',
             inner,
             state === 'failed'
-              ? 'bg-red-500'
-              : // User Stop is muted, not a fault or completion.
-                state === 'interrupted'
-                ? 'bg-muted-foreground'
-                : 'bg-neutral-500/40'
+              ? 'bg-destructive'
+              : 'border border-muted-foreground/60 bg-transparent'
           )}
         />
       </span>

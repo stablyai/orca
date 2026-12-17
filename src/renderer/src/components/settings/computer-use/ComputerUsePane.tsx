@@ -17,6 +17,7 @@ import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { COMPUTER_USE_SETTINGS_TARGET_ID } from './computer-use-search'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type PermissionDefinition = {
   id: ComputerUsePermissionId
@@ -184,12 +185,11 @@ function ComputerUseSetup(): React.JSX.Element {
         return
       }
       toast.error(
-        error instanceof Error
-          ? error.message
-          : translate(
-              'auto.components.settings.ComputerUsePane.2168fa5ab0',
-              'Could not load Computer Use permissions'
-            )
+        readIpcErrorDetail(error) ??
+          translate(
+            'auto.components.settings.ComputerUsePane.2168fa5ab0',
+            'Could not load Computer Use permissions'
+          )
       )
     } finally {
       if (operationId === permissionOperationSequence.current && mountedRef.current) {
@@ -249,12 +249,11 @@ function ComputerUseSetup(): React.JSX.Element {
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.ComputerUsePane.5c45349665',
-                'Could not open Computer Use permissions'
-              )
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.ComputerUsePane.5c45349665',
+              'Could not open Computer Use permissions'
+            )
         )
       }
     } finally {
@@ -291,12 +290,11 @@ function ComputerUseSetup(): React.JSX.Element {
         return
       }
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.ComputerUsePane.3383ea1aab',
-              'Could not reset Computer Use permissions'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.ComputerUsePane.3383ea1aab',
+            'Could not reset Computer Use permissions'
+          )
       )
     } finally {
       if (operationId === permissionOperationSequence.current && mountedRef.current) {
