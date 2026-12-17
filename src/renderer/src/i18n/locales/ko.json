@@ -7616,14 +7616,11 @@
           "2ce3f6edf8": "/path/to/destination",
           "b698a4a29d": "https://github.com/user/repo.git",
           "3d4acbe693": "Git URL",
-          "5b2ea674b1": "Git URL을 입력하고 복제할 위치를 선택하세요.",
-          "c05f88a31f": "URL에서 복제",
           "fe8e629fe3": "디렉터리로 이동한 후 ‘폴더 선택’을 클릭하세요.",
           "df8b0e6c22": "SSH 호스트에 프로젝트가 추가되었습니다.",
           "3e64e8a70d": "연결 실패",
           "32a7256d85": "복제",
           "69f5b5380d": "복제 중...",
-          "cloneOnHostDescription": "Git URL을 입력하고 {{value0}}에서 복제할 위치를 선택하세요.",
           "cloneParentFolder": "상위 폴더",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "폴더 이름",
@@ -8325,8 +8322,6 @@
                 "actions": {
                   "d72789705e": "빈 폴더에서 시작",
                   "c709860596": "새 프로젝트 만들기",
-                  "5f9ffac036": "원격 Git 저장소 복제",
-                  "7edb8ebe24": "URL에서 복제",
                   "serverSshTitle": "이 서버의 SSH 호스트에 있는 프로젝트",
                   "serverSshAddOnThisComputer": "서버에서는 사용할 수 없습니다. 프로젝트를 열려면 이 컴퓨터에 SSH 호스트를 추가하세요.",
                   "fb4fc5380e": "로컬 프로젝트, Git 저장소 또는 저장소가 많은 폴더",
@@ -9011,7 +9006,6 @@
           "projectHost": "프로젝트 호스트",
           "addRemoteHost": "원격 호스트 추가…",
           "browseFolder": "폴더 찾아보기…",
-          "cloneFromUrl": "URL에서 복제…",
           "createNewProject": "새 프로젝트 만들기…"
         },
         "AutoNameFailed": {

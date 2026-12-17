@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
 import type { CloneFolderOverride } from '../clone-folder/use-clone-folder-override'
 import { CloneFolderNameField } from '../clone-folder/CloneFolderNameField'
+import { GitHubRepoPicker } from '../github-repos/GitHubRepoPicker'
 
 type CloneStepProps = {
   cloneUrl: string
@@ -48,6 +49,8 @@ export function CloneStep({
   const urlFieldId = useId()
   const destinationFieldId = useId()
   const [browsingDestination, setBrowsingDestination] = useState(false)
+  // A prefilled URL keeps focus on the URL field; otherwise start in the GitHub search.
+  const [focusUrlField] = useState(() => cloneUrl.trim().length > 0)
   const canBrowseRemoteDestination = Boolean(runtimeEnvironmentId)
   const canClone =
     !!cloneUrl.trim() &&
@@ -94,23 +97,33 @@ export function CloneStep({
     <>
       <DialogHeader>
         <DialogTitle>
-          {t('auto.components.sidebar.AddRepoSteps.c05f88a31f', 'Clone from URL')}
+          {t(
+            'auto.components.sidebar.AddRepoSteps.cloneFromGitHubOrUrl',
+            'Clone from GitHub or URL'
+          )}
         </DialogTitle>
         <DialogDescription>
           {cloneTargetLabel
             ? t(
-                'auto.components.sidebar.AddRepoSteps.cloneOnHostDescription',
-                'Enter the Git URL and choose where to clone it on {{value0}}.',
+                'auto.components.sidebar.AddRepoSteps.cloneFromGitHubOnHostDescription',
+                'Pick a GitHub repository or enter a Git URL, then choose where to clone it on {{value0}}.',
                 { value0: cloneTargetLabel }
               )
             : t(
-                'auto.components.sidebar.AddRepoSteps.5b2ea674b1',
-                'Enter the Git URL and choose where to clone it.'
+                'auto.components.sidebar.AddRepoSteps.cloneFromGitHubDescription',
+                'Pick a GitHub repository or enter a Git URL, then choose where to clone it.'
               )}
         </DialogDescription>
       </DialogHeader>
 
       <div className="space-y-3 pt-1">
+        <GitHubRepoPicker
+          selectedCloneUrl={cloneUrl}
+          disabled={isCloning}
+          autoFocus={!focusUrlField}
+          onSelect={onUrlChange}
+        />
+
         <div className="space-y-1">
           <label htmlFor={urlFieldId} className="text-[11px] font-medium text-muted-foreground">
             {t('auto.components.sidebar.AddRepoSteps.3d4acbe693', 'Git URL')}
@@ -126,7 +139,7 @@ export function CloneStep({
             )}
             className="h-8 text-xs"
             disabled={isCloning}
-            autoFocus
+            autoFocus={focusUrlField}
           />
         </div>
 

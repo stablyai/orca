@@ -7608,14 +7608,11 @@
           "2ce3f6edf8": "/path/to/destination",
           "b698a4a29d": "https://github.com/user/repo.git",
           "3d4acbe693": "Git URL",
-          "5b2ea674b1": "Git URL を入力し、クローンを作成する場所を選択します。",
-          "c05f88a31f": "URL からクローン",
           "fe8e629fe3": "ディレクトリに移動し、「選択」をクリックして選択します。",
           "df8b0e6c22": "リモートプロジェクトが追加されました",
           "3e64e8a70d": "接続に失敗しました",
           "32a7256d85": "クローン",
           "69f5b5380d": "クローン作成中…",
-          "cloneOnHostDescription": "Git URL を入力し、{{value0}} 上のクローン先を選択してください。",
           "cloneParentFolder": "親フォルダー",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "フォルダー名",
@@ -8317,8 +8314,6 @@
                 "actions": {
                   "d72789705e": "空のフォルダーから開始する",
                   "c709860596": "新規プロジェクトを作成する",
-                  "5f9ffac036": "リモート Git リポジトリのクローンを作成する",
-                  "7edb8ebe24": "URL からクローン",
                   "serverSshTitle": "このサーバーの SSH ホスト上のプロジェクト",
                   "serverSshAddOnThisComputer": "サーバーからは利用できません。プロジェクトを開くには、このコンピューターに SSH ホストを追加してください。",
                   "fb4fc5380e": "ローカルプロジェクト、Git リポジトリ、または多数のリポジトリを含むフォルダー",
@@ -9003,7 +8998,6 @@
           "projectHost": "プロジェクトのホスト",
           "addRemoteHost": "リモートホストを追加…",
           "browseFolder": "フォルダーを参照…",
-          "cloneFromUrl": "URL からクローン…",
           "createNewProject": "新規プロジェクトを作成…"
         },
         "AutoNameFailed": {

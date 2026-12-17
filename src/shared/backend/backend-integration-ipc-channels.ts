@@ -54,6 +54,7 @@ export const BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS = [
   'gh:listLabels',
   'gh:listAssignableUsers',
   'gh:viewer',
+  'gh:listCloneableRepos',
   'gh:checkTopoStarred',
   'gh:starTopo',
   'gh:rateLimit',

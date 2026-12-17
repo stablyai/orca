@@ -9257,19 +9257,19 @@
           "2ce3f6edf8": "/path/to/destination",
           "b698a4a29d": "https://github.com/user/repo.git",
           "3d4acbe693": "Git URL",
-          "5b2ea674b1": "Enter the Git URL and choose where to clone it.",
-          "c05f88a31f": "Clone from URL",
           "fe8e629fe3": "Navigate to a directory and click Select to choose it.",
           "df8b0e6c22": "Project added on SSH host",
           "3e64e8a70d": "Connection failed",
           "32a7256d85": "Clone",
           "69f5b5380d": "Cloning...",
-          "cloneOnHostDescription": "Enter the Git URL and choose where to clone it on {{value0}}.",
           "cloneParentFolder": "Parent folder",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "Folder name",
           "cloneFolderTakenByRepo": "\"{{value0}}\" in this folder is already a different repository, so this clone needs its own folder.",
-          "cloneFolderNotEmpty": "\"{{value0}}\" already exists in this folder, so this clone needs its own folder."
+          "cloneFolderNotEmpty": "\"{{value0}}\" already exists in this folder, so this clone needs its own folder.",
+          "cloneFromGitHubOrUrl": "Clone from GitHub or URL",
+          "cloneFromGitHubOnHostDescription": "Pick a GitHub repository or enter a Git URL, then choose where to clone it on {{value0}}.",
+          "cloneFromGitHubDescription": "Pick a GitHub repository or enter a Git URL, then choose where to clone it."
         },
         "AutoRenameFailedDialog": {
           "aed1623b1e": "Close",
@@ -9952,13 +9952,13 @@
                 "actions": {
                   "d72789705e": "Start from an empty folder",
                   "c709860596": "Create new project",
-                  "5f9ffac036": "Clone a remote Git repository",
-                  "7edb8ebe24": "Clone from URL",
                   "serverSshTitle": "Project on this server's SSH host",
                   "serverSshAddOnThisComputer": "Not available from a server. Add the SSH host on this computer to open its projects.",
                   "fb4fc5380e": "Local project, Git repo, or folder with many repos",
                   "2281fdc8c7": "Browse folder",
-                  "runtimeBrowseDescription": "Existing Git repository or folder on this host"
+                  "runtimeBrowseDescription": "Existing Git repository or folder on this host",
+                  "cloneFromGitHubOrUrl": "Clone from GitHub or URL",
+                  "cloneFromGitHubDescription": "Pick one of your GitHub repositories or paste a Git URL"
                 }
               }
             }
@@ -10620,8 +10620,8 @@
           "projectHost": "Project host",
           "addRemoteHost": "Add remote host…",
           "browseFolder": "Browse folder…",
-          "cloneFromUrl": "Clone from URL…",
-          "createNewProject": "Create new project…"
+          "createNewProject": "Create new project…",
+          "cloneFromGitHubOrUrl": "Clone from GitHub or URL…"
         },
         "AutoNameFailed": {
           "naming": "Naming this workspace…",
@@ -10703,6 +10703,14 @@
         },
         "WorktreeLineageToggle": {
           "alsoIn": "Also in {{projects}}"
+        },
+        "GitHubRepoPicker": {
+          "label": "From GitHub",
+          "unavailable": "Sign in with the GitHub CLI (gh auth login) to browse your repositories.",
+          "searchPlaceholder": "Search your repositories or all of GitHub",
+          "loading": "Loading repositories...",
+          "searching": "Searching GitHub...",
+          "empty": "No repositories found"
         }
       },
       "shared": {

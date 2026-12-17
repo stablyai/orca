@@ -8858,14 +8858,11 @@
           "2ce3f6edf8": "/path/to/destination",
           "b698a4a29d": "https://github.com/user/repo.git",
           "3d4acbe693": "Git URL",
-          "5b2ea674b1": "輸入 Git URL 並選擇複製位置。",
-          "c05f88a31f": "從 URL 複製",
           "fe8e629fe3": "導覽到目錄並按一下「選擇」以選擇它。",
           "df8b0e6c22": "已在 SSH 主機上新增專案",
           "3e64e8a70d": "連線失敗",
           "32a7256d85": "複製",
           "69f5b5380d": "複製中...",
-          "cloneOnHostDescription": "輸入 Git URL，並選擇要在 {{value0}} 上複製到的位置。",
           "cloneParentFolder": "父資料夾",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "資料夾名稱",
@@ -9550,8 +9547,6 @@
                 "actions": {
                   "d72789705e": "從空資料夾開始",
                   "c709860596": "建立新專案",
-                  "5f9ffac036": "複製遠端 Git 存放庫",
-                  "7edb8ebe24": "從 URL 複製",
                   "serverSshTitle": "此伺服器 SSH 主機上的專案",
                   "serverSshAddOnThisComputer": "無法從伺服器使用。請在此電腦上新增 SSH 主機，以開啟其專案。",
                   "fb4fc5380e": "本機專案、Git 存放庫或包含多個存放庫的資料夾",
@@ -10218,7 +10213,6 @@
           "projectHost": "專案主機",
           "addRemoteHost": "新增遠端主機…",
           "browseFolder": "瀏覽資料夾…",
-          "cloneFromUrl": "從 URL 複製…",
           "createNewProject": "建立新專案…"
         },
         "AutoNameFailed": {

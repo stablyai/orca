@@ -16,6 +16,10 @@ import type {
   GitHubPRRefreshReason,
   PRSnapshotReply
 } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type {
+  GitHubCloneableRepositoryListing,
+  GitHubCloneableRepositoryQuery
+} from '../../../shared/github/repositories/github-cloneable-repository'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type {
   GitHubPRFile,
@@ -28,6 +32,9 @@ import type { GitHubRepoSelectorArgs } from './github-work-item-api'
 
 export type GithubPullRequestApi = {
   viewer: () => Promise<GitHubViewer | null>
+  listCloneableRepos: (
+    args?: GitHubCloneableRepositoryQuery
+  ) => Promise<GitHubCloneableRepositoryListing>
   repoSlug: (args: {
     repoPath: string
     repoId?: string

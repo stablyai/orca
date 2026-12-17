@@ -4,6 +4,8 @@ import { resolveGhAccountRequiredHost } from '../../github/accounts/account-bind
 import { diagnoseGhAuth } from '../../github/accounts/auth-diagnose'
 import { checkTopoStarred, starTopo } from '../../github/client/fetch/topo-star'
 import { getAuthenticatedViewer } from '../../github/client/fetch/authenticated-viewer'
+import { listCloneableRepositories } from '../../github/client/list/cloneable-repositories'
+import type { GitHubCloneableRepositoryQuery } from '../../../shared/github/repositories/github-cloneable-repository'
 import {
   listGhAccountBindingInventory,
   validateGhAccountBinding
@@ -16,6 +18,9 @@ import { assertRegisteredGitHubRepo, getGitHubLocalGitOptionArgs } from './githu
 
 export function registerGitHubAccountHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle('gh:viewer', () => getAuthenticatedViewer())
+  ipc.handle('gh:listCloneableRepos', (_event, args?: GitHubCloneableRepositoryQuery) =>
+    listCloneableRepositories(args)
+  )
   ipc.handle('gh:checkTopoStarred', () => checkTopoStarred())
   ipc.handle('gh:starTopo', async (_event, source: unknown) => {
     const sourceParse = appStarSourceSchema.safeParse(source)

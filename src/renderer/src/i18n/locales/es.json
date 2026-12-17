@@ -8048,19 +8048,19 @@
           "2ce3f6edf8": "/ruta/al/destino",
           "b698a4a29d": "https://github.com/user/repo.git",
           "3d4acbe693": "URL de Git",
-          "5b2ea674b1": "Introduce la URL de Git y elige dónde clonarla.",
-          "c05f88a31f": "Clonar desde URL",
           "fe8e629fe3": "Navega hasta un directorio y haz clic en Seleccionar para elegirlo.",
           "df8b0e6c22": "Proyecto agregado en host SSH",
           "3e64e8a70d": "La conexión falló",
           "32a7256d85": "Clonar",
           "69f5b5380d": "Clonando...",
-          "cloneOnHostDescription": "Introduce la URL de Git y elige dónde clonarlo en {{value0}}.",
           "cloneParentFolder": "Carpeta padre",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "Nombre de la carpeta",
           "cloneFolderTakenByRepo": "\"{{value0}}\" en esta carpeta ya es otro repositorio, así que este clon necesita su propia carpeta.",
-          "cloneFolderNotEmpty": "\"{{value0}}\" ya existe en esta carpeta, así que este clon necesita su propia carpeta."
+          "cloneFolderNotEmpty": "\"{{value0}}\" ya existe en esta carpeta, así que este clon necesita su propia carpeta.",
+          "cloneFromGitHubOrUrl": "Clonar desde GitHub o URL",
+          "cloneFromGitHubOnHostDescription": "Elige un repositorio de GitHub o introduce una URL de Git y luego dónde clonarlo en {{value0}}.",
+          "cloneFromGitHubDescription": "Elige un repositorio de GitHub o introduce una URL de Git y luego dónde clonarlo."
         },
         "AutoRenameFailedDialog": {
           "aed1623b1e": "Cerrar",
@@ -8785,13 +8785,13 @@
                 "actions": {
                   "d72789705e": "Comenzar desde una carpeta vacía",
                   "c709860596": "Crear nuevo proyecto",
-                  "5f9ffac036": "Clonar un repositorio Git remoto",
-                  "7edb8ebe24": "Clonar desde URL",
                   "serverSshTitle": "Proyecto en un host SSH de este servidor",
                   "serverSshAddOnThisComputer": "No disponible desde un servidor. Añade el host SSH en este ordenador para abrir sus proyectos.",
                   "fb4fc5380e": "Proyecto local, repositorio de Git o carpeta con muchos repositorios",
                   "2281fdc8c7": "Explorar carpeta",
-                  "runtimeBrowseDescription": "Repositorio Git o carpeta existente en este host"
+                  "runtimeBrowseDescription": "Repositorio Git o carpeta existente en este host",
+                  "cloneFromGitHubOrUrl": "Clonar desde GitHub o URL",
+                  "cloneFromGitHubDescription": "Elige uno de tus repositorios de GitHub o pega una URL de Git"
                 }
               }
             }
@@ -9466,8 +9466,8 @@
           "projectHost": "Host del proyecto",
           "addRemoteHost": "Añadir host remoto…",
           "browseFolder": "Buscar carpeta…",
-          "cloneFromUrl": "Clonar desde URL…",
-          "createNewProject": "Crear proyecto nuevo…"
+          "createNewProject": "Crear proyecto nuevo…",
+          "cloneFromGitHubOrUrl": "Clonar desde GitHub o URL…"
         },
         "AutoNameFailed": {
           "naming": "Poniendo nombre a este espacio de trabajo…",
@@ -9519,6 +9519,14 @@
           "newVmRecipe": "Nueva receta de VM",
           "vmRecipe": "Receta de VM",
           "thisRepository": "este repositorio"
+        },
+        "GitHubRepoPicker": {
+          "label": "Desde GitHub",
+          "unavailable": "Inicia sesión con la CLI de GitHub (gh auth login) para ver tus repositorios.",
+          "searchPlaceholder": "Busca en tus repositorios o en todo GitHub",
+          "loading": "Cargando repositorios...",
+          "searching": "Buscando en GitHub...",
+          "empty": "No se encontraron repositorios"
         }
       },
       "shared": {

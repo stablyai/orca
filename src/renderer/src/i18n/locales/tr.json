@@ -8645,14 +8645,11 @@
           "2ce3f6edf8": "/path/to/destination",
           "b698a4a29d": "https://github.com/user/repo.git",
           "3d4acbe693": "Git URL'si",
-          "5b2ea674b1": "Git URL'sini girin ve nereye klonlanacağını seçin.",
-          "c05f88a31f": "URL'den klonla",
           "fe8e629fe3": "Bir dizine gidin ve seçmek için Seç'e tıklayın.",
           "df8b0e6c22": "Proje SSH sunucusunda eklendi",
           "3e64e8a70d": "Bağlantı başarısız oldu",
           "32a7256d85": "Klonla",
           "69f5b5380d": "Klonlanıyor...",
-          "cloneOnHostDescription": "Git URL'sini girin ve {{value0}} üzerinde nereye klonlanacağını seçin.",
           "cloneParentFolder": "Üst klasör",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "Klasör adı",
@@ -9332,8 +9329,6 @@
                 "actions": {
                   "d72789705e": "Boş bir klasörden başla",
                   "c709860596": "Yeni proje oluştur",
-                  "5f9ffac036": "Uzak bir Git reposunu klonla",
-                  "7edb8ebe24": "URL'den clone'la",
                   "serverSshTitle": "Bu sunucunun SSH sunucusundaki proje",
                   "serverSshAddOnThisComputer": "Sunucudan kullanılamaz. Projelerini açmak için SSH sunucusunu bu bilgisayara ekleyin.",
                   "fb4fc5380e": "Yerel proje, Git reposu veya birçok repo içeren klasör",
@@ -10005,7 +10000,6 @@
           "projectHost": "Proje sunucusu",
           "addRemoteHost": "Uzak sunucu ekle…",
           "browseFolder": "Klasör seç…",
-          "cloneFromUrl": "URL'den klonla…",
           "createNewProject": "Yeni proje oluştur…"
         },
         "AutoNameFailed": {

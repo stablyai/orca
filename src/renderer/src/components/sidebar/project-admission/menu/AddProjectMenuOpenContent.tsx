@@ -35,7 +35,8 @@ const ACTION_ITEMS: readonly {
   {
     action: 'clone',
     Icon: Globe,
-    label: (t) => t('auto.components.sidebar.AddProjectMenu.cloneFromUrl', 'Clone from URL…')
+    label: (t) =>
+      t('auto.components.sidebar.AddProjectMenu.cloneFromGitHubOrUrl', 'Clone from GitHub or URL…')
   },
   {
     action: 'create',

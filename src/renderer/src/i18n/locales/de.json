@@ -8642,14 +8642,11 @@
           "2ce3f6edf8": "/path/to/destination",
           "b698a4a29d": "https://github.com/user/repo.git",
           "3d4acbe693": "Git-URL",
-          "5b2ea674b1": "Die Git-URL eingeben und einen Speicherort zum Klonen auswählen.",
-          "c05f88a31f": "Von URL klonen",
           "fe8e629fe3": "Zu einem Verzeichnis navigieren und zum Auswählen auf „Auswählen“ klicken.",
           "df8b0e6c22": "Projekt auf SSH-Host hinzugefügt",
           "3e64e8a70d": "Verbindung fehlgeschlagen",
           "32a7256d85": "Klonen",
           "69f5b5380d": "Wird geklont…",
-          "cloneOnHostDescription": "Die Git-URL eingeben und einen Speicherort zum Klonen auf {{value0}} auswählen.",
           "cloneParentFolder": "Übergeordneter Ordner",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "Ordnername",
@@ -9334,8 +9331,6 @@
                 "actions": {
                   "d72789705e": "Mit einem leeren Ordner beginnen",
                   "c709860596": "Neues Projekt erstellen",
-                  "5f9ffac036": "Entferntes Git-Repository klonen",
-                  "7edb8ebe24": "Von URL klonen",
                   "serverSshTitle": "Projekt auf dem SSH-Host dieses Servers",
                   "serverSshAddOnThisComputer": "Von einem Server aus nicht verfügbar. Den SSH-Host auf diesem Computer hinzufügen, um seine Projekte zu öffnen.",
                   "fb4fc5380e": "Lokales Projekt, Git-Repo oder Ordner mit mehreren Repos",
@@ -10002,7 +9997,6 @@
           "projectHost": "Projekt-Host",
           "addRemoteHost": "Remote-Host hinzufügen…",
           "browseFolder": "Ordner durchsuchen…",
-          "cloneFromUrl": "Von URL klonen…",
           "createNewProject": "Neues Projekt erstellen…"
         },
         "AutoNameFailed": {

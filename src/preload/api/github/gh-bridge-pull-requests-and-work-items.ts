@@ -8,6 +8,7 @@ import {
   type GitHubPRRefreshEvent,
   type GitHubPRRefreshReason
 } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { GitHubCloneableRepositoryQuery } from '../../../shared/github/repositories/github-cloneable-repository'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type {
   GitHubWorkItem,
@@ -40,6 +41,8 @@ ipcRenderer.on(PR_REFRESH_BACKEND_READY, (_event, incarnation: string) => {
 
 export const ghPullRequestsAndWorkItemsApi = {
   viewer: () => ipcRenderer.invoke('gh:viewer'),
+  listCloneableRepos: (args?: GitHubCloneableRepositoryQuery) =>
+    ipcRenderer.invoke('gh:listCloneableRepos', args),
   repoSlug: (args: { repoPath: string; repoId?: string }) =>
     ipcRenderer.invoke('gh:repoSlug', args),
   repoUpstream: (args: { repoPath: string; repoId?: string }) =>

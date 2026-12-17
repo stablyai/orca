@@ -15281,14 +15281,11 @@
           "2ce3f6edf8": "/caminho/para/destino",
           "b698a4a29d": "https://github.com/user/repo.git",
           "3d4acbe693": "URL do Git",
-          "5b2ea674b1": "Digite a URL do Git e escolha onde cloná-lo.",
-          "c05f88a31f": "Clonar de URL",
           "fe8e629fe3": "Navegue até um diretório e clique em Selecionar para escolhê-lo.",
           "df8b0e6c22": "Projeto adicionado no host SSH",
           "3e64e8a70d": "Falha na conexão",
           "32a7256d85": "Clonar",
           "69f5b5380d": "Clonando...",
-          "cloneOnHostDescription": "Digite a URL do Git e escolha onde cloná-lo em {{value0}}.",
           "cloneParentFolder": "Pasta pai",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "Nome da pasta",
@@ -15388,8 +15385,6 @@
                 "actions": {
                   "d72789705e": "Iniciar a partir de uma pasta vazia",
                   "c709860596": "Criar novo projeto",
-                  "5f9ffac036": "Clonar um repositório Git remoto",
-                  "7edb8ebe24": "Clonar de URL",
                   "fb4fc5380e": "Projeto local, repositório Git, ou pasta com vários repositórios",
                   "2281fdc8c7": "Navegar pela pasta",
                   "runtimeBrowseDescription": "Repositório Git ou pasta existente neste host",
@@ -16164,7 +16159,6 @@
           "projectHost": "Host do projeto",
           "addRemoteHost": "Adicionar host remoto…",
           "browseFolder": "Procurar pasta…",
-          "cloneFromUrl": "Clonar a partir de URL…",
           "createNewProject": "Criar novo projeto…"
         },
         "AutoNameFailed": {

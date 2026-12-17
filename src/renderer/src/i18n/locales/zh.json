@@ -7608,14 +7608,11 @@
           "2ce3f6edf8": "/路径/到/目的地",
           "b698a4a29d": "https://github.com/user/repo.git",
           "3d4acbe693": "git 网址",
-          "5b2ea674b1": "输入 Git URL 并选择克隆位置",
-          "c05f88a31f": "从 URL 克隆",
           "fe8e629fe3": "导航到目录并单击“选择”以选择它",
           "df8b0e6c22": "添加了远程项目",
           "3e64e8a70d": "连接失败",
           "32a7256d85": "克隆",
           "69f5b5380d": "克隆...",
-          "cloneOnHostDescription": "输入 Git URL，并选择要在 {{value0}} 上克隆到的位置",
           "cloneParentFolder": "父文件夹",
           "remoteCloneParentPlaceholder": "/home/user/projects",
           "cloneFolderName": "文件夹名称",
@@ -8312,8 +8309,6 @@
                 "actions": {
                   "d72789705e": "从空文件夹开始",
                   "c709860596": "创建新项目",
-                  "5f9ffac036": "克隆远程 Git 存储库",
-                  "7edb8ebe24": "从 URL 克隆",
                   "serverSshTitle": "此服务器 SSH 主机上的项目",
                   "serverSshAddOnThisComputer": "无法从服务器使用，请在此电脑上添加该 SSH 主机以打开其项目",
                   "fb4fc5380e": "本地项目、Git 仓库或包含多个仓库的文件夹",
@@ -8997,7 +8992,6 @@
           "projectHost": "项目主机",
           "addRemoteHost": "添加远程主机…",
           "browseFolder": "浏览文件夹…",
-          "cloneFromUrl": "从 URL 克隆…",
           "createNewProject": "创建新项目…"
         },
         "AutoNameFailed": {

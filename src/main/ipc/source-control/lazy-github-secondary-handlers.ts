@@ -47,6 +47,7 @@ const GITHUB_ISSUE_MUTATION_CHANNELS = [
 
 const GITHUB_ACCOUNT_CHANNELS = [
   'gh:viewer',
+  'gh:listCloneableRepos',
   'gh:checkTopoStarred',
   'gh:starTopo',
   'gh:rateLimit',

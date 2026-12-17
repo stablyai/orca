@@ -73,10 +73,13 @@ export function getAddRepoLocalStartActions(
   const clone = {
     kind: 'clone' as const,
     icon: Globe,
-    title: t('auto.components.sidebar.add.repo.local.start.actions.7edb8ebe24', 'Clone from URL'),
+    title: t(
+      'auto.components.sidebar.add.repo.local.start.actions.cloneFromGitHubOrUrl',
+      'Clone from GitHub or URL'
+    ),
     description: t(
-      'auto.components.sidebar.add.repo.local.start.actions.5f9ffac036',
-      'Clone a remote Git repository'
+      'auto.components.sidebar.add.repo.local.start.actions.cloneFromGitHubDescription',
+      'Pick one of your GitHub repositories or paste a Git URL'
     ),
     onClick: onOpenCloneStep
   }
