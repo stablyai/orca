@@ -146,9 +146,9 @@ export class StructuredAgentSessionStatusFeed {
     this.publishRecordNotes(sessionId)
   }
 
-  publishRecordNotes(sessionId: string): void | Promise<void> {
+  publishRecordNotes(sessionId: string, strict = false): void | Promise<void> {
     if (this.deps.sessions.has(sessionId)) {
-      return this.publish(sessionId)
+      return strict ? this.publishQueue.publishRequired(sessionId) : this.publish(sessionId)
     }
     const publication = this.published.get(sessionId)
     const summary =

@@ -92,6 +92,8 @@ export function enterAutomationSeat(store: Store, session: string) {
   return leave
 }
 
+export class BotSwitchStoreRetired extends Error {}
+
 // Group delivery already owns a durable reservation. Leave it pending until the switch releases.
 export async function waitForBotSwitch(store: Store, session: string) {
   const slot = slots.get(store)
@@ -102,13 +104,15 @@ export async function waitForBotSwitch(store: Store, session: string) {
     await pending.released
   }
   if (slot?.stopped) {
-    throw new Error(AGENT_SESSION_WRITE_NOTICE_COPY.botSwitchPending)
+    throw new BotSwitchStoreRetired(AGENT_SESSION_WRITE_NOTICE_COPY.botSwitchPending)
   }
 }
 
 // Retire before the next store can reuse the same journal path. Leave failed
 // transactions on disk for the next owner, without admitting stale waiters.
 export async function stopBotSwitchJournal(store: Store) {
+  // An install timeout can detach startup before recovery registers its slot.
+  await openings.get(store)?.catch(() => undefined)
   const slot = slots.get(store)
   if (!slot) {
     return

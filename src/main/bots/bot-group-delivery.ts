@@ -10,10 +10,7 @@ import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
 import { cutBotGroupThreadTitle } from '../../shared/bots/bot-group-schema'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import {
-  getAgentSessionAttachmentClaimer,
-  getAgentSessionAttachmentStore
-} from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import * as attachments from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { hasAttachmentStoreReference } from './bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
 import { requireStructuredHost } from './bot-chat-session'
@@ -24,7 +21,7 @@ import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns, withRoomReservation } from './bot-group-turn-reservation'
 import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
-import { waitForBotSwitch } from './bot-switch-journal'
+import { BotSwitchStoreRetired, waitForBotSwitch } from './bot-switch-journal'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
@@ -78,9 +75,9 @@ export async function sendBotGroupMessage(
     }
     const images = await admitBotGroupMessageAttachments(
       {
-        store: getAgentSessionAttachmentStore(),
+        store: attachments.getAgentSessionAttachmentStore(),
         local: options.local === true,
-        claim: getAgentSessionAttachmentClaimer(),
+        claim: attachments.getAgentSessionAttachmentClaimer(),
         memberSessionIds: group.members.map((member) => member.sessionId)
       },
       input.text,
@@ -225,6 +222,7 @@ export async function deliverTurn(
   if (context === null || groups.deliveries.has(turn.operationId)) {
     return undefined
   }
+  let retired = false
   groups.deliveries.add(turn.operationId)
   try {
     const host = await requireStructuredHost(groups.runtime)
@@ -265,22 +263,26 @@ export async function deliverTurn(
     }
     return agentSessionSendBodyFingerprint(turn.sessionId, body)
   } catch (error) {
-    recordTurnError(groups, message.id, turn.operationId, error)
+    // No native send was attempted. The next host revalidates the same operation ID.
+    retired = error instanceof BotSwitchStoreRetired
+    if (!retired) {
+      recordTurnError(groups, message.id, turn.operationId, error)
+    }
     return undefined
   } finally {
-    groups.store.delivered([turn.operationId])
     groups.deliveries.delete(turn.operationId)
-    groups.changed(message.groupId)
+    if (!retired) {
+      groups.store.delivered([turn.operationId])
+      groups.changed(message.groupId)
+    }
   }
 }
 
 /** At startup: a crash between reservation and native admission replays the same operation,
  *  never a fresh turn. */
 export function resumePendingGroupDeliveries(groups: BotGroupRuntime): void {
-  if (!groups.runtime.bots.enabled()) {
-    return
-  }
-  for (const { message, turn } of groups.store.pending()) {
+  const pending = groups.runtime.bots.enabled() ? groups.store.pending() : []
+  for (const { message, turn } of pending) {
     void deliverTurn(groups, message, turn)
   }
 }

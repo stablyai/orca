@@ -304,6 +304,14 @@ describe('staged target selection for non-composer wakes', () => {
     await next!.finish(true)
   })
 
+  it('drains journal opening when installation times out before slot registration', async () => {
+    const current = await createIdleRig()
+    const opening = openBotSwitchJournal(current.store, current.root)
+    await stopBotSwitchJournal(current.store)
+    await opening
+    expect(enterBotChat(current.store, SESSION)).toBeNull()
+  })
+
   it('drains a retry before another store can reuse the journal', async () => {
     const current = await createIdleRig()
     const store = current.store

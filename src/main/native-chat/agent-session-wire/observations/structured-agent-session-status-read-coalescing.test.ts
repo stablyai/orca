@@ -161,6 +161,38 @@ function createFakeJournal() {
 }
 
 describe('status observer and work read coalescing', () => {
+  it('holds bot switches when a live status read fails, without rejecting background reads', async () => {
+    const fake = createFakeJournal()
+    const session: StatusFeedSession = {
+      journal: fake.journal,
+      params: {
+        provider: 'claude',
+        location: {
+          executionHostId: 'local',
+          wslDistro: null,
+          workspaceId: 'ws-1',
+          workspaceKind: 'git-worktree'
+        }
+      }
+    }
+    const sessions = new Map<string, StatusFeedSession>([['chat-1', session]])
+    const feed = new StructuredAgentSessionStatusFeed({
+      sessions,
+      getConversation: () => null,
+      now: () => 10_000,
+      logger: { warn: vi.fn(), error: vi.fn() }
+    })
+
+    const strict = feed.publishRecordNotes('chat-1', true)
+    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(1))
+    fake.observerDeferreds[0].deferred.reject(new Error('read failed'))
+    await expect(strict).rejects.toThrow('Bot switch status was not published')
+    const ordinary = feed.publishRecordNotes('chat-1')
+    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(2))
+    fake.observerDeferreds[1].deferred.reject(new Error('read failed'))
+    await ordinary
+  })
+
   it('coalesces 20 rapid status publishes into serial observer reads with no pileup', async () => {
     const fake = createFakeJournal()
     const session: StatusFeedSession = {
