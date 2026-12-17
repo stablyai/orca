@@ -1063,6 +1063,21 @@
       "workspaceCount_one": "{{count}} workspace",
       "workspaceCount_other": "{{count}} workspaces",
       "workspaceListUnavailable": "Workspace list unavailable"
+    },
+    "search": {
+      "placeholder": "Search or start a new session",
+      "start": "Start",
+      "newWorkspace": "New workspace",
+      "newBot": "New bot",
+      "workspaces": "Workspaces",
+      "agents": "Agents",
+      "noResults": "No bots, workspaces or agents match “{{query}}”.",
+      "hint": "Search bots, workspaces and agents on every computer."
+    },
+    "start": {
+      "title": "Start",
+      "sideChatWith": "Side chat with",
+      "allBots": "All bots"
     }
   },
   "hooks": {
