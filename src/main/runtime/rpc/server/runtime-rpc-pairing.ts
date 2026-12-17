@@ -81,7 +81,11 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   }
 
   /** Binds a phone or share device to its Relay credential, in whichever store holds it. */
-  async setRelayDeviceBinding(deviceId: string, binding: RelayDeviceBinding): Promise<boolean> {
+  async setRelayDeviceBinding(
+    deviceId: string,
+    binding: RelayDeviceBinding,
+    assertCurrent?: () => void
+  ): Promise<boolean> {
     const share = this.botShareDevices?.get(deviceId) ?? null
     const phone = share ? null : this.deviceRegistry?.getDevice(deviceId)
     const current =
@@ -107,7 +111,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     }
     const updated =
       (share
-        ? await this.botShareDevices?.setRelayBinding(deviceId, binding)
+        ? await this.botShareDevices?.setRelayBinding(deviceId, binding, assertCurrent)
         : this.deviceRegistry?.setRelayBinding(deviceId, binding)) ?? false
     if (updated) {
       this.mobileRelayPairingProvider?.onDemandStateChanged?.()

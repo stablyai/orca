@@ -84,10 +84,12 @@ export class BotShareDeviceStore {
   /** Rows this build couldn't read, written back as they were: they may be another build's devices. */
   private unparsedRows: unknown[] = []
   private writing: Promise<void> = Promise.resolve()
+  private readonly unclaimed = new WeakSet<BotShareDevice>()
 
   constructor(
     userDataPath: string,
-    private readonly granted: BotShareGranted
+    private readonly granted: BotShareGranted,
+    private readonly ownsStore: () => boolean = () => true
   ) {
     this.path = join(userDataPath, BOT_SHARE_DEVICES_FILENAME)
     this.load()
@@ -99,6 +101,13 @@ export class BotShareDeviceStore {
 
   get(deviceId: string): BotShareDevice | null {
     return this.devices.find((device) => device.deviceId === deviceId) ?? null
+  }
+
+  /** Only the first ask can abandon an ID, and only until another ask or credential claims it. */
+  isUnclaimed(device: BotShareDevice): boolean {
+    return (
+      this.ownsStore() && this.unclaimed.has(device) && !this.get(device.deviceId)?.relayBinding
+    )
   }
 
   lookupDeviceKey(deviceId: string): BotShareDeviceLookup {
@@ -138,14 +147,15 @@ export class BotShareDeviceStore {
     let found: BotShareDevice | undefined
     let added: BotShareDevice | undefined
     await this.save((devices) => {
-      assertCurrent?.()
       found = devices.find(match)
       if (found) {
+        this.unclaimed.delete(found)
         return null
       }
       added = { ...input, deviceId: randomUUID(), pairedAt: Date.now() }
+      this.unclaimed.add(added)
       return [...devices, added]
-    })
+    }, assertCurrent)
     const device = found ?? added
     if (!device) {
       throw new Error('share_device_not_saved')
@@ -171,16 +181,22 @@ export class BotShareDeviceStore {
     await this.save((devices) => devices.filter((device) => device.deviceId !== deviceId))
   }
 
-  async setRelayBinding(deviceId: string, binding: RelayDeviceBinding): Promise<boolean> {
+  async setRelayBinding(
+    deviceId: string,
+    binding: RelayDeviceBinding,
+    assertCurrent?: () => void
+  ): Promise<boolean> {
     let bound = false
-    await this.save((devices) =>
-      devices.map((device) => {
-        if (device.deviceId !== deviceId || binding.relayDeviceId !== deviceId) {
-          return device
-        }
-        bound = true
-        return { ...device, relayBinding: binding }
-      })
+    await this.save(
+      (devices) =>
+        devices.map((device) => {
+          if (device.deviceId !== deviceId || binding.relayDeviceId !== deviceId) {
+            return device
+          }
+          bound = true
+          return { ...device, relayBinding: binding }
+        }),
+      assertCurrent
     )
     return bound
   }
@@ -242,9 +258,18 @@ export class BotShareDeviceStore {
   // write at a time, each from the rows as the last one left them.
   // `update` answers null to leave the file as it is.
   private save(
-    update: (devices: readonly BotShareDevice[]) => BotShareDevice[] | null
+    update: (devices: readonly BotShareDevice[]) => BotShareDevice[] | null,
+    assertCurrent?: () => void
   ): Promise<void> {
+    const shouldPublish = (): boolean => {
+      assertCurrent?.()
+      if (!this.ownsStore()) {
+        throw new Error('share_offer_unavailable')
+      }
+      return true
+    }
     const write = this.writing.then(async () => {
+      shouldPublish()
       if (this.unreadable) {
         throw new Error(`Cannot read ${this.path}; refusing to overwrite it.`)
       }
@@ -254,9 +279,12 @@ export class BotShareDeviceStore {
       }
       const devices = [...next, ...this.unparsedRows]
       await writeSecureFileAsync(this.path, JSON.stringify({ v: 1, devices }, null, 2), {
-        durable: true
+        durable: true,
+        shouldPublish,
+        onPublished: () => {
+          this.devices = next
+        }
       })
-      this.devices = next
     })
     this.writing = write.catch(() => {})
     return write

@@ -1,10 +1,13 @@
 // A server pinned to loopback (SSH-managed orcad) must pair phones through Relay without ever widening its bind (STA-2370).
 import { mkdtempSync, rmSync } from 'node:fs'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import { readRuntimeMetadata } from '../runtime-metadata'
 import { OrcaRuntimeRpcServer } from '../runtime-rpc'
+import { sendRequest } from '../runtime-rpc-test-harness'
 import { createOwnerPairingOffer } from './pairing-offer-requests'
 
 const RELAY_HOST_ID = 'relayHostId00001'
@@ -16,7 +19,7 @@ describe('pairing a loopback-pinned server', () => {
     vi.useRealTimers()
   })
 
-  it('mints a Relay-only mobile offer and keeps listening on loopback', async () => {
+  it('recovers Relay-only pairing on loopback when the original key returns', async () => {
     // Only Date: the offer schema checks invite expiry against now; server timers stay real.
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
@@ -26,7 +29,8 @@ describe('pairing a loopback-pinned server', () => {
       userDataPath,
       enableWebSocket: true,
       wsPort: 0,
-      pinnedBindHost: '127.0.0.1'
+      pinnedBindHost: '127.0.0.1',
+      serveNetworkSources: { allowPublic: false, pairingAddress: null }
     })
     await server.start()
     server.setMobileRelayPairingProvider({
@@ -58,16 +62,23 @@ describe('pairing a loopback-pinned server', () => {
     })
     const noRouteLookup = async (): Promise<null> => null
     try {
-      const relayOffer = await createOwnerPairingOffer(
-        server,
-        { scope: 'mobile', relay: true },
-        noRouteLookup
-      )
-      // Automatic mode is returned only after the Relay invite was minted and bound.
+      const keyFile = join(userDataPath, 'orca-e2ee-keypair.json')
+      const key = await readFile(keyFile)
+      await rm(join(userDataPath, 'orca-runtime.json'))
+      await rm(keyFile)
+      await server.checkRuntimeMetadataOwnership()
+      expect(server.getWebSocketEndpoint()).toBeNull()
+      await writeFile(keyFile, key)
+      const local = readRuntimeMetadata(userDataPath)!
+      const relayOffer = await sendRequest(local.transports[0]!.endpoint, {
+        id: 'offer',
+        method: 'pairing.createOffer',
+        authToken: local.authToken,
+        params: { scope: 'mobile', relay: true }
+      })
       expect(relayOffer).toMatchObject({
-        available: true,
-        endpoint: null,
-        connectionMode: 'automatic'
+        ok: true,
+        result: { available: true, endpoint: null, connectionMode: 'automatic' }
       })
 
       // Without Relay there is no direct route to advertise, so LAN-only refuses instead of widening.

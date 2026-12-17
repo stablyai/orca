@@ -77,7 +77,10 @@ export async function inviteBotShareDevice(
       deps.assertCurrent()
     }
   } catch (error) {
-    deps.revokeRelay(binding)
+    // Relay revokes every credential and invite for this device.
+    if (binding.relayDeviceId === device.deviceId && deps.store.isUnclaimed(device)) {
+      deps.revokeRelay(binding)
+    }
     throw error
   }
   return {

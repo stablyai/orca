@@ -66,7 +66,7 @@ export type AutomaticMobilePairingHost = {
   queuePendingRelayRevokes: (createdByDeviceId?: string) => boolean
   queueRelayDeviceRevoke: (binding: RelayDeviceBinding) => boolean
   queueOrRetainRelayDeviceRevoke: (deviceId: string, binding: RelayDeviceBinding) => void
-  discardPendingDevice: (deviceId: string) => void
+  discardPendingDevice: (deviceId: string, registry?: DeviceRegistry) => void
   superseded: () => PairingOfferUnavailable
 }
 
@@ -80,16 +80,35 @@ function relayMintFailed(relayFailure: MobileRelayMintFailure): PairingOfferUnav
   }
 }
 
-function revokeUnpairedRelayInvite(
+function retireRelayInvite(
   host: AutomaticMobilePairingHost,
+  registry: DeviceRegistry,
   deviceId: string,
-  binding: RelayDeviceBinding
+  binding: RelayDeviceBinding,
+  reusingPending: boolean
 ): void {
-  // Never revoke a deviceId that already authenticated a phone during the async Relay mint.
-  if ((host.getDeviceRegistry()?.getDevice(deviceId)?.lastSeenAt ?? 0) > 0) {
+  // Stop detaches the registry. Either session or another writer may have seen this phone.
+  const current = host.getDeviceRegistry() ?? registry
+  if (
+    binding.relayDeviceId !== deviceId ||
+    registry.getDevice(deviceId)?.lastSeenAt ||
+    current.getDevice(deviceId)?.lastSeenAt
+  ) {
     return
   }
-  host.queueRelayDeviceRevoke(binding)
+  const device = current.listDevices({ fresh: true }).find((row) => row.deviceId === deviceId)
+  if (device?.lastSeenAt) {
+    return
+  }
+  if (reusingPending || !device) {
+    host.queueRelayDeviceRevoke(binding)
+    return
+  }
+  // Discard queues the stored binding before removing a newly created grant.
+  if (!device.relayBinding) {
+    host.queueOrRetainRelayDeviceRevoke(deviceId, binding)
+  }
+  host.discardPendingDevice(deviceId, current)
 }
 
 export async function mintAutomaticMobilePairingOffer(
@@ -118,13 +137,12 @@ export async function mintAutomaticMobilePairingOffer(
   )
   const reusingPending = !needsRotation && pending != null
   const candidateDeviceId = reusingPending ? pending.deviceId : randomUUID()
-  const pendingToken = reusingPending ? pending.token : null
 
   if (!host.getRelayProvider() && host.installRelayProvider) {
     // Bounded: the install waits for the persisted proxy, which has no time limit of its own.
     await withTimeout(host.installRelayProvider(), RELAY_PROVIDER_INSTALL_WAIT_MS, undefined)
   }
-  if (!host.isGenerationCurrent(generation)) {
+  if (!host.isGenerationCurrent(generation) || registry !== host.getDeviceRegistry()) {
     return host.superseded()
   }
   const relayProvider = host.getRelayProvider()
@@ -150,21 +168,14 @@ export async function mintAutomaticMobilePairingOffer(
     console.warn(`[runtime] Failed to create Relay pairing invite: ${relayFailure.code}`)
     return relayMintFailed(relayFailure)
   }
-  const currentRegistry = host.getDeviceRegistry()
-  const pendingDevice = reusingPending ? currentRegistry?.getDevice(candidateDeviceId) : null
-  const pendingStillReusable =
-    !reusingPending ||
-    (pendingDevice != null &&
-      pendingDevice.lastSeenAt === 0 &&
-      !isExpiredPairingOffer(pendingDevice, Date.now()) &&
-      currentRegistry?.matchesDeviceToken(candidateDeviceId, pendingToken!) === true &&
-      currentRegistry?.getMobilePairingConnectionMode(candidateDeviceId) === 'automatic')
-  if (
-    !host.isGenerationCurrent(generation) ||
-    relayProvider !== host.getRelayProvider() ||
-    !pendingStillReusable
-  ) {
-    revokeUnpairedRelayInvite(host, candidateDeviceId, relayPairing.binding)
+  const isCurrent = () =>
+    host.isGenerationCurrent(generation) &&
+    registry === host.getDeviceRegistry() &&
+    relayProvider === host.getRelayProvider()
+  const retire = () =>
+    retireRelayInvite(host, registry, candidateDeviceId, relayPairing.binding, reusingPending)
+  if (!isCurrent()) {
+    retire()
     return host.superseded()
   }
 
@@ -172,10 +183,23 @@ export async function mintAutomaticMobilePairingOffer(
   let offerExpiresAt: number | null = pending?.offerExpiresAt ?? null
   let webClientUrl: string | null = null
   if (reusingPending) {
+    const device = registry
+      .listDevices({ fresh: true })
+      .find((row) => row.deviceId === candidateDeviceId)
+    if (
+      !device ||
+      device.lastSeenAt !== 0 ||
+      isExpiredPairingOffer(device, Date.now()) ||
+      !registry.matchesDeviceToken(candidateDeviceId, pending.token) ||
+      registry.getMobilePairingConnectionMode(candidateDeviceId) !== 'automatic'
+    ) {
+      retire()
+      return host.superseded()
+    }
     // Re-check creator synchronously without re-minting so crossing the reuse margin keeps the offer.
     const postMintPrerequisites = host.validatePrerequisites(args)
     if (!postMintPrerequisites.available) {
-      revokeUnpairedRelayInvite(host, candidateDeviceId, relayPairing.binding)
+      retire()
       return postMintPrerequisites
     }
     directEndpoint = postMintPrerequisites.endpoint
@@ -207,8 +231,7 @@ export async function mintAutomaticMobilePairingOffer(
     offerExpiresAt = direct.offerExpiresAt
     webClientUrl = direct.webClientUrl
     if (!host.storeConnectionMode(candidateDeviceId, 'automatic')) {
-      host.queueOrRetainRelayDeviceRevoke(candidateDeviceId, relayPairing.binding)
-      host.discardPendingDevice(candidateDeviceId)
+      retire()
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
     }
   }
@@ -219,28 +242,22 @@ export async function mintAutomaticMobilePairingOffer(
   } catch (error) {
     console.warn('[runtime] Failed to persist Relay pairing binding:', error)
   }
+  if (!isCurrent() || registry.getDevice(candidateDeviceId)?.lastSeenAt) {
+    retire()
+    return host.superseded()
+  }
   if (!bound) {
-    if ((host.getDeviceRegistry()?.getDevice(candidateDeviceId)?.lastSeenAt ?? 0) === 0) {
-      host.queueOrRetainRelayDeviceRevoke(candidateDeviceId, relayPairing.binding)
-    }
-    if (!reusingPending) {
-      host.discardPendingDevice(candidateDeviceId)
-    }
+    retire()
     return relayMintFailed({
       code: 'relay_binding_failed',
       stage: 'binding_failed',
       message: 'Could not store Relay binding for the pairing device'
     })
   }
-  const deviceToken = host.getDeviceRegistry()?.getSessionToken(candidateDeviceId)
+  const deviceToken = registry.getSessionToken(candidateDeviceId)
   const publicKeyB64 = host.getE2EEPublicKey()
   if (!deviceToken || !publicKeyB64) {
-    if ((host.getDeviceRegistry()?.getDevice(candidateDeviceId)?.lastSeenAt ?? 0) === 0) {
-      host.queueOrRetainRelayDeviceRevoke(candidateDeviceId, relayPairing.binding)
-    }
-    if (!reusingPending) {
-      host.discardPendingDevice(candidateDeviceId)
-    }
+    retire()
     return relayMintFailed({
       code: 'e2ee_key_unavailable',
       stage: 'e2ee_missing',

@@ -76,9 +76,9 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
   async createMobilePairingOffer(args: MobilePairingOfferArgs): Promise<MobilePairingOffer> {
     // Network pairing opts into LAN exposure before advertising a direct endpoint.
     try {
-      if (args.exposure !== 'as-bound') {
-        await this.ensureNetworkExposure()
-      }
+      await (args.exposure === 'as-bound'
+        ? this.ensurePairingListener()
+        : this.ensureNetworkExposure())
     } catch (error) {
       console.error(
         '[runtime] Network exposure failed while creating a mobile pairing offer:',
@@ -232,7 +232,8 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
         queueRelayDeviceRevoke: (binding) => this.queueRelayDeviceRevoke(binding),
         queueOrRetainRelayDeviceRevoke: (deviceId, binding) =>
           this.queueOrRetainRelayDeviceRevoke(deviceId, binding),
-        discardPendingDevice: (deviceId) => this.discardPendingMobilePairingDevice(deviceId),
+        discardPendingDevice: (deviceId, registry) =>
+          this.discardPendingMobilePairingDevice(deviceId, registry),
         superseded: () => this.relayPairingRequestSuperseded()
       },
       args,
@@ -266,8 +267,8 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
   }
 
   /** Drop a never-scanned mobile pending credential after a failed Anywhere mint. */
-  discardPendingMobilePairingDevice(deviceId: string): void {
-    const device = this.deviceRegistry?.getDevice(deviceId)
+  discardPendingMobilePairingDevice(deviceId: string, registry = this.deviceRegistry): void {
+    const device = registry?.getDevice(deviceId)
     if (!device || device.scope !== 'mobile' || device.lastSeenAt !== 0) {
       return
     }
@@ -275,7 +276,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
       return
     }
     try {
-      this.deviceRegistry?.removeDevice(deviceId)
+      registry?.removeDevice(deviceId)
     } catch (error) {
       console.error('[runtime] Failed to drop an unused mobile pairing credential:', error)
     }
