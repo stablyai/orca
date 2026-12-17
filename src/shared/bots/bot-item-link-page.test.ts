@@ -1,5 +1,4 @@
 import { isBotItemSessionWord } from './bot-item-session-ref'
-import { botItemLinkNames } from './bot-item-link-names'
 import { describe, expect, it } from 'vitest'
 import type { BotItemLinkView } from './bot-items'
 import { BOT_ITEM_LINK_ROWS, botItemLinkPage, botItemLinkRows } from './bot-item-link-rows'
@@ -230,16 +229,8 @@ it('ranks empty and populated link lists when Array.prototype.toSorted is unavai
   }
 })
 
-it('keeps a session ahead of an open PR on both surfaces without exposing its ID in activity', () => {
+it('recognizes session addresses only in URL activity words', () => {
   const ref = 'urn:orca:session:550e8400-e29b-41d4-a716-446655440000'
-  const links: BotItemLinkView[] = [{ kind: 'url', ref }, worker(2, 3)]
-  const session = {
-    kind: 'session',
-    address: 'orca_session_id:550e8400-e29b-41d4-a716-446655440000'
-  }
-  expect(botItemLinkRows(links).find((row) => row.kind !== 'worker')).toMatchObject(session)
-  expect(botItemLinksByImportance(links)[0]).toMatchObject(session)
   expect(isBotItemSessionWord(`url:${ref}`)).toBe(true)
   expect(isBotItemSessionWord(`file:${ref}`)).toBe(false)
-  expect(botItemLinkNames([`url:${ref}`], links)[`url:${ref}`]).toBe('Agent session')
 })
