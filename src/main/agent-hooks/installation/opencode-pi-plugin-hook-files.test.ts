@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -40,7 +41,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, writeFile, open }
 })
 
-import { removePluginHookFiles } from './opencode-pi-plugin-hook-files'
+import { findPluginHookFiles, removePluginHookFiles } from './opencode-pi-plugin-hook-files'
 
 const dirs: string[] = []
 const BOM = String.fromCharCode(0xfeff)
@@ -59,6 +60,16 @@ function seedTuiPlugin(): { dir: string; entry: string; href: string } {
   mkdirSync(join(dir, 'plugins', 'orca-opencode-status-tui'), { recursive: true })
   writeFileSync(entry, 'process.env.ORCA_AGENT_HOOK_PORT\n')
   return { dir, entry, href: pathToFileURL(entry).href }
+}
+
+function seedPiExtension(agentDir: string, file: string, managed = true): string {
+  const target = join(agentDir, 'extensions', file)
+  mkdirSync(join(agentDir, 'extensions'), { recursive: true })
+  writeFileSync(
+    target,
+    managed ? '// @orca-managed-pi-extension\nexport default {}\n' : 'export default {}\n'
+  )
+  return target
 }
 
 const removeOpenCodePlugin = (dir: string) =>
@@ -146,4 +157,61 @@ describe('removePluginHookFiles', () => {
       expect(statSync(realPath).mode & 0o777).toBe(0o660)
     }
   )
+
+  it('finds and removes managed Pi extensions in a relocated PI_CODING_AGENT_DIR', async () => {
+    const homeDir = mkdtempSync(join(tmpdir(), 'orca-pi-hook-files-'))
+    dirs.push(homeDir)
+    const customPiDir = join(homeDir, 'custom-pi-agent')
+    const managedFile = seedPiExtension(customPiDir, 'orca-agent-status.ts', true)
+    const userFile = seedPiExtension(customPiDir, 'orca-titlebar-spinner.ts', false)
+    const env = { PI_CODING_AGENT_DIR: customPiDir }
+
+    const found = await findPluginHookFiles({ homeDir, openCodeConfigDir: homeDir, env })
+    expect(found).toEqual([{ agent: 'pi', paths: [managedFile] }])
+
+    const removals = await removePluginHookFiles({ homeDir, openCodeConfigDir: homeDir, env })
+    expect(removals).toEqual([{ agent: 'pi', paths: [managedFile], error: null }])
+    expect(existsSync(managedFile)).toBe(false)
+    expect(existsSync(userFile)).toBe(true)
+  })
+
+  it('finds and removes Prime Agent extensions in PRIME_AGENT_CODING_AGENT_DIR', async () => {
+    const homeDir = mkdtempSync(join(tmpdir(), 'orca-prime-hook-files-'))
+    dirs.push(homeDir)
+    const customPrimeDir = join(homeDir, 'custom-prime-agent')
+    const managedFile = seedPiExtension(customPrimeDir, 'orca-agent-status.ts', true)
+    const env = { PRIME_AGENT_CODING_AGENT_DIR: customPrimeDir }
+
+    const found = await findPluginHookFiles({ homeDir, openCodeConfigDir: homeDir, env })
+    expect(found).toEqual([{ agent: 'prime-agent', paths: [managedFile] }])
+
+    const removals = await removePluginHookFiles({ homeDir, openCodeConfigDir: homeDir, env })
+    expect(removals).toEqual([{ agent: 'prime-agent', paths: [managedFile], error: null }])
+    expect(existsSync(managedFile)).toBe(false)
+  })
+
+  it('deduplicates PI_CODING_AGENT_DIR when it points to the default OMP agent dir', async () => {
+    const homeDir = mkdtempSync(join(tmpdir(), 'orca-omp-dedupe-hook-files-'))
+    dirs.push(homeDir)
+    const defaultOmpDir = join(homeDir, '.omp', 'agent')
+    const managedFile = seedPiExtension(defaultOmpDir, 'orca-agent-status.ts', true)
+    const env = { PI_CODING_AGENT_DIR: defaultOmpDir }
+
+    const found = await findPluginHookFiles({ homeDir, openCodeConfigDir: homeDir, env })
+    expect(found).toEqual([{ agent: 'omp', paths: [managedFile] }])
+
+    const removals = await removePluginHookFiles({ homeDir, openCodeConfigDir: homeDir, env })
+    expect(removals).toEqual([{ agent: 'omp', paths: [managedFile], error: null }])
+    expect(existsSync(managedFile)).toBe(false)
+  })
+
+  it('ignores relative PI_CODING_AGENT_DIR values and keeps default home discovery', async () => {
+    const homeDir = mkdtempSync(join(tmpdir(), 'orca-pi-rel-hook-files-'))
+    dirs.push(homeDir)
+    const defaultPiFile = seedPiExtension(join(homeDir, '.pi', 'agent'), 'orca-agent-status.ts')
+    const env = { PI_CODING_AGENT_DIR: 'relative/pi-agent' }
+
+    const found = await findPluginHookFiles({ homeDir, openCodeConfigDir: homeDir, env })
+    expect(found).toEqual([{ agent: 'pi', paths: [defaultPiFile] }])
+  })
 })
