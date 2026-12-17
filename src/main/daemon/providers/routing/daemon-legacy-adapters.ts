@@ -30,17 +30,14 @@ export type DiscoveredLegacyDaemonEndpoint = {
 async function readPresentArtifactNames(
   runtimeDir: string
 ): Promise<Set<string> | null | 'missing'> {
+  if (process.platform === 'win32') {
+    return null
+  }
   let runtimeEntries: string[]
   try {
     runtimeEntries = await readdir(runtimeDir)
   } catch (error) {
-    if (!hasErrorCode(error, 'ENOENT')) {
-      return null
-    }
-    if (process.platform !== 'win32') {
-      return 'missing'
-    }
-    runtimeEntries = []
+    return hasErrorCode(error, 'ENOENT') ? 'missing' : null
   }
   const names = new Set(runtimeEntries)
   const uid = process.getuid?.()
@@ -104,55 +101,27 @@ export async function discoverLegacyDaemonEndpoints(
     onUnreachable?: (protocolVersion: number) => void
   }
 ): Promise<DiscoveredLegacyDaemonEndpoint[]> {
-  const initialNames = await readPresentArtifactNames(runtimeDir)
-  if (initialNames === 'missing') {
+  const presentNames = await readPresentArtifactNames(runtimeDir)
+  if (presentNames === 'missing') {
     return []
-  }
-  let presentNames = initialNames
-  const livePipes = new Set<number>()
-  // Keep cleanup adjacent to each probe when records exist. Never unlink a late publisher's files.
-  const cleanWindowsStart =
-    process.platform === 'win32' &&
-    initialNames !== null &&
-    !PREVIOUS_DAEMON_PROTOCOL_VERSIONS.some((version) =>
-      hasGenerationArtifact(initialNames, version)
-    )
-  if (cleanWindowsStart) {
-    for (const version of PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
-      if (
-        !options?.skipVersions?.has(version) &&
-        (await probeSocket(getDaemonSocketPath(runtimeDir, version)))
-      ) {
-        livePipes.add(version)
-      }
-    }
-    const refreshed = await readPresentArtifactNames(runtimeDir)
-    presentNames = refreshed === 'missing' ? null : refreshed
-  } else if (process.platform === 'win32') {
-    presentNames = null
   }
   const endpoints: DiscoveredLegacyDaemonEndpoint[] = []
   for (const protocolVersion of PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
     if (options?.skipVersions?.has(protocolVersion)) {
       continue
     }
-    const livePipe = livePipes.has(protocolVersion)
-    if (
-      !livePipe &&
-      presentNames !== null &&
-      !hasGenerationArtifact(presentNames, protocolVersion)
-    ) {
+    if (presentNames !== null && !hasGenerationArtifact(presentNames, protocolVersion)) {
       continue
     }
     const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
     const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
     const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
-    if (!livePipe && !(await probeSocket(socketPath))) {
+    if (!(await probeSocket(socketPath))) {
       // Keep records when the PID probe succeeds: a transient socket failure must not orphan live sessions.
       // Keep unreadable ones too: they are exit proof's only sign that this generation may still run.
       if (await legacyDaemonMayStillRun(runtimeDir, protocolVersion)) {
         options?.onUnreachable?.(protocolVersion)
-      } else if (!cleanWindowsStart) {
+      } else {
         for (const stalePath of [pidPath, tokenPath]) {
           try {
             await unlink(stalePath)

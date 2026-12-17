@@ -49,8 +49,6 @@ export async function hasLiveOrUnprovenDaemonInDir(
       }
     }
   }
-  const verifyRecordsAfterPipes =
-    process.platform === 'win32' && options.checkCurrentSocket !== false && versions.size === 0
   if (options.checkCurrentSocket !== false) {
     versions.add(PROTOCOL_VERSION)
     // Windows named pipes do not appear in runtimeDir listings; probe known previous generations too.
@@ -67,16 +65,10 @@ export async function hasLiveOrUnprovenDaemonInDir(
     [...versions].map(async (version) => {
       const [socketOutcome, pidMayRun] = await Promise.all([
         probeSocketConnect(getDaemonSocketPath(runtimeDir, version)),
-        verifyRecordsAfterPipes ? false : legacyDaemonMayStillRun(runtimeDir, version)
+        legacyDaemonMayStillRun(runtimeDir, version)
       ])
       return !endpointIsProvenDead(socketOutcome) || pidMayRun
     })
   )
-  if (checks.some(Boolean)) {
-    return true
-  }
-  return (
-    verifyRecordsAfterPipes &&
-    hasLiveOrUnprovenDaemonInDir(runtimeDir, { checkCurrentSocket: false })
-  )
+  return checks.some(Boolean)
 }

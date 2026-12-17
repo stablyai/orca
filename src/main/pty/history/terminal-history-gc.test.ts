@@ -215,6 +215,31 @@ describe('history GC live owners', () => {
 })
 
 describe('history GC daemon session folders', () => {
+  it('keeps history on unknown inventory and checks again on the next scan', async () => {
+    const repo = join(userDataDir, 'repo')
+    mkdirSync(repo)
+    const gone = `repo-1::${join(userDataDir, 'gone')}`
+    const dirs = ['stopped1', 'running1'].map((suffix) => {
+      const dir = seedDir(encodeURIComponent(`${gone}@@${suffix}`), { 'scrollback.bin': suffix })
+      const old = new Date(Date.now() - OLD)
+      utimesSync(dir, old, old)
+      return dir
+    })
+    let inventory: Set<string> | null = null
+    const scan = () =>
+      runHistoryGc(new Set([`repo-1::${repo}`]), {
+        localRepoPaths: new Map([['repo-1', repo]]),
+        liveSessionIds: async () => inventory,
+        referencedSessionIds: () => new Set()
+      })
+
+    await scan()
+    expect(dirs.map((dir) => existsSync(dir))).toEqual([true, true])
+    inventory = new Set([`${gone}@@running1`])
+    await scan()
+    expect(dirs.map((dir) => existsSync(dir))).toEqual([false, true])
+  })
+
   it('prunes only stopped sessions of forgotten worktrees whose folder is gone', async () => {
     const workspaces = join(userDataDir, 'workspaces')
     const repoPath = join(userDataDir, 'repo')
