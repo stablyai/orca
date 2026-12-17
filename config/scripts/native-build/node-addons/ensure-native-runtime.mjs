@@ -321,7 +321,8 @@ function loadNativeModule(moduleName) {
     if (
       typeof windowsProcessTree.createKillOnCloseJob !== 'function' ||
       typeof windowsProcessTree.releaseJob !== 'function' ||
-      typeof windowsProcessTree.spawnSuspendedInJob !== 'function'
+      typeof windowsProcessTree.spawnSuspendedInJob !== 'function' ||
+      typeof windowsProcessTree.spawnSuspendedWithJobList !== 'function'
     ) {
       throw new Error('stale build without the kill-on-close job exports; rebuild it')
     }
@@ -335,6 +336,10 @@ function loadNativeModule(moduleName) {
   }
   if (moduleName === '@orca/windows-notifications') {
     require(moduleName).getFocusAssistState()
+    return
+  }
+  if (moduleName === '@orca/windows-power') {
+    require(moduleName).isModernStandbyCapable()
     return
   }
   if (moduleName === '@orca/windows-registry') {

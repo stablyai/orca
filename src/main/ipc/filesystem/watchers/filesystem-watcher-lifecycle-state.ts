@@ -5,7 +5,6 @@ export type LocalWatcherInstallToken = {
   cancelled: boolean
   listeners: Map<number, WebContents>
   abortController: AbortController
-  documentPath?: string
 }
 
 // 'capacity': retry scheduled for capacity, an unavailable root, or a stopped WSL distro.
@@ -14,7 +13,6 @@ export type LocalWatcherInstallResult = 'installed' | 'unavailable' | 'capacity'
 export type LocalWatcherCapacityRetry = {
   listeners: Map<number, WebContents>
   cancelWait: () => void
-  documentPath?: string
 }
 
 // Cache failed roots to suppress repeated creation attempts and error spam on switches.
@@ -23,7 +21,7 @@ export const UNWATCHABLE_ROOT_CACHE_MAX = 256
 export const WATCHER_TEARDOWN_GRACE_MS = 30_000
 
 // Cancelled-install waiters need separate ownership while absent from listener maps.
-export type CancelledInstallWaiter = { token: symbol; sender: WebContents; documentPath?: string }
+export type CancelledInstallWaiter = { token: symbol; sender: WebContents }
 export type CancelledInstallWaiters = Map<string, Map<number, CancelledInstallWaiter>>
 
 export const watcherLifecycleState = {
@@ -50,7 +48,7 @@ export const watcherLifecycleState = {
   pendingLocalInstallPromises: new Map<string, Promise<LocalWatcherInstallResult>>(),
   pendingLocalCapacityRetries: new Map<string, LocalWatcherCapacityRetry>(),
   localSubscribeTimeoutAttempts: new Map<string, number>(),
-  cancelledLocalInstallWaiters: new Map<string, Map<number, CancelledInstallWaiter>>(),
-  // Cancel-only pre-auth document watch tokens; never promoted into suspended removal snapshots.
-  pendingLocalDocumentAuths: new Map<string, Map<number, symbol>>()
+  // Consecutive inotify watch-limit failures per root; each doubles the next wait.
+  localWatchLimitAttempts: new Map<string, number>(),
+  cancelledLocalInstallWaiters: new Map<string, Map<number, CancelledInstallWaiter>>()
 }

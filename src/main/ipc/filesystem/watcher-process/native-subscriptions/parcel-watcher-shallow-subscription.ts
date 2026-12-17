@@ -31,16 +31,13 @@ export function startShallowDirectoryWatcher(
   rootPath: string,
   relativePaths: readonly string[],
   onEvents: (events: ParcelWatcherEvent[]) => void,
-  onError: (error: Error) => void,
-  platform: NodeJS.Platform = process.platform
+  onError: (error: Error) => void
 ): ShallowWatcherSubscription {
-  const foldCase = platform === 'win32'
-  const matchKey = (entry: string): string => (foldCase ? entry.toLowerCase() : entry)
   const pathsByDirectory = new Map<string, Set<string>>()
-  const directoryByKey = new Map<string, string>()
-  const fileNamesByDirectoryKey = new Map<string, Map<string, Set<string>>>()
   for (const relativePath of relativePaths) {
-    const parts = relativePath.split(foldCase ? /[\\/]+/ : /\/+/).filter(Boolean)
+    const parts = relativePath
+      .split(process.platform === 'win32' ? /[\\/]+/ : /\/+/)
+      .filter(Boolean)
     const fileName = parts.pop()
     if (!fileName) {
       continue
@@ -49,18 +46,6 @@ export function startShallowDirectoryWatcher(
     const fileNames = pathsByDirectory.get(parent) ?? new Set<string>()
     fileNames.add(fileName)
     pathsByDirectory.set(parent, fileNames)
-    if (parent !== '') {
-      directoryByKey.set(matchKey(parent), parent)
-    }
-    let lookup = fileNamesByDirectoryKey.get(parent)
-    if (!lookup) {
-      lookup = new Map<string, Set<string>>()
-      fileNamesByDirectoryKey.set(parent, lookup)
-    }
-    const key = matchKey(fileName)
-    const registered = lookup.get(key) ?? new Set<string>()
-    registered.add(fileName)
-    lookup.set(key, registered)
   }
 
   const watchers = new Map<string, FSWatcher>()
@@ -96,7 +81,7 @@ export function startShallowDirectoryWatcher(
       void closeFileSystemWatcher(existing)
     }
     const directoryPath = join(rootPath, parent)
-    const isDirectoryDeleted = watchedDirectoryDeletionCheck(directoryPath, platform)
+    const isDirectoryDeleted = watchedDirectoryDeletionCheck(directoryPath)
     try {
       const watcher = watch(directoryPath, { persistent: false }, (eventType, fileName) => {
         if (disposed) {
@@ -121,19 +106,16 @@ export function startShallowDirectoryWatcher(
           emitUpdates(parent, fileNames)
           return
         }
-        const key = matchKey(name)
-        const matchedDir = parent === '' ? directoryByKey.get(key) : undefined
-        if (matchedDir) {
-          const nestedNames = pathsByDirectory.get(matchedDir)
+        if (parent === '' && pathsByDirectory.has(name)) {
+          const nestedNames = pathsByDirectory.get(name)
           if (nestedNames) {
             // Rename may replace the directory inode; discard the old binding.
-            watchDirectory(matchedDir, nestedNames, eventType === 'rename')
-            emitUpdates(matchedDir, nestedNames)
+            watchDirectory(name, nestedNames, eventType === 'rename')
+            emitUpdates(name, nestedNames)
           }
         }
-        const matchedFiles = fileNamesByDirectoryKey.get(parent)?.get(key)
-        if (matchedFiles) {
-          emitUpdates(parent, matchedFiles)
+        if (fileNames.has(name)) {
+          emitUpdates(parent, [name])
         }
       })
       watcher.on('error', (error) => {

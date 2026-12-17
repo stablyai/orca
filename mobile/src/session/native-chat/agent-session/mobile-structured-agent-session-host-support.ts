@@ -26,6 +26,7 @@ import {
   AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_RESUME_RUNTIME_CAPABILITY,
   AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY,
@@ -112,6 +113,8 @@ export type StructuredAgentSessionHostSupport = {
   usageLimitAutoContinue: boolean
   /** The host takes "Don't continue" from a phone. */
   usageLimitContinueCancel: boolean
+  /** The host takes re-enabling a cancelled automatic continue from a phone. */
+  usageLimitContinueResume: boolean
   /** A send may name the usage-limit cut it continues. */
   sendUsageLimitContinuation: boolean
   /** The host saves Skip on an async question card for every device. */
@@ -208,6 +211,9 @@ export function structuredAgentSessionHostSupport(
     ),
     usageLimitContinueCancel: capabilities.includes(
       AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY
+    ),
+    usageLimitContinueResume: capabilities.includes(
+      AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_RESUME_RUNTIME_CAPABILITY
     ),
     sendUsageLimitContinuation: capabilities.includes(
       AGENT_SESSION_SEND_USAGE_LIMIT_CONTINUATION_RUNTIME_CAPABILITY

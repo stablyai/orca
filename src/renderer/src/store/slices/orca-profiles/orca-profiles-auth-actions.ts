@@ -11,6 +11,19 @@ import type {
   SignOutCurrentOrcaProfileResult
 } from '../../../../../shared/orca-profiles/orca-profiles'
 import type { AppState } from '../../types'
+import { SIGN_IN_FAILED_TOAST_ID } from './orca-sign-in-failed-toast-id'
+
+function showSignInFailedToast(description: string): void {
+  toast.error(
+    translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
+    {
+      id: SIGN_IN_FAILED_TOAST_ID,
+      // Why: it lands while the person is still in the browser, so it waits for them.
+      duration: Infinity,
+      description
+    }
+  )
+}
 
 export type OrcaProfilesAuthActions = {
   createCloudLinkedOrcaProfile: (args: {
@@ -85,6 +98,11 @@ export const createOrcaProfilesAuthActions: StateCreator<
         if (attempt < appliedConnectAttempt) {
           return result
         }
+        // Why: a new failure updates the toast in place; dismissing first can swallow it mid-exit.
+        // A superseded attempt's late result must not clear a newer attempt's failure.
+        if (attempt === nextConnectAttempt && result.status !== 'failed') {
+          toast.dismiss(SIGN_IN_FAILED_TOAST_ID)
+        }
         const alreadyConnected = get().orcaProfileAuthStatus?.state === 'connected'
         set({
           orcaProfileAuthStatus: result.auth,
@@ -121,12 +139,8 @@ export const createOrcaProfilesAuthActions: StateCreator<
           !alreadyConnected &&
           result.auth.state !== 'connected'
         ) {
-          toast.error(
-            translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
-            {
-              description:
-                hostCopyCodeText(result.errorCode, translate, result.errorParams) ?? result.error
-            }
+          showSignInFailedToast(
+            hostCopyCodeText(result.errorCode, translate, result.errorParams) ?? result.error
           )
         }
         return result
@@ -136,12 +150,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
           attempt >= appliedConnectAttempt &&
           get().orcaProfileAuthStatus?.state !== 'connected'
         ) {
-          toast.error(
-            translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
-            {
-              description: readIpcErrorDetail(err) ?? String(err)
-            }
-          )
+          showSignInFailedToast(readIpcErrorDetail(err) ?? String(err))
         }
         return null
       }
@@ -188,6 +197,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
     signOutCurrentOrcaProfile: async (options) => {
       nextConnectAttempt += 1
       appliedConnectAttempt = nextConnectAttempt
+      toast.dismiss(SIGN_IN_FAILED_TOAST_ID)
       try {
         const result = await window.api.orcaProfiles.signOutCurrent()
         set({

@@ -9,8 +9,6 @@ import {
   watcherLifecycleState
 } from './filesystem-watcher-lifecycle-state'
 import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
-import { forgetLocalWatchPauseState } from './filesystem-watcher-pause-state'
-import { isDocumentWatcherKey } from './filesystem-watcher-paths'
 import { captureWatcherSenderLifetime } from './filesystem-watcher-sender-lifetime'
 
 export function rememberUnwatchableRoot(rootKey: string): void {
@@ -89,13 +87,15 @@ function cleanupInFlightLocalInstallsForSender(senderId: number): void {
     if (token.listeners.size === 0) {
       token.cancelled = true
       token.abortController.abort()
-      watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
+      clearLocalSetupAttempts(rootKey)
     }
   }
   for (const [rootKey, retry] of watcherLifecycleState.pendingLocalCapacityRetries) {
     retry.listeners.delete(senderId)
     if (retry.listeners.size === 0) {
-      clearLocalCapacityRetry(rootKey)
+      retry.cancelWait()
+      watcherLifecycleState.pendingLocalCapacityRetries.delete(rootKey)
+      clearLocalSetupAttempts(rootKey)
     }
   }
 }
@@ -110,14 +110,16 @@ export function takeLocalCapacityRetryListeners(rootKey: string): WebContents[] 
   return [...retry.listeners.values()].filter((listener) => !listener.isDestroyed())
 }
 
+export function clearLocalSetupAttempts(rootKey: string): void {
+  watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
+  watcherLifecycleState.localWatchLimitAttempts.delete(rootKey)
+}
+
 export function clearLocalCapacityRetry(rootKey: string): void {
   const retry = watcherLifecycleState.pendingLocalCapacityRetries.get(rootKey)
   retry?.cancelWait()
   watcherLifecycleState.pendingLocalCapacityRetries.delete(rootKey)
-  watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
-  if (isDocumentWatcherKey(rootKey)) {
-    forgetLocalWatchPauseState(rootKey)
-  }
+  clearLocalSetupAttempts(rootKey)
 }
 
 export function addLocalWatchListener(rootKey: string, sender: WebContents): void {
@@ -132,12 +134,11 @@ export function addLocalWatchListener(rootKey: string, sender: WebContents): voi
 export function addCancelledInstallWaiter(
   waitersByKey: CancelledInstallWaiters,
   key: string,
-  sender: WebContents,
-  documentPath?: string
+  sender: WebContents
 ): symbol {
   const token = Symbol('cancelled-install-wait')
   const waiters = waitersByKey.get(key) ?? new Map<number, CancelledInstallWaiter>()
-  waiters.set(sender.id, { token, sender, ...(documentPath ? { documentPath } : {}) })
+  waiters.set(sender.id, { token, sender })
   waitersByKey.set(key, waiters)
   return token
 }
@@ -175,12 +176,6 @@ export function registerWatcherSenderCleanup(sender: WebContents): AbortSignal {
 }
 
 function cleanupLocalWatchersForSender(senderId: number): void {
-  for (const [key, tokens] of watcherLifecycleState.pendingLocalDocumentAuths) {
-    tokens.delete(senderId)
-    if (tokens.size === 0) {
-      watcherLifecycleState.pendingLocalDocumentAuths.delete(key)
-    }
-  }
   for (const key of Array.from(watcherLifecycleState.cancelledLocalInstallWaiters.keys())) {
     forgetCancelledInstallWaiter(watcherLifecycleState.cancelledLocalInstallWaiters, key, senderId)
   }
@@ -205,9 +200,6 @@ function cleanupLocalWatchersForSender(senderId: number): void {
       cancelLocalBatchFlush(watchedRoot)
       trackDetachedLocalUnsubscribe(key, watchedRoot)
       watcherLifecycleState.watchedRoots.delete(key)
-      if (isDocumentWatcherKey(key)) {
-        forgetLocalWatchPauseState(key)
-      }
     }
   }
 }
