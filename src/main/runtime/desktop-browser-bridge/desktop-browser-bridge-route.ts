@@ -4,6 +4,7 @@ import path from 'node:path'
 import { BrowserError } from '../../browser/browser-error'
 import { assertUploadFilesExist } from '../../browser/cdp/input/browser-upload-files'
 import {
+  DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES,
   DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
@@ -108,14 +109,14 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     delete params.worktree
   }
   const hostFiles = await hostFileTransfer(forwardedMethod, params)
-  // After every await: forward picks the newest attachment, which may have changed by now.
+  // Select after the last await: another desktop can attach while resolving workspace or files.
+  const { enforcesExpectUrl, capabilities } = options.registry.forwardingCapabilities()
+  const declares = (capability: string): boolean => capabilities?.includes(capability) === true
   if (
     params.expectUrl !== undefined &&
-    (!options.registry.newestAttachmentEnforcesExpectUrl() ||
+    (!enforcesExpectUrl ||
       (forwardedMethod === 'browser.mouseClick' &&
-        !options.registry.newestAttachmentDeclares(
-          DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
-        )))
+        !declares(DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY)))
   ) {
     throw new BrowserError(
       BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
@@ -126,7 +127,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   if (
     forwardedMethod === 'browser.tabCreate' &&
     params.activate === true &&
-    !options.registry.newestAttachmentDeclares(DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY)
+    !declares(DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY)
   ) {
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
@@ -136,9 +137,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   // Older desktops lack neutral cancellation on revocation (and strip inline x/y on mouseDown/Up).
   if (
     forwardedMethod === 'browser.mouseClick' &&
-    !options.registry.newestAttachmentDeclares(
-      DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
-    )
+    !declares(DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY)
   ) {
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
@@ -148,16 +147,15 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   if (
     (forwardedMethod === 'browser.mouseDown' || forwardedMethod === 'browser.mouseUp') &&
     (params.x !== undefined || params.y !== undefined) &&
-    !options.registry.newestAttachmentDeclares(
-      DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
-    )
+    !declares(DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY)
   ) {
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
       'The Orca desktop sharing its browser is too old for positioned mouse down/up. Update Orca on that desktop or run `orca mouse move` first.'
     )
   }
-  if (!options.registry.newestAttachmentServes(forwardedMethod)) {
+  const required = DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES.get(forwardedMethod)
+  if (required && !declares(required)) {
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
       `The Orca desktop sharing its browser is too old to run ${method} for this host. Update Orca on that desktop.`
