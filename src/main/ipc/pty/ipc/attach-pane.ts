@@ -11,54 +11,14 @@ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { resolvePtyExecutionHost } from '../provider/registry'
 import { isClosedPaneRefusal } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { attachViewAfterHiddenStart } from '../pane/attach-only-view'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
-import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { getPtyHostBindings } from '../pty-host-bindings'
-import { resolveStablePaneOwner } from '../pane/stable-owner'
-import { resolveEarlyPaneKey } from '../pane/spawn-pane-coordinates'
 import { runPtyIpcSpawn } from './spawn-run'
 import type { PtySpawnIpcDeps } from './spawn-types'
 
-const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
+import { mayAttachPty } from './pane-authority'
 
-export function mayAttachPty(
-  deps: PtySpawnIpcDeps,
-  event: IpcMainInvokeEvent | undefined,
-  id: string,
-  pane: Parameters<typeof resolveEarlyPaneKey>[0]
-): boolean {
-  const holders = deps.ptyWindowHolders
-  if (!event || !holders) {
-    return true
-  }
-  if (!holders.resolveSlotForSender(event.sender)) {
-    return false
-  }
-  const ownership = deps.runtime?.windowOwnership
-  // Before the first bind, the main delivery slot says nothing about who owns a saved pane.
-  if (
-    ownership &&
-    !ownership.hasPtyBinding(id) &&
-    holders.resolveSlot(id) === holders.getDefaultSlot()
-  ) {
-    const target = spawnWorktreeTarget(pane.worktreeId, pane.connectionId)
-    const owner = resolveStablePaneOwner(
-      deps.runtime,
-      deps.store,
-      resolveEarlyPaneKey(pane),
-      pane.worktreeId,
-      pane.connectionId
-    )
-    if (target && owner?.ptyId === id) {
-      const ws = workspaceIdentityOf(target.hostId, target.id)
-      return (
-        getPtyHostBindings().windowKeyOfSender?.(event.sender) ===
-        ownership.groups.ownerOfTab(ws, owner.tabId)
-      )
-    }
-  }
-  return holders.isHoldingOrUnheldFullWindowEvent(event, id)
-}
+export { mayAttachPty } from './pane-authority'
+
+const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
 export async function attachPaneView(
   deps: PtySpawnIpcDeps,

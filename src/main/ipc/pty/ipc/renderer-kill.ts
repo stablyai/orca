@@ -10,7 +10,10 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { TerminalIntentionalStopKind } from '../../../runtime/terminal/stop/terminal-intentional-stops'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { TerminalSessionOwnerUnverifiedError } from '../../../daemon/protocol/daemon-errors'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { capturePtyControlTarget } from '../provider/control-target'
+import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
 import {
   getProviderForPty,
   getPtySshConnectionId,
@@ -45,27 +48,27 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
   getPtyIpc().handle(
     'pty:kill',
     async (event, args: { id: string; keepHistory?: boolean; replaced?: boolean }) => {
-      const authority = captureKillAuthority(deps.ptyWindowHolders, event, args?.id, 'pty:kill')
+      const authority = captureKillAuthority(deps, event, args?.id, 'pty:kill')
       if (typeof authority === 'string') {
         return
       }
-      const resolved = authority.target ? { ...args, id: authority.target } : args
-      return stopRendererOwnedPty(deps, resolved, () => {
+      const validate = () => {
         if (!authority.valid()) {
           throw new Error('terminal_pane_owner_changed')
         }
-      })
+      }
+      if (authority.handoff) {
+        await authority.handoff
+        validate()
+      }
+      const resolved = authority.target ? { ...args, id: authority.target } : args
+      return stopRendererOwnedPty(deps, resolved, validate)
     }
   )
   getPtyIpc().handle(
     'pty:killFenced',
     async (event, args: PtyFencedTerminationRequest | undefined) => {
-      const authority = captureKillAuthority(
-        deps.ptyWindowHolders,
-        event,
-        args?.id,
-        'pty:killFenced'
-      )
+      const authority = captureKillAuthority(deps, event, args?.id, 'pty:killFenced')
       if (typeof authority === 'string') {
         return { outcome: 'refused', reason: authority } satisfies PtyFencedTerminationOutcome
       }
@@ -131,6 +134,7 @@ async function stopRendererOwnedPtyAs(
     // Runtime handles belong to terminal.close; unowned routing could target a local provider.
     throw new Error('Invalid PTY provider id')
   }
+  const current = capturePtyControlTarget(args.id, true)
   const settleStop = intentionalStop
     ? deps.runtime?.intentionalPtyStops?.mark(
         args.id,
@@ -144,7 +148,7 @@ async function stopRendererOwnedPtyAs(
     stopped = true
   } finally {
     settleStop?.(stopped)
-    if (!stopped) {
+    if (!stopped && current()) {
       // The failed shutdown left the process running.
       deps.runtime?.clearPtyStopRequest?.(args.id)
     }
@@ -184,6 +188,14 @@ async function stopRendererOwnedPtyProcess(
     return
   }
   const shutdownProvider = provider ?? getProviderForPty(args.id)
+  if (
+    shutdownProvider instanceof LocalPtyProvider &&
+    !ptyOwnership.has(args.id) &&
+    !shutdownProvider.hasPty(args.id)
+  ) {
+    throw new TerminalSessionOwnerUnverifiedError(args.id)
+  }
+  const retiring = capturePtyControlTarget(args.id)
   const stoppingIncarnationId = ptyIncarnationById.get(args.id)
   let proof: PtyExitProof
   try {
@@ -203,7 +215,7 @@ async function stopRendererOwnedPtyProcess(
     proof = PtyExitProof.from('absent', stoppingIncarnationId)
   }
   // Some shutdown paths omit onExit; idempotent cleanup must cover them too.
-  const incarnationId = finishPtyShutdown(args.id, connectionId, store, proof)
+  const incarnationId = retiring() ? finishPtyShutdown(args.id, connectionId, store, proof) : null
   if (proof.source !== 'exit-observed') {
     publishSyntheticExit(deps, args.id, -1, incarnationId, proof)
   }

@@ -1,4 +1,5 @@
-import { PtyInputQueue } from './input-queue'
+import { PtyInputQueue, capturePtyTarget } from './input-queue'
+import { capturePtyControlTarget } from './provider/control-target'
 import { installPtyRendererGeometry } from './ipc/renderer-geometry'
 import { installPtyRendererInput } from './ipc/renderer-input'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
@@ -65,7 +66,7 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
   installPtyRendererInput(renderer, () => loaded!.session)
   let invalidateTail: PtyRuntimeControllerDeps['invalidateHiddenRendererPtyTail']
   installPtyRendererGeometry(renderer, (id) => invalidateTail?.(id))
-  const channels = createLazyPtyChannels(windows, args, load, () => !!loading, reportError)
+  const channels = createLazyPtyChannels(windows, args, startup, load, () => !!loading, reportError)
 
   function load(): Promise<Loaded> {
     if (isHostShuttingDown()) {
@@ -134,6 +135,25 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
     }
   }
 
+  function dispatchExit(id: string, deliver: (session: PtyIpcSession) => void): void {
+    const stillRetired = capturePtyTarget(id)
+    dispatch(({ session }) => {
+      if (stillRetired()) {
+        deliver(session)
+      }
+    })
+  }
+
+  async function control<T>(
+    id: string,
+    run: (controller: PtySessionController) => Promise<T>,
+    refused: T
+  ): Promise<T> {
+    const current = capturePtyControlTarget(id, true)
+    const { controller } = await load()
+    return current() ? run(controller) : refused
+  }
+
   // Upgrade the same object so outstanding pane claims and inventory generations stay valid.
   const providerDeps = {
     runtime: args.runtime,
@@ -144,9 +164,9 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
     shutdownProviderAndDetectExit,
     retiredRejectedPtyIds: new Map<string, NodeJS.Timeout>(),
     rememberSyntheticKillExit: (id, incarnation) =>
-      dispatch(({ session }) => session.rememberSyntheticKillExit(id, incarnation)),
+      dispatchExit(id, (session) => session.rememberSyntheticKillExit(id, incarnation)),
     sendPtyExitToRenderer: (event) =>
-      dispatch(({ session }) => session.sendPtyExitToRenderer(event))
+      dispatchExit(event.id, (session) => session.sendPtyExitToRenderer(event))
   } satisfies Partial<PtyRuntimeControllerDeps> & Pick<PtyIpcSession, 'inputQueue'>
   const runtimeController = installPtyProviderController(
     providerDeps,
@@ -156,11 +176,13 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
       attach: (id) => load().then(({ controller }) => controller.attach(id)),
       prepareCodexAccountRestart: (opts) =>
         load().then(({ controller }) => controller.prepareCodexAccountRestart(opts)),
-      stopAndWait: (id, opts) => load().then(({ controller }) => controller.stopAndWait(id, opts)),
+      stopAndWait: (id, opts) =>
+        control(id, (controller) => controller.stopAndWait(id, opts), false),
       retireRejectedPty: (...params) =>
         dispatch(({ controller }) => controller.retireRejectedPty(...params)),
-      clearBuffer: (id) => load().then(({ controller }) => controller.clearBuffer(id)),
-      resetInputModes: (id) => load().then(({ controller }) => controller.resetInputModes(id)),
+      clearBuffer: (id) => control(id, (controller) => controller.clearBuffer(id), undefined),
+      resetInputModes: (id) =>
+        control(id, (controller) => controller.resetInputModes(id), undefined),
       serializeBuffer: (id, opts) =>
         load().then(({ controller }) => controller.serializeBuffer(id, opts))
     },

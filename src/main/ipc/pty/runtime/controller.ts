@@ -8,12 +8,19 @@ import {
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { spawnPtyFromRuntimeController } from './spawn'
 import { retireRejectedPtyFromRuntimeController, stopAndWaitPtyFromRuntimeController } from './kill'
+import { capturePtyControlTarget } from '../provider/control-target'
+import { getProviderForPty, localProvider, resolvePtyExecutionHost } from '../provider/registry'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { isRendererViewShowingPty, ptySizes } from '../delivery/visibility-state'
+import { isHiddenRendererPty } from '../delivery/pty-hidden-delivery-gate'
+import { hideRuntimeOwnedRendererDelivery } from './spawn-hidden-delivery'
+import { seedAttachedRuntimeTerminal } from './seed-attached-runtime-terminal'
 import {
-  attachPtyFromRuntimeController,
-  clearBufferFromRuntimeController,
-  resetInputModesFromRuntimeController
-} from './operations'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+  getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
 export type PtySessionController = Required<
   Pick<
@@ -35,6 +42,32 @@ export function createPtySessionController(deps: PtyRuntimeControllerDeps): PtyS
   // As pty:spawn does: a local start waits out startup and any daemon restart, so it reaches the new daemon.
   const awaitLocalPtyStartup = async (connectionId: string | null | undefined): Promise<void> => {
     await deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(connectionId))
+  }
+  const updateTerminal = async (
+    ptyId: string,
+    operation: 'clearBuffer' | 'resetInputModes'
+  ): Promise<void> => {
+    const current = capturePtyControlTarget(ptyId, true)
+    const startup = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
+    if (startup) {
+      await startup
+    }
+    if (!current()) {
+      return
+    }
+    // Reset both views so mobile resubscribe cannot restore stale state.
+    deps.invalidateHiddenRendererPtyTail?.(ptyId)
+    const window = deps.resolvePtyHolderWindow?.(ptyId)
+    if (window && !window.isDestroyed() && windowHearsPty(ptyId)) {
+      const channel =
+        operation === 'clearBuffer' ? 'pty:clearBuffer:request' : 'pty:resetInputModes:request'
+      window.webContents.send(channel, { ptyId })
+    }
+    try {
+      await getProviderForPty(ptyId)[operation](ptyId)
+    } catch {
+      /* best effort: the renderer reset still applies with older providers */
+    }
   }
   return {
     prepareCodexAccountRestart: async (args) => {
@@ -85,11 +118,52 @@ export function createPtySessionController(deps: PtyRuntimeControllerDeps): PtyS
     retireRejectedPty: (ptyId, stopConfirmed, incarnationId) =>
       retireRejectedPtyFromRuntimeController(deps, ptyId, stopConfirmed, incarnationId),
     stopAndWait: (ptyId, opts) => stopAndWaitPtyFromRuntimeController(deps, ptyId, opts),
-    clearBuffer: (ptyId) => clearBufferFromRuntimeController(deps, ptyId),
-    resetInputModes: (ptyId) => resetInputModesFromRuntimeController(deps, ptyId),
+    clearBuffer: (ptyId) => updateTerminal(ptyId, 'clearBuffer'),
+    resetInputModes: (ptyId) => updateTerminal(ptyId, 'resetInputModes'),
     serializeBuffer: (ptyId, opts) => {
       // Mobile needs exact screen state and geometry before rendering live TUI output.
       return requestSerializedBuffer(ptyId, opts)
     }
+  }
+}
+
+async function attachPtyFromRuntimeController(
+  deps: PtyRuntimeControllerDeps,
+  ptyId: string
+): Promise<boolean> {
+  if (resolvePtyExecutionHost(ptyId) !== LOCAL_EXECUTION_HOST_ID) {
+    return false
+  }
+  let provider: IPtyProvider
+  try {
+    provider = getProviderForPty(ptyId)
+  } catch {
+    return false
+  }
+  if (provider !== localProvider || provider instanceof LocalPtyProvider) {
+    return false
+  }
+  // A pane's own hidden claim stays its own; a reveal or exit clears main's.
+  if (!isRendererViewShowingPty(ptyId) && !isHiddenRendererPty(ptyId)) {
+    hideRuntimeOwnedRendererDelivery(deps, ptyId)
+  }
+  try {
+    const sequenceBeforeProviderAttach = deps.runtime?.getPtyOutputSequence?.(ptyId) ?? 0
+    const sizeBeforeAttach = ptySizes.get(ptyId)
+    const attachResult = await provider.attach(ptyId)
+    if (attachResult?.providerSequence) {
+      deps.runtime?.synchronizePtyOutputSequenceFromProvider?.(
+        ptyId,
+        attachResult.providerSequence,
+        sequenceBeforeProviderAttach
+      )
+    }
+    if (attachResult) {
+      seedAttachedRuntimeTerminal(deps.runtime, attachResult, sizeBeforeAttach)
+    }
+    deps.syncPtyBackgroundedDelivery?.(ptyId, 'main-attach')
+    return true
+  } catch {
+    return false
   }
 }

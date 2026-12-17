@@ -49,11 +49,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     assertAgentPromptRequestActive(observationSignal)
     this.assertAgentPromptGeneration(ptyId, generation)
     const lifecycleSignal = this.getPtyLifecycleSignal(ptyId)
-    const { deliverySignal, admissionSignal } = createAgentPromptSignals(
-      observationSignal,
-      options.signal,
-      lifecycleSignal
-    )
+    const signals = createAgentPromptSignals(observationSignal, options.signal, lifecycleSignal)
+    const { deliverySignal, admissionSignal } = signals
     const incarnationId = this.ptysById.get(ptyId)?.incarnationId
     const permission = await this.createAgentPromptPermissionGuard(
       handle,
@@ -76,6 +73,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       incarnationId,
       options
     )
+    let canSubmit: (() => boolean) | undefined
     let baseline!: AgentPromptActivity
     let pastedAt = 0
     let pasteWrites = 0
@@ -85,13 +83,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     let activeWrite: ResolvedTerminalAgentPromptWrite
     let stagedFilePath: string | null = null
     let renderGate: ReturnType<typeof this.createAgentPromptRenderGate> = null
-    const ensurePermissionSafe = (): Promise<void> | null => {
+    const checkPermission = () => {
       assertWritable(admissionSignal)
-      const catchUp = permission.checkSafe()
-      if (!catchUp) {
-        return null
-      }
-      return catchUp.then(() => {
+      return permission.checkSafe()?.then(() => {
         assertWritable(admissionSignal)
         permission.assertSafe()
       })
@@ -106,7 +100,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     }
     try {
       await beforeWrite(admissionSignal)
-      const prepSafe = ensurePermissionSafe()
+      const prepSafe = checkPermission()
       if (prepSafe) {
         await prepSafe
       }
@@ -122,13 +116,13 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         admissionSignal
       )
       stagedFilePath = activeWrite.filePath
-      const pasteSafe = ensurePermissionSafe()
+      const pasteSafe = checkPermission()
       if (pasteSafe) {
         await pasteSafe
       }
       renderGate = createArmedRenderGate()
-      const write = (data: string) =>
-        this.ptyController?.write(ptyId, data, options.inputKind) ?? false
+      const write = (data: string, canDispatch?: () => boolean) =>
+        this.ptyController?.write(ptyId, data, options.inputKind, canDispatch) ?? false
       const initialWrite = submitWithPaste
         ? activeWrite.pastePayload + AGENT_PROMPT_SUBMIT
         : activeWrite.pastePayload
@@ -197,7 +191,10 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
               assertTerminalInputAdmitted(this, ptyId, options.inputSource)
               return write(activeWrite.pastePayload)
             },
-            writeSubmit: write,
+            writeSubmit: (bytes, guard) => {
+              canSubmit = guard
+              return write(bytes, guard)
+            },
             onSubmitWritten: options.onSubmitWritten
           }))
       }
@@ -229,6 +226,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
               baseline,
               readActivity,
               assertWritable: () => assertWritable(admissionSignal),
+              canSubmit,
               prompt: activeWrite.prompt,
               heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
                 writeHostPlatform,

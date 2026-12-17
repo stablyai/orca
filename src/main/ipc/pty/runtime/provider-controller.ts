@@ -83,11 +83,11 @@ export function installPtyProviderController(
       await deps.getLocalPtyStartupPromise(LOCAL_EXECUTION_HOST_ID)
       return resumeLocalAutomaticWork(getLocalPtyProvider(), preview)
     },
-    write: (ptyId, data, inputKind) => {
+    write: (ptyId, data, inputKind, canDispatch) => {
       if (onActivity?.() === false) {
         return false
       }
-      return writePtyFromRuntimeController(deps, ptyId, data, inputKind)
+      return writePtyFromRuntimeController(deps, ptyId, data, inputKind, canDispatch)
     },
     writeWithSettlement: (ptyId, data, inputKind) => {
       return writePtyFromRuntimeController(deps, ptyId, data, inputKind, {

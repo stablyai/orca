@@ -1,4 +1,5 @@
 import { capturePtyTarget } from '../input-queue'
+import { captureReplacementAuthority } from './pane-authority'
 import { captureKillAuthority } from './kill-authority'
 import { getDaemonProvider } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import type { installIdlePtyWindows } from '../delivery/idle-pty-windows'
@@ -6,7 +7,7 @@ import {
   getPtyRendererDeliveryDebugSnapshot,
   resetPtyRendererDeliveryDebug
 } from '../delivery/debug'
-import type { InstallPtyIpcArgs } from '../pty-bootstrap'
+import type { InstallPtyIpcArgs, installPtyBootstrap } from '../pty-bootstrap'
 import {
   getPtyIpc,
   getPtyHostBindings,
@@ -20,7 +21,8 @@ type On = Parameters<PtyIpcSurface['on']>[1]
 
 export function createLazyPtyChannels(
   windows: ReturnType<typeof installIdlePtyWindows>,
-  { runtime }: InstallPtyIpcArgs,
+  { runtime, store }: InstallPtyIpcArgs,
+  startup: ReturnType<typeof installPtyBootstrap>,
   load: () => Promise<unknown>,
   isLoading: () => boolean,
   reportError: (error: unknown) => void
@@ -51,14 +53,35 @@ export function createLazyPtyChannels(
       if (published) {
         return handles.get(channel)!(event, ...args)
       }
+      if (channel === 'pty:spawn' && args[0]?.replacesPtyId !== undefined) {
+        return (async () => {
+          const validate = captureReplacementAuthority(
+            { runtime, store, ptyWindowHolders: windows.holders },
+            event,
+            args[0]
+          )
+          await load()
+          validate?.()
+          return handles.get(channel)!(event, ...args)
+        })()
+      }
       if (channel === 'pty:kill' || channel === 'pty:killFenced') {
         const fenced = channel === 'pty:killFenced'
-        const authority = captureKillAuthority(windows.holders, event, args[0]?.id, channel)
+        const authority = captureKillAuthority(
+          { ...startup, ptyWindowHolders: windows.holders },
+          event,
+          args[0]?.id,
+          channel
+        )
         if (typeof authority === 'string') {
           return fenced ? { outcome: 'refused', reason: authority } : undefined
         }
-        return load().then(() => {
+        const ready = load()
+        return (authority.handoff ? Promise.all([ready, authority.handoff]) : ready).then(() => {
           if (!authority.valid()) {
+            if (authority.restored && !fenced) {
+              throw new Error('terminal_pane_owner_changed')
+            }
             return fenced ? { outcome: 'refused', reason: 'unverifiable' } : undefined
           }
           return handles.get(channel)!(event, ...args)

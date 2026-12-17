@@ -46,7 +46,7 @@ export async function deliverPastedAgentPromptSubmit(args: {
   ) => 'empty' | 'stale' | 'ready'
   rearmRenderGate: () => { wait(): Promise<RuntimeTerminalPromptSubmit['renderWait']> } | null
   writePaste: () => boolean | Promise<boolean>
-  writeSubmit: (bytes: string) => boolean | Promise<boolean>
+  writeSubmit: (bytes: string, canDispatch: () => boolean) => boolean | Promise<boolean>
   onSubmitWritten?: () => void
 }): Promise<{
   baseline: AgentPromptActivity
@@ -133,8 +133,21 @@ export async function deliverPastedAgentPromptSubmit(args: {
         continue
       }
     }
-    const submitted = args.writeSubmit(AGENT_PROMPT_SUBMIT)
+    const submitted = args.writeSubmit(AGENT_PROMPT_SUBMIT, () => {
+      // A prior write can hold the queue while a dialog paints or the user types.
+      args.assertWritable()
+      baseline = args.readActivity()
+      withheldFor = submitGuard.checkNow?.(baseline) ?? null
+      if (withheldFor) {
+        return false
+      }
+      args.assertSubmitSafe(baseline)
+      return true
+    })
     if (!(typeof submitted === 'boolean' ? submitted : await submitted)) {
+      if (withheldFor) {
+        return { baseline, pastedAt, pasteWrites, enteredAt: 0, renderWait, withheldFor }
+      }
       throw new Error(args.suffixFailureError ?? 'terminal_not_writable')
     }
     const enteredAt = Date.now()

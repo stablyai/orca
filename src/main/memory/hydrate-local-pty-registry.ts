@@ -24,7 +24,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-worktrees'
-import { listRegisteredPtys, registerPty } from './pty-registry'
+import { listRegisteredPtys, registerPty, type PtyRegistration } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
 import { errorMessage } from '../../shared/errors/error-message'
 
@@ -37,6 +37,8 @@ type LocalRepoCatalog = {
 export const LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS = 5_000
 export const LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY = 4
 
+// Only boot rows are provisional. A live registration replaces the object, even for a reused ID.
+const bootRows = new WeakSet<PtyRegistration>()
 let hasHydrated = false
 let hydrationInFlight: Promise<void> | null = null
 
@@ -170,12 +172,12 @@ async function hydrateLocalPtyRegistry(
 
   return complete && provider === getDaemonProvider()
 
-  function registerVerified(sessions: SessionInfo[]): void {
+  function registerVerified(sessions: SessionInfo[], ambiguous: ReadonlySet<string>): void {
     throwIfSignalAborted(signal)
     if (provider !== getDaemonProvider()) {
       return
     }
-    const registered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
+    const registered = new Map(listRegisteredPtys().map((pty) => [pty.ptyId, pty]))
     const verifiedLocalFolderKeys = getVerifiedLocalFolderWorkspaceKeys({
       folderWorkspaces: store.getFolderWorkspaces(),
       projectGroups: store.getProjectGroups(),
@@ -183,16 +185,21 @@ async function hydrateLocalPtyRegistry(
     })
     for (const info of sessions) {
       throwIfSignalAborted(signal)
-      if (registered.has(info.sessionId)) {
+      const prior = registered.get(info.sessionId)
+      if (ambiguous.has(info.sessionId)) {
+        if (prior && bootRows.has(prior)) {
+          registerPty({ ...prior, pid: null, restoredPaneKey: undefined })
+        }
+        continue
+      }
+      if (prior) {
         continue
       }
       const { worktreeId } = parsePtySessionId(info.sessionId)
       if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
         continue
       }
-      registered.add(info.sessionId)
-      onHydratedPty?.(info.sessionId, worktreeId)
-      registerPty({
+      const row: PtyRegistration = {
         ptyId: info.sessionId,
         worktreeId,
         sessionId: info.sessionId,
@@ -204,7 +211,11 @@ async function hydrateLocalPtyRegistry(
           typeof info.pid === 'number' && Number.isFinite(info.pid) && info.pid > 0
             ? info.pid
             : null
-      })
+      }
+      registered.set(info.sessionId, row)
+      bootRows.add(row)
+      registerPty(row)
+      onHydratedPty?.(info.sessionId, worktreeId)
     }
     function isVerifiedLocalWorktree(worktreeId: string): boolean {
       if (isPersonWorkspaceKey(worktreeId)) {

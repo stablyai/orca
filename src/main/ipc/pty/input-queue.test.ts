@@ -25,10 +25,36 @@ it('preserves input across a veto but refuses pending and new input after shutdo
       () => false
     )
     const queued = submit('queued')
+    const ready = Promise.withResolvers<void>()
+    const claim = Promise.withResolvers<boolean>()
+    const refused: string[] = []
+    const cold = new PtyInputQueue(() => ready.promise)
+    const waiting = [
+      cold.run(
+        'shell',
+        () => true,
+        () => {
+          refused.push('import')
+          return false
+        }
+      ),
+      queue.run(
+        'other',
+        () => true,
+        () => {
+          refused.push('claim')
+          return false
+        },
+        claim.promise
+      )
+    ]
     quit.markHostShuttingDown()
+    expect(await Promise.all([queued, ...waiting])).toEqual([false, false, false])
+    ready.resolve()
+    claim.resolve(true)
     blocked.resolve(true)
     expect(await first).toBe(true)
-    expect(await queued).toBe(false)
+    expect(refused).toEqual(['import', 'claim'])
     expect(await submit('late')).toBe(false)
     expect(writes).toEqual(['pending'])
   } finally {

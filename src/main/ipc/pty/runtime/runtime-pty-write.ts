@@ -19,7 +19,8 @@ export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
   ptyId: string,
   data: string,
-  inputKind: TerminalInputKind
+  inputKind: TerminalInputKind,
+  canDispatch?: () => boolean
 ): boolean | Promise<boolean>
 export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
@@ -33,11 +34,12 @@ export function writePtyFromRuntimeController(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options?: { waitForSettlement: true }
+  options?: { waitForSettlement: true } | (() => boolean)
 ): boolean | Promise<boolean> | WriteSettlement | Promise<WriteSettlement> {
+  const settle = typeof options === 'object' && options.waitForSettlement
   const provider = tryGetProviderForPty(ptyId)
   if (!provider) {
-    return options?.waitForSettlement ? writeRefused('provider_unavailable') : false
+    return settle ? writeRefused('provider_unavailable') : false
   }
   const observeAcceptedInput = (): void => {
     if (isDrivingInputKind(inputKind) && ptyOwnership.get(ptyId) === LOCAL_EXECUTION_HOST_ID) {
@@ -66,6 +68,9 @@ export function writePtyFromRuntimeController(
     }
   }
   const executeFireAndForget = (): boolean => {
+    if (typeof options === 'function' && !options()) {
+      return false
+    }
     deps.runtime?.terminalRunFacts?.recordInput(ptyId, inputKind, data)
     try {
       const accepted = provider.write(ptyId, data) !== false
@@ -78,7 +83,7 @@ export function writePtyFromRuntimeController(
     }
   }
 
-  if (options?.waitForSettlement) {
+  if (settle) {
     return deps.inputQueue.run(ptyId, executeSettled, () => writeRefused('provider_unavailable'))
   }
   return deps.inputQueue.run(ptyId, executeFireAndForget, () => false)

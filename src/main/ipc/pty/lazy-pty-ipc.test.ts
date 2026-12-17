@@ -1,85 +1,19 @@
 import { afterEach, expect, it } from 'vitest'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { RuntimePtyController } from '../../runtime/terminal/lifecycle/runtime-pty-controller-contract'
 import { movePtyToWindow } from './delivery/pty-window-holder'
-import {
-  createFakeProvider,
-  driveWrite,
-  FakeIpcSurface,
-  FakeWindow
-} from './delivery/pty-window-holder-test-harness'
+import { driveWrite, type FakeWindow } from './delivery/pty-window-holder-test-harness'
 import { RuntimeTerminalWriter } from '../../runtime/terminal/input/runtime-terminal-writer'
-import {
-  activeRendererPtys,
-  ptySizes,
-  rendererVisibilityKnownPtys,
-  visibleRendererPtys
-} from './delivery/visibility-state'
-import {
-  clearHiddenRendererPtyDeliveryState,
-  shouldDropHiddenRendererPtyData
-} from './delivery/pty-hidden-delivery-gate'
-import { createDesktopPtyIpc } from './lazy-pty-ipc'
+import { activeRendererPtys, visibleRendererPtys } from './delivery/visibility-state'
+import { shouldDropHiddenRendererPtyData } from './delivery/pty-hidden-delivery-gate'
 import {
   ptyIncarnationById,
   ptyOwnership,
   setAdoptedPtyOwnership
 } from './provider/ownership-state'
-import { getLocalPtyProvider, setLocalPtyProvider } from './provider/registry'
-import { setPtyHostBindings } from './pty-host-bindings'
 import { deferProviderEvents } from './provider/deferred-events'
-import { createPtyProviderListeners, disposePtyIpc, installPtyIpc } from './register-handlers'
+import { createPtyProviderListeners, installPtyIpc } from './register-handlers'
+import { attach, cleanup, id } from './lazy-pty-test-harness'
 
-const original = getLocalPtyProvider()
-const id = 'local-lazy'
-
-async function attach() {
-  const main = new FakeWindow()
-  const popout = new FakeWindow()
-  const ipc = new FakeIpcSurface()
-  const fake = createFakeProvider()
-  const { provider } = fake
-  setLocalPtyProvider(provider)
-  setAdoptedPtyOwnership(id)
-  setPtyHostBindings({
-    ipc,
-    resolveFullTrustWindowOfSender: (sender) =>
-      sender === popout.asDelivery().webContents ? popout.asDelivery() : null
-  })
-  let controller!: RuntimePtyController
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the controller, desktop input and resize surfaces are exercised.
-  const runtime = {
-    setPtyController(value: RuntimePtyController) {
-      controller = value
-    },
-    getTerminalAttention: () => ({}),
-    onPtyExit() {},
-    notePtyDataGap() {},
-    getPtyOutputSequence: () => 0,
-    hasTerminalViewer: () => false,
-    getDriver: () => ({ kind: 'desktop' }),
-    noteRemoteDesktopHostInput() {},
-    isResizeSuppressed: () => false,
-    onExternalPtyResize() {}
-  } as unknown as OrcaRuntimeService
-  await createDesktopPtyIpc(() => null).attachWindow(main.asDelivery(), { runtime })
-  const write = (window: FakeWindow, data: string) =>
-    ipc.invokeFrom(window.webContents, 'pty:writeAccepted', driveWrite(id, data))
-  return { main, popout, ipc, write, controller, ...fake }
-}
-
-afterEach(() => {
-  disposePtyIpc()
-  setLocalPtyProvider(original)
-  setPtyHostBindings({})
-  ptyOwnership.delete(id)
-  ptyIncarnationById.delete(id)
-  ptySizes.delete(id)
-  activeRendererPtys.delete(id)
-  visibleRendererPtys.delete(id)
-  rendererVisibilityKnownPtys.delete(id)
-  clearHiddenRendererPtyDeliveryState(id)
-})
+afterEach(cleanup)
 
 it('orders input from both sides of a move by the holder at receipt, including runtime input', async () => {
   const { main, popout, ipc, write, controller, writes } = await attach()
@@ -233,6 +167,8 @@ it('never submits a draft or records success after queued text is refused', asyn
 it('recovers missed output and exactly one exit across a failed import', async () => {
   const { main, ipc } = await attach()
   ipc.emitFrom(main.webContents, 'pty:rendererDispatcherReady')
+  ptyOwnership.delete(id)
+  ptyIncarnationById.set(id, 'same')
   const failed = Promise.reject<never>(new Error('missing chunk'))
   const events = deferProviderEvents(
     () => failed,
@@ -241,13 +177,16 @@ it('recovers missed output and exactly one exit across a failed import', async (
     }
   )
   events.listeners.data({ id, data: 'lost' })
-  events.listeners.exit({ id, code: 23 })
+  events.listeners.exit({ id, code: 23, incarnationId: 'same' })
   await failed.catch(() => {})
+  setAdoptedPtyOwnership(id)
   await ipc.invokeFrom(main.webContents, 'pty:getTerminalAttention', [id])
   const live = createPtyProviderListeners(installPtyIpc())
   events.replay(live)
   events.replay(live)
   expect(ptyOwnership.has(id)).toBe(false)
   expect(main.webContents.sentOn('pty:modelRestoreNeeded')).toHaveLength(1)
-  expect(main.webContents.sentOn('pty:exit')).toEqual([{ id, code: 23, hostId: 'local' }])
+  expect(main.webContents.sentOn('pty:exit')).toEqual([
+    { id, code: 23, incarnationId: 'same', hostId: 'local' }
+  ])
 })

@@ -17,7 +17,7 @@ export async function shutdownProviderAndDetectExit(
     }
   })
   try {
-    await provider.shutdown(id, opts)
+    await provider.shutdown(id, expectedIncarnationId ? { ...opts, expectedIncarnationId } : opts)
   } finally {
     unsubscribe()
   }

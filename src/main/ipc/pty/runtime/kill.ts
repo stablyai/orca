@@ -1,3 +1,4 @@
+import { capturePtyControlTarget } from '../provider/control-target'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { isCurrentPtyExit, ptyOwnership, ptyIncarnationById } from '../provider/ownership-state'
@@ -60,14 +61,7 @@ export function stopLegacyRelayBridgedPty(
 }
 
 export function killPtyFromRuntimeController(deps: PtyRuntimeKillDeps, ptyId: string): boolean {
-  const {
-    runtime,
-    store,
-    getLocalPtyProviderStartupPromise,
-    shutdownProviderAndDetectExit,
-    finishPtyShutdown,
-    retiredRejectedPtyIds
-  } = deps
+  const { runtime, store, finishPtyShutdown, retiredRejectedPtyIds } = deps
   runtime?.markPtyStopRequested?.(ptyId)
   const connectionId = getPtySshConnectionId(ptyId)
   if (stopLegacyRelayBridgedPty(ptyId, connectionId)) {
@@ -97,40 +91,39 @@ export function killPtyFromRuntimeController(deps: PtyRuntimeKillDeps, ptyId: st
       return false
     }
     const stoppingIncarnationId = ptyIncarnationById.get(ptyId)
+    const current = capturePtyControlTarget(ptyId)
+    const finish = (source: 'exit-observed' | 'shutdown-acknowledged' | 'absent'): void => {
+      if (!current()) {
+        return
+      }
+      const retired = retiredRejectedPtyIds.has(ptyId)
+      const proof = PtyExitProof.from(source, stoppingIncarnationId)
+      const incarnationId = finishPtyShutdown(ptyId, connectionId, store, proof)
+      if (source !== 'exit-observed' && !retired) {
+        publishSyntheticExit(deps, ptyId, -1, incarnationId, proof)
+      }
+    }
     // The synchronous controller retains ownership until asynchronous shutdown settles.
-    void shutdownProviderAndDetectExit(provider, ptyId, { immediate: false })
-      .then((providerExitObserved) => {
-        const retired = retiredRejectedPtyIds.has(ptyId)
-        const proof = PtyExitProof.from(
-          providerExitObserved ? 'exit-observed' : 'shutdown-acknowledged',
-          stoppingIncarnationId
-        )
-        const incarnationId = finishPtyShutdown(ptyId, connectionId, store, proof)
-        if (!providerExitObserved && !retired) {
-          publishSyntheticExit(deps, ptyId, -1, incarnationId, proof)
-        }
-      })
+    void deps
+      .shutdownProviderAndDetectExit(provider, ptyId, { immediate: false })
+      .then((observed) => finish(observed ? 'exit-observed' : 'shutdown-acknowledged'))
       .catch((err) => {
-        const retired = retiredRejectedPtyIds.has(ptyId)
         if (isPtyAlreadyGoneError(err)) {
-          const proof = PtyExitProof.from('absent', stoppingIncarnationId)
-          const incarnationId = finishPtyShutdown(ptyId, connectionId, store, proof)
-          if (!retired) {
-            publishSyntheticExit(deps, ptyId, -1, incarnationId, proof)
-          }
-          return
+          finish('absent')
+        } else if (current()) {
+          reportStopFailure(err, stoppingIncarnationId)
         }
-        reportStopFailure(err, stoppingIncarnationId)
       })
     return true
   }
   const killedIncarnationId = ptyIncarnationById.get(ptyId)
-  const startupPromise = getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
+  const startupPromise = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
   if (startupPromise) {
+    const current = capturePtyControlTarget(ptyId, true)
     // Select after daemon handoff; fallback shutdown can falsely succeed while orphaning a daemon PTY.
     void startupPromise
-      .then(killWithCurrentProvider)
-      .catch((err) => reportStopFailure(err, killedIncarnationId))
+      .then(() => current() && killWithCurrentProvider())
+      .catch((err) => current() && reportStopFailure(err, killedIncarnationId))
     return true
   }
   return killWithCurrentProvider()
@@ -178,12 +171,13 @@ export async function stopAndWaitPtyFromRuntimeController(
   // A final relay stop is owed until the relay proves it, so an unproven one still reads as closing.
   const relayOwesStop =
     !opts?.keepHistory && Boolean(getPtySshConnectionId(ptyId)) && isLegacyRelayBridgedPty(ptyId)
+  const current = capturePtyControlTarget(ptyId, true)
   let stopped = false
   try {
-    stopped = await stopAndWaitPty(deps, ptyId, opts)
+    stopped = await stopAndWaitPty(deps, ptyId, current, opts)
     return stopped
   } finally {
-    if (!stopped && !relayOwesStop) {
+    if (!stopped && !relayOwesStop && current()) {
       // Refused, failed or thrown: the process may run on, so it must not read as closing.
       deps.runtime?.clearPtyStopRequest?.(ptyId)
     }
@@ -193,15 +187,10 @@ export async function stopAndWaitPtyFromRuntimeController(
 async function stopAndWaitPty(
   deps: PtyRuntimeControllerDeps,
   ptyId: string,
+  current: () => boolean,
   opts?: { keepHistory?: boolean; deadlineMs?: number }
 ): Promise<boolean> {
-  const {
-    runtime,
-    store,
-    getLocalPtyProviderStartupPromise,
-    shutdownProviderAndDetectExit,
-    finishPtyShutdown
-  } = deps
+  const { runtime, store, finishPtyShutdown } = deps
   runtime?.markPtyStopRequested?.(ptyId)
   const connectionId = getPtySshConnectionId(ptyId)
   if (connectionId && isLegacyRelayBridgedPty(ptyId)) {
@@ -212,6 +201,9 @@ async function stopAndWaitPty(
     const stoppingIncarnationId = ptyIncarnationById.get(ptyId)
     const deadline = opts?.deadlineMs ?? Date.now() + OBSERVED_EXIT_RECORD_WAIT_MS
     const { stopLegacyRelayPaneAndWait } = await loadLegacyRelayBridge()
+    if (!current()) {
+      return false
+    }
     const stopped = await Promise.race([
       stopLegacyRelayPaneAndWait(ptyId, deadline),
       delay(Math.max(1, deadline - Date.now())).then(() => null)
@@ -226,7 +218,7 @@ async function stopAndWaitPty(
   }
   // Share one absolute teardown deadline across sequential awaits and RPC leaves.
   const deadlineMs = opts?.deadlineMs
-  const startupPromise = getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
+  const startupPromise = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
   if (startupPromise) {
     // Resolve the provider only after startup; fallback cannot prove daemon teardown.
     if (deadlineMs !== undefined) {
@@ -246,6 +238,9 @@ async function stopAndWaitPty(
       await startupPromise
     }
   }
+  if (!current()) {
+    return false
+  }
   let provider: IPtyProvider
   try {
     provider = getProviderForPty(ptyId)
@@ -259,9 +254,10 @@ async function stopAndWaitPty(
     return false
   }
   const stoppingIncarnationId = ptyIncarnationById.get(ptyId)
+  const retiring = capturePtyControlTarget(ptyId)
   let providerExitObserved = false
   try {
-    providerExitObserved = await shutdownProviderAndDetectExit(provider, ptyId, {
+    providerExitObserved = await deps.shutdownProviderAndDetectExit(provider, ptyId, {
       immediate: true,
       keepHistory: opts?.keepHistory ?? false,
       deadlineMs
@@ -274,7 +270,9 @@ async function stopAndWaitPty(
   }
   try {
     if (!(await verifyPtyStopped(provider, ptyId, opts, providerExitObserved))) {
-      runtime?.markPtyLivenessLive?.(ptyId)
+      if (current()) {
+        runtime?.markPtyLivenessLive?.(ptyId)
+      }
       return false
     }
   } catch (err) {
@@ -285,7 +283,7 @@ async function stopAndWaitPty(
     providerExitObserved ? 'exit-observed' : 'absent',
     stoppingIncarnationId
   )
-  const incarnationId = finishPtyShutdown(ptyId, connectionId, store, proof)
+  const incarnationId = retiring() ? finishPtyShutdown(ptyId, connectionId, store, proof) : null
   if (!providerExitObserved) {
     // Fresh owning-provider absence proves exit even if its event was missed.
     publishSyntheticExit(deps, ptyId, 0, incarnationId, proof)

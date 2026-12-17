@@ -1,5 +1,5 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { isCurrentPtyExit, ptyIncarnationById } from '../provider/ownership-state'
 import { resolvePtyExecutionHost } from '../provider/registry'
 import {
   interactiveOutputCharsByPty,
@@ -21,6 +21,9 @@ export function rememberSyntheticKillExit(
   id: string,
   incarnationId?: string
 ): void {
+  if (!isCurrentPtyExit({ id, incarnationId })) {
+    return
+  }
   const existing = session.syntheticKillExitPtyIds.get(id)
   if (existing) {
     clearTimeout(existing.cleanupTimer)
@@ -177,8 +180,10 @@ function finalizePtyExitForRenderer(
       })
     }
   } finally {
-    session.runtime?.windowOwnership?.unbindPty(payload.id)
-    session.ptyWindowHolders.clearHolder(payload.id)
+    if (isCurrentPtyExit(payload)) {
+      session.runtime?.windowOwnership?.unbindPty(payload.id)
+      session.ptyWindowHolders.clearHolder(payload.id)
+    }
   }
 }
 
@@ -186,6 +191,9 @@ export function sendPtyExitToRenderer(
   session: PtyIpcSession,
   payload: { id: string; code: number; incarnationId?: string; hostLost?: true }
 ): void {
+  if (!isCurrentPtyExit(payload)) {
+    return
+  }
   session.announcedSpawnedIncarnationByPty.delete(payload.id)
   session.pendingDataDropWarnedPtys.delete(payload.id)
   session.options?.onPtyExit?.(payload.id, allocatePtyLifecycleSequence())

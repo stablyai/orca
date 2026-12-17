@@ -1,16 +1,12 @@
 import { types } from 'node:util'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
-import { ptyIncarnationById, ptyOwnership } from './provider/ownership-state'
-import { tryGetProviderForPty } from './provider/registry'
+import { isHostShuttingDown, onHostShutdown } from '../../startup/quit/host-shutdown-state'
+import { ptyOwnership } from './provider/ownership-state'
+import { capturePtyControlTarget } from './provider/control-target'
 
 export function capturePtyTarget(id: string): () => boolean {
-  const incarnation = ptyIncarnationById.get(id)
+  const current = capturePtyControlTarget(id)
   const owner = ptyOwnership.get(id)
-  const provider = tryGetProviderForPty(id)
-  return () =>
-    incarnation === ptyIncarnationById.get(id) &&
-    owner === ptyOwnership.get(id) &&
-    provider === tryGetProviderForPty(id)
+  return () => current() && owner === ptyOwnership.get(id)
 }
 
 export function capturePtyInputTarget(id: string): () => boolean {
@@ -38,13 +34,54 @@ export class PtyInputQueue {
       return this.track(id, write())
     }
     const isCurrent = capturePtyInputTarget(id)
-    const deliver = (): T | Promise<T> => (isCurrent() ? write() : refuse())
-    const dispatch = (): T | Promise<T> => {
-      const prior = this.tails.get(id)
-      const send = () => (claim ? claim.then((ok) => (ok ? deliver() : refuse())) : deliver())
-      return this.track(id, prior ? prior.then(send) : send())
+    const result = Promise.withResolvers<T>()
+    let pending = true
+    let unsubscribe: (() => void) | undefined
+    const finish = (accepted: boolean, track = false): void => {
+      if (!pending) {
+        return
+      }
+      pending = false
+      // Once handed off, only the provider can settle this write.
+      unsubscribe?.()
+      try {
+        const value = accepted && isCurrent() ? write() : refuse()
+        result.resolve(track ? this.track(id, value) : value)
+      } catch (error) {
+        result.reject(error)
+      }
     }
-    return ready ? ready.then(dispatch, refuse) : dispatch()
+    const cancel = () => finish(false)
+    unsubscribe = onHostShutdown(cancel)
+    const send = () => {
+      if (claim) {
+        void claim.then(finish, cancel)
+      } else {
+        finish(true)
+      }
+    }
+    const dispatch = () => {
+      if (!pending) {
+        return
+      }
+      const prior = this.tails.get(id)
+      if (!prior && !claim) {
+        finish(true, true)
+        return
+      }
+      this.track(id, result.promise)
+      if (prior) {
+        void prior.then(send)
+      } else {
+        send()
+      }
+    }
+    if (ready) {
+      void ready.then(dispatch, cancel)
+    } else {
+      dispatch()
+    }
+    return result.promise
   }
 
   private track<T>(id: string, result: T | Promise<T>): T | Promise<T> {

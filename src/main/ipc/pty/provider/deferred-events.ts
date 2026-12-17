@@ -1,11 +1,13 @@
 import { PTY_RENDERER_IN_FLIGHT_HIGH_WATER_CHARS } from '../delivery/constants'
-import { capturePtyTarget } from '../input-queue'
-import { isCurrentPtyExit } from './ownership-state'
+import { isCurrentPtyExit, ptyIncarnationById, ptyOwnership } from './ownership-state'
+import { localProviderGeneration, resolvePtyExecutionHost } from './registry'
 import type { PtyProviderListeners } from './subscribe'
 
 type Exit = Parameters<PtyProviderListeners['exit']>[0]
 type Gap = Extract<Parameters<PtyProviderListeners['background']>[0], { kind: 'dataGap' }>
 type Recovery = {
+  incarnationId?: string
+  exitQueued?: boolean
   current: () => boolean
   gap?: Gap
   exit?: Exit
@@ -19,25 +21,54 @@ export function deferProviderEvents(
   const pending = new Map<string, Recovery>()
   let buffered = 0
 
+  function recordFor(id: string, incarnationId = ptyIncarnationById.get(id)): Recovery {
+    const generation = localProviderGeneration
+    const prior = pending.get(id)
+    if (
+      prior?.current() &&
+      (!incarnationId || !prior.incarnationId || prior.incarnationId === incarnationId)
+    ) {
+      prior.incarnationId ??= incarnationId
+      return prior
+    }
+    if (prior) {
+      prior.current = () => false
+    }
+    const host = resolvePtyExecutionHost(id)
+    const tracked = ptyIncarnationById.has(id)
+    const record: Recovery = {
+      incarnationId,
+      current: () => {
+        if (generation !== localProviderGeneration || host !== resolvePtyExecutionHost(id)) {
+          return false
+        }
+        const live = ptyIncarnationById.get(id)
+        // An observed exit can outlive shutdown's removal of both ownership entries.
+        return (
+          live === record.incarnationId ||
+          (live === undefined && (!tracked || !ptyOwnership.has(id)))
+        )
+      }
+    }
+    pending.set(id, record)
+    return record
+  }
+
   function defer(
-    id: string,
+    record: Recovery,
     deliver: (listeners: PtyProviderListeners) => void,
     recover?: (record: Recovery) => void
   ): void {
-    const current = capturePtyTarget(id)
     void load()
       .then(
         ({ listeners }) => {
-          if (current()) {
+          if (record.current()) {
             deliver(listeners)
           }
         },
         () => {
-          if (recover && current()) {
-            const prior = pending.get(id)
-            const record = prior?.current() ? prior : { current }
+          if (recover && record.current()) {
             recover(record)
-            pending.set(id, record)
           }
         }
       )
@@ -69,29 +100,34 @@ export function deferProviderEvents(
         return
       }
       buffered += event.data.length
-      defer(event.id, (live) => live.data(event), rememberGap(gap))
+      defer(recordFor(event.id), (live) => live.data(event), rememberGap(gap))
     },
     exit(event) {
       if (!isCurrentPtyExit(event)) {
         return
       }
+      const record = recordFor(event.id, event.incarnationId)
+      if (record.exitQueued) {
+        return
+      }
+      record.exitQueued = true
       defer(
-        event.id,
+        record,
         (live) => live.exit(event),
-        (record) => {
-          record.exit = event
+        (missed) => {
+          missed.exit = event
         }
       )
     },
     background(event) {
       defer(
-        event.id,
+        recordFor(event.id),
         (live) => live.background(event),
         event.kind === 'dataGap' ? rememberGap(event) : undefined
       )
     },
     unavailable(event) {
-      defer(event.id, (live) => live.unavailable(event))
+      defer(recordFor(event.id), (live) => live.unavailable(event))
     }
   }
 

@@ -64,7 +64,8 @@ export async function runPtyIpcSpawn(
   deps: PtySpawnIpcDeps,
   request: PtySpawnIpcArgs,
   deferredStartupPromise?: Promise<void>,
-  mayAttach?: (id: string) => boolean
+  mayAttach?: (id: string) => boolean,
+  validateReplacement?: () => void
 ) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createPtyIpcSpawnState(deps, args)
@@ -185,7 +186,10 @@ export async function runPtyIpcSpawn(
     ...(args.replacesPtyId !== undefined
       ? {
           replace: async () => {
-            const preparedCodexRestart = await replacePty(ctx, args.replacesPtyId!, validateAttach)
+            const preparedCodexRestart = await replacePty(ctx, args.replacesPtyId!, (id) => {
+              validateReplacement?.()
+              validateAttach(id)
+            })
             if (preparedCodexRestart) {
               // This spawn already prepared the home under the replacement reservation.
               ctx.deps = { ...deps, prepareCodexResumeHome: () => preparedCodexRestart.prepared }

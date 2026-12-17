@@ -25,9 +25,11 @@ type DaemonInventory = {
 export async function collectSessionInfos(
   provider: DaemonProvider,
   signal: AbortSignal,
-  registerVerified: (sessions: SessionInfo[]) => void,
+  registerVerified: (sessions: SessionInfo[], ambiguous: ReadonlySet<string>) => void,
   onLiveSessions?: () => void
 ): Promise<DaemonInventory> {
+  const seen = new Map<string, SessionInfo>()
+  const ambiguous = new Set<string>()
   const results = await Promise.all(
     getAllDaemonAdapters(provider).map(async (adapter) => {
       try {
@@ -38,28 +40,35 @@ export async function collectSessionInfos(
         )
         throwIfSignalAborted(signal)
         if (sessions === DEADLINE_PASSED) {
-          return { complete: false, sessions: [] }
+          return false
         }
         if (sessions.length && onLiveSessions) {
           onLiveSessions()
           onLiveSessions = undefined
         }
         if (sessions.length) {
-          registerVerified(sessions)
+          for (const info of sessions) {
+            const prior = seen.get(info.sessionId)
+            if (prior && (prior.incarnationId !== info.incarnationId || prior.pid !== info.pid)) {
+              ambiguous.add(info.sessionId)
+            }
+            seen.set(info.sessionId, info)
+          }
+          registerVerified(sessions, ambiguous)
         }
-        return { complete: true, sessions }
+        return true
       } catch (error) {
         throwIfSignalAborted(signal)
         console.warn(
           '[memory] listSessions failed for one adapter during hydration:',
           errorMessage(error)
         )
-        return { complete: false, sessions: [] }
+        return false
       }
     })
   )
   return {
-    complete: results.length > 0 && results.every((result) => result.complete),
-    sessions: results.flatMap((result) => result.sessions)
+    complete: results.length > 0 && results.every(Boolean),
+    sessions: [...seen.values()].filter((info) => !ambiguous.has(info.sessionId))
   }
 }

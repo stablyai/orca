@@ -9,6 +9,7 @@ export type HeldAgentPrompt = {
   readActivity: () => AgentPromptActivity
   /** Synchronous writability recheck run after the last await, immediately before retry Enter. */
   assertWritable?: () => void
+  canSubmit?: () => boolean
   prompt: string | undefined
   heldBudgetMs: number
 }

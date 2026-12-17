@@ -16,6 +16,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 
+export let localProviderGeneration = 0
 export let localProvider: IPtyProvider = new LocalPtyProvider()
 let colorQueryReplyColors: TerminalOscColorQueryReplyColors | null = null
 
@@ -154,6 +155,9 @@ export function getLocalPtyProvider(): IPtyProvider {
 
 /** Install before handler registration so PTY operations use the new provider. */
 export function setLocalPtyProvider(provider: IPtyProvider): void {
+  if (localProvider !== provider) {
+    localProviderGeneration++
+  }
   localProvider = provider
   pushColorQueryReplyColors(provider)
 }

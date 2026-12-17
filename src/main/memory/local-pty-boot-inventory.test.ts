@@ -1,6 +1,15 @@
 import { expect, it, vi } from 'vitest'
 import { DaemonPtyAdapter } from '../daemon/providers/adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../daemon/providers/routing/daemon-pty-router'
+import {
+  clearDaemonProvider,
+  replaceDaemonProvider
+} from '../daemon/providers/lifecycle/daemon-provider-access'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../ipc/pty/provider/registry'
+import type { Store } from '../persistence/loading-store/store'
+import type { SessionInfo } from '../daemon/protocol/daemon-session-info'
+import { hydrateLocalPtyRegistryAtBoot } from './hydrate-local-pty-registry'
+import { getRegisteredPtyPid, registerPty, unregisterPty } from './pty-registry'
 import { collectSessionInfos } from './local-pty-boot-inventory'
 
 it('keeps live rows but withholds absence proof when one daemon never answers', async () => {
@@ -40,6 +49,60 @@ it('keeps live rows but withholds absence proof when one daemon never answers', 
     expect(await listing).toMatchObject({ complete: false, sessions: [{ sessionId: id }] })
   } finally {
     vi.useRealTimers()
+    provider.dispose()
+  }
+})
+
+it('withdraws ambiguous boot PIDs without disturbing a newer live binding', async () => {
+  const previous = getLocalPtyProvider()
+  const current = new DaemonPtyAdapter({ socketPath: 'current', tokenPath: 'unused' })
+  const legacy = new DaemonPtyAdapter({
+    socketPath: 'legacy',
+    tokenPath: 'unused',
+    protocolVersion: 1
+  })
+  const provider = new DaemonPtyRouter({ current, legacy: [legacy] })
+  const worktreeId = 'folder:project'
+  const duplicate = 'folder:project@@duplicate'
+  const live = 'folder:project@@live'
+  const rows = (pid: number, incarnationId: string): SessionInfo[] =>
+    [duplicate, live].map((sessionId) => ({
+      sessionId,
+      pid,
+      incarnationId,
+      isAlive: true,
+      state: 'running',
+      shellState: 'ready',
+      cwd: null,
+      cols: 80,
+      rows: 24,
+      createdAt: 1
+    }))
+  const pending = Promise.withResolvers<SessionInfo[]>()
+  const registered = Promise.withResolvers<void>()
+  legacy.listSessions = async () => rows(31, 'legacy')
+  current.listSessions = () => pending.promise
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only local folder verification reads the store.
+  const store = {
+    getAllWorktreeMeta: () => ({}),
+    getRepos: () => [],
+    getFolderWorkspaces: () => [{ id: 'project', executionHostId: 'local' }],
+    getProjectGroups: () => []
+  } as unknown as Store
+  replaceDaemonProvider(provider)
+  try {
+    const hydration = hydrateLocalPtyRegistryAtBoot(store, () => registered.resolve())
+    await registered.promise
+    registerPty({ ptyId: live, worktreeId, pid: 99, sessionId: live, paneKey: 'live' })
+    pending.resolve(rows(30, 'current'))
+    await hydration
+    expect(getRegisteredPtyPid(duplicate)).toBeNull()
+    expect(getRegisteredPtyPid(live)).toBe(99)
+  } finally {
+    clearDaemonProvider()
+    setLocalPtyProvider(previous)
+    unregisterPty(duplicate)
+    unregisterPty(live)
     provider.dispose()
   }
 })

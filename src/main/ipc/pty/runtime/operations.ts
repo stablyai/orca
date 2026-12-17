@@ -1,16 +1,11 @@
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
-import { isRendererViewShowingPty, ptySizes } from '../delivery/visibility-state'
-import { isHiddenRendererPty } from '../delivery/pty-hidden-delivery-gate'
-import { hideRuntimeOwnedRendererDelivery } from './spawn-hidden-delivery'
-import { seedAttachedRuntimeTerminal } from './seed-attached-runtime-terminal'
+import { ptySizes } from '../delivery/visibility-state'
 import { rendererSerializerReadiness } from '../pane/serializer-state'
-import { getProviderForPty, localProvider, resolvePtyExecutionHost } from '../provider/registry'
+import { getProviderForPty, resolvePtyExecutionHost } from '../provider/registry'
 import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspection'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
-import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export { writePtyFromRuntimeController } from './runtime-pty-write'
 
@@ -39,47 +34,6 @@ export async function probePtyLivenessFromRuntimeController(
     return null
   } catch {
     return null
-  }
-}
-
-export async function attachPtyFromRuntimeController(
-  deps: PtyRuntimeControllerDeps,
-  ptyId: string
-): Promise<boolean> {
-  if (resolvePtyExecutionHost(ptyId) !== LOCAL_EXECUTION_HOST_ID) {
-    return false
-  }
-  let provider: IPtyProvider
-  try {
-    provider = getProviderForPty(ptyId)
-  } catch {
-    return false
-  }
-  if (provider !== localProvider || provider instanceof LocalPtyProvider) {
-    return false
-  }
-  // A pane's own hidden claim stays its own; a reveal or exit clears main's.
-  if (!isRendererViewShowingPty(ptyId) && !isHiddenRendererPty(ptyId)) {
-    hideRuntimeOwnedRendererDelivery(deps, ptyId)
-  }
-  try {
-    const sequenceBeforeProviderAttach = deps.runtime?.getPtyOutputSequence?.(ptyId) ?? 0
-    const sizeBeforeAttach = ptySizes.get(ptyId)
-    const attachResult = await provider.attach(ptyId)
-    if (attachResult?.providerSequence) {
-      deps.runtime?.synchronizePtyOutputSequenceFromProvider?.(
-        ptyId,
-        attachResult.providerSequence,
-        sequenceBeforeProviderAttach
-      )
-    }
-    if (attachResult) {
-      seedAttachedRuntimeTerminal(deps.runtime, attachResult, sizeBeforeAttach)
-    }
-    deps.syncPtyBackgroundedDelivery?.(ptyId, 'main-attach')
-    return true
-  } catch {
-    return false
   }
 }
 
@@ -138,40 +92,6 @@ export async function hasChildProcessesFromRuntimeController(ptyId: string) {
     return await getProviderForPty(ptyId).hasChildProcesses(ptyId)
   } catch {
     return false
-  }
-}
-
-export async function clearBufferFromRuntimeController(
-  deps: PtyRuntimeControllerDeps,
-  ptyId: string
-): Promise<void> {
-  deps.invalidateHiddenRendererPtyTail?.(ptyId)
-  // Clear renderer and provider histories so mobile resubscribe cannot restore stale output.
-  const window = deps.resolvePtyHolderWindow?.(ptyId)
-  if (window && !window.isDestroyed() && windowHearsPty(ptyId)) {
-    window.webContents.send('pty:clearBuffer:request', { ptyId })
-  }
-  try {
-    await getProviderForPty(ptyId).clearBuffer(ptyId)
-  } catch {
-    /* best effort: renderer clear still handles local PTYs */
-  }
-}
-
-export async function resetInputModesFromRuntimeController(
-  deps: PtyRuntimeControllerDeps,
-  ptyId: string
-): Promise<void> {
-  deps.invalidateHiddenRendererPtyTail?.(ptyId)
-  // Remote reset must also ground this host window's pane.
-  const window = deps.resolvePtyHolderWindow?.(ptyId)
-  if (window && !window.isDestroyed() && windowHearsPty(ptyId)) {
-    window.webContents.send('pty:resetInputModes:request', { ptyId })
-  }
-  try {
-    await getProviderForPty(ptyId).resetInputModes(ptyId)
-  } catch {
-    /* best effort: an older daemon or relay rejects the request */
   }
 }
 

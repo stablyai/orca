@@ -23,17 +23,12 @@ const DSH_LAUNCHPAD_SUBMIT_EXTENSION_MS = 4 * 60_000
 /** Once past the normal submit budget, sample activity at 2 s cadence instead of 50 ms so main-thread tail reads stay bounded. */
 const DSH_LAUNCHPAD_EXTENDED_POLL_MS = 2_000
 
-/** Whether an OpenCode send keeps retrying past its resolution: OpenCode inserts a paste it
- *  collapses into `[Pasted ~N lines]` asynchronously, so an Enter that beats it leaves the prompt
- *  unsent (#45760). */
+// OpenCode inserts collapsed pastes asynchronously, so Enter can arrive too soon (#45760).
 function armsOpenCodePasteRetry(held: HeldAgentPrompt): boolean {
   return held.prompt !== undefined && openCodeCollapsesPaste(held.prompt)
 }
 
-/** Whether an OMP send keeps retrying past its resolution: a starting OMP takes a launch prompt's
- *  paste but drops the Enter written with it until it lifts its submit gate, after it already
- *  reports idle (#65585). Only launch sends arm it, since a running OMP hands back some prompts on
- *  purpose (a bare slash, `!cmd` while busy) that must not be resent. */
+// A starting OMP may drop Enter after reporting idle. Running OMP may intentionally return a draft (#65585).
 function armsOmpLaunchSubmitRetry(options: RuntimeAgentPromptWriteOptions): boolean {
   return options.inputKind === 'launch' && options.composerReady === true
 }
@@ -228,7 +223,13 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
           return resubmits
         }
         held.assertWritable?.()
-        if (!(await this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind))) {
+        const canRetry = () => {
+          held.assertWritable?.()
+          return !options.signal?.aborted && (held.canSubmit?.() ?? true)
+        }
+        const { inputKind } = options
+        const sent = this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, inputKind, canRetry)
+        if (!(await sent)) {
           return resubmits
         }
         resubmits += 1

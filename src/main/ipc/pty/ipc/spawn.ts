@@ -10,7 +10,8 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { attachOnlyViewOf, attachViewAfterHiddenStart } from '../pane/attach-only-view'
 import { normalizePtySpawnSessionId } from '../spawn/spawn-operation'
-import { attachPaneView, mayAttachPty } from './attach-pane'
+import { attachPaneView } from './attach-pane'
+import { captureReplacementAuthority, mayAttachPty } from './pane-authority'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { isDeferredDaemonInitPending } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
@@ -34,6 +35,7 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
       throw new Error('Sign in is required by your organization before starting terminals.')
     }
     const execute = async (): Promise<Awaited<ReturnType<typeof runPtyIpcSpawn>>> => {
+      const validateReplacement = captureReplacementAuthority(deps, event, args)
       const mayAttach = (id: string) => mayAttachPty(deps, event, id, args)
       const sessionId = normalizePtySpawnSessionId(args.sessionId)
       if (sessionId && !mayAttach(sessionId)) {
@@ -63,7 +65,7 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
         if (sessionId && !mayAttach(sessionId)) {
           throw new Error('terminal_pane_owner_changed')
         }
-        const attach = () => runPtyIpcSpawn(deps, args, undefined, mayAttach)
+        const attach = () => runPtyIpcSpawn(deps, args, undefined, mayAttach, validateReplacement)
         return sessionId && args.initiallyHidden !== true
           ? attachViewAfterHiddenStart(
               sessionId,
@@ -72,7 +74,7 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
             )
           : attach()
       }
-      return await runPtyIpcSpawn(deps, args, undefined, mayAttach)
+      return await runPtyIpcSpawn(deps, args, undefined, mayAttach, validateReplacement)
     }
     try {
       return await execute()

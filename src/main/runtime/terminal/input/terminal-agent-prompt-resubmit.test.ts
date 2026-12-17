@@ -4,6 +4,9 @@ import {
   AGENT_PROMPT_SUBMIT,
   buildAgentPromptPasteBytes
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import { disposePtyIpc, installPtyIpc } from '../../../ipc/pty/register-handlers'
+import { createFakeProvider } from '../../../ipc/pty/delivery/pty-window-holder-test-harness'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
@@ -53,6 +56,19 @@ class ResubmitTestRuntime extends OrcaRuntimeService {
       pty.launchAgent = agent
       pty.foregroundAgent = agent
     }
+  }
+
+  get controller() {
+    return this.ptyController!
+  }
+
+  async paintDialog(): Promise<void> {
+    this.onPtyData(
+      PTY_ID,
+      '\x1b[2J\x1b[HCodex found new hooks in this project.\r\n› 1. Trust and run them\r\n  2. Skip\r\nPress enter to continue\r\n',
+      Date.now()
+    )
+    await this.headlessTerminals.get(PTY_ID)?.writeChain
   }
 
   runResubmit(
@@ -176,3 +192,72 @@ describe('resubmitHeldAgentPrompt single-miss resilience and renderGate ordering
     expect(runtime.renderGateCalls[0].pasteIngestMs).toBeLessThan(20)
   })
 })
+
+it.each(['dialog', 'typing', 'stop', 'abort'])(
+  'rechecks a queued Enter after %s',
+  async (change) => {
+    const runtime = new ResubmitTestRuntime(null)
+    const previous = getLocalPtyProvider()
+    const { provider, writes } = createFakeProvider()
+    const queued = Promise.withResolvers<void>()
+    const blocker = Promise.withResolvers<boolean>()
+    const controller = new AbortController()
+    setLocalPtyProvider(provider)
+    const { inputQueue } = installPtyIpc({ runtime })
+    const write = runtime.controller.write
+    runtime.controller.write = (...args) => {
+      if (args[1] === '\r') {
+        void inputQueue.run(
+          PTY_ID,
+          () => blocker.promise,
+          () => false
+        )
+        queued.resolve()
+      }
+      return write(...args)
+    }
+    runtime.setupAgentPty('codex')
+    try {
+      const send = runtime.runWriteTerminalAgentPrompt(1, buildAgentPromptPasteBytes('brief'), {
+        promptForSchedule: 'brief',
+        inputKind: 'orchestration',
+        acceptQueued: true,
+        withholdSubmitOnDialog: true,
+        requestId: 'queued',
+        signal: controller.signal,
+        observationTimeoutMs: 0
+      })
+      await Promise.race([queued.promise, send])
+      if (change === 'dialog') {
+        await runtime.paintDialog()
+      } else if (change === 'typing') {
+        runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'x')
+      } else if (change === 'stop') {
+        runtime.markPtyStopRequested(PTY_ID)
+      } else {
+        controller.abort()
+      }
+      blocker.resolve(true)
+      if (change === 'stop' || change === 'abort') {
+        await expect(send).rejects.toThrow(
+          change === 'stop' ? 'terminal_not_writable' : 'request_aborted'
+        )
+      } else {
+        expect(await send).toMatchObject({
+          submits: 0,
+          prompt: {
+            submit: {
+              withheldFor: change === 'dialog' ? 'agent-interactive-prompt' : 'terminal-input'
+            }
+          }
+        })
+      }
+      expect(writes.map((write) => write.data)).toEqual([buildAgentPromptPasteBytes('brief')])
+    } finally {
+      blocker.resolve(false)
+      disposePtyIpc()
+      setLocalPtyProvider(previous)
+      runtime.onPtyExit(PTY_ID, 0)
+    }
+  }
+)
