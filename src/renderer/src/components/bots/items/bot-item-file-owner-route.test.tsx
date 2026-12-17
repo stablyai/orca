@@ -16,6 +16,7 @@ import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
 import { useBotItemFileContext } from './BotItemLinks'
 import { handleBotItemFileLinkClick } from './bot-item-file-open'
+import { BotItemGroupRoomContext, useBotItemViewFileContext } from './bot-item-link-context'
 
 const sibling = { ...fixtureCos, id: 'sibling', folderWorkspaceId: 'other' }
 vi.mock('@/lib/bot-catalog-snapshot', async (orig) => ({
@@ -107,6 +108,41 @@ it.each(['direct', 'popover'])(
     })
   }
 )
+
+it.each([
+  ['group', 'folder:fw-group'],
+  ['bot', home]
+])("opens a comment attachment from the %s's Items panel beside its chat", async (panel, key) => {
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+  useAppStore.setState({
+    folderWorkspaces: [
+      ...useAppStore.getState().folderWorkspaces,
+      makeFolderWorkspace({ id: 'fw-group', name: 'Group', folderPath: '/home/group' })
+    ]
+  })
+  function ItemComment() {
+    const context = useBotItemViewFileContext(fixtureCos)
+    const click = useNativeChatFileLinkClick(context?.fileLinkContext ?? null)
+    return (
+      <NativeChatLinkClickContext.Provider value={click}>
+        <BotItemCommentFiles paths={[attachment]} />
+      </NativeChatLinkClickContext.Provider>
+    )
+  }
+  const room =
+    panel === 'group'
+      ? { id: 'group-1', hostId: 'local' as const, folderWorkspaceId: 'fw-group' }
+      : null
+  const view = render(
+    <BotItemGroupRoomContext value={room}>
+      <ItemComment />
+    </BotItemGroupRoomContext>
+  )
+  fireEvent.click(view.getByRole('link'))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(openBot).not.toHaveBeenCalled()
+  expect(useAppStore.getState().activeWorktreeId).toBe(key)
+})
 
 it('keeps the item context stable and ordinary group chat local', () => {
   useAppStore.setState({
