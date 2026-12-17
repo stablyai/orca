@@ -80,7 +80,10 @@ describe('paired bot roster launch', () => {
           entry('model', { launch: { model: 'x/y', options: { effort: 'high' } } }),
           entry('default', { launch: null }),
           entry('older'),
-          entry('invalid', { launch: { model: '' } })
+          entry('invalid', { launch: { model: '' } }),
+          entry('bad-model', { launch: { model: 7, options: { effort: 'high' } } }),
+          entry('bad-effort', { launch: { model: 'x/y', options: { effort: 5 } } }),
+          entry('extra-field', { launch: { model: 'x/y', unexpected: true } })
         ]
       })
     }
@@ -93,6 +96,9 @@ describe('paired bot roster launch', () => {
     expect(roster.bots.map((bot) => bot.launch)).toEqual([
       { model: 'x/y', options: { effort: 'high' } },
       null,
+      undefined,
+      undefined,
+      undefined,
       undefined,
       undefined
     ])

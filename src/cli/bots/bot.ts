@@ -5,7 +5,8 @@ import {
   type BotRosterEntry,
   formatBotRosterEntry,
   formatPairedClient,
-  formatUnreachableBotServer
+  formatUnreachableBotServer,
+  normalizeBotRosterEntry
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -156,7 +157,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
   },
   'bot list': async ({ client, json }) => {
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
-    const result = await client.call<{
+    const response = await client.call<{
       bots: BotRosterEntry[]
       unreachable?: { name: string }[]
       clients?: BotRosterClient[]
@@ -165,6 +166,12 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       ...(callerTerminalHandle ? { callerTerminalHandle } : {}),
       allComputers: true
     })
+    // A directly selected remote host's roster is untrusted input: one malformed launch field
+    // degrades to unknown instead of aborting the list.
+    const result = {
+      ...response,
+      result: { ...response.result, bots: response.result.bots.map(normalizeBotRosterEntry) }
+    }
     printResult(result, json, (value) => {
       const unreachable = (value.unreachable ?? []).map((server) =>
         formatUnreachableBotServer(server.name)

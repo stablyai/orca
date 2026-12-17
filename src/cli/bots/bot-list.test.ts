@@ -16,7 +16,7 @@ it('shows configured, default and unknown model states in text and JSON', async 
     ? `\\\\.\\pipe\\orca-bot-list-${randomUUID()}`
     : join(profile, 'runtime.sock')
   const runtimeId = 'bot-list-test-runtime'
-  const bots: BotRosterEntry[] = [
+  const validBots: BotRosterEntry[] = [
     {
       id: 'bot:model-effort',
       name: 'Model bot',
@@ -53,6 +53,44 @@ it('shows configured, default and unknown model states in text and JSON', async 
       linked: []
     }
   ]
+  const malformedBots = [
+    {
+      id: 'bot:bad-model',
+      name: 'Bad model bot',
+      agent: 'claude',
+      paused: false,
+      specialty: null,
+      linked: [],
+      launch: { model: 7, options: { effort: 'high' } }
+    },
+    {
+      id: 'bot:bad-effort',
+      name: 'Bad effort bot',
+      agent: 'codex',
+      paused: false,
+      specialty: null,
+      linked: [],
+      launch: { model: 'valid/model', options: { effort: { level: 'high' } } }
+    },
+    {
+      id: 'bot:bad-shape',
+      name: 'Bad shape bot',
+      agent: 'pi',
+      paused: false,
+      specialty: null,
+      linked: [],
+      launch: 'fast'
+    },
+    {
+      id: 'bot:extra-field',
+      name: 'Extra field bot',
+      agent: 'claude',
+      paused: false,
+      specialty: null,
+      linked: [],
+      launch: { model: 'valid/model', unexpected: true }
+    }
+  ]
   const server = createServer((socket) => {
     socket.setEncoding('utf8')
     let input = ''
@@ -64,7 +102,9 @@ it('shows configured, default and unknown model states in text and JSON', async 
       const request: { id: string; method: string } = JSON.parse(input)
       const meta = { id: request.id, _meta: { runtimeId } }
       if (request.method === 'bots.roster') {
-        socket.end(`${JSON.stringify({ ...meta, ok: true, result: { bots } })}\n`)
+        socket.end(
+          `${JSON.stringify({ ...meta, ok: true, result: { bots: [...validBots, ...malformedBots] } })}\n`
+        )
         return
       }
       socket.end(
@@ -104,13 +144,21 @@ it('shows configured, default and unknown model states in text and JSON', async 
     }
 
     const json = JSON.parse(await list(true))
-    expect(json.result.bots).toEqual(bots)
+    expect(json.result.bots).toEqual([
+      ...validBots,
+      ...malformedBots.map(({ launch: _launch, ...bot }) => bot)
+    ])
 
     const text = await list(false)
     expect(text).toContain('  Model: "opencode-go/deepseek-v4.1-flash" (effort "high")')
     expect(text).toContain('  Model: "openai/gpt-5.4" (effort default)')
     expect(text).toContain('  Model: default')
-    expect(text).toContain('  Model: unknown')
+    expect(text).toContain('"bot:Bad model bot" (claude)')
+    expect(text).toContain('"bot:Bad effort bot" (codex)')
+    expect(text).toContain('"bot:Bad shape bot" (pi)')
+    expect(text).toContain('"bot:Extra field bot" (claude)')
+    expect(text).not.toContain('"valid/model"')
+    expect(text.split('\n').filter((line) => line === '  Model: unknown')).toHaveLength(5)
   } finally {
     process.exitCode = originalExitCode
     output.mockRestore()

@@ -1,5 +1,6 @@
 // The bots on this computer as another bot sees them: what each is for, where it is linked, and the
 // address that mails it.
+import * as z from 'zod'
 import { AGENT_STATUS_RULE } from './orchestration/mailbox/agent-status-rule'
 import {
   botDiscordServers,
@@ -10,6 +11,7 @@ import {
 } from './bot-types'
 import { soulDescription } from './bot-soul'
 import type { BotLaunch } from './bots/bot-launch'
+import { lazyZodSchema } from './schema/lazy-zod-schema'
 import {
   quotePosixDoubleQuotedUnlessPlain,
   quotePosixShellUnlessPlainNoAt
@@ -88,6 +90,34 @@ export function soulSpecialty(soul: string | null): string | null {
   const cut = chars.slice(0, BOT_SPECIALTY_MAX_LENGTH - 1).join('')
   const space = cut.lastIndexOf(' ')
   return `${(space > BOT_SPECIALTY_MAX_LENGTH / 2 ? cut.slice(0, space) : cut).trimEnd()}…`
+}
+
+/** The launch metadata a host shares in a roster: bounded strings and no other fields. */
+export const BotRosterLaunchSchema = lazyZodSchema(() =>
+  z
+    .object({
+      model: z.string().min(1).max(512).optional(),
+      options: z.record(z.string().min(1).max(512), z.string().min(1).max(512)).optional()
+    })
+    .strict()
+)
+
+function parseBotRosterLaunch(value: unknown): BotLaunch | null | undefined {
+  if (value === undefined || value === null) {
+    return value
+  }
+  const parsed = BotRosterLaunchSchema.safeParse(value)
+  return parsed.success ? parsed.data : undefined
+}
+
+/** A remote roster entry with malformed launch metadata degraded to unknown, not failing the list. */
+export function normalizeBotRosterEntry(entry: BotRosterEntry): BotRosterEntry {
+  const launch = parseBotRosterLaunch(entry.launch)
+  if (launch === entry.launch) {
+    return entry
+  }
+  const { launch: _launch, ...rest } = entry
+  return launch === undefined ? rest : { ...rest, launch }
 }
 
 /** A bot's line in the list, but for what it is for, which is read from its home. */

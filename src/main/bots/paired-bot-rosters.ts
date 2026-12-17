@@ -2,20 +2,17 @@
 // server's own roster, read from it, with the `--on` that reaches it.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { BotRosterEntry, BotRosterServer } from '../../shared/bot-roster'
+import {
+  BotRosterLaunchSchema,
+  type BotRosterEntry,
+  type BotRosterServer
+} from '../../shared/bot-roster'
 import { BOT_AGENTS } from '../../shared/bot-types'
 import { withTimeoutResult } from '../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeOrchestrationEnvelope } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { OrchestrationEnvironmentCallOptions } from '../runtime/orchestration/federation/environment-transport'
 
 const ROSTER_READ_TIMEOUT_MS = 4_000
-
-const PairedRosterLaunch = lazyZodSchema(() =>
-  z.object({
-    model: z.string().min(1).max(512).optional(),
-    options: z.record(z.string().min(1).max(512), z.string().min(1).max(512)).optional()
-  })
-)
 
 const PairedRosterEntry = lazyZodSchema(() =>
   z.object({
@@ -24,7 +21,7 @@ const PairedRosterEntry = lazyZodSchema(() =>
     agent: z.enum(BOT_AGENTS),
     paused: z.boolean(),
     specialty: z.string().nullable(),
-    launch: PairedRosterLaunch.nullable().optional().catch(undefined),
+    launch: BotRosterLaunchSchema.nullable().optional().catch(undefined),
     linked: z.array(z.string())
   })
 )
