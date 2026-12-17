@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer } from './headless-terminal-hydration'
+import { HeadlessProviderSeed } from './headless-provider-seed'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import { onHeadlessReady, type HeadlessTerminalModel } from './headless-emulator-gate'
 import type { HeadlessEmulatorOptions } from '../../../daemon/emulation/headless-emulator'
@@ -19,7 +19,7 @@ import {
 } from '../../../../shared/terminal/pty/native-process/xterm-conpty-options'
 import { getRegisteredSshState } from '../../../ssh/targets/ssh-target-registry'
 
-export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer {
+export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends HeadlessProviderSeed {
   /** SSH and paired-runtime panes run on their host's PTY, so the ConPTY model follows that machine. */
   private windowsPtyForHeadlessPty(ptyId: string): XtermConptyOptions | undefined {
     // Why the id too: main's copy starts on the first byte, before a restored relay PTY has a record.
@@ -166,94 +166,6 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
       },
       statelessQueryData.length * 2
     )
-  }
-
-  protected replaceHeadlessTerminalAfterExecutionContextChange(
-    ptyId: string,
-    retryLateSeed = true
-  ): void {
-    this.disposeHeadlessTerminal(ptyId)
-    this.providerSnapshotPreferredPtys.add(ptyId)
-    // Reserve the corrected model before a renderer can claim it during the cold import.
-    this.headlessHydrationState.set(ptyId, 'pending')
-    const generation = this.getPtyLifecycleGeneration(ptyId)
-    onHeadlessReady(this.getOrCreateHeadlessTerminal(ptyId), (state) => {
-      let seedTimedOut = false
-      let seeded = false
-      state.writeChain = state.writeChain
-        .then(async () => {
-          if (this.headlessTerminals.get(ptyId) !== state) {
-            return
-          }
-          const { snapshot, late } = await this.awaitProviderTerminalBuffer(ptyId)
-          if (this.headlessTerminals.get(ptyId) !== state) {
-            return
-          }
-          if (!snapshot) {
-            seedTimedOut = late !== null
-            void late?.then((landed) => {
-              if (
-                this.headlessTerminals.get(ptyId) !== state ||
-                this.getPtyLifecycleGeneration(ptyId) !== generation
-              ) {
-                return
-              }
-              if (!retryLateSeed) {
-                return
-              }
-              if (!landed) {
-                // The provider gave nothing, so trust the live model.
-                this.providerSnapshotPreferredPtys.delete(ptyId)
-                this.headlessHydrationState.set(ptyId, 'done')
-              } else {
-                // Live bytes moved this model on, so the late image is stale; capture once more.
-                this.replaceHeadlessTerminalAfterExecutionContextChange(ptyId, false)
-              }
-            })
-            return
-          }
-          const data = `${snapshot.scrollbackAnsi ?? ''}${snapshot.data}`
-          // Why: a newer live OSC 7 can arrive while the snapshot is in flight;
-          // only seed metadata while no post-correction CWD has won the race.
-          if (!this.terminalCwdByPtyId.has(ptyId)) {
-            this.recordOsc7MetadataForPty(ptyId, data)
-          }
-          await state.emulator.write(data)
-          if (this.headlessTerminals.get(ptyId) !== state) {
-            return
-          }
-          if (snapshot.cwd !== undefined) {
-            state.emulator.setCwd(snapshot.cwd)
-            if (!this.terminalCwdByPtyId.has(ptyId) && snapshot.cwd?.trim()) {
-              this.terminalCwdByPtyId.set(ptyId, snapshot.cwd)
-            }
-          }
-          if (snapshot.oscLinks !== undefined) {
-            state.emulator.setRestoredOscLinks(snapshot.oscLinks)
-          }
-          state.ownership.seedOwner(snapshot.terminalOwner, {
-            alternateScreen: state.emulator.isAlternateScreen
-          })
-          state.outputSequence = snapshot.seq
-          state.seedCoverage = { seq: snapshot.seq, escapeTail: snapshot.pendingEscapeTailAnsi }
-          seeded = true
-        })
-        .catch(() => {
-          // Best-effort: live bytes already chain behind this replacement state.
-        })
-        .finally(() => {
-          // An unseeded model stays partial, so readers keep preferring the provider; a retry also dropped the bytes its predecessor held.
-          if (this.headlessTerminals.get(ptyId) !== state) {
-            return
-          }
-          if (seeded || (retryLateSeed && !seedTimedOut)) {
-            this.providerSnapshotPreferredPtys.delete(ptyId)
-            this.headlessHydrationState.set(ptyId, 'done')
-          } else if (!retryLateSeed) {
-            this.headlessHydrationState.set(ptyId, 'incomplete')
-          }
-        })
-    })
   }
 
   protected resizeHeadlessTerminal(ptyId: string, cols: number, rows: number): void {

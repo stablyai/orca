@@ -60,6 +60,7 @@ export function registerTerminalSubscription({
   let exitPtyId: string | null = null
   let publishingFirstScreen = false
   let stopWatchingExit = (): void => {}
+  const presenceId = Symbol('mobile subscription')
   let presence: { ptyId: string; clientId: string } | null = null
 
   const end = (): void => {
@@ -83,7 +84,7 @@ export function registerTerminalSubscription({
       } finally {
         // The latch prevents retries, so teardown failure must still release presence.
         if (presence) {
-          runtime.handleMobileUnsubscribe(presence.ptyId, presence.clientId)
+          runtime.handleMobileUnsubscribe(presence.ptyId, presence.clientId, presenceId)
         }
       }
     } finally {
@@ -161,12 +162,7 @@ export function registerTerminalSubscription({
       }
       // Release during layout await must undo presence/driver registered before it.
       presence = { ptyId, clientId }
-      await runtime.handleMobileSubscribe(
-        ptyId,
-        clientId,
-        viewport,
-        intent ? { intent } : undefined
-      )
+      await runtime.handleMobileSubscribe(ptyId, clientId, viewport, { intent, presenceId })
     },
     release,
     releaseSilently() {

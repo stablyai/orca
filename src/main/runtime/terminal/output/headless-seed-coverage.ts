@@ -23,7 +23,7 @@ export function outputBeyondHeadlessSeed(
   const rawLength = scan?.rawLength ?? data.length
   const covered = seed.seq - (sequence - rawLength)
   if (covered <= 0) {
-    return { data, escapeTail: seed.escapeTail }
+    return { data, escapeTail: seed.escapeTail ?? scan?.escapeTail?.before }
   }
   // Transformed PTY text has no per-character mapping back to its raw sequence.
   if (scan?.transformed || rawLength !== data.length) {
@@ -40,15 +40,28 @@ export function outputBeyondHeadlessSeed(
 /** Keep the live chain and its queued suffix even when an incomplete mirror needs a fresh grid. */
 export async function applyRendererSeed(
   state: RuntimeHeadlessTerminal,
-  rendered: { data: string; cols: number; rows: number; seq?: number },
-  grid: { cols: number; rows: number },
+  rendered: {
+    data: string
+    cols: number
+    rows: number
+    seq?: number
+    pendingEscapeTailAnsi?: string
+  },
+  grid: { cols: number; rows: number } | null,
   replacing: boolean
 ): Promise<void> {
+  const escapeTail =
+    rendered.pendingEscapeTailAnsi ??
+    (rendered.seq === state.outputSequence
+      ? (state.seedCoverage?.escapeTail ?? state.emulator.partialEscapeTailAnsi)
+      : undefined)
   const emulator = replacing ? state.createEmulator(rendered.cols, rendered.rows) : state.emulator
   try {
     emulator.resize(rendered.cols, rendered.rows)
     await emulator.write(rendered.data)
-    emulator.resize(grid.cols, grid.rows)
+    if (grid) {
+      emulator.resize(grid.cols, grid.rows)
+    }
   } catch (error) {
     if (replacing) {
       emulator.dispose()
@@ -61,7 +74,7 @@ export async function applyRendererSeed(
     state.launchUnexpectedComposerCache = undefined
     state.unrepaintedReflowGrid = undefined
   }
-  state.seedCoverage = rendered.seq === undefined ? undefined : { seq: rendered.seq }
+  state.seedCoverage = rendered.seq === undefined ? undefined : { seq: rendered.seq, escapeTail }
   state.outputSequence = rendered.seq ?? 0
   state.ownership.seedOwner(undefined, { alternateScreen: emulator.isAlternateScreen })
 }

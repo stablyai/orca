@@ -8,13 +8,15 @@ import type {
   TerminalSubscriptionArgs
 } from './terminal-subscribe-types'
 
-/** Sends the current screen as an in-place `resized` snapshot; resolves its output seq, or undefined when none was sent. */
+export type TerminalRecoveryCut = { seq: number; escapeTail: string }
+
+/** The output and parser position after the client's in-place reset. */
 export async function sendTerminalSubscribeRecoverySnapshot(
   args: TerminalSubscriptionArgs,
   state: TerminalSubscribeBinaryState,
   reason: 'pending-output-overflow' | 'output-credit-overflow',
   source: Pick<TerminalSubscriptionArgs['runtime'], 'serializeTerminalBuffer'> = args.runtime
-): Promise<number | undefined> {
+): Promise<TerminalRecoveryCut | undefined> {
   const { params, ptyId } = args
   // Use the recovery's actual resized frame for its budget.
   const recoveryFrame = { kind: 'resized', reason } as const
@@ -24,10 +26,15 @@ export async function sendTerminalSubscribeRecoverySnapshot(
     mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, recoveryFrame)
   )
   // Without output seq, retain bounded replay rather than an unverifiable renderer snapshot.
-  if (state.closed || typeof recovery?.seq !== 'number') {
+  if (
+    state.closed ||
+    typeof recovery?.seq !== 'number' ||
+    (recovery.truncatedByByteBudget && !recovery.data)
+  ) {
     return undefined
   }
   // Clients ignore repeat scrollback but apply resized inline; omit output seq to avoid polluting layout seq filtering.
+  const escapeTail = recovery.pendingEscapeTailAnsi ?? ''
   const recoveryStats = sendSnapshotFrames(state.sendFrame, {
     ...recoveryFrame,
     cols: recovery.cols,
@@ -36,7 +43,7 @@ export async function sendTerminalSubscribeRecoverySnapshot(
     source: recovery.source,
     truncated: false,
     truncatedByByteBudget: recovery.truncatedByByteBudget,
-    data: recovery.data
+    data: recovery.data + escapeTail
   })
   console.log('[mobile-terminal-stream] recovery snapshot', {
     terminal: params.terminal,
@@ -47,19 +54,15 @@ export async function sendTerminalSubscribeRecoverySnapshot(
     scrollbackRows: recovery.scrollbackRows,
     truncatedByByteBudget: recovery.truncatedByByteBudget === true
   })
-  return recovery.seq
+  return { seq: recovery.seq, escapeTail }
 }
 
 /** Credit overflow recovery: the snapshot also covers what the batcher still holds, so flush it into the held queue. */
 export async function sendTerminalCreditRecoverySnapshot(
   args: TerminalSubscriptionArgs,
   state: TerminalSubscribeBinaryState
-): Promise<number | undefined> {
-  const snapshotSeq = await sendTerminalSubscribeRecoverySnapshot(
-    args,
-    state,
-    'output-credit-overflow'
-  )
+): Promise<TerminalRecoveryCut | undefined> {
+  const cut = await sendTerminalSubscribeRecoverySnapshot(args, state, 'output-credit-overflow')
   state.outputBatcher.flush()
-  return snapshotSeq
+  return cut
 }

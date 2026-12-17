@@ -8,7 +8,8 @@ import {
 } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
 import type { TerminalOutputMeta } from '../../terminal/terminal-output-frame-chunks'
 import { terminalStreamByteLength } from '../../terminal/terminal-stream-byte-length'
-import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
+import type { TerminalRecoveryCut } from './terminal-subscribe-recovery-snapshot'
+import { getOutputAfterSnapshotSeq, replayQueriesBeforeEscapeTail } from './terminal-stream-replay'
 import type { TerminalOutputChunk } from './terminal-stream-types'
 
 export const TERMINAL_QUERY_REPLAY_MAX_CHARS = 16 * 1024
@@ -33,8 +34,7 @@ export type TerminalOutputCredit = {
  * one current-screen snapshot once the link drains, so a client skips stale output after Ctrl-C. */
 export function createTerminalOutputCredit(options: {
   send: (data: string, meta?: TerminalOutputMeta) => void
-  /** Resolves the sent snapshot's output seq, or undefined when none was sent. */
-  sendRecoverySnapshot: () => Promise<number | undefined>
+  sendRecoverySnapshot: () => Promise<TerminalRecoveryCut | undefined>
 }): TerminalOutputCredit {
   let inFlightUnits = 0
   let held: TerminalOutputChunk[] = []
@@ -74,10 +74,11 @@ export function createTerminalOutputCredit(options: {
     }
   }
 
-  const replayDroppedQueries = (): void => {
+  const replayDroppedQueries = (escapeTail = ''): void => {
     if (droppedQueries) {
-      const bytes = terminalStreamByteLength(droppedQueries)
-      held.unshift({ data: droppedQueries, bytes })
+      const data = replayQueriesBeforeEscapeTail(droppedQueries, escapeTail)
+      const bytes = terminalStreamByteLength(data)
+      held.unshift({ data, bytes })
       heldBytes += bytes
     }
     droppedQueries = ''
@@ -100,7 +101,7 @@ export function createTerminalOutputCredit(options: {
     }
   }
 
-  const dropCovered = (snapshotSeq: number): void => {
+  const dropCovered = (snapshotSeq: number, escapeTail = ''): void => {
     const kept: TerminalOutputChunk[] = []
     const covered: TerminalOutputChunk[] = []
     for (const chunk of held) {
@@ -122,19 +123,19 @@ export function createTerminalOutputCredit(options: {
     collectDroppedQueries(covered)
     held = kept
     heldBytes = kept.reduce((total, chunk) => total + chunk.bytes, 0)
-    replayDroppedQueries()
+    replayDroppedQueries(escapeTail)
   }
 
   const recover = async (): Promise<void> => {
     recovering = true
     overflowed = false
     try {
-      const snapshotSeq = await options.sendRecoverySnapshot()
+      const cut = await options.sendRecoverySnapshot()
       if (disposed) {
         return
       }
-      if (typeof snapshotSeq === 'number') {
-        dropCovered(snapshotSeq)
+      if (cut) {
+        dropCovered(cut.seq, cut.escapeTail)
       } else {
         replayDroppedQueries()
       }

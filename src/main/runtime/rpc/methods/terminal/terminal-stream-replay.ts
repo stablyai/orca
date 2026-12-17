@@ -84,6 +84,10 @@ export function snapshotCoveredQueryReplay(
     )
     .map((query) => query.data)
     .join('')
+  return replayQueriesBeforeEscapeTail(data, escapeTail)
+}
+
+export function replayQueriesBeforeEscapeTail(data: string, escapeTail: string): string {
   return data && escapeTail ? `\x18${data}${escapeTail}` : data
 }
 

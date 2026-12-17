@@ -48,7 +48,9 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
       if (subscriberRecord && !subscriberRecord.wasResizedToPhone) {
         const viewport = subscriberRecord.viewport
         if (viewport) {
-          await this.handleMobileSubscribe(ptyId, subscriberRecord.clientId, viewport)
+          await this.handleMobileSubscribe(ptyId, subscriberRecord.clientId, viewport, {
+            presenceId: subscriberRecord.presenceId
+          })
           // Report the same no-held-override postcondition for auto mode too.
           return !this.terminalFitOverrides.has(ptyId)
         }

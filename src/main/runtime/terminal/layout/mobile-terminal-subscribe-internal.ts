@@ -65,6 +65,7 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     if (!viewport) {
       // Unmeasured mobile views retain the subscriber and desktop baseline until a later viewport update.
       inner.set(clientId, {
+        presenceId: options?.presenceId,
         clientId,
         viewport: null,
         wasResizedToPhone: softLeaverRecord?.wasResizedToPhone ?? false,
@@ -84,6 +85,7 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     if (mode === 'desktop') {
       // Desktop-mode subscribe is passive (including iOS resume inside soft-leave grace); capture no baseline or floor (#28487).
       inner.set(clientId, {
+        presenceId: options?.presenceId,
         clientId,
         viewport,
         wasResizedToPhone: false,
@@ -96,6 +98,7 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
     }
 
     inner.set(clientId, {
+      presenceId: options?.presenceId,
       clientId,
       viewport,
       wasResizedToPhone: true,

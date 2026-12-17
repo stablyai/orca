@@ -29,7 +29,8 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
   protected async serializeTerminalBufferFromAvailableState(
     ptyId: string,
     { requireRendererCoverage, ...opts }: RuntimeTerminalBufferOptions = {},
-    includeEmpty = false
+    includeEmpty = false,
+    retryReplacement = true
   ): Promise<RuntimeTerminalBufferSnapshot | null> {
     const rendererFrame = async () => {
       const frame = await this.serializeRendererTerminalBuffer(ptyId, opts)
@@ -52,55 +53,72 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
     ) {
       await state?.writeChain
     }
-    // Overflow can retire a pending mirror and start a partial successor in the same generation.
-    const current = () =>
-      this.ptyLifecycleGenerationById.get(ptyId) === generation &&
-      (!state || this.readableHeadlessTerminal(ptyId) === state)
-    // A publication may follow its own held image through exit, never a replacement PTY.
-    const held = () =>
-      state &&
-      !this.headlessEmulatorGate.has(ptyId) &&
-      this.readableHeadlessTerminal(ptyId) === state
+    const live = () => this.ptyLifecycleGenerationById.get(ptyId) === generation
+    const current = () => live() && (!state || this.readableHeadlessTerminal(ptyId) === state)
+    const replaced = () => {
+      if (live() && retryReplacement) {
+        return this.serializeTerminalBufferFromAvailableState(
+          ptyId,
+          { ...opts, requireRendererCoverage },
+          includeEmpty,
+          false
+        )
+      }
+      // Only a publication's own held model may still be read after exit.
+      return state &&
+        !this.headlessEmulatorGate.has(ptyId) &&
+        this.readableHeadlessTerminal(ptyId) === state
+        ? headless()
+        : null
+    }
     if (!current()) {
-      return held() ? headless() : null
+      return replaced()
     }
 
     const partial = this.providerSnapshotPreferredPtys.has(ptyId)
-    if (partial || ((opts.scrollbackRows ?? 0) > 0 && state?.providerOwnsScrollback)) {
+    const history = (opts.scrollbackRows ?? 0) > 0
+    if (partial || (history && state?.providerOwnsScrollback)) {
       const provider = await this.serializeProviderTerminalBuffer(ptyId, opts)
-      if (!current()) {
-        return held() ? headless() : null
-      }
-      if (provider) {
+      // Provider images belong to the process, even if its execution context changed mid-read.
+      if (provider && live() && (current() || provider.seq >= this.getPtyOutputSequence(ptyId))) {
         return provider
       }
-      if (partial) {
-        const renderer = await rendererFrame()
-        if (!current()) {
-          return held() ? headless() : null
-        }
-        return renderer ?? headless()
+      if (!current()) {
+        return replaced()
+      }
+    }
+    const missingHistory = history && this.headlessHydrationState.get(ptyId) === 'incomplete'
+    if (partial || missingHistory) {
+      const renderer = await rendererFrame()
+      if (!current()) {
+        return replaced()
+      }
+      if (renderer) {
+        return renderer
       }
     }
     const snapshot = await headless()
     if (!current()) {
-      return held() ? snapshot : null
+      return replaced()
     }
-    if (snapshot) {
+    if (snapshot || partial || missingHistory) {
       return snapshot
     }
 
     const renderer = await rendererFrame()
     if (!current()) {
-      return null
+      return replaced()
     }
     if (renderer && (includeEmpty || renderer.data.length > 0)) {
       return renderer
     }
     // A parked renderer can register an empty grid before its retained history arrives.
     const provider = await this.serializeProviderTerminalBuffer(ptyId, opts)
-    if (!current()) {
+    if (!live()) {
       return null
+    }
+    if (!provider && !current()) {
+      return replaced()
     }
     return !renderer || provider?.data || provider?.scrollbackAnsi ? provider : renderer
   }

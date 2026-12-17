@@ -34,22 +34,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
   protected abstract serializeHeadlessTerminalBuffer(
     ptyId: string,
     opts?: { scrollbackRows?: number; includeEmpty?: boolean }
-  ): Promise<{
-    data: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    lastTitle?: string
-    seq?: number
-    source?: 'headless'
-    oscLinks?: TerminalOscLinkRange[]
-    alternateScreen?: boolean
-    scrollbackAnsi?: string
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-    // Restore dangling escapes after all resets so the next live chunk completes them (#7329).
-    pendingEscapeTailAnsi?: string
-  } | null>
+  ): Promise<(RuntimeTerminalBufferSnapshot & { source: 'headless' }) | null>
   abstract serializeRendererTerminalBuffer(
     ptyId: string,
     opts?: { scrollbackRows?: number }
@@ -88,21 +73,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
   serializeMainTerminalBuffer(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
-  ): Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    seq?: number
-    cwd?: string | null
-    lastTitle?: string
-    source?: 'headless' | 'renderer'
-    oscLinks?: TerminalOscLinkRange[]
-    alternateScreen?: boolean
-    scrollbackAnsi?: string
-    pendingEscapeTailAnsi?: string
-    terminalOwner?: 'shell'
-  } | null> {
+  ): Promise<RuntimeTerminalBufferSnapshot | null> {
     return this.serializeHeadlessTerminalBuffer(ptyId, { ...opts, includeEmpty: true })
   }
 
@@ -110,7 +81,11 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
   ): Promise<RuntimeTerminalBufferSnapshot | null> {
-    return this.serializeTerminalBufferFromAvailableState(ptyId, opts, true)
+    return this.serializeTerminalBufferFromAvailableState(
+      ptyId,
+      { ...opts, requireRendererCoverage: true },
+      true
+    )
   }
 
   async clearTerminalBuffer(handle: string): Promise<{ handle: string; cleared: boolean }> {
@@ -172,6 +147,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     }
     const model = this.getOrCreateHeadlessTerminal(ptyId, size)
     const seededSequence = this.getPtyOutputSequence(ptyId)
+    const offset = this.providerSequenceOffsetByPtyId.get(ptyId)
     this.recordOsc7MetadataForPty(ptyId, data)
     this.recordRecentPtyOutput(ptyId, data)
     onHeadlessReady(
@@ -200,8 +176,12 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
             state.ownership.seedOwner(metadata.terminalOwner, {
               alternateScreen: state.emulator.isAlternateScreen
             })
-            if (this.headlessTerminals.get(ptyId) === state) {
+            if (
+              this.headlessTerminals.get(ptyId) === state &&
+              this.providerSequenceOffsetByPtyId.get(ptyId) === offset
+            ) {
               this.providerSnapshotPreferredPtys.delete(ptyId)
+              this.headlessHydrationState.set(ptyId, 'done')
             }
           })
           .catch(() => {

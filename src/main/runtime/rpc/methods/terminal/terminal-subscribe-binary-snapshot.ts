@@ -243,7 +243,7 @@ async function publishSnapshot(
   while (state.pendingOutputOverflowed && recoveryAttempts < 2) {
     state.pendingOutputOverflowed = false
     recoveryAttempts += 1
-    const recoverySeq = await sendTerminalSubscribeRecoverySnapshot(
+    const cut = await sendTerminalSubscribeRecoverySnapshot(
       args,
       state,
       'pending-output-overflow',
@@ -252,14 +252,14 @@ async function publishSnapshot(
     if (state.closed) {
       return
     }
-    if (recoverySeq === undefined) {
+    if (!cut) {
       break
     }
-    const trimmed = trimPendingOutputCoveredBySnapshot(state.pendingOutput, recoverySeq)
+    const trimmed = trimPendingOutputCoveredBySnapshot(state.pendingOutput, cut.seq)
     state.pendingOutput = trimmed.chunks
     state.pendingOutputBytes = trimmed.bytes
-    snapshotOutputSeq = recoverySeq
-    escapeTail = '' // The recovery image replaced the screen that ended in this tail.
+    snapshotOutputSeq = cut.seq
+    escapeTail = cut.escapeTail
   }
   streamToken?.ledger?.anchor(initialOutputOverflowed ? undefined : snapshotOutputSeq)
   state.buffering = false
