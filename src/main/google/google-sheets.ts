@@ -12,11 +12,7 @@ import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
 import { pickTab } from './google-sheets-tab'
-import {
-  normalizeUpsertInputKey,
-  requireUnambiguousStoredKeys,
-  requireUniqueUpsertKeys
-} from './google-sheets-upsert-keys'
+import { createUpsertRowIndex, normalizeUpsertInputKey } from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
@@ -237,21 +233,31 @@ export async function upsertSheet(
     parseGoogleJson(ValuesSchema)
   )
   const origin = splitA1(current.range)
-  const existing = current.values.map((row) => row.map((cell) => asText(cell).trim()))
-  const header = existing[0] ?? []
+  const header = current.values[0]?.map((cell) => asText(cell).trim()) ?? []
   const keyIndex = keyColumn(header, args.key, origin.column)
   // Keys match the stored text; the formula escape applies only to what gets written.
   const formulas = args.formulas === true
   // A header row passed along with the data is not a row to add.
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
   const keys = rows.map((row) => normalizeUpsertInputKey(asText(row[keyIndex])))
-  requireUniqueUpsertKeys(keys, args.key)
-  requireUnambiguousStoredKeys(keys, existing, keyIndex, origin.row)
+  const existing = createUpsertRowIndex(keys, args.key)
+  for (let i = 1; i < current.values.length; i++) {
+    const key = asText(current.values[i][keyIndex]).trim()
+    const previous = existing.get(key)
+    if (previous === undefined) {
+      continue
+    }
+    if (previous !== -1) {
+      throw new GoogleToolError(
+        `Existing key ${JSON.stringify(key)} matches rows ${origin.row + previous}, ${origin.row + i}. Make that key unique in the sheet; nothing changed.`
+      )
+    }
+    existing.set(key, i)
+  }
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
   for (const [rowIndex, row] of rows.entries()) {
-    const key = keys[rowIndex]
-    const at = existing.findIndex((line, index) => index > 0 && line[keyIndex] === key)
+    const at = existing.get(keys[rowIndex]) ?? -1
     if (at === -1) {
       additions.push(row)
       continue
