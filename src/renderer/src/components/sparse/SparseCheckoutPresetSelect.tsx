@@ -403,7 +403,7 @@ export default function SparseCheckoutPresetSelect({
           parsedDirectories={parsedDirectories}
           nameError={nameError}
           submitting={submitting}
-          canSave={canSave}
+          canSave={!disabled && !submitting && presetsLoaded}
           setNameInputNode={setNameInputNode}
           onDraftChange={setDraft}
           onCancel={finishDraft}

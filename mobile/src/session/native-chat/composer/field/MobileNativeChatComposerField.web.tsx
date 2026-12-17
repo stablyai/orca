@@ -19,6 +19,10 @@ import { DictationCopy, FIELD_TEXT_STYLE } from './MobileNativeChatComposerDicta
 import * as promptDoc from './mobile-bot-prompt-document.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
+import {
+  PromptSuggestionSwipeOverflow,
+  promptSuggestionSwipeStyle
+} from './PromptSuggestionSwipeOverflow'
 
 const MAX_HEIGHT_SHARE = 0.35
 const DELETE_KEYS: Record<string, 'Backspace' | 'Delete'> = {
@@ -327,10 +331,18 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
   })
 
+  const offersSuggestion = props.onAcceptSuggestion !== undefined
   const hintColor =
     typeof placeholderTextColor === 'string' ? placeholderTextColor : colors.textMuted
   return (
-    <div style={{ display: 'grid', width: '100%', position: 'relative' }}>
+    <div
+      style={{
+        display: 'grid',
+        width: '100%',
+        position: 'relative',
+        ...(offersSuggestion && promptSuggestionSwipeStyle)
+      }}
+    >
       <div ref={mountRef} style={{ gridArea: '1 / 1', minWidth: 0 }} />
       {placeholder && !dictationPreview ? (
         <div
@@ -362,6 +374,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
           p.key
         )
       )}
+      {offersSuggestion && <PromptSuggestionSwipeOverflow />}
     </div>
   )
 }

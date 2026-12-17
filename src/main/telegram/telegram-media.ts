@@ -147,6 +147,28 @@ export async function prepareInboundTelegramText(
   }
 }
 
+export async function dispatchAttachmentWithRetry(
+  run: () => Promise<void>,
+  isLive: () => boolean,
+  onError: (err: unknown) => void,
+  release: () => Promise<void>
+): Promise<void> {
+  for (let i = 1; i <= 3 && isLive(); i += 1) {
+    try {
+      return await run()
+    } catch (error) {
+      onError(error)
+      if (!isLive()) {
+        return
+      }
+      await release().catch(() => undefined)
+      if (i < 3) {
+        await new Promise<void>((r) => setTimeout(r, 100 * i).unref?.())
+      }
+    }
+  }
+}
+
 /** Sends a long answer as reply.md with a short summary caption. */
 export function sendReplyDocument(
   p: { client: TelegramBotApiClient; target: { chatId: number }; markdown: string },

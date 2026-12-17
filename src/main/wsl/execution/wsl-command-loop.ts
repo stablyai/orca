@@ -29,9 +29,6 @@ export const WSL_COMMAND_LOOP_ARGV0 = 'orca-wsl-exec-loop'
 /** The script's own exits for a guest without mktemp (97) or base64 (98): no loop will ever run there. */
 export const WSL_COMMAND_LOOP_UNSUPPORTED_GUEST_EXITS: readonly number[] = [97, 98]
 
-/** Set on the readiness rejection of a loop whose wsl.exe exited before it answered. */
-export type WslCommandLoopExitError = Error & { loopExitCode: number | null }
-
 const BASE64_LINE = /^[A-Za-z0-9+/=]*$/u
 
 type PendingCommand = {
@@ -172,6 +169,7 @@ export function startWslCommandLoop(
     alive = false
     if (!isReady) {
       failReady(
+        // loopExitCode lets the pool tell a guest without the tools (97/98) from a transient exit.
         Object.assign(new Error(`The WSL command loop exited (${code ?? signal ?? 'unknown'})`), {
           loopExitCode: code
         })

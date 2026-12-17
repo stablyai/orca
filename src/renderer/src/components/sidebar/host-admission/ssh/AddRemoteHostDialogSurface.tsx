@@ -5,10 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { EMPTY_FORM, type EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
 import type { SshConfigHostSummary } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { parseHostAccessLink } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import {
-  translateHostAccessLinkError,
-  translateRemotePairingFailureDescription
-} from '@/lib/remote-pairing/remote-pairing-copy'
+import { translateRemotePairingFailureDescription } from '@/lib/remote-pairing/remote-pairing-copy'
 import { AddRemoteHostSshConfigPicker } from './AddRemoteHostSshConfigPicker'
 import { AddRemoteHostSshFormPanel } from './AddRemoteHostSshFormPanel'
 import { AddRemoteHostServerFormPanel } from './AddRemoteHostServerFormPanel'
@@ -18,6 +15,7 @@ import {
   addAllSshConfigHostsToOrca,
   loadSshConfigHostsForPicker,
   prefillFormFromSshConfigHost,
+  type SshFieldError,
   saveNewSshHostFromForm
 } from './add-remote-host-ssh-actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -112,7 +110,7 @@ export function AddRemoteHostDialog({
     onOpenChange(null)
   }
 
-  const saveSshHost = async () => {
+  const saveSshHost = async (report: (error: SshFieldError) => void) => {
     setIsSaving(true)
     await runWithFinally(
       async () => {
@@ -123,7 +121,9 @@ export function AddRemoteHostDialog({
           setSshTargetsMetadata,
           recordFeatureInteraction
         })
-        if (outcome === 'saved') {
+        if (typeof outcome === 'object') {
+          report(outcome)
+        } else if (outcome === 'saved') {
           reset()
           onOpenChange(null)
         }
@@ -246,29 +246,9 @@ export function AddRemoteHostDialog({
   const saveRemoteServer = async () => {
     const trimmedName = serverName.trim()
     const trimmedPairingCode = pairingCode.trim()
-    if (!trimmedName || !trimmedPairingCode) {
-      toast.error(
-        t(
-          'auto.components.sidebar.AddRemoteHostDialog.serverFieldsRequired',
-          'Server name and pairing code are required.'
-        )
-      )
+    if (!serverFormCanSubmit || !parsedServerLink.ok) {
       return
     }
-    if (!parsedServerLink.ok) {
-      toast.error(translateHostAccessLinkError(parsedServerLink.kind))
-      return
-    }
-    if (parsedServerLink.value.endpointKind === 'loopback' && !allowLoopback) {
-      toast.error(
-        t(
-          'auto.components.sidebar.AddRemoteHostDialog.loopbackBlocked',
-          'Enable the SSH tunnel override or create a new link using the other host’s Tailscale or LAN address.'
-        )
-      )
-      return
-    }
-
     setIsSaving(true)
     await runWithFinally(
       async () => {
@@ -372,7 +352,7 @@ export function AddRemoteHostDialog({
             preferAdvancedOpen={preferAdvancedOpen}
             configIdentityAlias={configFilledAlias}
             onFormChange={setSshForm}
-            onSubmit={() => void saveSshHost()}
+            onSubmit={(report) => void saveSshHost(report)}
             onCancel={close}
             onFillFromConfig={() => void openSshConfigPicker()}
           />

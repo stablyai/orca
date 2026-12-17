@@ -2063,6 +2063,7 @@
     "installedBundleReplaced.message",
     "installedBundleReplaced.restart",
     "installedBundleReplaced.title",
+    "jira.filters.tooLong",
     "jira.savedFilters.find",
     "jira.savedFilters.noMatch",
     "jira.savedFilters.retry",

@@ -2,7 +2,8 @@
 import type { LarkCard2 } from './lark-cards'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
-import { updateOrRecallStatusCard, type ClaimedLarkStatusCard } from './lark-status-cards'
+import { updateOrRecallStatusCard } from './lark-status-card-patch'
+import type { ClaimedLarkStatusCard } from './lark-status-cards'
 
 export function buildLarkStatusCardUpdater(
   client: LarkRestClient,
