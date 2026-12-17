@@ -72,7 +72,6 @@ export async function getPublishTargetStatus(
           ...(diverged.behindCommitsArePatchEquivalent !== undefined
             ? { behindCommitsArePatchEquivalent: diverged.behindCommitsArePatchEquivalent }
             : {}),
-          ...(diverged.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
           ...(diverged.headOid ? { headOid: diverged.headOid } : {}),
           ...(diverged.upstreamOid ? { upstreamOid: diverged.upstreamOid } : {})
         }

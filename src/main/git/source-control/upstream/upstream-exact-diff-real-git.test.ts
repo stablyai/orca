@@ -52,7 +52,7 @@ function cloneTopic(): string {
 }
 
 describe('getUpstreamStatus exact twin-diff proof', () => {
-  it('rejects whitespace divergence ("A B" vs "AB") and flags patch-id collision even with extra upstream commits', async () => {
+  it('rejects whitespace divergence ("A B" vs "AB") even with extra upstream commits', async () => {
     const other = cloneTopic()
     await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
     git(other, ['push', '-q', 'origin', 'topic'])
@@ -67,8 +67,6 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
       ahead: 1,
       behind: 1,
       behindCommitsArePatchEquivalent: false,
-      hasPatchIdCollision: true,
-      pushesToUpstream: true,
       headOid: localTip,
       upstreamOid: remoteTip
     })
@@ -76,10 +74,7 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
     await commitFile(other, 'extra.txt', 'extra\n', 'remote extra')
     git(other, ['push', '-q', 'origin', 'topic'])
     git(work, ['fetch', '-q', '--prune'])
-    expect(await getUpstreamStatus(work)).toMatchObject({
-      behindCommitsArePatchEquivalent: false,
-      hasPatchIdCollision: true
-    })
+    expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
   })
 
   it('does not let a bare CR followed by a fake commit header hide a whitespace diff', async () => {
@@ -175,8 +170,6 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
       ahead: 1,
       behind: 1,
       behindCommitsArePatchEquivalent: false,
-      hasPatchIdCollision: true,
-      pushesToUpstream: true,
       headOid: localTip,
       upstreamOid: remoteTip
     })
