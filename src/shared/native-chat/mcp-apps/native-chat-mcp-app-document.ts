@@ -69,6 +69,8 @@ function observeRoot(root){
   if(root.mode!=='closed'||closedRoots.has(root.host))return;
   closedRoots.add(root.host);
   root.addEventListener('click',shadowClick,true);
+  root.addEventListener('touchmove',checkTouch,{passive:true,capture:true});
+  watchCapture(root);
 }
 Element.prototype.attachShadow=function(options){
   var root=attach.call(this,options);
@@ -76,20 +78,26 @@ Element.prototype.attachShadow=function(options){
   return root;
 };
 function reader(value,at,touch,edge){if(live)post({reader:value,at:at,touch:touch,edge:edge,proof:${JSON.stringify(proof)}})}
+var blockedPan=new WeakSet();
+function checkTouch(event){
+  blockedPan.delete(event);
+  for(var node of event.composedPath()){
+    if(node.nodeType!==1)continue;
+    var style=window.getComputedStyle(node);
+    if(!/(auto|manipulation|pan-y|pan-up|pan-down)/.test(style.touchAction)){
+      blockedPan.add(event);
+      break;
+    }
+    if(node===document.scrollingElement||/^(auto|scroll|overlay|hidden)$/.test(style.overflowY))break;
+  }
+}
 function scrollInput(event,delta,touch){
   if(!delta)return;
-  if(touch){
-    // As in the transcript, a vertical drag takes over a jump even inside a nested scroller.
-    for(var node of event.composedPath()){
-      if(node.nodeType!==1)continue;
-      var style=window.getComputedStyle(node);
-      if(!/(auto|manipulation|pan-y|pan-up|pan-down)/.test(style.touchAction))return;
-      if(node===document.scrollingElement||/^(auto|scroll|overlay|hidden)$/.test(style.overflowY))break;
-    }
-  }else if(!canChainScroll(event,delta))return;
+  if(touch)checkTouch(event);
+  else if(!canChainScroll(event,delta))return;
   var at=performance.timeOrigin+event.timeStamp;
   var edge=!event.composedPath().some(function(node){return closedRoots.has(node);});
-  afterInput(function(){if(!event.defaultPrevented)reader(delta,at,touch,edge)},0);
+  afterInput(function(){if(!event.defaultPrevented&&!blockedPan.has(event))reader(delta,at,touch,edge)},0);
 }
 window.addEventListener('wheel',function(event){
   if(event.isTrusted&&!event.ctrlKey)scrollInput(event,event.deltaY,false);

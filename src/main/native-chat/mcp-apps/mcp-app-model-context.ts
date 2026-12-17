@@ -90,6 +90,10 @@ class McpAppModelContext {
     })
   }
 
+  has(itemId: string): boolean {
+    return this.latest.has(itemId)
+  }
+
   reconcile(itemId: string, row: AgentJournalRenderItem | undefined): void {
     const entry = this.latest.get(itemId)
     const saved = entry?.capture
@@ -203,7 +207,9 @@ export function reconcileMcpAppContext(
   }
   for (const { itemId, deleted } of changes) {
     invalidateMcpAppActions(sessionId, itemId)
-    context?.reconcile(itemId, deleted ? undefined : rows.findLast((row) => row.itemId === itemId))
+    if (context?.has(itemId)) {
+      context.reconcile(itemId, deleted ? undefined : rows.findLast((row) => row.itemId === itemId))
+    }
   }
   if (context?.empty()) {
     contexts.delete(sessionId)
