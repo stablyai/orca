@@ -96,13 +96,16 @@ export const BOT_WECHAT_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: BotWechatStartQr,
-    handler: ({ botId }, ctx): Promise<WechatResult<ConnectorWechatQrStartResult>> =>
+    handler: (
+      { botId, replaceWechatBotId },
+      ctx
+    ): Promise<WechatResult<ConnectorWechatQrStartResult>> =>
       wechatRpc.withSetupHost(ctx, async () => {
         const bot = ctx.runtime.bots.list().find((entry) => entry.id === botId)
         if (!bot) {
           return fail('bot_not_found')
         }
-        return startWechatQrSession(botId)
+        return startWechatQrSession(botId, replaceWechatBotId)
       })
   }),
   defineMethod({

@@ -57,6 +57,9 @@ export function wechatCredentialInput(params: WechatConnectParams, wechatBotId: 
  *  check-then-write sequence runs as one chain. */
 let setupChain: Promise<unknown> = Promise.resolve()
 
+/** Thrown inside the serialized bot update when the link cap fails against current state. */
+class WechatLinkLimitError extends Error {}
+
 export async function connectWechatBot(
   initialHost: WechatHostService | null,
   updateBot: UpdateBotFn,
@@ -112,6 +115,15 @@ async function connectWechatBotOnce(
   if (prior && prior.botId !== params.botId) {
     return { status: 'failed', error: 'wechat_bot_owned' }
   }
+  // Recovery has no host to read the credential from, so the account is also looked for in the
+  // other bot records: a recover onto a different bot must not leave the previous claim behind.
+  if (
+    allBots.some(
+      (b) => b.id !== params.botId && botWechatBots(b).some((wx) => wx.wechatBotId === wechatBotId)
+    )
+  ) {
+    return { status: 'failed', error: 'wechat_bot_owned' }
+  }
 
   // Soft probe: a fresh token has no live session yet, so getupdates answers errcode -14 or holds
   // the 35s long poll past this 10s window. Only a clear 401 rejects; everything else binds and lets
@@ -141,28 +153,39 @@ async function connectWechatBotOnce(
 
   // Update the bot record: add or replace the wechatBots entry.
   try {
-    await updateBot(params.botId, (saved) => ({
-      ...saved,
-      wechatBots: [
-        // Drop the replaced account and any prior link of this same account, so one account
-        // leaves at most one binding across bot records.
-        ...botWechatBots(saved).filter(
-          (wx) => wx.wechatBotId !== wechatBotId && wx.wechatBotId !== params.replaceWechatBotId
-        ),
-        {
-          wechatBotId,
-          ownerUserId: params.ownerUserId,
-          ...(params.ownerName ? { ownerName: params.ownerName } : {})
-        }
-      ]
-    }))
-  } catch {
+    await updateBot(params.botId, (saved) => {
+      // Drop the replaced account and any prior link of this same account, so one account
+      // leaves at most one binding across bot records.
+      const kept = botWechatBots(saved).filter(
+        (wx) => wx.wechatBotId !== wechatBotId && wx.wechatBotId !== params.replaceWechatBotId
+      )
+      // The cap is rechecked against the current record inside the serialized write: two queued
+      // setups can both pass the early snapshot check, but only one may append to this bot.
+      if (!params.replaceWechatBotId && kept.length >= 8) {
+        throw new WechatLinkLimitError()
+      }
+      return {
+        ...saved,
+        wechatBots: [
+          ...kept,
+          {
+            wechatBotId,
+            ownerUserId: params.ownerUserId,
+            ...(params.ownerName ? { ownerName: params.ownerName } : {})
+          }
+        ]
+      }
+    })
+  } catch (error) {
     // The bot update failed (e.g. the bot was deleted mid-setup): roll the credential back so a
     // failed link leaves no orphan, and a replacement keeps the credential it had before.
     await (
       prior ? host.credentialStore.saveBot(prior) : host.credentialStore.deleteBot(wechatBotId)
     ).catch(() => undefined)
-    return { status: 'failed', error: 'bot_update_failed' }
+    return {
+      status: 'failed',
+      error: error instanceof WechatLinkLimitError ? BOT_WECHAT_LINK_LIMIT : 'bot_update_failed'
+    }
   }
 
   // A replacement revokes the old account's live outbound authority before the new one starts:

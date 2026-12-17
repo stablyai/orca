@@ -22,6 +22,7 @@ type QrPollResult = { ok: true; value: ConnectorWechatQrPollResult } | { ok: fal
 
 type PendingQrEntry = {
   botId: string
+  replaceWechatBotId?: string
   qrcode: string
   qrUrl: string
   baseUrl: string
@@ -43,7 +44,8 @@ function sweepExpiredQrSessions(now: number = Date.now()): void {
 export type WechatQrStartResult = ConnectorWechatQrStartResult
 
 export async function startWechatQrSession(
-  botId: string
+  botId: string,
+  replaceWechatBotId?: string
 ): Promise<{ ok: true; value: WechatQrStartResult } | { ok: false; error: string }> {
   sweepExpiredQrSessions()
   try {
@@ -53,6 +55,7 @@ export async function startWechatQrSession(
     const expiresAt = Date.now() + WECHAT_QR_SESSION_TTL_MS
     qrSessions.set(sessionId, {
       botId,
+      ...(replaceWechatBotId ? { replaceWechatBotId } : {}),
       qrcode: qr.qrcode,
       qrUrl: qr.qrcodeImgContent,
       baseUrl: WECHAT_ILINK_BASE_URL,
@@ -174,6 +177,8 @@ async function connectConfirmed(
       botId: pending.botId,
       token: status.botToken,
       ownerUserId: status.ilinkUserId,
+      // A targeted reconnect keeps its replacement target through the QR confirmation too.
+      ...(pending.replaceWechatBotId ? { replaceWechatBotId: pending.replaceWechatBotId } : {}),
       // A cancel during the connect probe stops the link before the credential is written.
       signal: pending.controller.signal,
       // The confirmed bind names the host the account lives on; store it so later polling and

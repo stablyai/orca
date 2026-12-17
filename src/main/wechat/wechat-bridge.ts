@@ -48,6 +48,7 @@ export class WechatBridge {
   private readonly drainer: WechatReplyDrainer
   private unwatch: (() => void) | null = null
   private readonly triggerRetries = new Map<string, number>()
+  private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(deps: WechatBridgeDeps) {
     this.deps = deps
@@ -81,6 +82,16 @@ export class WechatBridge {
 
   clearBot(wechatBotId: string): void {
     this.drainer.clearBot(wechatBotId)
+    // A disconnect also stops the deferred automation retries that still hold this account's
+    // events: they must not admit new work after the link is revoked.
+    const prefix = `${wechatBotId}:`
+    for (const [key, timer] of this.retryTimers) {
+      if (key.startsWith(prefix)) {
+        clearTimeout(timer)
+        this.retryTimers.delete(key)
+        this.triggerRetries.delete(key)
+      }
+    }
   }
 
   drainReplies(onlyWechatBotId?: string): Promise<void> {
@@ -107,7 +118,9 @@ export class WechatBridge {
     const client = this.deps.getClient(app.wechatBotId)
     let prompt = message.text
     let images: string[] | undefined
-    if (client && message.media?.length) {
+    // v1 is owner DM only: a listed member's attachments are never fetched, so the download
+    // stays behind the owner check.
+    if (client && message.media?.length && role === 'owner') {
       const resolved = await resolveInboundAttachments(
         new WechatAttachmentAdapter(client, message.media),
         undefined,
@@ -190,31 +203,44 @@ export class WechatBridge {
           actorId: routed.message.fromUserId,
           ...(routed.message.text ? { text: routed.message.text } : {})
         }
-        await run(automation.id, event).catch((error: unknown) => {
-          console.warn('[wechat] automation run failed', { automationId: automation.id, error })
-          this.retryTrigger(automation.id, event)
-        })
+        await run(automation.id, event)
+          .then(() => {
+            this.triggerRetries.delete(`${routed.app.wechatBotId}:${automation.id}:${event.key}`)
+          })
+          .catch((error: unknown) => {
+            console.warn('[wechat] automation run failed', { automationId: automation.id, error })
+            this.retryTrigger(automation.id, event, routed.app.wechatBotId)
+          })
       }
     }
   }
 
   /** A failed automation handoff is retried with backoff: the poller already committed the
    *  message, so the event must not be lost to a one-off admission failure. */
-  private retryTrigger(automationId: string, event: AutomationRunEvent): void {
-    const attempt = (this.triggerRetries.get(automationId) ?? 0) + 1
+  /** Retries are scoped to one event of one automation: a success clears its counter, and each
+   *  event keeps its own budget instead of sharing one per automation. */
+  private retryTrigger(automationId: string, event: AutomationRunEvent, wechatBotId: string): void {
+    const retryKey = `${wechatBotId}:${automationId}:${event.key}`
+    const attempt = (this.triggerRetries.get(retryKey) ?? 0) + 1
     if (attempt > 3) {
-      this.triggerRetries.delete(automationId)
+      this.triggerRetries.delete(retryKey)
       return
     }
-    this.triggerRetries.set(automationId, attempt)
-    setTimeout(
+    this.triggerRetries.set(retryKey, attempt)
+    const timer = setTimeout(
       () => {
+        this.retryTimers.delete(retryKey)
         void this.deps
           .runForEvent?.(automationId, event)
-          .catch(() => this.retryTrigger(automationId, event))
+          .then(() => {
+            this.triggerRetries.delete(retryKey)
+          })
+          .catch(() => this.retryTrigger(automationId, event, wechatBotId))
       },
       1_000 * 2 ** (attempt - 1)
     )
+    timer.unref?.()
+    this.retryTimers.set(retryKey, timer)
   }
 
   /** An immediate "got it" for the owner: the turn that answers can run long, and silence reads as

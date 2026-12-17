@@ -110,10 +110,11 @@ export const AutomationEventTriggers = lazyZodSchema(() => {
           .strict(),
         z
           .object({
-            ...EventTriggerFields,
+            id: FilterText,
             source: z.literal('wechat'),
             event: z.enum(AUTOMATION_EVENT_KINDS.wechat),
-            // Sender filter; absent runs for the owner only.
+            // Sender filter; absent runs for the owner only. The wechat matcher reads no other
+            // filter, so the shared spread's textContains/exceptFrom/in are rejected here.
             from: z.array(FilterText).optional()
           })
           .strict(),

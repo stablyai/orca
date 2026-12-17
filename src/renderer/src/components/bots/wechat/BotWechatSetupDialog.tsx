@@ -47,7 +47,7 @@ export function BotWechatSetupDialog({
     onOpenChange(false)
   }, [bot.hostId, onOpenChange])
 
-  const qr = useWechatQrSession(bot, open, () => void onConnected())
+  const qr = useWechatQrSession(bot, open, () => void onConnected(), replaceWechatBotId)
   const connect = async (): Promise<void> => {
     const trimmedToken = token.trim()
     const trimmedOwner = ownerUserId.trim()

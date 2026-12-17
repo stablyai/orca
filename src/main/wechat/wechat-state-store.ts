@@ -158,12 +158,15 @@ export class WechatStateStore {
     this.closed = true
   }
 
-  /** Resolves once every queued write has reached disk. */
+  /** Resolves once every queued write has reached disk. A failed write is rescheduled, so a
+   *  purge whose write failed stays retryable: memory no longer holds the account, but disk
+   *  still does until the rescheduled write lands. */
   drained(): Promise<void> {
     return this.persist.then(() => {
       const error = this.lastPersistError
       this.lastPersistError = null
       if (error) {
+        this.schedulePersist()
         throw error
       }
     })

@@ -167,10 +167,9 @@ export class WechatReplyDrainer {
     // delivery identity (row.messageId), and the poller stores each message's token under it; a
     // row whose message carried none sends without one, never with a later message's token.
     // row.messageId is the journal's own id; the per-message token lives under the inbound WeChat
-    // id, so fall back to the conversation's newest token rather than sending without one.
-    const contextToken =
-      this.deps.stateStore.messageContextToken(wechatBotId, row.messageId) ??
-      this.deps.stateStore.contextToken(wechatBotId, peerUserId)
+    // id, so a lookup miss (including after eviction) sends without one rather than borrowing a
+    // later message's context.
+    const contextToken = this.deps.stateStore.messageContextToken(wechatBotId, row.messageId)
     // sendTextMessage checks errcode through sendItems, so a rejected answer stays owed.
     await client.sendTextMessage({ toUserId: peerUserId, text: markdown, contextToken })
   }

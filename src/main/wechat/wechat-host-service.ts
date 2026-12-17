@@ -163,6 +163,9 @@ export class WechatHostService {
     // A re-setup with the same account id replaces the poller; stop the old loop first so it
     // does not keep running behind the replacement.
     this.pollers.get(credential.wechatBotId)?.stop()
+    // An in-flight drain holds the captured predecessor client; bumping the generation stops it
+    // from sending further rows through a client the re-setup just replaced.
+    this.bridge.clearBot(credential.wechatBotId)
     this.botsCache.set(credential.wechatBotId, credential)
     const client = new WechatApiClient({ token: credential.token, baseUrl: credential.baseUrl })
     this.clients.set(credential.wechatBotId, client)
@@ -199,6 +202,9 @@ export class WechatHostService {
       // The purge must reach disk before the caller believes the account is gone.
       await this.stateStore.drained()
     }
+    // A connect retry that fired during the credential delete recreated its client; tearing
+    // down again means Disconnect never returns with a live client for a removed account.
+    this.teardownBotMemory(wechatBotId)
     this.deps.onStateChanged?.()
   }
 
@@ -322,7 +328,6 @@ export class WechatHostService {
         void this.connectBotWithRetry(credential)
       }
     }, delayMs)
-    timer.unref?.()
     this.connectRetryTimers.set(credential.wechatBotId, timer)
   }
 

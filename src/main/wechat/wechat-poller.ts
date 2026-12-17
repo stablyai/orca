@@ -189,7 +189,8 @@ export class WechatPoller {
     })
     // Context is stored only for admitted senders: a rejected sender must not leave an entry in
     // the per-sender map, and a refused conversation must not consume the retryable seen mark.
-    if (admitted && message.context_token) {
+    // A stop mid-delivery commits nothing either, so both context writes check it as well.
+    if (admitted && message.context_token && !this.stopped) {
       this.deps.stateStore.setContextToken(this.deps.wechatBotId, fromUserId, message.context_token)
       this.deps.stateStore.setMessageContextToken(
         this.deps.wechatBotId,

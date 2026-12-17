@@ -225,9 +225,8 @@ export class WechatApiClient {
         { errcode: resp.errcode || resp.ret }
       )
     }
-    if (resp.message_id === undefined) {
-      throw new WechatApiError('sendMessage: missing message_id')
-    }
+    // A successful sendmessage may omit message_id ({"ret":0,"errmsg":""}); only a nonzero
+    // ret/errcode is a failure, so a missing id is not one.
     return resp.message_id ?? ''
   }
 
@@ -315,9 +314,7 @@ export class WechatApiClient {
           errcode: sendErrcode
         })
       }
-      if (resp.message_id === undefined) {
-        throw new WechatApiError('sendItems: missing message_id')
-      }
+      // A successful item may omit message_id; keep the last id the server did return.
       lastMessageId = resp.message_id ?? lastMessageId
     }
     return { messageId: lastMessageId }
@@ -610,9 +607,40 @@ export class WechatApiClient {
 }
 
 /** iLink sends message_id as a uint64 JSON number; JSON.parse rounds past 2^53, so quote the
- *  long integers before parsing and keep them distinct downstream. */
+ *  long integers before parsing and keep them distinct downstream. Only integers outside JSON
+ *  strings are rewritten: a text item containing [1234567890123456] must stay parseable. */
 function preserveBigIntIntegers(raw: string): string {
-  return raw.replace(/([:,[[]\s*)(-?\d{16,})(?=\s*[,}\]])/g, '$1"$2"')
+  let out = ''
+  let inString = false
+  let escaped = false
+  let segmentStart = 0
+  const flush = (end: number): void => {
+    out += raw.slice(segmentStart, end).replace(/([:,[[]\s*)(-?\d{16,})(?=\s*[,}\]])/g, '$1"$2"')
+  }
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]
+    if (escaped) {
+      escaped = false
+      continue
+    }
+    if (ch === '\\' && inString) {
+      escaped = true
+      continue
+    }
+    if (ch === '"') {
+      if (!inString) {
+        flush(i)
+        out += '"'
+        segmentStart = i + 1
+      } else {
+        out += `${raw.slice(segmentStart, i)}"`
+        segmentStart = i + 1
+      }
+      inString = !inString
+    }
+  }
+  flush(raw.length)
+  return out
 }
 
 /** The bearer and media destinations must stay on Tencent's published WeChat hosts. */
@@ -638,6 +666,11 @@ async function fetchOfficialWechat(
   url: URL,
   init: RequestInit
 ): Promise<Response> {
+  // The first request must obey the same host policy as every redirect hop: an out-of-policy
+  // upload URL would otherwise transfer the encrypted body before any check runs.
+  if (!isOfficialWechatUrl(url)) {
+    throw new WechatApiError(`non-official host ${url.hostname}`)
+  }
   let current = url
   for (let hop = 0; hop <= 3; hop++) {
     const res = await fetchFn(current.toString(), { ...init, redirect: 'manual' })

@@ -105,7 +105,9 @@ export const BotWechatConnect = lazyZodSchema(() =>
     replaceWechatBotId: z.string().trim().min(1).max(256).optional()
   })
 )
-export const BotWechatStartQr = lazyZodSchema(() => z.object({ botId: Id }))
+export const BotWechatStartQr = lazyZodSchema(() =>
+  z.object({ botId: Id, replaceWechatBotId: Id.optional() })
+)
 export const BotWechatQrSession = lazyZodSchema(() => z.object({ sessionId: Id }))
 /** The phone WeChat's numeric PIN, when the server asks for it mid-scan. */
 export const BotWechatQrPoll = lazyZodSchema(() =>

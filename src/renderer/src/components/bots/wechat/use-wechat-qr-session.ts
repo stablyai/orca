@@ -43,7 +43,8 @@ export type WechatQrSession = {
 export function useWechatQrSession(
   bot: Bot,
   open: boolean,
-  onConnected: () => void
+  onConnected: () => void,
+  replaceWechatBotId?: string
 ): WechatQrSession {
   const t = useTranslate()
   const [phase, setPhase] = useState<QrPhase>('idle')
@@ -97,7 +98,12 @@ export function useWechatQrSession(
   // A lapsed code is swapped for a fresh one; the owner keeps scanning until the bind sticks.
   const refreshForExpiry = useCallback(async () => {
     try {
-      const res = await callsRef.current.startQr({ botId: bot.id })
+      const res = await callsRef.current.startQr({
+        botId: bot.id,
+        // A targeted reconnect must keep its replacement target through the QR path too, or a
+        // scanned different account binds as an extra link instead of replacing.
+        ...(replaceWechatBotId ? { replaceWechatBotId } : {})
+      })
       if (!res.ok) {
         setExpired(true)
         return
@@ -111,7 +117,7 @@ export function useWechatQrSession(
     } catch {
       setExpired(true)
     }
-  }, [bot.id])
+  }, [bot.id, replaceWechatBotId])
   refreshForExpiryRef.current = refreshForExpiry
 
   // Open the dialog with the QR already waiting: the boss asked for scanning, not pasting.
@@ -156,6 +162,11 @@ export function useWechatQrSession(
     const poll = async (): Promise<void> => {
       const res = await callsRef.current.pollQr({ sessionId })
       if (!alive) {
+        // Local expiry does not cancel the host's request: a confirmation that lands after
+        // expiry still linked the bot, so reconcile instead of discarding the result.
+        if (res.ok && res.value.status === 'connected') {
+          onConnectedRef.current()
+        }
         return
       }
       if (!res.ok) {
@@ -178,7 +189,6 @@ export function useWechatQrSession(
       }
       if (value.status === 'need_verifycode') {
         setPhase('verify')
-        window.setTimeout(() => void poll(), pollDelayRef.current)
         return
       }
       setSessionId(null)
