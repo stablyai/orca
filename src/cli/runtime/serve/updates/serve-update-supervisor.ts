@@ -182,6 +182,9 @@ function waitForForegroundChild(
       if (process.platform !== 'win32') {
         forwardedSignals.add(signal)
         child.kill(signal)
+      } else if (child.connected) {
+        // The server stops when its launcher disconnects, as on SIGTERM, which Windows cannot deliver to it.
+        child.disconnect()
       }
       forceKillTimer ??= setTimeout(() => child.kill('SIGKILL'), SERVE_CHILD_FORCE_KILL_GRACE_MS)
     }

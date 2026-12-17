@@ -20,6 +20,7 @@ import {
   resumeInterruptedServeUpdate,
   superviseForegroundServe
 } from './serve/updates/serve-update-supervisor'
+import { supervisorOwnsServerOverIpc } from './serve/supervision/serve-stop-signals'
 import { RuntimeClientError } from './connection/types'
 import { BACKGROUND_OPEN_ARG } from '../../shared/app-lifecycle/launch/background-open-argv'
 import {
@@ -259,7 +260,7 @@ function spawnElectronServe(
     stdio:
       args.recipeJson === true
         ? ['ignore', 'pipe', 'inherit']
-        : handoffPath
+        : handoffPath || supervisorOwnsServerOverIpc(args.supervise)
           ? ['inherit', 'inherit', 'inherit', 'ipc']
           : 'inherit',
     env: childEnv

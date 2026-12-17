@@ -25,6 +25,12 @@ import {
   runServeServiceManager,
   type ServeServiceRun
 } from '../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
+import {
+  installWindowsServeTask,
+  readWindowsServeTaskStatus,
+  removeWindowsServeTask,
+  windowsServeTaskUser
+} from './serve-service-windows'
 
 export type ServeServiceDeps = {
   platform: NodeJS.Platform
@@ -48,7 +54,7 @@ function requireManager(platform: NodeJS.Platform): void {
   if (!resolveServeServiceManager(platform)) {
     throw new RuntimeClientError(
       'unsupported_platform',
-      '`orca serve service` is not available on Windows yet. Run `orca serve` under a service wrapper of your own.'
+      `\`orca serve service\` is not available on ${platform}. Run \`orca serve\` under a service wrapper of your own.`
     )
   }
 }
@@ -89,7 +95,8 @@ async function serviceSpec(
     bind: resolveServeServiceBind(options.bind),
     pairingAddress: options.pairingAddress,
     allowPublic: options.allowPublic,
-    refusePublic: options.refusePublic
+    refusePublic: options.refusePublic,
+    windowsUser: deps.platform === 'win32' ? await windowsServeTaskUser(deps.run, deps.env) : null
   })
 }
 
@@ -134,6 +141,9 @@ export async function installServeService(
   })
   if (options.dryRun) {
     return { installed: false, dryRun: true, ...spec }
+  }
+  if (spec.manager === 'schtasks') {
+    return installWindowsServeTask(spec, deps.run, resolveLaunchUserDataPath(deps.env))
   }
   mkdirSync(dirname(spec.unitPath), { recursive: true })
   writeFileSync(spec.unitPath, spec.content, { mode: 0o644 })
@@ -182,6 +192,9 @@ export async function readServeServiceStatus(
 ): Promise<ServeServiceStatus> {
   requireManager(deps.platform)
   const spec = await serviceSpec(deps, { command: 'orca' })
+  if (spec.manager === 'schtasks') {
+    return readWindowsServeTaskStatus(spec, deps.run, resolveLaunchUserDataPath(deps.env))
+  }
   const base = {
     installed: existsSync(spec.unitPath),
     manager: spec.manager,
@@ -241,6 +254,9 @@ export async function uninstallServeService(
 ): Promise<Record<string, unknown>> {
   requireManager(deps.platform)
   const spec = await serviceSpec(deps, { command: 'orca' })
+  if (spec.manager === 'schtasks') {
+    return removeWindowsServeTask(spec, deps.run, resolveLaunchUserDataPath(deps.env))
+  }
   const existed = await removeServeServiceUnit(spec, deps.run, deps.uid)
   return { removed: existed, manager: spec.manager, name: spec.name, unitPath: spec.unitPath }
 }
