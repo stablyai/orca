@@ -16,7 +16,6 @@ import {
 } from './browser-workspace-tab-close-plan'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
-import { recordWebRuntimeBrowserCreateUserClose } from '../creation/web-runtime-browser-create-cancellation'
 
 /** All user close paths share runtime ownership policy here; divergent strip/menu/bulk handling once skipped pageless mirrors and left the X inert. */
 export function closeBrowserWorkspaceTabOnHosts({
@@ -41,16 +40,6 @@ export function closeBrowserWorkspaceTabOnHosts({
   })
   // Every user close releases parked half-typed/submitted URLs. Staged rollback and shutdownWorktreeBrowsers bypass this funnel and rely on registry microtask/TTL/unique-ID bounds.
   for (const page of state.browserPagesByWorkspace[workspaceId] ?? []) {
-    const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-    if (handle) {
-      // Adoption can clear the staged flag before the initial navigation finishes.
-      recordWebRuntimeBrowserCreateUserClose(
-        { ...handle, worktreeId },
-        plan.closesLocally
-          ? plan.localCloseReason !== 'cleanup'
-          : plan.hostEnvironmentIds.includes(handle.environmentId)
-      )
-    }
     clearBrowserAddressBarEditSession(page.id)
     clearBrowserPageDeferredNavigation(page.id)
     clearRemoteBrowserPendingInitialOpen(page.id)

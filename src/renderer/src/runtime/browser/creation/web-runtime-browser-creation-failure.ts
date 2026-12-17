@@ -11,8 +11,10 @@ import {
   forgetWebSessionBrowserPlacement,
   releaseWebSessionBrowserPlacementGroup
 } from '../placement/web-session-browser-placement'
-import { discardStagedWebRuntimeBrowserTab } from './web-runtime-browser-tab-staging'
-import { WebRuntimeBrowserCreateCancelledError } from './web-runtime-browser-create-cancellation'
+import {
+  discardStagedWebRuntimeBrowserTab,
+  StagedWebRuntimeBrowserTabCancelledError
+} from './web-runtime-browser-tab-staging'
 import type {
   WebRuntimeBrowserCreationContext,
   WebRuntimeBrowserCreationFailureInfo
@@ -84,7 +86,7 @@ export function finishWebRuntimeBrowserCreationFailure(
   ) {
     useAppStore.getState().closeEmptyGroup(args.worktreeId, args.clientTargetGroupId)
   }
-  const cancelled = error instanceof WebRuntimeBrowserCreateCancelledError
+  const cancelled = error instanceof StagedWebRuntimeBrowserTabCancelledError
   // Why: without stage and code a failed link open left only a generic toast (P0 "Unable to open URL").
   const info: WebRuntimeBrowserCreationFailureInfo = {
     stage: context.createdPageId ? 'materialize' : context.createAttempted ? 'create' : 'prepare',
@@ -108,9 +110,6 @@ export function finishWebRuntimeBrowserCreationFailure(
     throw new Error('The paired runtime could not recover the failed browser creation.', {
       cause: failure.recoveryError
     })
-  }
-  if (cancelled && !context.createAttempted) {
-    return false
   }
   if (!context.createAttempted) {
     throw error

@@ -2,19 +2,15 @@ import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '../../rpc/calls/run
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
 import { browserCreateErrorForLog } from './web-runtime-browser-create-failure-code'
-import { WebRuntimeBrowserCreateCancelledError } from './web-runtime-browser-create-cancellation'
+import { StagedWebRuntimeBrowserTabCancelledError } from './web-runtime-browser-tab-staging'
 import type {
   CreateWebRuntimeSessionBrowserTabArgs,
   WebRuntimeBrowserCreationContext
 } from './web-runtime-browser-creation-context'
 
-export function assertCurrentNavigationRequest(
-  args: CreateWebRuntimeSessionBrowserTabArgs,
-  closeSignal?: AbortSignal
-): void {
-  closeSignal?.throwIfAborted()
+export function assertCurrentNavigationRequest(args: CreateWebRuntimeSessionBrowserTabArgs): void {
   if (args.initialNavigationSignal?.aborted || args.isCurrentRequest?.() === false) {
-    throw new WebRuntimeBrowserCreateCancelledError()
+    throw new StagedWebRuntimeBrowserTabCancelledError()
   }
 }
 
@@ -22,30 +18,24 @@ export async function finishCreatedBrowserNavigation(
   args: CreateWebRuntimeSessionBrowserTabArgs,
   context: WebRuntimeBrowserCreationContext,
   browserPageId: string,
-  stagedPageId: string | undefined,
-  closeSignal: AbortSignal
+  stagedPageId: string | undefined
 ): Promise<void> {
-  if (!args.initialNavigationSignal) {
+  const signal = args.initialNavigationSignal
+  if (!signal) {
     return
   }
-  const signal = AbortSignal.any([args.initialNavigationSignal, closeSignal])
-  assertCurrentNavigationRequest(args, closeSignal)
+  assertCurrentNavigationRequest(args)
+  const navigation = navigateCreatedWebRuntimeBrowserTab(context, args, browserPageId, stagedPageId)
   let onAbort: () => void = () => {}
   const cancelled = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(new WebRuntimeBrowserCreateCancelledError())
+    onAbort = () => reject(new StagedWebRuntimeBrowserTabCancelledError())
     signal.addEventListener('abort', onAbort, { once: true })
   })
   try {
-    const navigation = navigateCreatedWebRuntimeBrowserTab(
-      context,
-      args,
-      browserPageId,
-      stagedPageId
-    )
     await Promise.race([navigation, cancelled])
-    assertCurrentNavigationRequest(args, closeSignal)
+    assertCurrentNavigationRequest(args)
   } catch (error) {
-    assertCurrentNavigationRequest(args, closeSignal)
+    assertCurrentNavigationRequest(args)
     // A lost response can leave a usable tab. A reported navigation failure can be cleaned up.
     if (!(error instanceof RuntimeRpcCallError && error.code === 'runtime_timeout')) {
       throw error

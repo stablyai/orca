@@ -25,10 +25,9 @@ export function snapshotOutrunsCatalog(
 
 export function applyRuntimeHostStatusSnapshot(
   snapshot: RuntimeHostStatusSnapshot,
-  get: () => RuntimeStatusStoreState,
+  state: RuntimeStatusStoreState,
   publishEvidence: (entry: RuntimeEnvironmentStatus) => void
 ): void {
-  const state = get()
   const environment = state.runtimeEnvironments.find((entry) => entry.id === snapshot.environmentId)
   // A shared host is in no paired catalog; main alone says it is one.
   const listed = environment
@@ -50,7 +49,11 @@ export function applyRuntimeHostStatusSnapshot(
     state.setRuntimeEnvironmentStatus(snapshot.environmentId, entry)
     if (previous?.status == null) {
       void ensureBrowserClientHostsForRestoredPages(state)
-      replayClientHostedBrowserCloseIntents(snapshot.environmentId, get)
+      void replayClientHostedBrowserCloseIntents(snapshot.environmentId, {
+        clientHostedBrowserCloseIntentsByEnvironment:
+          state.clientHostedBrowserCloseIntentsByEnvironment,
+        clearClientHostedBrowserCloseIntents: state.clearClientHostedBrowserCloseIntents
+      })
     }
   } else {
     // Lost contact or a failed method observes no runtime session ending.

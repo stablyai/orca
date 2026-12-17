@@ -1,100 +1,67 @@
-import { expect, it } from 'vitest'
-import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
+import { afterEach, expect, it } from 'vitest'
 import {
-  cancelWebRuntimeBrowserCreatesForWorktree,
-  deferWebRuntimeBrowserCloseForWorktreeShutdown,
+  clearWebRuntimeBrowserCreate,
+  hasWebRuntimeBrowserCreateUserClose,
   recordWebRuntimeBrowserCreateUserClose,
-  trackWebRuntimeBrowserCreate
+  registerWebRuntimeBrowserCreate
 } from './web-runtime-browser-create-cancellation'
+import type { WebRuntimeBrowserCreateCancellationKey } from './web-runtime-browser-create-cancellation'
 
-const provisional = { environmentId: 'env-1', worktreeId: 'wt-1', remotePageId: 'provisional' }
-const adopted = { ...provisional, remotePageId: 'host-minted' }
+const key: WebRuntimeBrowserCreateCancellationKey = {
+  environmentId: 'env-1',
+  worktreeId: 'wt-1',
+  remotePageId: 'page-1'
+}
+const otherPageIds: WebRuntimeBrowserCreateCancellationKey[] = [
+  { ...key, remotePageId: 'page-2' },
+  { ...key, environmentId: 'env-2' },
+  { ...key, worktreeId: 'wt-2' }
+]
 
-it('matches a close before a host-minted id is known only to the create that returns that id', () => {
-  const create = trackWebRuntimeBrowserCreate(provisional)
-  const parallel = trackWebRuntimeBrowserCreate({ ...provisional, remotePageId: 'parallel' })
-  const otherWorktree = trackWebRuntimeBrowserCreate({ ...provisional, worktreeId: 'wt-2' })
-  const otherEnvironment = trackWebRuntimeBrowserCreate({ ...provisional, environmentId: 'env-2' })
-  try {
-    recordWebRuntimeBrowserCreateUserClose(adopted, true)
-    expect(create.signal.aborted).toBe(false)
-    create.identifyCreatedPage(adopted.remotePageId)
-    parallel.identifyCreatedPage('other-page')
-    otherWorktree.identifyCreatedPage(adopted.remotePageId)
-    otherEnvironment.identifyCreatedPage(adopted.remotePageId)
-    expect(create.signal.aborted).toBe(true)
-    expect(create.closeHandled(adopted.remotePageId)).toBe(true)
-    expect(parallel.signal.aborted).toBe(false)
-    expect(otherWorktree.signal.aborted).toBe(false)
-    expect(otherEnvironment.signal.aborted).toBe(false)
-  } finally {
-    create.dispose()
-    parallel.dispose()
-    otherWorktree.dispose()
-    otherEnvironment.dispose()
+afterEach(() => {
+  clearWebRuntimeBrowserCreate([key, ...otherPageIds])
+})
+
+it('records an explicit close only for the tracked create', () => {
+  registerWebRuntimeBrowserCreate(key)
+  expect(hasWebRuntimeBrowserCreateUserClose([key])).toBe(false)
+  expect(recordWebRuntimeBrowserCreateUserClose(key)).toBe(true)
+  expect(hasWebRuntimeBrowserCreateUserClose([key])).toBe(true)
+})
+
+it('binds a close to its own page, environment, and worktree', () => {
+  registerWebRuntimeBrowserCreate(key)
+  for (const other of otherPageIds) {
+    registerWebRuntimeBrowserCreate(other)
+    expect(recordWebRuntimeBrowserCreateUserClose(other)).toBe(true)
+    expect(hasWebRuntimeBrowserCreateUserClose([key])).toBe(false)
+    expect(hasWebRuntimeBrowserCreateUserClose([other])).toBe(true)
+    clearWebRuntimeBrowserCreate([other])
   }
 })
 
-it('keeps a staged user close through the reply and drops it after settlement', () => {
-  const create = trackWebRuntimeBrowserCreate(provisional)
-  try {
-    recordWebRuntimeBrowserCreateUserClose(provisional, false)
-    create.identifyCreatedPage(adopted.remotePageId)
-    expect(create.signal.aborted).toBe(true)
-    expect(create.closeHandled(adopted.remotePageId)).toBe(false)
-  } finally {
-    create.dispose()
-  }
-  const next = trackWebRuntimeBrowserCreate(provisional)
-  try {
-    next.identifyCreatedPage(adopted.remotePageId)
-    expect(next.signal.aborted).toBe(false)
-  } finally {
-    next.dispose()
-  }
+it("matches any of a create's page ids", () => {
+  const created: WebRuntimeBrowserCreateCancellationKey = { ...key, remotePageId: 'page-host' }
+  registerWebRuntimeBrowserCreate(key)
+  registerWebRuntimeBrowserCreate(created)
+  recordWebRuntimeBrowserCreateUserClose(created)
+  expect(hasWebRuntimeBrowserCreateUserClose([key, created])).toBe(true)
+  clearWebRuntimeBrowserCreate([created])
 })
 
-it('shutdown defers known pages and retains ownership of adopted pages it already closes', () => {
-  const create = trackWebRuntimeBrowserCreate(provisional)
-  const otherWorktree = trackWebRuntimeBrowserCreate({ ...provisional, worktreeId: 'wt-2' })
-  try {
-    cancelWebRuntimeBrowserCreatesForWorktree(provisional.worktreeId)
-    const staged: RemoteBrowserPageHandle = { ...provisional, staged: true }
-    expect(deferWebRuntimeBrowserCloseForWorktreeShutdown(provisional.worktreeId, staged)).toBe(
-      true
-    )
-    expect(deferWebRuntimeBrowserCloseForWorktreeShutdown(adopted.worktreeId, adopted)).toBe(false)
-    create.identifyCreatedPage(adopted.remotePageId)
-    expect(create.signal.aborted).toBe(true)
-    expect(create.closeHandled(adopted.remotePageId)).toBe(true)
-    expect(create.deferredShutdownClose(adopted.remotePageId)).toBeUndefined()
-    expect(otherWorktree.deferredShutdownClose(staged.remotePageId)).toBeUndefined()
-    expect(otherWorktree.signal.aborted).toBe(false)
-  } finally {
-    create.dispose()
-    otherWorktree.dispose()
-  }
+it('keeps a recorded close when the created page id registers afterwards', () => {
+  registerWebRuntimeBrowserCreate(key)
+  recordWebRuntimeBrowserCreateUserClose(key)
+  registerWebRuntimeBrowserCreate(key)
+  expect(hasWebRuntimeBrowserCreateUserClose([key])).toBe(true)
 })
 
-it('retains the transferred shutdown handle only for its worktree, environment and page', () => {
-  const owner = trackWebRuntimeBrowserCreate(provisional)
-  const otherEnvironment = trackWebRuntimeBrowserCreate({ ...provisional, environmentId: 'env-2' })
-  const otherWorktree = trackWebRuntimeBrowserCreate({ ...provisional, worktreeId: 'wt-2' })
-  const otherPage = trackWebRuntimeBrowserCreate({ ...provisional, remotePageId: 'other-page' })
-  const handle = { environmentId: adopted.environmentId, remotePageId: adopted.remotePageId }
-  try {
-    owner.identifyCreatedPage(adopted.remotePageId)
-    otherEnvironment.identifyCreatedPage(adopted.remotePageId)
-    otherWorktree.identifyCreatedPage(adopted.remotePageId)
-    expect(deferWebRuntimeBrowserCloseForWorktreeShutdown(adopted.worktreeId, handle)).toBe(true)
-    expect(owner.deferredShutdownClose(adopted.remotePageId)).toBe(handle)
-    expect(owner.deferredShutdownClose(provisional.remotePageId)).toBeUndefined()
-    for (const unrelated of [otherEnvironment, otherWorktree, otherPage]) {
-      expect(unrelated.deferredShutdownClose(adopted.remotePageId)).toBeUndefined()
-    }
-  } finally {
-    for (const create of [owner, otherEnvironment, otherWorktree, otherPage]) {
-      create.dispose()
-    }
-  }
+it('leaves no state for untracked closes or after a create settles', () => {
+  expect(recordWebRuntimeBrowserCreateUserClose(key)).toBe(false)
+  expect(hasWebRuntimeBrowserCreateUserClose([key])).toBe(false)
+  registerWebRuntimeBrowserCreate(key)
+  recordWebRuntimeBrowserCreateUserClose(key)
+  clearWebRuntimeBrowserCreate([key])
+  expect(hasWebRuntimeBrowserCreateUserClose([key])).toBe(false)
+  expect(recordWebRuntimeBrowserCreateUserClose(key)).toBe(false)
 })

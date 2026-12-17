@@ -34,6 +34,7 @@ import {
 } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { selectWebRuntimeSessionBrowserWorktree } from '../../web-session-tabs-sync/workspace-selection/web-runtime-session-workspace-selection'
 import type { BrowserClientHostPlacementPreference } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
+import { registerWebRuntimeBrowserCreate } from './web-runtime-browser-create-cancellation'
 
 export type WebRuntimeBrowserCreationFailureInfo = {
   stage: 'prepare' | 'create' | 'materialize'
@@ -79,8 +80,6 @@ export type WebRuntimeBrowserCreationContext = {
   args: CreateWebRuntimeSessionBrowserTabArgs
   environmentId: string
   intentOwner: ReturnType<typeof captureWebSessionIntentOwner>
-  /** Digest of the owner's host key at creation; the only cross-start close proof. */
-  intentOwnerHostKeyFingerprint?: string
   callEnvironment: ReturnType<typeof captureRuntimeEnvironmentCall>
   shouldFocusOnCreate: boolean
   shouldSelectWorktree: boolean
@@ -120,16 +119,10 @@ export function createWebRuntimeBrowserCreationContext(
     deviceScope: hostStatus?.deviceScope,
     capabilities: advertisedCapabilities
   })
-  const intentOwnerHostKeyFingerprint = useAppStore
-    .getState()
-    .runtimeEnvironments?.find(
-      (environment) => environment.id === environmentId
-    )?.hostKeyFingerprint
   return {
     args,
     environmentId,
     intentOwner,
-    ...(intentOwnerHostKeyFingerprint ? { intentOwnerHostKeyFingerprint } : {}),
     callEnvironment,
     shouldFocusOnCreate,
     shouldSelectWorktree: args.selectWorktree !== false,
@@ -187,6 +180,12 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
       : {}),
     clientHosted: context.expectsClientHosting,
     frameDrawn: context.frameDrawn
+  })
+  // Track this create from staging so only an explicit user close of its page can cancel it.
+  registerWebRuntimeBrowserCreate({
+    environmentId,
+    worktreeId: args.worktreeId,
+    remotePageId: provisionalPageId
   })
   context.releaseDrawn = context.staged?.releaseDrawn
   // Arm focus guard against staged state before awaiting; sampling later mistakes intervening navigation for the baseline and steals focus.

@@ -22,9 +22,5 @@ export function readBrowserTabCloseResult(response: RuntimeRpcResponse<unknown>)
   closed: boolean
   frameSeq?: number
 } {
-  const result = BrowserTabCloseReply.parse(unwrapRuntimeRpcResult(response))
-  if (!result.closed) {
-    throw new Error('The paired runtime did not close the unreconciled browser tab.')
-  }
-  return result
+  return BrowserTabCloseReply.parse(unwrapRuntimeRpcResult(response))
 }

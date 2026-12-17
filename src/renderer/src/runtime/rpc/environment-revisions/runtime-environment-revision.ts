@@ -176,11 +176,6 @@ export function resolveContinuedRuntimeEnvironmentRevision(
   return current
 }
 
-/** True while any re-pair of this environment still waits for its host identity. */
-export function isRuntimeEnvironmentContinuationUnresolved(environmentId: string): boolean {
-  return pendingContinuationByEnvironmentId.has(environmentId)
-}
-
 /** True while a re-pair that may continue `revision` is still waiting for its host identity. */
 export function isRuntimeEnvironmentContinuationPending(
   environmentId: string,

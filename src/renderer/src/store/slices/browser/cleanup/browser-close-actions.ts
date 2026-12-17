@@ -16,11 +16,7 @@ import {
   getFallbackTabTypeForWorktree,
   isDesktopActiveTrackedBrowserPage
 } from '../hosts/browser-host-state'
-import {
-  closeRemoteBrowserPageInOwningEnvironment,
-  deferredRemoteBrowserClosePageIds
-} from '../hosts/browser-remote-close'
-import { cancelWebRuntimeBrowserCreatesForWorktree } from '@/runtime/browser/creation/web-runtime-browser-create-cancellation'
+import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { destroyWorkspaceWebviews } from './browser-webview-cleanup'
 import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
@@ -45,8 +41,6 @@ export function createBrowserCloseActions(
       forgetDesktopCreatedServerTab(tabId)
       // Cleanup unwinds unfinished creation: no host page close and no user reopen history.
       const isCleanup = options?.reason === 'cleanup'
-      const deferredPageIds =
-        options?.reason === 'shutdown' ? deferredRemoteBrowserClosePageIds(get(), tabId) : undefined
       const closeHere = (drawn?: DrawnBrowserTab): void => {
         let remotePagesToClose: { worktreeId: string; handle: RemoteBrowserPageHandle }[] = []
         // Collect grants outside reducer: revocation is main work and closed docs must become unreadable even if reduction bails.
@@ -82,12 +76,12 @@ export function createBrowserCloseActions(
           docPageIdsToRelease = closedPages
             .filter((page) => page.docLocation)
             .map((page) => page.id)
-          remotePagesToClose = (isCleanup ? [] : closedPages).flatMap((page) => {
-            const handle = s.remoteBrowserPageHandlesByPageId[page.id]
-            return !handle || deferredPageIds?.has(page.id)
-              ? []
-              : [{ worktreeId: page.worktreeId, handle }]
-          })
+          remotePagesToClose = isCleanup
+            ? []
+            : closedPages.flatMap((page) => {
+                const handle = s.remoteBrowserPageHandlesByPageId[page.id]
+                return handle ? [{ worktreeId: page.worktreeId, handle }] : []
+              })
           const closedPageIds = closedPages.map((page) => page.id)
           const nextRemoteBrowserPageHandlesByPageId = copyBrowserPageHandles(
             s.remoteBrowserPageHandlesByPageId,
@@ -206,7 +200,11 @@ export function createBrowserCloseActions(
         })
 
         for (const remotePage of remotePagesToClose) {
-          closeRemoteBrowserPageInOwningEnvironment(remotePage.worktreeId, remotePage.handle, get)
+          closeRemoteBrowserPageInOwningEnvironment(
+            remotePage.worktreeId,
+            remotePage.handle,
+            get().recordClientHostedBrowserCloseIntents
+          )
         }
 
         for (const docPageId of docPageIdsToRelease) {
@@ -283,14 +281,15 @@ export function createBrowserCloseActions(
     },
 
     shutdownWorktreeBrowsers: (worktreeId, options) => {
-      cancelWebRuntimeBrowserCreatesForWorktree(worktreeId)
       const workspaces = get().browserTabsByWorktree[worktreeId] ?? []
       // Why: snapshot before the loop — closeBrowserTab empties the array, so set() below couldn't recompute hadBrowserTabs.
       const hadBrowserTabs = workspaces.length > 0
       for (const workspace of workspaces) {
         const browserPagesByWorkspace = get().browserPagesByWorkspace
-        browserPagesByWorkspace[workspace.id]?.forEach((page) => forgetBrowserAgentPage(page.id))
-        get().closeBrowserTab(workspace.id, { ...options, reason: 'shutdown' })
+        for (const page of browserPagesByWorkspace[workspace.id] ?? []) {
+          forgetBrowserAgentPage(page.id)
+        }
+        get().closeBrowserTab(workspace.id, options)
         destroyWorkspaceWebviews(browserPagesByWorkspace, workspace.id)
       }
       forgetBrowserAgentWorktree(worktreeId)
