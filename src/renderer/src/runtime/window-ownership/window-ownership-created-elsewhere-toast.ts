@@ -55,7 +55,7 @@ function describeTargetWindowLabel(windowKey: string): {
   const primary = claims[0]
   let projectName: string | null = null
   // A window holding a whole project group is not one project's own window: its label is enough.
-  if (primary?.kind === 'project' && claims[1]?.kind !== 'project') {
+  if (primary?.kind === 'project' && claims.filter((c) => c.kind === 'project').length === 1) {
     const repo = findProjectWindowRepo(useAppStore.getState().repos, primary)
     projectName = repo?.displayName ?? primary.repoId
   }

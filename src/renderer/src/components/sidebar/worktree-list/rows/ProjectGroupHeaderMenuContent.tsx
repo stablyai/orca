@@ -20,8 +20,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { poppedBatchClaims } from '../../../../../../shared/window-ownership/window-claim-batch-mutations'
-import type { ProjectWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  type ProjectWindowClaim
+} from '../../../../../../shared/window-ownership/window-claims'
 import { getFolderProjectGroupRefreshHandler } from './project-group-folder-refresh'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 
@@ -45,21 +47,26 @@ export function ProjectGroupHeaderMenuContent({
   const t = useTranslate()
   const repos = useAppStoreKey('repos')
   const projectGroups = useAppStoreKey('projectGroups')
-  const snapshot = useWindowOwnershipSnapshot()
   const onRefresh = getFolderProjectGroupRefreshHandler(projectGroup, onRefreshProjectGroup)
-  // Every project of the group and its subgroups, read when the menu opens.
+  // Every project of the group and its subgroups.
   const groupClaims: ProjectWindowClaim[] = selectProjectGroupRemovalTargets(
     projectGroups,
     repos,
     groupId,
     hostId
   ).projects.map((project) => ({ kind: 'project', hostId: project.hostId, repoId: project.id }))
+  // Why: this content stays mounted while the menu is closed; re-render when windows change.
+  useWindowOwnershipSnapshot()
+  const destinations = groupClaims.map((claim) => getWindowMoveDestinations(claim))
   // Same gate as a single project's menu (desktop window RPC, hydrated ownership), and never on paired web.
-  const supportsWindows =
-    !isPairedWebClientWindow() &&
-    groupClaims.some((claim) => getWindowMoveDestinations(claim) !== null)
-  // Set when the whole group already sits alone in one window: show it instead of reopening it.
-  const { soleTargetWindowKey } = poppedBatchClaims(snapshot, groupClaims, currentWindowKey())
+  const supportsWindows = !isPairedWebClientWindow() && destinations.some((d) => d !== null)
+  // Set when the whole group already sits in one other window, even beside other projects: show it, do not split it.
+  const owners = new Set(destinations.map((d) => d?.currentOwnerWindowKey))
+  const [owner] = owners
+  const soleTargetWindowKey =
+    owners.size === 1 && owner && owner !== MAIN_WINDOW_KEY && owner !== currentWindowKey()
+      ? owner
+      : null
   const canUpgradeToMultiRepo = Boolean(
     projectGroup &&
     projectGroup.createdFrom === 'folder-scan' &&
