@@ -224,6 +224,7 @@ export function installPreviewTerminalKeyHandler(args: {
       case 'setTitle':
       case 'splitActivePane':
       case 'toggleExpandActivePane':
+      case 'togglePromptQueue':
       case 'toggleSearch':
         return consumeEvent(event)
     }

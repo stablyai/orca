@@ -21,7 +21,9 @@ import {
   type MacOptionAsAlt
 } from './terminal-option-shortcut-policy'
 import type { OptionKeyLocationState } from '../../../../lib/keyboard-layout/option-key-location-state'
-import type { TerminalOptionKittyRelease } from './terminal-option-kitty-release'
+import type { TerminalShortcutAction } from './terminal-shortcut-action'
+
+export type { TerminalShortcutAction }
 
 export type TerminalShortcutEvent = {
   key: string
@@ -49,29 +51,6 @@ export function isTerminalPaneCloseChord(
     keybindingMatchesAction('tab.close', event, platform, keybindings, tabCloseOptions)
   )
 }
-
-export type TerminalShortcutAction =
-  | { type: 'copySelection' }
-  | { type: 'selectAll' }
-  | { type: 'toggleSearch' }
-  | { type: 'clearActivePane' }
-  | { type: 'focusPane'; direction: 'next' | 'previous' }
-  | { type: 'equalizePaneSizes' }
-  | { type: 'toggleExpandActivePane' }
-  | { type: 'setTitle' }
-  | { type: 'clearPaneTitle' }
-  | { type: 'copySessionId' }
-  | { type: 'closeActivePane' }
-  | { type: 'splitActivePane'; direction: 'vertical' | 'horizontal' }
-  | { type: 'scrollViewport'; position: 'top' | 'bottom' }
-  | {
-      type: 'sendInput'
-      data: string
-      optionKittyRelease?: TerminalOptionKittyRelease
-      consumeOptionKeyUp?: boolean
-    }
-  | { type: 'trackNativeOptionDeadKey' }
-  | { type: 'switchInputSource' }
 
 /** Resolve platform-aware Orca shortcuts and byte fallbacks before xterm encoding. */
 export function resolveTerminalShortcutAction(
@@ -127,6 +106,11 @@ export function resolveTerminalShortcutAction(
 
   if (matches('terminal.copySessionId')) {
     return { type: 'copySessionId' }
+  }
+
+  // Held down, the chord toggles once; its repeats are still Orca's, or the agent reads them as ^L.
+  if (matches('terminal.togglePromptQueue')) {
+    return { type: 'togglePromptQueue' }
   }
 
   if (!event.repeat) {
