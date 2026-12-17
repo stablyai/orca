@@ -1,15 +1,22 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ChildProcess from 'node:child_process'
 import type * as NodeOs from 'node:os'
 import { SimulatorBootOwnership } from './simulator-boot-ownership'
 
 const UDID = '6F1C2A3B-4D5E-4F60-8172-93A4B5C6D7E8'
 
-/** simctl for one simulator: the states its lists report in turn, and each command Orca ran. */
-const simctl = vi.hoisted((): { states: string[]; commands: string[] } => ({
-  states: [],
-  commands: []
-}))
+/** Fake simctl host: states returned by successive `list` calls, `boot` stderr results, and recorded verbs. */
+const simctl = vi.hoisted(
+  (): {
+    states: string[]
+    bootResults: (string | null)[]
+    commands: string[]
+  } => ({
+    states: [],
+    bootResults: [],
+    commands: []
+  })
+)
 
 vi.mock('node:os', async (importOriginal) => ({
   ...(await importOriginal<typeof NodeOs>()),
@@ -24,34 +31,68 @@ vi.mock('node:child_process', async (importOriginal) => ({
     _options: unknown,
     callback: (error: Error | null, stdout: string, stderr: string) => void
   ) => {
-    simctl.commands.push(args[1])
-    if (args[1] === 'list') {
+    const verb = args[1]
+    simctl.commands.push(verb)
+    if (verb === 'list') {
       const state = simctl.states.length > 1 ? simctl.states.shift() : simctl.states[0]
       const devices = { 'iOS-27-2': [{ name: 'iPhone 17', udid: UDID, state }] }
       callback(null, JSON.stringify({ devices }), '')
-    } else if (args[1] === 'boot') {
-      callback(new Error('Unable to boot device in current state: Booting'), '', '')
+    } else if (verb === 'boot') {
+      const stderr =
+        simctl.bootResults.length > 1 ? simctl.bootResults.shift() : simctl.bootResults[0]
+      if (stderr) {
+        callback(new Error(`Command failed: xcrun simctl boot ${UDID}\n${stderr}`), '', stderr)
+      } else {
+        callback(null, '', '')
+      }
     } else {
       callback(null, '', '')
     }
   }
 }))
 
-afterEach(() => {
-  vi.useRealTimers()
-})
+describe('SimulatorBootOwnership', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    simctl.states = []
+    simctl.bootResults = []
+    simctl.commands = []
+  })
 
-it('leaves running a simulator the user was still booting when Orca attached it', async () => {
-  vi.useFakeTimers()
-  // The user's own boot is in progress at attach and finishes while Orca waits for it.
-  simctl.states = ['Booting', 'Booted']
-  const ownership = new SimulatorBootOwnership()
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
-  const attached = ownership.boot(UDID)
-  await vi.runAllTimersAsync()
-  await attached
-  // A device switch, pane close or quit ends the session.
-  await ownership.shutdown(UDID, { onlyIfBootedByOrca: true })
+  it.each([
+    { scenario: 'already Booting at list', initialState: 'Booting' },
+    {
+      scenario: 'Shutdown at list but externally Booting before simctl boot',
+      initialState: 'Shutdown'
+    }
+  ])('leaves running an externally started simulator ($scenario)', async ({ initialState }) => {
+    simctl.states = [initialState, 'Booted']
+    simctl.bootResults = ['Unable to boot device in current state: Booting']
+    const ownership = new SimulatorBootOwnership()
 
-  expect(simctl.commands).not.toContain('shutdown')
+    const attached = ownership.boot(UDID)
+    await vi.runAllTimersAsync()
+    await attached
+    await ownership.shutdown(UDID, { onlyIfBootedByOrca: true })
+
+    expect(simctl.commands).not.toContain('shutdown')
+  })
+
+  it('keeps Orca as owner when a second attach arrives while Orca is booting the simulator', async () => {
+    simctl.states = ['Shutdown', 'Booting', 'Booted']
+    simctl.bootResults = [null, 'Unable to boot device in current state: Booting']
+    const ownership = new SimulatorBootOwnership()
+
+    const first = ownership.boot(UDID)
+    const second = ownership.boot(UDID)
+    await vi.runAllTimersAsync()
+    await Promise.all([first, second])
+    await ownership.shutdown(UDID, { onlyIfBootedByOrca: true })
+
+    expect(simctl.commands).toContain('shutdown')
+  })
 })
