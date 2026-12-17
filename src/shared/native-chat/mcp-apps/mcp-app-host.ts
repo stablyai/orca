@@ -59,13 +59,15 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     post({ jsonrpc: '2.0', id, error: { code, message } })
 
   const sendToolCall = (): void => {
-    if (!initialized || !toolCall || toolCallSent) {
+    if (!initialized || !toolCall || toolCallSent || (!toolCall.result && !toolCall.cancelled)) {
       return
     }
     toolCallSent = true
-    notify('ui/notifications/tool-input', {
-      arguments: isRecord(toolCall.input) ? toolCall.input : {}
-    })
+    if (toolCall.result && !toolCall.result.isError && !toolCall.cancelled) {
+      notify('ui/notifications/tool-input', {
+        arguments: isRecord(toolCall.input) ? toolCall.input : {}
+      })
+    }
     if (toolCall.result) {
       notify('ui/notifications/tool-result', toolCall.result)
     } else if (toolCall.cancelled) {
@@ -245,22 +247,9 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       }
     },
     setToolCall: (call) => {
-      // A running call has no result yet; only its completion may replace it.
-      if (!toolCall || !toolCallSent) {
-        if (!toolCall?.result && !toolCall?.cancelled) {
-          toolCall = call
-        }
+      if (!toolCall?.result && !toolCall?.cancelled) {
+        toolCall = call
         sendToolCall()
-        return
-      }
-      if (toolCall.result || toolCall.cancelled || (!call.result && !call.cancelled)) {
-        return
-      }
-      toolCall = { ...call, input: toolCall.input }
-      if (call.result) {
-        notify('ui/notifications/tool-result', call.result)
-      } else {
-        notify('ui/notifications/tool-cancelled', { reason: call.cancelled })
       }
     },
     updateHostContext: () => {

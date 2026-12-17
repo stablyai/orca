@@ -141,7 +141,23 @@ listen.call(window,'click',function(event){
   if(!event.isTrusted)return;
   var id=++click, path=event.composedPath(), scope=new ClickScope(), intercepted=false;
   var link=path.find(function(node){return node.matches&&node.matches('a[href]');});
-  var url=null;
+  var download=link&&link.hasAttribute('download'), url=null;
+  var suspended=null;
+  if(link){
+    var stopNow=event.stopImmediatePropagation;
+    event.stopImmediatePropagation=function(){
+      stopNow.call(this);
+      if(this!==event||intercepted)return;
+      // Before native activation, disarm only this link. Inline return false is applied after this checkpoint.
+      queueMicrotask(function(){
+        var href=link.getAttribute('href');
+        if(!intercepted&&!event.defaultPrevented&&href!==null&&!href.trimStart().startsWith('#')){
+          suspended=href;
+          link.removeAttribute('href');
+        }
+      });
+    };
+  }
   function mark(phase){if(live)sendToHost({anchor:id,phase:phase,url:url,proof:${JSON.stringify(proof)}},"*");}
   function finish(){mark('end');}
   function intercept(e){
@@ -156,7 +172,7 @@ listen.call(window,'click',function(event){
     var href=link.getAttribute('href');
     if(href===null||href.trimStart().startsWith('#'))return;
     if(event.eventPhase!==Event.NONE)event.preventDefault();
-    if(!href.trim())return;
+    if(download||link.hasAttribute('download')||!href.trim())return;
     try{
       var target=new URL(href,link.baseURI);
       if(target.protocol==='http:'||target.protocol==='https:')url=target.href;
@@ -166,6 +182,7 @@ listen.call(window,'click',function(event){
   mark('start');
   // Bracket timers scheduled by the app. A stopped click can still have a default action.
   afterInput(function(){
+    if(suspended!==null&&!link.hasAttribute('href'))link.setAttribute('href',suspended);
     if(!intercepted)pause();
     if(url)mark('resume');else finish();
   },0);
@@ -200,9 +217,18 @@ function hasClosedTemplate(html: string): boolean {
   // Inert template contents decode character references without activating scripts or loading resources.
   const fragment = document.createElement('template')
   fragment.innerHTML = html
-  return Array.from(fragment.content.querySelectorAll('template[shadowrootmode]')).some(
-    (template) => template.getAttribute('shadowrootmode')?.toLowerCase() === 'closed'
-  )
+  const pending = [fragment.content]
+  for (let root = pending.pop(); root; root = pending.pop()) {
+    for (const template of root.querySelectorAll('template')) {
+      if (template.getAttribute('shadowrootmode')?.toLowerCase() === 'closed') {
+        return true
+      }
+      if (template.content) {
+        pending.push(template.content)
+      }
+    }
+  }
+  return false
 }
 
 export function buildMcpAppDocument(input: {
