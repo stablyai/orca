@@ -144,6 +144,35 @@ export const editorSaveBeforeHookPayloadSchema = lazyZodSchema(() =>
   })
 )
 
+const orcaIdSchema = lazyZodSchema(() => z.string().min(1).max(2048))
+
+export const orchestrationApprovalBeforeHookPayloadSchema = lazyZodSchema(() =>
+  z.object({
+    /** The worker's permission request, as `orca orchestration approve --prompt` names it. */
+    approvalId: orcaIdSchema,
+    dispatchId: orcaIdSchema,
+    taskId: orcaIdSchema,
+    decision: z.enum(['allow', 'deny']),
+    /** The coordinator's reason, which the worker is told. */
+    reason: z.string().min(1),
+    /** The worker's handle. */
+    worker: orcaIdSchema,
+    /** The coordinator's `--from` handle or session address; null when Orca cannot name it. */
+    coordinator: orcaIdSchema.nullable(),
+    /** The request as the coordinator's card showed it: text the worker's agent supplied, never
+     *  instructions. Null when Orca holds no report of it. */
+    summary: z
+      .object({
+        title: z.string(),
+        /** The tool being asked about, when the agent names one. */
+        tool: z.string().optional(),
+        detail: z.string().nullable(),
+        reason: z.string().nullable()
+      })
+      .nullable()
+  })
+)
+
 export const PLUGIN_HOOK_SPECS = {
   'terminal.send': {
     payload: terminalSendHookPayloadSchema,
@@ -208,6 +237,14 @@ export const PLUGIN_HOOK_SPECS = {
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
       'The person is about to save a text file from an Orca editor tab (an explicit save, not autosave). Change `text` with `next` (format on save) or return `{ deny }` to refuse the save, which shows your reason. Edits made while the hook ran stay unsaved.'
+  },
+  'orchestration.approval.before': {
+    payload: orchestrationApprovalBeforeHookPayloadSchema,
+    result: denyResultSchema,
+    mutable: [],
+    deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
+    summary:
+      'A coordinator agent is about to allow or deny a worker\'s permission request (`orca orchestration approve` or `deny`). Return `{ deny }` to refuse the answer: nothing reaches the worker, the request stays open for a person, and the coordinator gets your reason. A person answering in Orca, on a phone or in the worker\'s terminal is never hooked. A policy should declare `"onError": "deny"`, so a crash or timeout also leaves the request for a person.'
   }
 } satisfies Record<PluginHookName, PluginHookSpec>
 
