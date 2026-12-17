@@ -15,6 +15,7 @@ export type LarkCardKind =
   | 'reconnecting'
   | 'pending-admin'
   | 'pending-enable'
+  | 'missing-send-permission'
   | 'auth-error'
   | 'credentials-unreadable'
   | 'host-start-failed'
@@ -147,6 +148,17 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       description: desc,
       status: {
         label: translate('bots.lark.connection.appNotEnabled', 'App not enabled'),
+        tone: 'attention'
+      },
+      live
+    }
+  }
+  if (live.canSendReplies === false) {
+    return {
+      kind: 'missing-send-permission',
+      description: desc,
+      status: {
+        label: translate('bots.lark.connection.cantSendReplies', 'Can’t send replies'),
         tone: 'attention'
       },
       live

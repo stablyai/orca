@@ -15,7 +15,7 @@ import {
   type AppWindowKind
 } from '../window/app-window-registry'
 import { resolveSenderWindow, sendToMainWindow } from '../window/app-window-routing'
-import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
+import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
 import type { WindowListUIStore } from '../window/window-list/window-list-metadata'
 import { scheduleRebuildAppMenu } from '../menu/app-menu-rebuild-scheduler'
@@ -133,7 +133,9 @@ export function registerUIHandlers(
           }
           if ('uiZoomLevel' in perWindow) {
             // Undo Electron copying the secondary window's UI zoom onto its embedded browser webviews.
-            browserSiteDisplayController.reapplyZoom(senderWindow.webContentsId)
+            getLoadedBrowserHub()?.browserSiteDisplayController.reapplyZoom(
+              senderWindow.webContentsId
+            )
           }
         }
         if (Object.keys(shared).length > 0) {

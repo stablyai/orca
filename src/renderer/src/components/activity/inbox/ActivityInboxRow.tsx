@@ -210,6 +210,8 @@ export function ActivityInboxRow({
         data-activity-inbox-item-row={isPopupRow ? 'true' : undefined}
         data-worktree-card-surface="true"
         data-worktree-card-active={selected ? 'primary' : undefined}
+        // Why: borderless fill-only selection, independent of the sidebar card style.
+        data-worktree-card-v2-active-paint=""
         // Why: no data-worktree-card-selected; the checkbox alone marks a picked row, so Select All
         // doesn't draw the card surface's multi-select rim on every card.
         className="relative flex w-full flex-col gap-1 rounded-lg border border-transparent px-1.5 py-1.5 text-left outline-none worktree-sidebar-card-hover focus-visible:ring-2 focus-visible:ring-ring/50"

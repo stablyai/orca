@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import { SPAWN_WITH_JOB_LIST_EXPORT } from '../../native-build/windows/windows-process-tree-gyp-rebuild.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
 
 const roots = []
@@ -28,6 +29,7 @@ function fakeAddon(path, omit) {
     'createKillOnCloseJob',
     'releaseJob',
     'spawnSuspendedInJob',
+    SPAWN_WITH_JOB_LIST_EXPORT,
     WALK_COMPLETION,
     SNAPSHOT_CREATION_TIMES,
     SNAPSHOT_GETTER
@@ -91,6 +93,12 @@ it.each(branches)('refuses to stage a $name built before snapshot creation times
 it.each(branches)('refuses to stage a $name built before the snapshot getter', (branch) => {
   const { stage, staged } = stageFrom(branch, SNAPSHOT_GETTER)
   expect(stage).toThrow(/snapshot getter patch/)
+  expect(existsSync(staged)).toBe(false)
+})
+
+it.each(branches)('refuses a $name without job assignment at creation', (branch) => {
+  const { stage, staged } = stageFrom(branch, SPAWN_WITH_JOB_LIST_EXPORT)
+  expect(stage).toThrow(SPAWN_WITH_JOB_LIST_EXPORT)
   expect(existsSync(staged)).toBe(false)
 })
 
