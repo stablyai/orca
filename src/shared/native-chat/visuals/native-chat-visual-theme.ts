@@ -54,13 +54,14 @@ function darkVisualTokens(tokens: VisualTokens): VisualTokens {
     if (!color) {
       continue
     }
-    const ink = painted(over(color, canvas))
+    const composite = over(color, canvas)
+    const ink = painted(composite)
     const minimum = name === '--muted-foreground' || name === '--border' ? 4.5 : 3
     const connector = CONNECTORS.includes(name)
     const stroke = readableStroke(ink, canvas, minimum, connector ? connectors : [])
     if (name === '--border') {
       result['--diagram-line'] = rgbaToHex(stroke)
-    } else if (stroke !== ink) {
+    } else if (stroke !== ink || contrastRatio(composite, canvas) < minimum) {
       result[name] = rgbaToHex(stroke)
     }
     if (connector) {
@@ -74,8 +75,8 @@ function darkVisualTokens(tokens: VisualTokens): VisualTokens {
 const DIAGRAM_LINES = `
 :where(
   svg :is(.lifeline, .actor-line, .connector, [marker-start], [marker-end]),
-  svg:has(marker, [stroke-dasharray][stroke="var(--chart-1)"], [stroke-dasharray][stroke="var(--muted-foreground)"]) :is(line, path, polyline)
-):where([stroke="var(--border)"]) { stroke: var(--diagram-line) }`
+  svg:has(marker, [stroke-dasharray][stroke*="--chart-1"], [stroke-dasharray][stroke*="--muted-foreground"]) *
+):where(line, path, polyline) { --border: var(--diagram-line) }`
 
 const TOKEN_NAME_PATTERN = /^--[a-z0-9-]+$/
 /** Token values land inside a <style> block, so structural characters are stripped. */
