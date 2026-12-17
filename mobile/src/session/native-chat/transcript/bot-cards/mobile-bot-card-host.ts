@@ -3,7 +3,20 @@ import type { ExecutionHostId } from '../../../../../../src/shared/execution-hos
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { BotAgent } from '../../../../../../src/shared/bot-types'
 import type { BotProposal } from '../../../../../../src/shared/bots/bot-proposal'
+import type { BotOfferSourceState } from '../../../../../../src/shared/rpc-contract/bot-remote-offer-params'
 import type { BotCardChatBot } from './mobile-bot-card-chat-open'
+
+/** A destination computer reachable from this chat's paired desktop for a remote bot-create offer. */
+export type MobileBotCardRemoteDestination = {
+  executionHost: ExecutionHostId
+  /** `hostBotsKey` for the destination computer's bots list. */
+  hostKey: string
+  label: string
+  /** Scoped RPC client for the destination computer; null when offline or relay is not ready. */
+  client: RpcClient | null
+  /** Opens a created bot's Home on this destination computer. */
+  openBotHome: (bot: BotCardChatBot) => void
+}
 
 /** Where a chat's bot cards act: the chat's own execution host, which runs every bot they name. */
 export type MobileBotCardHost = {
@@ -21,6 +34,8 @@ export type MobileBotCardHost = {
   openBotHome: (bot: BotCardChatBot) => void
   /** Opens New bot filled from an offer card, held by the chat so it outlives the card's row. */
   editOffer: (offer: MobileBotCardOfferEdit) => void
+  /** Resolves a remote offer's destination computer by its Orca installation id. */
+  resolveRemoteDestination?: (installationId: string) => MobileBotCardRemoteDestination | null
   /** Opens the Automations page; absent for a chat another server runs, whose automations it doesn't list. */
   openAutomations?: () => void
 }
@@ -34,6 +49,12 @@ export type MobileBotCardOfferEdit = {
   fromOffer: { botId: string; offerId: string }
   origin: string
   templatePackages: boolean
+  /** Present when editing a remote-destination offer: pins the sheet to that computer and settles via remote offer RPCs. */
+  remoteDestination?: {
+    installationId: string
+    destination: MobileBotCardRemoteDestination
+    onAccepted: (state: BotOfferSourceState | null) => void
+  }
 }
 
 export const MobileBotCardHostContext = createContext<MobileBotCardHost | null>(null)

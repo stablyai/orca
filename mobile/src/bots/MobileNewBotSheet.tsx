@@ -26,6 +26,7 @@ import { MobileBotShareReceiveSheet } from './sharing/MobileBotShareReceiveSheet
 import { useBotImportSources } from './bot-import-host-reads'
 import { botImportNudge } from '../../../src/shared/bots/bot-import'
 import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../src/shared/bot-types'
+import type { BotCreateParams } from '../../../src/shared/rpc-contract/bots-params'
 import { botCreate } from './bot-sheet-operations'
 import type { ListedBot, PhoneBot } from './host-bots-operations'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
@@ -69,6 +70,8 @@ type NewBotSheetProps = {
   onAfterClose?: () => void
   /** The bot the computer made; its Home opens next, where it speaks first. */
   onCreated: (bot: PhoneBot, computer: NewBotComputer) => void
+  /** Overrides default `bots.create` when settling a remote bot-create offer. Returns the created bot or null if settled without a local bot payload. */
+  submitCreate?: (params: BotCreateParams) => Promise<PhoneBot | null>
   /** A filled-in form, on a computer it pins: an offer card's proposal, whose bot answers that card,
    *  or Hand to bot's, whose bot takes the workspace over. */
   seed?: NewBotSeed
@@ -158,33 +161,34 @@ function NewBotForm(props: NewBotSheetProps) {
     // A typed purpose seeds SOUL.md as a template's does.
     const made = proposal?.value ?? { name: trimmed, purpose: purpose.trim() }
     try {
-      const { bot } = botCreate.interpret(
-        await botCreate.request(
-          client,
-          imported
-            ? { name: imported.name, agent, avatar, importFrom: imported.importFrom }
-            : {
-                // A workspace with no note or branch words seeds no purpose: a plain bot, as on the desktop.
-                ...(made.purpose.trim()
-                  ? proposalCreateParams({ ...made, name: trimmed }, agent, {
-                      templatePackages: computer?.templatePackages === true,
-                      templateNameShown: template
-                        ? botTemplateWord(template, 'name', t)
-                        : undefined,
-                      ...(seed?.fromOffer ? { fromOffer: seed.fromOffer } : {})
-                    })
-                  : { name: trimmed, agent }),
-                avatar,
-                ...(seed?.takingOver ? { takingOver: true as const } : {})
-              }
-        )
-      )
+      const createParams: BotCreateParams = imported
+        ? { name: imported.name, agent, avatar, importFrom: imported.importFrom }
+        : {
+            // A workspace with no note or branch words seeds no purpose: a plain bot, as on the desktop.
+            ...(made.purpose.trim()
+              ? proposalCreateParams({ ...made, name: trimmed }, agent, {
+                  templatePackages: computer?.templatePackages === true,
+                  templateNameShown: template ? botTemplateWord(template, 'name', t) : undefined,
+                  ...(seed?.fromOffer ? { fromOffer: seed.fromOffer } : {})
+                })
+              : { name: trimmed, agent }),
+            avatar,
+            ...(seed?.takingOver ? { takingOver: true as const } : {})
+          }
+      const bot =
+        props.submitCreate && !imported
+          ? await props.submitCreate(createParams)
+          : botCreate.interpret(await botCreate.request(client, createParams)).bot
       setName('')
       setPurpose('')
       setProposal(null)
       setAvatar(randomMascotAvatar(null))
       triggerSuccess()
-      props.onCreated(bot, computer)
+      if (bot) {
+        props.onCreated(bot, computer)
+      } else {
+        props.onClose()
+      }
     } catch (error) {
       triggerError()
       if (isOlderHostPurposeRefusal(error, made.purpose)) {
