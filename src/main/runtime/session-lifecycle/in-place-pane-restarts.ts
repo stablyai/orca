@@ -37,8 +37,9 @@ export class InPlacePaneRestarts {
     private readonly paneRows: RestartedPaneRows
   ) {}
 
-  /** The spawn applies whatever account is selected now, and `claudeResumeFolder` moves only the
-   *  Claude resume itself elsewhere. The replacement must prove the requested conversation for a
+  /** The spawn applies whatever account is selected now unless the terminal's recorded Claude
+   *  account pin keeps its own (`useSelectedAccount` drops it), and `claudeResumeFolder` moves only
+   *  the Claude resume itself elsewhere. The replacement must prove the requested conversation for a
    *  manual move. `stillCurrent` confirms, last before the stop, that the pane still runs `session`
    *  and should move. A null `providerSession` starts the agent afresh. */
   async restart(
