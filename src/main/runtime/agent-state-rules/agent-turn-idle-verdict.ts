@@ -35,9 +35,11 @@ const NAMED_MISSING_COMMAND_PATTERNS = [
 const POSIX_SHELL_REFUSAL = /^-?(?:ba|k|mk)?sh: ([^\s:\uff1a]+)\s?[:\uff1a]/
 const POSIX_SHELL_REFUSAL_TAIL_LINES = 3
 // fish 4.1+ in zh_CN, zh_TW and ja: `fish: <reason>: <command>`, maybe no space after a fullwidth colon. When the
-// command is not first in its source (env prefix, staged script), a bare `fish:` row, that source and a caret follow.
+// command is not first in its source (env prefix, staged script), a bare `fish:` row, that source and a caret follow;
+// then the refusal counts if at most a two-line prompt follows the caret.
 const FISH_REFUSAL = /^fish[:\uff1a][^:\uff1a]+[:\uff1a]\s?([^\s:\uff1a]+)$/
 const FISH_BACKTRACE_HEAD = /^fish[:\uff1a]$/
+const FISH_BACKTRACE_CARET = /^\^(?:~*\^)?$/
 
 // An rc file's startup `read` can eat the `.` of `. '<staged script>'`, so the shell runs the 0600 script and refuses it.
 // bash/sh print `<script>: Permission denied`, zsh `permission denied: <script>`; errors from inside the script do not.
@@ -91,7 +93,10 @@ export function findMissingCommandLine(
         (index >= recent.length - POSIX_SHELL_REFUSAL_TAIL_LINES &&
           names.includes(POSIX_SHELL_REFUSAL.exec(line)?.[1] ?? '')) ||
         ((index >= recent.length - POSIX_SHELL_REFUSAL_TAIL_LINES ||
-          FISH_BACKTRACE_HEAD.test(recent[index + 1] ?? '')) &&
+          (FISH_BACKTRACE_HEAD.test(recent[index + 1] ?? '') &&
+            recent
+              .slice(-POSIX_SHELL_REFUSAL_TAIL_LINES)
+              .some((row) => FISH_BACKTRACE_CARET.test(row)))) &&
           names.includes(FISH_REFUSAL.exec(line)?.[1] ?? '')) ||
         STAGED_SCRIPT_REFUSAL.test(line)
     ) ?? null

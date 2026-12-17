@@ -149,17 +149,18 @@ describe('a pane whose localized fish refused the agent command', () => {
     }
   )
 
-  it('still completes when the agent quoted a refusal above its own output', () => {
-    expect(
-      judgeStatusFreePane([
-        'The CI runner printed:',
-        'fish: 未知的命令：claude',
-        'so claude is not on that PATH.',
-        '────────────────────',
-        '>',
-        '────────────────────'
-      ])
-    ).toEqual({ kind: 'completed', interrupted: false })
+  it.each([
+    [
+      'The CI runner printed:',
+      'fish: 未知的命令：claude',
+      'so claude is not on that PATH.',
+      '──',
+      '>',
+      '──'
+    ],
+    ['fish: 未知的命令：claude', 'fish:', 'claude example', 'Fixed the PATH.', 'Tests pass.', '$']
+  ])('still completes when the agent quoted a refusal above its own output', (...tail) => {
+    expect(judgeStatusFreePane(tail)).toEqual({ kind: 'completed', interrupted: false })
   })
 })
 
