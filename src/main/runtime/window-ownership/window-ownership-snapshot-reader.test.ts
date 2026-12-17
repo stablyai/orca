@@ -3,7 +3,10 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/executio
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
-  workspaceIdentityOf
+  workspaceIdentityOf,
+  type WindowOwnershipSnapshot,
+  type WorkspaceIdentity,
+  type WorkspaceSplitWindow
 } from '../../../shared/window-ownership/window-claims'
 import {
   createWindowOwnershipSnapshotReader,
@@ -265,5 +268,141 @@ describe('WindowOwnershipSnapshotReader', () => {
     expect(reader.ownerOf(WS2_ID)).toBe(MAIN_WINDOW_KEY)
     expect(reader.groups.ownerOfTab(WS_ID, termPop)).toBe(MAIN_WINDOW_KEY)
     expect(reader.groups.ownerOfBrowserPage(WS_ID, 'page-pop-2')).toBe(MAIN_WINDOW_KEY)
+  })
+
+  it('indexes split workspaces once and serves lookups and no-op updates with zero split reads at N=100 and 10N=1000', () => {
+    const buildInstrumentedSnapshot = (workspaceCount: number) => {
+      let snapshotOwnerReads = 0
+      let snapshotSplitReads = 0
+      let splitWorkspaceReads = 0
+      let splitIdReads = 0
+      const workspaces: WorkspaceIdentity[] = []
+      const ownerByWorkspace: Record<string, string> = {}
+      const splitByWorkspace: Record<string, readonly WorkspaceSplitWindow[]> = {}
+
+      const trackIds = (ids: readonly string[]): readonly string[] =>
+        new Proxy(ids, {
+          get(target, prop, receiver) {
+            if (typeof prop === 'string' && /^\d+$/.test(prop)) {
+              splitIdReads += 1
+            }
+            return Reflect.get(target, prop, receiver)
+          }
+        })
+
+      for (let i = 0; i < workspaceCount; i += 1) {
+        const ws = workspaceIdentityOf(HOST, `${REPO}::wt-scale-${i}`)
+        workspaces.push(ws)
+        ownerByWorkspace[ws] = `win-owner-${i}`
+        const entries: readonly WorkspaceSplitWindow[] = [
+          {
+            windowKey: `win-split-${i}`,
+            tabIds: trackIds([`tab-${i}`]),
+            browserPageIds: trackIds([`page-${i}`])
+          }
+        ]
+        Object.defineProperty(splitByWorkspace, ws, {
+          enumerable: true,
+          get() {
+            splitWorkspaceReads += 1
+            return entries
+          }
+        })
+      }
+
+      const snapshot: WindowOwnershipSnapshot = {
+        get claims() {
+          snapshotSplitReads += 1
+          return []
+        },
+        get ownerByWorkspace() {
+          snapshotOwnerReads += 1
+          return ownerByWorkspace
+        },
+        get splitByWorkspace() {
+          snapshotSplitReads += 1
+          return splitByWorkspace
+        }
+      }
+
+      return {
+        snapshot,
+        workspaces,
+        counts: () => ({
+          snapshotOwnerReads,
+          snapshotSplitReads,
+          splitWorkspaceReads,
+          splitIdReads
+        }),
+        reset() {
+          snapshotOwnerReads = 0
+          snapshotSplitReads = 0
+          splitWorkspaceReads = 0
+          splitIdReads = 0
+        }
+      }
+    }
+
+    const measure = (workspaceCount: number) => {
+      const first = buildInstrumentedSnapshot(workspaceCount)
+      const reader = createWindowOwnershipSnapshotReader(first.snapshot)
+      const buildWorkspaceReads = first.counts().splitWorkspaceReads
+      const buildIdReads = first.counts().splitIdReads
+
+      first.reset()
+      for (let i = 0; i < 100; i += 1) {
+        const idx = workspaceCount - 1 - i
+        const ws = first.workspaces[idx]!
+        expect(reader.ownerOf(ws)).toBe(`win-owner-${idx}`)
+        expect(reader.groups.ownerOfTab(ws, `tab-${idx}`)).toBe(`win-split-${idx}`)
+        expect(reader.groups.ownerOfBrowserPage(ws, `page-${idx}`)).toBe(`win-split-${idx}`)
+      }
+      const lookupSplitReads =
+        first.counts().snapshotSplitReads + first.counts().splitWorkspaceReads
+      const lookupIdReads = first.counts().splitIdReads
+
+      first.reset()
+      reader.update(first.snapshot)
+      const noopReads =
+        first.counts().snapshotOwnerReads +
+        first.counts().snapshotSplitReads +
+        first.counts().splitWorkspaceReads +
+        first.counts().splitIdReads
+
+      const next = buildInstrumentedSnapshot(workspaceCount)
+      reader.update(next.snapshot)
+      const updateWorkspaceReads = next.counts().splitWorkspaceReads
+      const updateIdReads = next.counts().splitIdReads
+
+      return {
+        buildWorkspaceReads,
+        buildIdReads,
+        lookupSplitReads,
+        lookupIdReads,
+        noopReads,
+        updateWorkspaceReads,
+        updateIdReads
+      }
+    }
+
+    expect(measure(100)).toEqual({
+      buildWorkspaceReads: 100,
+      buildIdReads: 200,
+      lookupSplitReads: 0,
+      lookupIdReads: 0,
+      noopReads: 0,
+      updateWorkspaceReads: 100,
+      updateIdReads: 200
+    })
+
+    expect(measure(1000)).toEqual({
+      buildWorkspaceReads: 1000,
+      buildIdReads: 2000,
+      lookupSplitReads: 0,
+      lookupIdReads: 0,
+      noopReads: 0,
+      updateWorkspaceReads: 1000,
+      updateIdReads: 2000
+    })
   })
 })
