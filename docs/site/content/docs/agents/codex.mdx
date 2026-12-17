@@ -15,6 +15,43 @@ Codex is OpenAI's agentic CLI. Orca's Codex integration is one of the deepest in
 
 Pick **Codex** from the agent combobox. Orca launches `codex` with the worktree as `cwd` and routes auth through the currently selected account.
 
+## Custom models in Chat
+
+Register the provider in the selected Codex account's `config.toml` on the machine that runs Codex. For a local Responses-compatible server, the provider entry can look like this.
+
+```toml
+[model_providers.local]
+name = "Local"
+base_url = "http://127.0.0.1:8080/v1"
+wire_api = "responses"
+```
+
+If you set `model` and `model_provider` at the top level of `config.toml`, Orca shows that model as the default for a new Codex Chat, even if Codex omits it from its model list. Leave the selection alone to use the configured model and provider.
+
+To add another choice, create a named profile such as `local.config.toml` in that account's Codex home with the model ID and provider ID. Add `model_reasoning_effort` to offer a specific effort choice.
+
+```toml
+model = "inkling-2-mini"
+model_provider = "local"
+model_reasoning_effort = "xhigh"
+```
+
+Create a Codex Chat and open the model picker in the composer before sending the first message. Select **inkling-2-mini · Local**. The picker reads the profile's model, provider and effort choice. The provider's endpoint and authentication come from the account's main config. Start another chat to choose a different provider.
+
+A provider can read its key from an environment variable and send it in a request header such as `api-key`. Name the header and the variable in `env_http_headers`.
+
+```toml
+[model_providers.gateway]
+name = "Gateway"
+base_url = "https://gateway.example.com/v1"
+wire_api = "responses"
+env_http_headers = { "api-key" = "GATEWAY_API_KEY" }
+```
+
+Codex reads the variable from its own environment and omits the header when the variable is unset. A Chat receives your login-shell exports unless you turned off [**Use your shell environment**](/docs/agents/native-chat).
+
+The same choices work from the CLI. `orca agent models --agent codex` lists each one with its ID. Pass that ID, such as `codex-provider:local/inkling-2-mini`, to `--model` in `orca agent launch` or `orca orchestration worker-start`. The agent starts on that provider in Chat and in a terminal.
+
 ## Account hot-swap
 
 Many Codex users run multiple accounts to stretch rate limits. Orca's account switcher swaps the active account without re-login or config edits. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap).

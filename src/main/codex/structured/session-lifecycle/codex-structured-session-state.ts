@@ -167,6 +167,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   fence: number
   acquisitionGeneration: string
   threadId: string
+  selectedModelProvider?: string
   historyMode?: 'legacy' | 'paginated'
   /** Provider facts from this acquisition, not another copy of the chat's selected mode. */
   permissions?: {
@@ -353,5 +354,3 @@ export class CodexAcquisitionRegistry {
     this.endings.clear()
   }
 }
-
-export { cancelCodexAcquisitionAttempt } from '../acquisition/codex-structured-acquisition-lifecycle'

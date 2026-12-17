@@ -3,6 +3,7 @@ import type { AgentSessionExecutionOptions } from '../../../../shared/agent-sess
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import type { CodexAppliedSettings } from './codex-structured-applied-settings'
+import { codexThreadModel } from '../launch/codex-thread-model-selection'
 
 /** Work that starts without turn/start must install the picked model and effort itself. */
 export async function installCodexRequestedSettings(
@@ -13,11 +14,7 @@ export async function installCodexRequestedSettings(
   awaitEcho = true
 ): ReturnType<CodexAppliedSettings['install']> {
   const generation = session.acquisitionGeneration
-  const { model, effort } = input.executionOptions ?? {}
-  const requested = {
-    ...(model !== undefined ? { model } : {}),
-    ...(effort !== undefined ? { effort } : {})
-  }
+  const { model: selectedModel, effort } = input.executionOptions ?? {}
   let previousApplied = session.appliedTurnOptions
   let previousInput = session.appliedTurnInputOptions
   let invalidatedApplied: CodexSession['appliedTurnOptions']
@@ -29,6 +26,17 @@ export async function installCodexRequestedSettings(
     session.fence === input.fence &&
     session.acquisitionGeneration === generation
   try {
+    const model =
+      selectedModel === undefined
+        ? undefined
+        : codexThreadModel(selectedModel, session.selectedModelProvider)
+    const requested = {
+      ...(model !== undefined ? { model } : {}),
+      ...(effort !== undefined ? { effort } : {})
+    }
+    // Turn input keeps the picked provider-qualified id; the thread setting takes the bare model.
+    const requestedInput =
+      selectedModel === undefined ? requested : { ...requested, model: selectedModel }
     const installed = await session.appliedSettings?.install(
       session.connection,
       session.threadId,
@@ -43,7 +51,7 @@ export async function installCodexRequestedSettings(
           session.appliedTurnOptions = { ...invalidatedApplied, ...requested }
         }
         if (session.appliedTurnInputOptions === invalidatedInput) {
-          session.appliedTurnInputOptions = { ...invalidatedInput, ...requested }
+          session.appliedTurnInputOptions = { ...invalidatedInput, ...requestedInput }
         }
       },
       () => {
@@ -66,7 +74,7 @@ export async function installCodexRequestedSettings(
           if (requested[key] !== undefined && requested[key] !== known[key]) {
             delete known[key]
           }
-          if (requested[key] !== undefined && requested[key] !== knownInput[key]) {
+          if (requestedInput[key] !== undefined && requestedInput[key] !== knownInput[key]) {
             delete knownInput[key]
           }
         }

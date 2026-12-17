@@ -12,10 +12,31 @@ type CodexConfiguredLaunchDefaults = {
   serviceTier?: string
   authCredentialStore?: string
   usesLocalModelCatalog?: true
+  modelProviders?: ReadonlyMap<string, string>
 }
 
 function configuredText(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
+function configuredModelProviders(providers: unknown): Map<string, string> {
+  const names = new Map<string, string>()
+  if (typeof providers === 'object' && providers !== null && !Array.isArray(providers)) {
+    for (const [id, provider] of Object.entries(providers)) {
+      if (
+        id !== 'openai' &&
+        typeof provider === 'object' &&
+        provider !== null &&
+        'name' in provider
+      ) {
+        const name = configuredText(provider.name)
+        if (name) {
+          names.set(id, name)
+        }
+      }
+    }
+  }
+  return names
 }
 
 export async function readCodexConfiguredLaunchDefaults(
@@ -59,7 +80,10 @@ export async function readCodexConfiguredLaunchDefaults(
       ...(modelCatalogJson ? { usesLocalModelCatalog: true as const } : {}),
       model: 'model' in config ? configuredText(config.model) : null,
       effort:
-        'model_reasoning_effort' in config ? configuredText(config.model_reasoning_effort) : null
+        'model_reasoning_effort' in config ? configuredText(config.model_reasoning_effort) : null,
+      ...('model_providers' in config
+        ? { modelProviders: configuredModelProviders(config.model_providers) }
+        : {})
     }
   } catch {
     // Refusal and transport failure leave configuration unknown.
@@ -72,15 +96,26 @@ export function applyCodexConfiguredLaunchDefaults(
   models: AgentSessionModelOption[],
   configured: CodexConfiguredLaunchDefaults | null
 ): AgentSessionModelOption[] {
-  const configuredModel = configured?.model
-    ? models.find((model) => model.id === configured.model)
+  const configuredId = configured?.model
+  const configuredModel = configuredId
+    ? models.find((model) => model.id === configuredId)
     : undefined
-  if (configured?.model && !configuredModel) {
-    // Codex runs a configured model the listing omits, so no listed row is what a launch runs.
-    return models.map(({ defaultFastMode: _priorFast, ...model }) => ({
-      ...model,
-      isDefault: false
-    }))
+  if (configuredId && !configuredModel) {
+    // Config proves the default model, while only a listing can describe its supported efforts.
+    return [
+      ...models.map(({ defaultFastMode: _priorFast, ...model }) => ({
+        ...model,
+        isDefault: false
+      })),
+      {
+        id: configuredId,
+        label: configuredId,
+        isDefault: true,
+        efforts: [],
+        declaredDefaultEffort: null,
+        effortsKnown: false
+      }
+    ]
   }
   const defaultModel = configuredModel ?? models.find((model) => model.isDefault)
   const effort = configured?.effort ?? null

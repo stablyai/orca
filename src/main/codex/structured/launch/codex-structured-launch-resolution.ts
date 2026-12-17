@@ -8,6 +8,7 @@ import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-serve
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { isCodexProviderModelId } from '../../../../shared/agent-session/options/model-catalog/codex-provider-model'
 import {
   assertStructuredAgentResolutionCurrent,
   resolutionSignal,
@@ -147,8 +148,13 @@ export function withLaunchModel(
   if (options === undefined) {
     return resolved
   }
-  const { model: _savedNextModel, ...settings } = resolved
-  return { ...settings, ...(options.model ? { model: options.model } : {}) }
+  const { model: savedModel, ...settings } = resolved
+  // A sparse submission still belongs to the provider selected for the saved thread.
+  const model =
+    resolved.resumeThreadId && savedModel && isCodexProviderModelId(savedModel)
+      ? savedModel
+      : options.model
+  return { ...settings, ...(model ? { model } : {}) }
 }
 
 /** Derive resume identity from the durable record and the account from the selection. */
