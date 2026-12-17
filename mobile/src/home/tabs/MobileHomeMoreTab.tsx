@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router'
 import { useRef, useState } from 'react'
 import type { HostInstance } from 'react-native'
-import { ListTodo, Settings, Zap } from 'lucide-react-native'
+import { Bell, ListTodo, Settings, Zap } from 'lucide-react-native'
 import Svg, { Path } from 'react-native-svg'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { PickerModal } from '../../components/sheets/PickerModal'
@@ -9,15 +9,16 @@ import { useConnectedHostPicker } from '../../host-catalog/selection/use-connect
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useOpenMobileTasks } from '../../tasks/use-open-mobile-tasks'
+import type { HomeTabId } from './home-tabs'
 import type { HomeTabIconProps } from './home-tab-icons'
 import { TabButton } from './MobileHomeTabBar'
 
 /** The tab bar's last slot: a menu of the destinations that don't earn a tab of their own. */
 export function MobileHomeMoreTab(props: {
-  /** A tab reached through this menu is showing. */
-  selected: boolean
+  active: HomeTabId
+  activityBadge: number
   connectedHosts: HostProfile[]
-  onOpenAutomations: () => void
+  onSelect: (tab: HomeTabId) => void
 }) {
   const t = useMobileTranslation()
   const anchorRef = useRef<HostInstance | null>(null)
@@ -32,9 +33,9 @@ export function MobileHomeMoreTab(props: {
         ref={anchorRef}
         icon={MoreIcon}
         label={t('home.tabs.more', 'More')}
-        selected={props.selected || open}
+        selected={props.active === 'activity' || props.active === 'automations' || open}
         expanded={open}
-        badge={0}
+        badge={props.activityBadge}
         onPress={() => setOpen(true)}
       />
       <PullDownMenu
@@ -44,11 +45,19 @@ export function MobileHomeMoreTab(props: {
         groups={[
           [
             {
+              id: 'activity',
+              label: t('home.tabs.activity', 'Activity'),
+              icon: Bell,
+              status: props.activityBadge > 0 ? String(props.activityBadge) : undefined,
+              checked: props.active === 'activity',
+              onPress: () => props.onSelect('activity')
+            },
+            {
               id: 'automations',
               label: t('home.tabs.automations', 'Automations'),
               icon: Zap,
-              checked: props.selected,
-              onPress: props.onOpenAutomations
+              checked: props.active === 'automations',
+              onPress: () => props.onSelect('automations')
             },
             {
               id: 'tasks',
