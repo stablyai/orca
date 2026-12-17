@@ -10,7 +10,10 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { noteStructuredAgentSessionRuntimeOptions } from '../options/structured-agent-session-ran-options'
+import {
+  noteStructuredAgentSessionRuntimeOptions,
+  structuredAgentSessionRuntimeReportedModel
+} from '../options/structured-agent-session-ran-options'
 import {
   renamedStructuredStatusSummary,
   structuredAgentSessionStatusSummary
@@ -104,6 +107,20 @@ describe('a chat status row model', () => {
 
   it('falls back to the saved selection when the report is default', () => {
     expect(rowModel('default', 'claude-sonnet-4').displayModel).toBe('claude-sonnet-4')
+  })
+
+  it('clears a prior runtime report when the provider explicitly reports default', () => {
+    const child = { phase: 'ready', fence: 1, generation: 1 } as never
+    noteStructuredAgentSessionRuntimeOptions(child, { model: 'claude-opus-4' })
+    noteStructuredAgentSessionRuntimeOptions(child, { model: 'default' })
+    expect(structuredAgentSessionRuntimeReportedModel(child)).toBeUndefined()
+  })
+
+  it('keeps a provider report received during startup over the captured snapshot', () => {
+    const child = { phase: 'ready', fence: 1, generation: 1 } as never
+    noteStructuredAgentSessionRuntimeOptions(child, { model: 'latest-provider-model' })
+    noteStructuredAgentSessionRuntimeOptions(child, { model: 'startup-snapshot-model' }, true)
+    expect(structuredAgentSessionRuntimeReportedModel(child)).toBe('latest-provider-model')
   })
 
   it('falls back to the saved selection when the report is blank', () => {
