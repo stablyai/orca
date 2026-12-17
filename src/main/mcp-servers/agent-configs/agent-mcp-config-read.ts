@@ -242,9 +242,14 @@ export async function readAgentMcpServers(
 export async function readAgentMcpServerNames(
   agent: McpConfigAgent,
   context: AgentMcpConfigContext,
-  options: { projectPath?: string; skipProject?: (projectPath: string) => boolean } = {}
+  options: {
+    projectPath?: string
+    skipProject?: (projectPath: string) => boolean
+    inherited?: (userConfig: Record<string, unknown>) => Promise<string[]>
+  } = {}
 ): Promise<{
   names: AgentMcpConfigName[]
+  inherited: string[]
   bridges: AgentMcpBridgeEntry[]
   /** Names a read folder's block switches off whatever file defines them (Claude's `/mcp disable`). */
   folderDisabled: ReadonlySet<string>
@@ -258,10 +263,12 @@ export async function readAgentMcpServerNames(
         if (text !== null) {
           warnUnparsed(location)
         }
-        return { names: [], bridges: [], folderDisabled: [] }
+        return { names: [], inherited: [], bridges: [], folderDisabled: [] }
       }
       const blocks = agentMcpServerBlocks(location, parsed, options.skipProject ?? (() => false))
       return {
+        inherited:
+          location.scope === 'user' && options.inherited ? await options.inherited(parsed) : [],
         names: blocks.flatMap((block) =>
           Object.entries(record(valueAtKeyPath(parsed, block.path)) ?? {}).map(([name, raw]) => ({
             name,
@@ -300,6 +307,7 @@ export async function readAgentMcpServerNames(
   )
   return {
     names: read.flatMap((location) => location.names),
+    inherited: read.flatMap((location) => location.inherited),
     bridges: read.flatMap((location) => location.bridges),
     folderDisabled: new Set(read.flatMap((location) => location.folderDisabled))
   }

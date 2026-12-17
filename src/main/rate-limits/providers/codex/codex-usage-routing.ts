@@ -1,8 +1,9 @@
-import { join, win32 } from 'node:path'
+import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { codexSystemConfigPaths } from '../../../codex/configuration/homes/codex-system-config-paths'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   fetchBackendUsage,
@@ -52,16 +53,11 @@ async function codexUsageConfigNeedsRpc(options?: CodexRateLimitFetchOptions): P
   if (parseWslUncPath(home)) {
     return true
   }
-  const systemFiles = ['config.toml', 'requirements.toml']
-  const systemPaths =
-    process.platform === 'win32'
-      ? systemFiles.map((file) =>
-          win32.join(process.env.ProgramData ?? 'C:\\ProgramData', 'OpenAI', 'Codex', file)
-        )
-      : [...systemFiles, 'managed_config.toml'].map((file) => join('/etc/codex', file))
   const signal = abortSignalWithTimeout(options?.signal, CONFIG_TIMEOUT_MS)
   const overrides = await Promise.all(
-    [join(home, 'config.toml'), ...systemPaths].map((path) => configNeedsRpc(path, signal))
+    [join(home, 'config.toml'), ...codexSystemConfigPaths()].map((path) =>
+      configNeedsRpc(path, signal)
+    )
   )
   return overrides.some(Boolean)
 }
