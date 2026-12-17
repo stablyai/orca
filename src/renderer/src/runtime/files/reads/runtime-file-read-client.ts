@@ -51,10 +51,12 @@ export async function readRuntimeFileContent(
 /** Reads a file of the worktree behind a file-operation context. */
 export function readWorktreeFileContent(
   context: RuntimeFileOperationArgs,
-  filePath: string
+  filePath: string,
+  beforeSend?: () => void
 ): Promise<RuntimeReadableFileContent> {
   return readRuntimeFileContent({
     target: context.target,
+    beforeSend,
     filePath,
     relativePath: getRelativePathInsideWorktree(context.worktreePath, filePath) ?? undefined,
     worktreeId: context.worktreeId ?? undefined,
@@ -75,6 +77,7 @@ async function readRuntimeFileContentAsStored({
   access,
   terminalArtifactGrantId,
   expectedEnvironmentPairingRevision,
+  beforeSend,
   pageOversizedBinary,
   wakeWslDistro,
   notebookLimit
@@ -104,6 +107,7 @@ async function readRuntimeFileContentAsStored({
       filePath,
       relativePath,
       grantId: terminalArtifactGrantId,
+      beforeSend,
       expectedEnvironmentPairingRevision,
       pageOversizedBinary: pageOversizedBinary === true
     })
@@ -117,6 +121,7 @@ async function readRuntimeFileContentAsStored({
     {
       target,
       worktree: address.worktreeSelector,
+      beforeSend,
       relativePath: address.relativePath,
       expectedEnvironmentPairingRevision
     },

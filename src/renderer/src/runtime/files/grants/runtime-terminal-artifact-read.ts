@@ -54,13 +54,15 @@ export async function readHostFileOutsideWorkspaces(args: {
   relativePath?: string
   grantId?: string
   expectedEnvironmentPairingRevision?: number
+  beforeSend?: () => void
   pageOversizedBinary: boolean
 }): Promise<RuntimeReadableFileContent> {
   const pinned = pinTerminalArtifactGrantTarget({
     target: args.target,
     worktreeId: args.worktreeId,
     absolutePath: args.filePath,
-    expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
+    expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
+    beforeSend: args.beforeSend
   })
   const grantId = args.grantId ?? (await renewRestoredHostFileGrant(pinned))
   return readRuntimeTerminalArtifactContent(
@@ -100,7 +102,8 @@ async function readThroughGrant(
     worktree: toRuntimeWorktreeSelector(args.worktreeId),
     grantId: args.grantId,
     absolutePath: args.absolutePath,
-    expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
+    expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
+    beforeSend: args.beforeSend
   }
   if (options === 'chat-image') {
     // The image cache needs bytes, while editor previews can stream a media URL.

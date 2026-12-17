@@ -34,7 +34,8 @@ export async function readRemoteFileContent(
   try {
     result = await callRuntimeRpc<RuntimeFileReadResult>(remote.target, method, params, {
       timeoutMs: 15_000,
-      expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
+      expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision,
+      beforeSend: remote.beforeSend
     })
   } catch (err) {
     // Typed binary_file refusal permits base64 preview for PDFs/images; unrelated errors cannot spoof this fallback.

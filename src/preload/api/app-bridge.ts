@@ -23,6 +23,20 @@ import {
 } from '../renderer/renderer-runtime'
 import type { PreloadApi } from '../api-types'
 
+let chunkRecoveryHeld = false
+function guardAutomaticQuit(event: Event): void {
+  if (chunkRecoveryHeld) {
+    event.preventDefault()
+  }
+}
+ipcRenderer.on('app:automaticQuit', (_event, active: unknown) => {
+  if (active === true) {
+    window.addEventListener('beforeunload', guardAutomaticQuit)
+  } else {
+    window.removeEventListener('beforeunload', guardAutomaticQuit)
+  }
+})
+
 export const appApi = {
   getSystemLanguageDetection: (browserPreferences?: readonly string[]) =>
     ipcRenderer.invoke('app:getSystemLanguageDetection', browserPreferences),
@@ -55,8 +69,12 @@ export const appApi = {
       () => ipcRenderer.invoke('app:relaunch'),
       awaitBeforeUnloadCheckpoint
     ),
-  restart: (canRecover?: () => boolean): Promise<void> =>
-    prepareAndInvokeAppRestart(
+  setChunkRecoveryHeld: (held: boolean): void => {
+    chunkRecoveryHeld = held
+    ipcRenderer.send('app:chunkRecoveryHeld', held)
+  },
+  restart: async (canRecover?: () => boolean): Promise<void> => {
+    await prepareAndInvokeAppRestart(
       window,
       () => {
         if (canRecover && !canRecover()) {
@@ -64,8 +82,10 @@ export const appApi = {
         }
         return ipcRenderer.invoke('app:restart', canRecover !== undefined)
       },
-      awaitBeforeUnloadCheckpoint
-    ),
+      awaitBeforeUnloadCheckpoint,
+      (disposition) => disposition !== 'handed-to-main-window'
+    )
+  },
   bunAotRuntime: {
     activeInSession: process.argv.includes(BUN_AOT_RUNTIME_ACTIVE_ARGUMENT),
     getStatus: (): Promise<BunAotRuntimeStatus> =>

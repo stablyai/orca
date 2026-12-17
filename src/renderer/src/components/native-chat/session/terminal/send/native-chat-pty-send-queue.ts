@@ -65,8 +65,9 @@ export function enqueueNativeChatPtySend(
   start: (ctx: {
     isCancelled: () => boolean
     delay: (ms: number, fn: () => void) => void
-    /** Call when Enter (or the terminal write that completes the send) fires. */
     markWriteStarted: () => void
+    /** Input belongs to the next prompt as soon as Enter can have landed. */
+    markSubmitDispatched: () => void
     markSubmitted: (outcome?: NativeChatPtySubmissionOutcome) => void
   }) => void,
   options?: EnqueueNativeChatPtySendOptions
@@ -81,7 +82,7 @@ export function enqueueNativeChatPtySend(
   let cancelled = false
   let bodyStarted = false
   let finished = false
-  let submitted = false
+  let submitDispatched = false
   let writeStarted = false
   let result: NativeChatPtySubmissionOutcome | undefined
   let resolveOutcome!: (result: NativeChatPtySubmissionOutcome) => void
@@ -112,7 +113,6 @@ export function enqueueNativeChatPtySend(
 
   const markSubmitted = (value: NativeChatPtySubmissionOutcome = 'submitted'): void => {
     result = value
-    submitted = true
     finishEntry()
   }
 
@@ -130,6 +130,9 @@ export function enqueueNativeChatPtySend(
         isCancelled: () => cancelled,
         delay,
         markSubmitted,
+        markSubmitDispatched: () => {
+          submitDispatched = true
+        },
         markWriteStarted: () => {
           writeStarted = true
         }
@@ -169,7 +172,7 @@ export function enqueueNativeChatPtySend(
       for (const timer of timers) {
         clearTimeout(timer)
       }
-      const shouldClear = bodyStarted && !submitted
+      const shouldClear = bodyStarted && !finished && !submitDispatched
       // Refund only this sequence’s window; later queued Enters still hold the line and their cards.
       state.freeAt = Math.max(Date.now(), state.freeAt - Math.max(0, durationMs))
       finishEntry()

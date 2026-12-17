@@ -16,6 +16,8 @@ export type NativeChatObservedWrite = {
   afterPasteOf?: string
 }
 
+type WriteResult = 'accepted' | 'refused' | 'unknown'
+
 export function sendNativeChatObservedWrites(
   ptyId: string,
   writes: readonly NativeChatObservedWrite[],
@@ -29,35 +31,85 @@ export function sendNativeChatObservedWrites(
   const writeOptions = options.onDeliverySettled
     ? ({ requireWriteSettlement: true } as const)
     : undefined
+  const remotePaste = options.pairing && writes.at(-1)?.afterPasteOf !== undefined
   return enqueueNativeChatPtySend(
     ptyId,
     writes.reduce((total, write) => total + write.delayBeforeMs, 0) +
       clearConfirmDurationMs(options) +
       (options.settleDelayMs ?? 0),
-    ({ isCancelled, delay, markSubmitted, markWriteStarted }) => {
-      let reportedUnconfirmed = false
+    ({ isCancelled, delay, markSubmitted, markWriteStarted, markSubmitDispatched }) => {
       let acknowledged = true
       let lineWasEmpty = false
-      const whenReady = (write: NativeChatObservedWrite, send: () => void): void =>
-        write.afterPasteOf !== undefined
-          ? afterNativeChatPasteLands({
-              readInputLine: options.readInputLine,
-              lineWasEmpty,
-              text: write.afterPasteOf,
-              delay,
-              submit: send
-            })
-          : send()
-      const writeAt = (index: number): void => {
-        if (isCancelled()) {
+      const finish = (): void => {
+        options.onDeliverySettled?.(acknowledged)
+        markSubmitted(acknowledged ? 'submitted' : 'uncertain')
+      }
+      const dispatchBatch = async (index: number) => {
+        const replies: Promise<WriteResult>[] = []
+        let next = index
+        let dispatchedAt: number | undefined
+        do {
+          if (isCancelled()) {
+            return
+          }
+          const write = writes[next++]
+          const followedByAttachment = remotePaste && writes[next]?.delayBeforeMs === 0
+          const dispatched = followedByAttachment ? Promise.withResolvers<void>() : undefined
+          let started = false
+          const beforeSend = (): void => {
+            if (isCancelled()) {
+              throw new Error('Chat send cancelled')
+            }
+            started = true
+            markWriteStarted()
+            if (write.afterPasteOf !== undefined) {
+              markSubmitDispatched()
+            }
+            dispatchedAt = Date.now()
+            dispatched?.resolve()
+          }
+          if (!options.pairing) {
+            beforeSend()
+          }
+          const reply = sendRuntimePtyInputVerified(
+            ptyId,
+            write.data,
+            'driving',
+            writeOptions,
+            options.pairing,
+            beforeSend
+          ).then<WriteResult, WriteResult>(
+            (accepted) => (accepted ? 'accepted' : 'refused'),
+            () => (started ? 'unknown' : 'refused')
+          )
+          replies.push(reply)
+          if (!dispatched) {
+            break
+          }
+          // Keep separate paste frames in order without a round trip per attachment.
+          await Promise.race([dispatched.promise, reply])
+          if (!started) {
+            break
+          }
+        } while (next < writes.length)
+
+        return { results: await Promise.all(replies), next, dispatchedAt }
+      }
+      const writeAt = async (index: number): Promise<void> => {
+        const batch = await dispatchBatch(index)
+        if (!batch || isCancelled()) {
           return
         }
-        const write = writes[index]
+        const { results, next, dispatchedAt } = batch
+        acknowledged &&= !results.includes('unknown')
+        if (results.includes('refused') || (!acknowledged && options.stopOnUnconfirmed)) {
+          options.onDeliverySettled?.(false)
+          const refused = index === 0 && results.every((result) => result === 'refused')
+          markSubmitted(refused ? 'not-submitted' : 'uncertain')
+          return
+        }
+        const write = writes[next]
         if (!write) {
-          const finish = (): void => {
-            options.onDeliverySettled?.(acknowledged)
-            markSubmitted(acknowledged ? 'submitted' : 'uncertain')
-          }
           if (options.settleDelayMs) {
             delay(options.settleDelayMs, finish)
           } else {
@@ -65,52 +117,24 @@ export function sendNativeChatObservedWrites(
           }
           return
         }
-        const send = (): void => {
-          if (isCancelled()) {
-            return
-          }
-          markWriteStarted()
-          void sendRuntimePtyInputVerified(
-            ptyId,
-            write.data,
-            'driving',
-            writeOptions,
-            options.pairing
-          )
-            .then((accepted) => {
-              if (isCancelled()) {
-                return
-              }
-              if (!accepted) {
-                options.onWriteRejected?.()
-                options.onDeliverySettled?.(false)
-                markSubmitted(index === 0 ? 'not-submitted' : 'uncertain')
-                return
-              }
-              writeAt(index + 1)
-            })
-            // Lost acknowledgments must not replay bytes; submit the possibly delivered body as on the unobserved path.
-            .catch(() => {
-              if (isCancelled()) {
-                return
-              }
-              acknowledged = false
-              if (!reportedUnconfirmed) {
-                reportedUnconfirmed = true
-                options.onWriteUnconfirmed?.()
-              }
-              if (options.stopOnUnconfirmed) {
-                options.onDeliverySettled?.(false)
-                markSubmitted('uncertain')
-                return
-              }
-              writeAt(index + 1)
-            })
-        }
-        if (write.delayBeforeMs > 0) {
-          delay(write.delayBeforeMs, () => whenReady(write, send))
+        const send = (): void => void writeAt(next)
+        const whenReady = (): void =>
+          write.afterPasteOf !== undefined
+            ? afterNativeChatPasteLands({
+                readInputLine: options.readInputLine,
+                lineWasEmpty,
+                text: write.afterPasteOf,
+                delay,
+                submit: send
+              })
+            : send()
+        // Measure the remote paste gap from dispatch, while still requiring every receipt.
+        const elapsed = remotePaste && dispatchedAt !== undefined ? Date.now() - dispatchedAt : 0
+        const remaining = write.delayBeforeMs - Math.max(0, elapsed)
+        if (remaining > 0) {
+          delay(remaining, whenReady)
         } else {
-          whenReady(write, send)
+          whenReady()
         }
       }
       clearThenWrite(
@@ -119,7 +143,7 @@ export function sendNativeChatObservedWrites(
         delay,
         () => {
           lineWasEmpty = readNativeChatInputLine(options.readInputLine) === ''
-          writeAt(0)
+          void writeAt(0)
         },
         () => markSubmitted('not-submitted')
       )

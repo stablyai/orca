@@ -11,10 +11,11 @@ const SEAM_PTY_IDS_FIELDS = ['ptyIdsByTabId'] as const
 export async function waitForAgentDraftInputReadyOnPty(
   ptyId: string,
   timeoutMs: number,
-  readySignal: Parameters<typeof waitForAgentDraftInputReady>[2]
+  readySignal: Parameters<typeof waitForAgentDraftInputReady>[2],
+  signal?: AbortSignal
 ) {
   const pairing = captureRuntimePtyPairing(ptyId)
-  const ready = await waitForAgentDraftInputReady(ptyId, timeoutMs, readySignal)
+  const ready = await waitForAgentDraftInputReady(ptyId, timeoutMs, readySignal, signal)
   return ready === null || pairing?.isCurrent() === false ? null : { ptyId, ready, pairing }
 }
 
@@ -28,42 +29,55 @@ export function waitForAgentDraftInputReadyOnTab(args: {
   launchPty?: Promise<string | null>
 }): Promise<DraftReadiness> {
   return new Promise((resolve) => {
-    const readinessByPtyId = new Map<string, Promise<DraftReadiness>>()
+    const watches = new Map<
+      string,
+      { controller: AbortController; readiness: Promise<DraftReadiness> }
+    >()
     let settled = false
     let spawnTimer: number | null = null
     let unsubscribeStore: (() => void) | null = null
+    const stopWatching = (selected?: string): void => {
+      if (spawnTimer !== null) {
+        window.clearTimeout(spawnTimer)
+        spawnTimer = null
+      }
+      unsubscribeStore?.()
+      unsubscribeStore = null
+      for (const [id, watch] of watches) {
+        if (id !== selected) {
+          watch.controller.abort()
+          watches.delete(id)
+        }
+      }
+    }
     const finish = (result: DraftReadiness): void => {
       if (settled) {
         return
       }
       settled = true
-      if (spawnTimer !== null) {
-        window.clearTimeout(spawnTimer)
-      }
-      unsubscribeStore?.()
+      stopWatching()
       resolve(result)
     }
     const watchPty = (ptyId: string): Promise<DraftReadiness> => {
-      const existing = readinessByPtyId.get(ptyId)
+      const existing = watches.get(ptyId)
       if (existing) {
-        return existing
+        return existing.readiness
       }
+      const controller = new AbortController()
       const readiness = waitForAgentDraftInputReadyOnPty(
         ptyId,
         args.readinessTimeoutMs,
-        args.readySignal
-      )
-      readinessByPtyId.set(ptyId, readiness)
+        args.readySignal,
+        controller.signal
+      ).catch(() => null)
+      watches.set(ptyId, { controller, readiness })
       return readiness
     }
     const deliverPty = (ptyId: string): void => {
       if (settled) {
         return
       }
-      if (spawnTimer !== null) {
-        window.clearTimeout(spawnTimer)
-      }
-      unsubscribeStore?.()
+      stopWatching(ptyId)
       void watchPty(ptyId).then(finish)
     }
     const bindFromState = (state: ReturnType<typeof useAppStore.getState>): void => {
@@ -78,7 +92,10 @@ export function waitForAgentDraftInputReadyOnTab(args: {
       }
     }
     if (args.launchPty) {
-      void args.launchPty.then((ptyId) => (ptyId ? deliverPty(ptyId) : finish(null)))
+      void args.launchPty.then(
+        (ptyId) => (ptyId ? deliverPty(ptyId) : finish(null)),
+        () => finish(null)
+      )
     } else {
       spawnTimer = window.setTimeout(() => finish(null), args.spawnTimeoutMs)
     }

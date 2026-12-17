@@ -49,7 +49,7 @@ export function sendNativeChatMessage(
   options?: NativeChatSendOptions
 ): NativeChatSendHandle {
   const pairing = options?.pairing ?? captureRuntimePtyPairing(ptyId)
-  if (options?.onWriteRejected || options?.onDeliverySettled || pairing) {
+  if (options?.observeWrites || options?.onDeliverySettled || pairing) {
     return sendNativeChatObservedWrites(
       ptyId,
       [

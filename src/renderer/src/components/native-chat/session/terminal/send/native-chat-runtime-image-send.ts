@@ -44,7 +44,7 @@ export function sendNativeChatMessageWithImageAttachments(
   }
   const trimmedText = text.trim()
   const pairing = options?.pairing ?? captureRuntimePtyPairing(ptyId)
-  if (options?.onWriteRejected || options?.onDeliverySettled || pairing) {
+  if (options?.observeWrites || options?.onDeliverySettled || pairing) {
     const writes: NativeChatObservedWrite[] = agentImagePasteWrites(
       agent,
       imagePaths.map((path) => buildNativeChatImagePasteBytes(agentImagePastePath(agent, path))),

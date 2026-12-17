@@ -12,7 +12,8 @@ const BRACKETED_PASTE_QUIET_MS = 1500
 export function waitForAgentDraftInputReady(
   ptyId: string,
   timeoutMs: number,
-  readySignal: DraftPasteReadySignal
+  readySignal: DraftPasteReadySignal,
+  signal?: AbortSignal
 ): Promise<boolean | null> {
   return new Promise((resolve) => {
     let settled = false
@@ -27,6 +28,7 @@ export function waitForAgentDraftInputReady(
         return
       }
       settled = true
+      signal?.removeEventListener('abort', onAbort)
       if (hardTimer !== null) {
         window.clearTimeout(hardTimer)
       }
@@ -40,6 +42,13 @@ export function waitForAgentDraftInputReady(
       resolve(value)
     }
 
+    const onAbort = (): void => finish(null)
+    if (signal?.aborted) {
+      onAbort()
+      return
+    }
+    signal?.addEventListener('abort', onAbort)
+
     const armQuietTimer = (): void => {
       if (quietTimer !== null) {
         window.clearTimeout(quietTimer)
@@ -48,6 +57,9 @@ export function waitForAgentDraftInputReady(
     }
 
     const observeData = (data: string): void => {
+      if (settled) {
+        return
+      }
       const { ready, armQuietTimer: shouldArm, readyAfterMs } = scanner.observe(data)
       if (ready) {
         finish(true)
@@ -80,7 +92,10 @@ export function waitForAgentDraftInputReady(
             remoteUnsubscribe()
             return
           }
-          unsubscribe = remoteUnsubscribe
+          unsubscribe = () => {
+            controller.abort()
+            remoteUnsubscribe()
+          }
         })
         // Only an ordinary readiness miss permits process/title fallback.
         .catch((error) => finish(isRuntimeEnvironmentPairingChangedError(error) ? null : false))

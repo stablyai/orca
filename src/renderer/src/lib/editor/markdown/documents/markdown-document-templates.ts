@@ -216,11 +216,13 @@ export async function readMarkdownDocumentTemplateContent(
     connectionId?: string
     expectedEnvironmentPairingRevision?: number
   },
-  template: MarkdownDocumentTemplate
+  template: MarkdownDocumentTemplate,
+  assertCurrent: () => void
 ): Promise<string> {
   const result = await readRuntimeFileContent({
     target: context.target,
     expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
+    beforeSend: assertCurrent,
     filePath: template.filePath,
     relativePath: template.relativePath,
     worktreeId: context.worktreeId,

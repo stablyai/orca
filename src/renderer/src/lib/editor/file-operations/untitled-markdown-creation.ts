@@ -46,7 +46,7 @@ export async function createUntitledFile(
     : untitledFileNameWith(newFile?.extension ?? '.md')
   const MAX_ATTEMPTS = 100
   const templateContent = options.template
-    ? await readMarkdownDocumentTemplateContent(context, options.template)
+    ? await readMarkdownDocumentTemplateContent(context, options.template, assertCurrent)
     : null
 
   // Existence is only a hint: createFile uses wx, so retry EEXIST races with the next name. Probe via the same runtime/SSH-aware files API, never the local shell.

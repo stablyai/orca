@@ -17,7 +17,20 @@ const recoveryHolds = new Set<symbol>()
 export function holdAutomaticChunkRecovery(): () => void {
   const hold = Symbol()
   recoveryHolds.add(hold)
-  return () => void recoveryHolds.delete(hold)
+  if (recoveryHolds.size === 1) {
+    publishRecoveryHold(true)
+  }
+  return () => {
+    if (recoveryHolds.delete(hold) && recoveryHolds.size === 0) {
+      publishRecoveryHold(false)
+    }
+  }
+}
+
+function publishRecoveryHold(held: boolean): void {
+  if (typeof window !== 'undefined') {
+    window.api?.app?.setChunkRecoveryHeld?.(held)
+  }
 }
 
 export function captureChunkRecoveryGuard(canRecover?: () => boolean): () => boolean {

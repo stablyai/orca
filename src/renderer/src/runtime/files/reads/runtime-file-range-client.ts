@@ -22,6 +22,7 @@ export type RuntimeRemoteFileAddress = {
   worktree: string
   /** Pins a multi-call read to one pairing, so a re-pair cannot switch hosts mid-read. */
   expectedEnvironmentPairingRevision?: number
+  beforeSend?: () => void
 } & RemoteFileLocator
 
 /** The paired-runtime address for a read, or null when this client reads the file itself. */
@@ -46,6 +47,7 @@ export function rangeReadTarget(args: RuntimeFileReadArgs): RuntimeRemoteFileAdd
       worktree,
       grantId: args.terminalArtifactGrantId,
       absolutePath: args.filePath,
+      beforeSend: args.beforeSend,
       ...pairing
     }
   }
@@ -57,6 +59,7 @@ export function rangeReadTarget(args: RuntimeFileReadArgs): RuntimeRemoteFileAdd
     target,
     worktree: address.worktreeSelector,
     relativePath: address.relativePath,
+    beforeSend: args.beforeSend,
     ...pairing
   }
 }
@@ -69,7 +72,8 @@ export function statRemoteRuntimeFile(
   const { method, params } = remoteFileRequest(remote.worktree, remote, 'stat')
   return callRuntimeRpc<RuntimeFileSnapshot>(remote.target, method, params, {
     timeoutMs: 15_000,
-    expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
+    expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision,
+    beforeSend: remote.beforeSend
   })
 }
 
@@ -85,7 +89,8 @@ export function readRemoteRuntimeFileChunk(
     { ...params, offset, length },
     {
       timeoutMs: 60_000,
-      expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
+      expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision,
+      beforeSend: remote.beforeSend
     }
   )
 }
@@ -145,6 +150,24 @@ export async function readRuntimeFileRange(
   const bytes = decodeBase64Bytes(result.contentBase64)
   if (bytes.length !== result.bytesRead || bytes.length > length || bytes.length === 0) {
     throw new Error('File changed or returned an invalid CSV chunk. Reload the preview.')
+  }
+  return bytes
+}
+
+export function decodeFileChunk(
+  contentBase64: unknown,
+  bytesRead: unknown
+): Uint8Array<ArrayBuffer> {
+  if (
+    typeof contentBase64 !== 'string' ||
+    !Number.isSafeInteger(bytesRead) ||
+    contentBase64.length !== Math.ceil(Number(bytesRead) / 3) * 4
+  ) {
+    throw new Error('Remote file read returned an invalid chunk')
+  }
+  const bytes = decodeBase64Bytes(contentBase64)
+  if (bytes.length !== bytesRead) {
+    throw new Error('Remote file read returned an invalid chunk')
   }
   return bytes
 }

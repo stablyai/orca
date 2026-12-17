@@ -10,7 +10,8 @@ export async function readRemoteRangePreview(
   if (!filePreviewForPath(remoteFilePath(remote))) {
     return null
   }
-  const { target, ...address } = remote
+  const { target, beforeSend, ...address } = remote
+  beforeSend?.()
   // Null when this client cannot serve orca-media URLs (the paired web client).
   return window.api.fs.grantRuntimeFilePreview({ ...address, environmentId: target.environmentId })
 }

@@ -26,7 +26,8 @@ export async function sendRuntimePtyInputVerified(
   data: string,
   inputKind: TerminalInputKind,
   options?: { requireWriteSettlement?: true; requireStartupDialog?: string },
-  pairing = captureRuntimePtyPairing(ptyId)
+  pairing = captureRuntimePtyPairing(ptyId),
+  beforeRemoteSend?: () => void
 ): Promise<boolean> {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (typeof tooLarge === 'boolean' ? tooLarge : await tooLarge) {
@@ -94,7 +95,10 @@ export async function sendRuntimePtyInputVerified(
       {
         timeoutMs: 15_000,
         expectedEnvironmentPairingRevision: pairing.revision,
-        beforeSend: pairing.assertCurrent
+        beforeSend: () => {
+          pairing.assertCurrent()
+          beforeRemoteSend?.()
+        }
       }
     )
     if (result.send.accepted === true) {

@@ -12,7 +12,7 @@ import { requestInstalledBundleRestart } from './lazy-chunk-recovery-reload'
 
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
-  return { ipcRenderer: Object.assign(new EventEmitter(), { invoke: vi.fn() }) }
+  return { ipcRenderer: Object.assign(new EventEmitter(), { invoke: vi.fn(), send: vi.fn() }) }
 })
 
 it('preserves edits removed during the restart checkpoint and held across a forwarded recovery', async () => {
@@ -42,5 +42,18 @@ it('preserves edits removed during the restart checkpoint and held across a forw
     release?.()
     unsubs.forEach((unsubscribe) => unsubscribe())
     vi.unstubAllGlobals()
+  }
+})
+
+it('restores dirty-close protection as soon as another window owns the restart', async () => {
+  const unsubscribe = registerUpdaterBeforeUnloadBypass()
+  vi.mocked(ipcRenderer.invoke).mockImplementation(async (channel) =>
+    channel === 'app:restart' ? 'handed-to-main-window' : { ok: true }
+  )
+  try {
+    await appApi.restart(() => true)
+    expect(isIntentionalAppRestartInProgress()).toBe(false)
+  } finally {
+    unsubscribe()
   }
 })

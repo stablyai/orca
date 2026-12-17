@@ -163,7 +163,7 @@ async function sendNativeChatCommandAsMessage(
     ...resolveNativeChatInputLineSend(() => readTerminalDraft?.() ?? null),
     pairing,
     // Selects the acknowledged writer that chat messages use; the outcome carries the result.
-    onWriteRejected: () => {}
+    observeWrites: true
   })
   const abort = (): void => handle.cancel()
   signal.addEventListener('abort', abort, { once: true })

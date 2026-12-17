@@ -71,3 +71,22 @@ it('compares a relayed WSL file on its own host under the parent pairing', async
 
   await expect(save(wsl)).resolves.toEqual({ ok: true, unchanged: true })
 })
+
+it('does not page a legacy disk comparison into a new registration with the same revision', async () => {
+  replaceRuntimeEnvironmentRevisions([host])
+  const leaked: unknown[] = []
+  runtimeEnvironmentCall.mockImplementation(({ method, params }) => {
+    if (method === 'files.read') {
+      return { ok: true, result: { content: 'd', truncated: true } }
+    }
+    if (method === 'files.stat') {
+      replaceRuntimeEnvironmentRevisions([host], { retired: [host.id], sameHost: [] })
+      return { ok: true, result: { size: 5, mtime: 1 } }
+    }
+    leaked.push(params)
+    return { ok: true, result: { bytesRead: 5, contentBase64: 'ZHJhZnQ=', eof: true } }
+  })
+
+  await expect(save('relayed-wsl:server:wsl%3AUbuntu')).rejects.toThrow(/pairing changed/)
+  expect(leaked).toEqual([])
+})

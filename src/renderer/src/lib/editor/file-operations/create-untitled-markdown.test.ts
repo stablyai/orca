@@ -193,3 +193,36 @@ it.each(['create', 'rollback'])(
     expect(disk).toBe(phase === 'rollback' ? 'another owner' : undefined)
   }
 )
+
+it('keeps a private template path off a re-registered WSL parent after compatibility checks', async () => {
+  const host = { id: 'server', createdAt: 1, pairingRevision: 7 }
+  replaceRuntimeEnvironmentRevisions([host])
+  const transport = runtimeEnvironmentTransportCall.getMockImplementation()
+  const leaked: unknown[] = []
+  runtimeEnvironmentTransportCall.mockImplementation((request) => {
+    if (request.method === 'status.get') {
+      replaceRuntimeEnvironmentRevisions([host], { retired: [host.id], sameHost: [] })
+      return transport?.(request)
+    }
+    leaked.push(request.params)
+    return { ok: true, result: { content: 'template' } }
+  })
+  const creation = createUntitledMarkdownFile(
+    '/repo',
+    'wt-1',
+    undefined,
+    { kind: 'environment', environmentId: 'relayed-wsl:server:wsl%3AUbuntu' },
+    {
+      template: {
+        id: 'private',
+        name: 'Private',
+        basename: 'private.md',
+        filePath: '/repo/.orca/templates/private.md',
+        relativePath: '.orca/templates/private.md',
+        templateRelativePath: 'private.md'
+      }
+    }
+  )
+  await expect(creation).rejects.toThrow(/pairing changed/)
+  expect(leaked).toEqual([])
+})

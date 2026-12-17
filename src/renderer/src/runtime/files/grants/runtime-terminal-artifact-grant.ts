@@ -21,6 +21,7 @@ export type TerminalArtifactGrantTarget = {
   absolutePath: string
   /** Pinned before the first await so a same-id re-pair cannot retarget a later step. */
   expectedEnvironmentPairingRevision?: number
+  beforeSend?: () => void
 }
 
 export function pinTerminalArtifactGrantTarget<T extends TerminalArtifactGrantTarget>(args: T): T {
@@ -93,7 +94,8 @@ export async function acquireTerminalArtifactGrant(
     },
     {
       timeoutMs: 15_000,
-      expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
+      expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
+      beforeSend: args.beforeSend
     }
   )
   const openTarget = resolved.openTarget

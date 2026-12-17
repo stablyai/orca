@@ -10,10 +10,8 @@ export const NATIVE_CHAT_CLEAR_CONFIRM_MS = 140
 export type NativeChatSendOptions = {
   /** Pins delayed clears, body and Enter to the command's original host. */
   pairing?: RuntimePtyPairing
-  /** The host refused a write; nothing after it was sent. */
-  onWriteRejected?: () => void
-  /** A write's acknowledgment was lost; it may or may not have landed. */
-  onWriteUnconfirmed?: () => void
+  /** Observe local writes too when the caller needs the queue's delivery outcome. */
+  observeWrites?: boolean
   /** Request provider acknowledgments for body/submit writes; false includes uncertain acceptance. */
   onDeliverySettled?: (acknowledged: boolean) => void
   /** Bytes that empty the agent's input line. Null refuses an oversized draft; defaults to the bounded maximum clear. */
@@ -40,7 +38,6 @@ export function clearThenWrite(
   rejectClear: () => void
 ): void {
   const refuse = (): void => {
-    options?.onWriteRejected?.()
     options?.onDeliverySettled?.(false)
     rejectClear()
   }

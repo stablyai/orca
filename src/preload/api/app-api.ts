@@ -38,6 +38,8 @@ export type AppApi = {
   setWindowMaterialSuppressed: (suppressed: boolean) => Promise<void>
   /** Uses app.exit(0), bypassing normal quit handling. */
   relaunch: () => Promise<void>
+  /** Desktop only. One hold per document while any in-memory recovery is outstanding. */
+  setChunkRecoveryHeld?: (held: boolean) => void
   /** Automatic chunk recovery must still be safe after the restart checkpoint. */
   restart: (canRecover?: () => boolean) => Promise<void>
   /** On-demand Bun AOT helper runtime manager (desktop only; optional for web clients). */

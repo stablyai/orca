@@ -76,6 +76,10 @@ export async function writeRemoteFileIfUnchanged(
     context.target,
     context.expectedEnvironmentPairingRevision
   )
+  const assertCurrent = (): void => {
+    pairing.assertCurrent()
+    beforeSend?.()
+  }
   pairing.assertCurrent()
   const readDisk: ReadDisk = async () => {
     const { readWorktreeFileContent } = await loadChunkWithRetry(
@@ -85,7 +89,8 @@ export async function writeRemoteFileIfUnchanged(
     pairing.assertCurrent()
     return readWorktreeFileContent(
       { ...context, expectedEnvironmentPairingRevision: pairing.revision },
-      filePath
+      filePath,
+      assertCurrent
     )
   }
   const attempt = async (): Promise<FileWriteResult> =>
@@ -121,10 +126,7 @@ export async function writeRemoteFileIfUnchanged(
         },
         15_000,
         pairing.revision,
-        () => {
-          pairing.assertCurrent()
-          beforeSend?.()
-        }
+        assertCurrent
       )
     )
   try {

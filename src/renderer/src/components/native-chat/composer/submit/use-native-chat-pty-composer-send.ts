@@ -19,7 +19,7 @@ import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatLaunchDraft } from '@/components/native-chat/drafts/native-chat-launch-prompt'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '../../../../store/index'
+import { appStoreActions } from '@/store/actions'
 import { emitNativeChatMessageSent } from '@/components/native-chat/telemetry/native-chat-telemetry'
 import {
   sendNativeChatMessage,
@@ -127,23 +127,10 @@ export function useNativeChatPtyComposerSend(args: {
         args.setNotice(translate('components.native-chat.messageNotSent', 'Message not sent'))
         return false
       }
-      let pendingId: string | undefined
-      const sendOptions =
-        args.agent === 'claude' && classification === 'chat'
-          ? {
-              ...launchSendOptions,
-              onWriteRejected: () => {
-                if (pendingId) {
-                  args.optimisticSendOutcome?.reject(pendingId)
-                }
-              },
-              onWriteUnconfirmed: () => {
-                if (pendingId) {
-                  args.optimisticSendOutcome?.holdUnconfirmed(pendingId)
-                }
-              }
-            }
-          : launchSendOptions
+      const sendOptions = {
+        ...launchSendOptions,
+        observeWrites: args.agent === 'claude' && classification === 'chat'
+      }
       let pendingHandle: NativeChatSendHandle | null = null
       // Why: slash-like text must not silently drop its attached images.
       if (route === 'command') {
@@ -164,31 +151,27 @@ export function useNativeChatPtyComposerSend(args: {
       } else {
         submitNativeChatPrompt(target.ptyId)
       }
-      if (classification !== 'chat') {
-        if (pendingHandle) {
-          args.trackPendingSend(pendingHandle)
+      const pendingId =
+        route === 'message'
+          ? args.onOptimisticSend?.(text, imagePaths, retry !== undefined)
+          : undefined
+      if (pendingHandle) {
+        args.trackPendingSend(pendingHandle, pendingId)
+        if (pendingId) {
+          void pendingHandle.outcome?.then((outcome) => {
+            if (outcome === 'not-submitted') {
+              args.optimisticSendOutcome?.reject(pendingId)
+            } else if (outcome === 'uncertain') {
+              args.optimisticSendOutcome?.holdUnconfirmed(pendingId)
+            }
+          })
         }
-        if (classification === 'command') {
-          args.onSlashCommand?.(text.trim())
-          args.sessionOptionsSurface?.recordOutgoingCommand(text.trim())
-          if (pendingHandle) {
-            args.onCommandSent?.(text.trim(), pendingHandle)
-          }
-        }
-      } else {
-        pendingId = args.onOptimisticSend?.(text, imagePaths, retry !== undefined)
+      }
+      if (classification === 'command') {
+        args.onSlashCommand?.(text.trim())
+        args.sessionOptionsSurface?.recordOutgoingCommand(text.trim())
         if (pendingHandle) {
-          args.trackPendingSend(pendingHandle, pendingId)
-          if (retry && pendingId) {
-            const id = pendingId
-            void pendingHandle.outcome?.then((outcome) => {
-              if (outcome === 'not-submitted') {
-                args.optimisticSendOutcome?.reject(id)
-              } else if (outcome === 'uncertain') {
-                args.optimisticSendOutcome?.holdUnconfirmed(id)
-              }
-            })
-          }
+          args.onCommandSent?.(text.trim(), pendingHandle)
         }
       }
       emitNativeChatMessageSent({
@@ -212,7 +195,7 @@ export function useNativeChatPtyComposerSend(args: {
         args.clearSkillOrigin()
         args.clearImageAttachments()
         args.setNotice(null)
-        useAppStore.getState().clearNativeChatLaunchDraft(args.terminalTabId)
+        appStoreActions.clearNativeChatLaunchDraft(args.terminalTabId)
       }
       return true
     },
