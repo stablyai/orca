@@ -1459,7 +1459,7 @@ def focus_and_selection(window):
     if not selections:
         return summary, None
     selection = selections[0]
-    return summary, Atspi.Text.get_text(iface, selection.start_offset, selection.end_offset)
+    return summary, attempt(lambda: Atspi.Text.get_text(iface, selection.start_offset, selection.end_offset))
 
 
 def app_json(app):
