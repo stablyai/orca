@@ -147,7 +147,7 @@ export function projectQueuedMessageCards(
   )?.messageId
   const ordered = sorted
     .filter((message) => !session.steersInTranscript || !queuedMessageSteersIn(message, session))
-    // Orca's own sends draw nothing in the chat, so they wait unseen; one on hold needs the person, so it shows.
+    // Orca's own sends and automation runs are not the person's, so they wait unseen; one on hold needs the person, so it shows.
     .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
   // Establish semantic membership before handoff filtering, including during catch-up.
   let agent = session.chatAgent
@@ -220,7 +220,7 @@ export function projectQueuedMessageCards(
         : {}),
       ...(from ? { from } : {}),
       ...(itemOwner ? { itemOwner } : {}),
-      ...(run ? { automationRun: true as const } : {}),
+      ...(message.body.origin === 'automation-run' ? { automationRun: true as const } : {}),
       ...(typist ? { typist } : {})
     }
   })
@@ -232,16 +232,16 @@ export function queuedMessageShowsAsCard(
   queuePaused: boolean
 ): boolean {
   return (
-    message.state === 'returned' ||
-    !!message.paused ||
-    queuePaused ||
-    !isOrcaNoticeSend(message.body)
+    message.state === 'returned' || !!message.paused || queuePaused || !isOrcaSend(message.body)
   )
 }
 
-function isOrcaNoticeSend(body: AgentSessionQueuedMessage['body']): boolean {
+function isOrcaSend(body: AgentSessionQueuedMessage['body']): boolean {
   return (
-    body.origin === 'bot-created' || body.origin === 'card-answer' || body.origin === 'took-over'
+    body.origin === 'bot-created' ||
+    body.origin === 'card-answer' ||
+    body.origin === 'took-over' ||
+    body.origin === 'automation-run'
   )
 }
 
@@ -318,8 +318,15 @@ export function headSendableQueuedMessageCard(
 ): QueuedMessageCard | null {
   const head = cards[0]
   const eligible = agentWorking && !steerInterrupts ? queuedMessageCardSteers : canSendQueuedHead
-  return head && eligible(head) ? head : null
+  return head && eligible(head) && queuedMessageCardOffersSend(head, agentWorking) ? head : null
 }
+
+/** A card's own Send: never for a command waiting on the agent, and an automation run's only while
+ *  the agent is idle, where Send starts its own turn instead of joining the running one. */
+export const queuedMessageCardOffersSend = (
+  card: Pick<QueuedMessageCard, 'waitsForAgent' | 'automationRun'>,
+  agentWorking: boolean
+): boolean => !card.waitsForAgent && !(agentWorking && card.automationRun)
 
 /** The card's line: its text, or for a card of images alone, the image's name or their count. */
 export function queuedMessageCardLine(
