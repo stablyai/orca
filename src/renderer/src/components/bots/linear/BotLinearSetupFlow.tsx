@@ -1,13 +1,14 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 // The steps of "Add <bot> to Linear" inside its dialog: sign in, pick a workspace, install, turn on.
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Copy, ExternalLink, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { LinearIcon } from '@/components/icons/LinearIcon'
-import { readHostBots, updateBot } from '@/lib/bot-catalog'
+import { readHostBots } from '@/lib/bot-catalog'
+import { linearSetupOwner } from '@/lib/bot-linear-setup-record'
 import {
   awaitLinearChange,
   refreshBotLinear,
@@ -45,16 +46,12 @@ import {
   linearWorkspaceLabel
 } from './bot-linear-copy'
 import { LinkedPeople } from './LinearSetupParts'
-import { botLinearSetupStep, withLinearWorkspace } from './linear-setup-step'
+import { botLinearSetupStep } from './linear-setup-step'
+import { saveBotLinearWorkspace } from './save-bot-linear-workspace'
 import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../orca-cloud-sign-in'
 import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 
 export const LINEAR = { id: 'linear', Icon: LinearIcon } as const
-
-/** The setup's own sign-in trips, so only those carry it on (useResumeAfterConnect). */
-function linearSetupOwner(bot: Bot): string {
-  return `linear-setup:${bot.hostId}:${bot.id}`
-}
 
 export function BotLinearSetupFlow({
   bot,
@@ -96,15 +93,15 @@ export function BotLinearSetupFlow({
     }
   })
   const connect = signIn.connect
-  // Back from Linear's page once the sign-in ends, either way.
-  const { away, comeBack } = aside
-  const signInEnded = connect.status !== 'waiting'
-  useEffect(() => {
-    if (away && signInEnded) {
-      comeBack()
-    }
-  }, [away, signInEnded, comeBack])
   const linearAwait = useLinearAwait(bot.hostId)
+  const mountedRef = useRef(true)
+  const savingRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   // A row's own workspace; from Add a connector, another than the bot's.
   const step = botLinearSetupStep(view, connect, {
     workspaceId: picked ?? workspaceId ?? null,
@@ -123,17 +120,28 @@ export function BotLinearSetupFlow({
   }, [bot.hostId, needsAdmin])
 
   const turnOn = async (workspace: ConnectorLinearWorkspace): Promise<void> => {
+    if (savingRef.current) {
+      return
+    }
+    savingRef.current = true
     setSaving(true)
     try {
-      await updateBot(bot, {
-        linearWorkspaces: withLinearWorkspace(botLinearWorkspaces(bot), workspace)
-      })
-      setDoneIn(workspace)
-      setDone(true)
+      const outcome = await saveBotLinearWorkspace(bot, workspace, () => mountedRef.current)
+      if (outcome === 'removed') {
+        onClose()
+      } else if (outcome === 'saved') {
+        setDoneIn(workspace)
+        setDone(true)
+      }
     } catch (error) {
-      toast.error(botErrorMessage(error))
+      if (mountedRef.current) {
+        toast.error(botErrorMessage(error))
+      }
     } finally {
-      setSaving(false)
+      savingRef.current = false
+      if (mountedRef.current) {
+        setSaving(false)
+      }
     }
   }
 

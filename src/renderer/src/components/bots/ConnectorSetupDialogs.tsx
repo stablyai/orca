@@ -4,6 +4,7 @@ import { botTarget } from '@/lib/bot-hosts'
 import { toast } from 'sonner'
 import { readBotGitHub } from '@/lib/bot-github-state'
 import { addGitHubAccess, openGitHubInstall } from '@/lib/bot-github-install-record'
+import { openLinearSetup } from '@/lib/bot-linear-setup-record'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { BotConnectorId } from './AddConnectorDialog'
 import { openGitHubInstallPage } from './github/github-install-page'
@@ -21,11 +22,6 @@ import type { Bot } from '../../../../shared/bot-types'
 import { googleBotConnectState } from '../../../../shared/google/google-bot-connect-state'
 
 const IMessageSetupDialog = lazy(() => import('./imessage/IMessageSetupDialog'))
-const BotLinearSetupDialog = lazy(() =>
-  import('./linear/BotLinearSetupDialog').then((module) => ({
-    default: module.BotLinearSetupDialog
-  }))
-)
 const BotLarkSetupDialog = lazy(() =>
   import('./lark/BotLarkSetupDialog').then((module) => ({
     default: module.BotLarkSetupDialog
@@ -95,6 +91,10 @@ export function useConnectorSetup(bot: Bot): {
       openGitHubInstall(bot)
       return
     }
+    if (connector === 'linear') {
+      openLinearSetup(bot)
+      return
+    }
     if (connector === 'slack') {
       openSlackSetup()
       return
@@ -114,13 +114,6 @@ export function useConnectorSetup(bot: Bot): {
       {setupOpen === 'imessage' && (
         <IMessageSetupDialog key={bot.hostId + bot.id} bot={bot} close={() => setSetupOpen(null)} />
       )}
-      {setupOpen === 'linear' ? (
-        <BotLinearSetupDialog
-          bot={bot}
-          open
-          onOpenChange={(next) => setSetupOpen(next ? 'linear' : null)}
-        />
-      ) : null}
       {setupOpen === 'lark' ? (
         <BotLarkSetupDialog
           bot={bot}

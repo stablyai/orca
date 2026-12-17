@@ -1,5 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import React from 'react'
+import React, { useEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { refreshBotLinear } from '@/lib/bot-linear-state'
 import { cancelConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
@@ -15,13 +15,15 @@ export function BotLinearSetupDialog({
   bot,
   workspaceId,
   open,
-  onOpenChange
+  onOpenChange,
+  aside: externalAside
 }: {
   bot: Bot
   /** A workspace the bot is already in; none adds it to Linear, or to another workspace. */
   workspaceId?: string
   open: boolean
   onOpenChange: (open: boolean) => void
+  aside?: ReturnType<typeof useSetupStepAside>
 }): React.JSX.Element {
   const t = useTranslate()
   const on = useReadOnOpen(open, () =>
@@ -41,7 +43,14 @@ export function BotLinearSetupDialog({
     : t('bots.linear.setup.title', 'Add {{name}} to Linear', { name: bot.name })
   // Away while Linear's page is in Orca's browser; the flow comes back once the sign-in ends.
   const waiting = useConnectorConnect(bot.hostId, 'linear').status === 'waiting'
-  const aside = useSetupStepAside()
+  const localAside = useSetupStepAside()
+  const aside = externalAside ?? localAside
+  const { away, comeBack } = aside
+  useEffect(() => {
+    if (away && !waiting) {
+      comeBack()
+    }
+  }, [away, waiting, comeBack])
   return (
     <ConnectorSetupDialog
       open={open}

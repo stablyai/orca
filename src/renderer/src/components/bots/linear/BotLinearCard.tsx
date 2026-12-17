@@ -1,9 +1,10 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
+import { openLinearSetup } from '@/lib/bot-linear-setup-record'
 import { type BotLinearView, useBotLinear } from '@/lib/bot-linear-state'
 import {
   botLinearWorkspaces,
@@ -18,7 +19,6 @@ import type { BotConnectorTitle } from '../bot-connector-titles'
 import { botErrorMessage } from '../bot-presentation'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { linearHowToAsk, linearWorkspaceLabel } from './bot-linear-copy'
-import { BotLinearSetupDialog } from './BotLinearSetupDialog'
 import { useLinearWhoCanAsk } from './use-linear-who-can-ask'
 import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { linearCardFace, type LinearCardFace } from './bot-linear-card-face'
@@ -53,7 +53,6 @@ export function BotLinearCard({
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const { view, face, people } = useLinearCard(bot, linear)
-  const [setupOpen, setSetupOpen] = useState(false)
   // Another workspace, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
 
@@ -95,7 +94,7 @@ export function BotLinearCard({
         face.status?.tone === 'attention'
           ? {
               label: t('bots.linear.connection.finishSetup', 'Finish setup'),
-              onClick: () => setSetupOpen(true)
+              onClick: () => openLinearSetup(bot, linear.workspaceId)
             }
           : null
       }
@@ -110,14 +109,6 @@ export function BotLinearCard({
         }),
         onSelect: () => void remove()
       }}
-    >
-      <BotLinearSetupDialog
-        bot={bot}
-        workspaceId={linear.workspaceId}
-        open={setupOpen}
-        onOpenChange={setSetupOpen}
-      />
-      {addAccess.dialogs}
-    </BotConnectorRow>
+    />
   )
 }

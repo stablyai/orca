@@ -41,6 +41,7 @@ import {
 } from '@/components/right-sidebar/RightSidebarPanelLoadingState'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import { useGitHubInstallMountWanted } from '@/lib/bot-github-install-presence'
+import { useLinearSetupMountWanted } from '@/lib/bot-linear-setup-presence'
 
 const HandToBotFlow = lazy(() =>
   import('../components/bots/hand-to-bot/HandToBotFlow').then((module) => ({
@@ -56,6 +57,11 @@ const BotShareReceiveFlow = lazy(() =>
 const GitHubInstallMount = lazy(() =>
   import('../components/bots/github/GitHubInstallMount').then((module) => ({
     default: module.GitHubInstallMount
+  }))
+)
+const LinearSetupMount = lazy(() =>
+  import('../components/bots/linear/LinearSetupMount').then((module) => ({
+    default: module.LinearSetupMount
   }))
 )
 
@@ -301,6 +307,7 @@ export const BotDialogMounts = memo(function BotDialogMounts(): React.JSX.Elemen
       <DiscordSetupMount />
       <TelegramSetupMount />
       <GitHubInstallMountGate />
+      <LinearSetupMountGate />
     </>
   )
 })
@@ -309,6 +316,14 @@ function GitHubInstallMountGate(): React.JSX.Element | null {
   return useGitHubInstallMountWanted() ? (
     <Suspense fallback={null}>
       <GitHubInstallMount />
+    </Suspense>
+  ) : null
+}
+
+function LinearSetupMountGate(): React.JSX.Element | null {
+  return useLinearSetupMountWanted() ? (
+    <Suspense fallback={null}>
+      <LinearSetupMount />
     </Suspense>
   ) : null
 }
