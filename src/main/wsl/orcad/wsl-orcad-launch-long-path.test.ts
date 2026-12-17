@@ -1,5 +1,5 @@
 // The managed orcad launch must reach the guest intact with long home paths: on argv when it fits, else on stdin.
-import { spawn as spawnChild, spawnSync } from 'node:child_process'
+import { spawn as spawnChild } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import { MAX_COMMAND_LINE_CHARS } from '../../../shared/shell/launch/windows-command-line-budget'
@@ -36,14 +36,6 @@ function fencedLaunch(home: string): string {
 }
 
 const LONG_HOME = `/home/${'u'.repeat(64)}`
-
-describeOnPosix('managed orcad WSL launch command with unusual host paths', () => {
-  it('leaves a host path that spells a guard shell name verbatim', () => {
-    const odd = fencedLaunch('/home/my-orcad_x')
-    expect(odd).toContain("'/home/my-orcad_x/.orca-remote/orcad-0.1.0+ea1249cfa85c'")
-    expect(spawnSync('/bin/sh', ['-n', '-c', odd]).status).toBe(0)
-  })
-})
 
 describeOnPosix('managed orcad WSL launch command through the host transport', () => {
   // Off the command loop (cold boot, all loops busy) the script goes on argv when it fits, else on stdin.

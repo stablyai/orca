@@ -44,7 +44,7 @@ export function posixEndedPidNamespaceShellFunction(host: RemoteHostPlatform): s
       'case "$orcad_nsl" in *"pid:$orcad_pns"*) ;; *) return 1 ;; esac; ' +
       'case "$orcad_nsl" in *"pid:$orcad_lkns"*) return 1 ;; esac; return 0; }; ' +
       // A launch-mutex owner file from a restarted instance on this kernel: line 1 is its boot/namespace identity, line 3 its machine id.
-      'orcad_owner_ns_ended() { [ -n "$orcad_lboot" ] && [ -n "$orcad_lmid" ] && [ "$3" = "$orcad_lmid" ] && [ "${2%:*}" = "${orcad_lboot%:*}" ] || return 1; ' +
+      'orcad_owner_ns_ended() { [ -n "$orcad_pns" ] && [ -n "$orcad_lboot" ] && [ -n "$orcad_lmid" ] && [ "$3" = "$orcad_lmid" ] && [ "${2%:*}" = "${orcad_lboot%:*}" ] || return 1; ' +
       'case "$2" in */?*) ;; *) return 1 ;; esac; [ "${2##*/}" != "$orcad_pns" ] && orcad_path_is_local "$1" && orcad_pns_ended "${2##*/}" "$1"; };'
   ]
 }

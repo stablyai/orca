@@ -16,8 +16,11 @@ import {
   withOrcadActivationIncumbentStopped
 } from './orcad-activation-transaction-transitions'
 import { emptyOrcadActivationRecord, withActivatedVersion } from './orcad-activation-record'
+import { orcadActivationHostKey } from './orcad-activation-failure-note'
 import {
   describeOrcadLaunchBlocked,
+  endOrcadLaunchBlockStreak,
+  ORCAD_LAUNCH_BLOCK_RETRY_LIMIT,
   orcadLaunchBlockClearsItself,
   orcadLaunchBlockedReason
 } from './orcad-launch-blocked'
@@ -69,7 +72,19 @@ const slot = {
 afterEach(() => {
   transport.host = null
   transport.launchBlocked = null
+  // The streak is per process; `slot` names no target, so recovery keys it by its remote home.
+  endOrcadLaunchBlockStreak(`unnamed\0${slot.remoteHome}`)
+  for (const id of ['wsl:Ubuntu', 'wsl:Debian']) {
+    endOrcadLaunchBlockStreak(orcadActivationHostKey({ ...slot, conn: wslConn(id) }) ?? '')
+  }
 })
+
+function wslConn(id: string): OrcadHostTransport {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery only names the target; the mocked exec answers.
+  return {
+    getTarget: () => ({ kind: 'wsl', id, distro: id.slice(4), label: id })
+  } as unknown as OrcadHostTransport
+}
 
 /** An update stopped the incumbent, then its desktop vanished: the fence is ownerless and OLD is dead. */
 function interruptedHost(launchBlocked: string | null): FakeOrcadHost {
@@ -123,11 +138,56 @@ describe('recovery whose relaunch the slot guard refuses', () => {
       const reason = 'reason' in refused ? refused.reason : ''
       expect(reason).toContain(`launch check ${code}`)
       expect(reason).toContain('connect again in a moment')
-      expect(reason).not.toContain('wsl --')
+      expect(reason).toContain('If it keeps happening')
+      expect(reason).not.toContain('wsl --terminate')
     }
   )
 
-  it.each(['P2', 'U1', 'U2', 'U:REFUSED', 'F:MISSING_SOCK:11', 'F:OTHER:11'])(
+  it('surfaces a self-clearing refusal once it repeats, and starts counting again after any other answer', async () => {
+    const named = { ...slot, conn: wslConn('wsl:Ubuntu') }
+    const codes = async (code: string, times: number): Promise<string[]> => {
+      const seen: string[] = []
+      for (let i = 0; i < times; i++) {
+        interruptedHost(code)
+        const refused = await recoverInterruptedOrcadActivation(named)
+        seen.push('code' in refused ? refused.code : refused.outcome)
+      }
+      return seen
+    }
+    const retried = 'orcad_recovery_unverifiable'
+    const surfaced = 'orcad_recovery_launch_blocked'
+    expect(await codes('M2', ORCAD_LAUNCH_BLOCK_RETRY_LIMIT + 1)).toEqual([
+      retried,
+      retried,
+      surfaced,
+      surfaced
+    ])
+    interruptedHost('M2')
+    const last = await recoverInterruptedOrcadActivation(named)
+    expect('reason' in last ? last.reason : '').toContain('3 times in a row')
+    expect('reason' in last ? last.reason : '').toContain('wsl --shutdown')
+    // A different refusal, or a recovery that settles, ends the streak.
+    expect(await codes('S1', 1)).toEqual([retried])
+    expect(await codes('M2', 1)).toEqual([retried])
+    interruptedHost(null)
+    await expect(recoverInterruptedOrcadActivation(named)).resolves.toMatchObject({
+      outcome: 'recovered'
+    })
+    expect(await codes('M2', 2)).toEqual([retried, retried])
+    // Each host counts on its own.
+    expect(
+      await (async () => {
+        interruptedHost('M2')
+        const other = await recoverInterruptedOrcadActivation({
+          ...slot,
+          conn: wslConn('wsl:Debian')
+        })
+        return 'code' in other ? other.code : other.outcome
+      })()
+    ).toBe(retried)
+  })
+
+  it.each(['P2', 'S2', 'U1', 'U2', 'U:REFUSED', 'F:MISSING_SOCK:11', 'F:OTHER:11'])(
     'surfaces %s with what to clear on the host',
     async (code) => {
       interruptedHost(code)
@@ -172,6 +232,7 @@ describe('the guard reason codes', () => {
         'P1',
         'P2',
         'S1',
+        'S2',
         'U1',
         'U2',
         'U:REFUSED',
@@ -197,6 +258,8 @@ describe('the guard reason codes', () => {
       )
       expect(describeOrcadLaunchBlocked(label)).not.toContain('a launch check failed')
     }
+    expect(orcadLaunchBlockClearsItself('M9')).toBe(false)
+    expect(orcadLaunchBlockClearsItself('MUTEX')).toBe(false)
   })
 })
 
