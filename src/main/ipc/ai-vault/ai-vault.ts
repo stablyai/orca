@@ -121,14 +121,13 @@ async function listAiVaultSessions(
   )
   // Canonicalize bounded workspace sets so equivalent scopes share a scan.
   const scopePaths = args?.scopePaths ?? []
+  const bounded = scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT
   const key = JSON.stringify({
-    scopePaths:
-      scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT
-        ? [...new Set(scopePaths)].sort()
-        : scopePaths,
+    scopePaths: bounded ? [...new Set(scopePaths)].sort() : scopePaths,
     executionHostScope,
     includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true,
-    ...(args?.scopeOnly === true ? { scopeOnly: true } : {})
+    ...(args?.scopeOnly === true ? { scopeOnly: true } : {}),
+    ...(args?.transientLocalList ? { transientLocalList: true } : {})
   })
   const depth = requestedAiVaultSessionDepth(args)
   const afterFingerprint = parsedHost?.kind === 'runtime' ? args?.afterFingerprint : undefined
@@ -140,7 +139,7 @@ async function listAiVaultSessions(
     .run({
       // A person's list never joins an automatic refresh's scan, which an idle host refuses.
       key: JSON.stringify({ key, depth, afterFingerprint, projection: dependency.key, poll }),
-      force: !args?.transientLocalList && args?.force,
+      force: args?.force,
       signal: options.signal,
       start: (scanSignal) => {
         const scan = () =>

@@ -96,8 +96,7 @@ export async function listAiVaultSessions(
   return scanCoordinator.run({
     // Isolate invalidated scans without changing the key used by progress readers.
     key: JSON.stringify({ scanKey, generation: startGeneration }),
-    // Manual retry clears the restart circuit above, without preempting other readers.
-    force: !transient && args?.force,
+    force: args?.force,
     signal: options.signal,
     onCreate: (scanId) => {
       progress = startLocalAiVaultScanProgress(scanKey, scanId)
@@ -139,21 +138,18 @@ export async function listAiVaultSessions(
         scanSignal,
         scanProgressWithAliases
       )
-      const result = carryOverUnconfirmedWslSessions(
-        key,
-        { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
-        wslConfirmed
-      )
-      // Return pre-invalidation results to their caller, but never repopulate the cache with them.
-      const preparingWslReader =
-        result.wslReaderPreparing === true ||
-        result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
-      if (
+      const fresh = { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId }
+      // Superseded scans can still read the WSL fallback, but cannot restore deleted rows.
+      const canPublish =
         !transient &&
         !scanSignal.aborted &&
         startGeneration === cacheGeneration &&
         startForcedRefresh === forcedRefreshEpoch
-      ) {
+      const result = carryOverUnconfirmedWslSessions(key, fresh, wslConfirmed, !canPublish)
+      const preparingWslReader =
+        result.wslReaderPreparing === true ||
+        result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
+      if (canPublish) {
         const current = cachedLists.get(key)
         if (
           args?.force === true ||

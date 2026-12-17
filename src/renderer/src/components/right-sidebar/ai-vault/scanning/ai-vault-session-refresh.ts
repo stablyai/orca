@@ -26,7 +26,7 @@ import { useAiVaultNewSessionRescan } from './ai-vault-new-session-rescan'
 import { saveAiVaultSessionList } from './ai-vault-saved-session-lists'
 import { useAiVaultAssociationObservation } from './ai-vault-association-observation'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { claimAiVaultForcedRescan } from './ai-vault-forced-rescan-budget'
+import { claimAiVaultForcedRescan, type AiVaultListMode } from './ai-vault-forced-rescan-budget'
 import {
   type AiVaultListResult,
   type AiVaultSession,
@@ -44,7 +44,7 @@ export function useAiVaultSessionRefresh(
   executionHostScope: ExecutionHostScope,
   sessionLimit: AiVaultSessionLimit,
   scopeOnly = false,
-  mode: 'history' | 'transient-local' = 'history'
+  mode: AiVaultListMode = 'history'
 ): {
   error: string | null
   loading: boolean
@@ -113,11 +113,12 @@ export function useAiVaultSessionRefresh(
       aiVaultLocalScanKey({
         scopePaths: scopePathsRef.current,
         scopeOnly: scopeOnlyRef.current,
+        transientLocalList: transient,
         includeAntigravityIdeSessions: true,
         limit: sessionLimitRef.current === 'unlimited' ? undefined : sessionLimitRef.current,
         unlimited: sessionLimitRef.current === 'unlimited'
       }),
-    []
+    [transient]
   )
   const refresh = useCallback(
     async (args: AiVaultRefreshArgs = {}): Promise<void> => {
@@ -184,8 +185,8 @@ export function useAiVaultSessionRefresh(
       const refreshId = refreshIdRef.current + 1
       refreshIdRef.current = refreshId
       // Count manual refresh against the throttle to prevent an immediate automatic full scan.
-      if (!transient && args.force === true) {
-        claimAiVaultForcedRescan(true)
+      if (args.force === true) {
+        claimAiVaultForcedRescan(true, mode)
       }
       // Background cache hits must not flash a loading spinner on every refocus.
       if (args.background !== true && !cachedResult) {
@@ -247,7 +248,7 @@ export function useAiVaultSessionRefresh(
       }
       // Read changing scope through refs; recursion requires a stable refresh identity.
     },
-    [applyScan, currentScanScopeKey, pending, transient]
+    [applyScan, currentScanScopeKey, pending, transient, mode]
   )
 
   useEffect(() => {
@@ -313,7 +314,7 @@ export function useAiVaultSessionRefresh(
   const contacts = shown?.runtimeHostIssueContacts
   useAiVaultSessionHostRefreshEvents(error, refresh, contacts, !transient)
 
-  useAiVaultNewSessionRescan(refresh)
+  useAiVaultNewSessionRescan(refresh, mode)
 
   // A stale list keeps the scope pending, so it shows as refreshing until the rescan answers.
   const scopePending =
