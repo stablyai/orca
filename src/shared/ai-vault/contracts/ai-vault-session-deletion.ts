@@ -30,6 +30,7 @@ export const AI_VAULT_FILE_DELETABLE_AGENTS = [
   'pi',
   'omp',
   'claude',
+  'openclaude',
   'codebuddy',
   'rovo',
   'grok',

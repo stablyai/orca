@@ -25,6 +25,8 @@ export function resumableStateFactoryFor(
   switch (candidate.agent) {
     case 'claude':
       return (messages) => createClaudeSessionResumeState(candidate.file, messages)
+    case 'openclaude':
+      return (messages) => createClaudeSessionResumeState(candidate.file, messages, 'openclaude')
     case 'qoder':
       return (messages) => createQoderSessionResumeState(candidate.file, messages)
     case 'codebuddy':

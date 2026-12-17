@@ -29,6 +29,7 @@ import {
   codexHomeSessionsDir,
   ompSessionsRootDirs,
   sessionRootDirs,
+  uniqueDirs,
   wslHomeSessionDirs
 } from './session-scanner-roots'
 import { isClaudeProjectBucketDirectory } from '../scanners/claude/claude-project-dir-encoding'
@@ -47,6 +48,15 @@ const COPILOT_SESSIONS_DIR = join(
   'session-state'
 )
 const CODEBUDDY_PROJECTS_DIR = join(homedir(), '.codebuddy', 'projects')
+// OpenClaude is a Claude Code fork with the same `<projects>/<encoded-cwd>/<id>.jsonl` layout.
+// Like Claude, keep default-home history alongside an OPENCLAUDE_CONFIG_DIR override.
+function openclaudeProjectsHostDirs(): string[] {
+  const defaultHome = join(homedir(), '.openclaude')
+  return uniqueDirs([
+    join(resolveAbsoluteDirOverride(process.env.OPENCLAUDE_CONFIG_DIR, defaultHome), 'projects'),
+    join(defaultHome, 'projects')
+  ])
+}
 const ROVO_SESSIONS_DIR = join(homedir(), '.rovodev', 'sessions')
 export function piSessionHistorySessionsDir(): string {
   return normalizeAgentSessionsDir(
@@ -97,6 +107,17 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     directoryPredicate: isClaudeProjectBucketDirectory,
     // Account homes link their projects folder to the user's shared one.
     dedupeRealRootDirs: true
+  },
+  openclaude: {
+    rootDirs: (options, wslHomeDirs) =>
+      uniqueDirs([
+        ...(options.openclaudeProjectsDir
+          ? [options.openclaudeProjectsDir]
+          : openclaudeProjectsHostDirs()),
+        ...wslHomeDirs.map((homeDir) => join(homeDir, '.openclaude', 'projects'))
+      ]),
+    extensions: ['.jsonl'],
+    directoryPredicate: isClaudeProjectBucketDirectory
   },
   qoder: {
     rootDirs: (options, wslHomeDirs) =>

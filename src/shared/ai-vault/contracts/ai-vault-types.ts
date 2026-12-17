@@ -5,6 +5,7 @@ import type { ExecutionHostId, ExecutionHostScope } from '../../execution-host/e
 
 export const AI_VAULT_AGENTS = [
   'claude',
+  'openclaude',
   'codebuddy',
   'qoder',
   'codex',
@@ -69,6 +70,7 @@ export type AiVaultGroup = 'project' | 'folder' | 'agent'
 
 export const AI_VAULT_AGENT_LABELS = {
   claude: 'Claude',
+  openclaude: 'OpenClaude',
   codebuddy: 'CodeBuddy',
   qoder: 'Qoder',
   codex: 'Codex',

@@ -52,6 +52,7 @@ export async function writeOpenCode2SqliteFixture(root: string): Promise<string>
 export function isolatedScanRoots(root: string) {
   return {
     claudeProjectsDir: join(root, 'claude-projects'),
+    openclaudeProjectsDir: join(root, 'openclaude-projects'),
     codebuddyProjectsDir: join(root, 'codebuddy-projects'),
     qoderProjectsDir: join(root, 'qoder-projects'),
     codexSessionsDir: join(root, 'codex-sessions'),

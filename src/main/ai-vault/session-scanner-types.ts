@@ -16,6 +16,7 @@ import type { SessionDiscoveryStatCache } from './discovery/session-discovery-st
 
 export type AiVaultScanOptions = {
   claudeProjectsDir?: string
+  openclaudeProjectsDir?: string
   /** Account `projects` folders the System default does not link; resolved by the host process. */
   claudeProfileProjectsDirs?: readonly string[]
   codebuddyProjectsDir?: string

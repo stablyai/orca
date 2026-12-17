@@ -42,6 +42,7 @@ const jsonLog: LogFileResolver = (filePath) => (/\.json$/i.test(filePath) ? file
 // Storage locators may name metadata or a shared database, rather than one conversation's log.
 const logFileResolvers = {
   claude: jsonlLog,
+  openclaude: jsonlLog,
   codebuddy: jsonlLog,
   qoder: jsonlLog,
   codex: jsonlLog,

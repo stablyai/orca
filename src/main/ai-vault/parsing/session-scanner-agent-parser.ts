@@ -97,6 +97,8 @@ export async function parseAgentSessionFile(
       return parseCodebuddySessionFile(candidate.file, platform, messages)
     case 'claude':
       return parseClaudeSessionFile(candidate.file, platform, messages)
+    case 'openclaude':
+      return parseClaudeSessionFile(candidate.file, platform, messages, 'openclaude')
     case 'codex':
       return parseCodexSessionFile(
         candidate.file,

@@ -241,6 +241,7 @@ function buildAgentResumeInvocation(
     case 'qoder':
     case 'codebuddy':
     case 'claude':
+    case 'openclaude':
     case 'zcode':
     case 'cursor':
     case 'gemini':
