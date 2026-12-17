@@ -1,3 +1,8 @@
+import {
+  hostedReviewBranchEntries as entries,
+  BITBUCKET_CONNECTION_SCOPE,
+  needsBitbucketMergeability
+} from './hosted-review-branch-cache-entries'
 import type {
   CacheEntry,
   HostedReviewBranchCacheIdentity,
@@ -52,7 +57,6 @@ import {
 const FOUND_REVIEW_TTL_MS = 60_000
 const MAX_ENTRIES = MAX_BRANCH_MAP_ENTRIES
 
-const entries = new Map<string, CacheEntry>()
 // NUL cannot occur in paths/branches, preventing invalidation prefixes from crossing identity components.
 const KEY_SEPARATOR = '\0'
 
@@ -156,6 +160,7 @@ function startLookup(
   lookup: () => Promise<HostedReviewInfo | null>
 ): Promise<HostedReviewForBranchOutcome> {
   const startedAt = Date.now()
+  const bitbucketConnectionGeneration = scopeGeneration(BITBUCKET_CONNECTION_SCOPE)
   const generation = scopeGeneration(scope)
   const revision = scopeGeneration(revisionScope)
   const token: InflightToken = {}
@@ -204,6 +209,13 @@ function startLookup(
   void (async () => {
     try {
       const { value: review, answeredFromProviderCache } = await observeProviderRead(lookup)
+      if (
+        review?.provider === 'bitbucket' &&
+        bitbucketConnectionGeneration !== scopeGeneration(BITBUCKET_CONNECTION_SCOPE)
+      ) {
+        releaseInflight(key, token)
+        throw new Error('Bitbucket connection changed during hosted review lookup.')
+      }
       // Generation invalidates pre-creation answers; without key ownership, stragglers must prove their result still outranks the cache.
       const stored =
         generation === scopeGeneration(scope) &&
@@ -253,7 +265,8 @@ export async function withHostedReviewBranchCache(
 export async function readHostedReviewBranchCache(
   identity: HostedReviewBranchCacheIdentity,
   options: HostedReviewBranchCacheOptions,
-  lookup: () => Promise<HostedReviewInfo | null>
+  lookup: () => Promise<HostedReviewInfo | null>,
+  enrichJoinedRead = true
 ): Promise<HostedReviewForBranchOutcome> {
   const key = hostedReviewBranchCacheKey(identity)
   const headOid = options.headOid
@@ -266,7 +279,13 @@ export async function readHostedReviewBranchCache(
   const active = isActiveBranch(key)
 
   const cached = entries.get(key)
-  if (!options.userRefresh && !options.force && cached && isFresh(cached, headOid, active)) {
+  if (
+    !options.userRefresh &&
+    !options.force &&
+    cached &&
+    !(options.active && needsBitbucketMergeability(cached.review)) &&
+    isFresh(cached, headOid, active)
+  ) {
     return cachedHostedReviewOutcome(cached.review)
   }
 
@@ -298,7 +317,13 @@ export async function readHostedReviewBranchCache(
   const pending = getInflightLookup(key)
   if (pending) {
     // The owner began before this caller asked, so its answer can't prove a read after this caller's failure.
-    return settleForCaller(pending.promise.then(({ review }) => cachedHostedReviewOutcome(review)))
+    const joined = await settleForCaller(
+      pending.promise.then(({ review }) => cachedHostedReviewOutcome(review))
+    )
+    if (enrichJoinedRead && options.active && needsBitbucketMergeability(joined.review)) {
+      return readHostedReviewBranchCache(identity, options, lookup, false)
+    }
+    return joined
   }
 
   const refusal = options.userRefresh ? null : lookupUnavailableReason(key)
