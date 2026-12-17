@@ -81,13 +81,7 @@ export function forgetWorktreeCatalogForRepo(repoId: string): void {
 }
 
 function isLive(entry: Entry): boolean {
-  return (
-    !entry.retired &&
-    isLiveWorktreeCatalogRoute(entry.repoId, entry.hostId, {
-      repoPath: entry.repoPath,
-      runtimeKey: entry.runtimeKey
-    })
-  )
+  return !entry.retired && isLiveWorktreeCatalogRoute(entry.repoId, entry.hostId, entry)
 }
 
 /** The owner for a live route; only a live route may create it or retire the repo's other routes. */
