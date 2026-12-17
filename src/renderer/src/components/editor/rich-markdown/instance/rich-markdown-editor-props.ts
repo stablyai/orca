@@ -25,7 +25,7 @@ export type RichMarkdownEditorProps = {
   markdownAnnotationFilePath?: string
   markdownSourceLineOffset?: number
   markdownReviewContent?: string
-  // Show stripped front matter below the toolbar without giving it to the rich editor.
+  // Show stripped front matter at the top of the scrolled note without giving it to the rich editor.
   headerSlot?: React.ReactNode
   /** A `file.md#heading` link's heading for this view; the editor scrolls there once and consumes it. */
   pendingAnchor?: PendingMarkdownAnchor | null

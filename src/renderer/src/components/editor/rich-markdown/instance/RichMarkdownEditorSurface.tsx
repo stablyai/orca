@@ -41,7 +41,9 @@ function shouldFocusEmptyEditorFromSurfaceClick(
   if (!(target instanceof Element)) {
     return false
   }
-  return !target.closest('.rich-markdown-editor-shell button, .rich-markdown-editor-shell input')
+  return !target.closest(
+    '.rich-markdown-editor-shell button, .rich-markdown-editor-shell input, .rich-markdown-editor-header'
+  )
 }
 
 type RichMarkdownEditorSurfaceProps = {
@@ -226,7 +228,6 @@ export function RichMarkdownEditorSurface({
           onToggleLink={onToggleLink}
           onImagePick={onImagePick}
         />
-        {headerSlot}
         <div className="relative min-h-0 flex-1">
           <div
             ref={scrollContainerCallbackRef}
@@ -242,6 +243,7 @@ export function RichMarkdownEditorSurface({
               editor?.commands.focus('start')
             }}
           >
+            {headerSlot ? <div className="rich-markdown-editor-header">{headerSlot}</div> : null}
             <EditorContent editor={editor} />
             <RichMarkdownTableControls editor={editor} scrollContainerRef={scrollContainerRef} />
             {reviewRailVisible && notePositions.length > 0 ? (
