@@ -138,5 +138,10 @@ export type ConnectorLarkCheckApprovalResult = {
 }
 
 export type ConnectorLarkPerson = { openId: string; name: string }
-export type ConnectorLarkPeopleResult = { people: ConnectorLarkPerson[] }
+export type ConnectorLarkGroup = { chatId: string; name: string }
+export type ConnectorLarkPeopleResult = {
+  people: ConnectorLarkPerson[]
+  groups?: ConnectorLarkGroup[]
+  complete?: boolean
+}
 export type ConnectorLarkDiagnosticsResult = { json: string }

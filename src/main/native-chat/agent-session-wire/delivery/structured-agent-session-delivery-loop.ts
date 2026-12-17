@@ -184,6 +184,16 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!oldest || (session.child && work && structuredAgentSessionCommandRunning(work))) {
       return this.stop(sessionId)
     }
+    // Automatic queue delivery assigns the card a fresh submission ID.
+    const selection = session.restartSelection
+    if (
+      selection &&
+      oldest.origin === 'host' &&
+      oldest.queuedMessageId === (selection.cardId ?? selection.messageId)
+    ) {
+      selection.cardId = oldest.queuedMessageId
+      selection.messageId = oldest.clientMessageId
+    }
     if (this.deps.startFlights?.get(sessionId)) {
       return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
     }
