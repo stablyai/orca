@@ -17,11 +17,14 @@ export type DaemonExitMatch = {
 
 export type DaemonExitClassification = 'abnormal' | 'clean' | 'unknown'
 
+type StoredDaemonExitRecord = DaemonExitRecord & { seq: number }
+
 const MAX_DAEMON_EXIT_RECORDS = 16
 const MAX_INCARNATION_EXIT_RECORDS = 64
-const recentDaemonExits = new Map<number, DaemonExitRecord>()
+let nextExitSeq = 0
+const recentDaemonExits = new Map<number, StoredDaemonExitRecord>()
 // Bounded LRU per incarnation without the 60s diagnostic TTL so delayed retries still classify crashes accurately.
-const incarnationExits = new Map<string, DaemonExitRecord>()
+const incarnationExits = new Map<string, StoredDaemonExitRecord>()
 // An older exit (a planned restart, say) must not be blamed for a later, unrelated death.
 const DAEMON_EXIT_RECORD_TTL_MS = 60_000
 const STARTED_AT_MATCH_TOLERANCE_MS = 5_000
@@ -80,7 +83,7 @@ function matchesExitIncarnation(record: DaemonExitRecord, expected: DaemonExitMa
   return true
 }
 
-function touchIncarnationExit(key: string, record: DaemonExitRecord): void {
+function touchIncarnationExit(key: string, record: StoredDaemonExitRecord): void {
   incarnationExits.delete(key)
   incarnationExits.set(key, record)
 }
@@ -89,11 +92,32 @@ function isPidOnlyMatch(expected: DaemonExitMatch): boolean {
   return !expected.launchNonce && expected.startedAtMs == null
 }
 
+function isBetterIncarnationMatch(
+  candidate: StoredDaemonExitRecord,
+  current: StoredDaemonExitRecord | null,
+  expected: DaemonExitMatch
+): boolean {
+  if (!current) {
+    return true
+  }
+  const candExactStart =
+    expected.startedAtMs != null && candidate.startedAtMs === expected.startedAtMs
+  const currExactStart =
+    expected.startedAtMs != null && current.startedAtMs === expected.startedAtMs
+  if (candExactStart !== currExactStart) {
+    return candExactStart
+  }
+  if (candidate.atMs !== current.atMs) {
+    return candidate.atMs > current.atMs
+  }
+  return candidate.seq > current.seq
+}
+
 function findIncarnationExit(
   expected: DaemonExitMatch,
   options?: { touch?: boolean }
-): { key: string; record: DaemonExitRecord } | null {
-  const hit = (key: string, record: DaemonExitRecord) => {
+): { key: string; record: StoredDaemonExitRecord } | null {
+  const hit = (key: string, record: StoredDaemonExitRecord) => {
     if (options?.touch) {
       touchIncarnationExit(key, record)
     }
@@ -120,16 +144,19 @@ function findIncarnationExit(
       return hit(key, record)
     }
   }
-  let latestMatch: { key: string; record: DaemonExitRecord } | null = null
+  let bestMatch: { key: string; record: StoredDaemonExitRecord } | null = null
   for (const [key, record] of incarnationExits) {
-    if (matchesExitIncarnation(record, expected)) {
-      latestMatch = { key, record }
+    if (
+      matchesExitIncarnation(record, expected) &&
+      isBetterIncarnationMatch(record, bestMatch?.record ?? null, expected)
+    ) {
+      bestMatch = { key, record }
     }
   }
-  return latestMatch ? hit(latestMatch.key, latestMatch.record) : null
+  return bestMatch ? hit(bestMatch.key, bestMatch.record) : null
 }
 
-function deleteExitRecordFromBoth(record: DaemonExitRecord, incarnationKey?: string): void {
+function deleteExitRecordFromBoth(record: StoredDaemonExitRecord, incarnationKey?: string): void {
   if (recentDaemonExits.get(record.pid) === record) {
     recentDaemonExits.delete(record.pid)
   }
@@ -158,7 +185,15 @@ export function watchLaunchedDaemonExit(
       seen = true
       const nowMs = Date.now()
       pruneExpiredDaemonExits(nowMs)
-      const record: DaemonExitRecord = { pid, code, signal, atMs: nowMs, launchNonce, startedAtMs }
+      const record: StoredDaemonExitRecord = {
+        pid,
+        code,
+        signal,
+        atMs: nowMs,
+        launchNonce,
+        startedAtMs,
+        seq: ++nextExitSeq
+      }
       recentDaemonExits.delete(pid)
       recentDaemonExits.set(pid, record)
       while (recentDaemonExits.size > MAX_DAEMON_EXIT_RECORDS) {
@@ -220,7 +255,7 @@ export function takeLastDaemonExit(
     deleteExitRecordFromBoth(found.record, found.key)
     return found.record
   }
-  let latest: DaemonExitRecord | null = null
+  let latest: StoredDaemonExitRecord | null = null
   for (const record of recentDaemonExits.values()) {
     latest = record
   }

@@ -15,6 +15,10 @@ import {
   markHostQuitPending
 } from '../../../startup/quit/host-shutdown-state'
 import {
+  DaemonEndpointOwnershipError,
+  DaemonOperationCanceledError
+} from '../../launch/daemon-endpoint-adoption'
+import {
   clearDaemonExitRecords,
   getDaemonExitClassification,
   takeLastDaemonExit,
@@ -25,7 +29,10 @@ import { prepareDaemonReplacement } from '../../launch/daemon-replacement-prefli
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from '../../launch/daemon-respawn-throttle'
 import { DaemonSpawner } from '../../launch/daemon-spawner'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
-import { createCurrentDaemonRespawnHandler } from './daemon-current-adapter'
+import {
+  createCurrentDaemonAdapter,
+  createCurrentDaemonRespawnHandler
+} from './daemon-current-adapter'
 
 const id = (pid: number, startedAtMs: number, launchNonce: string): DaemonEndpointIdentity => ({
   pid,
@@ -466,6 +473,211 @@ describe('intentional daemon replacement settlement invariants', () => {
       cExtra.emit('exit', 11, null)
       expect(getDaemonExitClassification(lruFirst, clockMs)).toBe('abnormal')
       expect(getDaemonExitClassification(lruSecond, clockMs)).toBe('unknown')
+    } finally {
+      nowSpy.mockRestore()
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('recognizes typed cleanup/handover cancellations, rechecks uncertain predecessors and deferred replacements at retry/veto, ranks exact starts independently of LRU, and releases consecutive respawn leases', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-death-r15-'))
+    dirs.push(dir)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let clockMs = 300_000
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => clockMs)
+    try {
+      // 1) Typed cleanup and handover cancellations during uninstall validation MUST NOT emit died_respawn on veto.
+      for (const cancelError of [
+        new DaemonOperationCanceledError('Daemon cleanup canceled'),
+        new DaemonEndpointOwnershipError('Daemon handover canceled', { canceled: true })
+      ]) {
+        trackMock.mockClear()
+        const idLive = id(9811, clockMs, `cancel-live-${cancelError.message}`)
+        let step = 0
+        let releaseFence!: () => void
+        const s = new DaemonSpawner({
+          runtimeDir: dir,
+          launcher: async () => {
+            step++
+            if (step === 1) {
+              return {
+                launchNonce: idLive.launchNonce,
+                observedIdentity: idLive,
+                shutdown: async () => {}
+              }
+            }
+            releaseFence = acquireHostUninstallValidationFence()
+            throw cancelError
+          }
+        })
+        await s.ensureRunning()
+        const respawn = createCurrentDaemonRespawnHandler(s, () => idLive)
+        await expect(respawn('daemon_died')).rejects.toThrow(cancelError.message)
+        releaseFence()
+        await Promise.resolve()
+        await Promise.resolve()
+        expect(trackMock).not.toHaveBeenCalled()
+      }
+
+      // 2) Code-139 counterpart: unknown A + B acks shutdown + C fails to launch -> A's code 139 arrives
+      // BEFORE automatic daemon_died retry -> retry MUST emit died_respawn and consume code 139.
+      trackMock.mockClear()
+      const idUncA = id(9821, clockMs, 'unc-139-A')
+      const idUncB = id(9822, clockMs + 500, 'unc-139-B')
+      const idUncC = id(9823, clockMs + 1_000, 'unc-139-C')
+      const childUncA = new EventEmitter()
+      let uncStep = 0
+      const uncSpawner = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          uncStep++
+          if (uncStep === 1) {
+            watchLaunchedDaemonExit(childUncA, idUncA)
+            return {
+              launchNonce: idUncA.launchNonce,
+              observedIdentity: idUncA,
+              shutdown: async () => {}
+            }
+          }
+          if (uncStep === 2) {
+            onIncumbentReplaced?.(idUncB)
+            throw new Error('launch C failed')
+          }
+          return {
+            launchNonce: idUncC.launchNonce,
+            observedIdentity: idUncC,
+            shutdown: async () => {}
+          }
+        }
+      })
+      await uncSpawner.ensureRunning()
+      const uncRespawn = createCurrentDaemonRespawnHandler(uncSpawner, () => idUncA)
+      await expect(uncRespawn('stale_bundle')).rejects.toThrow('launch C failed')
+      childUncA.emit('exit', 139, null)
+      warnSpy.mockClear()
+      await uncRespawn('daemon_died')
+      expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 9821, code 139) — respawning'
+      )
+      expect(takeLastDaemonExit(clockMs, idUncA)).toBeNull()
+
+      // 3) Deferred inferred replacement during pending quit (both success & ordinary failure):
+      // if A's code 139 arrives AFTER settlement but BEFORE quit veto, veto MUST flush died_respawn (0 stale_bundle).
+      for (const failOrdinary of [false, true]) {
+        trackMock.mockClear()
+        const idQ = id(9831, clockMs, `quit-late139-A-${failOrdinary}`)
+        const idQNext = id(9832, clockMs + 500, `quit-late139-B-${failOrdinary}`)
+        const childQ = new EventEmitter()
+        let qStep = 0
+        const qSpawner = new DaemonSpawner({
+          runtimeDir: dir,
+          launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+            qStep++
+            if (qStep === 1) {
+              watchLaunchedDaemonExit(childQ, idQ)
+              return {
+                launchNonce: idQ.launchNonce,
+                observedIdentity: idQ,
+                shutdown: async () => {}
+              }
+            }
+            onIncumbentReplaced?.(null)
+            if (failOrdinary) {
+              throw new Error('spawn EACCES')
+            }
+            return {
+              launchNonce: idQNext.launchNonce,
+              observedIdentity: idQNext,
+              shutdown: async () => {}
+            }
+          }
+        })
+        await qSpawner.ensureRunning()
+        const qRespawn = createCurrentDaemonRespawnHandler(qSpawner, () => idQ)
+        markHostQuitPending()
+        await (failOrdinary
+          ? expect(qRespawn('stale_bundle')).rejects.toThrow('spawn EACCES')
+          : qRespawn('stale_bundle'))
+        expect(trackMock).not.toHaveBeenCalled()
+        // Late code 139 arrives AFTER settlement, BEFORE quit veto!
+        childQ.emit('exit', 139, null)
+        warnSpy.mockClear()
+        clearHostQuitPending()
+        await Promise.resolve()
+        await Promise.resolve()
+        expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+        expect(warnSpy).toHaveBeenCalledWith(
+          '[daemon] Daemon process died (pid 9831, code 139) — respawning'
+        )
+        expect(takeLastDaemonExit(clockMs, idQ)).toBeNull()
+      }
+
+      // 4) Exit-record exact-start preference & exit-time ordering independent of LRU touch reordering.
+      clearDaemonExitRecords()
+      const startA = clockMs
+      const startB = clockMs + 1_000
+      const idWithinA = id(9850, startA, 'within5s-A')
+      const idWithinB = id(9850, startB, 'within5s-B')
+      const cA = new EventEmitter()
+      watchLaunchedDaemonExit(cA, idWithinA)
+      clockMs = startA + 500
+      cA.emit('exit', 139, null)
+      const cB = new EventEmitter()
+      watchLaunchedDaemonExit(cB, idWithinB)
+      clockMs = startB + 500
+      cB.emit('exit', 0, null)
+      // Non-consuming read of A moves A to the tail of LRU, yet fallback approximate query MUST still pick newer B.
+      expect(getDaemonExitClassification(idWithinA, clockMs)).toBe('abnormal')
+      expect(getDaemonExitClassification({ pid: 9850, startedAtMs: startA + 500 }, clockMs)).toBe(
+        'clean'
+      )
+      // Exact start match for A MUST select A (139), never newer B within 5s!
+      expect(takeLastDaemonExit(clockMs, { pid: 9850, startedAtMs: startA })?.code).toBe(139)
+      expect(takeLastDaemonExit(clockMs, { pid: 9850, startedAtMs: startB })?.code).toBe(0)
+
+      // 5) Consecutive replaceIdleDaemon calls (resolver -> stale_bundle) must release the first adoption lease
+      // both when getDaemonLiveSessionCount reconnects and if a second doRespawn overwrites the lease.
+      const lease1 = vi.fn()
+      const lease2 = vi.fn()
+      const lease3 = vi.fn()
+      let leaseSeq = 0
+      const leaseSpawner = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async () => {
+          leaseSeq++
+          const cur = id(9860 + leaseSeq, clockMs + leaseSeq * 100, `lease-${leaseSeq}`)
+          const release = leaseSeq === 2 ? lease1 : leaseSeq === 3 ? lease2 : lease3
+          return {
+            launchNonce: cur.launchNonce,
+            observedIdentity: cur,
+            releaseAdoptionLease: leaseSeq === 1 ? undefined : release,
+            shutdown: async () => {}
+          }
+        }
+      })
+      const leaseInfo = await leaseSpawner.ensureRunning()
+      const leaseAdapter = createCurrentDaemonAdapter(
+        leaseSpawner,
+        leaseInfo,
+        dir,
+        join(dir, 'history')
+      )
+      vi.spyOn(leaseAdapter['client'], 'ensureConnected').mockResolvedValue(undefined)
+      vi.spyOn(leaseAdapter['client'], 'request').mockResolvedValue({ sessions: [] })
+      vi.spyOn(leaseAdapter['client'], 'disconnect').mockImplementation(() => {})
+      await leaseAdapter['replaceIdleDaemon']('[test]', '[test] respawn 1', 'unhealthy_resolver')
+      expect(lease1).not.toHaveBeenCalled()
+      // Second consecutive check reconnects in getDaemonLiveSessionCount and respawns again -> lease1 MUST be released!
+      await leaseAdapter['replaceIdleDaemon']('[test]', '[test] respawn 2', 'stale_bundle')
+      expect(lease1).toHaveBeenCalledTimes(1)
+      expect(lease2).not.toHaveBeenCalled()
+      // Direct back-to-back doRespawn without ensureConnected must ALSO release lease2 before storing lease3!
+      await leaseAdapter['doRespawn']('[test] respawn 3', 'severed_tcc_attribution')
+      expect(lease2).toHaveBeenCalledTimes(1)
+      expect(lease3).not.toHaveBeenCalled()
+      leaseAdapter.dispose()
+      expect(lease3).toHaveBeenCalledTimes(1)
     } finally {
       nowSpy.mockRestore()
       warnSpy.mockRestore()

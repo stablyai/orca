@@ -113,3 +113,21 @@ export function pickNewerCandidate(
   ]
   return { ...newer, ...(supersededKeys.length > 0 ? { supersededKeys } : {}) }
 }
+
+export async function runSerializedQueue<T>(
+  state: { tail: Promise<void> },
+  operation: () => Promise<T>
+): Promise<T> {
+  const previous = state.tail
+  const { promise: current, resolve: release } = Promise.withResolvers<void>()
+  state.tail = previous.then(
+    () => current,
+    () => current
+  )
+  await previous.catch(() => {})
+  try {
+    return await operation()
+  } finally {
+    release()
+  }
+}

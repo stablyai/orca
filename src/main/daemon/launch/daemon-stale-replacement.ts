@@ -85,7 +85,7 @@ export async function replaceStaleOrMismatchedDaemon(
         )
       }
       if (params.isCanceled?.()) {
-        throw new DaemonEndpointOwnershipError('Daemon handover canceled')
+        throw new DaemonEndpointOwnershipError('Daemon handover canceled', { canceled: true })
       }
       const handover = await params.tryLiveHandover?.({
         incumbentIdentity: params.expectedOwner,

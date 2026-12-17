@@ -3,7 +3,10 @@ import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incar
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonHelloTimeoutError } from '../transport/client/daemon-client-hello-handshake'
-import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
+import {
+  DaemonEndpointOwnershipError,
+  DaemonOperationCanceledError
+} from './daemon-endpoint-adoption'
 import {
   waitForDaemonEndpointAndProcessDead,
   waitForDaemonEndpointAndProcessDeadStatus
@@ -145,7 +148,7 @@ export async function cleanupDaemonForProtocol(
     observedPid ??= owner?.pid
     assertControlIdentity(owner)
     if (options?.isCanceled?.()) {
-      throw new Error('Daemon cleanup canceled')
+      throw new DaemonOperationCanceledError('Daemon cleanup canceled')
     }
     if (idleOnly) {
       let result = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
@@ -153,7 +156,7 @@ export async function cleanupDaemonForProtocol(
         // A preceding short-lived probe client's disconnect may still be draining on the daemon.
         await new Promise((resolve) => setTimeout(resolve, IDLE_SHUTDOWN_RETRY_DELAY_MS))
         if (options?.isCanceled?.()) {
-          throw new Error('Daemon cleanup canceled')
+          throw new DaemonOperationCanceledError('Daemon cleanup canceled')
         }
         result = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
       }
@@ -177,7 +180,7 @@ export async function cleanupDaemonForProtocol(
           : countLiveDaemonSessions(sessions) - killedCount
 
       if (options?.isCanceled?.()) {
-        throw new Error('Daemon cleanup canceled')
+        throw new DaemonOperationCanceledError('Daemon cleanup canceled')
       }
       if (!client.isConnected()) {
         throw new DaemonConnectionLostError('Daemon disconnected before shutdown')

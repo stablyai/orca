@@ -18,11 +18,19 @@ import {
 const MAX_RETIRED_INCARNATIONS = 64
 const MAX_PENDING_DEATHS = 16
 
+export type PendingReplacementTelemetry = {
+  reason: DaemonReplaceReason
+  liveSessionCount: number | null
+  incumbent: ObservedIncarnation | null
+}
+
 export type DaemonDeathTracker = {
   /** Un-emitted dead incarnations preserved individually across throttles, quits, and adapter swaps. */
   pending: ObservedIncarnation[]
   /** Deferred inferred replacement events waiting on reversible quit/validation fences. */
-  pendingReplacements: { reason: DaemonReplaceReason; liveSessionCount: number | null }[]
+  pendingReplacements: PendingReplacementTelemetry[]
+  /** Predecessors superseded before a failed launch: only reported if an abnormal exit later arrives. */
+  uncertainPredecessors: ObservedIncarnation[]
   /** Incarnation keys already reported dead or superseded; touched on access so pinned auth never evicts. */
   retiredKeys: Set<string>
   /** Most recent known-live incarnation preserved if an intentional replacement fails before stopping it. */
@@ -43,6 +51,7 @@ export function getDeathTracker(spawner: DaemonSpawner): DaemonDeathTracker {
     tracker = {
       pending: [],
       pendingReplacements: [],
+      uncertainPredecessors: [],
       retiredKeys: new Set<string>(),
       lastObservedLive: null,
       tail: Promise.resolve(),
@@ -52,24 +61,6 @@ export function getDeathTracker(spawner: DaemonSpawner): DaemonDeathTracker {
     spawnerDeathTrackers.set(spawner, tracker)
   }
   return tracker
-}
-
-export async function runSerializedRecovery<T>(
-  tracker: DaemonDeathTracker,
-  operation: () => Promise<T>
-): Promise<T> {
-  const previous = tracker.tail
-  const { promise: current, resolve: release } = Promise.withResolvers<void>()
-  tracker.tail = previous.then(
-    () => current,
-    () => current
-  )
-  await previous.catch(() => {})
-  try {
-    return await operation()
-  } finally {
-    release()
-  }
 }
 
 export function markKeyRetired(tracker: DaemonDeathTracker, key: string | null): void {
@@ -85,6 +76,16 @@ export function markKeyRetired(tracker: DaemonDeathTracker, key: string | null):
     }
     tracker.retiredKeys.delete(oldest)
   }
+}
+
+function dropIncarnationFromQueues(tracker: DaemonDeathTracker, target: ObservedIncarnation): void {
+  tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, target))
+  tracker.uncertainPredecessors = tracker.uncertainPredecessors.filter(
+    (item) => !sameObservedIncarnation(item, target)
+  )
+  tracker.pendingReplacements = tracker.pendingReplacements.filter(
+    (item) => !item.incumbent || !sameObservedIncarnation(item.incumbent, target)
+  )
 }
 
 /** Revive a proven-live survivor or newly launched incarnation so its future real death is never suppressed. */
@@ -110,7 +111,7 @@ export function observeDirectAuthenticatedLive(
   if (!live) {
     return
   }
-  tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, live))
+  dropIncarnationFromQueues(tracker, live)
   reviveObservedIncarnation(tracker, live)
 }
 
@@ -142,6 +143,9 @@ export function retireProvenIncarnation(
     remaining.push(item)
   }
   tracker.pending = remaining
+  tracker.uncertainPredecessors = tracker.uncertainPredecessors.filter(
+    (item) => !sameObservedIncarnation(item, retired)
+  )
   if (options?.matchOnly) {
     if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, retired)) {
       tracker.lastObservedLive = null
@@ -283,19 +287,15 @@ export function dropReadoptedSurvivor(
   nextHandle: DaemonProcessHandle | null,
   nextInc: ObservedIncarnation | null
 ): void {
-  if (nextHandle?.adopted !== true || !nextInc) {
-    return
+  if (nextHandle?.adopted === true && nextInc) {
+    dropIncarnationFromQueues(tracker, nextInc)
   }
-  tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, nextInc))
 }
 
 export function emitPendingDeaths(
   tracker: DaemonDeathTracker,
   options?: { eligibleOnly?: boolean }
 ): void {
-  if (tracker.pending.length === 0) {
-    return
-  }
   const toEmit = options?.eligibleOnly
     ? tracker.pending.filter((item) => item.eligibleForFlush === true)
     : tracker.pending

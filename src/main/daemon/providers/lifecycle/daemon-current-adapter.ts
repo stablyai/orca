@@ -23,18 +23,19 @@ import {
   recordPendingDeath,
   retireProvenIncarnation,
   reviveObservedIncarnation,
-  runSerializedRecovery,
   selectActiveIncarnation,
   type DaemonDeathTracker
 } from './daemon-death-tracker'
 import {
   incarnationFromHandle,
   incarnationFromIdentity,
+  runSerializedQueue,
   sameObservedIncarnation
 } from './daemon-incarnation-match'
 import {
   emitPendingReplacements,
   isLaunchCancellationError,
+  promoteConfirmedUncertainPredecessors,
   runIntentionalDaemonReplacement
 } from './daemon-replacement-settlement'
 import { isDaemonRestartInFlight, LocalPtyProviderChangedError } from './daemon-restart-state'
@@ -95,10 +96,12 @@ export function noteDaemonIncarnationObservedLive(
 /** Flush any pre-existing already-dead throttled incarnation once manual restart commits recovery. */
 export function reconcilePendingDeathsOnRestartCommit(spawner: DaemonSpawner): void {
   const tracker = getDeathTracker(spawner)
+  promoteConfirmedUncertainPredecessors(tracker)
   const nextInc = incarnationFromHandle(spawner.getHandle())
   if (nextInc) {
     // A late timeout from the outgoing adapter must never emit or retire the newly committed successor.
     tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, nextInc))
+    tracker.uncertainPredecessors = []
   }
   markPendingEligibleForFlush(tracker)
   flushOrDeferEligibleTelemetry(tracker)
@@ -124,7 +127,7 @@ export function createCurrentDaemonRespawnHandler(
           )
         : null
 
-    return runSerializedRecovery(tracker, async () => {
+    return runSerializedQueue(tracker, async () => {
       if (spawner.getShutdownGeneration() !== entryShutdownGen || isAdapterClosed?.() === true) {
         throw new Error('Daemon respawn canceled during shutdown')
       }
@@ -161,6 +164,7 @@ export function createCurrentDaemonRespawnHandler(
       }
 
       const authInc = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
+      promoteConfirmedUncertainPredecessors(tracker)
       recordPendingDeath(tracker, selectActiveIncarnation(currentHandleInc, authInc, tracker))
       spawner.resetHandle()
 
@@ -173,6 +177,7 @@ export function createCurrentDaemonRespawnHandler(
           }
         })
       } catch (error) {
+        promoteConfirmedUncertainPredecessors(tracker)
         if (
           !(error instanceof DaemonCrashLoopError) &&
           !isLaunchCancellationError(error, launchSignal) &&
@@ -193,6 +198,10 @@ export function createCurrentDaemonRespawnHandler(
       const nextInc = incarnationFromHandle(nextHandle)
       tracker.completedRecoverySeq++
       dropReadoptedSurvivor(tracker, nextHandle, nextInc)
+      promoteConfirmedUncertainPredecessors(tracker)
+      if (nextInc) {
+        tracker.uncertainPredecessors = []
+      }
       markPendingEligibleForFlush(tracker)
       flushOrDeferEligibleTelemetry(tracker)
       reviveObservedIncarnation(tracker, nextInc)

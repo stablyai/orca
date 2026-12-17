@@ -199,11 +199,8 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
   }
 
   protected async replaceUnhealthyMacResolverDaemonBeforeNewPty(): Promise<void> {
-    if (!this.respawnFn) {
-      return
-    }
     const args = [this.socketPath, this.tokenPath, this.protocolVersion] as const
-    if ((await getMacDaemonSystemResolverHealth(...args)) !== 'unhealthy') {
+    if (!this.respawnFn || (await getMacDaemonSystemResolverHealth(...args)) !== 'unhealthy') {
       return
     }
     const prefix = '[daemon] macOS system resolver unavailable'
@@ -252,10 +249,9 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       return
     }
     const prefix = '[daemon] macOS TCC attribution severed'
-    const msg = `${prefix} - respawning daemon under the current app binary`
     await this.replaceIdleDaemon(
       prefix,
-      msg,
+      `${prefix} - respawning daemon under the current app binary`,
       'severed_tcc_attribution',
       '; restart from Manage Sessions when ready'
     )
@@ -267,6 +263,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     }
     try {
       await this.client.ensureConnected()
+      this.releasePendingRespawnAdoptionLease()
       const result =
         this.clientDisconnectedForTeardown || this.respawnAdoptionClosed
           ? null
@@ -308,6 +305,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     this.removeEventListener?.()
     this.removeEventListener = null
     this.client.disconnect()
+    this.releasePendingRespawnAdoptionLease()
     let lease: (() => void) | void
     try {
       lease = await this.respawnFn!(reason)
@@ -321,12 +319,12 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       release?.()
       throw new Error('Daemon adapter closed during respawn')
     }
-    this.pendingRespawnAdoptionRelease = release
+    this.releasePendingRespawnAdoptionLease(release)
   }
 
-  protected releasePendingRespawnAdoptionLease(): void {
+  protected releasePendingRespawnAdoptionLease(nextRelease: (() => void) | null = null): void {
     const release = this.pendingRespawnAdoptionRelease
-    this.pendingRespawnAdoptionRelease = null
+    this.pendingRespawnAdoptionRelease = nextRelease
     release?.()
   }
 }

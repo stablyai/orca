@@ -24,7 +24,23 @@ import {
   replaceDaemonPidFile
 } from './daemon-spawner'
 
-export class DaemonEndpointOwnershipError extends Error {}
+export class DaemonEndpointOwnershipError extends Error {
+  readonly canceled?: true
+  constructor(message: string, options?: { canceled?: true }) {
+    super(message)
+    if (options?.canceled) {
+      this.canceled = true
+    }
+  }
+}
+
+export class DaemonOperationCanceledError extends Error {
+  readonly canceled = true
+  constructor(message: string) {
+    super(message)
+    this.name = 'DaemonOperationCanceledError'
+  }
+}
 
 type DaemonEndpointIdentityReader = {
   getDaemonIdentity?: () => DaemonEndpointIdentity | null
