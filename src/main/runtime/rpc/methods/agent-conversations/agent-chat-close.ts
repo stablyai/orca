@@ -117,6 +117,10 @@ async function closeOne(
     return { id, orcaSessionId, ...verdict }
   }
   if (dryRun) {
+    // Read-only: the host's own work (an accepted send not yet journaled) counts as in a real close.
+    if (!force && !runsForBot(ctx.runtime.bots, sessionId) && host.closeProbe(sessionId).ownsWork) {
+      return { id, orcaSessionId, status: 'skipped', reason: 'working' }
+    }
     return { id, orcaSessionId, status: 'would_close' }
   }
   // The host re-judges idleness in the session's lane, so a turn accepted after the snapshot is kept.
@@ -132,7 +136,8 @@ async function closeOne(
         : (work) => {
             seen = work.state
             return work.state === 'idle'
-          }
+          },
+      force
     ))
   } catch (error) {
     if (seen === 'busy') {

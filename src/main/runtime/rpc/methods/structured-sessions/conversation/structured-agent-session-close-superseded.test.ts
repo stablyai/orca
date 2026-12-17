@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { closeStructuredChat } from './structured-agent-session-close-method'
 
-function rig(replaced: boolean) {
+function rig(replaced: boolean, providers: ({ generation: string; fence: number } | null)[] = []) {
+  const stopped: string[] = []
   let tab: string | null = 'tab-1'
   const setVisibility = vi.fn(
     async (_id: string, _visible: boolean, _tab: undefined, options?: { check?: () => void }) => {
@@ -15,7 +16,13 @@ function rig(replaced: boolean) {
       store: { getConversation: () => ({}) },
       logger: { warn: vi.fn() }
     },
-    close: vi.fn(async () => {}),
+    close: vi.fn(async (_id: string, _cause: string, admit?: (work: unknown) => boolean) => {
+      if (admit && !admit({ sessionId: 's1', state: 'idle' })) {
+        throw new Error('The user kept this chat open.')
+      }
+      stopped.push('s1')
+    }),
+    closeProbe: () => ({ providerChild: providers.shift() ?? null }),
     getSessionTabId: () => {
       const seen = tab
       // The first read is the capture; a later one sees the replacement.
@@ -37,7 +44,7 @@ function rig(replaced: boolean) {
     },
     callerScope: undefined
   } as unknown as Parameters<typeof closeStructuredChat>[0]
-  return { host, ctx, setVisibility }
+  return { host, ctx, setVisibility, stopped }
 }
 
 describe('closeStructuredChat retirement', () => {
@@ -63,5 +70,25 @@ describe('closeStructuredChat retirement', () => {
     )
     expect(result).toEqual({ superseded: false })
     expect(setVisibility).toHaveBeenCalledOnce()
+  })
+
+  it('a forced close stops nothing when a replacement provider started since it looked', async () => {
+    const { host, ctx, stopped } = rig(false, [
+      { generation: 'g1', fence: 1 },
+      { generation: 'g2', fence: 2 }
+    ])
+    const result = await closeStructuredChat(ctx, 's1', () => host, undefined, true)
+    expect(result).toEqual({ superseded: true })
+    expect(stopped).toEqual([])
+  })
+
+  it('a forced close stops the provider it met', async () => {
+    const { host, ctx, stopped } = rig(false, [
+      { generation: 'g1', fence: 1 },
+      { generation: 'g1', fence: 1 }
+    ])
+    const result = await closeStructuredChat(ctx, 's1', () => host, undefined, true)
+    expect(result).toEqual({ superseded: false })
+    expect(stopped).toEqual(['s1'])
   })
 })

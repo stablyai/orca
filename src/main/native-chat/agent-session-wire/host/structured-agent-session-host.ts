@@ -139,7 +139,6 @@ export class StructuredAgentSessionHost {
   }
 
   private now = (): number => this.deps.now?.() ?? Date.now()
-
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
   loadedSessionIds = this.sessions.loadedSessionIds
   chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
@@ -184,7 +183,7 @@ export class StructuredAgentSessionHost {
   })
   /** Release resources; user-close cancels cut turns, while eviction leaves their failure reportable. */
   close: typeof this.lifetime.close = (...args) => this.lifetime.close(...args)
-
+  closeProbe = (sessionId: string) => this.lifetime.closeProbe(sessionId)
   /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
    *  so does a viewer unless `anyway`. */
   releaseIdleSession = (...a: [string, boolean?, string?]) => this.lifetime.idleSweep.release(...a)
@@ -218,7 +217,6 @@ export class StructuredAgentSessionHost {
 
   /** The chat's conversation lane: opens, attaches and creates hold it, so open-or-absent is exact. */
   serialize = this.tasks.serialize.bind(this.tasks)
-  withForkSourceAdmission = this.serialize
 
   private readonly entry = structuredAgentSessionEntryDelegates(() => this.attachContext())
   attach = this.entry.attach

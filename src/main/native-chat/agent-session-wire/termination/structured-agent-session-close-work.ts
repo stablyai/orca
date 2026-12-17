@@ -20,6 +20,34 @@ export type StructuredAgentSessionCloseWork = {
   state: 'idle' | 'busy' | 'unknown'
 }
 
+/** Work the host itself owns for a chat: accepted or delivering sends, a start, a held child. */
+export function structuredAgentSessionOwnsCloseWork(
+  host: StructuredAgentSessionConversationLifetimeHost,
+  sessionId: string
+): boolean {
+  const child = host.sessions.get(sessionId)?.child
+  const { runtimeState } = host.context()
+  return (
+    runtimeState.hasDeliveryWork(sessionId) ||
+    runtimeState.acquireAborts.has(sessionId) ||
+    runtimeState.deliveryOrder.hasAccepted(sessionId) ||
+    host.childWorkOpen(sessionId) ||
+    (!!child && (child.phase === 'starting' || !!child.close))
+  )
+}
+
+/** Read-only view of a chat before a close: host-owned work, and the provider child attached. */
+export function structuredAgentSessionCloseProbe(
+  host: StructuredAgentSessionConversationLifetimeHost,
+  sessionId: string
+) {
+  const child = host.sessions.get(sessionId)?.child
+  return {
+    ownsWork: structuredAgentSessionOwnsCloseWork(host, sessionId),
+    providerChild: child ? { generation: child.generation, fence: child.fence } : null
+  }
+}
+
 /** Caller holds host serialization; the resource decision and cut finish before the journal lane releases. */
 export async function admitClosingStructuredAgentSession(
   host: StructuredAgentSessionConversationLifetimeHost,
@@ -31,12 +59,7 @@ export async function admitClosingStructuredAgentSession(
   const child = session?.child
   const { runtimeState, deps } = host.context()
   const current = () => host.sessions.get(sessionId) === session && session?.child === child
-  const ownedWork = () =>
-    runtimeState.hasDeliveryWork(sessionId) ||
-    runtimeState.acquireAborts.has(sessionId) ||
-    runtimeState.deliveryOrder.hasAccepted(sessionId) ||
-    host.childWorkOpen(sessionId) ||
-    (!!child && (child.phase === 'starting' || !!child.close))
+  const ownedWork = () => structuredAgentSessionOwnsCloseWork(host, sessionId)
   const finish = (state: StructuredAgentSessionCloseWork['state']) =>
     cutClosingStructuredAgentSession(
       host,

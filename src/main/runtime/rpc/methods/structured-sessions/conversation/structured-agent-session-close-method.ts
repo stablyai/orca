@@ -12,6 +12,7 @@ import { runsForBot } from '../../../../../bots/bot-session-tabs'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionCloseWork } from '../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
+import { sameProviderChild } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-provider-child'
 import type { RpcContext } from '../../../core'
 import { noteStructuredAgentSessionClose } from '../creation/structured-agent-session-close-before-create'
 import {
@@ -27,7 +28,9 @@ export async function closeStructuredChat(
   requireHost: () => StructuredAgentSessionHost,
   /** The last word on closing, judged in the session's own lane as the host accepts turns; a refusal
    *  throws before the provider stops or the tab hides. A bot's chat never stops, so it is not asked. */
-  admit?: (work: StructuredAgentSessionCloseWork) => boolean
+  admit?: (work: StructuredAgentSessionCloseWork) => boolean,
+  /** A forced close stops only the provider it met: a replacement started since is left running. */
+  bindForcedStop = false
 ): Promise<{ superseded: boolean }> {
   // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
   const keepRunning = runsForBot(ctx.runtime.bots, sessionId)
@@ -48,6 +51,30 @@ export async function closeStructuredChat(
     )
   }
   const closeProvider = !keepRunning && !admitted
+  const metProvider = bindForcedStop ? host.closeProbe(sessionId).providerChild : undefined
+  let providerReplaced = false
+  const stopProvider = async (): Promise<void> => {
+    if (!bindForcedStop) {
+      await host.close(sessionId, 'user-close')
+      return
+    }
+    let refused = false
+    try {
+      await host.close(sessionId, 'user-close', () => {
+        const now = host.closeProbe(sessionId).providerChild
+        refused = !(
+          metProvider === now ||
+          (metProvider && now && sameProviderChild(metProvider, now))
+        )
+        return !refused
+      })
+    } catch (error) {
+      if (!refused) {
+        throw error
+      }
+      providerReplaced = true
+    }
+  }
   // The caller's close: a teammate's in their own Home closes their tab only.
   if (
     !(
@@ -58,11 +85,12 @@ export async function closeStructuredChat(
     ).hostList
   ) {
     if (closeProvider) {
-      await host.close(sessionId, 'user-close')
+      await stopProvider()
     }
-    return { superseded: false }
+    return { superseded: providerReplaced }
   }
   const surface = captureStructuredSessionSurface(host, sessionId, ctx.runtime)
+  let committed = false
   try {
     const result = await retireCapturedStructuredSessionSurface(
       host,
@@ -74,13 +102,14 @@ export async function closeStructuredChat(
     if (result.error !== undefined) {
       throw result.error
     }
-    // Another operation replaced the captured tab; retirement left the replacement alone.
-    return { superseded: !result.committed }
+    committed = result.committed
   } finally {
     if (closeProvider) {
-      await host.close(sessionId, 'user-close')
+      await stopProvider()
     }
   }
+  // Another operation replaced the captured tab or provider; each was left alone.
+  return { superseded: !committed || providerReplaced }
 }
 
 export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({

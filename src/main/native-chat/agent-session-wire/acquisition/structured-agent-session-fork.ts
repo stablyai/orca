@@ -58,7 +58,7 @@ export async function prepareStructuredAgentSessionFork(
     },
     prepared,
     withAdmission: <T>(run: () => Promise<T>) =>
-      host.withForkSourceAdmission(record.sessionId, async () => {
+      host.serialize(record.sessionId, async () => {
         await requireCurrent()
         return run()
       })

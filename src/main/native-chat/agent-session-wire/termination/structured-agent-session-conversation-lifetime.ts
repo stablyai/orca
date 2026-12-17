@@ -1,5 +1,6 @@
 import {
   admitClosingStructuredAgentSession,
+  structuredAgentSessionCloseProbe,
   type StructuredAgentSessionCloseWork
 } from './structured-agent-session-close-work'
 import {
@@ -146,8 +147,7 @@ export function createStructuredAgentSessionConversationLifetime(
       if (deps().store.getRecord(sessionId)) {
         starts.abort()
       }
-      const session = sessions.get(sessionId)
-      const child = session?.child
+      const child = sessions.get(sessionId)?.child
       const owned = deps().adapter.hasOwnedAcquisition?.(sessionId) === true
       const stopped = await holdStopClose(
         sessionId,
@@ -214,9 +214,10 @@ export function createStructuredAgentSessionConversationLifetime(
     closeForWorkspaceSleep,
     idleSweep,
     stopAgent,
+    closeProbe: (sessionId: string) => structuredAgentSessionCloseProbe(host, sessionId),
     /** Expire only the matching still-starting child; its end fails queued work. */
-    expireStartup: ({ sessionId, child }: StructuredAgentSessionExpiredStartup): void =>
-      stopStartingChild(sessionId, child),
+    expireStartup: (e: StructuredAgentSessionExpiredStartup) =>
+      stopStartingChild(e.sessionId, e.child),
     stopStartingChild,
     /** The open's failed start: a direct attach records its row; a still-indexed child stops. A
      *  replaced, stopped or closed child only retires its owner. */
