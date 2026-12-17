@@ -119,14 +119,23 @@ describe('claudeMoveCrossesOrganization', () => {
     ).toBe(false)
   })
 
-  it('never blocks on an unknown organization or folder', () => {
+  it('never blocks on an unknown organization', () => {
     const unknown: ClaudeHostFolders = { accounts: [...host.accounts, summary('new')] }
     expect(
       claudeMoveCrossesOrganization({ kind: 'account', accountId: 'new' }, 'home', unknown)
     ).toBe(false)
     expect(claudeMoveCrossesOrganization({ kind: 'system-default' }, 'work', unknown)).toBe(false)
     expect(claudeMoveCrossesOrganization({ kind: 'own-folder' }, 'home', host)).toBe(false)
-    expect(claudeMoveCrossesOrganization(undefined, 'home', host)).toBe(false)
+    expect(claudeMoveCrossesOrganization(undefined, 'new', unknown)).toBe(false)
+  })
+
+  it('blocks a folder no hook has named while another organization is known here', () => {
+    expect(claudeMoveCrossesOrganization(undefined, 'home', host)).toBe(true)
+    expect(claudeMoveCrossesOrganization(undefined, 'work', host)).toBe(true)
+    const oneOrganization: ClaudeHostFolders = {
+      accounts: [summary('work', 'org-work'), summary('team', 'org-work')]
+    }
+    expect(claudeMoveCrossesOrganization(undefined, 'team', oneOrganization)).toBe(false)
   })
 })
 
