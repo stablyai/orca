@@ -137,6 +137,7 @@ async function setupWiredBotChat(options?: {
     compacted: (id: string) => turnContext.compacted?.(id),
     compactionGeneration: (id: string) => turnContext.compactionGeneration?.(id) ?? 0,
     handedOver: (id: string, msg: AgentJournalMessageItem) => turnContext.handedOver?.(id, msg),
+    turnRunning: (id: string) => turnContext.turnRunning?.(id),
     turnEnded: (...args: Parameters<NonNullable<typeof turnContext.turnEnded>>) => {
       turnEnds += 1
       const [sessionId, turnId, readItems, ...rest] = args

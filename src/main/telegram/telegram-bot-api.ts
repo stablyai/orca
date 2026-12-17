@@ -230,18 +230,17 @@ export class TelegramBotApiClient {
     )
   }
 
-  setMessageReaction(params: {
+  setMessageReaction(p: {
     chatId: number | string
     messageId: number
     emoji?: string
     signal?: AbortSignal
+    timeoutMs?: number
   }): Promise<boolean> {
-    const reaction = params.emoji ? [{ type: 'emoji', emoji: params.emoji }] : []
-    return this.transport.callJson(
-      'setMessageReaction',
-      { chat_id: params.chatId, message_id: params.messageId, reaction },
-      params.signal
-    )
+    const reaction = p.emoji ? [{ type: 'emoji', emoji: p.emoji }] : []
+    const body = { chat_id: p.chatId, message_id: p.messageId, reaction }
+    const ms = p.timeoutMs ?? (p.emoji ? undefined : 5_000)
+    return this.transport.callJson('setMessageReaction', body, p.signal, ms)
   }
 
   sendChatAction(params: {

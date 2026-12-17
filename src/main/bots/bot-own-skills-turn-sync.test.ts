@@ -47,6 +47,7 @@ import { createBotSkillsWatchEntry } from './bot-own-skills-watch-store'
 import { recoverPendingSkillCopyBackups } from './bot-skill-copy-recovery'
 import { pruneOrphanedSkillCopies } from './bot-skill-copy-staging-guard'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
+import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { makeTestBot } from './bot.test-fixture'
 
 const writeSkill = async (home: string, name: string, body: string) => {
@@ -124,11 +125,7 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
         memory: createBotMemoryRecord(localBotHomeFilesystem),
         setHome: async () => bot
       },
-      chats: {
-        sourcesAfter: async () => ({ places: [], urls: [] }),
-        latestTurn: async () => [],
-        turnRanSince: async () => false
-      },
+      chats: NO_BOT_CHAT_JOURNAL,
       work: { turnNote: async () => null, handedOver: noop, turnEnded: noop },
       lookAround: {
         botOfLook: (sid) => (opts.lookAround && sid === id ? bot.id : null),
