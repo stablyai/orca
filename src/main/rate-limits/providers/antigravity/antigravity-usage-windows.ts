@@ -1,7 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import { finished } from 'node:stream/promises'
 import { runProcess } from '@orca/process-host'
-import { forceTerminateProcessTree } from '@orca/process-host/process-tree-termination'
 import { windowsJobObjectApi } from '../../../windows/windows-job-object'
 import { WindowsKillOnCloseJob } from '../../../windows/windows-kill-on-close-job'
 import { ANTIGRAVITY_VERSION_ARGS } from './antigravity-usage-command'
@@ -24,9 +23,8 @@ export const runWindowsAntigravityProbe: typeof runProcess = async (spec, output
   }
 
   const stop = async (child: ChildProcess): Promise<boolean> => {
-    if (!job.terminate()) {
-      return forceTerminateProcessTree(child)
-    }
+    // Even on failure the addon closes the job, so a PID-based retry could target a reused PID.
+    const terminated = job.terminate()
     // Process Host snapshots both pipes when this resolves. A billed turn can still be in
     // stdout and a browser sign-in prompt in stderr, even if the other pipe has closed.
     const options = {
@@ -38,7 +36,7 @@ export const runWindowsAntigravityProbe: typeof runProcess = async (spec, output
       child.stdout && finished(child.stdout, options),
       child.stderr && finished(child.stderr, options)
     ])
-    return true
+    return terminated
   }
   try {
     return await runProcess(
