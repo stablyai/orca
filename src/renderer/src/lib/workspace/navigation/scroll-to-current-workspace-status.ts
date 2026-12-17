@@ -7,6 +7,8 @@ export type ScrollToCurrentWorkspaceRevealRequestDetail =
       beginRename?: boolean
       /** False: scroll to the row without its glow, as an activation's reveal does. */
       highlight?: boolean
+      /** True: stop at the bot's own row, leaving its fold as the user set it. */
+      botRowOnly?: boolean
     }
   | {
       target: { type: 'sidebar-row'; rowKey: string }
@@ -30,6 +32,15 @@ export function requestScrollToCurrentWorkspaceReveal(options?: { highlight?: bo
       ? { target: { type: 'active-workspace' }, highlight: false }
       : undefined
   )
+}
+
+/** Scrolls to the open bot's row without its glow, never unfolding the chats and workers under it. */
+export function requestScrollToCurrentBotRow(): void {
+  dispatchScrollToCurrentWorkspaceReveal({
+    target: { type: 'active-workspace' },
+    highlight: false,
+    botRowOnly: true
+  })
 }
 
 export function requestScrollToCurrentWorkspaceRevealAndRename(): void {

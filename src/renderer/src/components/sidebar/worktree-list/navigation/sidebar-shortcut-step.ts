@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
-import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
+import { requestScrollToCurrentBotRow } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   getWorktreeExecutionHostId,
@@ -105,7 +105,8 @@ function toTarget(
     activate: () => {
       if (entry.open()) {
         // Reveal the opened bot even if the virtual list still needs to mount its row.
-        requestScrollToCurrentWorkspaceReveal({ highlight: false })
+        // Only its row: stepping past a bot the user folded must not unfold it, as a click doesn't.
+        requestScrollToCurrentBotRow()
         return
       }
       // A row that can't open yet must not swallow the press: the next would land on it again.
