@@ -1,5 +1,6 @@
 import { isBackgroundRefreshSuspended } from '../../../power/system-power-lifecycle'
 import { mainSessionFetch } from '../../../network/main-session-fetch'
+import { OrcaCloudRequestError } from '../../../orca-profiles/cloud-auth/profile-cloud-client'
 import {
   exchangeRelayAuthorization,
   RelayHttpError,
@@ -67,6 +68,9 @@ export async function renewRelayAuthorization(
   if (!options.isCurrent()) {
     throw new StaleRelayBrokerError()
   }
+  if (isBackgroundRefreshSuspended()) {
+    return { kind: 'deferred' }
+  }
   // Judged at the transport, so a malformed 2xx body or a local error never counts as unanswered.
   let unanswered = false
   const send = options.fetch ?? mainSessionFetch
@@ -102,7 +106,10 @@ export function relayRenewalRetryDelayMs(
   error?: unknown
 ): number | null {
   const retrySource = error instanceof RelayTokenUnansweredError ? error.cause : error
-  const retryAfterMs = retrySource instanceof RelayHttpError ? (retrySource.retryAfterMs ?? 0) : 0
+  const retryAfterMs =
+    retrySource instanceof RelayHttpError || retrySource instanceof OrcaCloudRequestError
+      ? (retrySource.retryAfterMs ?? 0)
+      : 0
   if (isBackgroundRefreshSuspended()) {
     return retryAfterMs
   }

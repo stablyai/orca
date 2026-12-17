@@ -97,6 +97,38 @@ describe('terminal file ownership on a Windows desktop', () => {
     expect(mismatch.secondaryActions?.find((row) => row.external)).toBeUndefined()
   })
 
+  it('reveals a relative WSL OSC 8 link from the live cwd and falls back on ENOENT', async () => {
+    const actions = buildFileLinkActions(
+      '/home/me/proj/README.md',
+      null,
+      null,
+      {
+        ...wsl,
+        relativeLinkPath: './README.md',
+        relativeLinkCwd: '/home/me/proj',
+        terminalHandle: 'term-1'
+      },
+      source
+    )
+    const reveal = actions.secondaryActions?.find((row) => row.external)
+    vi.mocked(callHostRoute)
+      .mockResolvedValueOnce({
+        worktree: wsl.worktreeId,
+        absolutePath: '/home/me/proj/sub/README.md',
+        relativePath: 'sub/README.md',
+        exists: true,
+        isDirectory: false
+      })
+      .mockRejectedValueOnce(new Error('ENOENT'))
+
+    await reveal?.run()
+    await reveal?.run()
+    expect(openInFileManager.mock.calls).toEqual([
+      ['/home/me/proj/sub/README.md', owner],
+      ['/home/me/proj/README.md', owner]
+    ])
+  })
+
   it('refuses Reveal if the distro stopped after the menu was built', async () => {
     const actions = buildFileLinkActions('~/report.html', null, null, wsl, source)
     useAppStore.setState({

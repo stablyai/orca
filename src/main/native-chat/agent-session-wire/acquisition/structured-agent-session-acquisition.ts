@@ -1,3 +1,17 @@
+import { isStructuredAgentSessionStartupExpired } from '../startup/structured-agent-session-startup-attempt-contract'
+import {
+  heldStructuredAgentSessionAttachLock,
+  type StructuredAgentSessionAttachLock
+} from './structured-agent-session-attach-lock'
+import type {
+  StructuredAgentSessionAttachContext,
+  StructuredAgentSessionAttachOptions
+} from './structured-agent-session-attach-context'
+import type {
+  AgentSessionAttachResult,
+  AgentSessionMutationResult
+} from '../../../../shared/agent-session/agent-session-wire'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { recordStructuredChatAgentStart } from '../../../telemetry/structured-chat-dispatch'
 import { takeProviderRelayRunPlacement } from '../../../provider-relay/app-provider-relays'
 import { takeProviderRelayFrontPin } from '../../../provider-relay/provider-relay-front-pins'
@@ -42,6 +56,7 @@ export async function acquireOwner(
   acquisitionGeneration: string
   accountHome?: AgentSessionAccountHome
   accountKey?: string
+  accountTarget?: string
 }> {
   const fence = record.lease.runtimeFence
   const spawnToken = record.lease.reservedSpawnToken
@@ -84,6 +99,9 @@ export async function acquireOwner(
     const acquired = await input.adapter
       .acquire({
         ...attempt,
+        restartAccountCurrent: input.restartAccountCurrent,
+        startedFor: input.startedFor,
+        passiveRelayRebind: input.passiveRelayRebind,
         ...(input.recordPhase ? { recordPhase: input.recordPhase } : {}),
         onSpawned: async (process) => {
           progress?.spawned()
@@ -139,18 +157,56 @@ export async function acquireOwner(
         : acquired.launchAccount.kind === 'fresh'
           ? acquired.launchAccount.accountHome
           : undefined
-    // Reattached children keep their launch account, not the selection resolved at reattach.
-    const accountKey = acquired.launchAccount.kind === 'kept' ? undefined : acquired.accountKey
+    // Reattached children keep their launch account, not the selection resolved at reattach; a
+    // restart checks the one the kept child reports launching on.
+    const accountKey =
+      acquired.launchAccount.kind === 'kept' && !input.restartAccountCurrent
+        ? undefined
+        : acquired.accountKey
+    const accountTarget =
+      acquired.launchAccount.kind === 'kept' ? undefined : acquired.accountTarget
     return {
       record: proved,
       acquisitionGeneration: acquired.acquisitionGeneration,
       ...(accountHome ? { accountHome } : {}),
-      ...(accountKey !== undefined ? { accountKey } : {})
+      ...(accountKey !== undefined ? { accountKey } : {}),
+      ...(accountTarget !== undefined ? { accountTarget } : {})
     }
   } catch (error) {
     if (isAgentSessionPreSpawnError(error)) {
       throw error
     }
     return rethrowAfterAgentSessionAcquisitionCleanup(input.adapter, record.sessionId, error)
+  }
+}
+
+export const unsupportedAgentSessionAttach =
+  (): AgentSessionMutationResult<AgentSessionAttachResult> => ({
+    ok: false,
+    refusal: refuse(
+      'structured_agent_session_unsupported',
+      { reason: 'hostUnsupported' },
+      'This execution host cannot create the requested structured agent session.'
+    )
+  })
+
+export async function withAttachAbort<T>(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string,
+  options: StructuredAgentSessionAttachOptions,
+  run: (lock: StructuredAgentSessionAttachLock) => Promise<T>
+): Promise<T> {
+  // Register cancellation before any phase; background-start locks already registered their controller.
+  const acquire = options.lock ? null : context.runtimeState.acquireAborts.begin(sessionId)
+  const lock = options.lock ?? heldStructuredAgentSessionAttachLock(acquire?.signal)
+  try {
+    return await run(lock)
+  } finally {
+    acquire?.end()
+    if (isStructuredAgentSessionStartupExpired(lock.signal.reason)) {
+      options.onStartupExpired?.()
+    } else if (lock.signal.aborted) {
+      options.onAborted?.()
+    }
   }
 }

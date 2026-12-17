@@ -75,6 +75,8 @@ const TRANSLATABLE_PLUGIN_CHROME = new Set([
   'auto.components.settings.PluginManager.shownOf',
   'auto.components.settings.PluginManager.sources',
   'auto.components.settings.PluginManager.updatesTitle',
+  'auto.components.settings.PluginManager.results',
+  'auto.components.settings.PluginManager.allPlugins',
   'auto.components.settings.PluginFilterPopover.catalog',
   'auto.components.settings.PluginFilterPopover.catalogLabel',
   'auto.components.settings.PluginFilterPopover.clear',

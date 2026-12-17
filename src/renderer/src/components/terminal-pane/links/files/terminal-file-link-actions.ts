@@ -38,6 +38,8 @@ import '@/store/slices/editor/tabs/editor-open-target-group'
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
+import { isSshWorkspaceGrantRefusal } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
+import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import type { FileOpenFailure } from './terminal-file-open-failure'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
@@ -51,6 +53,10 @@ export type TerminalFileLinkActionDeps = {
   wslDistro?: string | null
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
   terminalHandle?: string | null
+  /** Original relative link text so paired servers resolve against live terminal cwd first. */
+  relativeLinkPath?: string | null
+  /** Pane cwd fallback sent to the host when live terminal cwd is unavailable. */
+  relativeLinkCwd?: string | null
   /** Chat files belong to their host even when this computer has the same path. */
   hostFileOnly?: boolean
   onOpenFailure?: (failure: FileOpenFailure) => void
@@ -58,8 +64,7 @@ export type TerminalFileLinkActionDeps = {
   sourceTabId?: string | null
   /** Chat menus leave out "Open in new tab"; Open file already places the file beside the chat. */
   omitOpenInNewTab?: boolean
-  /** Require the resolved file to stay inside worktreePath (no cross-workspace fallback, host grant, symlink escape, or directory). */
-  confineToWorktree?: boolean
+  confineTo?: TerminalFileOpenDeps['confineTo']
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
   openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
 }
@@ -114,7 +119,7 @@ export function buildFileLinkActions(
     deps.worktreePath,
     deps.runtimeEnvironmentId
   )
-  const worktreeRoot = deps.confineToWorktree
+  const worktreeRoot = deps.confineTo
     ? null
     : resolveKnownWorktreeRootPathLink(mappedPath, useAppStore.getState(), fileContext)
   const canOpenLocalClientFile = shouldOpenTerminalFileWithSystemDefault(fileContext)
@@ -179,18 +184,16 @@ export function buildFileLinkActions(
         }
       : null
   // Omit remote reveal: rows have no disabled state and the file manager only shows local or Windows-reachable WSL files.
-  const sourceOwnerHostId =
+  const revealOwner =
     sourceOwner?.kind === 'local'
       ? LOCAL_EXECUTION_HOST_ID
       : sourceOwner?.kind === 'runtime' && sourceOwner.runtimeEnvironmentId.trim()
         ? toRuntimeExecutionHostId(sourceOwner.runtimeEnvironmentId.trim())
         : 'unresolved'
-  const revealOwner =
-    sourceOwnerHostId !== 'unresolved' && sourceOwnerHostId === systemOpenOwnerHostId
-      ? sourceOwnerHostId
-      : 'unresolved'
   const canReveal =
-    !worktreeRoot && revealOwner !== 'unresolved' && !isRevealOrEditorOpenBlocked(revealOwner)
+    !worktreeRoot &&
+    revealOwner === systemOpenOwnerHostId &&
+    !isRevealOrEditorOpenBlocked(revealOwner)
   // Why the shared reveal: it selects a folder (or a macOS .app bundle) in its parent, never opens it.
   const revealRow = canReveal
     ? {
@@ -200,42 +203,46 @@ export function buildFileLinkActions(
           if (refuseStoppedWslHostFile(fileContext, mappedPath, true)) {
             return
           }
-          if (deps.confineToWorktree) {
-            const confinedStat = await statConfinedFile(
-              fileContext,
-              mappedPath,
-              beginLinkOpenRequest(),
-              deps
-            )
-            if (!confinedStat) {
-              return
-            }
-          }
-          if (revealOwner === LOCAL_EXECUTION_HOST_ID || !/^~[\\/]/.test(mappedPath)) {
-            await revealInFileManager(mappedPath, revealOwner)
+          const { confineTo, terminalHandle, relativeLinkPath } = deps
+          if (
+            confineTo &&
+            !(await statConfinedFile(confineTo, mappedPath, beginLinkOpenRequest(), deps))
+          ) {
             return
+          }
+          if (revealOwner === LOCAL_EXECUTION_HOST_ID) {
+            return revealInFileManager(mappedPath, revealOwner)
           }
           const reportFailure =
             deps.onOpenFailure ?? ((failure) => showFileLinkOpenFailureToast(mappedPath, failure))
+          const hostOptions = { terminalHandle, hostFileOnly: true, openWithSystemDefault: true }
           try {
-            const resolved = await resolveHostWorkspaceFile(fileContext, mappedPath, {
-              terminalHandle: deps.terminalHandle,
-              hostFileOnly: true,
-              openWithSystemDefault: true
-            })
-            if (resolved && (resolved.kind === 'host' || resolved.kind === 'grant')) {
-              await revealInFileManager(resolved.absolutePath, revealOwner)
-              return
+            let resolved
+            if (relativeLinkPath && deps.runtimeEnvironmentId && terminalHandle) {
+              resolved = await resolveHostWorkspaceFile(fileContext, relativeLinkPath, {
+                ...hostOptions,
+                forceHostResolve: true,
+                cwd: deps.relativeLinkCwd
+              }).catch((liveError) => {
+                if (isMissingRuntimePathError(liveError) || isSshWorkspaceGrantRefusal(liveError)) {
+                  return null
+                }
+                throw liveError
+              })
             }
-            reportFailure({ verdict: 'missing' })
+            if (!resolved) {
+              if (!/^~[\\/]/.test(mappedPath)) {
+                return await revealInFileManager(mappedPath, revealOwner)
+              }
+              resolved = await resolveHostWorkspaceFile(fileContext, mappedPath, hostOptions)
+            }
+            if (resolved?.kind !== 'host' && resolved?.kind !== 'grant') {
+              return reportFailure({ verdict: 'missing' })
+            }
+            await revealInFileManager(resolved.absolutePath, revealOwner)
           } catch (error) {
-            reportTerminalFileOpenError(
-              error,
-              () => true,
-              { onOpenFailure: reportFailure },
-              fileContext,
-              mappedPath
-            )
+            const failureDeps = { onOpenFailure: reportFailure }
+            reportTerminalFileOpenError(error, () => true, failureDeps, fileContext, mappedPath)
           }
         }
       }
