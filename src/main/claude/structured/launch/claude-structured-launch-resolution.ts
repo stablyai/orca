@@ -85,6 +85,8 @@ export type ClaudeStructuredLaunchPartDeps = {
   cliFlags?: Pick<ClaudeCliFlagSupport, 'check'>
   /** This host's setting for suggested next prompts, read at each spawn; absent means off. */
   promptSuggestions?: () => boolean
+  /** This host's opt-in to background compaction, read at each spawn. */
+  backgroundCompaction?: () => boolean
   /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
   hasTranscript?: (input: {
     providerSessionId: string
@@ -294,6 +296,9 @@ export function claudeStructuredLaunchPart(
           deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown',
         continuesChain,
         readOnly: basis.readOnly,
+        ...(deps.backgroundCompaction !== undefined
+          ? { backgroundCompaction: deps.backgroundCompaction() }
+          : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(delivered.appBound ? { appBoundGrants: true as const } : {}),
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),

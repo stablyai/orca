@@ -13,6 +13,10 @@ import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 const DISCONNECT_FORWARDED_METHODS = new Set([
   'bots.chatTargets',
   'browser.eval',
+  'google.docs.create',
+  'google.drive.mkdir',
+  'google.drive.move',
+  'google.drive.upload',
   'linear.commentEdit',
   'linear.commentDelete'
 ])

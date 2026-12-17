@@ -17,7 +17,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { savedStructuredAgentSessionStatus } from '../../observations/structured-agent-session-saved-status'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { claudeAndCodexDeclared } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { StructuredAgentRegistry } from '../../providers/structured-agent-registry'
 import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
@@ -33,6 +32,7 @@ import {
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
 
 const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
@@ -101,31 +101,6 @@ async function createIdleRig(overrides: Parameters<typeof createQueuedMessageTes
   const first = await current.workingSend()
   await current.settleAccepted(first, 'first')
   return current
-}
-
-async function stageTarget(
-  current: QueuedMessageTestRig,
-  targetSelection: StructuredAgentSessionTargetSelection | null,
-  acceptCurrent?: () => boolean,
-  switchOwner?: string,
-  botChatOnly?: boolean
-) {
-  const clientOperationId = hostTestOperationId()
-  const fence = current.store.getConversation(SESSION)!.currentFence
-  return current.host.mutations.setTargetSelection(QUEUED_RIG_CALLER, {
-    envelope: {
-      ...current.envelope(
-        { targetSelection },
-        'agentSession.setTargetSelection',
-        clientOperationId
-      ),
-      expectedRuntimeFence: fence
-    },
-    targetSelection,
-    acceptCurrent,
-    switchOwner,
-    botChatOnly
-  })
 }
 
 async function appendAssistantReply(

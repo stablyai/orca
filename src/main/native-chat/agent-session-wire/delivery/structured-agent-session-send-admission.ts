@@ -1,5 +1,6 @@
 import { enterBotChat } from '../../../bots/bot-switch-journal'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -71,6 +72,7 @@ export type StructuredSendHostParams = Pick<
 
 type SendContext = Pick<
   AgentSessionTurnContext,
+  | 'resolvedBy'
   | 'sessionId'
   | 'logger'
   | 'journal'
@@ -185,6 +187,11 @@ async function admitReserved(
     : params.body.from
       ? AGENT_MESSAGE_SOURCE
       : undefined
+  // A senderless host opener means Continue in a room. A room post or Send again starts new work.
+  const roomOpener =
+    !source &&
+    isBotGroupMemberSession(ctx.sessionId) &&
+    (ctx.resolvedBy.startsWith('bot-group:') || ctx.resolvedBy.startsWith('bot-chat:'))
   const session = switchesAgent && !queueOnly ? context.sessions.get(ctx.sessionId) : undefined
   // Queue a cross-agent send when persistent owed work would park handover past turn end.
   const switchOwesWork =
@@ -204,7 +211,7 @@ async function admitReserved(
           payloadFingerprint: agentSessionSendBodyFingerprint(ctx.sessionId, params.body),
           fence: ctx.fence,
           handoverRecorded: true,
-          origin: params.userSend ? 'client' : 'host',
+          origin: params.userSend ? 'client' : roomOpener ? undefined : 'host',
           ...(params.usageLimitContinuation
             ? { usageLimitContinuation: params.usageLimitContinuation }
             : {}),

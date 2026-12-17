@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import React, { useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, Folder, GitBranch, Loader2 } from 'lucide-react'
 import { DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
@@ -66,12 +67,12 @@ export function CreateStep({
   const [browsingParent, setBrowsingParent] = useState(false)
   // Remote hosts need typed paths; expose Location so creation does not appear blocked.
   const [advancedOpen, setAdvancedOpen] = useState(manualParentEntry)
+  const [attempted, setAttempted] = useSubmitAttempt()
+  const nameError = useFieldError(attempted && !createName.trim())
   const isFolderKind = createKind === 'folder'
 
   // Unknown probe results must not block creation; folder projects never require Git.
   const canSubmit =
-    createName.trim().length > 0 &&
-    createParent.trim().length > 0 &&
     (isFolderKind || (gitAvailability !== 'checking' && gitAvailability !== 'unavailable')) &&
     !parentDefaultPending &&
     !isCreating &&
@@ -117,6 +118,14 @@ export function CreateStep({
   const showRuntimeMissingParent =
     runtimeEnvironmentId && !createParent.trim() && runtimeParentStatus !== 'checking'
 
+  const submit = (): void => {
+    setAttempted(true)
+    if (!createParent.trim()) {
+      setAdvancedOpen(true)
+    } else if (createName.trim() && canSubmit) {
+      onCreate()
+    }
+  }
   if (browsingParent && runtimeEnvironmentId) {
     return (
       <CreateProjectParentBrowser
@@ -153,6 +162,7 @@ export function CreateStep({
           </label>
           <Input
             id="create-project-name"
+            {...nameError.props}
             value={createName}
             onChange={(e) => onNameChange(e.target.value)}
             placeholder={t('auto.components.sidebar.AddRepoCreateStep.0ae45b8238', 'my-project')}
@@ -162,6 +172,7 @@ export function CreateStep({
             autoComplete="off"
             spellCheck={false}
           />
+          {nameError.hint}
         </div>
         <ToggleGroup
           type="single"
@@ -249,6 +260,7 @@ export function CreateStep({
             <div className="space-y-3 border-t border-border px-3 py-3">
               {/* The local picker returns client paths; runtime servers browse host paths via RPC. */}
               <CreateProjectLocationField
+                attempted={attempted}
                 createParent={createParent}
                 isCreating={isCreating}
                 manualParentEntry={manualParentEntry}
@@ -274,7 +286,7 @@ export function CreateStep({
           </p>
         )}
 
-        <Button onClick={onCreate} disabled={!canSubmit} size="lg" className="w-full">
+        <Button onClick={submit} disabled={!canSubmit} size="lg" className="w-full">
           {isCreating
             ? t('auto.components.sidebar.AddRepoCreateStep.85085d74d2', 'Creating…')
             : t('auto.components.sidebar.AddRepoCreateStep.45b7c26034', 'Create project')}

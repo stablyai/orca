@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
 import type { BotGroupMessage } from '../../shared/bots/bot-group'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { botGroupMessageSummary } from './bot-group-attachments'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { assertBotRunWanted, type BotRunFields } from './bot-run-message-body'
@@ -65,10 +66,10 @@ export async function sendBotGroupAutomationRun(
           () => run?.messageId
         )
         assertBotRunWanted(run)
-        const host = await requireStructuredHost(groups.runtime)
+        const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
         assertBotRunWanted(run)
         releaseSeat = enterAutomationSeat(host.deps.store, sessionId)
-        const stored = groups.store.append(
+        return groups.store.append(
           {
             id: randomUUID(),
             groupId: room.id,
@@ -81,20 +82,18 @@ export async function sendBotGroupAutomationRun(
             ...(run?.memorySource && run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),
             turns
           },
-          contexts
+          contexts,
+          botGroupMessageSummary
         )
-        groups.store.setLatest(
-          room.id,
-          { authorName: null, text: botGroupMessageSummary(stored), at: stored.createdAt },
-          { post: stored.sequence }
-        )
-        return stored
       })
     )
     groups.changed(message.groupId)
     const [turn] = message.turns
     const fingerprint = turn ? await deliverTurn(groups, message, turn, run) : undefined
     if (!turn || fingerprint === undefined) {
+      if (isHostShuttingDown() || groups.db.isClosed) {
+        throw new Error('Orca stopped before this run could launch.')
+      }
       throw new Error(turnError(groups, message) ?? botLeftGroupRoom(bot.name))
     }
     return { sessionId, clientMessageId: turn.operationId, fingerprint }

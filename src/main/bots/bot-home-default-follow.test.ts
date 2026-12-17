@@ -12,6 +12,7 @@ import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import { BotController } from './bot-controller'
 import { localBotHomeFilesystem, writeBotHome } from './bot-home'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
+import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { makeTestBot } from './bot.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -38,6 +39,16 @@ afterEach(async () => {
     }
   }
 })
+
+function makeCodexHomeBot() {
+  return makeTestBot({
+    id: 'bot-1',
+    agent: 'codex',
+    chatAgent: 'codex',
+    chatSessionId: 'owner-home',
+    folderWorkspaceId: 'home-bot-1'
+  })
+}
 
 async function createBotHarness(initial: Bot) {
   const botsRoot = await mkdtemp(join(tmpdir(), 'orca-bot-follow-'))
@@ -83,11 +94,7 @@ async function createBotHarness(initial: Bot) {
   const wiring = botStructuredSessionWiring({
     store: () => store,
     bots,
-    chats: {
-      sourcesAfter: async () => ({ places: [], urls: [] }),
-      latestTurn: async () => [],
-      turnRanSince: async () => false
-    },
+    chats: NO_BOT_CHAT_JOURNAL,
     work: {
       turnNote: async () => null,
       handedOver: () => {},
@@ -492,13 +499,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
   })
 
   it('persists the recovery marker with the Home setup even if only group members changed', async () => {
-    const initial = makeTestBot({
-      id: 'bot-1',
-      agent: 'codex',
-      chatAgent: 'codex',
-      chatSessionId: 'owner-home',
-      folderWorkspaceId: 'home-bot-1'
-    })
+    const initial = makeCodexHomeBot()
     const env = await createBotHarness(initial)
     const switchCommit = '866d2778-2d7b-42a2-8996-16eb1c4494df'
     const before = env.flushes()
@@ -513,23 +514,13 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
   })
 
   it('keeps a queued launch edit when a switch still expects the previous setup', async () => {
-    const initial = makeTestBot({
-      id: 'bot-1',
-      agent: 'codex',
-      chatSessionId: 'owner-home',
-      chatAgent: 'codex',
-      folderWorkspaceId: 'home-bot-1'
-    })
+    const initial = makeCodexHomeBot()
     const env = await createBotHarness(initial)
     const edit = env.bots.update(initial.id, { agent: 'codex', launch: { model: 'gpt-5.4' } })
     const change = env.bots.setHome(
       initial.id,
       'owner',
-      {
-        sessionId: 'owner-home',
-        agent: 'claude',
-        expectedSetup: { agent: initial.agent, launch: initial.launch }
-      },
+      { sessionId: 'owner-home', agent: 'claude', expectedSetup: initial },
       { agent: 'claude', launch: null }
     )
     await expect(change).rejects.toThrow(StaleBotSetupError)
@@ -729,7 +720,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
     }
   })
 
-  it('follows saved default on a restarted/reopened owner Home Chat with zero old-provider turns', async () => {
+  it('follows saved default on a restarted/reopened owner Home Chat with zero old-provider turns, without old-provider startup options', async () => {
     const initial = makeTestBot({
       id: 'bot-1',
       agent: 'claude',
@@ -751,11 +742,15 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
     })
     const dispatchedProviders = trackDispatchedProviders(rig)
     try {
-      const firstId = await rig.workingSend()
+      const firstId = await rig.workingSend({
+        carried: { model: 'claude-only-model' },
+        optionsAgent: 'claude'
+      })
       await rig.settleAccepted(firstId, 'before-restart')
       await rig.host.close('owner-home', 'evict')
 
       await env.bots.update('bot-1', { agent: 'codex' })
+      const acquire = vi.spyOn(rig.adapter, 'acquire')
       const mail = await sendMail(rig, 'owner-home', 'After restart wake', {
         kind: 'agent',
         handle: 'orca_session_id:worker-8',
@@ -768,6 +763,11 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
         expect(rig.store.getRecord('owner-home')?.provider).toBe('codex')
         expect(env.bot().chatAgent).toBe('codex')
       })
+      const codexAcquire = acquire.mock.calls.find(
+        ([attempt]) => attempt.identity.agent === 'codex'
+      )
+      expect(codexAcquire).toBeDefined()
+      expect(codexAcquire?.[0].options).toBeUndefined()
     } finally {
       await rig.dispose()
     }
