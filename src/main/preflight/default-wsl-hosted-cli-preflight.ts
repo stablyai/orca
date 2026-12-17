@@ -77,7 +77,7 @@ async function readHostedCliPreferringFullEntry(
     fullEntry.expiresAt > Date.now() &&
     fullEntry.expiresAt >= (freshHostedCliOnlyEntry(cacheKey)?.expiresAt ?? 0)
   ) {
-    return fullStatus
+    return { ...fullStatus, fromWslCache: true }
   }
   return readHostedCliOnly(command, distro, force)
 }
@@ -108,9 +108,13 @@ async function readHostedCliOnly(
 ): Promise<ProviderCliStatus> {
   const cacheKey = hostedCliOnlyCacheKey(distro, command)
   if (!force) {
-    const hit = freshHostedCliOnlyEntry(cacheKey)?.status ?? hostedCliOnlyInFlight.get(cacheKey)
-    if (hit) {
-      return hit
+    const cached = freshHostedCliOnlyEntry(cacheKey)
+    if (cached) {
+      return { ...cached.status, fromWslCache: true }
+    }
+    const pending = hostedCliOnlyInFlight.get(cacheKey)
+    if (pending) {
+      return pending
     }
   }
   const runId = ++hostedCliOnlyRunCounter

@@ -7,9 +7,9 @@ import type {
 
 export type PreflightStatus = {
   git: { installed: boolean }
-  gh: { installed: boolean; authenticated: boolean }
+  gh: { installed: boolean; authenticated: boolean; fromWslCache?: boolean }
   /** Absent on payloads predating GitLab support. */
-  glab?: { installed: boolean; authenticated: boolean }
+  glab?: { installed: boolean; authenticated: boolean; fromWslCache?: boolean }
   bitbucket?: { configured: boolean; authenticated: boolean; account: string | null }
   azureDevOps?: {
     configured: boolean
