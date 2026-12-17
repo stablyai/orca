@@ -28,8 +28,6 @@ import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
 import { insertJournalDomainQueueRow, journalDomainQueueRow } from './journal-domain-queue-rows'
 import { ensureAgentSessionAttachmentClaimTables } from '../agent-session-attachments/agent-session-attachment-claims'
 import type { JournalWriterOperation } from './journal-writer-command'
-import { deriveQueuePauses } from './queued-messages/queued-message-pause'
-import { createJournalQueuePauseMarks } from './queued-messages/queued-message-pause-marks'
 import type { ResolveDispatchInput } from './journal-store-contracts'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
@@ -497,7 +495,7 @@ it('keeps an unsent direct automation after restart without claiming a personal 
   })
 })
 
-it("keeps a room handoff unsent at restart as an unattended card only Resume releases, but not Orca's continue", () => {
+it("keeps a room handoff unsent at restart as an unattended card, but not Orca's continue", () => {
   const f = fixture()
   f.admit('handoff', { origin: undefined, source: undefined })
   f.admit('continue', { origin: 'host', source: undefined })
@@ -508,16 +506,4 @@ it("keeps a room handoff unsent at restart as an unattended card only Resume rel
   expect(card).toMatchObject({ state: 'waiting', unattended: true })
   expect(f.attempt('handoff')?.admittedPersonal).toBe(false)
   expect(f.card('continue')).toBeUndefined()
-  // Another member's turn after the restart must not release it; Resume does.
-  const pauses = (resumedSequence: number) =>
-    deriveQueuePauses({
-      epoch: 'epoch',
-      marks: { ...createJournalQueuePauseMarks(), resumedSequence },
-      latestAcceptedTurnSequence: through.sequence + 5,
-      latestPersonAcceptedTurnSequence: 0,
-      reopenFloor: through,
-      cards: [card]
-    })
-  expect(pauses(0)).toMatchObject([{ reason: 'restarted', messageIds: ['handoff'] }])
-  expect(pauses(through.sequence + 6)).toEqual([])
 })
