@@ -13,7 +13,7 @@ import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { isWslUserActFor } from '../discovery/wsl-user-act-scope'
 import { confirmWslDistroRunsPastDeath } from './wsl-orcad-background-death-check'
 import {
-  WslDistroNotRunningError,
+  WslDistroConfirmedStoppedError,
   WslDistroUnverifiableConnectError
 } from './wsl-orcad-connection-errors'
 import { guardTransportCommands } from './wsl-orcad-transport-guard'
@@ -131,12 +131,24 @@ export function noteBackgroundSpawnDiedUnasked(distro: string): void {
  * distro. Not running trips every held fence (a stop note); unverifiable refuses this spawn only.
  * A death newer than the one an in-flight read checked gets its own read before this passes.
  */
-export async function assertBackgroundStillRunning(distro: string): Promise<void> {
+export function assertBackgroundStillRunning(distro: string): Promise<void> {
+  return proveRunningPastDeaths(distro, () => isBackgroundFenced(distro))
+}
+
+/**
+ * The same proof for background work that holds no fence (a liveness read, e.g. the verify after a
+ * refused arm): a death marked under a since-released fence still needs a read past it first.
+ */
+export function assertRunningPastUnaskedDeaths(distro: string): Promise<void> {
+  return proveRunningPastDeaths(distro, () => !exempt(distro))
+}
+
+async function proveRunningPastDeaths(distro: string, checked: () => boolean): Promise<void> {
   const key = wslDistroHolderKey(distro)
   for (;;) {
     assertNoHeldBackgroundStop(distro)
     const diedAt = unaskedDeaths.get(key)
-    if (diedAt === undefined || !isBackgroundFenced(distro)) {
+    if (diedAt === undefined || !checked()) {
       return
     }
     let pending = confirming.get(key)
@@ -168,7 +180,7 @@ async function confirmRunningPastDeath(distro: string, key: string, diedAt: numb
   unverifiedDeaths.delete(key)
   if (state === 'stopped') {
     noteWslDistroMayHaveStopped(distro)
-    throw new WslDistroNotRunningError(distro)
+    throw new WslDistroConfirmedStoppedError(distro)
   }
   // A later death keeps its own claim on the next spawn.
   if (unaskedDeaths.get(key) === diedAt) {

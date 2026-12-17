@@ -152,10 +152,10 @@ export class WslOrcadLivenessSupervisor {
   ): Promise<void> {
     const generation = entry.generation
     const identity = await this.deps.readIdentity(entry.distro, connection.pid)
-    if (entry.generation !== generation) {
+    // A newer connect owns the entry's identity and watch once it started.
+    if (!(await recheckSupervisedArm(entry, recheck, generation))) {
       return
     }
-    await recheck?.(entry.distro)
     entry.expected = {
       distroInstance: identity?.distroInstance ?? null,
       orcad: identity?.orcad ?? null
@@ -163,7 +163,9 @@ export class WslOrcadLivenessSupervisor {
     const watched = Boolean(entry.watch) || (await this.attachWatch(entry, connection)) === 'ready'
     // The watch's probe may be what the terminate killed: then no watch, ready state, holder or
     // backoff reset.
-    await recheckSupervisedArm(entry, recheck, generation)
+    if (!(await recheckSupervisedArm(entry, recheck, generation))) {
+      return
+    }
     entry.state = 'ready'
     entry.verifyStreak = 0
     entry.backoff.noteReady(this.now())

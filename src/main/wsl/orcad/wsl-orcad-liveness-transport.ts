@@ -12,7 +12,11 @@ import {
 import { isWslUserActFor } from '../discovery/wsl-user-act-scope'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { fenceTransportOnStop, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
-import { gateTransportOnBackgroundStops } from './wsl-orcad-background-stop-fences'
+import {
+  assertRunningPastUnaskedDeaths,
+  gateTransportOnBackgroundStops
+} from './wsl-orcad-background-stop-fences'
+import { isNoBootRefusal } from './wsl-orcad-connection-errors'
 import {
   createWslOrcadHostTransport,
   type WslOrcadHostTransport,
@@ -51,6 +55,16 @@ export async function withStopFencedWslLivenessTransport<T>(
     // fresh proof, as a no-boot connect re-checks running after opening its fence.
     if (!(await provenRunningPastStops(target.distro))) {
       return refused()
+    }
+    // A wsl.exe that died unasked under a since-released background fence may be a terminate whose
+    // note hasn't landed: no stop is heard yet, so the proof above passes on the old running list.
+    try {
+      await assertRunningPastUnaskedDeaths(target.distro)
+    } catch (error) {
+      if (isNoBootRefusal(error)) {
+        return refused()
+      }
+      throw error
     }
     // No command loop: a per-read transport never reuses one, so a loop would only add a second
     // wsl.exe (and a self-test whose fallback races a terminate). One wsl.exe, after the checks.
