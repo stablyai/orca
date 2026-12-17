@@ -194,7 +194,12 @@ async function settle(
         crossDocumentNavigated,
         urlChanged,
         skipDomProbe: host.withholdsPageText(),
-        profile: host.authNoticeProfile()
+        profile: host.authNoticeProfile(),
+        isCurrentGuest: () => liveGuest()?.id === current.id,
+        isStillLoading: () => {
+          const latest = liveGuest()
+          return latest !== null && isLoadingMainFrame(latest)
+        }
       })
     }
   }

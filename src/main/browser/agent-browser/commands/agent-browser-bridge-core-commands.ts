@@ -26,7 +26,7 @@ import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-
 import { agentBrowserSnapshotArgs } from '../protocol/agent-browser-snapshot-arguments'
 import { runPageRead } from '../command-queue/agent-browser-page-read-lane'
 import { enrichSnapshotWithDomInteractiveFallback } from '../observation/agent-browser-snapshot-dom-fallback'
-import { detectBrowserAuthNotice } from '../observation/browser-auth-notice'
+import { withSnapshotAuthGuard } from '../observation/browser-auth-notice'
 import { isPageTextWithheld } from '../agent-browser-withheld-page-text'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
@@ -64,28 +64,26 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
         assertRemoteCliPageAccess(liveWc.id)
         const currentUrl = liveWc.getURL()
         const currentTitle = liveWc.getTitle()
-        const httpStatus = this.browserManager.getBrowserPageHttpStatus(liveTarget.browserPageId)
-        const { snapshot, domFallback } = await enrichSnapshotWithDomInteractiveFallback(
-          liveWc,
-          result.snapshot,
-          options,
-          {
-            skip:
-              this.isSessionScopedToChildFrame(sessionName) ||
-              docNavigated ||
-              liveWc !== wc ||
-              currentUrl !== beforeUrl,
-            isStale: () => docNavigated || liveWc.isDestroyed() || liveWc.getURL() !== currentUrl
-          }
-        )
-        const authNotice = await detectBrowserAuthNotice({
+        const { snapshot, domFallback, httpStatus, authNotice } = await withSnapshotAuthGuard({
           guest: liveWc,
           url: currentUrl,
-          httpStatus,
+          isCurrentGuest: () =>
+            this.getRegisteredPageWebContentsId(liveTarget.browserPageId, worktreeId) === liveWc.id,
+          getHttpStatus: () =>
+            this.browserManager.getBrowserPageHttpStatus(liveTarget.browserPageId),
           profile: this.resolveAuthNoticeProfile(liveTarget.browserPageId),
           skipDomProbe:
             this.isSessionScopedToChildFrame(sessionName) ||
-            isPageTextWithheld({ browserPageId: liveTarget.browserPageId, url: currentUrl })
+            isPageTextWithheld({ browserPageId: liveTarget.browserPageId, url: currentUrl }),
+          run: (isCurrentDoc) =>
+            enrichSnapshotWithDomInteractiveFallback(liveWc, result.snapshot, options, {
+              skip:
+                this.isSessionScopedToChildFrame(sessionName) ||
+                docNavigated ||
+                liveWc !== wc ||
+                currentUrl !== beforeUrl,
+              isStale: () => docNavigated || !isCurrentDoc()
+            })
         })
         return {
           ...result,
@@ -94,7 +92,7 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
           browserPageId: target.browserPageId,
           url: redactKagiSessionToken(currentUrl),
           title: redactKagiSessionToken(currentTitle),
-          ...(httpStatus !== null ? { httpStatus } : {}),
+          ...(httpStatus !== undefined ? { httpStatus } : {}),
           ...(authNotice ? { authNotice } : {}),
           passkeyRequest: getBrowserPasskeyRequest(liveWc.id)
         }

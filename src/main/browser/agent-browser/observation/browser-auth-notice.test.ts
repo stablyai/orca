@@ -113,26 +113,30 @@ describe('detectBrowserAuthNotice', () => {
     }
   })
 
-  it('does not re-report stale 404 status on same-document route changes', async () => {
-    const url = 'https://example.com/missing#section'
-    const { guest, executeJavaScriptInIsolatedWorld } = htmlGuest(
-      url,
-      '<a href="/login">Sign in</a>'
-    )
-    const effects: BrowserActionEffects = { settled: true }
-    await applyActionAuthEffects({
-      effects,
-      guest,
-      url,
-      httpStatus: 404,
-      crossDocumentNavigated: false,
-      urlChanged: true,
-      skipDomProbe: false,
-      profile: PROFILE
-    })
-    expect(effects.httpStatus).toBeUndefined()
-    expect(effects.authNotice).toBeUndefined()
-    expect(executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled()
+  it('does not re-report stale 404 status or misclassify a 500 /login page on fragment changes', async () => {
+    for (const [url, httpStatus] of [
+      ['https://example.com/missing#section', 404],
+      ['https://example.com/login#top', 500]
+    ] as const) {
+      const { guest, executeJavaScriptInIsolatedWorld } = htmlGuest(
+        url,
+        '<a href="/login">Sign in</a>'
+      )
+      const effects: BrowserActionEffects = { settled: true }
+      await applyActionAuthEffects({
+        effects,
+        guest,
+        url,
+        httpStatus,
+        crossDocumentNavigated: false,
+        urlChanged: true,
+        skipDomProbe: false,
+        profile: PROFILE
+      })
+      expect(effects.httpStatus).toBeUndefined()
+      expect(effects.authNotice).toBeUndefined()
+      expect(executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled()
+    }
   })
 
   it('omits importedFrom for non-imported or manual profiles', () => {

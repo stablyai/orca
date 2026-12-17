@@ -66,20 +66,11 @@ const SIGN_IN_PROMPT_PROBE = `(() => {
 
   const visible = (el) => {
     if (el.disabled || el.getAttribute('aria-hidden') === 'true') return false
-    if (
-      typeof el.checkVisibility === 'function' &&
-      !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
-    ) {
-      return false
-    }
+    if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false
     const rect = el.getBoundingClientRect()
     if (rect.width < 2 || rect.height < 2) return false
-    const style = getComputedStyle(el)
-    return (
-      style.visibility !== 'hidden' &&
-      style.display !== 'none' &&
-      (style.opacity === '' || Number(style.opacity) > 0.05)
-    )
+    const s = getComputedStyle(el)
+    return s.visibility !== 'hidden' && s.display !== 'none' && (s.opacity === '' || Number(s.opacity) > 0.05)
   }
 
   const parseHttpUrl = (raw) => {
@@ -92,26 +83,14 @@ const SIGN_IN_PROMPT_PROBE = `(() => {
     }
   }
 
-  const segmentsOf = (url) =>
-    url.pathname
-      .toLowerCase()
-      .split('/')
-      .filter(Boolean)
-      .map((s) => s.replace(/\\.(php|html?|aspx?|jsp|do)$/, ''))
-
   const classifyHref = (url) => {
-    const segments = segmentsOf(url)
-    if (segments.length === 0) return 'other'
-    if (NON_SIGN_IN_PREFIXES.has(segments[0]) || segments.some((s) => SIGNED_IN_FLOW_SEGMENTS.has(s))) {
-      return 'excluded'
-    }
-    const head = segments.slice(0, 2)
+    const segs = url.pathname.toLowerCase().split('/').filter(Boolean).map((s) => s.replace(/\\.(php|html?|aspx?|jsp|do)$/, ''))
+    if (segs.length === 0) return 'other'
+    if (NON_SIGN_IN_PREFIXES.has(segs[0]) || segs.some((s) => SIGNED_IN_FLOW_SEGMENTS.has(s))) return 'excluded'
+    const head = segs.slice(0, 2)
     if (head.some((s) => SIGN_IN_SEGMENTS.has(s))) return 'sign-in'
     const last = head[head.length - 1]
-    return (head.length === 1 && last === 'session') ||
-      (last === 'new' && (head[head.length - 2] === 'session' || head[head.length - 2] === 'sessions'))
-      ? 'sign-in'
-      : 'other'
+    return (head.length === 1 && last === 'session') || (last === 'new' && (head[head.length - 2] === 'session' || head[head.length - 2] === 'sessions')) ? 'sign-in' : 'other'
   }
 
   let scanned = 0
@@ -119,14 +98,9 @@ const SIGN_IN_PROMPT_PROBE = `(() => {
     if (++scanned > MAX_SCAN) break
     if (input.readOnly) continue
     const type = (input.getAttribute('type') || 'text').toLowerCase()
-    const autocomplete = (input.getAttribute('autocomplete') || '').toLowerCase()
-    if (autocomplete.includes('new-password')) continue
-    const credential =
-      type === 'password' ||
-      autocomplete.includes('current-password') ||
-      autocomplete.includes('username') ||
-      autocomplete.includes('webauthn')
-    if (credential && visible(input)) return true
+    const ac = (input.getAttribute('autocomplete') || '').toLowerCase()
+    if (ac.includes('new-password')) continue
+    if ((type === 'password' || ac.includes('current-password') || ac.includes('username') || ac.includes('webauthn')) && visible(input)) return true
   }
 
   scanned = 0
@@ -137,9 +111,7 @@ const SIGN_IN_PROMPT_PROBE = `(() => {
   }
 
   scanned = 0
-  for (const el of document.querySelectorAll(
-    'a[href], button, input[type="submit"], input[type="button"], [role="button"], [role="link"]'
-  )) {
+  for (const el of document.querySelectorAll('a[href], button, input[type="submit"], input[type="button"], [role="button"], [role="link"]')) {
     if (++scanned > MAX_SCAN) break
     const hrefUrl = el.tagName === 'A' ? parseHttpUrl(el.getAttribute('href')) : null
     const hrefKind = hrefUrl ? classifyHref(hrefUrl) : 'other'
@@ -148,14 +120,9 @@ const SIGN_IN_PROMPT_PROBE = `(() => {
       continue
     }
     if (hrefKind === 'excluded') continue
-    const rawLabel =
-      el.tagName === 'INPUT'
-        ? el.value || el.getAttribute('aria-label') || ''
-        : el.textContent || el.getAttribute('aria-label') || ''
-    const label = rawLabel.replace(/\\s+/g, ' ').trim()
-    if (label.length > 0 && label.length <= 40 && SIGN_IN_TEXT.test(label) && visible(el)) {
-      return true
-    }
+    const raw = el.tagName === 'INPUT' ? el.value || el.getAttribute('aria-label') || '' : el.textContent || el.getAttribute('aria-label') || ''
+    const label = raw.replace(/\\s+/g, ' ').trim()
+    if (label.length > 0 && label.length <= 40 && SIGN_IN_TEXT.test(label) && visible(el)) return true
   }
 
   return false
@@ -254,33 +221,102 @@ export async function applyActionAuthEffects(input: {
   urlChanged: boolean
   skipDomProbe: boolean
   profile: BrowserAuthNoticeProfile
+  isCurrentGuest?: () => boolean
+  isStillLoading?: () => boolean
 }): Promise<void> {
-  const {
-    effects,
-    guest,
-    url,
-    httpStatus,
-    crossDocumentNavigated,
-    urlChanged,
-    skipDomProbe,
-    profile
-  } = input
-  if (!crossDocumentNavigated && !urlChanged) {
+  const { effects, guest, url, httpStatus, crossDocumentNavigated, urlChanged, skipDomProbe } =
+    input
+  if (!crossDocumentNavigated && (!urlChanged || (httpStatus !== null && httpStatus >= 400))) {
     return
   }
   if (crossDocumentNavigated && httpStatus !== null && httpStatus >= 400) {
     effects.httpStatus = httpStatus
   }
-  // Same-document route changes never carry a new HTTP status; only re-check sign-in URLs.
-  const effectiveStatus = crossDocumentNavigated ? httpStatus : null
-  const authNotice = await detectBrowserAuthNotice({
-    guest,
-    url,
-    httpStatus: effectiveStatus,
-    profile,
-    skipDomProbe
-  })
+  // Watch the probed guest directly so mid-probe navigations are caught even after a guest swap.
+  let navigatedDuringProbe = false
+  const onStart = (
+    details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
+  ): void => {
+    if (details.isMainFrame && !details.isSameDocument) {
+      navigatedDuringProbe = true
+    }
+  }
+  const canListen = typeof guest.on === 'function' && typeof guest.removeListener === 'function'
+  if (canListen && !guest.isDestroyed()) {
+    guest.on('did-start-navigation', onStart)
+  }
+  let authNotice: BrowserAuthNotice | undefined
+  try {
+    // Never discard a completed action's result if remote-CLI admission is revoked mid-probe.
+    authNotice = await detectBrowserAuthNotice({
+      guest,
+      url,
+      httpStatus,
+      profile: input.profile,
+      skipDomProbe
+    }).catch(() => undefined)
+  } finally {
+    if (canListen && !guest.isDestroyed()) {
+      guest.removeListener('did-start-navigation', onStart)
+    }
+  }
+  if (navigatedDuringProbe || input.isCurrentGuest?.() === false) {
+    effects.page = undefined
+    effects.httpStatus = undefined
+    effects.authNotice = undefined
+    effects.settled = false
+    if (input.isStillLoading?.()) {
+      effects.loading = true
+    }
+    return
+  }
   if (authNotice) {
     effects.authNotice = authNotice
+  }
+}
+
+/** Runs snapshot enrichment and auth/status reads under one post-capture navigation/guest guard. */
+export async function withSnapshotAuthGuard<T>(input: {
+  guest: WebContents
+  url: string
+  isCurrentGuest: () => boolean
+  getHttpStatus: () => number | null
+  profile: BrowserAuthNoticeProfile
+  skipDomProbe: boolean
+  run: (isCurrentDoc: () => boolean) => Promise<T>
+}): Promise<T & { httpStatus?: number; authNotice?: BrowserAuthNotice }> {
+  const { guest, url } = input
+  let navigated = false
+  const onNavigate = (): void => {
+    navigated = true
+  }
+  const canListen = typeof guest.on === 'function' && typeof guest.removeListener === 'function'
+  if (canListen && !guest.isDestroyed()) {
+    guest.on('did-navigate', onNavigate)
+  }
+  const isCurrentDoc = (): boolean =>
+    !navigated && !guest.isDestroyed() && guest.getURL() === url && input.isCurrentGuest()
+  try {
+    const value = await input.run(isCurrentDoc)
+    const httpStatus = isCurrentDoc() ? input.getHttpStatus() : null
+    const authNotice = isCurrentDoc()
+      ? await detectBrowserAuthNotice({
+          guest,
+          url,
+          httpStatus,
+          profile: input.profile,
+          skipDomProbe: input.skipDomProbe
+        })
+      : undefined
+    const stillCurrent = isCurrentDoc()
+    return {
+      ...value,
+      ...(stillCurrent && httpStatus !== null ? { httpStatus } : {}),
+      ...(stillCurrent && authNotice ? { authNotice } : {})
+    }
+  } finally {
+    if (canListen && !guest.isDestroyed()) {
+      guest.removeListener('did-navigate', onNavigate)
+    }
   }
 }
