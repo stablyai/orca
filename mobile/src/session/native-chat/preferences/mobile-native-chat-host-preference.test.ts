@@ -21,6 +21,8 @@ vi.mock('./mobile-native-chat-host-preference-operations', () => ({
   nativeChatCiResultLinesRead: {}
 }))
 
+let generation = 0
+
 function setup() {
   const reads: ((value: boolean) => void)[] = []
   const kind = {
@@ -35,6 +37,7 @@ function setup() {
   } as unknown as MobileNativeChatHostPreferenceKind
   const client = {
     getState: () => 'connected',
+    getGeneration: () => generation,
     onStateChange: () => () => {}
   } as unknown as RpcClient
   const preference = mobileNativeChatHostPreference(client, kind)
@@ -56,7 +59,13 @@ it('lands a write answer over a read sent before it, but not over a later report
 
   const stale = preference.beginAnswer()
   stream.emit({ type: 'changed', value: false })
-  stale(true)
+  expect(stale(true)).toBe(true)
+  expect(preference.getReportedSnapshot()).toBe(false)
+
+  // A reply from before a transport cutover is not shown until the successor reports.
+  const cutOver = preference.beginAnswer()
+  generation += 1
+  expect(cutOver(true)).toBe(false)
   expect(preference.getReportedSnapshot()).toBe(false)
 })
 

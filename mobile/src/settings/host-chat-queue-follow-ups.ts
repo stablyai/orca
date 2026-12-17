@@ -63,13 +63,16 @@ export function useHostChatQueueFollowUps(
       }
       const id = ++latestWrite.current
       // Open chats read the shared value, so the host's answer goes there, not only to this row.
-      const settle = (answer: (value: boolean) => void, value: boolean | null): void => {
-        if (id === latestWrite.current) {
-          if (value !== null) {
-            answer(value)
-          }
+      // An answer the shared value declined (another connection) keeps the pick until a report.
+      const settle = (answer: (value: boolean) => boolean, value: boolean | null): boolean => {
+        if (id !== latestWrite.current) {
+          return true
+        }
+        const shown = value !== null && answer(value)
+        if (value === null || shown) {
           setPick(null)
         }
+        return shown
       }
       const writeAnswer = preference.beginAnswer()
       setPick(next)
@@ -99,8 +102,8 @@ export function useHostChatQueueFollowUps(
         const reread = nativeChatQueueFollowUpsRead.interpret(
           await nativeChatQueueFollowUpsRead.request(hostReadClient(client))
         )
-        if (reread.accepted && reread.value !== null) {
-          settle(rereadAnswer, reread.value)
+        // A reread the shared value declined shows nothing, so verification stays pending.
+        if (reread.accepted && reread.value !== null && settle(rereadAnswer, reread.value)) {
           return 'unconfirmed'
         }
       } catch {

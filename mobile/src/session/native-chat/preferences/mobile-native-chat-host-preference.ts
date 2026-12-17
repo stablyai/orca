@@ -99,9 +99,10 @@ class MobileNativeChatHostPreference {
 
   /**
    * Starts an answer that orders like a read sent now, such as a settings write's reply or a reread.
-   * It lands only on this connection and only if no report sent after it landed first.
+   * It lands only on this connection and only if no report sent after it landed first. Returns
+   * whether the value shown is now that answer or a later report, not a value from before it.
    */
-  beginAnswer = (): ((value: boolean) => void) => {
+  beginAnswer = (): ((value: boolean) => boolean) => {
     const connectionVersion = this.connectionVersion
     const generation = this.client.getGeneration?.() ?? 0
     const order = this.readVersion
@@ -113,7 +114,9 @@ class MobileNativeChatHostPreference {
         this.lastReportOrder <= order
       ) {
         this.report(++this.readVersion, value)
+        return true
       }
+      return this.lastReportOrder > order
     }
   }
 
