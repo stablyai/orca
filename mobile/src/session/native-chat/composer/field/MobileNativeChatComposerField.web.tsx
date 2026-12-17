@@ -124,10 +124,9 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (action === 'submit') {
       flushSync(() => flushDomObserver(view))
       const afterDraftInHold = submittedInHold.current
-      if (promptDoc.promptText(view.state.doc).trim() !== '') {
+      if (submit(afterDraftInHold) === true) {
         submittedInHold.current = true
       }
-      submit(afterDraftInHold)
     } else if (action === 'accept-suggestion') {
       props.onAcceptSuggestion?.()
     }

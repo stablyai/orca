@@ -39,7 +39,7 @@ function mount(opts: {
     value: string,
     setValue: (v: string) => void,
     afterDraftInHold?: boolean
-  ) => void
+  ) => boolean | void
   onWebPaste?: (event: ClipboardEvent) => void
   onBlur?: () => void
   rewrite?: (next: string) => { value: string; caret: number } | null
@@ -192,7 +192,11 @@ describe('MobileNativeChatComposerField.web', () => {
       initialValue: 'queued draft',
       onKeyboardSubmit: (current, clear, afterDraftInHold) => {
         calls.push({ value: current, afterDraftInHold })
-        clear('')
+        if (current.trim() !== '') {
+          clear('')
+          return true
+        }
+        return false
       }
     })
     const modKey = primaryModifierKey()
@@ -218,5 +222,41 @@ describe('MobileNativeChatComposerField.web', () => {
       { value: '', afterDraftInHold: true },
       { value: '', afterDraftInHold: false }
     ])
+  })
+
+  it('latches afterDraftInHold for an attachment-only draft until a fresh primary modifier press', () => {
+    let attachmentCount = 1
+    const actions: string[] = []
+    const { editor } = mount({
+      initialValue: '',
+      onKeyboardSubmit: (current, _clear, afterDraftInHold) => {
+        if (current.trim() !== '' || attachmentCount > 0) {
+          actions.push('queue-attachment')
+          attachmentCount = 0
+          return true
+        }
+        if (!afterDraftInHold) {
+          actions.push('steer-head')
+        }
+        return false
+      }
+    })
+    const modKey = primaryModifierKey()
+    const modFlag = modKey === 'Meta' ? { metaKey: true } : { ctrlKey: true }
+    const press = (init: KeyboardEventInit) =>
+      act(() => {
+        editor.dispatchEvent(
+          new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+        )
+      })
+
+    press({ key: 'Enter', ...modFlag })
+    press({ key: 'Enter', ...modFlag })
+    press({ key: modKey, ...modFlag, repeat: true })
+    press({ key: 'Enter', ...modFlag })
+    press({ key: modKey, ...modFlag, repeat: false })
+    press({ key: 'Enter', ...modFlag })
+
+    expect(actions).toEqual(['queue-attachment', 'steer-head'])
   })
 })
