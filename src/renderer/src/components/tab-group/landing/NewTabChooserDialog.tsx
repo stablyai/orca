@@ -23,6 +23,11 @@ export default function NewTabChooserDialog(): React.JSX.Element {
   )
   // Each open makes its own modalData, so a dismissed or replaced chooser stops being current.
   const isCurrent = (): boolean => useAppStore.getState().modalData === target
+  const landedTargetRef = useRef<typeof target>(null)
+  // Any landed tab closes the chooser, so that close must not drop a file still being opened.
+  const isFilePickCurrent = (): boolean =>
+    isCurrent() ||
+    (landedTargetRef.current === target && useAppStore.getState().activeModal === 'none')
 
   return (
     <Dialog open={visible} onOpenChange={(open) => !open && appStoreActions.closeModal()}>
@@ -43,10 +48,12 @@ export default function NewTabChooserDialog(): React.JSX.Element {
             worktreeId={worktreeId}
             groupId={groupId}
             isCurrent={isCurrent}
+            isFilePickCurrent={isFilePickCurrent}
             onPicked={(mountedEditorTabId) => {
               if (!isCurrent()) {
                 return
               }
+              landedTargetRef.current = target
               skipReturnFocus()
               appStoreActions.closeModal()
               if (mountedEditorTabId) {
@@ -64,11 +71,13 @@ function NewTabChooserBody({
   worktreeId,
   groupId,
   isCurrent,
+  isFilePickCurrent,
   onPicked
 }: {
   worktreeId: string
   groupId: string
   isCurrent: () => boolean
+  isFilePickCurrent: () => boolean
   onPicked: (mountedEditorTabId?: string) => void
 }): React.JSX.Element {
   // Why: picks land asynchronously and some surface a tab in another group, so any group's active tab moving means one landed.
@@ -92,6 +101,7 @@ function NewTabChooserBody({
         autoFocus={false}
         requireEmptyGroup={false}
         isCurrent={isCurrent}
+        isFilePickCurrent={isFilePickCurrent}
         onPicked={onPicked}
       />
     </div>

@@ -206,23 +206,66 @@ it('moves focus into the editor when the picked file is already active', async (
   await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('editor')))
 })
 
-it('still reveals the line of a file whose identity check delays the open', async () => {
+it('keeps a pending file pick when an unrelated tab lands first', async () => {
+  const { user, groupId } = launch()
+  const stat = Promise.withResolvers<Awaited<ReturnType<typeof statUserOpenedPath>>>()
+  vi.mocked(statUserOpenedPath).mockReturnValueOnce(stat.promise)
+  await user.type(screen.getByRole('combobox'), 'math')
+  await user.click(await screen.findByText('math.ts'))
+  act(() => void state().createUnifiedTab(worktreeId, 'terminal', { targetGroupId: groupId }))
+  expect(state().activeModal).toBe('none')
+  await act(async () => stat.resolve({ isDirectory: false, escapesWorktree: false }))
+  expect(state().getActiveTab(worktreeId)).toMatchObject({ groupId, contentType: 'editor' })
+})
+
+it('reveals a line only in the chooser group when another pane shows the file', async () => {
+  const groupId = state().ensureWorktreeRootGroup(worktreeId)
+  const terminal = state().createUnifiedTab(worktreeId, 'terminal', { targetGroupId: groupId })
+  const otherGroupId = state().createEmptySplitGroup(worktreeId, groupId, 'right')!
+  await state().openFile(file, { targetGroupId: otherGroupId })
+  state().activateTab(terminal.id)
+  const { user } = launch()
+  await user.type(screen.getByRole('combobox'), 'math:7')
+  await user.click(await screen.findByText('math.ts'))
+  await waitFor(() => expect(state().pendingEditorReveal).toMatchObject({ line: 7 }))
+  const active = state().getActiveTab(worktreeId)
+  expect(active?.groupId).toBe(groupId)
+  expect(state().pendingEditorReveal?.viewStateId).toBe(active?.id)
+})
+
+/** An open file whose other Unicode spelling makes the store check file identity before opening. */
+async function openDecomposedSpelling(stat: () => Promise<{ fileIdentity: string }>) {
   Object.assign(window.api, {
     platform: { get: () => ({ platform: 'darwin' }) },
-    fs: { stat: async () => ({ fileIdentity: '1:1' }) }
+    fs: { stat }
   })
   const groupId = state().ensureWorktreeRootGroup(worktreeId)
-  const decomposed = 'cafe\u0301.ts'
-  await state().openFile({
-    ...file,
-    filePath: `/repo/${decomposed}`,
-    relativePath: decomposed
-  })
-  state().createUnifiedTab(worktreeId, 'terminal', { targetGroupId: groupId })
+  const relativePath = 'cafe\u0301.ts'
+  await state().openFile({ ...file, filePath: `/repo/${relativePath}`, relativePath })
+  return state().createUnifiedTab(worktreeId, 'terminal', { targetGroupId: groupId })
+}
+
+it('still reveals the line of a file whose identity check delays the open', async () => {
+  await openDecomposedSpelling(async () => ({ fileIdentity: '1:1' }))
   const { user } = launch()
   await user.type(screen.getByRole('combobox'), 'caf:7')
   await user.click(await screen.findByText('caf\u00e9.ts'))
   await waitFor(() => expect(state().activeModal).toBe('none'))
   expect(state().openFiles).toHaveLength(1)
   await waitFor(() => expect(state().pendingEditorReveal).toMatchObject({ line: 7 }))
+})
+
+it('drops a file pick dismissed during its identity check', async () => {
+  const identity = Promise.withResolvers<{ fileIdentity: string }>()
+  const stat = vi.fn(() => identity.promise)
+  const terminal = await openDecomposedSpelling(stat)
+  const { user, open } = launch()
+  await user.type(screen.getByRole('combobox'), 'caf')
+  await user.click(await screen.findByText('caf\u00e9.ts'))
+  await waitFor(() => expect(stat).toHaveBeenCalled())
+  act(() => state().closeModal())
+  open()
+  await act(async () => identity.resolve({ fileIdentity: '1:1' }))
+  expect(state().activeModal).toBe('new-tab-chooser')
+  expect(state().getActiveTab(worktreeId)?.id).toBe(terminal.id)
 })

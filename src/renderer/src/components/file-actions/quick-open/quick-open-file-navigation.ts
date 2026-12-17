@@ -166,18 +166,15 @@ export async function openQuickOpenFile(
     },
     {
       targetGroupId,
+      // An untargeted caller ignores the open's promise, so a throw there would go unhandled.
+      assertCurrent: targetGroupId ? assertCurrent : undefined,
       requireSelectionForResult:
         !!targetGroupId || (!literalSelected && navigation.line !== undefined)
     }
   )
   if (!literalSelected && navigation.line !== undefined) {
     const fileId = typeof opened === 'string' ? opened : await opened
-    // Why: a chooser closes as its own tab lands; requireSelectionForResult covers lost selections.
-    if (targetGroupId) {
-      guard.assertCurrent()
-    } else {
-      assertCurrent()
-    }
+    assertCurrent()
     if (!fileId) {
       return
     }
@@ -189,7 +186,12 @@ export async function openQuickOpenFile(
       filePath,
       navigation.line,
       navigation.column,
-      fileId
+      fileId,
+      {
+        viewStateId: targetGroupId
+          ? store.findTabForEntityInGroup(worktreeId, targetGroupId, fileId, 'editor')?.id
+          : undefined
+      }
     )
     return fileId
   }
