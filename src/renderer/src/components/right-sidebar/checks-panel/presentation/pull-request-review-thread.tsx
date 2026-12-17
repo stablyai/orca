@@ -269,6 +269,7 @@ export function ReviewCommentThread(
                   content={c.body}
                   variant="document"
                   className="text-sm"
+                  chatSyntax={false}
                   extension={reviewCommentMediaMarkdown}
                   bodyImageUrls={c.bodyImageUrls}
                 />
