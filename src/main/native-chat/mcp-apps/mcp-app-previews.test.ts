@@ -65,6 +65,65 @@ it('keeps oversized results unavailable and distinct from cancellation', () => {
   })
 })
 
+it('never hands a completed call to a different guest, even during preview capture', async () => {
+  const previews = new McpAppPreviews()
+  const preview = {
+    server: 'server',
+    tool: 'show',
+    resourceUri: 'ui://first',
+    viewId: 'first',
+    documentPath: 'first.html',
+    snapshotPath: 'first.json',
+    revision: 'r1'
+  }
+  const selected = {
+    ...preview,
+    resourceUri: 'ui://second',
+    viewId: 'second',
+    documentPath: 'second.html',
+    snapshotPath: 'second.json',
+    revision: 'r2'
+  }
+  const loading = Promise.withResolvers<typeof preview>()
+  previews.start(
+    'call',
+    () => loading.promise,
+    () => {}
+  )
+  const finished = previews.finish(
+    'call',
+    { content: [] },
+    undefined,
+    async () => selected,
+    selected
+  )
+  loading.resolve(preview)
+  expect(await finished).toEqual(selected)
+
+  const ready = Promise.withResolvers<void>()
+  previews.start(
+    'published',
+    async () => preview,
+    () => ready.resolve()
+  )
+  await ready.promise
+  const terminal = previews.completing('published')
+  if (!terminal) {
+    throw new Error('Missing published preview')
+  }
+  const replacement = { ...selected, server: 'other', resourceUri: preview.resourceUri }
+  expect(
+    await previews.finish(
+      'published',
+      { content: [] },
+      undefined,
+      async () => replacement,
+      replacement
+    )
+  ).toEqual(replacement)
+  expect((await resolveMcpAppCompletion(terminal)).previewState).toBe('unavailable')
+})
+
 it('terminates published previews on settlement or loss of the snapshot store', async () => {
   const previews = new McpAppPreviews()
   const app = {

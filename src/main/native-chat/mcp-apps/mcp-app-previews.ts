@@ -115,7 +115,8 @@ export class McpAppPreviews {
     key: string,
     result: McpAppToolResult | null,
     cancelled: string | undefined,
-    fallback: () => Capture
+    fallback: () => Capture,
+    target?: Pick<AgentJournalMcpApp, 'server' | 'tool' | 'resourceUri'>
   ): Capture {
     const preview = this.entries.get(key)
     this.forget(key)
@@ -124,7 +125,14 @@ export class McpAppPreviews {
     }
     const revision = preview.terminal?.revision
     const completion = preview.capture.then(async (app) => {
-      if (!app) {
+      // A delayed capture may still resolve to the previous guest after completion.
+      if (
+        !app ||
+        (target &&
+          (target.server !== app.server ||
+            target.tool !== app.tool ||
+            target.resourceUri !== app.resourceUri))
+      ) {
         return fallback()
       }
       const finished = await finishMcpAppSnapshot(app, result, cancelled).catch(() => null)

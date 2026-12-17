@@ -136,81 +136,59 @@ window.addEventListener('touchmove',function(event){
 },{passive:true});
 // Bracket synchronous handlers and their zero-delay timers separately on the app's postMessage FIFO.
 var sendToHost=host.postMessage.bind(host), click=0;
-var listen=EventTarget.prototype.addEventListener, ClickScope=AbortController;
-listen.call(window,'click',function(event){
+// Both frame sandboxes forbid popups. Redirect native activation there so only the app
+// can set defaultPrevented, including through returnValue, inline handlers and microtasks.
+function guardTarget(link){
+  var target=link.getAttribute('target'), guarded=false;
+  var observer=new MutationObserver(function(records){
+    if(records.some(function(r){return r.attributeName==='target'})){
+      target=link.getAttribute('target');
+      guarded=false;
+    }
+    update();
+  });
+  function restore(){
+    if(!guarded)return;
+    if(target===null)link.removeAttribute('target');else link.setAttribute('target',target);
+    guarded=false;
+  }
+  function update(){
+    observer.disconnect();
+    var href=link.getAttribute('href');
+    if(href===null||href.trimStart().startsWith('#'))restore();
+    else if(!guarded){
+      link.setAttribute('target','_blank');
+      guarded=true;
+    }
+    observer.observe(link,{attributes:true,attributeFilter:['href','target']});
+  }
+  update();
+  return function(){observer.disconnect();restore();};
+}
+window.addEventListener('click',function(event){
   if(!event.isTrusted)return;
-  var id=++click, path=event.composedPath(), scope=new ClickScope(), intercepted=false;
+  var id=++click, path=event.composedPath();
   var link=path.find(function(node){return node.matches&&node.matches('a[href]');});
   var download=link&&link.hasAttribute('download'), url=null;
-  var blocked=false, cancelled=false;
-  var prevent=event.preventDefault;
-  if(link){
-    var stopNow=event.stopImmediatePropagation;
-    // A later app microtask can still veto the fallback after we blocked native navigation.
-    event.preventDefault=function(){
-      prevent.call(this);
-      if(this===event&&event.defaultPrevented)cancelled=true;
-    };
-    event.stopImmediatePropagation=function(){
-      stopNow.call(this);
-      if(this!==event||intercepted)return;
-      // The trusted handler's microtask checkpoint still precedes native activation.
-      queueMicrotask(function(){
-        var href=link.getAttribute('href');
-        if(!intercepted&&!event.defaultPrevented&&href!==null&&!href.trimStart().startsWith('#')){
-          prevent.call(event);
-          blocked=event.defaultPrevented;
-        }
-      });
-    };
-  }
+  var restore=link&&guardTarget(link);
   function mark(phase){if(live)sendToHost({anchor:id,phase:phase,url:url,proof:${JSON.stringify(proof)}},"*");}
-  function finish(){
-    if(cancelled)url=null;
-    mark('end');
-  }
-  function intercept(e){
-    if(e!==event||(!e.cancelBubble&&(e.currentTarget!==window||e.eventPhase!==Event.BUBBLING_PHASE)))return;
-    pause();
-  }
-  function pause(){
-    scope.abort();
-    intercepted=true;
-    mark('pause');
-    if(!link||cancelled||(event.defaultPrevented&&!blocked))return;
-    var href=link.getAttribute('href');
-    if(href===null||href.trimStart().startsWith('#'))return;
-    if(event.eventPhase!==Event.NONE)prevent.call(event);
-    if(download||link.hasAttribute('download')||!href.trim())return;
-    try{
-      var target=new URL(href,link.baseURI);
-      if(target.protocol==='http:'||target.protocol==='https:')url=target.href;
-    }catch(e){}
-    if(url)afterInput(finish,0);
-  }
   mark('start');
-  // Bracket timers scheduled by the app. A stopped click can still have a default action.
+  // This task follows native activation and precedes timers queued by app click handlers.
   afterInput(function(){
-    if(!intercepted)pause();
-    if(url)mark('resume');else finish();
-  },0);
-  path.forEach(function(node){
-    // Inline return false normally cancels after the checkpoint. Observe it before our own cancellation.
-    var handler=link&&node.onclick;
-    if(typeof handler==='function'){
-      function restore(){if(node.onclick===wrapped)node.onclick=handler;}
-      function wrapped(e){
-        restore();
-        var result=handler.call(this,e);
-        if(e===event&&result===false)e.preventDefault();
-        return result;
+    if(restore)restore();
+    if(link&&!download&&!link.hasAttribute('download')&&!event.defaultPrevented){
+      var href=link.getAttribute('href');
+      if(href&&href.trim()&&!href.trimStart().startsWith('#')){
+        try{
+          var target=new URL(href,link.baseURI);
+          if(target.protocol==='http:'||target.protocol==='https:')url=target.href;
+        }catch(e){}
       }
-      node.onclick=wrapped;
-      listen.call(scope.signal,'abort',restore,{once:true});
     }
-    listen.call(node,'click',intercept,{capture:true,signal:scope.signal});
-    listen.call(node,'click',intercept,{signal:scope.signal});
-  });
+    if(!url){mark('end');return;}
+    mark('resume');
+    afterInput(function(){mark('end');},0);
+  },0);
 },true);
 document.currentScript.remove();
 function stop(){if(!live)return;live=false;post({closed:true});close();}
