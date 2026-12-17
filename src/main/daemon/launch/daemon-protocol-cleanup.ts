@@ -23,6 +23,7 @@ import { DaemonConnectionLostError } from '../protocol/daemon-errors'
 import {
   isIdleCleanupDisconnectError,
   readPidRecord,
+  toUnackedExitResult,
   waitForDaemonEndpointExit,
   DAEMON_SELF_SHUTDOWN_WAIT_MS
 } from './daemon-cleanup-probes'
@@ -53,7 +54,7 @@ export async function cleanupDaemonForProtocol(
     /** Leave a reused adoption client connected when shutdownIfIdle declines (busy) so handover/preservation has no zero-client gap. */ keepClientOnBusy?: boolean
     /** Known incumbent PID used to verify process exit before treating an unconfirmed dead socket as retired. */ observedPid?: number
     /** Override idle-retire process exit wait (testing). */ idleRetireWaitMs?: number
-    /** Invoked immediately when the daemon acknowledges shutdownIfIdle before exit waits begin. */
+    /** Invoked once deliberate retirement is proven (shutdownIfIdle accepted, shutdown acknowledged & exited, or stale-kill signal confirmed). */
     onShutdownAccepted?: () => void
   }
 ): Promise<OrphanedDaemonCleanupResult> {
@@ -88,14 +89,7 @@ export async function cleanupDaemonForProtocol(
           observedPid,
           idleOnly ? IDLE_ERROR_EXIT_WAIT_MS : DAEMON_SELF_SHUTDOWN_WAIT_MS
         )
-        if (waitStatus === 'exited') {
-          return { cleaned: true, killedCount: 0 }
-        }
-        return {
-          cleaned: false,
-          killedCount: 0,
-          ...(waitStatus === 'replaced' ? { idleOutcome: 'replaced' as const } : {})
-        }
+        return toUnackedExitResult(waitStatus)
       }
       if (probe !== 'connected') {
         return { cleaned: false, killedCount: 0 }
@@ -138,6 +132,7 @@ export async function cleanupDaemonForProtocol(
   let killedCount = 0
   let killedRelayCount = 0
   let didRequestShutdown = false
+  let shutdownAccepted = false
   let idleTransportFailed = false
   let keepReusableClient = false
   try {
@@ -189,6 +184,7 @@ export async function cleanupDaemonForProtocol(
       didRequestShutdown = true
       try {
         await client.request('shutdown', { killSessions: true })
+        shutdownAccepted = true
       } catch (error) {
         // A disconnect can precede the reply, but a failed write can leave every pane alive.
         if (
@@ -234,6 +230,9 @@ export async function cleanupDaemonForProtocol(
         expectedOwner: beforeProbe?.owner ?? null,
         requiredLaunchNonce: ownedTimeout ? options?.ownedLaunchNonce : undefined
       })
+      if (outcome.killed) {
+        options?.onShutdownAccepted?.()
+      }
       if (outcome.liveOwnerSurvived) {
         // A surviving owner prevents a replacement from publishing; do not report successful cleanup.
         throw new DaemonEndpointOwnershipError(
@@ -257,14 +256,7 @@ export async function cleanupDaemonForProtocol(
       observedPid,
       reusableClient ? idleRetireWaitMs : IDLE_ERROR_EXIT_WAIT_MS
     )
-    if (waitStatus === 'exited') {
-      return { cleaned: true, killedCount: 0, idleOutcome: 'retired' }
-    }
-    return {
-      cleaned: false,
-      killedCount: 0,
-      ...(waitStatus === 'replaced' ? { idleOutcome: 'replaced' as const } : {})
-    }
+    return toUnackedExitResult(waitStatus, 'retired')
   }
 
   if (
@@ -302,6 +294,9 @@ export async function cleanupDaemonForProtocol(
       // Require endpoint shutdown before replacement; the old daemon may still be disposing terminals.
       throw new Error('Timed out waiting for daemon self-shutdown')
     }
+    if (shutdownAccepted) {
+      options?.onShutdownAccepted?.()
+    }
     return { cleaned: true, killedCount, killedRelayCount }
   }
 
@@ -319,5 +314,8 @@ export async function cleanupDaemonForProtocol(
     )
   }
 
+  if (shutdownAccepted) {
+    options?.onShutdownAccepted?.()
+  }
   return { cleaned: didRequestShutdown, killedCount, killedRelayCount }
 }

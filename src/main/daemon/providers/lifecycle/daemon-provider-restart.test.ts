@@ -1,12 +1,29 @@
 import type * as endpointAdoption from '../../launch/daemon-endpoint-adoption'
+import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  clearHostQuitPending,
+  markHostQuitPending
+} from '../../../startup/quit/host-shutdown-state'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import {
+  clearDaemonExitRecords,
+  takeLastDaemonExit,
+  watchLaunchedDaemonExit
+} from '../../launch/daemon-exit-record'
+import { DaemonCrashLoopError } from '../../launch/daemon-respawn-throttle'
 import { DaemonSpawner } from '../../launch/daemon-spawner'
-import { createCurrentDaemonRespawnHandler } from './daemon-current-adapter'
+import * as daemonLifecycleEvent from '../../observability/daemon-lifecycle-event'
+import {
+  createCurrentDaemonRespawnHandler,
+  noteDaemonIncarnationObservedLive,
+  reconcilePendingDeathsOnRestartCommit
+} from './daemon-current-adapter'
 import { restartDaemon } from './daemon-provider-restart'
+import { LocalPtyProviderChangedError, runCoalescedDaemonRestart } from './daemon-restart-state'
 
 const sessions = new Set<string>()
 const primary = { pid: 101, startedAtMs: 1000, launchNonce: 'primary' }
@@ -96,6 +113,8 @@ describe('daemon restart', () => {
   })
 
   afterEach(() => {
+    clearHostQuitPending()
+    clearDaemonExitRecords()
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -199,7 +218,17 @@ describe('daemon restart', () => {
     })
     await staleSpawner.ensureRunning()
     activeSpawner = staleSpawner
-    cleanupDaemonForProtocol.mockResolvedValue({ cleaned: true, killedCount: 0 })
+    cleanupDaemonForProtocol.mockImplementation(
+      async (
+        _dir: string,
+        _protocol: number,
+        _owner: unknown,
+        opts?: { onShutdownAccepted?: () => void }
+      ) => {
+        opts?.onShutdownAccepted?.()
+        return { cleaned: true, killedCount: 0 }
+      }
+    )
     await expect(restartDaemon(confirmed)).rejects.toThrow('stop after cleanup')
     expect(cleanupDaemonForProtocol).toHaveBeenCalled()
 
@@ -211,6 +240,217 @@ describe('daemon restart', () => {
       await expect(postRestartRespawn('daemon_died')).rejects.toThrow('stop after cleanup')
       expect(warnSpy).not.toHaveBeenCalled()
     } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('preserves pending code-139 crash on unacknowledged shutdown cleanup and retires A on proven kill before takeover throw', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-restart-ack-'))
+    dirs.push(dir)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      // 1) Unacknowledged shutdown failure + disappearance: cleaned:true ends sessions/relays
+      //    without calling onShutdownAccepted, so primary's real code-139 crash survives to commit.
+      const childA = new EventEmitter()
+      watchLaunchedDaemonExit(childA, primary)
+      const spawner1 = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async () => {
+          throw new Error('stop after cleanup')
+        }
+      })
+      activeSpawner = spawner1
+      noteDaemonIncarnationObservedLive(spawner1, primary)
+      const respawn1 = createCurrentDaemonRespawnHandler(spawner1, () => primary)
+      const cleanupGate = Promise.withResolvers<void>()
+      cleanupDaemonForProtocol.mockImplementationOnce(async () => {
+        await cleanupGate.promise
+        // No onShutdownAccepted: unacknowledged disconnect + disappearance.
+        return { cleaned: true, killedCount: 0 }
+      })
+      const restart1 = restartDaemon(confirmed)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      childA.emit('exit', 139, null)
+      await expect(respawn1('daemon_died')).rejects.toBeInstanceOf(LocalPtyProviderChangedError)
+      cleanupGate.resolve()
+      await expect(restart1).rejects.toThrow('stop after cleanup')
+      expect(stoppedRelayHosts).toContain(primaryRelayClient)
+      warnSpy.mockClear()
+      reconcilePendingDeathsOnRestartCommit(spawner1)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 101, code 139) — respawning'
+      )
+      expect(takeLastDaemonExit(undefined, primary)).toBeNull()
+
+      // 2) Concurrent takeover after proven SIGTERM kill: onShutdownAccepted retires A before
+      //    DaemonEndpointOwnershipError is thrown, so a later crash of successor B emits 1 death (B only).
+      connectedRelay = lazyRelayClient
+      const idB = { pid: 202, startedAtMs: 5_000, launchNonce: 'successor-B' }
+      const childB = new EventEmitter()
+      watchLaunchedDaemonExit(childB, idB)
+      const spawner2 = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async () => {
+          throw new Error('relaunch failed')
+        }
+      })
+      activeSpawner = spawner2
+      noteDaemonIncarnationObservedLive(spawner2, primary)
+      const respawn2 = createCurrentDaemonRespawnHandler(spawner2, () => primary)
+      const killGate = Promise.withResolvers<void>()
+      cleanupDaemonForProtocol.mockImplementationOnce(
+        async (
+          _dir: string,
+          _protocol: number,
+          _owner: unknown,
+          opts?: { onShutdownAccepted?: () => void }
+        ) => {
+          await killGate.promise
+          opts?.onShutdownAccepted?.()
+          throw new DaemonEndpointOwnershipError('successor claimed endpoint')
+        }
+      )
+      const restart2 = restartDaemon(confirmed)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      // Overlapping inventory disconnect queues A while restart is in flight.
+      await expect(respawn2('daemon_died')).rejects.toBeInstanceOf(LocalPtyProviderChangedError)
+      killGate.resolve()
+      await expect(restart2).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+
+      noteDaemonIncarnationObservedLive(spawner2, idB)
+      childB.emit('exit', 139, null)
+      warnSpy.mockClear()
+      const respawnB = createCurrentDaemonRespawnHandler(spawner2, () => idB)
+      await expect(respawnB('daemon_died')).rejects.toThrow('relaunch failed')
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 202, code 139) — respawning'
+      )
+      expect(takeLastDaemonExit(undefined, idB)).toBeNull()
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('preserves eligible uncertain predecessor across restart or throttle and flushes only on abnormal exit', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-uncertain-restart-'))
+    dirs.push(dir)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const trackSpy = vi
+      .spyOn(daemonLifecycleEvent, 'trackDaemonRetired')
+      .mockImplementation(() => {})
+    try {
+      for (const timing of ['before', 'after', 'alive'] as const) {
+        const idA = { pid: 401, startedAtMs: 1_000, launchNonce: `r24-A-${timing}` }
+        const idB = { pid: 402, startedAtMs: 2_000, launchNonce: `r24-B-${timing}` }
+        const childB = new EventEmitter()
+        watchLaunchedDaemonExit(childB, idB)
+        let step = 0
+        let spawner!: DaemonSpawner
+        spawner = new DaemonSpawner({
+          runtimeDir: dir,
+          launcher: async (_s, _t, _p, _n, _sig, _o, _c, _r, onIncumbentReplaced) => {
+            step++
+            if (step === 1) {
+              return {
+                launchNonce: idA.launchNonce,
+                observedIdentity: idA,
+                shutdown: async () => {}
+              }
+            }
+            onIncumbentReplaced?.(idA)
+            noteDaemonIncarnationObservedLive(spawner, idB)
+            throw new Error('adoption lease failed for B')
+          }
+        })
+        await spawner.ensureRunning()
+        const respawn = createCurrentDaemonRespawnHandler(spawner, () => idB)
+        await expect(respawn('stale_bundle')).rejects.toThrow('adoption lease failed for B')
+        warnSpy.mockClear()
+        trackSpy.mockClear()
+
+        const gate = Promise.withResolvers<void>()
+        const relayRestart = runCoalescedDaemonRestart({ relayOnly: true }, async () => {
+          await gate.promise
+          return { status: 'confirmation-required', killedCount: 0, adopted: idB }
+        })
+        if (timing === 'before') {
+          childB.emit('exit', 139, null)
+        }
+        await expect(respawn('daemon_died')).rejects.toBeInstanceOf(LocalPtyProviderChangedError)
+        if (timing === 'after') {
+          childB.emit('exit', 139, null)
+        }
+        expect(trackSpy).not.toHaveBeenCalled()
+        warnSpy.mockClear()
+        gate.resolve()
+        await relayRestart
+        await new Promise<void>((resolve) => setImmediate(resolve))
+
+        if (timing === 'alive') {
+          expect(trackSpy).not.toHaveBeenCalled()
+          expect(warnSpy).not.toHaveBeenCalled()
+        } else {
+          expect(trackSpy.mock.calls).toEqual([['died_respawn']])
+          expect(warnSpy).toHaveBeenCalledWith(
+            '[daemon] Daemon process died (pid 402, code 139) — respawning'
+          )
+          expect(takeLastDaemonExit(undefined, idB)).toBeNull()
+        }
+      }
+
+      // Throttled retry followed by code-139 exit before quit veto must flush B and consume exit 139.
+      const idTA = { pid: 501, startedAtMs: 1_000, launchNonce: 'r24-throttle-A' }
+      const idTB = { pid: 502, startedAtMs: 2_000, launchNonce: 'r24-throttle-B' }
+      const childTB = new EventEmitter()
+      watchLaunchedDaemonExit(childTB, idTB)
+      let tStep = 0
+      let tSpawner!: DaemonSpawner
+      tSpawner = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async (_s, _t, _p, _n, _sig, _o, _c, _r, onIncumbentReplaced) => {
+          tStep++
+          if (tStep === 1) {
+            return {
+              launchNonce: idTA.launchNonce,
+              observedIdentity: idTA,
+              shutdown: async () => {}
+            }
+          }
+          if (tStep === 2) {
+            onIncumbentReplaced?.(idTA)
+            noteDaemonIncarnationObservedLive(tSpawner, idTB)
+            throw new Error('adoption lease failed for TB')
+          }
+          throw new DaemonCrashLoopError({
+            allowed: false,
+            reason: 'crash_loop',
+            attemptsInWindow: 5,
+            retryAfterMs: 60_000
+          })
+        }
+      })
+      await tSpawner.ensureRunning()
+      const tRespawn = createCurrentDaemonRespawnHandler(tSpawner, () => idTB)
+      await expect(tRespawn('stale_bundle')).rejects.toThrow('adoption lease failed for TB')
+      warnSpy.mockClear()
+      trackSpy.mockClear()
+
+      markHostQuitPending()
+      await expect(tRespawn('daemon_died')).rejects.toBeInstanceOf(DaemonCrashLoopError)
+      childTB.emit('exit', 139, null)
+      expect(trackSpy).not.toHaveBeenCalled()
+      warnSpy.mockClear()
+      clearHostQuitPending()
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(trackSpy.mock.calls).toEqual([['died_respawn']])
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 502, code 139) — respawning'
+      )
+      expect(takeLastDaemonExit(undefined, idTB)).toBeNull()
+    } finally {
+      trackSpy.mockRestore()
       warnSpy.mockRestore()
     }
   })

@@ -63,6 +63,19 @@ export function promoteConfirmedUncertainPredecessors(
   tracker.uncertainPredecessors = stillUncertain
 }
 
+/** Re-enable flush eligibility for pending deaths that inherited it from an uncertain predecessor once abnormal exit arrives. */
+export function promoteEligibleAbnormalPending(tracker: DaemonDeathTracker): void {
+  for (const item of tracker.pending) {
+    if (
+      item.eligibleOnAbnormalExit === true &&
+      item.eligibleForFlush !== true &&
+      getDaemonExitClassification(exitMatchForIncarnation(item)) === 'abnormal'
+    ) {
+      item.eligibleForFlush = true
+    }
+  }
+}
+
 export function emitPendingReplacements(tracker: DaemonDeathTracker): void {
   if (tracker.pendingReplacements.length === 0) {
     return

@@ -216,12 +216,12 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       expectedOwner,
       {
         isCanceled: isRestartCanceled,
-        ownedLaunchNonce: recoveryNonce
+        ownedLaunchNonce: recoveryNonce,
+        onShutdownAccepted: () =>
+          noteDaemonIncarnationRetiredByRestart(currentSpawner, expectedOwner)
       }
     )
     if (primaryCleanup.cleaned) {
-      // A shutdown reply alone does not prove the endpoint retired.
-      noteDaemonIncarnationRetiredByRestart(currentSpawner, expectedOwner)
       endCurrentSessions()
       deferred.endProviderRelaysOfStoppedHost(primaryRelayHost)
     }

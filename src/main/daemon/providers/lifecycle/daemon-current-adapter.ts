@@ -38,6 +38,7 @@ import {
   emitPendingReplacements,
   markPendingEligibleForFlush,
   promoteConfirmedUncertainPredecessors,
+  promoteEligibleAbnormalPending,
   recheckAbnormalIncarnations
 } from './daemon-recovery-reconciliation'
 import { runIntentionalDaemonReplacement } from './daemon-replacement-settlement'
@@ -49,7 +50,9 @@ import {
 
 function hasEligiblePendingTelemetry(tracker: DaemonDeathTracker): boolean {
   return (
-    tracker.pending.some((item) => item.eligibleForFlush === true) ||
+    tracker.pending.some(
+      (item) => item.eligibleForFlush === true || item.eligibleOnAbnormalExit === true
+    ) ||
     tracker.pendingReplacements.length > 0 ||
     tracker.uncertainPredecessors.some((item) => item.eligibleForFlush === true)
   )
@@ -57,6 +60,7 @@ function hasEligiblePendingTelemetry(tracker: DaemonDeathTracker): boolean {
 
 function emitEligibleTelemetry(tracker: DaemonDeathTracker): void {
   promoteConfirmedUncertainPredecessors(tracker)
+  promoteEligibleAbnormalPending(tracker)
   emitPendingDeaths(tracker, { eligibleOnly: true })
   emitPendingReplacements(tracker)
 }
@@ -176,6 +180,7 @@ export function createCurrentDaemonRespawnHandler(
           ) {
             recordPendingDeath(tracker, observedAtCall)
           }
+          flushOrDeferEligibleTelemetry(tracker)
           throw new LocalPtyProviderChangedError()
         }
         const launchSignal = getHostDaemonLaunchSignal()

@@ -12,7 +12,27 @@ import {
   DaemonRequestTimeoutError
 } from '../protocol/daemon-errors'
 
+import type { OrphanedDaemonCleanupResult } from './daemon-spawner-types'
+
 export const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
+
+export function toUnackedExitResult(
+  waitStatus: 'exited' | 'replaced' | 'timeout',
+  exitedOutcome?: 'retired'
+): OrphanedDaemonCleanupResult {
+  if (waitStatus === 'exited') {
+    return {
+      cleaned: true,
+      killedCount: 0,
+      ...(exitedOutcome ? { idleOutcome: exitedOutcome } : {})
+    }
+  }
+  return {
+    cleaned: false,
+    killedCount: 0,
+    ...(waitStatus === 'replaced' ? { idleOutcome: 'replaced' as const } : {})
+  }
+}
 
 export function isIdleCleanupDisconnectError(error: unknown): boolean {
   if (error instanceof DaemonEndpointOwnershipError || error instanceof DaemonRequestTimeoutError) {

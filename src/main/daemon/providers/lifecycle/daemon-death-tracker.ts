@@ -7,8 +7,10 @@ import type { DaemonProcessHandle, DaemonSpawner } from '../../launch/daemon-spa
 import { trackDaemonRetired } from '../../observability/daemon-lifecycle-event'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import {
+  dropIncarnationFromQueues,
   incarnationFromIdentity,
   incarnationFromOwner,
+  markKeyRetired,
   pickNewerCandidate,
   sameObservedIncarnation,
   type DaemonDeathTracker,
@@ -16,9 +18,8 @@ import {
   type PendingReplacementTelemetry
 } from './daemon-incarnation-match'
 
-export type { DaemonDeathTracker, PendingReplacementTelemetry }
+export { markKeyRetired, type DaemonDeathTracker, type PendingReplacementTelemetry }
 
-const MAX_RETIRED_INCARNATIONS = 64
 const MAX_PENDING_DEATHS = 16
 
 const spawnerDeathTrackers = new WeakMap<DaemonSpawner, DaemonDeathTracker>()
@@ -41,30 +42,6 @@ export function getDeathTracker(spawner: DaemonSpawner): DaemonDeathTracker {
     spawnerDeathTrackers.set(spawner, tracker)
   }
   return tracker
-}
-
-export function markKeyRetired(tracker: DaemonDeathTracker, key: string | null): void {
-  if (!key) {
-    return
-  }
-  tracker.retiredKeys.delete(key)
-  tracker.retiredKeys.add(key)
-  while (tracker.retiredKeys.size > MAX_RETIRED_INCARNATIONS) {
-    const oldest = tracker.retiredKeys.values().next().value
-    if (oldest !== undefined) {
-      tracker.retiredKeys.delete(oldest)
-    }
-  }
-}
-
-function dropIncarnationFromQueues(tracker: DaemonDeathTracker, target: ObservedIncarnation): void {
-  tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, target))
-  tracker.uncertainPredecessors = tracker.uncertainPredecessors.filter(
-    (item) => !sameObservedIncarnation(item, target)
-  )
-  tracker.pendingReplacements = tracker.pendingReplacements.filter(
-    (item) => !item.incumbent || !sameObservedIncarnation(item.incumbent, target)
-  )
 }
 
 /** Revive a proven-live survivor or newly launched incarnation so its future real death is never suppressed. */
@@ -241,7 +218,12 @@ export function recordPendingDeath(
   if (!incarnation) {
     return
   }
-  // One telemetry disposition per incarnation: drop any uncertain or deferred-replacement entry.
+  // Preserve prior eligibility conditionally on abnormal exit before enforcing one disposition.
+  const priorUncertain = tracker.uncertainPredecessors.find((item) =>
+    sameObservedIncarnation(item, incarnation)
+  )
+  const inheritAbnormalEligibility =
+    priorUncertain?.eligibleForFlush === true || incarnation.eligibleOnAbnormalExit === true
   tracker.uncertainPredecessors = tracker.uncertainPredecessors.filter(
     (item) => !sameObservedIncarnation(item, incarnation)
   )
@@ -255,6 +237,9 @@ export function recordPendingDeath(
   if (existing) {
     existing.pid ??= incarnation.pid
     existing.eligibleForFlush = existing.eligibleForFlush || options?.eligibleForFlush === true
+    if (inheritAbnormalEligibility) {
+      existing.eligibleOnAbnormalExit = true
+    }
     if (incarnation.supersededKeys?.length) {
       existing.supersededKeys = [
         ...new Set([...(existing.supersededKeys ?? []), ...incarnation.supersededKeys])
@@ -262,7 +247,11 @@ export function recordPendingDeath(
     }
     return
   }
-  tracker.pending.push({ ...incarnation, eligibleForFlush: options?.eligibleForFlush === true })
+  tracker.pending.push({
+    ...incarnation,
+    eligibleForFlush: options?.eligibleForFlush === true,
+    ...(inheritAbnormalEligibility ? { eligibleOnAbnormalExit: true } : {})
+  })
   while (tracker.pending.length > MAX_PENDING_DEATHS) {
     const dropped = tracker.pending.shift()
     if (dropped) {

@@ -47,6 +47,7 @@ export type ObservedIncarnation = {
   identity: DaemonEndpointIdentity | null
   adopted: boolean
   eligibleForFlush?: boolean
+  eligibleOnAbnormalExit?: boolean
   supersededKeys?: string[]
 }
 
@@ -180,6 +181,35 @@ export function exitMatchForIncarnation(incarnation: ObservedIncarnation) {
     launchNonce: incarnation.nonce,
     startedAtMs: incarnation.startedAtMs
   }
+}
+
+const MAX_RETIRED_INCARNATIONS = 64
+
+export function markKeyRetired(tracker: DaemonDeathTracker, key: string | null): void {
+  if (!key) {
+    return
+  }
+  tracker.retiredKeys.delete(key)
+  tracker.retiredKeys.add(key)
+  while (tracker.retiredKeys.size > MAX_RETIRED_INCARNATIONS) {
+    const oldest = tracker.retiredKeys.values().next().value
+    if (oldest !== undefined) {
+      tracker.retiredKeys.delete(oldest)
+    }
+  }
+}
+
+export function dropIncarnationFromQueues(
+  tracker: DaemonDeathTracker,
+  target: ObservedIncarnation
+): void {
+  tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, target))
+  tracker.uncertainPredecessors = tracker.uncertainPredecessors.filter(
+    (item) => !sameObservedIncarnation(item, target)
+  )
+  tracker.pendingReplacements = tracker.pendingReplacements.filter(
+    (item) => !item.incumbent || !sameObservedIncarnation(item.incumbent, target)
+  )
 }
 
 export function recordUncertainPredecessor(
