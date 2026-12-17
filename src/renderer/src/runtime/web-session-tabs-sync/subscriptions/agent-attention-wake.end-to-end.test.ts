@@ -2,6 +2,7 @@
 // terminalAgentAttention client event wakes that host's parked session mirror, and the woken
 // inventory carries the edge to the notifier (#70636).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { tagRuntimeSubscriptionReplayResponse } from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
@@ -266,7 +267,7 @@ describe('agent attention while the window is minimized', () => {
     }
   )
 
-  async function scopedWake() {
+  async function startScopedWake() {
     const dispose = await minimizedAfter()
     const alert = (noticeId: string, previousNoticeId?: string) =>
       emitRuntimeClientWindowEvent(ENV_ID, {
@@ -284,6 +285,44 @@ describe('agent attention while the window is minimized', () => {
     await vi.advanceTimersByTimeAsync(0)
     const scoped = streams.at(-1)!
     expect(scoped.args.method).toBe('session.tabs.subscribe')
+    return { dispose, scoped }
+  }
+
+  it('keeps a wake pending until the host affirms the workspace contents', async () => {
+    const { dispose, scoped } = await startScopedWake()
+    scoped.onResponse({
+      id: 'unpublished',
+      ok: true,
+      result: {
+        type: 'snapshot',
+        ...makeSnapshot([], {
+          snapshotVersion: 0,
+          publicationEpoch: UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH
+        })
+      },
+      _meta: { runtimeId: RUNTIME_ID }
+    })
+    await vi.advanceTimersByTimeAsync(6_000)
+    const fallback = mirrorStreams()[2]
+    if (fallback) {
+      inventory(
+        fallback,
+        3,
+        surface({
+          state: 'waiting',
+          toolName: 'AskUserQuestion',
+          stateStartedAt: NOW + 11_000,
+          updatedAt: NOW + 11_000
+        })
+      )
+    }
+    await vi.advanceTimersByTimeAsync(4_000)
+    dispose()
+    expect(useAppStore.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('waiting')
+  })
+
+  async function scopedWake() {
+    const { dispose, scoped } = await startScopedWake()
     const row = surface({
       state: 'waiting',
       toolName: 'AskUserQuestion',

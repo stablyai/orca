@@ -1,3 +1,4 @@
+import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { carryBrowserInitializationReceipt } from '../tab-projection/browser-initialization-presentation'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -192,7 +193,9 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
           }
         )
       }
-      args.onProcessed?.(recovered.worktree)
+      if (hostSnapshotAffirmsWorktreeContents(recovered)) {
+        args.onProcessed?.(recovered.worktree)
+      }
     })
     .catch((error) => {
       if (isCurrent()) {
