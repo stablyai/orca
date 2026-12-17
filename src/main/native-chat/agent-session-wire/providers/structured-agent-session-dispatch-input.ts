@@ -52,9 +52,27 @@ export function refuseLiveInput(): never {
 // Never stored: every journal open returns an unhanded queued send to its cards.
 const liveBatchTurns = new WeakMap<AgentSessionJournal, Map<string, string>>()
 
-export function bindLiveBatchTurn(journal: AgentSessionJournal, id: string, turnId?: string) {
-  if (turnId !== undefined) {
-    liveBatchTurns.set(journal, (liveBatchTurns.get(journal) ?? new Map()).set(id, turnId))
+export function bindLiveBatchTurn(
+  journal: AgentSessionJournal,
+  id: string,
+  turnId?: string,
+  replace = false
+) {
+  if (turnId === undefined) {
+    if (replace) {
+      liveBatchTurns.delete(journal)
+    }
+    return
+  }
+  const bound = replace ? new Map<string, string>() : (liveBatchTurns.get(journal) ?? new Map())
+  liveBatchTurns.set(journal, bound.set(id, turnId))
+}
+
+export function unbindLiveBatchTurn(journal: AgentSessionJournal, id: string) {
+  const bound = liveBatchTurns.get(journal)
+  bound?.delete(id)
+  if (bound?.size === 0) {
+    liveBatchTurns.delete(journal)
   }
 }
 
@@ -64,10 +82,9 @@ export async function withLiveBatchTurn<T, S extends { clientMessageId: string }
   submission: S,
   run: (submission: S & { liveTurnId?: string }) => Promise<T>
 ): Promise<T> {
-  const bound = liveBatchTurns.get(journal)
-  const liveTurnId = bound?.get(submission.clientMessageId)
+  const liveTurnId = liveBatchTurns.get(journal)?.get(submission.clientMessageId)
   const result = await run(liveTurnId === undefined ? submission : { ...submission, liveTurnId })
-  bound?.delete(submission.clientMessageId)
+  unbindLiveBatchTurn(journal, submission.clientMessageId)
   return result
 }
 

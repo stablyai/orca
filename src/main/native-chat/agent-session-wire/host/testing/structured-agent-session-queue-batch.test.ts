@@ -360,11 +360,8 @@ it('binds the ordered sources and one durable receipt to the requested turn', as
   const replacement = { ...batch, liveTurnId: 'another' }
   expect(queueBatchAttempt(replacement, attempt, hostTestOperationId).operationId).not.toBe(id)
   const request = batchRequest(rig!, batch, id)
-  expect(await request()).toMatchObject({
-    ok: true,
-    replayed: false,
-    value: { clientMessageId: id }
-  })
+  const accepted = (replayed: boolean) => ({ ok: true, replayed, value: { clientMessageId: id } })
+  expect(await request()).toMatchObject(accepted(false))
   await eventually(() => expect(rig!.dispatch).toHaveBeenCalledTimes(2))
   expect(rig!.dispatch.mock.calls[1]![0].body.blocks).toEqual([
     { type: 'text', text: 'Queued #1\n\none\n\n---\n\nQueued #2\n\ntwo' }
@@ -372,25 +369,24 @@ it('binds the ordered sources and one durable receipt to the requested turn', as
   await rig!.settleAccepted(id, 'batch')
   await finish()
   await rig!.restartHostProcess()
-  expect(await request()).toMatchObject({
-    ok: true,
-    replayed: true,
-    value: { clientMessageId: id }
-  })
+  expect(await request()).toMatchObject(accepted(true))
   expect(await sendAll(replacement, id)).toMatchObject({
     ok: false,
     refusal: { code: 'agent_session_operation_conflict' }
   })
   await withTestAgentSessionDatabase(rig!.root, (db) => {
-    expect(
-      db
-        .prepare(`SELECT json_extract(facts_json, '$.admission.batchMessageIds') AS sources,
-      (SELECT count(*) FROM agent_session_operations WHERE operation_id=?) AS receipts
-      FROM journal_submission_attempts WHERE message_id=?`)
-        .all(id, id)
-    ).toEqual([{ sources: JSON.stringify(batch.messageIds), receipts: 1 }])
+    const sql =
+      "SELECT json_extract(facts_json,'$.admission.batchMessageIds') AS sources,(SELECT count(*) FROM agent_session_operations WHERE operation_id=?) AS receipts FROM journal_submission_attempts WHERE message_id=?"
+    expect(db.prepare(sql).all(id, id)).toEqual([
+      { sources: JSON.stringify(batch.messageIds), receipts: 1 }
+    ])
   })
   expect(rig!.dispatch).toHaveBeenCalledTimes(2)
+})
+
+const refused = (reason: keyof typeof QUEUE_BATCH_BLOCK_COPY) => ({
+  ok: false,
+  refusal: { message: QUEUE_BATCH_BLOCK_COPY[reason] }
 })
 
 it('rejects a replaced turn at the same fence and revision and rejects a reordered list', async () => {
@@ -398,75 +394,87 @@ it('rejects a replaced turn at the same fence and revision and rejects a reorder
   const batch = await liveBatch()
   await leaveUnfinishedWork(rig!)
   expect(await snapshot()).toEqual({ revision: batch.revision, messageIds: batch.messageIds })
-  for (const stale of [
-    batch,
-    { ...batch, liveTurnId: 'unfinished', messageIds: batch.messageIds.toReversed() }
-  ]) {
-    expect(await sendAll(stale)).toMatchObject({
-      ok: false,
-      refusal: { message: 'The queue changed. Check the latest messages and try again.' }
-    })
+  const reordered = {
+    ...batch,
+    liveTurnId: 'unfinished',
+    messageIds: batch.messageIds.toReversed()
+  }
+  for (const stale of [batch, reordered]) {
+    expect(await sendAll(stale)).toMatchObject(refused('changed'))
   }
   expect(await sendAll({ ...batch, liveTurnId: 'unfinished' })).toMatchObject({ ok: true })
 })
 
-it.each([
-  ['command', 'unavailable'],
-  ['model', 'settings'],
-  ['other', 'settings'],
-  ['mixed', 'settings'],
-  ['edit', 'editing'],
-  ['approval', 'prompt'],
-  ['stop', 'stopping'],
-  ['detached', 'unavailable'],
-  ['opening', 'unavailable'],
-  ['bound card', 'changed'],
-  ['owed', 'unavailable']
-] as const)('keeps every source when a live batch is blocked by %s', async (scenario, reason) => {
-  const turnId = scenario === 'command' ? 'compact:fixture' : 'running-turn'
-  await seedQueue(
-    ['one', 'two'].map(hostTestMessage),
-    (index) => ({
-      ...(scenario === 'model' ? { options: { model: 'different' } } : {}),
-      ...(scenario === 'other' || (scenario === 'mixed' && index === 1)
-        ? { targetSelection: { agent: 'claude' } }
-        : {}),
-      ...(scenario === 'bound card' && index === 1 ? { steerIntoTurnItemId: 'previous' } : {})
-    }),
-    { hostDeps: { isProviderSwitchReleased: () => true } },
-    turnId,
-    scenario === 'owed'
-  )
-  const session = rig!.host.collaboratorsForTests().sessions.get(SESSION)!
-  if (scenario === 'edit') {
-    const first = (await journal().queuedMessages.list())[0]!
-    await journal().queuedMessages.editLeases.acquire(
-      { callerKey: 'other', editId: 'held' },
-      { messageId: first.messageId, fingerprint: first.fingerprint }
-    )
-  }
-  if (scenario === 'approval') {
-    await leaveUnfinishedWork(rig!, { prompt: true })
-  }
-  if (scenario === 'stop') {
-    await journal().appendStopEvent({ reason: 'user-stop', turnId }, 1)
-  }
-  const batch = await liveBatch(scenario === 'approval' ? 'unfinished' : turnId)
-  if (scenario === 'detached') {
-    vi.spyOn(relays, 'providerRelayMayKeepChat').mockReturnValue(true)
-    vi.spyOn(relays, 'providerRelayRunLiveness').mockResolvedValue('unknown')
-    session.child = null
-  }
-  if (scenario === 'opening') {
-    session.child!.phase = 'starting'
-  }
-  const before = await journal().queuedMessages.list()
-  expect(await sendAll(batch)).toMatchObject({
-    ok: false,
-    refusal: { message: QUEUE_BATCH_BLOCK_COPY[reason] }
+it('unbinds a refused live batch before the same operation id retries idle', async () => {
+  const finish = await seedQueue(['one', 'two'].map(hostTestMessage))
+  const id = hostTestOperationId()
+  expect(await sendAll(await liveBatch('stale'), id)).toMatchObject(refused('changed'))
+  await finish()
+  expect(await sendAll(await snapshot(), id)).toMatchObject({
+    ok: true,
+    value: { clientMessageId: id }
   })
-  expect(await journal().queuedMessages.list()).toEqual(before)
+  await eventually(() => expect(rig!.dispatch).toHaveBeenCalledTimes(2))
+  expect(rig!.dispatch.mock.calls[1]![0].liveTurnId).toBeUndefined()
 })
+
+const blockCopy = (scenario: string): keyof typeof QUEUE_BATCH_BLOCK_COPY =>
+  scenario === 'model' || scenario === 'other' || scenario === 'mixed'
+    ? 'settings'
+    : scenario === 'edit'
+      ? 'editing'
+      : scenario === 'approval'
+        ? 'prompt'
+        : scenario === 'stop'
+          ? 'stopping'
+          : scenario === 'bound card'
+            ? 'changed'
+            : 'unavailable'
+it.each('command,model,other,mixed,edit,approval,stop,detached,opening,bound card,owed'.split(','))(
+  'keeps every source when a live batch is blocked by %s',
+  async (scenario) => {
+    const turnId = scenario === 'command' ? 'compact:fixture' : 'running-turn'
+    await seedQueue(
+      ['one', 'two'].map(hostTestMessage),
+      (index) => ({
+        ...(scenario === 'model' ? { options: { model: 'different' } } : {}),
+        ...(scenario === 'other' || (scenario === 'mixed' && index === 1)
+          ? { targetSelection: { agent: 'claude' } }
+          : {}),
+        ...(scenario === 'bound card' && index === 1 ? { steerIntoTurnItemId: 'previous' } : {})
+      }),
+      { hostDeps: { isProviderSwitchReleased: () => true } },
+      turnId,
+      scenario === 'owed'
+    )
+    const session = rig!.host.collaboratorsForTests().sessions.get(SESSION)!
+    if (scenario === 'edit') {
+      const { messageId, fingerprint } = (await journal().queuedMessages.list())[0]!
+      await journal().queuedMessages.editLeases.acquire(
+        { callerKey: 'other', editId: 'held' },
+        { messageId, fingerprint }
+      )
+    }
+    if (scenario === 'approval') {
+      await leaveUnfinishedWork(rig!, { prompt: true })
+    }
+    if (scenario === 'stop') {
+      await journal().appendStopEvent({ reason: 'user-stop', turnId }, 1)
+    }
+    const batch = await liveBatch(scenario === 'approval' ? 'unfinished' : turnId)
+    if (scenario === 'detached') {
+      vi.spyOn(relays, 'providerRelayMayKeepChat').mockReturnValue(true)
+      vi.spyOn(relays, 'providerRelayRunLiveness').mockResolvedValue('unknown')
+      session.child = null
+    }
+    if (scenario === 'opening') {
+      session.child!.phase = 'starting'
+    }
+    const before = await journal().queuedMessages.list()
+    expect(await sendAll(batch)).toMatchObject(refused(blockCopy(scenario)))
+    expect(await journal().queuedMessages.list()).toEqual(before)
+  }
+)
 
 it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi retry'.split(','))(
   'keeps an admitted batch bound through enqueue when the turn or reply is %s',
@@ -494,6 +502,7 @@ it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi 
       if (scenario === 'Pi settling' || retry) {
         const settled = Promise.withResolvers<Awaited<ReturnType<typeof dispatchPiRpcMessage>>>()
         const lane = { openTurnId: batch.liveTurnId }
+        const noop = () => {}
         const turns = new PiRpcTurns({
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adopted turn remains open while the idle observation is held.
           lane: lane as PiRpcSession['lane'],
@@ -501,14 +510,18 @@ it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi 
           request: () => new Promise(() => {}),
           send: async () => {
             writes.push('prompt')
-            const error = 'No API key found for Pi'
-            turns.receive({ type: 'response', command: 'prompt', success: false, error })
+            turns.receive({
+              type: 'response',
+              command: 'prompt',
+              success: false,
+              error: 'No API key found for Pi'
+            })
             turns.receive({ type: 'agent_settled' })
           },
           settled: (_, outcome) => settled.resolve(outcome),
-          idle: () => {},
+          idle: noop,
           showsIdleRow: () => false,
-          failed: () => {}
+          failed: noop
         })
         turns.markAdopted(batch.liveTurnId)
         const session = {
@@ -518,56 +531,50 @@ it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi 
           optionProof: { current: new Map() },
           submit: turns.submit.bind(turns)
         }
+        const piInput = retry
+          ? input
+          : { ...input, beforeDispatch: async () => turns.receive({ type: 'agent_settled' }) }
         const outcome = await dispatchPiRpcMessage(
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: text-only dispatch uses the real turn and prompt queues without a child.
           session as unknown as PiRpcSession,
-          retry
-            ? input
-            : { ...input, beforeDispatch: async () => turns.receive({ type: 'agent_settled' }) },
+          piInput,
           recordingStructuredAgentSessionLogger().logger,
           () => true
         )
         return outcome.state === 'admitted' ? settled.promise : outcome
       }
       const activeTurnIds = new Set([scenario === 'provider changed' ? 'B' : batch.liveTurnId])
-      return dispatchCodexTurn(
-        {
-          threadId: 'thread',
-          options: new Map(),
-          activeTurnIds,
-          dispatchEchoes: createCodexDispatchEchoes(),
-          turnOpenWaits: createCodexTurnOpenWaits(),
-          connection: {
-            request: async (method, params) => {
-              writes.push([method, params?.expectedTurnId])
-              activeTurnIds.clear()
-              activeTurnIds.add('B')
-              if (scenario === 'lost') {
-                throw new Error('transport lost')
-              }
-              throw new CodexAppServerRequestError(method, -32600, 'turn replaced', undefined)
-            }
-          }
-        },
-        input,
-        undefined
-      )
+      const request = async (method: string, params?: { expectedTurnId?: string }) => {
+        writes.push([method, params?.expectedTurnId])
+        activeTurnIds.clear()
+        activeTurnIds.add('B')
+        throw scenario === 'lost'
+          ? new Error('transport lost')
+          : new CodexAppServerRequestError(method, -32600, 'turn replaced', undefined)
+      }
+      const codex = {
+        threadId: 'thread',
+        options: new Map(),
+        activeTurnIds,
+        dispatchEchoes: createCodexDispatchEchoes(),
+        turnOpenWaits: createCodexTurnOpenWaits(),
+        connection: { request }
+      }
+      return dispatchCodexTurn(codex, input, undefined)
     })
     expect(await sendAll(batch, id)).toMatchObject({ ok: true })
     await expectPreviousOrcaOpens(id)
     const lost = scenario === 'lost'
-    await eventually(async () =>
-      expect(await rig!.submission(id)).toMatchObject(
-        lost
-          ? { dispatchState: 'unknown' }
-          : { dispatchState: 'rejected', rejection: { neverReachedAgent: true } }
-      )
-    )
+    const outcome = lost
+      ? { dispatchState: 'unknown' }
+      : { dispatchState: 'rejected', rejection: { neverReachedAgent: true } }
+    await eventually(async () => expect(await rig!.submission(id)).toMatchObject(outcome))
     const expected = lost || scenario === 'refused' ? [['turn/steer', batch.liveTurnId]] : []
     expect(writes).toEqual(scenario === 'Pi retry' ? ['prompt'] : expected)
-    expect(await rig!.drafts()).toEqual(
-      lost ? [] : batch.messageIds.map((messageId) => ({ messageId, state: 'returned' }))
-    )
+    const drafts = lost
+      ? []
+      : batch.messageIds.map((messageId) => ({ messageId, state: 'returned' }))
+    expect(await rig!.drafts()).toEqual(drafts)
     expect(rig!.host.collaboratorsForTests().sessions.get(SESSION)!.child).toBe(child)
   }
 )

@@ -16,7 +16,10 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
-import { bindLiveBatchTurn } from '../providers/structured-agent-session-dispatch-input'
+import {
+  bindLiveBatchTurn,
+  unbindLiveBatchTurn
+} from '../providers/structured-agent-session-dispatch-input'
 import { openForWrite } from '../operations/structured-agent-session-send-preparation'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
@@ -129,30 +132,38 @@ export function sendAllQueuedStructuredAgentMessages(
         }
       }
       bindLiveBatchTurn(ctx.journal, clientMessageId, batch.liveTurnId)
-      await ctx.journal.appendQueueBatch(
-        batch,
-        clientMessageId,
-        ctx.fence,
-        (): JournalBatchAuthority => {
-          if (batch.liveTurnId === undefined) {
-            return captureHostStructuredAgentSessionWork(
-              { store: context.deps.store, sessions: context.sessions },
+      try {
+        await ctx.journal.appendQueueBatch(
+          batch,
+          clientMessageId,
+          ctx.fence,
+          (): JournalBatchAuthority => {
+            if (batch.liveTurnId === undefined) {
+              return captureHostStructuredAgentSessionWork(
+                { store: context.deps.store, sessions: context.sessions },
+                ctx.sessionId,
+                ctx.journal
+              )
+            }
+            const { authority, ...live } = captureQueuedLiveSelection(
+              context,
               ctx.sessionId,
-              ctx.journal
+              ctx.journal,
+              stopping,
+              context.deps.store.getRecord(ctx.sessionId)?.provider
             )
-          }
-          const { authority, ...live } = captureQueuedLiveSelection(
-            context,
-            ctx.sessionId,
-            ctx.journal,
-            stopping,
-            context.deps.store.getRecord(ctx.sessionId)?.provider
-          )
-          return { ...authority, live }
-        },
-        ctx.operationReceipt,
-        picksApply
-      )
+            return { ...authority, live }
+          },
+          ctx.operationReceipt,
+          picksApply
+        )
+      } catch (error) {
+        if (batch.liveTurnId !== undefined && !ctx.operationReceipt?.isCommitted()) {
+          unbindLiveBatchTurn(ctx.journal, clientMessageId)
+        }
+        throw error
+      }
+      bindLiveBatchTurn(ctx.journal, clientMessageId, batch.liveTurnId, true)
       return { ok: true, value: { clientMessageId } }
     },
     replay: (_ctx, _outcome, receipt) =>

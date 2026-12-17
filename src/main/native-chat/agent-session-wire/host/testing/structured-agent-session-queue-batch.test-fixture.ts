@@ -23,23 +23,15 @@ export async function openBatchTurn(
   if (!owed) {
     await current.settleAccepted(opening, 'opening')
   }
-  const identity = { provider: 'codex' as const, threadId: THREAD, turnId, ordinal: 0 }
-  const turn = {
-    kind: 'turn' as const,
-    turnId,
-    userItemId: agentJournalSubmissionKey(opening),
-    startedAt: HOST_TEST_NOW
-  }
-  const placement = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  await current.journal().appendItem(identity, { ...turn, state: 'running' }, placement)
+  const id = { provider: 'codex' as const, threadId: THREAD, turnId, ordinal: 0 }
+  const userItemId = agentJournalSubmissionKey(opening)
+  const turn = { kind: 'turn' as const, turnId, userItemId, startedAt: HOST_TEST_NOW }
+  const place = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  const journal = current.journal()
+  await journal.appendItem(id, { ...turn, state: 'running' }, place)
+  const done = { ...turn, state: 'completed' as const, completedAt: HOST_TEST_NOW + 1 }
   return (outcome: 'success' | 'failure' = 'failure') =>
-    current
-      .journal()
-      .appendItem(
-        identity,
-        { ...turn, state: 'completed', completedAt: HOST_TEST_NOW + 1, outcome },
-        placement
-      )
+    journal.appendItem(id, { ...done, outcome }, place)
 }
 
 export function batchRequest(
@@ -47,9 +39,10 @@ export function batchRequest(
   batch: AgentSessionQueueBatch,
   id = hostTestOperationId()
 ) {
+  const expectedRuntimeFence = current.store.getConversation(SESSION)!.currentFence
   const envelope = {
     ...current.envelope({ batch }, 'agentSession.queuedMessagesSendAll', id),
-    expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
+    expectedRuntimeFence
   }
   const params = QueuedMessagesSendAllParams.parse({ envelope, batch })
   return () => current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, params)

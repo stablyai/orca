@@ -108,31 +108,35 @@ it.each([51, 510])(
   }
 )
 
+async function withRig(
+  run: (rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>>) => Promise<void>
+) {
+  const rig = await createQueuedMessageTestRig()
+  try {
+    await run(rig)
+  } finally {
+    vi.restoreAllMocks()
+    await rig.dispose()
+  }
+}
+
+const opIds = (count: number) => Array.from({ length: count }, () => hostTestOperationId())
+
 it.each([2, 51])(
   'dispatches %i live sources in one submission and adds no writes, submissions, interrupts or dispatches on warm replay',
-  async (count) => {
-    const rig = await createQueuedMessageTestRig()
-    try {
+  (count) =>
+    withRig(async (rig) => {
       await openBatchTurn(rig)
-      const journal = rig.journal()
-      const messageIds = Array.from({ length: count }, () => hostTestOperationId())
+      const messageIds = opIds(count)
       const { revision } = await queueBatchCards(rig, messageIds)
       const id = hostTestOperationId()
       const request = batchRequest(rig, { liveTurnId: 'running-turn', revision, messageIds }, id)
-      const writes = vi.spyOn(journal, 'write')
-      rig.dispatch.mockClear()
-      rig.cancelTurn.mockClear()
-      rig.interruptTurn.mockClear()
+      const writes = vi.spyOn(rig.journal(), 'write')
+      ;[rig.dispatch, rig.cancelTurn, rig.interruptTurn].forEach((fn) => fn.mockClear())
+      const sql =
+        "SELECT json_array_length(e.changes_json,'$.cards') AS sources FROM journal_events e JOIN journal_submission_attempts a ON a.session_id=e.session_id AND a.epoch=e.epoch AND a.attempt_sequence=e.sequence WHERE a.message_id=?"
       const counts = async () => {
-        const events = await withTestAgentSessionDatabase(rig.root, (db) =>
-          db
-            .prepare(`
-        SELECT json_array_length(e.changes_json,'$.cards') AS sources
-        FROM journal_events e JOIN journal_submission_attempts a
-        ON a.session_id=e.session_id AND a.epoch=e.epoch AND a.attempt_sequence=e.sequence
-        WHERE a.message_id=?`)
-            .all(id)
-        )
+        const events = await withTestAgentSessionDatabase(rig.root, (db) => db.prepare(sql).all(id))
         return [
           writes.mock.calls.filter(([op]) => op.kind === 'queue-batch').length,
           events.length,
@@ -148,133 +152,96 @@ it.each([2, 51])(
       expect(first).toEqual([1, 1, 1, 0, count])
       expect(await request()).toMatchObject({ ok: true, replayed: true })
       expect((await counts()).map((n, i) => n - first[i]!)).toEqual([0, 0, 0, 0, 0])
-    } finally {
-      await rig.dispose()
-    }
-  }
+    })
 )
 
 const CHILD = { closing: false, stopping: false, acquisitionGeneration: 'generation-1', fence: 1 }
-it.each([51, 510])(
-  'skips decoding and hashing %i cards for stale or unavailable turns',
-  async (count) => {
-    const rig = await createQueuedMessageTestRig()
-    try {
-      await openBatchTurn(rig)
-      const journal = rig.journal()
-      const messageIds = Array.from({ length: count }, () => hostTestOperationId())
-      const { revision } = await queueBatchCards(rig, messageIds)
-      const batch = { revision, messageIds, liveTurnId: 'running-turn' }
-      const { sessions } = rig.host.collaboratorsForTests()
-      const authority = captureHostStructuredAgentSessionWork(
-        { store: rig.store, sessions },
-        SESSION,
-        journal
-      )
-      const target = {
-        sessionId: SESSION,
-        epoch: journal.cursor().epoch,
-        ownerToken: authority.handle
-      }
-      await withTestAgentSessionDatabase(rig.root, (db) => {
-        const decoded = vi.spyOn(queueRows, 'readJournalDomainQueueRow')
-        const hashed = vi.spyOn(sends, 'agentSessionSendBodyFingerprint')
-        const reads = () => [decoded.mock.calls.length, hashed.mock.calls.length]
-        const admit = (request: typeof batch, ready = true) =>
-          admitJournalQueueBatch(
-            db,
-            target,
-            {
-              kind: 'queue-batch',
-              batch: request,
-              clientMessageId: hostTestOperationId(),
-              fence: 1
-            },
-            {
-              identity: journal.identity,
-              send: {
-                ...authority,
-                live: {
-                  child: { ...CHILD, ready },
-                  steering: { kind: 'other' }
-                }
-              }
-            },
-            HOST_TEST_NOW
-          )
-        expect(() => admit({ ...batch, liveTurnId: 'stale' })).toThrow()
-        expect(() => admit(batch, false)).toThrow()
-        expect(reads()).toEqual([0, 0])
-        expect(() => admit({ ...batch, revision: 'stale' })).toThrow()
-        expect(() => admit({ ...batch, messageIds: messageIds.toReversed() })).toThrow()
-        expect(admit(batch).rows).toHaveLength(count)
-        expect(reads()).toEqual([3 * count, 3 * count + 1])
-      })
-    } finally {
-      vi.restoreAllMocks()
-      await rig.dispose()
+it.each([51, 510])('skips decoding and hashing %i cards for stale or unavailable turns', (count) =>
+  withRig(async (rig) => {
+    await openBatchTurn(rig)
+    const journal = rig.journal()
+    const messageIds = opIds(count)
+    const { revision } = await queueBatchCards(rig, messageIds)
+    const batch = { revision, messageIds, liveTurnId: 'running-turn' }
+    const deps = { store: rig.store, sessions: rig.host.collaboratorsForTests().sessions }
+    const authority = captureHostStructuredAgentSessionWork(deps, SESSION, journal)
+    const target = {
+      sessionId: SESSION,
+      epoch: journal.cursor().epoch,
+      ownerToken: authority.handle
     }
-  }
+    await withTestAgentSessionDatabase(rig.root, (db) => {
+      const decoded = vi.spyOn(queueRows, 'readJournalDomainQueueRow')
+      const hashed = vi.spyOn(sends, 'agentSessionSendBodyFingerprint')
+      const reads = () => [decoded.mock.calls.length, hashed.mock.calls.length]
+      const admit = (request: typeof batch, ready = true) => {
+        const op = {
+          kind: 'queue-batch' as const,
+          batch: request,
+          clientMessageId: hostTestOperationId(),
+          fence: 1
+        }
+        const live = { child: { ...CHILD, ready }, steering: { kind: 'other' as const } }
+        return admitJournalQueueBatch(
+          db,
+          target,
+          op,
+          { identity: journal.identity, send: { ...authority, live } },
+          HOST_TEST_NOW
+        )
+      }
+      expect(() => admit({ ...batch, liveTurnId: 'stale' })).toThrow()
+      expect(() => admit(batch, false)).toThrow()
+      expect(reads()).toEqual([0, 0])
+      expect(() => admit({ ...batch, revision: 'stale' })).toThrow()
+      expect(() => admit({ ...batch, messageIds: messageIds.toReversed() })).toThrow()
+      expect(admit(batch).rows).toHaveLength(count)
+      expect(reads()).toEqual([3 * count, 3 * count + 1])
+    })
+  })
 )
 
 it.each([10, 100])(
   'refuses live requests across %i cold chats without journal opens or relay probes',
-  async (count) => {
-    const rig = await createQueuedMessageTestRig()
-    try {
-      const ids = Array.from({ length: count }, () => hostTestOperationId())
+  (count) =>
+    withRig(async (rig) => {
+      const ids = opIds(count)
       for (const sessionId of ids) {
-        const envelope = {
-          ...rig.envelope({}, 'agentSession.attach', hostTestOperationId(), sessionId),
-          expectedRuntimeFence: null
-        }
-        expect(
-          await rig.host.attach(
-            QUEUED_RIG_CALLER,
-            hostTestAttachParams(null, {
-              envelope,
-              providerHandle: { kind: 'codex', threadId: sessionId }
-            })
-          )
-        ).toMatchObject({ ok: true })
+        const env = rig.envelope({}, 'agentSession.attach', hostTestOperationId(), sessionId)
+        const params = hostTestAttachParams(null, {
+          envelope: { ...env, expectedRuntimeFence: null },
+          providerHandle: { kind: 'codex', threadId: sessionId }
+        })
+        expect(await rig.host.attach(QUEUED_RIG_CALLER, params)).toMatchObject({ ok: true })
       }
       await rig.restartHostProcess()
       const opens = vi.spyOn(JournalSqlDatabase.prototype, 'openSession')
       vi.spyOn(relays, 'providerRelayMayKeepChat').mockReturnValue(true)
       const probes = vi.spyOn(relays, 'providerRelayRunLiveness').mockResolvedValue('unknown')
       const batch = { revision: 'old', messageIds: ['a', 'b'], liveTurnId: 'old' }
-      const results: Awaited<ReturnType<typeof rig.host.queuedMessagesSendAll>>[] = []
+      const refusal = { ok: false, refusal: { message: QUEUE_BATCH_BLOCK_COPY.unavailable } }
       for (const sessionId of ids) {
-        const envelope = rig.envelope(
+        const env = rig.envelope(
           { batch },
           'agentSession.queuedMessagesSendAll',
           hostTestOperationId(),
           sessionId
         )
-        results.push(await rig.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, { batch, envelope }))
+        expect(
+          await rig.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, { batch, envelope: env })
+        ).toMatchObject(refusal)
       }
       expect([opens.mock.calls.length, probes.mock.calls.length]).toEqual([0, 0])
-      for (const result of results) {
-        expect(result).toMatchObject({
-          ok: false,
-          refusal: { message: QUEUE_BATCH_BLOCK_COPY.unavailable }
-        })
-      }
-    } finally {
-      vi.restoreAllMocks()
-      await rig.dispose()
-    }
-  }
+    })
 )
 
 it.each([10, 100])('visits and transfers zero of %i catalog models for live steering', (count) => {
   let visits = 0
-  const models = Array.from({ length: count }, (_, index) => ({
+  const models = Array.from({ length: count }, (_, i) => ({
     get id() {
-      visits++
-      return String(index)
+      return (visits++, String(i))
     },
-    name: String(index)
+    name: String(i)
   }))
   const binding = { fence: 1, acquisitionGeneration: 'g' }
   const session = {
@@ -301,20 +268,16 @@ it.each([2, 51, 510])('bounds JSON encoding before joining %i oversized cards', 
   const body = hostTestMessage('a'.repeat(count === 2 ? 150000 : Math.floor(980000 / count)))
   const cards = Array.from({ length: count }, () => ({
     get body() {
-      reads++
-      return body
+      return (reads++, body)
     }
   }))
   const stringify = vi.spyOn(JSON, 'stringify')
   try {
     expect(() => combinedQueueBody(cards)).toThrow()
     expect(reads).toBeLessThanOrEqual(Math.ceil(count * 0.3) + 1)
-    expect(
-      stringify.mock.calls.some(
-        ([value]) =>
-          Array.isArray(value) && value.some((block) => block.text?.length > MAX_PROMPT_BYTES)
-      )
-    ).toBe(false)
+    const oversized = ([v]: unknown[]) =>
+      Array.isArray(v) && v.some((b) => b.text?.length > MAX_PROMPT_BYTES)
+    expect(stringify.mock.calls.some(oversized)).toBe(false)
   } finally {
     stringify.mockRestore()
   }
