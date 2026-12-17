@@ -208,11 +208,16 @@ describe('a pinned terminal in every POSIX shell', () => {
         const script = [
           fn,
           'claude --resume s',
-          `printf '%s' '${homeC}' > '${pointer}'`,
+          'printf %s "$ORCA_TEST_NEXT_HOME" > "$ORCA_TEST_POINTER"',
           'claude'
         ].join('\n')
         const result = spawnSync(path!, ['-c', script], {
-          env: pinnedEnv(pointer, homeB, pin, { HOME: root, PATH: posixPath(bin) }),
+          env: pinnedEnv(pointer, homeB, pin, {
+            HOME: root,
+            PATH: posixPath(bin),
+            ORCA_TEST_POINTER: pointer,
+            ORCA_TEST_NEXT_HOME: homeC
+          }),
           encoding: 'utf8'
         })
         expect(result.stderr).toBe('')
@@ -248,8 +253,8 @@ describe('a pinned terminal whose startup files export the user’s own folder a
       const header = "'Authorization: Bearer startup'"
       const exportOwn =
         name === 'fish'
-          ? `set -gx CLAUDE_CONFIG_DIR '${own}'; set -gx ANTHROPIC_API_KEY startup-key; set -gx ANTHROPIC_CUSTOM_HEADERS ${header}`
-          : `export CLAUDE_CONFIG_DIR='${own}' ANTHROPIC_API_KEY=startup-key ANTHROPIC_CUSTOM_HEADERS=${header}`
+          ? `set -gx CLAUDE_CONFIG_DIR "$ORCA_CLAUDE_USER_CONFIG_DIR"; set -gx ANTHROPIC_API_KEY startup-key; set -gx ANTHROPIC_CUSTOM_HEADERS ${header}`
+          : `export CLAUDE_CONFIG_DIR="$ORCA_CLAUDE_USER_CONFIG_DIR" ANTHROPIC_API_KEY=startup-key ANTHROPIC_CUSTOM_HEADERS=${header}`
       const result = spawnSync(path!, ['-c', [fn, exportOwn, 'claude'].join('\n')], {
         env: pinnedEnv(
           pointer,
@@ -345,13 +350,15 @@ describe('a pinned terminal in Windows shells', () => {
     const env = pinnedEnv(pointer, homeB, pin, {
       ...ambient,
       PATH: `${bin};${system32}`,
+      ORCA_TEST_POINTER: pointer,
+      ORCA_TEST_NEXT_HOME: homeC,
       ...(profileExport ? { ORCA_CLAUDE_USER_CONFIG_DIR: profileExport } : {})
     })
     const script = [
       getPowerShellAgentWrappers(),
-      ...(profileExport ? [`$env:CLAUDE_CONFIG_DIR = '${profileExport}'`] : []),
+      ...(profileExport ? ['$env:CLAUDE_CONFIG_DIR = $env:ORCA_CLAUDE_USER_CONFIG_DIR'] : []),
       'claude --resume s',
-      `Set-Content -NoNewline -LiteralPath '${pointer}' -Value '${homeC}'`,
+      'Set-Content -NoNewline -LiteralPath $env:ORCA_TEST_POINTER -Value $env:ORCA_TEST_NEXT_HOME',
       'claude'
     ].join('\n')
     const result =
