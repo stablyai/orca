@@ -27,6 +27,7 @@ export type PaneRestartSession = {
   /** The window asked for an open prompt editor before it sent this restart. */
   promptEditorChecked?: true
   claudeResumeFolder?: ClaudeResumeFolder
+  extraLaunchEnv?: Record<string, string>
 }
 
 export type AgentPaneRestartRefusal =

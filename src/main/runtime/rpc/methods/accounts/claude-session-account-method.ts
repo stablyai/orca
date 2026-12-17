@@ -1,0 +1,9 @@
+import { ClaudeSessionAccountParams } from '../../../../../shared/rpc-contract/accounts/accounts-params'
+import { defineMethod, notShared } from '../../core'
+
+export const CLAUDE_SESSION_ACCOUNT_METHOD = defineMethod({
+  name: 'accounts.claudeSessionAccount',
+  ...notShared('accounts-admin'),
+  params: ClaudeSessionAccountParams,
+  handler: async (params, { runtime }) => runtime.describeClaudeSessionAccount(params.paneKey)
+})

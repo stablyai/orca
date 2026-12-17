@@ -226,7 +226,9 @@ export class PaneRestartAttempt {
         }
       },
       command: command.command,
-      env: command.env,
+      env: this.session.extraLaunchEnv
+        ? { ...command.env, ...this.session.extraLaunchEnv }
+        : command.env,
       startupCommandDelivery: command.startupCommandDelivery,
       ...(followup && { startupFollowup: this.startupFollowup(followup) }),
       launchConfig: command.launchConfig,
