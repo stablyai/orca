@@ -283,12 +283,14 @@ export function BotUpNextSection({
   const open = fold.open || glowing
   const { newCount, seenWhenOpened } = useNewSuggestions(bot, upNext, open)
   const sectionRef = useRef<HTMLElement>(null)
+  const hasItems = items.length > 0
+  // Suggestions can load after the click; scroll again when they arrive during the glow.
   useEffect(() => {
     if (glowing) {
       sectionRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }
-  }, [glowing])
-  if (items.length === 0 && !looking) {
+  }, [glowing, hasItems])
+  if (!hasItems && !looking) {
     return null
   }
   const lookButton = (
