@@ -15,6 +15,7 @@ import { chatCloseVerdict } from '../../../agent-conversations/agent-chat-close-
 import { canonicalOrcaSessionId } from '../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { resolveLineageRunningSession } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import type { StructuredAgentSessionCloseWork } from '../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { RpcContext } from '../../core'
 import { closeStructuredChat } from '../structured-sessions/conversation/structured-agent-session-close-method'
@@ -112,7 +113,35 @@ async function closeOne(
   if (dryRun) {
     return { id, orcaSessionId, status: 'would_close' }
   }
-  await closeStructuredChat(ctx, sessionId, () => host)
+  // The host re-judges idleness in the session's lane, so a turn accepted after the snapshot is kept.
+  let seen: StructuredAgentSessionCloseWork['state'] | undefined
+  try {
+    await closeStructuredChat(
+      ctx,
+      sessionId,
+      () => host,
+      force
+        ? undefined
+        : (work) => {
+            seen = work.state
+            return work.state === 'idle'
+          }
+    )
+  } catch (error) {
+    if (seen === 'busy') {
+      return { id, orcaSessionId, status: 'skipped', reason: 'working' }
+    }
+    if (seen === 'unknown') {
+      return {
+        id,
+        orcaSessionId,
+        status: 'refused',
+        reason: 'unverifiable',
+        message: 'Orca could not tell whether this chat is idle.'
+      }
+    }
+    throw error
+  }
   return { id, orcaSessionId, status: 'closed' }
 }
 

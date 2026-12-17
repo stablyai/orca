@@ -11,6 +11,7 @@ import {
 import { runsForBot } from '../../../../../bots/bot-session-tabs'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { StructuredAgentSessionCloseWork } from '../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 import type { RpcContext } from '../../../core'
 import { noteStructuredAgentSessionClose } from '../creation/structured-agent-session-close-before-create'
 import {
@@ -23,18 +24,30 @@ import {
 export async function closeStructuredChat(
   ctx: Pick<RpcContext, 'runtime' | 'callerScope'>,
   sessionId: string,
-  requireHost: () => StructuredAgentSessionHost
+  requireHost: () => StructuredAgentSessionHost,
+  /** The last word on closing, judged in the session's own lane as the host accepts turns; a refusal
+   *  throws before the provider stops or the tab hides. A bot's chat never stops, so it is not asked. */
+  admit?: (work: StructuredAgentSessionCloseWork) => boolean
 ): Promise<void> {
   // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
   const keepRunning = runsForBot(ctx.runtime.bots, sessionId)
+  const admitted = admit !== undefined && !keepRunning
   // Record close before requiring host so even failed closes fence racing creates.
-  if (!keepRunning) {
+  if (!keepRunning && !admitted) {
     noteStructuredAgentSessionClose(
       sessionId,
       (getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId) ?? null) !== null
     )
   }
   const host = requireHost()
+  if (admitted) {
+    await host.close(sessionId, 'user-close', admit)
+    noteStructuredAgentSessionClose(
+      sessionId,
+      (host.deps.store.getConversation(sessionId) ?? null) !== null
+    )
+  }
+  const closeProvider = !keepRunning && !admitted
   // The caller's close: a teammate's in their own Home closes their tab only.
   if (
     !(
@@ -44,7 +57,7 @@ export async function closeStructuredChat(
       })
     ).hostList
   ) {
-    if (!keepRunning) {
+    if (closeProvider) {
       await host.close(sessionId, 'user-close')
     }
     return
@@ -62,7 +75,7 @@ export async function closeStructuredChat(
       throw result.error
     }
   } finally {
-    if (!keepRunning) {
+    if (closeProvider) {
       await host.close(sessionId, 'user-close')
     }
   }
