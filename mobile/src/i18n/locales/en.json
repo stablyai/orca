@@ -373,6 +373,8 @@
       "terminals_other": "{{count}} terminals",
       "upToDate": "Up to date",
       "alreadyCurrent": "Orca is up to date",
+      "olderThanClient": "Older than this app",
+      "olderThanHost": "Older than {{host}}",
       "serverUpdateAnyway": "Update {{server}} anyway?",
       "updateAnyway": "Update anyway",
       "notNow": "Not now",
