@@ -128,6 +128,7 @@ if [ "${ORCA_DISABLE_BUN_AOT_RUNTIME:-}" != "1" ]; then
 			if [ -f "$AOT_DIR/.cli-enabled" ] && [ -x "$AOT_DIR/orca-runtime" ]; then
 				export ORCA_CLI_ELECTRON_EXECUTABLE="$ELECTRON"
 				export ORCA_CLI_APP_ROOT="$CONTENTS/Resources/app.asar.unpacked"
+				export ORCA_APP_RESOURCES_PATH="$CONTENTS/Resources"
 				unset ELECTRON_RUN_AS_NODE BUN_BE_BUN BUN_OPTIONS
 				exec "$AOT_DIR/orca-runtime" --orca-internal-child cli "$@"
 			fi
