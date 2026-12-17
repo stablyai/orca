@@ -147,6 +147,17 @@ it('exposes Build/Plan only while the OMP mode select advertises both choices', 
   expect(
     buildAcpOptionsMenu(OMP_ACP_DIALECT, [defaultOnly], null, 'unknown').current.interactionMode
   ).toBeUndefined()
+  const withThird = modeOption(
+    [
+      { value: 'default', name: 'Default' },
+      { value: 'plan', name: 'Plan' },
+      { value: 'goal', name: 'Goal' }
+    ],
+    'goal'
+  )
+  expect(
+    buildAcpOptionsMenu(OMP_ACP_DIALECT, [withThird], null, 'unknown').current.interactionMode
+  ).toBeUndefined()
   expect(
     buildAcpOptionsMenu(OMP_ACP_DIALECT, [], null, 'unknown').current.interactionMode
   ).toBeUndefined()

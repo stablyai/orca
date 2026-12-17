@@ -5,11 +5,20 @@ import {
   type SubmissionRejectionFact
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import { acpSelectByCategory, acpSelectChoices } from '../options/acp-select-choices'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 
 const MODEL_CHANGED_DETAIL =
   'the model changed before this could run. Try again to confirm the selected model'
+const INTERACTION_MODE_CHANGED_DETAIL =
+  'the interaction mode changed before this could run. Try again to confirm the selected mode'
+
+export type ConfirmedAcpOptions = {
+  confirmedModel?: string
+  confirmedInteractionMode?: AgentSessionInteractionMode
+}
 
 export function modelConfirmationRejected(detail: string): AgentSessionOptionRejectedError {
   return withProviderDiagnostic(
@@ -48,22 +57,54 @@ function unconfirmedModelRejection(
     : null
 }
 
-/** Verifies native model confirmation still holds right before dispatching a prompt. */
-export function assertAcpConfirmedModel(
+function unconfirmedInteractionModeRejection(
   session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
-  expectedModel: string | undefined
+  expectedMode: AgentSessionInteractionMode | undefined
+): SubmissionRejectionFact | null {
+  if (!expectedMode || session.turns?.steerCancel.is('recycling')) {
+    return null
+  }
+  const modes = session.spec.dialect.interactionModes
+  const modeOption = modes ? acpSelectByCategory(session.options.configOptions, 'mode') : null
+  const expectedNative = modes?.[expectedMode]
+  const confirmed = !modes
+    ? expectedMode === 'default'
+    : modeOption
+      ? modeOption.currentValue === expectedNative &&
+        acpSelectChoices(modeOption).some((choice) => choice.value === expectedNative)
+      : expectedMode === 'default'
+  return confirmed
+    ? null
+    : agentSessionFailureFact('providerRejected', {
+        detail: providerDiagnostic(INTERACTION_MODE_CHANGED_DETAIL, 'person')
+      })
+}
+
+/** Verifies native model and interaction-mode confirmation right before dispatching a prompt. */
+export function assertAcpConfirmedOptions(
+  session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
+  expected: ConfirmedAcpOptions
 ): void {
-  if (unconfirmedModelRejection(session, expectedModel)) {
+  if (unconfirmedModelRejection(session, expected.confirmedModel)) {
     throw modelConfirmationRejected(MODEL_CHANGED_DETAIL)
+  }
+  if (unconfirmedInteractionModeRejection(session, expected.confirmedInteractionMode)) {
+    throw modelConfirmationRejected(INTERACTION_MODE_CHANGED_DETAIL)
   }
 }
 
-/** Guard attached to queued steers so release rechecks model confirmation after an active turn ends. */
-export function acpTurnModelGuard(
+/** Guard attached to queued sends so release rechecks confirmations after an active turn ends. */
+export function acpTurnGuard(
   session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
-  expectedModel: string | undefined
+  expected: ConfirmedAcpOptions
 ): { rejectBeforeStart?: () => SubmissionRejectionFact | null } {
-  return session.spec.dialect.requiresModelWrite
-    ? { rejectBeforeStart: () => unconfirmedModelRejection(session, expectedModel) }
+  const checksModel = session.spec.dialect.requiresModelWrite
+  const checksMode = expected.confirmedInteractionMode !== undefined
+  return checksModel || checksMode
+    ? {
+        rejectBeforeStart: () =>
+          (checksModel ? unconfirmedModelRejection(session, expected.confirmedModel) : null) ??
+          unconfirmedInteractionModeRejection(session, expected.confirmedInteractionMode)
+      }
     : {}
 }

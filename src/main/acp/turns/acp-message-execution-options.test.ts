@@ -10,7 +10,12 @@ import {
   markPendingInteractionMode,
   pendingInteractionModeEntry
 } from '../../native-chat/agent-session-wire/options/structured-agent-session-interaction-mode-pending'
-import { applyAcpMessageOptions } from './acp-message-execution-options'
+import {
+  acpTurnGuard,
+  applyAcpMessageOptions,
+  assertAcpConfirmedOptions,
+  prepareAcpMessageOptions
+} from './acp-message-execution-options'
 
 const FLASH = 'opencode-go/deepseek-v4.1-flash'
 const MIMO = 'opencode-go/mimo-v2'
@@ -449,4 +454,105 @@ it('switches Copilot Build/Plan interactionMode via mode without disturbing allo
   ).resolves.toBe(true)
   expect(writes).toEqual([`mode=${planMode}`, `mode=${agentMode}`])
   expect(options.reportedPermissionMode(copilotSpec.permissionModeConfig?.values)).toBe('auto')
+})
+
+it('rejects an interaction mode response that reports a different mode and keeps the pick pending', async () => {
+  const copilotSpec = acpLaunchSpecFor('copilot')!
+  const options = new AcpStructuredOptions(copilotSpec.dialect)
+  const agentMode = 'https://agentclientprotocol.com/protocol/session-modes#agent'
+  const planMode = 'https://agentclientprotocol.com/protocol/session-modes#plan'
+  const makeConfig = (modeValue: string): SessionConfigOption[] => [
+    {
+      id: 'mode',
+      name: 'Mode',
+      category: 'mode',
+      type: 'select',
+      currentValue: modeValue,
+      options: [
+        { value: agentMode, name: 'Agent' },
+        { value: planMode, name: 'Plan' }
+      ]
+    }
+  ]
+  options.adoptSession({ configOptions: makeConfig(agentMode) }, 'new')
+  const connection = {
+    setConfigOption: async () => ({ configOptions: makeConfig(agentMode) }),
+    setModel: async () => ({})
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = {
+    sessionId: 'acp-mode-mismatch',
+    spec: copilotSpec,
+    options
+  } as AcpStructuredSession
+  const setOption = async (key: string, value: string): Promise<void> => {
+    options.notePick(key)
+    await writeAcpSessionOption(connection, options, options.write(key, value)!, {
+      agent: copilotSpec.agent,
+      timeoutMs: 1000,
+      key,
+      value
+    })
+  }
+  markPendingInteractionMode(session.sessionId, 'plan')
+  await expect(
+    applyAcpMessageOptions(session, { interactionMode: 'plan' }, setOption, () => true)
+  ).rejects.toThrow('could not be confirmed as plan')
+  expect(pendingInteractionModeEntry(session.sessionId)?.value).toBe('plan')
+})
+
+it('rejects a prompt or deferred send when the live mode drifts before release', async () => {
+  const copilotSpec = acpLaunchSpecFor('copilot')!
+  const options = new AcpStructuredOptions(copilotSpec.dialect)
+  const agentMode = 'https://agentclientprotocol.com/protocol/session-modes#agent'
+  const planMode = 'https://agentclientprotocol.com/protocol/session-modes#plan'
+  const makeConfig = (modeValue: string): SessionConfigOption[] => [
+    {
+      id: 'mode',
+      name: 'Mode',
+      category: 'mode',
+      type: 'select',
+      currentValue: modeValue,
+      options: [
+        { value: agentMode, name: 'Agent' },
+        { value: planMode, name: 'Plan' }
+      ]
+    }
+  ]
+  options.adoptSession({ configOptions: makeConfig(agentMode) }, 'new')
+  const connection = {
+    setConfigOption: async (_configId: string, value: string) => ({
+      configOptions: makeConfig(value)
+    }),
+    setModel: async () => ({})
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = {
+    sessionId: 'acp-mode-release',
+    spec: copilotSpec,
+    options
+  } as AcpStructuredSession
+  const setOption = async (key: string, value: string): Promise<void> => {
+    options.notePick(key)
+    await writeAcpSessionOption(connection, options, options.write(key, value)!, {
+      agent: copilotSpec.agent,
+      timeoutMs: 1000,
+      key,
+      value
+    })
+  }
+  const prepared = await prepareAcpMessageOptions(
+    session,
+    { interactionMode: 'plan' },
+    setOption,
+    () => true
+  )
+  expect(prepared.confirmedInteractionMode).toBe('plan')
+  expect(() => assertAcpConfirmedOptions(session, prepared)).not.toThrow()
+  options.adoptConfigOptions(makeConfig(agentMode))
+  expect(() => assertAcpConfirmedOptions(session, prepared)).toThrow(
+    'interaction mode changed before this could run'
+  )
+  const guard = acpTurnGuard(session, prepared)
+  expect(guard.rejectBeforeStart?.()).not.toBeNull()
 })

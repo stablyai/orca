@@ -123,6 +123,24 @@ export async function writeAcpSessionOption(
             )
           }
         }
+        if (bound.key === 'interactionMode' && options.dialect.interactionModes) {
+          const expected =
+            bound.value === 'default'
+              ? options.dialect.interactionModes.default
+              : bound.value === 'plan'
+                ? options.dialect.interactionModes.plan
+                : undefined
+          const opt = result.configOptions?.find(
+            (o) => o.type === 'select' && o.id === write.configId
+          )
+          if (!expected || opt?.currentValue !== expected) {
+            const detail = `the chat's mode could not be confirmed as ${bound.value}. Pick another mode and try again`
+            throw withProviderDiagnostic(
+              new AgentSessionOptionRejectedError(detail),
+              providerDiagnostic(detail, 'person')
+            )
+          }
+        }
       }
       return connection
         .setConfigOption(

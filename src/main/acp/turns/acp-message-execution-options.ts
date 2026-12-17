@@ -4,6 +4,7 @@ import {
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import {
@@ -20,11 +21,11 @@ import type { AcpStructuredSession } from '../session/acp-structured-session-con
 import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
 import { acpEffortOption } from '../options/acp-select-choices'
 import {
-  assertAcpConfirmedModel,
+  assertAcpConfirmedOptions,
   modelConfirmationRejected,
   withRequiredAcpModel
 } from './acp-model-confirmation'
-export { acpTurnModelGuard, assertAcpConfirmedModel } from './acp-model-confirmation'
+export { acpTurnGuard, assertAcpConfirmedOptions } from './acp-model-confirmation'
 import {
   acpAuthenticationRequired,
   acpPromptErrorDetail,
@@ -86,7 +87,11 @@ export async function prepareAcpMessageOptions(
   modelCommand?: (value: string) => Promise<void>,
   /** Claims a single host-managed child recycle when a degraded process rejects a model as unknown. */
   claimStaleModelRecycle?: () => boolean
-): Promise<{ applied: boolean; confirmedModel?: string }> {
+): Promise<{
+  applied: boolean
+  confirmedModel?: string
+  confirmedInteractionMode?: AgentSessionInteractionMode
+}> {
   if (session.turns?.steerCancel.is('recycling')) {
     return { applied: true }
   }
@@ -210,8 +215,13 @@ export async function prepareAcpMessageOptions(
       }
     }
   }
-  assertAcpConfirmedModel(session, options.model)
-  return { applied: true, ...(options.model ? { confirmedModel: options.model } : {}) }
+  const prepared = {
+    applied: true,
+    ...(options.model ? { confirmedModel: options.model } : {}),
+    ...(options.interactionMode ? { confirmedInteractionMode: options.interactionMode } : {})
+  }
+  assertAcpConfirmedOptions(session, prepared)
+  return prepared
 }
 
 function sessionIdleForModelRecycle(session: AcpStructuredSession): boolean {

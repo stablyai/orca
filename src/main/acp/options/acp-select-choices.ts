@@ -137,8 +137,8 @@ export function acpInteractionModeValue(
 }
 
 /**
- * The session's advertised Build/Plan mode, only when its mode select maps both Orca modes.
- * A missing mode select or a menu without either choice cannot apply that mode.
+ * The session's advertised Build/Plan mode, only when its mode select maps both Orca modes
+ * and currently reports one of them exactly.
  */
 export function acpInteractionModeOption(
   interactionModes: AcpDialect['interactionModes'],
@@ -153,5 +153,8 @@ export function acpInteractionModeOption(
   if (!hasDefault || !hasPlan) {
     return undefined
   }
-  return modeOption.currentValue === interactionModes.plan ? 'plan' : 'default'
+  if (modeOption.currentValue === interactionModes.plan) {
+    return 'plan'
+  }
+  return modeOption.currentValue === interactionModes.default ? 'default' : undefined
 }

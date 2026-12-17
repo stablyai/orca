@@ -14,7 +14,7 @@ import type { AcpStructuredChild } from '../session/children/acp-structured-chil
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { acpControlsSettled } from '../options/acp-session-option-write'
 import { prepareAcpMessageOptions } from './acp-message-execution-options'
-import { assertAcpConfirmedModel } from './acp-model-confirmation'
+import { assertAcpConfirmedOptions } from './acp-model-confirmation'
 import { rejectedAcpDispatch } from './acp-dispatch-rejection'
 
 export async function compactAcpSession(
@@ -61,7 +61,7 @@ export async function compactAcpSession(
     }
     return await session.turns.compact(input.command, () => {
       guardCurrent()
-      assertAcpConfirmedModel(session, prepared.confirmedModel)
+      assertAcpConfirmedOptions(session, prepared)
     })
   } catch (error) {
     if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
