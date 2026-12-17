@@ -6,6 +6,7 @@ import {
   asStub,
   botLoc,
   HOME,
+  BG_TASK_CHAT,
   TASK_CHAT,
   makeBot,
   attachChat
@@ -25,13 +26,13 @@ it('keeps guarded close requests incompatible with an unguarded host', () => {
   expect(ChatCloseParams.safeParse({ idleSessionId: '' }).success).toBe(false)
 })
 
-it('closes only an idle owner side chat and keeps its agent read history', async () => {
+async function setup() {
   const r = await createQueuedMessageTestRig({
     sessionId: TASK_CHAT,
     location: botLoc(),
     restartable: true
   })
-  setStructuredAgentSessionHost(r.host)
+  setStructuredAgentSessionHost(null)
   onTestFinished(async () => {
     setStructuredAgentSessionHost(null)
     await r.dispose()
@@ -44,6 +45,7 @@ it('closes only an idle owner side chat and keeps its agent read history', async
   await r.host.setSessionTabVisibility(HOME, true)
   const tabPeople = new Map<string, string[]>()
   const runtime = {
+    ensureStructuredAgentSessionHost: async () => setStructuredAgentSessionHost(r.host),
     bots: { list: () => [makeBot(HOME)] },
     lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
     chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
@@ -55,6 +57,11 @@ it('closes only an idle owner side chat and keeps its agent read history', async
     removeCapturedStructuredSessionSavedTabs: vi.fn()
   }
   const ctx = asStub<RpcContext>({ runtime })
+  return { r, ctx, runtime, tabPeople }
+}
+
+it('closes only an idle owner side chat and keeps its agent read history', async () => {
+  const { r, ctx, tabPeople } = await setup()
   await expect(closeIdleChat(HOME, ctx)).rejects.toThrow(/Home Chat/)
   const id = await r.workingSend()
   await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/working/)
@@ -72,4 +79,63 @@ it('closes only an idle owner side chat and keeps its agent read history', async
   expect(r.host.isSessionTabVisible(HOME)).toBe(true)
   expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(false)
   expect((await r.host.reads.agentReadPage(TASK_CHAT, 10)).entries).toEqual(before.entries)
+})
+
+it('follows a committed clear from the listed root but refuses a group successor', async () => {
+  const { r, ctx } = await setup()
+  const store = r.host.deps.store
+  const read = store.getConversation
+  const record = read(TASK_CHAT)!
+  let root = 'bot-group-member-example'
+  vi.spyOn(store, 'getConversation').mockImplementation((id) =>
+    id === root
+      ? {
+          ...record,
+          sessionId: root,
+          conversationCommand: {
+            command: 'clear',
+            state: 'completed',
+            phase: 'committed',
+            operationId: 'test-clear',
+            callerKey: 'owner',
+            replacementSessionId: TASK_CHAT
+          }
+        }
+      : read(id)
+  )
+  const previous = store.latestClearedFrom
+  store.latestClearedFrom = (id) => (id === TASK_CHAT ? root : null)
+  onTestFinished(() => {
+    store.latestClearedFrom = previous
+  })
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/personal chat/)
+  root = BG_TASK_CHAT
+  await expect(closeIdleChat(root, ctx)).resolves.toMatchObject({
+    sessionId: root,
+    liveSessionId: TASK_CHAT,
+    closed: true
+  })
+  expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(false)
+})
+
+it('keeps the chat when a thread or background run claims it during idle admission', async () => {
+  const { r, ctx, runtime } = await setup()
+  const check = r.host.currentWorkAtRest.bind(r.host)
+  const linkForSession = vi.fn(() => false)
+  Object.assign(runtime, { getExternalConversationSeam: () => ({ linkForSession }) })
+  vi.spyOn(r.host, 'currentWorkAtRest')
+    .mockImplementationOnce(async (id) => {
+      const result = await check(id)
+      linkForSession.mockReturnValue(true)
+      return result
+    })
+    .mockImplementationOnce(async (id) => {
+      const result = await check(id)
+      Object.assign(runtime.lookAround, { botOfLook: () => makeBot().id })
+      return result
+    })
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/not confirmed/)
+  linkForSession.mockReturnValue(false)
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/not confirmed/)
+  expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(true)
 })

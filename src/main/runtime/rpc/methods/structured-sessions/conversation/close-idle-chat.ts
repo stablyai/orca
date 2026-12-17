@@ -10,18 +10,23 @@ import {
   resolveLineageRunningSession
 } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
-import { requireStructuredSessionHost } from '../creation/structured-agent-session-gate'
+import {
+  requireInstalledStructuredHost,
+  requireStructuredSessionHost
+} from '../creation/structured-agent-session-gate'
 
-export async function closeIdleChat(sessionId: string, ctx: RpcContext) {
+export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
   const { runtime } = ctx
-  const host = requireStructuredSessionHost(ctx, sessionId)
+  await requireInstalledStructuredHost(ctx, requestedId)
   const store = readAgentSessionRecordStore()
-  const target = resolveLineageRunningSession(store, sessionId)
-  if (!store || target.kind !== 'here' || target.sessionId !== sessionId) {
+  const target = resolveLineageRunningSession(store, requestedId)
+  if (!store || target.kind !== 'here') {
     throw new InvalidArgumentError(
       'No matching current chat on this host. Check the exact chat ID.'
     )
   }
+  const sessionId = target.sessionId
+  const host = requireStructuredSessionHost(ctx, sessionId)
   const rootOf = createChatOrcaSessionIdResolver(store)
   const bot = botOfSession(runtime.bots, sessionId, host)
   const home = () =>
@@ -36,14 +41,24 @@ export async function closeIdleChat(sessionId: string, ctx: RpcContext) {
   const open = () =>
     host.isSessionTabVisible(sessionId) ||
     (!!bot && host.deps.store.isSessionInBackground(sessionId))
-  if (
-    !owned() ||
-    !open() ||
-    isBotGroupMemberSession(sessionId) ||
-    (bot &&
-      (isBotBackgroundRun(runtime.lookAround, target.record) ||
-        isThreadLinkedChat(runtime, [rootOf(sessionId), sessionId])))
-  ) {
+  const root = rootOf(sessionId)
+  const eligible = () => {
+    const live = resolveLineageRunningSession(store, requestedId)
+    return (
+      live.kind === 'here' &&
+      live.sessionId === sessionId &&
+      live.record.currentFence === target.record.currentFence &&
+      createChatOrcaSessionIdResolver(store)(sessionId) === root &&
+      !isBotGroupMemberSession(root) &&
+      !isBotGroupMemberSession(sessionId) &&
+      !isThreadLinkedChat(runtime, [root, sessionId]) &&
+      !isBotBackgroundRun(runtime.lookAround, live.record) &&
+      owned() &&
+      open() &&
+      !home()
+    )
+  }
+  if (!eligible()) {
     throw new InvalidArgumentError('Only an open personal chat or bot side chat can be closed.')
   }
   const work = await host.currentWorkAtRest(sessionId)
@@ -57,18 +72,17 @@ export async function closeIdleChat(sessionId: string, ctx: RpcContext) {
   const result = await closeStructuredAgentSessionChild(sessionId, {
     runtime,
     closesHeldTab: true,
-    admitClose: (state) =>
-      state.sessionId === sessionId &&
-      state.state === 'idle' &&
-      owned() &&
-      open() &&
-      !home() &&
-      host.deps.store.getConversation(sessionId)?.currentFence === target.record.currentFence
+    admitClose: (state) => state.sessionId === sessionId && state.state === 'idle' && eligible()
   })
   if (!result.stopped || open() || !host.deps.store.getConversation(sessionId)) {
     throw new InvalidArgumentError(
       'Idle close was not confirmed. Check for new work or a pending question.'
     )
   }
-  return { ok: true as const, closed: true as const, sessionId }
+  return {
+    ok: true as const,
+    closed: true as const,
+    sessionId: requestedId,
+    liveSessionId: sessionId
+  }
 }
