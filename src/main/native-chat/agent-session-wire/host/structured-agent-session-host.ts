@@ -77,7 +77,8 @@ export class StructuredAgentSessionHost {
       this.clientDelivery.subscribers,
       (sessionId) => this.lifetime.conversation(sessionId),
       this.clientDelivery.readCurrentWork,
-      this.clientDelivery
+      this.clientDelivery,
+      () => this.lifetime.signal
     )
     this.runtimeState = new StructuredAgentSessionHostRuntimeState(
       deps,
