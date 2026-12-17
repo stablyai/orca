@@ -89,6 +89,7 @@ describe('OpenCode 2 TUI launch model gate', () => {
     const syncs: number[] = []
     const { ctx, listeners } = openCodeTui([FALLBACK], () => {
       syncs.push(Date.now() - started)
+      // ast-grep-ignore: test-no-real-time-wait -- runs under vi.useFakeTimers; a 30 ms sync spans the last poll before the deadline
       return new Promise<void>((resolve) => setTimeout(resolve, 30))
     })
     let returnedAt: number | undefined
