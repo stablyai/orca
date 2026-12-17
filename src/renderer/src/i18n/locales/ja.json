@@ -30456,6 +30456,7 @@
     }
   },
   "setupScriptPrompt": {
+    "choiceFailed": "選択を保存できませんでした。もう一度お試しください。",
     "candidateLabels": {
       "codexEnvironment": "Codex 環境",
       "packageManager": "パッケージマネージャー"

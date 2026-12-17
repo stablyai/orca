@@ -30949,6 +30949,7 @@
     }
   },
   "setupScriptPrompt": {
+    "choiceFailed": "Não foi possível salvar sua escolha. Tente novamente.",
     "candidateLabels": {
       "codexEnvironment": "Ambiente do Codex",
       "packageManager": "gerenciador de pacotes"

@@ -30328,6 +30328,7 @@
     }
   },
   "setupScriptPrompt": {
+    "choiceFailed": "Seçiminiz kaydedilemedi. Yeniden deneyin.",
     "candidateLabels": {
       "codexEnvironment": "Codex ortamı",
       "packageManager": "paket yöneticisi"

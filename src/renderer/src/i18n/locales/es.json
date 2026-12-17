@@ -31023,6 +31023,7 @@
     }
   },
   "setupScriptPrompt": {
+    "choiceFailed": "No se pudo guardar tu elección. Inténtalo de nuevo.",
     "candidateLabels": {
       "codexEnvironment": "Entorno de Codex",
       "packageManager": "gestor de paquetes"

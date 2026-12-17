@@ -30497,6 +30497,7 @@
     }
   },
   "setupScriptPrompt": {
+    "choiceFailed": "선택을 저장하지 못했습니다. 다시 시도하세요.",
     "candidateLabels": {
       "codexEnvironment": "Codex 환경",
       "packageManager": "패키지 관리자"

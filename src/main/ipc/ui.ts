@@ -150,6 +150,27 @@ export function registerUIHandlers(
     }
   })
 
+  // A delayed VM attachment can complete after another window dismissed a different card.
+  ipcMain.handle('ui:addSetupScriptPromptDismissals', (_event, keys: unknown) => {
+    if (
+      isWslMoveWindowWriteHeld() ||
+      !Array.isArray(keys) ||
+      !keys.every((key) => typeof key === 'string')
+    ) {
+      return false
+    }
+    const saved = store.getUI().setupScriptPromptDismissedRepoIds
+    const next = new Set<string>(Array.isArray(saved) ? saved : [])
+    const previousSize = next.size
+    for (const key of keys) {
+      next.add(key)
+    }
+    if (next.size !== previousSize) {
+      store.updateUI({ setupScriptPromptDismissedRepoIds: [...next] })
+    }
+    return true
+  })
+
   // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
   ipcMain.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown) => {
     if (!isWslMoveWindowWriteHeld()) {
