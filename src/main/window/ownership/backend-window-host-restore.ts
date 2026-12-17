@@ -22,6 +22,7 @@ export type BackendWindowHostRestoreController = {
     windowListReady: Promise<readonly PersistedWindowRecord[]>
   ): Promise<void>
   onBackendConnectionChanged(connected: boolean, incarnation?: string | null): void
+  resumeAfterQuitAborted(): void
   dispose(): void
 }
 
@@ -61,6 +62,7 @@ export function createBackendWindowHostRestore(deps: {
   let startupRestoreInterrupted = false
   let reseedInFlight: Promise<void> | null = null
   let reseedPending = false
+  let reseedDeferredForQuit = false
   let disposed = false
 
   const invokeRestore = async (
@@ -81,9 +83,14 @@ export function createBackendWindowHostRestore(deps: {
     const run = (async () => {
       do {
         reseedPending = false
-        if (disposed || !connected || isQuitting()) {
+        if (disposed || !connected) {
           return
         }
+        if (isQuitting()) {
+          reseedDeferredForQuit = true
+          return
+        }
+        reseedDeferredForQuit = false
         const targetIncarnation = currentIncarnation
         const records = appWindowList.snapshot()
         if (!hasSecondaryRecord(records)) {
@@ -151,8 +158,8 @@ export function createBackendWindowHostRestore(deps: {
       })
       return
     }
-    if (!connected) {
-      // Wait for backend connection before planning restore so window-list.json is never pruned early.
+    if (!connected || isQuitting()) {
+      // Wait for backend connection (while not quitting) before planning restore so window-list.json is never pruned early.
       return
     }
     startupRestoreInFlight = true
@@ -161,14 +168,33 @@ export function createBackendWindowHostRestore(deps: {
       const result = await appWindowList.restoreSecondaryWindowsAfterPrimary(primaryWindow, {
         prepareRestore: async () => {
           restoredIncarnation = currentIncarnation
-          const restorable = await invokeRestore(records)
-          restoredByKey.clear()
-          for (const item of restorable) {
-            restoredByKey.set(item.windowKey, {
-              kind: item.kind,
-              payload: item.payload,
-              title: item.title
-            })
+          try {
+            if (!connected) {
+              throw new Error('Backend unavailable for startup window restore.')
+            }
+            const restorable = await invokeRestore(records)
+            restoredByKey.clear()
+            for (const item of restorable) {
+              restoredByKey.set(item.windowKey, {
+                kind: item.kind,
+                payload: item.payload,
+                title: item.title
+              })
+            }
+          } catch (error) {
+            restoredByKey.clear()
+            startupRestoreInterrupted = false
+            if (
+              !startupRestoreInFlight &&
+              !disposed &&
+              connected &&
+              !startupRestoreDone &&
+              !isQuitting() &&
+              currentIncarnation !== restoredIncarnation
+            ) {
+              void runStartupRestore()
+            }
+            throw error
           }
         },
         onComplete: async () => {
@@ -194,7 +220,9 @@ export function createBackendWindowHostRestore(deps: {
         }
       })
       if (result.aborted) {
-        startupRestoreInterrupted = true
+        if (!startupRestoreDone) {
+          startupRestoreInterrupted = true
+        }
         return
       }
     } catch (error) {
@@ -240,8 +268,24 @@ export function createBackendWindowHostRestore(deps: {
         void reseedLiveWindows()
       }
     },
+    resumeAfterQuitAborted() {
+      if (disposed || !connected || isQuitting()) {
+        return
+      }
+      if (!startupRestoreDone && startupCtx) {
+        if (!startupRestoreInFlight && !startupRestoreInterrupted) {
+          void runStartupRestore()
+        }
+        return
+      }
+      if (reseedDeferredForQuit || currentIncarnation !== lastSyncedIncarnation) {
+        reseedDeferredForQuit = false
+        void reseedLiveWindows()
+      }
+    },
     dispose() {
       disposed = true
+      reseedDeferredForQuit = false
       restoredByKey.clear()
       startupCtx = null
     }

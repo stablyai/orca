@@ -287,6 +287,93 @@ function attachBackendPeer(args: {
   }
 }
 
+function createBridgeRig(
+  profileDir: string,
+  onInvoke?: (method: string, params: unknown) => void | Promise<void>
+) {
+  let activeRpc: BackendPortRpc | null = null
+  const backendClient = {
+    callRuntimeControl: async (m: string, p: unknown, s?: AbortSignal) => {
+      await onInvoke?.(m, p)
+      if (!activeRpc) {
+        throw new Error('backend disconnected')
+      }
+      return activeRpc.call(m, p, s)
+    }
+  }
+  const forwarder = createBackendRuntimeForwarder(backendClient)
+  const bridge = createBackendWindowHostBridge({
+    backend: backendClient,
+    nativeSettings: null,
+    isQuitting: () => mainProcessState.isQuitting,
+    onQuitAborted: abortMainProcessQuit
+  })
+  const visibility = installBackendWorktreeVisibility(backendClient)
+  const windowListReady = appWindowList.initialize(profileDir)
+  const mainWin = new FakeWindow()
+  regWin(mainWin, 'main', MAIN_WINDOW_KEY)
+  mainWin.paint()
+  let releaseAckWired = false
+  return {
+    backendClient,
+    forwarder,
+    bridge,
+    visibility,
+    windowListReady,
+    mainWin,
+    connect(peer: ReturnType<typeof attachBackendPeer>, inc: string, reconnect = false) {
+      activeRpc = peer.mainRpc
+      visibility.connectionChanged(true, reconnect)
+      bridge.onBackendConnectionChanged(true, inc)
+    },
+    disconnect(peer: ReturnType<typeof attachBackendPeer>) {
+      activeRpc = null
+      visibility.connectionChanged(false)
+      bridge.onBackendConnectionChanged(false)
+      peer.disconnect()
+    },
+    async claimSecondary(peer: ReturnType<typeof attachBackendPeer>, wsKey: string) {
+      peer.runtime.noteWindowLayoutSubscriptionOpened(MAIN_WINDOW_KEY)
+      if (!releaseAckWired) {
+        releaseAckWired = true
+        const [onReleased] = [...(harness.ipcListeners.get('ownership:released') ?? [])]
+        const origMainSend = mainWin.webContents.send
+        mainWin.webContents.send = (ch: string, payload: unknown) => {
+          origMainSend(ch, payload)
+          if (
+            ch === 'ownership:release' &&
+            typeof payload === 'object' &&
+            payload &&
+            'transferId' in payload
+          ) {
+            onReleased?.(
+              { sender: mainWin.webContents },
+              { transferId: payload.transferId, heldInput: {} }
+            )
+          }
+        }
+      }
+      const prevCount = harness.openCount
+      const claimPromise = peer.runtime.windowOwnership.claim(
+        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: wsKey },
+        'new-window',
+        { cause: 'user' }
+      )
+      await vi.waitFor(() => expect(harness.openCount).toBe(prevCount + 1))
+      const [secKey, secWin] = [...harness.openedWindows.entries()][prevCount]!
+      peer.runtime.noteWindowLayoutSubscriptionOpened(secKey)
+      expect(await claimPromise).toEqual({ ok: true, windowKey: secKey })
+      return [secKey, secWin] as const
+    },
+    dispose() {
+      visibility.dispose()
+      bridge.dispose()
+      forwarder.dispose()
+      mainWin.destroy()
+    }
+  }
+}
+
 describe('backend window host restore, restart reseed, quit freeze, and crash guards', () => {
   let profileDir = ''
 
@@ -342,26 +429,9 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
       })
     )
 
-    let activeRpc: BackendPortRpc | null = null
-    const backendClient = {
-      callRuntimeControl: (m: string, p: unknown, s?: AbortSignal) =>
-        activeRpc ? activeRpc.call(m, p, s) : Promise.reject(new Error('backend disconnected'))
-    }
-    const forwarder = createBackendRuntimeForwarder(backendClient)
-    const bridge = createBackendWindowHostBridge({
-      backend: backendClient,
-      nativeSettings: null,
-      isQuitting: () => mainProcessState.isQuitting,
-      onQuitAborted: abortMainProcessQuit
-    })
-    const visibility = installBackendWorktreeVisibility(backendClient)
-    const windowListReady = appWindowList.initialize(profileDir)
-    const mainWin = new FakeWindow()
-    regWin(mainWin, 'main', MAIN_WINDOW_KEY)
-    mainWin.paint()
-
+    const rig = createBridgeRig(profileDir)
     // Start restore before backend connects: must not prune window-list.json on disk.
-    await bridge.restoreStartupWindows(asWin(mainWin), windowListReady)
+    await rig.bridge.restoreStartupWindows(asWin(rig.mainWin), rig.windowListReady)
     expect(harness.openCount).toBe(0)
     const persistedBefore = JSON.parse(await readFile(filePath, 'utf8'))
     expect(persistedBefore.windows).toHaveLength(4)
@@ -369,23 +439,18 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
     // Connect backend inc-1, then disconnect mid-restore when win-1 opens.
     const peer1 = attachBackendPeer({
       existingFolderWorkspaces: [ws1, ws2],
-      mainControl: forwarder.handleRuntimeControl
+      mainControl: rig.forwarder.handleRuntimeControl
     })
     let disconnectedMidRestore = false
     harness.onOpenWindow = (key) => {
       if (key === 'win-1' && !disconnectedMidRestore) {
         disconnectedMidRestore = true
-        activeRpc = null
-        visibility.connectionChanged(false)
-        bridge.onBackendConnectionChanged(false)
-        peer1.disconnect()
+        rig.disconnect(peer1)
       }
     }
 
     try {
-      activeRpc = peer1.mainRpc
-      visibility.connectionChanged(true, false)
-      bridge.onBackendConnectionChanged(true, 'inc-1')
+      rig.connect(peer1, 'inc-1')
       await vi.waitFor(() => expect(harness.openedWindows.has('win-2')).toBe(true))
       expect(harness.openedWindows.has('win-1')).toBe(true)
       expect(harness.openedWindows.has('win-stale')).toBe(false)
@@ -394,12 +459,10 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
       // Backend reconnects as inc-2 after mid-restore disconnect: reseeds both windows without duplicating them.
       const peer2 = attachBackendPeer({
         existingFolderWorkspaces: [ws1, ws2],
-        mainControl: forwarder.handleRuntimeControl
+        mainControl: rig.forwarder.handleRuntimeControl
       })
       try {
-        activeRpc = peer2.mainRpc
-        visibility.connectionChanged(true, true)
-        bridge.onBackendConnectionChanged(true, 'inc-2')
+        rig.connect(peer2, 'inc-2', true)
         await vi.waitFor(() => {
           expect(peer2.runtime.windowOwnership.ownerOf(ws1Id)).toBe('win-1')
           expect(peer2.runtime.windowOwnership.ownerOf(ws2Id)).toBe('win-2')
@@ -412,100 +475,45 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
       }
     } finally {
       peer1.disconnect()
-      visibility.dispose()
-      bridge.dispose()
-      forwarder.dispose()
-      mainWin.destroy()
+      rig.dispose()
     }
   })
 
   it('reseeds live secondary window claims across backend restart without duplicating windows, and clears stale reader if closed while down', async () => {
     const ws1 = 'folder::r1'
     const ws1Id = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, ws1)
-    let activeRpc: BackendPortRpc | null = null
     const controlCalls: string[] = []
-    const backendClient = {
-      callRuntimeControl: (m: string, p: unknown, s?: AbortSignal) => {
-        if (m === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
-          const parsed = BackendRuntimeCoreIpcInvokeParamsSchema.safeParse(p)
-          const first = parsed.success ? parsed.data.args[0] : undefined
-          if (typeof first === 'object' && first !== null && 'call' in first) {
-            controlCalls.push(String(first.call))
-          }
+    const rig = createBridgeRig(profileDir, (m, p) => {
+      if (m === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
+        const parsed = BackendRuntimeCoreIpcInvokeParamsSchema.safeParse(p)
+        const first = parsed.success ? parsed.data.args[0] : undefined
+        if (typeof first === 'object' && first !== null && 'call' in first) {
+          controlCalls.push(String(first.call))
         }
-        return activeRpc
-          ? activeRpc.call(m, p, s)
-          : Promise.reject(new Error('backend disconnected'))
       }
-    }
-    const forwarder = createBackendRuntimeForwarder(backendClient)
-    const bridge = createBackendWindowHostBridge({
-      backend: backendClient,
-      nativeSettings: null,
-      isQuitting: () => mainProcessState.isQuitting,
-      onQuitAborted: abortMainProcessQuit
     })
-    const visibility = installBackendWorktreeVisibility(backendClient)
-    const windowListReady = appWindowList.initialize(profileDir)
-    const mainWin = new FakeWindow()
-    regWin(mainWin, 'main', MAIN_WINDOW_KEY)
-    mainWin.paint()
-
     const peer1 = attachBackendPeer({
       existingFolderWorkspaces: [ws1],
-      mainControl: forwarder.handleRuntimeControl
+      mainControl: rig.forwarder.handleRuntimeControl
     })
     let peer2: ReturnType<typeof attachBackendPeer> | null = null
     let peer3: ReturnType<typeof attachBackendPeer> | null = null
     try {
-      activeRpc = peer1.mainRpc
-      visibility.connectionChanged(true, false)
-      bridge.onBackendConnectionChanged(true, 'inc-1')
-      await bridge.restoreStartupWindows(asWin(mainWin), windowListReady)
+      rig.connect(peer1, 'inc-1')
+      await rig.bridge.restoreStartupWindows(asWin(rig.mainWin), rig.windowListReady)
       // Single-window startup sent 0 restore RPCs.
       expect(controlCalls).toEqual([])
 
-      peer1.runtime.noteWindowLayoutSubscriptionOpened(MAIN_WINDOW_KEY)
-      const [onReleased] = [...(harness.ipcListeners.get('ownership:released') ?? [])]
-      const origMainSend = mainWin.webContents.send
-      mainWin.webContents.send = (ch: string, payload: unknown) => {
-        origMainSend(ch, payload)
-        if (
-          ch === 'ownership:release' &&
-          typeof payload === 'object' &&
-          payload &&
-          'transferId' in payload
-        ) {
-          onReleased?.(
-            { sender: mainWin.webContents },
-            { transferId: payload.transferId, heldInput: {} }
-          )
-        }
-      }
-      const claimPromise = peer1.runtime.windowOwnership.claim(
-        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: ws1 },
-        'new-window',
-        { cause: 'user' }
-      )
-      await vi.waitFor(() => expect(harness.openCount).toBe(1))
-      const [secKey, secWin] = [...harness.openedWindows.entries()][0]!
-      peer1.runtime.noteWindowLayoutSubscriptionOpened(secKey)
-      expect(await claimPromise).toEqual({ ok: true, windowKey: secKey })
+      const [secKey, secWin] = await rig.claimSecondary(peer1, ws1)
       await vi.waitFor(() => expect(getWindowOwnershipReader()?.ownerOf(ws1Id)).toBe(secKey))
 
       // Backend crashes and restarts as inc-2: live secondary keeps claim with zero duplicate windows.
-      activeRpc = null
-      visibility.connectionChanged(false)
-      bridge.onBackendConnectionChanged(false)
-      peer1.disconnect()
-
+      rig.disconnect(peer1)
       peer2 = attachBackendPeer({
         existingFolderWorkspaces: [ws1],
-        mainControl: forwarder.handleRuntimeControl
+        mainControl: rig.forwarder.handleRuntimeControl
       })
-      activeRpc = peer2.mainRpc
-      visibility.connectionChanged(true, true)
-      bridge.onBackendConnectionChanged(true, 'inc-2')
+      rig.connect(peer2, 'inc-2', true)
       await vi.waitFor(() => {
         expect(peer2!.runtime.windowOwnership.ownerOf(ws1Id)).toBe(secKey)
         expect(getWindowOwnershipReader()?.ownerOf(ws1Id)).toBe(secKey)
@@ -513,21 +521,16 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
       expect(harness.openCount).toBe(1)
 
       // Backend drops again; secondary closes while backend is down; inc-3 clears stale reader with 0 restore RPCs.
-      activeRpc = null
-      visibility.connectionChanged(false)
-      bridge.onBackendConnectionChanged(false)
-      peer2.disconnect()
+      rig.disconnect(peer2)
       secWin.close()
       await vi.waitFor(() => expect(secWin.isDestroyed()).toBe(true))
 
       const callsBeforeInc3 = controlCalls.length
       peer3 = attachBackendPeer({
         existingFolderWorkspaces: [ws1],
-        mainControl: forwarder.handleRuntimeControl
+        mainControl: rig.forwarder.handleRuntimeControl
       })
-      activeRpc = peer3.mainRpc
-      visibility.connectionChanged(true, true)
-      bridge.onBackendConnectionChanged(true, 'inc-3')
+      rig.connect(peer3, 'inc-3', true)
       await vi.waitFor(() => {
         expect(getWindowOwnershipReader()?.ownerOf(ws1Id)).toBe(MAIN_WINDOW_KEY)
         expect(getWindowOwnershipReader()?.hasNonMainOwners?.()).toBe(false)
@@ -537,73 +540,25 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
       peer3?.disconnect()
       peer2?.disconnect()
       peer1.disconnect()
-      visibility.dispose()
-      bridge.dispose()
-      forwarder.dispose()
-      mainWin.destroy()
+      rig.dispose()
     }
   })
 
   it('forwards quit freeze/abort, clears isQuitting when secondary cancels quit, and enforces crash-edge guards', async () => {
     const ws1 = 'folder::r1'
     const ws1Id = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, ws1)
-    let activeRpc: BackendPortRpc | null = null
-    const backendClient = {
-      callRuntimeControl: (m: string, p: unknown, s?: AbortSignal) =>
-        activeRpc ? activeRpc.call(m, p, s) : Promise.reject(new Error('backend disconnected'))
-    }
-    const forwarder = createBackendRuntimeForwarder(backendClient)
-    const bridge = createBackendWindowHostBridge({
-      backend: backendClient,
-      nativeSettings: null,
-      isQuitting: () => mainProcessState.isQuitting,
-      onQuitAborted: abortMainProcessQuit
-    })
-    const visibility = installBackendWorktreeVisibility(backendClient)
-    const windowListReady = appWindowList.initialize(profileDir)
-    const mainWin = new FakeWindow()
-    regWin(mainWin, 'main', MAIN_WINDOW_KEY)
-    mainWin.paint()
-
+    const rig = createBridgeRig(profileDir)
     const peer = attachBackendPeer({
       existingFolderWorkspaces: [ws1],
-      mainControl: forwarder.handleRuntimeControl
+      mainControl: rig.forwarder.handleRuntimeControl
     })
     const crashSpy = vi.spyOn(peer.runtime.windowOwnership, 'handleWindowRendererGone')
     try {
-      activeRpc = peer.mainRpc
-      visibility.connectionChanged(true, false)
-      bridge.onBackendConnectionChanged(true, 'inc-1')
-      await bridge.restoreStartupWindows(asWin(mainWin), windowListReady)
-      peer.runtime.noteWindowLayoutSubscriptionOpened(MAIN_WINDOW_KEY)
-      const [onReleased] = [...(harness.ipcListeners.get('ownership:released') ?? [])]
-      const origMainSend = mainWin.webContents.send
-      mainWin.webContents.send = (ch: string, payload: unknown) => {
-        origMainSend(ch, payload)
-        if (
-          ch === 'ownership:release' &&
-          typeof payload === 'object' &&
-          payload &&
-          'transferId' in payload
-        ) {
-          onReleased?.(
-            { sender: mainWin.webContents },
-            { transferId: payload.transferId, heldInput: {} }
-          )
-        }
-      }
-      const claimPromise = peer.runtime.windowOwnership.claim(
-        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: ws1 },
-        'new-window',
-        { cause: 'user' }
-      )
-      await vi.waitFor(() => expect(harness.openCount).toBe(1))
-      const [secKey, secWin] = [...harness.openedWindows.entries()][0]!
-      peer.runtime.noteWindowLayoutSubscriptionOpened(secKey)
-      expect(await claimPromise).toEqual({ ok: true, windowKey: secKey })
-
+      rig.connect(peer, 'inc-1')
+      await rig.bridge.restoreStartupWindows(asWin(rig.mainWin), rig.windowListReady)
+      const [secKey, secWin] = await rig.claimSecondary(peer, ws1)
       const flushBackend = () =>
-        backendClient.callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
+        rig.backendClient.callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
           channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
           senderId: 0,
           args: [{ call: 'settled' }]
@@ -660,20 +615,12 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
 
       // 3. Guard: bypassCloseKeys during programmatic destroyWindow suppresses crash recovery.
       secWin.emitGoneOnDestroy = true
-      bridge.host.windows.destroyWindow(secKey)
+      rig.bridge.host.windows.destroyWindow(secKey)
       await flushBackend()
       expect(crashSpy).toHaveBeenCalledTimes(0)
 
       // 4. Genuine crash while not quitting releases claims back to main and destroys the secondary window.
-      const claim2 = peer.runtime.windowOwnership.claim(
-        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: ws1 },
-        'new-window',
-        { cause: 'user' }
-      )
-      await vi.waitFor(() => expect(harness.openCount).toBe(2))
-      const [secKey2, secWin2] = [...harness.openedWindows.entries()][1]!
-      peer.runtime.noteWindowLayoutSubscriptionOpened(secKey2)
-      expect(await claim2).toEqual({ ok: true, windowKey: secKey2 })
+      const [, secWin2] = await rig.claimSecondary(peer, ws1)
       await flushBackend()
 
       secWin2.webContents.crashed = true
@@ -686,10 +633,152 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
       })
     } finally {
       peer.disconnect()
-      visibility.dispose()
-      bridge.dispose()
-      forwarder.dispose()
-      mainWin.destroy()
+      rig.dispose()
+    }
+  })
+
+  it('retries startup restore on next reconnect after quit-interrupted retry fails while backend is unavailable', async () => {
+    const ws1 = 'folder::r1'
+    const ws1Id = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, ws1)
+    await mkdir(profileDir, { recursive: true })
+    await writeFile(
+      windowListFilePath(profileDir),
+      JSON.stringify({
+        version: PERSISTED_WINDOW_LIST_VERSION,
+        windows: [
+          {
+            windowKey: MAIN_WINDOW_KEY,
+            kind: 'main',
+            bounds: { x: 0, y: 0, width: 1200, height: 800 },
+            display: { id: 1 }
+          },
+          makeWorkspaceRecord('win-1', ws1)
+        ]
+      })
+    )
+
+    let restoreGateResolve = () => {}
+    let restoreStartedResolve = () => {}
+    const restoreStarted = new Promise<void>((r) => {
+      restoreStartedResolve = r
+    })
+    const restoreGate = new Promise<void>((r) => {
+      restoreGateResolve = r
+    })
+    let gatedFirstRestore = false
+    const rig = createBridgeRig(profileDir, async (m, p) => {
+      if (!gatedFirstRestore && m === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
+        const parsed = BackendRuntimeCoreIpcInvokeParamsSchema.safeParse(p)
+        const first = parsed.success ? parsed.data.args[0] : undefined
+        if (
+          typeof first === 'object' &&
+          first !== null &&
+          'call' in first &&
+          first.call === 'restore'
+        ) {
+          gatedFirstRestore = true
+          restoreStartedResolve()
+          await restoreGate
+        }
+      }
+    })
+    const peer1 = attachBackendPeer({
+      existingFolderWorkspaces: [ws1],
+      mainControl: rig.forwarder.handleRuntimeControl
+    })
+    let peer2: ReturnType<typeof attachBackendPeer> | null = null
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      rig.connect(peer1, 'inc-1')
+      const startupPromise = rig.bridge.restoreStartupWindows(
+        asWin(rig.mainWin),
+        rig.windowListReady
+      )
+      await restoreStarted
+
+      // Quit freezes while prepareRestore is pending; then prepareRestore finishes and runner marks aborted.
+      mainProcessState.isQuitting = true
+      quitAttemptCoordinator.beginAttempt()
+      appWindowList.freezeAndFlushForQuit()
+      freezeWindowOwnershipForQuit()
+      restoreGateResolve()
+      await startupPromise
+      expect(harness.openCount).toBe(0)
+
+      // Backend drops before quit is canceled, so resumed prepareRestore rejects.
+      rig.disconnect(peer1)
+      abortMainProcessQuit()
+      await vi.waitFor(() =>
+        expect(warnSpy).toHaveBeenCalledWith(
+          expect.stringContaining('Resuming interrupted window restore failed'),
+          expect.any(Error)
+        )
+      )
+      expect(harness.openCount).toBe(0)
+
+      // Next backend reconnect must cleanly retry startup restore and claim ownership.
+      peer2 = attachBackendPeer({
+        existingFolderWorkspaces: [ws1],
+        mainControl: rig.forwarder.handleRuntimeControl
+      })
+      rig.connect(peer2, 'inc-2', true)
+      await vi.waitFor(() => {
+        expect(harness.openedWindows.has('win-1')).toBe(true)
+        expect(peer2!.runtime.windowOwnership.ownerOf(ws1Id)).toBe('win-1')
+        expect(getWindowOwnershipReader()?.ownerOf(ws1Id)).toBe('win-1')
+      })
+      expect(harness.openCount).toBe(1)
+    } finally {
+      warnSpy.mockRestore()
+      peer2?.disconnect()
+      peer1.disconnect()
+      rig.dispose()
+    }
+  })
+
+  it('reseeds live secondary window claims when quit is canceled after backend reconnects during active quit', async () => {
+    const ws1 = 'folder::r1'
+    const ws1Id = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, ws1)
+    const rig = createBridgeRig(profileDir)
+    const peer1 = attachBackendPeer({
+      existingFolderWorkspaces: [ws1],
+      mainControl: rig.forwarder.handleRuntimeControl
+    })
+    let peer2: ReturnType<typeof attachBackendPeer> | null = null
+    try {
+      rig.connect(peer1, 'inc-1')
+      await rig.bridge.restoreStartupWindows(asWin(rig.mainWin), rig.windowListReady)
+      const [secKey] = await rig.claimSecondary(peer1, ws1)
+
+      // Active quit freezes ownership, then backend restarts as inc-2 while quit is still open.
+      mainProcessState.isQuitting = true
+      quitAttemptCoordinator.beginAttempt()
+      appWindowList.freezeAndFlushForQuit()
+      freezeWindowOwnershipForQuit()
+      await vi.waitFor(() => expect(peer1.runtime.windowOwnership.isFrozenForQuit()).toBe(true))
+
+      rig.disconnect(peer1)
+      peer2 = attachBackendPeer({
+        existingFolderWorkspaces: [ws1],
+        mainControl: rig.forwarder.handleRuntimeControl
+      })
+      rig.connect(peer2, 'inc-2', true)
+      await vi.waitFor(() => expect(peer2!.runtime.windowOwnership.isFrozenForQuit()).toBe(true))
+      expect(peer2.runtime.windowOwnership.ownerOf(ws1Id)).toBe(MAIN_WINDOW_KEY)
+
+      // Canceling quit must unfreeze inc-2 and run the deferred reseed without duplicating windows.
+      abortMainProcessQuit()
+      expect(mainProcessState.isQuitting).toBe(false)
+      await vi.waitFor(() => {
+        expect(peer2!.runtime.windowOwnership.isFrozenForQuit()).toBe(false)
+        expect(peer2!.runtime.windowOwnership.ownerOf(ws1Id)).toBe(secKey)
+        expect(getWindowOwnershipReader()?.ownerOf(ws1Id)).toBe(secKey)
+      })
+      expect(harness.openCount).toBe(1)
+    } finally {
+      peer2?.disconnect()
+      peer1.disconnect()
+      rig.dispose()
     }
   })
 })

@@ -240,6 +240,7 @@ export function createBackendWindowHostBridge(
       if (quitFrozen) {
         quitFrozen = false
         sendQuitFreeze(false)
+        restoreController.resumeAfterQuitAborted()
       }
     }
   })
