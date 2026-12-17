@@ -208,7 +208,7 @@
         },
         "events": {
           "default": [],
-          "description": "Events delivered to the plugin worker. At most 6.",
+          "description": "Events delivered to the plugin worker. A sixth entry requires Orca 1.4.314 or later, even if an event name repeats. At most 6.",
           "x-orca-since": "1.4.160",
           "maxItems": 6,
           "type": "array",

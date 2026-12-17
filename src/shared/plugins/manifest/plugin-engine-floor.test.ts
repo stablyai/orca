@@ -101,28 +101,33 @@ describe('pluginEngineFloor for real panel icons', () => {
   })
 })
 
-it('requires a newer host for a sixth subscription even when the event name is old', () => {
-  const manifest = (orca: string, count: number) => ({
-    manifestVersion: 2,
-    execution: 'trusted-worker',
-    id: 'demo',
-    name: 'Demo',
-    version: '1.0.0',
-    engines: { orca },
-    main: 'worker.mjs',
-    contributes: {
-      events: Array.from({ length: count }, () => ({ on: 'editor.typography.changed' }))
+it.each([1, 2])(
+  'keeps the five-event limit on older hosts for format %i, even for repeats',
+  (manifestVersion) => {
+    const manifest = (orca: string, count: number) => ({
+      manifestVersion,
+      ...(manifestVersion === 1
+        ? { publisher: 'sample', pluginApi: 1 }
+        : { execution: 'trusted-worker' }),
+      id: 'demo',
+      name: 'Demo',
+      version: '1.0.0',
+      engines: { orca },
+      main: 'worker.mjs',
+      contributes: {
+        events: Array.from({ length: count }, () => ({ on: 'editor.typography.changed' }))
+      }
+    })
+    for (const parse of [parsePluginManifest, parseHostPluginManifest]) {
+      expect(parse(manifest('>=1.4.313', 5)).ok).toBe(true)
+      expect(parse(manifest('>=1.4.313', 6))).toMatchObject({
+        ok: false,
+        error: expect.stringMatching(/engines\.orca.*1\.4\.314/)
+      })
+      expect(parse(manifest('>=1.4.314', 6)).ok).toBe(true)
     }
-  })
-  const underdeclared = manifest('>=1.4.313', 6)
-  expect(parsePluginManifest(manifest('>=1.4.313', 5)).ok).toBe(true)
-  expect(parsePluginManifest(underdeclared)).toMatchObject({
-    ok: false,
-    error: expect.stringMatching(/engines\.orca.*1\.4\.314/)
-  })
-  expect(parseHostPluginManifest(underdeclared).ok).toBe(true)
-  expect(parsePluginManifest(manifest('>=1.4.314', 6)).ok).toBe(true)
-})
+  }
+)
 
 describe('status bar item alignment', () => {
   const parseItems = (orca: string, ...alignments: string[]) =>

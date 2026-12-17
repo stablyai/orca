@@ -205,7 +205,7 @@ export const pluginManifestV2Object = z
   .strict()
 
 function buildPluginManifestSchema(enforceEngineFloor: boolean) {
-  return z.preprocess(
+  const schema = z.preprocess(
     upgradePluginManifestV1Names,
     z.discriminatedUnion('manifestVersion', [
       pluginManifestV1Object.superRefine(validatePluginManifestContributions),
@@ -221,21 +221,24 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
       })
     ])
   )
+  // Older hosts reject a sixth entry even if all names repeat. Keep their array limit
+  // for both formats at install time too. No previously valid install had six entries.
+  return schema.refine(
+    ({ contributes, engines }) =>
+      contributes.events.length <= 5 ||
+      satisfiesOrcaEngineRange(engines.orca.slice(2), `>=${PLUGIN_HOST_API_1_11_SINCE}`),
+    {
+      when: ({ issues }) => issues.length === 0,
+      path: ['engines', 'orca'],
+      message: `must be at least >=${PLUGIN_HOST_API_1_11_SINCE} for more than five event subscriptions`
+    }
+  )
 }
 
 /** Authoring schema: also refuses an engines.orca below the newest field it uses. */
-export const pluginManifestSchema = buildPluginManifestSchema(true).refine(
-  ({ contributes, engines }) =>
-    contributes.events.length <= 5 ||
-    satisfiesOrcaEngineRange(engines.orca.slice(2), `>=${PLUGIN_HOST_API_1_11_SINCE}`),
-  {
-    when: ({ issues }) => issues.length === 0,
-    path: ['engines', 'orca'],
-    message: `must be at least >=${PLUGIN_HOST_API_1_11_SINCE} for more than five event subscriptions`
-  }
-)
-// Why no floor at runtime: the floor only lets older hosts say "requires Orca X"; a host that
-// parses every field and meets engines.orca runs the plugin fine, so refusing it strands installs.
+export const pluginManifestSchema = buildPluginManifestSchema(true)
+// Keep field version checks out of runtime parsing. Raising a field's recorded floor
+// would strand existing installations that the host can still load.
 const hostPluginManifestSchema = buildPluginManifestSchema(false)
 
 /** The manifest file as written; format 2 may leave `publisher` out. */

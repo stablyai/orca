@@ -35,7 +35,7 @@
 
 - `panels` (PanelContribution[], since 1.4.160): Sidebar panels. At most 64.
 - `commands` (CommandContribution[], since 1.4.160): Command palette entries. At most 256.
-- `events` (EventContribution[], since 1.4.160): Events delivered to the plugin worker. At most 6.
+- `events` (EventContribution[], since 1.4.160): Events delivered to the plugin worker. A sixth entry requires Orca 1.4.314 or later, even if an event name repeats. At most 6.
 - `hooks` (HookContribution[], since 1.4.248): Hooks the worker runs before or after Orca acts; Orca waits only on plugins that list one. At most 8.
 - `languagePacks` (LanguagePackContribution[], since 1.4.160): Interface translations. At most 16.
 - `keybindings` (KeybindingContribution[], since 1.4.160): Keyboard shortcuts for contributed commands. At most 256.
