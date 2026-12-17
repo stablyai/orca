@@ -76,8 +76,10 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
       Object.entries(opts.initialSkills ?? {}).map(([n, b]) => writeSkill(home, n, b))
     )
     let bots: Bot[] = [bot]
+    let external = false
     const noop = () => {}
     const wiring = botStructuredSessionWiring({
+      a2a: { isSession: (sid) => external && sid === id, instructions: async () => 'Public' },
       store: () => ({ getBots: () => bots, getRepos: () => [], getSettings: () => ({}) }),
       bots: {
         endFirstRun: async () => {},
@@ -138,11 +140,35 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
       handOverTurn,
       reply: (turnId: string) => wiring.turnContext.turnReplied?.(id, turnId, emptyReadItems),
       before: (signal?: AbortSignal) => wiring.turnContext.beforeHandover?.(id, signal),
+      compact: () => wiring.turnContext.compacted?.(id),
+      generation: () => wiring.turnContext.compactionGeneration?.(id),
+      setExternal: (value: boolean) => (external = value),
       readCopy: (name: string) => readFile(join(home, '.agents/skills', name, 'SKILL.md'), 'utf8'),
       statPath: (rel: string) => lstat(join(home, rel)).catch(() => null),
       deleteBot: () => (bots = [])
     }
   }
+
+  it('forwards ordinary turn state and skill sync while isolating an external session', async () => {
+    const s = await setupSession('bot-a2a-boundary')
+    await s.handOverTurn('m1', 'edit skills')
+    await writeSkill(s.home, 'new-skill', '# owner skill')
+    s.compact()
+    expect(s.generation()).toBe(1)
+
+    s.setExternal(true)
+    s.compact()
+    expect(s.generation()).toBe(0)
+    expect(s.before()).toBeNull()
+    expect(await s.statPath('.agents/skills/new-skill')).toBeNull()
+
+    s.setExternal(false)
+    expect(s.generation()).toBe(1)
+    const sync = s.before()
+    expect(sync).toBeInstanceOf(Promise)
+    await sync
+    expect(await s.readCopy('new-skill')).toContain('# owner skill')
+  })
 
   it('syncs created, edited, and deleted skills on turnReplied before a follow-up slash command hands over', async () => {
     const s = await setupSession('bot-agy', {

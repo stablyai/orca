@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { SendMessageRequest } from '@a2a-js/sdk'
 import { ServerCallContext } from '@a2a-js/sdk/server'
 import { BotA2aStore } from './bot-a2a-store'
-import { BotA2aHandler, type A2aExecution } from './bot-a2a-handler'
+import { BotA2aExecutionRefusal, BotA2aHandler, type A2aExecution } from './bot-a2a-handler'
 
 it('moves only the caller-visible conversation across runtimes and aborts a runtime change in flight', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'orca-a2a-switch-'))
@@ -22,6 +22,12 @@ it('moves only the caller-visible conversation across runtimes and aborts a runt
         calls.push(input)
         if (input.text === 'fail') {
           throw new Error('Launch failed')
+        }
+        if (input.text === 'Other account') {
+          throw new BotA2aExecutionRefusal('historyInOtherAccount')
+        }
+        if (input.text === 'Recover missing history' && !input.fresh) {
+          throw new BotA2aExecutionRefusal('savedConversationMissing')
         }
         if (input.text === 'wait') {
           return new Promise((_resolve, reject) => {
@@ -125,6 +131,21 @@ it('moves only the caller-visible conversation across runtimes and aborts a runt
     expect(calls.at(-1)?.fresh).toBe(true)
     expect(calls.at(-1)?.context.sessionId).not.toBe(beforeFailure.sessionId)
     expect(calls.at(-1)?.history?.some((entry) => entry.user === 'fail')).toBe(false)
+    const retainedSession = calls.at(-1)!.context.sessionId
+    await expect(send(alice.id, 'other-account', 'Other account', first.contextId)).rejects.toThrow(
+      'will not be repeated'
+    )
+    await send(alice.id, 'account-restored', 'Continue under the original account', first.contextId)
+    expect(calls.at(-1)).toMatchObject({
+      fresh: false,
+      context: { sessionId: retainedSession }
+    })
+    await send(alice.id, 'missing-transcript', 'Recover missing history', first.contextId)
+    const restored = calls.at(-1)!
+    expect(restored.fresh).toBe(true)
+    expect(restored.context.sessionId).not.toBe(retainedSession)
+    expect(restored.history?.[0]).toEqual({ user: 'Alice data', assistant: 'Reply to Alice data' })
+    expect(JSON.stringify(restored.history)).not.toContain('Bob private data')
     runtime = 'codex'
     await expect(send(alice.id, 'a4', 'No fallback', first.contextId)).rejects.toThrow(
       'reply-only boundary'

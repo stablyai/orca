@@ -209,6 +209,7 @@ export function claudeStructuredLaunchPart(
       ...(launchedHome ? { launchedHome } : {}),
       cwd,
       hasTranscript: deps.hasTranscript,
+      requireTranscript: external && continuesChain,
       followDesktopSelection
     }
     const resumes = async (claudeConfigDir: string): Promise<boolean> =>
@@ -222,7 +223,7 @@ export function claudeStructuredLaunchPart(
       }))
     // Fixed homes can be checked before the final account-routing recheck.
     const resumedWithoutRouter =
-      router || followDesktopSelection ? undefined : await resumes(accountHome.path)
+      external || router || followDesktopSelection ? undefined : await resumes(accountHome.path)
     // Resolve auth after awaited launch preparation; account routing is rechecked below.
     // Claude's agent runs under the terminal daemon wherever it can.
     const tools = await basis.toolServers(true)

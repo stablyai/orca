@@ -9,6 +9,8 @@ import { callBotRpc, useStableBotRef, type BotRef } from '@/lib/bot-hosts'
 import type { BotA2aStatus } from '../../../../../shared/bots/bot-a2a'
 import { SettingsInsetGroup } from './BotSettingsRows'
 
+type IssuedKey = { id: string; token: string }
+
 export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React.JSX.Element {
   const ref = useStableBotRef(bot)
   const t = useTranslate()
@@ -16,7 +18,7 @@ export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React
   const [baseUrl, setBaseUrl] = useState('')
   const [description, setDescription] = useState('')
   const [clientName, setClientName] = useState('')
-  const [token, setToken] = useState<string | null>(null)
+  const [issuedKey, setIssuedKey] = useState<IssuedKey | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const generation = useRef(0)
@@ -28,7 +30,7 @@ export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React
     setBaseUrl('')
     setDescription('')
     setStatus(null)
-    setToken(null)
+    setIssuedKey(null)
     void callBotRpc<BotA2aStatus>(ref, 'bots.a2a.status', { botId: ref.id })
       .then((value) => {
         if (generation.current === current) {
@@ -44,6 +46,10 @@ export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React
       generation.current = current + 1
     }
   }, [ref])
+  const applyStatus = (value: BotA2aStatus) => {
+    setStatus(value)
+    setIssuedKey((key) => (value.clients.some((client) => client.id === key?.id) ? key : null))
+  }
   const refresh = async () => {
     const current = generation.current
     setBusy(true)
@@ -51,7 +57,7 @@ export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React
     try {
       const value = await callBotRpc<BotA2aStatus>(ref, 'bots.a2a.status', { botId: ref.id })
       if (generation.current === current) {
-        setStatus(value)
+        applyStatus(value)
       }
     } catch (reason) {
       if (generation.current === current) {
@@ -67,17 +73,21 @@ export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React
     setBusy(true)
     setError(null)
     try {
-      const result = await callBotRpc<{ token?: string }>(ref, method, { botId: ref.id, ...params })
+      const result = await callBotRpc<Partial<IssuedKey>>(ref, method, { botId: ref.id, ...params })
       if (generation.current !== current) {
         return
       }
-      setToken(result.token ?? null)
-      if (result.token) {
+      if (result.id && result.token) {
+        setIssuedKey({ id: result.id, token: result.token })
         setClientName('')
+      } else if (method === 'bots.a2a.unpublish') {
+        setIssuedKey(null)
+      } else if (method === 'bots.a2a.revokeClient') {
+        setIssuedKey((key) => (key?.id === params.clientId ? null : key))
       }
       const value = await callBotRpc<BotA2aStatus>(ref, 'bots.a2a.status', { botId: ref.id })
       if (generation.current === current) {
-        setStatus(value)
+        applyStatus(value)
       }
     } catch (reason) {
       if (generation.current === current) {
@@ -163,7 +173,7 @@ export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React
                   {t('bots.a2a.createKey', 'Create client key')}
                 </Button>
               </form>
-              {token ? (
+              {issuedKey ? (
                 <>
                   <Label htmlFor="bot-a2a-token">
                     {t('bots.a2a.keyOnce', 'Copy this key now. It is shown only once.')}
@@ -171,7 +181,7 @@ export function BotA2aGroup({ bot }: { bot: BotRef & { agent: string } }): React
                   <Input
                     id="bot-a2a-token"
                     readOnly
-                    value={token}
+                    value={issuedKey.token}
                     onFocus={(event) => event.target.select()}
                     autoComplete="off"
                   />

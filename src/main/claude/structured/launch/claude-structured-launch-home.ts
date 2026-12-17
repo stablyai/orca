@@ -27,10 +27,12 @@ async function claudeTranscriptExists(input: {
   providerSessionId: string
   claudeConfigDir: string
   cwd?: string
+  strictErrors?: boolean
 }): Promise<boolean> {
   const path = await resolveSessionFilePath('claude', input.providerSessionId, {
     claudeProjectsDir: join(input.claudeConfigDir, 'projects'),
-    cwd: input.cwd
+    cwd: input.cwd,
+    strictErrors: input.strictErrors
   })
   return path !== null
 }
@@ -48,33 +50,52 @@ export async function claudeLaunchResumesTranscript(input: {
   cwd?: string
   /** Ephemeral runs write no transcript, so a missing file starts fresh even with a saved leaf. */
   ephemeral?: boolean
+  requireTranscript?: boolean
   followDesktopSelection?: boolean
   hasTranscript?: typeof claudeTranscriptExists
 }): Promise<boolean> {
-  const { router, providerSessionId, claudeConfigDir, cwd } = input
-  if (!input.ephemeral && !router && !input.followDesktopSelection && input.leafUuid !== null) {
+  const { router, providerSessionId, claudeConfigDir, cwd, requireTranscript } = input
+  if (
+    !requireTranscript &&
+    !input.ephemeral &&
+    !router &&
+    !input.followDesktopSelection &&
+    input.leafUuid !== null
+  ) {
     return true
   }
   const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
-  if (await hasTranscript({ providerSessionId, claudeConfigDir, cwd })) {
+  const existsIn = (home: string) =>
+    hasTranscript({
+      providerSessionId,
+      claudeConfigDir: home,
+      cwd,
+      strictErrors: requireTranscript
+    })
+  if (await existsIn(claudeConfigDir)) {
     return true
   }
-  if (input.leafUuid === null && !input.followDesktopSelection) {
+  if (!requireTranscript && input.leafUuid === null && !input.followDesktopSelection) {
     return false
   }
   const chatHomes = [input.recordHome, ...(input.launchedHome ? [input.launchedHome] : [])]
   const otherHomes = router
     ? [...chatHomes, ...router.accountHomes(), router.systemDefaultHome()]
-    : input.followDesktopSelection
+    : input.followDesktopSelection || requireTranscript
       ? chatHomes
       : []
   for (const home of new Set(otherHomes.filter((home) => home !== claudeConfigDir))) {
-    if (await hasTranscript({ providerSessionId, claudeConfigDir: home, cwd })) {
+    if (await existsIn(home)) {
       throw new AgentSessionPreSpawnError(
         new Error('claude transcript is not in the selected account'),
         { reason: 'historyInOtherAccount' }
       )
     }
+  }
+  if (requireTranscript) {
+    throw new AgentSessionPreSpawnError(new Error('Claude transcript is missing'), {
+      reason: 'savedConversationMissing'
+    })
   }
   // Ephemeral runs write no transcript, so a saved leaf starts fresh when no home holds one.
   return input.leafUuid !== null && !input.ephemeral

@@ -1,6 +1,6 @@
 import { botA2aExecutionSupported } from '../../../shared/bots/bot-a2a-execution-policy'
 import { randomUUID } from 'node:crypto'
-import { AgentCard, Message, Role, type SendMessageRequest } from '@a2a-js/sdk'
+import { type AgentCard, Message, Role, type SendMessageRequest } from '@a2a-js/sdk'
 import type { A2ARequestHandler } from '@a2a-js/sdk/server'
 import {
   ContentTypeNotSupportedError,
@@ -17,6 +17,8 @@ import {
   type A2aPublication
 } from './bot-a2a-store'
 
+import { botAgentCard } from './bot-a2a-agent-card'
+
 export type A2aExecution = (input: {
   botId: string
   context: A2aContext
@@ -27,40 +29,10 @@ export type A2aExecution = (input: {
   signal: AbortSignal
 }) => Promise<string>
 
-export function botAgentCard(
-  publication: A2aPublication,
-  name: string,
-  executionSupported = true
-): AgentCard {
-  return AgentCard.fromJSON({
-    name,
-    description: executionSupported
-      ? publication.description
-      : 'Execution unavailable: the configured runtime cannot enforce the published reply-only boundary.',
-    version: publication.id,
-    supportedInterfaces: [
-      {
-        url: `${publication.baseUrl}/a2a/${publication.botId}`,
-        protocolBinding: 'JSONRPC',
-        protocolVersion: '1.0'
-      }
-    ],
-    capabilities: { streaming: false, pushNotifications: false, extendedAgentCard: false },
-    securitySchemes: { bearer: { httpAuthSecurityScheme: { scheme: 'bearer' } } },
-    securityRequirements: [{ schemes: { bearer: { list: [] } } }],
-    defaultInputModes: ['text/plain'],
-    defaultOutputModes: ['text/plain'],
-    skills: executionSupported
-      ? [
-          {
-            id: 'conversation',
-            name: 'Reply-only conversation',
-            description: publication.description,
-            tags: ['conversation', 'text', 'reply-only']
-          }
-        ]
-      : []
-  })
+export class BotA2aExecutionRefusal extends Error {
+  constructor(readonly reason?: string) {
+    super('The agent refused the message before starting a turn')
+  }
 }
 
 export class BotA2aHandler {
@@ -218,9 +190,9 @@ export class BotA2aHandler {
     }
     const switched =
       (previous.runtime ?? 'claude') !== runtime || previous.sessionInterrupted === true
-    const fresh = !message.contextId || switched
+    let fresh = !message.contextId || switched
     const history = switched ? this.store.conversation(previous) : undefined
-    const context = {
+    let context = {
       ...previous,
       runtime,
       sessionInterrupted: undefined,
@@ -247,17 +219,31 @@ export class BotA2aHandler {
     let admitted = false
     const execution = this.store
       .admit(context, receipt)
-      .then(() => {
+      .then(async () => {
         admitted = true
-        return this.execute({
-          botId: publication.botId,
-          context,
-          fresh,
-          history,
-          text,
-          wanted,
-          signal: AbortSignal.any([this.abort.signal, abort.signal])
-        })
+        const signal = AbortSignal.any([
+          this.abort.signal,
+          abort.signal,
+          AbortSignal.timeout(120_000)
+        ])
+        const execute = (history: Parameters<A2aExecution>[0]['history']) =>
+          this.execute({ botId: publication.botId, context, fresh, history, text, wanted, signal })
+        try {
+          return await execute(history)
+        } catch (error) {
+          if (
+            fresh ||
+            !(error instanceof BotA2aExecutionRefusal) ||
+            error.reason !== 'savedConversationMissing'
+          ) {
+            throw error
+          }
+          // Startup refused before delivery. The replacement stays provisional until settlement.
+          signal.throwIfAborted()
+          fresh = true
+          context = { ...context, sessionId: randomUUID() }
+          return execute(this.store.conversation(previous))
+        }
       })
       .then(async (text) => {
         if (!wanted()) {
@@ -291,7 +277,12 @@ export class BotA2aHandler {
             },
             !message.contextId ? context.id : undefined,
             message.contextId
-              ? { ...previous, ...(!fresh ? { sessionInterrupted: true } : {}) }
+              ? {
+                  ...previous,
+                  ...(!fresh && !(error instanceof BotA2aExecutionRefusal)
+                    ? { sessionInterrupted: true }
+                    : {})
+                }
               : undefined
           )
         } catch {

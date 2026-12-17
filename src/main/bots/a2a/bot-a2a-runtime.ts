@@ -5,11 +5,11 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { startBotSession, runtimeBotChats } from '../bot-chat-session'
 import { requireStructuredHostUnlessShuttingDown } from '../bot-structured-host'
 import { watchBotTurnEnds } from '../bot-run-turn-watch'
-import type { A2aExecution } from './bot-a2a-handler'
+import { BotA2aExecutionRefusal, type A2aExecution } from './bot-a2a-handler'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 
 export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
-  return async ({ botId, context, fresh, text, history, wanted, signal }) => {
+  return async ({ botId, context, fresh, text, history, wanted, signal: interrupted }) => {
     const bot = runtime.bots.list().find((entry) => entry.id === botId)
     if (!bot || !wanted()) {
       throw new Error('Agent is unavailable')
@@ -19,8 +19,6 @@ export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
         'The configured Bot runtime cannot enforce the published reply-only boundary; no other runtime will be used'
       )
     }
-    const timeout = AbortSignal.timeout(120_000)
-    const interrupted = AbortSignal.any([signal, timeout])
     let host: Awaited<ReturnType<typeof requireStructuredHostUnlessShuttingDown>> | undefined
     let watch: ReturnType<typeof watchBotTurnEnds> | undefined
     let closing: Promise<void> | undefined
@@ -86,13 +84,19 @@ export function botA2aExecution(runtime: OrcaRuntimeService): A2aExecution {
       )
       interrupted.throwIfAborted()
       if (sent.outcome.kind === 'refused') {
-        throw new Error('Message was refused')
+        throw new BotA2aExecutionRefusal(sent.outcome.refusal.details?.reason)
+      }
+      if (sent.outcome.kind === 'sent' && sent.outcome.submission?.dispatchState === 'rejected') {
+        throw new BotA2aExecutionRefusal(sent.outcome.submission.rejection?.kind)
       }
       const ended = await watch.next({
         sessionId: sent.sessionId,
         clientMessageId: sent.outcome.clientMessageId,
         fingerprint: sent.fingerprint
       })
+      if ('refused' in ended && ended.refused) {
+        throw new BotA2aExecutionRefusal(ended.refusal?.kind)
+      }
       if ('unavailable' in ended || ended.outcome !== 'success' || !ended.message.trim()) {
         throw new Error('No isolated reply')
       }

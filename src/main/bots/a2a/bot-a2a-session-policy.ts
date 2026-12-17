@@ -99,8 +99,17 @@ export function withBotA2aSessionPolicy(
         external(args[0]) ? null : ((await wiring.turnContext.launchUpdate?.(...args)) ?? null),
       launchedInstructions: (id) =>
         external(id) ? null : (wiring.turnContext.launchedInstructions?.(id) ?? null),
+      compacted: (id) => {
+        if (!external(id)) {
+          wiring.turnContext.compacted?.(id)
+        }
+      },
+      compactionGeneration: (id) =>
+        external(id) ? 0 : (wiring.turnContext.compactionGeneration?.(id) ?? 0),
       mentions: async (...args) =>
         external(args[0]) ? null : ((await wiring.turnContext.mentions?.(...args)) ?? null),
+      beforeHandover: (...args) =>
+        external(args[0]) ? null : (wiring.turnContext.beforeHandover?.(...args) ?? null),
       handedOver: (...args) => {
         if (!external(args[0])) {
           wiring.turnContext.handedOver?.(...args)
@@ -116,6 +125,6 @@ export function withBotA2aSessionPolicy(
           wiring.turnContext.turnReplied?.(...args)
         }
       }
-    }
+    } satisfies Required<BotSessionWiring['turnContext']>
   }
 }

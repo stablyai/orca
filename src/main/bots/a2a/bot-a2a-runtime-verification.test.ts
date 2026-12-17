@@ -1,6 +1,9 @@
 import { readProcessStartTimeMs } from '../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { createClaudeCliFlagSupport } from '../../claude/cli-capabilities/claude-cli-flag-support'
 import { createServer } from 'node:http'
+import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { SendMessageRequest } from '@a2a-js/sdk'
 import { ClientFactory, JsonRpcTransportFactory } from '@a2a-js/sdk/client'
 import { BotA2aStore } from './bot-a2a-store'
@@ -31,7 +34,7 @@ afterEach(async () => {
 it.skipIf(process.platform === 'win32')(
   'runs a real background Bot session and returns only its own journal reply with restricted attribution',
   async () => {
-    const pi = piScriptedChild()
+    const pi = piScriptedChild({ sessionDirectory: join(tmpdir(), randomUUID()) })
     const scriptedPids = new Set<number>()
     pi.holdHandshakes = false
     rig = await botA2aAdapterFixture((directory) => ({
@@ -192,7 +195,25 @@ it.skipIf(process.platform === 'win32')(
           .filter((row) => row.frame.type === 'user')
           .every((row) => row.frame.client_composed === true)
       ).toBe(true)
-      const claudeSession = context.sessionId
+      await current.host.close(context.sessionId, 'user-close')
+      const claudeRecovered = await client.sendMessage(
+        request('claude-missing', 'Recover Claude conversation.', first.contextId)
+      )
+      expect(claudeRecovered.contextId).toBe(first.contextId)
+      const claudeSession = store.context(first.contextId, publication.id, key.id)!.sessionId
+      expect(claudeSession).not.toBe(context.sessionId)
+      const recoveredFrames = (await current.claudeFrames()).filter(
+        (row) => row.frame.type === 'user'
+      )
+      expect(recoveredFrames).toHaveLength(3)
+      expect(recoveredFrames.at(-1)?.args).not.toContain('--resume')
+      expect(JSON.stringify(recoveredFrames.at(-1)?.frame)).toContain('Healthy Claude reply')
+      expect(JSON.stringify(recoveredFrames.at(-1)?.frame)).toContain('Review this supplied diff')
+      expect(
+        await client.sendMessage(
+          request('claude-missing', 'Recover Claude conversation.', first.contextId)
+        )
+      ).toEqual(claudeRecovered)
       bot.agent = 'pi'
       service.refreshAuthorization()
       const switched = await client.sendMessage(
@@ -208,6 +229,15 @@ it.skipIf(process.platform === 'win32')(
       expect(pi.prompts()[0]).toContain('Healthy Claude reply')
       expect(pi.prompts()[0]).toContain('Review this supplied diff')
       expect(pi.spawns()).toBe(1)
+      const piSession = store.context(first.contextId, publication.id, key.id)!.sessionId
+      await current.host.close(piSession, 'user-close')
+      const piRecovered = await client.sendMessage(
+        request('pi-missing', 'Recover Pi conversation.', first.contextId)
+      )
+      expect(piRecovered.contextId).toBe(first.contextId)
+      expect(store.context(first.contextId, publication.id, key.id)?.sessionId).not.toBe(piSession)
+      expect(pi.prompts()[1]).toContain('Continue on the configured runtime.')
+      expect(pi.spawns()).toBe(2)
       const watching = new Set<string>()
       const subscribe = current.host.subscribeTurnCompletions
       vi.spyOn(current.host, 'subscribeTurnCompletions').mockImplementation((subscriber) => {
@@ -266,13 +296,13 @@ it.skipIf(process.platform === 'win32')(
       expect(store.context(first.contextId, publication.id, key.id)?.sessionId).not.toBe(
         previousSession
       )
-      expect(pi.spawns()).toBe(2)
+      expect(pi.spawns()).toBe(3)
       expect(watching.size).toBe(0)
       await store.revokeClient(bot.id, key.id)
       await expect(
         client.sendMessage(request('revoked', 'Continue', first.contextId))
       ).rejects.toThrow()
-      expect(pi.spawns()).toBe(2)
+      expect(pi.spawns()).toBe(3)
     } finally {
       service.stop()
       server.closeAllConnections()

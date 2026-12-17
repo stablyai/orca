@@ -68,9 +68,12 @@ function typedStartRefusal(
 }
 
 /** Pre-spawn reasons whose start failure is named by the reason itself, not inferred from the class. */
-function namedPreSpawnRefusal(error: unknown): 'codexSystemHomeMissing' | undefined {
-  return isAgentSessionPreSpawnError(error) && error.reason === 'codexSystemHomeMissing'
-    ? error.reason
+function namedPreSpawnRefusal(error: unknown) {
+  const reason = isAgentSessionPreSpawnError(error) ? error.reason : undefined
+  return reason === 'codexSystemHomeMissing' ||
+    reason === 'historyInOtherAccount' ||
+    reason === 'savedConversationMissing'
+    ? reason
     : undefined
 }
 

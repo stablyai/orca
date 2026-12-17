@@ -171,7 +171,7 @@ export function piRpcLaunchPart(
         throw new Error('Pi resume handle is not a host session file')
       }
       const source = previous.handle.nativeId
-      const header = await readPiSessionHeader(source)
+      const header = await readPiSessionHeader(source, external && previous.origin !== 'adopted')
       if (
         previous.origin === 'adopted' &&
         (!header ||
