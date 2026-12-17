@@ -30,7 +30,13 @@ import {
 } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './bot-offer-creation'
-import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import {
+  assertBotOwnsHome,
+  type BotHomeFilesystem,
+  botHomeFolder,
+  serializeBotHomeWrite,
+  writeBotHome
+} from './bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
@@ -77,8 +83,6 @@ export type BotControllerDependencies = {
 }
 
 export class BotController {
-  // One change at a time: two creates must never write the same home folder.
-  private tail: Promise<unknown> = Promise.resolve()
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
@@ -357,8 +361,6 @@ export class BotController {
 
   private serialize<T>(work: () => Promise<T>, suppressBotId?: string): Promise<T> {
     const step = suppressBotId ? () => withoutBotHandover(suppressBotId, work) : work
-    const run = this.tail.then(step, step)
-    this.tail = run.catch(() => undefined)
-    return run
+    return serializeBotHomeWrite(this.deps.botsRoot(), step)
   }
 }

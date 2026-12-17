@@ -435,6 +435,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow deps stub for BotController.setHome.
     const bots = new BotController({
+      botsRoot: () => tmpDir!,
       getStore: () => runtimeStore,
       notifyBotsWritten: vi.fn()
     } as unknown as ConstructorParameters<typeof BotController>[0])

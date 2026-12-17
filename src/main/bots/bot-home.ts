@@ -1,5 +1,6 @@
 // A bot's home folder: what it is (SOUL.md), what it remembers (MEMORY.md, memory/) and the files that point its agent at both.
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -234,4 +235,11 @@ export async function assertBotOwnsHome(
   if (typeof id === 'string' && id !== botId) {
     throw new Error('bot_folder_not_owned')
   }
+}
+
+// Controller mutations and restart recovery must read the store and publish
+// Home files in one order, including retries after the host accepts edits.
+const homeWriters = new Map<string, Promise<void>>()
+export function serializeBotHomeWrite<T>(root: string, work: () => Promise<T>): Promise<T> {
+  return runKeyedSerializedOperation(homeWriters, root, work)
 }

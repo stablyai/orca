@@ -2,12 +2,12 @@ import { beginBotSwitch, openBotSwitchJournal } from './bot-switch-journal'
 import { reconcileSwitchHome } from '../runtime/agent-session/installation/bot-switch-recovery'
 import { botSwitchLaunch } from './bot-provider-coordination'
 import { BotChatTargets } from '../../shared/rpc-contract/bots-params'
-import { mkdtemp, rm, readFile } from 'node:fs/promises'
+import { link, mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { makeTestBot } from './bot.test-fixture'
-import { localBotHomeFilesystem, writeBotHome } from './bot-home'
+import { localBotHomeFilesystem, serializeBotHomeWrite, writeBotHome } from './bot-home'
 import {
   saveBotHomeChange,
   StaleBotSetupError,
@@ -117,17 +117,46 @@ it('repairs the Home provider on restart before retiring the interrupted switch'
       agent: 'claude',
       avatarRevision: 7
     })
+    // An in-place rewrite would also modify the old file via its second name.
+    const previous = join(root, 'before-repair.json')
+    await link(join(home, 'bot.json'), previous)
     const journal = join(root, 'bot-provider-switch.json')
     await openBotSwitchJournal({ ...store }, root, undefined, undefined, undefined, async (id) => {
       expect(id).toBe(initial.id)
       await readFile(journal)
-      await reconcileSwitchHome(initial, root)
+      await reconcileSwitchHome(() => initial, root)
     })
     expect(JSON.parse(await readFile(join(home, 'bot.json'), 'utf8'))).toMatchObject({
       agent: 'codex',
       avatarRevision: 7
     })
+    expect(JSON.parse(await readFile(previous, 'utf8')).agent).toBe('claude')
     await expect(readFile(journal)).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('reads the bot after a queued owner edit and preserves the newer Home metadata', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-switch-'))
+  try {
+    let saved = makeTestBot({ id: 'test', folder: 'test', agent: 'codex' })
+    const home = join(root, saved.folder)
+    await writeBotHome(localBotHomeFilesystem, home, saved)
+    const edit = serializeBotHomeWrite(root, async () => {
+      const updated = { ...saved, agent: 'claude' as const, avatarRevision: 9 }
+      await writeBotHome(localBotHomeFilesystem, home, updated)
+      saved = updated
+    })
+    const repair = reconcileSwitchHome(() => {
+      expect(saved.agent).toBe('claude')
+      return saved
+    }, root)
+    await Promise.all([edit, repair])
+    expect(JSON.parse(await readFile(join(home, 'bot.json'), 'utf8'))).toMatchObject({
+      agent: 'claude',
+      avatarRevision: 9
+    })
   } finally {
     await rm(root, { recursive: true, force: true })
   }
