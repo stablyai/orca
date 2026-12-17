@@ -179,5 +179,31 @@ describe('prepareClaudeLaunchAccount inherited OAuth token isolation', () => {
     expect(merged.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
     expect(merged.env.PROJECT_VAR).toBe('1')
     expect(merged.inheritedEnvToDelete).toContain(CLAUDE_CODE_OAUTH_TOKEN_ENV)
+
+    // Windows last-alias-wins: a later nonblank alias overrides an earlier blank canonical key.
+    const winKeepEnv: Record<string, string> = { claude_code_oauth_token: 'sk-ant-oat-win' }
+    await resolveClaudeStructuredLaunchHome(
+      fakeRouter('profile:acct-b', managedHome),
+      winKeepEnv,
+      systemHome,
+      {
+        overlay: { CLAUDE_CODE_OAUTH_TOKEN: '', claude_code_oauth_token: 'sk-ant-oat-win' },
+        platform: 'win32'
+      }
+    )
+    expect(winKeepEnv.claude_code_oauth_token).toBe('sk-ant-oat-win')
+
+    // Conversely, a later blank alias clears an earlier nonblank alias, so inherited tokens strip.
+    const winStripEnv: Record<string, string> = { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-inherited' }
+    await resolveClaudeStructuredLaunchHome(
+      fakeRouter('profile:acct-b', managedHome),
+      winStripEnv,
+      systemHome,
+      {
+        overlay: { claude_code_oauth_token: 'sk-ant-oat-win', CLAUDE_CODE_OAUTH_TOKEN: '' },
+        platform: 'win32'
+      }
+    )
+    expect(winStripEnv.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
   })
 })

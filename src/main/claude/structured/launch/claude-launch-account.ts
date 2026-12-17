@@ -5,7 +5,6 @@ import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/envir
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 export const CLAUDE_CODE_OAUTH_TOKEN_ENV = 'CLAUDE_CODE_OAUTH_TOKEN'
@@ -14,9 +13,16 @@ export function hasExplicitClaudeOAuthToken(
   overlay: Readonly<Record<string, string>> | undefined,
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  return Boolean(
-    overlay && readEnvironmentVariable(overlay, CLAUDE_CODE_OAUTH_TOKEN_ENV, platform)?.trim()
-  )
+  if (!overlay) {
+    return false
+  }
+  let effective: string | undefined
+  for (const [key, value] of Object.entries(overlay)) {
+    if ((platform === 'win32' ? key.toUpperCase() : key) === CLAUDE_CODE_OAUTH_TOKEN_ENV) {
+      effective = value
+    }
+  }
+  return Boolean(effective?.trim())
 }
 
 function stripClaudeOAuthToken(

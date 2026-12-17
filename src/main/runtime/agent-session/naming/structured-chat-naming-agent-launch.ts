@@ -8,6 +8,7 @@ import {
   claudeConfigDirEnvPatch,
   withoutInheritedClaudeConfigDir
 } from '../../../claude/structured/launch/claude-config-dir-pin'
+import { hasExplicitClaudeOAuthToken } from '../../../claude/structured/launch/claude-launch-account'
 import { resolveClaudeStructuredLaunchHome } from '../../../claude/structured/launch/claude-structured-launch-home'
 import type { CommitMessageGenerationTarget } from '../../../text-generation/source-control-text-generation-types'
 
@@ -41,10 +42,16 @@ export async function chatNamingAgentTarget(
       overlay
     })
     const patch = claudeConfigDirEnvPatch(path, { env })
+    const keepOAuth = hasExplicitClaudeOAuthToken(env, process.platform)
     return {
       kind: 'local',
       cwd,
-      env: { CLAUDE_CONFIG_DIR: undefined, CLAUDE_CODE_OAUTH_TOKEN: undefined, ...env, ...patch }
+      env: {
+        CLAUDE_CONFIG_DIR: undefined,
+        ...(keepOAuth ? {} : { CLAUDE_CODE_OAUTH_TOKEN: undefined }),
+        ...env,
+        ...patch
+      }
     }
   }
   return { kind: 'local', cwd, env: { ...env, [home.variable]: home.path } }
