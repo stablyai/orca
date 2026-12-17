@@ -6,7 +6,6 @@ import { appWindowByKey, isAppWindowRendererCrashed } from '../../window/app-win
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { pluginWorkspaceSelector } from '../workers/host-api/plugin-host-runtime-call'
 import { setPluginViewForRpc } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import type { PluginService } from '../plugin-service'
 import {
@@ -51,11 +50,14 @@ export function bindPluginDesktopViews(
           runtime.resolveWorkspaceIdentity(folderWorkspaceKey(body.folderWorkspaceId))
         )
       } else if (body.kind === 'open-file') {
-        const { worktree, executionHostId } = await runtime
-          .resolveRuntimeFileTarget(pluginWorkspaceSelector(body.worktreeId))
-          .catch(() => {
-            throw new Error('Orca cannot resolve the workspace for this file.')
-          })
+        const target = runtime.peekPublishedWorkspaceFileTarget({
+          workspaceId: body.worktreeId,
+          relativePath: body.relativePath
+        })
+        if (!target) {
+          throw new Error('Orca cannot resolve the workspace for this file.')
+        }
+        const { worktree, executionHostId } = target
         const path = worktree.path.includes('\\') && !worktree.path.includes('/') ? win32 : posix
         const filePath = path.join(worktree.path, ...body.relativePath.split(/[\\/]/))
         const ws = runtime.resolveWorkspaceIdentity(worktree.id, executionHostId)
@@ -77,18 +79,23 @@ export function bindPluginDesktopViews(
       ])
     return createPluginViewDesktop({
       editorContents: async (filePath, alias) => {
-        if (ownership.hasNonMainOwners()) {
-          const target = await runtime.resolveKnownWorkspaceFileTarget(filePath, 'local', alias)
-          if (target) {
-            const ws = runtime.resolveWorkspaceIdentity(target.worktree.id, target.executionHostId)
-            const path =
-              alias && relativePathInsideRoot(target.worktree.path, filePath) === null
-                ? alias
-                : filePath
-            return contents(ownership.groups.ownerOfFile(ws, { filePath: path }), true)
-          }
+        if (!ownership.hasNonMainOwners()) {
+          return contents()
         }
-        return contents()
+        const target = runtime.peekPublishedWorkspaceFileTarget({
+          absolutePath: filePath,
+          executionHostId: 'local',
+          alias
+        })
+        if (!target) {
+          throw new Error('Orca cannot resolve the workspace for this file.')
+        }
+        const ws = runtime.resolveWorkspaceIdentity(target.worktree.id, target.executionHostId)
+        const path =
+          alias && relativePathInsideRoot(target.worktree.path, filePath) === null
+            ? alias
+            : filePath
+        return contents(ownership.groups.ownerOfFile(ws, { filePath: path }), true)
       },
       rendererContents: () => {
         const window = getMainWindow()
