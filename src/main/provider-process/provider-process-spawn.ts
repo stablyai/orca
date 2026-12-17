@@ -108,7 +108,7 @@ export function spawnProviderProcess(
         .catch((error: unknown) =>
           owner.fail(error instanceof Error ? error : new Error(String(error)))
         )
-      return child
+      return Object.assign(child, { ownerScopeReady: prepared })
     }
     const ownerSpec = scopedOwnerSpec(spec)
     const spawnOwner = (): ChildProcess => spawnScoped(ownerSpec)
