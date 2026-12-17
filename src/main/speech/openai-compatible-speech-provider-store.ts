@@ -28,7 +28,8 @@ const providerSchema = lazyZodSchema(
     z.object({
       baseUrl: z.string().catch(''),
       model: z.string().catch(''),
-      apiKey: z.string().catch('')
+      apiKey: z.string().catch(''),
+      livePreview: z.boolean().optional().catch(undefined)
     }) satisfies z.ZodType<OpenAiCompatibleSpeechProvider>
 )
 
@@ -51,7 +52,12 @@ export async function canReadOpenAiCompatibleSpeechProvider(): Promise<boolean> 
 export async function summarizeOpenAiCompatibleSpeechProvider(): Promise<OpenAiCompatibleSpeechProviderSummary | null> {
   const provider = await readOpenAiCompatibleSpeechProvider()
   return provider
-    ? { baseUrl: provider.baseUrl, model: provider.model, hasApiKey: provider.apiKey !== '' }
+    ? {
+        baseUrl: provider.baseUrl,
+        model: provider.model,
+        hasApiKey: provider.apiKey !== '',
+        ...(provider.livePreview ? { livePreview: true } : {})
+      }
     : null
 }
 
@@ -65,7 +71,12 @@ export async function resolveOpenAiCompatibleSpeechProviderInput(
   if (!model) {
     throw new Error('Enter the model name the provider expects')
   }
-  return { baseUrl, model, apiKey: input.apiKey.trim() || (await savedKeyFor(baseUrl)) }
+  return {
+    baseUrl,
+    model,
+    apiKey: input.apiKey.trim() || (await savedKeyFor(baseUrl)),
+    ...(input.livePreview ? { livePreview: true } : {})
+  }
 }
 
 async function savedKeyFor(baseUrl: string): Promise<string> {

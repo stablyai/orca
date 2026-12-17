@@ -12,6 +12,7 @@ import {
 } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
+import { Switch } from '../../ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { OpenAiCompatibleSpeechProviderSummary } from '../../../../../shared/speech/speech-types'
@@ -32,6 +33,7 @@ export function OpenAiCompatibleProviderDialog({
   const [baseUrl, setBaseUrl] = useState('')
   const [model, setModel] = useState('')
   const [apiKey, setApiKey] = useState('')
+  const [livePreview, setLivePreview] = useState(false)
   const [saved, setSaved] = useState<OpenAiCompatibleSpeechProviderSummary | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -49,6 +51,7 @@ export function OpenAiCompatibleProviderDialog({
         }
         setBaseUrl(summary?.baseUrl ?? '')
         setModel(summary?.model ?? '')
+        setLivePreview(summary?.livePreview === true)
         setSaved(summary)
       })
       .catch(() => {})
@@ -68,7 +71,12 @@ export function OpenAiCompatibleProviderDialog({
     }
     setPending(true)
     try {
-      await window.api.speech.saveOpenAiCompatibleProvider({ baseUrl, model, apiKey })
+      await window.api.speech.saveOpenAiCompatibleProvider({
+        baseUrl,
+        model,
+        apiKey,
+        ...(livePreview ? { livePreview: true } : {})
+      })
       onSaved()
       onOpenChange(false)
     } catch (err) {
@@ -148,6 +156,28 @@ export function OpenAiCompatibleProviderDialog({
               }
               disabled={pending}
               onChange={(event) => setApiKey(event.target.value)}
+            />
+          </div>
+          <div className="flex items-start justify-between gap-3 pt-1">
+            <div className="space-y-0.5">
+              <Label htmlFor="openai-compatible-live-preview">
+                {t(
+                  'components.settings.voice.openAiCompatible.livePreview',
+                  'Live preview while dictating'
+                )}
+              </Label>
+              <p className="text-[11px] text-muted-foreground">
+                {t(
+                  'components.settings.voice.openAiCompatible.livePreviewDescription',
+                  'Send periodic audio snapshots for live text before replacing with the final pass. Recommended only for local or self-hosted servers to avoid extra cloud API charges.'
+                )}
+              </p>
+            </div>
+            <Switch
+              id="openai-compatible-live-preview"
+              checked={livePreview}
+              disabled={pending}
+              onCheckedChange={setLivePreview}
             />
           </div>
           <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
