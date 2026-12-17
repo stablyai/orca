@@ -1,3 +1,4 @@
+import type { WorkerSessionLaunchDefaults } from './worker-session-launch-defaults'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
@@ -67,6 +68,7 @@ export async function startLocalWorker(args: {
   /** Settings-driven; the executing host still gets to refuse below. */
   mode: WorkerStartModeReceipt
   parentPermission: CoordinatorChatPermission | undefined
+  parentLaunchDefaults?: WorkerSessionLaunchDefaults
   /** Stamped on the Dispatch so the workers this one starts start as chats too. */
   chatLineage?: boolean
   /** Set when a worker starts its own helper; the helper reports to this Dispatch. */
@@ -194,7 +196,7 @@ export async function startLocalWorker(args: {
       mode,
       parentPermission: args.parentPermission,
       agent,
-      launch,
+      launch: { ...launch, sessionDefaults: args.parentLaunchDefaults },
       effects,
       onStage,
       followUp:
