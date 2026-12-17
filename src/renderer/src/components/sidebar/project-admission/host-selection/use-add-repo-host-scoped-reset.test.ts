@@ -21,6 +21,7 @@ function renderReset(initialProps: Hosts) {
     resetLocalFolderFlow: vi.fn(),
     resetServerPathFlow: vi.fn(),
     resetCloneFlow: vi.fn(),
+    detachCloneToBackground: vi.fn(),
     resetCreateDefaultState: vi.fn(),
     resetCreateState: vi.fn(),
     resetRemoteState: vi.fn(),

@@ -18,6 +18,14 @@ import {
   type CloneFolderOverride
 } from '../clone-folder/use-clone-folder-override'
 
+type ActiveClone = {
+  detached: boolean
+  cancelled: boolean
+  local: boolean
+  name: string
+  toastId: string
+}
+
 export function useAddRepoCloneFlow({
   step,
   hostId,
@@ -55,6 +63,7 @@ export function useAddRepoCloneFlow({
   changeCloneFolderName: (name: string) => void
   setCloneError: Dispatch<SetStateAction<string | null>>
   resetCloneFlow: () => void
+  detachCloneToBackground: () => void
   handlePickDestination: () => Promise<void>
   handleClone: () => Promise<void>
 } {
@@ -73,6 +82,7 @@ export function useAddRepoCloneFlow({
   hostTokenRef.current = hostToken
   // Reject stale callbacks after a clone flow is reset or superseded.
   const cloneGenRef = useRef(0)
+  const activeCloneRef = useRef<ActiveClone | null>(null)
   // Allow late settings hydration to fill the default once per clone-step entry.
   const [cloneStepAutoFilled, setCloneStepAutoFilled] = useState(false)
 
@@ -101,6 +111,12 @@ export function useAddRepoCloneFlow({
   }
 
   const resetCloneFlow = useCallback((): void => {
+    const clone = activeCloneRef.current
+    activeCloneRef.current = null
+    // Back or a host switch cancels this dialog's clone; a backgrounded one is left running.
+    if (clone && !clone.detached && clone.local) {
+      void window.api.repos.cloneAbort()
+    }
     cloneGenRef.current++
     setCloneUrl('')
     setCloneDestination('')
@@ -153,16 +169,24 @@ export function useAddRepoCloneFlow({
     }
     const requestHostToken = hostTokenRef.current
     const gen = ++cloneGenRef.current
+    const target = resolveAddRepoRuntimeTarget(activeRuntimeEnvironmentId)
+    const clone: ActiveClone = {
+      detached: false,
+      cancelled: false,
+      local: target.kind !== 'environment',
+      name: cloneArgs.url,
+      toastId: `add-repo-clone-${gen}`
+    }
     const isCurrent = (): boolean =>
-      gen === cloneGenRef.current && requestHostToken === hostTokenRef.current
+      !clone.detached && gen === cloneGenRef.current && requestHostToken === hostTokenRef.current
     setIsCloning(true)
     setCloneError(null)
     setCloneProgress(null)
     try {
-      const target = resolveAddRepoRuntimeTarget(activeRuntimeEnvironmentId)
       if (await checkCloneFolderTaken(target, isCurrent)) {
         return
       }
+      activeCloneRef.current = clone
       const repo =
         target.kind === 'environment'
           ? // Cloning is the user's act: it may wake an idle-stopped WSL host (#46567).
@@ -173,7 +197,7 @@ export function useAddRepoCloneFlow({
               })
             ).repo
           : await window.api.repos.clone(cloneArgs)
-      if (!isCurrent()) {
+      if (!isCurrent() && !clone.detached) {
         return
       }
       const { repo: ownedRepo } = upsertAddedRepoWithProjectHostSetup(repo, {
@@ -181,7 +205,12 @@ export function useAddRepoCloneFlow({
       })
       toast.success(
         translate('auto.components.sidebar.useAddRepoCloneFlow.4d0013cc93', 'Repository cloned'),
-        { description: ownedRepo.displayName }
+        {
+          id: clone.toastId,
+          description: ownedRepo.displayName,
+          action: undefined,
+          duration: undefined
+        }
       )
       // A persisted repo should still reveal after a transient non-authoritative refresh.
       const ownerOptions = worktreeRefreshOptions(activeRuntimeEnvironmentId)
@@ -191,12 +220,26 @@ export function useAddRepoCloneFlow({
       }
       await onGitRepoReady(ownedRepo.id, 'clone_url', ownerOptions.executionHostId)
     } catch (err) {
+      const message = extractIpcErrorMessage(err, String(err))
+      if (clone.detached) {
+        if (clone.cancelled) {
+          toast.dismiss(clone.toastId)
+        } else {
+          toast.error(
+            translate('auto.components.sidebar.useAddRepoCloneFlow.cloneFailed', 'Clone failed'),
+            { id: clone.toastId, description: message, action: undefined, duration: undefined }
+          )
+        }
+        return
+      }
       if (!isCurrent()) {
         return
       }
-      const message = extractIpcErrorMessage(err, String(err))
       setCloneError(message)
     } finally {
+      if (activeCloneRef.current === clone) {
+        activeCloneRef.current = null
+      }
       if (isCurrent()) {
         setIsCloning(false)
       }
@@ -210,6 +253,36 @@ export function useAddRepoCloneFlow({
     onGitRepoReady
   ])
 
+  // Closing the dialog keeps the clone running; a toast reports progress and offers Cancel.
+  const detachCloneToBackground = useCallback((): void => {
+    const clone = activeCloneRef.current
+    if (!clone || clone.detached) {
+      return
+    }
+    clone.detached = true
+    activeCloneRef.current = null
+    toast.loading(
+      translate(
+        'auto.components.sidebar.useAddRepoCloneFlow.cloningInBackground',
+        'Cloning in the background…'
+      ),
+      {
+        id: clone.toastId,
+        description: clone.name,
+        duration: Infinity,
+        action: clone.local
+          ? {
+              label: translate('auto.components.sidebar.useAddRepoCloneFlow.cancelClone', 'Cancel'),
+              onClick: () => {
+                clone.cancelled = true
+                void window.api.repos.cloneAbort()
+              }
+            }
+          : undefined
+      }
+    )
+  }, [])
+
   return {
     cloneUrl,
     cloneDestination,
@@ -222,6 +295,7 @@ export function useAddRepoCloneFlow({
     changeCloneFolderName,
     setCloneError,
     resetCloneFlow,
+    detachCloneToBackground,
     handlePickDestination,
     handleClone
   }

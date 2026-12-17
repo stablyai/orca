@@ -9810,7 +9810,10 @@
         },
         "useAddRepoCloneFlow": {
           "4d0013cc93": "Repository cloned",
-          "0dc4d1b657": "Enter a host path for the clone destination."
+          "0dc4d1b657": "Enter a host path for the clone destination.",
+          "cloneFailed": "Clone failed",
+          "cloningInBackground": "Cloning in the background…",
+          "cancelClone": "Cancel"
         },
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Use a host path to add projects from a remote host.",

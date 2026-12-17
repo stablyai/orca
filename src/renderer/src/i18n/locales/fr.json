@@ -9525,7 +9525,10 @@
         },
         "useAddRepoCloneFlow": {
           "4d0013cc93": "Dépôt cloné",
-          "0dc4d1b657": "Saisissez un chemin d'hôte pour la destination du clone."
+          "0dc4d1b657": "Saisissez un chemin d'hôte pour la destination du clone.",
+          "cloneFailed": "Échec du clonage",
+          "cloningInBackground": "Clonage en arrière-plan…",
+          "cancelClone": "Annuler"
         },
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Utilisez un chemin d'hôte pour ajouter des projets depuis un hôte distant.",

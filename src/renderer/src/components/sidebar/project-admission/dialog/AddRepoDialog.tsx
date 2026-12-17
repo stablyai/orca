@@ -149,6 +149,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     changeCloneFolderName,
     setCloneError,
     resetCloneFlow,
+    detachCloneToBackground,
     handlePickDestination,
     handleClone
   } = useAddRepoCloneFlow({
@@ -211,6 +212,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     resetLocalFolderFlow,
     resetServerPathFlow,
     resetCloneFlow,
+    detachCloneToBackground,
     resetCreateDefaultState,
     resetCreateState: createRepo.resetCreateState,
     resetRemoteState,
@@ -267,6 +269,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
       if (step === 'nested' && !isAdding) {
         trackNestedBackAction()
       }
+      detachCloneToBackground()
       closeModal()
       resetState()
     }
