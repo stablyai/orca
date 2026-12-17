@@ -13,6 +13,7 @@ import type { WslOrcadConnectOptions } from './wsl-orcad-connection'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import type { WslLivenessVerdict } from './wsl-orcad-liveness-verdict'
 import type { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
+import { holdBackgroundStopFence, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
 
 export type WslOrcadRecoveryReason = 'orcad-exited' | 'distro-restarted' | 'distro-stopped'
 
@@ -64,11 +65,15 @@ export async function recoverWslOrcad(
     if (!context.current()) {
       return null
     }
-    const gate = backgroundRecoveryGate(await context.readRunning(), context.distro)
-    if (gate || !context.current()) {
-      return gate
-    }
+    // Held from the running read through the census and arm: the census dials the listener after
+    // the reconnect's own fence ended, and a stop heard since the read must refuse it (E9).
+    const fence = openWslConnectStopFence(context.distro)
+    holdBackgroundStopFence(context.distro, fence)
     try {
+      const gate = backgroundRecoveryGate(await context.readRunning(), context.distro)
+      if (gate || !context.current()) {
+        return gate
+      }
       const connection = await context.ensure({
         status: {
           pending: { ...reconnecting, retryInMs: null },
@@ -78,9 +83,12 @@ export async function recoverWslOrcad(
       if (!context.current()) {
         return null
       }
+      fence.assertNotStopped()
       // Recount before marking terminals; the daemon may have preserved all sessions across orcad loss.
       const census = await context.collectCensus(connection)
       await context.arm(connection)
+      // A refused census dial reads as unverifiable; a stop heard during it is no ready host.
+      fence.assertNotStopped()
       if (context.current()) {
         context.publish({ state: 'ready', census })
       }
@@ -103,6 +111,8 @@ export async function recoverWslOrcad(
         context.publish({ state: 'failed', reason: error.message, terminals })
         return null
       }
+    } finally {
+      fence.dispose()
     }
   }
 }

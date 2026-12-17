@@ -16,6 +16,7 @@ import { notifyManagedOrcadPairingRepaired } from '../../managed-server/lifecycl
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { type WslOrcadHostTransport, createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import type { WslOrcadPairingRecovery } from './wsl-orcad-pairing-identity'
+import { assertNoHeldBackgroundStop } from './wsl-orcad-connect-stop-fence'
 
 type WslOrcadHostAccess = { target: WslOrcadHostTarget; connection: WslOrcadHostTransport }
 
@@ -38,7 +39,11 @@ export function liveWslOrcadPairingRepairDeps(
         distro: (await record(environment.id)).distro,
         label: environment.name
       }
-      return { target, connection: createWslOrcadHostTransport({ target }) }
+      const connection = createWslOrcadHostTransport({ target })
+      // A no-boot connect's repair runs after its deploy fence: its stop fence, still held, gates
+      // every wsl.exe here, loop or direct, so a terminate heard meanwhile can't boot it (E9).
+      connection.gateSpawns(() => assertNoHeldBackgroundStop(target.distro))
+      return { target, connection }
     },
     readReadiness: async (access) => {
       try {
