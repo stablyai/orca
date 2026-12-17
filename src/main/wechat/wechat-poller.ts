@@ -96,6 +96,11 @@ export class WechatPoller {
           this.setStatus('connected')
         }
         for (const message of resp.msgs ?? []) {
+          // A stop mid-batch fences the remainder: the successor owns the account now, so an
+          // item the predecessor fetched must not reach its conversation or automation.
+          if (this.stopped) {
+            break
+          }
           await this.handleMessage(message)
         }
         // The cursor moves only after the batch is admitted; a failure above retries the whole

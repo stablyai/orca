@@ -96,6 +96,8 @@ export class WechatHostService {
     if (!this.closed) {
       this.closed = true
       this.stateStore.close()
+      // Drain before any replacement store loads on the same path.
+      void this.stateStore.drained()
     }
   }
 

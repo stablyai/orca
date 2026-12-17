@@ -156,6 +156,9 @@ export const BOT_WECHAT_METHODS = [
     params: BotWechatSend,
     handler: (params, ctx): Promise<WechatResult<{ messageId: string }>> =>
       wechatRpc.withHost(ctx, async (host) => {
+        // Admin-initiated send by design: accounts-admin only, and the configured owner is
+        // always the recipient, so this path may start a send outside the reply workflow; a
+        // caller-supplied contextToken is echoed as-is, the stored one is the fallback.
         try {
           if (params.kind === 'text') {
             if (!params.text) {

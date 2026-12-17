@@ -39,6 +39,7 @@ export class WechatStateStore {
   private state: z.infer<typeof PersistedStateSchema> = { version: 1, bots: {} }
   private loaded: Promise<void> | null = null
   private persist: Promise<void> = Promise.resolve()
+  private closed = false
 
   constructor(filePath: string = defaultWechatStatePath()) {
     this.filePath = filePath
@@ -142,7 +143,14 @@ export class WechatStateStore {
   }
 
   close(): void {
-    // Writes are serialized; nothing is held open between calls.
+    // Stop new writes; the queued ones still drain so a replacement store on the same path is
+    // never overwritten by this store's stale snapshot.
+    this.closed = true
+  }
+
+  /** Resolves once every queued write has reached disk. */
+  drained(): Promise<void> {
+    return this.persist.then(() => undefined)
   }
 
   private ensure(wechatBotId: string): WechatBotState {
@@ -160,6 +168,9 @@ export class WechatStateStore {
   }
 
   private schedulePersist(): void {
+    if (this.closed) {
+      return
+    }
     const snapshot = JSON.stringify(this.state)
     this.persist = this.persist.then(async () => {
       try {

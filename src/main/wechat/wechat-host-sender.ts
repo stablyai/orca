@@ -41,7 +41,7 @@ export class WechatHostSender {
     wechatBotId: string,
     options: Omit<WechatSendImageOptions, 'toUserId'>
   ): Promise<WechatSendResult> {
-    return this.withClient(wechatBotId, (client, contextToken) =>
+    return this.withClient(wechatBotId, options.contextToken, (client, contextToken) =>
       client.sendImageMessage({
         ...options,
         toUserId: this.deps.peerUserIdOf(wechatBotId),
@@ -54,7 +54,7 @@ export class WechatHostSender {
     wechatBotId: string,
     options: Omit<WechatSendVoiceOptions, 'toUserId'>
   ): Promise<WechatSendResult> {
-    return this.withClient(wechatBotId, (client, contextToken) =>
+    return this.withClient(wechatBotId, options.contextToken, (client, contextToken) =>
       client.sendVoiceMessage({
         ...options,
         toUserId: this.deps.peerUserIdOf(wechatBotId),
@@ -67,7 +67,7 @@ export class WechatHostSender {
     wechatBotId: string,
     options: Omit<WechatSendFileOptions, 'toUserId'>
   ): Promise<WechatSendResult> {
-    return this.withClient(wechatBotId, (client, contextToken) =>
+    return this.withClient(wechatBotId, options.contextToken, (client, contextToken) =>
       client.sendFileMessage({
         ...options,
         toUserId: this.deps.peerUserIdOf(wechatBotId),
@@ -78,6 +78,7 @@ export class WechatHostSender {
 
   private async withClient(
     wechatBotId: string,
+    callerToken: string | undefined,
     send: (client: WechatApiClient, contextToken: string | undefined) => Promise<WechatSendResult>
   ): Promise<WechatSendResult> {
     const client = this.deps.getClient(wechatBotId)
@@ -85,6 +86,7 @@ export class WechatHostSender {
       throw new Error(`wechat bot not connected: ${wechatBotId}`)
     }
     const peerUserId = this.deps.peerUserIdOf(wechatBotId)
-    return send(client, this.deps.contextTokenOf(wechatBotId, peerUserId))
+    // A caller-supplied token wins, as the text path does; the stored token is the fallback.
+    return send(client, callerToken ?? this.deps.contextTokenOf(wechatBotId, peerUserId))
   }
 }
