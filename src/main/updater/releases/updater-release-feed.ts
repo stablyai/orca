@@ -205,9 +205,7 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     this.userInitiatedCheck = Boolean(userInitiated)
     this.backgroundCheckLaunchPending = !userInitiated
     this.armUpdateCheckStallTimer(attemptId)
-    this.markUpdateCheckLaunched(attemptId)
-    void autoUpdater
-      .checkForUpdates()
+    void this.launchUpdateCheck(attemptId)
       .then(() => this.handleSettledUpdateCheckPromise(attemptId))
       .catch((err) => {
         if (!this.isActiveUpdateCheckAttempt(attemptId)) {

@@ -157,6 +157,7 @@ export type EditorFilesSlice = {
       captureRecentlyClosed?: boolean
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
+      discardUnsavedDraft?: boolean
     }
   ) => void
   closeAllFiles: () => void

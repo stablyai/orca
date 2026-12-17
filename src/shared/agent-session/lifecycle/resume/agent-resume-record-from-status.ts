@@ -1,5 +1,6 @@
 // Share status-to-resume rules with main so accepted hook statuses can checkpoint panes no window opened.
 
+import { AGENT_STATUS_STALE_AFTER_MS } from '../../../agent-status/contracts/agent-status-freshness'
 import { agentVerdictFields } from '../../../agent-status/lifecycle/agent-main-agent-verdict'
 import {
   isResumableTuiAgent,
@@ -256,6 +257,18 @@ export function capturedResumeRecord(args: {
     recoveryRecordTargetsSameSession(existing, record)
   ) {
     return null
+  }
+  if (mode === 'periodic' && record && existing) {
+    const repairsStaleCapture =
+      existing.capturedAt - existing.updatedAt > AGENT_STATUS_STALE_AFTER_MS &&
+      record.capturedAt - record.updatedAt <= AGENT_STATUS_STALE_AFTER_MS
+    return !repairsStaleCapture &&
+      existing.paneKey === record.paneKey &&
+      existing.connectionId === record.connectionId &&
+      existing.terminalHandle === record.terminalHandle &&
+      recoveryRecordMatches(existing, record)
+      ? null
+      : record
   }
   return record && !sleepingRecordsEquivalentIgnoringCaptureTime(existing, record) ? record : null
 }
