@@ -162,3 +162,26 @@ describe('Claude launch pinned to an account System default holds', () => {
     }
   })
 })
+
+describe('Claude structured launch account auth', () => {
+  const router = (provenance: string) => ({
+    systemDefaultHome: () => '/home/user/.claude',
+    userConfigDirAsSet: () => undefined,
+    prepareLaunch: async () => ({
+      configDir: '/homes/b',
+      provenance,
+      envPatch: provenance === 'system' ? {} : { CLAUDE_CONFIG_DIR: '/homes/b' }
+    })
+  })
+
+  it('drops an inherited OAuth token for a saved account and keeps it for System default', async () => {
+    const inherited = { CLAUDE_CODE_OAUTH_TOKEN: 'account-a', ANTHROPIC_AUTH_TOKEN: 'gateway' }
+    const managedEnv = { ...inherited }
+    await prepareClaudeLaunchAccount(router('profile:b'), managedEnv, '/saved')
+    expect(managedEnv).toEqual({ ANTHROPIC_AUTH_TOKEN: 'gateway', CLAUDE_CONFIG_DIR: '/homes/b' })
+
+    const systemEnv = { ...inherited }
+    await prepareClaudeLaunchAccount(router('system'), systemEnv, '/saved')
+    expect(systemEnv).toEqual(inherited)
+  })
+})

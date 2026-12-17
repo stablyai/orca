@@ -359,13 +359,14 @@
         "rowDescription": "新規ページに適用します。通信は常にリモートサーバーを経由します。"
       },
       "sshWorkspaceRouting": {
-        "disabledHosts": "代わりにこのデバイスからブラウジングするホスト:",
         "optionHost": "SSH ホスト",
-        "optionHostTooltip": "トラフィックと DNS はワークスペースの SSH ホストを経由します。",
+        "optionHostTooltip": "トラフィックと DNS を SSH ホスト経由にします。",
         "optionDevice": "このデバイス",
-        "optionDeviceTooltip": "このマシンのネットワークからページを参照します。",
+        "optionDeviceTooltip": "このデバイスのネットワークを使用します（SSH Agent の操作を一時停止）。",
         "rowTitle": "SSH ワークスペース",
-        "rowDescription": "ブラウザのトラフィックの送信元。ページは常にこのデバイスでレンダリングされます。",
+        "rowDescription": "トラフィックを SSH ホスト経由にするか、このデバイス経由にするかを選びます。",
+        "deviceAgentControlPausedNote": "このデバイスを使用中は SSH Agent のブラウザ操作が一時停止されます。",
+        "agentControlPausedBadge": "Agent 操作を一時停止",
         "useHost": "SSH ホストを使用する"
       },
       "remoteBrowsing": {
@@ -11059,8 +11060,11 @@
           "editingPrefix": "編集中",
           "reconnectOnLaunch": "起動時に再接続",
           "reconnectOnLaunchHelp": "オフにすると、Orca は起動時にこのホストと、それを経由する Orca サーバーを、接続するまで切断したままにします。",
-          "allowRemoteCliControl": "このホストにワークスペース内の Orca ブラウザのタブの操作を許可する",
-          "allowRemoteCliControlHelp": "新しいホストではデフォルトでオンです。このホストの Agent と orca コマンドは、このホストのワークスペース内に限り、接続中のみ、このデスクトップの Orca ブラウザのタブを開いて読み取り、操作できます。操作中のタブにはホスト名が表示されます。このホストで古い Orca が起動したターミナルで orca オーケストレーションコマンドを実行する場合も、この設定をオンにする必要があります。ファイル、クリップボード、Cookie は読み取れません。",
+          "allowRemoteCliControl": "ブラウザタブの操作",
+          "allowRemoteCliControlHelp": "このホストの Agent がそのワークスペース内のブラウザタブを使用できるようにします。ファイル、クリップボード、Cookie にはアクセスできません。",
+          "allowRemoteCliControlPausedBadge": "一時停止",
+          "allowRemoteCliControlPausedGlobal": "「このデバイス」ルーティングにより一時停止中です。",
+          "allowRemoteCliControlPausedHost": "このホストがこのデバイスを使用しているため一時停止中です。",
           "addHost": "ホストを追加",
           "proxyConnectionReuse": "1 つのプロキシ接続を再利用",
           "proxyConnectionReuseHelp": "低速な ProxyCommand や ProxyJump ホスト経由の接続が速くなります。ssh_config がホスト固有の Match や %h ルールに依存していない場合にのみ有効にしてください。",
@@ -26003,8 +26007,12 @@
     "sshEgress": {
       "routedTooltip": "{{value0}} を参照する",
       "localTooltip": "{{value0}} ではなく、このデバイスから閲覧しています",
-      "routedDetail": "ネットワークトラフィックと DNS は、ワークスペースの SSH ホストを経由します。",
+      "routedDetail": "トラフィックと DNS は {{value0}} を経由します。",
       "localDetail": "ページはこのマシンとそのネットワークからロードされます。",
+      "localSshTitle": "このデバイスから閲覧中",
+      "localSshDetail": "{{value0}} ではなくこのデバイスのネットワークを使用します。",
+      "localSshAgentControlPaused": "Agent のブラウザ操作は一時停止中です。",
+      "useHost": "{{value0}} を使用",
       "settingsLink": "ルーティング設定"
     },
     "remoteEgress": {
