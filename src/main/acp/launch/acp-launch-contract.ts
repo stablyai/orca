@@ -161,6 +161,10 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   launchesWithModel?: true
   /** Applied after the account and user environment. */
   env: Readonly<Record<string, string>>
+  /** Async provider-specific environment overlay resolved at launch (applied after account/user env). */
+  resolveLaunchEnvironment?(
+    env: Readonly<Record<string, string>>
+  ): Promise<Readonly<Record<string, string>> | undefined>
   /** Process spawn working directory when the agent process must not start in the session's `cwd`. */
   processCwd?(input: {
     cwd: string

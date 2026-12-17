@@ -1,4 +1,5 @@
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
+import { readDshDeepSeekApiKey, syncDshDeepSeekApiKey } from './dsh-credentials-file'
 
 export const DEEPSEEK_API_KEY_ENVELOPE_PREFIX = 'orca-deepseek-api-key:v1:'
 
@@ -30,9 +31,13 @@ export function readDeepSeekEnvApiKey(): string | null {
   return value && !/[\r\n]/.test(value) ? value : null
 }
 
-/** True when either a saved Orca key or DEEPSEEK_API_KEY in the host environment is available. */
+/** True when a saved Orca key, DSH `.credentials.yaml`, or DEEPSEEK_API_KEY env is available. */
 export async function hasDeepSeekApiKey(): Promise<boolean> {
-  return (await hasSavedDeepSeekApiKey()) || hasDeepSeekEnvApiKey()
+  return (
+    (await hasSavedDeepSeekApiKey()) ||
+    Boolean(await readDshDeepSeekApiKey()) ||
+    hasDeepSeekEnvApiKey()
+  )
 }
 
 export async function saveDeepSeekApiKey(key: string): Promise<void> {
@@ -44,13 +49,14 @@ export async function saveDeepSeekApiKey(key: string): Promise<void> {
     throw new Error('DeepSeek API key must be a single line')
   }
   await deepSeekApiKeyStore.save(trimmed)
+  await syncDshDeepSeekApiKey(trimmed)
 }
 
 export function readSavedDeepSeekApiKey(): Promise<string | null> {
   return deepSeekApiKeyStore.read()
 }
 
-/** Saved Orca key takes priority over DEEPSEEK_API_KEY; unreadable saved keys throw rather than falling back silently. */
+/** Saved Orca key takes priority over DSH `.credentials.yaml` and DEEPSEEK_API_KEY; unreadable saved keys throw rather than falling back silently. */
 export async function readDeepSeekApiKey(): Promise<{
   apiKey: string | null
   source: 'saved' | 'env' | null
@@ -59,10 +65,15 @@ export async function readDeepSeekApiKey(): Promise<{
   if (saved) {
     return { apiKey: saved, source: 'saved' }
   }
+  const fromDsh = await readDshDeepSeekApiKey()
+  if (fromDsh) {
+    return { apiKey: fromDsh, source: 'saved' }
+  }
   const fromEnv = readDeepSeekEnvApiKey()
   return fromEnv ? { apiKey: fromEnv, source: 'env' } : { apiKey: null, source: null }
 }
 
-export function clearDeepSeekApiKey(): Promise<void> {
-  return deepSeekApiKeyStore.clear()
+export async function clearDeepSeekApiKey(): Promise<void> {
+  await deepSeekApiKeyStore.clear()
+  await syncDshDeepSeekApiKey(null)
 }
