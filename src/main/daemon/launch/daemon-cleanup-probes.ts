@@ -46,6 +46,7 @@ export async function verifyUnackedShutdownExit(params: {
   observedPid: number | undefined
   target: DaemonEndpointIdentity | null
   error: unknown
+  killedRelayCount?: number
   options?: Pick<CleanupDaemonForProtocolOptions, 'onShutdownAccepted' | 'onTargetStopped'>
 }): Promise<{ shutdownAccepted: boolean }> {
   if (params.observedPid === undefined) {
@@ -89,7 +90,9 @@ export async function verifyUnackedShutdownExit(params: {
     if (shutdownAccepted) {
       safeCallback(params.options?.onShutdownAccepted)
     }
-    safeCallback(params.options?.onTargetStopped)
+    safeCallback(() =>
+      params.options?.onTargetStopped?.({ killedRelayCount: params.killedRelayCount })
+    )
     if (waitResult.status === 'replaced') {
       throw new DaemonEndpointOwnershipError(OWNERSHIP_CHANGED_ERROR)
     }
@@ -106,11 +109,13 @@ export async function settleNonIdleShutdownExit(params: {
   target: DaemonEndpointIdentity | null
   shutdownAccepted: boolean
   unackedShutdownVerified: boolean
+  killedRelayCount?: number
   options?: Pick<
     CleanupDaemonForProtocolOptions,
     'waitForProcessExit' | 'onShutdownAccepted' | 'onTargetStopped'
   >
 }): Promise<void> {
+  const stopInfo = { killedRelayCount: params.killedRelayCount }
   if (!params.unackedShutdownVerified) {
     const waitResult = await waitForShutdownExitOrTakeover(
       params.socketPath,
@@ -139,7 +144,7 @@ export async function settleNonIdleShutdownExit(params: {
         )
       }
       if (targetExited) {
-        safeCallback(params.options?.onTargetStopped)
+        safeCallback(() => params.options?.onTargetStopped?.(stopInfo))
       }
       if (waitResult.status === 'replaced') {
         throw new DaemonEndpointOwnershipError(OWNERSHIP_CHANGED_ERROR)
@@ -151,7 +156,7 @@ export async function settleNonIdleShutdownExit(params: {
   if (params.shutdownAccepted) {
     safeCallback(params.options?.onShutdownAccepted)
   }
-  safeCallback(params.options?.onTargetStopped)
+  safeCallback(() => params.options?.onTargetStopped?.(stopInfo))
 }
 
 export async function probePreConnectCleanupResult(params: {

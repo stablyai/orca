@@ -22,16 +22,20 @@ export class DegradedDaemonListeners {
   }
 
   emitExit(payload: ExitEvent, options?: { isolateErrors?: boolean }): void {
+    const isolate =
+      options?.isolateErrors === true ||
+      payload.replacedByRestart === true ||
+      payload.hostLost === true
     // Listeners may unsubscribe during iteration.
     for (const listener of Array.from(this.exitListeners)) {
-      if (!options?.isolateErrors) {
+      if (!isolate) {
         listener(payload)
         continue
       }
       try {
         listener(payload)
       } catch {
-        // Keep restart teardown fanout best-effort across remaining listeners and panes.
+        // Keep restart/host-loss teardown fanout best-effort across remaining listeners and panes.
       }
     }
   }

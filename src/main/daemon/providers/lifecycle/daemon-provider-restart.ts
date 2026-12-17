@@ -1,6 +1,5 @@
 import { recoverConfirmedMacPrimaries } from '../../executable-host/macos/macos-retired-primary'
 import { getWindowsAdministratorStatus } from '../../../windows/windows-administrator-status'
-import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import * as listenerLifecycle from '../../../ipc/pty/provider/listener-lifecycle'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
@@ -9,11 +8,9 @@ import * as launchPaths from '../../launch/daemon-launch-paths'
 import * as routing from './daemon-provider-routing'
 import * as daemonState from './daemon-provider-state'
 import * as deferred from './daemon-provider-deferred-restart'
-import { adoptRetainedRelay } from '../routing/daemon-legacy-adapters'
 import * as lifecycle from './daemon-current-adapter'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
-import { isHoldingForNewerProtocolDaemon } from '../routing/daemon-newer-protocol-hold'
 import { safeCallback } from '../../launch/daemon-cleanup-probes'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import {
@@ -22,6 +19,11 @@ import {
   type RestartOptions,
   type RestartDaemonResult
 } from './daemon-restart-state'
+import {
+  createRestartedProvider,
+  teardownRestartTargetIfStillOwned
+} from './daemon-restart-teardown'
+export { createRestartedProvider }
 import { clearSeveredDaemon, getSeveredDaemon } from './daemon-host-image-state'
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
@@ -183,12 +185,13 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     }
     notified = true
     noteStopped()
-    const restartExit = { replacedByRestart: true as const, cause: HOST_LOST_EXIT_CAUSE }
-    safeCallback(() => currentOnly.fanoutSyntheticExits(-1, restartExit))
-    if (currentAdapter instanceof DegradedDaemonPtyProvider) {
-      safeCallback(() => currentAdapter.fanoutCurrentDaemonSyntheticExits(-1, restartExit))
-    }
-    safeCallback(() => deferred.endProviderRelaysOfStoppedHost(primaryRelayHost))
+    teardownRestartTargetIfStillOwned({
+      expectedOwner,
+      currentOnly,
+      currentAdapter,
+      primaryRelayHost,
+      endRelays: deferred.endProviderRelaysOfStoppedHost
+    })
   }
 
   let launched = false
@@ -223,7 +226,14 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     assertActive()
     await assertRestartSpawnerOwner(currentSpawner, expectedOwner, handle, assertActive)
     currentSpawner.resetHandle()
-    const info = await currentSpawner.ensureRunning(undefined, expectedOwner, isRestartCanceled)
+    const info = await currentSpawner.ensureRunning(undefined, expectedOwner, isRestartCanceled, {
+      onIncumbentReplaced: (incumbent) => {
+        if (incumbent && sameEndpointIdentity(expectedOwner, incumbent)) {
+          lifecycle.noteDaemonIncarnationRetiredByRestart(currentSpawner, expectedOwner)
+          endPrimaryStoppedHost()
+        }
+      }
+    })
     launched = true
     assertActive()
     const launchNonce = deferred.requireFreshDaemonLaunch(currentSpawner.getHandle())
@@ -291,24 +301,4 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       }
     }
   }
-}
-
-export function createRestartedProvider(
-  currentAdapter: routing.DaemonProvider,
-  newCurrent: DaemonPtyAdapter,
-  runtimeDir: string
-): DaemonPtyAdapter | DaemonPtyRouter {
-  // Preserve legacy adapter instances and newer-protocol holds on the new router.
-  const legacyAdapters = routing
-    .getLegacyDaemonAdapters(currentAdapter)
-    .filter((a) => !a.hasRetiredForIdle())
-  if (legacyAdapters.length === 0 && !isHoldingForNewerProtocolDaemon()) {
-    return newCurrent
-  }
-  return new DaemonPtyRouter({
-    current: newCurrent,
-    legacy: legacyAdapters,
-    onLegacyRetainedForChats: (adapter) =>
-      adoptRetainedRelay(runtimeDir, daemonState.getRetainedRelayClients(), adapter)
-  })
 }

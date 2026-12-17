@@ -184,11 +184,13 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
     })
     // State is settled for every session first, so one throwing listener cannot strand the rest.
     for (const exit of exits) {
-      try {
-        emitPtyListeners(this.exitListeners, (listener) => listener(exit))
-      } catch (error) {
-        console.warn('[daemon] Host-loss exit listener failed:', exit.id, error)
-      }
+      emitPtyListeners(this.exitListeners, (listener) => {
+        try {
+          listener(exit)
+        } catch (error) {
+          console.warn('[daemon] Host-loss exit listener failed:', exit.id, error)
+        }
+      })
     }
   }
 }

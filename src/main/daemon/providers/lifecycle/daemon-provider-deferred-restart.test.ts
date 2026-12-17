@@ -20,8 +20,10 @@ import {
   DaemonSpawner,
   getDaemonPidPath,
   getDaemonSocketPath,
-  getDaemonTokenPath
+  getDaemonTokenPath,
+  publishDaemonPidFile
 } from '../../launch/daemon-spawner'
+import { killStaleDaemon } from '../../launch/daemon-stale-kill'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { relayRuntimeDirFor } from '../../provider-relay/lazy-relay-daemon-host'
 import { DaemonRelayServer } from '../../server/daemon-relay-server'
@@ -39,6 +41,7 @@ import {
   createCurrentDaemonRespawnHandler,
   noteDaemonIncarnationObservedLive
 } from './daemon-current-adapter'
+import { getCurrentDaemonAdapter } from './daemon-provider-routing'
 import { initDaemonPtyProvider } from './daemon-provider-init'
 import { cleanupCurrentProtocolRelayDaemon } from './daemon-provider-deferred-restart'
 import { restartDaemon } from './daemon-provider-restart'
@@ -415,11 +418,9 @@ it('rejects a changed handover start before recovering any confirmed launchd job
 it('retains initial leased handle identity in initDaemonPtyProvider if B answers the first hello', async () => {
   const fallback = getLocalPtyProvider()
   const initA = { pid: 711, startedAtMs: 1_000, launchNonce: 'init-provider-A' }
-  const initB = { pid: 712, startedAtMs: 2_000, launchNonce: 'init-provider-B' }
   const cInitA = new EventEmitter()
   const cInitB = new EventEmitter()
   watchLaunchedDaemonExit(cInitA, initA)
-  watchLaunchedDaemonExit(cInitB, initB)
   const servers: DaemonServer[] = []
   let launchSeq = 0
   const launch = vi
@@ -432,7 +433,7 @@ it('retains initial leased handle identity in initDaemonPtyProvider if B answers
       const server = new DaemonServer({
         socketPath,
         tokenPath,
-        launchNonce: initB.launchNonce,
+        launchNonce: 'init-provider-B',
         spawnSubprocess: () => {
           throw new Error('Unexpected session')
         },
@@ -440,7 +441,7 @@ it('retains initial leased handle identity in initDaemonPtyProvider if B answers
       })
       servers.push(server)
       await server.start()
-      // Simulate A crashing before the adapter's first hello while B answers at socketPath.
+      // Simulate A crashing before the adapter's first hello while real server B answers at socketPath.
       cInitA.emit('exit', 139, null)
       return {
         launchNonce: initA.launchNonce,
@@ -452,20 +453,25 @@ it('retains initial leased handle identity in initDaemonPtyProvider if B answers
   try {
     await initDaemonPtyProvider()
     const spawner = getDaemonSpawner()
+    const provider = getDaemonProvider()
     expect(spawner).not.toBeNull()
-    noteDaemonIncarnationObservedLive(spawner!, initB)
+    expect(provider).not.toBeNull()
+    const actualB = getCurrentDaemonAdapter(provider!).getDaemonIdentity()!
+    expect(actualB.launchNonce).toBe('init-provider-B')
+    // Watch the ACTUAL authenticated server identity (no artificial observation).
+    watchLaunchedDaemonExit(cInitB, actualB)
     cInitB.emit('exit', 139, null)
     warnSpy.mockClear()
-    const respawn = createCurrentDaemonRespawnHandler(spawner!, () => initB)
+    const respawn = createCurrentDaemonRespawnHandler(spawner!, () => actualB)
     await expect(respawn('daemon_died')).rejects.toThrow('init-B respawn failed')
     expect(warnSpy).toHaveBeenCalledWith(
       '[daemon] Daemon process died (pid 711, code 139) — respawning'
     )
     expect(warnSpy).toHaveBeenCalledWith(
-      '[daemon] Daemon process died (pid 712, code 139) — respawning'
+      `[daemon] Daemon process died (pid ${actualB.pid}, code 139) — respawning`
     )
     expect(takeLastDaemonExit(undefined, initA)).toBeNull()
-    expect(takeLastDaemonExit(undefined, initB)).toBeNull()
+    expect(takeLastDaemonExit(undefined, actualB)).toBeNull()
   } finally {
     warnSpy.mockRestore()
     launch.mockRestore()
@@ -476,13 +482,16 @@ it('retains initial leased handle identity in initDaemonPtyProvider if B answers
   }
 })
 
-it('isolates throwing exit listeners across direct adapter, router fanout, and degraded provider during restart teardown', async () => {
+it('isolates throwing exit listeners across direct adapter, router fanout, and degraded provider during restart and host-loss teardown', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-fanout-isolate-'))
   class TestFanoutAdapter extends DaemonPtyAdapter {
     seedActive(ids: string[]): void {
       for (const id of ids) {
         this.activeSessionIds.add(id)
       }
+    }
+    triggerHostLoss(ids: string[]): void {
+      this['endSessionsAsHostLoss'](ids)
     }
   }
   const makeAdapter = (name: string) =>
@@ -501,6 +510,7 @@ it('isolates throwing exit listeners across direct adapter, router fanout, and d
     legacy: [],
     fallback: degFallback
   })
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
   try {
     const directSeen1: string[] = []
     const directSeen2: string[] = []
@@ -532,6 +542,18 @@ it('isolates throwing exit listeners across direct adapter, router fanout, and d
     expect(routedSeen1).toEqual(['pane-1', 'pane-2'])
     expect(routedSeen2).toEqual(['pane-1', 'pane-2'])
 
+    // Round 31 M4: hostLost exits also isolate per listener across direct, router, and degraded layers.
+    directSeen1.length = 0
+    directSeen2.length = 0
+    routedSeen1.length = 0
+    routedSeen2.length = 0
+    realAdapter.seedActive(['pane-1', 'pane-2'])
+    realAdapter.triggerHostLoss(['pane-1', 'pane-2'])
+    expect(directSeen1).toEqual(['pane-1', 'pane-2'])
+    expect(directSeen2).toEqual(['pane-1', 'pane-2'])
+    expect(routedSeen1).toEqual(['pane-1', 'pane-2'])
+    expect(routedSeen2).toEqual(['pane-1', 'pane-2'])
+
     const degSeen1: string[] = []
     const degSeen2: string[] = []
     degradedProvider.onExit((event) => {
@@ -549,12 +571,167 @@ it('isolates throwing exit listeners across direct adapter, router fanout, and d
     })
     expect(degSeen1).toEqual(['pane-1', 'pane-2'])
     expect(degSeen2).toEqual(['pane-1', 'pane-2'])
+
+    degSeen1.length = 0
+    degSeen2.length = 0
+    degCurrent.seedActive(['pane-1', 'pane-2'])
+    degCurrent.triggerHostLoss(['pane-1', 'pane-2'])
+    expect(degSeen1).toEqual(['pane-1', 'pane-2'])
+    expect(degSeen2).toEqual(['pane-1', 'pane-2'])
   } finally {
+    warnSpy.mockRestore()
     degradedProvider.dispose()
     routedFanout.dispose()
     realAdapter.dispose()
     degCurrent.dispose()
     degFallback.dispose()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+it('reconciles watched SIGTERM and graceful code-0 exits on post-SIGTERM ownership recheck early returns', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
+  const dir = await mkdtemp(join(tmpdir(), 'orca-stale-recheck-'))
+  try {
+    for (const exitKind of ['sigterm', 'clean-0', 'may-signal-clean-0'] as const) {
+      clearDaemonExitRecords()
+      const pid = exitKind === 'sigterm' ? 9_101 : exitKind === 'clean-0' ? 9_102 : 9_103
+      const owner = { pid, startedAtMs: 1, launchNonce: `recheck-${exitKind}` }
+      const pidPath = getDaemonPidPath(dir)
+      await rm(pidPath, { force: true })
+      publishDaemonPidFile(pidPath, owner)
+      const child = new EventEmitter()
+      watchLaunchedDaemonExit(child, owner)
+      let inspectCalls = 0
+      const inspectSpy = vi
+        .spyOn(pidIdentity, 'inspectDaemonProcessIdentity')
+        .mockImplementation(async () => {
+          inspectCalls++
+          if (exitKind === 'may-signal-clean-0') {
+            return 'match'
+          }
+          if (inspectCalls <= 2) {
+            return 'match'
+          }
+          // Child exits due to our SIGTERM during the post-SIGTERM identity recheck!
+          child.emit(
+            'exit',
+            exitKind === 'sigterm' ? null : 0,
+            exitKind === 'sigterm' ? 'SIGTERM' : null
+          )
+          return 'mismatch'
+        })
+      const sigtermSent = Promise.withResolvers<void>()
+      const killSpy = vi.spyOn(process, 'kill').mockImplementation((_pid, signal) => {
+        if (signal === 'SIGTERM') {
+          sigtermSent.resolve()
+        }
+        return true
+      })
+      let maySignalCalls = 0
+      let ownerAbsent = 0
+      try {
+        const promise = killStaleDaemon(
+          dir,
+          getDaemonSocketPath(dir),
+          getDaemonTokenPath(dir),
+          undefined,
+          {
+            expectedOwner: owner,
+            requiredLaunchNonce: owner.launchNonce,
+            maySignal:
+              exitKind === 'may-signal-clean-0'
+                ? () => {
+                    maySignalCalls++
+                    if (maySignalCalls === 1) {
+                      return true
+                    }
+                    child.emit('exit', 0, null)
+                    return false
+                  }
+                : undefined,
+            onOwnerConfirmedAbsent: () => {
+              ownerAbsent++
+            }
+          }
+        )
+        await sigtermSent.promise
+        await vi.advanceTimersByTimeAsync(4_000)
+        const outcome = await promise
+        expect(outcome).toEqual({ killed: true, liveOwnerSurvived: true })
+        expect(ownerAbsent).toBe(1)
+        expect(takeLastDaemonExit(undefined, owner)).toBeNull()
+      } finally {
+        inspectSpy.mockRestore()
+        killSpy.mockRestore()
+      }
+    }
+  } finally {
+    vi.useRealTimers()
+    clearDaemonExitRecords()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+it('retains superseded live observation for abnormal exit evidence on direct reconnect outside restart', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-direct-supersede-'))
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    for (const order of ['before-auth', 'after-auth'] as const) {
+      const directA = {
+        pid: order === 'before-auth' ? 601 : 603,
+        startedAtMs: 1_000,
+        launchNonce: `direct-A-${order}`
+      }
+      const directB = {
+        pid: order === 'before-auth' ? 602 : 604,
+        startedAtMs: 2_000,
+        launchNonce: `direct-B-${order}`
+      }
+      const cA = new EventEmitter()
+      const cB = new EventEmitter()
+      watchLaunchedDaemonExit(cA, directA)
+      watchLaunchedDaemonExit(cB, directB)
+      let dStep = 0
+      const directSpawner = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async () => {
+          dStep++
+          if (dStep === 1) {
+            return {
+              launchNonce: directA.launchNonce,
+              observedIdentity: directA,
+              shutdown: async () => {}
+            }
+          }
+          throw new Error('direct respawn failed')
+        }
+      })
+      await directSpawner.ensureRunning()
+      noteDaemonIncarnationObservedLive(directSpawner, directA)
+      if (order === 'before-auth') {
+        cA.emit('exit', 139, null)
+        noteDaemonIncarnationObservedLive(directSpawner, directB)
+      } else {
+        noteDaemonIncarnationObservedLive(directSpawner, directB)
+        cA.emit('exit', 139, null)
+      }
+      cB.emit('exit', 139, null)
+      warnSpy.mockClear()
+      const directRespawn = createCurrentDaemonRespawnHandler(directSpawner, () => directB)
+      await expect(directRespawn('daemon_died')).rejects.toThrow('direct respawn failed')
+      expect(warnSpy).toHaveBeenCalledWith(
+        `[daemon] Daemon process died (pid ${directA.pid}, code 139) — respawning`
+      )
+      expect(warnSpy).toHaveBeenCalledWith(
+        `[daemon] Daemon process died (pid ${directB.pid}, code 139) — respawning`
+      )
+      expect(takeLastDaemonExit(undefined, directA)).toBeNull()
+      expect(takeLastDaemonExit(undefined, directB)).toBeNull()
+    }
+  } finally {
+    warnSpy.mockRestore()
+    clearDaemonExitRecords()
     await rm(dir, { recursive: true, force: true })
   }
 })

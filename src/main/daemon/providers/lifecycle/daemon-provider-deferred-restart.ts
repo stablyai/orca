@@ -18,17 +18,8 @@ import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { DaemonHelloTimeoutError } from '../../transport/client/daemon-client-hello-handshake'
 import { hasErrorCode } from '../../endpoint/identity/daemon-process-inspection'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
-import {
-  adoptExistingLazyRelayClients,
-  currentLazyRelayClient,
-  isCurrentRelayAdoptionIncomplete,
-  releaseCurrentLazyRelayClient,
-  relayRuntimeDirFor
-} from '../../provider-relay/lazy-relay-daemon-host'
-import {
-  providerRelayChannel,
-  providerRelayChannelBound
-} from '../../../provider-relay/provider-relay-channel'
+import * as lazyRelay from '../../provider-relay/lazy-relay-daemon-host'
+import * as relayChannel from '../../../provider-relay/provider-relay-channel'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import {
   getDaemonSpawner,
@@ -52,13 +43,13 @@ import {
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
-  if (client && providerRelayChannelBound(client)) {
-    providerRelayChannel(client).hostStopped()
+  if (client && relayChannel.providerRelayChannelBound(client)) {
+    relayChannel.providerRelayChannel(client).hostStopped()
   }
 }
 
 export function currentRestartRelay() {
-  const client = currentLazyRelayClient()
+  const client = lazyRelay.currentLazyRelayClient()
   const identity = client?.getDaemonIdentity()
   return client && identity ? { client, identity } : null
 }
@@ -67,8 +58,11 @@ type RestartRelay = ReturnType<typeof currentRestartRelay>
 
 export async function discoverRestartRelay(runtimeDir: string) {
   try {
-    await adoptExistingLazyRelayClients(runtimeDir)
-    return { relay: currentRestartRelay(), incomplete: isCurrentRelayAdoptionIncomplete() }
+    await lazyRelay.adoptExistingLazyRelayClients(runtimeDir)
+    return {
+      relay: currentRestartRelay(),
+      incomplete: lazyRelay.isCurrentRelayAdoptionIncomplete()
+    }
   } catch {
     return { relay: null, incomplete: true }
   }
@@ -83,7 +77,7 @@ export async function verifyRestartRelay(
     throw new DaemonEndpointOwnershipError('The provider relay changed before restart')
   }
   try {
-    await assertDaemonEndpointOwner(relayRuntimeDirFor(runtimeDir), confirmed, false)
+    await assertDaemonEndpointOwner(lazyRelay.relayRuntimeDirFor(runtimeDir), confirmed, false)
     return true
   } catch (error) {
     if (
@@ -128,7 +122,7 @@ export async function cleanupCurrentProtocolRelayDaemon(
   isCanceled: () => boolean,
   approved: RestartRelay
 ): Promise<{ killedCount: number; failure?: 'stale' | 'partial' }> {
-  const relayDir = relayRuntimeDirFor(runtimeDir)
+  const relayDir = lazyRelay.relayRuntimeDirFor(runtimeDir)
   if (!approved) {
     await reclaimPreviousBootDaemonPid(
       getDaemonPidPath(relayDir),
@@ -136,28 +130,43 @@ export async function cleanupCurrentProtocolRelayDaemon(
       isCanceled
     )
   }
+  let relayStopped = false
+  let stoppedRelayCount = 0
   const relayCleanup = await cleanupDaemonForProtocol(
     relayDir,
     PROTOCOL_VERSION,
     approved?.identity,
-    { isCanceled, idleOnly: !approved }
+    {
+      isCanceled,
+      idleOnly: !approved,
+      onTargetStopped: (info) => {
+        relayStopped = true
+        stoppedRelayCount = info?.killedRelayCount ?? 0
+      }
+    }
   ).catch((error: unknown) => {
     console.warn(
       `[daemon] Provider-relay daemon cleanup failed during restart: ${error instanceof Error ? error.message : String(error)}`
     )
     return error instanceof DaemonEndpointOwnershipError ? ('stale' as const) : ('partial' as const)
   })
+  const releaseApprovedRelay = (client: DaemonClient): void => {
+    lazyRelay.releaseCurrentLazyRelayClient(client)
+    endProviderRelaysOfStoppedHost(client)
+  }
   if (typeof relayCleanup === 'string') {
+    if (approved && relayStopped) {
+      const connected = approved.client.getDaemonIdentity()
+      if (!connected || sameEndpointIdentity(connected, approved.identity)) {
+        releaseApprovedRelay(approved.client)
+      }
+      return { killedCount: stoppedRelayCount, failure: relayCleanup }
+    }
     return { killedCount: 0, failure: relayCleanup }
   }
   if (!approved && !relayCleanup.cleaned) {
-    return {
-      killedCount: 0,
-      failure:
-        relayCleanup.idleOutcome === 'busy' || relayCleanup.idleOutcome === 'replaced'
-          ? 'stale'
-          : 'partial'
-    }
+    const stale = relayCleanup.idleOutcome === 'busy' || relayCleanup.idleOutcome === 'replaced'
+    return { killedCount: 0, failure: stale ? 'stale' : 'partial' }
   }
   const killedCount = relayCleanup.killedRelayCount ?? 0
   if (approved) {
@@ -169,8 +178,7 @@ export async function cleanupCurrentProtocolRelayDaemon(
     ) {
       return { killedCount: 0, failure: 'stale' }
     }
-    releaseCurrentLazyRelayClient(approved.client)
-    endProviderRelaysOfStoppedHost(approved.client)
+    releaseApprovedRelay(approved.client)
     if (current && !sameEndpointIdentity(current.identity, approved.identity)) {
       return { killedCount, failure: 'stale' }
     }

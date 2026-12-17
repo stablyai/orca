@@ -66,7 +66,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
         (payload) => {
           this.freshSpawns.clearFallbackColdRestore(payload.id)
           this.ownerRecovery.forgetRoute(payload.id)
-          this.listeners.emitExit(payload, { isolateErrors: payload.replacedByRestart === true })
+          this.listeners.emitExit(payload)
         }
       )
     )
@@ -334,7 +334,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     for (const id of this.getSessionIdsRoutedTo('current-daemon')) {
       this.ownerRecovery.forgetRoute(id)
       // Restart also kills listed sessions the adapter never tracked as active.
-      this.listeners.emitExit({ id, code, ...exit }, { isolateErrors: !!exit.replacedByRestart })
+      this.listeners.emitExit({ id, code, ...exit })
     }
   }
 

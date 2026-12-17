@@ -117,7 +117,7 @@ export type CleanupDaemonForProtocolOptions = {
   /** Invoked once deliberate retirement is proven (shutdownIfIdle accepted, shutdown acknowledged/cleanly exited, or stale-kill signal confirmed). */
   onShutdownAccepted?: () => void
   /** Invoked once the target daemon is verified exited/stopped (for one-time local PTY/relay teardown). */
-  onTargetStopped?: () => void
+  onTargetStopped?: (info?: { killedRelayCount?: number }) => void
 }
 
 export type ReplacementPreflightOptions = {

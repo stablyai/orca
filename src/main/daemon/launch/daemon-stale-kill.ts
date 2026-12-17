@@ -148,6 +148,20 @@ export async function killStaleDaemon(
           return { killed: false, liveOwnerSurvived: true }
         }
       }
+      const abortWithWatchedKillCheck = async (): Promise<StaleDaemonKillOutcome> => {
+        // Reconcile any watched exit that arrived during post-SIGTERM rechecks while keeping the ownership guard.
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        const exitMatch = { pid, launchNonce: parsedPid.launchNonce ?? null, startedAtMs }
+        const watchedExit = peekDaemonExitRecord(exitMatch)
+        if (watchedExit) {
+          options?.onOwnerConfirmedAbsent?.()
+          if (exitCausedByDeliveredSignal(watchedExit.code, watchedExit.signal, sentSignals)) {
+            takeLastDaemonExit(undefined, exitMatch)
+            return { killed: true, liveOwnerSurvived: true }
+          }
+        }
+        return { killed: false, liveOwnerSurvived: true }
+      }
       let exited = sentSignals.size === 0
       if (sentSignals.size > 0) {
         exited = await waitForProcessExit(pid, KILL_WAIT_MS)
@@ -155,7 +169,7 @@ export async function killStaleDaemon(
           // Recheck identity after waiting so PID reuse cannot direct SIGKILL at an unrelated process.
           const recheck = await recheckIdentity()
           if (options?.requiredLaunchNonce !== undefined && recheck !== 'match') {
-            return { killed: false, liveOwnerSurvived: true }
+            return await abortWithWatchedKillCheck()
           }
           if (recheck === 'mismatch') {
             console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
@@ -169,11 +183,11 @@ export async function killStaleDaemon(
               console.warn(
                 '[daemon] Preserving daemon that could not be identified: reason=identity_probe_failed'
               )
-              liveOwnerSurvived = true
+              return await abortWithWatchedKillCheck()
             }
           } else {
             if (!(await stillOwned()) || isCanceled?.() || options?.maySignal?.() === false) {
-              return { killed: false, liveOwnerSurvived: true }
+              return await abortWithWatchedKillCheck()
             }
             try {
               process.kill(pid, 'SIGKILL')
@@ -184,6 +198,10 @@ export async function killStaleDaemon(
             // A process in an uninterruptible syscall may survive SIGKILL until the syscall returns.
             exited = exited || (await waitForProcessExit(pid, SIGKILL_CONFIRM_WAIT_MS))
             if (!exited) {
+              const watched = await abortWithWatchedKillCheck()
+              if (watched.killed) {
+                return watched
+              }
               console.warn('[daemon] Daemon survived SIGKILL: reason=unconfirmed_exit')
             }
           }

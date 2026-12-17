@@ -30,7 +30,7 @@ export class DaemonPtyAdapterSubscriptionFanout {
         adapter.onExit((payload) => {
           onAdapterExit(payload.id, adapter)
           const exitEvent: DaemonPtyRouterExitEvent = payload
-          const isolate = exitEvent.replacedByRestart === true
+          const isolate = exitEvent.replacedByRestart === true || exitEvent.hostLost === true
           for (const listener of Array.from(this.exitListeners)) {
             if (!isolate) {
               listener(exitEvent)
