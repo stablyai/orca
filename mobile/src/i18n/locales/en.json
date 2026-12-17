@@ -2129,15 +2129,7 @@
         "failed": "Failed",
         "unexpected": "Stopped unexpectedly",
         "stopping": "Stopping…",
-        "workerCount_one": "{{count}} worker",
-        "workerCount_other": "{{count}} workers",
-        "taskCount_one": "{{count}} task",
-        "taskCount_other": "{{count}} tasks",
-        "failedCount": "{{count}} failed",
-        "needsYouCount": "{{count}} needs you",
-        "runningCount": "{{count}} running",
-        "workersRegion": "Workers",
-        "stopOnComputer": "Stop or clear workers on the computer they run on"
+        "unavailable": "Status unknown"
       },
       "slashCommandDescriptions": {
         "newChat": "Start a new chat",
@@ -2774,6 +2766,10 @@
     "filePreviewBody": {
       "emptyFile": "Empty file",
       "imageLabel": "{{title}} image"
+    },
+    "filePreviewShare": {
+      "preparing": "Preparing file to share…",
+      "retry": "Retry share"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} editor"
@@ -3770,7 +3766,6 @@
       "badge": "Worker",
       "badgeTooltip": "Orchestration worker",
       "keepOpen": "Keep open",
-      "running": "Closes 2m after finishing",
       "finished": "Closes in {{countdown}}"
     },
     "terminalMoreKeys": {
@@ -4456,16 +4451,20 @@
       "windowCredits": "extra usage",
       "reachedNamed": "{{agent}} hit its {{window}} limit.",
       "reached": "{{agent}} hit its usage limit.",
-      "switchAccount": "Switch Account",
+      "switchAccount": "Switch account",
       "accounts": "Accounts",
       "accountUnavailable": "This chat cannot move to another account. Hand it off to another agent instead.",
-      "autoContinueCancelFailed": "Couldn't cancel automatic continuation. Try again.",
-      "autoContinueCancel": "Don't continue",
-      "statusResetAt": "Reset at {{time}}",
-      "statusResetsAt": "Resets at {{time}}",
-      "statusContinuesShortly": "Orca continues shortly",
-      "statusContinuesThen": "Orca continues then",
-      "statusWontContinue": "Orca won't continue automatically"
+      "title": "Usage limit",
+      "titleSession": "Session limit",
+      "titleWeekly": "Weekly limit",
+      "titleWeeklyModel": "Weekly model limit",
+      "titleCredits": "Extra usage limit",
+      "metaReset": "Reset",
+      "metaResets": "Resets {{time}}",
+      "metaLimitedAccount": "{{account}} · {{time}}",
+      "autoContinue": "Auto-continue",
+      "autoContinueAt": "Auto-continue at {{time}}",
+      "autoContinueFailed": "Couldn't change auto-continue. Try again."
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Waiting for terminal…"
@@ -5244,6 +5243,28 @@
       "headOnly": "Showing the start only. Reopen to load the rest.",
       "asked": "Asked",
       "answer": "Answer"
+    },
+    "liveRail": {
+      "title": "Running now",
+      "failedSection": "Failed",
+      "planSection": "Plan",
+      "planProgress": "{{value0}} of {{value1}} done",
+      "tasksSection": "In the background",
+      "workersSection": "Workers",
+      "stopAll": "Stop all",
+      "asks": "Needs you: {{value0}}",
+      "working": "Working",
+      "failed": "Failed",
+      "failedCount": "{{count}} failed",
+      "needsYou": "Needs you",
+      "needYouCount": "{{count}} need you",
+      "running": "Running",
+      "commandCount_one": "{{count}} command",
+      "commandCount_other": "{{count}} commands",
+      "taskCount_one": "{{count}} task",
+      "taskCount_other": "{{count}} tasks",
+      "workerCount_one": "{{count}} worker",
+      "workerCount_other": "{{count}} workers"
     }
   },
   "sourceControl": {
@@ -7671,6 +7692,7 @@
         "copyLink": "Copy link",
         "copyPath": "Copy path",
         "fileOutside": "{{path}} isn't in this bot's folder",
+        "fileInOtherWorkspace": "{{path}} isn't in this bot's folder. Open it from its workspace's Files.",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
         "watchingPr": "Watching PR #{{number}}"
