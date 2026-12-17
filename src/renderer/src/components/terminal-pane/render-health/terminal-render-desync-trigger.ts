@@ -57,6 +57,9 @@ function installClickListener(): void {
           pendingSnapshots.size >= MAX_EVIDENCE_ENTRIES ||
           sentinel?.canCaptureRenderDesync(paneKey) === false
         ) {
+          console.warn(
+            `[terminal] manual desync capture skipped for ${paneKey}: budget or in flight`
+          )
           return
         }
         // A redraw during import can erase the evidence before the next frame.

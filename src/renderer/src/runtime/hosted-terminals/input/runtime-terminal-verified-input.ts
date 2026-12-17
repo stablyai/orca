@@ -6,6 +6,7 @@ import { readTerminalSendAcknowledgment } from '../../../../../shared/terminal/p
 import { classifyTerminalProcessInspectionFailure } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
+import type { RemotePtyOwner } from '../streams/runtime-terminal-data-subscription'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
 import {
   isOwnershipReleaseHeld,
@@ -24,7 +25,7 @@ export async function sendRuntimePtyInputVerified(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
+  options?: { requireWriteSettlement?: true; requireStartupDialog?: string; owner?: RemotePtyOwner }
 ): Promise<boolean> {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (typeof tooLarge === 'boolean' ? tooLarge : await tooLarge) {
@@ -34,7 +35,10 @@ export async function sendRuntimePtyInputVerified(
     // Native chat controls and other runtime writes are user input too; they hold atlas rebuilds like typing.
     noteTerminalWebglAtlasTyping()
   }
-  const owner = getRemoteRuntimePtyOwner(ptyId)
+  if (options?.owner && !options.owner.isCurrent()) {
+    return false
+  }
+  const owner = options?.owner ?? getRemoteRuntimePtyOwner(ptyId)
   if (!owner) {
     if (!options?.requireWriteSettlement && isOwnershipReleaseHeld(ptyId)) {
       const accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)

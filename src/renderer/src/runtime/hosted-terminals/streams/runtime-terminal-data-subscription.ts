@@ -9,7 +9,18 @@ import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 
 const LIVE_TAIL_SUBSCRIPTION_TIMEOUT_MS = 10_000
 
+/** Keep the same registration from the first observation through the last input byte. */
+export function captureRemotePtyOwner(ptyId: string) {
+  const owner = getRemoteRuntimePtyOwner(ptyId)
+  return owner
+    ? { terminal: owner.terminal, ...captureRuntimeTargetPairing(owner.target) }
+    : undefined
+}
+
+export type RemotePtyOwner = NonNullable<ReturnType<typeof captureRemotePtyOwner>>
+
 export type RuntimeTerminalDataSubscriptionOptions = {
+  owner?: RemotePtyOwner
   signal?: AbortSignal
   startAtLiveTail?: boolean
   onSnapshot?: (data: string, meta?: { pendingEscapeTailAnsi?: string }) => void
@@ -24,16 +35,15 @@ export async function subscribeToRuntimeTerminalData(
   watcher: (data: string) => void,
   options?: RuntimeTerminalDataSubscriptionOptions
 ): Promise<() => void> {
-  const owner = getRemoteRuntimePtyOwner(ptyId)
+  const owner = options?.owner ?? captureRemotePtyOwner(ptyId)
   if (!owner) {
-    return () => {}
+    throw new Error('Missing remote terminal owner.')
   }
-  const { target, terminal } = owner
+  const { target, terminal, assertCurrent } = owner
 
   const signal = options?.signal
   throwIfSignalAborted(signal)
-  const pairing = captureRuntimeTargetPairing(target)
-  pairing.assertCurrent()
+  assertCurrent()
   const { getRemoteRuntimeTerminalMultiplexer } = await waitForPromiseWithSignal(
     loadChunkWithRetry(() => import('./registry/remote-runtime-terminal-multiplexer-registry'), {
       reloadKey: 'remote-terminal-observer',
@@ -42,7 +52,7 @@ export async function subscribeToRuntimeTerminalData(
     signal
   )
   throwIfSignalAborted(signal)
-  pairing.assertCurrent()
+  assertCurrent()
 
   // A close can arrive before subscribeTerminal returns the stream to await.
   let settleLiveTail: ((error?: Error) => void) | undefined
@@ -63,7 +73,7 @@ export async function subscribeToRuntimeTerminalData(
   const stream = await getRemoteRuntimeTerminalMultiplexer(target.environmentId).subscribeTerminal({
     terminal,
     signal,
-    beforeSubscribe: pairing.assertCurrent,
+    beforeSubscribe: assertCurrent,
     client: { id: clientId, type: 'desktop' },
     callbacks: {
       onData: (data) => {
@@ -127,7 +137,7 @@ export async function subscribeToRuntimeTerminalData(
       }
     }
     throwIfSignalAborted(signal)
-    pairing.assertCurrent()
+    assertCurrent()
   } catch (error) {
     close()
     throw error

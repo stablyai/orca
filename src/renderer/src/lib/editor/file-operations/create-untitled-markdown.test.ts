@@ -10,6 +10,7 @@ import {
   runtimeEnvironmentTransportCall
 } from '@/runtime/files/runtime-file-client-test-harness'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { createEditorStore } from '@/store/slices/editor/editor-slice-test-harness'
 import { deleteUntouchedUntitledFile } from '@/store/slices/editor/tabs/untitled-file-cleanup'
 import { createUntitledMarkdownFile } from './create-untitled-markdown'
@@ -167,22 +168,46 @@ it('reports the surviving placeholder when the initial write runs out of space',
   fsCreateFile.mockImplementation(() => {
     disk = ''
   })
-  fsWriteFile.mockRejectedValue(new Error('ENOSPC'))
+  fsWriteFile.mockRejectedValue(
+    new Error("Error invoking remote method 'fs:writeFile': Error: ENOSPC")
+  )
   fsDeletePath.mockImplementation(() => {
     disk = undefined
   })
-  await expect(
-    createUntitledMarkdownFile(
-      '/repo',
-      'wt-1',
-      undefined,
-      { kind: 'local' },
-      {
-        newFile: { extension: '.md', content: 'template' }
-      }
-    )
-  ).rejects.toThrow(/ENOSPC.*[/]repo[/]untitled[.]md/s)
+  const message = await createUntitledMarkdownFile(
+    '/repo',
+    'wt-1',
+    undefined,
+    { kind: 'local' },
+    {
+      newFile: { extension: '.md', content: 'template' }
+    }
+  ).catch((error: unknown) => extractIpcErrorMessage(error, ''))
+  expect(message).toMatch(/ENOSPC.*[/]repo[/]untitled[.]md/s)
   expect(disk).toBe('')
+})
+
+it('preserves occupied numbered files and survives a concurrent create beyond the cap', async () => {
+  const disk = new Set(['untitled.md'])
+  for (let i = 2; i <= 100; i++) {
+    disk.add(`untitled-${i}.md`)
+  }
+  fsPathExists.mockImplementation(({ filePath }: { filePath: string }) =>
+    disk.has(filePath.slice('/repo/'.length))
+  )
+  fsCreateFile.mockImplementation(({ filePath }: { filePath: string }) => {
+    const name = filePath.slice('/repo/'.length)
+    if (disk.has(name)) {
+      throw new Error('EEXIST')
+    }
+    disk.add(name)
+    if (disk.size === 101) {
+      throw new Error('EEXIST')
+    }
+  })
+  const file = await createUntitledMarkdownFile('/repo', 'wt-1', undefined, { kind: 'local' })
+  expect(file.relativePath).toMatch(/^untitled-.+\.md$/)
+  expect(disk.size).toBe(102)
 })
 
 const untitled = {

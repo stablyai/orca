@@ -2,6 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { emitNativeChatMessageSent } from '@/components/native-chat/telemetry/native-chat-telemetry'
 import {
+  captureRemotePtyOwner,
+  type RemotePtyOwner
+} from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
+import {
   nativeChatComposerTargetIsRemote,
   type NativeChatResolvedTarget
 } from '../../../composer/submit/native-chat-composer-target'
@@ -65,6 +69,7 @@ export function useNativeChatSessionOptionCommand(args: {
           )
         )
       }
+      const owner = captureRemotePtyOwner(target.ptyId)
       onSubmitted?.()
       const sendController = new AbortController()
       activeSendsRef.current.add(sendController)
@@ -87,10 +92,11 @@ export function useNativeChatSessionOptionCommand(args: {
         if (detectClaudeConfirmation) {
           observer = createClaudeModelSwitchConfirmationObserver({
             ptyId: target.ptyId,
+            owner,
             expectedModelLabel: options?.expectedChoiceLabel ?? null
           })
           activeObserversRef.current.add(observer)
-          await observer.ready
+          const ready = await observer.ready
           if (!mountedRef.current || sendController.signal.aborted) {
             throw new Error(
               translate(
@@ -99,25 +105,24 @@ export function useNativeChatSessionOptionCommand(args: {
               )
             )
           }
+          if (!ready) {
+            throw commandRejected()
+          }
           // Arm at the live tail immediately before submitting so historical output cannot confirm the switch.
           observer.arm()
         }
         const accepted =
           agent === 'codex'
-            ? await typeNativeChatCommand(target.ptyId, command, sendController.signal)
+            ? await typeNativeChatCommand(target.ptyId, command, sendController.signal, owner)
             : await sendNativeChatCommandAsMessage(
                 target.ptyId,
                 command,
                 sendController.signal,
-                readTerminalDraft
+                readTerminalDraft,
+                owner
               )
         if (!accepted) {
-          throw new Error(
-            translate(
-              'components.native-chat.sessionOption.commandRejected',
-              'The terminal did not accept the command.'
-            )
-          )
+          throw commandRejected()
         }
         // Start detection after acceptance so remote send latency cannot consume the response window.
         observer?.startDetection()
@@ -143,14 +148,25 @@ export function useNativeChatSessionOptionCommand(args: {
   return { dispatch, isDispatching }
 }
 
+function commandRejected(): Error {
+  return new Error(
+    translate(
+      'components.native-chat.sessionOption.commandRejected',
+      'The terminal did not accept the command.'
+    )
+  )
+}
+
 /** The chat message path, so the command clears unsent terminal text instead of joining it. */
 async function sendNativeChatCommandAsMessage(
   ptyId: string,
   command: string,
   signal: AbortSignal,
-  readTerminalDraft: (() => string | null) | undefined
+  readTerminalDraft: (() => string | null) | undefined,
+  owner?: RemotePtyOwner
 ): Promise<boolean> {
   const handle = sendNativeChatMessage(ptyId, command, {
+    owner,
     ...resolveNativeChatInputLineSend(() => readTerminalDraft?.() ?? null),
     // Selects the acknowledged writer that chat messages use; the outcome carries the result.
     onWriteRejected: () => {}

@@ -21,9 +21,10 @@ export function sendNativeChatObservedWrites(
   options: NativeChatSendOptions & { stopOnUnconfirmed?: boolean; settleDelayMs?: number }
 ) {
   // Dismiss answer cards only after provider acknowledgment.
-  const writeOptions = options.onDeliverySettled
-    ? ({ requireWriteSettlement: true } as const)
-    : undefined
+  const writeOptions = {
+    owner: options.owner,
+    requireWriteSettlement: options.onDeliverySettled ? (true as const) : undefined
+  }
   return enqueueNativeChatPtySend(
     ptyId,
     writes.reduce((total, write) => total + write.delayBeforeMs, 0) +

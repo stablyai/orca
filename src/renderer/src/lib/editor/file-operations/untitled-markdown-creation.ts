@@ -3,6 +3,8 @@ import {
   writeRuntimeFile
 } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type {
   CreateUntitledMarkdownOptions,
   UntitledMarkdownFileInfo
@@ -43,14 +45,18 @@ export async function createUntitledFile(
   const fileNameFor = recovered
     ? recoveredFileName(recovered.originalPath)
     : untitledFileNameWith(newFile?.extension ?? '.md')
-  const MAX_ATTEMPTS = 100
+  const MAX_NUMBERED_NAMES = 100
+  const MAX_ATTEMPTS = MAX_NUMBERED_NAMES + 3
   const templateContent = options.template
     ? await readMarkdownDocumentTemplateContent(context, options.template, assertCurrent)
     : null
 
   // Existence is only a hint: createFile uses wx, so retry EEXIST races with the next name. Probe via the same runtime/SSH-aware files API, never the local shell.
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-    const fileName = fileNameFor(attempt)
+    // Remote placeholders cannot be safely deleted on close. Keep exclusive creation beyond the numbered names.
+    const fileName = fileNameFor(
+      attempt <= MAX_NUMBERED_NAMES ? attempt : createNonSecureContextUuid()
+    )
     const filePath = joinPath(worktreePath, fileName)
 
     assertCurrent()
@@ -92,8 +98,13 @@ export async function createUntitledFile(
         }
       } catch (cause) {
         // Another writer may already own the path, so leave it intact.
-        const reason = cause instanceof Error ? cause.message : String(cause)
-        throw new Error(`${reason}\nAn empty file may remain at “${filePath}”.`, { cause })
+        const reason = displayIpcErrorMessage(
+          cause instanceof Error ? cause.message : String(cause)
+        )
+        throw new Error(
+          `${reason ?? 'Write failed.'}\nAn empty file may remain at “${filePath}”.`,
+          { cause }
+        )
       }
     }
 
@@ -116,11 +127,11 @@ export async function createUntitledFile(
   throw new Error(`Unable to create untitled markdown file after ${MAX_ATTEMPTS} attempts.`)
 }
 
-function untitledFileNameWith(extension: string): (attempt: number) => string {
+function untitledFileNameWith(extension: string): (attempt: number | string) => string {
   return (attempt) => (attempt === 1 ? `untitled${extension}` : `untitled-${attempt}${extension}`)
 }
 
-function recoveredFileName(originalPath: string): (attempt: number) => string {
+function recoveredFileName(originalPath: string): (attempt: number | string) => string {
   const name = basename(originalPath)
   const dot = name.lastIndexOf('.')
   const stem = (dot > 0 ? name.slice(0, dot) : name) || 'untitled'

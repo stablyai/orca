@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import {
   assertEditorFileOperationCurrent,
@@ -64,7 +65,8 @@ export async function createUntitledFileInActiveWorkspace(
       worktreePath: worktree.path,
       worktreeId,
       connectionId: operationContext.connectionId,
-      target: operationContext.target,
+      // The plugin template can outlive the WSL parent's registration.
+      target: captureRuntimeTargetPairing(operationContext.target).target,
       operationProvenance,
       expectedSshConnectionGeneration: operationContext.expectedSshConnectionGeneration,
       expectedSshTargetId: operationContext.expectedSshTargetId,

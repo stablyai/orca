@@ -2,6 +2,7 @@ import { isTerminalInputTooLargeWithDeferredMeasurement } from '../../../../../s
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
+import type { RemotePtyOwner } from '../streams/runtime-terminal-data-subscription'
 import type { TerminalInputKind } from '../../../../../shared/terminal/input/terminal-input-kind'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
@@ -12,7 +13,8 @@ const DESKTOP_RUNTIME_CLIENT = { id: 'orca-desktop', type: 'desktop' } as const
 export function sendRuntimePtyInput(
   ptyId: string,
   data: string,
-  inputKind: TerminalInputKind
+  inputKind: TerminalInputKind,
+  owner?: RemotePtyOwner
 ): boolean {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (tooLarge === true) {
@@ -27,22 +29,26 @@ export function sendRuntimePtyInput(
     void tooLarge
       .then((resolvedTooLarge) => {
         if (!resolvedTooLarge) {
-          sendRuntimePtyInputWithinLimit(ptyId, data, inputKind)
+          sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, owner)
         }
       })
       .catch(() => {})
     return true
   }
-  return sendRuntimePtyInputWithinLimit(ptyId, data, inputKind)
+  return sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, owner)
 }
 
 // Only local writes accept launch kind; terminal.send’s query-reply kind is mobile-only, so host classifies desktop remote writes by bytes.
 function sendRuntimePtyInputWithinLimit(
   ptyId: string,
   data: string,
-  inputKind: TerminalInputKind
+  inputKind: TerminalInputKind,
+  pinnedOwner?: RemotePtyOwner
 ): boolean {
-  const owner = getRemoteRuntimePtyOwner(ptyId)
+  if (pinnedOwner && !pinnedOwner.isCurrent()) {
+    return false
+  }
+  const owner = pinnedOwner ?? getRemoteRuntimePtyOwner(ptyId)
   if (!owner) {
     if (!captureOwnershipHeldInput(ptyId, data, inputKind)) {
       window.api.pty.write(ptyId, data, inputKind)
