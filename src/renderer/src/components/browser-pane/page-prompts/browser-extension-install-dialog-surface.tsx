@@ -275,7 +275,8 @@ export function BrowserExtensionInstallDialogSurface({
         scrollable
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          confirmRef.current?.focus()
+          // Why preventScroll: a tall access summary would scroll out of view to reach the footer.
+          confirmRef.current?.focus({ preventScroll: true })
         }}
       >
         {displayed ? <PromptBody key={displayed.requestId} request={displayed} /> : null}
