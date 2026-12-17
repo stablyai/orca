@@ -1,3 +1,4 @@
+import { retainLeadTimestamp } from '../../../shared/agent-hook-listener/transcript-poll-policy'
 import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
 import type { RowAgentIdentity } from '../identity/pane-agent-identities'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
@@ -210,3 +211,31 @@ export type NormalizedLocalHook = {
 
 export type ServerStatusLineListener = ((event: ClaudeStatusLineRateLimits) => void) | null
 export type ServerAgentStatusListener = ((payload: EnrichedAgentHookEventPayload) => void) | null
+
+export function stampReplayedHookTimestamp(
+  incoming: IncomingAgentHookEvent,
+  receivedAt: number | undefined,
+  previous?: AgentHookEventPayload
+): IncomingAgentHookEvent {
+  const mainAgent = incoming.payload.mainAgent
+  if (
+    !incoming.isReplay ||
+    !receivedAt ||
+    !Number.isFinite(receivedAt) ||
+    receivedAt <= 0 ||
+    !mainAgent
+  ) {
+    return incoming
+  }
+  if (
+    incoming.toolAgentId ||
+    incoming.hookEventName?.startsWith('Subagent') ||
+    incoming.teammateName
+  ) {
+    return retainLeadTimestamp(incoming, previous)
+  }
+  return {
+    ...incoming,
+    payload: { ...incoming.payload, mainAgent: { ...mainAgent, stateStartedAt: receivedAt } }
+  }
+}

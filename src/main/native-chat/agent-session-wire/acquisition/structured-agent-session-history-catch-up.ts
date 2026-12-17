@@ -77,6 +77,7 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
   signal?: AbortSignal
   assertCurrent?: () => void
   timeoutMs: number
+  rethrowError?: (error: unknown) => boolean
   logger?: StructuredAgentSessionLogger
   readView: (history: StructuredAgentSessionHistoryJournal, signal: AbortSignal) => Promise<View>
   /** Several plans commit in order, each on its own (an import past one commit's bound). */
@@ -163,6 +164,9 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
       controller.signal
     )
     if (!committed.ok) {
+      if (input.rethrowError?.(committed.error)) {
+        throw committed.error
+      }
       warn('write-failed', committed.error)
       return 'skipped'
     }
@@ -226,6 +230,9 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
     }
     return wrote ? 'committed' : 'checked'
   } catch (error) {
+    if (input.rethrowError?.(error)) {
+      throw error
+    }
     warn('import-skipped', error)
     return 'skipped'
   } finally {

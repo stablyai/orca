@@ -91,8 +91,8 @@ export class ClaudeAccountService {
     })
   }
 
-  listAccounts(): ClaudeRateLimitAccountsState {
-    return this.selection.list()
+  listAccounts(mode?: 'folders'): ClaudeRateLimitAccountsState {
+    return this.selection.list(mode)
   }
 
   /** `listAccounts` after reading, off main's thread, the state files it reads for each host

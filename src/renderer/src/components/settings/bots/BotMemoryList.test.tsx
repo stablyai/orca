@@ -43,6 +43,15 @@ function renderFacts(refresh = async (): Promise<void> => {}) {
   return { guards, first, second, forget, disk, unmount }
 }
 
+it('does not restore a forgotten fact from a Quick Add draft on close', async () => {
+  const { first, forget, disk, unmount } = renderFacts()
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '  - Amber  ' } })
+  fireEvent.click(forget[0])
+  unmount()
+  await act(async () => first.resolve())
+  expect(disk).toEqual(['Blue'])
+})
+
 it('saves an unrelated draft on close while the last Forget is pending', async () => {
   const { first, second, forget, disk, unmount } = renderFacts()
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep this' } })

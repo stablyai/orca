@@ -10,6 +10,7 @@ import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
 import { BotController } from './bot-controller'
 import { localBotHomeFilesystem, writeBotHome } from './bot-home'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
+import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { makeTestBot } from './bot.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -79,10 +80,7 @@ async function createBotHarness(initial: Bot) {
   const wiring = botStructuredSessionWiring({
     store: () => store,
     bots,
-    chats: {
-      sourcesAfter: async () => ({ places: [], urls: [] }),
-      turnRanSince: async () => false
-    },
+    chats: NO_BOT_CHAT_JOURNAL,
     work: {
       turnNote: async () => null,
       handedOver: () => {},

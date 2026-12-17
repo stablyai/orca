@@ -45,6 +45,8 @@ pub struct SpawnRequest {
     pub name: Option<String>,
     pub cols: u16,
     pub rows: u16,
+    #[cfg(unix)]
+    pub pixels: Option<[u16; 2]>,
     #[serde(default)]
     pub active_process_limit: Option<u32>,
     #[serde(default)]
@@ -58,6 +60,8 @@ pub struct SpawnRequest {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpawnResponse {
+    #[cfg(unix)]
+    pub applied_pixels: bool,
     pub pty_id: u32,
     pub pid: u32,
     pub pts_name: Option<String>,
@@ -283,6 +287,7 @@ impl PtySession {
                 name: req.name.as_deref(),
                 cols,
                 rows,
+                pixels: req.pixels.unwrap_or_default(),
             })?;
             (
                 spawned.master,
@@ -374,6 +379,8 @@ impl PtySession {
         };
 
         let response = SpawnResponse {
+            #[cfg(unix)]
+            applied_pixels: req.pixels.is_some(),
             pty_id: req.pty_id,
             pid: pid.unwrap_or(0),
             pts_name,
@@ -905,14 +912,20 @@ impl PtySession {
         queue.overflow_warned = false;
     }
 
-    pub fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
+    pub fn resize(&self, cols: u16, rows: u16, pixels: Option<[u16; 2]>) -> Result<(), String> {
         let cols = cols.max(1);
         let rows = rows.max(1);
         let guard = self.master.lock().unwrap_or_else(|e| e.into_inner());
         let Some(master) = guard.as_ref() else {
             return Ok(());
         };
-        master.resize(cols, rows)?;
+        #[cfg(unix)]
+        master.resize(cols, rows, pixels.unwrap_or_default())?;
+        #[cfg(windows)]
+        {
+            let _ = pixels;
+            master.resize(cols, rows)?;
+        }
         let mut size_guard = self.size.lock().unwrap_or_else(|e| e.into_inner());
         *size_guard = (cols, rows);
         Ok(())
@@ -983,11 +996,11 @@ impl PtySession {
                 "WINCH" => {
                     let (cols, rows) = *self.size.lock().unwrap_or_else(|e| e.into_inner());
                     if rows > 1 {
-                        let _ = self.resize(cols, rows - 1);
-                        let _ = self.resize(cols, rows);
+                        let _ = self.resize(cols, rows - 1, None);
+                        let _ = self.resize(cols, rows, None);
                     } else if cols > 1 {
-                        let _ = self.resize(cols - 1, rows);
-                        let _ = self.resize(cols, rows);
+                        let _ = self.resize(cols - 1, rows, None);
+                        let _ = self.resize(cols, rows, None);
                     }
                     Ok(())
                 }
@@ -1834,6 +1847,8 @@ mod tests {
             name: Some("xterm-256color".to_string()),
             cols: 80,
             rows: 24,
+            #[cfg(unix)]
+            pixels: None,
             active_process_limit: None,
             conpty_dll_path: None,
             prefer_system_conpty: false,
