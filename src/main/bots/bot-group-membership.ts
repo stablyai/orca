@@ -13,10 +13,11 @@ import { groupTakesOver } from './bot-group-follow-up-delivery'
 import type { Bot } from '../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { requireStructuredHost, startBotSession } from './bot-chat-session'
+import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
-import { publishMembershipRevocation } from './bot-group-membership-revocation'
+import { commitBotGroupDeletion, commitBotGroupRetirement } from './bot-group-membership-revocation'
 import { removeBotGroupHome } from './bot-home-workspace'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
@@ -191,9 +192,7 @@ export function createBotGroupThread(
 export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promise<void> {
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
     const group = groups.store.get(groupId)
-    groups.store.deleteGroup(groupId)
-    groups.untrackHomeFolderId?.(group.folderWorkspaceId)
-    publishMembershipRevocation(botGroupRoomMembers(group).flat())
+    await commitBotGroupDeletion(groups, group)
     groups.changed()
     await closeSessions(groups, botGroupRoomMembers(group).flat())
     await removeBotGroupHome(groups.runtime, group)
@@ -227,44 +226,24 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
     return group
   }
   const host = await requireStructuredHost(groups.runtime)
-  const frozen = new Map<string, ReturnType<typeof indexFrozenBotGroupJournal>>()
-  const messages = groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)
+  // Opening a cold journal can wait for the very session that is switching providers.
+  const journals: { sessionId: string; reads: JournalSqlReads }[] = []
   for (const { sessionId } of leaving) {
-    // Only the turns the member ran in this room, and the rows that place them.
-    const operationIds = messages.flatMap((message) =>
-      message.turns.flatMap((turn) => (turn.sessionId === sessionId ? [turn.operationId] : []))
-    )
-    const { snapshot } = await (
-      await host.journalReads(sessionId)
-    ).operationWindow({ operationIds })
-    frozen.set(sessionId, indexFrozenBotGroupJournal(snapshot, groupTakesOver(groups, group.id)))
+    journals.push({ sessionId, reads: await host.journalReads(sessionId) })
   }
-  groups.store.transaction(() => {
-    groups.store.put(group)
-    for (const message of groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)) {
-      const retired = message.turns.filter((turn) => frozen.has(turn.sessionId))
-      if (retired.length === 0) {
-        continue
-      }
-      // A retired turn is owed nothing more, so its pending send goes with it.
-      groups.store.delivered(retired.map((turn) => turn.operationId))
-      groups.store.update({
-        ...message,
-        turns: message.turns.map((turn) => {
-          const read = frozen.get(turn.sessionId)
-          if (!read) {
-            return turn
-          }
-          const { items: frozenItems, ...continuation } = read(
-            turn.operationId,
-            turn.workerDispatchIds
-          )
-          return { ...turn, ...continuation, revoked: true, frozenItems }
-        })
-      })
+  await commitBotGroupRetirement(groups, group, leaving, async () => {
+    const frozen = new Map<string, ReturnType<typeof indexFrozenBotGroupJournal>>()
+    const messages = groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)
+    for (const { sessionId, reads } of journals) {
+      // Only the turns the member ran in this room, and the rows that place them.
+      const operationIds = messages.flatMap((message) =>
+        message.turns.flatMap((turn) => (turn.sessionId === sessionId ? [turn.operationId] : []))
+      )
+      const { snapshot } = await reads.operationWindow({ operationIds })
+      frozen.set(sessionId, indexFrozenBotGroupJournal(snapshot, groupTakesOver(groups, group.id)))
     }
+    return frozen
   })
-  publishMembershipRevocation(leaving)
   await closeSessions(groups, leaving)
   groups.changed()
   return group

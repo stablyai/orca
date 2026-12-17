@@ -1,3 +1,5 @@
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { loadBotSubsystems } from './construction/bot-subsystems-slot'
 import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
 import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structured-pointer/restored-mail-admission'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
@@ -16,7 +18,7 @@ import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
-import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime-registry'
+import { loadedBotGroupHomeFolderIds, loadedBotGroups } from '../bots/bot-group-runtime-registry'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -76,6 +78,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     store: () => RuntimeStore,
     wire: typeof botStructuredSessionWiring
   ) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the only concrete subclass.
+    const runtime = this as unknown as OrcaRuntimeService
     return {
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
@@ -83,6 +87,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         store,
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
+        groupMemberBotId: (sessionId) =>
+          loadedBotGroups(runtime)?.store.memberOf(sessionId)?.member.botId,
         rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
         chats: botChatJournal(),
         work: this.botWork,
@@ -104,13 +110,16 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         noteBotHomePermissionPicked(this.bots, sessionId, callerKey),
       teammateListsChat: (sessionId: string, workspaceId: string) =>
         this.teammateListsChat(sessionId, workspaceId),
+      commitDefaultProviderSwitch: async <T>(sessionId: string, write: () => Promise<T>) => {
+        if (!isBotGroupMemberSession(sessionId)) {
+          return write()
+        }
+        const bots = await loadBotSubsystems()
+        return bots.commitBotGroupProvider(bots.runtimeBotGroups(runtime), sessionId, write)
+      },
       // The read gate's group membership, so published command availability follows it.
       sessionMembershipCurrent: (sessionId: string) =>
-        botGroupSessionMembershipCurrent(
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
-          this as unknown as OrcaRuntimeService,
-          sessionId
-        )
+        botGroupSessionMembershipCurrent(runtime, sessionId)
     }
   }
 

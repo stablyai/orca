@@ -86,7 +86,8 @@ export async function beginStructuredAgentSessionInputHandover(
       fence: awaitedChild.fence,
       adapter: deps.adapter,
       agents: deps.agents,
-      failureTextContext: failureTextContext,
+      failureTextContext,
+      sessionMembershipCurrent: deps.sessionMembershipCurrent,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
       ...(deps.clearProviderHandoff
@@ -253,10 +254,7 @@ export async function beginStructuredAgentSessionInputHandover(
             }),
             signal
           )
-          if (rebound) {
-            return rebound
-          }
-          return { kind: 'ready', isCurrent }
+          return rebound ?? { kind: 'ready', isCurrent }
         } catch (error) {
           if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
             return { kind: 'failed', fence: binding.fence, outcome: error.outcome }

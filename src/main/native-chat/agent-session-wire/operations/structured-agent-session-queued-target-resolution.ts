@@ -137,10 +137,26 @@ export async function isIndependentTargetlessTurn(
   if (body?.kind !== 'message' || body.command !== undefined || body.connectorClaim !== undefined) {
     return false
   }
-  if (submission.origin === 'host' && submission.source === undefined) {
-    return body.origin !== undefined && body.origin !== 'restart-continuation'
+  if (submission.origin !== 'host' || submission.source !== undefined) {
+    return true
   }
-  return true
+  if (body.origin !== undefined) {
+    return body.origin !== 'restart-continuation'
+  }
+  // Automatic handoff keeps the original sender on the queue card.
+  if (!submission.queuedMessageId || body.from !== undefined) {
+    return false
+  }
+  const card = await session.journal.queuedMessages.get(submission.queuedMessageId)
+  return (
+    card?.state === 'dispatched' &&
+    card.consumedAs === submission.clientMessageId &&
+    card.unattended === false &&
+    card.deliveryMode === 'queue' &&
+    card.targetSelection === undefined &&
+    card.steerIntoTurnItemId === undefined &&
+    card.recovers === undefined
+  )
 }
 
 export function refusalFor(

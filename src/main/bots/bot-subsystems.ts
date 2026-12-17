@@ -11,6 +11,7 @@ export {
   startBotGroupsSoon,
   withGroupRoomChats
 } from './bot-group-runtime'
+export { commitBotGroupProvider } from './bot-group-membership-revocation'
 export { remoteRoomMailArrived } from './bot-group-remote-answers'
 export { botSessionHooks } from './bot-turn-ended'
 export { publishBotViewChanges } from './bot-view-change-publication'

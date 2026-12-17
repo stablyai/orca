@@ -29,7 +29,6 @@ type Prepared =
   | 'continue'
   | { start: StructuredAgentSessionStartClaim }
   | {
-      ok: true
       awaited: StructuredAgentSessionProviderChildIdentity
       clientMessageId: string
       readiness: StructuredAgentSessionStartReadiness | null
@@ -207,12 +206,14 @@ export class StructuredAgentSessionDeliveryLoop {
       return switched === 'stop' ? this.stop(sessionId) : 'continue'
     }
     await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
+    if (this.deps.sessionMembershipCurrent?.(sessionId) === false) {
+      return this.stop(sessionId)
+    }
     const child = this.deps.sessions.get(sessionId)?.child
     if (!child || child.close) {
       return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
     }
     return {
-      ok: true,
       awaited: { generation: child.generation, fence: child.fence },
       clientMessageId: oldest.clientMessageId,
       readiness: child.phase === 'starting' ? this.deps.readiness(sessionId, child) : null,

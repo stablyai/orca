@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 // Commit an in-chat harness switch once the outgoing harness owes no work.
 
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -28,12 +29,20 @@ import {
 
 export type ProviderSwitchSource = 'explicit' | 'default-follow'
 
-export type ProviderSwitchedHook = (
-  record: AgentSessionRecord,
-  previousProvider: StructuredAgentId,
-  typedBy?: AgentJournalMessageItem['typedBy'],
-  source?: ProviderSwitchSource
-) => Promise<void> | void
+export type ProviderSwitchHooks = {
+  /** A chat's provider switched on disk; failures are caught and logged so switching never breaks. */
+  onProviderSwitched?: (
+    record: AgentSessionRecord,
+    previousProvider: StructuredAgentId,
+    typedBy?: AgentJournalMessageItem['typedBy'],
+    source?: ProviderSwitchSource
+  ) => Promise<void> | void
+  /** Derives an effective target pick for targetless independent turns (e.g. owner bot Home following a saved default change). */
+  resolveDefaultTargetSelection?: (
+    record: AgentSessionRecord
+  ) => StructuredAgentSessionTargetSelection | undefined
+  commitDefaultProviderSwitch?: <T>(sessionId: string, write: () => Promise<T>) => Promise<T | null>
+}
 
 export type ProviderSwitchHostContext = Pick<
   StructuredAgentSessionMutationContext,
@@ -164,8 +173,9 @@ export async function commitProviderSwitchOnRecord(
     clientMessageId?: string
     typedBy?: AgentJournalMessageItem['typedBy']
     source?: ProviderSwitchSource
+    defaultStillCurrent?: () => boolean
   }
-): Promise<AgentSessionRecord> {
+): Promise<AgentSessionRecord | 'reselect' | null> {
   // An earlier switch's divider lands first, so a new switch never replaces one still owed.
   await writeOwedProviderSwitchDivider(session.journal, record)
   const now = context.now()
@@ -195,27 +205,40 @@ export async function commitProviderSwitchOnRecord(
       : undefined
   const model = target.options?.model
   // The record commit is the switch; its divider row is derived from it, here or at next open.
-  const updated = await context.deps.store.updateRecord(sessionId, {
-    kind: 'commit-provider-switch',
-    commit: {
-      provider: target.provider,
-      accountHome: target.accountHome,
-      options: target.options,
-      permissionMode: target.permissionMode,
-      handoff,
-      ...(hasHistory
-        ? {
-            divider: {
-              fromAgent: record.provider,
-              toAgent: target.provider,
-              ...(model ? { toModel: model } : {})
+  const write = () =>
+    context.deps.store.updateRecord(sessionId, {
+      kind: 'commit-provider-switch',
+      commit: {
+        provider: target.provider,
+        accountHome: target.accountHome,
+        options: target.options,
+        permissionMode: target.permissionMode,
+        handoff,
+        ...(hasHistory
+          ? {
+              divider: {
+                fromAgent: record.provider,
+                toAgent: target.provider,
+                ...(model ? { toModel: model } : {})
+              }
             }
-          }
-        : {}),
-      ...(restorePrevious ? { restorePrevious: true } : { switchBoundaryOperationId }),
-      now
-    }
-  })
+          : {}),
+        ...(restorePrevious ? { restorePrevious: true } : { switchBoundaryOperationId }),
+        now
+      }
+    })
+  // Both the history read and another member's write can outlast a change in settings.
+  const commit = (): Promise<AgentSessionRecord | 'reselect'> =>
+    target.defaultStillCurrent && !target.defaultStillCurrent()
+      ? Promise.resolve('reselect')
+      : write()
+  const updated =
+    target.source === 'default-follow' && context.deps.commitDefaultProviderSwitch
+      ? await context.deps.commitDefaultProviderSwitch(sessionId, commit)
+      : await commit()
+  if (!updated || updated === 'reselect') {
+    return updated
+  }
   const providerChanged = record.provider !== target.provider
   if (providerChanged) {
     context.clearPromptSuggestion?.(sessionId)

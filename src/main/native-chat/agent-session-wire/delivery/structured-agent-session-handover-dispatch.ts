@@ -36,7 +36,14 @@ export async function dispatchSafely(
   signal?: AbortSignal
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
+  // Membership can end during provider preparation, before the session close reaches this child.
+  const assertMember = () => {
+    if (ctx.sessionMembershipCurrent?.(ctx.sessionId) === false) {
+      throw new StructuredAgentSessionInputNotAdmitted(cancelledDispatch(queued))
+    }
+  }
   try {
+    assertMember()
     const outcome = await ctx.adapter.dispatch({
       sessionId: ctx.sessionId,
       clientMessageId,
@@ -47,7 +54,15 @@ export async function dispatchSafely(
       ...(admitFreshInput
         ? {
             admitFreshInput: (enqueue, _signal, kind) => {
-              const pending = admitFreshInput(enqueue, signal, prepare, kind)
+              const pending = admitFreshInput(
+                (...args) => {
+                  assertMember()
+                  return enqueue(...args)
+                },
+                signal,
+                prepare,
+                kind
+              )
               if (liveTurnId === undefined) {
                 return pending
               }

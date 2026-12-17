@@ -131,6 +131,9 @@ export async function installOnJournal(
     ...(deps.configuredPermissionMode
       ? { configuredPermissionMode: deps.configuredPermissionMode }
       : {}),
+    ...(deps.commitDefaultProviderSwitch
+      ? { commitDefaultProviderSwitch: deps.commitDefaultProviderSwitch }
+      : {}),
     onChildEnded: (sessionId) => {
       const record = store.getRecord(sessionId)
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()

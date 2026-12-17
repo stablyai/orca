@@ -191,5 +191,6 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     | 'onProviderSwitched'
     | 'resolveDefaultTargetSelection'
     | 'configuredPermissionMode'
+    | 'commitDefaultProviderSwitch'
     | 'statusSink'
   >

@@ -1,5 +1,6 @@
 // Syncs a bot's default agent and launch options when the owner's Home Chat switches harness.
 import { isBotAgent, type Bot } from '../../shared/bot-types'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botLaunchFromChoices, BotLaunchSchema } from '../../shared/bots/bot-launch'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
@@ -18,6 +19,7 @@ import {
 
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
+  groupMemberBotId?: (sessionId: string) => string | undefined
   platform?: NodeJS.Platform
 }
 
@@ -87,16 +89,18 @@ export function createBotDefaultTargetResolver(
 ) {
   return (record: AgentSessionRecord): StructuredAgentSessionTargetSelection | undefined => {
     const bot = deps.botOfRecord(record)
-    if (
-      !bot ||
-      bot.chatAgent === undefined ||
-      bot.chatAgent !== record.provider ||
-      bot.chatAgent === bot.agent
-    ) {
+    if (!bot || bot.agent === record.provider) {
       return undefined
     }
-    const rootOf = deps.rootOfSession ?? ((id: string) => id)
-    if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
+    if (isBotGroupMemberSession(record.sessionId)) {
+      // Rooms have their own provider history. A retired seat must stay with its old transcript.
+      if (deps.groupMemberBotId?.(record.sessionId) !== bot.id) {
+        return undefined
+      }
+    } else if (
+      bot.chatAgent !== record.provider ||
+      botHomeOfSession(bot, record.sessionId, deps.rootOfSession) !== 'owner'
+    ) {
       return undefined
     }
     const options = botEffectiveLaunchOptions(deps.getSettings(), bot)
