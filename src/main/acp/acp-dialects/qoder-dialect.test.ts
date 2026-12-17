@@ -3,12 +3,9 @@ import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
-import {
-  parseQoderCnModelListing,
-  QODER_CN_LAUNCH_SPEC
-} from '../../qoder-cn/qoder-cn-acp-launch-spec'
+import { QODER_CN_LAUNCH_SPEC } from '../../qoder-cn/qoder-cn-acp-launch-spec'
 
-describe('QODER_CN_ACP_DIALECT model selection', () => {
+describe('QODER_ACP_DIALECT model selection', () => {
   type Choice = { value: string; name: string }
   // qoder-cli's ACP model select: values are model keys, names are display names.
   const builtIn: Choice[] = [
@@ -46,11 +43,7 @@ describe('QODER_CN_ACP_DIALECT model selection', () => {
     return sent
   }
 
-  it('sends a model picked from `--list-models` as the key the chat server lists', async () => {
-    // `--list-models` prints built-in models by display name only.
-    const picks = parseQoderCnModelListing('MODEL\nAuto\nMiniMax-M4\n').map((model) => model.id)
-    expect(picks).toEqual(['Auto', 'MiniMax-M4'])
-
+  it('sends a display-name pick as the key the chat server lists', async () => {
     expect(await sendTo('auto', builtIn, 'MiniMax-M4')).toEqual(['model=minimax-m4'])
     expect(await sendTo('minimax-m4', builtIn, 'Auto')).toEqual(['model=auto'])
     expect(await sendTo('auto', builtIn, 'Auto')).toEqual([])
@@ -70,5 +63,52 @@ describe('QODER_CN_ACP_DIALECT model selection', () => {
     await expect(sendTo('auto', builtIn, 'gone-model')).rejects.toThrow(
       'Invalid value for config option model: gone-model'
     )
+  })
+})
+
+describe('QODER_ACP_DIALECT reasoning effort', () => {
+  it('reads the CLI reasoning_effort select filed under category model as Orca efforts', () => {
+    const options = new AcpStructuredOptions(QODER_CN_LAUNCH_SPEC.dialect)
+    const modelSelect: SessionConfigOption = {
+      type: 'select',
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      currentValue: 'dfmodel',
+      options: [
+        { value: 'auto', name: 'Auto (default)' },
+        { value: 'dfmodel', name: 'DeepSeek-Flash' }
+      ]
+    }
+    const effortSelect: SessionConfigOption = {
+      type: 'select',
+      id: 'reasoning_effort',
+      name: 'Reasoning Effort',
+      category: 'model',
+      currentValue: 'high',
+      options: [
+        { value: 'high', name: 'High' },
+        { value: 'max', name: 'Max' },
+        { value: 'low', name: 'Low' },
+        { value: 'none', name: 'None' }
+      ]
+    }
+    options.adoptSession({ configOptions: [modelSelect, effortSelect] }, 'new')
+
+    const menu = options.read()
+    expect(menu.current.model).toBe('dfmodel')
+    expect(menu.current.effort).toBe('high')
+    expect(menu.current.confirmed).toContain('effort')
+    expect(menu.models.find((row) => row.id === 'dfmodel')?.efforts).toEqual([
+      { value: 'high', label: 'High' },
+      { value: 'max', label: 'Max' },
+      { value: 'low', label: 'Low' },
+      { value: 'none', label: 'None' }
+    ])
+    expect(options.write('effort', 'max')).toEqual({
+      method: 'config',
+      configId: 'reasoning_effort',
+      value: 'max'
+    })
   })
 })

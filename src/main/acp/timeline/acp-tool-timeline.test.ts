@@ -9,7 +9,7 @@ import { CURSOR_ACP_DIALECT } from '../acp-dialects/cursor-dialect'
 import { GROK_ACP_DIALECT } from '../acp-dialects/grok-dialect'
 import { HERMES_ACP_DIALECT } from '../acp-dialects/hermes-dialect'
 import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
-import { QODER_CN_ACP_DIALECT } from '../acp-dialects/qoder-cn-dialect'
+import { QODER_ACP_DIALECT } from '../acp-dialects/qoder-dialect'
 import { QWEN_CODE_ACP_DIALECT } from '../acp-dialects/qwen-code-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
@@ -69,7 +69,7 @@ it('keeps a diff with no old text an edit for agents that also send none when ov
   for (const dialect of [
     undefined,
     CODEBUDDY_ACP_DIALECT,
-    QODER_CN_ACP_DIALECT,
+    QODER_ACP_DIALECT,
     QWEN_CODE_ACP_DIALECT,
     HERMES_ACP_DIALECT
   ]) {

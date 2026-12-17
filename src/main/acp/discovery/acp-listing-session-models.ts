@@ -221,9 +221,9 @@ export async function readSessionModels(
             if (!stopped) {
               assertStructuredAgentResolutionCurrent(operation)
               options.adoptConfigOptions(reply.configOptions)
-              const modelOpt = acpSelectByCategory(reply.configOptions, 'model')
+              const modelOpt = acpSelectByCategory(options.configOptions, 'model')
               if (modelOpt?.currentValue === id) {
-                const effortOpt = acpEffortOption(reply.configOptions)
+                const effortOpt = acpEffortOption(options.configOptions)
                 const efforts = effortOpt
                   ? acpSelectChoices(effortOpt).map((choice) => ({
                       value: spec.dialect.wireEffortValue
