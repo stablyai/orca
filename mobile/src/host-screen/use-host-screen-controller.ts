@@ -41,7 +41,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import { hostBotSortBy } from '../bots/host-bot-sections'
+import { hostBotSortBy } from '../bots/host-bot-listing-activity'
 
 export type HostScreenProps = {
   embedded?: boolean

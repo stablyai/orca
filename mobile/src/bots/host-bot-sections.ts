@@ -1,11 +1,9 @@
 import { isHome } from '../../../src/shared/bots/bot-homes'
-import { mobileAgentActivity } from './host-bot-listing-activity'
+import { hostBotSortBy, mobileAgentActivity } from './host-bot-listing-activity'
 import {
   arrangeBotSidebarEntries,
-  DEFAULT_BOT_SIDEBAR_VIEW,
-  type BotSidebarSortBy
+  DEFAULT_BOT_SIDEBAR_VIEW
 } from '../../../src/shared/bots/bot-sidebar-view'
-import type { WorkspaceSortBy } from '../../../src/shared/workspace-view/workspace-view-options'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -49,16 +47,6 @@ export type HostBotSections = {
 }
 
 const NO_BOTS: HostBotSections = { sections: [], listedIdentities: new Set() }
-
-export function hostBotSortBy(
-  local: HostBotListing | undefined,
-  sortBy: WorkspaceSortBy | undefined
-): BotSidebarSortBy {
-  // Project has no meaning for a bot or room, so keep the computer's Bots sort in that mode.
-  return sortBy && sortBy !== 'repo'
-    ? sortBy
-    : (local?.kind === 'listed' ? local.view : DEFAULT_BOT_SIDEBAR_VIEW).sortBy
-}
 
 /** The computer "+" makes a bot on first: this one, else the first that takes one. */
 export function defaultNewBotHostId(listings: readonly HostBotListing[]): ExecutionHostId | null {
