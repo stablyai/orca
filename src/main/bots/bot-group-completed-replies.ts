@@ -19,7 +19,8 @@ export async function completedGroupReplies(
   groups: BotGroupRuntime,
   messages: readonly BotGroupMessage[],
   /** Its room, whose person posts take over turns they join; absent, none does. */
-  room?: Pick<BotGroupMessage, 'groupId' | 'threadId'>
+  room?: Pick<BotGroupMessage, 'groupId' | 'threadId'>,
+  isCurrent: () => boolean = () => true
 ): Promise<Map<string, string>> {
   const turns = messages.flatMap((message) => message.turns)
   const unsaved = Map.groupBy(
@@ -30,12 +31,11 @@ export async function completedGroupReplies(
   const takesOver = room ? botGroupRoomTakesOver(groups, room) : undefined
   const read = new Map<string, BotGroupTurnStretch>()
   for (const [sessionId, sessionTurns] of unsaved) {
-    for (const [operationId, stretch] of await reads.turnItems(
-      sessionId,
-      sessionTurns,
-      undefined,
-      takesOver
-    )) {
+    const items = await reads.turnItems(sessionId, sessionTurns, undefined, takesOver)
+    if (!isCurrent()) {
+      return new Map()
+    }
+    for (const [operationId, stretch] of items) {
       read.set(operationId, stretch)
     }
   }

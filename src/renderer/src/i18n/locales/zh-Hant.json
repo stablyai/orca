@@ -533,8 +533,12 @@
     "sshEgress": {
       "routedTooltip": "透過 {{value0}} 瀏覽",
       "localTooltip": "從這台裝置瀏覽，不經由 {{value0}}",
-      "routedDetail": "網路流量與 DNS 查詢都會經由工作區的 SSH 主機。",
+      "routedDetail": "流量與 DNS 透過 {{value0}} 路由。",
       "localDetail": "頁面從本機及其網路載入。",
+      "localSshTitle": "從目前裝置瀏覽",
+      "localSshDetail": "使用目前裝置的網路，而非 {{value0}}。",
+      "localSshAgentControlPaused": "代理程式瀏覽器控制已暫停。",
+      "useHost": "使用 {{value0}}",
       "settingsLink": "路由設定"
     },
     "remoteEgress": {
@@ -1410,13 +1414,14 @@
         "rowDescription": "適用於新頁面。流量一律通過遠端伺服器。"
       },
       "sshWorkspaceRouting": {
-        "disabledHosts": "改從這台裝置瀏覽的主機：",
         "optionHost": "SSH 主機",
-        "optionHostTooltip": "流量和 DNS 通過工作區的 SSH 主機。",
+        "optionHostTooltip": "透過 SSH 主機路由流量與 DNS。",
         "optionDevice": "目前裝置",
-        "optionDeviceTooltip": "頁面使用這台電腦的網路連線。",
+        "optionDeviceTooltip": "使用目前裝置的網路（會暫停 SSH 代理程式控制）。",
         "rowTitle": "SSH 工作區",
-        "rowDescription": "瀏覽器流量從何處連線。頁面一律在這台裝置上呈現。",
+        "rowDescription": "透過 SSH 主機或目前裝置路由流量。",
+        "deviceAgentControlPausedNote": "使用目前裝置時，SSH 代理程式瀏覽器控制已暫停。",
+        "agentControlPausedBadge": "代理程式控制已暫停",
         "useHost": "使用 SSH 主機"
       },
       "remoteBrowsing": {
@@ -12143,8 +12148,11 @@
           "proxyConnectionReuseHelp": "透過速度較慢的 ProxyCommand 或 ProxyJump 主機連線時，可加快連線速度。僅在 ssh_config 不依賴各主機專用的 Match 或 %h 規則時啟用。",
           "reconnectOnLaunch": "啟動時重新連線",
           "reconnectOnLaunchHelp": "關閉時，Orca 啟動後不會連線至此主機或透過此主機存取的任何 Orca 伺服器，直到手動連線為止。",
-          "allowRemoteCliControl": "允許此主機控制其工作區中的 Orca 瀏覽器分頁",
-          "allowRemoteCliControlHelp": "新主機預設開啟。此主機上的代理程式和 orca 命令可以開啟、讀取和使用這臺電腦上的 Orca 瀏覽器分頁，僅限此主機的工作區，且僅在主機連線期間有效。它控制的分頁會顯示其名稱。此主機上由舊版 Orca 啟動的終端機也需要開啟此項，才能執行 orca 編排命令。它無法讀取你的檔案、剪貼簿或 Cookie。",
+          "allowRemoteCliControl": "瀏覽器分頁控制",
+          "allowRemoteCliControlHelp": "允許此主機上的代理程式使用其工作區中的瀏覽器分頁。無法存取檔案、剪貼簿或 Cookie。",
+          "allowRemoteCliControlPausedBadge": "已暫停",
+          "allowRemoteCliControlPausedGlobal": "因「目前裝置」路由而暫停。",
+          "allowRemoteCliControlPausedHost": "此主機使用目前裝置時已暫停。",
           "editTitle": "編輯 SSH 主機",
           "addTitle": "新增 SSH 主機",
           "editDescription": "更新此機器的連線詳情。變更將在下次連線時生效。",
