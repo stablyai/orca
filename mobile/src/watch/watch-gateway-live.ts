@@ -22,6 +22,8 @@ import {
 } from './watch-host-snapshot-read'
 import { sendWatchStructuredChat } from './watch-structured-chat-send'
 import { sendWatchTerminalText } from './watch-terminal-send'
+import type { WatchPromptResponseInput } from './watch-prompt-actions'
+import { createWatchPromptDelivery } from './watch-prompt-delivery'
 
 export type WatchLiveHost = WatchHost & { client: RpcClient }
 
@@ -43,6 +45,7 @@ export function startWatchGateway(options: {
   }) => void
 }): {
   setHosts: (hosts: readonly WatchLiveHost[]) => void
+  handleNotification: (response: WatchPromptResponseInput) => void
   stop: () => void
 } {
   const now = options.now ?? Date.now
@@ -55,6 +58,7 @@ export function startWatchGateway(options: {
   const stops = new Map<string, () => void>()
   let gatewayStopped = false
   let controller: WatchGatewayController
+  const worktreesReady = new Set<string>()
 
   function sources() {
     const entries = [...activity.values()]
@@ -127,6 +131,12 @@ export function startWatchGateway(options: {
     }
   })
 
+  const promptDelivery = createWatchPromptDelivery({
+    connectionOf: (hostId) => hosts.get(hostId)?.connection,
+    worktreesReady: (hostId) => worktreesReady.has(hostId),
+    deliver: (command) => controller.handleCommand(command)
+  })
+
   function rememberFeed(hostId: string, data: unknown) {
     const item = watchFeedItemFromNotification(hostId, data, now())
     if (!item) {
@@ -140,16 +150,23 @@ export function startWatchGateway(options: {
   }
 
   async function refreshHost(host: WatchLiveHost) {
-    const [nextRows, nextPrompts] = await Promise.all([
+    const [read, nextPrompts] = await Promise.all([
       readWatchWorktrees(host.client),
       readWatchPrompts(host.client, host.hostId)
     ])
     if (gatewayStopped || hosts.get(host.hostId)?.client !== host.client) {
       return
     }
-    rows.set(host.hostId, nextRows)
     prompts.set(host.hostId, nextPrompts)
+    if (!read.ok) {
+      worktreesReady.delete(host.hostId)
+      controller.publish()
+      return
+    }
+    rows.set(host.hostId, read.rows)
+    worktreesReady.add(host.hostId)
     controller.publish()
+    promptDelivery.flush()
   }
 
   function watchHost(host: WatchLiveHost): () => void {
@@ -242,6 +259,7 @@ export function startWatchGateway(options: {
           prompts.delete(host.hostId)
           activity.delete(host.hostId)
           usage.delete(host.hostId)
+          worktreesReady.delete(host.hostId)
           stops.set(host.hostId, watchHost(host))
         } else if (previous.connection !== host.connection || previous.name !== host.name) {
           controller.publish()
@@ -256,10 +274,15 @@ export function startWatchGateway(options: {
           prompts.delete(hostId)
           activity.delete(hostId)
           usage.delete(hostId)
+          worktreesReady.delete(hostId)
           feed = feed.filter((item) => item.hostId !== hostId)
         }
       }
       controller.publish()
+      promptDelivery.flush()
+    },
+    handleNotification(response: WatchPromptResponseInput) {
+      promptDelivery.accept(response)
     },
     stop() {
       gatewayStopped = true

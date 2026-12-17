@@ -17,7 +17,6 @@ import type {
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { openAppWindow } from '../app-window-factory'
 import { appWindowByKey, focusedFullWindow } from '../app-window-registry'
 import { resolveMainWindowZoomLevel } from '../secondary-window-zoom'
@@ -34,6 +33,7 @@ import {
 } from './secondary-window-initial-bounds'
 import { seedMovedBotsFoldState } from './bot-fold-carryover-sync'
 import { installSecondaryWindowQuitCloseLifecycle } from './secondary-window-quit-close'
+import { watchBrowserWindowReadiness } from '../../browser/guest-lifecycle/browser-main-window-readiness'
 
 export function seedAndResolveNewSecondaryWindowBounds(params: {
   readonly kind: SecondaryAppWindowKind
@@ -118,15 +118,24 @@ export function safeWindowBoundsOf(window: BrowserWindow): WindowBoundsRect | nu
 }
 
 export function createSecondaryFullWindowOpener(deps: {
-  readonly runtime: OrcaRuntimeService
+  readonly handleWindowClosing: (
+    windowKey: string,
+    bounds: WindowBoundsRect | null
+  ) => Promise<boolean>
   readonly nativeSettings: NativeSettingsProjection | null
   readonly isQuitting: () => boolean
   readonly onQuitAborted?: () => void
   readonly bypassCloseKeys: Set<string>
   readonly getKeybindings?: () => KeybindingOverrides | undefined
 }) {
-  const { runtime, nativeSettings, isQuitting, onQuitAborted, bypassCloseKeys, getKeybindings } =
-    deps
+  const {
+    handleWindowClosing,
+    nativeSettings,
+    isQuitting,
+    onQuitAborted,
+    bypassCloseKeys,
+    getKeybindings
+  } = deps
   const wiredCloseWindows = new WeakSet<BrowserWindow>()
   const closingInFlight = new Set<string>()
 
@@ -155,8 +164,7 @@ export function createSecondaryFullWindowOpener(deps: {
       }
       closingInFlight.add(windowKey)
       const bounds = safeWindowBoundsOf(window)
-      void runtime.windowOwnership
-        .handleWindowClosing(windowKey, bounds)
+      void handleWindowClosing(windowKey, bounds)
         .then((transferred) => {
           if (!transferred || window.isDestroyed()) {
             return
@@ -226,6 +234,7 @@ export function createSecondaryFullWindowOpener(deps: {
       getKeybindings
     })
     installCloseInterceptor(params.windowKey, win)
+    watchBrowserWindowReadiness(win)
     return win
   }
 }

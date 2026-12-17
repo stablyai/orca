@@ -39,7 +39,9 @@ function requestNextStep(code: PluginErrorCode, name: string): string {
   if (code === 'unavailable') {
     return `The worker did not start or stopped. ${LOGS_HINT}`
   }
-  return code === 'too_large' ? 'Answer with less than 1 MiB of JSON.' : LOGS_HINT
+  return code === 'too_large'
+    ? 'Return plain JSON and reduce the size, number of objects or nesting depth as indicated.'
+    : LOGS_HINT
 }
 
 /** `orca plugin dev request`: one `plugin.request` through the real panel → worker bridge. */

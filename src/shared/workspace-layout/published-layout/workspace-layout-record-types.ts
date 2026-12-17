@@ -32,6 +32,7 @@ export type PublishedTreePane = Omit<
   | 'ptyGeneration'
   | 'status'
   | 'statusReason'
+  | 'exitCode'
   | 'resumeOutcome'
   | 'launchStatus'
 >
@@ -51,6 +52,7 @@ export type PublishedPaneBinding = Pick<
   | 'ptyGeneration'
   | 'status'
   | 'statusReason'
+  | 'exitCode'
   | 'resumeOutcome'
   | 'launchStatus'
 >

@@ -95,9 +95,11 @@ function PathChip({
 }
 
 export function ImportBotExportFields({
+  attempted,
   value,
   onChange
 }: {
+  attempted?: boolean
   value: ImportBotExport
   onChange: (value: ImportBotExport) => void
 }): React.JSX.Element {
@@ -193,13 +195,21 @@ export function ImportBotExportFields({
             />
           ))}
           {chosen ? null : (
-            <p className="rounded-lg border border-dashed border-input px-2.5 py-2.5 text-center text-xs text-muted-foreground">
+            <p
+              aria-invalid={attempted}
+              className="rounded-lg border border-dashed border-input aria-invalid:border-destructive px-2.5 py-2.5 text-center text-xs text-muted-foreground"
+            >
               {t('bots.import.dropHint', 'Drop it here, or')}{' '}
               <Button type="button" variant="link" size="inlineText" onClick={() => void pick()}>
                 {t('bots.import.chooseFolder', 'choose a folder…')}
               </Button>
             </p>
           )}
+          {!chosen && attempted ? (
+            <p role="alert" className="text-xs text-destructive">
+              {t('bots.import.chooseExport', 'Choose a folder or drop the exported files here.')}
+            </p>
+          ) : null}
         </div>
         {chosen ? (
           <Textarea
