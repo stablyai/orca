@@ -120,6 +120,8 @@ export type RuntimeMobileSessionBrowserTab = MobileTabReferenceFields & {
   title: string
   browserWorkspaceId: string
   browserPageId: string | null
+  /** Runtime-confirmed page id for merging into a layout tab's reference; not a tabReference on its own. */
+  confirmedBrowserPageId?: string
   browserProfileId?: string
   executionHostKey?: string
   placement?: RuntimeBrowserPlacement

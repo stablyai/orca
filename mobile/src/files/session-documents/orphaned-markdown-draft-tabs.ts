@@ -19,7 +19,8 @@ export function orphanedMarkdownDraftTabs(
         tab.type === 'markdown' && tab.id === tabId
     )
     if (draftTab) {
-      orphaned.push({ ...draftTab, isActive: tabId === activeTabId })
+      const { tabReference: _ref, tabReferenceSource: _src, ...withoutReference } = draftTab
+      orphaned.push({ ...withoutReference, isActive: tabId === activeTabId })
     }
   }
   return orphaned

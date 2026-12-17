@@ -181,7 +181,8 @@ export function projectStructuredSessionTab(
     input.rowId ? undefined : runtime.mainLayoutWorkspace?.(snapshotWorktreeId),
     input.sessionId,
     input.rowId ? undefined : input.referenceTabId,
-    input.rowId ? undefined : runtime.mainLayoutTabOfRow?.(snapshotWorktreeId, id)
+    input.rowId ? undefined : runtime.mainLayoutTabOfRow?.(snapshotWorktreeId, id),
+    input.rowId ? undefined : id
   )
   const priorTab = existing?.tabs.find((tab) => tab.id === id)
   if (priorTab && existing) {

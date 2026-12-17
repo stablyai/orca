@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { withMainRowFacts, type MainSessionTabRows } from './main-session-tab-rows'
+import { buildRuntimeClientBrowserTabs } from '../../session-lifecycle/projection/build-runtime-client-browser-tabs'
 
 function browser(fields: Partial<RuntimeMobileSessionBrowserTab>): RuntimeMobileSessionBrowserTab {
   return {
@@ -288,5 +289,138 @@ describe('browser tab references', () => {
         }
       ).tabs[0]?.tabReference
     ).toBeUndefined()
+  })
+
+  it('carries a confirmed page id from buildRuntimeClientBrowserTabs into a matching layout reference without inventing one for unmatched rows', () => {
+    const [clientRow] = buildRuntimeClientBrowserTabs(
+      [
+        {
+          browserPageId: 'page-confirmed',
+          workspaceId: 'ws',
+          browserProfileId: 'default',
+          executionHostKey: 'local',
+          placement: {
+            kind: 'client',
+            browserHostClientId: 'desktop-2',
+            browserHostGeneration: 1,
+            pageHostGeneration: 1
+          },
+          url: 'https://example.com',
+          title: 'Example',
+          loading: false,
+          canGoBack: false,
+          canGoForward: false,
+          active: true,
+          metadataRevision: 1
+        }
+      ],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: buildRuntimeClientBrowserTabs only queries clientPageInitializations.status.
+      { clientPageInitializations: { status: () => undefined } } as unknown as Parameters<
+        typeof buildRuntimeClientBrowserTabs
+      >[1]
+    )
+    expect(clientRow?.tabReference).toBeUndefined()
+
+    const layout = browser({
+      id: 'tab-u',
+      browserWorkspaceId: 'tab-record',
+      browserPageId: 'page-confirmed',
+      tabReference: { unifiedTabId: 'tab-u', kind: 'browser' }
+    })
+    const merged = withMainRowFacts(
+      { ...projected, tabs: [layout] },
+      {
+        windowView: null,
+        held: {
+          ...projected,
+          publicationEpoch: 'headless:1',
+          snapshotVersion: 1,
+          tabs: [clientRow!]
+        },
+        keepsRuntimePage: () => false,
+        runtimePageIds: () => new Set(['page-confirmed']),
+        livePage: () => ({ certificateFailure: null })
+      }
+    )
+    expect(merged.tabs[0]?.tabReference).toEqual({
+      unifiedTabId: 'tab-u',
+      kind: 'browser',
+      browserPageId: 'page-confirmed'
+    })
+    expect('confirmedBrowserPageId' in (merged.tabs[0] ?? {})).toBe(false)
+
+    // Unmatched runtime row stays without a tabReference (never invents unifiedTabId from page id).
+    const unmatched = withMainRowFacts(
+      { ...projected, tabs: [] },
+      {
+        windowView: null,
+        held: {
+          ...projected,
+          publicationEpoch: 'headless:1',
+          snapshotVersion: 1,
+          tabs: [clientRow!]
+        },
+        keepsRuntimePage: () => true,
+        runtimePageIds: () => new Set(['page-confirmed']),
+        livePage: () => ({ certificateFailure: null })
+      }
+    )
+    expect(unmatched.tabs[0]?.tabReference).toBeUndefined()
+
+    // Explicit null browserPageId on live.tabReference wins over confirmedBrowserPageId.
+    const explicitNull = withMainRowFacts(
+      { ...projected, tabs: [layout] },
+      {
+        windowView: null,
+        held: {
+          ...projected,
+          publicationEpoch: 'headless:1',
+          snapshotVersion: 1,
+          tabs: [
+            {
+              ...clientRow!,
+              tabReference: { unifiedTabId: 'runtime-row', kind: 'browser', browserPageId: null }
+            }
+          ]
+        },
+        keepsRuntimePage: () => false,
+        runtimePageIds: () => new Set(['page-confirmed']),
+        livePage: () => ({ certificateFailure: null })
+      }
+    )
+    expect(explicitNull.tabs[0]?.tabReference).toEqual({
+      unifiedTabId: 'tab-u',
+      kind: 'browser',
+      browserPageId: null
+    })
+
+    // Layout row lacking tabReference does not inherit live.tabReference.
+    const noLayoutRef = withMainRowFacts(
+      { ...projected, tabs: [browser({ id: 'tab-u', browserPageId: 'page-confirmed' })] },
+      {
+        windowView: null,
+        held: {
+          ...projected,
+          publicationEpoch: 'headless:1',
+          snapshotVersion: 1,
+          tabs: [
+            browser({
+              id: 'page-confirmed',
+              browserWorkspaceId: 'page-confirmed',
+              browserPageId: 'page-confirmed',
+              tabReference: {
+                unifiedTabId: 'runtime-row',
+                kind: 'browser',
+                browserPageId: 'page-confirmed'
+              }
+            })
+          ]
+        },
+        keepsRuntimePage: () => false,
+        runtimePageIds: () => new Set(['page-confirmed']),
+        livePage: () => ({ certificateFailure: null })
+      }
+    )
+    expect(noLayoutRef.tabs[0]?.tabReference).toBeUndefined()
   })
 })

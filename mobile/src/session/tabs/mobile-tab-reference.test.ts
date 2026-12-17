@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { formatTabReference } from '../../../../src/shared/tab-reference/tab-reference'
 import { mobileSessionTabsEqual } from '../../terminal/session/inventory/mobile-terminal-records'
+import { orphanedMarkdownDraftTabs } from '../../files/session-documents/orphaned-markdown-draft-tabs'
+import { resolveMobileSessionHeaderMenu } from '../mobile-header-menu-target'
 import { mobileTabReference } from './mobile-tab-reference'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import {
@@ -178,5 +180,73 @@ describe('mobileTabReference', () => {
     }
     expect(mobileSessionTabsEqual([terminal], [changed])).toBe(false)
     expect(mobileSessionTabsEqual([terminal], [{ ...terminal }])).toBe(true)
+  })
+
+  it('strips tab references from orphaned dirty markdown drafts after desktop close while keeping the draft reachable', () => {
+    const markdownTab: MobileSessionTab = {
+      type: 'markdown',
+      id: 'md-tab-1',
+      title: 'notes.md',
+      filePath: '/repo/notes.md',
+      relativePath: 'notes.md',
+      documentVersion: 'v1',
+      isDirty: true,
+      isActive: true,
+      tabReference: { unifiedTabId: 'md-tab-1', kind: 'editor', filePath: '/repo/notes.md' },
+      tabReferenceSource: 'layout'
+    }
+    const docs = new Map([
+      [
+        'md-tab-1',
+        {
+          status: 'ready' as const,
+          content: 'saved',
+          localContent: 'unsaved local edit',
+          baseVersion: 'v1',
+          isDirty: true,
+          editable: true
+        }
+      ]
+    ])
+    const openTarget = {}
+    const scopeKey = 'host\0local\0wt'
+    const menuInput = {
+      scopeKeyRef: { current: scopeKey },
+      headerMoreActionsTargetRef: { current: openTarget },
+      sessionTabsRef: { current: [markdownTab] as MobileSessionTab[] },
+      activeSessionTabIdRef: { current: 'md-tab-1' }
+    }
+    const target = { scopeKey, tabId: 'md-tab-1', openTarget }
+
+    // Before desktop closes the tab, the menu resolves it and can copy the reference.
+    expect(
+      resolveMobileSessionHeaderMenu({
+        target: { scopeKey, tabId: 'md-tab-1' },
+        scopeKey,
+        activeSessionTabId: 'md-tab-1',
+        sessionTabs: [markdownTab]
+      }).visible
+    ).toBe(true)
+    expect(prepareMobileTabReferenceWrite(menuInput, target, true)).toBe(
+      'orcaTabId: md-tab-1\ntabKind: editor\nfilePath: /repo/notes.md'
+    )
+
+    // After desktop closes the tab, the orphaned dirty draft stays reachable but cannot copy the closed tab id.
+    const orphaned = orphanedMarkdownDraftTabs([], [markdownTab], docs, 'md-tab-1')
+    expect(orphaned).toHaveLength(1)
+    expect(orphaned[0]).toMatchObject({
+      id: 'md-tab-1',
+      title: 'notes.md',
+      isDirty: true,
+      isActive: true
+    })
+    expect(orphaned[0]?.tabReference).toBeUndefined()
+    expect(orphaned[0]?.tabReferenceSource).toBeUndefined()
+    expect(docs.get('md-tab-1')?.localContent).toBe('unsaved local edit')
+
+    menuInput.sessionTabsRef.current = orphaned
+    expect(mobileTabReference(orphaned[0]!)).toBeNull()
+    expect(prepareMobileTabReferenceWrite(menuInput, target, true)).toBeNull()
+    expect(mobileSessionTabsEqual([markdownTab], orphaned)).toBe(false)
   })
 })

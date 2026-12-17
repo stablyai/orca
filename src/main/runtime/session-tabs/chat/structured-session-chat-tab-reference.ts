@@ -41,11 +41,24 @@ export function chatTabReferenceForPublication(
   layout: WorkspaceLayout | undefined,
   sessionId: string,
   attestedTabId: string | undefined,
-  resolvedTabId: string | undefined
+  resolvedTabId: string | undefined,
+  rowId?: string
 ): ResolvedChatTabReference | undefined {
   const slots = layout?.tabs.filter(
     (tab) => tab.kind === 'agent-session' && tab.entityId === sessionId
   )
+  const reopenedId =
+    (rowId && isReopenedChatTabId(rowId) ? rowId : undefined) ??
+    (attestedTabId && isReopenedChatTabId(attestedTabId) ? attestedTabId : undefined)
+  if (reopenedId) {
+    if (attestedTabId === reopenedId) {
+      const reference = structuredChatTabReference(reopenedId, sessionId)
+      return reference ? { reference, source: 'admission' } : undefined
+    }
+    const matchingSlot = slots?.find((tab) => tab.id === reopenedId)
+    const reference = structuredChatTabReference(matchingSlot?.id, sessionId)
+    return reference ? { reference, source: 'layout' } : undefined
+  }
   const admissionReference = structuredChatTabReference(attestedTabId, sessionId)
   if (slots?.length === 1 && (slots[0]?.id === resolvedTabId || Boolean(attestedTabId))) {
     const layoutReference = structuredChatTabReference(slots[0]!.id, sessionId)
@@ -73,7 +86,15 @@ export function applyChatTabReference(
   resolved: ResolvedChatTabReference | undefined
 ): RuntimeMobileSessionAgentTab {
   if (!resolved) {
-    if (!tab.tabReference || tab.tabReferenceSource === 'admission') {
+    if (!tab.tabReference) {
+      return tab
+    }
+    const validAdmission =
+      tab.tabReferenceSource === 'admission' &&
+      (!isReopenedChatTabId(tab.id) ||
+        (tab.tabReference.unifiedTabId === tab.id &&
+          tab.tabReference.orcaSessionId === tab.sessionId))
+    if (validAdmission) {
       return tab
     }
     const { tabReference: _reference, tabReferenceSource: _source, ...withoutReference } = tab

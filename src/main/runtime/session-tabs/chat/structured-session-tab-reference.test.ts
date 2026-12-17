@@ -8,6 +8,10 @@ import {
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { projectVisibleStructuredSessionTabsBatch } from './structured-session-recovery-tab-projection'
+import {
+  applyChatTabReference,
+  chatTabReferenceForPublication
+} from './structured-session-chat-tab-reference'
 
 const WORKTREE = 'repo::/repo'
 const SESSION = 'sess-1'
@@ -438,5 +442,89 @@ describe('chat reference evidence and batch scope regressions', () => {
       tabReference: { unifiedTabId: 'slot-b', kind: 'chat', orcaSessionId: sessionB },
       tabReferenceSource: 'layout'
     })
+  })
+
+  it('requires slot and session match for reopened publication when layout lags', () => {
+    const slotA = 'agent-chat-tab-v1-one'
+    const slotB = 'agent-chat-tab-v1-two'
+    const reopenedLayout = (entries: { id: string; sessionId: string }[]): WorkspaceLayout => ({
+      worktreeId: WORKTREE,
+      tabs: entries.map((entry) => ({
+        id: entry.id,
+        kind: 'agent-session' as const,
+        entityId: entry.sessionId,
+        agentSessionAgent: 'codex' as const,
+        createdAt: 0,
+        customTitle: null,
+        color: null
+      })),
+      groups: [{ id: 'group', tabOrder: entries.map((entry) => entry.id) }]
+    })
+    const onlyA = reopenedLayout([{ id: slotA, sessionId: SESSION }])
+
+    // Direct call with attested B while layout still only has A must keep B (admission), never A.
+    expect(chatTabReferenceForPublication(onlyA, SESSION, slotB, undefined)).toEqual({
+      reference: { unifiedTabId: slotB, kind: 'chat', orcaSessionId: SESSION },
+      source: 'admission'
+    })
+
+    // Publication of reopened B without attested id while layout only has A stays hidden.
+    const noAttest = runtimeWith()
+    noAttest.mainLayoutWorkspace = () => onlyA
+    noAttest.mainLayoutTabOfRow = () => undefined
+    publish(noAttest, { tabId: slotB })
+    expect(
+      noAttest.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReference
+    ).toBeUndefined()
+
+    // Conflicting stale attested id A must not attach to reopened row B.
+    const staleAttest = runtimeWith()
+    staleAttest.mainLayoutWorkspace = () => onlyA
+    staleAttest.mainLayoutTabOfRow = () => undefined
+    publish(staleAttest, { tabId: slotB, referenceTabId: slotA })
+    expect(
+      staleAttest.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReference
+    ).toBeUndefined()
+
+    // Dual reopened layout [A, B] resolves B's own layout reference without attestation.
+    const dual = runtimeWith()
+    dual.mainLayoutWorkspace = () =>
+      reopenedLayout([
+        { id: slotA, sessionId: SESSION },
+        { id: slotB, sessionId: SESSION }
+      ])
+    dual.mainLayoutTabOfRow = () => undefined
+    publish(dual, { tabId: slotB })
+    expect(dual.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]).toMatchObject({
+      tabReference: { unifiedTabId: slotB, kind: 'chat', orcaSessionId: SESSION },
+      tabReferenceSource: 'layout'
+    })
+
+    // Slot B owned by a different session must not match without attestation.
+    const wrongSession = runtimeWith()
+    wrongSession.mainLayoutWorkspace = () =>
+      reopenedLayout([{ id: slotB, sessionId: 'other-session' }])
+    wrongSession.mainLayoutTabOfRow = () => undefined
+    publish(wrongSession, { tabId: slotB })
+    expect(
+      wrongSession.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]?.tabReference
+    ).toBeUndefined()
+
+    // Recovery must clear a mismatched admission reference on a reopened row.
+    const cleaned = applyChatTabReference(
+      {
+        type: 'agent-session',
+        id: slotB,
+        title: 'Chat',
+        sessionId: SESSION,
+        agent: 'codex',
+        isActive: false,
+        tabReference: { unifiedTabId: slotA, kind: 'chat', orcaSessionId: SESSION },
+        tabReferenceSource: 'admission'
+      },
+      undefined
+    )
+    expect(cleaned.tabReference).toBeUndefined()
+    expect(cleaned.tabReferenceSource).toBeUndefined()
   })
 })
