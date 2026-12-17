@@ -41,6 +41,8 @@ function coldBootTransport(onLoopSpawn: (attempt: number) => void = () => {}) {
   })
   return {
     transport: fenceTransportOnStop(base, fence),
+    base,
+    fence,
     spawned,
     stop: () => note({ kind: 'stopped', distro: 'Ubuntu' }),
     setClock: (ms: number) => (clock = ms),
@@ -83,6 +85,24 @@ describeOnPosix('WSL host transport loop self-test retry and the stop fence', ()
       await expect(execCommand(cold.transport, 'echo second')).rejects.toBeInstanceOf(
         WslDistroNotRunningError
       )
+      expect(cold.spawned).toEqual(['loop', 'direct'])
+    } finally {
+      cold.dispose()
+    }
+  })
+
+  it('lets later commands use loops after a stop refused one during connect', async () => {
+    const cold = coldBootTransport()
+    try {
+      cold.stop()
+      // On the shared base the refusal comes from the spawn gate, inside the loop pool's start.
+      await expect(execCommand(cold.base, 'echo during')).rejects.toBeInstanceOf(
+        WslDistroNotRunningError
+      )
+      expect(cold.spawned).toEqual([])
+      // The connect ends and its fence with it; the next command may try a loop again.
+      cold.fence.dispose()
+      expect((await execCommand(cold.base, 'echo after')).trim()).toBe('after')
       expect(cold.spawned).toEqual(['loop', 'direct'])
     } finally {
       cold.dispose()

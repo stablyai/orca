@@ -31,6 +31,7 @@ import {
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
+import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 
 export type WslOrcadHostTransport = OrcadHostTransport & {
   getTarget(): WslOrcadHostTarget
@@ -122,7 +123,10 @@ export function createWslOrcadHostTransport(
       : createWslCommandLoopPool({
           ...options.commandLoopTiming,
           spawnLoop: (marker) =>
-            spawnWsl(['sh', '-c', WSL_COMMAND_LOOP_SCRIPT, WSL_COMMAND_LOOP_ARGV0, marker])
+            spawnWsl(['sh', '-c', WSL_COMMAND_LOOP_SCRIPT, WSL_COMMAND_LOOP_ARGV0, marker]),
+          spawnRefused: (error) =>
+            error instanceof WslDistroNotRunningError ||
+            (error instanceof Error && error.name === 'AbortError')
         })
   const open = async (
     shellArgs: string[],
