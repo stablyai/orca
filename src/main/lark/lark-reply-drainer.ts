@@ -16,7 +16,7 @@ import {
   type ActiveLarkTurnUi
 } from './lark-bridge-delivery'
 import { buildNoteCard } from './lark-cards'
-import { buildLarkStatusCardUpdater, resolveLarkAnswerPresentation } from './lark-turn-progress'
+import { resolveLarkAnswerPresentation } from './lark-turn-progress'
 import { larkReplyAccount } from './lark-message-text'
 import {
   isLarkSendPermissionError,
@@ -25,6 +25,7 @@ import {
 } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
+import { buildLarkStatusCardUpdater } from './lark-status-card-updater'
 import { settleTurnEndStatusCard, type ClaimedLarkStatusCard } from './lark-status-cards'
 import { recordLarkSentReply } from './lark-topic-history'
 
