@@ -31,7 +31,7 @@ const rollout = (n: number, tag = 'a') => Array.from({ length: n }, (_, i) => tu
 const csv = (msgs: { blocks: { type: string; text?: string }[] }[]) =>
   msgs.map((m) => (m.blocks[0]?.type === 'text' ? (m.blocks[0].text ?? '') : '')).join(',')
 
-it('follows an indexed Codex continuation only while its metadata matches the thread', async () => {
+it('validates the thread ID past 64 KiB in an indexed Codex continuation', async () => {
   const root = join(fs.realpathSync(mkDir()), 'sessions')
   const stem = `2026/12/06/rollout-2026-12-06T12-00-00-${ID}`
   const suffix = `${stem}_019b1234-5678-7abc-def0-123456789abd.jsonl`
@@ -40,7 +40,9 @@ it('follows an indexed Codex continuation only while its metadata matches the th
   fs.mkdirSync(join(root, '2026/12/06'), { recursive: true })
   const meta = (id: string) => `${JSON.stringify({ type: 'session_meta', payload: { id } })}\n`
   write(original, meta(ID) + turn(0))
-  write(continuation, meta(ID) + turn(1))
+  const largeMeta = (id: string) =>
+    `${JSON.stringify({ type: 'session_meta', payload: { base_instructions: { text: 'x'.repeat(70_000) }, id } })}\n`
+  write(continuation, largeMeta(ID) + turn(1))
   const index = vi
     .spyOn(foreignReads, 'readCodexGoneRunRolloutFromWorker')
     .mockResolvedValue({ status: 'found', suffix })
@@ -48,7 +50,7 @@ it('follows an indexed Codex continuation only while its metadata matches the th
     resolveSessionFilePath('codex', ID, { codexSessionsDirs: [root], includeCompressedCodex: true })
   try {
     expect(await lookup()).toBe(continuation)
-    write(continuation, meta('another-thread') + turn(1))
+    write(continuation, largeMeta('another-thread') + turn(1))
     expect(await lookup()).toBe(original)
   } finally {
     index.mockRestore()

@@ -9,6 +9,7 @@ import {
   readZstdTranscriptSlice,
   zstdTranscriptStream
 } from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
+import { splitTranscriptStreamLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import type { WslTranscriptFsTaskPriority } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-gate'
 
 const ROLLOUT_READ_LIMIT = 64 * 1024
@@ -20,6 +21,15 @@ async function readCodexRolloutFirstLine(
 ): Promise<string | null> {
   let head: Buffer
   try {
+    // Indexed continuations may put the thread ID after long instructions. Keep bulk probes small.
+    if (priority === 'exact' && !isZstdTranscriptPath(filePath)) {
+      const stream = openTranscriptReadStream(filePath, {}, priority, signal)
+      for await (const { line } of splitTranscriptStreamLines(stream, 16 * 1024 * 1024)) {
+        signal?.throwIfAborted()
+        return line.trim() || null
+      }
+      return null
+    }
     // The transcript gate bounds stalled WSL reads; missing or pruned rollouts cannot abort a scan (#15453).
     head = isZstdTranscriptPath(filePath)
       ? await readZstdTranscriptSlice(
