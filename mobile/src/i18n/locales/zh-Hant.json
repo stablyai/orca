@@ -677,7 +677,9 @@
       "queueChangedMove": "佇列已變更。請再試一次移動訊息。",
       "reconnectToEdit": "請重新連線後再編輯。",
       "sendFailedWaitForAgent": "無法傳送 — 請在代理程式完成後點一下「傳送」重試",
-      "stoppedBeforeSent": "在傳送前已停止"
+      "stoppedBeforeSent": "在傳送前已停止",
+      "couldNotSend": "無法傳送",
+      "couldNotSendRetryAfterTurn": "無法傳送 · 本回合結束後可重試"
     },
     "offlineQueue": {
       "failed": "無法傳送 — 點按「傳送」重試",
@@ -3056,6 +3058,21 @@
       "workspaceCount_one": "{{count}} 個工作區",
       "workspaceCount_other": "{{count}} 個工作區",
       "workspaceListUnavailable": "工作區清單無法使用"
+    },
+    "search": {
+      "placeholder": "搜尋或新建",
+      "start": "新建",
+      "newWorkspace": "新工作區",
+      "newBot": "新機器人",
+      "workspaces": "工作區",
+      "agents": "代理程式",
+      "noResults": "沒有符合「{{query}}」的機器人、工作區或代理程式。",
+      "hint": "搜尋所有電腦上的機器人、工作區和代理程式。"
+    },
+    "start": {
+      "title": "新建",
+      "sideChatWith": "開始旁支聊天",
+      "allBots": "所有機器人"
     }
   },
   "hooks": {

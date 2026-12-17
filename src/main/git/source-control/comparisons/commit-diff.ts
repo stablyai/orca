@@ -1,9 +1,8 @@
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import { gitDiffEncodingKey } from '../../../../shared/git/diff/git-diff-encoding'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
+import { gitDiffReadOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe } from '../git-read-cache-invalidation'
-import { buildDiffResult } from '../diffs/diff-result'
+import { buildBlobDiffResult } from '../diffs/diff-result'
 import { blobConversion } from '../diffs/blob-conversion'
 import {
   readComparedBlobAtOidPath,
@@ -38,8 +37,7 @@ export async function getCommitDiff(
       args.parentOid ?? null,
       args.filePath,
       args.oldPath ?? null,
-      gitDiffEncodingKey(options),
-      ...gitRuntimeOptionsKey(options)
+      ...gitDiffReadOptionsKey(args.filePath, options)
     ]),
     () => loadCommitDiff(worktreePath, args, options)
   )
@@ -98,14 +96,7 @@ async function loadCommitDiff(
     throw new Error(`Git could not read ${args.filePath} in the working tree`)
   }
 
-  return buildDiffResult(
-    leftBlob.content,
-    rightBlob.content,
-    leftBlob.isBinary,
-    rightBlob.isBinary,
-    args.filePath,
-    leftBlob.tooLarge === true || rightBlob.tooLarge === true
-  )
+  return buildBlobDiffResult(leftBlob, rightBlob, args.filePath, options.maxContentBytes)
 }
 
 /**
@@ -135,14 +126,7 @@ async function readConvertedWorkingTreeDiff(
   if (left.conversionFailed) {
     return null
   }
-  return buildDiffResult(
-    left.content,
-    right.content,
-    left.isBinary,
-    right.isBinary,
-    args.filePath,
-    left.tooLarge === true
-  )
+  return buildBlobDiffResult(left, right, args.filePath, options.maxContentBytes)
 }
 
 /**

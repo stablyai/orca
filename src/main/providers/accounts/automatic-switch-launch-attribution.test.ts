@@ -622,7 +622,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       deps
     )
     expect(state.accountCooldowns?.codex).toEqual({
-      'acct-a': NOW + HOUR
+      'v1:m:acct-a:all': NOW + HOUR
     })
     expect(state.automaticAccountSwitchHandledCuts?.codex ?? []).toEqual([])
 
@@ -643,7 +643,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       () => true,
       deps
     )
-    expect(state.accountCooldowns?.codex?.['acct-b']).toBe(NOW + HOUR)
+    expect(state.accountCooldowns?.codex?.['v1:m:acct-b:all']).toBe(NOW + HOUR)
 
     // Antigravity source recording marks source even off-selection without consuming handled IDs.
     recordAgySourceCooldowns(
@@ -678,24 +678,27 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
     const gCut = { ...cutA, cut: { turnItemId: 'g', chain: 0, fence: 1, turnEndedAt: NOW + 1_000 } }
     state = { automaticAccountSwitching: true }
     await recordManagedSourceCooldowns('codex', [gCut, legacyCut], 0, t, accounts, ok, deps)
-    expect(state.accountFallbackCooldowns?.codex).toEqual({ 'acct-a': g0 + 1_000 })
+    expect(state.accountFallbackCooldowns?.codex).toEqual({ 'v1:m:acct-a:all': g0 + 1_000 })
     state = { automaticAccountSwitching: true }
     const hasRecoveredAfter = (k: string, s: number) => k === 'acct-a' && s < NOW + 1_500
     await recordManagedSourceCooldowns('codex', [gCut], 0, t, accounts, ok, {
       ...deps,
       hasRecoveredAfter
     })
-    const m = applyManagedCooldownUpdates({}, 'codex', {}, { a: g0 }, NOW)!
-    const r = applyManagedCooldownUpdates(m, 'codex', { a: NOW + HOUR }, {}, NOW)!
+    const x3 = { 'v1:m:a:x.w.300': NOW + 3 * HOUR }
+    const m = applyManagedCooldownUpdates({}, 'codex', x3, { a: g0 }, NOW)!
+    const r = applyManagedCooldownUpdates(m, 'codex', { 'v1:m:a:all': NOW + HOUR }, {}, NOW)!
+    const want = [undefined, true, false, null, { codex: x3 }, { ...x3, 'v1:m:a:all': NOW + HOUR }]
     expect([
       state.accountCooldowns?.codex,
       isEligibleSwitchChain(1),
       isEligibleSwitchChain(5),
       clearFallbackCooldownAfterSuccess(m, 'codex', 'a', NOW - 1),
       clearFallbackCooldownAfterSuccess(m, 'codex', 'a', NOW + 1)?.accountCooldowns,
+      r.accountCooldowns.codex,
       r.accountFallbackCooldowns,
       applyManagedCooldownUpdates(r, 'codex', {}, { a: g0 }, NOW),
       clearFallbackCooldownAfterSuccess(r, 'codex', 'a', NOW + 1)
-    ]).toEqual([undefined, true, false, null, { codex: {} }, { codex: {} }, null, null])
+    ]).toEqual([...want, { codex: {} }, null, null])
   })
 })
