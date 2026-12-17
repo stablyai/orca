@@ -30,7 +30,7 @@ function dayMatches(rule: ParsedRrule, calendar: ScheduleCalendar, timestamp: nu
 }
 
 /** The nearest time after `anchor` (direction 1) or at or before it (-1) that `timesOn` names. */
-function scanDayCandidates(
+export function scanDayCandidates(
   calendar: ScheduleCalendar,
   anchor: number,
   direction: 1 | -1,

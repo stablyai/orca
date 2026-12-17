@@ -3,10 +3,14 @@ import { translate } from '@/i18n/i18n'
 import { formatUiNarrowRelativeTime } from '@/i18n/relative-time-format'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import {
+  deviceTimeZone,
   LOOK_AROUND_EVERY,
+  lookAroundCustomOf,
   lookedDay,
-  type BotLookAround
+  type BotLookAround,
+  type LookAroundEvery
 } from '../../../../shared/bots/bot-look-around'
+import { formatTidyUpTime } from '../../../../shared/bots/bot-tidy-up'
 import { formatWaitTime } from './bot-wait-copy'
 
 const CLOCK = { hour: 'numeric', minute: '2-digit' } as const
@@ -72,32 +76,65 @@ function hourText(hour: number): string {
   return uiDateTimeFormat(HOUR).format(at)
 }
 
-/** The setting's real schedule: "weekdays, 8 AM to 8 PM, every 4 hours", "each morning at 8 AM". */
-export function everyText(setting: Pick<BotLookAround, 'every' | 'weekdaysOnly'>): string {
-  const hours = LOOK_AROUND_EVERY[setting.every]
+function customWindowText(custom: NonNullable<ReturnType<typeof lookAroundCustomOf>>): string {
+  const clock = (time: string): string =>
+    formatTidyUpTime(time, (date, options) => uiDateTimeFormat(options).format(date))
+  const times = { from: clock(custom.from), to: clock(custom.to) }
+  const hours = custom.intervalMinutes / 60
+  if (hours === 1) {
+    return translate('bots.upcoming.customHourWindow', '{{from}} to {{to}}, every hour', times)
+  }
+  return Number.isInteger(hours)
+    ? translate('bots.upcoming.customHoursWindow', '{{from}} to {{to}}, every {{hours}} hours', {
+        ...times,
+        hours
+      })
+    : translate(
+        'bots.upcoming.customMinutesWindow',
+        '{{from}} to {{to}}, every {{minutes}} minutes',
+        { ...times, minutes: custom.intervalMinutes }
+      )
+}
+
+function presetText(preset: LookAroundEvery): string {
+  const hours = LOOK_AROUND_EVERY[preset]
   const first = hourText(hours[0] ?? 0)
   const last = hourText(hours.at(-1) ?? 0)
-  const schedule = ((): string => {
-    switch (setting.every) {
-      case 'every-4h':
-        return translate('bots.upcoming.every4hWindow', '{{from}} to {{to}}, every 4 hours', {
-          from: first,
-          to: last
+  switch (preset) {
+    case 'every-4h':
+      return translate('bots.upcoming.every4hWindow', '{{from}} to {{to}}, every 4 hours', {
+        from: first,
+        to: last
+      })
+    case 'every-2h':
+      return translate('bots.upcoming.every2hWindow', '{{from}} to {{to}}, every 2 hours', {
+        from: first,
+        to: last
+      })
+    case 'twice-daily':
+      return translate('bots.upcoming.twiceDailyAt', 'twice a day, {{first}} and {{second}}', {
+        first,
+        second: last
+      })
+    case 'mornings':
+      return translate('bots.upcoming.morningsAt', 'each morning at {{time}}', { time: first })
+  }
+}
+
+/** The setting's real schedule: "weekdays, 8 AM to 8 PM, every 4 hours", "each morning at 8 AM".
+ *  Hours in another zone than this device's say so, since they would read as local ones. */
+export function everyText(
+  setting: Pick<BotLookAround, 'every' | 'custom' | 'weekdaysOnly' | 'timeZone'>
+): string {
+  const custom = lookAroundCustomOf(setting)
+  const hours = custom ? customWindowText(custom) : presetText(setting.every)
+  const schedule =
+    setting.timeZone && setting.timeZone !== deviceTimeZone()
+      ? translate('bots.lookAroundEvery.inZone', '{{schedule}} ({{zone}})', {
+          schedule: hours,
+          zone: setting.timeZone
         })
-      case 'every-2h':
-        return translate('bots.upcoming.every2hWindow', '{{from}} to {{to}}, every 2 hours', {
-          from: first,
-          to: last
-        })
-      case 'twice-daily':
-        return translate('bots.upcoming.twiceDailyAt', 'twice a day, {{first}} and {{second}}', {
-          first,
-          second: last
-        })
-      case 'mornings':
-        return translate('bots.upcoming.morningsAt', 'each morning at {{time}}', { time: first })
-    }
-  })()
+      : hours
   return setting.weekdaysOnly
     ? translate('bots.upcoming.weekdays', 'weekdays, {{schedule}}', { schedule })
     : schedule
