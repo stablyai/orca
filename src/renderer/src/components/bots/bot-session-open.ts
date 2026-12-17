@@ -241,6 +241,12 @@ export function openBotSession(
 export function openBotChatRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']>): void {
   cancelPendingChatOpen()
   const { worktreeId, paneKey = '' } = run
+  const host = parseExecutionHostId(bot.hostId)
+  // Paired terminals use mirrored tab IDs here, so only local runs can check the recorded ID.
+  if (host?.kind === 'runtime' && worktreeId && paneKey) {
+    revealWorkerPane(worktreeId, paneKey, host.id)
+    return
+  }
   const pane = parsePaneKey(paneKey)
   const state = useAppStore.getState()
   // A run can retain its pane key after the tab or split closes.
@@ -250,8 +256,7 @@ export function openBotChatRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']
     state.tabsByWorktree[worktreeId]?.some((tab) => tab.id === pane.tabId) &&
     terminalLayoutContainsLeaf(state.terminalLayoutsByTabId[pane.tabId]?.root, pane.leafId)
   ) {
-    const host = parseExecutionHostId(bot.hostId)
-    revealWorkerPane(worktreeId, paneKey, host?.kind === 'runtime' ? host.id : undefined)
+    revealWorkerPane(worktreeId, paneKey)
   } else {
     openBotAutomation(bot.hostId, run.automationId, run.runId)
   }
