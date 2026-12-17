@@ -321,6 +321,30 @@ describe('agent attention while the window is minimized', () => {
     expect(useAppStore.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('waiting')
   })
 
+  it.each(['silent', 'ended'])(
+    'accepts a delayed fallback when the scope is %s and fences frames after parking',
+    async (scope) => {
+      const { dispose, scoped } = await startScopedWake()
+      await vi.advanceTimersByTimeAsync(4_500)
+      if (scope === 'ended') {
+        scoped.onResponse({
+          id: 'scoped',
+          ok: true,
+          result: { type: 'end' },
+          _meta: { runtimeId: RUNTIME_ID }
+        })
+      }
+      await vi.advanceTimersByTimeAsync(6_500)
+      const fallback = mirrorStreams()[2]!
+      inventory(fallback, 3, surface({ state: 'blocked', stateStartedAt: NOW + 11_000 }))
+      await vi.advanceTimersByTimeAsync(4_001)
+      inventory(fallback, 4, surface({ state: 'working' }))
+      await vi.advanceTimersByTimeAsync(0)
+      dispose()
+      expect(useAppStore.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('blocked')
+    }
+  )
+
   async function scopedWake() {
     const { dispose, scoped } = await startScopedWake()
     const row = surface({

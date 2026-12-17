@@ -1,7 +1,4 @@
-import type {
-  WindowVisibilitySubscriptionSpec,
-  WindowVisibilitySubscriptionParkingOptions
-} from './window-visibility-subscription-parking'
+import type { WindowVisibilitySubscriptionSpec } from './window-visibility-subscription-parking'
 
 /** One spec's subscription state inside a parking installation. */
 export type SubscriptionEntry = {
@@ -87,19 +84,4 @@ export function stopSubscriptionEntry(
   clearSubscriptionEntryStart(entry)
   clearSubscriptionEntryRetry(entry)
   unsubscribeSubscriptionEntry(entry, spec)
-}
-
-export function widenScopedWakeForRetry(
-  entry: SubscriptionEntry,
-  entries: readonly SubscriptionEntry[],
-  options: WindowVisibilitySubscriptionParkingOptions
-): void {
-  // The host may still serve a full inventory when the scoped route fails.
-  if (entry.wakeWorktreeId) {
-    entry.wakeWorktreeId = undefined
-    options.onVisibilityResume?.({
-      visibilityGeneration: entry.visibilityGeneration,
-      restartingSpecIndexes: [entries.indexOf(entry)]
-    })
-  }
 }
