@@ -53,10 +53,32 @@ function RepoBarWithPullRequest(): React.JSX.Element {
   )
 }
 
+// Throws if the title wraps or spills out of the card.
+async function expectTitleOnOneLineInsideCard(): Promise<void> {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const panel = document.querySelector('[data-contextual-tour-panel="pull-request-page"]')
+    const title = panel?.querySelector('h2')
+    if (panel && title && getComputedStyle(panel).visibility !== 'hidden') {
+      const text = document.createRange()
+      text.selectNodeContents(title)
+      const lines = text.getClientRects().length
+      const { right, bottom } = text.getBoundingClientRect()
+      const card = panel.getBoundingClientRect()
+      if (lines !== 1 || right > card.right || bottom > card.bottom) {
+        throw new Error(`PR view tip title does not fit the card on one line (${lines} lines)`)
+      }
+      return
+    }
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  }
+  throw new Error('PR view tip did not render')
+}
+
 export const firstVisit = defineFixture({
   width: 400,
   store: { persistedUIReady: true, contextualToursSeenIds: [] },
-  render: () => <RepoBarWithPullRequest />
+  render: () => <RepoBarWithPullRequest />,
+  interact: expectTitleOnOneLineInsideCard
 })
 
 export const alreadySeen = defineFixture({

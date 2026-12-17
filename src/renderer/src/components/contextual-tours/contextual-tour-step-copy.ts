@@ -240,11 +240,7 @@ const LOCALIZED_STEP_COPY: Partial<Record<string, StepCopyThunk>> = {
       'components.contextualTours.pullRequestPage.intro.title',
       'Checks is now the PR view'
     ),
-    body: '',
-    primaryActionLabel: translate(
-      'components.contextualTours.pullRequestPage.intro.action',
-      'Got it'
-    )
+    body: ''
   })
 } satisfies Record<ContextualTourStepId, StepCopyThunk>
 

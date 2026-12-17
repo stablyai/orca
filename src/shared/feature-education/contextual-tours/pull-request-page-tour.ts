@@ -10,8 +10,7 @@ export const PULL_REQUEST_PAGE_TOUR = {
       body: '',
       targetSelector: 'button[data-activity-item-id="checks"]',
       requiredForStart: true,
-      preferredPlacement: 'bottom',
-      primaryAction: { kind: 'complete', label: 'Got it' }
+      preferredPlacement: 'bottom'
     }
   ]
 } as const satisfies ContextualTour

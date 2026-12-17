@@ -26576,8 +26576,7 @@
       },
       "pullRequestPage": {
         "intro": {
-          "title": "Checks is now the PR view",
-          "action": "Got it"
+          "title": "Checks is now the PR view"
         }
       },
       "clientHostedBrowser": {
