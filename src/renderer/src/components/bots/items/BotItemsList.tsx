@@ -1,7 +1,7 @@
 // A bot's items in groups: Needs you (led by Orca's asks) and In progress open; Planned, Snoozed, Stale
 // and Closed folded. Each shows five rows, then Show N more. Checked rows get the floating pill; Stale's header
 // cancels them all. Asks have no checkbox, so selection and ranges never reach them.
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -50,6 +50,8 @@ const foldId = (id: BotItemGroupId): BotPanelFoldId => `items-${id}`
 export type BotItemsListProps = {
   /** Status above the list, whose presence changes every windowed group’s offset. */
   allClear?: React.JSX.Element | null
+  /** Shown after Needs you, inside the list, so its height moves the windowed groups as a group's does. */
+  afterNeedsYou?: React.ReactNode
   /** The bot whose items these are, or a group's members. */
   bot: Bot | BotItemsListMembers
   groups: BotItemGroups
@@ -171,19 +173,21 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
       onKeyDown={(event) => event.key === 'Escape' && setSelected(new Set())}
     >
       {BOT_ITEM_GROUP_IDS.map((id) => (
-        <BotItemGroup
-          key={id}
-          id={id}
-          {...props}
-          owner={owner}
-          selected={selected}
-          onSelect={select}
-          onAction={act}
-          snoozing={snoozing}
-          viewport={viewport}
-          onCancelAll={id === 'stale' ? () => move(groups.stale, 'canceled', staleReason) : null}
-          staleReason={staleReason}
-        />
+        <Fragment key={id}>
+          <BotItemGroup
+            id={id}
+            {...props}
+            owner={owner}
+            selected={selected}
+            onSelect={select}
+            onAction={act}
+            snoozing={snoozing}
+            viewport={viewport}
+            onCancelAll={id === 'stale' ? () => move(groups.stale, 'canceled', staleReason) : null}
+            staleReason={staleReason}
+          />
+          {id === 'needs_you' ? props.afterNeedsYou : null}
+        </Fragment>
       ))}
       {selectedItems.length > 0 ? (
         <BotItemSelectionPill

@@ -9,6 +9,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { ChatWorkersActivity } from './ChatWorkersActivity'
 import { BotUpNextSection } from './BotUpNextSection'
+import { useBotUpNextReveal } from './bot-up-next-reveal'
 import { NO_ACTIVITY, useBotActivityAuthorityRead } from './use-bot-activity'
 import { useBotAutomationDelete } from './use-bot-automation-delete'
 import { hiddenAutomationCardKeys, withoutHiddenAutomations } from './bot-automation-delete-hides'
@@ -34,6 +35,7 @@ import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_NO_FILTER,
   botItemsByDispatch,
+  isBotItemFilterOn,
   type BotItemFilter
 } from '../../../../shared/bots/bot-item-groups'
 import {
@@ -46,6 +48,7 @@ import {
   botPersonPick,
   botItemsWhoseOfPick,
   botPickedOther,
+  sameBotPersonPick,
   type BotChatPersonPick
 } from '../../../../shared/bots/bot-chat-people'
 import { useBotPeoplePick } from './BotPersonPickItems'
@@ -172,6 +175,11 @@ function BotActivityTab({
         }
       }
     : null
+  // The sidebar's suggestion count shows Suggestions, which no filter lists: the reveal clears them.
+  useBotUpNextReveal(bot.id, () => {
+    setFilter(BOT_ITEM_NO_FILTER)
+    setPicked(null)
+  })
   const picture = useBotPictureSetting(bot, (updates) => updateBotReporting(bot, updates))
   // "Today at…" and "next" roll over with the clock; a minute is fine-grained enough.
   const clock = useNow(60_000)
@@ -319,6 +327,18 @@ function BotActivityTab({
           scroller={scroll}
           personMark={personMark}
           teammate={botPickedOther(pick, entries)?.label ?? null}
+          afterNeedsYou={
+            activity.upNext ? (
+              <BotUpNextSection
+                bot={bot}
+                upNext={activity.upNext}
+                hidden={
+                  isBotItemFilterOn(filter) ||
+                  !sameBotPersonPick(pick, botPersonPick(entries, null))
+                }
+              />
+            ) : null
+          }
         />
         <BotProjectContextChip
           bot={bot}
@@ -336,9 +356,6 @@ function BotActivityTab({
           hasConnectorNeed={hasConnectorNeed}
           now={clock}
         />
-        {activity.upNext ? (
-          <BotUpNextSection key={bot.id} bot={bot} upNext={activity.upNext} />
-        ) : null}
       </fieldset>
     </div>
   )

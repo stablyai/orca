@@ -20,28 +20,35 @@ function lookNowRefusalText(code: string): string {
   return translate('bots.upNext.lookNowFailed', 'Could not start a look. Try again.')
 }
 
-/** Puts the suggestion's request in the bot's Home message box, unsent. */
-export async function startSuggestion(bot: Bot, suggestionId: string): Promise<void> {
+/** Puts the suggestion's request in the bot's Home message box, unsent. False when the host did not
+ *  take it; true once it has, even when Home then fails to open. */
+export async function startSuggestion(bot: Bot, suggestionId: string): Promise<boolean> {
+  let taken = false
   try {
     const { ask } = await callBotRpc<{ ask: string }>(bot, 'bots.suggestions.start', {
       botId: bot.id,
       suggestionId
     })
+    taken = true
     await openBotHomeTab(bot, { draft: ask })
   } catch (error) {
     console.error('Failed to start a suggestion:', error)
     toast.error(translate('bots.upNext.startFailed', 'That suggestion is no longer listed.'))
   }
+  return taken
 }
 
-export async function dismissSuggestion(bot: Bot, suggestionId: string): Promise<void> {
+/** False when the host did not take it. */
+export async function dismissSuggestion(bot: Bot, suggestionId: string): Promise<boolean> {
   try {
     await callBotRpc(bot, 'bots.suggestions.dismiss', {
       botId: bot.id,
       suggestionId
     })
+    return true
   } catch (error) {
     console.error('Failed to dismiss a suggestion:', error)
+    return false
   }
 }
 
