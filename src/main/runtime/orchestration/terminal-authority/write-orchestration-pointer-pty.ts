@@ -162,7 +162,7 @@ export abstract class TopoRuntimeWithWriteOrchestrationPointerPty extends TopoRu
     const title =
       mainPane && leaf.parked && pty
         ? unshownPtyTitle(this, pty, processTitle, this.store)
-        : processTitle
+        : (mainPane?.manualTitle ?? processTitle)
     return {
       handle,
       ptyId: leaf.ptyId,

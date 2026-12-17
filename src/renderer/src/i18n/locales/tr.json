@@ -23835,6 +23835,7 @@
         "settingsRejected": "Seçilen model ve akıl yürütme düzeyi Codex tarafından uygulanamadı. Bu hedef değişikliği gönderilmedi. Seçimi kontrol edin ve yeniden deneyin.",
         "settingsUnconfirmed": "Seçilen model ve akıl yürütme düzeyi Codex tarafından doğrulanmadı. Bu hedef değişikliği gönderilmedi. Sohbeti kontrol edin ve yeniden deneyin.",
         "pauseUnconfirmed": "Codex durdu, ancak hedefinin duraklatıldığı doğrulanmadı. Devam etmeden önce hedefi kontrol edin.",
+        "workloadUnconfirmed": "Codex durdurma isteğini kabul etti. Topo tüm arka plan görevlerinin sona erdiğini doğrulayamadı. Devam etmeden önce hâlâ çalışan komut olup olmadığını kontrol edin.",
         "stopUnconfirmed": "Durdur işlemi Codex tarafından doğrulanamadı. Devam etmeden önce sohbeti kontrol edin.",
         "noGoal": "Bu sohbette Codex'in değiştirilecek bir hedefi yok. /goal ve ardından hedefi yazarak bir hedef belirleyin."
       },
@@ -25633,9 +25634,9 @@
           "archive": "Arşivle",
           "delete": "Sil",
           "merged": "Merge edilmiş çalışma alanlarını sil",
-          "mergedDescription": "Çalışma alanındaki tüm değişiklikler birleştirilmiş bir pull request'te yer alır.",
+          "mergedDescription": "Tüm değişiklikler birleştirilmiş bir PR’da yer alır veya squash ya da rebase ile hedef branch’e aktarılmıştır.",
           "unchanged": "Değişiklik yapılmamış çalışma alanlarını sil",
-          "unchangedDescription": "Varsayılan branch'e göre ek commit veya dosya değişikliği yok.",
+          "unchangedDescription": "Düzenleme veya hedef branch’in ilerisinde commit yok. PR olmadan yapılan fast-forward işlemleri de dahildir.",
           "inactiveCleanUp": "Etkin olmayan çalışma alanlarını temizle",
           "inactive": "Etkin olmayan çalışma alanlarını sil",
           "automationRuns": "Tamamlanmış otomasyonların çalışma alanlarını sil",
@@ -25741,6 +25742,7 @@
           "delete": "sil",
           "automatic": "otomatik",
           "pullRequest": "PR",
+          "defaultBranch": "varsayılan branch",
           "inactiveDescription": "Belirli sayıda gündür etkinlik yok.",
           "stale": "uzun süredir kullanılmayan",
           "days": "gün",
@@ -28057,6 +28059,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub'dan dönen öğelerin hiçbiri Topo'da seçili repository'lerle eşleşmiyor."
+    },
     "layout": {
       "board": "Pano",
       "roadmap": "Yol haritası",

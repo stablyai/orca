@@ -32,7 +32,8 @@ export type CatalogStore = Pick<Store, 'getFolderWorkspaces' | 'getProjectGroups
 /** Delay journal reads until a host is fenced; scan the journal directory once across all fenced targets. */
 export function hiddenRetainedSourceTargetIds(
   getUserDataPath: () => string,
-  targets: readonly SshTarget[]
+  targets: readonly SshTarget[],
+  options?: { readonly hideJournalLessFenced?: boolean }
 ): string[] {
   const fenced = targets.filter((target) => target.topodFence && !target.topodFence.sourceChangedAt)
   if (fenced.length === 0) {
@@ -68,10 +69,11 @@ export function hiddenRetainedSourceTargetIds(
       continue
     }
     if (
-      head !== null &&
-      (head.phase === 'destination-committed' ||
-        head.phase === 'source-retired' ||
-        head.destinationEnvironmentId !== target.topodFence!.environmentId)
+      (head !== null &&
+        (head.phase === 'destination-committed' ||
+          head.phase === 'source-retired' ||
+          head.destinationEnvironmentId !== target.topodFence!.environmentId)) ||
+      (options?.hideJournalLessFenced === true && head === null && !target.topodProvisioning)
     ) {
       hidden.push(target.id)
     }

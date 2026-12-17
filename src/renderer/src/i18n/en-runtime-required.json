@@ -2731,7 +2731,8 @@
         "pauseUnconfirmed": "Codex stopped running, but its goal pause was not confirmed. Check the goal before continuing.",
         "settingsRejected": "Codex could not apply the selected model and effort. This goal change was not sent. Check the selection and try again.",
         "settingsUnconfirmed": "Codex did not confirm the selected model and effort. This goal change was not sent. Check the chat and try again.",
-        "stopUnconfirmed": "Codex could not confirm Stop. Check the chat before continuing."
+        "stopUnconfirmed": "Codex could not confirm Stop. Check the chat before continuing.",
+        "workloadUnconfirmed": "Codex accepted Stop. Topo could not verify that all background work ended. Check for running commands before continuing."
       },
       "lookAround": {
         "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",

@@ -3814,7 +3814,12 @@
     },
     "tasksHeader": "Tasks",
     "taskCreate": "Create workspace",
+    "retrySettings": "Retry settings",
+    "retryTasks": "Retry tasks",
     "settingsSearchFailed": "Settings could not be searched",
+    "settingsSearchTimedOut": "Settings search timed out",
+    "waitForSettings": "Wait again for settings",
+    "waitAgain": "Wait again",
     "taskSearchLoading": "Searching tasks…",
     "taskSearchFailed": "Some task sources could not be searched",
     "taskSearchRetry": "Retry",
@@ -24853,6 +24858,7 @@
         "settingsRejected": "Codex could not apply the selected model and effort. This goal change was not sent. Check the selection and try again.",
         "settingsUnconfirmed": "Codex did not confirm the selected model and effort. This goal change was not sent. Check the chat and try again.",
         "pauseUnconfirmed": "Codex stopped running, but its goal pause was not confirmed. Check the goal before continuing.",
+        "workloadUnconfirmed": "Codex accepted Stop. Topo could not verify that all background work ended. Check for running commands before continuing.",
         "stopUnconfirmed": "Codex could not confirm Stop. Check the chat before continuing.",
         "noGoal": "Codex has no goal to change in this chat. Set one with /goal followed by the objective."
       },
@@ -26646,9 +26652,9 @@
           "archive": "Archive",
           "delete": "Delete",
           "merged": "Delete merged workspaces",
-          "mergedDescription": "All workspace changes are in a merged pull request.",
+          "mergedDescription": "All changes are in a merged pull request or reached the base branch via squash or rebase.",
           "unchanged": "Delete unchanged workspaces",
-          "unchangedDescription": "No commits beyond the default branch and no edits.",
+          "unchangedDescription": "No edits or commits ahead of the base branch. Includes fast-forwards without a PR.",
           "inactiveCleanUp": "Clean up inactive workspaces",
           "inactive": "Delete inactive workspaces",
           "automationRuns": "Delete finished automation workspaces",
@@ -26769,6 +26775,7 @@
           "delete": "delete",
           "automatic": "automatic",
           "pullRequest": "PR",
+          "defaultBranch": "default branch",
           "inactiveDescription": "No activity for a number of days.",
           "stale": "stale",
           "days": "days",
@@ -29463,6 +29470,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub returned items, but none match the repositories selected in Topo."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Roadmap",

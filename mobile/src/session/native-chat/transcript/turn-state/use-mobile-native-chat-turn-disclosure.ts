@@ -156,7 +156,7 @@ export function useMobileNativeChatTurnDisclosure({
     () => mobileNativeChatLatestReplyIndex(rows, turnKeys, inLiveWorkingTurn),
     [rows, turnKeys, inLiveWorkingTurn]
   )
-  const { fold, trailingRunIndex, workRuns, rowGaps, turnLines } =
+  const { fold, trailingRunIndex, workRuns, rowGaps, turnLines, turnSummaries } =
     useMobileNativeChatTranscriptRows({
       enabled,
       rows,
@@ -219,6 +219,7 @@ export function useMobileNativeChatTurnDisclosure({
       return {
         turnDiff: summaries.get(message.id),
         turnStatus,
+        ...(turnStatus && turnKey ? { turnSummary: turnSummaries.get(turnKey) } : {}),
         ...(turnLines.get(index) === 'above' ? { turnStatusAbove: true } : {}),
         ...(linePlacement === 'merged' && turnStatus !== null && turnKey === activeTurnKey
           ? { turnStatusLive: true as const }
@@ -279,6 +280,7 @@ export function useMobileNativeChatTurnDisclosure({
       workRuns,
       rowGaps,
       turnLines,
+      turnSummaries,
       fold,
       receipts,
       rows,

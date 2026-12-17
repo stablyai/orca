@@ -22832,6 +22832,7 @@
         "settingsRejected": "Codex は選択したモデルと推論量を適用できませんでした。目標の変更は送信されていません。選択内容を確認して、もう一度お試しください。",
         "settingsUnconfirmed": "Codex は選択したモデルと推論量の適用を確認しませんでした。目標の変更は送信されていません。チャットを確認して、もう一度お試しください。",
         "pauseUnconfirmed": "Codex の実行は停止しましたが、目標の一時停止は確認されていません。続行する前に目標を確認してください。",
+        "workloadUnconfirmed": "Codex が停止要求を受け付けました。Topo はすべてのバックグラウンド処理の終了を確認できませんでした。続行する前に、実行中のコマンドがないか確認してください。",
         "stopUnconfirmed": "Codex の停止を確認できませんでした。続行する前にチャットを確認してください。",
         "noGoal": "このチャットには Codex の変更できる目標がありません。/goal の後に目的を続けて目標を設定してください。"
       },
@@ -24670,9 +24671,9 @@
           "archive": "アーカイブ",
           "delete": "削除",
           "merged": "マージ済みのワークスペースを削除",
-          "mergedDescription": "ワークスペースのすべての変更が、マージ済みの PR に含まれています。",
+          "mergedDescription": "すべての変更がマージ済みの PR に含まれているか、スカッシュまたはリベースでベースブランチに取り込まれています。",
           "unchanged": "変更のないワークスペースを削除",
-          "unchangedDescription": "デフォルトブランチに含まれないコミットや未コミットの変更がありません。",
+          "unchangedDescription": "未コミットの変更やベースブランチにないコミットがありません。PR なしの fast-forward も含みます。",
           "inactiveCleanUp": "非アクティブなワークスペースをクリーンアップ",
           "inactive": "非アクティブなワークスペースを削除",
           "automationRuns": "完了したオートメーションのワークスペースを削除",
@@ -24737,6 +24738,7 @@
           "delete": "削除",
           "automatic": "自動",
           "pullRequest": "PR",
+          "defaultBranch": "デフォルトブランチ",
           "inactiveDescription": "一定の日数アクティビティがありません。",
           "stale": "古い",
           "days": "日",
@@ -28011,6 +28013,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub から取得した項目のうち、Topo で選択したリポジトリに一致するものはありません。"
+    },
     "layout": {
       "board": "ボード",
       "roadmap": "ロードマップ",

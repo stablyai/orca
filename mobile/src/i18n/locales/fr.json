@@ -519,7 +519,6 @@
       "durationSeconds": "{{seconds}} s",
       "edited": "A modifié",
       "editing": "Modification",
-      "exitCode": "code de sortie {{exitCode}}",
       "fetched": "A récupéré",
       "fetching": "Récupération",
       "listed": "A listé",

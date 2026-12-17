@@ -1,4 +1,5 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
+import { AUTOMATIONS_QUEUE_FLAG_HELP } from './automations-queue-flag-help'
 
 // File focus differs from terminal create's shared --focus help.
 const FILE_OPEN_FOCUS_HELP =
@@ -15,21 +16,8 @@ const AGENT_ID_FLAG_HELP =
 const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.topo-skill-backups first.'
 
-const QUEUE_ITEM_HELP = '--item <id>            Queue item id from topo automations queue list'
-const QUEUE_INDEX_HELP = '--index <n>            Queue position, 1 is the front'
-
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
-  'automations queue add': {
-    label: '--label <text>         Short handle the agent recognizes, such as OP-46',
-    title: '--title <text>         One-line description',
-    note: '--note <text>          Context for whoever takes the item',
-    repo: '--repo <name>          Repository the item belongs to (display only)',
-    worktree: '--worktree <id>        Workspace a resumed item continues in',
-    source: '--source resume|todo   Defaults to resume with --worktree, else todo',
-    index: '--index <n>            Insert at this position (1 is the front); default appends'
-  },
-  'automations queue remove': { item: QUEUE_ITEM_HELP },
-  'automations queue move': { item: QUEUE_ITEM_HELP, index: QUEUE_INDEX_HELP },
+  ...AUTOMATIONS_QUEUE_FLAG_HELP,
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'
@@ -130,6 +118,13 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     publisher: '--publisher <name>     Repository owner; only for Topo older than 1.4.246',
     id: '--id <id>              Plugin id (default: the folder name)',
     name: '--name <display name>  Plugin name shown in Topo'
+  },
+  'host name': {
+    name: '--name <name>          Name reported to clients by the selected runtime'
+  },
+  'environment add': {
+    name: '--name <name>          Local name for this server, used with --environment',
+    'pairing-code': '--pairing-code <code>  Pairing code for the server you want to save'
   },
   'environment update': {
     force: '--force                Restart over running terminals instead of deferring the update',

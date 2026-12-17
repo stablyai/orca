@@ -6,6 +6,7 @@ import { TopodActiveReadinessError, probeActiveTopodReadiness } from './topod-ac
 import type { TopodActivationRecord } from './topod-activation-record'
 import { readTopodActivationRecord } from './topod-activation-record-store'
 import { wakeStoppedManagedTopod } from '../lifecycle/topod-managed-wake'
+import { refreshManagedTopodSshAuthSock } from '../install/topod-ssh-auth-sock'
 import { resolveTopodSlotIdentity, type TopodSlotOptions } from './topod-recovery-slot'
 
 export type TopodRunningAdoption = {
@@ -48,6 +49,13 @@ export async function adoptRunningTopodVersion(
     case 'recovery-refused':
       throw new Error(wake.reason)
     case 'serving':
+      await refreshManagedTopodSshAuthSock({
+        connection: slot.conn,
+        host: slot.host,
+        userDataDir: slot.userDataDir,
+        signal: slot.signal
+      })
+      break
     case 'started':
       break
   }

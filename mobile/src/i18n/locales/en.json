@@ -4341,7 +4341,6 @@
       "durationMinutes": "{{minutes}}m {{seconds}}s",
       "durationHours": "{{hours}}h {{minutes}}m {{seconds}}s",
       "result": "Result",
-      "exitCode": "exit {{exitCode}}",
       "running": "Running",
       "ran": "Ran",
       "reading": "Reading",
@@ -4368,7 +4367,8 @@
       "triedSearchWeb": "Tried to search the web",
       "task": "Task",
       "scheduling": "Scheduling",
-      "scheduled": "Scheduled"
+      "scheduled": "Scheduled",
+      "opensDetails": "Opens its details"
     },
     "nativeChatUserMessageFold": {
       "showLess": "Show less",
@@ -5116,7 +5116,9 @@
     },
     "eventRow": {
       "running": "Running",
-      "failed": "Failed"
+      "failed": "Failed",
+      "failedValue": "failed",
+      "doneValue": "done"
     },
     "workerApproval": {
       "allowFor": "Allow {{tool}} for {{worker}}?",
@@ -5233,6 +5235,46 @@
       "serverUnsupported": "This server can't switch agents yet",
       "hostUnreachable": "Can't reach {{host}}",
       "loadFailed": "Couldn't load agents"
+    },
+    "turnSummary": {
+      "fileEdited": "1 file edited",
+      "filesEdited": "{{value0}} files edited",
+      "fileRead": "1 file read",
+      "filesRead": "{{value0}} files read",
+      "search": "1 search",
+      "searches": "{{value0}} searches",
+      "folderListed": "1 folder listed",
+      "foldersListed": "{{value0}} folders listed",
+      "command": "1 command",
+      "commands": "{{value0}} commands",
+      "webSearch": "1 web search",
+      "webSearches": "{{value0}} web searches",
+      "browserStep": "1 browser step",
+      "browserSteps": "{{value0}} browser steps",
+      "integrationCall": "1 integration call",
+      "integrationCalls": "{{value0}} integration calls",
+      "agent": "1 agent",
+      "agents": "{{value0}} agents",
+      "planUpdated": "plan updated",
+      "tool": "1 tool",
+      "tools": "{{value0}} tools",
+      "failed": "{{value0}} failed"
+    },
+    "toolSheet": {
+      "failed": "Failed",
+      "done": "Done",
+      "stopped": "Stopped",
+      "exitCode": "exit {{value0}}",
+      "copyFailed": "Copy failed",
+      "copyCommand": "Copy command",
+      "copyOutput": "Copy output",
+      "command": "Command",
+      "output": "Output",
+      "openFile": "Open file",
+      "copyAnswer": "Copy answer",
+      "headOnly": "Showing the start only. Reopen to load the rest.",
+      "asked": "Asked",
+      "answer": "Answer"
     }
   },
   "sourceControl": {

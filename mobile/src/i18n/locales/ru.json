@@ -527,7 +527,6 @@
       "durationSeconds": "{{seconds}} с",
       "edited": "Изменено",
       "editing": "Редактирует",
-      "exitCode": "код выхода: {{exitCode}}",
       "fetched": "Загружено",
       "fetching": "Загружает",
       "listed": "Показан список",

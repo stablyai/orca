@@ -30,6 +30,7 @@ import {
   execTopodRemote,
   type TopodRemoteExecTarget
 } from '../install/topod-remote-runtime-control'
+import { refreshManagedTopodSshAuthSock } from '../install/topod-ssh-auth-sock'
 import {
   TOPOD_RUNTIME_METADATA_MAX_BYTES,
   parseEndpointPort,
@@ -141,11 +142,17 @@ export async function readActiveManagedTopodReadiness(input: {
   })
 }
 
-async function readActiveSlotBoundPort(input: TopodTunnelPortInput): Promise<number | null> {
+async function readActiveSlotBoundPort(
+  input: TopodTunnelPortInput,
+  options?: { refreshSshAuthSock?: boolean }
+): Promise<number | null> {
   if (!input.environment.topodDeployment) {
     return null
   }
   const context = await resolveTopodRemoteContext(input.target, input.connection)
+  if (options?.refreshSshAuthSock) {
+    await refreshManagedTopodSshAuthSock(context)
+  }
   const active = context.activationRecord.active
   if (!active) {
     return null
@@ -175,7 +182,7 @@ export async function resolveManagedTopodTunnelPort(input: TopodTunnelPortInput)
     throw new Error('Managed topod environment is missing its SSH tunnel dependency.')
   }
   try {
-    return (await readActiveSlotBoundPort(input)) ?? access.remotePort
+    return (await readActiveSlotBoundPort(input, { refreshSshAuthSock: true })) ?? access.remotePort
   } catch (error) {
     // Post-forward identity validation still detects a wrong server when falling back.
     console.warn(

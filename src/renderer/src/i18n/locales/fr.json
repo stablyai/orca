@@ -23691,6 +23691,7 @@
         "settingsRejected": "Codex n’a pas pu appliquer le modèle et l’effort sélectionnés. Ce changement d’objectif n’a pas été envoyé. Vérifiez la sélection et réessayez.",
         "settingsUnconfirmed": "Codex n’a pas confirmé le modèle et l’effort sélectionnés. Ce changement d’objectif n’a pas été envoyé. Vérifiez le chat et réessayez.",
         "pauseUnconfirmed": "Codex s’est arrêté, mais la mise en pause de son objectif n’a pas été confirmée. Vérifiez l’objectif avant de continuer.",
+        "workloadUnconfirmed": "Codex a accepté la demande d’arrêt. Topo n’a pas pu vérifier que toutes les tâches en arrière-plan sont terminées. Vérifiez si des commandes sont encore en cours avant de continuer.",
         "stopUnconfirmed": "Codex n’a pas pu confirmer l’arrêt. Vérifiez le chat avant de continuer.",
         "noGoal": "Codex n’a aucun objectif à modifier dans ce chat. Définissez-en un avec /goal suivi de l’objectif."
       },
@@ -25617,9 +25618,9 @@
           "archive": "Archiver",
           "delete": "Supprimer",
           "merged": "Supprimer les espaces de travail fusionnés",
-          "mergedDescription": "Toutes les modifications de l’espace de travail figurent dans une pull request fusionnée.",
+          "mergedDescription": "Toutes les modifications sont dans une pull request fusionnée ou ont rejoint la branche de base par squash ou rebase.",
           "unchanged": "Supprimer les espaces de travail inchangés",
-          "unchangedDescription": "Aucun commit au-delà de la branche par défaut et aucune modification.",
+          "unchangedDescription": "Aucune modification ni aucun commit en avance sur la branche de base. Inclut les avances rapides sans PR.",
           "inactiveCleanUp": "Nettoyer les espaces de travail inactifs",
           "inactive": "Supprimer les espaces de travail inactifs",
           "automationRuns": "Supprimer les espaces de travail d'automatisation terminés",
@@ -25731,6 +25732,7 @@
           "delete": "supprimer",
           "automatic": "automatique",
           "pullRequest": "PR",
+          "defaultBranch": "branche par défaut",
           "inactiveDescription": "Aucune activité depuis un certain nombre de jours.",
           "stale": "obsolète",
           "days": "jours",
@@ -28668,6 +28670,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Aucun des éléments renvoyés par GitHub ne correspond aux dépôts sélectionnés dans Topo."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Feuille de route",

@@ -14,6 +14,8 @@ export type SshResolvedConfig = {
   identityAgent?: string
   identitiesOnly: boolean
   forwardAgent: boolean
+  /** Explicit OpenSSH ForwardAgent socket path or $ENV_VAR (non-yes/non-no); honored by system ssh, never mapped to ssh2's default agent. */
+  forwardAgentSocket?: string
   /** Includes system GSSAPI defaults except HOME-divergent -F resolution, which skips site config. */
   gssapiAuthentication?: boolean
   proxyCommand?: string
@@ -301,6 +303,14 @@ function buildSshResolvedConfig(
       ? resolveSshConfigHomePath(rawControlPath)
       : undefined
 
+  const rawForwardAgent = map.get('forwardagent')?.trim()
+  const lowerForwardAgent = rawForwardAgent?.toLowerCase()
+  const forwardAgent = lowerForwardAgent === 'yes'
+  const forwardAgentSocket =
+    rawForwardAgent && lowerForwardAgent !== 'yes' && lowerForwardAgent !== 'no'
+      ? rawForwardAgent
+      : undefined
+
   return {
     hostname: map.get('hostname') ?? '',
     user: map.get('user') || undefined,
@@ -308,7 +318,8 @@ function buildSshResolvedConfig(
     identityFile: identityFiles,
     identityAgent,
     identitiesOnly: map.get('identitiesonly') === 'yes',
-    forwardAgent: map.get('forwardagent') === 'yes',
+    forwardAgent,
+    forwardAgentSocket,
     gssapiAuthentication: map.get('gssapiauthentication') === 'yes',
     proxyCommand,
     proxyUseFdpass: map.get('proxyusefdpass') === 'yes',

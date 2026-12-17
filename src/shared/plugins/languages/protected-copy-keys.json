@@ -1906,6 +1906,7 @@
     "components.settings.workspaceCleanup.search.cleanUpNow",
     "components.settings.workspaceCleanup.search.cleanup",
     "components.settings.workspaceCleanup.search.days",
+    "components.settings.workspaceCleanup.search.defaultBranch",
     "components.settings.workspaceCleanup.search.delete",
     "components.settings.workspaceCleanup.search.envFile",
     "components.settings.workspaceCleanup.search.history",

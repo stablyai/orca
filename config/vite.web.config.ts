@@ -2,6 +2,7 @@ import { markdownParserAliases } from './build-plugins/markdown-parser-exports.t
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
+import { Features } from 'lightningcss'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createKatexWoff2OnlyPlugin } from './build-plugins/katex-woff2-only.ts'
@@ -25,6 +26,8 @@ const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } =
 
 export default defineConfig({
   root: resolve('src/renderer'),
+  // Keep direction selectors in sync with the desktop renderer.
+  css: { lightningcss: { exclude: Features.DirSelector } },
   cacheDir: resolve('.cache/vite/web'),
   // Resolve assets relatively for reverse-proxy pairing prefixes such as /topo/web-index.html.
   base: './',

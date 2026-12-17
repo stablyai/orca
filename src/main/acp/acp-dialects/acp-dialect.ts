@@ -24,7 +24,7 @@ import type {
   StructuredAgentListedSelection,
   StructuredAgentSwitchedEffort
 } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type {
   AvailableCommand,
   ClientCapabilities,
@@ -45,12 +45,15 @@ export const pendingAcpResolution = {
   resolvedAt: null
 } as const
 
-export type AcpAdvertisedEfforts = {
-  efforts: AgentSessionOptionChoice[]
-  defaultEffort?: string
-  declaredDefaultEffort?: string | null
-  levelVariants?: true
-}
+export type AcpAdvertisedEfforts = Pick<
+  AgentSessionModelOption,
+  | 'efforts'
+  | 'chatEfforts'
+  | 'effortsKnown'
+  | 'defaultEffort'
+  | 'declaredDefaultEffort'
+  | 'levelVariants'
+>
 
 type AcpListedModel = { id: string; label: string; description?: string }
 export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
@@ -324,7 +327,7 @@ export type AcpDialect = {
     params: unknown
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
-  modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
+  modelEfforts?(model: ModelInfo, hasModelOption: boolean): AcpAdvertisedEfforts | undefined
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
    *  `modelOption` choices that group those variants. */
   familyEfforts?(

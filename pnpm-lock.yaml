@@ -539,6 +539,9 @@ importers:
       katex:
         specifier: 0.18.10
         version: 0.18.10
+      lightningcss:
+        specifier: 1.33.0
+        version: 1.33.0
       lint-staged:
         specifier: ^16.4.0
         version: 16.4.0(patch_hash=e04229d7fddfdf8aea1da446d113b0a11dcee4ba489b4929e178881511de4606)

@@ -23842,6 +23842,7 @@
         "settingsRejected": "Codex konnte das ausgewählte Modell und den Denkaufwand nicht anwenden. Diese Zieländerung wurde nicht gesendet. Die Auswahl prüfen und erneut versuchen.",
         "settingsUnconfirmed": "Codex hat das ausgewählte Modell und den Denkaufwand nicht bestätigt. Diese Zieländerung wurde nicht gesendet. Den Chat prüfen und erneut versuchen.",
         "pauseUnconfirmed": "Codex wurde gestoppt, aber das Pausieren des Ziels wurde nicht bestätigt. Das Ziel vor dem Fortfahren prüfen.",
+        "workloadUnconfirmed": "Codex hat die Stoppanforderung angenommen. Topo konnte nicht bestätigen, dass alle Hintergrundaufgaben beendet sind. Prüfe vor dem Fortfahren, ob noch Befehle laufen.",
         "stopUnconfirmed": "Codex konnte „Stoppen“ nicht bestätigen. Den Chat vor dem Fortfahren prüfen.",
         "noGoal": "Codex hat in diesem Chat kein Ziel, das geändert werden kann. Mit /goal und anschließender Zielbeschreibung ein Ziel festlegen."
       },
@@ -25602,9 +25603,9 @@
           "archive": "Archivieren",
           "delete": "Löschen",
           "merged": "Gemergte Arbeitsbereiche löschen",
-          "mergedDescription": "Alle Änderungen des Arbeitsbereichs sind in einem gemergten Pull Request enthalten.",
+          "mergedDescription": "Alle Änderungen sind in einem gemergten Pull Request oder per Squash oder Rebase im Basis-Branch.",
           "unchanged": "Unveränderte Arbeitsbereiche löschen",
-          "unchangedDescription": "Keine Commits über den Standard-Branch hinaus und keine Bearbeitungen.",
+          "unchangedDescription": "Keine lokalen Änderungen. Alle Commits sind im Basis-Branch enthalten. Auch Fast-Forwards ohne PR zählen.",
           "inactiveCleanUp": "Inaktive Arbeitsbereiche bereinigen",
           "inactive": "Inaktive Arbeitsbereiche löschen",
           "automationRuns": "Abgeschlossene Automatisierungs-Arbeitsbereiche löschen",
@@ -25710,6 +25711,7 @@
           "delete": "löschen",
           "automatic": "automatisch",
           "pullRequest": "PR",
+          "defaultBranch": "Standard-Branch",
           "inactiveDescription": "Seit einer Anzahl von Tagen keine Aktivität.",
           "stale": "veraltet",
           "days": "Tage",
@@ -28049,6 +28051,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Topo konnte keines der von GitHub zurückgegebenen Elemente den ausgewählten Repositorys zuordnen."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Roadmap",

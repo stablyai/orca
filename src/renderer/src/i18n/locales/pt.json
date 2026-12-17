@@ -25127,6 +25127,7 @@
         "settingsRejected": "O Codex não conseguiu aplicar o modelo e o esforço selecionados. Esta alteração de objetivo não foi enviada. Confira a seleção e tente novamente.",
         "settingsUnconfirmed": "O Codex não confirmou o modelo e o esforço selecionados. Esta alteração de objetivo não foi enviada. Confira o chat e tente novamente.",
         "pauseUnconfirmed": "O Codex parou de executar, mas a pausa do objetivo não foi confirmada. Confira o objetivo antes de continuar.",
+        "workloadUnconfirmed": "O Codex aceitou o pedido de interrupção. O Topo não conseguiu verificar se todas as tarefas em segundo plano terminaram. Verifique se há comandos em execução antes de continuar.",
         "stopUnconfirmed": "O Codex não conseguiu confirmar a parada. Confira o chat antes de continuar.",
         "noGoal": "O Codex não tem nenhum objetivo para alterar neste chat. Defina um com /goal seguido do objetivo."
       },
@@ -26933,9 +26934,9 @@
           "archive": "Arquivar",
           "delete": "Excluir",
           "merged": "Excluir espaços de trabalho com merge",
-          "mergedDescription": "Todas as alterações do espaço de trabalho estão em um pull request mesclado.",
+          "mergedDescription": "Todas as alterações estão em um pull request mesclado ou chegaram à branch base por squash ou rebase.",
           "unchanged": "Excluir espaços de trabalho sem alterações",
-          "unchangedDescription": "Nenhum commit além da branch padrão e nenhuma edição.",
+          "unchangedDescription": "Sem edições nem commits à frente da branch base. Inclui fast-forwards sem PR.",
           "inactiveCleanUp": "Limpar espaços de trabalho inativos",
           "inactive": "Excluir espaços de trabalho inativos",
           "automationRuns": "Excluir espaços de trabalho de automações concluídas",
@@ -27047,6 +27048,7 @@
           "delete": "excluir",
           "automatic": "automático",
           "pullRequest": "PR",
+          "defaultBranch": "branch padrão",
           "inactiveDescription": "Sem atividade há alguns dias.",
           "stale": "parado",
           "days": "dias",
@@ -28586,6 +28588,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Nenhum dos itens retornados pelo GitHub corresponde aos repositórios selecionados no Topo."
+    },
     "layout": {
       "board": "Quadro",
       "roadmap": "Roteiro",

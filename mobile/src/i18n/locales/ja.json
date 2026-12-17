@@ -511,7 +511,6 @@
       "durationSeconds": "{{seconds}}秒",
       "edited": "編集",
       "editing": "編集中",
-      "exitCode": "終了コード {{exitCode}}",
       "fetched": "取得",
       "fetching": "取得中",
       "listed": "一覧表示",

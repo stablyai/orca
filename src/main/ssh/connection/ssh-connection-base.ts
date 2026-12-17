@@ -7,6 +7,7 @@ import type {
 } from '../../../shared/remote-runtime/ssh/ssh-types'
 import {
   getTopoControlSocketPath,
+  hasPersistentUserConfiguredControlMaster,
   type SystemSshBuildArgsOptions
 } from '../system-transport/system-ssh-args'
 import type { SystemSshLoopbackRoute } from '../system-transport/forwarding/system-ssh-loopback-route'
@@ -45,6 +46,7 @@ export abstract class SshConnectionBase {
   protected systemSshLoopbackRouteStartingGeneration: number | null = null
   protected systemSshLoopbackRouteAbortController: AbortController | null = null
   protected useSystemSshTransport = false
+  protected ssh2AgentForwardEnabled = false
   protected credentialAbortController = new AbortController()
   protected readonly pendingSsh2Clients = new Set<SshClient>()
   private state: SshConnectionState
@@ -118,6 +120,20 @@ export abstract class SshConnectionBase {
         ...this.getSystemSshBuildArgsOptions()
       }) !== null
     )
+  }
+  /** True when exec channels forward an SSH agent over a persistent SSH session (ssh2 or ControlMaster). */
+  hasPersistentAgentForwarding(): boolean {
+    if (this.useSystemSshTransport) {
+      const hasPersistentMaster =
+        this.canRunConcurrentExecCommands() ||
+        hasPersistentUserConfiguredControlMaster(this.target, this.getSystemSshBuildArgsOptions())
+      if (!hasPersistentMaster) {
+        return false
+      }
+      const resolved = this.systemSshResolvedConfig ?? this.hostKeyResolvedConfig
+      return Boolean(resolved?.forwardAgent || resolved?.forwardAgentSocket)
+    }
+    return this.ssh2AgentForwardEnabled
   }
   getTarget(): SshTarget {
     return { ...this.target }

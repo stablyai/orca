@@ -519,7 +519,6 @@
       "durationSeconds": "{{seconds}} s",
       "edited": "Editó",
       "editing": "Editando",
-      "exitCode": "salida {{exitCode}}",
       "fetched": "Obtuvo",
       "fetching": "Obteniendo",
       "listed": "Listó",

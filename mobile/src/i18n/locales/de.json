@@ -511,7 +511,6 @@
       "durationSeconds": "{{seconds}} s",
       "edited": "Bearbeitet",
       "editing": "Wird bearbeitet",
-      "exitCode": "Exit-Code {{exitCode}}",
       "fetched": "Abgerufen",
       "fetching": "Wird abgerufen",
       "listed": "Aufgelistet",

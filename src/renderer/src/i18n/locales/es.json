@@ -23443,6 +23443,7 @@
         "settingsRejected": "Codex no pudo aplicar el modelo y el esfuerzo seleccionados. No se envió este cambio de objetivo. Revisa la selección e inténtalo de nuevo.",
         "settingsUnconfirmed": "Codex no confirmó el modelo y el esfuerzo seleccionados. No se envió este cambio de objetivo. Revisa el chat e inténtalo de nuevo.",
         "pauseUnconfirmed": "Codex dejó de ejecutarse, pero no se confirmó la pausa del objetivo. Revisa el objetivo antes de continuar.",
+        "workloadUnconfirmed": "Codex aceptó la solicitud de detención. Topo no pudo verificar que todas las tareas en segundo plano terminaran. Comprueba si hay comandos en ejecución antes de continuar.",
         "stopUnconfirmed": "Codex no pudo confirmar la detención. Revisa el chat antes de continuar.",
         "noGoal": "Codex no tiene ningún objetivo que cambiar en este chat. Establece uno con /goal seguido del objetivo."
       },
@@ -25233,9 +25234,9 @@
           "archive": "Archivar",
           "delete": "Eliminar",
           "merged": "Eliminar espacios de trabajo fusionados",
-          "mergedDescription": "Todos los cambios del espacio de trabajo están en un pull request fusionado.",
+          "mergedDescription": "Todos los cambios están en un pull request fusionado o llegaron a la rama base mediante squash o rebase.",
           "unchanged": "Eliminar espacios de trabajo sin cambios",
-          "unchangedDescription": "Sin confirmaciones más allá de la rama predeterminada y sin ediciones.",
+          "unchangedDescription": "Sin ediciones ni commits por delante de la rama base. Incluye avances rápidos sin PR.",
           "inactiveCleanUp": "Limpiar espacios de trabajo inactivos",
           "inactive": "Eliminar espacios de trabajo inactivos",
           "automationRuns": "Eliminar espacios de trabajo de automatizaciones terminadas",
@@ -25347,6 +25348,7 @@
           "delete": "eliminar",
           "automatic": "automático",
           "pullRequest": "PR",
+          "defaultBranch": "rama predeterminada",
           "inactiveDescription": "Sin actividad durante un número de días.",
           "stale": "obsoleto",
           "days": "días",
@@ -29266,6 +29268,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Ninguno de los elementos que devolvió GitHub coincide con los repositorios seleccionados en Topo."
+    },
     "layout": {
       "board": "Tablero",
       "roadmap": "Hoja de ruta",

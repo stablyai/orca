@@ -64,6 +64,8 @@ export type JournalOperationWindowAnchors = {
   /** Only the rows that say who opened and ran each turn: messages, turn and status rows, and any
    *  row of no known turn (it ends a turn's reach); never tool calls or diffs. */
   turnShape?: boolean
+  /** No reasoning messages, except any of no known turn (it ends a turn's reach). */
+  withoutReasoning?: boolean
   /** For send verdicts: root turn records and the held sends' own submission rows. */
   sendTurnEvidence?: boolean
 }

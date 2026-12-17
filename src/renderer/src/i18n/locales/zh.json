@@ -22700,6 +22700,7 @@
         "settingsRejected": "Codex 无法应用所选模型和推理强度。此目标更改尚未发送。请检查选择后重试",
         "settingsUnconfirmed": "Codex 未确认所选模型和推理强度。此目标更改尚未发送。请检查聊天后重试",
         "pauseUnconfirmed": "Codex 已停止运行，但尚未确认目标已暂停。请在继续前检查目标",
+        "workloadUnconfirmed": "Codex 已接受停止请求。Topo 无法确认所有后台任务是否已结束。请检查是否仍有命令在运行，然后再继续。",
         "stopUnconfirmed": "Codex 无法确认停止。请在继续前检查聊天",
         "noGoal": "Codex 在此聊天中没有可更改的目标，请使用 /goal 加上目标内容来设定"
       },
@@ -24610,9 +24611,9 @@
           "archive": "归档",
           "delete": "删除",
           "merged": "删除已合并的工作区",
-          "mergedDescription": "工作区的所有更改均已包含在合并的拉取请求中。",
+          "mergedDescription": "所有更改均已包含在合并的拉取请求中，或已通过压缩合并或变基纳入基准分支。",
           "unchanged": "删除无改动的工作区",
-          "unchangedDescription": "相对默认分支没有新提交，也没有任何编辑",
+          "unchangedDescription": "没有未提交的更改，也没有领先于基准分支的提交。包括未通过 PR 进行快进合并的情况。",
           "inactiveCleanUp": "清理不活跃的工作区",
           "inactive": "删除不活跃的工作区",
           "automationRuns": "删除已完成的自动化工作区",
@@ -24722,6 +24723,7 @@
           "delete": "删除",
           "automatic": "自动",
           "pullRequest": "PR",
+          "defaultBranch": "默认分支",
           "inactiveDescription": "若干天没有活动",
           "stale": "陈旧",
           "days": "天",
@@ -28027,6 +28029,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub 返回的事项中，没有与 Topo 中所选仓库匹配的事项"
+    },
     "layout": {
       "board": "看板",
       "roadmap": "路线图",

@@ -33,7 +33,8 @@ export async function handleSettingsSet(
   store: Store,
   agentAwakeService: AgentAwakeService | undefined,
   event: { sender: Pick<IpcMainInvokeEvent['sender'], 'id'> },
-  args: Partial<GlobalSettings>
+  args: Partial<GlobalSettings>,
+  pendingRailSaves?: Set<Promise<GlobalSettings>>
 ): Promise<{
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
@@ -165,7 +166,7 @@ export async function handleSettingsSet(
     })
     let superseded = false
     try {
-      result = await store.updateSettingsAndFlush(sanitizedArgs, {
+      const save = store.updateSettingsAndFlush(sanitizedArgs, {
         ...updateOptions,
         shouldUpdate: (current) => {
           superseded = Object.entries(sanitizedArgs).some(([key, requested]) => {
@@ -178,6 +179,12 @@ export async function handleSettingsSet(
           return !superseded
         }
       })
+      pendingRailSaves?.add(save)
+      try {
+        result = await save
+      } finally {
+        pendingRailSaves?.delete(save)
+      }
     } finally {
       unsubscribe()
     }

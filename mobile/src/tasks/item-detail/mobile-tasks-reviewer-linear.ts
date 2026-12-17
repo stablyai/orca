@@ -1,3 +1,4 @@
+import { orderLinearStatusSections } from '../../../../src/shared/linear/status-section-order'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
 import {
   getLinearPriorityLabel,
@@ -196,7 +197,8 @@ function groupOrderedLinearIssues(
       })
     }
   }
-  return [...sections.values()]
+  const groups = [...sections.values()]
+  return groupBy === 'status' ? orderLinearStatusSections(groups) : groups
 }
 
 export function linearIssueSecondaryParts(

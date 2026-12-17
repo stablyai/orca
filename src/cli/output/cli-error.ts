@@ -20,13 +20,10 @@ import {
 } from '../orchestration/recovery/runtime-compatibility'
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
 import { computerSidecarExitRecovery } from '../computer/computer-sidecar-exit-recovery'
+import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
 import { repoListNextStep } from '../projects/repo-list-next-step'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
-
-function staleHandleServerHint(): string {
-  return `Terminal handles belong to the Topo server that issued them. If this handle came from a paired server (for example \`${resolveInvokedCliCommand()} terminal list --environment <server>\`), pass the same --environment <server> to this command.`
-}
 
 function contextRecovery(error: unknown, context: CliErrorContext): ContextRecovery | undefined {
   const code = cliErrorCode(error)
@@ -44,15 +41,7 @@ function contextRecovery(error: unknown, context: CliErrorContext): ContextRecov
   if (code === 'linear_not_connected') {
     return linearNotConnectedRecovery(context.remoteServer)
   }
-  // A remote handle sent locally looks stale rather than missing a flag.
-  if (
-    code === 'terminal_handle_stale' &&
-    context.commandPath?.[0] === 'terminal' &&
-    context.remoteServerSelected === false
-  ) {
-    return { nextSteps: [staleHandleServerHint()] }
-  }
-  return undefined
+  return terminalHandleRecovery(code, error, context)
 }
 
 function isDuplicateFolderIdData(data: unknown): boolean {

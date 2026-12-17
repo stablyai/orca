@@ -855,7 +855,6 @@
       "durationSeconds": "{{seconds}}초",
       "edited": "수정",
       "editing": "수정 중",
-      "exitCode": "종료 코드 {{exitCode}}",
       "fetched": "가져옴",
       "fetching": "가져오는 중",
       "listed": "목록 표시",
@@ -9756,5 +9755,27 @@
     "claudeUnrenderableContent": "Claude가 Topo에서 아직 표시할 수 없는 콘텐츠를 보냈습니다",
     "commandNotStarted": "명령이 아직 시작되지 않았습니다.",
     "piDialogTooLarge": "Pi가 너무 크거나 열 수 있는 대화상자 제한을 초과하는 대화상자를 요청해 Topo가 취소했습니다."
+  },
+  "workspaceRepos": {
+    "defaults": "프로젝트 기본값",
+    "load": "저장소를 불러올 수 없습니다. 생성 시 프로젝트 기본값이 사용됩니다.",
+    "retry": "다시 시도",
+    "title": "저장소",
+    "baseLabel": "기준",
+    "base": "{{repo}}의 기준 브랜치",
+    "default": "기본 브랜치"
+  },
+  "taskReview": {
+    "repos": "저장소",
+    "conflict": "충돌",
+    "new": "추적되지 않음",
+    "both": "스테이징 + 미스테이징",
+    "staged": "스테이징됨",
+    "modified": "스테이징 안 됨",
+    "noDiff": "텍스트 미리보기 없음",
+    "retry": "다시 시도",
+    "summary": "저장소 {{repos}} · 변경 사항 {{files}}",
+    "unavailable": "사용 가능한 체크아웃 없음",
+    "clean": "변경 없음"
   }
 }

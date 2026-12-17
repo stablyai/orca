@@ -24,6 +24,7 @@ export function startTopodSchedulers(
   })
   runtime.agentCliAutoUpdate().activate()
   registerCleanup(() => disposeAgentCliAutoUpdate(runtime))
+  registerCleanup(() => runtime.disposeTerminalUsageLimit())
   return { automations }
 }
 

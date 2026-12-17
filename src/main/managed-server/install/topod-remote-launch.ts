@@ -42,6 +42,7 @@ import {
   recordsTopodLaunchSshSession,
   writeTopodLaunchSshSessionCommand
 } from './topod-launch-ssh-session'
+import { topodLaunchSshAuthSockParts, type PreparedLaunchSshAuthSock } from './topod-ssh-auth-sock'
 import {
   TOPOD_E2E_IDLE_TIMEOUT_ENV,
   readTopodE2EIdleTimeoutMs
@@ -85,9 +86,11 @@ export function topodLaunchCommand(
   host: RemoteHostPlatform,
   spec: TopodLaunchSpec,
   detach: TopodLaunchDetach = 'nohup',
-  hostEnv: readonly TopodLaunchEnvEntry[] = []
+  hostEnv: readonly TopodLaunchEnvEntry[] = [],
+  options: { preparedSshAuthSock?: PreparedLaunchSshAuthSock | null } = {}
 ): string {
   assertPosixHost(host)
+  const authSock = topodLaunchSshAuthSockParts(options.preparedSshAuthSock)
   // Relative artifact paths + single shell variables ($topod_sd/$topod_ud) keep long paths O(1) inside WSL command budgets.
   const dir = '"$topod_sd"'
   const readiness = quotePosixShell(TOPOD_READINESS_FILENAME)
@@ -128,6 +131,7 @@ export function topodLaunchCommand(
     // Record the launching machine right before spawning; absent boot_id on macOS leaves it empty.
     `{ ${TOPOD_LAUNCH_MACHINE_COMMAND};}>"$topod_pid${TOPOD_PID_MACHINE_FILENAME.slice(TOPOD_PID_FILENAME.length)}" 2>/dev/null;`,
     ...(recordSession ? [captureTopodLaunchSshSessionCommand()] : []),
+    ...authSock.sync,
     // A failed write must not leave the previous run's PID to be judged instead (#51014). Not in the
     // && chain: nohup backgrounds that whole chain, where this would race the PID write below.
     `rm -f ${pidFile};`,
@@ -136,6 +140,7 @@ export function topodLaunchCommand(
       : [
           // Open redirects under 077 before restoring daemon login umask; child clears pre:flock while holding FD 9, then closes FD 9 before exec.
           `{ trap - EXIT INT TERM && topod_fin_boot && exec 9>&- && umask "$topod_login_umask" && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS &&`,
+          ...authSock.exportEnv,
           ...launchEnv,
           // exec keeps $! equal to runtime PID; in-place launcher loading also preserves older clients’ argv checks.
           'exec nohup "$topod_runtime" $topod_runtime_flags $topod_launch_v8_flags ${topod_launch_entry:+"$topod_launch_entry"}',

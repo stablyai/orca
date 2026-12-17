@@ -24182,6 +24182,7 @@
         "settingsRejected": "Codex 無法套用所選的模型與推理強度。此次目標變更未送出。請檢查選項後再試一次。",
         "settingsUnconfirmed": "Codex 未確認所選的模型與推理強度。此次目標變更未送出。請查看聊天後再試一次。",
         "pauseUnconfirmed": "Codex 已停止執行，但尚未確認目標已暫停。請先確認目標狀態再繼續。",
+        "workloadUnconfirmed": "Codex 已接受停止要求。Topo 無法確認所有背景工作是否都已結束。請檢查是否仍有指令在執行，再繼續操作。",
         "stopUnconfirmed": "Codex 無法確認「停止」操作。請先查看聊天再繼續。",
         "noGoal": "此聊天中 Codex 沒有可變更的目標。請輸入 /goal 並接上目標內容來設定。"
       },
@@ -25918,9 +25919,9 @@
           "archive": "封存",
           "delete": "刪除",
           "merged": "刪除已合併的工作區",
-          "mergedDescription": "所有工作區變更都已包含在已合併的 PR 中。",
+          "mergedDescription": "所有變更都已包含在已合併的 PR 中，或已透過壓縮合併或變基納入基底分支。",
           "unchanged": "刪除未變更的工作區",
-          "unchangedDescription": "沒有預設分支以外的提交，也沒有未提交的編輯。",
+          "unchangedDescription": "沒有未提交的變更，也沒有領先基底分支的提交。包含未經 PR 的快轉合併。",
           "inactiveCleanUp": "清理閒置的工作區",
           "inactive": "刪除閒置的工作區",
           "automationRuns": "刪除執行已結束的自動化工作區",
@@ -26030,6 +26031,7 @@
           "delete": "刪除",
           "automatic": "自動",
           "pullRequest": "PR",
+          "defaultBranch": "預設分支",
           "inactiveDescription": "數天沒有活動。",
           "stale": "過時",
           "days": "天",
@@ -28398,6 +28400,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub 傳回的項目中，沒有任何項目與 Topo 中選取的存放庫相符。"
+    },
     "layout": {
       "board": "看板",
       "roadmap": "路線圖",

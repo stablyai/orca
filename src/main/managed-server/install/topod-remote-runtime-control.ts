@@ -30,6 +30,7 @@ import {
   parseTopodReadinessWaitOutput
 } from './topod-remote-readiness-wait'
 import type { TopodHostTransport } from './topod-host-transport'
+import { prepareTopodLaunchSshAuth } from './topod-ssh-auth-sock'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
   execCommand,
@@ -179,11 +180,14 @@ export async function launchTopodAndAwaitReadiness(
       )
     )
   } else {
+    const launchDetach = target.conn.topodLaunchDetach ?? 'nohup'
+    const authSock = await prepareTopodLaunchSshAuth(target, spec.userDataDir)
     const launchCommand = topodLaunchCommand(
       target.host,
       spec,
-      target.conn.topodLaunchDetach ?? 'nohup',
-      (await target.conn.topodLaunchEnv?.({ fullVersion: spec.fullVersion })) ?? []
+      launchDetach,
+      (await target.conn.topodLaunchEnv?.({ fullVersion: spec.fullVersion })) ?? [],
+      authSock.options
     )
     let launchOutput: string
     try {
@@ -197,6 +201,8 @@ export async function launchTopodAndAwaitReadiness(
           'launched',
           parseLaunchMarkerPid(error.stdout, TOPOD_LAUNCH_SPAWNED_MARKER)
         )
+      } else {
+        await authSock.handleLaunchError(error, target)
       }
       throw error
     }
@@ -211,6 +217,7 @@ export async function launchTopodAndAwaitReadiness(
         parseLaunchMarkerPid(launchOutput, TOPOD_LAUNCH_SPAWNED_MARKER)
       )
     }
+    await authSock.handleDeferred(outputLines, target, spec.userDataDir)
   }
   const deadline = Date.now() + (target.readinessTimeoutMs ?? TOPOD_STARTUP_READINESS_TIMEOUT_MS)
   const sleep = target.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)))

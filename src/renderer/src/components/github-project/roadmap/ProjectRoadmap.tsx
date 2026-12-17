@@ -7,6 +7,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import ProjectGroupHeader from '../ProjectGroupHeader'
 import ProjectRoadmapBar from './ProjectRoadmapBar'
 import { ProjectTitleCell } from '../cells/ProjectCellIdentity'
+import type { VisibleProjectTable } from '../view/project-row-filtering'
 import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
 import { formatRoadmapTick } from './roadmap-tick-format'
 import { loadRoadmapZoom, saveRoadmapZoom } from './roadmap-zoom-preference'
@@ -22,10 +23,7 @@ import {
   type RoadmapTick,
   type RoadmapZoom
 } from '../../../../../shared/github/projects/project-roadmap-timeline'
-import type {
-  GitHubProjectRow,
-  GitHubProjectTable
-} from '../../../../../shared/github/projects/project-types'
+import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
 
 const LABEL_WIDTH_PX = 280
 const LANE_HEIGHT_PX = 36
@@ -33,7 +31,7 @@ const TICK_WIDTH_PX: Record<RoadmapZoom, number> = { month: 148, quarter: 128, y
 const ZOOMS: RoadmapZoom[] = ['month', 'quarter', 'year']
 
 type Props = {
-  table: GitHubProjectTable
+  table: VisibleProjectTable
   onOpenDialog?: (row: GitHubProjectRow) => void
   /** Rendered instead of the timeline when the view has no field to place
    *  items on — the caller supplies the table list so the items stay usable. */
@@ -140,7 +138,7 @@ export default function ProjectRoadmap({
   }
 
   if (table.rows.length === 0) {
-    return <ProjectItemsEmptyState filter={view.filter} />
+    return <ProjectItemsEmptyState table={table} />
   }
 
   const undatedCount = table.rows.length - spans.size

@@ -511,7 +511,6 @@
       "durationSeconds": "{{seconds}} 秒",
       "edited": "编辑了",
       "editing": "正在编辑",
-      "exitCode": "退出码 {{exitCode}}",
       "fetched": "获取了",
       "fetching": "正在获取",
       "listed": "列出了",
