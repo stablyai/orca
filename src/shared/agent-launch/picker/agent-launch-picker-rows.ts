@@ -108,10 +108,16 @@ export function buildNewTabAgentMenuRows(args: {
   }
   const runnable: TuiAgent[] = []
   const unavailable = new Map<TuiAgent, ChatUnavailableReason>()
-  const chatAgents = filterEnabledTuiAgents(args.chatAgents, settings?.disabledTuiAgents)
   const canOpen = (agent: TuiAgent): boolean =>
     (managedAgentPolicy ? chatProgramInstalled : chatProgramOffered)(args.chatProgram(agent)) ||
     (args.chatProgram(agent) === 'unknown' && installed.includes(agent))
+  const rawChatAgents = filterEnabledTuiAgents(args.chatAgents, settings?.disabledTuiAgents)
+  const chatAgents = managedAgentPolicy
+    ? rawChatAgents.filter(
+        (agent) =>
+          deviceAllowsAgent(agent) && canOpen(agent) && args.hostChatAnswer(agent) === 'yes'
+      )
+    : rawChatAgents
   // Only uninstalled programs: an unreadable one stays a failed check, never an install prompt.
   const needsSetup = (agent: TuiAgent): boolean =>
     !managedAgentPolicy &&
@@ -122,12 +128,6 @@ export function buildNewTabAgentMenuRows(args: {
     ['missing', 'installable'].includes(args.chatProgram(agent))
   const chatToo = new Set<TuiAgent>()
   for (const agent of chatAgents) {
-    if (
-      managedAgentPolicy &&
-      (!deviceAllowsAgent(agent) || !canOpen(agent) || args.hostChatAnswer(agent) !== 'yes')
-    ) {
-      continue
-    }
     // A refused chat-only install is not this host's agent, so the install-first fallback stays.
     const chatOnly =
       args.includeChatOnlyInstalled === true &&

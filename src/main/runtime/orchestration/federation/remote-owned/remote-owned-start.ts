@@ -10,8 +10,8 @@ import {
   ORCHESTRATION_WORKER_SURFACE_PERMISSION_RUNTIME_CAPABILITY as SURFACE_PERMISSION
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
-import { workerStartParent } from '../../../rpc/methods/orchestration/worker/start/worker-chat-permission'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { workerStartParent } from '../../../rpc/methods/orchestration/worker/start/worker-chat-permission'
 import { refuseWorkerSurfaceSelection } from '../../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
 import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
