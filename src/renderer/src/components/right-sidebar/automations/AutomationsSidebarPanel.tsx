@@ -8,11 +8,12 @@ import {
 } from '@/components/automations/LazyAutomationsPageEditorDialog'
 import { AutomationOwnerConflictNotice } from '@/components/automations/hosts/AutomationOwnerConflictNotice'
 import { automationSidebarRows } from './automation-sidebar-rows'
+import { automationSidebarFailedHosts } from './automation-sidebar-state'
 
 /** Lists the user's automations beside the chat; the shared editor dialog does create and edit. */
 export default function AutomationsSidebarPanel(): React.JSX.Element {
   const t = useTranslate()
-  const controller = useAutomationsPageController()
+  const controller = useAutomationsPageController({ processPendingNavigation: false })
   const { list, local, destination, editorActions, managementActions, pageRefresh } = controller
   const { ownerAction, setOwnerAction } = local
   const rows = automationSidebarRows(list.sortedListItems)
@@ -48,6 +49,29 @@ export default function AutomationsSidebarPanel(): React.JSX.Element {
             </Button>
           </div>
         ) : null}
+        {automationSidebarFailedHosts(list.hostCatalog.entries).map((entry) => (
+          <div
+            key={entry.stableKey}
+            className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground"
+          >
+            <span>
+              {t(
+                'automations.sidebar.hostLoadFailed',
+                'Unable to load automations from {{host}}.',
+                {
+                  host: entry.label
+                }
+              )}
+            </span>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => list.hostCatalog.recover('retry', entry)}
+            >
+              {t('automations.sidebar.retry', 'Retry')}
+            </Button>
+          </div>
+        ))}
         {ownerAction?.notice ? (
           <AutomationOwnerConflictNotice
             notice={ownerAction.notice}
