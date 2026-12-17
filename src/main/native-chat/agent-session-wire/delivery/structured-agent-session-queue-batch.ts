@@ -16,6 +16,7 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
+import { bindLiveBatchTurn } from '../providers/structured-agent-session-dispatch-input'
 import { openForWrite } from '../operations/structured-agent-session-send-preparation'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
@@ -127,6 +128,7 @@ export function sendAllQueuedStructuredAgentMessages(
           }
         }
       }
+      bindLiveBatchTurn(ctx.journal, clientMessageId, batch.liveTurnId)
       await ctx.journal.appendQueueBatch(
         batch,
         clientMessageId,

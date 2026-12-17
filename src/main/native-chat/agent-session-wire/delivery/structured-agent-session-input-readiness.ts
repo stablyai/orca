@@ -86,7 +86,7 @@ export async function assertStructuredAgentSessionInputReady(input: {
   sessionId: string
   session: StructuredAgentSessionHostSession
   binding: StructuredAgentSessionProviderChild
-  next: AgentJournalSubmission
+  next: AgentJournalSubmission & { liveTurnId?: string }
   disposed: boolean
   signal?: AbortSignal
 }): Promise<void> {

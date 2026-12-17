@@ -29,6 +29,7 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { admitOutcomeFormat1 } from '../../../agent-session-journal/outcomes/journal-outcome-format-1'
 import { leaveUnfinishedWork } from './structured-agent-session-leftover-settlement.test-fixture'
 
 let rig: QueuedMessageTestRig | undefined
@@ -80,6 +81,20 @@ async function snapshot(): Promise<AgentSessionQueueBatch> {
 
 function sendAll(batch: AgentSessionQueueBatch, clientMessageId = hostTestOperationId()) {
   return batchRequest(rig!, batch, clientMessageId)()
+}
+
+// The previous Orca refuses a chat holding any submission key its format-1 schema lacks.
+const PREVIOUS_ORCA_KEYS =
+  'acceptedSequence clientMessageId dispatchState fence handoverRecorded origin payloadFingerprint providerItemId queuedMessageId reason resolvedAt submittedAt submittedSequence'
+async function expectPreviousOrcaOpens(id: string) {
+  const sql = 'SELECT payload_json AS json FROM journal_submission_attempts WHERE message_id=?'
+  const json = String(
+    await withTestAgentSessionDatabase(rig!.root, (db) => db.prepare(sql).get(id)!.json)
+  )
+  expect(Object.keys(JSON.parse(json)).sort().join(' ')).toBe(PREVIOUS_ORCA_KEYS)
+  const key = JSON.stringify(id)
+  const record = { field: 'submissions', key, deleted: false, json: `[${key},${json}]` }
+  expect(admitOutcomeFormat1(record)).not.toBe('unknown')
 }
 
 async function liveBatch(liveTurnId = 'running-turn') {
@@ -177,10 +192,7 @@ it.each(['idle', 'live'])('%s keeps uncertain batches consumed on replay', async
   if (mode === 'idle') {
     await finish()
   }
-  rig!.dispatch.mockResolvedValueOnce({
-    state: 'unknown',
-    reason: 'fixture acknowledgement lost'
-  })
+  rig!.dispatch.mockResolvedValueOnce({ state: 'unknown', reason: 'fixture acknowledgement lost' })
   const batch = mode === 'idle' ? await snapshot() : await liveBatch()
   const id = hostTestOperationId()
   expect(await sendAll(batch, id)).toMatchObject({ ok: true })
@@ -456,16 +468,7 @@ it.each([
   expect(await journal().queuedMessages.list()).toEqual(before)
 })
 
-it.each([
-  'ended',
-  'changed',
-  'provider changed',
-  'replacement',
-  'refused',
-  'lost',
-  'Pi settling',
-  'Pi retry'
-])(
+it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi retry'.split(','))(
   'keeps an admitted batch bound through enqueue when the turn or reply is %s',
   async (scenario) => {
     const finish = await seedQueue(['one', 'two'].map(hostTestMessage))
@@ -498,12 +501,8 @@ it.each([
           request: () => new Promise(() => {}),
           send: async () => {
             writes.push('prompt')
-            turns.receive({
-              type: 'response',
-              command: 'prompt',
-              success: false,
-              error: 'No API key found for Pi'
-            })
+            const error = 'No API key found for Pi'
+            turns.receive({ type: 'response', command: 'prompt', success: false, error })
             turns.receive({ type: 'agent_settled' })
           },
           settled: (_, outcome) => settled.resolve(outcome),
@@ -555,7 +554,7 @@ it.each([
       )
     })
     expect(await sendAll(batch, id)).toMatchObject({ ok: true })
-    expect(await rig!.submission(id)).toMatchObject({ liveTurnId: batch.liveTurnId })
+    await expectPreviousOrcaOpens(id)
     const lost = scenario === 'lost'
     await eventually(async () =>
       expect(await rig!.submission(id)).toMatchObject(

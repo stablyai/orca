@@ -11,7 +11,11 @@ import type { CodexSession } from '../../../../codex/structured/session-lifecycl
 import { structuredMessageSteeringOptionsDiffer } from '../../../../../shared/agent-session/options/codex-message-compiler'
 import { combinedQueueBody } from '../../../agent-session-journal/journal-domain-queue-batch-body'
 import { MAX_PROMPT_BYTES } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { batchRequest, openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
+import {
+  batchRequest,
+  openBatchTurn,
+  queueBatchCards
+} from './structured-agent-session-queue-batch.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import {
@@ -112,28 +116,9 @@ it.each([2, 51])(
       await openBatchTurn(rig)
       const journal = rig.journal()
       const messageIds = Array.from({ length: count }, () => hostTestOperationId())
-      for (const messageId of messageIds) {
-        await journal.queuedMessages.insert({
-          messageId,
-          body: hostTestMessage(messageId),
-          deliveryMode: 'queue',
-          unattended: false
-        })
-      }
-      const page = await rig.host.history({ sessionId: SESSION, direction: 'tail' })
-      if (!page.ok) {
-        throw new Error('history refused')
-      }
+      const { revision } = await queueBatchCards(rig, messageIds)
       const id = hostTestOperationId()
-      const request = batchRequest(
-        rig,
-        {
-          liveTurnId: 'running-turn',
-          revision: page.page.queuedMessages![0]!.batchRevision!,
-          messageIds
-        },
-        id
-      )
+      const request = batchRequest(rig, { liveTurnId: 'running-turn', revision, messageIds }, id)
       const writes = vi.spyOn(journal, 'write')
       rig.dispatch.mockClear()
       rig.cancelTurn.mockClear()
@@ -169,6 +154,7 @@ it.each([2, 51])(
   }
 )
 
+const CHILD = { closing: false, stopping: false, acquisitionGeneration: 'generation-1', fence: 1 }
 it.each([51, 510])(
   'skips decoding and hashing %i cards for stale or unavailable turns',
   async (count) => {
@@ -177,23 +163,8 @@ it.each([51, 510])(
       await openBatchTurn(rig)
       const journal = rig.journal()
       const messageIds = Array.from({ length: count }, () => hostTestOperationId())
-      for (const messageId of messageIds) {
-        await journal.queuedMessages.insert({
-          messageId,
-          body: hostTestMessage(messageId),
-          deliveryMode: 'queue',
-          unattended: false
-        })
-      }
-      const page = await rig.host.history({ sessionId: SESSION, direction: 'tail' })
-      if (!page.ok) {
-        throw new Error('history refused')
-      }
-      const batch = {
-        revision: page.page.queuedMessages![0]!.batchRevision!,
-        messageIds,
-        liveTurnId: 'running-turn'
-      }
+      const { revision } = await queueBatchCards(rig, messageIds)
+      const batch = { revision, messageIds, liveTurnId: 'running-turn' }
       const { sessions } = rig.host.collaboratorsForTests()
       const authority = captureHostStructuredAgentSessionWork(
         { store: rig.store, sessions },
@@ -208,6 +179,7 @@ it.each([51, 510])(
       await withTestAgentSessionDatabase(rig.root, (db) => {
         const decoded = vi.spyOn(queueRows, 'readJournalDomainQueueRow')
         const hashed = vi.spyOn(sends, 'agentSessionSendBodyFingerprint')
+        const reads = () => [decoded.mock.calls.length, hashed.mock.calls.length]
         const admit = (request: typeof batch, ready = true) =>
           admitJournalQueueBatch(
             db,
@@ -223,13 +195,7 @@ it.each([51, 510])(
               send: {
                 ...authority,
                 live: {
-                  child: {
-                    ready,
-                    closing: false,
-                    stopping: false,
-                    acquisitionGeneration: 'generation-1',
-                    fence: 1
-                  },
+                  child: { ...CHILD, ready },
                   steering: { kind: 'other' }
                 }
               }
@@ -238,14 +204,11 @@ it.each([51, 510])(
           )
         expect(() => admit({ ...batch, liveTurnId: 'stale' })).toThrow()
         expect(() => admit(batch, false)).toThrow()
-        expect([decoded.mock.calls.length, hashed.mock.calls.length]).toEqual([0, 0])
+        expect(reads()).toEqual([0, 0])
         expect(() => admit({ ...batch, revision: 'stale' })).toThrow()
         expect(() => admit({ ...batch, messageIds: messageIds.toReversed() })).toThrow()
         expect(admit(batch).rows).toHaveLength(count)
-        expect([decoded.mock.calls.length, hashed.mock.calls.length]).toEqual([
-          3 * count,
-          3 * count + 1
-        ])
+        expect(reads()).toEqual([3 * count, 3 * count + 1])
       })
     } finally {
       vi.restoreAllMocks()

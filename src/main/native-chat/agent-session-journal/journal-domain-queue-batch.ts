@@ -267,7 +267,6 @@ export function admitJournalQueueBatch(
     clientMessageId,
     fence,
     origin: 'client',
-    ...(batch.liveTurnId !== undefined ? { liveTurnId: batch.liveTurnId } : {}),
     handoverRecorded: true,
     queuedMessageId: firstSingle ? firstRun.cards[0]!.messageId : `queue-batch:${clientMessageId}`,
     body,

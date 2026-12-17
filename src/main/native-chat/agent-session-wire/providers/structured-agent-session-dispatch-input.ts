@@ -2,6 +2,7 @@ import { StructuredAgentSessionInputNotAdmitted } from '../delivery/structured-a
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structured-agent-session-input-admission'
 
@@ -46,6 +47,28 @@ export function liveInputNotDelivered() {
 
 export function refuseLiveInput(): never {
   throw new StructuredAgentSessionInputNotAdmitted(liveInputNotDelivered())
+}
+
+// Never stored: every journal open returns an unhanded queued send to its cards.
+const liveBatchTurns = new WeakMap<AgentSessionJournal, Map<string, string>>()
+
+export function bindLiveBatchTurn(journal: AgentSessionJournal, id: string, turnId?: string) {
+  if (turnId !== undefined) {
+    liveBatchTurns.set(journal, (liveBatchTurns.get(journal) ?? new Map()).set(id, turnId))
+  }
+}
+
+/** A live batch keeps its turn until its handover starts or it is rejected; a throw keeps it queued. */
+export async function withLiveBatchTurn<T, S extends { clientMessageId: string }>(
+  journal: AgentSessionJournal,
+  submission: S,
+  run: (submission: S & { liveTurnId?: string }) => Promise<T>
+): Promise<T> {
+  const bound = liveBatchTurns.get(journal)
+  const liveTurnId = bound?.get(submission.clientMessageId)
+  const result = await run(liveTurnId === undefined ? submission : { ...submission, liveTurnId })
+  bound?.delete(submission.clientMessageId)
+  return result
 }
 
 export function assertLiveInputTurn(

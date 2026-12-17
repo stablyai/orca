@@ -1,7 +1,9 @@
-import { batchRequest } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queue-batch.test-fixture'
+import {
+  batchRequest,
+  queueBatchCards
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queue-batch.test-fixture'
 import {
   HOST_TEST_SESSION,
-  hostTestMessage,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { tmpdir } from 'node:os'
@@ -353,24 +355,12 @@ it.each(['before', 'after', 'failed', 'model'])(
       agent.fail(r, -32603, 'Unknown model', { details: 'Unknown ACP model: other' })
     )
     const messageIds = [hostTestOperationId(), hostTestOperationId()]
-    for (const messageId of messageIds) {
-      await rig.journal().queuedMessages.insert({
-        messageId,
-        body: hostTestMessage(messageId),
-        deliveryMode: 'queue',
-        unattended: false,
-        ...(model ? { options: { model: 'other' } } : {})
-      })
-    }
-    const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
-    if (!history.ok) {
-      throw new Error('missing history')
-    }
-    const turn = history.page.items.find((i) => i.body.kind === 'turn')?.body
+    const options = model ? { options: { model: 'other' } } : {}
+    const { page, revision } = await queueBatchCards(rig, messageIds, options)
+    const turn = page.items.find((i) => i.body.kind === 'turn')?.body
     if (turn?.kind !== 'turn') {
       throw new Error('missing turn')
     }
-    const revision = history.page.queuedMessages![0]!.batchRevision!
     const id = hostTestOperationId()
     expect(
       await batchRequest(rig, { liveTurnId: turn.turnId, revision, messageIds }, id)()
