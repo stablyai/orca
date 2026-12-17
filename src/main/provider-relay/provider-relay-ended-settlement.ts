@@ -1,5 +1,8 @@
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { currentPlacement } from './provider-relay-placed-records'
+import { providerRelayInstanceClient } from './provider-relay-instance-signals'
+import { providerRelayRoute } from './provider-relay-route'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import {
   forgetKeptProviderRelay,
@@ -9,6 +12,7 @@ import {
   keptProviderRelayAttachable,
   keptProviderRelayOutstanding,
   keptProviderRelayUnread,
+  lookupProviderRelayInstance,
   type KeptProviderRelay
 } from './provider-relay-launch-inventory'
 import {
@@ -17,13 +21,46 @@ import {
   providerRelayRebinding
 } from './provider-relay-kept-rebind'
 import { captureProviderRelayObservation } from './provider-relay-ownership'
-import { providerRelayRunGate, type ProviderRelayRunLiveness } from './provider-relay-run-liveness'
+import {
+  providerRelayRunGate,
+  type ProviderRelayRunLiveness,
+  type ProviderRelayRunRecord
+} from './provider-relay-run-liveness'
 import {
   providerRelayAgentShared,
   sharedProviderRelayPartEnded
 } from './provider-relay-shared-agents'
 
 const SETTLE_LIST_TIMEOUT_MS = 3_000
+
+/** Observe the previous run without placing or consuming its retained output. */
+export async function endedProviderRelayReplay(
+  record: ProviderRelayRunRecord
+): Promise<string | null> {
+  const route = providerRelayRoute()
+  const placement = currentPlacement(record)
+  if (!route || placement?.kind !== 'relayed') {
+    return null
+  }
+  const {
+    daemon: { instance },
+    relayId
+  } = placement
+  const client = await providerRelayInstanceClient(route.all, instance, SETTLE_LIST_TIMEOUT_MS)
+  const listed =
+    client && (await lookupProviderRelayInstance(client, instance, relayId, true, true))
+  const info = listed?.info
+  if (
+    !listed?.sameStart ||
+    !listed.fresh ||
+    !info ||
+    !info.exit ||
+    !keptProviderRelayAttachable(info, listed.reportsOutputEnded, instance)
+  ) {
+    return null
+  }
+  return JSON.stringify([instance, relayId, info.ackedSeq, info.nextSeq])
+}
 
 async function verifySingleRelay(
   chatKey: string,

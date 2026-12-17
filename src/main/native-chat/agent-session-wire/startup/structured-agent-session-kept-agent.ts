@@ -9,6 +9,8 @@ import {
   providerRelayRunLiveness,
   withProviderRelayRebind
 } from '../../../provider-relay/app-provider-relays'
+import { endedProviderRelayReplay } from '../../../provider-relay/provider-relay-ended-settlement'
+import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import { settleGoneStructuredAgentSessionGeneration } from '../host/structured-agent-session-conversation-open'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
@@ -22,6 +24,36 @@ type StartKeptAgent = (
   context: StructuredAgentSessionAttachContext,
   sessionId: string
 ) => Promise<StructuredAgentSessionResumeOutcome>
+
+export async function stalledKeptAgentReplay(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string,
+  startedFor: string,
+  lock: StructuredAgentSessionAttachLock
+): Promise<boolean> {
+  const session = context.sessions.get(sessionId)
+  const ended = session?.lastEndedChild
+  if (!session || session.child || !ended?.endedBeforeAcquire || ended.startedFor !== startedFor) {
+    return false
+  }
+  const record = context.deps.store.getRecord(sessionId)
+  const cursor = record && (await lock.wait(endedProviderRelayReplay(record)))
+  if (!cursor) {
+    return false
+  }
+  return lock.commit(async () => {
+    if (
+      context.sessions.get(sessionId) !== session ||
+      session.child ||
+      session.lastEndedChild !== ended
+    ) {
+      return true
+    }
+    const prior = session.endedReplay
+    session.endedReplay = { startedFor, cursor }
+    return prior?.startedFor === startedFor && prior.cursor === cursor
+  })
+}
 
 /** Reattaches the agent the terminal host kept running for this chat while Orca was closed. */
 export async function rebindKeptStructuredAgentSessionAgent(
