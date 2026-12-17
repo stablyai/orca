@@ -26,7 +26,7 @@ export type HeldInput = {
 
 export type QuiesceTabsFailure = {
   readonly windowKey: string
-  readonly reason: 'release_timeout' | 'draft_flush_incomplete'
+  readonly reason: 'release_timeout' | 'draft_flush_incomplete' | 'unclaimed_panel'
 }
 
 /** Quiesce each live window that holds some of `tabIds` now (§6.1 step 2): only their panes hold input. */
@@ -34,7 +34,8 @@ export async function quiesceTabs(
   ctx: GroupTransferContext,
   ws: WorkspaceIdentity,
   tabIds: readonly string[],
-  skipWindows: ReadonlySet<string>
+  skipWindows: ReadonlySet<string>,
+  returningWindowKey?: string
 ): Promise<
   HeldInput & {
     readonly transfers: { windowKey: string; transferId: string }[]
@@ -44,6 +45,10 @@ export async function quiesceTabs(
   const { state, ports } = ctx
   const read = state.readWorkspace
   const sources = new Set(tabIds.map((tabId) => ownerOfTab(state, read, ws, tabId)))
+  // A paired host may be offline, leaving no tab ids to identify the source.
+  if (returningWindowKey) {
+    sources.add(returningWindowKey)
+  }
   const byPty = new Map<string, MainHeldPtyInputSegment[]>()
   const transfers: { windowKey: string; transferId: string }[] = []
   const failedSources: QuiesceTabsFailure[] = []
@@ -59,7 +64,12 @@ export async function quiesceTabs(
       try {
         const response = await ports.windows.requestRelease(
           windowKey,
-          { transferId, workspaces: [ws], tabIds },
+          {
+            transferId,
+            workspaces: [ws],
+            tabIds,
+            ...(windowKey === returningWindowKey ? { returningTabWindow: true } : {})
+          },
           ctx.quiesceTimeoutMs
         )
         if (!response) {
@@ -82,7 +92,13 @@ export async function quiesceTabs(
             settleHeldPtyInput(segments, false)
           }
         }
-        if (response.flushIncomplete && ports.windows.isLive(windowKey)) {
+        if (
+          windowKey === returningWindowKey &&
+          response.unclaimedPanel &&
+          ports.windows.isLive(windowKey)
+        ) {
+          failedSources.push({ windowKey, reason: 'unclaimed_panel' })
+        } else if (response.flushIncomplete && ports.windows.isLive(windowKey)) {
           failedSources.push({ windowKey, reason: 'draft_flush_incomplete' })
         }
       } catch {
@@ -108,6 +124,9 @@ export function reportQuiesceTabsFailure(
     ...failedSources.map((failure) => failure.windowKey),
     ...transfers.map((transfer) => transfer.windowKey)
   ])
+  if (reason === 'unclaimed_panel') {
+    sources.add(targetWindowKey)
+  }
   for (const source of sources) {
     if (ctx.ports.windows.isLive(source)) {
       ctx.ports.windows.sendMoveFailed(source, {

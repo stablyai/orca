@@ -2,6 +2,16 @@ import type { ClaimResult } from '../../../../../shared/window-ownership/window-
 
 // Main cannot see a desktop-only tab added after it selected the group's tabs.
 const moving = new Map<string, Set<string>>()
+let returning = false
+
+// A tab window closes on a successful return. Only an abort or teardown releases its hold.
+export function setTabWindowReturning(value: boolean): void {
+  returning = value
+}
+
+export function isTabWindowReturning(): boolean {
+  return returning
+}
 
 export function isTabGroupMoving(worktreeId: string, groupId: string): boolean {
   return moving.get(worktreeId)?.has(groupId) ?? false

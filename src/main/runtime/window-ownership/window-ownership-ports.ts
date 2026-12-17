@@ -37,6 +37,7 @@ export type MainOwnershipReleaseResponse = {
   readonly transferId: string
   readonly heldInput: Readonly<Record<string, readonly MainHeldPtyInputSegment[]>>
   readonly flushIncomplete?: boolean
+  readonly unclaimedPanel?: true
 }
 
 export type OpenOwnedWindowRequest = {

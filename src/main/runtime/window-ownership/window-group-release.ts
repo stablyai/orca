@@ -232,6 +232,7 @@ export async function executeGroupRelease(
     if (params.beforeCommit && !params.beforeCommit()) {
       return false
     }
+    const returningWindow = params.reason === 'release' && !params.item
     const held = params.skipQuiesce
       ? {
           byPty: new Map(),
@@ -239,7 +240,13 @@ export async function executeGroupRelease(
           transfers: [],
           failedSources: []
         }
-      : await quiesceTabs(ctx, ws, tabsOf(), new Set())
+      : await quiesceTabs(
+          ctx,
+          ws,
+          tabsOf(),
+          new Set(),
+          returningWindow ? params.windowKey : undefined
+        )
     if (held.failedSources.length > 0) {
       finishHeld(ctx, held, held.transfers, false)
       reportQuiesceTabsFailure(
@@ -262,21 +269,28 @@ export async function executeGroupRelease(
       if (params.beforeCommit && !params.beforeCommit()) {
         return false
       }
-      // Unknown layout (a paired host offline) or empty groups: the claims drop and nothing moves.
-      committed =
-        claims.length === 0
-          ? { ok: true }
-          : ports.layout.readWorkspace?.(ws) && tabIds.length > 0
-            ? await moveBack(ctx, ws, tabIds, held, params.reason, commitExtra)
-            : await runCommit(
-                ctx,
-                ws,
-                null,
-                (windows) => releaseWindowClaims(windows, params.windowKey, params.item),
-                held,
-                params.reason,
-                commitExtra
-              )
+      const releaseClaims = () =>
+        runCommit(
+          ctx,
+          ws,
+          null,
+          (windows) => releaseWindowClaims(windows, params.windowKey, params.item),
+          held,
+          params.reason,
+          commitExtra
+        )
+      if (claims.length === 0) {
+        committed = { ok: true }
+      } else if (ports.layout.readWorkspace?.(ws) && tabIds.length > 0) {
+        committed = await moveBack(ctx, ws, tabIds, held, params.reason, commitExtra)
+        // Empty splits have no tab ids for moveBack to visit, but still keep the window open.
+        if (committed.ok && returningWindow && claimsOf().length > 0) {
+          committed =
+            tabsOf().length === 0 ? await releaseClaims() : { ok: false, code: 'commit_failed' }
+        }
+      } else {
+        committed = await releaseClaims()
+      }
     } finally {
       finishHeld(ctx, held, held.transfers, committed.ok)
     }

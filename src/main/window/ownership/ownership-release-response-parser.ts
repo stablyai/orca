@@ -88,7 +88,8 @@ export function parseOwnershipReleaseResponse(
   return {
     transferId,
     heldInput,
-    ...(flushIncomplete ? { flushIncomplete: true } : {})
+    ...(flushIncomplete ? { flushIncomplete: true } : {}),
+    ...(raw.unclaimedPanel === true ? { unclaimedPanel: true } : {})
   }
 }
 

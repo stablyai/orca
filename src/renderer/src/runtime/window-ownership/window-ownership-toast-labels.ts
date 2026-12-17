@@ -42,6 +42,12 @@ export function resolveWorkspaceIdentityLabel(workspaceIdentity: WorkspaceIdenti
 }
 
 export function moveFailedMessage(notice: OwnershipMoveFailedNotice): string {
+  if (notice.reason === 'unclaimed_panel') {
+    return translate(
+      'tabWindow.closePanelsFirst',
+      'Close the plugin panel tabs in the separate window before moving its tabs back.'
+    )
+  }
   if (notice.reason === 'no_active_workspace') {
     return translate(
       'window.ownership.moveFailedNoActiveWorkspace',
