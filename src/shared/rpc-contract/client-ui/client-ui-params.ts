@@ -30,6 +30,7 @@ import {
   omitUndefinedValues,
   tolerateUnknownValues
 } from './ui-update-value-tolerance-params'
+import { BotSidebarTabsParam } from './bot-sidebar-tabs-params'
 
 export const NullableString = lazyZodSchema(() => z.string().nullable())
 
@@ -158,6 +159,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       hideBotCreatedWorkspaces: z.boolean().optional(),
       botSidebarView: BotSidebarViewParam.optional(),
       botsVisibleHostIds: z.array(z.string()).nullable().optional(),
+      botSidebarTabs: BotSidebarTabsParam.optional(),
       botChatFolds: z.record(z.string(), z.enum(['open', 'folded'])).optional(),
       botItemActivityMarks: BotItemActivityMarksParam.optional(),
       activityMarkSeeds: StringArray.optional(),

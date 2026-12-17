@@ -1,10 +1,15 @@
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
+import {
+  isEntryVisibleInBotSidebarTab,
+  selectBotSidebarTab
+} from '../../../../shared/bots/bot-sidebar-tabs'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
+import { canHidePoppedOut, isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
@@ -118,11 +123,7 @@ export function setBotSidebarSearchHasQuery(hasQuery: boolean): void {
   sidebarSearchHasQuery = hasQuery
 }
 
-/**
- * Whether Cmd+K may reveal this entry: the sidebar shows an unfolded Bots section, the entry is listed under
- * the current view options, and the sidebar's own search isn't showing results. When false, nothing changes.
- */
-export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
+function canRevealBotSidebarEntryIgnoringTab(entry: RevealableEntry): boolean {
   const state = useAppStore.getState()
   return (
     state.sidebarOpen &&
@@ -143,6 +144,20 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
     ) &&
     botSidebarHostShown(entry.hostId, state.botsVisibleHostIds, isSharedBotHost) &&
     !sidebarSearchHasQuery
+  )
+}
+
+/**
+ * Whether Cmd+K may reveal this entry: the sidebar shows an unfolded Bots section, the entry is listed under
+ * the current view options, and the sidebar's own search isn't showing results. When false, nothing changes.
+ */
+export function canRevealBotSidebarEntry(entry: RevealableEntry, sidebarKey?: string): boolean {
+  const state = useAppStore.getState()
+  return (
+    canRevealBotSidebarEntryIgnoringTab(entry) &&
+    (!isMainWindow() ||
+      sidebarKey === undefined ||
+      isEntryVisibleInBotSidebarTab(state.botSidebarTabs, sidebarKey))
   )
 }
 
@@ -195,7 +210,7 @@ export function revealBotSidebarRowAfterOpen({
     generation === currentBotPaletteGeneration() && performance.now() < deadline
   const eligible = (): boolean => {
     const entry = readEntry()
-    return entry !== null && canRevealBotSidebarEntry(entry)
+    return entry !== null && canRevealBotSidebarEntryIgnoringTab(entry)
   }
   const wait = (): void => {
     if (!live()) {
@@ -205,10 +220,26 @@ export function revealBotSidebarRowAfterOpen({
       requestAnimationFrame(wait)
       return
     }
+    if (!eligible()) {
+      return
+    }
+    // Only the main sidebar applies tab filtering; never reset tabs from a popped-out bot window.
+    if (
+      isMainWindow() &&
+      !isEntryVisibleInBotSidebarTab(useAppStore.getState().botSidebarTabs, sidebarKey)
+    ) {
+      appStoreActions.setBotSidebarTabs((current) => selectBotSidebarTab(current, null))
+    }
     revealBotSidebarRow({
       sidebarKey,
       // Checked right before the unfold and in each deferred frame: nothing changes once any fails.
-      isCurrent: () => live() && destinationTabHasFocus(destinationTabId) && eligible(),
+      isCurrent: () =>
+        live() &&
+        destinationTabHasFocus(destinationTabId) &&
+        (() => {
+          const entry = readEntry()
+          return entry !== null && canRevealBotSidebarEntry(entry, sidebarKey)
+        })(),
       focusName: false
     })
   }

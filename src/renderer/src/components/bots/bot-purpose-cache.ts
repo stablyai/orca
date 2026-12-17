@@ -26,6 +26,20 @@ export function setBotPurpose(key: string, purpose: string | null): void {
   publish()
 }
 
+/** Drops cached purposes for bots removed from the sidebar while keeping entries hidden by tabs. */
+export function pruneBotPurposes(liveKeys: ReadonlySet<string>): void {
+  let removed = false
+  for (const key of purposes.keys()) {
+    if (!liveKeys.has(key)) {
+      purposes.delete(key)
+      removed = true
+    }
+  }
+  if (removed) {
+    publish()
+  }
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)

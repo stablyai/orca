@@ -31,9 +31,11 @@ export function BotSidebarSectionHeader({
   newMenuOpen,
   onNewMenuOpenChange,
   canCreateGroup,
+  canCreateTab,
   onNewBot,
   onImport,
-  onNewGroup
+  onNewGroup,
+  onNewTab
 }: {
   windowScoped: boolean
   reorderable: boolean
@@ -54,9 +56,11 @@ export function BotSidebarSectionHeader({
   newMenuOpen: boolean
   onNewMenuOpenChange: (open: boolean) => void
   canCreateGroup: boolean
+  canCreateTab?: boolean
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
+  onNewTab?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -108,9 +112,11 @@ export function BotSidebarSectionHeader({
               onOpenChange={onNewMenuOpenChange}
               canCreateGroup={canCreateGroup}
               hideNewGroupWhenUnavailable={windowScoped}
+              canCreateTab={canCreateTab}
               onNewBot={onNewBot}
               onImport={onImport}
               onNewGroup={onNewGroup}
+              onNewTab={onNewTab}
             />
           </>
         )

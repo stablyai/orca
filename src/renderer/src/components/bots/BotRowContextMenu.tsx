@@ -49,6 +49,8 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from './bot-presentation'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { BotSidebarTabMenuSub } from './BotSidebarTabMenuSub'
 import { openBotSettings } from './bot-settings-open'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { useDeleteBot } from './use-delete-bot'
@@ -146,6 +148,7 @@ export function BotRowWindowMenuItems({
 }
 
 function BotSidebarRowMenuItems({
+  entryKey,
   workspaceId,
   hostId,
   isUnread,
@@ -155,6 +158,7 @@ function BotSidebarRowMenuItems({
   menuItems,
   menuFooter
 }: {
+  entryKey?: string
   workspaceId: string
   hostId: ExecutionHostId
   isUnread: boolean
@@ -174,6 +178,7 @@ function BotSidebarRowMenuItems({
         <Pencil className="size-3.5" />
         {t('bots.row.rename', 'Rename')}
       </ContextMenuItem>
+      {entryKey ? <BotSidebarTabMenuSub entryKey={entryKey} /> : null}
       {menuItems}
       <ContextMenuItem disabled={actionsDisabled} onSelect={toggleUnread}>
         {isUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
@@ -283,6 +288,7 @@ export function BotRowContextMenuBody({
   const shared = useSharedBotHostOf(bot.hostId) !== null
   return (
     <BotSidebarRowMenuItems
+      entryKey={botSidebarEntryKey(bot)}
       workspaceId={folderWorkspaceKey(home.id)}
       hostId={bot.hostId}
       isUnread={home.isUnread && !offline}
@@ -318,6 +324,7 @@ export function BotGroupContextMenuBody({
   const deleteGroup = useBotGroupDelete()
   return (
     <BotSidebarRowMenuItems
+      entryKey={botSidebarEntryKey(group)}
       workspaceId={folderWorkspaceKey(home.id)}
       hostId={LOCAL_EXECUTION_HOST_ID}
       isUnread={home.isUnread}

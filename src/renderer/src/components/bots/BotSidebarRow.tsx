@@ -27,6 +27,8 @@ export type { BotSidebarRowSelection }
 
 /** One row of the Bots section, a bot's or a group's: picture, name and time, then its newest line. */
 export type BotSidebarRowProps = {
+  /** Host-qualified bot/group key for tab membership actions. */
+  entryKey?: string
   /** The row's picture: a bot's avatar, or a group's member faces. */
   avatar: React.ReactNode
   name: string
@@ -109,6 +111,7 @@ export function BotSidebarRowPicture({
 }
 
 export function BotSidebarRow({
+  entryKey,
   avatar,
   name,
   nameMark = null,
@@ -302,6 +305,7 @@ export function BotSidebarRow({
         />
       ) : (
         <BotSidebarRowMenuContent
+          entryKey={entryKey}
           workspaceId={workspaceId}
           hostId={hostId}
           isUnread={isUnread}
