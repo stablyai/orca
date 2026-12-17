@@ -234,6 +234,36 @@ describe('tab folder placement', () => {
     expect(shape(dropped)).toEqual({ tabOrder: [b1, b2, x, u], folders: [['Build', [b1, b2, x]]] })
   })
 
+  it('puts a pane moved out to a new tab in its tab’s folder', () => {
+    const context = testContext()
+    const { model, results } = build(context, [create, create, create])
+    const [a, b, c] = tabIds(model, 3)
+    const split = build(
+      context,
+      [
+        {
+          type: 'splitPane',
+          workspace: WS,
+          tabId: b,
+          leafId: results[1]!.leafId!,
+          direction: 'vertical'
+        },
+        { type: 'setTabFolder', workspace: WS, tabIds: [a, b], folder: { name: 'F' } }
+      ],
+      model
+    )
+    const moved = build(
+      context,
+      [{ type: 'movePaneToNewTab', workspace: WS, tabId: b, leafId: split.results[0]!.leafId! }],
+      split.model
+    )
+    const fresh = moved.results[0]!.tabId!
+    expect(shape(moved.model)).toEqual({
+      tabOrder: [a, b, fresh, c],
+      folders: [['F', [a, b, fresh]]]
+    })
+  })
+
   it('treats an empty color as none', () => {
     const { context, model, folderId } = folderOfThree()
     const groupId = groups(model)[0]!.id

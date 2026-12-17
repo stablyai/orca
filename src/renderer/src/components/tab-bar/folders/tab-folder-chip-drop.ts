@@ -5,7 +5,7 @@ import type { AppState } from '@/store/types'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TabDrop } from '../../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { isTabDragData } from '../../tab-group/drag/tab-drag-data'
-import { areTabFoldersEnabled } from './tab-folders-setting'
+import { areTabFoldersEnabled } from '../../../../../shared/workspace-layout/tab-groups/tab-folder-settings'
 
 /** A rail chip as a drop target: a folder of a pane, or its ungrouped tabs (null). */
 export type TabFolderChipDropData = {

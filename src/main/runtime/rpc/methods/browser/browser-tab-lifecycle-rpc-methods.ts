@@ -2,6 +2,7 @@ import { notShared } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { selectsInList } from '../../../../bots/team-share/teammate-rules'
+import { callerTabId } from '../../../session-tabs/layout/caller-tab-folder'
 import { TabClose } from '../../../../../shared/rpc-contract/browser/browser-params'
 import {
   BrowserOpenUrlParams,
@@ -13,14 +14,23 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
     name: 'browser.tabCreate',
     ...notShared('workspace'),
     params: BrowserTabCreateParams,
-    handler: async (params, { runtime, caller, pairedDeviceId, clientKind, signal, callerScope }) =>
-      runtime.browserTabCreate(params, {
+    handler: async (
+      params,
+      { runtime, caller, pairedDeviceId, clientKind, signal, callerScope }
+    ) => {
+      // A pane key or session id names a caller only on its own host.
+      const openedFromTabId = pairedDeviceId
+        ? undefined
+        : callerTabId(runtime, { sessionId: params.callerSessionId, paneKey: params.callerPaneKey })
+      return runtime.browserTabCreate(params, {
         ...(pairedDeviceId ? { pairedDeviceId } : {}),
         clientKind,
         ...(pairedDeviceId && isAgentRpcCaller(caller) ? { agent: true as const } : {}),
         signal,
-        selectsHostList: selectsInList(callerScope, 'host')
+        selectsHostList: selectsInList(callerScope, 'host'),
+        ...(openedFromTabId ? { openedFromTabId } : {})
       })
+    }
   }),
   defineLayoutWriteMethod({
     name: 'browser.openUrl',

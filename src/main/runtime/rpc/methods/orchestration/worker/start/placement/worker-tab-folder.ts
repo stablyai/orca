@@ -1,5 +1,5 @@
 import type { OpenTabFolder } from '../../../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { parsePaneKey } from '../../../../../../../../shared/workspace-layout/stable-pane-id'
+import { callerTabId } from '../../../../../../session-tabs/layout/caller-tab-folder'
 
 /**
  * The folder a worker's new tab joins: `--group` by name, else its coordinator's folder, which main
@@ -16,11 +16,9 @@ export function workerTabFolder(
     return { name: group }
   }
   // A chat coordinator's tab is its session's; a terminal's is the tab of its pane.
-  const chatTabId =
-    caller?.kind !== 'peer' && caller?.sessionId
-      ? runtime.ownedChatTab(caller.sessionId)?.tabId
-      : undefined
-  const tabId =
-    chatTabId ?? (coordinatorPaneKey ? parsePaneKey(coordinatorPaneKey)?.tabId : undefined)
+  const tabId = callerTabId(runtime, {
+    sessionId: caller?.kind !== 'peer' ? caller?.sessionId : undefined,
+    paneKey: coordinatorPaneKey
+  })
   return tabId ? { withTabId: tabId } : undefined
 }

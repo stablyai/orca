@@ -92,7 +92,9 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
           ...(pendingStartup ? { pendingStartup } : {}),
           ...(data.afterTabId ? { afterTabId: data.afterTabId } : {}),
           // IPC request callers synchronously apply title, reveal, or background mount right after createTab.
-          drawLocally: true
+          drawLocally: true,
+          // Main asked for it; main's own create carries any folder it knows for the tab.
+          tabFolder: null
         }
         const tab = store.createTab(
           worktreeId,

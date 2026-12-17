@@ -18,7 +18,6 @@ import { translate } from '@/i18n/i18n'
 import { getActiveWorktreeRuntimeEnvironmentId } from '../workbench/terminal-workspace-model'
 import type { TerminalColdActivationController } from '../workspace-mounting/terminal-cold-activation'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
-import { openInShownTabFolder } from '../../tab-bar/folders/tab-folder-commands'
 
 export function useTerminalCreateActions(controller: TerminalColdActivationController) {
   const {
@@ -53,9 +52,7 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
         return
       }
       if (!shellOverride && targetGroupId) {
-        void openInShownTabFolder(activeWorktreeId, targetGroupId, () =>
-          openNewTerminalTabInActiveWorkspace(targetGroupId)
-        )
+        void openNewTerminalTabInActiveWorkspace(targetGroupId)
         return
       }
       const tabId = createBrowserUuid()
@@ -96,9 +93,9 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
         useAppStore.getState().activeGroupIdByWorktree[activeWorktreeId] ??
         useAppStore.getState().groupsByWorktree[activeWorktreeId]?.[0]?.id
       if (targetGroupId) {
-        void openInShownTabFolder(activeWorktreeId, targetGroupId, () =>
-          openNewBrowserTabInActiveWorkspace(targetGroupId, splitDirection)
-        ).catch(showClientCreationActionError)
+        void openNewBrowserTabInActiveWorkspace(targetGroupId, splitDirection).catch(
+          showClientCreationActionError
+        )
         return
       }
       const state = useAppStore.getState()
@@ -136,7 +133,7 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
   }, [openNewBrowserTab])
 
   const handleOpenEntry = useCallback(async (args: TabCreateEntryArgs) => {
-    await openInShownTabFolder(args.worktreeId, args.groupId, () => openTabBarEntry(args))
+    await openTabBarEntry(args)
   }, [])
 
   const handleDuplicateBrowserTab = useCallback(
@@ -195,9 +192,7 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
     if (!targetGroupId) {
       return
     }
-    await openInShownTabFolder(activeWorktreeId, targetGroupId, () =>
-      openNewMarkdownInActiveWorkspace(targetGroupId)
-    )
+    await openNewMarkdownInActiveWorkspace(targetGroupId)
   }, [activeWorktreeId, openNewMarkdownInActiveWorkspace])
 
   return {

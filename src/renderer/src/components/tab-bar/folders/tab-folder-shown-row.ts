@@ -5,7 +5,7 @@ import {
   UNGROUPED_BUCKET,
   type TabFolderBuckets
 } from './tab-folder-buckets'
-import { areTabFoldersEnabled } from './tab-folders-setting'
+import { areTabFoldersEnabled } from '../../../../../shared/workspace-layout/tab-groups/tab-folder-settings'
 
 /** The store fields the row reads; any app state is one. */
 type ShownRowState = {

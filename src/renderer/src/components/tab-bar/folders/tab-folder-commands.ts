@@ -1,14 +1,9 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { areTabFoldersEnabled } from './tab-folders-setting'
-import {
-  isOwnWorkspaceKey,
-  ownWorkspaceEntries
-} from '@/lib/workspace/ownership/own-workspace-entries'
+import { areTabFoldersEnabled } from '../../../../../shared/workspace-layout/tab-groups/tab-folder-settings'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
-import { openingInTabFolder } from '@/runtime/workspace-layout/commands/open-tab-folder-intent'
-import { shownTabFolderId } from './tab-folder-shown-row'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -48,20 +43,6 @@ export function sendTabFolderCommand(worktreeId: string, command: TabFolderComma
   if (!sent) {
     unavailable()
   }
-}
-
-/** A user's new-tab action in a group's strip: its tab opens in the folder whose row shows. */
-export function openInShownTabFolder<T>(
-  worktreeId: string,
-  groupId: string | undefined,
-  open: () => T
-): T {
-  // A teammate's viewed workspace is theirs to group.
-  const folderId =
-    groupId && isOwnWorkspaceKey(worktreeId)
-      ? shownTabFolderId(useAppStore.getState(), worktreeId, groupId)
-      : null
-  return openingInTabFolder(folderId && groupId ? { worktreeId, groupId, folderId } : null, open)
 }
 
 let pendingRenameFolderId: string | null = null

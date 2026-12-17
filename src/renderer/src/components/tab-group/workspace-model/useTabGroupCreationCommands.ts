@@ -16,7 +16,6 @@ import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-
 import { useTranslate } from '@/i18n/use-translate'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
 import { appStoreActions } from '@/store/actions'
-import { openInShownTabFolder } from '../../tab-bar/folders/tab-folder-commands'
 
 export function useTabGroupCreationCommands({
   groupId,
@@ -34,9 +33,7 @@ export function useTabGroupCreationCommands({
 
   return {
     newBrowserTab: () => {
-      void openInShownTabFolder(worktreeId, groupId, () =>
-        openNewBrowserTabInActiveWorkspace(groupId)
-      ).catch((error) => {
+      void openNewBrowserTabInActiveWorkspace(groupId).catch((error) => {
         toast.error(error instanceof Error ? error.message : String(error))
       })
     },
@@ -55,7 +52,7 @@ export function useTabGroupCreationCommands({
         }
       : undefined,
     openEntry: async (args: TabCreateEntryArgs) => {
-      await openInShownTabFolder(worktreeId, groupId, () => openTabBarEntry(args))
+      await openTabBarEntry(args)
     },
     duplicateBrowserTab: (browserTabId: string, sourceUnifiedTabId: string) => {
       void (async () => {
@@ -106,21 +103,15 @@ export function useTabGroupCreationCommands({
     },
     // Why: target the owning group explicitly; the "+" menu can fire from an unfocused panel without updating global group focus.
     newFileTab: async () => {
-      await openInShownTabFolder(worktreeId, groupId, () =>
-        openNewMarkdownInActiveWorkspace(groupId)
-      )
+      await openNewMarkdownInActiveWorkspace(groupId)
     },
     newTerminalTab: () => {
-      void openInShownTabFolder(worktreeId, groupId, () =>
-        openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId)
-      )
+      void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId)
     },
     newTerminalWithShell: (shellOverride: string) => {
-      void openInShownTabFolder(worktreeId, groupId, () =>
-        openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId, {
-          shell: shellOverride
-        })
-      )
+      void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId, {
+        shell: shellOverride
+      })
     }
   }
 }

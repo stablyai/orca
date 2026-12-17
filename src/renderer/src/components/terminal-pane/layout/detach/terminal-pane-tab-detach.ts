@@ -256,7 +256,9 @@ function applyMove(
             ...(args.sourcePaneCwd?.cwd ? { startupCwd: args.sourcePaneCwd.cwd } : {})
           }
         : { initialLeafId: leafId }),
-      recordInteraction: true
+      recordInteraction: true,
+      // The pane came from its tab, as main's own move to a new tab decides.
+      tabFolder: { fromTabId: sourceTabId }
     })
   const afterCreateStore = args.getStore()
   // Main's frame drew the tab where main placed it; the window places it only when it drew it.

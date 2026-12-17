@@ -40,6 +40,7 @@ import {
   resolveWebSessionVisibleTabId
 } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import type { OpenedTabFolder } from '@/components/tab-bar/folders/opened-tab-folder'
 
 type LaunchSurface = {
   sessionId: string
@@ -164,6 +165,8 @@ export function openStructuredAgentSessionProvisionalTab(args: {
   /** The tab the chat opens right after, in that tab's group. */
   afterTabId?: string
   activate?: boolean
+  /** Absent: the user's own open, into the row its pane shows (opened-tab-folder). */
+  tabFolder?: OpenedTabFolder
 }): OpenedAgentSessionTab {
   const state = useAppStore.getState()
   const existing = findStructuredLaunchTab(args)
@@ -215,6 +218,7 @@ export function openStructuredAgentSessionProvisionalTab(args: {
     // A reserved slot names where the chat goes: after the tab before it.
     ...(args.afterTabId ? { afterTabId: args.afterTabId } : slotAnchor(address, args.worktreeId)),
     activate: args.activate !== false,
+    tabFolder: args.tabFolder,
     drawHere
   })
   return sent ?? drawHere()
@@ -245,6 +249,8 @@ export function materializeStructuredLaunchSurface(launch: LaunchSurface, activa
   openStructuredAgentSessionProvisionalTab({
     ...launch,
     worktreeId: address.worktreeId,
+    // A launch drawn again after its first draw failed: no user action is opening it now.
+    tabFolder: null,
     activate:
       activate !== false &&
       focus?.hostTabId === hostTabId &&

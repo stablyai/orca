@@ -149,14 +149,20 @@ export function updateTabFolder(
 }
 
 /** A tab the open command added joins its `tabFolder` in the same write; the open applies either
- *  way, and an id or anchor the new tab's group does not hold joins nothing. */
+ *  way, and an id or anchor the new tab's group does not hold joins nothing. A pane moved out to a
+ *  new tab came from its tab, so it joins that tab's folder. */
 export function withOpenedTabInFolder(
   previous: WorkspaceLayoutModel,
   command: LayoutCommand,
   result: Applied,
   context: LayoutContext
 ): Applied {
-  const target = 'tabFolder' in command ? command.tabFolder : undefined
+  const target =
+    'tabFolder' in command
+      ? command.tabFolder
+      : command.type === 'movePaneToNewTab'
+        ? { withTabId: command.tabId }
+        : undefined
   const tabId = result.ok ? result.result.tabId : undefined
   if (!result.ok || !target || !tabId) {
     return result

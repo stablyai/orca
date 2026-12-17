@@ -34,6 +34,7 @@ import {
 } from './terminal-tab-draft'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
+import { openedTabFolder } from '@/components/tab-bar/folders/opened-tab-folder'
 
 export function createTerminalTabCreationActions(
   set: TerminalStoreSet,
@@ -66,6 +67,18 @@ export function createTerminalTabCreationActions(
           focusTerminalTabSurface(tabId)
         }
       }
+      // Read before the tab is drawn: a drawn tab is active and its pane would show its own row.
+      const groupsBefore = get().groupsByWorktree[worktreeId] ?? []
+      const opened = openedTabFolder(
+        get(),
+        worktreeId,
+        split
+          ? undefined
+          : targetGroupId && groupsBefore.some((group) => group.id === targetGroupId)
+            ? targetGroupId
+            : get().activeGroupIdByWorktree[worktreeId],
+        options?.tabFolder
+      )
       const drawHere = (recordInMain: boolean, reserved?: ReservedTerminalTabIds): TerminalTab => {
         let resolvedAnchorId: string | undefined
         set((current) => {
@@ -238,7 +251,7 @@ export function createTerminalTabCreationActions(
         if (recordInMain) {
           recordCreatedTerminalTabInLayoutOwner(
             get(),
-            terminalTabCreateCommand(get(), tab, resolvedAnchorId),
+            { ...terminalTabCreateCommand(get(), tab, resolvedAnchorId), ...opened },
             {
               tab,
               store: { getState: get }
@@ -261,6 +274,7 @@ export function createTerminalTabCreationActions(
         options,
         splitGroupId,
         shouldActivate,
+        opened,
         focusIfActive,
         recordInteractions,
         drawHere

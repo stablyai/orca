@@ -3,6 +3,7 @@
 import { BrowserError } from '../../../browser/browser-error'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { BrowserTabClientHost } from '../../../../shared/browser/client-hosting/browser-tab-client-host'
+import type { OpenTabFolder } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ServeBrowserPageState } from './serve-browser-tab-layout'
 
 export type OpenedServeBrowserPage = ServeBrowserPageState & {
@@ -14,6 +15,8 @@ export type OpenedServeBrowserPage = ServeBrowserPageState & {
   browserTabId?: string
   /** The paired desktop that runs the page, for a client-hosted one. */
   clientHost?: BrowserTabClientHost
+  /** The folder a new tab joins as it opens. */
+  tabFolder?: OpenTabFolder
 }
 
 /** Main's command for a page about to start: its own tab, named by the page, or a page of the tab it joins. */
@@ -28,7 +31,8 @@ export function serveBrowserOpenCommand(page: OpenedServeBrowserPage): LayoutCom
         ...(page.profileId ? { profileId: page.profileId } : {}),
         ...(page.groupId ? { groupId: page.groupId } : {}),
         ...(page.afterTabId ? { afterTabId: page.afterTabId } : {}),
-        ...(page.clientHost ? { clientHost: page.clientHost } : {})
+        ...(page.clientHost ? { clientHost: page.clientHost } : {}),
+        ...(page.tabFolder ? { tabFolder: page.tabFolder } : {})
       }
 }
 

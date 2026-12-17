@@ -7,6 +7,8 @@ import {
 import type { LayoutCommand } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayoutModel } from '../../../../../shared/workspace-layout/workspace-layout-model'
 import { tabOrderAnchor } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import { personWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { openedTabFolder } from './opened-tab-folder'
 import { tabFolderChipDrop } from './tab-folder-chip-drop'
 
 const create: LayoutCommand = { type: 'createTerminalTab', workspace: WS }
@@ -15,14 +17,17 @@ const create: LayoutCommand = { type: 'createTerminalTab', workspace: WS }
 function twoPanes() {
   const context = testContext()
   const made = build(context, [create, create, create, create, create, create]).model
-  const [p, a, b, c, x, y] = made.workspaces[WS]!.groups[0]!.tabOrder as [string, ...string[]]
+  const [p, a, b, c, x, y] = made.workspaces[WS]!.groups[0]!.tabOrder
+  if (!p || !a || !b || !c || !x || !y) {
+    throw new Error('expected six tabs')
+  }
   const first = made.workspaces[WS]!.groups[0]!.id
   const split = build(
     context,
     [
       { type: 'setTabProps', workspace: WS, tabId: p, isPinned: true },
-      { type: 'setTabFolder', workspace: WS, tabIds: [a!, b!], folder: { name: 'Build' } },
-      { type: 'splitGroup', workspace: WS, tabId: x!, besideGroupId: first, direction: 'right' }
+      { type: 'setTabFolder', workspace: WS, tabIds: [a, b], folder: { name: 'Build' } },
+      { type: 'splitGroup', workspace: WS, tabId: x, besideGroupId: first, direction: 'right' }
     ],
     made
   ).model
@@ -30,12 +35,12 @@ function twoPanes() {
   const model = build(
     context,
     [
-      { type: 'moveTab', workspace: WS, tabId: y!, toGroupId: second, index: 1, afterTabId: x! },
-      { type: 'setTabFolder', workspace: WS, tabIds: [x!], folder: { name: 'Docs' } }
+      { type: 'moveTab', workspace: WS, tabId: y, toGroupId: second, index: 1, afterTabId: x },
+      { type: 'setTabFolder', workspace: WS, tabIds: [x], folder: { name: 'Docs' } }
     ],
     split
   ).model
-  const ids = { p, a: a!, b: b!, c: c!, x: x!, y: y! }
+  const ids = { p, a, b, c, x, y }
   return { context, model, ids, first, second }
 }
 
@@ -61,7 +66,40 @@ function foldersOf(model: WorkspaceLayoutModel, at: number) {
   return (group.folders ?? []).map((folder) => [folder.name, folder.tabIds])
 }
 
-describe('the tab folder of a dropped tab', () => {
+describe('the tab folder of a new or dropped tab', () => {
+  it('opens a tab in the shown row, or in the folder of the tab it came from', () => {
+    const { context, model, ids, first } = twoPanes()
+    const buildFolder = model.workspaces[WS]!.groups[0]!.folders![0]!.id
+    const showingBuild = storeOf(model, { [first]: ids.a })
+    const showingOther = storeOf(model, { [first]: ids.c })
+    expect(openedTabFolder(showingBuild, WS, first, undefined)).toEqual({
+      tabFolder: { id: buildFolder }
+    })
+    expect(openedTabFolder(showingOther, WS, first, undefined)).toEqual({})
+    // The tab it came from decides, whichever row shows; one in no folder gives none.
+    expect(openedTabFolder(showingOther, WS, first, { fromTabId: ids.b })).toEqual({
+      tabFolder: { id: buildFolder }
+    })
+    expect(openedTabFolder(showingBuild, WS, first, { fromTabId: ids.c })).toEqual({})
+    expect(openedTabFolder(showingBuild, WS, first, null)).toEqual({})
+    const off = storeOf(model, { [first]: ids.a }, false)
+    expect(openedTabFolder(off, WS, first, undefined)).toEqual({})
+    const teammate = personWorkspaceKey({ folderWorkspaceId: 'f', botId: 'b', accountId: 'a' })
+    const theirs = {
+      ...showingBuild,
+      groupsByWorktree: { [teammate]: showingBuild.groupsByWorktree[WS] }
+    }
+    expect(openedTabFolder(theirs, teammate, first, undefined)).toEqual({})
+    // Main applies it in the open's own write: the new tab ends Build's run.
+    const opened = build(
+      context,
+      [{ ...create, groupId: first, ...openedTabFolder(showingBuild, WS, first, undefined) }],
+      model
+    )
+    const tabId = opened.results[0]!.tabId!
+    expect(foldersOf(opened.model, 0)).toEqual([['Build', [ids.a, ids.b, tabId]]])
+  })
+
   it('turns a tab dropped on a chip into one folder change or one move', () => {
     const { context, model, ids, first } = twoPanes()
     const buildFolder = model.workspaces[WS]!.groups[0]!.folders![0]!.id

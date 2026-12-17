@@ -7,7 +7,6 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from './layout-apply-send'
-import { withOpenTabFolder } from './open-tab-folder-intent'
 
 /** `answer` gets the reply once the frame holding it is in, or null when the call failed; `replied` runs as the reply arrives. */
 export function callLayoutApply(
@@ -22,8 +21,7 @@ export function callLayoutApply(
   void (
     call?.() ??
     callRuntimeRpc<LayoutApplyReply>(target, 'layout.apply', {
-      // A tab a user's new-tab action opens carries the folder whose row showed (open-tab-folder-intent).
-      command: withOpenTabFolder(worktreeId, { ...command, workspace: worktreeId })
+      command: { ...command, workspace: worktreeId }
     })
   )
     .then(
