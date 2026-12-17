@@ -104,13 +104,20 @@ export async function discoverLegacyDaemonEndpoints(
     onUnreachable?: (protocolVersion: number) => void
   }
 ): Promise<DiscoveredLegacyDaemonEndpoint[]> {
-  let presentNames = await readPresentArtifactNames(runtimeDir)
-  if (presentNames === 'missing') {
+  const initialNames = await readPresentArtifactNames(runtimeDir)
+  if (initialNames === 'missing') {
     return []
   }
+  let presentNames = initialNames
   const livePipes = new Set<number>()
-  if (process.platform === 'win32' && presentNames !== null) {
-    // A fileless pipe can appear mid-sweep. Refresh records afterwards before any cleanup.
+  // Keep cleanup adjacent to each probe when records exist. Never unlink a late publisher's files.
+  const cleanWindowsStart =
+    process.platform === 'win32' &&
+    initialNames !== null &&
+    !PREVIOUS_DAEMON_PROTOCOL_VERSIONS.some((version) =>
+      hasGenerationArtifact(initialNames, version)
+    )
+  if (cleanWindowsStart) {
     for (const version of PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
       if (
         !options?.skipVersions?.has(version) &&
@@ -120,7 +127,9 @@ export async function discoverLegacyDaemonEndpoints(
       }
     }
     const refreshed = await readPresentArtifactNames(runtimeDir)
-    presentNames = refreshed instanceof Set ? new Set([...presentNames, ...refreshed]) : null
+    presentNames = refreshed === 'missing' ? null : refreshed
+  } else if (process.platform === 'win32') {
+    presentNames = null
   }
   const endpoints: DiscoveredLegacyDaemonEndpoint[] = []
   for (const protocolVersion of PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
@@ -143,7 +152,7 @@ export async function discoverLegacyDaemonEndpoints(
       // Keep unreadable ones too: they are exit proof's only sign that this generation may still run.
       if (await legacyDaemonMayStillRun(runtimeDir, protocolVersion)) {
         options?.onUnreachable?.(protocolVersion)
-      } else {
+      } else if (!cleanWindowsStart) {
         for (const stalePath of [pidPath, tokenPath]) {
           try {
             await unlink(stalePath)
