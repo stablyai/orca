@@ -35,10 +35,30 @@ export function localSenderRole(
     return 'owner'
   }
   return bot.members.some(
-    (m) => botMemberSource(m) === source && m.id === sender && m.workspaceId === workspaceId
+    (m) =>
+      botMemberSource(m) === source &&
+      m.kind !== 'group' &&
+      m.id === sender &&
+      m.workspaceId === workspaceId
   )
     ? 'member'
     : null
+}
+
+/** Whether `chatId` is explicitly listed as an allowed group on this connector workspace. */
+export function localGroupAllowed(
+  bot: Pick<Bot, 'members'>,
+  source: ConnectorSource,
+  workspaceId: string,
+  chatId: string
+): boolean {
+  return bot.members.some(
+    (m) =>
+      botMemberSource(m) === source &&
+      m.kind === 'group' &&
+      m.id === chatId &&
+      m.workspaceId === workspaceId
+  )
 }
 
 export async function deliverLocalMessage(

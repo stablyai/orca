@@ -287,7 +287,7 @@ export async function initializeAcpStructuredSession(
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
     agentName,
-    ...acpTurnsDialectDeps(launch, child.cwd, started.sessionId),
+    ...acpTurnsDialectDeps(launch, child, started.sessionId, now),
     now,
     settle: onSettled,
     sessionLost: input.onSessionLost,

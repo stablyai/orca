@@ -261,7 +261,11 @@ export type ManagedRollbackDeps = {
 
 export function createManagedRollbackRecorder(
   provider: OrderedAccountProvider,
-  resolveCooldown: () => { sourceKey: string | undefined; resetAt: number; guessed: boolean },
+  resolveCooldown: () => {
+    explicit: Record<string, number>
+    guessed: Record<string, number>
+    resetAt: number
+  },
   handledIds: readonly string[],
   onward: boolean,
   deps: ManagedRollbackDeps,

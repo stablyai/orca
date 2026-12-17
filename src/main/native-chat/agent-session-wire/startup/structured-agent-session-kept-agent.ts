@@ -72,9 +72,14 @@ async function rebind(
   // Open skipped settling the last run's turn while the agent was kept; it ended, so settle now.
   const session = context.sessions.get(sessionId)
   if (session && !session.child) {
-    await context.serialize(sessionId, () =>
-      settleGoneStructuredAgentSessionGeneration(context.deps, sessionId, session)
-    )
+    await context.serialize(sessionId, async () => {
+      const pending = await settleGoneStructuredAgentSessionGeneration(
+        context.deps,
+        sessionId,
+        session
+      )
+      context.trackPendingGoneRunRepair?.(sessionId, pending)
+    })
   }
   return 'gone'
 }
