@@ -50,6 +50,23 @@ function actionRoom(row: HTMLElement): number | null {
 }
 
 /**
+ * Tries each form in order (full, short, text only) with Refresh on the row, then again with Refresh
+ * in the menu, before icon only. `widths` are the probe's widths per form; Refresh is as wide as the
+ * icon-only form plus a gap.
+ */
+export function pickHeaderActionFit(
+  widths: readonly number[],
+  room: number,
+  gap: number
+): { fit: HeaderActionFit; refreshInMenu: boolean } {
+  const fitsIn = (space: number) => FITS.find((f) => (widths[f] ?? 0) <= space + 0.5) ?? 3
+  const withRefresh = fitsIn(room - (widths[3] ?? 0) - gap)
+  return withRefresh === 3
+    ? { fit: fitsIn(room), refreshInMenu: true }
+    : { fit: withRefresh, refreshInMenu: false }
+}
+
+/**
  * Picks one form per row width, measured against the longest action (the hidden probe), so every
  * state reads the same at a given width and changing state never changes the form. Refresh stays on
  * the row while the action keeps a text label; before the action goes icon only, Refresh moves into
@@ -75,13 +92,10 @@ export function useHeaderActionFit() {
       const widths = [...probe.children].map((el) =>
         el instanceof HTMLElement ? el.offsetWidth : 0
       )
-      const fitsIn = (space: number) => FITS.find((f) => (widths[f] ?? 0) <= space + 0.5) ?? 3
       // Refresh is an icon-toolbar square, the same width as the icon-only action.
-      const refreshSpace = (widths[3] ?? 0) + px(getComputedStyle(row).columnGap)
-      const withRefresh = fitsIn(room - refreshSpace)
-      const inMenu = withRefresh === 3
-      setRefreshInMenu(inMenu)
-      setFit(inMenu ? fitsIn(room) : withRefresh)
+      const next = pickHeaderActionFit(widths, room, px(getComputedStyle(row).columnGap))
+      setRefreshInMenu(next.refreshInMenu)
+      setFit(next.fit)
     }
     measure()
     // The probe resizes when fonts load or the copy changes; the row when the sidebar does.
