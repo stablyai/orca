@@ -1,19 +1,17 @@
 import type { PiRpcModel } from '../options/rpc-model-schema'
-import {
-  piBackgroundCompactionTriggerTokens,
-  readPiCompactionPoint
-} from './pi-compaction-settings'
+import { readPiCompactionPoint } from './pi-compaction-settings'
 import {
   recordUnsupportedPiModel,
   removePreparedPiCompaction,
   runPiBackgroundCompactionHelper,
-  type PiBackgroundCompactionDeps
+  shouldPreparePiBackgroundCompaction,
+  type PiBackgroundCompactionDeps,
+  type PiBackgroundCompactionLastRun
 } from './rpc-background-compaction-helper'
 
 export type { PiBackgroundCompactionDeps } from './rpc-background-compaction-helper'
 
 const MAX_CONCURRENT_HELPERS = 2
-const REPREPARE_GROWTH_RATIO = 0.15
 let activeHelpers = 0
 
 /** Coordinates isolated snapshot compaction in a helper Pi process when a live turn crosses 65% of
@@ -28,7 +26,7 @@ export class PiBackgroundCompactionController {
   private inFlightDone?: Promise<void>
   private discarding?: Promise<void>
   private preparedFileMayExist: boolean
-  private lastRun?: { epoch: number; sessionFile: string; modelKey: string; usedTokens: number }
+  private lastRun?: PiBackgroundCompactionLastRun
   private compactionEpoch = 0
   private discardEpoch = 0
   private closed = false
@@ -50,6 +48,17 @@ export class PiBackgroundCompactionController {
 
   private get busy(): boolean {
     return this.inFlight !== undefined || this.inFlightDone !== undefined
+  }
+
+  private canStartHelper(): boolean {
+    return (
+      this.available &&
+      this.autoCompactionEnabled &&
+      !this.busy &&
+      activeHelpers < MAX_CONCURRENT_HELPERS &&
+      !this.deps.isCompacting() &&
+      this.deps.backgroundCompaction?.() === true
+    )
   }
 
   private get modelKey(): string | null {
@@ -107,15 +116,13 @@ export class PiBackgroundCompactionController {
     const { sessionFile, model, modelKey } = this
     const contextWindow = model?.contextWindow
     if (
-      !this.autoCompactionEnabled ||
+      !this.canStartHelper() ||
       !sessionFile ||
       !model ||
       !modelKey ||
       !contextWindow ||
       contextWindow <= 0 ||
-      this.deps.copyUnsupportedModels.has(this.unsupportedKey(modelKey)) ||
-      this.busy ||
-      activeHelpers >= MAX_CONCURRENT_HELPERS
+      this.deps.copyUnsupportedModels.has(this.unsupportedKey(modelKey))
     ) {
       return
     }
@@ -124,7 +131,7 @@ export class PiBackgroundCompactionController {
       this.compactionPoint.contextWindow === contextWindow
     ) {
       const point = this.compactionPoint.value
-      if (point === null || !this.shouldPrepareForUsage(point, usedTokens, sessionFile, modelKey)) {
+      if (point === null || !this.shouldPrepare(point, usedTokens, sessionFile, modelKey)) {
         return
       }
     }
@@ -134,8 +141,10 @@ export class PiBackgroundCompactionController {
   async beforeTurnOrCompact(): Promise<void> {
     if (this.deps.backgroundCompaction?.() !== true) {
       await this.discard()
-    } else if (this.discarding) {
-      await this.discarding
+    } else {
+      while (this.discarding) {
+        await this.discarding
+      }
     }
   }
 
@@ -156,11 +165,11 @@ export class PiBackgroundCompactionController {
   }
 
   async discard(): Promise<void> {
+    const epoch = ++this.discardEpoch
     if (!this.busy && !this.preparedFileMayExist && !this.lastRun) {
       await this.discarding
       return
     }
-    const epoch = ++this.discardEpoch
     this.lastRun = undefined
     const pending = this.inFlightDone
     this.inFlight?.abort()
@@ -176,8 +185,8 @@ export class PiBackgroundCompactionController {
         this.deps.probeDirectory &&
         this.preparedFileMayExist
       ) {
-        await removePreparedPiCompaction(this.deps.probeDirectory)
-        if (this.discardEpoch === epoch && !this.busy) {
+        const removed = await removePreparedPiCompaction(this.deps.probeDirectory)
+        if (removed && this.discardEpoch === epoch && !this.busy) {
           this.preparedFileMayExist = false
         }
       }
@@ -193,25 +202,15 @@ export class PiBackgroundCompactionController {
     }
   }
 
-  private shouldPrepareForUsage(
-    point: number,
-    usedTokens: number,
-    sessionFile: string,
-    modelKey: string
-  ): boolean {
-    if (usedTokens < piBackgroundCompactionTriggerTokens(point)) {
-      return false
-    }
-    const prev = this.lastRun
-    if (
-      prev &&
-      prev.epoch === this.compactionEpoch &&
-      prev.sessionFile === sessionFile &&
-      prev.modelKey === modelKey
-    ) {
-      return usedTokens - prev.usedTokens >= Math.floor(point * REPREPARE_GROWTH_RATIO)
-    }
-    return true
+  private shouldPrepare(point: number, used: number, file: string, key: string): boolean {
+    return shouldPreparePiBackgroundCompaction(
+      point,
+      used,
+      file,
+      key,
+      this.compactionEpoch,
+      this.lastRun
+    )
   }
 
   private resolveCompactionPoint(contextWindow: number, modelKey: string): Promise<number | null> {
@@ -246,25 +245,22 @@ export class PiBackgroundCompactionController {
     modelKey: string,
     contextWindow: number
   ): Promise<void> {
+    const epoch = this.compactionEpoch
+    const discardEpoch = this.discardEpoch
     const point = await this.resolveCompactionPoint(contextWindow, modelKey)
     const probeDirectory = this.deps.probeDirectory
     if (
       point === null ||
       probeDirectory === null ||
-      !this.available ||
-      !this.autoCompactionEnabled ||
-      this.busy ||
-      activeHelpers >= MAX_CONCURRENT_HELPERS ||
-      this.deps.isCompacting() ||
-      this.deps.backgroundCompaction?.() !== true ||
+      !this.canStartHelper() ||
+      this.compactionEpoch !== epoch ||
+      this.discardEpoch !== discardEpoch ||
       this.sessionFile !== sessionFile ||
       this.modelKey !== modelKey ||
-      !this.shouldPrepareForUsage(point, usedTokens, sessionFile, modelKey)
+      !this.shouldPrepare(point, usedTokens, sessionFile, modelKey)
     ) {
       return
     }
-    const epoch = this.compactionEpoch
-    const discardEpoch = this.discardEpoch
     this.lastRun = { epoch, sessionFile, modelKey, usedTokens }
     const abort = new AbortController()
     this.inFlight = abort

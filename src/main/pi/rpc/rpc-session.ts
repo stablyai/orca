@@ -194,7 +194,6 @@ export class PiRpcSession {
     this.heldSends.add(clientMessageId)
     let outcome: AgentSessionDispatchOutcome | undefined
     try {
-      await this.backgroundCompaction.beforeTurnOrCompact()
       return (outcome = await this.turns.submit(...args))
     } finally {
       if (outcome?.state !== 'admitted') {

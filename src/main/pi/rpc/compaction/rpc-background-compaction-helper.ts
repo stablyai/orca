@@ -14,12 +14,45 @@ import { piRpcSessionlessEnvironment } from '../launch/rpc-launch'
 import type { PiRpcModel } from '../options/rpc-model-schema'
 import { PI_RPC_PEER_OPTIONS } from '../prompts/rpc-prompt'
 import { piRpcStateSchema } from '../rpc-protocol'
-import { resolveAppendedCompactionLeafId } from './pi-compaction-settings'
+import {
+  piBackgroundCompactionTriggerTokens,
+  resolveAppendedCompactionLeafId
+} from './pi-compaction-settings'
 import { PI_PREPARED_COMPACTION_FILENAME } from './rpc-background-compaction-extension'
 
 const HELPER_STATE_TIMEOUT_MS = 15_000
 const HELPER_COMPACT_TIMEOUT_MS = 120_000
 const MAX_UNSUPPORTED_MODELS = 64
+const REPREPARE_GROWTH_RATIO = 0.15
+
+export type PiBackgroundCompactionLastRun = {
+  epoch: number
+  sessionFile: string
+  modelKey: string
+  usedTokens: number
+}
+
+export function shouldPreparePiBackgroundCompaction(
+  point: number,
+  usedTokens: number,
+  sessionFile: string,
+  modelKey: string,
+  compactionEpoch: number,
+  prev: PiBackgroundCompactionLastRun | undefined
+): boolean {
+  if (usedTokens < piBackgroundCompactionTriggerTokens(point)) {
+    return false
+  }
+  if (
+    prev &&
+    prev.epoch === compactionEpoch &&
+    prev.sessionFile === sessionFile &&
+    prev.modelKey === modelKey
+  ) {
+    return usedTokens - prev.usedTokens >= Math.floor(point * REPREPARE_GROWTH_RATIO)
+  }
+  return true
+}
 
 export type PiBackgroundCompactionDeps = {
   launch: PiRpcResolvedLaunch
@@ -34,8 +67,13 @@ export type PiBackgroundCompactionDeps = {
   isCompacting: () => boolean
 }
 
-export function removePreparedPiCompaction(probeDirectory: string): Promise<void> {
-  return rm(join(probeDirectory, PI_PREPARED_COMPACTION_FILENAME), { force: true }).catch(() => {})
+export async function removePreparedPiCompaction(probeDirectory: string): Promise<boolean> {
+  try {
+    await rm(join(probeDirectory, PI_PREPARED_COMPACTION_FILENAME), { force: true })
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function recordUnsupportedPiModel(models: Set<string>, key: string): void {
