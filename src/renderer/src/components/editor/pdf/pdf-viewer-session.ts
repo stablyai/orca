@@ -3,7 +3,7 @@ import {
   EventBus,
   PDFFindController,
   PDFLinkService,
-  PDFViewer as PdfJsViewer
+  type PDFViewer as PdfJsViewer
 } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import {
   applyPdfScalePreference,
@@ -20,7 +20,10 @@ import {
   clampPdfViewPosition,
   createPdfViewPositionRecorder
 } from './pdf-view-position'
-import { attachPdfViewerViewportLifecycle } from './pdf-viewer-hidden-canvases'
+import {
+  attachPdfViewerViewportLifecycle,
+  CanvasTrackingPdfViewer
+} from './pdf-viewer-hidden-canvases'
 
 // Push buttons stay live: they are links, and a reset only changes this view's copy.
 const FORM_FIELD_SELECTOR =
@@ -89,7 +92,7 @@ export function createPdfViewerSession({
     removePageBorders: true,
     abortSignal: abortController.signal
   }
-  const viewer = new PdfJsViewer(viewerOptions)
+  const viewer = new CanvasTrackingPdfViewer(viewerOptions)
 
   linkService.setViewer(viewer)
 

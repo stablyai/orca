@@ -13,7 +13,10 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
   const view = useBotLark(bot.hostId)
   const face = larkCardFace(app, view)
   const ready =
-    face.kind === 'connected' || face.kind === 'pending-admin' || face.kind === 'pending-enable'
+    face.kind === 'connected' ||
+    face.kind === 'pending-admin' ||
+    face.kind === 'pending-enable' ||
+    face.kind === 'missing-send-permission'
   const service =
     app.region === 'feishu'
       ? t('bots.lark.service.feishu', 'Feishu')
@@ -23,8 +26,11 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
   const ownerId = face.live?.ownerOpenId ?? app.ownerOpenId ?? null
   const ownerName = face.live?.ownerName ?? app.ownerName ?? null
 
-  return useMemo(
-    (): BotWhoCanAskService => ({
+  return useMemo((): BotWhoCanAskService => {
+    const listedGroupNames = larkMembersOf(bot.members, app.appId)
+      .filter((member) => member.kind === 'group')
+      .map((member) => member.name || member.id)
+    return {
       listed: (members) => larkMembersOf(members, app.appId),
       stamp: { source: 'lark', workspaceId: app.appId },
       max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers,
@@ -33,28 +39,43 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
         if (!res.ok) {
           return res
         }
+        const groups = (res.value.groups ?? []).map((g) => ({
+          id: g.chatId,
+          name: g.name || g.chatId,
+          group: true as const
+        }))
+        const members = res.value.people.map((p) => ({ id: p.openId, name: p.name || p.openId }))
         return {
           ok: true,
           value: {
-            members: res.value.people.map((p) => ({ id: p.openId, name: p.name || p.openId })),
-            complete: true
+            members: [...groups, ...members],
+            complete: res.value.complete ?? true
           }
         }
       },
       errorMessage: () =>
-        t('bots.lark.whoCanAsk.loadFailed', 'Could not load people from {{service}}. Try again.', {
-          service
-        }),
-      searchPlaceholder: t('bots.lark.whoCanAsk.searchIn', 'Search people in {{org}}', {
-        org: place
-      }),
+        t(
+          'bots.lark.whoCanAsk.loadFailedWithGroups',
+          'Could not load people or groups from {{service}}. Try again.',
+          { service }
+        ),
+      searchPlaceholder: t(
+        'bots.lark.whoCanAsk.searchInWithGroups',
+        'Search groups or people in {{org}}',
+        { org: place }
+      ),
+      groupsHeading: t('bots.lark.whoCanAsk.groupsHeading', '{{service}} groups', { service }),
       peopleHeading: t('bots.lark.whoCanAsk.peopleIn', 'People in {{org}}', { org: place }),
-      addLabel: t('bots.whoCanAsk.addPeople', 'Add people'),
+      addLabel: t('bots.lark.whoCanAsk.addPeopleOrGroups', 'Add people or groups'),
       noMatch: (query) => ({
-        title: t('bots.lark.whoCanAsk.noMatch', 'No person matching “{{query}}”', { query }),
+        title: t(
+          'bots.lark.whoCanAsk.noMatchWithGroups',
+          'No group or person matching “{{query}}”',
+          { query }
+        ),
         detail: t(
-          'bots.lark.whoCanAsk.noMatchDetail',
-          'People {{name}} has seen in {{org}} appear here.',
+          'bots.lark.whoCanAsk.noMatchWithGroupsDetail',
+          'Groups {{name}} is in and people it has seen in {{org}} appear here.',
           { name: bot.name, org: place }
         )
       }),
@@ -64,17 +85,34 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
       connector: service,
       workspace: tenant,
       outsiders: ready
-        ? t(
-            'bots.lark.whoCanAsk.outsiders',
-            'Everyone else in {{org}} is told that only the owner or invited people can ask.',
-            { org: place }
-          )
+        ? listedGroupNames.length > 0
+          ? t(
+              'bots.lark.whoCanAsk.outsidersWithGroups',
+              'Everyone else in {{org}} outside {{groups}} is told that only the owner or invited people can ask.',
+              { org: place, groups: listedGroupNames.join(', ') }
+            )
+          : t(
+              'bots.lark.whoCanAsk.outsiders',
+              'Everyone else in {{org}} is told that only the owner or invited people can ask.',
+              { org: place }
+            )
         : null,
       notYet: t('bots.lark.whoCanAsk.notYet', 'Reconnect {{service}} to add people from {{org}}.', {
         service,
         org: place
       })
-    }),
-    [app.appId, bot.hostId, bot.name, ownerId, ownerName, place, ready, service, tenant, t]
-  )
+    }
+  }, [
+    app.appId,
+    bot.hostId,
+    bot.members,
+    bot.name,
+    ownerId,
+    ownerName,
+    place,
+    ready,
+    service,
+    tenant,
+    t
+  ])
 }
