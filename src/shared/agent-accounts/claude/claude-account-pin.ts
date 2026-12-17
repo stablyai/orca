@@ -17,7 +17,7 @@ export const CLAUDE_ACCOUNT_PIN_ENV = 'ORCA_CLAUDE_ACCOUNT_PIN'
 export const CLAUDE_PINNED_CONFIG_DIR_ENV = 'ORCA_CLAUDE_PINNED_CONFIG_DIR'
 
 const CLAUDE_CONFIG_DIR_ENV = 'CLAUDE_CONFIG_DIR'
-const CLAUDE_OAUTH_TOKEN_ENV = 'CLAUDE_CODE_OAUTH_TOKEN'
+export const CLAUDE_OAUTH_TOKEN_ENV = 'CLAUDE_CODE_OAUTH_TOKEN'
 
 export function encodeClaudeAccountPin(pin: ClaudeAccountPin): string {
   return JSON.stringify(pin)

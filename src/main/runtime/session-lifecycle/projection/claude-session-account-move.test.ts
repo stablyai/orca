@@ -65,6 +65,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.mocked(readClaudeSystemDefaultSignInIssue).mockReset()
   vi.unstubAllEnvs()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -97,6 +98,13 @@ class TestRuntime extends OrcaRuntimeService {
 
   recordedAgentEnv(ptyId: string) {
     return this.ptysById.get(ptyId)?.launchConfig?.agentEnv
+  }
+
+  recordAgentEnv(ptyId: string, agentEnv: Record<string, string>): void {
+    const pty = this.ptysById.get(ptyId)
+    if (pty) {
+      pty.launchConfig = { agentArgs: '', agentEnv }
+    }
   }
 }
 
@@ -303,7 +311,7 @@ describe('moveClaudeSessionToAccount', () => {
     expect(stopped).toEqual(['pty-1'])
   })
 
-  it('refuses a System default without a usable login, before the stop', async () => {
+  it('refuses a System default without a usable login before the stop, unless the terminal carries its own token', async () => {
     const a = managedAccount('account-a')
     const { runtime, stopped } = setupRuntime({
       accounts: [a],
@@ -315,11 +323,16 @@ describe('moveClaudeSessionToAccount', () => {
         }
       }
     })
-    vi.mocked(readClaudeSystemDefaultSignInIssue).mockResolvedValueOnce('expired')
+    vi.mocked(readClaudeSystemDefaultSignInIssue).mockResolvedValue('expired')
     expect(
       await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
     ).toEqual({ ok: false, reason: 'needs_sign_in' })
     expect(stopped).toEqual([])
+    // A System default pin keeps the terminal's recorded token, which signs it in.
+    runtime.recordAgentEnv('pty-1', { CLAUDE_CODE_OAUTH_TOKEN: 'recorded-token' })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
+    ).toEqual({ ok: true })
   })
 
   it('asks to stop a turn that starts while the account is prepared', async () => {
@@ -353,6 +366,35 @@ describe('moveClaudeSessionToAccount', () => {
       })
     ).toEqual({ ok: true })
     expect(stopped).toEqual(['pty-1'])
+  })
+
+  it('names a conversation that changes while the account is prepared, and stops nothing', async () => {
+    const a = managedAccount('account-a')
+    const b = managedAccount('account-b')
+    const { runtime, rows, stopped } = setupRuntime({
+      accounts: [a, b],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-a',
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
+        }
+      }
+    })
+    mockRouter({
+      prepared: b.managedAuthPath,
+      onPrepare: () => {
+        rows[0].providerSession = {
+          key: 'session_id',
+          id: 's-b',
+          transcriptPath: sharedTranscript('s-b', a.managedAuthPath, b.managedAuthPath)
+        }
+      }
+    })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: false, reason: 'session_changed' })
+    expect(stopped).toEqual([])
   })
 
   it('refuses an account whose folder cannot see the conversation, before the stop', async () => {
