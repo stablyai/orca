@@ -5,11 +5,12 @@ import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup
 import { hasPendingBackgroundMounts } from '../workspace-mounting/activation-deferred-tab-admission'
 import type { TerminalController } from './use-terminal-controller'
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   createWorkspaceChatSplitSelector,
-  useWorkspaceChatSplitStore
+  useWorkspaceChatSplitStore,
+  workspaceChatSplitKeys
 } from '@/components/native-chat/workspace-split/workspace-chat-split'
 import { WorkspaceChatSplitLayout } from '@/components/native-chat/workspace-split/WorkspaceChatSplitLayout'
 import { focusWorkspaceChatSplitPane } from '@/components/native-chat/workspace-split/workspace-chat-split-actions'
@@ -45,7 +46,12 @@ export function TerminalSplitWorkspaceSurfaces({
     () => createWorkspaceChatSplitSelector(split, ownership),
     [split, ownership]
   )
-  const splitEntries = useAppStore(selectSplitEntries)
+  const splitEntries = useAppStoreFieldsWhen(
+    split !== null,
+    workspaceChatSplitKeys,
+    selectSplitEntries,
+    null
+  )
   if (!anyMountedWorktreeHasLayout) {
     return null
   }

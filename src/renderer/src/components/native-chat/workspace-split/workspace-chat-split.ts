@@ -6,12 +6,19 @@ import {
 import type { AppState } from '@/store/types'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import {
+  SEAM_TAB_MAP_FIELDS,
+  SEAM_WORKSPACE_RECORD_FIELDS
+} from '@/store/workspace-layout/seam-record-fields'
+import {
   sameStructuredAgentSessionOwnerInputs,
   snapshotStructuredAgentSessionOwnerInputs,
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import {
+  workspaceOwnerKeys,
+  type WorktreeRuntimeOwnerState
+} from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { getActiveSidebarWorkspaceId } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { ShownNativeChatSurfaceEntry } from '../pane/routing/native-chat-surface-slots'
@@ -31,8 +38,20 @@ export const useWorkspaceChatSplitStore = create<{ split: WorkspaceChatSplit | n
   split: null
 }))
 
+export const workspaceChatSplitKeys = [
+  ...workspaceOwnerKeys,
+  'activeWorkspaceKey',
+  'activeView',
+  'activePendingCreationId',
+  SEAM_TAB_MAP_FIELDS[1],
+  SEAM_WORKSPACE_RECORD_FIELDS[0],
+  SEAM_WORKSPACE_RECORD_FIELDS[2]
+] as const
+
+type WorkspaceChatSplitState = Pick<AppState, (typeof workspaceChatSplitKeys)[number]>
+
 export function selectedWorkspaceChat(
-  state: AppState,
+  state: WorkspaceChatSplitState,
   worktreeId: string,
   ownership = getWindowOwnershipSnapshot()
 ): WorkspaceChatSplitPane | null {
@@ -60,7 +79,7 @@ export function createWorkspaceChatSplitSelector(
   let inputs: unknown[] | undefined
   let ownerInputs: WorktreeRuntimeOwnerState | null = null
   let entries: readonly ShownNativeChatSurfaceEntry[] | null = null
-  return (state: AppState): readonly ShownNativeChatSurfaceEntry[] | null => {
+  return (state: WorkspaceChatSplitState): readonly ShownNativeChatSurfaceEntry[] | null => {
     if (!split || split.panes.length < 2) {
       return null
     }

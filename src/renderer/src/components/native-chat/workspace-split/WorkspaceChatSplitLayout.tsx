@@ -3,7 +3,9 @@ import { Columns2, Grid2X2, Rows2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
+import { workspaceRowOwnerKeys } from '@/lib/workspace/ownership/workspace-row-owner-host'
 import { cn } from '@/lib/class-names'
 import {
   refreshTabGroupBodyRect,
@@ -15,7 +17,10 @@ import {
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import {
+  executionHostDisplayLabelKeys,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
 import type { ShownNativeChatSurfaceEntry } from '../pane/routing/native-chat-surface-slots'
 import { useWorkspaceChatSplitStore, type WorkspaceChatSplit } from './workspace-chat-split'
 import {
@@ -25,24 +30,29 @@ import {
 
 function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry }) {
   const t = useTranslate()
-  const workspaceName = useAppStore((state) => {
-    const workspace = state.getKnownWorktreeById(
-      entry.worktreeId,
-      parseExecutionHostId(entry.owner)?.id
-    )
-    const project = workspace
-      ? getIndexedReposById(state.repos, workspace.repoId).find(
-          (repo) => getRepoExecutionHostId(repo) === entry.owner
-        )
-      : undefined
-    return [project?.displayName, workspace?.displayName || workspace?.branch]
-      .filter(Boolean)
-      .join(' · ')
-  })
-  const hostName = useAppStore((state) => {
-    const host = parseExecutionHostId(entry.owner)
-    return host ? selectExecutionHostDisplayLabel(state, host.id, { t }) : ''
-  })
+  const host = parseExecutionHostId(entry.owner)
+  const workspaceName = useAppStoreFields(
+    [
+      ...workspaceRowOwnerKeys,
+      'worktreesByRepo',
+      'detectedWorktreesByRepo',
+      'floatingWorkspacePath'
+    ],
+    (state) => {
+      const workspace = findKnownWorktreeById(state, entry.worktreeId, host?.id)
+      const project = workspace
+        ? getIndexedReposById(state.repos, workspace.repoId).find(
+            (repo) => getRepoExecutionHostId(repo) === entry.owner
+          )
+        : undefined
+      return [project?.displayName, workspace?.displayName || workspace?.branch]
+        .filter(Boolean)
+        .join(' · ')
+    }
+  )
+  const hostName = useAppStoreFields(executionHostDisplayLabelKeys, (state) =>
+    host ? selectExecutionHostDisplayLabel(state, host.id, { t }) : ''
+  )
   const anchorId = entry.anchorGroupId!
   const removeLabel = t('workspaceChatSplit.remove', 'Remove chat from split view')
   const setBodyRef = useCallback(
