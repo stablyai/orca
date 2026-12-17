@@ -23237,6 +23237,7 @@
         "capacity": "Bu sohbeti çalıştıran bilgisayardaki Orca istek sınırına ulaştı. O bilgisayarda Orca'yı güncelleyip yeniden deneyin.",
         "outcomeUnknown": "Orca ne olduğunu doğrulayamadı. Sohbeti kontrol edin.",
         "sendOutcomeLost": "Orca mesajınızın ajana ulaştığını doğrulayamadı. Sohbeti kontrol edip gerekirse yeniden gönderin.",
+        "automaticQueueDisabled": "Cihaz politikası otomatik gönderimi engelliyor. Kuyruktaki her mesajı elle gönderin.",
         "continuationSuperseded": "Bu sohbet ilerledi. Devam etmeden önce son mesajları kontrol edin.",
         "questionChanged": "Bu soru zaten yanıtlandı veya değişti.",
         "cancelNotSaved": "Bu soru veya onay isteği iptal edilemedi.",

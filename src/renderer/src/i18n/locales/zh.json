@@ -22059,6 +22059,7 @@
         "capacity": "运行此聊天的计算机上的 Orca 已达到请求上限，请在那台计算机上更新 Orca，然后重试",
         "outcomeUnknown": "Orca 无法确认发生了什么，请查看聊天",
         "sendOutcomeLost": "Orca 无法确认你的消息已送达智能体，请查看聊天，如有需要请重新发送",
+        "automaticQueueDisabled": "设备策略禁止自动发送。请手动逐条发送队列中的消息",
         "continuationSuperseded": "此聊天已有后续进展。请查看最新消息后再继续",
         "questionChanged": "此问题已被回答或已更改",
         "cancelNotSaved": "无法取消此问题或审批",

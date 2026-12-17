@@ -5,6 +5,18 @@ import { agentSessionRefusalFailure } from '../../../../../src/shared/agent-sess
 import { translate } from '../../../i18n/mobile-i18n'
 import { mobileAgentSessionWriteNoticeText } from './agent-session-write-notice-copy'
 
+it('explains why Resume was refused instead of suggesting a host update', () => {
+  const code = 'structured_agent_session_unsupported'
+  const details = readAgentSessionRefusalDetails(code, { reason: 'automaticQueueDisabled' })
+  const parts = agentSessionWriteNoticeParts(
+    agentSessionRefusalFailure({ code, details }),
+    'command'
+  )
+  expect(mobileAgentSessionWriteNoticeText(parts, translate, 'Update Orca')).toBe(
+    'Device policy prevents automatic sending. Send each queued message manually.'
+  )
+})
+
 describe('mobileAgentSessionWriteNoticeText pickUnavailable', () => {
   it('interpolates target and current agent display names with chat-host guidance', () => {
     const details = readAgentSessionRefusalDetails('agent_session_operation_invalid', {

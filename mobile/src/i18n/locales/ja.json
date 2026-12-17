@@ -4652,6 +4652,7 @@
       "compactAfterAnswer": "Agent の質問または承認依頼に回答してから、/compact を実行してください。",
       "compactAfterRetry": "以前のメッセージを再試行してから、/compact を実行してください。",
       "compactAfterSending": "以前のメッセージはまだ送信中です。送信が終わったら /compact を実行してください。",
+      "automaticQueueDisabled": "デバイスポリシーにより自動送信が無効になっています。キュー内のメッセージを手動で 1 件ずつ送信してください。",
       "continuationSuperseded": "このチャットの状況が変わりました。続行する前に、最新のメッセージを確認してください。",
       "conversationCleared": "この会話はクリアされました。",
       "goalsUnsupported": "この Agent は目標に対応していません。",

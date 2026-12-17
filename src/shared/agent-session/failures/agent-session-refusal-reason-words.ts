@@ -215,6 +215,7 @@ const REASON_WORDS = {
   structured_agent_session_unsupported: {
     clientCapabilityMissing: causeWords('notAvailable', 'hostFinding'),
     devicePolicy: causeWords('notAvailable', 'actFirst'),
+    automaticQueueDisabled: causeWords('automaticQueueDisabled', 'actFirst'),
     hostDisabled: causeWords('notAvailable', 'hostFinding'),
     hostUnsupported: causeWords('cannotRunHere', 'hostFinding')
   },

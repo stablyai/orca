@@ -4,6 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
+import { createRuntimeRunTerminalRetention } from './terminal-retention/runtime-run-terminal-retention'
+import { RUN_TERMINAL_GRACE_MS } from './terminal-retention/run-terminal-retention'
 import { installManagedPolicy } from '../../shared/orca-profiles/managed-device-policy'
 import { parseRawManagedPolicy } from '../../shared/orca-profiles/orca-managed-policy'
 import type { AutomationServiceOptions } from './automation-service-options'
@@ -155,7 +157,7 @@ describe('a run that never launches', () => {
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-automations-hang-test-'))
     // The step limits count awake time, which reads the monotonic clock too.
     vi.useFakeTimers({
-      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'performance']
+      toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance']
     })
     vi.setSystemTime(new Date('2026-11-30T09:31:00Z'))
   })
@@ -330,6 +332,101 @@ describe('a run that never launches', () => {
       await vi.advanceTimersByTimeAsync(1)
       expect(status()).toBe('dispatch_failed')
       expect(launch).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+      installManagedPolicy({ status: 'none' })
+    }
+  })
+
+  it('sweeps retained terminals after a restricted restart without running the scheduler', async () => {
+    const { store, automation } = await storeWithAutomation()
+    const panes = ['reattached', 'used', 'live', 'keep1', 'keep2', 'keep3', 'dead']
+    for (const [index, id] of panes.entries()) {
+      const dispatchedAt = Date.now() - (panes.length - index) * 1_000
+      const run = store.createAutomationRun(automation, dispatchedAt, 'scheduled')
+      store.updateAutomationRun({
+        runId: run.id,
+        status: 'dispatched',
+        dispatchedAt,
+        terminalSessionId: id,
+        terminalPaneKey: `${id}:00000000-0000-4000-8000-000000000001`,
+        terminalPtyId: id
+      })
+      if (id !== 'reattached') {
+        store.updateAutomationRun({ runId: run.id, status: 'completed' })
+      }
+    }
+    const closed: string[] = []
+    const runtime = {
+      getTerminalHandleForPaneKey: (key: string) => key.split(':')[0],
+      getTerminalPtyIdForHandle: (handle: string) => handle,
+      getPtyLivenessVerdict: (id: string) => ({ status: id === 'dead' ? 'exited' : 'alive' }),
+      getWorkspaceSessionForWorktree: () => null,
+      readTerminalClientUse: (id: string) => (id === 'used' ? 'used' : 'unused'),
+      getAgentStatusRowsForPane: (key: string) =>
+        key.startsWith('live:') ? [{ state: 'working' }] : [],
+      confirmTerminalShellAlone: async () => false,
+      closeTerminal: async (handle: string) => closed.push(handle)
+    }
+    const launch = vi.fn(async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'new' }))
+    const service = new AutomationService(store, {
+      tickMs: RUN_TERMINAL_GRACE_MS,
+      terminalLauncher: { launch, available: () => true },
+      terminalObserver: {
+        resolveRunTerminal: (run) => run.terminalPtyId,
+        observeCompletion: async () => ({ status: 'completed' })
+      },
+      runTerminalRetention: (owner) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the terminal runtime surface is needed.
+        createRuntimeRunTerminalRetention(owner, store, runtime as never)
+    })
+    service.onTick = vi.fn()
+    const sweep = vi.spyOn(service.runTerminalRetention!, 'sweep')
+    const tick = async () => {
+      await vi.advanceTimersByTimeAsync(RUN_TERMINAL_GRACE_MS)
+      await sweep.mock.results.at(-1)?.value
+    }
+    const retained = () =>
+      store
+        .listAutomationRuns()
+        .map((run) => run.terminalPtyId)
+        .filter(Boolean)
+        .sort()
+    installManagedPolicy(parseRawManagedPolicy({ disableUnattendedAgents: true }, 'macos-mdm'))
+    try {
+      service.start()
+      service.start()
+      await tick()
+      expect(retained()).toEqual(['keep1', 'keep2', 'keep3', 'live', 'reattached', 'used'])
+      expect(closed).toEqual([])
+      service.stop()
+      await tick()
+      expect(sweep).toHaveBeenCalledTimes(1)
+      service.start()
+      service.start()
+      await tick()
+      expect(sweep).toHaveBeenCalledTimes(2)
+      expect(closed).toEqual(['reattached'])
+      expect(retained()).toEqual(['keep1', 'keep2', 'keep3', 'live', 'used'])
+      expect(store.listAutomationRuns().map((run) => run.status)).toEqual(
+        panes.map(() => 'completed')
+      )
+      expect(service.onTick).not.toHaveBeenCalled()
+      expect(launch).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+      installManagedPolicy({ status: 'none' })
+    }
+  })
+
+  it('starts no restricted scheduler timer without terminal retention', async () => {
+    const { store } = await storeWithAutomation()
+    const service = new AutomationService(store)
+    installManagedPolicy(parseRawManagedPolicy({ disableUnattendedAgents: true }, 'macos-mdm'))
+    try {
+      const timers = vi.getTimerCount()
+      service.start()
+      expect(vi.getTimerCount()).toBe(timers)
     } finally {
       service.stop()
       installManagedPolicy({ status: 'none' })

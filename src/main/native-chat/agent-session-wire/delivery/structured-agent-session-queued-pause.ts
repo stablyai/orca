@@ -10,7 +10,14 @@ import { structuredAgentSessionConversationFence } from '../host/structured-agen
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { DerivedQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import type { JournalQueueReopenCause } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
-import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
+import { isDeviceRestricted } from '../../../../shared/orca-profiles/managed-device-policy'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../shared/agent-session/failures/agent-session-write-notice-copy'
+import type { AgentSessionQueuedMessagesResumeResult } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import type {
+  AgentSessionTurnContext,
+  TurnOutcome
+} from '../operations/structured-agent-session-turns'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
 type PauseJournal = Pick<AgentSessionJournal, 'queuedMessages'>
@@ -40,16 +47,26 @@ export async function markStructuredQueueReopen(
   }
 }
 
-export async function resumeStructuredQueue(
-  journal: Pick<AgentSessionJournal, 'queuedMessages' | 'appendQueueResume'>,
-  fence: number,
-  receipt?: JournalOperationReceipt
-): Promise<boolean> {
+export async function resumeStructuredQueue({
+  journal,
+  fence,
+  operationReceipt
+}: AgentSessionTurnContext): Promise<TurnOutcome<AgentSessionQueuedMessagesResumeResult>> {
   if ((await structuredQueuePauses(journal)).length === 0) {
-    return false
+    return { ok: true, value: { resumed: false } }
   }
-  await journal.appendQueueResume(fence, receipt)
-  return true
+  if (isDeviceRestricted('disableUnattendedAgents')) {
+    return {
+      ok: false,
+      refusal: refuse(
+        'structured_agent_session_unsupported',
+        { reason: 'automaticQueueDisabled' },
+        AGENT_SESSION_WRITE_NOTICE_COPY.automaticQueueDisabled
+      )
+    }
+  }
+  await journal.appendQueueResume(fence, operationReceipt)
+  return { ok: true, value: { resumed: true } }
 }
 
 type ConversationCloseDeps = Pick<StructuredAgentSessionHostDeps, 'logger'> & {

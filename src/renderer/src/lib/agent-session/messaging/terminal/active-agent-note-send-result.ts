@@ -9,7 +9,7 @@ export type ActiveAgentNotesSendStatus =
   | 'permission'
   /** Mid-turn, and the host cannot see this agent's approval menus. */
   | 'approval-unseen'
-  /** The agent's host predates the guard that keeps sends out of approval menus. */
+  /** The agent's host lacks a required send guard. */
   | 'host-update-required'
   | 'status-unavailable'
   | 'not-ready'
@@ -36,10 +36,10 @@ export type ActiveAgentNotesSendFailureCode =
   | 'terminal-send-permission'
   | 'terminal-send-approval-unseen'
   | 'host-send-approval-guard-missing'
+  | 'host-guarded-send-missing'
   | 'terminal-send-refused'
   | 'terminal_not_writable'
   | 'submit-readiness-lost'
-  | 'submit-terminal-unavailable'
   | 'submit-send-refused'
   | 'submit-send-error'
   | 'runtime-unverifiable'
@@ -105,11 +105,17 @@ export function activeAgentNotesSendFailureMessage(
       )
       break
     case 'host-update-required':
-      message = translate(
-        'components.agentNotes.hostUpdateRequired',
-        "Update Orca on the {{target}} agent's host to send it notes.",
-        { target }
-      )
+      message =
+        options.subject === 'selection'
+          ? translate(
+              'agentSendTargets.disabledReason.hostUpdateRequired',
+              'Update Orca on this host to send to this agent'
+            )
+          : translate(
+              'components.agentNotes.hostUpdateRequired',
+              "Update Orca on the {{target}} agent's host to send it notes.",
+              { target }
+            )
       break
     case 'status-unavailable':
       message = translate(

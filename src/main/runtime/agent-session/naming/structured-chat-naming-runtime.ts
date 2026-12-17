@@ -1,5 +1,9 @@
 import type { Bot } from '../../../../shared/bot-types'
 import { isDeviceRestricted } from '../../../../shared/orca-profiles/managed-device-policy'
+import {
+  assertManagedAgentSettings,
+  ManagedAgentLaunchError
+} from '../../../../shared/orca-profiles/managed-agent-launch'
 import { botHomeOfSession } from '../../../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -94,10 +98,26 @@ export function structuredChatNamingDeps(
       if (useChatAgent && !canChatAgentGenerateName(record.provider, current)) {
         return null
       }
+      const namingRefusal = (agent: string) => {
+        try {
+          assertManagedAgentSettings(agent, current)
+          return null
+        } catch (error) {
+          if (!(error instanceof ManagedAgentLaunchError)) {
+            throw error
+          }
+          logger.warn(error.message, log)
+          return { error: error.message }
+        }
+      }
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.
       const agyNamingAllowed = (): boolean =>
         getStore().getSettings().antigravityChatNaming === true
       if (useChatAgent && (record.provider === 'grok' || record.provider === 'antigravity')) {
+        const refusal = namingRefusal(record.provider)
+        if (refusal) {
+          return refusal
+        }
         const generateText = getStructuredAgentSessionHost()?.deps.adapter.generateText
         try {
           if (!generateText) {
@@ -156,6 +176,10 @@ export function structuredChatNamingDeps(
       if (!settings.ok) {
         logger.warn(settings.error, log)
         return { error: settings.error }
+      }
+      const refusal = namingRefusal(settings.params.agentId)
+      if (refusal) {
+        return refusal
       }
       const target = useChatAgent
         ? await chatNamingAgentTarget(

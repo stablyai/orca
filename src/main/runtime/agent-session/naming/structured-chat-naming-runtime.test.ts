@@ -19,6 +19,13 @@ import {
 } from '../records/agent-session-record-store-test-harness'
 import { seedTestAgentSessionRecordStore } from '../records/agent-session-record-store-persistence.test-fixture'
 import { structuredChatNamingDeps } from './structured-chat-naming-runtime'
+import { chatNamingAgentTarget } from './structured-chat-naming-agent-launch'
+import { structuredAgentSettingsEnv } from '../environment/structured-agent-launch-env'
+import { recordingStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
+import * as generation from '../../../text-generation/commit-message-text-generation'
+import { installAgentPolicy } from '../../../../shared/orca-profiles/managed-device-policy'
+import { ManagedAgentLaunchError } from '../../../../shared/orca-profiles/managed-agent-launch'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { StructuredChatNamingDeps } from '../../../native-chat/conversation-naming/structured-chat-naming-types'
 import { getDefaultSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { firstStructuredAgentSessionPrompt } from '../../../../shared/agent-session/requests/structured-agent-session-first-prompt'
@@ -46,6 +53,134 @@ function namingDeps(
     { warn: vi.fn() } as never
   )
 }
+
+describe('automatic chat naming under managed agent settings', () => {
+  const deniedOverrides =
+    'Remove custom agent commands, arguments and environment overrides before a managed launch.'
+  const personal = { PRIVATE_NAMING_KEY: 'private-naming-value' }
+
+  beforeEach(() => {
+    installAgentPolicy({ allowedAgents: ['claude', 'codex'], allowedPermissionModes: ['ask'] })
+  })
+
+  afterEach(() => {
+    installAgentPolicy(undefined)
+    vi.mocked(getStructuredAgentSessionHost).mockReset()
+    vi.restoreAllMocks()
+  })
+
+  function naming(settings: Partial<GlobalSettings>) {
+    const { logger, entries } = recordingStructuredAgentSessionLogger()
+    const generate = vi
+      .spyOn(generation, 'generateConversationNameFromContext')
+      .mockResolvedValue({ success: true, name: 'Fix login' })
+    const resolveNamingEnvironment = vi.fn(async (agent: string) => ({
+      PATH: '/host/bin',
+      ...structuredAgentSettingsEnv(agent, settings)
+    }))
+    const getAgentEnvResolvers = vi.fn(() => undefined)
+    const deps = structuredChatNamingDeps(
+      () => ({ getSettings: () => settings }),
+      {
+        resolveWorkspace: async () => ({ path: '/repo', executionHostId: LOCAL_EXECUTION_HOST_ID }),
+        resolveNamingEnvironment,
+        getAgentEnvResolvers,
+        workerTaskTitle: () => null,
+        retitleOpenTab: () => {}
+      },
+      logger
+    )
+    return { deps, entries, resolveNamingEnvironment, getAgentEnvResolvers, generate }
+  }
+
+  it.each([
+    { provider: 'claude', recipe: null },
+    { provider: 'codex', recipe: null },
+    { provider: 'claude', recipe: 'codex' }
+  ] as const)(
+    'rejects personal env before resolving $provider / $recipe and reports no secrets',
+    async ({ provider, recipe }) => {
+      const sourceControlAi = getDefaultSourceControlAiSettings()
+      if (recipe) {
+        sourceControlAi.actions = {
+          ...sourceControlAi.actions,
+          conversationName: { agentId: recipe }
+        }
+      }
+      const { deps, entries, resolveNamingEnvironment, getAgentEnvResolvers, generate } = naming({
+        sourceControlAi,
+        agentDefaultEnv: { [recipe ?? provider]: personal }
+      })
+      const record = { ...agentSessionRecordFixture(), provider }
+      expect(await deps.generate(record, 'Fix login')).toEqual({ error: deniedOverrides })
+      expect(entries).toEqual([
+        {
+          level: 'warn',
+          message: deniedOverrides,
+          fields: { scope: 'conversation-name', sessionId: record.sessionId }
+        }
+      ])
+      expect(resolveNamingEnvironment).not.toHaveBeenCalled()
+      expect(getAgentEnvResolvers).not.toHaveBeenCalled()
+      expect(generate).not.toHaveBeenCalled()
+    }
+  )
+
+  it('enforces the same settings boundary when constructing a chat agent target directly', async () => {
+    const resolve = vi.fn(async () => ({}))
+    await expect(
+      chatNamingAgentTarget(agentSessionRecordFixture(), '/repo', resolve, {
+        agentDefaultEnv: { claude: personal }
+      })
+    ).rejects.toThrow(ManagedAgentLaunchError)
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it.each(['grok', 'antigravity'] as const)(
+    'refuses native %s before sending the naming prompt',
+    async (provider) => {
+      const generateText = vi.fn(async () => 'Title')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: native naming reads only the adapter's generateText
+      vi.mocked(getStructuredAgentSessionHost).mockReturnValue({
+        deps: { adapter: { generateText } }
+      } as never)
+      const { deps, entries } = naming({ antigravityChatNaming: true })
+      const record = { ...agentSessionRecordFixture(), provider }
+      const error = 'Agent not allowed by device policy. Select a permitted agent.'
+      expect(await deps.generate(record, 'Fix login')).toEqual({ error })
+      expect(entries).toMatchObject([{ level: 'warn', message: error }])
+      expect(generateText).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    { provider: 'claude', variable: 'CLAUDE_CONFIG_DIR', agentDefaultEnv: { claude: {} } },
+    { provider: 'codex', variable: 'CODEX_HOME', agentDefaultEnv: undefined }
+  ] as const)(
+    'keeps the host environment, proxy and managed $provider home',
+    async ({ provider, variable, agentDefaultEnv }) => {
+      const httpProxyUrl = 'http://proxy.example:8080'
+      const { deps, generate } = naming({ httpProxyUrl, agentDefaultEnv })
+      const accountHome = { variable, path: '/managed/home' }
+      expect(
+        await deps.generate({ ...agentSessionRecordFixture(), provider, accountHome }, 'Fix login')
+      ).toEqual({ name: 'Fix login' })
+      expect(generate.mock.calls[0]![2]).toMatchObject({
+        kind: 'local',
+        env: { PATH: '/host/bin', [variable]: '/managed/home', https_proxy: httpProxyUrl }
+      })
+    }
+  )
+
+  it('preserves personal environment settings on unmanaged hosts', async () => {
+    installAgentPolicy(undefined)
+    const { deps, generate } = naming({ agentDefaultEnv: { claude: personal } })
+    expect(await deps.generate(agentSessionRecordFixture(), 'Fix login')).toEqual({
+      name: 'Fix login'
+    })
+    expect(generate.mock.calls[0]![2]).toMatchObject({ env: personal })
+  })
+})
 
 describe('Antigravity chat naming consent', () => {
   it('runs agy only while the person has opted in', async () => {

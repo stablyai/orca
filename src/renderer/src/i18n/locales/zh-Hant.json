@@ -23247,6 +23247,7 @@
         "capacity": "執行此聊天的電腦上的 Orca 已達到請求上限。請在那臺電腦上更新 Orca，然後重試。",
         "outcomeUnknown": "Orca 無法確認發生了什麼。請檢視聊天。",
         "sendOutcomeLost": "Orca 無法確認你的訊息已送達代理程式。請檢視聊天，如有需要請重新傳送。",
+        "automaticQueueDisabled": "裝置政策禁止自動傳送。請手動逐一傳送佇列中的訊息。",
         "continuationSuperseded": "此聊天已有後續進展。請先查看最新訊息再繼續。",
         "questionChanged": "此問題已被回答或已更改。",
         "cancelNotSaved": "無法取消此問題或核准要求。",

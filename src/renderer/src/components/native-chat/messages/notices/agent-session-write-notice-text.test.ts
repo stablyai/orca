@@ -3,6 +3,14 @@ import { readAgentSessionRefusalDetails } from '../../../../../../shared/agent-s
 import { agentSessionRefusalFailure } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { agentSessionWriteFailureText } from './agent-session-write-notice-text'
 
+it('explains why Resume was refused and how to send the queued messages', () => {
+  const code = 'structured_agent_session_unsupported'
+  const details = readAgentSessionRefusalDetails(code, { reason: 'automaticQueueDisabled' })
+  expect(
+    agentSessionWriteFailureText(agentSessionRefusalFailure({ code, details }), 'command')
+  ).toBe('Device policy prevents automatic sending. Send each queued message manually.')
+})
+
 describe('agentSessionWriteFailureText pickUnavailable', () => {
   it('interpolates target and current agent display names when refusal details carry them', () => {
     const details = readAgentSessionRefusalDetails('agent_session_operation_invalid', {

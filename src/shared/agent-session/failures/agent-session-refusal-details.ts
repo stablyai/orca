@@ -176,6 +176,7 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
   structured_agent_session_unsupported: [
     'clientCapabilityMissing',
     'devicePolicy',
+    'automaticQueueDisabled',
     'hostDisabled',
     'hostUnsupported'
   ],

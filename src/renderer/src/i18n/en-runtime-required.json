@@ -3060,6 +3060,7 @@
         "agentStillWorking": "The agent is still working.",
         "answerFirst": "Answer the question or approval first.",
         "attachmentExpired": "This attachment expired.",
+        "automaticQueueDisabled": "Device policy prevents automatic sending. Send each queued message manually.",
         "backgroundTasksRunning": "Background tasks are still running.",
         "cancelNotSaved": "Couldn't cancel this question or approval.",
         "cannotRunHere": "Orca can't run this agent in a chat here.",

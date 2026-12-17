@@ -23,7 +23,9 @@ export async function sendMessageToAgent(args: {
     return { status: 'empty', code: 'empty' }
   }
   if (managedAgentPolicy && (!target.agent || !deviceAllowsAgent(target.agent))) {
-    return { status: 'not-writable', code: 'session-send-refused' }
+    return target.kind === 'terminal' && !target.agent
+      ? { status: 'no-active-terminal', code: 'no-inventory-match' }
+      : { status: 'not-writable', code: 'session-send-refused' }
   }
   if (target.kind === 'terminal') {
     return sendNotesToActiveAgentSession({

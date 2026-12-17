@@ -23244,6 +23244,7 @@
         "capacity": "Orca hat auf dem Computer, auf dem dieser Chat läuft, ein Anfragelimit erreicht. Orca dort aktualisieren und anschließend erneut versuchen.",
         "outcomeUnknown": "Orca konnte das Ergebnis nicht bestätigen. Den Chat prüfen.",
         "sendOutcomeLost": "Orca konnte nicht bestätigen, dass die Nachricht den Agenten erreicht hat. Den Chat prüfen und die Nachricht bei Bedarf erneut senden.",
+        "automaticQueueDisabled": "Die Geräterichtlinie verhindert den automatischen Versand. Sende jede Nachricht in der Warteschlange manuell.",
         "continuationSuperseded": "Dieser Chat wurde inzwischen fortgesetzt. Vor dem Fortfahren die neuesten Nachrichten prüfen.",
         "questionChanged": "Diese Frage wurde bereits beantwortet oder hat sich geändert.",
         "cancelNotSaved": "Diese Frage oder Genehmigungsanfrage konnte nicht abgebrochen werden.",

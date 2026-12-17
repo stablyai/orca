@@ -91,9 +91,10 @@ export class AutomationService {
     }
     this.started = true
     this.stopped = false
-    const { store, completionWatcher } = this
+    const { store, completionWatcher, runTerminalRetention: retention } = this
     if (restricted()) {
       restart.reconcileRestrictedRestart(store, completionWatcher, this.opts.onRunNotLaunched)
+      this.timer = retention && setInterval(() => void retention.sweep(), this.tickMs)
       return
     }
     this.timer = setInterval(() => {

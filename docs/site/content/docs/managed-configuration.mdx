@@ -69,7 +69,7 @@ Use string arrays (Windows: `REG_MULTI_SZ`) and a string default. Only `claude` 
 
 - Select an installed agent in Chat or a native terminal. In the CLI, use `orca agent launch --agent claude --surface chat --permission-mode ask` or `orca agent launch --agent codex --surface terminal`. A new launch without a mode uses the device default, not a personal preference. Unavailable choices fail rather than switching interfaces. Remove custom commands, wrappers, arguments and environment overrides.
 - A supervised `orca orchestration worker-start` inherits its immediate parent's recorded choice. Use `--surface chat|terminal` to choose the interface and `--permission-mode ask` to narrow Auto. A worker can't widen Ask, use an unknown parent, or start in an arbitrary terminal. Coordinators can't answer approval requests for the developer.
-- Resume the original session to keep its recorded choice. If the choice is missing or no longer allowed, history remains readable but saved work won't run. Start a new session to change modes. If a review recipient disappears, select the intended recipient again; Orca won't redirect pending notes.
+- Resume the original session to keep its recorded choice. If the choice is missing or no longer allowed, history remains readable but saved work won't run. Start a new session to change modes. If a review recipient disappears, select the intended recipient again; Orca won't redirect pending notes. If a paired host is too old for guarded note delivery, update Orca on that host.
 
 ## Inspect the device
 

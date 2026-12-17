@@ -25228,6 +25228,7 @@
         "capacity": "O Orca no computador que executa este chat atingiu um limite de requisições. Atualize o Orca lá e tente novamente.",
         "outcomeUnknown": "O Orca não conseguiu confirmar o que aconteceu. Verifique o chat.",
         "sendOutcomeLost": "O Orca não conseguiu confirmar que sua mensagem chegou ao agente. Verifique o chat e envie-a novamente, se necessário.",
+        "automaticQueueDisabled": "A política do dispositivo impede o envio automático. Envie manualmente cada mensagem da fila.",
         "continuationSuperseded": "Este chat avançou. Confira as mensagens mais recentes antes de continuar.",
         "questionChanged": "Esta pergunta já foi respondida ou mudou.",
         "cancelNotSaved": "Não foi possível cancelar esta pergunta ou pedido de aprovação.",

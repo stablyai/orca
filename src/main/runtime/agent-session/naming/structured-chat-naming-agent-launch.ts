@@ -1,6 +1,8 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import type { AgentStartupSettings } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import { assertManagedAgentSettings } from '../../../../shared/orca-profiles/managed-agent-launch'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import { acpLaunchSpecFor } from '../../../acp/launch/acp-launch-registry'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -16,8 +18,9 @@ export async function chatNamingAgentTarget(
   record: AgentSessionRecord,
   cwd: string,
   resolveEnvironment: (agent: string) => Promise<Record<string, string>>,
-  settings: Parameters<typeof resolveTuiAgentLaunchEnv>[1]
+  settings: AgentStartupSettings
 ): Promise<CommitMessageGenerationTarget> {
+  assertManagedAgentSettings(record.provider, settings)
   let env = await resolveEnvironment(record.provider)
   const spec = acpLaunchSpecFor(record.provider)
   if (spec) {

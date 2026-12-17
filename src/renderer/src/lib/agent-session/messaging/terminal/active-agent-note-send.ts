@@ -9,10 +9,7 @@ import {
 } from './active-agent-note-target'
 import type { ActiveAgentNotesSendResult } from './active-agent-note-send-result'
 import { ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS } from './active-agent-terminal-send-readiness'
-import {
-  reportNoteSendFailure,
-  runtimeFailureFallbackCode
-} from './active-agent-note-send-diagnostics'
+import { reportNoteSendFailure, runtimeNoteSendFailure } from './active-agent-note-send-diagnostics'
 import { sendPromptWithGuardedPasteAndEnter } from './active-agent-note-send-delivery'
 
 import './active-agent-note-send-result'
@@ -50,13 +47,21 @@ export async function sendNotesToActiveAgentSession({
       noteTarget,
       ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS
     )
-    if (
-      !terminal ||
-      (managedAgentPolicy &&
-        (!noteTarget.ptyId || !noteTarget.agent || !terminal.incarnationId || !terminal.writable))
-    ) {
+    if (!terminal || (managedAgentPolicy && (!noteTarget.ptyId || !noteTarget.agent))) {
       return reportNoteSendFailure(
         { status: 'no-active-terminal', code: 'no-inventory-match' },
+        noteTarget
+      )
+    }
+    if (managedAgentPolicy && !terminal.writable) {
+      return reportNoteSendFailure(
+        { status: 'not-writable', code: 'terminal_not_writable' },
+        noteTarget
+      )
+    }
+    if (managedAgentPolicy && !terminal.incarnationId) {
+      return reportNoteSendFailure(
+        { status: 'host-update-required', code: 'host-guarded-send-missing' },
         noteTarget
       )
     }
@@ -70,9 +75,6 @@ export async function sendNotesToActiveAgentSession({
       noteTarget
     )
   } catch (error) {
-    return reportNoteSendFailure(
-      { status: 'status-unavailable', code: runtimeFailureFallbackCode(error) },
-      noteTarget
-    )
+    return reportNoteSendFailure(runtimeNoteSendFailure(error), noteTarget)
   }
 }

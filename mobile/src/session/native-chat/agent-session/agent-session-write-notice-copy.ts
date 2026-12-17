@@ -96,6 +96,11 @@ function baseWriteNoticeSentences(
         'session.writeNotice.sendOutcomeLost',
         "Orca couldn't confirm your message reached the agent. Check the chat, then send it again if needed."
       ),
+    automaticQueueDisabled: () =>
+      t(
+        'session.writeNotice.automaticQueueDisabled',
+        'Device policy prevents automatic sending. Send each queued message manually.'
+      ),
     continuationSuperseded: () =>
       t(
         'session.writeNotice.continuationSuperseded',
