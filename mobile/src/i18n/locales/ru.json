@@ -3561,8 +3561,11 @@
       "silentName": "Беззвучные уведомления Orca"
     },
     "watchPrompt": {
-      "approve": "Разрешить один раз",
-      "deny": "Отклонить"
+      "approve": "Разрешить",
+      "deny": "Отклонить",
+      "placeholder": "Сообщение",
+      "reply": "Ответить",
+      "send": "Отправить"
     },
     "notificationDeliverySection": {
       "sound": "Звук уведомлений",
