@@ -266,6 +266,17 @@ it('keeps a reserved legacy capture through a row edit but drops it on replaceme
   expect(inspectMcpAppModelContext(session, 'row', undefined, undefined, '[1,2]')).toMatchObject({
     text: 'keep'
   })
-  rewrite(3, 'b.json')
+  let revision = 2
+  using stale = await reserveMcpAppModelContext(session, async () => {
+    rewrite(++revision, 'a.json')
+    return false
+  })
+  expect(stale).toBeNull()
+  using retry = await reserveMcpAppModelContext(
+    session,
+    async (_, __, ___, generation) => generation === '[1,4]'
+  )
+  expect(retry?.text).toContain('\nkeep\n')
+  rewrite(5, 'b.json')
   expect(send?.text).toBe('')
 })
