@@ -35,7 +35,7 @@ export type CodeBlockScriptRunner = (
 const POLL_MS = 500
 // Counted from the last output, unless the run waits for input; then only the hard cap ends it.
 const QUIET_TIMEOUT_MS = 5 * 60_000
-const HARD_TIMEOUT_MS = 60 * 60_000
+export const CODE_BLOCK_RUN_HARD_TIMEOUT_MS = 60 * 60_000
 const QUIET_WAITING_MS = 5000
 const PROMPT_QUIET_MS = 1500
 // `? Pick one`, `Password:`, `Continue?`, `[y/N]`, `(yes/no)`: what interactive CLIs end on while they wait.
@@ -55,8 +55,9 @@ export function codeBlockRunWaiting(output: string, quietMs: number): boolean {
 // The INT trap keeps the wrapper alive through Stop's Ctrl+C; the block itself gets the default handler back.
 // The screen and scrollback clear first and the start mark prints concealed, so the run's terminal
 // shows the block's output, not the typed wrapper.
+// Done, the wrapper holds the terminal until it closes, so nothing typed late reaches the parent shell.
 const WRAPPER =
-  'trap : INT; printf "\\033[3J\\033[H\\033[2J\\033[8m%s_start\\033[0m\\n" "$2"; s=$(printf "%b" "$1"); "$3" -c "$s"; printf "\\n%s_done_%s\\n" "$2" "$?"'
+  'trap : INT; printf "\\033[3J\\033[H\\033[2J\\033[8m%s_start\\033[0m\\n" "$2"; s=$(printf "%b" "$1"); "$3" -c "$s"; printf "\\n%s_done_%s\\n" "$2" "$?"; [ -t 0 ] || exit 0; trap "" INT QUIT TSTP; while :; do sleep 3600; done'
 
 // oxlint-disable-next-line no-control-regex -- Why: raw output carries the wrapper's own screen escapes.
 const CSI = /\x1b\[[0-9;?]*[A-Za-z]/g
@@ -151,7 +152,7 @@ export async function runCodeBlockScript(args: {
     let changedAt = startedAt
     let waiting = false
     while (
-      Date.now() - startedAt < HARD_TIMEOUT_MS &&
+      Date.now() - startedAt < CODE_BLOCK_RUN_HARD_TIMEOUT_MS &&
       (waiting || Date.now() - changedAt < QUIET_TIMEOUT_MS)
     ) {
       await new Promise((resolve) => setTimeout(resolve, POLL_MS))

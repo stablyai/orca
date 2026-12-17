@@ -262,7 +262,8 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   const install = useNativeChatInstall(input, terminal)
   const update = useNativeChatCliUpdate(input.target, input.agent, input.onRechecked)
   // Play types a POSIX-quoted `sh` line; PowerShell and cmd can't run it, while fish, bash and zsh can.
-  const codeBlockWorktreeId = shell === 'posix' ? input.worktreeId : null
+  const codeBlockShell = useNativeChatHostShell(input.target, input.worktreeId)
+  const codeBlockWorktreeId = codeBlockShell === 'posix' ? input.worktreeId : null
   const unresolvedFailureRows = useNativeChatUnresolvedFailureRows(input.journalItems)
   const rows = input.hasSignInNotice ? rowsBesideStreamedText(input.journalItems) : undefined
   const switchedToSignInAccount = useMemo(

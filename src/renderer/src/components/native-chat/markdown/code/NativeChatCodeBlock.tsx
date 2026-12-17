@@ -6,7 +6,10 @@ import { cn } from '@/lib/class-names'
 import { getCodeFenceLanguageLabel } from './code-fence-language-label'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code-block-context'
-import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import {
+  NativeChatDisclosureContext,
+  useNativeChatDisclosure
+} from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
 import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
@@ -69,7 +72,10 @@ export function NativeChatCodeBlock({
     [canRun, code, language]
   )
   const fallbackKey = useId()
-  const runKey = `code-run:${blockKey ?? fallbackKey}`
+  // A fork keeps its source's message ids, so the transcript's own scope keeps the two runs apart.
+  const runScope = useContext(NativeChatDisclosureContext)?.runScope
+  const runKey =
+    blockKey && runScope ? `code-run:${runScope}:${blockKey}` : `code-run:${fallbackKey}`
   const runState = useNativeChatCodeBlockRun(runKey)
   const runTerminal = runState?.status === 'running' ? runState.terminal : undefined
   // A paired host's PTY streams through its mirror id; this app's own by the id it reported.

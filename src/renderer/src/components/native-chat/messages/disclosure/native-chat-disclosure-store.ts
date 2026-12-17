@@ -1,9 +1,10 @@
 // Keep disclosures outside windowed rows so scrolling cannot erase reader choices; standalone rows fall back to local state.
 
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useId, useMemo, useState } from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
+  NativeChatViewTabContext,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
 
@@ -12,6 +13,8 @@ export type NativeChatDisclosureStore = {
   /** Opening with `group` (a key prefix) closes that group's other open keys: one open at a time. */
   write: (key: string, open: boolean, group?: string) => void
   toolRunMeasurements: Map<string, VirtualItem[]>
+  /** This transcript across the app, so a fork's copy of a message keys its own code block runs. */
+  runScope?: string
 }
 
 export const NativeChatDisclosureContext = createContext<NativeChatDisclosureStore | null>(null)
@@ -29,6 +32,11 @@ export function useNativeChatDisclosures(memoryKey?: string): NativeChatDisclosu
     KEPT_TRANSCRIPTS_PER_TAB
   )
   const [toolRunMeasurements] = useState(() => new Map<string, VirtualItem[]>())
+  const tab = useContext(NativeChatViewTabContext)
+  const viewId = useId()
+  const runScope = tab
+    ? `${tab.tabId}:${tab.conversation ?? ''}:${memoryKey ?? ''}`
+    : `view:${viewId}`
   const write = useCallback(
     (key: string, next: boolean, group?: string) => {
       setOpen((current) => {
@@ -58,8 +66,8 @@ export function useNativeChatDisclosures(memoryKey?: string): NativeChatDisclosu
     [setOpen]
   )
   return useMemo(
-    () => ({ read: (key: string) => open.get(key), write, toolRunMeasurements }),
-    [open, write, toolRunMeasurements]
+    () => ({ read: (key: string) => open.get(key), write, toolRunMeasurements, runScope }),
+    [open, write, toolRunMeasurements, runScope]
   )
 }
 

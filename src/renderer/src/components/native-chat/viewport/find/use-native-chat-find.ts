@@ -22,6 +22,7 @@ import type { NativeChatComposerHandle } from '../../composer/native-chat-compos
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import { focusNativeChatPromptCard } from '../../prompts/use-native-chat-prompt-card-focus'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { isNativeChatCodeRunTerminalTarget } from '../../markdown/code/native-chat-code-run-terminal-target'
 
 // Keep open state/query with the retained chat so reopen preserves its last search.
 export type NativeChatFind = {
@@ -201,7 +202,9 @@ export function useNativeChatFind(
         event.defaultPrevented ||
         event.nativeEvent.isComposing ||
         event.keyCode === 229 ||
-        ownsEscape(event.target)
+        ownsEscape(event.target) ||
+        // The run's terminal gets its own Escape (a prompt's cancel), even with Find open.
+        isNativeChatCodeRunTerminalTarget(event.target)
       ) {
         return
       }
