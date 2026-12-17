@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ORCAD_TARBALL_CORE_ARTIFACTS } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { formatServeRuntimeSelection } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import { selectSupervisedOrcadBoot } from './serve-orcad-slot-selection'
+import { readSupervisedOrcadBase } from './serve-orcad-supervised-base'
 import { ACTIVE, createProfile, HOST, NODE_SHA } from './testing/supervised-orcad-profile-fixture'
 
 const PACKAGE_BUILD = '0.1.0+222222222222'
@@ -18,6 +19,8 @@ async function createPackageProfile(packageVersion: string) {
   const appRoot = join(resources, 'app.asar.unpacked')
   await mkdir(join(appRoot, 'out'), { recursive: true })
   await writeFile(join(appRoot, 'out', 'package.json'), JSON.stringify({ version: packageVersion }))
+  await mkdir(join(resources, 'orcad-template'), { recursive: true })
+  await writeFile(join(resources, 'orcad-template', 'orcad-template.json'), '{"schemaVersion":3}')
   const targetRoot = join(profile.userDataPath, 'orcad-artifacts', 'linux-x64-glibc')
   const buildDir = join(targetRoot, PACKAGE_BUILD)
   await mkdir(join(buildDir, 'out', 'cli'), { recursive: true })
@@ -54,6 +57,18 @@ async function createPackageProfile(packageVersion: string) {
 }
 
 describe('a supervised server whose base is the desktop package', () => {
+  it('reads a standalone Bun package as Bun, so it gets no update controller', async () => {
+    const profile = await createPackageProfile('1.4.290')
+    const template = join(profile.appRoot, '..', 'orcad-template', 'orcad-template.json')
+    await writeFile(template, '{"schemaVersion":6,"runtime":"standalone-bun"}')
+    await expect(
+      readSupervisedOrcadBase(profile.appRoot, profile.userDataPath)
+    ).resolves.toMatchObject({
+      kind: 'package',
+      runtime: 'standalone-bun'
+    })
+  })
+
   it('waits for a package it cannot read instead of booting it over the active slot', async () => {
     const profile = await createPackageProfile('1.4.290')
     await writeFile(join(profile.appRoot, 'out', 'package.json'), '{')

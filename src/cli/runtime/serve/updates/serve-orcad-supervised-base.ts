@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isValidAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
+import { ORCAD_TEMPLATE_MANIFEST_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { SERVE_RUNTIME_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import {
   parseOrcadServerTarballManifest,
@@ -67,11 +68,17 @@ async function readPackageBase(
   if (typeof appVersion !== 'string' || !isValidAppVersion(appVersion)) {
     throw new Error(`the installed Orca package names no valid version (${String(appVersion)}).`)
   }
+  const template: unknown = JSON.parse(
+    await readFile(
+      join(dirname(appRoot), 'orcad-template', ORCAD_TEMPLATE_MANIFEST_FILENAME),
+      'utf8'
+    )
+  )
+  const named = template && typeof template === 'object' && 'runtime' in template
   return {
     kind: 'package',
     appVersion,
-    // A standalone template's server refuses updates itself (classifyStandaloneOrcadInstall).
-    runtime: 'node',
+    runtime: named && template.runtime === 'standalone-bun' ? 'standalone-bun' : 'node',
     build: async () => {
       // The package's own server, whatever this profile would choose, so recovery never depends on live state.
       const selection = await resolveLocalServeRuntime({
