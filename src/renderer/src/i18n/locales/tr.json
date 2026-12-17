@@ -35117,6 +35117,7 @@
     "readsVersion": "Orca, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor.",
     "readsBehindLatest": "Orca, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor; en son sürüm {{latest}}.",
     "unwritableInstall": "Orca, {{agent}} programını güncelleyemiyor: {{directory}} konumuna kurulu ve bu hesabın oraya yazma izni yok. Onu kuran araçla güncelleyin.",
+    "npmReleaseTooNew": "npm yapılandırmanızda {{settings}} ayarlı; bu yüzden npm çok yeni sürümleri yüklemiyor ve en son {{agent}} sürümü çok yeni. Şimdi güncellemek için bu ayarı değiştirin.",
     "failedStatus": "Başarısız",
     "cliOnHost": "{{host}} üzerindeki {{cli}}",
     "openInstructions": "Güncelleme talimatlarını aç",

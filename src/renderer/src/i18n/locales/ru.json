@@ -36286,6 +36286,7 @@
     "readsVersion": "Orca видит {{agent}} {{version}} в {{location}}.",
     "readsBehindLatest": "Orca видит {{agent}} {{version}} в {{location}}; последняя версия — {{latest}}.",
     "unwritableInstall": "Orca не может обновить {{agent}}: он установлен в {{directory}}, а у этой учётной записи нет прав на запись туда. Обновите его тем инструментом, которым он был установлен.",
+    "npmReleaseTooNew": "В конфигурации npm задано {{settings}}, поэтому npm не устанавливает слишком новые версии, а последняя версия {{agent}} именно такая. Чтобы обновить сейчас, измените этот параметр.",
     "cliOnHost": "{{cli}} (сервер: {{host}})",
     "failedStatus": "Ошибка",
     "openInstructions": "Открыть инструкцию по обновлению",
