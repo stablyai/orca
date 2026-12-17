@@ -25,6 +25,8 @@ export type GitBlobReadResult = {
   content: string
   isBinary: boolean
   exists: boolean
+  /** Working directories remain distinct from absent paths for nested gitlinks. */
+  isDirectory?: boolean
   utf8DiskSignature?: () => Promise<string>
   /** Unknown presence: never cache a diff whose empty side came from an incomplete read. */
   failed?: boolean
@@ -248,12 +250,13 @@ export async function readWorkingTreeFile(
   try {
     fileStat = await stat(filePath)
   } catch (error) {
-    // Only ENOENT proves deletion; other stat errors leave presence unknown.
-    const missing = (error as NodeJS.ErrnoException)?.code === 'ENOENT'
+    // A missing parent component also proves that the full path is absent.
+    const code = (error as NodeJS.ErrnoException)?.code
+    const missing = code === 'ENOENT' || code === 'ENOTDIR'
     return { content: '', isBinary: false, exists: !missing, ...(missing ? {} : { failed: true }) }
   }
   if (!fileStat.isFile()) {
-    return { content: '', isBinary: false, exists: false }
+    return { content: '', isBinary: false, exists: false, isDirectory: fileStat.isDirectory() }
   }
   if (fileStat.size > MAX_GIT_SHOW_BYTES) {
     // Mirror the Git buffer cap so filesystem reads cannot load huge assets.
