@@ -29,13 +29,19 @@ export function registerKimiHandlers(ipc: IpcHandleRegistrar) {
       }
     }
   )
-  ipc.handle('kimiApi:read', (event) => {
+  ipc.handle('kimiApi:read', (event, mode: unknown) => {
     check(event)
-    return service.read()
+    return service.read(mode === 'snapshot' ? mode : undefined)
   })
-  ipc.handle('kimiApi:refresh', (event, manual: unknown) => {
+  ipc.handle('kimiApi:refresh', (event, manual: unknown, revision: unknown) => {
     check(event)
-    return service.refresh(manual === true)
+    if (manual === false) {
+      return service.refresh(false)
+    }
+    if (manual !== true || typeof revision !== 'number' || !Number.isSafeInteger(revision)) {
+      throw new Error('Invalid balance refresh')
+    }
+    return service.refresh(true, revision)
   })
   ipc.handle('kimiApi:replace', (event, key: unknown) => {
     check(event)

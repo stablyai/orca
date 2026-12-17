@@ -39,6 +39,19 @@ export function KimiAccountsSection() {
   }
   const configured = balance?.configured === true
   const pendingAutomatic = balance?.pendingAutomatic
+  const unconfirmed = !!balance?.keyChangeError
+  const changeErrors = {
+    unconfirmed: t(
+      'kimiApi.unconfirmed',
+      'The entered key is active, but saving it could not be confirmed. Enter it again to retry.'
+    ),
+    different: t(
+      'kimiApi.different',
+      'The key change failed. A previously stored key is still active.'
+    ),
+    absent: t('kimiApi.absent', 'The key change could not be confirmed. No local key was found.'),
+    unknown: t('kimiApi.unknown', 'The key change failed and the active key could not be verified.')
+  }
   return (
     <AccountProvider
       id="accounts-kimi-api"
@@ -58,7 +71,7 @@ export function KimiAccountsSection() {
         <div className="flex items-start gap-3 py-2">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" />
           <div className="min-w-0 flex-1 space-y-0.5">
-            {configured && (
+            {configured && !unconfirmed && (
               <p className="font-medium">
                 {t('auto.components.settings.DeepSeekAccountsSection.keyStored', 'API key saved')}
               </p>
@@ -75,7 +88,9 @@ export function KimiAccountsSection() {
             className="shrink-0"
             variant="outline"
             disabled={busy || !canRefreshKimi(balance)}
-            onClick={() => void update(() => api.refresh(true))}
+            onClick={() =>
+              balance && void update(() => api.refresh(true, balance.preferenceRevision))
+            }
           >
             {busy ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
             {t('kimiApi.refresh', 'Refresh balance')}
@@ -88,6 +103,8 @@ export function KimiAccountsSection() {
           <Badge variant={configured ? 'secondary' : 'outline'}>
             {balance?.error === 'storage' ? (
               t('kimiApi.unavailable', 'Storage unavailable')
+            ) : unconfirmed ? (
+              t('kimiApi.unverified', 'Save unconfirmed')
             ) : configured ? (
               <>
                 <Lock className="size-3" />
@@ -112,7 +129,7 @@ export function KimiAccountsSection() {
             value={draft}
             maxLength={4096}
             placeholder={
-              configured
+              configured && !unconfirmed
                 ? t('kimiApi.saved', 'Saved · enter a replacement')
                 : t('kimiApi.key', 'Kimi API Key')
             }
@@ -137,6 +154,11 @@ export function KimiAccountsSection() {
             </Button>
           )}
         </div>
+        {balance?.keyChangeError && (
+          <p role="alert" className="text-destructive">
+            {changeErrors[balance.keyChangeError]}
+          </p>
+        )}
         {failed && (
           <p role="alert" className="text-destructive">
             {t('kimiApi.failed', 'Change failed. Check the key and OS keychain.')}
@@ -152,7 +174,7 @@ export function KimiAccountsSection() {
               disabled={busy}
               onCheckedChange={(enabled) =>
                 void update(async () => {
-                  if (!enabled && (balance?.automatic || pendingAutomatic != null)) {
+                  if (!enabled) {
                     await api.automatic(false, balance.preferenceRevision)
                   }
                   setKimiVisibility(enabled)

@@ -51,12 +51,13 @@ it('keeps local amounts and credentials out of usage stream snapshots, failure l
         traces.push(JSON.stringify(args))
       }
     )
-    expect((await service.refresh(true)).entry?.total).toBe(amount)
+    const { preferenceRevision } = await service.read()
+    expect((await service.refresh(true, preferenceRevision)).entry?.total).toBe(amount)
     const snapshot = await rateLimits.getStateForAccountStream()
     expect(snapshot).toEqual(before)
     expect(snapshot.rateLimits.deepseekApiKeyConfigured).toBe(true)
-    expect((await service.refresh(true)).error).toBe('network')
-    expect((await service.refresh(true)).error).toBe('forbidden')
+    expect((await service.refresh(true, preferenceRevision)).error).toBe('network')
+    expect((await service.refresh(true, preferenceRevision)).error).toBe('forbidden')
     await writeFile(
       traceFilePath,
       traces.map((message) => JSON.stringify({ name: 'local-test', message })).join('\n')

@@ -51,27 +51,65 @@ export function useKimiMeter(active: boolean, picked: string | null) {
 function subscribeToBalance(
   readBalance: KimiDesktopApi['read'],
   onChange: KimiDesktopApi['onChange'],
+  refresh: KimiDesktopApi['refresh'],
+  show: boolean,
   setSnapshot: (balance: KimiBalance | null) => void
 ) {
   let generation = 0
-  const read = () => {
+  let reading = false
+  let mode: 'storage' | 'automatic' | null = null
+  let stop: (() => void) | undefined
+
+  function tick() {
+    if (reading) {
+      return
+    }
+    if (mode === 'storage') {
+      // Skip the synchronous tick during installation: we just read the vault.
+      if (stop) {
+        read()
+      }
+      return
+    }
+    const current = generation
+    void refresh(false).catch(() => {
+      if (current === generation) {
+        update(null)
+      }
+    })
+  }
+  function update(value: KimiBalance | null) {
+    setSnapshot(value)
+    const next =
+      value?.error === 'storage' ? 'storage' : show && canPollKimi(value) ? 'automatic' : null
+    if (mode === next) {
+      return
+    }
+    stop?.()
+    stop = undefined
+    mode = next
+    if (mode) {
+      stop = installWindowVisibilityInterval({ intervalMs: 60_000, run: tick })
+    }
+  }
+  function read(mode?: 'snapshot') {
     const current = ++generation
-    void readBalance()
+    reading = true
+    void readBalance(mode)
+      .catch(() => null)
       .then((value) => {
         if (generation === current) {
-          setSnapshot(value)
-        }
-      })
-      .catch(() => {
-        if (generation === current) {
-          setSnapshot(null)
+          reading = false
+          update(value)
         }
       })
   }
-  const unsubscribe = onChange(read)
+  // Notifications must not probe a flaky vault and trigger another notification.
+  const unsubscribe = onChange(() => read('snapshot'))
   read()
   return () => {
     generation++
+    stop?.()
     unsubscribe()
     setSnapshot(null)
   }
@@ -85,22 +123,10 @@ export function useKimiBalance(local: boolean) {
   const refresh = api?.refresh
   const [snapshot, setSnapshot] = useState<KimiBalance | null>(null)
   useEffect(() => {
-    if (!readBalance || !onChange) {
+    if (!readBalance || !onChange || !refresh) {
       return
     }
-    return subscribeToBalance(readBalance, onChange, setSnapshot)
-  }, [readBalance, onChange])
-  const polling = canPollKimi(snapshot)
-  useEffect(() => {
-    if (!show || !refresh || !polling) {
-      return
-    }
-    return installWindowVisibilityInterval({
-      intervalMs: 60_000,
-      run: () => {
-        void refresh(false).catch(() => setSnapshot(null))
-      }
-    })
-  }, [show, refresh, polling])
+    return subscribeToBalance(readBalance, onChange, refresh, show, setSnapshot)
+  }, [readBalance, onChange, refresh, show])
   return api ? snapshot : null
 }

@@ -50,7 +50,7 @@ export function KimiMenu({
   const name = t('kimiApi.title', 'Kimi API')
   const view = useKimiPresentation(balance)
   const now = useNow(60_000, true)
-  const { busy, failed, refresh } = useRefresh()
+  const { busy, failed, refresh } = useRefresh(balance.preferenceRevision)
   const stale = useStale(balance)
   const statusLabel = balance.entry
     ? stale
@@ -106,7 +106,7 @@ export function KimiMenu({
   )
 }
 
-function useRefresh() {
+function useRefresh(revision: number) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   async function refresh() {
@@ -114,7 +114,7 @@ function useRefresh() {
     setFailed(false)
     await runWithFinally(
       async () => {
-        await window.api.kimiApi?.refresh(true)
+        await window.api.kimiApi?.refresh(true, revision)
       },
       () => setBusy(false)
     ).catch(() => setFailed(true))
@@ -131,7 +131,7 @@ export function KimiBalanceView({
 }) {
   const locale = useIntlLocale()
   const t = useTranslate()
-  const { busy, failed, refresh } = useRefresh()
+  const { busy, failed, refresh } = useRefresh(balance.preferenceRevision)
   const { entry, error, retryAt, updatedAt } = balance
   const message = {
     unauthorized: t('kimiApi.unauthorized', 'Key rejected. Replace it.'),

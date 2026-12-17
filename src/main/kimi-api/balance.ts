@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { canPollKimi, type KimiBalance } from '../../shared/agent-usage/kimi-api'
 import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
 import type { MainHttpClient } from '../network/http-client'
+import { createRetryDeadlines } from './retry-deadlines'
 import { parseUsageRetryAfterMs } from '../rate-limits/providers/usage-retry-after'
 
 const responseSchema = lazyZodSchema(() =>
@@ -104,8 +105,9 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
   let pending:
     | { controller: AbortController; result: Promise<KimiBalance>; denied: boolean }
     | undefined
-  const retryDeadlines = new Map<string, number>()
-  let lastAttempt = 0
+  const limits = createRetryDeadlines()
+  let lastAttempt: number | null = null
+  let failedChange: { requested: string | null } | undefined
   let queue = Promise.resolve()
   function ordered<T>(run: () => Promise<T>): Promise<T> {
     const next = queue.then(run)
@@ -116,16 +118,20 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
     return next
   }
 
+  function keyChangeError(value: KimiBalance): KimiBalance['keyChangeError'] {
+    if (!failedChange) {
+      return undefined
+    }
+    if (value.error === 'storage') {
+      return 'unknown'
+    }
+    if (!identity) {
+      return 'absent'
+    }
+    return identity === failedChange.requested ? 'unconfirmed' : 'different'
+  }
   function publish(value: KimiBalance) {
-    // A later response cannot shorten a live deadline for the same credential.
-    const deadline = value.configured && identity && retryDeadlines.get(identity)
-    state =
-      deadline &&
-      deadline > Date.now() &&
-      value.error !== 'unauthorized' &&
-      value.error !== 'forbidden'
-        ? { ...value, error: 'limited', retryAt: deadline }
-        : value
+    state = limits.apply(identity, { ...value, keyChangeError: keyChangeError(value) })
     invalidate()
     return state
   }
@@ -135,8 +141,10 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
   function reset(next: string | null, automatic = false, pendingAutomatic: boolean | null = null) {
     pending?.controller.abort()
     pending = undefined
+    if (identity !== next) {
+      lastAttempt = null
+    }
     identity = next
-    lastAttempt = 0
     return publishPreference({
       ...empty,
       configured: next !== null,
@@ -182,33 +190,31 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
       await currentKey()
       return false
     }
+    if (failedChange?.requested === identity) {
+      failedChange = undefined
+    }
     publishPreference({ ...snapshot, automatic: enabled, pendingAutomatic: null })
     return true
   }
-  function recordLimit(id: string, retryAt: number) {
-    const now = Date.now()
-    for (const [key, deadline] of retryDeadlines) {
-      if (deadline <= now) {
-        retryDeadlines.delete(key)
-      }
-    }
-    retryDeadlines.set(id, Math.max(retryAt, retryDeadlines.get(id) ?? 0))
-  }
-  function refresh(manual: boolean) {
+  function refresh(...[manual, revision]: [false] | [true, number]) {
     return ordered(async () => {
+      const previous = identity
+      const stale = manual && revision !== state.preferenceRevision
       const key = await currentKey()
       const requestedIdentity = identity
+      if (pending && !stale) {
+        return pending
+      }
       const now = Date.now()
       if (
         !key ||
         !requestedIdentity ||
-        now < (retryDeadlines.get(requestedIdentity) ?? 0) ||
-        (!manual && (!canPollKimi(state) || (lastAttempt && now - lastAttempt < pollMs)))
+        stale ||
+        (manual && previous !== requestedIdentity && (previous !== null || failedChange)) ||
+        limits.active(requestedIdentity) !== null ||
+        (!manual && (!canPollKimi(state) || (lastAttempt !== null && now - lastAttempt < pollMs)))
       ) {
-        return { result: Promise.resolve(state) }
-      }
-      if (pending) {
-        return pending
+        return { result: Promise.resolve(limits.apply(identity, state)) }
       }
       lastAttempt = now
       const controller = new AbortController()
@@ -216,7 +222,7 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
       const result = request(client, key, signal).then((response) => {
         // A refresh may already be queued behind a slow replacement. Block it on receipt.
         if (response.retryAt) {
-          recordLimit(requestedIdentity, response.retryAt)
+          limits.record(requestedIdentity, response.retryAt)
         }
         const denied = response.error === 'unauthorized' || response.error === 'forbidden'
         if (denied && pending?.controller === controller) {
@@ -259,9 +265,11 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
     }).then((task) => task.result)
   }
   return {
-    read: () =>
+    read: (mode?: 'snapshot') =>
       ordered(async () => {
-        await currentKey()
+        if (mode !== 'snapshot') {
+          await currentKey()
+        }
         return state
       }),
     refresh,
@@ -271,11 +279,12 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
         if (!key || revision !== state.preferenceRevision) {
           throw new Error('Auto-refresh preference is out of date')
         }
-        if (
-          (state.automatic === enabled && state.pendingAutomatic === null) ||
-          (enabled && (state.error === 'unauthorized' || state.error === 'forbidden'))
-        ) {
+        if (enabled && (state.error === 'unauthorized' || state.error === 'forbidden')) {
           return state
+        }
+        if (state.automatic === enabled && state.pendingAutomatic === null) {
+          // Hiding an already-off meter also invalidates older enable actions.
+          return enabled ? state : publishPreference(state)
         }
         if (!(await saveAutomatic(key, enabled))) {
           throw new Error('Secure storage failed')
@@ -287,13 +296,18 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
         if (key !== null && (typeof key !== 'string' || !/^[!-~]{1,4096}$/.test(key.trim()))) {
           throw new Error('Invalid API key')
         }
+        const requested = key ? createHash('sha256').update(key.trim()).digest('hex') : null
         try {
           await vault.replace(key?.trim() ?? null)
         } catch {
+          // A failed directory sync can leave the new key readable. Never return the key itself.
+          failedChange = { requested }
           storageFailed()
-          throw new Error('Secure storage failed')
+          await currentKey()
+          return state
         }
-        return reset(key ? createHash('sha256').update(key.trim()).digest('hex') : null)
+        failedChange = undefined
+        return reset(requested)
       })
   }
 }

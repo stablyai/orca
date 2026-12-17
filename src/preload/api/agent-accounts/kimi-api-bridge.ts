@@ -2,8 +2,8 @@ import { ipcRenderer } from 'electron'
 import type { KimiDesktopApi } from '../../../shared/agent-usage/kimi-api'
 
 export const kimiApi: KimiDesktopApi = {
-  read: () => ipcRenderer.invoke('kimiApi:read'),
-  refresh: (manual) => ipcRenderer.invoke('kimiApi:refresh', manual),
+  read: (mode) => ipcRenderer.invoke('kimiApi:read', mode),
+  refresh: (...args) => ipcRenderer.invoke('kimiApi:refresh', ...args),
   replace: (key) => ipcRenderer.invoke('kimiApi:replace', key),
   automatic: (enabled, revision) => ipcRenderer.invoke('kimiApi:automatic', enabled, revision),
   onChange(listener) {
