@@ -22,6 +22,7 @@ const counts = vi.hoisted(
     dirOpens: number
     otherSkillDirOpens: number
     readdirCalls: number
+    skillsRootReaddirCalls: number
     perSkillLstatCalls: number
     skillsRootLstatCalls: number
     trackedHomes: string[]
@@ -35,6 +36,7 @@ const counts = vi.hoisted(
     dirOpens: 0,
     otherSkillDirOpens: 0,
     readdirCalls: 0,
+    skillsRootReaddirCalls: 0,
     perSkillLstatCalls: 0,
     skillsRootLstatCalls: 0,
     trackedHomes: [],
@@ -78,6 +80,7 @@ const resetCounts = () => {
   counts.dirOpens = 0
   counts.otherSkillDirOpens = 0
   counts.readdirCalls = 0
+  counts.skillsRootReaddirCalls = 0
   counts.perSkillLstatCalls = 0
   counts.skillsRootLstatCalls = 0
   counts.lastLinkDone = null
@@ -88,8 +91,17 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return {
     ...actual,
     readdir: vi.fn((...args: Parameters<typeof actual.readdir>) => {
-      if (classifySkillsPath(String(args[0])) !== 'none') {
+      const target = String(args[0])
+      const kind = classifySkillsPath(target)
+      if (kind !== 'none') {
         counts.readdirCalls += 1
+        const normalized = normalizeTrackPath(target)
+        if (
+          kind === 'root' ||
+          counts.trackedHomes.some((homeNorm) => normalized === `${homeNorm}/.agents/skills`)
+        ) {
+          counts.skillsRootReaddirCalls += 1
+        }
       }
       return actual.readdir(...args)
     }),
@@ -426,8 +438,10 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
       expect(copied).toBe('scoped-v2\n')
     })
 
-    // Must NOT enumerate skills/ or walk any of the other 9 unchanged skills (skill-1..skill-9).
-    expect(counts.readdirCalls).toBe(0)
+    // Must NOT enumerate skills/ or .agents/skills, or walk any of the other 9 unchanged skills.
+    // On Windows, openDirectory() delegates to readdir() internally (#50875), so the 7 skill-0 opens use readdir.
+    expect(counts.skillsRootReaddirCalls).toBe(0)
+    expect(counts.readdirCalls).toBe(process.platform === 'win32' ? 7 : 0)
     expect(counts.otherSkillDirOpens).toBe(0)
     expect(counts.fingerprints).toBe(3)
     expect(counts.dirOpens).toBe(7)
