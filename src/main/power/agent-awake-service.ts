@@ -92,11 +92,16 @@ export class AgentAwakeService {
       new MacosSystemSleepAssertion({
         logger: this.logger,
         now: this.now,
+        platform: this.platform,
         onUnexpectedFailure: refresh
       })
     this.windowsAssertion =
       options.windowsAssertion ??
-      new WindowsPowerRequestAssertion({ logger: this.logger, onUnexpectedFailure: refresh })
+      new WindowsPowerRequestAssertion({
+        logger: this.logger,
+        platform: this.platform,
+        onUnexpectedFailure: refresh
+      })
     const resumeSource = options.powerMonitor === undefined ? powerMonitor : options.powerMonitor
     if (resumeSource) {
       const onResume = () => this.refresh('power-resume')
@@ -112,21 +117,31 @@ export class AgentAwakeService {
   }
 
   setMode(mode: ComputerAwakeMode): void {
-    const normalized = normalizeComputerAwakeMode(mode)
-    if (this.mode === normalized) {
-      return
-    }
-    this.mode = normalized
-    this.refresh('settings-change')
+    this.applySettings({ mode })
   }
 
   /** Holds the display too while awake; off lets the screen turn off and lock. */
   setKeepScreenOn(keepScreenOn: boolean): void {
-    if (this.keepScreenOn === keepScreenOn) {
-      return
+    this.applySettings({ keepScreenOn })
+  }
+
+  /** Applies committed mode and screen preference together in one refresh. */
+  applySettings(settings: { mode?: ComputerAwakeMode; keepScreenOn?: boolean }): void {
+    let changed = false
+    if (settings.mode !== undefined) {
+      const normalized = normalizeComputerAwakeMode(settings.mode)
+      if (this.mode !== normalized) {
+        this.mode = normalized
+        changed = true
+      }
     }
-    this.keepScreenOn = keepScreenOn
-    this.refresh('settings-change')
+    if (settings.keepScreenOn !== undefined && this.keepScreenOn !== settings.keepScreenOn) {
+      this.keepScreenOn = settings.keepScreenOn
+      changed = true
+    }
+    if (changed) {
+      this.refresh('settings-change')
+    }
   }
 
   /** True where keeping this machine awake holds the screen on whatever the setting says. */

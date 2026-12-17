@@ -13,10 +13,13 @@ type WindowsAwakeHoldOptions = {
   logger?: Logger
   keepScreenOn?: boolean
   loadAddon?: () => WindowsPowerAddon
+  omitDisplay?: boolean
+  onDisplayRefused?: () => void
 }
 
 let addonUnavailable = false
 let traditionalSleep = false
+let confirmedModernStandby = false
 let lastAcquireFailure: string | null = null
 
 /**
@@ -28,25 +31,33 @@ export function holdWindowsAwake(
   options: WindowsAwakeHoldOptions = {}
 ): (() => void) | null {
   const logger = options.logger ?? console
-  const native = probeWindowsPower(logger, options.loadAddon)
-  if (!native) {
+  const probed = probeWindowsPower(logger, options.loadAddon, options.omitDisplay === true)
+  if (!probed) {
     return null
   }
+  const { native, modernStandby } = probed
+  const includeDisplay =
+    !options.omitDisplay && (options.keepScreenOn === true || modernStandby !== false)
   try {
     // System survives a dark, locked or disconnected screen; execution keeps Orca running in standby.
     let types = native.POWER_REQUEST_SYSTEM | native.POWER_REQUEST_EXECUTION
     // Modern Standby starts at display-off and on battery ends the other requests 5 min past the sleep timeout; unknown hardware counts as Modern Standby.
-    if (options.keepScreenOn || !traditionalSleep) {
+    if (includeDisplay) {
       types |= native.POWER_REQUEST_DISPLAY
     }
     const request = native.acquirePowerRequest(reason, types)
-    lastAcquireFailure = null
+    if (!options.omitDisplay) {
+      lastAcquireFailure = null
+    }
     return () => native.releasePowerRequest(request)
   } catch (error) {
     const failure = String(error)
-    if (failure !== lastAcquireFailure) {
+    if (!options.omitDisplay && failure !== lastAcquireFailure) {
       lastAcquireFailure = failure
       logger.warn('[agent-awake] failed to hold a Windows power request', { error })
+    }
+    if (includeDisplay) {
+      options.onDisplayRefused?.()
     }
     return null
   }
@@ -55,16 +66,22 @@ export function holdWindowsAwake(
 /** Loads the addon and reads the machine's sleep model; null when the addon is missing. */
 function probeWindowsPower(
   logger: Logger,
-  loadAddon: () => WindowsPowerAddon = loadWindowsPowerAddon
-): WindowsPowerAddon | null {
+  loadAddon: () => WindowsPowerAddon = loadWindowsPowerAddon,
+  skipSleepModelCheck = false
+): { native: WindowsPowerAddon; modernStandby: boolean | null } | null {
   if (addonUnavailable) {
     return null
   }
   try {
     const native = loadAddon()
+    if (skipSleepModelCheck) {
+      return { native, modernStandby: false }
+    }
     // First native call: it loads the binary, so a throw here means the addon is missing.
-    traditionalSleep = native.isModernStandbyCapable() === false
-    return native
+    const modernStandby = native.isModernStandbyCapable()
+    traditionalSleep = modernStandby === false
+    confirmedModernStandby = modernStandby ?? confirmedModernStandby
+    return { native, modernStandby }
   } catch (error) {
     addonUnavailable = true
     logger.warn('[agent-awake] Windows power requests are unavailable', { error })
@@ -74,23 +91,22 @@ function probeWindowsPower(
 
 /** Whether staying awake holds the screen on here anyway: Modern Standby, or hardware Orca can't read. */
 export function windowsNeedsScreenOn(): boolean {
-  probeWindowsPower(console)
-  return !traditionalSleep
+  return probeWindowsPower(console) ? !traditionalSleep : confirmedModernStandby
 }
 
 function loadWindowsPowerAddon(): WindowsPowerAddon {
   return requireFromMain('@orca/windows-power')
 }
 
-/** Electron's blocker when no native request is held. App suspension is a system request only on Windows S3, known once the addon has run. */
+/** Electron holds only one request type, so only confirmed Modern Standby falls back to display sleep; unknown or missing-addon hosts keep app suspension for disconnected RDP (#63214). */
 export function windowsFallbackBlockerType(): 'prevent-app-suspension' | 'prevent-display-sleep' {
-  return traditionalSleep ? 'prevent-app-suspension' : 'prevent-display-sleep'
+  return confirmedModernStandby ? 'prevent-display-sleep' : 'prevent-app-suspension'
 }
 
 /** holdWindowsAwake, taken again whenever Windows may have ended it: on sleep entry, and on battery after the sleep timeout. */
 export function holdWindowsAwakeRenewed(
   reason: string,
-  options: { logger?: Logger; keepScreenOn?: boolean; onLost?: () => void } = {}
+  options: WindowsAwakeHoldOptions & { onLost?: () => void } = {}
 ): (() => void) | null {
   let release = holdWindowsAwake(reason, options)
   if (!release) {
@@ -164,6 +180,7 @@ function onAcPower(listener: () => void): () => void {
   }
 }
 
+const KEEP_AWAKE_REASON = 'Orca is keeping this computer awake'
 const RETRY_MS = 30_000
 // Consecutive refusals double the retry delay up to this many base delays.
 const MAX_RETRY_BACKOFF_FACTOR = 16
@@ -171,11 +188,13 @@ const MAX_RETRY_BACKOFF_FACTOR = 16
 type WindowsPowerRequestAssertionOptions = {
   logger?: Logger
   onUnexpectedFailure?: (reason: string) => void
+  platform?: NodeJS.Platform
 }
 
 /** Keep computer awake's own request; start() reports whether Windows granted it. */
 export class WindowsPowerRequestAssertion {
   private release: (() => void) | null = null
+  private releaseSystem: (() => void) | null = null
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private refusals = 0
   private keepScreenOn = false
@@ -183,7 +202,7 @@ export class WindowsPowerRequestAssertion {
   constructor(private readonly options: WindowsPowerRequestAssertionOptions = {}) {}
 
   start(reason: string, keepScreenOn = false): boolean {
-    if (process.platform !== 'win32') {
+    if ((this.options.platform ?? process.platform) !== 'win32') {
       return false
     }
     if (this.keepScreenOn !== keepScreenOn) {
@@ -194,9 +213,10 @@ export class WindowsPowerRequestAssertion {
     if (this.release || this.retryTimer) {
       return this.release !== null
     }
-    this.release = holdWindowsAwakeRenewed('Orca is keeping this computer awake', {
+    this.release = holdWindowsAwakeRenewed(KEEP_AWAKE_REASON, {
       logger: this.options.logger,
       keepScreenOn,
+      onDisplayRefused: () => this.keepSystemAwake(),
       onLost: () => {
         this.release = null
         this.scheduleRetry()
@@ -204,6 +224,8 @@ export class WindowsPowerRequestAssertion {
       }
     })
     if (this.release) {
+      this.releaseSystem?.()
+      this.releaseSystem = null
       this.refusals = 0
     } else {
       this.scheduleRetry()
@@ -216,6 +238,8 @@ export class WindowsPowerRequestAssertion {
       clearTimeout(this.retryTimer)
       this.retryTimer = null
     }
+    this.releaseSystem?.()
+    this.releaseSystem = null
     this.refusals = 0
     const release = this.release
     this.release = null
@@ -224,6 +248,17 @@ export class WindowsPowerRequestAssertion {
 
   dispose(): void {
     this.stop('dispose')
+  }
+
+  // A non-interactive session can deny DISPLAY but still honor SYSTEM and EXECUTION.
+  private keepSystemAwake(): void {
+    this.releaseSystem ??= holdWindowsAwakeRenewed(KEEP_AWAKE_REASON, {
+      logger: this.options.logger,
+      omitDisplay: true,
+      onLost: () => {
+        this.releaseSystem = null
+      }
+    })
   }
 
   // Without this, On mode with no agent activity would stay on Electron's weaker blocker.

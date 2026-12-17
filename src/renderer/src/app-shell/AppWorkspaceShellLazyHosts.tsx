@@ -2,7 +2,10 @@ import { memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
-import { useRightSidebarActivityItems } from '@/components/right-sidebar/activity-bar/use-right-sidebar-activity-items'
+import {
+  useRightSidebarActivityBot,
+  useRightSidebarActivityItems
+} from '@/components/right-sidebar/activity-bar/use-right-sidebar-activity-items'
 import { useRightSidebarTabSelection } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
 import { preloadRightSidebarPanel } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
@@ -20,6 +23,7 @@ import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
 import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
+import { LazyBotNowProbe } from '@/components/bots/LazyBotNowProbe'
 import {
   clampRightSidebarPanelWidth,
   computeMaxRightSidebarPanelWidth,
@@ -36,6 +40,7 @@ import {
   RightSidebarPanelLoadingState
 } from '@/components/right-sidebar/RightSidebarPanelLoadingState'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
+import { useGitHubInstallMountWanted } from '@/lib/bot-github-install-presence'
 
 const HandToBotFlow = lazy(() =>
   import('../components/bots/hand-to-bot/HandToBotFlow').then((module) => ({
@@ -101,7 +106,8 @@ export function RightSidebarLoadingFallback({
 }): React.JSX.Element {
   const t = useTranslate()
   const savedWidth = useAppStoreKey('rightSidebarWidth')
-  const items = useRightSidebarActivityItems({ rightSidebarOpen: true })
+  const bot = useRightSidebarActivityBot(true)
+  const items = useRightSidebarActivityItems({ rightSidebarOpen: true, bot })
   const { effectiveTab } = useRightSidebarTabSelection(items)
   const pendingBot = useSharedBotPendingBot()
   const creatingWorktree = useAppStoreFields(
@@ -221,6 +227,8 @@ export function RightSidebarLoadingFallback({
       {activityBarPosition === 'side' ? (
         <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset" />
       ) : null}
+      {/* Keeps the bot's reads and published Needs you count going while the sidebar chunk loads. */}
+      {bot ? <LazyBotNowProbe bot={bot} /> : null}
     </div>
   )
 }
@@ -292,9 +300,15 @@ export const BotDialogMounts = memo(function BotDialogMounts(): React.JSX.Elemen
       <SlackSetupMount />
       <DiscordSetupMount />
       <TelegramSetupMount />
-      <Suspense fallback={null}>
-        <GitHubInstallMount />
-      </Suspense>
+      <GitHubInstallMountGate />
     </>
   )
 })
+
+function GitHubInstallMountGate(): React.JSX.Element | null {
+  return useGitHubInstallMountWanted() ? (
+    <Suspense fallback={null}>
+      <GitHubInstallMount />
+    </Suspense>
+  ) : null
+}

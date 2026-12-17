@@ -103,13 +103,14 @@ export function initializeMainProcessObservers(store: Store): void {
   }
   state.agentAwakeService = new AgentAwakeService()
   state.agentAwakeService.setBlockedByTeam(isKeepAwakeBlockedByTeam())
-  state.agentAwakeService.setKeepScreenOn(store.getSettings().keepScreenOn === true)
-  state.agentAwakeService.setMode(
-    normalizeComputerAwakeMode(
-      store.getSettings().computerAwakeMode,
-      store.getSettings().keepComputerAwakeWhileAgentsRun
+  const awakeSettings = store.getSettings()
+  state.agentAwakeService.applySettings({
+    keepScreenOn: awakeSettings.keepScreenOn === true,
+    mode: normalizeComputerAwakeMode(
+      awakeSettings.computerAwakeMode,
+      awakeSettings.keepComputerAwakeWhileAgentsRun
     )
-  )
+  })
   // Hydrated rows preserve UI only; only this runtime's live hook events may keep the machine awake.
   state.agentAwakeService.setStatuses([])
   const unsubscribeHookStatus = bindAgentAwakeToHookStatus(agentHookServer, state.agentAwakeService)

@@ -1,6 +1,37 @@
 import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { keepsAutomaticGeneration } from './structured-chat-automatic-generation'
 import type { StructuredChatNamingDeps } from './structured-chat-naming-types'
+
+const DEFERRED_PROVIDER_TITLE_ENTRIES = 64
+const FALLBACK_CONTEXT_ENTRIES = 256
+
+const contextId = (record: Pick<AgentSessionRecord, 'providerContextBoundary'>) =>
+  record.providerContextBoundary?.operationId ?? null
+
+function persistedProviderTitle(record: AgentSessionRecord): string | null {
+  const stored = record.providerConversationTitle
+  if (!stored) {
+    return null
+  }
+  const head = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
+  if (!head || head.nativeId !== stored.providerSessionId) {
+    return null
+  }
+  return normalizeAgentSessionConversationName(stored.title)
+}
+
+function rememberBounded<K, V>(map: Map<K, V>, key: K, value: V, limit: number): void {
+  map.delete(key)
+  map.set(key, value)
+  for (const oldest of map.keys()) {
+    if (map.size <= limit) {
+      break
+    }
+    map.delete(oldest)
+  }
+}
 
 export function createStructuredChatProviderNamer(
   deps: Pick<
@@ -8,37 +39,112 @@ export function createStructuredChatProviderNamer(
     'getStore' | 'getSettings' | 'workerTaskTitle' | 'isWorkerChat' | 'isBotHomeChat'
   >,
   forget: (sessionId: string) => void,
-  refresh: (workspaceId: string, sessionId: string) => void
-): (sessionId: string, name: string) => Promise<boolean> {
-  return async (sessionId, name) => {
-    const normalized = normalizeAgentSessionConversationName(name)
-    const store = deps.getStore()
-    const record = normalized === null ? null : store?.getRecord(sessionId)
-    if (!store || !record || normalized === null) {
-      return false
-    }
-    const settings = deps.getSettings()
-    if (
-      settings.nativeChatAutoName === false ||
-      // An early provider title would also prevent eligible automatic generation from starting.
-      keepsAutomaticGeneration(settings, record) ||
-      record.conversationNameSource === 'user' ||
-      deps.isBotHomeChat?.(record) === true ||
-      deps.isWorkerChat?.(record) === true ||
-      (!record.providerContextBoundary && deps.workerTaskTitle(record))
-    ) {
-      return false
-    }
+  refresh: (workspaceId: string, sessionId: string) => void,
+  hasExplicitRequest: (sessionId: string) => boolean = () => false
+) {
+  const fallbackContexts = new Map<string, string | null>()
+  const deferredTitles = new Map<string, { context: string | null; name: string }>()
+
+  const isDisallowed = (
+    settings: ReturnType<StructuredChatNamingDeps['getSettings']>,
+    record: AgentSessionRecord
+  ): boolean =>
+    settings.nativeChatAutoName === false ||
+    record.conversationNameSource === 'user' ||
+    deps.isBotHomeChat?.(record) === true ||
+    deps.isWorkerChat?.(record) === true ||
+    Boolean(!record.providerContextBoundary && deps.workerTaskTitle(record))
+
+  const applyName = async (
+    store: NonNullable<ReturnType<StructuredChatNamingDeps['getStore']>>,
+    record: AgentSessionRecord,
+    normalized: string,
+    expected: string | null | undefined
+  ): Promise<AgentSessionRecord | null> => {
     const named = await store.compareAndSetConversationName(
       record.sessionId,
       normalized,
-      undefined,
-      record.providerContextBoundary?.operationId ?? null
+      expected,
+      contextId(record)
     )
     if (named) {
       forget(record.sessionId)
       refresh(named.location.workspaceId, named.sessionId)
     }
-    return named !== null
+    return named
+  }
+
+  return {
+    setProviderName: async (sessionId: string, name: string): Promise<boolean> => {
+      const normalized = normalizeAgentSessionConversationName(name)
+      const store = deps.getStore()
+      const record = normalized === null ? null : store?.getRecord(sessionId)
+      if (!store || !record || normalized === null) {
+        return false
+      }
+      const settings = deps.getSettings()
+      if (isDisallowed(settings, record)) {
+        return false
+      }
+      const context = contextId(record)
+      const allowsFallback =
+        fallbackContexts.has(sessionId) && fallbackContexts.get(sessionId) === context
+      // Wait for eligible custom naming, but remember early titles in case prompt naming skips.
+      if (
+        keepsAutomaticGeneration(settings, record) &&
+        (hasExplicitRequest(sessionId) || !allowsFallback)
+      ) {
+        if (record.conversationName === undefined) {
+          rememberBounded(
+            deferredTitles,
+            sessionId,
+            { context, name: normalized },
+            DEFERRED_PROVIDER_TITLE_ENTRIES
+          )
+        }
+        return false
+      }
+      deferredTitles.delete(sessionId)
+      return (await applyName(store, record, normalized, undefined)) !== null
+    },
+
+    allowAutomaticFallback: async (
+      record: AgentSessionRecord
+    ): Promise<AgentSessionRecord | null> => {
+      const context = contextId(record)
+      rememberBounded(fallbackContexts, record.sessionId, context, FALLBACK_CONTEXT_ENTRIES)
+      const deferred = deferredTitles.get(record.sessionId)
+      const store = deps.getStore()
+      const current = store?.getRecord(record.sessionId)
+      const candidate =
+        deferred && deferred.context === context
+          ? deferred.name
+          : current
+            ? persistedProviderTitle(current)
+            : null
+      if (
+        !store ||
+        !current ||
+        candidate === null ||
+        current.conversationName !== undefined ||
+        contextId(current) !== context ||
+        isDisallowed(deps.getSettings(), current)
+      ) {
+        if (deferred && deferredTitles.get(record.sessionId) === deferred) {
+          deferredTitles.delete(record.sessionId)
+        }
+        return null
+      }
+      const named = await applyName(store, current, candidate, null)
+      if (deferred && deferredTitles.get(record.sessionId) === deferred) {
+        deferredTitles.delete(record.sessionId)
+      }
+      return named
+    },
+
+    clearAutomaticFallback: (sessionId: string): void => {
+      fallbackContexts.delete(sessionId)
+      deferredTitles.delete(sessionId)
+    }
   }
 }
