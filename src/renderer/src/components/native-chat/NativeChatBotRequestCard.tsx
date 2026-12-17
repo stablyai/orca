@@ -1,7 +1,7 @@
 // The row Orca leaves in the chat that asked or handed work to a bot: who it went
 // to, which kind, and its answer or why it wasn't sent, read from Orca's record as that bot's chat changes.
 import { cn } from '@/lib/class-names'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
 import { openBotSession } from '../bots/bot-session-open'
 import type { Bot } from '../../../../shared/bot-types'
@@ -32,7 +32,7 @@ export function NativeChatBotRequestCard({
   /** A row of its turn's handoff tracker, which already says what kind it was. */
   tracked?: boolean
 }): React.JSX.Element {
-  useTranslation()
+  useUiLanguageRevision()
   const bot = useBots().find((entry) => entry.id === card.toBotId)
   // Asked of an agent on a computer paired to this chat's host: read from that host, not a bot's.
   if (card.client) {

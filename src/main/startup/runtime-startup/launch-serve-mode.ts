@@ -1,11 +1,8 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { placeUnshownLiveTerminalsBestEffort } from '../../runtime/terminal/adoption/unshown-live-terminal-placement'
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { registerHeadlessPtyRuntime } from '../../ipc/pty/register-headless-runtime'
 import { publishHeadlessRuntimeGraph } from '../../runtime/session-graph/headless-runtime-graph'
-import { OffscreenBrowserBackend } from '../../browser/backends/offscreen-browser-backend'
-import { memorySaverIdleMs } from '../../browser/backends/offscreen-page-idle-freeing'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
 import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
 import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
 import { startMainProcessRelayService } from '../cloud-startup/main-process-relay-startup'
@@ -70,11 +67,12 @@ export async function launchServeMode(
   runtime.startupWorkerAuthority.finish()
   void runtime.reportWorkerStopsAcrossRestartOnce()
   // Main places unshown live terminals before any client attaches.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    await placeUnshownLiveTerminalsBestEffort(runtime)
-  }
+
+  await placeUnshownLiveTerminalsBestEffort(runtime)
+
   // Headless hosts need display-backed offscreen WebContents; advertise browser capability only when usable.
   if (state.headlessBrowserDisplayAvailable && !e2eHeadlessServeWithoutBrowser()) {
+    const { OffscreenBrowserBackend, browserManager, memorySaverIdleMs } = await loadBrowserHub()
     runtime.setOffscreenBrowserBackend(
       new OffscreenBrowserBackend(browserManager, {
         getAgentBrowserBridge: () => state.agentBrowserBridge,

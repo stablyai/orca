@@ -27,6 +27,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   await rm(directory, { recursive: true, force: true })
 })
@@ -235,6 +236,23 @@ describe('durable restart offers', () => {
 
     await expect(capsule.list(NOW)).rejects.toThrow('duplicate_session')
     expect(await readFile(filePath, 'utf8')).toBe(duplicate)
+  })
+
+  it('serializes concurrent same-instance reads and writes without file-lock retry backoff', async () => {
+    await capsule.record([marker()], NOW)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const [offers, failures, reserved] = await Promise.all([
+        capsule.list(NOW),
+        capsule.listFailed(NOW),
+        capsule.beginResume([SESSION], 'operation-a', NOW)
+      ])
+      expect(offers).toEqual([marker()])
+      expect(failures).toEqual([])
+      expect(reserved).toEqual([marker()])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // Offers expire only by user action, never TTL or clock drift.

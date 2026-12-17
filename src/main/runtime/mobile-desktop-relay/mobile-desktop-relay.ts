@@ -1,6 +1,5 @@
 import { openRelayedPhoneSocket } from './relayed-phone-socket'
 import { PHONE_RELAY_CONNECT_BUDGET_MS } from '../../../shared/remote-runtime/recipe-vm-wake'
-import { runRelayedRequestPreflight } from './relayed-request-preflight'
 import { randomUUID } from 'node:crypto'
 import type { RpcRequest } from '../rpc/core'
 import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
@@ -8,6 +7,7 @@ import {
   failure,
   linkKey,
   RelayLink,
+  relayLinkOpenBudgetMs,
   relayError,
   unavailable,
   type OpenedRelayLink,
@@ -140,6 +140,7 @@ export class MobileDesktopRelay {
           this.options
         )
         try {
+          const { runRelayedRequestPreflight } = await import('./relayed-request-preflight')
           const preflightFrame = await runRelayedRequestPreflight({
             hosts: this.options.hosts,
             prepareBrowserHost: this.options.prepareBrowserHost,
@@ -258,8 +259,12 @@ export class MobileDesktopRelay {
     if (phone.connected?.() === false) {
       throw unavailable('The relayed request was cancelled.')
     }
-    const link = new RelayLink(environmentId, phone, this.options.allocateStreamId, (opening) =>
-      this.open(opening, method, background)
+    const link = new RelayLink(
+      environmentId,
+      phone,
+      this.options.allocateStreamId,
+      (opening) => this.open(opening, method, background),
+      relayLinkOpenBudgetMs(phone, background)
     )
     link.opened.catch((error: unknown) => this.endLink(link, relayError(error, String(error))))
     this.links.set(linkKey(phone.connectionId, environmentId), link)

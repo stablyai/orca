@@ -1,9 +1,10 @@
 import { hostname } from 'node:os'
-import type {
-  OrcaAccountMachinePlatform,
-  OrcaAccountServerStatus,
-  OrcaAccountSignInIntent,
-  OrcaAccountSignInPrompt
+import {
+  isOnOrcaCloudOrigin,
+  type OrcaAccountMachinePlatform,
+  type OrcaAccountServerStatus,
+  type OrcaAccountSignInIntent,
+  type OrcaAccountSignInPrompt
 } from '../../shared/orca-account-server-sign-in'
 import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import type { CallerOwnedSignInChannel } from '../runtime/caller-owned-sign-in-contract'
@@ -161,7 +162,7 @@ async function awaitApproval(
     moveContext(deps)
   )
   // Only show a link on the Orca Cloud this host signs in to.
-  if (!isOnOrigin(request.verificationUrl, new URL(config.authorizeEndpoint).origin)) {
+  if (!isOnOrcaCloudOrigin(request.verificationUrl, config.authorizeEndpoint)) {
     throw new Error('Orca Cloud sent a sign-in link for another site. Start again.')
   }
   channel.onPrompt({
@@ -219,14 +220,6 @@ function assertMayStart(deps: OrcaServerSignInDeps, intent: OrcaAccountSignInInt
 
 export function intentOf(provider: SignInProvider): OrcaAccountSignInIntent {
   return provider.startsWith('switch-account') ? 'switch-account' : 'sign-in'
-}
-
-function isOnOrigin(url: string, origin: string): boolean {
-  try {
-    return new URL(url).origin === origin
-  } catch {
-    return false
-  }
 }
 
 function describeExchangeFailure(error: string): string {

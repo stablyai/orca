@@ -40,8 +40,12 @@ export function useMobileSessionTabSwipe(
   )
   const arrivingRef = useRef<{ tabId: string; shift: number; velocity: number } | null>(null)
   const dragEndedAtRef = useRef(0)
-  const settle = (velocity: number) =>
-    reducedMotion
+  const stopsRef = useRef({ previous, next, reducedMotion, switchSessionTab })
+  useLayoutEffect(() => {
+    stopsRef.current = { previous, next, reducedMotion, switchSessionTab }
+  }, [previous, next, reducedMotion, switchSessionTab])
+  const settle = (velocity: number, isReducedMotion = reducedMotion) =>
+    isReducedMotion
       ? 0
       : withSpring(0, { ...SETTLE_SPRING, velocity, reduceMotion: ReduceMotion.Never })
   // A swiped-to tab opens with its title where its peek was, then settles at the finger's speed.
@@ -52,37 +56,52 @@ export function useMobileSessionTabSwipe(
     offset.value = settle(arriving?.velocity ?? 0)
   }, [activeTabId])
   // Callbacks run on JS: the session page is a web document, and stepping switches React state.
-  const gesture = Gesture.Pan()
-    .runOnJS(true)
-    .activeOffsetX([-DRAG_SLOP, DRAG_SLOP])
-    .failOffsetY([-DRAG_SLOP, DRAG_SLOP])
-    // Catches a settling title where it is; a drag isn't a tap, so the title drops its pressed look.
-    .onStart(() => {
-      cancelAnimation(offset)
-      dragStart.value = offset.value
-      setDragging(true)
-    })
-    .onFinalize(() => setDragging(false))
-    .onUpdate((event) => {
-      offset.value = dragStart.value + event.translationX * (previous ? 1 : EDGE_RESISTANCE)
-    })
-    .onEnd((event, success) => {
-      // oxlint-disable-next-line react/purity -- runs when the drag ends, never during render.
-      dragEndedAtRef.current = Date.now()
-      // A flick goes its own way, even from a title still settling; a slow drag goes where it was left.
-      const flicked = Math.abs(event.velocityX) > FLICK_VELOCITY
-      const direction = (flicked ? event.velocityX : offset.value) > 0 ? 1 : -1
-      const target = direction === 1 ? previous : next
-      // An interrupted drag (touch cancelled, another gesture took over) never switches tabs.
-      if (success && target && (flicked || Math.abs(offset.value) > width.value / 2)) {
-        const shift = -direction * width.value
-        arrivingRef.current = { tabId: target.tab.id, shift, velocity: event.velocityX }
-        triggerSelection()
-        switchSessionTab(target.tab)
-        return
-      }
-      offset.value = settle(success ? event.velocityX * (target ? 1 : EDGE_RESISTANCE) : 0)
-    })
+  const gesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .runOnJS(true)
+        .activeOffsetX([-DRAG_SLOP, DRAG_SLOP])
+        .failOffsetY([-DRAG_SLOP, DRAG_SLOP])
+        // Catches a settling title where it is; a drag isn't a tap, so the title drops its pressed look.
+        .onStart(() => {
+          cancelAnimation(offset)
+          dragStart.value = offset.value
+          setDragging(true)
+        })
+        .onFinalize(() => setDragging(false))
+        .onUpdate((event) => {
+          const { previous: prevStop, next: nextStop } = stopsRef.current
+          const hasStop = event.translationX > 0 ? prevStop : nextStop
+          offset.value = dragStart.value + event.translationX * (hasStop ? 1 : EDGE_RESISTANCE)
+        })
+        .onEnd((event, success) => {
+          const {
+            previous: prevStop,
+            next: nextStop,
+            reducedMotion: isReducedMotion,
+            switchSessionTab: switchTab
+          } = stopsRef.current
+          // oxlint-disable-next-line react/purity -- runs when the drag ends, never during render.
+          dragEndedAtRef.current = Date.now()
+          // A flick goes its own way, even from a title still settling; a slow drag goes where it was left.
+          const flicked = Math.abs(event.velocityX) > FLICK_VELOCITY
+          const direction = (flicked ? event.velocityX : offset.value) > 0 ? 1 : -1
+          const target = direction === 1 ? prevStop : nextStop
+          // An interrupted drag (touch cancelled, another gesture took over) never switches tabs.
+          if (success && target && (flicked || Math.abs(offset.value) > width.value / 2)) {
+            const shift = -direction * width.value
+            arrivingRef.current = { tabId: target.tab.id, shift, velocity: event.velocityX }
+            triggerSelection()
+            switchTab(target.tab)
+            return
+          }
+          offset.value = settle(
+            success ? event.velocityX * (target ? 1 : EDGE_RESISTANCE) : 0,
+            isReducedMotion
+          )
+        }),
+    [offset, dragStart, width]
+  )
   const layerStyle = (place: -1 | 0 | 1) => () => {
     'worklet'
     const x = offset.value + place * width.value

@@ -357,41 +357,54 @@ export function useMobileSessionBot(
     }
   }
 
-  const botNewTabActions: MobileNewTabBotActions | null = routeBot
-    ? {
-        homeChat: {
-          label: t('bots.newHomeChat.action', 'New Home Chat'),
-          status: t('bots.newHomeChat.hint', 'starts fresh'),
-          renderIcon: () => <MobileBotAvatar avatar={routeBot.avatar} size={16} />,
-          onPress: () => setConfirmingHomeChat(true)
-        },
-        sideChatsTitle: t('bots.sideChatsWith', 'Side chats with {{name}}', {
-          name: routeBot.bot.name
-        }),
-        // An agent this build can't name is left out, but for the bot's own: a chat on that names
-        // none, so the host starts its own. Another the host can't start a chat on now stays listed,
-        // as on desktop, but can't be tapped. The bot's own stays tappable when listed, as before (a
-        // host still checking its agents calls every one unavailable); if it can't start, the host's
-        // refusal says why.
-        sideChats: hostBotSideChatAgents(
-          routeBot.bot,
-          hostAgents?.filter(({ agent }) => isBotAgent(agent) || agent === routeBot.bot.agent) ??
-            null
-        ).map(({ agent, unavailable }) => ({
+  let botNewTabActions: MobileNewTabBotActions | null = null
+  if (routeBot) {
+    const homeChatHint = t('bots.newHomeChat.hint', 'starts fresh')
+    botNewTabActions = {
+      homeChat: {
+        label: t('bots.newHomeChat.sheetLabel', 'Home chat'),
+        status: homeChatHint,
+        accessibilityLabel: `${t('bots.newHomeChat.action', 'New Home Chat')}, ${homeChatHint}`,
+        renderIcon: () => <MobileBotAvatar avatar={routeBot.avatar} size={16} />,
+        onPress: () => setConfirmingHomeChat(true)
+      },
+      sideChatsTitle: t('bots.sideChatsWith', 'Side chats with {{name}}', {
+        name: routeBot.bot.name
+      }),
+      // An agent this build can't name is left out, but for the bot's own: a chat on that names
+      // none, so the host starts its own. Another the host can't start a chat on now stays listed,
+      // as on desktop, but can't be tapped. The bot's own stays tappable when listed, as before (a
+      // host still checking its agents calls every one unavailable); if it can't start, the host's
+      // refusal says why.
+      sideChats: hostBotSideChatAgents(
+        routeBot.bot,
+        hostAgents?.filter(({ agent }) => isBotAgent(agent) || agent === routeBot.bot.agent) ?? null
+      ).map(({ agent, unavailable }) => {
+        const agentName = botAgentLabel(agent)
+        const unavailableLabel =
+          unavailable && agent !== routeBot.bot.agent
+            ? t('bots.newAgentChatUnavailable', 'Unavailable')
+            : undefined
+        const chatAccessibilityLabel = t('bots.newAgentChat', 'New {{agent}} Chat', {
+          agent: agentName
+        })
+        return {
           id: agent,
-          label: t('bots.newAgentChat', 'New {{agent}} Chat', { agent: botAgentLabel(agent) }),
+          label: agentName,
+          accessibilityLabel: unavailableLabel
+            ? `${chatAccessibilityLabel}, ${unavailableLabel}`
+            : chatAccessibilityLabel,
           renderIcon: () => <MobileAgentIcon agentId={agent} size={16} />,
-          ...(unavailable && agent !== routeBot.bot.agent
-            ? { disabled: true, status: t('bots.newAgentChatUnavailable', 'Unavailable') }
-            : {}),
+          ...(unavailableLabel ? { disabled: true, status: unavailableLabel } : {}),
           onPress: () =>
             startSideChat(
               routeBot.bot.id,
               agent !== routeBot.bot.agent && isBotAgent(agent) ? agent : undefined
             )
-        }))
-      }
-    : null
+        }
+      })
+    }
+  }
 
   return {
     routeBot,

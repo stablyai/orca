@@ -11,6 +11,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import {
   botItemPicksText,
   botItemQuestionLine,
@@ -77,7 +78,7 @@ export function BotItemAnswerLine({
 
 function focusInView(node: HTMLElement | null | undefined): void {
   if (node) {
-    node.focus({ preventScroll: true })
+    focusAtEnd(node, { preventScroll: true })
     node.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 }
