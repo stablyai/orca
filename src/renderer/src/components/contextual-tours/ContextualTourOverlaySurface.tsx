@@ -115,8 +115,13 @@ export function ContextualTourOverlaySurface({
     null
   )
   const panelHostSlot = panelHost?.getAttribute('data-slot')
-  // A step without a body is a one-line tip: the card hugs its title, which never wraps.
-  const isOneLine = !renderState.body
+  // A lone step with only a title is a one-line tip: the card hugs its title, which never wraps.
+  const isOneLine =
+    !renderState.body &&
+    renderState.progress.total === 1 &&
+    !renderState.badge &&
+    !renderState.control &&
+    !renderState.secondaryAction
   const hostedPanelClass = cn(
     PANEL_BASE_CLASSES,
     PANEL_ANIMATION_CLASSES,

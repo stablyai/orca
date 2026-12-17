@@ -54,3 +54,15 @@ it('shows the tip once a tour that blocked the first PR visit closes', () => {
   act(() => void vi.runAllTimers())
   expect(useAppStore.getState().activeContextualTourId).toBe('pull-request-page')
 })
+
+it('hides a shown tip once its tab leaves the screen', () => {
+  const { rerender } = renderHook(({ shows }) => usePullRequestPageTip(shows), {
+    initialProps: { shows: true }
+  })
+  act(() => void vi.runAllTimers())
+  expect(useAppStore.getState().activeContextualTourId).toBe('pull-request-page')
+
+  // Sidebar closed, tab moved under More, or a workspace without a PR.
+  rerender({ shows: false })
+  expect(useAppStore.getState().activeContextualTourSuppressed).toBe(true)
+})

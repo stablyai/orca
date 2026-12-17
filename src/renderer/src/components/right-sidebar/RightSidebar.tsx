@@ -91,14 +91,13 @@ function RightSidebarInner(): React.JSX.Element {
   const [topActivityStripWidth, setTopActivityStripWidth] = useState<number | null>(null)
   const {
     visibleItems: availableItems,
-    showsPullRequest,
+    hasPullRequest,
     activeFolderWorkspaceKey,
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
     isBotPage
   } = useRightSidebarActivityItems({ rightSidebarOpen })
-  usePullRequestPageTip(showsPullRequest)
   const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting({
     visibleItems: availableItems,
     activeFolderWorkspaceKey,
@@ -246,6 +245,13 @@ function RightSidebarInner(): React.JSX.Element {
         Boolean(hiddenActiveItem)
       ),
     [visibleItems, topActivityStripWidth, effectiveTab, hasDesktopWindowChrome, hiddenActiveItem]
+  )
+  // The tip points at the tab, so it needs the tab on screen: not hidden, and not under More.
+  usePullRequestPageTip(
+    hasPullRequest &&
+      (activityBarPosition === 'top' ? topActivityLayout.visibleItems : visibleItems).some(
+        (item) => item.id === 'checks'
+      )
   )
 
   const sideActivityBarIcons = visibleItems.map((item) => (
