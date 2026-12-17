@@ -2,6 +2,7 @@ import type { SubmissionRejectionFact } from '../../../shared/agent-session/fail
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpSessionSteering } from '../acp-dialects/acp-steering-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
@@ -34,8 +35,11 @@ export type AcpTurnSend = {
 export type AcpSteerMode = 'mail' | 'steer' | 'cancel'
 
 export type AcpStructuredTurnsDeps = {
-  connection: Pick<AcpStructuredConnection, 'prompt' | 'cancel' | 'requestExtension'>
-  steeringSessionId?: string
+  connection: Pick<
+    AcpStructuredConnection,
+    'prompt' | 'cancel' | 'requestExtension' | 'steerSession'
+  >
+  steering?: { sessionId: string; protocol: AcpSessionSteering }
   withdrawRequests: () => void
   /** Withdraw requests the agent abandoned when this prompt answered. */
   withdrawPromptRequests: (clientMessageId: string) => void
@@ -52,6 +56,8 @@ export type AcpStructuredTurnsDeps = {
   keepSessionAfterLoss?: (error: Error) => boolean
   cancelGraceMs?: number
   onCancelTimeout?: (reason: string) => void
+  /** Called once after a model reply step settles into background-wait so queued follow-ups can drain. */
+  onQueueBoundary?: () => void
   /** The agent had no model for the prompt, which it may word like a sign-in failure. */
   modelRefusal?: (error: AcpAgentError) => SubmissionRejectionFact | undefined
 }

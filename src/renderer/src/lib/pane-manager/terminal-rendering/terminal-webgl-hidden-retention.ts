@@ -3,6 +3,7 @@ import {
   disposePaneContext,
   liveContextCount,
   reclaimRetentionTier,
+  reclaimHoverSlot,
   trimIncomingEntryToLimit,
   type HiddenWebglRetentionOwner,
   type RetainedHiddenEntry
@@ -71,46 +72,57 @@ export function reserveHiddenWebglPrewarm(
   tryAttach: (pane: ManagedPaneInternal, transferSlot?: () => boolean) => boolean,
   lease: symbol,
   focus: PrewarmFocus,
-  orderedManagers: PrewarmManager[]
+  orderedManagers: PrewarmManager[],
+  hovered: boolean
 ): void {
-  let spare =
-    maxRetainedHiddenWebglContexts('tab') -
-    retainedEntries.reduce((sum, entry) => sum + liveContextCount(entry), 0)
+  const limit = maxRetainedHiddenWebglContexts('tab')
+  const prioritizeHover = hovered && limit === MAX_RETAINED_DESKTOP_TAB_CONTEXTS
+  let spare = limit - retainedEntries.reduce((sum, entry) => sum + liveContextCount(entry), 0)
   if (focus !== 'pending') {
     pendingFocus.delete(lease)
   } else if (spare > pendingFocus.size) {
     pendingFocus.add(lease)
   }
-  // A hover restart can lose the reservation but still owns its speculative siblings.
-  const transferSlot = (): boolean => {
-    const remaining = reclaimRetentionTier(retainedEntries, 1, createFrameStateReader(), {
-      speculative: true,
-      speculativeOwners: new Set(orderedManagers.slice(1))
-    })
-    if (remaining === 0) {
-      spare += 1
-      return true
-    }
-    return false
-  }
-
+  const frameState = createFrameStateReader()
+  const excluded = new Set(orderedManagers)
   for (const { owner, pane } of candidates) {
     const full = spare <= pendingFocus.size
-    if (
-      full &&
-      (owner !== focus || orderedManagers.length < 2 || pane.id !== owner.getActivePane()?.id)
-    ) {
+    const focused = owner === focus && pane.id === owner.getActivePane()?.id
+    if (full && !prioritizeHover && (!focused || orderedManagers.length < 2)) {
       break
     }
+    const transferSlot = (): boolean => {
+      // A hover restart can lose the reservation but still owns its speculative siblings.
+      if (
+        focused &&
+        orderedManagers.length > 1 &&
+        reclaimRetentionTier(retainedEntries, 1, frameState, {
+          speculative: true,
+          speculativeOwners: new Set(orderedManagers.slice(1))
+        }) === 0
+      ) {
+        spare += 1
+        return true
+      }
+      if (prioritizeHover && reclaimHoverSlot(retainedEntries, excluded, frameState, focused)) {
+        spare += 1
+        return true
+      }
+      return false
+    }
     if (tryAttach(pane, full ? transferSlot : undefined)) {
-      recordPrewarmedPane(owner, pane)
+      recordPrewarmedPane(owner, pane, prioritizeHover)
       spare -= 1
     }
   }
 }
 
 // A partially retained split can own both real and speculative contexts without moving its real LRU entry.
-function recordPrewarmedPane(owner: PrewarmManager, pane: ManagedPaneInternal): void {
+function recordPrewarmedPane(
+  owner: PrewarmManager,
+  pane: ManagedPaneInternal,
+  hovered: boolean
+): void {
   const real = retainedEntries.find((entry) => entry.owner === owner && !entry.speculative)
   if (real) {
     const retained = Array.from(real.livePanes()).filter(
@@ -123,25 +135,33 @@ function recordPrewarmedPane(owner: PrewarmManager, pane: ManagedPaneInternal): 
   if (existing) {
     existing.livePanes = liveSubset(owner, [...existing.livePanes(), pane])
     existing.preferredPaneId = preferredPaneId
+    existing.hovered ||= hovered
   } else {
     retainedEntries.push({
       owner,
       livePanes: liveSubset(owner, [pane]),
       preferredPaneId,
       detachDomOnEvict: true,
-      speculative: true
+      speculative: true,
+      hovered
     })
   }
 }
 
 export function expireHiddenWebglPrewarm(owner: PrewarmManager): void {
   const index = retainedEntries.findIndex((entry) => entry.owner === owner && entry.speculative)
-  if (index !== -1) {
+  // Reuse a completed hover until pressure, without promoting it ahead of real tabs.
+  const cached = retainedEntries[index]
+  if (cached && (!cached.hovered || !liveContextCount(cached))) {
     retainedEntries.splice(index, 1)
   }
-  // An empty speculative entry may have been pruned. Only a real hide can outlive this lease.
   const real = retainedEntries.find((entry) => entry.owner === owner && !entry.speculative)
   const retained = new Set(real?.livePanes())
+  if (cached?.hovered) {
+    for (const pane of cached.livePanes()) {
+      retained.add(pane)
+    }
+  }
   owner.forEachInternalPane((pane) => {
     if (!retained.has(pane) && pane.webglAddon) {
       disposePaneContext(pane)

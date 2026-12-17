@@ -2,7 +2,7 @@
 
 import { initializeAcpStructuredSession } from './start/acp-structured-handshake'
 import { acpLaunchAccountProof } from './start/acp-launch-account-proof'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { acpLocalPidProbe } from './acp-structured-location-support'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type {
   AgentSessionAcquisition,
@@ -10,10 +10,9 @@ import type {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { providerTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
-import { spawnAcpStructuredConnection } from './start/acp-structured-spawn'
+import { restartKeptAccount, spawnAcpStructuredConnection } from './start/acp-structured-spawn'
 import * as childState from './children/acp-structured-child'
 import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
-import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { keptAcpStartTime } from '../process/acp-kept-agent'
 import { carryOnKeptAcpAgent } from './start/acp-kept-turn'
 import { acpAgentName } from './acp-structured-agent-definitions'
@@ -22,7 +21,7 @@ import { acpLaneChildWorkDelivery } from '../journal/acp-lane-child-work-deliver
 import { NO_ACP_CHILD_STOPS } from '../turns/acp-structured-child-stop'
 import { prepareAcpStructuredLaunch } from '../launch/acp-structured-launch-preparation'
 import { AcpSessionLaneSlot } from './acp-session-lane-slot'
-import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
+import { notifyAcpAuthObserved } from '../launch/acp-launch-invocation'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
 import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
@@ -44,11 +43,7 @@ export async function acquireAcpStructuredSession(input: {
   sharedServers?: AcpSharedServerPool
   /** Checked until spawn; afterward `track` gives cancellation the connection. */
   abandoned: () => boolean
-  track: (
-    connection: AcpStructuredConnection,
-    launch: AcpStructuredLaunch,
-    release?: () => void
-  ) => void
+  track: Parameters<typeof spawnAcpStructuredConnection>[0]['track']
   onExit: (session: childState.AcpStructuredChild | null) => void
   /** Protocol loss may precede process exit; null means startup has not produced a session. */
   onConnectionLost: (session: childState.AcpStructuredChild | null, error: Error) => void
@@ -129,7 +124,7 @@ export async function acquireAcpStructuredSession(input: {
           slot.history?.keep('session/update', update)
         }
         steeringChanged = routeAcpSessionEvent(
-          { lane: slot.lane, options },
+          { lane: slot.lane, options, turns: session?.turns },
           event,
           now(),
           slot.reattaching
@@ -198,6 +193,7 @@ export async function acquireAcpStructuredSession(input: {
       },
       providerSessionId,
       dialect: spec.dialect,
+      probeLocalPid: acpLocalPidProbe(spec.dialect, acquire.launch?.location),
       now,
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,
       ...acpLaneChildWorkDelivery(deps, sessionId, events),
@@ -216,6 +212,7 @@ export async function acquireAcpStructuredSession(input: {
       providerSessionId,
       attaching,
       now,
+      onChildNotification: () => session?.turns?.syncQueueBoundary(),
       onReplayOverflow: () =>
         logger.warn(`${agentName} chat did not catch up on turns made outside it`, {
           scope: 'acp-history-catch-up',
@@ -241,9 +238,10 @@ export async function acquireAcpStructuredSession(input: {
     acquisitionGeneration: generation,
     spec,
     cwd: launch.cwd,
-    ...(spawnedLaunch.visualsScratchFolder
-      ? { visualsScratchFolder: spawnedLaunch.visualsScratchFolder }
-      : {}),
+    visualsScratchFolder: spawnedLaunch.visualsScratchFolder,
+    orcaCliCommand: spawnedLaunch.env.ORCA_CLI_COMMAND,
+    windowsPathext: childState.readWindowsPathext(spawnedLaunch.env),
+    hasActiveWorkerDispatch: () => deps.hasActiveWorkerDispatch?.(sessionId) === true,
     ...launchPermission,
     connection,
     lane: null,
@@ -256,39 +254,44 @@ export async function acquireAcpStructuredSession(input: {
     ended: false,
     exitObservedAt: null,
     releaseSpawnWindow,
-    open: (signal, openOptions) =>
-      initializeAcpStructuredSession({
-        acquire: run,
-        signal,
-        allowAutoFallback: openOptions?.allowAutoFallback,
-        deps,
-        generation,
-        launch: spawnedLaunch,
-        connection,
-        options,
-        prompts,
-        child,
-        abandoned: () => signal.aborted,
-        lanes: {
-          create: makeLane,
-          clear: () => slot.clear(),
-          finishLoad: () => slot.finishLoad(),
-          setReadingPaused: (paused) => slot.setReadingPaused(paused)
-        },
-        onSettled: input.onSettled,
-        onSessionLost: (error) => input.onConnectionLost(child, error),
-        poisoned: input.poisoned,
-        onCancelTimeout: (reason) => input.recycleAfterCancelTimeout(sessionId, reason)
-      })
-        .catch((error: unknown) => {
-          if (childState.acpStartupFailure(child, error)) {
-            spec.onAuthObserved?.(false, launch)
-          }
-          throw error
+    open: (signal, openOptions) => {
+      const authSnapshot = spawnedLaunch.authSnapshot ?? spec.captureAuthSnapshot?.(spawnedLaunch)
+      const observedLaunch = authSnapshot ? { ...spawnedLaunch, authSnapshot } : spawnedLaunch
+      return (
+        initializeAcpStructuredSession({
+          acquire: run,
+          signal,
+          allowAutoFallback: openOptions?.allowAutoFallback,
+          deps,
+          generation,
+          launch: observedLaunch,
+          connection,
+          options,
+          prompts,
+          child,
+          abandoned: () => signal.aborted,
+          lanes: {
+            create: makeLane,
+            clear: () => slot.clear(),
+            finishLoad: () => slot.finishLoad(),
+            setReadingPaused: (paused) => slot.setReadingPaused(paused)
+          },
+          onSettled: input.onSettled,
+          onSessionLost: (error) => input.onConnectionLost(child, error),
+          poisoned: input.poisoned,
+          onCancelTimeout: (reason) => input.recycleAfterCancelTimeout(sessionId, reason)
         })
-        // Before the first turn, so no tool of this session runs without its identity.
-        .then((opened) => sharedTools?.publishFor(opened) ?? opened)
-        .then((opened) => carryOnKeptAcpAgent(opened, child, deps, signal)),
+          .catch((error: unknown) => {
+            if (childState.acpStartupFailure(child, error)) {
+              notifyAcpAuthObserved(spec, false, observedLaunch, authSnapshot)
+            }
+            throw error
+          })
+          // Before the first turn, so no tool of this session runs without its identity.
+          .then((opened) => sharedTools?.publishFor(opened) ?? opened)
+          .then((opened) => carryOnKeptAcpAgent(opened, child, deps, signal))
+      )
+    },
     dispose: () => {
       disposeAcpPermissionMode(child)
       child.historyCatchUp?.abort()
@@ -298,8 +301,9 @@ export async function acquireAcpStructuredSession(input: {
   session = child
   childState.assertAcpStartingSession(child, input.abandoned)
   const launchAccount = acpLaunchAccountProof(spawnedLaunch, connection.kept)
+  const acquisition = { process, acquisitionGeneration: generation, launchAccount }
   return {
-    acquisition: { process, acquisitionGeneration: generation, launchAccount },
+    acquisition: { ...acquisition, ...restartKeptAccount(acquire, relayed) },
     session: child
   }
 }
