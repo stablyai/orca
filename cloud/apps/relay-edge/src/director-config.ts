@@ -10,7 +10,8 @@
 //                                  with the front door carries authOrigin = the front door, for an
 //                                  ask carrying front-door-auth-v1 (as the legacy director's
 //                                  director/edge.json frontDoorAuth). Set it only where the front
-//                                  door also serves the token endpoints.
+//                                  door also serves the token endpoints. Any other value is
+//                                  reported and treated as 'off'; the endpoints stay on.
 //   DIRECTOR_TAKE_BACK             optional, '1' only once the legacy director places no host: a
 //                                  host whose row still names another cell is then taken back
 //                                  (director-assign.ts), and the legacy director's assign, export
@@ -69,15 +70,19 @@ export function parseDirectorConfig(env: Pick<Env, 'DIRECTOR_HOSTNAME' | 'DIRECT
     edgeUrl ? '' : 'edge_url_invalid',
     frontDoorRaw && !frontDoorUrl ? 'front_door_url_invalid' : '',
     countries.every((c) => COUNTRY.test(c)) ? '' : 'countries_invalid',
-    ['', 'off', 'on'].includes(frontDoorAuthRaw) ? '' : 'front_door_auth_invalid',
     ['', '0', '1'].includes(takeBackRaw) ? '' : 'take_back_invalid',
     // Handing out the director's own hostname as a cell would loop the client back here.
     [edgeUrl, frontDoorUrl].some((u) => u !== null && new URL(u).hostname === hostname) ? 'cell_url_is_director' : '',
     // The front door is told apart from the edge by its URL (directorLocationHint).
     frontDoorUrl !== null && frontDoorUrl === edgeUrl ? 'front_door_is_edge' : ''
   ].filter(Boolean)
-  if (problems.length > 0 || !edgeUrl) { return { config: null, problems } }
-  return { config: { hostname, edgeUrl, frontDoorUrl, frontDoorCountries: countries, frontDoorAuth: frontDoorAuthRaw === 'on', takeBack: takeBackRaw === '1' }, problems: [] }
+  // A bad DIRECTOR_FRONT_DOOR_AUTH only turns authOrigin off: the endpoints (/v1/regions is live) keep answering.
+  const soft = ['', 'off', 'on'].includes(frontDoorAuthRaw) ? [] : ['front_door_auth_invalid']
+  if (problems.length > 0 || !edgeUrl) { return { config: null, problems: [...problems, ...soft] } }
+  return {
+    config: { hostname, edgeUrl, frontDoorUrl, frontDoorCountries: countries, frontDoorAuth: frontDoorAuthRaw === 'on', takeBack: takeBackRaw === '1' },
+    problems: soft
+  }
 }
 
 // Validated once per isolate, like edgeConfig.

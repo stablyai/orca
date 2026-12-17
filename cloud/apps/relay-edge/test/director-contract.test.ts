@@ -124,7 +124,9 @@ describe('desktop: POST /v1/assign authOrigin', () => {
   const rawAssign = async (d: Director, country: string, capabilities?: string) => {
     const token = await signer.mint({ user: USER, host: HOST })
     const headers: Record<string, string> = { authorization: `Bearer ${token}`, ...(capabilities ? { 'x-orca-host-capabilities': capabilities } : {}) }
-    return (await d.fetchFrom(country)(`${DIRECTOR_URL}/v1/assign`, { method: 'POST', headers, body: JSON.stringify({ v: 1, relayHostId: HOST }) })).json()
+    const response = await d.fetchFrom(country)(`${DIRECTOR_URL}/v1/assign`, { method: 'POST', headers, body: JSON.stringify({ v: 1, relayHostId: HOST }) })
+    expect(response.status).toBe(200)
+    return response.json()
   }
 
   it('a front-door-auth-v1 desktop handed the front door gets it as authOrigin, through the shipped client', async () => {
@@ -133,12 +135,13 @@ describe('desktop: POST /v1/assign authOrigin', () => {
     expect(Object.keys(await rawAssign(d, 'CN', 'origin-alternates-v1, front-door-auth-v1')).sort()).toEqual(['assignmentEpoch', 'authOrigin', 'cellUrl', 'lease', 'v'])
   })
 
-  it('no authOrigin key without the capability, off the front door, or with the flag off or unset', async () => {
+  it('no authOrigin key without the capability, off the front door, or with the flag off, unset or invalid', async () => {
     const d = director(AUTH_ON)
     expect(await rawAssign(d, 'CN')).not.toHaveProperty('authOrigin')
     expect(await rawAssign(d, 'CN', 'origin-alternates-v1')).not.toHaveProperty('authOrigin')
     expect(await rawAssign(d, 'US', 'front-door-auth-v1')).not.toHaveProperty('authOrigin')
-    for (const vars of [{}, { DIRECTOR_FRONT_DOOR_AUTH: 'off' }]) {
+    // Invalid: reported, treated as off, and assign still answers.
+    for (const vars of [{}, { DIRECTOR_FRONT_DOOR_AUTH: 'off' }, { DIRECTOR_FRONT_DOOR_AUTH: 'yes' }]) {
       const off = director(vars)
       const raw = await rawAssign(off, 'CN', 'front-door-auth-v1')
       expect(raw).toMatchObject({ cellUrl: FRONT_DOOR_URL })
