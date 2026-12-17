@@ -22,12 +22,14 @@ import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-upda
 /** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
   | { runnable: true; args: readonly string[] }
-  | { runnable: false; command: string }
+  | { runnable: false; command: string; message?: string }
 
 type AgentCliUpdateDefinition = {
   parseVersion?: typeof parseCliVersion
   /** Its launcher runs a newer copy from elsewhere, so an unchanged file doesn't mean an unchanged version. */
   updatesOutsideLauncher?: true
+  /** It runs the newest copy its updater writes to a user-owned cache, so a read-only install doesn't block it. */
+  updatesPackageCache?: true
   /** Its own updater downloads without printing progress, so going quiet doesn't mean it waits on a prompt. */
   silentDownload?: true
   latest: (
@@ -120,7 +122,7 @@ function voltaInstallCommand(pkg: string, realPath: string): string | null {
 const opencodePackage = (installed: string): string =>
   compareAppVersions(installed, '2.0.0') >= 0 ? '@opencode/cli' : 'opencode-ai'
 
-function isNpmInstall(realPath: string): boolean {
+export function isNpmInstall(realPath: string): boolean {
   return /[/\\]node_modules[/\\]/.test(realPath)
 }
 
@@ -185,6 +187,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   // An npm install's loader runs the newest copy in Copilot's package cache.
   copilot: {
     updatesOutsideLauncher: true,
+    updatesPackageCache: true,
     latest: () => npm('@github/copilot'),
     plan: selfUpdate('update')
   },

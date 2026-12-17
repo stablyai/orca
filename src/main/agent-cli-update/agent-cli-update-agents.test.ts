@@ -4,9 +4,11 @@ import {
   type AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
 import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
+import { updatePlan } from './agent-cli-update-plan'
+import type { OwnAgentCli } from './agent-cli-own-install'
 import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
-const SELF_UPDATE = { runnable: true, args: ['update'] }
+const SELF_UPDATE = { runnable: true, args: ['update'] } as const
 const claude = agentCliUpdateDefinition('claude')
 const STABLE_CASK = '/opt/homebrew/Caskroom/claude-code/2.1.326/claude'
 const platform = process.platform
@@ -282,6 +284,39 @@ describe('cursor and grok unified CLI release sources', () => {
     expect(parse('2026.12.04-3564be9')).toBe('2026.12.04')
     expect(parse('grok 2.0.15 (f5c6f2a85b5a, public 1.0.106) [unified]')).toBe('2.0.15')
     expect(parse('grok 2.0.18-alpha.1 (abc123, public 1.0.106) [unified]')).toBe('2.0.18-alpha.1')
+  })
+})
+
+// An install this account can't write is explained, not offered; another tool's command still applies.
+describe('installs this account cannot write', () => {
+  const found = (realPath: string, command = 'cli'): OwnAgentCli => ({
+    program: '/usr/bin/cli',
+    realPath,
+    env: {},
+    command,
+    version: { prefixArgs: [], env: {} },
+    unwritableDirectory: '/usr/lib/cli'
+  })
+  const EXPLAINED = { runnable: false, message: expect.stringContaining('/usr/lib/cli') }
+
+  it.each([
+    ['codex', '/usr/bin/codex', EXPLAINED],
+    // npm, and the CLI's own command run by hand, can't write there either.
+    ['aug', '/usr/lib/node_modules/@augmentcode/auggie/augment.mjs', EXPLAINED],
+    ['devin', '/usr/bin/devin', EXPLAINED],
+    // Copilot runs the newest copy its updater writes to the user's cache.
+    ['copilot', '/usr/bin/copilot', SELF_UPDATE],
+    // A launcher that runs a copy kept in the user's home needs no write access to its own folder.
+    ['qwen-code', '/usr/local/bin/qwen', SELF_UPDATE],
+    ['hermes', '/usr/local/bin/hermes', { runnable: false, command: 'hermes update' }],
+    // A Volta-owned copy updates through Volta, wherever its shim lives.
+    [
+      'codex',
+      '/usr/lib/volta/volta-shim',
+      { runnable: false, command: 'volta install @openai/codex@latest' }
+    ]
+  ] as const)('%s at %s', (agent, realPath, plan) => {
+    expect(updatePlan(agent, found(realPath, agent), '1.0.0')).toMatchObject(plan)
   })
 })
 
