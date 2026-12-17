@@ -6,6 +6,7 @@ import {
   type AgentPaneChange
 } from '../../../agent-hooks/observations/agent-transition-detector'
 import {
+  createAttentionNoticeStream,
   publishTerminalAgentAttention,
   terminalAgentAttentionEvent
 } from './terminal-agent-attention-events'
@@ -72,8 +73,27 @@ it('announces a new question or later finish within a phase once, without replay
     stateStartedAt: 1,
     receivedAt: 1
   }
+  const legacy = createAttentionNoticeStream({ renewed: false, shared: false })
+  const desktop = createAttentionNoticeStream({ renewed: true, shared: false })
+  const teammate = createAttentionNoticeStream({ renewed: true, shared: true })
+  const legacyTimes: number[] = []
   const notices: number[] = []
-  const stop = publishTerminalAgentAttention(detector, () => notices.push(row.receivedAt))
+  let previous: string | undefined
+  const stop = publishTerminalAgentAttention(detector, (event) => {
+    if (legacy(event)) {
+      legacyTimes.push(row.receivedAt)
+    }
+    expect(teammate(event)).toEqual({
+      type: 'terminalAgentAttention',
+      worktreeId: workspace.worktreeId
+    })
+    const notice = desktop(event)
+    expect(notice?.previousNoticeId).toBe(previous)
+    expect(notice?.noticeId).toBeTruthy()
+    expect(notice?.noticeId).not.toBe(previous)
+    previous = notice?.noticeId
+    notices.push(row.receivedAt)
+  })
   let changed: StatusRowMutationListener
   const detach = detector.attach({
     getStatusSnapshot: () => [row],
@@ -95,6 +115,7 @@ it('announces a new question or later finish within a phase once, without replay
   update({})
   update({ isReplay: true, turnEndedAt: 7 })
   update({ isReplay: false })
+  expect(legacyTimes).toEqual([4])
   expect(notices).toEqual([2, 4, 5])
   detach()
   stop()

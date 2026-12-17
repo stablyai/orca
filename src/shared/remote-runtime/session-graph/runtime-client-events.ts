@@ -59,6 +59,8 @@ export type RuntimeClientEvent =
   | {
       type: 'terminalAgentAttention'
       worktreeId: string
+      /** Host-only delivery hint, stripped before sending. */
+      renewedAttention?: true
       noticeId?: string
       previousNoticeId?: string
     }

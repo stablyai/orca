@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createAttentionNoticeStream } from '../../../client/events/terminal-agent-attention-events'
 import {
   getRegisteredSshState,
   listRegisteredSshTargets
@@ -82,7 +82,10 @@ export const CLIENT_EVENT_METHODS = [
         callerTakesTabList(runtime.bots.list(), list, ctx.callerScope)
       await new Promise<void>((resolve) => {
         const legacyNeedsYou = !tracker && needsLegacyBotCounts(ctx)
-        let previousNoticeId: string | undefined
+        const attentionNotice = createAttentionNoticeStream({
+          renewed: params.renewedAgentAttention === true,
+          shared: Boolean(tracker)
+        })
         let lastBotNotice = Promise.resolve()
         let subscribed = true
         // Mobile discards terminalSideEffects; filter per-OSC batch frames before they cross the relay.
@@ -120,12 +123,11 @@ export const CLIENT_EVENT_METHODS = [
                 )
               return
             }
-            // A fresh stream or missed notice breaks the chain and requires a full catch-up.
-            if (!tracker && event.type === 'terminalAgentAttention') {
-              const noticeId = randomUUID()
-              const notice = { ...event, noticeId, previousNoticeId }
-              previousNoticeId = noticeId
-              deliver(notice)
+            if (event.type === 'terminalAgentAttention') {
+              const notice = attentionNotice(event)
+              if (notice) {
+                deliver(notice)
+              }
               return
             }
             deliver(event)
