@@ -40,6 +40,7 @@ const childRuns = new WeakMap<
     fallbackModel?: string
     steering?: AgentSessionCapabilities['steering']
     reportedModel?: string
+    reportedModelObserved?: boolean
   }
 >()
 
@@ -86,8 +87,12 @@ export function noteStructuredAgentSessionRuntimeOptions(
   steering?: AgentSessionCapabilities['steering']
 ): void {
   const previous = childRuns.get(child)
-  if (reported.model && reported.model !== 'default') {
-    childRuns.set(child, { ...previous, reportedModel: reported.model })
+  if (reported.model !== undefined && (!initial || !previous?.reportedModelObserved)) {
+    childRuns.set(child, {
+      ...previous,
+      reportedModel: reported.model === 'default' ? undefined : reported.model,
+      reportedModelObserved: true
+    })
   }
   if ('fallbackModel' in reported) {
     childRuns.set(child, { ...childRuns.get(child), fallbackModel: reported.fallbackModel })
