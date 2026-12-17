@@ -15,6 +15,7 @@ export {
   initializeBrowserSessionsForApp,
   whenBrowserSessionsReadyForRestoredTabs
 } from '../sessions/browser-session-startup'
+export { whenBrowserRoutePartitionsReady } from '../routing/partitions/browser-route-partition-retirement-gate'
 export { activeBrowserRoutePartitionOrcaProfileId } from '../routing/partitions/browser-route-partition-binding-runtime'
 export {
   bindWslHostBrowserRoutePartition,
@@ -39,7 +40,7 @@ export function installRendererBrowserClientPages(
   options: { primary: boolean }
 ): void {
   installBrowserClientPageRendererLifecycle(renderer, options)
-  if (renderer.getURL() !== '' && !renderer.isLoading()) {
+  if (renderer.getURL() !== '' && !renderer.isLoadingMainFrame()) {
     ensureBrowserClientPageRendererAttached(renderer)
   }
 }

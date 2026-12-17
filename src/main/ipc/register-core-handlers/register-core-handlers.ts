@@ -1,6 +1,7 @@
 import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
 import { app, ipcMain } from 'electron'
+import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
 import { registerAppHandlers } from '../app'
 import { registerBunAotRuntimeHandlers } from '../bun-aot-runtime'
 import { registerWslDistroUnregisteredHandler } from '../wsl/wsl-distro-unregistered-handler'
@@ -104,9 +105,7 @@ export async function registerCoreHandlers(
         // Settle both first: a failed dismissal close must not cut the cookie save short.
         const [dismissals] = await Promise.allSettled([
           closeNotificationDismissalsBeforeRelaunch(runtime),
-          import('../../browser/cookies/session-restore/browser-session-cookie-save-now').then(
-            ({ flushBrowserSessionCookiesBeforeExit }) => flushBrowserSessionCookiesBeforeExit()
-          )
+          flushStartedBrowserSessionCookiesBeforeExit()
         ])
         if (dismissals.status === 'rejected') {
           throw dismissals.reason

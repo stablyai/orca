@@ -124,6 +124,10 @@ function retireBrowsers(hub: Promise<BrowserHub> | null): NamedQuitTeardown[] {
       })
     },
     {
+      name: 'browser-route-startup',
+      promise: hub.then((browser) => browser.whenBrowserRoutePartitionsReady())
+    },
+    {
       name: 'local-ssh-browser-routes',
       promise: hub.then(async () => {
         const { closeAllLocalSshBrowserRoutes } =

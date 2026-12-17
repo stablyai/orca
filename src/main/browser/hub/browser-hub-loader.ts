@@ -8,6 +8,12 @@ import type { SavedBrowserTabsSource } from '../extensions/tabs-and-windows/brow
 
 export type BrowserHub = typeof BrowserHubModule
 
+export class BrowserHubClosedError extends Error {
+  constructor() {
+    super('browser_hub_closed')
+  }
+}
+
 type BrowserHubStartup = {
   orcaProfileId: string
   /** Profile-scoped setup the hub needs before any page, IPC or command may use it. */
@@ -67,7 +73,7 @@ export function installBrowserClientPagesWhenHubLoads(
 /** Loads and starts the browser hub once; a failed load is retried by the next caller. */
 export function loadBrowserHub(): Promise<BrowserHub> {
   if (closed) {
-    return Promise.reject(new Error('browser_hub_closed'))
+    return Promise.reject(new BrowserHubClosedError())
   }
   if (loaded) {
     return Promise.resolve(loaded)
@@ -75,16 +81,16 @@ export function loadBrowserHub(): Promise<BrowserHub> {
   loading ??= startup.promise
     .then(async (config) => {
       if (!config || closed) {
-        throw new Error('browser_hub_closed')
+        throw new BrowserHubClosedError()
       }
       const hub = await import('./browser-hub')
       if (closed) {
-        throw new Error('browser_hub_closed')
+        throw new BrowserHubClosedError()
       }
       started = hub
       await config.start(hub)
       if (closed) {
-        throw new Error('browser_hub_closed')
+        throw new BrowserHubClosedError()
       }
       loaded = hub
       const configures = [...onLoaded]

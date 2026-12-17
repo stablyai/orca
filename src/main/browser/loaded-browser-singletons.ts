@@ -25,3 +25,15 @@ export function setLoadedBrowserSessionRegistry(loaded: LoadedBrowserSessionRegi
 export function getLoadedBrowserSessionRegistry(): LoadedBrowserSessionRegistry | null {
   return registry
 }
+
+/** Exits that skip will-quit can occur while restored tabs are still loading. */
+export async function flushStartedBrowserSessionCookiesBeforeExit(
+  deadlineMs?: number
+): Promise<void> {
+  if (!registry) {
+    return
+  }
+  const { flushBrowserSessionCookiesBeforeExit } =
+    await import('./cookies/session-restore/browser-session-cookie-save-now')
+  await flushBrowserSessionCookiesBeforeExit(deadlineMs)
+}

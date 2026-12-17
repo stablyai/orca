@@ -108,19 +108,22 @@ class BrowserSessionRegistry {
 
   // Restore persisted profile metadata without eagerly materializing Chromium StoragePartitions.
   async initializeBrowserSessionsFromPersistedState(): Promise<boolean> {
-    const { meta, profilesRead } = await readBrowserSessionStartupMeta(
-      this.metadataPath,
-      this.defaultPartition
-    )
+    const { metadataPath, defaultPartition, activeOrcaProfileId } = this
+    const snapshot = await readBrowserSessionStartupMeta(metadataPath, defaultPartition)
+    const { meta, profilesRead } = snapshot
     // Replay cookies before Chromium opens the live DB via session.fromPartition.
     if (Object.keys(meta.pendingCookieImports).length > 0) {
       const staging = await import('../../cookies/staging/browser-session-cookie-staging')
-      staging.applyPendingBrowserCookieImports({
-        resolveMetadataPath: () => this.metadataPath,
-        defaultPartition: this.defaultPartition,
-        activeOrcaProfileId: this.activeOrcaProfileId,
-        meta
-      })
+      await staging
+        .applyPendingBrowserCookieImports({
+          metadataPath,
+          defaultPartition,
+          activeOrcaProfileId,
+          snapshot
+        })
+        .catch((error: unknown) =>
+          console.warn('[browser-session] Pending cookie replay failed:', error)
+        )
     }
     if (meta.defaultSource && this.getDefaultProfile().source === null) {
       this.resetDefaultProfile(meta.defaultSource)
@@ -239,8 +242,8 @@ class BrowserSessionRegistry {
 
   async clearPendingCookieImport(partition: string): Promise<void> {
     const staging = await import('../../cookies/staging/browser-session-cookie-staging')
-    staging.clearPendingBrowserCookieImport({
-      resolveMetadataPath: () => this.metadataPath,
+    await staging.clearPendingBrowserCookieImport({
+      metadataPath: this.metadataPath,
       defaultPartition: this.defaultPartition,
       partition
     })

@@ -1,6 +1,10 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
+import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import {
+  durableWriteTempPath,
+  writeFileDurableIfCurrent
+} from '../../../filesystem/durable-file-write'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 
 export type PendingBrowserCookieImport =
@@ -42,7 +46,12 @@ function parseEnabledExtensionIds(value: unknown): Record<string, string[]> {
   return result
 }
 
-type BrowserSessionSnapshot = { meta: BrowserSessionMeta; profilesRead: boolean }
+export type BrowserSessionSnapshot = {
+  meta: BrowserSessionMeta
+  profilesRead: boolean
+  revision?: string
+}
+
 export type BrowserExtensionIdLists = Pick<
   BrowserSessionMeta,
   'enabledExtensionIdsByProfileId' | 'pinnedExtensionIdsByProfileId'
@@ -93,20 +102,23 @@ function parseBrowserSessionMeta(
   raw: string,
   path: string,
   defaultPartition: string,
-  strict = false
+  strict = false,
+  revision?: string
 ): BrowserSessionSnapshot {
   const data = JSON.parse(raw)
-  if (
-    strict &&
-    (!data ||
-      typeof data !== 'object' ||
-      Array.isArray(data) ||
-      (data.profiles !== undefined && !Array.isArray(data.profiles)) ||
-      (data.pendingCookieImports !== undefined &&
-        (!data.pendingCookieImports ||
-          typeof data.pendingCookieImports !== 'object' ||
-          Array.isArray(data.pendingCookieImports))))
-  ) {
+  // A malformed profile list is not proof that its profiles were deleted.
+  const profilesRead =
+    typeof data === 'object' &&
+    data !== null &&
+    !Array.isArray(data) &&
+    (data.profiles === undefined || Array.isArray(data.profiles))
+  let valid =
+    profilesRead &&
+    (data.pendingCookieImports === undefined ||
+      (data.pendingCookieImports !== null &&
+        typeof data.pendingCookieImports === 'object' &&
+        !Array.isArray(data.pendingCookieImports)))
+  if (strict && !valid) {
     throw new Error('browser_session_meta_invalid')
   }
   const legacyPendingCookieDbPath =
@@ -118,6 +130,8 @@ function parseBrowserSessionMeta(
         pendingCookieImports[partition] = entry
       } else if (strict) {
         throw new Error('browser_session_pending_import_invalid')
+      } else {
+        valid = false
       }
     }
   }
@@ -133,13 +147,12 @@ function parseBrowserSessionMeta(
     pinnedExtensionIdsByProfileId: parseEnabledExtensionIds(data?.pinnedExtensionIdsByProfileId)
   }
   cacheExtensionIds(path, meta)
-  // A malformed profile list is not proof that its profiles were deleted.
-  const profilesRead =
-    typeof data === 'object' &&
-    data !== null &&
-    !Array.isArray(data) &&
-    (data.profiles === undefined || Array.isArray(data.profiles))
-  return { meta, profilesRead }
+  return { meta, profilesRead, revision: valid ? revision : undefined }
+}
+
+async function metadataRevision(path: string): Promise<string> {
+  const file = await stat(path, { bigint: true })
+  return `${file.dev}:${file.ino}:${file.size}:${file.mtimeNs}:${file.ctimeNs}`
 }
 
 export async function readBrowserSessionStartupMeta(
@@ -147,7 +160,14 @@ export async function readBrowserSessionStartupMeta(
   defaultPartition: string
 ): Promise<BrowserSessionSnapshot> {
   try {
-    return parseBrowserSessionMeta(await readFile(path, 'utf8'), path, defaultPartition)
+    const revision = await metadataRevision(path)
+    return parseBrowserSessionMeta(
+      await readFile(path, 'utf8'),
+      path,
+      defaultPartition,
+      false,
+      revision
+    )
   } catch (error) {
     const meta = emptyBrowserSessionMeta()
     // A lock or a corrupt file should still allow a later read to recover the extension lists.
@@ -156,6 +176,55 @@ export async function readBrowserSessionStartupMeta(
     }
     return { meta, profilesRead: false }
   }
+}
+
+const snapshotWrites = new Map<string, Promise<void>>()
+const publishingSnapshots = new Map<string, string>()
+
+// Re-read only on conflict, and never write through a malformed or unreadable snapshot.
+export async function updatePendingCookieImports(
+  path: string,
+  defaultPartition: string,
+  snapshot: BrowserSessionSnapshot,
+  update: (
+    current: BrowserSessionMeta
+  ) => Pick<BrowserSessionMeta, 'pendingCookieImports' | 'pendingCookieDbPath'> | null
+): Promise<void> {
+  await runKeyedSerializedOperation(snapshotWrites, path, async () => {
+    let current = snapshot
+    for (let attempt = 0; current.revision; attempt++) {
+      const patch = update(current.meta)
+      if (!patch) {
+        return
+      }
+      const next = { ...current.meta, ...patch }
+      const temp = durableWriteTempPath(path)
+      try {
+        const published = await writeFileDurableIfCurrent(
+          temp,
+          path,
+          JSON.stringify(next),
+          async () => {
+            publishingSnapshots.set(path, temp)
+            return (await metadataRevision(path)) === current.revision
+          }
+        )
+        if (published) {
+          return
+        }
+      } catch (error) {
+        if (!isMissingMetaError(error)) {
+          throw error
+        }
+      } finally {
+        publishingSnapshots.delete(path)
+      }
+      if (attempt >= 2) {
+        throw new Error('browser_session_meta_changed')
+      }
+      current = await readBrowserSessionStartupMeta(path, defaultPartition)
+    }
+  })
 }
 
 // Resolve the path inside the load error boundary. With `strict: true`, non-ENOENT I/O errors throw instead of looking empty.
@@ -196,11 +265,15 @@ export function persistBrowserSessionMeta(
 ): void {
   try {
     const path = resolveMetadataPath()
+    // Either the async rename already won and we read its result, or it can no longer replace our write.
+    const publishing = publishingSnapshots.get(path)
+    if (publishing) {
+      rmSync(publishing, { force: true })
+    }
     const existing = loadBrowserSessionMeta(() => path, defaultPartition, { strict: true })
     const patch = typeof updates === 'function' ? updates(existing) : updates
     const nextMeta: BrowserSessionMeta = { ...existing, ...patch }
     const tmpPath = `${path}.tmp`
-    mkdirSync(dirname(path), { recursive: true })
     writeFileSync(tmpPath, JSON.stringify(nextMeta))
     renameSync(tmpPath, path)
     // Keep the in-memory cache warm after the atomic rename so batch updates avoid re-reading disk.

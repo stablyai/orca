@@ -26,10 +26,12 @@ export function productionWslMoveBrowserCookieCopyDependencies(
     sessionsReady: async () => {
       const hub = await loadBrowserHub()
       // Destroying the copy's hidden windows must not close the last window on Windows.
-      return (
-        hub.browserSessionsInitialized() &&
-        BrowserWindow.getAllWindows().some((window) => !window.isDestroyed())
-      )
+      const hasWindow = () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed())
+      if (!hub.browserSessionsInitialized() || !hasWindow()) {
+        return false
+      }
+      await hub.whenBrowserRoutePartitionsReady()
+      return hasWindow()
     },
     orcaProfileId: () => sessions().activeBrowserRoutePartitionOrcaProfileId(),
     listEnvironments: async () => await listEnvironments(userDataPath),

@@ -40,6 +40,9 @@ export const WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES = [
   '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts'
 ] as const
 
+export const WSL_CLI_RECONCILIATION_ROOT =
+  '/src/main/cli/wsl/wsl-cli-registration-reconciliation.ts'
+
 export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-foundation.ts',
   '/src/main/startup/main-process-ready-runtime.ts',

@@ -8,7 +8,8 @@ import {
   PLUGIN_CATALOG_ROOT_SUFFIXES,
   PLUGIN_STARTUP_ROOT_SUFFIXES,
   PRE_READY_LEAF_ROOT_SUFFIXES,
-  WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES
+  WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES,
+  WSL_CLI_RECONCILIATION_ROOT
 } from './main-chunk-classification-rules'
 import { collectChunkClosure } from './main-chunk-isolation-guard'
 import { normalizeModulePath } from './main-chunk-entry-groups'
@@ -56,6 +57,7 @@ const IDLE_ROOTS = [
   ...AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,
   ...ORCHESTRATION_DB_ROOT_SUFFIXES,
   ...WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES,
+  WSL_CLI_RECONCILIATION_ROOT,
   '/src/main/ipc/register-core-handlers/register-core-handlers.ts',
   '/src/main/ipc/wsl/wsl-move-driver-wiring.ts',
   '/src/main/ipc/wsl/lazy-wsl-drive-project-handlers.ts',

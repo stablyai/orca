@@ -7,6 +7,7 @@ import { isLocalExecutionHost } from '../../../shared/execution-host/execution-h
 import { browserRouteSessionRegistry } from '../routing/sessions/browser-route-session-runtime'
 import { localSshBrowserPartitionForSession } from '../routing/local-host-partitions/local-ssh-browser-partitions'
 import { setBrowserSessionClassifier } from '../../host/electron-app-environment'
+import { startBrowserRoutePartitionCleanup } from '../routing/partitions/browser-route-partition-retirement-gate'
 import { configureBrowserRoutePartitionBindingsForOrcaProfile } from '../routing/partitions/browser-route-partition-binding-runtime'
 import { configureBrowserSitePermissionStore } from '../site-settings/permissions/browser-site-permission-store'
 import { configureBrowserSiteDisplayStore } from '../site-settings/display/browser-site-display-store'
@@ -63,14 +64,11 @@ export async function initializeBrowserSessionsForApp(
       orcaProfileId: activeProfile.orcaProfileId
     })
     if (activeProfile.routeMaintenance) {
-      // Cold cleanup must finish before a new route can claim a queued folder.
-      await import('../routing/partitions/browser-route-partition-storage-runtime')
-        .then(({ collectOrphanedBrowserRoutePartitionStorage }) =>
-          collectOrphanedBrowserRoutePartitionStorage(activeProfile.listLocalSshTargetIds)
-        )
-        .catch((error) => {
-          console.warn('[browser-route-partition] orphan collection failed:', error)
-        })
+      startBrowserRoutePartitionCleanup(async () => {
+        const { collectOrphanedBrowserRoutePartitionStorage } =
+          await import('../routing/partitions/browser-route-partition-storage-runtime')
+        await collectOrphanedBrowserRoutePartitionStorage(activeProfile.listLocalSshTargetIds)
+      })
     }
   }
 
