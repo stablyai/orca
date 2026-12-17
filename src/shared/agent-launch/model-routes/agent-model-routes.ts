@@ -59,16 +59,7 @@ type RouteSettings = AgentModelRouteSettings & {
   agentCmdOverrides?: Partial<Record<TuiAgent, string>>
 }
 
-type RouteFields = {
-  model?: unknown
-  label?: unknown
-  command?: unknown
-  served?: unknown
-  env?: unknown
-  shadows?: unknown
-  source?: unknown
-  efforts?: unknown
-}
+type RouteFields = Partial<Record<keyof AgentModelRoute, unknown>>
 type SourceFields = { [K in keyof AgentModelRouteSource]?: unknown }
 
 // Model ids are spliced into a launch command, so only plain id characters are routed.
@@ -276,13 +267,22 @@ export function launchModelFromArgs(args: string | null | undefined): string | u
   return match ? (match[1] ?? match[2] ?? match[3]) : undefined
 }
 
-/** Lists the routed models `live` holds beside what the agent's own listing found. */
+/** Lists the routed models `live` holds beside what the agent's own listing found.
+ *  Leaves an `unknown` catalog alone while listing is still running or on passive/saved reads,
+ *  so routed models never masquerade as a complete probe list and lock out OpenCode/Pi models. */
 export function withAgentModelRouteModels(
   settings: RouteSettings | null | undefined,
   agent: string,
   catalog: AgentSessionModelCatalogResult,
-  live: ReadonlySet<string>
+  live: ReadonlySet<string>,
+  options?: { preserveUnknown?: boolean }
 ): AgentSessionModelCatalogResult {
+  if (
+    catalog.origin === 'unknown' &&
+    (options?.preserveUnknown === true || catalog.listingInProgress === true)
+  ) {
+    return catalog
+  }
   const routes = isTuiAgent(agent)
     ? normalizeAgentModelRoutes(settings?.agentModelRoutes)[agent]?.filter((route) =>
         live.has(route.served ?? route.model)

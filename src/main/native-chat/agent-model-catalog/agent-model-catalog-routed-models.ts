@@ -11,10 +11,16 @@ type Result = Parameters<typeof withAgentModelRouteModels>[2]
 export function withRoutedModelsInCatalog(
   service: AgentModelCatalogService
 ): AgentModelCatalogService {
-  const add = async (agent: string, result: Result) => {
+  const add = async (agent: string, result: Result, preserveUnknown: boolean) => {
     const sync = agentModelRouteLiveSync()
     return sync
-      ? withAgentModelRouteModels(agentModelRouteSettings(), agent, result, await sync.liveModels())
+      ? withAgentModelRouteModels(
+          agentModelRouteSettings(),
+          agent,
+          result,
+          await sync.liveModels(),
+          preserveUnknown ? { preserveUnknown: true } : undefined
+        )
       : result
   }
   return {
@@ -27,12 +33,23 @@ export function withRoutedModelsInCatalog(
             agentModelRouteSettings(),
             params.agent,
             result,
-            sync.lastLiveModels()
+            sync.lastLiveModels(),
+            { preserveUnknown: true }
           )
         : result
     },
-    prepareSaved: async (params) => add(params.agent, await service.prepareSaved(params)),
-    read: async (params) => add(params.agent, await service.read(params)),
-    demandAndRead: async (params) => add(params.agent, await service.demandAndRead(params))
+    prepareSaved: async (params) => add(params.agent, await service.prepareSaved(params), true),
+    read: async (params) =>
+      add(
+        params.agent,
+        await service.read(params),
+        params.savedOnly === true || params.verifiedOnly === true || params.waitForListing !== true
+      ),
+    demandAndRead: async (params) =>
+      add(
+        params.agent,
+        await service.demandAndRead(params),
+        params.savedOnly === true || params.verifiedOnly === true
+      )
   }
 }

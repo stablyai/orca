@@ -144,4 +144,83 @@ describe('agent model routes', () => {
       }
     ])
   })
+
+  it('preserves unknown while listing is in progress or on passive reads, and merges full OpenCode/Pi catalogs', () => {
+    const [splash] = normalizeAgentModelRouteSources([
+      {
+        id: 'omlx-splash',
+        label: 'oMLX Splash',
+        baseUrl: 'http://127.0.0.1:8000',
+        agents: ['opencode', 'pi'],
+        command: '/opt/omlx-agent {agent} --route-model={model}',
+        models: ['NemoChonk-Nano-95B']
+      }
+    ])
+    const routeSettings = {
+      agentModelRoutes: normalizeAgentModelRoutes(
+        routesFromLiveModels([{ source: splash!, models: [{ id: 'NemoChonk-Nano-95B' }] }])
+      )
+    }
+    const live = new Set(['NemoChonk-Nano-95B'])
+
+    const pending = { origin: 'unknown' as const, listingInProgress: true as const }
+    expect(withAgentModelRouteModels(routeSettings, 'opencode', pending, live)).toBe(pending)
+    expect(withAgentModelRouteModels(routeSettings, 'pi', pending, live)).toBe(pending)
+
+    const passive = { origin: 'unknown' as const }
+    expect(
+      withAgentModelRouteModels(routeSettings, 'opencode', passive, live, { preserveUnknown: true })
+    ).toBe(passive)
+    expect(
+      withAgentModelRouteModels(routeSettings, 'pi', passive, live, { preserveUnknown: true })
+    ).toBe(passive)
+
+    const openCodeFull = withAgentModelRouteModels(
+      routeSettings,
+      'opencode',
+      {
+        origin: 'probe',
+        fetchedAt: 1,
+        models: [
+          {
+            id: 'opencode/big-pickle',
+            label: 'opencode/Big Pickle',
+            isDefault: false,
+            efforts: []
+          },
+          { id: 'zai-coding-plan/glm-5.3', label: 'GLM 5.3', isDefault: false, efforts: [] }
+        ]
+      },
+      live
+    )
+    expect(openCodeFull.origin === 'unknown' ? [] : openCodeFull.models.map((m) => m.id)).toEqual([
+      'opencode/big-pickle',
+      'zai-coding-plan/glm-5.3',
+      'omlx-splash/NemoChonk-Nano-95B'
+    ])
+
+    const piFull = withAgentModelRouteModels(
+      routeSettings,
+      'pi',
+      {
+        origin: 'probe',
+        fetchedAt: 1,
+        models: [
+          {
+            id: 'anthropic/claude-opus-5-5',
+            label: 'Claude Opus 5.5',
+            isDefault: false,
+            efforts: []
+          },
+          { id: 'kimi-coding/k3', label: 'K3', isDefault: false, efforts: [] }
+        ]
+      },
+      live
+    )
+    expect(piFull.origin === 'unknown' ? [] : piFull.models.map((m) => m.id)).toEqual([
+      'anthropic/claude-opus-5-5',
+      'kimi-coding/k3',
+      'omlx-splash/NemoChonk-Nano-95B'
+    ])
+  })
 })
