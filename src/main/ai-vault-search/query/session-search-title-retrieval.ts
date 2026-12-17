@@ -70,11 +70,11 @@ export function sessionsMatchedByTitle(
   sessionsFound: readonly SessionRow[]
 ): TitleMatches {
   const named = request.namedSessions ?? []
-  const namedKey = (session: NarrowRow): string => `${session.agent}\0${session.session_id}`
+  const namedKey = (agent: string, sessionId: string): string => `${agent}\0${sessionId}`
   // A name matched every word, so a caller that does not grade it leaves it at words anywhere.
   const namedFits = new Map<string, AiVaultTitleFit>()
   for (const { agent, sessionId, fit } of named) {
-    const key = `${agent}\0${sessionId}`
+    const key = namedKey(agent, sessionId)
     const known = namedFits.get(key) ?? AI_VAULT_TITLE_FIT.words
     namedFits.set(key, closerAiVaultTitleFit(fit ?? AI_VAULT_TITLE_FIT.words, known))
   }
@@ -86,11 +86,12 @@ export function sessionsMatchedByTitle(
   const { terms } = titleQuery
   // SQL only narrows: the word-start rule and full Unicode case folding are decided here.
   const matches = (session: NarrowRow): boolean =>
-    namedFits.has(namedKey(session)) || aiVaultTitleMatchesTerms(session.title, terms)
+    namedFits.has(namedKey(session.agent, session.session_id)) ||
+    aiVaultTitleMatchesTerms(session.title, terms)
   const fit = (session: SessionRow): AiVaultTitleFit =>
     closerAiVaultTitleFit(
       aiVaultTitleFit(session.title, titleQuery),
-      namedFits.get(namedKey(session)) ?? AI_VAULT_TITLE_FIT.none
+      namedFits.get(namedKey(session.agent, session.session_id)) ?? AI_VAULT_TITLE_FIT.none
     )
   const { conditions, values } = scope.filter
   const limit = Math.ceil(scope.candidateLimit / TITLE_SHARE)
@@ -134,7 +135,7 @@ export function sessionsMatchedByTitle(
           [JSON.stringify(named.map((session) => session.sessionId)), ...values],
           namedFits.size,
           (session) => {
-            const key = namedKey(session)
+            const key = namedKey(session.agent, session.session_id)
             if (!namedFits.has(key) || taken.has(key)) {
               return false
             }
