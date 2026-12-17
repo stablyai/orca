@@ -65,6 +65,18 @@ export function placeHeldEmptyGroups(
   return { workspace: next, kept }
 }
 
+/** A saved workspace view plus the empty groups only main holds, or a lone one with no saved rows. */
+export function workspaceWithHeldEmptyGroups(
+  workspace: WorkspaceLayout | undefined,
+  worktreeId: string,
+  held: readonly HeldEmptyGroup[] | undefined
+): WorkspaceLayout | undefined {
+  if (!held?.length) {
+    return workspace
+  }
+  return placeHeldEmptyGroups(workspace ?? { worktreeId, tabs: [], groups: [] }, held).workspace
+}
+
 function leaf(groupId: string): TabGroupLayoutNode {
   return { type: 'leaf', groupId }
 }
