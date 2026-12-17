@@ -1,40 +1,29 @@
 import React from 'react'
-import { Layers, RefreshCw, SquareArrowOutUpRight } from 'lucide-react'
+import { ArrowUpRight, Layers, RefreshCw, SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { claimWindowItems } from '@/lib/workspace/ownership/window-ownership-client'
-import { useAppStore } from '@/store'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import {
+  claimWindowItems,
+  currentWindowKey,
+  focusWindowByKey,
+  getWindowMoveDestinations,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectProjectGroupRemovalTargets } from '@/store/project-groups/project-group-removal-targets'
 import { applyMultiRepoProjectUpgradeResult } from '@/lib/workspace/project-group-upgrade'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import { getProjectGroupSubtreeIds } from '../../../../../../shared/project/groups/project-groups'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { poppedBatchClaims } from '../../../../../../shared/window-ownership/window-claim-batch-mutations'
 import type { ProjectWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
 import { getFolderProjectGroupRefreshHandler } from './project-group-folder-refresh'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
-
-/** Project claims for every project in the group and its subgroups, read once when the user clicks. */
-function projectGroupWindowClaims(groupId: string, hostId?: ExecutionHostId): ProjectWindowClaim[] {
-  const { repos, projectGroups } = useAppStore.getState()
-  const groupIds = getProjectGroupSubtreeIds(projectGroups, groupId)
-  const claims: ProjectWindowClaim[] = []
-  for (const repo of repos) {
-    if (!repo.projectGroupId || !groupIds.has(repo.projectGroupId)) {
-      continue
-    }
-    const repoHostId = getRepoExecutionHostId(repo)
-    if (hostId && repoHostId !== hostId) {
-      continue
-    }
-    claims.push({ kind: 'project', hostId: repoHostId, repoId: repo.id })
-  }
-  return claims
-}
 
 export function ProjectGroupHeaderMenuContent({
   groupId,
@@ -54,7 +43,23 @@ export function ProjectGroupHeaderMenuContent({
   onDelete: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const repos = useAppStoreKey('repos')
+  const projectGroups = useAppStoreKey('projectGroups')
+  const snapshot = useWindowOwnershipSnapshot()
   const onRefresh = getFolderProjectGroupRefreshHandler(projectGroup, onRefreshProjectGroup)
+  // Every project of the group and its subgroups, read when the menu opens.
+  const groupClaims: ProjectWindowClaim[] = selectProjectGroupRemovalTargets(
+    projectGroups,
+    repos,
+    groupId,
+    hostId
+  ).projects.map((project) => ({ kind: 'project', hostId: project.hostId, repoId: project.id }))
+  // Same gate as a single project's menu (desktop window RPC, hydrated ownership), and never on paired web.
+  const supportsWindows =
+    !isPairedWebClientWindow() &&
+    groupClaims.some((claim) => getWindowMoveDestinations(claim) !== null)
+  // Set when the whole group already sits alone in one window: show it instead of reopening it.
+  const { soleTargetWindowKey } = poppedBatchClaims(snapshot, groupClaims, currentWindowKey())
   const canUpgradeToMultiRepo = Boolean(
     projectGroup &&
     projectGroup.createdFrom === 'folder-scan' &&
@@ -98,12 +103,7 @@ export function ProjectGroupHeaderMenuContent({
       'sidebar.windowMenu.groupOpenFailed',
       'Could not open project group in a new window.'
     )
-    const claims = projectGroupWindowClaims(groupId, hostId)
-    if (claims.length === 0) {
-      toast.error(failed)
-      return
-    }
-    void claimWindowItems(claims, 'new-window')
+    void claimWindowItems(groupClaims, 'new-window')
       .then((result) => {
         if (!result.ok) {
           toast.error(failed)
@@ -138,10 +138,24 @@ export function ProjectGroupHeaderMenuContent({
           {t('auto.components.sidebar.WorktreeList.refreshProjectGroup', 'Refresh projects')}
         </DropdownMenuItem>
       ) : null}
-      <DropdownMenuItem onSelect={handleOpenGroupInNewWindow}>
-        <SquareArrowOutUpRight className="size-3.5" />
-        {t('sidebar.windowMenu.openGroupInNewWindow', 'Open Group in New Window')}
-      </DropdownMenuItem>
+      {supportsWindows && soleTargetWindowKey ? (
+        <DropdownMenuItem
+          onSelect={() =>
+            void focusWindowByKey(soleTargetWindowKey).catch((error: unknown) => {
+              console.warn('[ownership] Show group window failed:', error)
+            })
+          }
+        >
+          <ArrowUpRight className="size-3.5" />
+          {t('sidebar.windowMenu.showWindow', 'Show Window')}
+        </DropdownMenuItem>
+      ) : null}
+      {supportsWindows && !soleTargetWindowKey ? (
+        <DropdownMenuItem onSelect={handleOpenGroupInNewWindow}>
+          <SquareArrowOutUpRight className="size-3.5" />
+          {t('sidebar.windowMenu.openGroupInNewWindow', 'Open Group in New Window')}
+        </DropdownMenuItem>
+      ) : null}
       <DropdownMenuItem onSelect={() => onRename(groupId, label, hostId)}>
         {t('auto.components.sidebar.WorktreeList.4d7b73658c', 'Rename group')}
       </DropdownMenuItem>

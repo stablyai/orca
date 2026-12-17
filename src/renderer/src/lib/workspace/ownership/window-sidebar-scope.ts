@@ -25,28 +25,19 @@ export function resolveWindowSidebarScope(
   windowClaims: readonly WindowClaim[] = []
 ): ProjectWindowScope | undefined {
   if (isProjectWindow()) {
-    if (primaryClaim?.kind !== 'project') {
-      return { kind: 'pending' }
-    }
-    const repoTargets: ScopedRepoTarget[] = [
-      { hostId: primaryClaim.hostId, repoId: primaryClaim.repoId }
-    ]
-    for (const claim of windowClaims) {
-      if (
-        claim.kind === 'project' &&
-        !repoTargets.some((t) => t.hostId === claim.hostId && t.repoId === claim.repoId)
-      ) {
-        repoTargets.push({ hostId: claim.hostId, repoId: claim.repoId })
-      }
-    }
-    return {
-      kind: 'project',
-      windowKey: currentWindowKey(),
-      hostId: primaryClaim.hostId,
-      repoId: primaryClaim.repoId,
-      repoTargets,
-      snapshot
-    }
+    return primaryClaim?.kind === 'project'
+      ? {
+          kind: 'project',
+          windowKey: currentWindowKey(),
+          hostId: primaryClaim.hostId,
+          repoId: primaryClaim.repoId,
+          // Every project the window holds (a whole group), primary first; claims are unique per window.
+          repoTargets: windowClaims.flatMap((claim) =>
+            claim.kind === 'project' ? [{ hostId: claim.hostId, repoId: claim.repoId }] : []
+          ),
+          snapshot
+        }
+      : { kind: 'pending' }
   }
   if (isSingleWorkspaceWindow()) {
     if (!workspaceRef) {

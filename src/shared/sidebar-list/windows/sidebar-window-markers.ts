@@ -87,7 +87,7 @@ function applyRepoModeMarkers(
 ): HostSectionRow[] {
   const result: HostSectionRow[] = []
   let inPinnedSection = false
-  const emittedProjectWindowKeys = new Set<string>()
+  const emittedProjectEntries = new Set<PoppedProjectWindowEntry>()
 
   for (const row of args.rows) {
     if (row.type === 'host-header') {
@@ -147,15 +147,14 @@ function applyRepoModeMarkers(
 
       if (!hidePoppedOut) {
         for (const { entry, hostRepo } of popped) {
-          const emittedKey = `${entry.windowKey}|${projectIdentityOf(entry.claim.hostId, entry.claim.repoId)}`
-          if (emittedProjectWindowKeys.has(emittedKey)) {
+          if (emittedProjectEntries.has(entry)) {
             continue
           }
           const refs = ctx.worktreeRefsForEntry(entry)
           if (hasFilters && refs.length === 0) {
             continue
           }
-          emittedProjectWindowKeys.add(emittedKey)
+          emittedProjectEntries.add(entry)
           result.push(
             ctx.buildProjectMarkerRow(entry, {
               repo: hostRepo,

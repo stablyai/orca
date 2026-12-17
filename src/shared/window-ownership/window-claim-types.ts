@@ -57,8 +57,8 @@ export type Stage1WindowClaim = ProjectWindowClaim | WorkspaceWindowClaim
 
 export type WindowClaims = {
   readonly windowKey: string
-  /** claims[0] is the primary claim; dropping it closes the window. A tab window holds only group claims
-   * of one workspace and closes when none is left. */
+  /** claims[0] is the primary claim. Project, workspace and bot windows close once no claim of their kind
+   * is left. A tab window holds only group claims of one workspace and closes when none is left. */
   readonly claims: readonly WindowClaim[]
   /** Stable monotonic display number assigned once on open (Main = 1, secondary >= 2). */
   readonly windowNumber?: number
