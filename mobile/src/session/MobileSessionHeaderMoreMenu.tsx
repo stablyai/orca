@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useState, type RefObject } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import type { HostInstance } from 'react-native'
 import {
@@ -27,6 +27,12 @@ import {
   continueMobileTerminalInChat,
   type MobileTerminalChatContinuationScope
 } from './mobile-terminal-chat-continuation'
+import {
+  getMobileTerminalClaudeAccountMoveActions,
+  resolveMobileTerminalClaudeAccountMove,
+  type MobileTerminalClaudeAccountMove
+} from './claude-account-move/mobile-terminal-claude-account-move'
+import { MobileClaudeAccountMoveSheet } from './claude-account-move/MobileClaudeAccountMoveSheet'
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
@@ -131,6 +137,9 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   }
   const menuTab = menu.visible ? menu.tab : renderedTab
   const workspaceOnPairedHost = useWorkspaceOnPairedHost()
+  const [claudeAccountMove, setClaudeAccountMove] =
+    useState<MobileTerminalClaudeAccountMove | null>(null)
+  const closeClaudeAccountMove = useCallback(() => setClaudeAccountMove(null), [])
   // Hosts that can't take a phone's rename leave the row out.
   const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
   const tabActionsDisabled = createTabBusy || connState !== 'connected'
@@ -222,6 +231,15 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
         t
       }).map((action) => ({ ...action, disabled: tabActionsDisabled }))
     ]
+    const claudeAccountActions = getMobileTerminalClaudeAccountMoveActions({
+      move: resolveMobileTerminalClaudeAccountMove({
+        tab,
+        hostCapabilities: controller.hostCapabilities,
+        workspaceOnPairedHost
+      }),
+      onOpen: setClaudeAccountMove,
+      t
+    }).map((action) => ({ ...action, disabled: tabActionsDisabled }))
     switch (tab.type) {
       case 'terminal':
         return typeof tab.terminal === 'string'
@@ -235,7 +253,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
               isTabChatView: controller.nativeChatController.isTabChatView,
               nativeChatTranscriptIsLocalReadable: controller.nativeChatTranscriptIsLocalReadable,
               onToggleChat: controller.toggleTabChatView,
-              chatContinuationActions: continueIn,
+              chatContinuationActions: [...continueIn, ...claudeAccountActions],
               isPhoneMode: (handle) => isTerminalPhoneDisplayMode(handle, controller.terminalModes),
               onToggleDisplayMode: (handle) => void controller.toggleDisplayMode(handle),
               onRename: controller.setRenameTarget,
@@ -324,18 +342,26 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
       ? controller.bulkCloseActions(tab.id)
       : controller.closeWithBulkActions(tab)
   return (
-    <PullDownMenu
-      visible={menu.visible}
-      anchorRef={anchorRef}
-      align={align}
-      footer={browserProfileFooter}
-      // A builder, so a closed menu scans no tabs on the header's renders.
-      groups={() => [
-        [...tabRows(), ...workerActions],
-        workspace,
-        menuTab ? closeActions(menuTab) : []
-      ]}
-      onClose={() => setHeaderMoreActionsTarget(null)}
-    />
+    <>
+      <PullDownMenu
+        visible={menu.visible}
+        anchorRef={anchorRef}
+        align={align}
+        footer={browserProfileFooter}
+        // A builder, so a closed menu scans no tabs on the header's renders.
+        groups={() => [
+          [...tabRows(), ...workerActions],
+          workspace,
+          menuTab ? closeActions(menuTab) : []
+        ]}
+        onClose={() => setHeaderMoreActionsTarget(null)}
+      />
+      <MobileClaudeAccountMoveSheet
+        move={claudeAccountMove}
+        client={controller.client}
+        showToast={controller.showToast}
+        onClose={closeClaudeAccountMove}
+      />
+    </>
   )
 }
