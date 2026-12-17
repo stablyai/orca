@@ -5,7 +5,11 @@ export async function activateBrowserTabInRenderer(
   windowId: number,
   browserPageId: string
 ): Promise<void> {
-  const reply = await getRuntimeDesktopSurface().requestRenderer<{
+  const desktop = getRuntimeDesktopSurface()
+  if (desktop.whenBrowserTabsReady) {
+    await desktop.whenBrowserTabsReady(windowId, 10_000)
+  }
+  const reply = await desktop.requestRenderer<{
     requestId: string
     error?: string
   }>(windowId, {
