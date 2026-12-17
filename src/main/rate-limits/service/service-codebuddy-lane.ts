@@ -1,4 +1,5 @@
 import { readCodebuddyCredentialDigest } from '../providers/codebuddy/codebuddy-credentials'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   settleSiblingProviderResult,
   type SettledProviderResult
@@ -185,5 +186,15 @@ export abstract class RateLimitServiceCodebuddyLane extends RateLimitServiceFetc
       ...this.state,
       codebuddy: this.applyStalePolicy(codebuddy, previous)
     })
+  }
+
+  // Watching the CLI's auth file lets a fresh `codebuddy` login recover usage without waiting a poll.
+  protected async fetchCodebuddyWithCredentialWatch(
+    signal?: AbortSignal
+  ): Promise<ProviderRateLimits> {
+    const { getCodebuddyAuthDir } = await import('../providers/codebuddy/codebuddy-credentials')
+    await this.watchHostCredential('codebuddy', 'host', getCodebuddyAuthDir(), signal)
+    const { fetchCodebuddyRateLimits } = await import('../providers/codebuddy/codebuddy-fetcher')
+    return fetchCodebuddyRateLimits({ signal })
   }
 }
