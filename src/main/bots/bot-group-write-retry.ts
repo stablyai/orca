@@ -5,6 +5,11 @@ import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import type { BotGroupReplyIntent } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
+export function isGroupStorageBusy(error: unknown): boolean {
+  const code = error instanceof Error && 'code' in error ? error.code : undefined
+  return isTransientSqliteContention(error) || isTransientSqliteContention(code)
+}
+
 /** Keep an idempotent write on the database that captured it, even across a quit veto. */
 export async function retryBotGroupWrite<T>(
   groups: BotGroupRuntime,
@@ -21,8 +26,7 @@ export async function retryBotGroupWrite<T>(
     try {
       return write(delay > 0)
     } catch (error) {
-      const code = error instanceof Error && 'code' in error ? error.code : undefined
-      if (!isTransientSqliteContention(error) && !isTransientSqliteContention(code)) {
+      if (!isGroupStorageBusy(error)) {
         throw error
       }
       delay = Math.min(delay ? delay * 2 : 50, 30_000)
@@ -32,11 +36,22 @@ export async function retryBotGroupWrite<T>(
   return undefined
 }
 
-export function reserveLiveReply(groups: BotGroupRuntime, sessionId: string, turnId: string) {
+export type ReplyOwnerVerified = (
+  folderWorkspaceId: string,
+  endedAt: number,
+  retry: boolean
+) => void
+
+export function reserveLiveReply(
+  groups: BotGroupRuntime,
+  sessionId: string,
+  turnId: string,
+  verified?: ReplyOwnerVerified
+) {
   const position = groups.store.captureReply()
   let original: BotGroupReplyIntent | undefined
   let owner: ReturnType<typeof groups.store.memberOf> = null
-  return retryBotGroupWrite(groups, () => {
+  return retryBotGroupWrite(groups, (retry) => {
     const { endedAt, reply, before } = position()
     const member = groups.store.memberOf(sessionId)
     if (
@@ -44,6 +59,9 @@ export function reserveLiveReply(groups: BotGroupRuntime, sessionId: string, tur
       (owner && (member.group.id !== owner.group.id || member.threadId !== owner.threadId))
     ) {
       return
+    }
+    if (!owner) {
+      verified?.(member.group.folderWorkspaceId, endedAt, retry)
     }
     owner = member
     const {

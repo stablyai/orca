@@ -50,18 +50,13 @@ export function assertBotGroupQueuedMessage(
 
 /** Only ordinary sessions can take mail before the group owner can verify membership. */
 export function lazyBotMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
-  let owner: StructuredMailOwner | null = null
-  const current = (sessionId: string) => {
-    if (isBotGroupMemberSession(sessionId) && !loadedBotGroups(runtime)) {
-      return null
-    }
-    return (owner ??= loadedBotSubsystems()?.botMailOwner(runtime) ?? null)
-  }
+  let owner: StructuredMailOwner | undefined
+  const current = () => (owner ??= loadedBotSubsystems()?.botMailOwner(runtime))
   return {
     mailHeld: (sessionId, mailbox) => {
-      owner ??= loadedBotSubsystems()?.botMailOwner(runtime) ?? null
-      if (owner) {
-        return owner.mailHeld(sessionId, mailbox)
+      const active = current()
+      if (active) {
+        return active.mailHeld(sessionId, mailbox)
       }
       if (!isBotGroupMemberSession(sessionId)) {
         return false
@@ -70,14 +65,14 @@ export function lazyBotMailOwner(runtime: OrcaRuntimeService): StructuredMailOwn
       return true
     },
     beforeSend: (input) => {
-      const active = current(input.sessionId)
+      const active = current()
       if (!active && isBotGroupMemberSession(input.sessionId)) {
         throw new Error(UNVERIFIED_GROUP_REQUEST)
       }
       active?.beforeSend(input)
     },
-    narrowBatch: (sessionId, messages) =>
-      current(sessionId)?.narrowBatch(sessionId, messages) ?? {
+    narrowBatch: (sessionId, messages, mailbox) =>
+      current()?.narrowBatch(sessionId, messages, mailbox) ?? {
         messages: isBotGroupMemberSession(sessionId) ? [] : messages,
         ended: []
       }

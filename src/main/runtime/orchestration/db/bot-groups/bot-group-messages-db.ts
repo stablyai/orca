@@ -91,9 +91,10 @@ export function getBotGroupMessage(
   id: string
 ): BotGroupMessage | null {
   const row = this.db
-    .prepare('SELECT sequence, record FROM bot_group_messages WHERE id = ?')
+    .prepare('SELECT sequence, group_id, record FROM bot_group_messages WHERE id = ?')
     .get(id)
-  return row ? messageRowFromDb(this, row) : null
+  const message = row && messageRowFromDb(this, row)
+  return message?.id === id && message.groupId === row?.group_id ? message : null
 }
 
 export function getBotGroupRemoteAskMessage(

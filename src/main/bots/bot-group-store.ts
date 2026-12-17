@@ -14,6 +14,7 @@ import {
   type BotGroupStoreDbMethods,
   type PendingGroupTurn
 } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
+import { MAX_REPLY_ORDER } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import type { botGroupReplyDbMethods } from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
 
 export type { BotGroupLatestOrder, PendingGroupTurn }
@@ -106,7 +107,7 @@ export class BotGroupStore {
         let previous = this.lastReplyOrder ?? this.backend.storedBotGroupReplyOrder()
         for (const entry of this.waitingForOrder) {
           const order = Math.max(entry.reply, previous + 1)
-          if (!Number.isSafeInteger(order)) {
+          if (!Number.isSafeInteger(order) || order > MAX_REPLY_ORDER) {
             throw new RangeError('Group reply order exhausted.')
           }
           previous = entry.reply = order

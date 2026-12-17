@@ -23,15 +23,23 @@ export function groupMailHeld(
   if (botGroupSessionMembershipCurrent(runtime, sessionId)) {
     return pausedBotChatHoldsMail(runtime, sessionId)
   }
-  const db = holdUnverifiedGroupMail(runtime, sessionId, mailbox)
-  if (db && !rechecking.has(db)) {
-    rechecking.add(db)
-    void recheckHolds(runtime, db).finally(() => rechecking.delete(db))
-  }
+  holdGroupMailForRecheck(runtime, sessionId, mailbox)
   return true
 }
 
-// Coalesce membership failures across mailboxes. A readable roster ends the retry.
+export function holdGroupMailForRecheck(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  mailbox?: string
+): void {
+  const db = holdUnverifiedGroupMail(runtime, sessionId, mailbox)
+  if (db && !rechecking.has(db)) {
+    rechecking.add(db)
+    void recheckHolds(runtime, db)
+  }
+}
+
+// Coalesce membership failures across mailboxes, including a reoffer that meets another lock.
 async function recheckHolds(runtime: OrcaRuntimeService, db: OrchestrationDb): Promise<void> {
   for (const delay of [50, 250, 1_000, 5_000, 30_000]) {
     await sleep(delay, undefined, { ref: false })
@@ -47,26 +55,25 @@ async function recheckHolds(runtime: OrcaRuntimeService, db: OrchestrationDb): P
         runtime.getExistingOrchestrationDbForReceipts() !== db ||
         !heldGroupMail.get(db)?.size
       ) {
-        return
+        break
       }
       const groups = loadedBotGroups(runtime)
       if (!groups || groups.db !== db) {
         continue
       }
-      let failed = false
       for (const group of groups.store.list()) {
-        releaseVerifiedGroupMail(groups, group, (error) => {
-          failed = true
+        releaseVerifiedGroupMail(groups, group, (error) =>
           console.warn('[bot-groups] could not release verified mail', error)
-        })
+        )
       }
-      if (!failed) {
-        return
+      if (!heldGroupMail.get(db)?.size) {
+        break
       }
     } catch (error) {
       console.warn('[bot-groups] could not recheck held mail', error)
     }
   }
+  rechecking.delete(db)
 }
 
 export function releaseVerifiedGroupMail(
@@ -85,11 +92,12 @@ export function releaseVerifiedGroupMail(
     }
     try {
       const bot = groups.runtime.bots.list().find((bot) => bot.id === botId)
+      held.delete(sessionId)
       if (bot && !bot.paused && !pausedBotChatHoldsMail(groups.runtime, sessionId)) {
         groups.runtime.redriveVerifiedGroupMail(sessionId, handles)
       }
-      held.delete(sessionId)
     } catch (error) {
+      held.set(sessionId, new Set([...handles, ...(held.get(sessionId) ?? [])]))
       onFailure(error)
     }
   }

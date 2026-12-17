@@ -2,10 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type {
-  AgentJournalItemBody,
-  AgentJournalRenderItem
-} from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../startup/quit/host-shutdown-state'
@@ -13,7 +10,7 @@ import { completedGroupReplies } from './bot-group-completed-replies'
 import { indexFrozenBotGroupJournal } from './bot-group-frozen-turn-items'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 import { runtimeBotGroups } from './bot-group-runtime'
-import { journalSubmission } from './bot-journal-submission.test-fixture'
+import { groupTurnSnapshot as snapshot } from './bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
 const operationSent = vi.hoisted(() => vi.fn(async () => true))
@@ -43,31 +40,6 @@ const tool: AgentJournalItemBody = {
   name: 'Read',
   input: {},
   state: 'completed'
-}
-
-function snapshot(
-  id: string,
-  outcome: 'success' | 'failure' | undefined,
-  ...steps: AgentJournalItemBody[]
-) {
-  const userItemId = `${id}-prompt`
-  const bodies: AgentJournalItemBody[] = [
-    { kind: 'turn', state: 'completed', turnId: id, userItemId, completedAt: 20, outcome },
-    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Check the item' }] },
-    ...steps
-  ]
-  const items: AgentJournalRenderItem[] = bodies.map((body, sequence) => ({
-    itemId: sequence === 0 ? id : sequence === 1 ? userItemId : `${id}-${sequence}`,
-    revision: 1,
-    sequence,
-    observedAt: 20,
-    turnScope: { kind: 'turn', turnItemId: id },
-    body
-  }))
-  return {
-    items,
-    submissions: [journalSubmission({ clientMessageId: id, providerItemId: userItemId })]
-  }
 }
 
 function room() {

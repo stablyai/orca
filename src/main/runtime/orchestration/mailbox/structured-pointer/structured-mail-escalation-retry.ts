@@ -45,7 +45,7 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
     ) {
       return false
     }
-    const narrowed = deps.host.narrowBatch?.(target.sessionId, [message])
+    const narrowed = deps.host.narrowBatch?.(target.sessionId, [message], mailbox)
     if (narrowed && narrowed.messages.length === 0) {
       return false
     }

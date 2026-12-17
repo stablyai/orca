@@ -9,6 +9,7 @@ import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requ
 import * as attachments from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { hasAttachmentStoreReference } from './bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
+import { UnreadableBotGroupError } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { botWorkAttempt, pendingBotWorkResume } from '../runtime/construction/bot-work-allowed'
 import { AutomationLaunchWithdrawnError } from '../automations/launch/automation-launch-gate'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
@@ -235,6 +236,9 @@ export async function deliverTurn(
           fingerprint = await submit(context, isCurrent)
         }
       } catch (error) {
+        if (error instanceof UnreadableBotGroupError) {
+          return undefined
+        }
         if (isCurrent()) {
           recordTurnError(groups, message.id, turn.operationId, error)
         }

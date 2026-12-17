@@ -8,31 +8,13 @@ import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-
 import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/bot-group'
 import { withoutClearedRoster } from '../../../../bots/bot-group-store-tables'
 import type { OrchestrationDbConnection } from '../orchestration-db'
-import {
-  appendBotGroupMessage,
-  bindBotGroupWorker,
-  findBotGroupMailLine,
-  getBotGroupMessage,
-  getBotGroupOperationMessage,
-  getBotGroupPendingContext,
-  getBotGroupRemoteAskMessage,
-  getBotGroupWorkerOperation,
-  listBotGroupIdsWithUnreadRoomMail,
-  listBotGroupMessages,
-  listBotGroupRemoteAnswerMessages,
-  listBotGroupRoomMessages,
-  listPendingBotGroupTurns,
-  listUnreadBotGroupRoomMail,
-  markBotGroupOperationsDelivered,
-  retargetBotGroupMessage,
-  runBotGroupTransaction,
-  updateBotGroupMessage
-} from './bot-group-messages-db'
+import * as botGroupMessageDbMethods from './bot-group-messages-db'
 import { botGroupMailDbMethods } from './bot-group-peer-mail-db'
 import {
   deleteBotGroupReplyIntent,
   ensureBotGroupReplyIntents,
   listBotGroupReplyIntents,
+  MAX_REPLY_ORDER,
   reserveBotGroupReplyIntent,
   storedBotGroupReplyOrder,
   validLatestOrder
@@ -194,6 +176,9 @@ export function setBotGroupLatest(
   const sequence = 'post' in order ? order.post : order.after
   const tie = 'post' in order ? -1 : order.reply
   const replyTie = 'post' in order ? undefined : order.tie
+  if (tie > MAX_REPLY_ORDER || (replyTie !== undefined && replyTie > MAX_REPLY_ORDER)) {
+    throw new RangeError('Invalid group reply order.')
+  }
   const result = this.db
     .prepare(
       `INSERT INTO bot_group_sidebar(group_id, latest) VALUES (?, ?) ON CONFLICT(group_id) DO UPDATE SET latest = excluded.latest
@@ -210,12 +195,29 @@ export function listLegacyBotGroups(this: OrchestrationDbConnection): LegacyBotG
   return readRecords(this).filter((group) => 'anchorSessionId' in group)
 }
 
-export function getBotGroup(this: OrchestrationDbConnection, id: string): BotGroup {
+function readBotGroupRecord(
+  this: OrchestrationDbConnection,
+  id: string
+): BotGroup | 'missing' | 'unreadable' {
   const row = this.db.prepare('SELECT record FROM bot_groups WHERE id = ?').get(id)
   if (!row) {
+    return 'missing'
+  }
+  const group = BotGroupSchema.safeParse(parseRecord(row.record)).data
+  return group && group.id === id ? withoutClearedRoster(group) : 'unreadable'
+}
+
+export class UnreadableBotGroupError extends Error {}
+
+export function getBotGroup(this: OrchestrationDbConnection, id: string): BotGroup {
+  const group = readBotGroupRecord.call(this, id)
+  if (group === 'missing') {
     throw new Error('Group not found.')
   }
-  return withoutClearedRoster(BotGroupSchema.parse(JSON.parse(String(row.record))))
+  if (group === 'unreadable') {
+    throw new UnreadableBotGroupError('Could not verify the group record.')
+  }
+  return group
 }
 
 export function botGroupExists(this: OrchestrationDbConnection, groupId: string): boolean {
@@ -236,7 +238,7 @@ export function putBotGroup(
 export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string): void {
   const ofGroup = 'SELECT id FROM bot_group_messages WHERE group_id = ?'
   const ops = `SELECT operation_id FROM bot_group_operations WHERE message_id IN (${ofGroup})`
-  runBotGroupTransaction.call(this, () => {
+  botGroupMessageDbMethods.runBotGroupTransaction.call(this, () => {
     for (const statement of [
       `DELETE FROM bot_group_worker_operations WHERE operation_id IN (${ops})`,
       `DELETE FROM bot_group_peer_mail_operations WHERE operation_id IN (${ops})`,
@@ -265,28 +267,12 @@ const botGroupStoreDbMethods = {
   ...botGroupReplyDbMethods,
   listLegacyBotGroups,
   getBotGroup,
+  readBotGroupRecord,
   botGroupExists,
   putBotGroup,
-  runBotGroupTransaction,
   deleteBotGroup,
-  listBotGroupMessages,
-  listBotGroupRoomMessages,
-  getBotGroupMessage,
-  getBotGroupRemoteAskMessage,
-  getBotGroupOperationMessage,
-  appendBotGroupMessage,
-  updateBotGroupMessage,
-  retargetBotGroupMessage,
-  bindBotGroupWorker,
-  getBotGroupWorkerOperation,
   ...botGroupMailDbMethods,
-  listPendingBotGroupTurns,
-  getBotGroupPendingContext,
-  markBotGroupOperationsDelivered,
-  findBotGroupMailLine,
-  listBotGroupRemoteAnswerMessages,
-  listUnreadBotGroupRoomMail,
-  listBotGroupIdsWithUnreadRoomMail
+  ...botGroupMessageDbMethods
 }
 
 export type BotGroupStoreDbMethods = typeof botGroupStoreDbMethods

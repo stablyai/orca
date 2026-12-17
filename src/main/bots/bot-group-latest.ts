@@ -11,11 +11,14 @@ import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import { botWorkAllowed, botWorkAttempt } from '../runtime/construction/bot-work-allowed'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotGroupReplyIntent } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
-import { isTransientSqliteContention } from '../sqlite/sqlite-read-failure'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { requireStructuredHost } from './bot-chat-session'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
-import { reserveLiveReply } from './bot-group-write-retry'
+import {
+  isGroupStorageBusy,
+  reserveLiveReply,
+  type ReplyOwnerVerified
+} from './bot-group-write-retry'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
 import { settleContinuedGroupTurns } from './bot-group-continued-turns'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
@@ -32,13 +35,14 @@ function current(groups: BotGroupRuntime): boolean {
 export async function noteBotGroupMemberReply(
   runtime: OrcaRuntimeService,
   sessionId: string,
-  turnId: string
+  turnId: string,
+  verified?: ReplyOwnerVerified
 ): Promise<void> {
   if (!isBotGroupMemberSession(sessionId)) {
     return
   }
   const groups = runtimeBotGroups(runtime)
-  const intent = await reserveLiveReply(groups, sessionId, turnId)
+  const intent = await reserveLiveReply(groups, sessionId, turnId, verified)
   if (!intent) {
     return
   }
@@ -49,6 +53,9 @@ export async function noteBotGroupMemberReply(
       return
     }
     try {
+      if (retry && groups.db.readBotGroupRecord(intent.groupId) === 'unreadable') {
+        return
+      }
       await settleReply(groups, intent, retry, isCurrent)
       if (isCurrent()) {
         groups.store.deleteReplyIntent(intent.reply)
@@ -89,7 +96,7 @@ export async function resumeBotGroupReplies(
           drain.retry ||= failed
         }
       } catch (error) {
-        if (!isTransientSqliteContention(error)) {
+        if (!isGroupStorageBusy(error)) {
           throw error
         }
         drain.retry = true
@@ -119,7 +126,10 @@ async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promis
         return failed
       }
       afterOrder = candidate.reply
-      if (groups.pendingHomes.has(candidate.groupId)) {
+      if (
+        groups.pendingHomes.has(candidate.groupId) ||
+        groups.db.readBotGroupRecord(candidate.groupId) === 'unreadable'
+      ) {
         continue
       }
       const intent = fromWakes

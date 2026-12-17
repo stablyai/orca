@@ -4,6 +4,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
+import { UnreadableBotGroupError } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { assertBotRunWanted, type BotRunFields } from './bot-run-message-body'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
@@ -58,8 +59,10 @@ export function assertGroupQueuedMessageAllowed(
   try {
     assertTurnActive(groups, found.message, found.turn)
   } catch (error) {
-    recordTurnError(groups, found.message.id, operationId, error)
-    groups.changed(found.message.groupId)
+    if (!(error instanceof UnreadableBotGroupError)) {
+      recordTurnError(groups, found.message.id, operationId, error)
+      groups.changed(found.message.groupId)
+    }
     throw error
   }
 }

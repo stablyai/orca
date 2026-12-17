@@ -37,7 +37,8 @@ import { stopBotGroup } from './bot-group-stop'
 import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { readBotGroupReplies } from './bot-group-transcript-read'
 import { renameBotGroupThread } from './bot-group-thread-rename'
-import { groupMailHeld } from './bot-group-held-mail'
+import { groupMailHeld, holdGroupMailForRecheck } from './bot-group-held-mail'
+import { isGroupStorageBusy } from './bot-group-write-retry'
 import {
   assertGroupPeerScope,
   liveGroupOperation,
@@ -47,7 +48,6 @@ import {
   reserveGroupMailTurn,
   type GroupPeerScope
 } from './bot-group-peer-requests'
-import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { groupAnswerTurn, saveGroupPeerAnswer } from './bot-group-peer-answer'
 import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
 import { botGroupRoomChat } from './bot-group-automation-run'
@@ -100,23 +100,6 @@ export function botGroupRoomOfSession(runtime: OrcaRuntimeService, sessionId: st
     : null
 }
 
-/** A member's turn ended, so its reply is in the room: the group's home reads unread until seen.
- *  Where the host owns unread it skips a room on screen; elsewhere the open room clears it. */
-export function markBotGroupRoomUnread(runtime: OrcaRuntimeService, sessionId: string): void {
-  const group = botGroupRoomOfSession(runtime, sessionId)?.group
-  if (!group) {
-    return
-  }
-  const facts = runtime.sidebarFacts
-  if (facts) {
-    facts.sortStamps.noteWorkspaceNews(folderWorkspaceKey(group.folderWorkspaceId))
-    return
-  }
-  void runtime
-    .updateFolderWorkspace(group.folderWorkspaceId, { isUnread: true, lastActivityAt: Date.now() })
-    .catch((error: unknown) => console.warn('[bot-groups] could not mark a room unread', error))
-}
-
 /** Bot rules for a chat's mail: group rules for group members, and a paused bot's chats hold
  *  theirs; other sessions pass through. */
 export function botMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
@@ -124,10 +107,20 @@ export function botMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
     mailHeld: (id, mailbox) => groupMailHeld(runtime, id, mailbox),
     beforeSend: (input) =>
       isBotGroupMemberSession(input.sessionId) && runtimeBotGroups(runtime).reserveMailTurn(input),
-    narrowBatch: (sessionId, messages) =>
-      isBotGroupMemberSession(sessionId)
-        ? runtimeBotGroups(runtime).narrowMailBatch(sessionId, messages)
-        : { messages, ended: [] }
+    narrowBatch: (sessionId, messages, mailbox) => {
+      if (!isBotGroupMemberSession(sessionId)) {
+        return { messages, ended: [] }
+      }
+      try {
+        return narrowGroupMailBatch(runtimeBotGroups(runtime), sessionId, messages)
+      } catch (error) {
+        if (!isGroupStorageBusy(error)) {
+          throw error
+        }
+        holdGroupMailForRecheck(runtime, sessionId, mailbox)
+        return { messages: [], ended: [], held: true }
+      }
+    }
   }
 }
 
@@ -268,7 +261,13 @@ export class BotGroupRuntime {
       return
     }
     for (const { message, turn } of this.store.pending()) {
-      if (!this.pendingHomes.has(message.groupId)) {
+      if (this.pendingHomes.has(message.groupId)) {
+        continue
+      }
+      const group = this.db.readBotGroupRecord(message.groupId)
+      if (group === 'missing') {
+        this.store.delivered([turn.operationId])
+      } else if (group !== 'unreadable') {
         void deliverTurn(this, message, turn, undefined, isCurrent)
       }
     }
@@ -285,10 +284,6 @@ export class BotGroupRuntime {
     scope ? assertGroupPeerScope(this, scope) : undefined
   reserveMailTurn = (input: Parameters<StructuredMailboxPointerHost['send']>[0]) =>
     reserveGroupMailTurn(this, input)
-  narrowMailBatch = <T extends Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>>(
-    sessionId: string,
-    messages: T[]
-  ) => narrowGroupMailBatch(this, sessionId, messages)
   captureLiveOperation = (sessionId: string) => liveGroupOperation(this, sessionId)
   answerTurn = (sessionId: string, text: string) => groupAnswerTurn(this, sessionId, text)
   noteMailed = (operationId: string | undefined, botId: string) =>

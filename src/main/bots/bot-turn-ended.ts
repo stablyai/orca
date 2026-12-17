@@ -1,5 +1,9 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { botGroupRoomOfSession, markBotGroupRoomUnread } from './bot-group-runtime'
+import { botGroupRoomOfSession } from './bot-group-runtime'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { captureFolderWorkspaceReads } from '../persistence/restoring-sessions/folder-workspace-write-options'
+import type { WorkspaceViewers } from '../runtime/sidebar-inputs/temporal/workspace-viewers'
 import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import type { BotTurnNoteRead } from './bot-active-work'
@@ -42,14 +46,47 @@ export function botTurnEnded(
 
 /** A bot session's reply is final: raise its group room and note the reply there. */
 function botTurnReplied(runtime: OrcaRuntimeService, sessionId: string, turnId: string): void {
-  void noteBotGroupMemberReply(runtime, sessionId, turnId).catch((error: unknown) =>
-    console.warn('[bot-groups] could not note a reply for the sidebar', error)
-  )
-  try {
-    markBotGroupRoomUnread(runtime, sessionId)
-  } catch (error) {
-    console.warn('[bot-groups] could not mark a room unread', error)
+  if (!isBotGroupMemberSession(sessionId)) {
+    return
   }
+  const readSince = captureFolderWorkspaceReads()
+  let views: ReturnType<WorkspaceViewers['trackViews']> | undefined
+  let verified = false
+  const warn = (error: unknown) => console.warn('[bot-groups] could not mark a room unread', error)
+  const note = (id: string, at: number, retry: boolean) => {
+    verified = true
+    try {
+      const key = folderWorkspaceKey(id)
+      const workspace = retry ? runtime.requireStore?.().getFolderWorkspace?.(id) : undefined
+      if (views?.seen(key) || (workspace && readSince(workspace))) {
+        return
+      }
+      const facts = runtime.sidebarFacts
+      if (facts) {
+        facts.sortStamps.noteWorkspaceNews(key, at)
+      } else {
+        void runtime
+          .updateFolderWorkspace(id, {
+            isUnread: true,
+            lastActivityAt: Math.max(at, workspace?.lastActivityAt ?? 0)
+          })
+          .catch(warn)
+      }
+    } catch (error) {
+      warn(error)
+    } finally {
+      views?.dispose()
+    }
+  }
+  const reply = noteBotGroupMemberReply(runtime, sessionId, turnId, note)
+  if (!verified) {
+    views = runtime.sidebarFacts?.workspaceViewers?.trackViews()
+  }
+  void reply
+    .catch((error: unknown) =>
+      console.warn('[bot-groups] could not note a reply for the sidebar', error)
+    )
+    .finally(() => views?.dispose())
 }
 
 /** Bot session work the runtime base needs but only the whole runtime can do. */
