@@ -151,3 +151,14 @@ export function releaseRendererPtyVisibilityClaim(owner: RendererPtyVisibilityCl
     sendVisibility(previous.ptyId, false)
   }
 }
+
+/** Re-send still-held hidden and visible claims after main clears per-window visibility on port replacement or watchdog heal. */
+export function resyncRendererPtyVisibilityClaims(): void {
+  // Hidden claims first so a visible resync cannot reveal a pane in a hidden window.
+  for (const [ptyId, claims] of hiddenClaims) {
+    sendHiddenState(ptyId, true, claims.graphics > 0, claims.mounted > 0)
+  }
+  for (const ptyId of visibleClaimCounts.keys()) {
+    sendVisibility(ptyId, true)
+  }
+}
