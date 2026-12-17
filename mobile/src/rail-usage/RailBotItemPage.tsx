@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { BotItem } from '../../../src/shared/bots/bot-items'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { botHomeWorktreeId } from '../bots/host-bots-read'
@@ -36,6 +37,13 @@ export function RailBotItemPage({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const router = useRouteHandoff()
+  const mounted = useRef(true)
+  useEffect(
+    () => () => {
+      mounted.current = false
+    },
+    []
+  )
   return (
     <TargetHostGatesProvider target={target}>
       <MobileBotItemPage
@@ -57,11 +65,13 @@ export function RailBotItemPage({
           openBotItemFile({
             path,
             router,
+            client: target.client,
             hostId: target.pairedHostId,
             worktreeId: botHomeWorktreeId(target.bot),
             t,
             toast: showToast,
-            onRequestClose: onClose
+            onRequestClose: onClose,
+            current: () => mounted.current
           })
         }
         onCommentBoxHeight={onCommentBoxHeight}
