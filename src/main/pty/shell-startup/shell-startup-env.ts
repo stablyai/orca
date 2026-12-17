@@ -11,7 +11,8 @@ const FISH_SNIPPET_DIR = 'conf.d'
 const FISH_SNIPPET_SUFFIX = '.fish'
 const FISH_CONFIG_FILE = 'config.fish'
 
-type StartupFileSyntax = 'export' | 'fish-set'
+// `parameter` also reads unexported assignments, which zsh still uses for its own startup (ZDOTDIR).
+type StartupFileSyntax = 'export' | 'parameter' | 'fish-set'
 
 type ShellStartupFiles = {
   paths: readonly string[]
@@ -28,7 +29,7 @@ function parseAssignedValue(
   const assignment =
     syntax === 'fish-set'
       ? new RegExp(`^set\\s+((?:-{1,2}[A-Za-z][\\w-]*\\s+)+)${name}\\s+(.+)$`)
-      : new RegExp(`^export\\s+${name}=()(.+)$`)
+      : new RegExp(`^${syntax === 'parameter' ? '(export\\s+)?' : '(export\\s+)'}${name}=(.+)$`)
   // `${NAME:-word}` keeps the value from an earlier parsed assignment; otherwise NAME is assumed unset before startup, so it is `word`.
   const selfDefault = new RegExp(`^("?)\\$\\{${name}:?[-=]((?:\\$\\{\\w+\\}|[^{}])*)\\}\\1$`)
   let lastMatch = previous
@@ -41,7 +42,11 @@ function parseAssignedValue(
     }
     // Strip only unquoted trailing comments before unquoting the value.
     const value = stripTrailingComment(match[2])
-    const defaultWord = syntax === 'export' ? selfDefault.exec(value)?.[2] : undefined
+    // Why: a bare `NAME=a b` runs `b` with NAME set for that command only; it never sets the shell parameter.
+    if (syntax === 'parameter' && !match[1] && !isSingleShellWord(value)) {
+      continue
+    }
+    const defaultWord = syntax === 'fish-set' ? undefined : selfDefault.exec(value)?.[2]
     const expanded =
       defaultWord === undefined
         ? expandShellWord(value, home)
@@ -52,10 +57,6 @@ function parseAssignedValue(
   }
 
   return lastMatch
-}
-
-function parseExportedValue(content: string, name: string, home: string): string | undefined {
-  return parseAssignedValue(content, name, home, 'export')
 }
 
 // Only exported fish assignments reach child processes.
@@ -131,13 +132,17 @@ function fishSnippetPaths(snippetDir: string): readonly string[] {
 function zshStartupFilePaths(home: string): readonly string[] {
   const zshEnvPath = posix.join(home, ZSH_ENV_FILE)
   const zshEnv = readStartupFile(zshEnvPath)
-  // .zshenv can redirect later startup files through ZDOTDIR.
-  const zshDir = zshEnv ? (parseExportedValue(zshEnv, 'ZDOTDIR', home) ?? home) : home
+  // .zshenv can redirect later startup files through ZDOTDIR, exported or not.
+  const zshDir = zshEnv ? (parseAssignedValue(zshEnv, 'ZDOTDIR', home, 'parameter') ?? home) : home
   return [zshEnvPath, ...ZSH_AFTER_ENV_FILES.map((file) => posix.join(zshDir, file))]
 }
 
 // Escapes and unquoted whitespace fall back to whole-value unquoting.
 const SHELL_WORD_SEGMENT = /'[^']*'|"[^"\\]*"|[^'"\s\\]+/gy
+
+function isSingleShellWord(value: string): boolean {
+  return (value.match(SHELL_WORD_SEGMENT) ?? []).join('') === value
+}
 
 function expandShellWord(value: string, home: string): string {
   const trimmed = value.trim()

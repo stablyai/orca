@@ -2688,6 +2688,15 @@
     "keepAwake": {
       "teamDisabled": "Keep computer awake is turned off by your team."
     },
+    "keepScreenOn": {
+      "title": "Keep the screen on",
+      "description": "The screen stays on while Orca keeps this computer awake. When this is off, the screen can turn off and lock.",
+      "descriptionRequired": "This computer can go to sleep when its screen turns off, so Orca keeps the screen on whenever it keeps the computer awake.",
+      "menuDescription": "Don’t let the screen turn off",
+      "menuRequired": "This computer needs it on to stay awake",
+      "keywordScreen": "screen",
+      "keywordLock": "lock"
+    },
     "artifacts": {
       "teamDisabled": "Artifact sharing is turned off by your team.",
       "hostReadFailed": "Couldn’t load artifact publishing settings from {{host}}.",
@@ -16621,7 +16630,7 @@
           "uncompared": "Orca couldn’t compare this version with the one you approved. Check what it can access before you update.",
           "newInVersion": "New in this version:",
           "titleMany": "Review {{value0}} updates",
-          "history": "See its changes on GitHub"
+          "history": "See its changes on {{value0}}"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "its publisher",
@@ -27566,8 +27575,6 @@
       "recover": "Switch to {{branch}}",
       "copy": "Copy branch name",
       "create": "Create branch {{name}} from {{branch}}",
-      "open": "Open workspace",
-      "occupied": "Checked out in {{path}}",
       "remote": "remote",
       "statusFailed": "Orca couldn't read this checkout's changes. Refresh Source Control before switching.",
       "statusUnknown": "Read this checkout’s changes before switching.",

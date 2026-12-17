@@ -3,8 +3,19 @@ import type {
   BackendRuntimeCoreIpcHostParams,
   JiraImageGrantSnapshot
 } from '../../../shared/backend/backend-runtime-contract'
+import type { BackendWindowHostAction } from '../../../shared/backend/backend-window-host-contract'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
+
+export type DesktopWindowHostActionHandler = (action: BackendWindowHostAction) => Promise<unknown>
+
+let windowHostActionHandler: DesktopWindowHostActionHandler | null = null
+
+export function setDesktopWindowHostActionHandler(
+  handler: DesktopWindowHostActionHandler | null
+): void {
+  windowHostActionHandler = handler
+}
 
 export function maybeBroadcastWslRetry(result: unknown, arg: unknown, key: string): void {
   if (
@@ -25,7 +36,10 @@ export function maybeBroadcastWslRetry(result: unknown, arg: unknown, key: strin
 export async function handleDesktopHostAction(
   parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
   onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void
-): Promise<null> {
+): Promise<unknown> {
+  if (parsed.op === 'window') {
+    return windowHostActionHandler ? windowHostActionHandler(parsed.action) : null
+  }
   if (parsed.op === 'rewatchMountedPaths') {
     const { rewatchLocalRootAfterRemount } =
       await import('../filesystem/watchers/filesystem-watcher-local-subscription')
