@@ -30240,6 +30240,7 @@
       "3e3a2d18d4": "Agrandir le panneau de l'espace de travail flottant",
       "746ff0c872": "Réduire le panneau de l'espace de travail flottant",
       "437260810f": "Afficher/masquer les espaces de travail en veille",
+      "appearanceToggleTheme": "Basculer entre thème clair et sombre",
       "3acf4e9eb1": "Rechercher dans les paramètres",
       "5c1a9f83e0": "Ouvrir les plugins",
       "da4e681113": "Afficher la recherche",
@@ -30275,6 +30276,15 @@
     "searchKeyword": {
       "worktreePaletteFormerTitle": "Changer de worktree",
       "quickCommandsMenuFormerTitle": "Afficher/masquer le menu Commandes rapides"
+    }
+  },
+  "toggleTheme": {
+    "description": "Basculer Orca entre clair et sombre.",
+    "verbs": {
+      "toggleTheme": "basculer le thème",
+      "switchTheme": "changer de thème",
+      "darkMode": "mode sombre",
+      "lightMode": "mode clair"
     }
   },
   "gpuFallback": {

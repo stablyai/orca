@@ -29667,6 +29667,7 @@
       "3e3a2d18d4": "フローティングワークスペースパネルを最大化",
       "746ff0c872": "フローティングワークスペースパネルを最小化",
       "437260810f": "スリープ中のワークスペースの切り替え",
+      "appearanceToggleTheme": "ライト/ダークテーマを切り替え",
       "3acf4e9eb1": "設定を検索",
       "5c1a9f83e0": "プラグインを開く",
       "da4e681113": "検索を表示",
@@ -29702,6 +29703,15 @@
     "searchKeyword": {
       "worktreePaletteFormerTitle": "ワークツリーを切り替え",
       "quickCommandsMenuFormerTitle": "クイックコマンドメニューの切り替え"
+    }
+  },
+  "toggleTheme": {
+    "description": "Orca のライトとダークを切り替えます。",
+    "verbs": {
+      "toggleTheme": "テーマを切り替え",
+      "switchTheme": "テーマを変更",
+      "darkMode": "ダークモード",
+      "lightMode": "ライトモード"
     }
   },
   "gpuFallback": {

@@ -30095,6 +30095,7 @@
       "3e3a2d18d4": "Schwebendes Arbeitsbereichs-Panel maximieren",
       "746ff0c872": "Schwebendes Arbeitsbereichs-Panel minimieren",
       "437260810f": "Ruhende Arbeitsbereiche ein-/ausblenden",
+      "appearanceToggleTheme": "Helles/dunkles Design umschalten",
       "3acf4e9eb1": "Einstellungen durchsuchen",
       "5c1a9f83e0": "Plugins öffnen",
       "da4e681113": "Suche anzeigen",
@@ -30130,6 +30131,15 @@
     "searchKeyword": {
       "worktreePaletteFormerTitle": "Worktree wechseln",
       "quickCommandsMenuFormerTitle": "Schnellbefehlsmenü ein-/ausblenden"
+    }
+  },
+  "toggleTheme": {
+    "description": "Orca zwischen hell und dunkel umschalten.",
+    "verbs": {
+      "toggleTheme": "Design umschalten",
+      "switchTheme": "Design wechseln",
+      "darkMode": "Dunkelmodus",
+      "lightMode": "Hellmodus"
     }
   },
   "gpuFallback": {

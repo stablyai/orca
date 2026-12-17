@@ -29684,6 +29684,7 @@
       "3e3a2d18d4": "Yüzen çalışma alanı panelini büyüt",
       "746ff0c872": "Yüzen çalışma alanı panelini küçült",
       "437260810f": "Uyuyan çalışma alanlarını göster/gizle",
+      "appearanceToggleTheme": "Açık/koyu temayı değiştir",
       "3acf4e9eb1": "Ayarlar bölümünde ara",
       "5c1a9f83e0": "Eklentileri Aç",
       "da4e681113": "Arama bölümünü göster",
@@ -29721,6 +29722,15 @@
     "searchKeyword": {
       "worktreePaletteFormerTitle": "Worktree değiştir",
       "quickCommandsMenuFormerTitle": "Hızlı Komutlar menüsünü aç/kapat"
+    }
+  },
+  "toggleTheme": {
+    "description": "Orca'yı açık ve koyu arasında değiştirir.",
+    "verbs": {
+      "toggleTheme": "temayı değiştir",
+      "switchTheme": "tema değiştir",
+      "darkMode": "koyu mod",
+      "lightMode": "açık mod"
     }
   },
   "gpuFallback": {

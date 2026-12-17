@@ -29783,6 +29783,7 @@
       "3e3a2d18d4": "플로팅 워크스페이스 패널 최대화",
       "746ff0c872": "플로팅 워크스페이스 패널 최소화",
       "437260810f": "절전 중인 워크스페이스 표시 전환",
+      "appearanceToggleTheme": "라이트/다크 테마 전환",
       "3acf4e9eb1": "설정 검색",
       "5c1a9f83e0": "플러그인 열기",
       "da4e681113": "검색 표시",
@@ -29818,6 +29819,15 @@
     "searchKeyword": {
       "worktreePaletteFormerTitle": "워크트리 전환",
       "quickCommandsMenuFormerTitle": "빠른 명령어 메뉴 전환"
+    }
+  },
+  "toggleTheme": {
+    "description": "Orca를 라이트와 다크 간에 전환합니다.",
+    "verbs": {
+      "toggleTheme": "테마 전환",
+      "switchTheme": "테마 변경",
+      "darkMode": "다크 모드",
+      "lightMode": "라이트 모드"
     }
   },
   "gpuFallback": {

@@ -30245,6 +30245,7 @@
       "3e3a2d18d4": "Maximize floating workspace panel",
       "746ff0c872": "Minimize floating workspace panel",
       "437260810f": "Toggle sleeping workspaces",
+      "appearanceToggleTheme": "Toggle light/dark theme",
       "3acf4e9eb1": "Search settings",
       "5c1a9f83e0": "Open plugins",
       "da4e681113": "Show search",
@@ -30280,6 +30281,15 @@
     "searchKeyword": {
       "worktreePaletteFormerTitle": "Switch worktree",
       "quickCommandsMenuFormerTitle": "Toggle Quick Commands menu"
+    }
+  },
+  "toggleTheme": {
+    "description": "Switch Orca between light and dark.",
+    "verbs": {
+      "toggleTheme": "toggle theme",
+      "switchTheme": "switch theme",
+      "darkMode": "dark mode",
+      "lightMode": "light mode"
     }
   },
   "gpuFallback": {

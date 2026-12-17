@@ -205,6 +205,7 @@ export function createAppCommandHandlers(
         })
       }
     ],
+    ['appearance.toggleTheme', () => claim('appearance.toggleTheme', actions.toggleLightDarkTheme)],
     [
       'floatingWorkspace.maximize',
       () => {

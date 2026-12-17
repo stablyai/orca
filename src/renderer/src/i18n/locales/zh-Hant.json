@@ -29860,6 +29860,7 @@
       "3e3a2d18d4": "最大化浮動工作區面板",
       "746ff0c872": "最小化浮動工作區面板",
       "437260810f": "顯示或隱藏休眠工作區",
+      "appearanceToggleTheme": "切換淺色/深色主題",
       "3acf4e9eb1": "搜尋設定",
       "5c1a9f83e0": "開啟外掛",
       "da4e681113": "顯示搜尋",
@@ -29895,6 +29896,15 @@
     "searchKeyword": {
       "worktreePaletteFormerTitle": "切換工作樹",
       "quickCommandsMenuFormerTitle": "顯示或隱藏快速指令選單"
+    }
+  },
+  "toggleTheme": {
+    "description": "在淺色與深色之間切換 Orca。",
+    "verbs": {
+      "toggleTheme": "切換主題",
+      "switchTheme": "更換主題",
+      "darkMode": "深色模式",
+      "lightMode": "淺色模式"
     }
   },
   "gpuFallback": {
