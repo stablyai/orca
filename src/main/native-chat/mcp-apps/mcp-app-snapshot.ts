@@ -1,5 +1,6 @@
 // An MCP App's document, tool call and result, kept in the chat's attachment store so it renders after its agent is gone.
 
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { randomUUID } from 'node:crypto'
 import { access, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -144,11 +145,34 @@ export async function captureMcpAppSnapshot(
   }
 }
 
+type ResourceRow = { sessionId: string; itemId: string; legacyRow?: string }
+// Only a verified document can outlive a missing result file. Never retain the inputs or result.
+const verifiedDocuments = new WeakMap<AgentSessionAttachmentStore, BoundedMap<string, true>>()
+function documentKey(row: ResourceRow, app: SnapshotRow) {
+  return JSON.stringify([
+    row.sessionId,
+    row.itemId,
+    row.legacyRow,
+    app.viewId,
+    app.revision,
+    app.server,
+    app.tool,
+    app.resourceUri,
+    app.documentPath,
+    app.snapshotPath
+  ])
+}
+
 // Authorize from the host's persisted result, including captures made before view IDs.
-export async function hasSuccessfulMcpAppResult(app: AgentJournalMcpApp): Promise<boolean> {
+export async function hasSuccessfulMcpAppResult(
+  app: AgentJournalMcpApp,
+  resource?: ResourceRow
+): Promise<boolean> {
   const store = getAgentSessionAttachmentStore()
   if (
     !store ||
+    app.previewState ||
+    app.cancelled ||
     parseAgentSessionAttachmentStorePath(store.rootDir, app.snapshotPath)?.name !==
       `${SNAPSHOT_FILE}.json`
   ) {
@@ -157,9 +181,13 @@ export async function hasSuccessfulMcpAppResult(app: AgentJournalMcpApp): Promis
   try {
     await store.whenWritten(app.snapshotPath)
     const call: unknown = JSON.parse(await readFile(app.snapshotPath, 'utf8'))
-    return !app.previewState && !app.cancelled && successfulCall(call)
+    const success = successfulCall(call)
+    if (!success && resource) {
+      verifiedDocuments.get(store)?.delete(documentKey(resource, app))
+    }
+    return success
   } catch {
-    return false
+    return !!resource && verifiedDocuments.get(store)?.get(documentKey(resource, app)) === true
   }
 }
 
@@ -175,19 +203,26 @@ function successfulCall(call: unknown): boolean {
   )
 }
 
-type SnapshotRow = Pick<
-  AgentJournalMcpApp,
-  'snapshotPath' | 'documentPath' | 'cancelled' | 'previewState'
->
+type SnapshotRow = AgentJournalMcpApp
 
 // A preview may already run server scripts. Only a successful call releases its arguments.
 export async function readMcpAppSnapshot(
   app: SnapshotRow,
-  includeHtml = true
+  includeHtml = true,
+  resource?: ResourceRow
 ): Promise<McpAppSnapshot | null> {
+  const store = getAgentSessionAttachmentStore()
   const snapshot = await readStoredSnapshot(app, includeHtml)
-  if (snapshot && (app.previewState || !successfulCall(snapshot))) {
+  if (snapshot && (app.previewState || app.cancelled || !successfulCall(snapshot))) {
     snapshot.input = null
+    if (store && resource) {
+      verifiedDocuments.get(store)?.delete(documentKey(resource, app))
+    }
+  } else if (snapshot && store && resource) {
+    const verified =
+      verifiedDocuments.get(store) ?? new BoundedMap<string, true>({ maxEntries: 256 })
+    verified.set(documentKey(resource, app), true)
+    verifiedDocuments.set(store, verified)
   }
   return snapshot
 }

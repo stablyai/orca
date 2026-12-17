@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
@@ -241,6 +241,17 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     expect((await readMcpAppSnapshot(failed))?.input).toBeNull()
     expect(await hasSuccessfulMcpAppResult(failed)).toBe(false)
     expect(await hasSuccessfulMcpAppResult(saved)).toBe(true)
+    const row = { sessionId: 's', itemId: 'item' }
+    await readMcpAppSnapshot(saved, true, row)
+    await writeFile(saved.snapshotPath, '{')
+    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(true)
+    expect(await hasSuccessfulMcpAppResult(saved)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult({ ...saved, viewId: 'replacement' }, row)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, { ...row, sessionId: 'other' })).toBe(false)
+    await writeFile(saved.snapshotPath, JSON.stringify({ result: { content: [], isError: true } }))
+    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
+    await writeFile(saved.snapshotPath, '{')
+    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
   } finally {
     setAgentSessionAttachmentStore(previous, claimer)
     await rm(dir, { recursive: true, force: true })

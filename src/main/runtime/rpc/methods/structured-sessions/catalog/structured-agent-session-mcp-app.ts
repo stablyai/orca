@@ -67,11 +67,23 @@ async function actionableApp(
   ctx: RpcContext,
   sessionId: string,
   itemId: string,
-  viewId: string | undefined
+  viewId: string | undefined,
+  displayedRow: string | undefined,
+  resource = false
 ) {
   const captured = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
+  if (displayedRow !== undefined && displayedRow !== captured.legacyRow) {
+    return notAnApp()
+  }
   const app = await resolveMcpAppCompletion(captured)
-  if (app.previewState || app.cancelled || !(await hasSuccessfulMcpAppResult(app))) {
+  if (
+    app.previewState ||
+    app.cancelled ||
+    !(await hasSuccessfulMcpAppResult(
+      app,
+      resource ? { sessionId, itemId, legacyRow: captured.legacyRow } : undefined
+    ))
+  ) {
     throw new Error('App actions require a successful tool result.')
   }
   const agent = await agentOf(ctx, sessionId)
@@ -123,7 +135,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     share: 'not-shared',
     params: AgentSessionMcpAppDocumentParams,
     handler: async (
-      { sessionId, itemId, viewId, htmlOffset, revision, checkPreview },
+      { sessionId, itemId, viewId, legacyRow, htmlOffset, revision, checkPreview },
       ctx
     ): Promise<AgentSessionMcpAppDocumentResult> => {
       const app = await capturedApp(ctx, sessionId, itemId)
@@ -144,7 +156,12 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           }
         }
       }
-      if (!app || app.viewId !== viewId || (revision !== undefined && revision !== app.revision)) {
+      if (
+        !app ||
+        app.viewId !== viewId ||
+        (legacyRow !== undefined && legacyRow !== app.legacyRow) ||
+        (revision !== undefined && revision !== app.revision)
+      ) {
         return { ok: false, reason: 'not-an-app' }
       }
       const resolved = await resolveMcpAppCompletion(app)
@@ -160,7 +177,11 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       const snapshot =
         html !== undefined
           ? { html, input: null, result: null }
-          : await readMcpAppSnapshot(resolved, !checkPreview)
+          : await readMcpAppSnapshot(resolved, !checkPreview, {
+              sessionId,
+              itemId,
+              legacyRow: app.legacyRow
+            })
       if (!snapshot) {
         return { ok: false, reason: 'gone' }
       }
@@ -180,7 +201,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       if (app.revision && Buffer.byteLength(JSON.stringify(snapshot)) > 3 * 1024 * 1024) {
         return { ok: false, reason: 'gone' }
       }
-      return { ok: true, snapshot }
+      return { ok: true, snapshot, legacyRow: app.legacyRow }
     }
   }),
   // Calls spend the person's MCP credentials, so only their own clients make them.
@@ -189,10 +210,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppCallToolParams,
-    handler: ({ sessionId, itemId, viewId, name, arguments: args, confirmed }, ctx) =>
+    handler: ({ sessionId, itemId, viewId, legacyRow, name, arguments: args, confirmed }, ctx) =>
       answer(async () => {
         using action = guardMcpAppAction(sessionId, itemId, viewId)
-        const { app, agent } = await actionableApp(ctx, sessionId, itemId, viewId)
+        const { app, agent } = await actionableApp(ctx, sessionId, itemId, viewId, legacyRow)
         action.check()
         return await agent.callTool(
           sessionId,
@@ -246,13 +267,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           throw new Error('The context is too large for the agent.')
         }
         // Only agents that answer app requests carry the context into their turns.
-        const { app, legacyRow } = await actionableApp(ctx, sessionId, itemId, viewId)
+        const { app, legacyRow } = await actionableApp(ctx, sessionId, itemId, viewId, displayedRow)
         action.check()
         requireStructuredSessionHost(ctx, sessionId)
-        // Pre-inspection clients can only write and do not send a row generation.
-        if (displayedRow !== undefined && displayedRow !== legacyRow) {
-          throw new Error('This app view has changed.')
-        }
         setMcpAppModelContext(sessionId, {
           itemId,
           viewId: app.viewId,
@@ -269,10 +286,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppReadResourceParams,
-    handler: ({ sessionId, itemId, viewId, uri }, ctx) =>
+    handler: ({ sessionId, itemId, viewId, legacyRow, uri }, ctx) =>
       answer(async () => {
         using action = guardMcpAppAction(sessionId, itemId, viewId)
-        const { app, agent } = await actionableApp(ctx, sessionId, itemId, viewId)
+        const { app, agent } = await actionableApp(ctx, sessionId, itemId, viewId, legacyRow, true)
         action.check()
         return await agent.readResource(sessionId, { server: app.server, uri })
       }) satisfies Promise<AgentSessionMcpAppReadResourceResult>
