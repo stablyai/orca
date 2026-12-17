@@ -420,7 +420,7 @@
 1 src/main/daemon/pty-subprocess/native-pty-spawn.ts
 5 src/main/daemon/pty-subprocess/pty-subprocess.ts
 5 src/main/daemon/pty-subprocess/shell-launch-plan.ts # daemon PTY child: pwsh file checks replace the removed pwsh -Version launch probe
-3 src/main/daemon/pty-subprocess/spawn-file-child-processes.ts
+2 src/main/daemon/pty-subprocess/spawn-file-child-processes.ts
 2 src/main/daemon/pty-subprocess/spawn-file-foreground-process.ts
 10 src/main/daemon/pty-subprocess/spawn-preflight.ts
 1 src/main/daemon/server/daemon-request-router.ts
@@ -455,7 +455,7 @@
 4 src/main/emulator/serve-sim-execution.ts
 9 src/main/emulator/serve-sim-runtime-materializer.ts
 1 src/main/emulator/simctl-simulator-devices.ts
-2 src/main/environment-doctor/environment-doctor-host.ts
+1 src/main/environment-doctor/environment-doctor-host.ts
 4 src/main/environment-providers/shell-recipe-driver.ts
 2 src/main/ephemeral-vm/failed-start-cleanup.ts
 6 src/main/ephemeral-vm/owned-runtime-cleanup.ts
@@ -526,7 +526,7 @@
 3 src/main/ipc/accounts/zcode-plan-credentials.ts
 1 src/main/ipc/ai-vault/ai-vault-search.ts
 1 src/main/ipc/ai-vault/ai-vault-subagent-list.ts
-4 src/main/ipc/app.ts
+3 src/main/ipc/app.ts
 1 src/main/ipc/automations.ts
 1 src/main/ipc/browser/browser-extensions.ts
 1 src/main/ipc/browser/browser-passwords-import-ipc.ts
@@ -545,7 +545,7 @@
 4 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
 2 src/main/ipc/ephemeral-vm/lazy-ephemeral-vm-handlers.ts # one-shot startup reconcile (only when VM state files exist) and first-invoke handler load; nothing blocks an empty boot
 13 src/main/ipc/filesystem/access/local-file-access-resolution.ts
-3 src/main/ipc/filesystem/filesystem.ts
+4 src/main/ipc/filesystem/filesystem.ts # git history handler registration moved from filesystem-git-status-handlers.ts
 2 src/main/ipc/filesystem/mutations/filesystem-mutations.ts
 2 src/main/ipc/filesystem/mutations/filesystem-write-handlers.ts
 1 src/main/ipc/filesystem/reads/filesystem-chunk-read-handler.ts
@@ -560,7 +560,7 @@
 7 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-model-discovery-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
-4 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
+3 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
 2 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
@@ -633,7 +633,7 @@
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
 1 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
 1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
-2 src/main/ipc/worktrees/worktree-remote.ts
+1 src/main/ipc/worktrees/worktree-remote.ts
 1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
 4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
@@ -982,16 +982,14 @@
 1 src/main/provider-process/provider-ownership-journal.ts
 1 src/main/provider-process/provider-process-spawn.ts
 1 src/main/provider-process/supervised-provider-child-location.ts
-2 src/main/providers/foreground/agent-process.ts
+1 src/main/providers/foreground/agent-process.ts
 1 src/main/providers/foreground/windows/process-rows.ts
-1 src/main/providers/foreground/windows/shell-alone-in-job.ts
 5 src/main/providers/local-pty/local-pty-executable-spawn.ts
 3 src/main/providers/local-pty/local-pty-finalize-environment.ts
-8 src/main/providers/local-pty/local-pty-launch-plan.ts
+7 src/main/providers/local-pty/local-pty-launch-plan.ts
 2 src/main/providers/local-pty/local-pty-provider.ts
 1 src/main/providers/local-pty/local-pty-runtime-spawn.ts
 2 src/main/providers/local-pty/local-pty-session-activation.ts
-1 src/main/providers/local-pty/local-pty-session-operations.ts
 4 src/main/providers/local-pty/local-pty-shell-ready-wrapper-generation.ts
 8 src/main/providers/local-pty/local-pty-shell-ready.ts
 6 src/main/providers/local-pty/local-pty-spawn.ts
@@ -1010,7 +1008,7 @@
 3 src/main/pty/scrollback/overlay-mirror.ts
 2 src/main/pty/scrollback/terminal-scrollback-snapshots.ts
 1 src/main/pty/shell-startup/codex-shell-launch-preflight.ts
-3 src/main/pty/shell-startup/git-bash.ts
+2 src/main/pty/shell-startup/git-bash.ts
 4 src/main/pty/shell-startup/legacy-terminal-posix-tombstone.ts
 10 src/main/pty/shell-startup/legacy-terminal-shim-dir.ts
 1 src/main/pty/shell-startup/powershell-profile-env.ts
@@ -1123,6 +1121,7 @@
 1 src/main/runtime/orchestration/federation/remote-owned/remote-owned-calls.ts
 2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-route.ts
 5 src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts
+2 src/main/runtime/orchestration/federation/remote-owned/remote-stop-proof-settlement.ts # one lifecycle transaction reconciling a remote dispatch's proven terminal state and interruption Task half on workerStop, around orchestration DB writes that were already synchronous
 15 src/main/runtime/orchestration/legacy-remote-home/federated-worker-start-reconcile.ts
 1 src/main/runtime/orchestration/legacy-remote-home/legacy-remote-home-db-methods.ts
 5 src/main/runtime/orchestration/legacy-remote/federated-dispatch-observation-fence.ts
@@ -1148,8 +1147,6 @@
 1 src/main/runtime/rpc/methods/browser/browser-identity-rpc.ts
 15 src/main/runtime/rpc/methods/computer/computer.ts
 1 src/main/runtime/rpc/methods/google-files.ts
-1 src/main/runtime/rpc/methods/host-management/environment-doctor.ts
-1 src/main/runtime/rpc/methods/host-management/host-capabilities.ts
 1 src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts
 1 src/main/runtime/rpc/methods/mcp-servers-sign-in.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
 2 src/main/runtime/rpc/methods/mcp-servers.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
@@ -1192,8 +1189,6 @@
 1 src/main/runtime/terminal/output/tail/terminal-history-last-output.ts
 2 src/main/runtime/terminal/output/terminal-kitty-file-read.ts
 1 src/main/runtime/workspaces/catalog/workspace-repo-scan-refresh.ts
-1 src/main/runtime/workspaces/creation/created-worktree-approved-setup.ts
-1 src/main/runtime/workspaces/creation/runtime-local-worktree-setup.ts
 1 src/main/runtime/workspaces/workspace-removal-target.ts
 1 src/main/server/serve-pairing-readiness.ts
 2 src/main/skills/cloud/skill-cloud-auth.ts
@@ -1290,7 +1285,7 @@
 3 src/main/startup/serve-launch/main-process-serve.ts
 3 src/main/startup/serve-launch/serve-cli-registration.ts
 1 src/main/startup/serve-launch/serve-user-data-path-guard.ts
-4 src/main/startup/shell-environment/windows-shell-path-hydration.ts
+3 src/main/startup/shell-environment/windows-shell-path-hydration.ts
 1 src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts
 1 src/main/startup/uninstall/wsl-holder-uninstall-preflight.ts
 3 src/main/startup/windows-install-permissions/windows-install-dir-acl-probe.ts
@@ -1357,7 +1352,6 @@
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
 4 src/main/workspace-hooks/hooks.ts
 4 src/main/workspace-hooks/issue-command-file.ts
-1 src/main/workspace-hooks/worktree-runner-script.ts
 8 src/main/workspaces/catalog/folder-repo-git-conversion.ts
 1 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts

@@ -47,14 +47,19 @@ function withoutLeadingAssignment(text: string): string {
   return text.slice(at).replace(/^\s*(?:;|&&)?\s*/, '')
 }
 
+// Remainders with no runnable command word (blank, trailing clip ellipsis, bare operators, or comment only).
+const NO_COMMAND_WORD = /^(?:[…&;|\s]*(?:#.*)?)?$/
+
 /** A command cut to what it runs: no leading `cd … &&` or variable assignments, and its first line only. */
 export function mobileNativeChatTidyCommand(command: string): string {
-  let text = command.split('\n').find((line) => line.trim().length > 0) ?? command
+  const firstLine = (command.split('\n').find((line) => line.trim().length > 0) ?? command).trim()
+  let text = firstLine
   for (let previous = ''; previous !== text;) {
     previous = text
     text = withoutLeadingAssignment(text.replace(LEADING_CD, ''))
   }
-  return text.trim()
+  const tidied = text.trim()
+  return tidied && !NO_COMMAND_WORD.test(tidied) ? tidied : firstLine
 }
 
 /** The first sentence of a result, on one line. */

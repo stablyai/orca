@@ -2,9 +2,8 @@ import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/brow
 import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser-commands'
 import { setRuntimeBrowserCommandsFactory } from '../runtime/browser/installation/runtime-browser-commands-factory'
 import { setBrowserHostClientProfileResolver } from '../runtime/browser-host/profiles/browser-host-client-profile-metadata'
-import { browserSessionRegistry } from '../browser/sessions/profiles/browser-session-registry'
+import { getLoadedBrowserSessionRegistry } from '../browser/loaded-browser-singletons'
 import { setManagedBrowserProfileDeleter } from '../runtime/browser-host/profiles/managed-browser-profile-removal'
-import { deleteManagedBrowserProfile } from '../browser/sessions/profiles/browser-managed-session-profiles'
 
 type BrowserCommandMember = (this: RuntimeBrowserCommands, ...args: unknown[]) => unknown
 
@@ -73,8 +72,12 @@ export function installElectronBrowserCommands(): void {
     }
   })
   setBrowserHostClientProfileResolver((browserProfileId) => {
-    const profile = browserSessionRegistry.getProfile(browserProfileId)
+    const profile = getLoadedBrowserSessionRegistry()?.getProfile(browserProfileId)
     return profile ? { id: profile.id, label: profile.label, scope: profile.scope } : undefined
   })
-  setManagedBrowserProfileDeleter(deleteManagedBrowserProfile)
+  setManagedBrowserProfileDeleter(async (owner) =>
+    (
+      await import('../browser/sessions/profiles/browser-managed-session-profiles')
+    ).deleteManagedBrowserProfile(owner)
+  )
 }
