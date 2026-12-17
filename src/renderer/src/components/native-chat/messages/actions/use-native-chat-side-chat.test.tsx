@@ -13,10 +13,8 @@ import {
   updateNativeChatComposerDraft
 } from '../../drafts/native-chat-composer-draft-store'
 import { parseStoredNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
-import {
-  promptHasSkillAtOffset,
-  resolveStoredNativeChatSkillOrigin
-} from '../../composer/pickers/native-chat-picked-skill-origin'
+import { promptHasSkillAtOffset } from '../../composer/editor/native-chat-prompt-skill-offset'
+import { resolveNativeChatSkillOrigin } from '../../composer/pickers/native-chat-picked-skill-origin'
 import { useNativeChatPickerState } from '../../composer/pickers/use-native-chat-picker-state'
 import { useNativeChatDraft } from '../../drafts/use-native-chat-draft'
 import { projectNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
@@ -389,7 +387,7 @@ it('persists quote-prefixed skill origin across separator edits and restart, and
     { text: quoted, document: pickedAtCommand, skillOrigin: undefined },
     'immediate'
   )
-  expect(resolveStoredNativeChatSkillOrigin(scope, quoted)).toBe('/btw')
+  expect(resolveNativeChatSkillOrigin(scope, quoted, null)).toBe('/btw')
   const withPillOnly = renderRestored(scope, quoted)
   expect(withPillOnly.result.current.command.matchesDraft(quoted)).toBe(false)
   expect(withPillOnly.result.current.command.consume(quoted)).toBe(false)
@@ -407,7 +405,7 @@ it('persists quote-prefixed skill origin across separator edits and restart, and
   )
   const projected = projectNativeChatPastedText(withPaste, pastedTextFiles)
   expect(projected).not.toBe(withPaste)
-  expect(resolveStoredNativeChatSkillOrigin(scope, projected)).toBe('/btw')
+  expect(resolveNativeChatSkillOrigin(scope, projected, null)).toBe('/btw')
   const withPasteHook = renderRestored(scope, withPaste)
   expect(withPasteHook.result.current.picker.classifySend(projected)).toBe('chat')
   withPasteHook.unmount()

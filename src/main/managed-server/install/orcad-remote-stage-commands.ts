@@ -7,7 +7,8 @@ import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
 import { RUNTIME_REF_NODE_PREFIX } from './remote-node-runtime-store-inventory'
 
-export const REMOTE_STAGE_PREFIX = '.stage-'
+import { REMOTE_STAGE_PREFIX } from './remote-install-completeness-command'
+export { REMOTE_STAGE_PREFIX }
 export const STAGE_MUTEX_BUSY_EXIT_CODE = 78
 // Distinct from acquisition BUSY (78) so execWithStealMutexRetry never replays a command after mutation has begun.
 const STAGE_MUTEX_LEASE_LOST_EXIT_CODE = 79
@@ -253,12 +254,6 @@ export function promoteStagedRemoteInstallCommand(
     '  rm -rf -- "$trash" 2>/dev/null || true;',
     'fi'
   ].join(' ')
-}
-
-/** Read-only check for leftover `.stage-*` directories in a completed remote POSIX slot. */
-export function hasOrphanRemotePosixStagesCommand(slotDir: string): string {
-  const escapedSlot = quotePosixShell(slotDir)
-  return `for stale in ${escapedSlot}/${REMOTE_STAGE_PREFIX}*; do if [ -e "$stale" ] || [ -L "$stale" ]; then echo FOUND; exit 0; fi; done; echo NONE`
 }
 
 /** Sweep leftover `.stage-*` directories in a completed remote POSIX slot while the caller already holds `.install-lock`. */

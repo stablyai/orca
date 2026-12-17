@@ -6,6 +6,18 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 
 export const ACCOUNTS_ZCODE_SECTION_ID = 'accounts-zcode'
 
+export const ZCODE_SEARCH_KEYWORDS = [
+  'glm',
+  'zai',
+  'z.ai',
+  'zhipu',
+  'bigmodel',
+  'coding plan',
+  'usage',
+  'rate limit',
+  'zcode'
+]
+
 const getBaseAccountsZcodePlanSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     targetSectionId: ACCOUNTS_ZCODE_SECTION_ID,

@@ -1,6 +1,10 @@
 import type { Rollup } from 'vite'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
-import { PACKED_BACKEND_AGENT_SESSION_CHUNK } from './main-chunk-classification-rules'
+import {
+  PACKED_BACKEND_AGENT_SESSION_CHUNK,
+  PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
+  PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK
+} from './main-chunk-classification-rules'
 
 // Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
 export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
@@ -90,8 +94,17 @@ export const ZOD_LIGHT_WORKER_ENTRY_NAMES = [
 export const PACKED_LAZY_CHUNK_PREFIX = 'main-lazy-'
 export const PACKED_BACKEND_LAZY_CHUNK_PREFIX = 'packed-backend-lazy-'
 
+const REPLY_SCAN = /\/src\/shared\/terminal\/protocol\/queries\/terminal-reply-query-scan\.ts$/
+const TERMINAL_RPC =
+  /\/src\/main\/runtime\/(?:rpc\/methods\/terminal\/terminal|terminal\/query\/runtime-terminal-list)\.ts$/
+const CHAT_STARTUP = /\/src\/main\/runtime\/agent-session\/installation\//
+
 export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}pdf`, pattern: /\/node_modules\/pdfjs-dist\// },
+  // SSH replay and the terminal RPCs both use this scanner. Neither should load the other.
+  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}terminal-queries`, pattern: REPLY_SCAN },
+  // Keep both roots together so terminal.list never loads misc through the second import.
+  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}terminal-rpc`, pattern: TERMINAL_RPC },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}agents`,
     pattern:
@@ -99,6 +112,7 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   },
   {
     // Keep cloud startup’s shared bots separate from the on-demand bot deep link.
+    // Automation IPC loads on first use; inside the workspace chunk it would load every bot module.
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}bots`,
     pattern:
       /\/src\/(?:main|shared)\/(?:bots(?!\/shared-)|automations|orchestration|runtime\/orchestration|lark|telegram|external-conversations|connector-cloud)\/|\/src\/main\/ipc\/automations\.ts$/
@@ -149,7 +163,9 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`,
     pattern: /\/src\/main\/ipc\/wsl\//
-  }
+  },
+  // Opening the saved chat journal should leave unrelated methods in misc.
+  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}chat-startup`, pattern: CHAT_STARTUP }
 ]
 
 export const PACKED_BACKEND_LAZY_DOMAIN_CHUNKS: readonly string[] = MAIN_LAZY_DOMAIN_RULES.map(
@@ -212,11 +228,15 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-backend-plugin-startup', priority: 23.92 },
   // Above every lazy domain so none of them is required by it.
   { name: PACKED_BACKEND_AGENT_SESSION_CHUNK, priority: 23.91 },
+  { name: PACKED_BACKEND_ORCHESTRATION_DB_CHUNK, priority: 23.905 },
+  // Above every lazy domain: in the workspace domain the runner would load every other domain with it.
+  { name: PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK, priority: 23.9025 },
   ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.filter(
     (name) => name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`
   ).map((name, index) => ({
     name,
-    priority: 23.9 - index * 0.1
+    // Keep every domain above misc as the list grows.
+    priority: 23.9 - index / PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length
   })),
   { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`, priority: 22.5 },
   // Keep plugin chunks below misc so shared helpers never get pulled into plugins and force non-plugin chunks to require them.
@@ -313,6 +333,10 @@ export function classifyPackedBackendLazyChunk(id: string): string {
   }
   // MCP hosting shares its SDK transport with agent MCP skills; in integrations it makes GitHub PR refresh load agents.
   if (/\/src\/(?:main|shared)\/mcp-servers\//.test(normalized)) {
+    return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`
+  }
+  // Worker output reads need only the provider transcript decoders; in bots they would also load every bot module.
+  if (normalized.includes('/src/main/runtime/orchestration/workers/transcripts/')) {
     return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`
   }
   for (const rule of MAIN_LAZY_DOMAIN_RULES) {
