@@ -243,7 +243,9 @@ export const ProjectWindowMarkerRowView = React.memo(function ProjectWindowMarke
   }
 
   const handleMoveBack = (): void => {
-    void releaseWindowItem(row.windowKey).catch((error: unknown) => {
+    // Why: a window holding a whole project group keeps its other projects; only this one comes back.
+    const claim = { kind: 'project', hostId: row.hostId, repoId: row.repoId } as const
+    void releaseWindowItem(row.windowKey, claim).catch((error: unknown) => {
       toast.error(
         error instanceof Error
           ? error.message

@@ -26828,6 +26828,7 @@
       "openCountInNewWindow_one": "워크스페이스 {{count}}개를 새 창에서 열기",
       "openCountInNewWindow_other": "워크스페이스 {{count}}개를 새 창에서 열기",
       "openProjectInNewWindow": "새 창에서 프로젝트 열기",
+      "openGroupInNewWindow": "새 창에서 그룹 열기",
       "moveToWindow": "창으로 이동",
       "showWindow": "창 표시",
       "mainWindow": "기본 창",
@@ -26841,6 +26842,7 @@
       "notFound": "워크스페이스를 더 이상 사용할 수 없습니다.",
       "failed": "워크스페이스를 창으로 이동할 수 없습니다.",
       "projectOpenFailed": "새 창에서 프로젝트를 열 수 없습니다.",
+      "groupOpenFailed": "새 창에서 프로젝트 그룹을 열 수 없습니다.",
       "moveBackFailed": "프로젝트를 기본 창으로 되돌릴 수 없습니다.",
       "thisComputer": "이 컴퓨터"
     },

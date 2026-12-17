@@ -7,6 +7,7 @@ import {
   isFloatingTerminalWindowClaim,
   workspaceIdentityOf,
   type BotWindowClaim,
+  type ProjectWindowClaim,
   type WindowClaim,
   type WorkspaceIdentity,
   type WorkspaceWindowClaim
@@ -24,11 +25,13 @@ import type { WindowOwnershipState } from './window-ownership-state'
 import { transferClaimsToWindow } from './window-ownership-transfer'
 import { normalizeMembershipInput, validateWindowClaimRequest } from './window-ownership-validation'
 
-type BatchableClaim = WorkspaceWindowClaim | BotWindowClaim
+type BatchableClaim = WorkspaceWindowClaim | BotWindowClaim | ProjectWindowClaim
 
 function isBatchableClaim(claim: WindowClaim): claim is BatchableClaim {
   return (
-    claim.kind === 'bot' || (claim.kind === 'workspace' && !isFloatingTerminalWindowClaim(claim))
+    claim.kind === 'bot' ||
+    claim.kind === 'project' ||
+    (claim.kind === 'workspace' && !isFloatingTerminalWindowClaim(claim))
   )
 }
 
@@ -39,11 +42,11 @@ function workspacesAffectedByBatch(
 ): WorkspaceIdentity[] {
   const set = new Set<WorkspaceIdentity>(diff.changes.map((c) => c.workspace))
   for (const claim of [...claims, ...evicted]) {
-    set.add(
-      claim.kind === 'workspace'
-        ? workspaceIdentityOf(claim.hostId, claim.workspaceKey)
-        : workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)
-    )
+    if (claim.kind === 'workspace') {
+      set.add(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
+    } else if (claim.kind === 'bot') {
+      set.add(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey))
+    }
   }
   return [...set]
 }
@@ -61,7 +64,7 @@ function resolveBatchClaims(
   return { claims, evicted: [] }
 }
 
-/** Open one secondary window holding a homogeneous batch of workspace or bot claims in a single atomic commit. */
+/** Open one secondary window holding a homogeneous batch of workspace, bot or project claims in a single atomic commit. */
 export async function executeWindowClaimBatch(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
@@ -80,7 +83,7 @@ export async function executeWindowClaimBatch(params: {
     await waitForInitialRowsBounded(ports, params.initialRowsWaitTimeoutMs)
   }
 
-  let expectedKind: 'workspace' | 'bot' | null = null
+  let expectedKind: BatchableClaim['kind'] | null = null
   const validatedClaims: BatchableClaim[] = []
   let firstRefusal: ClaimRefusalCode | null = null
   const findWorkspaceRow = ports.catalog.createWorkspaceRowLookup?.()

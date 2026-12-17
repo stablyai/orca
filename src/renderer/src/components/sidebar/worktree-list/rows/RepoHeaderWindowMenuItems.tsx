@@ -122,8 +122,9 @@ export function RepoHeaderWindowMenuItems({
     })
   }
 
-  const moveProjectBack = (windowKey: string): void => {
-    void releaseWindowItem(windowKey).catch((error: unknown) => {
+  // Why: pass the claim so a window holding a whole project group sends back only this project.
+  const moveProjectBack = (windowKey: string, claim: ProjectWindowClaim): void => {
+    void releaseWindowItem(windowKey, claim).catch((error: unknown) => {
       toast.error(
         error instanceof Error
           ? error.message
@@ -158,7 +159,9 @@ export function RepoHeaderWindowMenuItems({
           </DropdownMenuItem>
         ) : null}
         {releaseDestination ? (
-          <DropdownMenuItem onSelect={() => moveProjectBack(releaseDestination.releaseWindowKey)}>
+          <DropdownMenuItem
+            onSelect={() => moveProjectBack(releaseDestination.releaseWindowKey, claim)}
+          >
             <LogIn className="size-3.5 rotate-180" />
             {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
           </DropdownMenuItem>
@@ -198,7 +201,7 @@ export function RepoHeaderWindowMenuItems({
                   ) : null}
                   {releaseDestination ? (
                     <DropdownMenuItem
-                      onSelect={() => moveProjectBack(releaseDestination.releaseWindowKey)}
+                      onSelect={() => moveProjectBack(releaseDestination.releaseWindowKey, claim)}
                     >
                       <LogIn className="size-3.5 rotate-180" />
                       <span className="max-w-48 truncate">

@@ -209,25 +209,17 @@ export function pruneRestoredWindowClaims(
     const expectedKind = CLAIM_KIND_OF_RECORD[recordKind]
     const survivingClaims: WindowClaim[] = []
     const prunedClaims: WindowClaim[] = []
-    let primarySurvived = false
-    for (let index = 0; index < payload.claims.length; index += 1) {
-      const claim = payload.claims[index]
+    for (const claim of payload.claims) {
       const itemId = claimItemIdentity(claim)
       if (!isWindowClaimRestorable(claim, catalog) || claimedItems.has(itemId)) {
         prunedClaims.push(claim)
         continue
       }
-      if (index === 0) {
-        primarySurvived = true
-      }
       survivingClaims.push(claim)
     }
 
-    // Multi-claim workspace, bot, and tab windows live while at least one claim of their kind survives.
-    const windowSurvived =
-      recordKind === 'project'
-        ? primarySurvived
-        : survivingClaims.some((claim) => claim.kind === expectedKind)
+    // Multi-claim windows of every kind live while at least one claim of their kind survives.
+    const windowSurvived = survivingClaims.some((claim) => claim.kind === expectedKind)
     if (!windowSurvived) {
       prunedWindowKeys.push(record.windowKey)
       continue

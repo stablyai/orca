@@ -345,6 +345,7 @@
       "openCountInNewWindow_one": "Open {{count}} Workspace in New Window",
       "openCountInNewWindow_other": "Open {{count}} Workspaces in New Window",
       "openProjectInNewWindow": "Open Project in New Window",
+      "openGroupInNewWindow": "Open Group in New Window",
       "moveToWindow": "Move to Window",
       "showWindow": "Show Window",
       "mainWindow": "Main Window",
@@ -358,6 +359,7 @@
       "notFound": "Workspace is no longer available.",
       "failed": "Could not move workspace to window.",
       "projectOpenFailed": "Could not open project in a new window.",
+      "groupOpenFailed": "Could not open project group in a new window.",
       "moveBackFailed": "Could not move project back to main window.",
       "thisComputer": "This computer"
     },

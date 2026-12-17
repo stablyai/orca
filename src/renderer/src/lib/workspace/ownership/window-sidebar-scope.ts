@@ -25,15 +25,28 @@ export function resolveWindowSidebarScope(
   windowClaims: readonly WindowClaim[] = []
 ): ProjectWindowScope | undefined {
   if (isProjectWindow()) {
-    return primaryClaim?.kind === 'project'
-      ? {
-          kind: 'project',
-          windowKey: currentWindowKey(),
-          hostId: primaryClaim.hostId,
-          repoId: primaryClaim.repoId,
-          snapshot
-        }
-      : { kind: 'pending' }
+    if (primaryClaim?.kind !== 'project') {
+      return { kind: 'pending' }
+    }
+    const repoTargets: ScopedRepoTarget[] = [
+      { hostId: primaryClaim.hostId, repoId: primaryClaim.repoId }
+    ]
+    for (const claim of windowClaims) {
+      if (
+        claim.kind === 'project' &&
+        !repoTargets.some((t) => t.hostId === claim.hostId && t.repoId === claim.repoId)
+      ) {
+        repoTargets.push({ hostId: claim.hostId, repoId: claim.repoId })
+      }
+    }
+    return {
+      kind: 'project',
+      windowKey: currentWindowKey(),
+      hostId: primaryClaim.hostId,
+      repoId: primaryClaim.repoId,
+      repoTargets,
+      snapshot
+    }
   }
   if (isSingleWorkspaceWindow()) {
     if (!workspaceRef) {

@@ -133,8 +133,7 @@ function applyRepoModeMarkers(
         for (const { entry } of popped) {
           const poppedHostCount =
             row.hostWorktreeCounts?.get(entry.claim.hostId) ??
-            ctx.worktreeRefsByProjectWindow.get(entry.windowKey)?.length ??
-            0
+            ctx.worktreeRefsForEntry(entry).length
           remainingCount = Math.max(0, remainingCount - poppedHostCount)
         }
         result.push({
@@ -148,14 +147,15 @@ function applyRepoModeMarkers(
 
       if (!hidePoppedOut) {
         for (const { entry, hostRepo } of popped) {
-          if (emittedProjectWindowKeys.has(entry.windowKey)) {
+          const emittedKey = `${entry.windowKey}|${projectIdentityOf(entry.claim.hostId, entry.claim.repoId)}`
+          if (emittedProjectWindowKeys.has(emittedKey)) {
             continue
           }
-          const refs = ctx.worktreeRefsByProjectWindow.get(entry.windowKey) ?? []
+          const refs = ctx.worktreeRefsForEntry(entry)
           if (hasFilters && refs.length === 0) {
             continue
           }
-          emittedProjectWindowKeys.add(entry.windowKey)
+          emittedProjectWindowKeys.add(emittedKey)
           result.push(
             ctx.buildProjectMarkerRow(entry, {
               repo: hostRepo,
@@ -302,7 +302,7 @@ function applyFlatModeMarkers(
 
   const otherWindowMarkers: ProjectWindowMarkerRow[] = []
   for (const entry of ctx.foreignProjectWindows) {
-    const refs = ctx.worktreeRefsByProjectWindow.get(entry.windowKey) ?? []
+    const refs = ctx.worktreeRefsForEntry(entry)
     if (hasFilters && refs.length === 0) {
       continue
     }

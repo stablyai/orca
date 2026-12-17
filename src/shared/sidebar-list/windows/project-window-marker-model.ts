@@ -15,6 +15,7 @@ import {
   type PoppedProjectWindowEntry,
   type WindowOwnershipLookup
 } from '../../window-ownership/window-ownership-lookup'
+import { getRepoIdFromWorktreeId } from '../../worktree/id'
 import type { Worktree } from '../../worktree/types'
 import type { HostSectionRow } from '../hosts/host-section-rows'
 import type {
@@ -28,6 +29,10 @@ export type ForeignProjectMarkerContext = {
   readonly foreignProjectWindowKeys: ReadonlySet<string>
   readonly foreignProjectById: ReadonlyMap<ProjectIdentity, PoppedProjectWindowEntry>
   readonly worktreeRefsByProjectWindow: ReadonlyMap<string, ProjectWindowMarkerWorktreeRef[]>
+  /** The window's worktree refs, narrowed to the entry's project when its window holds several projects. */
+  readonly worktreeRefsForEntry: (
+    entry: PoppedProjectWindowEntry
+  ) => ProjectWindowMarkerWorktreeRef[]
   readonly resolveRepoForHost: (hostId: ExecutionHostId, repoId: string) => Repo | undefined
   readonly buildProjectMarkerRow: (
     entry: PoppedProjectWindowEntry,
@@ -53,11 +58,15 @@ export function buildForeignProjectMarkerContext(args: {
   const foreignProjectWindows: PoppedProjectWindowEntry[] = []
   const foreignProjectWindowKeys = new Set<string>()
   const foreignProjectById = new Map<ProjectIdentity, PoppedProjectWindowEntry>()
+  const multiProjectWindowKeys = new Set<string>()
   for (const entry of args.lookup.orderedProjectWindows) {
     if (entry.windowKey === args.thisWindowKey) {
       continue
     }
     foreignProjectWindows.push(entry)
+    if (foreignProjectWindowKeys.has(entry.windowKey)) {
+      multiProjectWindowKeys.add(entry.windowKey)
+    }
     foreignProjectWindowKeys.add(entry.windowKey)
     foreignProjectById.set(projectIdentityOf(entry.claim.hostId, entry.claim.repoId), entry)
   }
@@ -119,6 +128,20 @@ export function buildForeignProjectMarkerContext(args: {
     }
   }
 
+  const worktreeRefsForEntry = (
+    entry: PoppedProjectWindowEntry
+  ): ProjectWindowMarkerWorktreeRef[] => {
+    const refs = worktreeRefsByProjectWindow.get(entry.windowKey) ?? []
+    if (!multiProjectWindowKeys.has(entry.windowKey)) {
+      return refs
+    }
+    return refs.filter(
+      (ref) =>
+        ref.hostId === entry.claim.hostId &&
+        getRepoIdFromWorktreeId(ref.worktreeId) === entry.claim.repoId
+    )
+  }
+
   const buildProjectMarkerRow: ForeignProjectMarkerContext['buildProjectMarkerRow'] = (
     entry,
     overrides
@@ -131,7 +154,9 @@ export function buildForeignProjectMarkerContext(args: {
       (isMultiHostRepo ? args.hostLabelById?.get(entry.claim.hostId) : undefined)
     return {
       type: 'project-window-marker',
-      key: `project-window:${entry.windowKey}`,
+      key: multiProjectWindowKeys.has(entry.windowKey)
+        ? `project-window:${entry.windowKey}:${projectIdentityOf(entry.claim.hostId, entry.claim.repoId)}`
+        : `project-window:${entry.windowKey}`,
       windowKey: entry.windowKey,
       windowNumber: entry.windowNumber,
       hostId: entry.claim.hostId,
@@ -142,7 +167,7 @@ export function buildForeignProjectMarkerContext(args: {
         ? { projectGroupDepth: overrides.projectGroupDepth }
         : {}),
       ...(hostContextLabel ? { hostContextLabel } : {}),
-      worktreeRefs: worktreeRefsByProjectWindow.get(entry.windowKey) ?? []
+      worktreeRefs: worktreeRefsForEntry(entry)
     }
   }
 
@@ -160,6 +185,7 @@ export function buildForeignProjectMarkerContext(args: {
     foreignProjectWindowKeys,
     foreignProjectById,
     worktreeRefsByProjectWindow,
+    worktreeRefsForEntry,
     resolveRepoForHost,
     buildProjectMarkerRow,
     isOwnedByForeignProject

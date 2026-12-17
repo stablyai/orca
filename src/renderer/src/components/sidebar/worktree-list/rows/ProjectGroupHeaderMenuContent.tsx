@@ -1,17 +1,40 @@
 import React from 'react'
-import { Layers, RefreshCw } from 'lucide-react'
+import { Layers, RefreshCw, SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { claimWindowItems } from '@/lib/workspace/ownership/window-ownership-client'
+import { useAppStore } from '@/store'
 import { applyMultiRepoProjectUpgradeResult } from '@/lib/workspace/project-group-upgrade'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import { getProjectGroupSubtreeIds } from '../../../../../../shared/project/groups/project-groups'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import type { ProjectWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
 import { getFolderProjectGroupRefreshHandler } from './project-group-folder-refresh'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
+
+/** Project claims for every project in the group and its subgroups, read once when the user clicks. */
+function projectGroupWindowClaims(groupId: string, hostId?: ExecutionHostId): ProjectWindowClaim[] {
+  const { repos, projectGroups } = useAppStore.getState()
+  const groupIds = getProjectGroupSubtreeIds(projectGroups, groupId)
+  const claims: ProjectWindowClaim[] = []
+  for (const repo of repos) {
+    if (!repo.projectGroupId || !groupIds.has(repo.projectGroupId)) {
+      continue
+    }
+    const repoHostId = getRepoExecutionHostId(repo)
+    if (hostId && repoHostId !== hostId) {
+      continue
+    }
+    claims.push({ kind: 'project', hostId: repoHostId, repoId: repo.id })
+  }
+  return claims
+}
 
 export function ProjectGroupHeaderMenuContent({
   groupId,
@@ -69,6 +92,27 @@ export function ProjectGroupHeaderMenuContent({
         toast.error(readIpcErrorDetail(error) ?? String(error))
       })
   }
+  // Why: one batch claim opens a single window holding every project; main skips the ones it refuses.
+  const handleOpenGroupInNewWindow = (): void => {
+    const failed = t(
+      'sidebar.windowMenu.groupOpenFailed',
+      'Could not open project group in a new window.'
+    )
+    const claims = projectGroupWindowClaims(groupId, hostId)
+    if (claims.length === 0) {
+      toast.error(failed)
+      return
+    }
+    void claimWindowItems(claims, 'new-window')
+      .then((result) => {
+        if (!result.ok) {
+          toast.error(failed)
+        }
+      })
+      .catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : failed)
+      })
+  }
   return (
     <DropdownMenuContent
       align="end"
@@ -94,6 +138,10 @@ export function ProjectGroupHeaderMenuContent({
           {t('auto.components.sidebar.WorktreeList.refreshProjectGroup', 'Refresh projects')}
         </DropdownMenuItem>
       ) : null}
+      <DropdownMenuItem onSelect={handleOpenGroupInNewWindow}>
+        <SquareArrowOutUpRight className="size-3.5" />
+        {t('sidebar.windowMenu.openGroupInNewWindow', 'Open Group in New Window')}
+      </DropdownMenuItem>
       <DropdownMenuItem onSelect={() => onRename(groupId, label, hostId)}>
         {t('auto.components.sidebar.WorktreeList.4d7b73658c', 'Rename group')}
       </DropdownMenuItem>
