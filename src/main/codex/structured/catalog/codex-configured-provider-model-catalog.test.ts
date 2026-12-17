@@ -46,7 +46,7 @@ it('lists configured provider models when Codex reports an empty native inventor
   const listing = await probe({ variable: 'CODEX_HOME', path: directory }, { cwd: directory })
   expect(listing.models).toMatchObject([
     {
-      id: 'codex-provider:["local","local-model"]',
+      id: 'codex-provider:local/local-model',
       label: 'local-model · Local',
       efforts: [{ value: 'xhigh', label: 'Extra high' }]
     }

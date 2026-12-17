@@ -55,8 +55,8 @@ describe('checkAgentLaunchModelPreferences for the Codex effort ladder', () => {
 })
 
 describe('checkAgentLaunchModelPreferences for a configured Codex provider', () => {
-  it('launches a listed pick on its own provider and refuses an id the shell stripped', () => {
-    const model = 'codex-provider:["azure","gpt-deployment"]'
+  it('launches a listed pick on its own provider and refuses an id that names none', () => {
+    const model = 'codex-provider:azure/gpt-deployment'
     expect(checkAgentLaunchModelPreferences({ agent: 'codex', model, effort: 'high' })).toEqual({
       preferences: { model, effort: 'high' }
     })
@@ -74,11 +74,11 @@ describe('checkAgentLaunchModelPreferences for a configured Codex provider', () 
       appliedValues: { model, effort: 'high' }
     })
 
-    const stripped = checkAgentLaunchModelPreferences({
+    const unnamed = checkAgentLaunchModelPreferences({
       agent: 'codex',
-      model: 'codex-provider:[azure,gpt-deployment]'
+      model: 'codex-provider:gpt-deployment'
     })
-    expect('refusal' in stripped && stripped.refusal.code).toBe('invalid_argument')
+    expect('refusal' in unnamed && unnamed.refusal.code).toBe('invalid_argument')
   })
 })
 

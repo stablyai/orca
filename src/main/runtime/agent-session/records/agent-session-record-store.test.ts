@@ -327,7 +327,7 @@ describe('concurrent claims', () => {
     } as const
     const founded = await store.founding.commit(reserveRequest(identity))
     const sessionId = founded.record.sessionId
-    const model = 'codex-provider:["local","local-model"]'
+    const model = 'codex-provider:local/local-model'
     const pickModel = (fence: number, value: string, startupPending = false) =>
       store.updateRecord(sessionId, {
         kind: 'pick-option',
@@ -355,9 +355,7 @@ describe('concurrent claims', () => {
     expect(live.providerHandleChain).toEqual([])
     await expect(pickModel(fence, 'gpt-5')).rejects.toMatchObject(starting)
     await pickModel(fence, model)
-    expect(store.getRecord(sessionId)?.options?.model).toBe(
-      'codex-provider:["local","local-model"]'
-    )
+    expect(store.getRecord(sessionId)?.options?.model).toBe('codex-provider:local/local-model')
   })
 
   it('grants exactly one of two concurrent reservations at the next fence', async () => {

@@ -1,7 +1,8 @@
 const PREFIX = 'codex-provider:'
 
+// Plain text a shell passes to --model unchanged; the provider is escaped so the first slash ends it.
 export function codexProviderModelId(provider: string, model: string): string {
-  return `${PREFIX}${JSON.stringify([provider, model])}`
+  return `${PREFIX}${encodeURIComponent(provider)}/${model}`
 }
 
 export function isCodexProviderModelId(id: string): boolean {
@@ -12,23 +13,20 @@ export function parseCodexModelId(id: string): { model: string; provider?: strin
   if (!isCodexProviderModelId(id)) {
     return { model: id }
   }
-  let pair: unknown
+  const pair = id.slice(PREFIX.length)
+  const slash = pair.indexOf('/')
+  const model = slash > 0 ? pair.slice(slash + 1) : ''
+  let provider = ''
   try {
-    pair = JSON.parse(id.slice(PREFIX.length))
+    provider = slash > 0 ? decodeURIComponent(pair.slice(0, slash)) : ''
   } catch {
+    // A broken escape names no provider.
+  }
+  // Only the spelling the catalog lists selects a provider.
+  if (!provider.trim() || !model.trim() || codexProviderModelId(provider, model) !== id) {
     throw new Error('Invalid configured Codex model selection')
   }
-  if (
-    !Array.isArray(pair) ||
-    pair.length !== 2 ||
-    typeof pair[0] !== 'string' ||
-    typeof pair[1] !== 'string' ||
-    !pair[0].trim() ||
-    !pair[1].trim()
-  ) {
-    throw new Error('Invalid configured Codex model selection')
-  }
-  return { provider: pair[0], model: pair[1] }
+  return { provider, model }
 }
 
 /** Why a typed `--model` cannot name a configured model; `undefined` when it can. */
@@ -37,6 +35,6 @@ export function codexModelIdRefusal(id: string): string | undefined {
     parseCodexModelId(id)
     return undefined
   } catch {
-    return 'Agent codex needs a configured model id as `orca agent models --agent codex` lists it. Quote it so the shell keeps its double quotes.'
+    return `Agent codex needs a configured model id as \`orca agent models --agent codex\` lists it, such as codex-provider:local/my-model; got ${id}.`
   }
 }
