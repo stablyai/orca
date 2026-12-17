@@ -305,7 +305,10 @@ export async function createBotAutomation(
     throw new RuntimeClientError('invalid_argument', refusal)
   }
   const item = await automationItemFlag(client, flags, bot.id)
-  const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
+  // Reacting needs its own conversation, so the host mustn't move it into the calling chat.
+  const runsInDefault =
+    !target.letBotReact &&
+    (!flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat))
   const saved = await client.call<{ automation: Automation }>('automation.create', {
     name: getRequiredStringFlag(flags, 'name'),
     prompt: getPromptFlag(flags),
