@@ -72,6 +72,7 @@ export function createBotTurnContext(
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
   const given = new Map<string, Given>()
   const compactions = new Map<string, number>()
+  const compactionGeneration = (sessionId: string) => compactions.get(sessionId) ?? 0
   const turnEnd = createBotTurnEndWait(given, turnEndWaitMs)
   const firstRunEnd = createBotTurnEndWait(given, turnEndWaitMs)
   const storedAfterTurn = async (sessionId: string) => {
@@ -151,7 +152,7 @@ export function createBotTurnContext(
         update(sessionId, clearedBotTurnFiles(entry))
       }
     },
-    compactionGeneration: (sessionId) => compactions.get(sessionId) ?? 0,
+    compactionGeneration,
     launchUpdate: async (sessionId, message, held) => {
       const stored = await storedAfterTurn(sessionId)
       if (!stored) {
@@ -257,7 +258,7 @@ export function createBotTurnContext(
       }
     },
     turnEnded: (sessionId, turnId, readItems, writeNote, _ended, recordBotContextKeys) => {
-      const memory = { fs, chats, record, given, update, readTopics }
+      const memory = { fs, chats, record, given, update, readTopics, compactionGeneration }
       const done = endBotTurnMemory(
         memory,
         sessionId,

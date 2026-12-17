@@ -57,6 +57,8 @@ async function setupWiredBotChat(options?: {
   soul?: string
   firstRun?: boolean
   legacyNoKeys?: boolean
+  turnEndWaitMs?: number
+  beforeTurnEndRead?: (turnId: string) => Promise<void>
 }) {
   const soul = options?.soul ?? SOUL_V1
   let botState: {
@@ -89,7 +91,10 @@ async function setupWiredBotChat(options?: {
       undefined,
       memoryRecord,
       undefined,
-      async () => RECENT_DIGEST
+      async () => RECENT_DIGEST,
+      undefined,
+      undefined,
+      options?.turnEndWaitMs
     )
   }
   let turnContext = makeTurnContext()
@@ -134,7 +139,14 @@ async function setupWiredBotChat(options?: {
     handedOver: (id: string, msg: AgentJournalMessageItem) => turnContext.handedOver?.(id, msg),
     turnEnded: (...args: Parameters<NonNullable<typeof turnContext.turnEnded>>) => {
       turnEnds += 1
-      turnContext.turnEnded?.(...args)
+      const [sessionId, turnId, readItems, ...rest] = args
+      const wrappedRead: typeof readItems = options?.beforeTurnEndRead
+        ? async (since) => {
+            await options.beforeTurnEndRead?.(turnId)
+            return readItems(since)
+          }
+        : readItems
+      turnContext.turnEnded?.(sessionId, turnId, wrappedRead, ...rest)
     },
     turnReplied: (...args: Parameters<NonNullable<typeof turnContext.turnReplied>>) =>
       turnContext.turnReplied?.(...args)
@@ -456,4 +468,93 @@ it('does not let an in-flight turn taken receipt overwrite a compaction clear', 
   expect(next).toContain('Your SOUL.md was updated')
   expect(next).toContain(SOUL_V2.trim())
   expect(next).toContain('Your MEMORY.md changed')
+})
+
+it('does not let a delayed turn end overwrite a newer SOUL.md key after compaction', async () => {
+  const SOUL_V3 = '# Pip\n\nInclude latency metrics in every status.\n'
+  const turn2ReadEntered = Promise.withResolvers<void>()
+  const releaseTurn2Read = Promise.withResolvers<void>()
+  const chat = await setupWiredBotChat({
+    turnEndWaitMs: 10,
+    beforeTurnEndRead: async (turnId) => {
+      if (turnId === 'turn-2') {
+        turn2ReadEntered.resolve()
+        await releaseTurn2Read.promise
+      }
+    }
+  })
+
+  await chat.sendAndComplete(textMsg('Warm up'))
+  await chat.settleTurnEnd(1)
+
+  // Turn 2 writes SOUL_V2, then its turnEnded pauses before reading journal rows.
+  await chat.sendAndComplete(textMsg('Write soul v2'), {
+    duringTurn: async (turnId) => {
+      await chat.writeSoul(SOUL_V2)
+      rig!.providerEvents().appendItem(
+        { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-soul` },
+        {
+          kind: 'tool-call',
+          name: 'Write',
+          state: 'completed',
+          input: { file_path: join(chat.homeDir, 'SOUL.md'), content: SOUL_V2 }
+        },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    }
+  })
+  await turn2ReadEntered.promise
+
+  // Compaction clears keys; external edit writes SOUL_V3; Turn 3 delivers SOUL_V3 and persists its key.
+  await chat.emitCompaction()
+  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
+  await chat.writeSoul(SOUL_V3)
+  const turn3 = await chat.sendAndComplete(textMsg('Post-compaction turn'))
+  expect(turn3).toContain(SOUL_V3.trim())
+  const postCompactionSoulKey = rig!.store.getRecord(SESSION)?.botContextKeys?.soul
+  expect(postCompactionSoulKey).toBeDefined()
+
+  // Release delayed Turn 2: it must not overwrite Turn 3's newer SOUL_V3 key with stale SOUL_V2.
+  releaseTurn2Read.resolve()
+  await chat.settleTurnEnd(3)
+  expect(rig!.store.getRecord(SESSION)?.botContextKeys?.soul).toBe(postCompactionSoulKey)
+
+  // Returning disk to SOUL_V2 before restart must still deliver SOUL_V2 (agent currently holds SOUL_V3).
+  await chat.writeSoul(SOUL_V2)
+  await chat.restartOrca()
+  const afterRestart = await chat.sendAndComplete(textMsg('After restart'))
+  expect(afterRestart).toContain('Your SOUL.md was updated')
+  expect(afterRestart).toContain(SOUL_V2.trim())
+})
+
+it('persists only the SOUL.md content the turn wrote so a concurrent external edit still arrives after restart', async () => {
+  const SOUL_EXTERNAL = '# Pip\n\nAlways link the incident channel.\n'
+  const chat = await setupWiredBotChat()
+  await chat.sendAndComplete(textMsg('Warm up'))
+  await chat.settleTurnEnd(1)
+
+  // Agent writes SOUL_V2, then an external editor overwrites disk with SOUL_EXTERNAL before turn end.
+  await chat.sendAndComplete(textMsg('Update soul'), {
+    duringTurn: async (turnId) => {
+      await chat.writeSoul(SOUL_V2)
+      rig!.providerEvents().appendItem(
+        { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-soul` },
+        {
+          kind: 'tool-call',
+          name: 'Write',
+          state: 'completed',
+          input: { file_path: join(chat.homeDir, 'SOUL.md'), content: SOUL_V2 }
+        },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await chat.writeSoul(SOUL_EXTERNAL)
+    }
+  })
+  await chat.settleTurnEnd(2)
+
+  // Restart must deliver SOUL_EXTERNAL instead of treating the end-of-turn disk read as the agent's own write.
+  await chat.restartOrca()
+  const resumed = await chat.sendAndComplete(textMsg('After restart'))
+  expect(resumed).toContain('Your SOUL.md was updated')
+  expect(resumed).toContain(SOUL_EXTERNAL.trim())
 })
