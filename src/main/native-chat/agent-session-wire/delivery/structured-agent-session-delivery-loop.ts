@@ -4,6 +4,7 @@ import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-
 // Recover earlier-process queued sends before any handover; running commands block input.
 
 import { beginStructuredAgentSessionInputHandover } from './structured-agent-session-input-handover'
+import { withLiveBatchTurn } from '../providers/structured-agent-session-dispatch-input'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
@@ -288,16 +289,16 @@ export class StructuredAgentSessionDeliveryLoop {
     if (session.child !== awaitedChild || awaitedChild.close) {
       return 'continue'
     }
-    return (
-      (await beginStructuredAgentSessionInputHandover(
+    const handOver = (bound: typeof next) =>
+      beginStructuredAgentSessionInputHandover(
         this.deps,
         sessionId,
         session,
         awaitedChild,
-        next,
+        bound,
         () => this.disposed
-      )) ?? 'continue'
-    )
+      )
+    return (await withLiveBatchTurn(session.journal, next, handOver)) ?? 'continue'
   }
 
   private async fail(

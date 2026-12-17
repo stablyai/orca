@@ -1,3 +1,4 @@
+import { liveInputNotDelivered } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
@@ -19,6 +20,7 @@ type Submission = {
   /** Rows Pi sent while running this prompt's command, before its reply; they follow its opener. */
   held: ProviderTimelineEvent[]
   retries: number
+  canWrite?: () => boolean
   /** Retain sign-in refusal until resubmission. */
   signInRefusal?: string
 }
@@ -106,7 +108,7 @@ export class PiRpcPromptDelivery {
     id: string,
     at: number,
     frame: JsonlRpcRecord,
-    before?: () => Promise<void>
+    before?: (() => Promise<void>) & { canWrite?: () => boolean }
   ): Promise<AgentSessionDispatchOutcome> {
     if (this.ended) {
       throw new Error('Pi prompt queue unavailable')
@@ -124,13 +126,27 @@ export class PiRpcPromptDelivery {
         })
       }
     }
-    const submission: Submission = { id, at, frame, bytes, accepted: false, held: [], retries: 0 }
+    const canWrite = before?.canWrite
+    const submission: Submission = {
+      id,
+      at,
+      frame,
+      bytes,
+      accepted: false,
+      held: [],
+      retries: 0,
+      canWrite
+    }
     this.pending.add(submission)
     this.heldBytes += bytes
     try {
       await before?.()
       if (this.ended) {
         throw new Error('Pi ended before writing the prompt')
+      }
+      if (canWrite && !canWrite()) {
+        this.remove(submission)
+        return liveInputNotDelivered()
       }
       this.deps.beforeWrite?.()
       this.acknowledgements.push(submission)
@@ -184,6 +200,15 @@ export class PiRpcPromptDelivery {
           const frame = submission.frame
           if (!frame) {
             this.deps.failed(new Error('Pi retry lost its unaccepted prompt'))
+            return
+          }
+          if (submission.canWrite && !submission.canWrite()) {
+            this.remove(submission)
+            this.deps.settled(submission.id, liveInputNotDelivered())
+            // No retry ran. Leave the existing turn's idle confirmation intact.
+            if (submission.held.length) {
+              this.deps.refused?.(submission.held)
+            }
             return
           }
           submission.signInRefusal = undefined
