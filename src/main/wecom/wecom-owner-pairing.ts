@@ -1,4 +1,4 @@
-import { changeConnection } from './wecom-connection-changes'
+import { changeConnection } from '../bots/bot-connector-mutations'
 import type { WeComHostServiceDeps } from './wecom-host-service-types'
 import type { LiveBot } from './wecom-status'
 // The owner's first code makes them the only person this bot answers, and drops what the previous

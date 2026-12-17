@@ -53,10 +53,12 @@ function createDrainer(owed: JournalConnectorReplyRow[], now = 10_000) {
   }
   const store = new WeComStateStore(':memory:')
   const frames: { wecomBotId: string; reqId: string; body: WeComReplyBody }[] = []
+  let deferred = false
   let refuse = false
   let attempts = 0
   const drainer = new WeComReplyDrainer({
     stateStore: store,
+    authorizeReply: () => (deferred ? 'defer' : true),
     replyJournal: () => journal,
     send: async (wecomBotId, reqId, body) => {
       // A refused frame is still an attempt: count it before the platform rejects it.
@@ -76,6 +78,9 @@ function createDrainer(owed: JournalConnectorReplyRow[], now = 10_000) {
     store,
     frames,
     sent,
+    defer: (value: boolean) => {
+      deferred = value
+    },
     attempts: () => attempts,
     refuse: (value: boolean) => {
       refuse = value
@@ -84,6 +89,28 @@ function createDrainer(owed: JournalConnectorReplyRow[], now = 10_000) {
 }
 
 describe('WeComReplyDrainer', () => {
+  it('retains a paused reply beyond the refusal limit and sends it once on resume', async () => {
+    const { drainer, store, frames, sent, defer } = createDrainer([row()])
+    store.rememberReplyBinding({
+      wecomBotId: BOT,
+      externalId: `${BOT}:single:${OWNER}`,
+      deliveryId: 'msg-1',
+      reqId: 'req',
+      createdAt: 9000
+    })
+    defer(true)
+    for (let n = 0; n <= MAX_DELIVERY_ATTEMPTS; n++) {
+      await drainer.drain(BOT)
+    }
+    expect(frames).toHaveLength(0)
+    expect(sent.size).toBe(0)
+    defer(false)
+    await drainer.drain(BOT)
+    expect(frames).toHaveLength(1)
+    expect(sent.size).toBe(1)
+    drainer.stop()
+  })
+
   it('retries settlement after a journal failure without sending the acknowledged reply twice', async () => {
     const { drainer, store, frames, journal, sent } = createDrainer([row()])
     const externalId = `${BOT}:single:${OWNER}`

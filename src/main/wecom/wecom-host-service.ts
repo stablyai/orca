@@ -127,13 +127,12 @@ export class WeComHostService {
     if (this.closed || !this.isEnabled()) {
       return
     }
-    const epoch = this.epoch
-    for await (const credential of recoverWeComBindings(this.deps, this.credentialStore)) {
-      if (this.closed || !this.isEnabled() || this.epoch !== epoch) {
-        return
-      }
-      this.connectBot(credential)
-    }
+    await recoverWeComBindings(
+      this.deps,
+      this.credentialStore,
+      () => !this.closed && this.isEnabled(),
+      (entry) => this.connectBot(entry)
+    )
   }
 
   /** Idempotent: a second call for the same BotID keeps the live connection instead of re-subscribing. */

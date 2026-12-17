@@ -1,4 +1,4 @@
-import { changeConnection } from '../../../wecom/wecom-connection-changes'
+import { changeConnection } from '../../../bots/bot-connector-mutations'
 // Host RPC methods for WeCom: BotID + Secret setup, connection state, reconnect and disconnect.
 import {
   BOT_WECOM_LINK_LIMIT,
@@ -63,8 +63,8 @@ export const BOT_WECOM_METHODS = [
     share: 'not-shared',
     params: BotWeComConnect,
     handler: ({ botId, wecomBotId, secret, replaceWecomBotId }, ctx) =>
-      changeConnection(() =>
-        weComRpc.withHost(ctx, async (host) => {
+      weComRpc.withHost(ctx, (host) =>
+        changeConnection(async () => {
           const linked = ctx.runtime.bots.list()
           const target = linked.find((bot) => bot.id === botId)
           if (!target) {
@@ -175,8 +175,8 @@ export const BOT_WECOM_METHODS = [
     share: 'not-shared',
     params: BotWeComBot,
     handler: ({ botId, wecomBotId }, ctx) =>
-      changeConnection(() =>
-        weComRpc.withHost(ctx, async (host) => {
+      weComRpc.withHost(ctx, (host) =>
+        changeConnection(async () => {
           if ((await host.credentialStore.getBot(wecomBotId))?.botId !== botId) {
             return fail('wecom_bot_not_found')
           }
@@ -209,7 +209,8 @@ export const BOT_WECOM_METHODS = [
           if (saved && !(await store.deleteBot(wecomBotId, saved.installationId))) {
             return fail('wecom_binding_changed')
           }
-          await ctx.runtime.wecomHost?.disconnectBot(wecomBotId)
+          const active = ctx.runtime.wecomHost ?? lifecycle?.currentService?.()
+          await active?.disconnectBot(wecomBotId)
         } catch {
           return fail('wecom_disconnect_failed')
         }

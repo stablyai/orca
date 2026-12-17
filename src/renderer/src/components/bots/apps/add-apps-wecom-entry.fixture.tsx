@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { PortalContainerContext } from '../../ui/portal-container-context'
-import { AddConnectorDialog } from '../AddConnectorDialog'
+import { LazyAddConnectorDialog } from '../lazy-bot-dialogs'
 import { base, stub } from '../bot-connectors-host-fixture'
 import { refreshBotLark } from '@/lib/bot-lark-state'
 import { refreshBotTelegram } from '@/lib/bot-telegram-state'
@@ -41,7 +41,7 @@ function Stage({ width, height }: { width: number; height: number }): React.JSX.
       <style>{`[data-slot="dialog-content"]{max-width:900px !important}`}</style>
       {box ? (
         <PortalContainerContext.Provider value={box}>
-          <AddConnectorDialog bot={base} open onOpenChange={() => {}} onAdd={() => {}} />
+          <LazyAddConnectorDialog bot={base} open onOpenChange={() => {}} onAdd={() => {}} />
         </PortalContainerContext.Provider>
       ) : null}
     </div>

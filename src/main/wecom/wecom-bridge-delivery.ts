@@ -1,3 +1,4 @@
+import type { WeComReplyDrainerDeps } from './wecom-reply-drainer'
 import type { WeComReplyBinding } from './wecom-state-codec'
 // Outbound frames for WeCom: the placeholder that meets the reply window, and the answer itself.
 import type { WeComReplyBody } from './wecom-ws-types'
@@ -107,6 +108,26 @@ export async function sendWeComAnswer(
     return
   }
   await send(params.wecomBotId, params.reqId, { msgtype: 'markdown', markdown: { content } })
+}
+
+export function checkReplyAccess(
+  deps: Pick<WeComReplyDrainerDeps, 'authorizeReply' | 'stateStore'>,
+  externalId: string,
+  ids: readonly string[]
+): void {
+  if (!deps.authorizeReply) {
+    return
+  }
+  for (const id of ids) {
+    const entry = deps.stateStore.getReplyBinding(externalId, id)
+    const permission = entry && deps.authorizeReply(entry)
+    if (permission === 'defer') {
+      throw new Error('wecom_reply_deferred')
+    }
+    if (!permission) {
+      throw new Error('wecom_access_revoked')
+    }
+  }
 }
 
 export async function sendBoundPart(

@@ -16,9 +16,11 @@ export function createWeComBridge(
     authorizeReply: ({ wecomBotId, senderUserId, installationId }) => {
       const credential = live.get(wecomBotId)?.credential
       const bot = deps.getBots().find((b) => b.id === credential?.botId)
+      if (bot?.paused || (!bot && credential)) {
+        return 'defer'
+      }
       return !!(
         bot &&
-        !bot.paused &&
         senderUserId &&
         credential?.ownerWecomUserId &&
         installationId &&

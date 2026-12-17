@@ -27,6 +27,8 @@ export type LocalConnectorHostHandle<TService> = {
   ensureStarted: (options?: {
     ifConfigured?: boolean
   }) => Promise<LocalConnectorHostResult<TService>>
+  /** Cleanup can reach a socket opened before startup has published the host. Never activates it. */
+  currentService?: () => TService | null
   startIfConfigured: () => Promise<TService | null>
   recoverWith: (overwrite: () => Promise<unknown>) => Promise<LocalConnectorHostResult<TService>>
   credentialFilePath: () => string
@@ -290,6 +292,7 @@ export function installLocalConnectorHost<TService extends LocalConnectorHostSer
 
   return {
     ensureStarted,
+    currentService: () => instance ?? starting,
     startIfConfigured: () =>
       ensureStarted({ ifConfigured: true }).then((r) => (r.status === 'ready' ? r.host : null)),
     recoverWith,

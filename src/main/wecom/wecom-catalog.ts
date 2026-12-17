@@ -1,3 +1,4 @@
+import { changeConnection } from '../bots/bot-connector-mutations'
 import type { WeComBotCredential, WeComCredentialStore } from './wecom-credential-store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { WeComHostServiceDeps } from './wecom-host-service-types'
@@ -53,25 +54,33 @@ export async function reconcileWeComBinding(
   }
 }
 
-export async function* recoverWeComBindings(
+export async function recoverWeComBindings(
   deps: WeComHostServiceDeps,
-  store: WeComCredentialStore
-): AsyncGenerator<WeComBotCredential> {
-  for (const entry of await store.listBots()) {
-    if (entry.pendingRemoval && !deps.getBots().some((bot) => bot.id === entry.botId)) {
-      try {
-        await store.deleteBot(entry.wecomBotId, entry.installationId)
-      } catch {
-        console.warn('[wecom] could not finish pending removal')
-      }
-      continue
+  store: WeComCredentialStore,
+  active: () => boolean,
+  connect: (credential: WeComBotCredential) => void
+): Promise<void> {
+  for (const { wecomBotId } of await store.listBots()) {
+    if (!active()) {
+      return
     }
-    if (await reconcileWeComBinding(deps, entry)) {
-      // A disabled host can be unlinked while startup is repairing its catalog.
-      const current = await store.getBot(entry.wecomBotId)
-      if (current?.botId === entry.botId && current.installationId === entry.installationId) {
-        yield current
+    await changeConnection(async () => {
+      // Another binding's repair may have yielded to unlink. Re-read before writing the catalog.
+      const entry = await store.getBot(wecomBotId)
+      if (!entry || !active()) {
+        return
       }
-    }
+      if (entry.pendingRemoval && !deps.getBots().some((bot) => bot.id === entry.botId)) {
+        try {
+          await store.deleteBot(wecomBotId, entry.installationId)
+        } catch {
+          console.warn('[wecom] could not finish pending removal')
+        }
+        return
+      }
+      if ((await reconcileWeComBinding(deps, entry)) && active()) {
+        connect(entry)
+      }
+    })
   }
 }

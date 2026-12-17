@@ -77,7 +77,10 @@ describe('bots.wecom RPC over the real host', () => {
     }
   })
 
-  async function setup(beforeUpdate?: () => Promise<void>) {
+  async function setup(
+    beforeUpdate?: () => Promise<void>,
+    reconcileBinding?: (entry: { wecomBotId: string }) => Promise<void>
+  ) {
     const server = await startFakeWeComServer()
     servers.push(server)
     const dir = mkdtempSync(join(tmpdir(), 'wecom-rpc-'))
@@ -86,6 +89,7 @@ describe('bots.wecom RPC over the real host', () => {
     const credentialStore = new WeComCredentialStore(join(dir, 'wecom', 'bots.enc'))
     const service = new WeComHostService({
       userDataPath: dir,
+      reconcileBinding,
       getBots: () => bots,
       isEnabled: () => true,
       credentialStore,
@@ -111,6 +115,38 @@ describe('bots.wecom RPC over the real host', () => {
     } as unknown as RpcContext
     return { server, ctx, bots, credentialStore, service }
   }
+
+  it('unlinks both an open socket and a queued repair during unpublished startup', async () => {
+    const unlink = handlerOf<ConnectorWeComResult<unknown>>('bots.wecom.disconnect')
+    const pending: Promise<ConnectorWeComResult<unknown>>[] = []
+    const { ctx, bots, service, credentialStore } = await setup(
+      undefined,
+      async ({ wecomBotId }) => {
+        bots[0]!.wecomBots = [...(bots[0]!.wecomBots ?? []), { wecomBotId }]
+        if (wecomBotId === 'middle') {
+          for (const id of ['first', 'last']) {
+            pending.push(unlink({ botId: 'bot-a', wecomBotId: id }, ctx))
+          }
+        }
+      }
+    )
+    Object.assign(ctx.runtime, {
+      wecomHost: null,
+      wecomHostLifecycle: {
+        credentialFilePath: () => credentialStore.path,
+        currentService: () => service
+      }
+    })
+    for (const id of ['first', 'middle', 'last']) {
+      await credentialStore.saveBot({ botId: 'bot-a', wecomBotId: id, secret: 'test-only' })
+    }
+    await service.start()
+    expect((await Promise.all(pending)).map((result) => result.ok)).toEqual([true, true])
+    expect(service.getClient('first')).toBeNull()
+    expect(service.getClient('middle')).not.toBeNull()
+    expect(service.getClient('last')).toBeNull()
+    expect(bots[0]!.wecomBots).toEqual([{ wecomBotId: 'middle' }])
+  })
 
   it('allows offline unlink only for the bot that owns the credential', async () => {
     const { ctx, credentialStore, bots, server } = await setup()

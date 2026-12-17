@@ -131,7 +131,9 @@ export class WeComScheduledDelivery {
     if (readyAt(job) > now) {
       return readyAt(job) - now
     }
-    if (this.deps.getBots().find((bot) => bot.id === credential.botId)?.paused) {
+    // A pending catalog flush temporarily hides the bot. Its absence is not revocation.
+    const target = this.deps.getBots().find((bot) => bot.id === credential.botId)
+    if (!target || target.paused) {
       return 60000
     }
     try {

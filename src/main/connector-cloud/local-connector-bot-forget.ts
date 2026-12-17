@@ -50,7 +50,8 @@ export async function prepareWeComRemoval(
   }
   return async () => {
     try {
-      await (hosts.wecomHost ? hosts.wecomHost.forgetBot(bot.id) : store.deleteBotsForBot(bot.id))
+      const active = hosts.wecomHost ?? lifecycle?.currentService?.()
+      await (active ? active.forgetBot(bot.id) : store.deleteBotsForBot(bot.id))
     } catch {
       console.warn('[wecom] retrying pending credential removal at next startup')
     }

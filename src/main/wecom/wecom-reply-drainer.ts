@@ -9,7 +9,12 @@ import {
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import { deliverWeComParts } from './wecom-parts'
-import { sendBoundPart, type WeComPost, type WeComReplySender } from './wecom-bridge-delivery'
+import {
+  checkReplyAccess,
+  sendBoundPart,
+  type WeComPost,
+  type WeComReplySender
+} from './wecom-bridge-delivery'
 import { parseWeComConversationExternalId } from './wecom-message-text'
 import {
   WECOM_REPLY_BINDING_TTL_MS,
@@ -28,7 +33,7 @@ type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnector
 export type WeComReplyDrainerDeps = {
   stateStore: WeComStateStore
   replyJournal: () => ConnectorReplyJournal | null
-  authorizeReply?: (binding: WeComReplyBinding) => boolean
+  authorizeReply?: (binding: WeComReplyBinding) => boolean | 'defer'
   post?: WeComPost
   send: WeComReplySender
   listBotIds: () => string[]
@@ -236,15 +241,7 @@ export class WeComReplyDrainer {
             ) {
               throw new Error('wecom_stale_binding')
             }
-            if (
-              this.deps.authorizeReply &&
-              !ids.every((id) => {
-                const entry = this.deps.stateStore.getReplyBinding(row.conversation.externalId, id)
-                return entry && this.deps.authorizeReply?.(entry)
-              })
-            ) {
-              throw new Error('wecom_access_revoked')
-            }
+            checkReplyAccess(this.deps, row.conversation.externalId, ids)
             await sendBoundPart(
               this.deps,
               binding,
@@ -262,6 +259,10 @@ export class WeComReplyDrainer {
         )
       } catch (error: unknown) {
         if (generation !== this.generation.get(wecomBotId)) {
+          return false
+        }
+        if (error instanceof Error && error.message === 'wecom_reply_deferred') {
+          this.scheduleRetry(wecomBotId, generation ?? 0)
           return false
         }
         if (error instanceof Error && error.message === 'wecom_not_connected') {

@@ -66,6 +66,7 @@ export function conversationPlaceLabel(
       return isChannelPlace(place) ? cleanPlaceLabel(place.id) : null
     case 'slack':
     case 'imessage':
+    case 'wecom':
     case 'lark':
       // Slack & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage shows icon only.
       return null

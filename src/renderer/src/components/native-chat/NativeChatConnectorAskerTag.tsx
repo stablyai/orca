@@ -9,6 +9,7 @@ import { IMessageIcon } from '../icons/IMessageIcon'
 import { LarkIcon } from '../icons/LarkIcon'
 import { LinearIcon } from '../icons/LinearIcon'
 import { SlackIcon } from '../icons/SlackIcon'
+import { WeComIcon } from '../icons/WeComIcon'
 import { TelegramIcon } from '../icons/TelegramIcon'
 import { connectorAskerTagView } from '../../../../shared/connectors/connector-message-asker-view'
 import type { ConnectorMessageAsker } from '../../../../shared/connector-message-asker'
@@ -23,6 +24,7 @@ export const CONNECTOR_SOURCE_ICONS: Record<
   discord: DiscordIcon,
   telegram: TelegramIcon,
   lark: LarkIcon,
+  wecom: WeComIcon,
   imessage: IMessageIcon
 }
 
