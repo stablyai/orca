@@ -288,6 +288,43 @@ describe('RelayOriginPool reconnect spreading', () => {
     pool.closeNow()
   })
 
+  it('drops a scheduled retry when the control came back during the backoff gap', async () => {
+    const { director, assigns } = countingDirector(() => new Response(null, { status: 503 }))
+    const statuses: string[] = []
+    const pool = await openPool(director, { onStatus: (status) => statuses.push(status) })
+    const [first] = origins.created
+    first.drop(1006)
+    await runAttempt(pool)
+    expect(assigns()).toBe(1)
+    expect(pool.recoveryRetryAt).not.toBeNull()
+
+    // A failover resumed the control before the retry fired.
+    first.live = true
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(assigns()).toBe(1)
+    expect(pool.isRecovering()).toBe(false)
+    expect(statuses.at(-1)).toBe('registered')
+    pool.closeNow()
+  })
+
+  it('starts a fresh 401 streak after the control came back without a re-assign', async () => {
+    const { director } = countingDirector(() => new Response(null, { status: 401 }))
+    const pool = await openPool(director, { renewAuthorization: async () => true })
+    const [first] = origins.created
+    first.drop(1006)
+    await runAttempt(pool)
+    first.live = true
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pool.hasLiveControl()).toBe(true)
+
+    first.drop(1006)
+    await runAttempt(pool, 6_000)
+    // The earlier refusal is over: this 401 is the first of a new streak, so renewing may help.
+    expect(pool.isRecovering()).toBe(true)
+    pool.closeNow()
+  })
+
   it('keeps backing off across short-lived connections, capped, and resets after a stable one', async () => {
     const { director } = countingDirector()
     const pool = await openPool(director)
