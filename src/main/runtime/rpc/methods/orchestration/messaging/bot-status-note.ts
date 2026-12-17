@@ -195,7 +195,7 @@ async function statusItem(
   if (acting.worker) {
     const linked = await store.list({
       botId: acting.bot.id,
-      link: { kind: 'dispatch', ref: acting.worker },
+      link: { kind: 'dispatch', refs: [acting.worker] },
       statuses: BOT_ITEM_OPEN_STATUSES,
       limit: CANDIDATES_SHOWN
     })

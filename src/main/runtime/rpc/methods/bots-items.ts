@@ -16,6 +16,7 @@ import {
   BotItemsReassign,
   BotItemsShow
 } from '../../../../shared/rpc-contract/bots-items-params'
+import { orchestrationReader } from '../../orchestration/db/reader-worker/orchestration-reader-client'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { botItemListScope } from '../../../bots/bot-item-access'
@@ -76,7 +77,21 @@ const LIST = defineMethod({
       statuses,
       ...botItemListScope(itemsAccess(context), params.everyone === true),
       ...(chatId !== undefined ? { chatIds: [chatId] } : {}),
-      ...(link ? { link } : {}),
+      ...(link
+        ? {
+            link: {
+              kind: link.kind,
+              refs:
+                link.kind === 'dispatch'
+                  ? await orchestrationReader().read(
+                      runtime.getOrchestrationDb(),
+                      'dispatchItemLinkRefs',
+                      { dispatchId: link.ref }
+                    )
+                  : [link.ref]
+            }
+          }
+        : {}),
       limit: limit + 1,
       ...(cursor ? { cursor } : {})
     })
