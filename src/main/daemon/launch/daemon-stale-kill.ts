@@ -68,6 +68,7 @@ export async function killStaleDaemon(
   const probeEndpoint = options?.probeEndpoint ?? probeSocketConnect
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
   let killedDaemon = false
+  let confirmedAbsent = false
   let liveOwnerSurvived = false
   // Capture the inspected owner so cleanup cannot remove a later incarnation's record.
   let record: string | undefined
@@ -133,52 +134,58 @@ export async function killStaleDaemon(
       if (!(await stillOwned()) || isCanceled?.() || options?.maySignal?.() === false) {
         return { killed: false, liveOwnerSurvived: true }
       }
+      let signalDelivered = false
       try {
         process.kill(pid, 'SIGTERM')
+        signalDelivered = true
       } catch (error) {
         // Only ESRCH proves absence; other errors must not authorize a competing daemon.
         if (!isNoSuchProcessError(error)) {
           return { killed: false, liveOwnerSurvived: true }
         }
       }
-      let exited = await waitForProcessExit(pid, KILL_WAIT_MS)
-      if (!exited) {
-        // Recheck identity after waiting so PID reuse cannot direct SIGKILL at an unrelated process.
-        const recheck = await recheckIdentity()
-        if (options?.requiredLaunchNonce !== undefined && recheck !== 'match') {
-          return { killed: false, liveOwnerSurvived: true }
-        }
-        if (recheck === 'mismatch') {
-          console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
-          exited = true
-        } else if (recheck === 'unknown') {
-          // Unknown identity permits reclamation only when the endpoint is proven dead.
-          if (endpointIsProvenDead(await probeEndpoint(socketPath))) {
-            console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
-            exited = true
-          } else {
-            console.warn(
-              '[daemon] Preserving daemon that could not be identified: reason=identity_probe_failed'
-            )
-            liveOwnerSurvived = true
-          }
-        } else {
-          if (!(await stillOwned()) || isCanceled?.() || options?.maySignal?.() === false) {
+      let exited = !signalDelivered
+      if (signalDelivered) {
+        exited = await waitForProcessExit(pid, KILL_WAIT_MS)
+        if (!exited) {
+          // Recheck identity after waiting so PID reuse cannot direct SIGKILL at an unrelated process.
+          const recheck = await recheckIdentity()
+          if (options?.requiredLaunchNonce !== undefined && recheck !== 'match') {
             return { killed: false, liveOwnerSurvived: true }
           }
-          try {
-            process.kill(pid, 'SIGKILL')
-          } catch (error) {
-            exited = isNoSuchProcessError(error)
-          }
-          // A process in an uninterruptible syscall may survive SIGKILL until the syscall returns.
-          exited = exited || (await waitForProcessExit(pid, SIGKILL_CONFIRM_WAIT_MS))
-          if (!exited) {
-            console.warn('[daemon] Daemon survived SIGKILL: reason=unconfirmed_exit')
+          if (recheck === 'mismatch') {
+            console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
+            exited = true
+          } else if (recheck === 'unknown') {
+            // Unknown identity permits reclamation only when the endpoint is proven dead.
+            if (endpointIsProvenDead(await probeEndpoint(socketPath))) {
+              console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
+              exited = true
+            } else {
+              console.warn(
+                '[daemon] Preserving daemon that could not be identified: reason=identity_probe_failed'
+              )
+              liveOwnerSurvived = true
+            }
+          } else {
+            if (!(await stillOwned()) || isCanceled?.() || options?.maySignal?.() === false) {
+              return { killed: false, liveOwnerSurvived: true }
+            }
+            try {
+              process.kill(pid, 'SIGKILL')
+            } catch (error) {
+              exited = isNoSuchProcessError(error)
+            }
+            // A process in an uninterruptible syscall may survive SIGKILL until the syscall returns.
+            exited = exited || (await waitForProcessExit(pid, SIGKILL_CONFIRM_WAIT_MS))
+            if (!exited) {
+              console.warn('[daemon] Daemon survived SIGKILL: reason=unconfirmed_exit')
+            }
           }
         }
       }
-      killedDaemon = exited
+      confirmedAbsent = exited
+      killedDaemon = signalDelivered && exited
       // Unconfirmed exit preserves ownership to prevent a competing replacement.
       liveOwnerSurvived = liveOwnerSurvived || !exited
     }
@@ -203,7 +210,7 @@ export async function killStaleDaemon(
   // Only publishers replace dead endpoints; this probe is advisory and never removes another daemon's name.
   const endpointOutcome = await probeEndpoint(socketPath)
   // Without a confirmed process exit an inconclusive probe still leaves a possible live owner.
-  if (endpointOutcome === 'connected' || (!killedDaemon && endpointOutcome === 'unknown')) {
+  if (endpointOutcome === 'connected' || (!confirmedAbsent && endpointOutcome === 'unknown')) {
     return { killed: killedDaemon, liveOwnerSurvived: true }
   }
   if (malformedRecord && endpointIsProvenDead(endpointOutcome)) {

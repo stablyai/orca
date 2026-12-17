@@ -130,20 +130,6 @@ function findIncarnationExit(
       return hit(key, record)
     }
   }
-  if (expected.pid !== null && expected.startedAtMs != null) {
-    const key = `pid:${expected.pid}:${expected.startedAtMs}`
-    const record = incarnationExits.get(key)
-    if (record && matchesExitIncarnation(record, expected)) {
-      return hit(key, record)
-    }
-  }
-  if (expected.pid !== null) {
-    const key = `pid:${expected.pid}`
-    const record = incarnationExits.get(key)
-    if (record && matchesExitIncarnation(record, expected)) {
-      return hit(key, record)
-    }
-  }
   let bestMatch: { key: string; record: StoredDaemonExitRecord } | null = null
   for (const [key, record] of incarnationExits) {
     if (

@@ -234,7 +234,7 @@ export async function cleanupDaemonForProtocol(
         expectedOwner: beforeProbe?.owner ?? null,
         requiredLaunchNonce: ownedTimeout ? options?.ownedLaunchNonce : undefined
       })
-      if (outcome.liveOwnerSurvived || (ownedTimeout && !outcome.killed)) {
+      if (outcome.liveOwnerSurvived) {
         // A surviving owner prevents a replacement from publishing; do not report successful cleanup.
         throw new DaemonEndpointOwnershipError(
           'Daemon cleanup aborted: the existing daemon could not be confirmed stopped'

@@ -174,6 +174,24 @@ describe('killStaleDaemon signal errors', () => {
 
   const unconfirmed = [errno('EPERM'), errno('EACCES'), new Error('unexpected')]
 
+  it('treats ESRCH on initial SIGTERM as confirmed absence without reporting a stop kill', async () => {
+    vi.mocked(inspectDaemonProcessIdentity).mockResolvedValue('match')
+    vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      expect(pid).toBe(daemonPid)
+      expect(signal).toBe('SIGTERM')
+      throw errno('ESRCH')
+    })
+    const outcome = await killStaleDaemon(
+      dir,
+      getDaemonSocketPath(dir),
+      getDaemonTokenPath(dir),
+      undefined,
+      { probeEndpoint: async () => 'unknown' }
+    )
+    expect(outcome).toEqual({ killed: false, liveOwnerSurvived: false })
+    expect(existsSync(getDaemonPidPath(dir))).toBe(false)
+  })
+
   it.each(['SIGTERM-wait', 'SIGKILL', 'SIGKILL-wait'] as const)(
     'treats ESRCH at %s as a confirmed exit',
     async (at) => {

@@ -678,6 +678,146 @@ describe('intentional daemon replacement settlement invariants', () => {
       expect(lease3).not.toHaveBeenCalled()
       leaseAdapter.dispose()
       expect(lease3).toHaveBeenCalledTimes(1)
+
+      // 6) Veto reclassification of A's late code 139 marks ONLY A eligible — never flushing throttled/reconnecting B.
+      trackMock.mockClear()
+      const idVetoA = id(9871, clockMs, 'veto-only-A')
+      const idVetoB = id(9872, clockMs + 500, 'veto-only-B')
+      const childVetoA = new EventEmitter()
+      let vetoStep = 0
+      const vetoSpawner = new DaemonSpawner({
+        runtimeDir: dir,
+        respawnThrottle: new DaemonRespawnThrottle({
+          maxAttempts: 2,
+          windowMs: 60_000,
+          now: () => clockMs
+        }),
+        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          vetoStep++
+          if (vetoStep === 1) {
+            watchLaunchedDaemonExit(childVetoA, idVetoA)
+            return {
+              launchNonce: idVetoA.launchNonce,
+              observedIdentity: idVetoA,
+              shutdown: async () => {}
+            }
+          }
+          if (vetoStep === 2) {
+            onIncumbentReplaced?.(null)
+            return {
+              launchNonce: idVetoB.launchNonce,
+              observedIdentity: idVetoB,
+              shutdown: async () => {}
+            }
+          }
+          return createPreservedDaemonHandle(dir, join(dir, 'daemon.pid'), idVetoB)
+        }
+      })
+      await vetoSpawner.ensureRunning()
+      const vetoRespawn = createCurrentDaemonRespawnHandler(vetoSpawner, () => idVetoA)
+      markHostQuitPending()
+      await vetoRespawn('stale_bundle') // attempt 2 -> launches B, queues inferred replacement for A
+      await expect(vetoRespawn('daemon_died')).rejects.toBeInstanceOf(DaemonCrashLoopError) // B throttled!
+      childVetoA.emit('exit', 139, null)
+      warnSpy.mockClear()
+      clearHostQuitPending()
+      await Promise.resolve()
+      await Promise.resolve()
+      // ONLY A emits (1 event); throttled B stays pending and is dropped when B is re-adopted alive!
+      expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 9871, code 139) — respawning'
+      )
+      clockMs += 60_001
+      await vetoRespawn('daemon_died')
+      expect(trackMock).toHaveBeenCalledTimes(1)
+
+      // 7) Uninstall abort after inferred self-retirement while A's exit is unknown retains A for retry recheck.
+      trackMock.mockClear()
+      const idCancelA = id(9881, clockMs, 'cancel-inferred-A')
+      const idCancelB = id(9882, clockMs + 500, 'cancel-inferred-B')
+      const childCancelA = new EventEmitter()
+      let cancelStep = 0
+      let releaseCancelFence!: () => void
+      const cancelSpawner = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          cancelStep++
+          if (cancelStep === 1) {
+            watchLaunchedDaemonExit(childCancelA, idCancelA)
+            return {
+              launchNonce: idCancelA.launchNonce,
+              observedIdentity: idCancelA,
+              shutdown: async () => {}
+            }
+          }
+          if (cancelStep === 2) {
+            onIncumbentReplaced?.(null)
+            releaseCancelFence = acquireHostUninstallValidationFence()
+            throw new Error('Daemon startup canceled during uninstall')
+          }
+          return {
+            launchNonce: idCancelB.launchNonce,
+            observedIdentity: idCancelB,
+            shutdown: async () => {}
+          }
+        }
+      })
+      await cancelSpawner.ensureRunning()
+      const cancelRespawn = createCurrentDaemonRespawnHandler(cancelSpawner, () => idCancelA)
+      await expect(cancelRespawn('stale_bundle')).rejects.toThrow('canceled during uninstall')
+      releaseCancelFence()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(trackMock).not.toHaveBeenCalled()
+      childCancelA.emit('exit', 139, null)
+      warnSpy.mockClear()
+      await cancelRespawn('daemon_died')
+      expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 9881, code 139) — respawning'
+      )
+      expect(takeLastDaemonExit(clockMs, idCancelA)).toBeNull()
+
+      // 8) Reused bare-PID record must NOT preempt an exact start match stored under a nonce key.
+      clearDaemonExitRecords()
+      const exactStart = clockMs
+      const exactId = id(9890, exactStart, 'exact-nonce-key')
+      const cExact = new EventEmitter()
+      watchLaunchedDaemonExit(cExact, exactId)
+      cExact.emit('exit', 139, null)
+      const cBare = new EventEmitter()
+      watchLaunchedDaemonExit(cBare, 9890)
+      cBare.emit('exit', 0, null)
+      expect(takeLastDaemonExit(clockMs, { pid: 9890, startedAtMs: exactStart })?.code).toBe(139)
+
+      // 9) Disposal during a busy requestIdleRetirement response must NOT report admissionReopened: true.
+      const busyId = id(9895, clockMs, 'busy-dispose')
+      const busySpawner = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async () => ({
+          launchNonce: busyId.launchNonce,
+          observedIdentity: busyId,
+          shutdown: async () => {}
+        })
+      })
+      const busyInfo = await busySpawner.ensureRunning()
+      const busyAdapter = createCurrentDaemonAdapter(
+        busySpawner,
+        busyInfo,
+        dir,
+        join(dir, 'history')
+      )
+      vi.spyOn(busyAdapter['client'], 'ensureConnected').mockResolvedValue(undefined)
+      vi.spyOn(busyAdapter['client'], 'getDaemonIdentity').mockReturnValue(busyId)
+      vi.spyOn(busyAdapter['client'], 'disconnect').mockImplementation(() => {})
+      vi.spyOn(busyAdapter['client'], 'request').mockImplementation(async () => {
+        busyAdapter.dispose()
+        return { retiring: false }
+      })
+      const busyResult = await busyAdapter.requestIdleRetirement(busyId.launchNonce)
+      expect(busyResult).toEqual({ state: 'busy', liveSessions: null })
+      expect(busyAdapter.isIdleRetirementAdmissionClosed()).toBe(true)
     } finally {
       nowSpy.mockRestore()
       warnSpy.mockRestore()

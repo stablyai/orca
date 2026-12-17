@@ -183,8 +183,9 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       return this.hasRetiredForIdle() ? { state: 'retiring' } : { state: 'unverifiable' }
     }
     if (result.state === 'busy') {
-      this.reopenAfterRefusedIdleRetirement()
-      return { ...result, admissionReopened: true }
+      return this.reopenAfterRefusedIdleRetirement()
+        ? { ...result, admissionReopened: true }
+        : result
     }
     // The daemon may have accepted before contact was lost; keep admission and respawn fenced.
     this.idleRetirementState = 'unverifiable'
@@ -232,9 +233,9 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     })
   }
 
-  private reopenAfterRefusedIdleRetirement(): void {
+  private reopenAfterRefusedIdleRetirement(): boolean {
     if (this.permanentlyClosed) {
-      return
+      return false
     }
     this.idleRetirementState = 'open'
     this.retiredInstance = undefined
@@ -242,6 +243,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       this.idleRetirementAdmissionClosed =
       this.respawnAdoptionClosed =
         false
+    return true
   }
 
   // Checkpoint without marking history ended so a daemon crash after app quit remains recoverable.

@@ -247,7 +247,8 @@ export function selectActiveIncarnation(
 
 export function recordPendingDeath(
   tracker: DaemonDeathTracker,
-  incarnation: ObservedIncarnation | null
+  incarnation: ObservedIncarnation | null,
+  options?: { eligibleForFlush?: boolean }
 ): void {
   if (!incarnation) {
     return
@@ -257,9 +258,8 @@ export function recordPendingDeath(
   }
   const existing = tracker.pending.find((item) => sameObservedIncarnation(item, incarnation))
   if (existing) {
-    if (existing.pid === null && incarnation.pid !== null) {
-      existing.pid = incarnation.pid
-    }
+    existing.pid ??= incarnation.pid
+    existing.eligibleForFlush = existing.eligibleForFlush || options?.eligibleForFlush === true
     if (incarnation.supersededKeys?.length) {
       existing.supersededKeys = [
         ...new Set([...(existing.supersededKeys ?? []), ...incarnation.supersededKeys])
@@ -267,7 +267,7 @@ export function recordPendingDeath(
     }
     return
   }
-  tracker.pending.push({ ...incarnation, eligibleForFlush: false })
+  tracker.pending.push({ ...incarnation, eligibleForFlush: options?.eligibleForFlush === true })
   while (tracker.pending.length > MAX_PENDING_DEATHS) {
     const dropped = tracker.pending.shift()
     if (dropped) {

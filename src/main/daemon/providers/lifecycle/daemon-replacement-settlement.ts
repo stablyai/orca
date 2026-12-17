@@ -113,8 +113,7 @@ export function emitPendingReplacements(tracker: DaemonDeathTracker): void {
         startedAtMs: incumbent.startedAtMs
       }
       if (getDaemonExitClassification(match) === 'abnormal') {
-        recordPendingDeath(tracker, incumbent)
-        markPendingEligibleForFlush(tracker)
+        recordPendingDeath(tracker, incumbent, { eligibleForFlush: true })
         emitPendingDeaths(tracker, { eligibleOnly: true })
         continue
       }
@@ -178,7 +177,8 @@ export async function runIntentionalDaemonReplacement(params: {
   }
   const commitInferredSelfRetirement = (allowTelemetry: boolean): void => {
     const hadUnretiredActive = isActiveUnretired()
-    if (!allowTelemetry || activeExitKind() === 'clean') {
+    const exitKind = activeExitKind()
+    if (exitKind === 'clean') {
       consumeActiveExit()
     }
     retireAttributedIncumbents(tracker, priorCandidates)
@@ -192,6 +192,8 @@ export async function runIntentionalDaemonReplacement(params: {
         tracker.pendingReplacements.shift()
       }
       flushOrDeferEligibleTelemetry(tracker)
+    } else if (!allowTelemetry && hadUnretiredActive && activeBefore && exitKind === 'unknown') {
+      recordUncertainPredecessor(tracker, activeBefore)
     }
   }
 
