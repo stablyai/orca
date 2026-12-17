@@ -40,6 +40,7 @@ export { BACKEND_CATALOG_IPC_INVOKE_CHANNELS } from './backend-worktree-ipc-chan
 export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
   'stats:summary',
+  'stats:geminiUsage',
   'automations:listExternalManagerForOwner',
   'automations:runExternalActionForOwner',
   'automations:retainExternalScopes',

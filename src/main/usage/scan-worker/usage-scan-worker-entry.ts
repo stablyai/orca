@@ -1,3 +1,4 @@
+import { createGeminiUsageReader } from '../../stats/gemini-usage'
 import { parentPort } from 'node:worker_threads'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
@@ -38,6 +39,7 @@ if (!parentPort) {
   throw new Error('Usage scan worker must run with a parent port.')
 }
 const port = parentPort
+const geminiReaders = new Map<string, ReturnType<typeof createGeminiUsageReader>>()
 
 // Rate-limit file progress to avoid waking main per file while keeping the no-progress deadline alive.
 const PROGRESS_POST_INTERVAL_MS = 1_000
@@ -68,6 +70,14 @@ async function runRequest(
         ? splitClaudeUsageCacheFile(request)
         : splitUsageCacheFile(request)))
     }
+  }
+  if (request.operation === 'geminiUsage') {
+    let read = geminiReaders.get(request.userDataPath)
+    if (!read) {
+      read = createGeminiUsageReader(request.userDataPath)
+      geminiReaders.set(request.userDataPath, read)
+    }
+    return { operation: 'geminiUsage', snapshot: await read() }
   }
   return runScan(request, onFilesScanned)
 }

@@ -5,7 +5,10 @@ import type { TelemetryConsentState } from '../../../shared/telemetry/telemetry-
 import type { FrameMainWindowState } from '../../../shared/diagnostics/frame-window-state'
 import type { MemorySnapshot, StatsSummary } from '../../../shared/diagnostics/process-stats-types'
 
+import type { GeminiUsageSnapshot } from '../../../shared/agent-usage/analytics/gemini-usage-types'
+
 export type StatsApi = {
+  getGeminiUsage?: () => Promise<GeminiUsageSnapshot>
   getSummary: () => Promise<StatsSummary>
 }
 

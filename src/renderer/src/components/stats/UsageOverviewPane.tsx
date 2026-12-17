@@ -13,6 +13,7 @@ import { formatTokens } from './usage-formatters'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useGeminiUsage } from './use-gemini-usage'
 import { appStoreActions } from '@/store/actions'
 
 const RECENT_DAY_COUNT = 42
@@ -75,9 +76,17 @@ export function UsageOverviewPane(): React.JSX.Element {
   useUsageObservation(observeOpenCodeUsage)
   useUsageObservation(observeMuseUsage)
 
+  const {
+    snapshot: geminiSnapshot,
+    busy: geminiBusy,
+    error: geminiError,
+    refresh: refreshGeminiUsage
+  } = useGeminiUsage()
+
   const overview = useMemo(
     () =>
       buildUsageOverview({
+        gemini: { snapshot: geminiSnapshot, busy: geminiBusy },
         claude: {
           scanState: claudeScanState,
           summary: claudeSummary,
@@ -106,6 +115,8 @@ export function UsageOverviewPane(): React.JSX.Element {
       codexDaily,
       codexScanState,
       codexSummary,
+      geminiSnapshot,
+      geminiBusy,
       museDaily,
       museScanState,
       museSummary,
@@ -124,7 +135,16 @@ export function UsageOverviewPane(): React.JSX.Element {
     { name: 'Claude', message: usageFailureMessage(claudeFailure, t) },
     { name: 'Codex', message: usageFailureMessage(codexFailure, t) },
     { name: 'OpenCode', message: usageFailureMessage(openCodeFailure, t) },
-    { name: 'Muse', message: usageFailureMessage(museFailure, t) }
+    { name: 'Muse', message: usageFailureMessage(museFailure, t) },
+    {
+      name: 'Gemini',
+      message: geminiError
+        ? t(
+            'auto.components.stats.GeminiUsagePane.error',
+            'Could not refresh Gemini usage. Use Refresh to retry.'
+          )
+        : null
+    }
   ]
   const failureGroups = new Map<string, string[]>()
   for (const { name, message } of failures) {
@@ -136,16 +156,19 @@ export function UsageOverviewPane(): React.JSX.Element {
     claude: claudeScanState,
     codex: codexScanState,
     opencode: openCodeScanState,
-    muse: museScanState
+    muse: museScanState,
+    gemini: geminiSnapshot || geminiError
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
-  const canRefresh =
-    overview.hasAnyEnabledProvider ||
-    failureGroups.size > 0 ||
-    Object.values(knownProviders).some((state) => !state)
+  const geminiIncomplete = Boolean(geminiSnapshot?.incompleteDatabases)
+  const showEnableProviders =
+    allProvidersKnown &&
+    !overview.hasAnyData &&
+    !overview.providers.some((provider) => provider.id !== 'gemini' && provider.enabled)
 
   const handleRefresh = (): void => {
     void Promise.all([
+      refreshGeminiUsage(),
       claudeScanState?.enabled || claudeFailure || !claudeScanState
         ? refreshClaudeUsage()
         : Promise.resolve(),
@@ -178,6 +201,14 @@ export function UsageOverviewPane(): React.JSX.Element {
                   )
                 : ''}
             </p>
+            {geminiIncomplete ? (
+              <p role="status" className="mt-1 text-xs text-muted-foreground">
+                {t(
+                  'auto.components.stats.GeminiUsagePane.incomplete',
+                  'Some local records could not be read. Totals may be incomplete.'
+                )}
+              </p>
+            ) : null}
             {[...failureGroups].map(([message, names]) => (
               <p key={message} role="alert" className="mt-1 text-xs text-destructive">
                 {names.join(', ')}: {message}
@@ -190,7 +221,7 @@ export function UsageOverviewPane(): React.JSX.Element {
                 variant="ghost"
                 size="icon-xs"
                 onClick={handleRefresh}
-                disabled={!canRefresh || isScanning}
+                disabled={isScanning}
                 aria-label={t(
                   'auto.components.stats.UsageOverviewPane.e06d1baf5c',
                   'Refresh usage overview'
@@ -205,7 +236,7 @@ export function UsageOverviewPane(): React.JSX.Element {
           </Tooltip>
         </div>
 
-        {allProvidersKnown && !overview.hasAnyEnabledProvider ? (
+        {showEnableProviders ? (
           <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5">
             <div className="max-w-xl space-y-3">
               <div>
@@ -295,7 +326,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
                 {t(
                   'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
-                  'No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.'
+                  'No local token usage found yet. The overview will populate after the next agent session writes token logs.'
                 )}
               </div>
             ) : overview.hasAnyData ? (
@@ -348,7 +379,7 @@ export function UsageOverviewPane(): React.JSX.Element {
                   void enableCodexUsage()
                 } else if (provider.id === 'opencode') {
                   void enableOpenCodeUsage()
-                } else {
+                } else if (provider.id === 'muse') {
                   void enableMuseUsage()
                 }
               }}

@@ -164,6 +164,10 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     onSenderCleanupRegistered
   } = opts
   registrar.handle('stats:summary', () => services.stats.getSummary())
+  registrar.handle('stats:geminiUsage', async () => {
+    const { getGeminiUsageViaWorker } = await import('../usage/scan-worker/usage-scan-worker-spawn')
+    return getGeminiUsageViaWorker(userDataPath)
+  })
   registerAgentHookHandlers(registrar, runtime, { getPtyIdForPaneKey })
   let listVerdictsSenderId: number | null = null
   registrar.removeAllListeners?.('agentStatus:listVerdicts')
