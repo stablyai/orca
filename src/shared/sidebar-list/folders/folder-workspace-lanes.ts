@@ -1,4 +1,5 @@
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
+import type { HostProjectGroups } from '../hosts/host-project-groups'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../../folder-workspaces/folder-workspace-host-id'
@@ -16,17 +17,21 @@ import type { WorktreeGroupBy } from '../row-types'
 export type RenderableFolderWorkspace = {
   folderWorkspace: FolderWorkspace
   projectGroup: ProjectGroup
+  placementGroupId?: string
 }
 
 /** Resolve membership before grouping so every mode renders the same folder workspaces (#15362); modes choose lanes only. */
 export function getRenderableFolderWorkspaces(
   folderWorkspaces: readonly FolderWorkspace[],
-  projectGroups: readonly ProjectGroup[]
+  projectGroups: readonly ProjectGroup[],
+  groupIndex?: HostProjectGroups
 ): RenderableFolderWorkspace[] {
   const projectGroupsById = new Map(projectGroups.map((group) => [group.id, group]))
   const renderable: RenderableFolderWorkspace[] = []
   for (const folderWorkspace of folderWorkspaces) {
-    const projectGroup = projectGroupsById.get(folderWorkspace.projectGroupId)
+    const placementGroupId =
+      groupIndex?.folderGroupId(folderWorkspace) ?? folderWorkspace.projectGroupId
+    const projectGroup = projectGroupsById.get(placementGroupId)
     // A group filtered out for host visibility legitimately hides its workspaces.
     if (!projectGroup) {
       continue
@@ -41,7 +46,8 @@ export function getRenderableFolderWorkspaces(
         hostId && hostId !== LOCAL_EXECUTION_HOST_ID
           ? { ...folderWorkspace, executionHostId: hostId }
           : folderWorkspace,
-      projectGroup
+      projectGroup: groupIndex?.source(projectGroup) ?? projectGroup,
+      ...(placementGroupId !== folderWorkspace.projectGroupId ? { placementGroupId } : {})
     })
   }
   return renderable

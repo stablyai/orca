@@ -131,7 +131,7 @@ export function getSidebarFolderOccurrences(
   for (const pair of sorted) {
     const identity = getWorktreeHostIdentity(rowOf(pair))
     pairByIdentity.set(identity, pair)
-    groupIdByIdentity.set(identity, pair.projectGroup.id)
+    groupIdByIdentity.set(identity, pair.placementGroupId ?? pair.projectGroup.id)
   }
   const isFolder = (row: Worktree): boolean => pairByIdentity.has(getWorktreeHostIdentity(row))
   const folderRows = sorted.map(rowOf)
@@ -166,11 +166,12 @@ export function getSidebarFolderOccurrences(
     } | null {
       const sectionItemsByGroupId = new Map<string, Worktree[]>()
       for (const pair of sorted) {
-        const items = sectionItemsByGroupId.get(pair.projectGroup.id)
+        const groupId = pair.placementGroupId ?? pair.projectGroup.id
+        const items = sectionItemsByGroupId.get(groupId)
         if (items) {
           items.push(rowOf(pair))
         } else {
-          sectionItemsByGroupId.set(pair.projectGroup.id, [rowOf(pair)])
+          sectionItemsByGroupId.set(groupId, [rowOf(pair)])
         }
       }
       const bound = new Set<Worktree>()

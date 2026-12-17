@@ -25,6 +25,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
@@ -123,7 +124,13 @@ export function computeRenderedSidebarRows(
     settings: state.settings,
     visibilityDefaultsByHost: state.worktreeVisibilityDefaultsByHost
   }
+  const hostScoped =
+    !projectWindowScope &&
+    (state.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
+      state.visibleWorkspaceHostIds != null)
   const plan = planSidebarRows({
+    hostGroupCatalog: hostScoped ? allProjectGroups : undefined,
+    repoOfWorktree: hostScoped ? createHostScopedRepoOf(state.repos, repoMap) : undefined,
     groupBy: state.groupBy,
     sortBy: state.sortBy,
     worktrees: [...visibleWorktrees],
@@ -183,10 +190,6 @@ export function computeRenderedSidebarRows(
   })
 
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
-  const hostScoped =
-    !projectWindowScope &&
-    (state.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
-      state.visibleWorkspaceHostIds != null)
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
   return hostScoped
     ? renderSidebarFeedRows(

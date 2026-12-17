@@ -21,10 +21,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getPinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
-import {
-  getProjectGroupHeaderKey,
-  isProjectSectionGroupKey
-} from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { getVisibleProjectSections } from './sidebar-list-model'
 import { useMarkedSidebarRows } from './use-marked-sidebar-rows'
 import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
@@ -190,9 +187,13 @@ const WorktreeList = React.memo(function WorktreeList({
     agentSendTargetWorktreeId,
     projectWindowScope
   })
-  const visibleProjectRepoIdsBySection = useMemo(
-    () => new Map(rowModel.occurrencePlan.sections.map(({ key, group }) => [key, group.repoIds])),
-    [rowModel.occurrencePlan]
+  const { visibleProjectRepoIdsBySection, projectSectionCount } = useMemo(
+    () =>
+      getVisibleProjectSections(
+        rowModel.occurrencePlan.sections,
+        visibleScope.visibleProjectGroupsForRows
+      ),
+    [rowModel.occurrencePlan, visibleScope.visibleProjectGroupsForRows]
   )
   const effectiveCollapsedGroups = rowModel.effectiveCollapsedGroups
   const { markedSectionRows, projectCollapseKeys } = useMarkedSidebarRows(rowModel, {
@@ -204,14 +205,6 @@ const WorktreeList = React.memo(function WorktreeList({
     hidePoppedOut: filterState.hidePoppedOutWorkspaces,
     projectWindowScope
   })
-  const projectSectionCount = useMemo(
-    () =>
-      new Set([
-        ...rowModel.occurrencePlan.sections.map(({ key }) => key).filter(isProjectSectionGroupKey),
-        ...visibleScope.visibleProjectGroupsForRows.map(({ id }) => getProjectGroupHeaderKey(id))
-      ]).size,
-    [rowModel.occurrencePlan, visibleScope.visibleProjectGroupsForRows]
-  )
   const allProjectsCollapsed = areAllProjectsCollapsed(
     projectCollapseKeys,
     effectiveCollapsedGroups
