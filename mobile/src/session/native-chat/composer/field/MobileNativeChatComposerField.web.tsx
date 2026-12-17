@@ -1,3 +1,4 @@
+import { createNativeChatSubmitHold } from '../../../../../../src/shared/native-chat/input/composer/native-chat-submit-hold'
 import { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
@@ -58,7 +59,8 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const [editor, setEditor] = useState<Editor | null>(null)
   const composingText = useRef('')
   const resettingComposition = useRef(false)
-  const submittedInHold = useRef(false)
+  const [submitHold] = useState(createNativeChatSubmitHold)
+  useLayoutEffect(() => submitHold.clear, [submitHold])
   const draftScope = useRef(draftScopeKey)
   const initialValue = useRef(value)
 
@@ -108,9 +110,6 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   )
   const keyDown = useEffectEvent((view: EditorView, event: KeyboardEvent): void => {
     const primaryModifier = primaryModifierKey()
-    if (event.key === primaryModifier && !event.repeat) {
-      submittedInHold.current = false
-    }
     const action = mobileNativeChatComposerFieldKeyAction(event, {
       composingText: composingText.current,
       primaryModifier,
@@ -123,9 +122,9 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     event.preventDefault()
     if (action === 'submit') {
       flushSync(() => flushDomObserver(view))
-      const afterDraftInHold = submittedInHold.current
+      const afterDraftInHold = submitHold.active()
       if (submit(afterDraftInHold) === true) {
-        submittedInHold.current = true
+        submitHold.mark(primaryModifier)
       }
     } else if (action === 'accept-suggestion') {
       props.onAcceptSuggestion?.()
