@@ -10,7 +10,7 @@ export function changeConnection<T>(
   if (wecomBotId) {
     keys.push(`wecom:${wecomBotId}`)
   }
-  const result = Promise.all(keys.map((key) => tails.get(key))).then(work)
+  const result = Promise.all(keys.map((key) => tails.get(key) ?? Promise.resolve())).then(work)
   const release = () => {
     for (const key of keys) {
       if (tails.get(key) === tail) {
