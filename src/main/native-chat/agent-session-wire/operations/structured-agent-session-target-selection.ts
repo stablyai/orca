@@ -67,7 +67,7 @@ export function resolveAdmittedTargetSelection(
     params.failedTurnContinuationOfTurnItemId === undefined &&
     staged !== undefined
   const targetSelection = incoming
-    ? extStaged && incoming.agent === extStaged.agent
+    ? extStaged
       ? { ...extStaged }
       : incoming
     : inheritedFromStaged

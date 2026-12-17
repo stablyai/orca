@@ -384,6 +384,7 @@ describe('bot launch settings apply on the next turn', () => {
       bots: bots as never,
       getSettings: () => settings
     })
+    const sw = vi.spyOn(wiring, 'onProviderSwitched')
     const homeOf = async (t: string) =>
       t === 'claude'
         ? { variable: 'CLAUDE_CONFIG_DIR' as const, path: '/p/claude' }
@@ -571,8 +572,8 @@ describe('bot launch settings apply on the next turn', () => {
       // Audit P1-1 Repro A: stale Desktop send echoing sonnet after opus update commits opus.
       await save({ agent: 'claude', launch: { model: sonnet } })
       await save({ launch: { model: opus } })
-      const fence = cur.store.getConversation(sid)!.currentFence
-      eq((await cur.send('StaleDesktop', undefined, { fence, ...pickS }).result).ok, true)
+      const f = () => cur.store.getConversation(sid)!.currentFence
+      eq((await cur.send('StaleDesktop', undefined, { fence: f(), ...pickS }).result).ok, true)
       await wait(['claude', 'gemini', 'claude', 'codex', 'claude'])
       const hsA = await lastHs()
       eq([rec()?.options, saved.launch], [{ model: opus }, { model: opus }])
@@ -605,6 +606,18 @@ describe('bot launch settings apply on the next turn', () => {
       eq([rec()?.defaultSwitchDismissedAt, stg()?.changedBy?.via], [undefined, 'settings'])
       await settleLast('t-6')
       await wait(['claude', 'codex'])
+      // Cross-agent Repro A: stale codex send after gemini update commits gemini via default-follow.
+      await settleLast('t-6b')
+      await save({ agent: 'claude' })
+      await turn('Back', 't-7')
+      await save({ agent: 'codex' })
+      await save({ agent: 'gemini' })
+      const x = { fence: f(), targetSelection: { agent: 'codex' as const } }
+      eq((await cur.send('StaleX', undefined, x).result).ok, true)
+      await wait(['claude', 'codex', 'claude', 'gemini'])
+      const hsB = await lastHs()
+      eq([rec()?.provider, saved.agent, hsB?.toAgent], ['gemini', 'gemini', 'gemini'])
+      eq([sw.mock.calls.at(-1)?.[3], hsB?.changedBy?.via], ['default-follow', 'cli'])
     } finally {
       vi.restoreAllMocks()
       setStructuredAgentSessionHost(null)
