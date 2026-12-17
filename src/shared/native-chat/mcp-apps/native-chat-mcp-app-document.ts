@@ -131,6 +131,17 @@ function scrollInput(event,delta,touch){
 window.addEventListener('wheel',function(event){
   if(event.isTrusted&&!event.ctrlKey)scrollInput(event,event.deltaY,false);
 },{passive:true,capture:true});
+var originTime=performance.timeOrigin;
+function reportPress(event){
+  if(!event.isTrusted)return;
+  if(event.type==='pointerdown'&&event.pointerType!=='mouse')return;
+  if(event.type==='pointerup'&&event.pointerType==='mouse')return;
+  if(event.type==='keydown'&&(event.key==='Escape'||event.isComposing))return;
+  reader('press',originTime+event.timeStamp);
+}
+['pointerdown','pointerup','touchend','keydown'].forEach(function(type){
+  window.addEventListener(type,reportPress,{capture:true,passive:true});
+});
 window.addEventListener('keydown',function(event){
 if(!event.isTrusted||event.key!=='Escape'||event.isComposing)return;
 afterInput(function(){if(!event.defaultPrevented)reader('escape')},0)

@@ -26,8 +26,7 @@ export type MobileNativeChatMcpAppViewFrameProps = {
 }
 
 // Use DOM styles because this is an iframe, not a React Native view.
-// As long as a browser's user activation lasts: a press outside the view within it refuses links.
-const OUTSIDE_PRESS_WINDOW_MS = 5_000
+const PRESS_WINDOW_MS = 5_000
 const IFRAME_STYLE = {
   display: 'block',
   border: 'none',
@@ -112,8 +111,11 @@ export function MobileNativeChatMcpAppViewFrame(
       return
     }
     let lastOutsidePress = -Infinity
-    const onOutsidePress = (): void => {
-      lastOutsidePress = performance.now()
+    let lastInsidePress = -Infinity
+    const onOutsidePress = (event: Event): void => {
+      if (event.isTrusted) {
+        lastOutsidePress = performance.timeOrigin + event.timeStamp
+      }
     }
     const exchange = startMobileNativeChatMcpAppViewExchange({
       view: latest.current.props.view,
@@ -129,14 +131,18 @@ export function MobileNativeChatMcpAppViewFrame(
             : {}
       }),
       hostVersion: '0.0.0',
-      // A press inside the view activates this page too, and the page sees no event of it; a press
-      // anywhere else on the page does reach it, so one in the activation window means the
-      // activation may not be the view's.
+      // The parent also inherits activation from a fullscreen button. Require a newer guest gesture.
+      onPress: (at) => {
+        if (at <= performance.timeOrigin + performance.now() + 1) {
+          lastInsidePress = Math.max(lastInsidePress, at)
+        }
+      },
       pressed: () =>
         navigator.userActivation?.isActive === true &&
-        frameRef.current !== null &&
-        document.activeElement === frameRef.current &&
-        performance.now() - lastOutsidePress >= OUTSIDE_PRESS_WINDOW_MS,
+        frameRef.current === frame &&
+        document.activeElement === frame &&
+        lastInsidePress > lastOutsidePress &&
+        performance.timeOrigin + performance.now() - lastInsidePress < PRESS_WINDOW_MS,
       handlers: {
         callTool: (...args) => latest.current.props.handlers.callTool(...args),
         readResource: (uri) => latest.current.props.handlers.readResource(uri),
@@ -158,9 +164,11 @@ export function MobileNativeChatMcpAppViewFrame(
     exchangeRef.current = exchange
     window.addEventListener('pointerdown', onOutsidePress, true)
     window.addEventListener('touchstart', onOutsidePress, true)
+    window.addEventListener('keydown', onOutsidePress, true)
     return () => {
       window.removeEventListener('pointerdown', onOutsidePress, true)
       window.removeEventListener('touchstart', onOutsidePress, true)
+      window.removeEventListener('keydown', onOutsidePress, true)
       exchange.dispose()
       exchangeRef.current = null
     }

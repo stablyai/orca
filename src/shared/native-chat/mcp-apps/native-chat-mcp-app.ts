@@ -195,7 +195,14 @@ export function readMcpAppToolResult(value: unknown): McpAppToolResult | null {
   if (typeof value === 'string' || Array.isArray(value)) {
     return readMcpAppToolResult({ content: value })
   }
-  if (!isRecord(value)) {
+  if (
+    !isRecord(value) ||
+    (typeof value.content !== 'string' &&
+      !Array.isArray(value.content) &&
+      (value.content !== undefined || !isRecord(value.structuredContent))) ||
+    (value.isError !== undefined && typeof value.isError !== 'boolean') ||
+    (value.structuredContent !== undefined && !isRecord(value.structuredContent))
+  ) {
     return null
   }
   const content =
@@ -204,6 +211,14 @@ export function readMcpAppToolResult(value: unknown): McpAppToolResult | null {
       : Array.isArray(value.content)
         ? value.content.filter(isMcpContentBlock)
         : []
+  if (
+    Array.isArray(value.content) &&
+    value.content.length &&
+    !content.length &&
+    !isRecord(value.structuredContent)
+  ) {
+    return null
+  }
   return {
     content,
     ...(isRecord(value.structuredContent) ? { structuredContent: value.structuredContent } : {}),

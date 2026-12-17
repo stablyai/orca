@@ -39,7 +39,8 @@ export const AgentSessionMcpAppCallToolParams = lazyZodSchema(() =>
         name: z.string().min(1).max(512),
         arguments: z.record(z.string(), z.unknown()),
         confirmed: z.literal(true).optional(),
-        acknowledgesDelivery: z.literal(true).optional()
+        acknowledgesDelivery: z.literal(true).optional(),
+        attemptId: z.string().uuid().optional()
       })
       .strict(),
     z.object({ ...AppRow(), inspectOutcome: z.literal(true) }).strict(),
@@ -72,6 +73,7 @@ export type AgentSessionMcpAppDocumentResult =
       ok: true
       snapshot: McpAppSnapshot
       legacyRow?: string
+      supportsAttemptId?: true
       htmlLength?: number
       revision?: string
     }
@@ -85,7 +87,7 @@ export type AgentSessionMcpAppRequestResult<T> =
 /** `confirm`: the agent would run this tool unasked, so the person confirms it, then the client asks again. */
 export type AgentSessionMcpAppCallToolResult = (
   | AgentSessionMcpAppRequestResult<McpAppToolResult>
-  | { ok: false; message: string; unknownOutcome: true; previousTool?: string }
+  | { ok: false; message: string; unknownOutcome: true; previousTool?: string; attemptId?: string }
   | { ok: false; message: string; confirm: { tool: string } }
 ) & { receipt?: string }
 export type AgentSessionMcpAppReadResourceResult = AgentSessionMcpAppRequestResult<unknown>

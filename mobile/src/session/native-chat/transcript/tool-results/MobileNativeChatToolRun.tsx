@@ -237,7 +237,7 @@ export function ToolRun({
     return (
       <View testID={mobileNativeChatMemberId('run')}>
         {viewedImages ? <View style={styles.viewedImages}>{viewedImages}</View> : null}
-        <MobileNativeChatMcpAppViews blocks={blocks} />
+        <MobileNativeChatMcpAppViews key="mcp-apps" blocks={blocks} />
         {members}
         {interruptedCopy ? (
           <Text
@@ -300,7 +300,7 @@ export function ToolRun({
       </Pressable>
       {/* A read's result is the image the agent saw, so it shows without opening the run. */}
       {viewedImages ? <View style={styles.viewedImages}>{viewedImages}</View> : null}
-      <MobileNativeChatMcpAppViews blocks={blocks} />
+      <MobileNativeChatMcpAppViews key="mcp-apps" blocks={blocks} />
       {open ? (
         <ToolRunMembers
           followKey={blocks.length + asideCount}

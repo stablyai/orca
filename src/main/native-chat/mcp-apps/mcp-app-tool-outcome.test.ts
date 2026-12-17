@@ -3,6 +3,8 @@ import {
   McpAppToolOutcomeUnknown,
   acknowledgeMcpAppCall,
   checkMcpAppCall,
+  checkMcpAppAdmission,
+  reserveMcpAppAdmission,
   invokeMcpAppTool,
   runMcpAppCall
 } from './mcp-app-tool-outcome'
@@ -52,7 +54,7 @@ it('blocks a second client after a lost mobile reply until that exact attempt is
       )
     )
   ).rejects.toMatchObject({ receipt: expect.any(String) })
-  acknowledgeMcpAppCall('view', receipt)
+  expect(() => acknowledgeMcpAppCall('view', receipt)).toThrow(McpAppToolOutcomeUnknown)
   const blocked = await call(false).catch((error: unknown) => {
     if (error instanceof McpAppToolOutcomeUnknown) {
       return error
@@ -92,7 +94,7 @@ it('requires the same receipt on a phone after an unanswered desktop effect', as
   if (!(lost instanceof McpAppToolOutcomeUnknown) || !lost.receipt) {
     throw new Error('Missing desktop receipt')
   }
-  acknowledgeMcpAppCall('handoff', 'stale')
+  expect(() => acknowledgeMcpAppCall('handoff', 'stale')).toThrow(McpAppToolOutcomeUnknown)
   await expect(attempt(true)).rejects.toMatchObject({ receipt: lost.receipt, previousTool: 'send' })
   expect(effects).toBe(1)
   acknowledgeMcpAppCall('handoff', lost.receipt)
@@ -115,7 +117,7 @@ it('serializes desktop and phone effects per view and releases a rejected call',
   await expect(first).rejects.toThrow('declined')
   const desktop = await call('busy')
   assert.isDefined(other.receipt)
-  acknowledgeMcpAppCall('busy', other.receipt)
+  expect(() => acknowledgeMcpAppCall('busy', other.receipt!)).toThrow(McpAppToolOutcomeUnknown)
   await expect(call('busy')).rejects.toMatchObject({
     receipt: desktop.receipt,
     previousTool: 'list'
@@ -125,4 +127,47 @@ it('serializes desktop and phone effects per view and releases a rejected call',
   const phone = await call('busy')
   assert.isDefined(phone.receipt)
   acknowledgeMcpAppCall('busy', phone.receipt)
+})
+
+it('blocks inspection and retries through validation and identifies malformed outcomes', async () => {
+  const key = 'admission'
+  const attempt = 'e140344e-3e77-49f1-b614-4456cec26d81'
+  {
+    using validation = reserveMcpAppAdmission(key)
+    expect(() => checkMcpAppAdmission(key)).toThrow(/still running/)
+    expect(() => reserveMcpAppAdmission(key)).toThrow(/still running/)
+    expect(() => checkMcpAppAdmission('another view')).not.toThrow()
+  }
+  checkMcpAppAdmission(key)
+  const invoke = (reply: unknown) =>
+    invokeMcpAppTool(
+      async () => reply,
+      () => false
+    )
+  await expect(runMcpAppCall(key, 'send', () => invoke({}), true, attempt)).rejects.toMatchObject({
+    attemptId: attempt,
+    previousTool: 'send',
+    receipt: expect.any(String)
+  })
+  let receipt: string | undefined
+  try {
+    checkMcpAppCall(key)
+  } catch (error) {
+    assert.instanceOf(error, McpAppToolOutcomeUnknown)
+    expect(error.attemptId).toBe(attempt)
+    receipt = error.receipt
+  }
+  assert.isDefined(receipt)
+  acknowledgeMcpAppCall(key, receipt)
+  acknowledgeMcpAppCall(key, receipt)
+  for (const reply of [
+    { content: null },
+    { content: [{}] },
+    { isError: false },
+    { content: [], isError: 'false' }
+  ]) {
+    await expect(invoke(reply)).rejects.toThrow(McpAppToolOutcomeUnknown)
+  }
+  expect(await invoke({ content: [] })).toEqual({ content: [] })
+  expect(await invoke({ structuredContent: {} })).toEqual({ content: [], structuredContent: {} })
 })

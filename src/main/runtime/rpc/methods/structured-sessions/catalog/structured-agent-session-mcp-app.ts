@@ -29,6 +29,8 @@ import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-
 import {
   acknowledgeMcpAppCall,
   checkMcpAppCall,
+  checkMcpAppAdmission,
+  reserveMcpAppAdmission,
   runMcpAppCall,
   McpAppToolOutcomeUnknown
 } from '../../../../../native-chat/mcp-apps/mcp-app-tool-outcome'
@@ -55,6 +57,7 @@ async function answer<T>(
         message: error.message,
         unknownOutcome: true,
         ...(error.previousTool && { previousTool: error.previousTool }),
+        ...(error.attemptId && { attemptId: error.attemptId }),
         ...(error.receipt && { receipt: error.receipt })
       }
     }
@@ -145,12 +148,12 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           indexMcpAppHtml(resolved.documentPath, snapshot.html)
           pagedHtml.set(pageKey, snapshot.html)
         }
-        return page
+        return page.ok && !htmlOffset ? { ...page, supportsAttemptId: true } : page
       }
       if (app.revision && Buffer.byteLength(JSON.stringify(snapshot)) > 3 * 1024 * 1024) {
         return { ok: false, reason: 'gone' }
       }
-      return { ok: true, snapshot, legacyRow: app.legacyRow }
+      return { ok: true, snapshot, legacyRow: app.legacyRow, supportsAttemptId: true }
     }
   }),
   // Calls spend the person's MCP credentials, so only their own clients make them.
@@ -171,6 +174,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           if (params.legacyRow !== undefined && params.legacyRow !== app.legacyRow) {
             return notAnApp()
           }
+          checkMcpAppAdmission(viewKey())
           if ('inspectOutcome' in params) {
             checkMcpAppCall(viewKey(app.legacyRow))
           } else {
@@ -178,6 +182,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           }
           return { result: { content: [] }, receipt: undefined }
         }
+        using admission = reserveMcpAppAdmission(viewKey())
         using action = guardMcpAppAction(sessionId, itemId, viewId)
         const { app, agent, legacyRow } = await actionableApp(
           ctx,
@@ -210,7 +215,8 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
                 requireStructuredSessionHost(ctx, sessionId)
               }
             ),
-          mobile || params.acknowledgesDelivery === true
+          mobile || params.acknowledgesDelivery === true,
+          params.attemptId
         )
       })
       if (!reply.ok) {

@@ -45,6 +45,7 @@ const failure = z.object({
   message: z.string(),
   receipt: z.string().uuid().optional(),
   unknownOutcome: z.boolean().optional(),
+  attemptId: z.string().uuid().optional(),
   previousTool: z.string().max(512).optional(),
   confirm: z.object({ tool: z.string() }).optional()
 })
@@ -73,6 +74,7 @@ const viewRead = bindDeferredRpcOperation(
         z.object({
           ok: z.literal(true),
           snapshot,
+          supportsAttemptId: z.literal(true).optional(),
           htmlLength: z.number().optional(),
           revision: z.string().optional()
         }),
@@ -135,6 +137,8 @@ export async function checkMobileMcpAppPreview(
   return reply?.ok ? reply.snapshot : undefined
 }
 
+// Older hosts reject new parameters; never retry a tool to negotiate support.
+const attemptHosts = new WeakSet<MobileNativeChatMcpAppViewSource['client']>()
 export async function readMobileNativeChatMcpAppView(
   source: MobileNativeChatMcpAppViewSource,
   itemId: string,
@@ -159,6 +163,13 @@ export async function readMobileNativeChatMcpAppView(
       const reply = viewRead.interpret(response)
       if (!reply) {
         throw new Error('No app document reply.')
+      }
+      if (reply.ok && !page.htmlOffset) {
+        if (reply.supportsAttemptId) {
+          attemptHosts.add(source.client)
+        } else {
+          attemptHosts.delete(source.client)
+        }
       }
       return reply
     })
@@ -188,7 +199,7 @@ export async function inspectMobileMcpAppCall(
     return null
   }
   return reply?.unknownOutcome && reply.receipt
-    ? { receipt: reply.receipt, tool: reply.previousTool }
+    ? { receipt: reply.receipt, tool: reply.previousTool, attemptId: reply.attemptId }
     : undefined
 }
 
@@ -205,7 +216,10 @@ export async function acknowledgeMobileMcpAppCall(
       { ...appRow(source, itemId, viewId), acknowledge },
       { timeoutMs: 5000, budgetSpansConnect: true }
     )
-    return viewToolCall.interpret(response)?.ok === true
+    const reply = viewToolCall.interpret(response)
+    return reply && !reply.ok && reply.unknownOutcome && reply.receipt
+      ? { receipt: reply.receipt, tool: reply.previousTool }
+      : reply?.ok === true
   } catch {
     return false
   }
@@ -217,7 +231,8 @@ export async function callMobileNativeChatMcpAppViewTool(
   viewId: string | undefined,
   name: string,
   args: Record<string, unknown>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  attemptId?: string
 ): Promise<MobileNativeChatMcpAppViewCall> {
   try {
     if (source.client.getState() !== 'connected') {
@@ -225,7 +240,12 @@ export async function callMobileNativeChatMcpAppViewTool(
     }
     const response = await viewToolCall.request(
       source.client,
-      { ...appRow(source, itemId, viewId), name, arguments: args },
+      {
+        ...appRow(source, itemId, viewId),
+        name,
+        arguments: args,
+        ...(attemptId && attemptHosts.has(source.client) && { attemptId })
+      },
       {
         timeoutMs: CALL_TIMEOUT_MS,
         budgetSpansConnect: true,

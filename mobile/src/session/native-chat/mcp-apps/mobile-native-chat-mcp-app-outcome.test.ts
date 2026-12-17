@@ -22,7 +22,8 @@ function mount(
   rows: Map<string, string>,
   writable = true,
   loseDeleteReply = false,
-  loseHoldAndCleanup = false
+  loseHoldAndCleanup = false,
+  blockedDeletes = 0
 ) {
   const page = createDeviceStorePage()
   const store: PageDeviceStore = {
@@ -58,6 +59,10 @@ function mount(
     }),
     write: async (_host, _table, ops) => {
       for (const { key, value, expectedValue } of ops) {
+        if (value === null && blockedDeletes > 0) {
+          blockedDeletes--
+          return { written: false, refusal: 'unavailable' }
+        }
         if (expectedValue !== (rows.get(key) ?? null)) {
           return { written: false, refusal: 'unavailable' }
         }
@@ -103,7 +108,9 @@ it('blocks overlapping calls and keeps a newer page warning across stale acknowl
   const view = mount(rows)
   expect(await view.begin()).toBe('started')
   expect(await view.begin()).toBe('busy')
+  expect(view.busy()).toBe(true)
   await view.finish({ receipt: '0e83ad66-7a0b-4f56-8190-446243de3897' })
+  expect(view.busy()).toBe(false)
   const earlier = view.snapshot()
   if (!earlier) {
     throw new Error('Missing initial warning')
@@ -241,9 +248,16 @@ it('recovers the actual host receipt when the attempted tool never settled on th
   if (!token) {
     throw new Error('Missing pending outcome')
   }
-  expect(token.tool).toBeUndefined()
-  const notice = { tool: 'previous', receipt: 'ebfd0c82-5333-437d-b874-85baac519b43' }
+  expect(token.tool).toBe('next')
+  const notice = {
+    tool: 'next',
+    attemptId: sender.attemptId(),
+    receipt: 'ebfd0c82-5333-437d-b874-85baac519b43'
+  }
   expect(await reopened.recover(token, async () => undefined)).toBe(false)
+  expect(reopened.snapshot()).toBe(token)
+  const later = { ...notice, attemptId: '2d879ed4-d2d3-4451-bc5a-0f41ca5f9ddd' }
+  expect(await reopened.recover(token, async () => later)).toBe(false)
   expect(reopened.snapshot()).toBe(token)
   expect(await reopened.recover(token, async () => notice)).toBe(false)
   await reopened.acknowledge(token, async () => true)
@@ -330,3 +344,53 @@ it('preserves the delivered action through a lost acknowledgement and a page res
   expect(await reopened.begin('list')).toBe('started')
   await reopened.finish()
 })
+
+it('requires separate checks when inspection and acknowledgement find later receipts', async () => {
+  const rows = new Map<string, string>()
+  const view = mount(rows)
+  expect(await view.begin('send')).toBe('started')
+  await view.finish({ tool: 'send' })
+  const original = view.snapshot()!
+  const next = { tool: 'send', receipt: 'fe49acf0-5666-49ea-a218-c6ceee420acb' }
+  expect(await view.recover(original, async () => next)).toBe(false)
+  expect(view.snapshot()).toBe(original)
+  expect(await view.recover(original, async () => next, true)).toBe(false)
+  expect(view.snapshot()).toEqual(next)
+  const later = { tool: 'list', receipt: 'bfdb12e9-ab6c-4a27-8d86-38b8aa1f421b' }
+  await view.acknowledge(view.snapshot()!, async () => later)
+  expect(await view.begin()).toBe('unknown')
+  expect(view.snapshot()).toEqual(later)
+  await view.acknowledge(view.snapshot()!, async (receipt) => receipt === later.receipt)
+  expect(rows.size).toBe(0)
+})
+
+it.each([true, false])(
+  'retries cleanup across reloads with immediate confirmation = %s',
+  async (immediate) => {
+    for (const failures of [1, 2]) {
+      const rows = new Map<string, string>()
+      const view = mount(rows, true, false, false, failures)
+      expect(await view.begin('send')).toBe('started')
+      await view.finish(
+        { tool: 'send', delivered: true, receipt: '78a41aa2-a414-4d17-8663-be88b50813b4' },
+        async () => immediate
+      )
+      if (!immediate) {
+        await view.acknowledge(view.snapshot()!, async () => true)
+      }
+      if (failures === 1) {
+        expect(view.snapshot()).toBeUndefined()
+      } else {
+        expect(view.snapshot()).toEqual({ cleanup: true })
+        view.close()
+        const reader = mount(rows)
+        expect(await reader.begin()).toBe('unknown')
+        expect(reader.snapshot()).toEqual({ cleanup: true })
+        await reader.acknowledge(reader.snapshot()!, async () => {
+          throw Error('Unexpected host request')
+        })
+      }
+      expect(rows.size).toBe(0)
+    }
+  }
+)

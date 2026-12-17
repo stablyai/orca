@@ -41,7 +41,8 @@ export function useMcpAppCardHandlers(
           viewId,
           name,
           args,
-          signal
+          signal,
+          uncertain.attemptId()
         )
         if (reply.ok) {
           const { receipt } = reply
@@ -52,7 +53,7 @@ export function useMcpAppCardHandlers(
                 : undefined
             const warning =
               received && !receipt ? undefined : { tool: name, receipt, delivered: received }
-            void uncertain.finish(warning, confirmDelivery).catch(() => onCallOutcome('storage'))
+            void uncertain.finish(warning, confirmDelivery).catch(() => onCallOutcome('unknown'))
           })
         } else if (reply.code === 'unknown') {
           await uncertain.finish({

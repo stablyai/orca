@@ -3315,7 +3315,9 @@
       "collapse": "Collapse",
       "checked": "I checked the result",
       "unconfirmed": "Result received. Retry the receipt confirmation without running the tool again.",
-      "retryReceipt": "Retry confirmation"
+      "retryReceipt": "Retry confirmation",
+      "cleanup": "The phone could not clear the local reservation. Retry cleanup without running the tool again.",
+      "retryCleanup": "Retry cleanup"
     },
     "nativeChatAttachActions": {
       "photos": "Photos",

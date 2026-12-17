@@ -78,7 +78,7 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
   )
   const pending = useSyncExternalStore(uncertain.subscribe, uncertain.snapshot)
   useEffect(() => {
-    if (pending && !pending.receipt) {
+    if (pending && !pending.receipt && !pending.cleanup) {
       void uncertain
         .recover(pending, () => inspectMobileMcpAppCall(source, callId, app.viewId))
         .catch(() => {})
@@ -90,8 +90,13 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
     }
     // A recovered receipt needs its own explicit confirmation, with the actual tool visible.
     if (
+      !pending.cleanup &&
       !pending.receipt &&
-      !(await uncertain.recover(pending, () => inspectMobileMcpAppCall(source, callId, app.viewId)))
+      !(await uncertain.recover(
+        pending,
+        () => inspectMobileMcpAppCall(source, callId, app.viewId),
+        true
+      ))
     ) {
       return
     }
@@ -123,19 +128,26 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
       {pending ? (
         <View accessibilityRole="alert">
           <Text style={styles.notice}>
-            {pending.delivered
+            {pending.cleanup
               ? t(
-                  'session.nativeChatMcpApp.unconfirmed',
-                  'Result received. Retry the receipt confirmation without running the tool again.'
+                  'session.nativeChatMcpApp.cleanup',
+                  'The phone could not clear the local reservation. Retry cleanup without running the tool again.'
                 )
-              : mobileNativeChatMcpAppViewCallFailureText('unknown', t)}
+              : pending.delivered
+                ? t(
+                    'session.nativeChatMcpApp.unconfirmed',
+                    'Result received. Retry the receipt confirmation without running the tool again.'
+                  )
+                : mobileNativeChatMcpAppViewCallFailureText('unknown', t)}
             {pending.tool ? '\n' + pending.tool : null}
           </Text>
           <Pressable accessibilityRole="button" onPress={() => void checkPending().catch(() => {})}>
             <Text style={styles.header}>
-              {pending.delivered
-                ? t('session.nativeChatMcpApp.retryReceipt', 'Retry confirmation')
-                : t('session.nativeChatMcpApp.checked', 'I checked the result')}
+              {pending.cleanup
+                ? t('session.nativeChatMcpApp.retryCleanup', 'Retry cleanup')
+                : pending.delivered
+                  ? t('session.nativeChatMcpApp.retryReceipt', 'Retry confirmation')
+                  : t('session.nativeChatMcpApp.checked', 'I checked the result')}
             </Text>
           </Pressable>
         </View>
@@ -169,7 +181,8 @@ function GrantedCard({
     setFullscreen(false)
   }
   const [failure, setCallFailure] = useState<string | null>(null)
-  const callFailure = pending ? null : failure
+  const busy = useSyncExternalStore(uncertain.subscribe, uncertain.busy)
+  const callFailure = pending ? null : busy ? 'busy' : failure
   const showIn = useCallback(
     (mode: McpAppDisplayMode): McpAppDisplayMode => {
       const enlarged = mode === 'fullscreen' && !uncertain.snapshot()
@@ -179,7 +192,9 @@ function GrantedCard({
     [uncertain]
   )
   const outcome = useCallback((failure: string | null) => {
-    setCallFailure(failure)
+    if (failure !== 'busy') {
+      setCallFailure(failure)
+    }
     if (failure) {
       setFullscreen(false)
     }

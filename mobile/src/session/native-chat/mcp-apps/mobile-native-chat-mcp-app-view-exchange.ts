@@ -48,6 +48,7 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
   }
   handlers: McpAppHostHandlers
   hostVersion: string
+  onPress: (at: number) => void
   pressed: () => boolean
 }): MobileNativeChatMcpAppViewExchange {
   const { view, frame, handlers } = options
@@ -65,6 +66,15 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
         'proof' in data &&
         data.proof === proof
       ) {
+        if (
+          data.reader === 'press' &&
+          'at' in data &&
+          typeof data.at === 'number' &&
+          Number.isFinite(data.at)
+        ) {
+          options.onPress(data.at)
+          return
+        }
         if (data.reader === 'escape' && options.surface().displayMode === 'fullscreen') {
           options.onClose()
           return

@@ -14,9 +14,12 @@ import type { MobileNativeChatMcpAppViewSource } from './mobile-native-chat-mcp-
 const warning = z.object({
   tool: z.string().max(512).optional(),
   receipt: z.string().uuid().optional(),
-  delivered: z.boolean().optional()
+  delivered: z.boolean().optional(),
+  cleanup: z.boolean().optional(),
+  attemptId: z.string().uuid().optional()
 })
 type Warning = z.infer<typeof warning>
+type Confirmation = boolean | { receipt: string; tool?: string }
 
 function readWarning(value: string): Warning {
   // Earlier releases stored only a nonce. Keep that warning until explicitly cleared.
@@ -49,7 +52,7 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
   let pending: Warning | undefined
   let marker: string | null = null
   let lostReply = false
-  let active: string | null = null
+  let active: { marker: string; attemptId: string; contended?: boolean } | null = null
   let unsettled: string | null = null
   let chain = Promise.resolve()
   function serialize<T>(run: () => Promise<T>): Promise<T> {
@@ -113,7 +116,45 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
     publish()
     return true
   }
+  async function replaceWarning(expectedValue: string | null, notice: Warning) {
+    const value = encodeDeviceStoreValue({ id: randomV4Uuid(), ...notice })
+    if (expectedValue && expectedValue === unsettled) {
+      await settle(expectedValue, value)
+    }
+    // A failed settlement may already have released the shell's claim.
+    const changed =
+      (await restore()) &&
+      marker === expectedValue &&
+      (await store?.write('draft', [{ key, value, expectedValue }]).catch(() => undefined))?.written
+    if (changed) {
+      marker = value
+      unsettled = null
+      publish(notice)
+    } else {
+      await restore()
+    }
+  }
+  async function clearConfirmed(expected: string | null, tries: number) {
+    for (let i = 0; i < tries && marker === expected; i++) {
+      if (await clear().catch(() => false)) {
+        lostReply = false
+        if (pending) {
+          publish()
+        }
+        return
+      }
+    }
+    if (marker === expected && expected) {
+      const cleanup = { cleanup: true }
+      await replaceWarning(expected, cleanup).catch(() => {})
+      if (marker === expected) {
+        publish(cleanup)
+      }
+    }
+  }
   return {
+    busy: () => active?.contended === true,
+    attemptId: () => active?.attemptId,
     snapshot: () => pending,
     subscribe(listener: () => void) {
       listeners.add(listener)
@@ -125,6 +166,8 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
     begin: (tool?: string) =>
       serialize(async () => {
         if (active) {
+          active.contended = true
+          publish(pending)
           return 'busy' as const
         }
         if (!(await restore())) {
@@ -137,7 +180,8 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
           await settle(unsettled, null)
         }
         // The host might refuse this attempt because a different tool needs checking.
-        const value = encodeDeviceStoreValue({ id: randomV4Uuid(), attempted: tool })
+        const attemptId = randomV4Uuid()
+        const value = encodeDeviceStoreValue({ attemptId, tool })
         const reply = await store
           ?.write('draft', [{ key, value, expectedValue: null, claim: 'hold' }])
           .catch(() => undefined)
@@ -148,27 +192,38 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
           return pending ? ('unknown' as const) : ('unavailable' as const)
         }
         marker = value
-        active = value
+        active = { marker: value, attemptId }
         unsettled = null
         return 'started' as const
       }),
-    finish: (notice?: Warning, confirmDelivery?: () => Promise<boolean>) =>
+    finish: (notice?: Warning, confirmDelivery?: () => Promise<Confirmation>) =>
       serialize(async () => {
         if (!active) {
           return
         }
         // A follow-up call must wait for the receipt and the conditional write together.
-        if (confirmDelivery && (await confirmDelivery().catch(() => false))) {
-          notice = undefined
+        if (confirmDelivery) {
+          const confirmed = await confirmDelivery().catch(() => false)
+          if (confirmed) {
+            notice = confirmed === true ? undefined : confirmed
+          }
         }
-        const expectedValue = active
+        const { marker: expectedValue, attemptId } = active
         active = null
+        publish(pending)
+        if (notice && !notice.receipt) {
+          notice = { ...notice, attemptId }
+        }
         // A lost reply gets a fresh warning. An acknowledgement made before settlement is stale.
         const value = notice ? encodeDeviceStoreValue({ id: randomV4Uuid(), ...notice }) : null
         if (await settle(expectedValue, value)) {
           marker = value
         } else {
           await restore().catch(() => false)
+        }
+        if (!notice && marker === expectedValue) {
+          await clearConfirmed(expectedValue, 1)
+          return
         }
         if (notice && (marker === null || marker === expectedValue || marker === value)) {
           lostReply = true
@@ -185,9 +240,13 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
           publish(readWarning(marker))
         }
       }),
-    recover: (token: Warning, inspect: () => Promise<Warning | null | undefined>) =>
+    recover: (
+      token: Warning,
+      inspect: () => Promise<Warning | null | undefined>,
+      checked = false
+    ) =>
       serialize(async () => {
-        if (active || token.receipt || !(await restore()) || token !== pending) {
+        if (active || token.receipt || token.cleanup || !(await restore()) || token !== pending) {
           return false
         }
         const expectedValue = marker
@@ -198,27 +257,28 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         if (!notice?.receipt) {
           return notice === null
         }
-        const value = encodeDeviceStoreValue({ id: randomV4Uuid(), ...notice })
-        const written =
-          expectedValue && expectedValue === unsettled
-            ? await settle(expectedValue, value)
-            : (await store?.write('draft', [{ key, value, expectedValue }]).catch(() => undefined))
-                ?.written
-        if (!written) {
-          // Another page may still own the claim. Only trust what the shell actually stored.
-          await restore()
+        // A view or tool name alone cannot identify a call, including on older hosts.
+        if (!checked && (!token.attemptId || token.attemptId !== notice.attemptId)) {
           return false
         }
-        marker = value
-        publish(notice)
+        await replaceWarning(expectedValue, notice)
         return false
       }),
-    acknowledge: (token: Warning, send: (receipt: string) => Promise<boolean>) =>
+    acknowledge: (token: Warning, send: (receipt: string) => Promise<Confirmation>) =>
       serialize(async () => {
         if (active || !(await restore()) || token !== pending) {
           return
         }
-        if (token.receipt && !(await send(token.receipt))) {
+        if (token.receipt) {
+          const expected = marker
+          const response = await send(token.receipt)
+          if (response !== true) {
+            if (response && response.receipt !== token.receipt) {
+              await replaceWarning(expected, response)
+            }
+            return
+          }
+          await clearConfirmed(expected, 2)
           return
         }
         if (await clear()) {
