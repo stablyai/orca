@@ -1,7 +1,15 @@
 import { app, type Event } from 'electron'
-import type { browserManager as BrowserManagerInstance } from '../../browser/guest-lifecycle/manager/browser-manager'
+import {
+  closeBrowserHubLoader,
+  getLoadedBrowserHub,
+  type BrowserHub
+} from '../../browser/hub/browser-hub-loader'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
-import { markHostShuttingDown } from './host-shutdown-state'
+import {
+  clearHostQuitPending,
+  markHostQuitPending,
+  markHostShuttingDown
+} from './host-shutdown-state'
 import {
   finishQuitTeardown,
   quitDiagnosticsDeadlineMs,
@@ -36,6 +44,7 @@ import { installedBundleRestart } from './installed-bundle-restart'
 let daemonDisconnectDone = false
 
 export function abortMainProcessQuit(): void {
+  clearHostQuitPending()
   state.isQuitting = false
   quitAttemptCoordinator.abortAttempt()
   clearExpectedRendererReload()
@@ -57,6 +66,7 @@ function installBeforeQuitHandler(): void {
         message: 'before-quit allowed for update install'
       })
     }
+    markHostQuitPending()
     state.isQuitting = true
     if (isNativeUpdateInstallUnderWay() || isSystemSessionEnding()) {
       quitAttemptCoordinator.clearActiveAttempt()
@@ -92,31 +102,39 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   disposeUnreadDockBadge()
 }
 
-function retireBrowsers(browserManager: typeof BrowserManagerInstance | null): NamedQuitTeardown[] {
-  const browserSessionCookieFlush =
-    import('../../browser/cookies/session-restore/browser-session-cookie-restore').then(
-      ({ flushBrowserSessionCookiesOnQuit }) => flushBrowserSessionCookiesOnQuit()
-    )
-  // Await per-session close children so browser daemons cannot retain ports/state after quit (#16367); retire headless owners first to avoid duplicate fanout.
-  const browserShutdown = (async (): Promise<void> => {
-    await state.core.runtime?.getOffscreenBrowserBackend()?.destroyAll?.()
-    await state.core.runtime?.getAgentBrowserBridge()?.destroyAllSessions()
-  })()
-  // Local SSH browser routes own loopback listeners and ssh -N -D children that must not outlive the app (P2-4).
-  const localSshRouteShutdown =
-    import('../../browser/routing/local-host-partitions/local-ssh-browser-route')
-      .then((routes) => routes.closeAllLocalSshBrowserRoutes())
-      .catch(() => {})
-  if (browserManager) {
-    browserManager.setBrowserGuestStateChangedListener(null)
-    browserManager.setWindowPageRowChangedListener(null)
-    browserManager.setOffscreenTabOpener(null)
-    browserManager.setServerPagePopupPresenter(null)
+function retireBrowsers(hub: Promise<BrowserHub> | null): NamedQuitTeardown[] {
+  if (!hub) {
+    return []
   }
   return [
-    { name: 'browser', promise: browserShutdown },
-    { name: 'browser-session-cookies', promise: browserSessionCookieFlush },
-    { name: 'local-ssh-browser-routes', promise: localSshRouteShutdown }
+    {
+      name: 'browser',
+      promise: hub.then(async () => {
+        // Headless owners retire before the per-session children they share with the agent bridge.
+        await state.core.runtime?.getOffscreenBrowserBackend()?.destroyAll?.()
+        await state.core.runtime?.getAgentBrowserBridge()?.destroyAllSessions()
+      })
+    },
+    {
+      name: 'browser-session-cookies',
+      promise: hub.then(async () => {
+        const { flushBrowserSessionCookiesOnQuit } =
+          await import('../../browser/cookies/session-restore/browser-session-cookie-restore')
+        await flushBrowserSessionCookiesOnQuit()
+      })
+    },
+    {
+      name: 'browser-route-startup',
+      promise: hub.then((browser) => browser.whenBrowserRoutePartitionsReady())
+    },
+    {
+      name: 'local-ssh-browser-routes',
+      promise: hub.then(async () => {
+        const { closeAllLocalSshBrowserRoutes } =
+          await import('../../browser/routing/local-host-partitions/local-ssh-browser-route')
+        await closeAllLocalSshBrowserRoutes()
+      })
+    }
   ]
 }
 
@@ -153,9 +171,12 @@ function installWillQuitHandler(): void {
     }
     void (async () => {
       try {
-        const browserManagerMod =
-          await import('../../browser/guest-lifecycle/manager/browser-manager').catch(() => null)
-        const browserManager = browserManagerMod?.browserManager ?? null
+        const hub = closeBrowserHubLoader()
+        const browserManager = getLoadedBrowserHub()?.browserManager
+        browserManager?.setBrowserGuestStateChangedListener(null)
+        browserManager?.setWindowPageRowChangedListener(null)
+        browserManager?.setOffscreenTabOpener(null)
+        browserManager?.setServerPagePopupPresenter(null)
         let coreTeardowns: NamedQuitTeardown[]
         if (hasDesktopCore) {
           const [browserBridgeMod, { beginDesktopCoreShutdown }] = await Promise.all([
@@ -176,7 +197,7 @@ function installWillQuitHandler(): void {
             updateQuitInProgress ? 'update' : 'quit',
             {
               afterPushStopped: () => stopNativeObserversAndTray(updateQuitInProgress),
-              retireBrowsers: () => retireBrowsers(browserManager),
+              retireBrowsers: () => retireBrowsers(hub),
               stopUsageBackend: () => state.backend?.stop(),
               retireBrowserClientHosts: () => {
                 disposeDesktopBrowserBridgeControl?.()
@@ -184,10 +205,11 @@ function installWillQuitHandler(): void {
                   {
                     name: 'browser-client-hosts',
                     promise:
-                      import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime').then(
-                        ({ shutdownPairedRuntimeBrowserClientHosts }) =>
-                          shutdownPairedRuntimeBrowserClientHosts()
-                      )
+                      hub?.then(async () => {
+                        const { shutdownPairedRuntimeBrowserClientHosts } =
+                          await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
+                        await shutdownPairedRuntimeBrowserClientHosts()
+                      }) ?? Promise.resolve()
                   },
                   {
                     name: 'paired-port-forwards',
@@ -204,13 +226,10 @@ function installWillQuitHandler(): void {
           // Backend-owned or early pre-store quit: avoid desktop-core chunks and keep any startup admission held until exit.
           markHostShuttingDown()
           stopNativeObserversAndTray(updateQuitInProgress)
-          if (browserManager) {
-            browserManager.setBrowserGuestStateChangedListener(null)
-            browserManager.setWindowPageRowChangedListener(null)
-            browserManager.setOffscreenTabOpener(null)
-            browserManager.setServerPagePopupPresenter(null)
-          }
-          coreTeardowns = [{ name: 'backend', promise: state.backend?.stop() ?? Promise.resolve() }]
+          coreTeardowns = [
+            { name: 'backend', promise: state.backend?.stop() ?? Promise.resolve() },
+            { name: 'browser-startup', promise: hub ?? Promise.resolve() }
+          ]
         }
         // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.
         const { teardownsFulfilled } = await finishQuitTeardown({
@@ -228,6 +247,9 @@ function installWillQuitHandler(): void {
           deadlineMs: quitTeardownDeadlineMs(updateQuitInProgress),
           // After the teardown, so they save every write it accepted; each never rejects.
           closeDataStores: async () => {
+            if (!hub) {
+              return
+            }
             const [
               { closeBrowserExtensionProfileDocumentStores },
               { closeBrowserExtensionProfileStateStore }

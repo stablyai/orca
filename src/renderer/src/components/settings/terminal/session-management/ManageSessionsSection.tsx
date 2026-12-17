@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import type { PtyManagementSession } from '../../../../../../preload/api/terminal/pty-management-api'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -26,6 +27,7 @@ type ConfirmKind = 'killOne'
 export function ManageSessionsSection(): React.JSX.Element {
   const t = useTranslate()
   const [sessions, setSessions] = useState<PtyManagementSession[]>([])
+  const [degraded, setDegraded] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(true)
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false)
   const [pendingKillSession, setPendingKillSession] = useState<PtyManagementSession | null>(null)
@@ -89,6 +91,7 @@ export function ManageSessionsSection(): React.JSX.Element {
         return result.sessions
       }
       setSessions(result.sessions)
+      setDegraded(result.degraded)
       return result.sessions
     } catch (err) {
       console.error('[manage-sessions] listSessions failed', err)
@@ -237,7 +240,20 @@ export function ManageSessionsSection(): React.JSX.Element {
           showManageSessionsButton={false}
           refreshRevision={attributionRefreshRevision}
         />
+        {degraded ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-status-warning-border bg-status-warning-background px-3 py-2 text-settings-detail text-status-warning-foreground"
+          >
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            {t(
+              'settings.terminal.manageSessions.degraded',
+              'New local shells will end when you quit Orca. Restart the daemon to restore persistent terminals.'
+            )}
+          </div>
+        ) : null}
         <ManageSessionsTable
+          degraded={degraded}
           sessions={sessions}
           hasLoadedOnce={hasLoadedOnce}
           sessionCount={sessionCount}

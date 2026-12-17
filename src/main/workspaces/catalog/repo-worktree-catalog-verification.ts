@@ -126,11 +126,16 @@ export function releaseCatalogWitness(observation: WorktreeCatalogObservation | 
   }
 }
 
+export type WorktreeCatalogPublication = {
+  success: WorktreeCatalogObservation | null
+  failure: WorktreeCatalogObservation | null
+  revision: number
+  announcedRevision?: number
+  observerId?: symbol
+}
+
 export function publishCatalogObservation(
-  entry: {
-    success: WorktreeCatalogObservation | null
-    failure: WorktreeCatalogObservation | null
-  },
+  entry: WorktreeCatalogPublication,
   observation: WorktreeCatalogObservation,
   plan: WorktreeCatalogFlightPlan,
   live: boolean,
@@ -142,6 +147,9 @@ export function publishCatalogObservation(
     if (live && (entry.failure?.startedAt ?? -1) <= observation.startedAt) {
       stampUnavailableRootFailure(entry.failure, observation)
       entry.failure = observation
+      if (isCurrent) {
+        entry.announcedRevision = undefined
+      }
     }
     return
   }
@@ -150,13 +158,21 @@ export function publishCatalogObservation(
     releaseCatalogWitness(observation)
     return
   }
-  releaseCatalogWitness(entry.success)
+  const previous = entry.success
+  releaseCatalogWitness(previous)
   entry.success = observation
   if (entry.failure && entry.failure.startedAt <= observation.startedAt) {
     entry.failure = null
   }
   if (isCurrent) {
-    plan.observed?.(observation)
+    // A newly registered runtime must be able to warm its first resolved snapshot.
+    const announce =
+      previous?.outcome.kind === 'rows' &&
+      entry.observerId === plan.observerId &&
+      entry.announcedRevision !== entry.revision
+    entry.observerId = plan.observerId
+    entry.announcedRevision = undefined
+    plan.observed?.(observation, announce)
   }
 }
 
@@ -182,8 +198,8 @@ export function isReusableFailure(
 }
 
 type Verification =
-  | { reuse: true }
-  | { reuse: false; probe: Promise<WorktreeAdminProbeResult> | null }
+  | { renew: 'confirmedAt' | 'timeoutReuseAt' }
+  | { renew: false; probe: Promise<WorktreeAdminProbeResult> | null }
 
 /** Whether a reader may take these rows as-is, without probing or scanning. */
 export function acceptable(
@@ -196,11 +212,12 @@ export function acceptable(
   }
   // Runtime verifier readers trust rows from their confirmation; desktop keeps its completion-timed
   // window, which a verifier answer can only extend.
+  const reusableAt = Math.max(observation.confirmedAt, observation.timeoutReuseAt ?? 0)
   const basis = !requirement.verifier
     ? observation.completedAt
     : requirement.kind === 'runtime'
-      ? observation.confirmedAt
-      : Math.max(observation.completedAt, observation.confirmedAt)
+      ? reusableAt
+      : Math.max(observation.completedAt, reusableAt)
   // A completion-timed reuse must not outlive the verifier's full-list ceiling, which runs from scan start.
   const withinCeiling =
     !requirement.verifier || now - observation.startedAt < requirement.verifier.ceilingMs
@@ -219,19 +236,19 @@ export async function verify(
     !observation.adminFingerprint ||
     now - observation.startedAt >= verifier.ceilingMs
   ) {
-    return { reuse: false, probe: null }
+    return { renew: false, probe: null }
   }
   const probe = verifier.probe()
   const current = await probe
   if (current === 'timeout') {
     // Unknown is not proof, but rescanning slow mounts on every read amplifies load (#19312).
     verifier.onUnknown?.('probe expired')
-    return { reuse: true }
+    return { renew: 'timeoutReuseAt' }
   }
   // A mismatching probe settled before the rescan, so it becomes that scan's fingerprint.
   return current.fingerprint !== null && observation.adminFingerprint === current.fingerprint
-    ? { reuse: true }
-    : { reuse: false, probe }
+    ? { renew: 'confirmedAt' }
+    : { renew: false, probe }
 }
 
 /**
@@ -253,11 +270,11 @@ export async function recertify(
     !observation.adminFingerprint ||
     now - observation.startedAt >= verifier.ceilingMs
   ) {
-    return { reuse: false, probe: null }
+    return { renew: false, probe: null }
   }
   const witness = plan.captureWitness()
   if (!witness) {
-    return { reuse: false, probe: null }
+    return { renew: false, probe: null }
   }
   const probe = verifier.probe({ fresh: true })
   const result = await probe
@@ -270,12 +287,12 @@ export async function recertify(
     // Re-arms a claim this capture started, so the trailing flight's own witness owns the pass.
     witness.release()
     // A settled mismatch precedes the rescan, so it becomes that scan's fingerprint.
-    return { reuse: false, probe }
+    return { renew: false, probe }
   }
   const replaced = observation.witness
   observation.witness = witness
   replaced?.release()
   // A flight's post-publish bookkeeping: roots registration stamps this witness's revision.
   plan.observed?.(observation)
-  return { reuse: true }
+  return { renew: 'confirmedAt' }
 }
