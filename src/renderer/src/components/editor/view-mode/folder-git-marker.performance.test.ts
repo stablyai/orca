@@ -19,6 +19,7 @@ vi.mock('@/store/folder-workspaces/folder-workspace-path-status-read', () => ({
 
 it('shares one missing marker read across editor remounts', async () => {
   const file = makeOpenFile({
+    id: '/plain/a.ts',
     filePath: '/plain/a.ts',
     relativePath: 'a.ts',
     worktreeId: folderWorkspaceKey('plain')
