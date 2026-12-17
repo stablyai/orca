@@ -4,9 +4,12 @@ import { makeTestBot } from '../bots/bot.test-fixture'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { LocalTurnUi } from '../local-connectors/turn-ui'
 import { LarkBridge } from './lark-bridge'
+import type { LarkReplyDrainer } from './lark-reply-drainer'
+import { settleLarkTurnEnd } from './lark-status-card-updater'
 import { recallAnsweredTurnCards, type LarkTurnContext } from './lark-status-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
@@ -794,5 +797,71 @@ describe('LarkBridge status card recall', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('does not block a fallback reply when clearing the OnIt reaction never settles', async () => {
+    const externalId = larkConversationExternalId(APP, 'oc_dm')
+    const turnUi = new LocalTurnUi<LarkTurnContext, string>({
+      removeStatus: async () => undefined
+    })
+    const slot = await turnUi.open({
+      accountId: APP,
+      externalId,
+      deliveryId: 'om_msg_0001',
+      existingStatusRef: 'om_card_1',
+      meta: {
+        appId: APP,
+        botName: 'Scout',
+        chatId: 'oc_dm',
+        isGroup: false,
+        inboundMessageId: 'om_msg_0001'
+      }
+    })
+    expect(await turnUi.joinSlot(slot, 'om_msg_0002')).toBe(true)
+
+    const clearGate = Promise.withResolvers<void>()
+    let clearStarted = false
+    const ackReactions = new ConnectorAckReactions<string>(async () => {
+      clearStarted = true
+      await clearGate.promise
+    })
+    ackReactions.track(APP, 'om_msg_0001', Promise.resolve('rx_1'), externalId)
+
+    const handleTurnEnded = vi.fn(async () => undefined)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleLarkTurnEnd only calls drain and handleTurnEnded
+    const drainer = {
+      drain: vi.fn(async () => undefined),
+      handleTurnEnded
+    } as unknown as LarkReplyDrainer
+
+    let settled = false
+    void settleLarkTurnEnd(
+      turnUi,
+      ackReactions,
+      drainer,
+      APP,
+      {
+        kind: 'turn-ended',
+        conversation: { source: 'lark', externalId },
+        worktreeId: 'ws-1',
+        paneKey: 'pane-1',
+        turnId: 1001,
+        answerDeliveryId: 'om_msg_0001',
+        stopReason: 'success',
+        lastAssistantMessage: 'Fallback answer',
+        at: 1_700_000_001_000
+      },
+      false,
+      1_700_000_001_000
+    ).then(() => {
+      settled = true
+    })
+
+    await vi.waitFor(() => expect(settled).toBe(true))
+    expect(handleTurnEnded).toHaveBeenCalledTimes(1)
+    expect(clearStarted).toBe(true)
+    expect(slot.deliveryIds).toEqual(['om_msg_0002'])
+
+    clearGate.resolve()
   })
 })
