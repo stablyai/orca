@@ -13,10 +13,10 @@ import {
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   CLAUDE_ACCOUNT_PIN_ENV,
-  CLAUDE_OAUTH_TOKEN_ENV,
   encodeClaudeAccountPin,
   type ClaudeAccountPin
 } from '../../../../shared/agent-accounts/claude/claude-account-pin'
+import { CLAUDE_AUTH_ENV_VARS } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import type {
   ClaudeSessionAccount,
   ClaudeSessionMoveRefusal,
@@ -34,7 +34,7 @@ const RESTART_REFUSALS: Record<AgentPaneRestartRefusal, ClaudeSessionMoveRefusal
   viewer_cannot_follow: 'busy',
   no_resume_command: 'no_session',
   busy: 'busy',
-  saved_layout_differs: 'restart_failed',
+  saved_layout_differs: 'busy',
   stop_failed: 'restart_failed',
   create_failed: 'restart_failed'
 }
@@ -44,20 +44,20 @@ const refused = (reason: ClaudeSessionMoveRefusal): ClaudeSessionMoveResult => (
   reason
 })
 
-/** A missing or expired System default login; one Orca cannot read, or a token the terminal's
- *  recorded launch env carries (a System default pin keeps it), is not refused. */
+/** A missing or expired System default login; one Orca cannot read, or an env login the
+ *  terminal's recorded launch env carries (a System default pin keeps it), is not refused. */
 async function claudeSystemDefaultNeedsSignIn(
   home: string | undefined,
   email: string | undefined,
   launchEnv: Record<string, string> | undefined
 ): Promise<boolean> {
-  const carriesToken = Object.entries(launchEnv ?? {}).some(
+  const authNames = new Set<string>(CLAUDE_AUTH_ENV_VARS)
+  const carriesLogin = Object.entries(launchEnv ?? {}).some(
     ([key, value]) =>
-      (process.platform === 'win32' ? key.toUpperCase() : key) === CLAUDE_OAUTH_TOKEN_ENV &&
-      value.trim() !== ''
+      authNames.has(process.platform === 'win32' ? key.toUpperCase() : key) && value.trim() !== ''
   )
   return (
-    !carriesToken &&
+    !carriesLogin &&
     !!home &&
     !!(await readClaudeSystemDefaultSignInIssue(home, email).catch(() => undefined))
   )
@@ -133,14 +133,15 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     if (!targetDir) {
       return refused('history_unreachable')
     }
-    if (
+    // Read again last before the stop: a sign-out during the awaits refuses rather than stops.
+    const systemDefaultSignedOut = async (): Promise<boolean> =>
       choice.pin.kind === 'system-default' &&
       (await claudeSystemDefaultNeedsSignIn(
         targetDir,
-        host.systemDefaultEmail,
+        this.freshClaudeHostFolders().systemDefaultEmail,
         pty.launchConfig?.agentEnv
       ))
-    ) {
+    if (await systemDefaultSignedOut()) {
       return refused('needs_sign_in')
     }
     if (!(await canReadClaudeTranscript(session, targetDir))) {
@@ -163,10 +164,16 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     const result = await this.restartAgentPaneInPlace(
       pty.ptyId,
       restart,
-      () => {
+      async () => {
         refusal = undefined
         const current = this.ptysById.get(pty.ptyId)
-        return Boolean(current?.connected && runsSession(current))
+        if (!current?.connected || !runsSession(current)) {
+          return false
+        }
+        if (await systemDefaultSignedOut()) {
+          refusal = 'needs_sign_in'
+        }
+        return refusal === undefined
       },
       // Last before the stop: the same conversation, outside Agent Teams, the pin's own folder still
       // signed in and inside its organization after the awaits, and a new turn only with consent.

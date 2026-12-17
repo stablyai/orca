@@ -342,7 +342,7 @@ describe('moveClaudeSessionToAccount', () => {
     expect(stopped).toEqual(['pty-1'])
   })
 
-  it('refuses a System default without a usable login before the stop, unless the terminal carries its own token', async () => {
+  it('refuses a System default without a usable login before the stop, unless the terminal carries its own', async () => {
     const a = managedAccount('account-a')
     const { runtime, stopped } = setupRuntime({
       accounts: [a],
@@ -354,13 +354,16 @@ describe('moveClaudeSessionToAccount', () => {
         }
       }
     })
-    vi.mocked(readClaudeSystemDefaultSignInIssue).mockResolvedValue('expired')
+    // Signed in at the call, signed out by the last check before the stop.
+    vi.mocked(readClaudeSystemDefaultSignInIssue)
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValue('expired')
     expect(
       await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
     ).toEqual({ ok: false, reason: 'needs_sign_in' })
     expect(stopped).toEqual([])
-    // A System default pin keeps the terminal's recorded token, which signs it in.
-    runtime.recordAgentEnv('pty-1', { CLAUDE_CODE_OAUTH_TOKEN: 'recorded-token' })
+    // A System default pin keeps the terminal's recorded env login, which signs it in.
+    runtime.recordAgentEnv('pty-1', { ANTHROPIC_AUTH_TOKEN: 'recorded-token' })
     expect(
       await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
     ).toEqual({ ok: true })
