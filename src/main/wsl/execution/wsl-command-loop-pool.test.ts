@@ -59,7 +59,7 @@ function fifos(...names: string[]): { paths: string[]; cleanup: () => void } {
   return { paths, cleanup: () => rmSync(dir, { recursive: true, force: true }) }
 }
 
-function poolWith(kinds: LoopKind[]) {
+function poolWith(kinds: LoopKind[], idleMs = 50) {
   let clock = 0
   const spawned: LoopKind[] = []
   const children: ChildProcessWithoutNullStreams[] = []
@@ -72,7 +72,7 @@ function poolWith(kinds: LoopKind[]) {
       return child
     },
     readyTimeoutMs: READY_TIMEOUT_MS,
-    idleMs: 50,
+    idleMs,
     retryBackoffMs: [1_000, 5_000],
     now: () => clock
   })
@@ -201,10 +201,22 @@ describeOnPosix('WSL command loop pool after a failed self-test', { timeout: 20_
   })
 
   it('probes with one loop again once every loop has died (a distro restart)', async () => {
-    const { pool, spawned, children } = poolWith(['answers', 'silent'])
+    // A long idle period, so the dead loop is retired by the next command, not by its idle timer.
+    const { pool, spawned, children } = poolWith(['answers', 'silent'], 60_000)
     expect(await output((await pool.run('echo a'))!)).toBe('a\n')
     children[0].kill()
     await once(children[0], 'close')
+    const wave = await Promise.all(Array.from({ length: 5 }, () => pool.run('true')))
+    expect(wave).toEqual([null, null, null, null, null])
+    expect(spawned).toEqual(['answers', 'silent'])
+  })
+
+  it('probes with one loop again after the last loop idled out (the distro may stop meanwhile)', async () => {
+    const { pool, spawned, children } = poolWith(['answers', 'silent'])
+    expect(await output((await pool.run('echo a'))!)).toBe('a\n')
+    // The idle timer ends the loop's stdin; its wsl.exe exits after it left the pool.
+    await once(children[0], 'close')
+    // Then the distro stops, and the next wave meets a cold boot.
     const wave = await Promise.all(Array.from({ length: 5 }, () => pool.run('true')))
     expect(wave).toEqual([null, null, null, null, null])
     expect(spawned).toEqual(['answers', 'silent'])

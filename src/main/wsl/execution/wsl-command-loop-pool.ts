@@ -67,9 +67,10 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
   // only starts inside run(), for a command that is about to start a wsl.exe anyway (E9).
   let retryAt = 0
   let transientFailures = 0
-  // Until a new loop passes its self-test (first use, after a failure, or once every loop has died,
-  // as on a distro restart) one command probes the guest and the rest run direct, so a cold boot
-  // costs one loop wsl.exe and one timeout, not one per command.
+  // Until a new loop passes its self-test (first use, after a failure, or once no live loop is
+  // left, whether it idled out or died with its distro) one command probes the guest and the rest
+  // run direct, so a cold boot costs one loop wsl.exe and one timeout, not one per command. The
+  // cost: the first wave after each idle period has one prober while the others run direct.
   let verified = false
   let selfTestsInFlight = 0
   // Counts new loops that passed their self-test; a failure from one started before the latest
@@ -106,8 +107,9 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
     loops.delete(loop)
     reserved.delete(loop)
     loop.end()
-    // Every loop gone dead (a distro stopped or restarted): the next boot may be cold again.
-    if (!loop.alive && ![...loops].some((other) => other.alive)) {
+    // No live loop left: nothing proves the guest any more, and it may stop (or restart) before the
+    // next command, so that one probes again. An idle retire ends a loop that is still alive.
+    if (![...loops].some((other) => other.alive)) {
       verified = false
     }
   }
