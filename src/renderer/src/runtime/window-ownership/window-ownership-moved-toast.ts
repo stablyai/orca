@@ -2,17 +2,46 @@ import { toast } from 'sonner'
 import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { translate } from '@/i18n/i18n'
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
+import { moveTabsToWindow, moveTabToNewWindow } from '@/lib/workspace/ownership/tab-window-moves'
 import {
+  claimWindowItems,
   currentWindowKey,
   getWindowOwnershipSnapshot,
   isWorkspaceOwnedByThisWindow,
+  releaseWindowItem,
+  releaseWindowItems,
   subscribeWindowOwnershipSnapshot,
   workspaceIdentityForRenderer,
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
+import type { OwnershipMoveFailedRetry } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { moveFailedMessage, resolveWorkspaceIdentityLabel } from './window-ownership-toast-labels'
+
+export async function retryUnsavedBrowserPageMove(retry: OwnershipMoveFailedRetry): Promise<void> {
+  const opts = { discardUnsavedBrowserPages: true } as const
+  if (retry.kind === 'release') {
+    await releaseWindowItem(retry.windowKey, retry.item, opts)
+    return
+  }
+  if (retry.kind === 'releaseItems') {
+    await releaseWindowItems(retry.items, opts)
+    return
+  }
+  if (retry.kind === 'claim') {
+    await claimWindowItems(retry.items, retry.target, opts)
+    return
+  }
+  const ref = workspaceRefForRenderer(retry.workspace)
+  if (retry.target === 'new-window') {
+    if (retry.tabIds.length > 0) {
+      await moveTabToNewWindow(ref, retry.tabIds[0], undefined, opts)
+    }
+    return
+  }
+  await moveTabsToWindow(ref, retry.tabIds, retry.target.windowKey, opts)
+}
 
 function activeWorkspaceIdentityOfStore(): WorkspaceIdentity | null {
   const state = useAppStore.getState()
@@ -123,6 +152,23 @@ export function registerWindowOwnershipMovedToast(unsubs: (() => void)[]): void 
   if (ownership.onMoveFailed) {
     unsubs.push(
       ownership.onMoveFailed((notice) => {
+        if (notice.reason === 'unsaved_browser_page' && notice.retry) {
+          const retry = notice.retry
+          toast.error(moveFailedMessage(notice), {
+            id: `window-move-failed:unsaved-browser-page:${currentWindowKey()}`,
+            duration: 10_000,
+            classNames: TRAILING_ACTIONS_CLASS_NAMES,
+            action: {
+              label: translate('window.ownership.moveAnywayAction', 'Move anyway'),
+              onClick: () => {
+                void retryUnsavedBrowserPageMove(retry).catch((error: unknown) => {
+                  console.warn('[ownership] Failed to force-move window:', error)
+                })
+              }
+            }
+          })
+          return
+        }
         toast.error(moveFailedMessage(notice))
       })
     )

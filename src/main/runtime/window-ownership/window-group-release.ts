@@ -8,7 +8,10 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
 import { moveBackCommand } from '../../../shared/window-ownership/window-group-layout-moves'
-import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
+import type {
+  OwnershipMoveFailedRetry,
+  TransferReason
+} from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import {
   claimedGroupsOf,
@@ -19,6 +22,7 @@ import {
   reportQuiesceTabsFailure,
   runCommit,
   moveSteps,
+  withClosingBrowserPageGuard,
   type CommitExtra,
   type Committed,
   type GroupTransferContext,
@@ -196,6 +200,7 @@ export async function executeGroupRelease(
     readonly item?: GroupWindowClaim
     readonly reason: TransferReason
     readonly skipQuiesce?: boolean
+    readonly discardUnsavedBrowserPages?: boolean
     readonly beforeCommit?: () => boolean
   }
 ): Promise<boolean> {
@@ -227,14 +232,25 @@ export async function executeGroupRelease(
     if (params.beforeCommit && !params.beforeCommit()) {
       return false
     }
+    const closesWindow = claimsOf().length === claimedGroupsOf(state, params.windowKey).length
+    const closingWindows = closesWindow ? new Set([params.windowKey]) : undefined
+    const retry: OwnershipMoveFailedRetry = {
+      kind: 'release',
+      windowKey: params.windowKey,
+      ...(params.item ? { item: params.item } : {})
+    }
     const held = params.skipQuiesce
       ? {
           byPty: new Map(),
           delivered: new Set<string>(),
           transfers: [],
-          failedSources: []
+          failedSources: [],
+          closingSources: new Set<string>()
         }
-      : await quiesceTabs(ctx, ws, tabsOf(), new Set())
+      : await quiesceTabs(ctx, ws, tabsOf(), new Set(), {
+          discardUnsavedBrowserPages: params.discardUnsavedBrowserPages,
+          closingWindows
+        })
     if (held.failedSources.length > 0) {
       finishHeld(ctx, held, held.transfers, false)
       reportQuiesceTabsFailure(
@@ -242,19 +258,31 @@ export async function executeGroupRelease(
         ws,
         ownerOfWorkspace(state, ws),
         held.transfers,
-        held.failedSources
+        held.failedSources,
+        retry
       )
       return false
     }
     // Read after quiesce: tabs closed or opened in the window meanwhile go with it.
     const claims = claimsOf()
     const tabIds = tabsOf()
-    const commitExtra: CommitExtra = params.beforeCommit
-      ? { beforeCommit: params.beforeCommit }
+    const guardedBeforeCommit = withClosingBrowserPageGuard(
+      ctx,
+      ws,
+      ownerOfWorkspace(state, ws),
+      held.closingSources,
+      {
+        discardUnsavedBrowserPages: params.skipQuiesce || params.discardUnsavedBrowserPages,
+        retry,
+        beforeCommit: params.beforeCommit
+      }
+    )
+    const commitExtra: CommitExtra = guardedBeforeCommit
+      ? { beforeCommit: guardedBeforeCommit }
       : {}
     let committed: Committed = { ok: false, code: 'commit_failed' }
     try {
-      if (params.beforeCommit && !params.beforeCommit()) {
+      if (guardedBeforeCommit && !guardedBeforeCommit()) {
         return false
       }
       // Unknown layout (a paired host offline) or empty groups: the claims drop and nothing moves.

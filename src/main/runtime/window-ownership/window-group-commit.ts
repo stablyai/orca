@@ -27,6 +27,7 @@ export {
   finishHeld,
   quiesceTabs,
   reportQuiesceTabsFailure,
+  withClosingBrowserPageGuard,
   type GroupTransferContext,
   type HeldInput,
   type QuiesceTabsFailure

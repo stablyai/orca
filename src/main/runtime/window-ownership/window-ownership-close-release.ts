@@ -105,6 +105,7 @@ export async function runReleaseWindowClaims(params: {
   readonly quiesceTimeoutMs: number
   readonly targetReadyTimeoutMs: number
   readonly groups?: WindowGroupOwnership
+  readonly discardUnsavedBrowserPages?: boolean
 }): Promise<void> {
   const { state, ports, windowKey, item, quiesceTimeoutMs, targetReadyTimeoutMs } = params
   if (params.groups?.isTabWindow(windowKey)) {
@@ -126,7 +127,8 @@ export async function runReleaseWindowClaims(params: {
       }
       return
     }
-    await params.groups.releaseNow(windowKey, item, 'release', false)
+    const { discardUnsavedBrowserPages: discard } = params
+    await params.groups.releaseNow(windowKey, item, 'release', false, undefined, discard)
     return
   }
   const claims = state.claimsByWindow.get(windowKey)
@@ -166,7 +168,9 @@ export async function runReleaseWindowClaims(params: {
     ports,
     mutate: (current) => releaseWindowClaims(current, windowKey, item),
     reason: 'release',
-    quiesceTimeoutMs
+    quiesceTimeoutMs,
+    discardUnsavedBrowserPages: params.discardUnsavedBrowserPages,
+    retry: { kind: 'release', windowKey, ...(item ? { item } : {}) }
   })
 }
 
@@ -177,6 +181,7 @@ export async function runReleaseWindowClaimItems(params: {
   readonly items: readonly WindowClaim[]
   readonly quiesceTimeoutMs: number
   readonly targetReadyTimeoutMs: number
+  readonly discardUnsavedBrowserPages?: boolean
 }): Promise<void> {
   const { state, ports, items, quiesceTimeoutMs, targetReadyTimeoutMs } = params
   if (items.length === 0) {
@@ -225,7 +230,9 @@ export async function runReleaseWindowClaimItems(params: {
     ports,
     mutate: (current) => releaseWindowClaimItems(current, items),
     reason: 'release',
-    quiesceTimeoutMs
+    quiesceTimeoutMs,
+    discardUnsavedBrowserPages: params.discardUnsavedBrowserPages,
+    retry: { kind: 'releaseItems', items }
   })
 }
 
@@ -258,7 +265,8 @@ export async function runWindowClosedTransfer(params: {
     beforeCommit,
     quiesceTimeoutMs,
     ...(skipQuiesce ? { skipQuiesceForWindows: new Set([windowKey]) } : {}),
-    skipCloseWindows: true
+    skipCloseWindows: true,
+    retry: { kind: 'release', windowKey }
   })
 }
 
@@ -271,7 +279,7 @@ export async function runGuardedWindowClosing(params: {
   readonly enqueueMutation: (task: () => Promise<void>) => Promise<void>
   readonly groups?: WindowGroupOwnership
 }): Promise<boolean> {
-  const { state, ports, windowKey, bounds, quiesceTimeoutMs, enqueueMutation, groups } = params
+  const { state, windowKey, enqueueMutation } = params
   if (windowKey === MAIN_WINDOW_KEY || state.frozenForQuit) {
     return true
   }
@@ -283,13 +291,8 @@ export async function runGuardedWindowClosing(params: {
   try {
     await enqueueMutation(async () => {
       transferred = await runWindowClosedTransfer({
-        state,
-        ports,
-        windowKey,
-        bounds,
-        quiesceTimeoutMs,
-        skipQuiesce: false,
-        groups
+        ...params,
+        skipQuiesce: false
       })
     })
     return transferred

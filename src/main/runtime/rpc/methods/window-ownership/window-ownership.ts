@@ -47,7 +47,8 @@ export const WINDOW_OWNERSHIP_METHODS = [
       const opts = {
         cause,
         ...(params.dropPoint ? { dropPoint: params.dropPoint } : {}),
-        ...(params.select !== undefined ? { select: params.select } : {})
+        ...(params.select !== undefined ? { select: params.select } : {}),
+        ...(params.discardUnsavedBrowserPages ? { discardUnsavedBrowserPages: true } : {})
       }
       if ('items' in params) {
         const parsedItems = params.items
@@ -106,14 +107,18 @@ export const WINDOW_OWNERSHIP_METHODS = [
         if (parsedItems.length !== params.items.length) {
           throw new Error('Invalid window claim item')
         }
-        await ctx.runtime.windowOwnership.releaseItems(parsedItems)
+        await ctx.runtime.windowOwnership.releaseItems(parsedItems, {
+          discardUnsavedBrowserPages: params.discardUnsavedBrowserPages
+        })
         return { ok: true }
       }
       const parsedItem = params.item ? parseWindowClaim(params.item) : undefined
       if (params.item && !parsedItem) {
         throw new Error('Invalid window claim item')
       }
-      await ctx.runtime.windowOwnership.release(params.windowKey, parsedItem ?? undefined)
+      await ctx.runtime.windowOwnership.release(params.windowKey, parsedItem ?? undefined, {
+        discardUnsavedBrowserPages: params.discardUnsavedBrowserPages
+      })
       return { ok: true }
     }
   }),
