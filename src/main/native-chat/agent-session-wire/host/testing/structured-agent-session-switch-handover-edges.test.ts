@@ -511,6 +511,30 @@ describe('send-bound in-chat switching edge invariants', () => {
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   })
 
+  it('switches away from an exited agent whose child work settled after its last turn', async () => {
+    let childWork: AgentChildWorkView[] = []
+    const current = await createRig({
+      hostDeps: {
+        statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork }
+      }
+    })
+    await current.settleAccepted(await current.workingSend(), 'running')
+    const { lifetime } = current.host.collaboratorsForTests()
+    await current.host.serialize(SESSION, () =>
+      lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+    )
+    childWork = [
+      childRecord({ id: 'bg-1', kind: 'agent', state: 'done', settledAt: HOST_TEST_NOW + 60_000 })
+    ]
+    const deliveries = current.dispatch.mock.calls.length
+    const pick = await current.send('Switch after stop', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(pick).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  })
+
   it('failed switch account lookup returns a typed agentSwitchFailed card with display names and no divider', async () => {
     const current = await createRig({
       hostDeps: {
