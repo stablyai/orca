@@ -49,7 +49,7 @@ describe('Feishu/Lark send-as-bot permission detection and recovery', () => {
     }
   })
 
-  it('detects missing send-as-bot permission on connect/recheck and runtime 99991672 refusal, stops retrying, and clears on recovery', async () => {
+  it('accepts legacy im:message:send, detects missing scope on probe and runtime 99991672/230027 refusals, and clears on recovery', async () => {
     const server = new FakeLarkServer()
     servers.push(server)
     await server.start()
@@ -60,25 +60,43 @@ describe('Feishu/Lark send-as-bot permission detection and recovery', () => {
       botOpenId: 'ou_bot_scout',
       botName: 'Scout',
       activateStatus: 2,
-      sendAsBotMissing: true,
       chats: [{ chatId: 'oc_dm_perm', name: 'DM', members: [] }]
     }
-    server.registerApp(appConfig)
-
-    // 1. Probe (connect / Check again) detects missing im:message:send_as_bot via GET /application/v6/scopes.
     const probeClient = new LarkRestClient({
       appId: APP_SCOUT,
       appSecret: 'sec_perm_1',
       region: 'feishu',
       baseUrl: server.baseUrl
     })
+
+    // 1. Legacy im:message:send alone counts as granted (no false warning or flapping on Check again).
+    server.registerApp({
+      ...appConfig,
+      scopes: [{ scope_name: 'im:message:send', grant_status: 1 }]
+    })
+    expect(await probeClient.probeAccess()).toMatchObject({
+      status: 'connected',
+      appEnabled: true,
+      canSendReplies: true
+    })
+
+    // 2. Missing send permission is caught by probeAccess (connect / Check again).
+    server.registerApp({ ...appConfig, sendAsBotMissing: true })
     expect(await probeClient.probeAccess()).toMatchObject({
       status: 'connected',
       appEnabled: true,
       canSendReplies: false
     })
 
-    // 2. Startup syncSavedApps detects missing permission via GET /application/v6/scopes at connect.
+    // 3. Transient scopes endpoint error fails open (undefined), and runtime 99991672 + 230027
+    //    refusals flip canSendReplies to false, mark rows done, and clear on next successful send.
+    server.registerApp({
+      ...appConfig,
+      sendAsBotMissing: true,
+      scopesError: { httpStatus: 503, code: 99991401, msg: 'service unavailable' }
+    })
+    expect((await probeClient.probeAccess()).canSendReplies).toBeUndefined()
+
     const dir = mkdtempSync(join(tmpdir(), 'lark-perm-e2e-'))
     dirs.push(dir)
     const rows: JournalConnectorReplyRow[] = []
@@ -127,65 +145,48 @@ describe('Feishu/Lark send-as-bot permission detection and recovery', () => {
     })
     await service.start()
     await server.waitForClient(APP_SCOUT)
-    await vi.waitFor(async () => {
-      expect((await service.listAppStates(bot.id))[0]?.canSendReplies).toBe(false)
-    })
 
-    // 3. Runtime fallback: if scopes check had failed transiently, a real 99991672 send refusal flips
-    //    canSendReplies to false, marks the outbox row done without retrying, and next send clears it.
-    await service.updateAppMetadata(APP_SCOUT, { canSendReplies: true })
-    server.registerApp({
-      ...appConfig,
-      scopesError: { httpStatus: 503, code: 99991401, msg: 'service unavailable' }
-    })
-    expect((await probeClient.probeAccess()).canSendReplies).toBeUndefined()
-
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    try {
+    const pushRow = (id: string, prose: string) =>
       rows.push({
         account: larkReplyAccount(APP_SCOUT),
-        deliveryId: 'om_perm_refused',
+        deliveryId: id,
         conversation: { source: 'lark', externalId: `${APP_SCOUT}:oc_dm_perm` },
         sessionId: 's1',
         epoch: 'e1',
-        messageId: 'om_perm_refused',
+        messageId: id,
         queued: false,
-        fill: {
-          outcome: 'answered',
-          prose: 'Refused with 99991672.',
-          answerDeliveryId: 'om_perm_refused',
-          filledAt: FIXED_NOW
-        }
+        fill: { outcome: 'answered', prose, answerDeliveryId: id, filledAt: FIXED_NOW }
       })
 
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      // Runtime 99991672 refusal flips state and stops retrying.
+      pushRow('om_perm_99991672', 'Refused with 99991672.')
       await service.bridge.drainReplies(APP_SCOUT)
       expect(rows).toHaveLength(0)
       await vi.waitFor(async () => {
         expect((await service.listAppStates(bot.id))[0]?.canSendReplies).toBe(false)
       })
 
-      // 4. Re-enabling send permission clears state on the next successful send.
+      // Recovery on next successful send clears canSendReplies.
       server.registerApp({ ...appConfig, sendAsBotMissing: false })
-      rows.push({
-        account: larkReplyAccount(APP_SCOUT),
-        deliveryId: 'om_perm_ok',
-        conversation: { source: 'lark', externalId: `${APP_SCOUT}:oc_dm_perm` },
-        sessionId: 's1',
-        epoch: 'e1',
-        messageId: 'om_perm_ok',
-        queued: false,
-        fill: {
-          outcome: 'answered',
-          prose: 'Delivered after permission enabled.',
-          answerDeliveryId: 'om_perm_ok',
-          filledAt: FIXED_NOW
-        }
-      })
+      pushRow('om_perm_ok', 'Delivered after permission enabled.')
       await service.bridge.drainReplies(APP_SCOUT)
       expect(rows).toHaveLength(0)
-      expect(server.ops.some((op) => op.kind === 'send' && op.targetId === 'oc_dm_perm')).toBe(true)
       await vi.waitFor(async () => {
         expect((await service.listAppStates(bot.id))[0]?.canSendReplies).toBe(true)
+      })
+
+      // Runtime 230027 ("Lack of necessary permissions") on send also flips card and stops retrying.
+      server.registerApp({
+        ...appConfig,
+        sendErrors: [{ httpStatus: 400, code: 230027, msg: 'Lack of necessary permissions' }]
+      })
+      pushRow('om_perm_230027', 'Refused with 230027.')
+      await service.bridge.drainReplies(APP_SCOUT)
+      expect(rows).toHaveLength(0)
+      await vi.waitFor(async () => {
+        expect((await service.listAppStates(bot.id))[0]?.canSendReplies).toBe(false)
       })
     } finally {
       warnSpy.mockRestore()

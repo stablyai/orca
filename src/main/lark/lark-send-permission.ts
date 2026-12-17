@@ -1,6 +1,5 @@
 // Checks Feishu/Lark send-as-bot permission (GET /open-apis/application/v6/scopes) and classifies
 // permanent outbound send refusals so the reply drainer stops retrying instead of looping forever.
-import type { LarkCard2 } from './lark-cards'
 import type { LarkAppCredential } from './lark-credential-store'
 import {
   asLarkNumber,
@@ -12,31 +11,26 @@ import {
   LarkApiError,
   type LarkRawRecord
 } from './lark-http-transport'
-import type { LarkRestClient } from './lark-rest-client'
-import type { LarkStateStore } from './lark-state-store'
-import { updateOrRecallStatusCard, type ClaimedLarkStatusCard } from './lark-status-cards'
 
-const SEND_AS_BOT_SCOPES = new Set(['im:message:send_as_bot', 'im:message'])
+// Per Feishu send-message docs, any one of these three tenant scopes allows sending as an app.
+const SEND_AS_BOT_SCOPES = new Set(['im:message:send_as_bot', 'im:message', 'im:message:send'])
+const SEND_SCOPE_IN_MSG = /(?:^|[\s,[\]('"])im:message(?::send(?:_as_bot)?)?(?:$|[\s,[\])'".])/
+const SEND_PATH = /^\/open-apis\/im\/v1\/messages(?:\/[^/]+\/reply)?$/
 
-// Documented Feishu/Lark send refusals that will not recover on retry:
-// 99991672/99991668/99991679 missing/denied scope; 230001 invalid chat/param; 230002 bot not in
-// chat; 230004/230006/230011 unavailable or withdrawn; 230013 user out of bot availability;
-// 230020/230027 chat dissolved or no send permission in chat.
-const PERMANENT_SEND_CODES = new Set([
-  99991672, 99991679, 99991668, 230001, 230002, 230004, 230006, 230011, 230013, 230020, 230027
-])
+// Documented non-permission send/reply refusals that can never recover on retry:
+// 230001 invalid request param; 230002 bot not in group; 230011 message recalled;
+// 230013 bot has no availability to user; 232009 chat already dissolved.
+const PERMANENT_SEND_CODES = new Set([230001, 230002, 230011, 230013, 232009])
 
 export type LarkSendOutcome = 'sent' | 'missing_permission'
 
 export function isLarkSendPermissionError(error: unknown): boolean {
-  if (!(error instanceof LarkApiError) || error.code !== 99991672) {
+  if (!(error instanceof LarkApiError)) {
     return false
   }
-  const msg = error.apiMessage.toLowerCase()
-  return (
-    msg.includes('im:message:send_as_bot') ||
-    (error.path.startsWith('/open-apis/im/v1/messages') && !msg.includes('im:message.group_msg'))
-  )
+  return error.code === 99991672
+    ? SEND_SCOPE_IN_MSG.test(error.apiMessage.toLowerCase())
+    : error.code === 230027 && SEND_PATH.test(error.path)
 }
 
 export function isLarkPermanentSendFailure(error: unknown): boolean {
@@ -45,8 +39,7 @@ export function isLarkPermanentSendFailure(error: unknown): boolean {
     !isLarkTransientError(error) &&
     !isLarkAuthError(error) &&
     !isLarkTokenExpiredError(error) &&
-    (error.httpStatus === 403 ||
-      error.httpStatus === 404 ||
+    (isLarkSendPermissionError(error) ||
       (error.code !== null && PERMANENT_SEND_CODES.has(error.code)))
   )
 }
@@ -56,8 +49,9 @@ export async function checkLarkSendAsBotPermission(client: {
   authedGet: (path: string) => Promise<LarkRawRecord>
 }): Promise<boolean | undefined> {
   try {
-    const raw = await client.authedGet('/open-apis/application/v6/scopes')
-    const scopes = asLarkRecord(raw.data)?.scopes
+    const scopes = asLarkRecord(
+      (await client.authedGet('/open-apis/application/v6/scopes')).data
+    )?.scopes
     if (!Array.isArray(scopes)) {
       return undefined
     }
@@ -76,17 +70,12 @@ export async function checkLarkSendAsBotPermission(client: {
   }
 }
 
-type SendPermissionHost = {
-  getRestClient: (appId: string) => { authedGet: (path: string) => Promise<LarkRawRecord> } | null
-  updateAppMetadata: (
-    appId: string,
-    patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret' | 'installationId'>>,
-    expected?: (existing: LarkAppCredential) => boolean
-  ) => Promise<LarkAppCredential | null>
-}
-
 export function recordLarkSendOutcome(
-  host: Pick<SendPermissionHost, 'updateAppMetadata'>,
+  updateMetadata: (
+    appId: string,
+    patch: { canSendReplies: boolean },
+    expected: (existing: LarkAppCredential) => boolean
+  ) => Promise<unknown>,
   app: LarkAppCredential | undefined,
   outcome: LarkSendOutcome
 ): void {
@@ -94,39 +83,11 @@ export function recordLarkSendOutcome(
   if (!app || (next ? app.canSendReplies !== false : app.canSendReplies === false)) {
     return
   }
-  void host.updateAppMetadata(
+  void updateMetadata(
     app.appId,
     { canSendReplies: next },
     (existing) => existing.installationId === app.installationId && existing.canSendReplies !== next
   )
-}
-
-/** Connect-time check: only persists when missing or clearing a previously missing state. */
-export async function recheckLarkSendPermission(
-  host: SendPermissionHost,
-  app: LarkAppCredential
-): Promise<void> {
-  const client = host.getRestClient(app.appId)
-  if (!client) {
-    return
-  }
-  try {
-    const granted = await checkLarkSendAsBotPermission(client)
-    if (granted === undefined) {
-      return
-    }
-    if (granted === false || (granted === true && app.canSendReplies === false)) {
-      await host.updateAppMetadata(
-        app.appId,
-        { canSendReplies: granted },
-        (existing) =>
-          existing.installationId === app.installationId &&
-          existing.canSendReplies === app.canSendReplies
-      )
-    }
-  } catch {
-    // Best-effort; runtime send refusal or Check again will catch it.
-  }
 }
 
 export async function runLarkOutboxSend(ctx: {
@@ -155,46 +116,4 @@ export async function runLarkOutboxSend(ctx: {
     await ctx.cleanup()
     return true
   }
-}
-
-export function trackDirectLarkSend(
-  promise: Promise<string | undefined>,
-  appId: string,
-  markdown: string,
-  recordSent: (sentId: string | undefined, text: string) => void,
-  onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
-): Promise<void> {
-  return promise
-    .then((sentId) => {
-      recordSent(sentId, markdown)
-      onSendOutcome?.(appId, 'sent')
-    })
-    .catch((err: unknown) => {
-      if (isLarkSendPermissionError(err)) {
-        onSendOutcome?.(appId, 'missing_permission')
-      }
-      console.warn('[lark-bridge] direct turn-end delivery failed', err)
-    })
-}
-
-export function buildLarkStatusCardUpdater(
-  client: LarkRestClient,
-  stateStore: LarkStateStore,
-  appId: string,
-  answerDeliveryId: string,
-  claimed: ClaimedLarkStatusCard | undefined
-): ((card: LarkCard2) => Promise<boolean>) | undefined {
-  if (!claimed) {
-    return undefined
-  }
-  return claimed.alreadyPatched
-    ? async () => {
-        await stateStore.flush({ throwOnError: true })
-        return true
-      }
-    : (card: LarkCard2) =>
-        updateOrRecallStatusCard(client, stateStore, appId, claimed.messageId, card, {
-          answerDeliveryId,
-          releaseClaim: claimed.release
-        })
 }

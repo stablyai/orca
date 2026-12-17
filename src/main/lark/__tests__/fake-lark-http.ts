@@ -2,7 +2,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   handleFakeHistoryHttp,
-  rejectMissingSendScope,
+  maybeRejectSendMessage,
   type FakeLarkListMessagesRequest
 } from './fake-lark-messages'
 
@@ -14,13 +14,21 @@ export type FakeLarkAppConfig = {
   activateStatus?: number
   groupMsgMissing?: boolean
   sendAsBotMissing?: boolean
+  scopes?: { scope_name: string; grant_status: number }[]
   scopesError?: { httpStatus: number; code: number; msg: string }
+  fileUploadErrors?: { httpStatus: number; code: number; msg: string }[]
   replyInThreadUnsupported?: boolean
   recalledMessageIds?: string[]
   reactionError?: { httpStatus: number; code: number; msg: string }
   deleteReactionError?: { httpStatus: number; code: number; msg: string }
   patchError?: { httpStatus: number; code: number; msg: string }
-  sendErrors?: { msgType?: string; httpStatus: number; code: number; msg: string }[]
+  sendErrors?: {
+    msgType?: string
+    httpStatus: number
+    code: number | null
+    msg: string
+    rawBody?: string
+  }[]
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
   chatMembersPageSize?: number
   chatMembersError?: { httpStatus: number; code: number; msg: string }
@@ -173,21 +181,11 @@ export function handleFakeLarkHttp(
       }
     })
   }
-  const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
-  if (
-    req.method === 'POST' &&
-    (path === '/open-apis/im/v1/messages' || replyMatch) &&
-    rejectMissingSendScope(app, res, sendJson)
-  ) {
-    return
-  }
   if (path === '/open-apis/im/v1/messages' && req.method === 'POST') {
     const data = readFakeRecord(body)
     const msgType = str(data.msg_type)
-    const errIdx = app.sendErrors?.findIndex((e) => !e.msgType || e.msgType === msgType) ?? -1
-    if (errIdx !== -1) {
-      const err = app.sendErrors!.splice(errIdx, 1)[0]!
-      return sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+    if (maybeRejectSendMessage(app, msgType, res, sendJson)) {
+      return
     }
     const messageId = state.nextMessageId('om_out')
     state.ops.push({
@@ -203,7 +201,11 @@ export function handleFakeLarkHttp(
       data: { message_id: messageId, chat_id: data.receive_id }
     })
   }
+  const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
   if (replyMatch && req.method === 'POST') {
+    if (maybeRejectSendMessage(app, undefined, res, sendJson, false)) {
+      return
+    }
     const data = readFakeRecord(body)
     if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
       return sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
@@ -291,18 +293,14 @@ export function handleFakeLarkHttp(
     })
     return sendJson(res, 200, { code: 0 })
   }
-  if (path === '/open-apis/im/v1/files' && req.method === 'POST') {
-    const fileKey = `file_v2_${state.uploads.length + 1}`
-    const nameMatch = /filename="([^"]+)"/.exec(body)
-    state.uploads.push({ fileName: nameMatch?.[1] ?? 'file', fileKey })
-    return sendJson(res, 200, { code: 0, data: { file_key: fileKey } })
-  }
   if (
     handleFakeHistoryHttp({
       app,
       path,
       method: req.method,
+      body,
       url: new URL(req.url ?? '/', state.baseUrl),
+      uploads: state.uploads,
       listMessagesRequests: state.listMessagesRequests,
       chatMemberRequests: state.chatMemberRequests,
       res,

@@ -16,12 +16,11 @@ import {
   type ActiveLarkTurnUi
 } from './lark-bridge-delivery'
 import { buildNoteCard } from './lark-cards'
-import { resolveLarkAnswerPresentation } from './lark-turn-progress'
+import { buildLarkStatusCardUpdater, resolveLarkAnswerPresentation } from './lark-turn-progress'
 import { larkReplyAccount } from './lark-message-text'
 import {
-  buildLarkStatusCardUpdater,
+  isLarkSendPermissionError,
   runLarkOutboxSend,
-  trackDirectLarkSend,
   type LarkSendOutcome
 } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
@@ -83,21 +82,15 @@ export class LarkReplyDrainer {
   }
 
   stop(): void {
-    this.drainTokens.clear()
-    this.again.clear()
-    for (const timer of this.retryTimers.values()) {
-      clearTimeout(timer)
-    }
-    this.retryTimers.clear()
-    this.retryAttempts.clear()
+    this.retryTimers.forEach((timer) => clearTimeout(timer))
+    ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) => m.clear())
   }
 
   clearApp(appId: string): void {
-    this.drainTokens.delete(appId)
-    this.again.delete(appId)
     clearTimeout(this.retryTimers.get(appId))
-    this.retryTimers.delete(appId)
-    this.retryAttempts.delete(appId)
+    ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) =>
+      m.delete(appId)
+    )
   }
 
   async drain(onlyAppId?: string): Promise<void> {
@@ -293,11 +286,20 @@ export class LarkReplyDrainer {
     const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
     if (target) {
       const uuid = localTurnReplyDeliveryId(externalId, event.turnId, event.at, markdown)
-      const send = deliverLarkAnswer(client, target, markdown, target.botName, {
+      await deliverLarkAnswer(client, target, markdown, target.botName, {
         replyInThreadDisabled,
         uuid
       })
-      await trackDirectLarkSend(send, appId, markdown, recordLarkSentReply, this.deps.onSendOutcome)
+        .then((sentId) => {
+          recordLarkSentReply(sentId, markdown)
+          this.deps.onSendOutcome?.(appId, 'sent')
+        })
+        .catch((err: unknown) => {
+          if (isLarkSendPermissionError(err)) {
+            this.deps.onSendOutcome?.(appId, 'missing_permission')
+          }
+          console.warn('[lark-bridge] direct turn-end delivery failed', err)
+        })
     }
   }
 

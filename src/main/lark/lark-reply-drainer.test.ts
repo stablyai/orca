@@ -287,27 +287,41 @@ describe('LarkReplyDrainer', () => {
     store.close()
   })
 
-  it('marks permanent Feishu refusals done without retrying, while retrying transient errors', async () => {
+  it('marks documented permanent Feishu refusals done and keeps retrying rate limits, file-upload scope refusals, and codeless 403/404', async () => {
     const server = new FakeLarkServer()
     await server.start()
-    const sendErrors: { httpStatus: number; code: number; msg: string }[] = [
-      {
-        httpStatus: 400,
-        code: 99991672,
-        msg: 'Access denied. One of the following scopes is required: [im:message:send_as_bot].'
-      },
-      { httpStatus: 400, code: 230002, msg: 'The bot can not be outside the group' },
-      { httpStatus: 400, code: 230001, msg: 'Your request contains an invalid request parameter' },
-      { httpStatus: 500, code: 99991401, msg: 'internal server error' }
-    ]
     server.registerApp({
       appId: APP,
       appSecret: 'sec_test_1',
       botOpenId: 'ou_bot_scout',
       botName: 'Scout',
-      sendErrors
+      sendErrors: [
+        {
+          httpStatus: 400,
+          code: 99991672,
+          msg: 'Access denied. One of the following scopes is required: [im:message:send_as_bot].'
+        },
+        { httpStatus: 400, code: 230027, msg: 'Lack of necessary permissions' },
+        { httpStatus: 400, code: 230002, msg: 'The bot can not be outside the group' },
+        { httpStatus: 400, code: 232009, msg: 'chat already dissolved' },
+        { httpStatus: 400, code: 230020, msg: 'This operation triggers the frequency limit.' },
+        { httpStatus: 403, code: null, msg: 'Forbidden', rawBody: '<html>Proxy 403</html>' },
+        { httpStatus: 404, code: null, msg: 'Not Found', rawBody: '<html>Proxy 404</html>' },
+        { httpStatus: 400, code: 230006, msg: 'bot ability is not activated' }
+      ],
+      fileUploadErrors: [
+        {
+          httpStatus: 400,
+          code: 99991672,
+          msg: 'Access denied. One of the following scopes is required: [im:resource].'
+        }
+      ]
     })
-    const answerRow = (id: string, chat: string): JournalConnectorReplyRow => ({
+    const answerRow = (
+      id: string,
+      chat: string,
+      prose = `Reply ${id}`
+    ): JournalConnectorReplyRow => ({
       account: larkReplyAccount(APP),
       deliveryId: id,
       conversation: { source: 'lark', externalId: `${APP}:${chat}` },
@@ -315,13 +329,19 @@ describe('LarkReplyDrainer', () => {
       epoch: 'e1',
       messageId: id,
       queued: false,
-      fill: { outcome: 'answered', prose: `Reply ${id}`, answerDeliveryId: id, filledAt: 1 }
+      fill: { outcome: 'answered', prose, answerDeliveryId: id, filledAt: 1 }
     })
+    const longProse = 'x'.repeat(26_000)
     const owed = [
-      answerRow('d_perm', 'oc_perm'),
-      answerRow('d_not_in_chat', 'oc_kicked'),
-      answerRow('d_bad_chat', 'oc_invalid'),
-      answerRow('d_transient', 'oc_ok')
+      answerRow('d_01_perm_99991672', 'oc_perm1'),
+      answerRow('d_02_perm_230027', 'oc_perm2'),
+      answerRow('d_03_not_in_chat', 'oc_kicked'),
+      answerRow('d_04_dissolved', 'oc_dissolved'),
+      answerRow('d_05_rate_230020', 'oc_rate'),
+      answerRow('d_06_proxy_403', 'oc_403'),
+      answerRow('d_07_proxy_404', 'oc_404'),
+      answerRow('d_08_bot_off', 'oc_off'),
+      answerRow('d_09_file_perm', 'oc_file', longProse)
     ]
     const sent = new Set<string>()
     const journal: ConnectorReplyJournal = {
@@ -358,18 +378,32 @@ describe('LarkReplyDrainer', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     try {
       await drainer.drain(APP)
-      // All three permanent refusals were marked done on first pass; only the 500 stays owed.
-      expect(sent.has(sentKey('d_perm'))).toBe(true)
-      expect(sent.has(sentKey('d_not_in_chat'))).toBe(true)
-      expect(sent.has(sentKey('d_bad_chat'))).toBe(true)
-      expect(sent.has(sentKey('d_transient'))).toBe(false)
-      expect(outcomes).toEqual(['missing_permission'])
+      // Documented permanent refusals are marked done immediately; only 99991672 + 230027 flip card.
+      expect(sent.has(sentKey('d_01_perm_99991672'))).toBe(true)
+      expect(sent.has(sentKey('d_02_perm_230027'))).toBe(true)
+      expect(sent.has(sentKey('d_03_not_in_chat'))).toBe(true)
+      expect(sent.has(sentKey('d_04_dissolved'))).toBe(true)
+      expect(outcomes).toEqual(['missing_permission', 'missing_permission'])
 
-      // Scheduled retry delivers the transient 500 row and reports 'sent'.
-      await vi.waitFor(() => expect(sent.has(sentKey('d_transient'))).toBe(true))
-      expect(outcomes).toEqual(['missing_permission', 'sent'])
-      expect(server.ops).toHaveLength(1)
-      expect(server.ops[0]?.targetId).toBe('oc_ok')
+      // Rate limit 230020, codeless 403/404, 230006, and file-upload 99991672 stay owed and retry.
+      for (const id of [
+        'd_05_rate_230020',
+        'd_06_proxy_403',
+        'd_07_proxy_404',
+        'd_08_bot_off',
+        'd_09_file_perm'
+      ]) {
+        expect(sent.has(sentKey(id))).toBe(false)
+      }
+
+      // Scheduled retry delivers all 5 retried rows cleanly.
+      await vi.waitFor(() => expect(sent.size).toBe(owed.length))
+      expect(server.ops.map((op) => op.targetId)).toContain('oc_rate')
+      expect(server.ops.map((op) => op.targetId)).toContain('oc_403')
+      expect(server.ops.map((op) => op.targetId)).toContain('oc_404')
+      expect(server.ops.map((op) => op.targetId)).toContain('oc_off')
+      expect(server.ops.map((op) => op.targetId)).toContain('oc_file')
+      expect(outcomes.at(-1)).toBe('sent')
     } finally {
       warnSpy.mockRestore()
       drainer.stop()

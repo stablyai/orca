@@ -1,5 +1,6 @@
 // Live turn-activity step tracking, bounded hash deduplication, and answer work-summary resolution.
 import type { ConnectorTurnActivityStep } from '../../shared/connectors/connector-turn-activity-contract'
+import type { LarkCard2 } from './lark-cards'
 import {
   LARK_MAX_EXACT_STEP_COUNT,
   LARK_STEP_TITLE_MAX_CHARS,
@@ -7,6 +8,9 @@ import {
   type LarkAnswerWorkSummary,
   type LarkCardStep
 } from './lark-progress-cards'
+import type { LarkRestClient } from './lark-rest-client'
+import type { LarkStateStore } from './lark-state-store'
+import { updateOrRecallStatusCard, type ClaimedLarkStatusCard } from './lark-status-cards'
 
 export type LarkTurnActivityState = {
   activityPhases?: string[]
@@ -191,4 +195,27 @@ export function resolveLarkAnswerPresentation(
       ? `${botName} · Took ${Math.max(1, Math.round(fill.tookMs / 1_000))}s`
       : botName
   return { footerText }
+}
+
+/** Builds the status-card in-place updater for a claimed Lark turn slot. */
+export function buildLarkStatusCardUpdater(
+  client: LarkRestClient,
+  stateStore: LarkStateStore,
+  appId: string,
+  answerDeliveryId: string,
+  claimed: ClaimedLarkStatusCard | undefined
+): ((card: LarkCard2) => Promise<boolean>) | undefined {
+  if (!claimed) {
+    return undefined
+  }
+  return claimed.alreadyPatched
+    ? async () => {
+        await stateStore.flush({ throwOnError: true })
+        return true
+      }
+    : (card: LarkCard2) =>
+        updateOrRecallStatusCard(client, stateStore, appId, claimed.messageId, card, {
+          answerDeliveryId,
+          releaseClaim: claimed.release
+        })
 }
