@@ -13,15 +13,18 @@ import type { EnrichedAgentHookEventPayload } from './server-types'
 import { respondAfterAgentToolPluginHooks } from '../tool-events/agent-tool-plugin-hooks'
 import { clearAgentToolCallInputs } from '../tool-events/agent-tool-input-cache'
 import { ClaudePermissionHookHolds } from './claude-permission-hook-hold'
+import { isLiveWaitingHookRow, WaitingHookLeaseTracker } from './waiting-hook-lease'
 
 export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServerRuntimeEnv {
   protected readonly claudeContinuations = new ClaudeSessionContinuationTracker()
   readonly claudeAgentViews = this.createClaudeAgentViews()
   protected readonly claudePermissionHooks = new ClaudePermissionHookHolds()
+  protected readonly waitingHookLeases = new WaitingHookLeaseTracker()
   private statusHookInitialization: Promise<void> | null = null
   private restoredOwnersChecked: Promise<void> = Promise.resolve()
 
   protected stopStatusHookLifecycle(): void {
+    this.waitingHookLeases.clearAll()
     this.claudeContinuations.requests.clear()
     this.claudeAgentViews.close()
     this.claudePermissionHooks.drain()
@@ -146,7 +149,44 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
         )
       }
     }
+    if (this.statusHooksEnabled) {
+      this.waitingHookLeases.sync(before, after, (paneKey) => {
+        void this.renewWaitingHookLease(paneKey)
+      })
+    } else {
+      this.waitingHookLeases.clearAll()
+    }
     return committed
+  }
+
+  private async renewWaitingHookLease(paneKey: string): Promise<void> {
+    const token = this.token
+    const generation = this.statusHookGeneration
+    const row = this.state.lastStatusByPaneKey.get(paneKey)
+    if (!this.statusHooksEnabled || !isLiveWaitingHookRow(row) || !this.paneHasLivePty(paneKey)) {
+      return
+    }
+    if ((await this.checkAgentPresence(paneKey)) === 'exited') {
+      return
+    }
+    if (
+      !row.agentPresence?.process &&
+      row.payload.agentType &&
+      this.terminalPaneLifecycle?.confirmProcessExit &&
+      (await this.terminalPaneLifecycle.confirmProcessExit(paneKey, row.payload.agentType)) === true
+    ) {
+      return
+    }
+    if (
+      !this.statusHooksEnabled ||
+      this.token !== token ||
+      this.statusHookGeneration !== generation ||
+      this.state.lastStatusByPaneKey.get(paneKey) !== row ||
+      !this.paneHasLivePty(paneKey)
+    ) {
+      return
+    }
+    this.refreshTerminalStatusEvidence(row, undefined, true, false, true)
   }
 
   setStatusHooksEnabled(enabled: boolean): void {
@@ -156,6 +196,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     this.claudeContinuations.requests.clear()
     this.statusHookGeneration += 1
     if (!enabled) {
+      this.waitingHookLeases.clearAll()
       clearAgentToolCallInputs()
       this.claudeAgentViews.release()
       this.flushStatusPersistSync()

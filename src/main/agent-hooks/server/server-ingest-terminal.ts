@@ -15,6 +15,8 @@ import {
   programStatusHookYieldEndsAt
 } from './program-status/hook-precedence'
 import { deferProgramStatusRecheck } from './program-status/program-status-recheck'
+import { resolvePreservedTerminalStatusFields } from './server-accepted-reply'
+import { canRenewProgramStatusHookLease } from './waiting-hook-lease'
 import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
 
 const PROGRAM_STATUS_FACET_REPUBLISH_MS = 250
@@ -147,6 +149,7 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       typeof event.terminalHandle === 'string' && event.terminalHandle.trim().length > 0
         ? event.terminalHandle.trim()
         : undefined
+    const leaseScope = { connectionId, tabId, worktreeId, terminalHandle }
     let mutationBefore: EnrichedAgentHookEventPayload | undefined
     const indexedPaneKey = terminalHandle
       ? this.getStatusPaneKeyForTerminalHandle(terminalHandle)
@@ -244,6 +247,13 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
         isAgentStatusHeldOpenByChildWork(previous.payload) &&
         previous.payload.subagents?.some((subagent) => subagent.state === 'working') === true)
     ) {
+      if (
+        !hookOwnsCommand &&
+        canRenewProgramStatusHookLease(previous, event, payload, leaseScope)
+      ) {
+        this.refreshTerminalStatusEvidence(previous, mutationBefore, true, false, true)
+        return
+      }
       if (previous && mutationBefore !== undefined) {
         this.commitStatusRowMutation(mutationBefore, previous)
         this.emitEnrichedStatus(previous)
@@ -278,26 +288,11 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       return
     }
     // Terminal status carries no provider session; retain eligible cached identity without treating unknown as a mismatch (#10630).
-    const claimedAgentType =
-      payload.agentType && payload.agentType !== 'unknown' ? payload.agentType : undefined
-    // A live agent's turn after `done` keeps its session (OSC 7501 reports hookless slash commands); a new run or an exited agent's resume-only row does not. Launch seeds are not completed turns.
-    const preservedProviderSession =
-      previous?.providerSession &&
-      (claimedAgentType === undefined || claimedAgentType === previous.payload.agentType) &&
-      (previous.payload.state !== 'done' ||
-        payload.state === 'done' ||
-        previous.observation?.origin === 'launch' ||
-        (!newRun && previous.providerSessionOnly !== true))
-        ? previous.providerSession
-        : undefined
-    // Without a new main-agent fact, preserve it only while the row's state and agent still match.
-    const preservedMainAgent =
-      payload.mainAgent ??
-      (previous?.payload.mainAgent &&
-      previous.payload.state === payload.state &&
-      (claimedAgentType === undefined || claimedAgentType === previous.payload.agentType)
-        ? previous.payload.mainAgent
-        : undefined)
+    const { preservedProviderSession, preservedMainAgent } = resolvePreservedTerminalStatusFields(
+      previous,
+      payload,
+      newRun
+    )
     // Terminal observations cannot establish prompt-sent telemetry.
     this.applyNormalizedStatus(
       {

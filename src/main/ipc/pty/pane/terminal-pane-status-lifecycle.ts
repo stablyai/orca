@@ -111,6 +111,17 @@ export function bindTerminalPaneStatusLifecycle(
         tab &&
         collectLeafIds(session.terminalLayoutsByTabId?.[parsed.tabId]?.root).includes(parsed.leafId)
       )
+    },
+    hasLivePty: (paneKey) => {
+      if (!runtime) {
+        return false
+      }
+      try {
+        const pane = runtime.resolveTerminalPane(paneKey)
+        return Boolean(pane.ptyId && pane.connected)
+      } catch {
+        return false
+      }
     }
   })
   agentHookServer.pruneUnplacedPanes()

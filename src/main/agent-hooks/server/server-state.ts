@@ -66,7 +66,21 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     isStopping(paneKey: string): boolean
     isReversibleStop(ptyId: string, incarnationId?: string): boolean
     isPlaced(row: EnrichedAgentHookEventPayload): boolean | undefined
+    hasLivePty?(paneKey: string): boolean
   } | null = null
+
+  protected livePtyChecker: ((paneKey: string) => boolean) | null = null
+
+  setLivePtyChecker(checker: ((paneKey: string) => boolean) | null): void {
+    this.livePtyChecker = checker
+  }
+
+  protected paneHasLivePty(paneKey: string): boolean {
+    if (this.terminalPaneLifecycle?.hasLivePty) {
+      return this.terminalPaneLifecycle.hasLivePty(paneKey)
+    }
+    return this.livePtyChecker?.(paneKey) ?? false
+  }
 
   setTerminalPaneLifecycle(
     lifecycle: NonNullable<AgentHookServerState['terminalPaneLifecycle']>
