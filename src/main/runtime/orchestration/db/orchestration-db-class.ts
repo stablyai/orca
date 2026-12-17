@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { OrchestrationDb } from './orchestration-db'
 import { orchestrationDbFile } from './orchestration-db-file'
@@ -19,12 +19,9 @@ export function orchestrationDbClassLoading(): Promise<unknown> | null {
   return loadedClass ? null : loadOrchestrationDbClass()
 }
 
-/** Whether a database file exists and its code has loaded. Hosts load that code before construction
- *  when the file exists; for a file appearing later this starts the load, for the next caller. */
-export function orchestrationDbFileReady(dbPath: string): boolean {
-  if (!existsSync(dbPath)) {
-    return false
-  }
+/** Whether the database code has loaded. Hosts load it before construction when a database file
+ *  exists; for a file appearing later this starts the load, for the next caller. */
+export function orchestrationDbClassLoaded(): boolean {
   if (!loadedClass) {
     void loadOrchestrationDbClass().catch(() => undefined)
   }
@@ -78,7 +75,19 @@ export async function loadOrchestrationDbClassIfPresent(
   store: { getBots?: () => readonly unknown[] },
   userDataPath: string = getAppEnvironment().getPath('userData')
 ): Promise<void> {
-  if ((store.getBots?.().length ?? 0) > 0 || existsSync(orchestrationDbFile(userDataPath))) {
+  if (
+    (store.getBots?.().length ?? 0) > 0 ||
+    (await fileExists(orchestrationDbFile(userDataPath)))
+  ) {
     await loadOrchestrationDbClass()
+  }
+}
+
+async function fileExists(path: string): Promise<boolean> {
+  try {
+    await access(path)
+    return true
+  } catch {
+    return false
   }
 }

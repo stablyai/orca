@@ -398,6 +398,7 @@ describe('opaque Slack thread consumers', () => {
     const runtime = {
       ensureStructuredAgentSessionHost: async () => {},
       getOrchestrationDb: () => currentDb,
+      getExistingOrchestrationDb: () => currentDb,
       getExternalConversationSeam: () => ({ replyTarget: () => currentTarget }),
       bots: { list: () => [] }
     } as unknown as OrcaRuntimeService

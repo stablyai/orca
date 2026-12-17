@@ -11,6 +11,7 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import type { Bot } from '../../../shared/bot-types'
 import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { whenOrchestrationDbClassLoads } from '../../runtime/orchestration/db/orchestration-db-class'
 import {
   replaceWrappedDispatchCapabilities,
   stringifyRedactedPayload
@@ -243,27 +244,29 @@ export function createRuntimeTerminalBlockedNotifier(
   },
   listAutomations: () => readonly Pick<Automation, 'id' | 'name' | 'bot'>[]
 ) {
-  return (run: AutomationRun, blockedReason: string, error: string): void => {
-    try {
-      const automation = listAutomations().find((entry) => entry.id === run.automationId)
-      const recipient = resolveAutomationRunNoticeRecipient(
-        run,
-        automation,
-        runtime.bots?.list() ?? []
-      )
-      if (!recipient) {
-        return
+  return (run: AutomationRun, blockedReason: string, error: string): void =>
+    // A profile's first notice can come before the database code loads; nothing retries this one.
+    whenOrchestrationDbClassLoads(() => {
+      try {
+        const automation = listAutomations().find((entry) => entry.id === run.automationId)
+        const recipient = resolveAutomationRunNoticeRecipient(
+          run,
+          automation,
+          runtime.bots?.list() ?? []
+        )
+        if (!recipient) {
+          return
+        }
+        notifyAutomationRunTerminalBlocked(
+          runtimeNoticeDeps(runtime),
+          recipient,
+          run,
+          automation?.name ?? run.title,
+          blockedReason,
+          error
+        )
+      } catch (notifyError) {
+        console.warn('[automations] failed to notify terminal blocked run', run.id, notifyError)
       }
-      notifyAutomationRunTerminalBlocked(
-        runtimeNoticeDeps(runtime),
-        recipient,
-        run,
-        automation?.name ?? run.title,
-        blockedReason,
-        error
-      )
-    } catch (notifyError) {
-      console.warn('[automations] failed to notify terminal blocked run', run.id, notifyError)
-    }
-  }
+    })
 }

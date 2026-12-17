@@ -23,6 +23,17 @@ export const AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/structured-sessions/structured-agent-session.ts'
 ] as const
 
+// The database class and the services an existing database starts at boot; inside
+// packed-backend-lazy-bots they would also load every bot, agent and connector module.
+export const PACKED_BACKEND_ORCHESTRATION_DB_CHUNK = 'packed-backend-lazy-orchestration-db'
+export const ORCHESTRATION_DB_ROOT_SUFFIXES = [
+  '/src/main/runtime/orchestration/db/orchestration-db.ts',
+  '/src/main/runtime/orchestration/federation/runtime-orchestration-federation.ts',
+  '/src/main/runtime/orchestration/federation/peer-mail/peer-mail-relay.ts',
+  '/src/main/runtime/orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-runner.ts',
+  '/src/main/runtime/orchestration/terminal-authority/release/stopped-worker-terminal-release.ts'
+] as const
+
 export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-foundation.ts',
   '/src/main/startup/main-process-ready-runtime.ts',
@@ -122,8 +133,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/updater/releases/updater-emergency-policy.ts',
   '/src/main/updater/releases/updater-release-policy.ts',
   // Helpers lazy-bots shares with workspace and remote; inside it they would load every bot module.
-  '/src/shared/concurrency/coalescing-keyed-runner.ts',
-  '/src/main/archive/ustar-entry-header.ts'
+  '/src/shared/concurrency/coalescing-keyed-runner.ts'
 ] as const
 
 // Core plugin startup + base IPC stay isolated from marketplace/skills/capture/misc lazy domains.
