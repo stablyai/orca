@@ -30,11 +30,13 @@ const heldBackgroundFences = new Map<string, Set<HeldBackgroundStopFence>>()
 // (a retry after an unverifiable read must not deploy into a terminating distro) until a confirm
 // proves it runs past that death, or a stop is noted (every fence then hears the stop itself).
 const unaskedDeaths = new Map<string, number>()
-const confirming = new Map<string, { diedAt: number; done: Promise<void> }>()
+const confirming = new Map<string, Promise<void>>()
 let unsubscribeStopNotes: (() => void) | null = null
 
 function forgetDeathsOnStopNotes(): void {
   unsubscribeStopNotes ??= onWslDistroGateNote((note) => {
+    // Any stop note clears the mark, a guest shell's own exit (shellExit) too: every held fence
+    // hears it, and later background reads wait out its settle window, so nothing relies on it.
     if (note.kind === 'stopped') {
       unaskedDeaths.delete(wslDistroHolderKey(note.distro))
     }
@@ -126,10 +128,10 @@ export async function assertBackgroundStillRunning(distro: string): Promise<void
     }
     let pending = confirming.get(key)
     if (!pending) {
-      const started = { diedAt, done: confirmRunningPastDeath(distro, key, diedAt) }
+      const started = confirmRunningPastDeath(distro, key, diedAt)
       pending = started
       confirming.set(key, started)
-      void started.done
+      void started
         .finally(() => {
           if (confirming.get(key) === started) {
             confirming.delete(key)
@@ -137,7 +139,8 @@ export async function assertBackgroundStillRunning(distro: string): Promise<void
         })
         .catch(() => {})
     }
-    await pending.done
+    // A read for an older death settles first; the loop then reads past a newer one, if marked.
+    await pending
   }
 }
 
@@ -171,6 +174,12 @@ function observeUnaskedDeath(distro: string, channel: RemoteCommandChannel): Rem
   channel.close = () => {
     asked = true
     close()
+  }
+  // Our own destroy (an operation abort) asks for the end; a failed write's destroy does not.
+  const destroy = channel.destroy.bind(channel)
+  channel.destroy = (error?: Error) => {
+    asked ||= error === undefined || error.name === 'AbortError'
+    return destroy(error)
   }
   const latch = (): boolean => (askedAtDeath ??= asked || channel.writableEnded)
   channel.once('end', latch)

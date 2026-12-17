@@ -18,7 +18,7 @@ import { resolveWslDistroName } from '../discovery/wsl-distro-registry-id'
 import type { WslHostConnector, WslHostReachability } from './wsl-host-connector-contract'
 import { readWslDistroOrcadPublicKey } from './wsl-host-ssh-orcad-conflict'
 import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
-import { whileBackgroundFenced } from '../orcad/wsl-orcad-connect-stop-fence'
+import { connectWslHostLiveness } from './wsl-host-liveness-connect'
 import type {
   WslOrcadConnection,
   WslOrcadConnectionDependencies
@@ -215,11 +215,7 @@ export function createWslHostConnector(options: {
           if (switchedOff) {
             throw new Error(switchedOff.message)
           }
-          // A no-boot connect holds a stop fence through its arm, so a terminate heard (or a
-          // wsl.exe it killed) after the deploy refuses the arm's reads and watch too (E9).
-          return noBoot
-            ? whileBackgroundFenced(distro, () => liveness.connect(distro, options))
-            : liveness.connect(distro, options)
+          return connectWslHostLiveness(liveness, distro, options, Boolean(noBoot))
         })
         .finally(() => {
           if (livenessConnects.get(key)?.promise === connected) {

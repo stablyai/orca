@@ -26,7 +26,10 @@ import {
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
 import { runAsWslUserAct } from '../discovery/wsl-user-act-scope'
-import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
+import {
+  WslDistroNotRunningError,
+  WslDistroUnverifiableConnectError
+} from './wsl-orcad-connection-errors'
 import { WslOrcadConnectionManager } from './wsl-orcad-connection'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
@@ -639,3 +642,122 @@ async function killDuringArm(
   await supervisor.dispose()
   return { ...run, published }
 }
+
+/** A supervisor whose background arm's rechecks the test answers, one by one. */
+function supervisedWithRechecks(distro: string) {
+  const connection: WslOrcadConnection = {
+    distro,
+    environmentId: `wsl:${distro}`,
+    localPort: 4000,
+    remotePort: 5000,
+    fullVersion: '1.0.0',
+    pid: 1,
+    linuxUser: null,
+    defaultLinuxUser: null,
+    pairingOffer: '',
+    deferredUpdate: null,
+    close: async () => {}
+  }
+  let clock = 0
+  let orcad = 'orcad-1'
+  const watches: { closes: number; exit: (code: number | null) => void }[] = []
+  const rechecks: PromiseWithResolvers<void>[] = []
+  let runningReads = 0
+  const supervisor = new WslOrcadLivenessSupervisor({
+    manager: {
+      ensure: async () => connection,
+      get: () => connection,
+      publish: () => {},
+      close: async () => {},
+      retireListener: async () => {}
+    },
+    readRunning: async () => {
+      runningReads += 1
+      return { status: 'confirmed', distros: [distro] }
+    },
+    readIdentity: async () => ({ distroInstance: 'boot-1', orcad }),
+    openWatch: async () => {
+      const watch = { closes: 0, exit: (_code: number | null) => {} }
+      watches.push(watch)
+      return {
+        signal: 'ready',
+        onExit: (listener) => {
+          watch.exit = listener
+        },
+        close: () => {
+          watch.closes += 1
+        },
+        proving: () => true
+      }
+    },
+    assertStillRunning: () => {
+      const recheck = Promise.withResolvers<void>()
+      rechecks.push(recheck)
+      return recheck.promise
+    },
+    collectCensus: async () => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+    hasUserVisibleWork: () => true,
+    deferUntilRunning: () => {},
+    monotonicNow: () => clock,
+    schedule: (delayMs, task) => {
+      let cancelled = false
+      if (delayMs < 30_000) {
+        queueMicrotask(() => {
+          if (!cancelled) {
+            clock += delayMs
+            task()
+          }
+        })
+      }
+      return { cancel: () => (cancelled = true) }
+    },
+    random: () => 0
+  })
+  return {
+    supervisor,
+    watches,
+    rechecks,
+    runningReads: () => runningReads,
+    replaceOrcad: () => {
+      orcad = 'orcad-2'
+    }
+  }
+}
+
+describe("a background arm's refused recheck", () => {
+  it("leaves a newer user connect's watch alone", async () => {
+    const run = supervisedWithRechecks('GenerationDistro')
+    await run.supervisor.connect('GenerationDistro')
+    // orcad was replaced: recovery reconnects and arms, holding at its recheck past the watch.
+    run.replaceOrcad()
+    run.watches[0].exit(1)
+    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
+    run.rechecks[0].resolve()
+    await vi.waitFor(() => expect(run.rechecks).toHaveLength(2))
+    // The user connects meanwhile and arms its own watch.
+    await run.supervisor.connect('GenerationDistro')
+    const userWatch = run.watches.at(-1)
+    // Recovery's held read then comes back unverifiable.
+    run.rechecks[1].reject(new WslDistroUnverifiableConnectError('GenerationDistro'))
+    await vi.waitFor(() => expect(run.runningReads()).toBeGreaterThan(0))
+    expect(userWatch?.closes).toBe(0)
+    await run.supervisor.dispose()
+  })
+
+  it('has a no-boot connect hand the server it deployed to a liveness verify', async () => {
+    const run = supervisedWithRechecks('NoBootArmDistro')
+    const connect = run.supervisor.connect('NoBootArmDistro', {
+      requireRunning: async () => true
+    })
+    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
+    run.rechecks[0].resolve()
+    await vi.waitFor(() => expect(run.rechecks).toHaveLength(2))
+    const reads = run.runningReads()
+    run.rechecks[1].reject(new WslDistroUnverifiableConnectError('NoBootArmDistro'))
+    await expect(connect).rejects.toBeInstanceOf(WslDistroUnverifiableConnectError)
+    // The refused arm dropped its watch, and liveness verifies rather than leave orcad unwatched.
+    expect(run.watches[0].closes).toBe(1)
+    await vi.waitFor(() => expect(run.runningReads()).toBeGreaterThan(reads))
+    await run.supervisor.dispose()
+  })
+})

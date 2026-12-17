@@ -71,25 +71,28 @@ export class WslOrcadLivenessSupervisor {
     // A no-boot connect is background work: its arm re-proves the distro runs, as recovery's does.
     const recheck = options.requireRunning ? this.deps.assertStillRunning : undefined
     let connection: WslOrcadConnection
+    let deployed = false
     try {
       connection = await this.deps.manager.ensure(entry.distro, options)
+      deployed = true
+      if (entry.generation === generation) {
+        entry.backoff.reset()
+        await this.arm(entry, connection, recheck)
+      }
     } catch (error) {
       // Rejected updates may leave the incumbent serving; keep it watched.
       const incumbent = this.deps.manager.get(entry.distro)
       if (isNoBootRefusal(error) && entry.generation === generation) {
-        // Arming would dial into the distro; liveness, not the refused poll, gives the verdict.
+        // Refused before arming, or by its arm past the deploy: liveness, not the refused poll,
+        // gives the verdict, so a server a refused arm left unwatched is verified, never orphaned.
         this.trigger(entry, { source: 'verify' })
-      } else if (incumbent && entry.generation === generation) {
+      } else if (incumbent && !deployed && entry.generation === generation) {
         await this.arm(entry, incumbent, recheck)
       }
       throw error
     }
-    if (entry.generation === generation) {
-      entry.backoff.reset()
-      await this.arm(entry, connection, recheck)
-      if (reportReady && entry.generation === generation) {
-        this.publish(entry, { state: 'ready', census: null })
-      }
+    if (reportReady && entry.generation === generation) {
+      this.publish(entry, { state: 'ready', census: null })
     }
     return connection
   }
@@ -158,17 +161,15 @@ export class WslOrcadLivenessSupervisor {
       distroInstance: identity?.distroInstance ?? null,
       orcad: identity?.orcad ?? null
     }
+    const watched = Boolean(entry.watch) || (await this.attachWatch(entry, connection)) === 'ready'
+    // The watch's probe may be what the terminate killed: then no watch, ready state, holder or
+    // backoff reset.
+    await recheckSupervisedArm(entry, recheck, generation)
     entry.state = 'ready'
     entry.verifyStreak = 0
-    const watched = Boolean(entry.watch) || (await this.attachWatch(entry, connection)) === 'ready'
-    // The watch's probe may be what the terminate killed: then no watch, holder or backoff reset.
-    await recheckSupervisedArm(entry, recheck)
     entry.backoff.noteReady(this.now())
     if (!watched) {
-      if (entry.generation === generation) {
-        this.scheduleVerify(entry)
-      }
-      return
+      return entry.generation === generation ? this.scheduleVerify(entry) : undefined
     }
     // A holder that took the previous orcad's idle release just before this launch is gone now.
     await ensureHolderQuietly(this.deps.ensureHolder, entry.distro)

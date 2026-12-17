@@ -121,6 +121,27 @@ describe("a background dial's exit", () => {
     }
   })
 
+  it('is no possible stop when our own abort destroyed it, but is when a failed write did', async () => {
+    reset(['stopped'])
+    const { gated, channels, fence } = gatedDials('DestroyDistro')
+    try {
+      const aborted = await gated.exec('bridge')
+      aborted.on('error', () => {})
+      aborted.destroy(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+      aborted.emit('exit', null, 'SIGTERM')
+      await gated.exec('bridge')
+      expect(reads.startedAfter).toEqual([])
+      const broken = channels[1]
+      broken.on('error', () => {})
+      // A write into a wsl.exe the terminate killed fails, and the stream destroys the channel.
+      broken.destroy(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }))
+      broken.emit('exit', 1, null)
+      await expect(gated.exec('bridge')).rejects.toBeInstanceOf(WslDistroNotRunningError)
+    } finally {
+      fence.dispose()
+    }
+  })
+
   it('makes the next dial prove the distro runs when it dies unasked', async () => {
     reset(['stopped'])
     const { gated, channels, fence } = gatedDials('UnaskedDistro')

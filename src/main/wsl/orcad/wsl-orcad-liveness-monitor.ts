@@ -149,17 +149,21 @@ export function scheduleSupervisedVerify(
 }
 
 /**
- * Recovery's arm re-proves its distro runs (a read the terminate killed returns before its stop
- * note); a refusal leaves it without the watch it may have just attached.
+ * A background arm re-proves its distro runs (a read the terminate killed returns before its stop
+ * note); a refusal leaves it without the watch it may have just attached, unless a newer connect
+ * (generation) owns that watch by now.
  */
 export async function recheckSupervisedArm(
   entry: Supervised,
-  recheck: ((distro: string) => Promise<void>) | undefined
+  recheck: ((distro: string) => Promise<void>) | undefined,
+  generation: number
 ): Promise<void> {
   try {
     await recheck?.(entry.distro)
   } catch (error) {
-    disarmSupervised(entry)
+    if (entry.generation === generation) {
+      disarmSupervised(entry)
+    }
     throw error
   }
 }
