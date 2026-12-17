@@ -15,6 +15,7 @@ import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-appr
 import {
   captureEditorGuestPng,
   capturePluginPanelPng,
+  editorCaptureAfterInputError,
   requireVerifiedCapture,
   settlePluginFrameGuest,
   withPaintingWhileHidden
@@ -71,10 +72,11 @@ const MAX_ERRORS = 20
 async function runEditorActs(
   acts: readonly PluginEditorShotAct[],
   target: { contents: WebContents; origin: { x: number; y: number }; scale: number },
-  guest: { host: WebContents; contents: WebContents } | undefined
+  guest: { host: WebContents; contents: WebContents } | undefined,
+  onInput: (acted: number) => void
 ): Promise<void> {
   let lastPoint: { x: number; y: number } | null = null
-  for (const act of acts) {
+  for (const [index, act] of acts.entries()) {
     if ('key' in act && guest) {
       // A canvas can keep focus to itself between acts, dropping later keys.
       await focusEditorGuestForKeys(guest.host, guest.contents, lastPoint)
@@ -84,6 +86,7 @@ async function runEditorActs(
     }
     for (const event of pluginEditorActInputEvents(act, target.origin, target.scale)) {
       target.contents.sendInputEvent(event)
+      onInput(index + 1)
     }
     await settlePluginFrameGuest(guest?.contents ?? target.contents)
   }
@@ -127,6 +130,7 @@ export async function shootPluginEditor(
     let wokeGuest: WebContents | undefined
     let shot: PluginEditorShotResult
     let ended: PluginViewReply | null = null
+    let acted = 0
     try {
       if (scratchDir) {
         await copyFile(filePath, shotPath)
@@ -194,7 +198,10 @@ export async function shootPluginEditor(
           guest
             ? { contents: guest, origin: { x: 0, y: 0 }, scale: 1 }
             : { contents, origin: drawn.rect, scale: contents.getZoomFactor() },
-          guest && { host: contents, contents: guest }
+          guest && { host: contents, contents: guest },
+          (count) => {
+            acted = count
+          }
         )
       }
       const image = guest
@@ -221,6 +228,11 @@ export async function shootPluginEditor(
         ...(acts ? { acted: acts.length } : {}),
         ...(scratchDir ? { copy: true as const } : {})
       }
+    } catch (error) {
+      if (params.inPlace && acted > 0) {
+        throw editorCaptureAfterInputError(acted)
+      }
+      throw error
     } finally {
       if (wokeGuest && !wokeGuest.isDestroyed()) {
         wokeGuest.setBackgroundThrottling(true)
@@ -235,7 +247,7 @@ export async function shootPluginEditor(
         await rm(scratchDir, { recursive: true, force: true })
       }
     }
-    requireVerifiedCapture(ended, 'editor', params.inPlace ? shot.acted : undefined)
+    requireVerifiedCapture(ended, 'editor', { inPlaceActions: params.inPlace ? acted : 0 })
     return shot
   })
 }

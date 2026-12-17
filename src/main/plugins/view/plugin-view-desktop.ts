@@ -290,7 +290,9 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
         if (!('png' in shot)) {
           return shot
         }
-        const { restored } = requireVerifiedCapture(ended, 'panel')
+        const { restored } = requireVerifiedCapture(ended, 'panel', {
+          panelActions: acts !== undefined
+        })
         // After --act: whether the panel's atoms were put back once the capture ended.
         return acts ? { ...shot, restored: restored === true } : shot
       })

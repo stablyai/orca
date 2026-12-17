@@ -8,30 +8,47 @@ import type {
 export function requireVerifiedCapture(
   ended: PluginViewReply | null,
   target: 'panel' | 'editor',
-  inPlaceActions = 0
+  effects: { inPlaceActions?: number; panelActions?: boolean } = {}
 ): Extract<PluginViewReply, { ok: true }> {
   if (!ended?.ok || !ended.surfaceVerified) {
-    if (inPlaceActions > 0) {
-      throw new PluginCliError(
-        'invalid_argument',
-        'Orca could not verify the screenshot after sending input to the original editor. Changes may already be saved.',
-        {
-          reason: 'capture_changed_after_input',
-          acted: inPlaceActions,
-          nextSteps: ['Inspect the open editor and the file on disk before repeating any actions.']
-        }
-      )
+    if (effects.inPlaceActions && effects.inPlaceActions > 0) {
+      throw editorCaptureAfterInputError(effects.inPlaceActions)
     }
+    const restored = ended?.ok ? (ended.restored ?? null) : null
+    const restoration = !effects.panelActions
+      ? ''
+      : restored === true
+        ? ' The panel state was restored.'
+        : restored === false
+          ? ' The panel state was not restored.'
+          : ' Orca could not confirm whether the panel state was restored.'
     throw new PluginCliError(
       'invalid_argument',
-      `Orca could not verify the ${target} stayed in place during capture.`,
+      `Orca could not verify the ${target} stayed in place during capture.${restoration}`,
       {
         reason: 'capture_changed',
-        nextSteps: [`Keep the ${target} open and in place, then retry.`]
+        ...(effects.panelActions ? { restored } : {}),
+        nextSteps: [
+          effects.panelActions && restored !== true
+            ? 'Inspect the current panel state before repeating any actions.'
+            : `Keep the ${target} open and in place, then retry.`
+        ]
       }
     )
   }
   return ended
+}
+
+export function editorCaptureAfterInputError(acted: number): PluginCliError {
+  return new PluginCliError(
+    'invalid_argument',
+    'Orca could not verify the screenshot after sending input to the original editor. Changes may already be saved.',
+    {
+      reason: 'capture_changed_after_input',
+      acted,
+      nextSteps: ['Inspect the open editor and the file on disk before repeating any actions.']
+    }
+  )
 }
 
 // Why 5 MiB: base64 of it still fits the 8 MiB frame remote Orca servers accept.
