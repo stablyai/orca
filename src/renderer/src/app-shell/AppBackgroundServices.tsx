@@ -6,9 +6,6 @@ import { SavedHostScopeWidenGate } from '../components/sidebar/worktree-list/lis
 import { RemoteHostBrowserControlNoticeHost } from '../components/browser-pane/remote-host-control/RemoteHostBrowserControlNoticeHost'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ActiveWorkspaceSyncGate } from './ActiveWorkspaceSyncGate'
-import { StructuredAgentSessionAttentionBridge } from '../components/native-chat/session/attention/StructuredAgentSessionAttentionBridge'
-import { StructuredAgentSessionStatusBridge } from '../components/native-chat/session/status/StructuredAgentSessionStatusBridge'
-import { NativeChatVisualGuestThemePublisher } from '../components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher'
 import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devices'
 import { useBotsEnabled } from '../lib/bot-catalog'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
@@ -39,6 +36,22 @@ const BotSlackIconsPublisher = lazy(() =>
     default: module.BotSlackIconsPublisher
   }))
 )
+// Headless native-chat projections reconcile from store state on mount, so they need not ship in the boot graph.
+const NativeChatVisualGuestThemePublisher = lazy(() =>
+  import('../components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher').then(
+    (module) => ({ default: module.NativeChatVisualGuestThemePublisher })
+  )
+)
+const StructuredAgentSessionStatusBridge = lazy(() =>
+  import('../components/native-chat/session/status/StructuredAgentSessionStatusBridge').then(
+    (module) => ({ default: module.StructuredAgentSessionStatusBridge })
+  )
+)
+const StructuredAgentSessionAttentionBridge = lazy(() =>
+  import('../components/native-chat/session/attention/StructuredAgentSessionAttentionBridge').then(
+    (module) => ({ default: module.StructuredAgentSessionAttentionBridge })
+  )
+)
 const AgentListVerdictPublisher = lazy(
   () => import('../components/activity/paired-clients/agent-list-verdict-publisher')
 )
@@ -64,7 +77,9 @@ export function AppBackgroundServices(): React.JSX.Element {
 
   return (
     <>
-      <NativeChatVisualGuestThemePublisher />
+      <LazyBackgroundService boundaryId="app.background.native-chat-visual-guest-theme">
+        <NativeChatVisualGuestThemePublisher />
+      </LazyBackgroundService>
       {workspaceSessionReady ? (
         <LazyBackgroundService boundaryId="app.background.workspace-port-scanner">
           <WorkspacePortScanner />
@@ -102,9 +117,13 @@ export function AppBackgroundServices(): React.JSX.Element {
           <AgentListVerdictPublisher />
         </LazyBackgroundService>
       ) : null}
-      <StructuredAgentSessionStatusBridge />
+      <LazyBackgroundService boundaryId="app.background.structured-session-status">
+        <StructuredAgentSessionStatusBridge />
+      </LazyBackgroundService>
       {/* Background chats have no mounted pane but still need completion attention. */}
-      <StructuredAgentSessionAttentionBridge />
+      <LazyBackgroundService boundaryId="app.background.structured-session-attention">
+        <StructuredAgentSessionAttentionBridge />
+      </LazyBackgroundService>
     </>
   )
 }

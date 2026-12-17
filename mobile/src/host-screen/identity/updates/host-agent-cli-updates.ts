@@ -19,6 +19,7 @@ import {
 import { PrioritySemaphore } from '../../../../../src/shared/concurrency/priority-semaphore'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { agentCliUpdateRun, agentCliUpdatesCheck } from './agent-cli-update-operations'
+import { followLostRuns } from './host-agent-cli-lost-runs'
 
 /** A computer's CLIs as Edit computer shows them; `done` keeps "Updated to" rows until the screen opens again. */
 export type HostAgentCliUpdates = AgentCliUpdateHost & {
@@ -156,7 +157,8 @@ function checkEntry(
         (lag) => (entry.updatedAt.get(lag.agent) ?? 0) <= sentAt
       )
       for (const [agent, row] of lost) {
-        if (entry.unanswered.get(agent) === row) {
+        // Still offered, the run may be going on; a later check reads how it ended.
+        if (entry.unanswered.get(agent) === row && !updates.some((u) => u.agent === agent)) {
           entry.unanswered.delete(agent)
         }
       }
@@ -251,6 +253,7 @@ export async function runHostAgentCliUpdate(
   }
   entry.client = client
   const target = entry.state.updates.find((u) => u.agent === agent)?.latestVersion ?? ''
+  entry.unanswered.delete(agent)
   writeRun(hostId, entry, agent, { phase: 'queued' })
   const release = await entry.slots.acquire(0)
   writeRun(hostId, entry, agent, { phase: 'running' })
@@ -265,8 +268,8 @@ export async function runHostAgentCliUpdate(
   ).finally(release)
   const settled = settleRun(hostId, entry, agent, result, target)
   if (late && settled) {
-    // The ceiling only means the answer is late: a check can already read the CLI, and a later
-    // answer from the host still decides the row unless something replaced it.
+    // The ceiling only means the answer is late: a later one from the host still decides the row
+    // unless something replaced it.
     markUnanswered(hostId, entry, client, agent, settled)
     void late.then((answer) => {
       if (entry.state.runs[agent] === settled) {
@@ -303,7 +306,7 @@ function settleAnswer(
   }
 }
 
-/** The host joins a run already going, so the check after a reconnect reads it once finished. */
+/** The run may still be going there; the check once it finishes settles the row. */
 function markUnanswered(
   hostId: string,
   entry: HostEntry,
@@ -312,11 +315,14 @@ function markUnanswered(
   row: AgentCliUpdateRun
 ): void {
   entry.unanswered.set(agent, row)
-  void checkEntry(hostId, entry, entry.client ?? client, true)
+  const recheck = () => void checkEntry(hostId, entry, entry.client ?? client, true)
+  followLostRuns(entry, client, recheck)
+  recheck()
 }
 
 /** Forgets a removed computer; a run still going settles into nothing. */
 export function forgetHostAgentCliUpdates(hostId: string): void {
+  entries.get(hostId)?.unanswered.clear()
   if (entries.delete(hostId)) {
     listeners.forEach((listener) => listener())
   }

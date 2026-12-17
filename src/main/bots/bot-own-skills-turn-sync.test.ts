@@ -86,6 +86,7 @@ describe('mid-chat own-skill copy sync on Windows Antigravity', () => {
       },
       chats: {
         sourcesAfter: async () => ({ places: [], urls: [] }),
+        latestTurn: async () => [],
         turnRanSince: async () => false
       },
       work: { turnNote: async () => null, handedOver: noop, turnEnded: noop },
