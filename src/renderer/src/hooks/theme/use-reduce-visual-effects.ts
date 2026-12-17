@@ -22,6 +22,9 @@ export function useReduceVisualEffects(enabled: boolean | undefined): boolean {
       if (root.classList.contains('window-hidden') === hidden) {
         return
       }
+      if (hidden) {
+        settlePendingExits()
+      }
       root.classList.toggle('window-hidden', hidden)
       if (!hidden) {
         finishRestoredAnimations()
@@ -47,7 +50,27 @@ export function useReduceVisualEffects(enabled: boolean | undefined): boolean {
   return reduce
 }
 
-// Removing animation:none restarts even completed dialog entrances. Keep only loops running.
+// Chromium can defer animationcancel until the next paint, leaving Radix modal locks in place.
+function settlePendingExits(): void {
+  if (typeof CSSAnimation === 'undefined') {
+    return
+  }
+  for (const animation of document.getAnimations()) {
+    const effect = animation.effect
+    if (
+      animation instanceof CSSAnimation &&
+      effect instanceof KeyframeEffect &&
+      effect.target?.getAttribute('data-state') === 'closed' &&
+      Number.isFinite(effect.getTiming().iterations)
+    ) {
+      effect.target.dispatchEvent(
+        new AnimationEvent('animationcancel', { animationName: animation.animationName })
+      )
+    }
+  }
+}
+
+// Restoring animation names restarts even completed dialog entrances. Keep only loops running.
 function finishRestoredAnimations(): void {
   if (typeof CSSAnimation === 'undefined') {
     return

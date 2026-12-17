@@ -258,8 +258,8 @@ export function useTabStripOverflowNavigation({
     updateTabStripOverflowState()
     recordScrollAnchor()
     return scheduleLayoutFrame(() => {
-      // A reveal later in this commit may have scrolled away from the end.
-      if (openedAtEnd || (keepEnd && stickToEndRef.current)) {
+      // A newer selection may have scrolled away before this frame.
+      if ((openedAtEnd || keepEnd) && stickToEndRef.current) {
         scrollToEnd()
       }
       updateTabStripOverflowState()
