@@ -80,7 +80,10 @@ describeOnPosix('a no-boot reconnect waiting on the install lock when the distro
     const user = manager.ensure(distro)
     // `wsl --terminate`: the no-boot connect's fence refuses every later command.
     noteWslDistroMayHaveStopped(distro)
+    const spawnsAtStop = spawns()
     await expect(reconnect).rejects.toBeInstanceOf(WslDistroNotRunningError)
+    // E9: the refused reconnect starts no wsl.exe after the stop.
+    expect(spawns()).toBe(spawnsAtStop)
     await expect(user).rejects.toThrow('user deploy ran')
     expect(deploys).toEqual(['no-boot', 'user'])
   })

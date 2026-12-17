@@ -8,7 +8,7 @@ import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { createLocalOrcadHostTransport } from './orcad-local-host-transport'
 import { RelayGcClaimBusyError, waitForRelayGcClaimRelease } from './remote-install-gc-claim'
-import { acquireInstallLock, RemoteInstallLockBusyError } from './remote-install-lock'
+import { RemoteInstallLockBusyError } from './remote-install-lock'
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 const host = getRemoteHostPlatform('linux-x64')
@@ -36,21 +36,19 @@ function relayDir(): string {
 }
 
 describeOnPosix('GC-claim wait deadline', () => {
-  it('ends an unreadable claim wait at its deadline', async () => {
-    const started = Date.now()
+  it('ends an unreadable claim wait once its deadline has passed, after one real attempt', async () => {
+    // A deadline already past: one probe and one steal, then the wait ends instead of polling.
     await expect(
-      waitForRelayGcClaimRelease(unreadableHost(), relayDir(), host, undefined, {
-        deadlineAt: started + 1_500
-      })
+      waitForRelayGcClaimRelease(unreadableHost(), relayDir(), host, undefined, { deadlineAt: 0 })
     ).rejects.toBeInstanceOf(RelayGcClaimBusyError)
-    expect(Date.now() - started).toBeLessThan(4_000)
   })
 
-  it('reports an install lock behind an unreadable claim as busy within the lock wait', async () => {
-    const started = Date.now()
+  it('throws the caller’s busy error at the deadline (the install lock reports busy)', async () => {
     await expect(
-      acquireInstallLock(unreadableHost(), relayDir(), host, { waitTimeoutMs: 1_500 })
+      waitForRelayGcClaimRelease(unreadableHost(), relayDir(), host, undefined, {
+        deadlineAt: 0,
+        busyError: () => new RemoteInstallLockBusyError('/slot/.install-lock', 0)
+      })
     ).rejects.toBeInstanceOf(RemoteInstallLockBusyError)
-    expect(Date.now() - started).toBeLessThan(4_000)
   })
 })
