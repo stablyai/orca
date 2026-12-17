@@ -7301,6 +7301,7 @@
               "9365b14a4e": "Nueva entrada",
               "3de9bf87fc": "Aún no hay modelo",
               "recentCombinedActivity": "Actividad combinada reciente de tokens de Claude, Codex, OpenCode y Muse.",
+              "usageUnavailableForDay": "No hay datos de uso disponibles para el {{day}}.",
               "statusScanning": "Exploración",
               "statusEnabled": "Activado",
               "statusOff": "Apagado",

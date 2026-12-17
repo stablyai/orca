@@ -8565,6 +8565,7 @@
               "statusEnabled": "Включено",
               "statusOff": "Выключено",
               "recentCombinedActivity": "Недавнее использование токенов Claude, Codex, OpenCode и Muse вместе.",
+              "usageUnavailableForDay": "Данные об использовании за {{day}} недоступны.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Токены: {{tokens}}",
               "sessionCount_one": "{{formatted}} сессия",
