@@ -116,9 +116,11 @@ function HarnessSwitcherBody({
   onClose,
   onNotePick,
   paneAgent,
-  onPaneChange
+  onPaneChange,
+  loadingAgents
 }: NativeChatHarnessSwitcherPopoverProps & {
   entries: AgentPickerEntry[]
+  loadingAgents?: number
   paneAgent: Agent | undefined
   onPaneChange: (agent: Agent) => void
 }): React.JSX.Element {
@@ -317,6 +319,7 @@ function HarnessSwitcherBody({
       inPopover
       effortDefault={false}
       agentDisabledReason={agentDisabledReason}
+      loadingAgents={loadingAgents}
       onPaneChange={onPaneChange}
       onSearchQueryChange={setSearchQuery}
       suppressEmptySearch={promptMatch !== null}
@@ -354,8 +357,8 @@ function ObservedHarnessSwitcherBody(
     onPaneChange: (agent: Agent) => void
   }
 ): React.JSX.Element {
-  const entries = useHarnessSwitcherEntries(props.harnessSwitch, props.paneAgent)
-  return <HarnessSwitcherBody {...props} entries={entries} />
+  const { entries, loadingAgents } = useHarnessSwitcherEntries(props.harnessSwitch, props.paneAgent)
+  return <HarnessSwitcherBody {...props} entries={entries} loadingAgents={loadingAgents} />
 }
 
 /** The launch picker as the composer's agent and model pick; mounted only while open. */
