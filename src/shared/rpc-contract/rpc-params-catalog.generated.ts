@@ -1075,6 +1075,7 @@ import { ContinueInterruptedParams } from './structured-agent-session/structured
 import {
   AttachParams,
   CancelParams,
+  ChatCloseParams,
   CreateParams,
   CreateSupportParams,
   OptionsParams,
@@ -1380,7 +1381,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.backgroundCommand': BackgroundCommandParams,
   'agentSession.cancel': CancelParams,
   'agentSession.cancelUsageLimitContinue': CancelUsageLimitContinueParams,
-  'agentSession.close': OptionsParams,
+  'agentSession.close': ChatCloseParams,
   'agentSession.commands': CommandsParams,
   'agentSession.continuationContext': ContinuationContextParams,
   'agentSession.continueInterrupted': ContinueInterruptedParams,

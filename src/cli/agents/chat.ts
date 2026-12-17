@@ -1,3 +1,7 @@
+import {
+  isOrcaSessionId,
+  parseOrcaSessionAddress
+} from '../../shared/agent-session/identity/orca-session-address'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -7,6 +11,32 @@ import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle
 type ChatRenameResult = { name: string | null; applied: boolean }
 
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
+  'chat close': async ({ flags, client, json }) => {
+    const value = getRequiredStringFlag(flags, 'session').trim()
+    const sessionId = parseOrcaSessionAddress(value) ?? (isOrcaSessionId(value) ? value : null)
+    if (!sessionId) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use --session with a chat ID from orca agent list.'
+      )
+    }
+    // A host without idle admission must reject this request, never execute its ordinary close.
+    const result = await client.call<{ ok: true; closed: true; sessionId: string }>(
+      'agentSession.close',
+      { idleSessionId: sessionId }
+    )
+    if (
+      result.result.ok !== true ||
+      result.result.closed !== true ||
+      result.result.sessionId !== sessionId
+    ) {
+      throw new RuntimeClientError(
+        'close_unconfirmed',
+        'Chat closure was not confirmed. Check the chat before trying again.'
+      )
+    }
+    printResult(result, json, (r) => `Closed chat ${r.sessionId}. Its history is still available.`)
+  },
   'chat rename': async ({ flags, client, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     // An empty --session must not fall back to this chat; the injected id is local-only.

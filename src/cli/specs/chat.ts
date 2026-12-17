@@ -3,6 +3,18 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 
 export const CHAT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['chat', 'close'],
+    summary: 'Stop an idle chat and close its tab, keeping history',
+    usage: 'orca chat close --session <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'session'],
+    notes: [
+      'Use a chat ID from orca agent list, with or without orca_session_id:. This never defaults to the calling chat.',
+      'Idle bot side chats can close too. Home Chats, working chats and chats waiting for an answer stay open.'
+    ],
+    examples: ['orca chat close --session <id> --json']
+  },
+
+  {
     path: ['chat', 'rename'],
     summary: 'Rename a chat tab',
     usage: 'orca chat rename [--session <id>] --name <text> [--json]',

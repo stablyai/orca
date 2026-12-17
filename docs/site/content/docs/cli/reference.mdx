@@ -323,9 +323,12 @@ orca bot chats open <chat-id> --bot <name> --json
 ```bash
 orca chat rename --session <sessionId> --name "Release notes" --json
 orca chat rename --name "Migrate auth"
+orca chat close --session <sessionId> --json
 ```
 
-Renames a chat tab, the same as renaming it by hand. `--session` takes the `sessionId` that `orca agent launch` prints. Run inside a chat, it defaults to that chat; with `--environment` it is required.
+Use `chat close` to stop one idle chat, including a bot side chat, and close its tab. The session ID is required, with or without the `orca_session_id:` prefix. Bot Home Chats, active turns and unanswered prompts are protected. Check the returned `sessionId` and `closed` flag. Session History and `orca agent read` keep the transcript.
+
+`chat rename` renames a chat tab, the same as renaming it by hand. `--session` takes the `sessionId` that `orca agent launch` prints. Run inside a chat, it defaults to that chat; with `--environment` it is required.
 
 ## Files
 
