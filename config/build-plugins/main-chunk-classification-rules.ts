@@ -40,6 +40,12 @@ export const WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES = [
   '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts'
 ] as const
 
+// @xterm/headless and the emulators built on it load with the first terminal; in node-daemon they would also load its relay code.
+export const TERMINAL_EMULATION_CHUNK = 'node-daemon-emulation'
+export const TERMINAL_EMULATION_ROOT_SUFFIXES = [
+  '/src/main/daemon/emulation/headless-emulator-entry.ts'
+] as const
+
 // Desktop IPC and commands that statically use the hub, outside the browser directory.
 export const DESKTOP_BROWSER_MODULE_PATHS = [
   '/src/main/browser-passwords/',
