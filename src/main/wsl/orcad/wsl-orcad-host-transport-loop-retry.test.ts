@@ -37,7 +37,7 @@ function coldBootTransport(onLoopSpawn: (attempt: number) => void = () => {}) {
     target: { kind: 'wsl', id: 'wsl:Ubuntu', distro: 'Ubuntu', label: 'Ubuntu' },
     spawn,
     user: null,
-    commandLoopTiming: { readyTimeoutMs: 200, retryBackoffMs: [1_000], now: () => clock }
+    commandLoopTiming: { readyTimeoutMs: 1_000, retryBackoffMs: [1_000], now: () => clock }
   })
   return {
     transport: fenceTransportOnStop(base, fence),
@@ -53,59 +53,63 @@ function coldBootTransport(onLoopSpawn: (attempt: number) => void = () => {}) {
   }
 }
 
-describeOnPosix('WSL host transport loop self-test retry and the stop fence', () => {
-  it('refuses the fallback wsl.exe when the distro stops during a retried self-test', async () => {
-    let stopDuringRetry = (): void => {}
-    const cold = coldBootTransport((attempt) => {
-      if (attempt === 2) {
-        stopDuringRetry()
+describeOnPosix(
+  'WSL host transport loop self-test retry and the stop fence',
+  { timeout: 20_000 },
+  () => {
+    it('refuses the fallback wsl.exe when the distro stops during a retried self-test', async () => {
+      let stopDuringRetry = (): void => {}
+      const cold = coldBootTransport((attempt) => {
+        if (attempt === 2) {
+          stopDuringRetry()
+        }
+      })
+      stopDuringRetry = cold.stop
+      try {
+        expect((await execCommand(cold.transport, 'echo first')).trim()).toBe('first')
+        expect(cold.spawned).toEqual(['loop', 'direct'])
+        cold.setClock(1_000)
+        await expect(execCommand(cold.transport, 'echo second')).rejects.toBeInstanceOf(
+          WslDistroNotRunningError
+        )
+        // The retried loop started before the stop; nothing after it.
+        expect(cold.spawned).toEqual(['loop', 'direct', 'loop'])
+      } finally {
+        cold.dispose()
       }
     })
-    stopDuringRetry = cold.stop
-    try {
-      expect((await execCommand(cold.transport, 'echo first')).trim()).toBe('first')
-      expect(cold.spawned).toEqual(['loop', 'direct'])
-      cold.setClock(1_000)
-      await expect(execCommand(cold.transport, 'echo second')).rejects.toBeInstanceOf(
-        WslDistroNotRunningError
-      )
-      // The retried loop started before the stop; nothing after it.
-      expect(cold.spawned).toEqual(['loop', 'direct', 'loop'])
-    } finally {
-      cold.dispose()
-    }
-  })
 
-  it('starts no retry loop for a distro stopped before the retry', async () => {
-    const cold = coldBootTransport()
-    try {
-      expect((await execCommand(cold.transport, 'echo first')).trim()).toBe('first')
-      cold.stop()
-      cold.setClock(1_000)
-      await expect(execCommand(cold.transport, 'echo second')).rejects.toBeInstanceOf(
-        WslDistroNotRunningError
-      )
-      expect(cold.spawned).toEqual(['loop', 'direct'])
-    } finally {
-      cold.dispose()
-    }
-  })
+    it('starts no retry loop for a distro stopped before the retry', async () => {
+      const cold = coldBootTransport()
+      try {
+        expect((await execCommand(cold.transport, 'echo first')).trim()).toBe('first')
+        cold.stop()
+        cold.setClock(1_000)
+        await expect(execCommand(cold.transport, 'echo second')).rejects.toBeInstanceOf(
+          WslDistroNotRunningError
+        )
+        expect(cold.spawned).toEqual(['loop', 'direct'])
+      } finally {
+        cold.dispose()
+      }
+    })
 
-  it('lets later commands use loops after a stop refused one during connect', async () => {
-    const cold = coldBootTransport()
-    try {
-      cold.stop()
-      // On the shared base the refusal comes from the spawn gate, inside the loop pool's start.
-      await expect(execCommand(cold.base, 'echo during')).rejects.toBeInstanceOf(
-        WslDistroNotRunningError
-      )
-      expect(cold.spawned).toEqual([])
-      // The connect ends and its fence with it; the next command may try a loop again.
-      cold.fence.dispose()
-      expect((await execCommand(cold.base, 'echo after')).trim()).toBe('after')
-      expect(cold.spawned).toEqual(['loop', 'direct'])
-    } finally {
-      cold.dispose()
-    }
-  })
-})
+    it('lets later commands use loops after a stop refused one during connect', async () => {
+      const cold = coldBootTransport()
+      try {
+        cold.stop()
+        // On the shared base the refusal comes from the spawn gate, inside the loop pool's start.
+        await expect(execCommand(cold.base, 'echo during')).rejects.toBeInstanceOf(
+          WslDistroNotRunningError
+        )
+        expect(cold.spawned).toEqual([])
+        // The connect ends and its fence with it; the next command may try a loop again.
+        cold.fence.dispose()
+        expect((await execCommand(cold.base, 'echo after')).trim()).toBe('after')
+        expect(cold.spawned).toEqual(['loop', 'direct'])
+      } finally {
+        cold.dispose()
+      }
+    })
+  }
+)

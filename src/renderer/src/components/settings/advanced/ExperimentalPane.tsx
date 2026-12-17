@@ -232,9 +232,7 @@ export function ExperimentalPane({
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
 
-        {optInOnlyExperimentRows.bunAotRuntime ? (
-          <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
-        ) : null}
+        <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
       </SettingsGroup>
 
       {hiddenExperimentalUnlocked ? <HiddenExperimentalGroup /> : null}
