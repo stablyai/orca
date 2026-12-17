@@ -86,6 +86,7 @@ it.runIf(process.platform === 'win32')(
   30_000
 )
 
+// The real daemon and child use two bounded shutdown attempts before cleanup.
 it('reports an unconfirmed quit after the daemon endpoint closes but its PID is still alive', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'orca-draining-daemon-'))
   const runtimeDir = daemonRuntimeDirFor(profile)
@@ -106,10 +107,17 @@ it('reports an unconfirmed quit after the daemon endpoint closes but its PID is 
     await server.start()
     await expect(
       // ast-grep-ignore: test-no-wall-clock -- The real daemon transport and child use this quit deadline.
-      stopLocalTerminalDaemonsForCompleteQuit(profile, Date.now() + 3_000)
+      stopLocalTerminalDaemonsForCompleteQuit(profile, Date.now() + 8_000)
     ).rejects.toThrow('Could not confirm the daemon exited after requesting shutdown')
     expect(endpointIsProvenDead(await probeSocketConnect(socketPath))).toBe(true)
     expect(child.exitCode).toBeNull()
+    expect(child.pid).toBeDefined()
+    if (child.pid !== undefined) {
+      await expect(
+        // ast-grep-ignore: test-no-wall-clock -- The unlinked daemon still has a real process to query.
+        stopLocalTerminalDaemonsForCompleteQuit(profile, Date.now() + 2_000, new Set([child.pid]))
+      ).rejects.toThrow('Could not confirm the daemon exited after requesting shutdown')
+    }
   } finally {
     identity.mockRestore()
     child.stdin.end()

@@ -272,6 +272,8 @@ export async function ensureLazyRelayClient(
 
 export const currentLazyRelayClient = () => adoptedClients.get(PROTOCOL_VERSION)
 
+export const lazyRelayHostClients = () => [...adoptedClients.values()]
+
 // Release only the captured host. A natural disconnect may already have dropped it.
 export function releaseCurrentLazyRelayClient(client: DaemonClient | undefined): void {
   const current = currentLazyRelayClient()

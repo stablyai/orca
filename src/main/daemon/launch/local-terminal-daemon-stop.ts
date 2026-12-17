@@ -25,7 +25,7 @@ import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 
 const KNOWN_PROTOCOLS: readonly number[] = [PROTOCOL_VERSION, ...PREVIOUS_DAEMON_PROTOCOL_VERSIONS]
 
-function profileRuntimeDirs(userDataPath: string): [string, string] {
+export function profileRuntimeDirs(userDataPath: string): [string, string] {
   const runtimeDir = daemonRuntimeDirFor(userDataPath)
   return [runtimeDir, relayRuntimeDirFor(runtimeDir)]
 }

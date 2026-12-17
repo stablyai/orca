@@ -55,6 +55,7 @@ export class DaemonClient {
   private connectingPromise: Promise<void> | null = null
   private connectionAttemptGeneration = 0
   private daemonIdentity: DaemonEndpointIdentity | null = null
+  private lastAuthenticatedDaemonPid: number | undefined
   private authenticatedStartKey: Buffer | null = null
   private daemonResizeModel: string | null | undefined
   private visibleProjectionSnapshots = false
@@ -77,17 +78,16 @@ export class DaemonClient {
     this.checkControlIdentity = opts.assertControlIdentity
   }
 
-  isConnected(): boolean {
-    return this.connected
-  }
+  isConnected = (): boolean => this.connected
 
   getDaemonIdentity(): DaemonEndpointIdentity | null {
     return this.daemonIdentity ? { ...this.daemonIdentity } : null
   }
 
-  getAuthenticatedConnectionGeneration(): number | null {
-    return this.daemonIdentity ? this.connectionGeneration : null
-  }
+  getLastAuthenticatedDaemonPid = (): number | undefined => this.lastAuthenticatedDaemonPid
+
+  getAuthenticatedConnectionGeneration = (): number | null =>
+    this.daemonIdentity ? this.connectionGeneration : null
 
   /** Purpose-separated key bound to this connection's authenticated daemon start. */
   deriveStartKey(purpose: string): { launchNonce: string; key: Buffer } | null {
@@ -196,6 +196,7 @@ export class DaemonClient {
       this.connected = true
       this.observedAuthenticatedDisconnect = false
       this.daemonIdentity = controlHello.identity
+      this.lastAuthenticatedDaemonPid = identity?.pid ?? this.lastAuthenticatedDaemonPid
       this.daemonResizeModel = controlHello.resizeModel
       this.visibleProjectionSnapshots = controlHello.visibleProjectionSnapshots
       this.disconnectArmed = true

@@ -197,7 +197,12 @@ export class DaemonRequestRouter {
         }
       }
       case 'shutdownIfIdle':
-        return answerShutdownIfIdle(this.options, clientId, request.id)
+        return answerShutdownIfIdle(
+          this.options,
+          clientId,
+          request.id,
+          request.payload?.stopProviderRelays === true
+        )
       case 'getSnapshot':
         return this.getSnapshot(request.payload)
       case 'getSize':

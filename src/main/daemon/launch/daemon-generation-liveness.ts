@@ -43,6 +43,10 @@ export function listDaemonPidFileProtocols(runtimeDir: string): number[] {
   }
 }
 
+export async function readDaemonPidFileProtocols(runtimeDir: string): Promise<number[]> {
+  return namedProtocols((await readDirNames(runtimeDir)) ?? [], PID_FILE_PATTERN)
+}
+
 async function probeDaemonEndpoint(
   socketPath: string,
   /** A cancelled caller gets no second probe. */

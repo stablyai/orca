@@ -10,6 +10,7 @@ import {
 } from '../protocol/daemon-protocol-version'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import { createDaemonProviderRelays } from '../provider-relay/daemon-provider-relays'
+import { stopProviderRelaysForCompleteQuit } from '../provider-relay/provider-relay-close-state'
 import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
 import { answerProviderRelayRequest } from '../provider-relay/provider-relay-requests'
 import { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
@@ -239,6 +240,15 @@ export class DaemonRelayServer {
       }
     }
     if (request.type === 'shutdownIfIdle') {
+      const requester = this.connections.get(clientId)
+      if (
+        request.payload?.stopProviderRelays === true &&
+        requester?.streamSocket &&
+        this.connections.size === 1 &&
+        this.connections.hasOnlyTransportsFor(requester)
+      ) {
+        await stopProviderRelaysForCompleteQuit(this.relays)
+      }
       const client = this.connections.get(clientId)
       const retiring =
         client !== undefined &&

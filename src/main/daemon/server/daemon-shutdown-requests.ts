@@ -1,4 +1,5 @@
 import type { DaemonRequestRouterOptions } from './daemon-request-router'
+import { stopProviderRelaysForCompleteQuit } from '../provider-relay/provider-relay-close-state'
 
 type ShutdownOptions = Pick<
   DaemonRequestRouterOptions,
@@ -27,11 +28,21 @@ export function daemonIdleExceptSessions(options: ShutdownOptions, clientId: str
 }
 
 /** A daemon still owning any terminal or chat agent never retires on request. */
-export function answerShutdownIfIdle(
+export async function answerShutdownIfIdle(
   options: ShutdownOptions,
   clientId: string,
-  requestId: string
-): { retiring: boolean } {
+  requestId: string,
+  stopProviderRelays = false
+): Promise<{ retiring: boolean }> {
+  if (
+    stopProviderRelays &&
+    options.connections.get(clientId)?.streamSocket &&
+    isSoleConnectedDaemonClient(options.connections, clientId) &&
+    options.admission.inFlight === 0 &&
+    options.host.listSessions().length === 0
+  ) {
+    await stopProviderRelaysForCompleteQuit(options.relays)
+  }
   const client = options.connections.get(clientId)
   const retiring =
     client !== undefined &&

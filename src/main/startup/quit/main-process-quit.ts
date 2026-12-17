@@ -2,11 +2,10 @@ import { app, dialog, type Event } from 'electron'
 import type { browserManager as BrowserManagerInstance } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
 import {
+  chooseCompleteQuit,
   clearHostQuitPending,
-  isCompleteQuitRequested,
   markHostQuitPending,
-  markHostShuttingDown,
-  requestCompleteQuit
+  markHostShuttingDown
 } from './host-shutdown-state'
 import {
   finishQuitTeardown,
@@ -41,12 +40,6 @@ import { explainIncompleteDaemonStop } from './quit-and-stop-all-sessions-prompt
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
-
-export function quitCompletely(): void {
-  // Keep the confirmed choice if the macOS update guard defers before-quit.
-  requestCompleteQuit()
-  app.quit()
-}
 
 export function abortMainProcessQuit(): void {
   clearHostQuitPending()
@@ -149,7 +142,6 @@ function installWillQuitHandler(): void {
     stopQuitService('keep-awake', () => state.agentAwakeService?.dispose())
     state.agentAwakeService = null
     const updateQuitInProgress = isQuittingForUpdate()
-    const completeQuit = isCompleteQuitRequested()
     const deadlineAt = Date.now() + quitTeardownDeadlineMs(updateQuitInProgress)
     const isBackendOwned = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode
     const hasDesktopCore = !isBackendOwned && Boolean(state.core.runtime || state.store)
@@ -165,11 +157,13 @@ function installWillQuitHandler(): void {
         .catch(() => {})
     }
     void (async () => {
+      let completeQuit = false
       let localDaemonsStopped = false
       try {
         const browserManagerMod =
           await import('../../browser/guest-lifecycle/manager/browser-manager').catch(() => null)
         const browserManager = browserManagerMod?.browserManager ?? null
+        completeQuit = await chooseCompleteQuit(deadlineAt)
         let coreTeardowns: NamedQuitTeardown[]
         if (hasDesktopCore) {
           const [browserBridgeMod, { beginDesktopCoreShutdown }] = await Promise.all([
@@ -221,16 +215,23 @@ function installWillQuitHandler(): void {
           markHostShuttingDown()
           stopNativeObserversAndTray(updateQuitInProgress, completeQuit)
           clearQuitBrowserWindowHandlers(browserManager)
-          const backendStop = state.backend?.stop() ?? Promise.resolve()
+          const daemonStop = completeQuit
+            ? import('../../daemon/launch/complete-quit-daemon-stop')
+            : null
+          const observedPids = daemonStop?.then(({ captureDesktopProfileDaemonPids }) =>
+            captureDesktopProfileDaemonPids()
+          )
+          const stopBackend = () => state.backend?.stop() ?? Promise.resolve()
+          const backendStop = observedPids
+            ? observedPids.then(stopBackend, stopBackend)
+            : stopBackend()
           coreTeardowns = [{ name: 'backend', promise: backendStop }]
-          if (completeQuit) {
+          if (daemonStop && observedPids) {
             coreTeardowns.push({
               name: 'daemon',
-              promise: backendStop.then(async () => {
-                const { stopDesktopProfileTerminalDaemons } =
-                  await import('../../daemon/launch/complete-quit-daemon-stop')
-                await stopDesktopProfileTerminalDaemons(deadlineAt)
-              })
+              promise: Promise.all([daemonStop, observedPids, backendStop]).then(([daemon, pids]) =>
+                daemon.stopDesktopProfileTerminalDaemons(deadlineAt, pids)
+              )
             })
           }
         }

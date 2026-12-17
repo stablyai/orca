@@ -25,7 +25,7 @@ import {
 import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
 import { mainProcessState as state } from '../main-process-state'
 import { appWindows, mainWindow } from '../../window/app-window-registry'
-import { quitCompletely } from '../quit/main-process-quit'
+import { confirmCompleteQuit, isHostQuitPending } from '../quit/host-shutdown-state'
 import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
 import { markUserQuitWindowClose } from '../../window/main-window/user-quit-window-close'
 import { isBlockingInstallDirAclRepairInFlight } from '../windows-install-permissions/windows-install-dir-acl-recovery'
@@ -245,14 +245,15 @@ export async function quitAfterRendererStoppedAllSessions(
     return false
   }
   stoppingAllSessionsWebContentsId = null
-  const { confirmNoDaemonSessionsRemain } = await import('../../ipc/pty/ipc/pty-management')
-  if (!(await confirmNoDaemonSessionsRemain())) {
-    console.warn('[quit] A terminal session is still listed after Kill all; staying open')
-    return false
-  }
+  const confirmed = await confirmCompleteQuit(async () => {
+    const { confirmNoDaemonSessionsRemain } = await import('../../ipc/pty/ipc/pty-management')
+    return confirmNoDaemonSessionsRemain()
+  })
   // Why reveal: the window may have been hidden while Kill all ran, and a quit-time save prompt must show.
-  quitFromSystemTray(quitCompletely)
-  return true
+  if (confirmed && !isHostQuitPending()) {
+    quitFromSystemTray(() => app.quit())
+  }
+  return confirmed
 }
 
 export function runUserInitiatedUpdateCheck(options?: UpdateCheckOptions): void {

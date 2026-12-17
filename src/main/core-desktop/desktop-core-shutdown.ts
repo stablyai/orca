@@ -6,6 +6,7 @@ import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
 import { markHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { killAllPty } from '../ipc/pty/provider/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
+import { knownTerminalDaemonPids } from '../daemon/launch/complete-quit-daemon-identities'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { botToolRelay } from '../bots/tool-relay/bot-tool-relay'
@@ -145,6 +146,10 @@ export function beginDesktopCoreShutdown(
   trigger: 'update' | 'quit',
   native: DesktopCoreShutdownNative
 ): NamedQuitTeardown[] {
+  const daemonStopDeadlineAt = native.daemonStopDeadlineAt
+  const observedDaemonPids = new Set(
+    daemonStopDeadlineAt === undefined ? [] : knownTerminalDaemonPids()
+  )
   const runtime = core.runtime
   // Include pane grids still inside their write burst in final save.
   const paneGridFlush = runtime?.flushPaneGrids() ?? null
@@ -197,20 +202,21 @@ export function beginDesktopCoreShutdown(
     runtime?.bots.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
   const browserJoins = native.retireBrowsers()
   const emulatorShutdown = runtime?.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
-  const daemonStopDeadlineAt = native.daemonStopDeadlineAt
-  // Warm detach must preserve relay state. Complete quit stops the relays themselves.
-  const daemonTeardown =
-    daemonStopDeadlineAt === undefined
-      ? Promise.all([
-          removalQuiescence,
-          providerRelayDetachesSettled(structuredAgentSessionShutdown)
-        ]).then(() =>
-          native.isDevParentShutdown() ? daemon.shutdownDaemon() : daemon.disconnectDaemon()
-        )
-      : import('../daemon/launch/complete-quit-daemon-stop').then(
-          ({ disconnectAndStopLocalTerminalDaemons }) =>
-            disconnectAndStopLocalTerminalDaemons(getCanonicalUserDataPath(), daemonStopDeadlineAt)
-        )
+  const daemonTeardown = Promise.all([
+    removalQuiescence,
+    providerRelayDetachesSettled(structuredAgentSessionShutdown)
+  ]).then(async () => {
+    if (daemonStopDeadlineAt === undefined) {
+      return native.isDevParentShutdown() ? daemon.shutdownDaemon() : daemon.disconnectDaemon()
+    }
+    const { disconnectAndStopLocalTerminalDaemons } =
+      await import('../daemon/launch/complete-quit-daemon-stop')
+    await disconnectAndStopLocalTerminalDaemons(
+      getCanonicalUserDataPath(),
+      daemonStopDeadlineAt,
+      observedDaemonPids
+    )
+  })
   const finalStore = profile.store
   const beginSshShutdownAndFinalSave = (removalStopped: boolean) => {
     // Mark SSH leases detached synchronously immediately before final flush; no await may separate mutation from save.
