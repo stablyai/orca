@@ -98,10 +98,13 @@ export class SshConnection extends SshConnectionAttempt {
   private fileTransferHost(): SshFileTransferHost {
     return {
       target: this.target,
+      connectionKey: this,
       usesSystemSshTransport: () => this.useSystemSshTransport,
+      getConnectGeneration: () => this.getConnectGeneration(),
       systemOperationSignal: () => this.systemOperationAbortController.signal,
       systemSshBuildArgsOptions: () => this.getSystemSshBuildArgsOptions(),
-      sftp: (signal) => this.sftp(signal)
+      sftp: (signal) => this.sftp(signal),
+      exec: (command, options) => this.exec(command, options)
     }
   }
 
@@ -172,7 +175,11 @@ export class SshConnection extends SshConnectionAttempt {
     this.cachedPassphrase = null
     this.cachedPassword = null
     this.credentialAbortController.abort()
-    this.client?.end()
+    try {
+      this.client?.destroy()
+    } catch {
+      /* best-effort socket teardown */
+    }
     this.client = null
     this.closeSessionTransports()
     this.reconnector.resetLadder()

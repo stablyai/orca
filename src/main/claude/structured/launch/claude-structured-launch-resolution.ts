@@ -85,6 +85,8 @@ export type ClaudeStructuredLaunchPartDeps = {
   cliFlags?: Pick<ClaudeCliFlagSupport, 'check'>
   /** This host's setting for suggested next prompts, read at each spawn; absent means off. */
   promptSuggestions?: () => boolean
+  /** This host's opt-in to background compaction, read at each spawn. */
+  backgroundCompaction?: () => boolean
   /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
   hasTranscript?: (input: {
     providerSessionId: string
@@ -207,7 +209,7 @@ export function claudeStructuredLaunchPart(
         leafUuid,
         providerSessionId,
         claudeConfigDir,
-        ephemeral: basis.toolFree
+        ephemeral: basis.readOnly !== null
       }))
     // Fixed homes can be checked before the final account-routing recheck.
     const resumedWithoutRouter =
@@ -226,7 +228,9 @@ export function claudeStructuredLaunchPart(
           {
             ...withClaudeArtifactChoice(base, sources.overlay, deps.artifactTool?.() ?? false),
             // The turn translator relies on Claude's authoritative idle frame when no result arrives.
-            [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1'
+            [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1',
+            CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP:
+              base.CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP ?? '1'
           },
           visuals?.visuals ?? null
         ),
@@ -292,6 +296,9 @@ export function claudeStructuredLaunchPart(
           deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown',
         continuesChain,
         readOnly: basis.readOnly,
+        ...(deps.backgroundCompaction !== undefined
+          ? { backgroundCompaction: deps.backgroundCompaction() }
+          : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(delivered.appBound ? { appBoundGrants: true as const } : {}),
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),

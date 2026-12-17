@@ -27,7 +27,7 @@ export function getMuseStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.museToggleDescription',
-      'Show Muse subscription quota from the Muse CLI.'
+      'Subscription quota from the Muse CLI.'
     )
   }
 }

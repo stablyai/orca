@@ -35,14 +35,19 @@ vi.mock('@/runtime/provider-accounts/ownership/use-active-account-owner', () => 
 vi.mock('@/attention/orca-window-foreground-focus', () => ({
   isOrcaWindowForegroundFocused: () => mocks.focused
 }))
-vi.mock('../../../store/index', () => ({
-  useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({
-      settings: mocks.settings,
-      statusBarVisible: mocks.statusBarVisible,
-      statusBarItems: mocks.statusBarItems,
-      runtimeEnvironments: []
-    })
+vi.mock('../../../store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({
+    get settings() {
+      return mocks.settings
+    },
+    get statusBarVisible() {
+      return mocks.statusBarVisible
+    },
+    get statusBarItems() {
+      return mocks.statusBarItems
+    },
+    runtimeEnvironments: []
+  }))
 }))
 
 const { useAccountOwnerUsage, useOwnerUsageRateLimits } =
