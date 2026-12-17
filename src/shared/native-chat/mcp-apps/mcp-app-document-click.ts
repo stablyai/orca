@@ -83,6 +83,7 @@ listen.call(window,'click',function(event){
     scope.abort();
     scope=new AbortController();
     stopped.delete(event);
+    first.delete(event);
     url=null;
     path=event.composedPath();
     link=path.find(function(node){return node.matches&&node.matches('a')&&hrefOf(node)!==null;});
@@ -90,14 +91,14 @@ listen.call(window,'click',function(event){
     var control=path.slice(0,path.indexOf(link)).some(function(node){
       return node.matches&&(node.matches('input,select,textarea,button')||node.matches('label')&&node.control);
     });
-    if(control)return;
+    if(control){guardStopped(link);return;}
     sample();
     observer=new MutationObserver(sample);
     observer.observe(link,{attributes:true});
     stopped.set(event,function(){sample();if(!event.defaultPrevented)guardStopped(link);});
     steps=path.slice(0,-1).reverse().concat(path);
-    if(root)follow(steps.indexOf(root)+1);
-    else first.set(event,function(){follow(0);});
+    var start=root?steps.indexOf(root)+1:0;
+    first.set(event,function(){follow(start);});
   }
   inside.set(event,enter);
   enter();
@@ -120,16 +121,19 @@ function afterCapture(event){
   var start=first.get(event);
   if(start)start();
 }
-function armCapture(){
-  window.removeEventListener('click',afterCapture,true);
-  listen.call(window,'click',afterCapture,true);
+function watchCapture(target){
+  function arm(){
+    target.removeEventListener('click',afterCapture,true);
+    listen.call(target,'click',afterCapture,true);
+  }
+  arm();
+  target.addEventListener=function(type){
+    listen.apply(this,arguments);
+    if(type!=='click'||this&&this!==target)return;
+    if(capturing&&capturing.currentTarget===target)afterInput(arm,0);
+    else arm();
+  };
 }
-armCapture();
-window.addEventListener=function(type){
-  listen.apply(this,arguments);
-  if(type!=='click'||this&&this!==window)return;
-  if(capturing&&capturing.eventPhase===Event.CAPTURING_PHASE)afterInput(armCapture,0);
-  else armCapture();
-};
+watchCapture(window);
 `
 }
