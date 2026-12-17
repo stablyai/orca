@@ -103,10 +103,15 @@ export class LarkRestClient {
   get baseUrl(): string {
     return this.transport.baseUrl
   }
-  lastErrors = (): LarkApiErrorRecord[] => this.transport.lastErrors()
-  getTenantAccessToken = (forceRefresh = false): Promise<string> =>
-    this.transport.getTenantAccessToken(forceRefresh)
-  authedGet = (path: string): Promise<LarkRawRecord> => this.transport.authedJson('GET', path)
+  lastErrors(): LarkApiErrorRecord[] {
+    return this.transport.lastErrors()
+  }
+  getTenantAccessToken(forceRefresh = false): Promise<string> {
+    return this.transport.getTenantAccessToken(forceRefresh)
+  }
+  authedGet(path: string): Promise<LarkRawRecord> {
+    return this.transport.authedJson('GET', path)
+  }
 
   async getBotInfo(): Promise<LarkBotInfo> {
     const raw = await this.transport.authedJson('GET', '/open-apis/bot/v3/info')
@@ -183,12 +188,8 @@ export class LarkRestClient {
       },
       input.pageToken
     )
-    const res = await this.transport.authedJson(
-      'GET',
-      `/open-apis/im/v1/messages?${q}`,
-      undefined,
-      input
-    )
+    const path = `/open-apis/im/v1/messages?${q}`
+    const res = await this.transport.authedJson('GET', path, undefined, input)
     return mapPageItems(asLarkRecord(res.data), (rec) => {
       const messageId = asLarkString(rec.message_id)
       if (!messageId) {
@@ -214,21 +215,16 @@ export class LarkRestClient {
   }
 
   async addReaction(messageId: string, emojiType: string): Promise<{ reactionId: string }> {
-    const res = await this.transport.authedJson(
-      'POST',
-      `/open-apis/im/v1/messages/${enc(messageId)}/reactions`,
-      {
-        reaction_type: { emoji_type: emojiType }
-      }
-    )
+    const path = `/open-apis/im/v1/messages/${enc(messageId)}/reactions`
+    const res = await this.transport.authedJson('POST', path, {
+      reaction_type: { emoji_type: emojiType }
+    })
     return { reactionId: asLarkString(asLarkRecord(res.data)?.reaction_id) ?? '' }
   }
 
   async deleteReaction(messageId: string, reactionId: string): Promise<void> {
-    await this.transport.authedJson(
-      'DELETE',
-      `/open-apis/im/v1/messages/${enc(messageId)}/reactions/${enc(reactionId)}`
-    )
+    const path = `/open-apis/im/v1/messages/${enc(messageId)}/reactions/${enc(reactionId)}`
+    await this.transport.authedJson('DELETE', path)
   }
 
   async uploadFile(input: {
@@ -308,10 +304,8 @@ export class LarkRestClient {
     appId: string = this.appId
   ): Promise<{ creatorId?: string; appName?: string } | null> {
     try {
-      const res = await this.transport.authedJson(
-        'GET',
-        `/open-apis/application/v6/applications/${enc(appId)}?lang=en_us`
-      )
+      const path = `/open-apis/application/v6/applications/${enc(appId)}?lang=en_us`
+      const res = await this.transport.authedJson('GET', path)
       const app = asLarkRecord(asLarkRecord(res.data)?.app)
       return app
         ? { creatorId: asLarkString(app.creator_id), appName: asLarkString(app.app_name) }
@@ -321,5 +315,7 @@ export class LarkRestClient {
     }
   }
 
-  probeAccess = (): Promise<LarkAccessProbeResult> => probeLarkAccess(this)
+  probeAccess(): Promise<LarkAccessProbeResult> {
+    return probeLarkAccess(this)
+  }
 }
