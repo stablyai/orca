@@ -11,7 +11,10 @@ import type { AgentSessionAttachParams, AttachedJournal } from './structured-age
 import type { JournalReplacementItem } from '../../agent-session-journal/context-epochs/journal-epoch-replacement'
 import { indexedCodexAdoptionPath } from '../../conversation-adoption/codex-indexed-adoption'
 import { prepareLegacyTranscriptImport } from '../../agent-session-journal/history-import/journal-legacy-import'
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { copyNativeChatScratchFolder } from '../../conversation-files/native-chat-scratch-folder-copy'
@@ -82,12 +85,15 @@ async function readAdoptedTranscript(
       options: { filePath, source, signal }
     })
   if (params.agent === 'codex' && adopt.source?.conversationStore) {
-    const head = await indexedCodexAdoptionPath(
-      adopt.source.conversationStore,
-      sessionId,
-      adopt.transcriptPath,
+    const head = await waitForPromiseWithSignal(
+      indexedCodexAdoptionPath(
+        adopt.source.conversationStore,
+        sessionId,
+        adopt.transcriptPath,
+        signal
+      ).catch(() => null),
       signal
-    ).catch(() => null)
+    )
     throwIfSignalAborted(signal)
     // The destination may have the continuation without its parents. Only a complete import can replace the original.
     if (head) {
