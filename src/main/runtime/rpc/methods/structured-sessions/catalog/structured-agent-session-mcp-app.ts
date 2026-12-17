@@ -1,5 +1,6 @@
 // An MCP App's document and requests; its server comes from the journal row the host captured, never the client.
 
+import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
 import {
   mcpAppLegacyRow,
   journalMcpApp,
@@ -121,7 +122,11 @@ const notAnApp = (): never => {
 }
 
 // Only HTML is needed beyond page one. Retain at most four bounded documents, never tool data.
-const pagedHtml = new Map<string, string>()
+const pagedHtml = new BoundedMap<string, string>({
+  maxEntries: 4,
+  maxBytes: 16 * 1024 * 1024,
+  sizeOf: (html) => html.length * 2
+})
 
 export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
   // A chat's viewers see its rows, not the apps' inputs and raw results, which a row bounds.
@@ -178,12 +183,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       }
       if (pageKey && htmlOffset !== undefined && app.revision) {
         const page = mcpAppDocumentPage(snapshot, app.revision, htmlOffset)
-        pagedHtml.delete(pageKey)
-        if (page.ok && htmlOffset + page.snapshot.html.length < snapshot.html.length) {
+        if (!page.ok || htmlOffset + page.snapshot.html.length === snapshot.html.length) {
+          pagedHtml.delete(pageKey)
+        } else if (html === undefined) {
           pagedHtml.set(pageKey, snapshot.html)
-          if (pagedHtml.size > 4) {
-            pagedHtml.delete(pagedHtml.keys().next().value!)
-          }
         }
         return page
       }

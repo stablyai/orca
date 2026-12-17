@@ -157,18 +157,22 @@ export async function hasSuccessfulMcpAppResult(app: AgentJournalMcpApp): Promis
   try {
     await store.whenWritten(app.snapshotPath)
     const call: unknown = JSON.parse(await readFile(app.snapshotPath, 'utf8'))
-    if (!isRecord(call) || call.cancelled || call.unavailable) {
-      return false
-    }
-    const { result } = call
-    return (
-      isRecord(result) &&
-      Array.isArray(result.content) &&
-      (result.isError === undefined || result.isError === false)
-    )
+    return !app.previewState && !app.cancelled && successfulCall(call)
   } catch {
     return false
   }
+}
+
+function successfulCall(call: unknown): boolean {
+  if (!isRecord(call) || call.cancelled || call.unavailable || call.preview) {
+    return false
+  }
+  const { result } = call
+  return (
+    isRecord(result) &&
+    Array.isArray(result.content) &&
+    (result.isError === undefined || result.isError === false)
+  )
 }
 
 type SnapshotRow = Pick<
@@ -182,14 +186,7 @@ export async function readMcpAppSnapshot(
   includeHtml = true
 ): Promise<McpAppSnapshot | null> {
   const snapshot = await readStoredSnapshot(app, includeHtml)
-  if (
-    snapshot &&
-    (app.previewState ||
-      snapshot.cancelled ||
-      snapshot.unavailable ||
-      !snapshot.result ||
-      snapshot.result.isError)
-  ) {
+  if (snapshot && (app.previewState || !successfulCall(snapshot))) {
     snapshot.input = null
   }
   return snapshot
