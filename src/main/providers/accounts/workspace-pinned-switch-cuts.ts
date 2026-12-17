@@ -13,6 +13,7 @@ export async function switchAroundWorkspacePins<
     provider: 'claude' | 'codex'
     cuts: readonly AutomaticAccountSwitchCut[]
     isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
+    sourceOnlyCuts?: readonly AutomaticAccountSwitchCut[]
   }
 >(
   request: R,
@@ -23,18 +24,22 @@ export async function switchAroundWorkspacePins<
       worktreeId: cut.record?.location.workspaceId,
       wslDistro: cut.record?.location.wslDistro
     })
-  // A workspace pinned while the switch prepares supersedes it before it commits.
-  const isCurrent = (cut: AutomaticAccountSwitchCut): boolean =>
-    request.isCurrent(cut) && !runsOwn(cut)
   const pinned = request.cuts.filter(runsOwn)
+  // A workspace pinned while the switch prepares supersedes it before it commits; pinned cuts
+  // only record their source limit, so they keep the caller's currentness.
+  const isCurrent = (cut: AutomaticAccountSwitchCut): boolean =>
+    request.isCurrent(cut) && (pinned.includes(cut) || !runsOwn(cut))
   if (pinned.length === 0) {
     return switchUnpinned({ ...request, isCurrent })
   }
   const reasons = pinned.map((cut) => ({ cut, reason: 'workspace-pinned' as const }))
   const unpinned = request.cuts.filter((cut) => !pinned.includes(cut))
-  const result = unpinned.length
-    ? await switchUnpinned({ ...request, cuts: unpinned, isCurrent })
-    : undefined
+  const result = await switchUnpinned({
+    ...request,
+    cuts: unpinned,
+    sourceOnlyCuts: pinned,
+    isCurrent
+  })
   if (!result) {
     return { reasons }
   }

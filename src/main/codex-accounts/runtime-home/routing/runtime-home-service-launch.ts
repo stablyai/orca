@@ -202,7 +202,17 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   ): Promise<string | null> {
     const pinned = this.getPinnedHostAccount(target)
     if (pinned) {
-      await this.prepareAccountHistory(this.resolvePinnedManagedHome(pinned), { forLaunch: true })
+      const pinnedHome = this.resolvePinnedManagedHome(pinned)
+      // The sharing setting may change during a pass, so prepare until it held still.
+      let shared: boolean | null = null
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const sharedNow = isCodexHistorySharedAcrossAccounts(this.store.getSettings())
+        if (sharedNow === shared) {
+          break
+        }
+        await this.prepareAccountHistory(pinnedHome, { forLaunch: true })
+        shared = sharedNow
+      }
       // The home whose history just finished, even if the pin changed during that pass.
       return this.preparePinnedManagedHomeForLaunch(pinned, options)
     }

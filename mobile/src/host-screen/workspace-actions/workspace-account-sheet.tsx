@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import {
   ActionSheetContent,
@@ -45,15 +45,22 @@ export function WorkspaceAccountSheet({
   const [editing, setEditing] = useState<{ level: Level; agent: AgentAccountPinAgent } | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  // Reads can settle out of order, so only the latest one may show its result.
+  const latestRead = useRef(0)
   const reload = useCallback(async () => {
+    const read = ++latestRead.current
     if (!client) {
       setLoad({ kind: 'failed', message: offlineText(t) })
       return
     }
+    let next: Load
     try {
-      setLoad({ kind: 'ready', state: await readWorkspaceAccountState(client, row.worktreeId) })
+      next = { kind: 'ready', state: await readWorkspaceAccountState(client, row.worktreeId) }
     } catch (error) {
-      setLoad({ kind: 'failed', message: errorText(t, error) })
+      next = { kind: 'failed', message: errorText(t, error) }
+    }
+    if (read === latestRead.current) {
+      setLoad(next)
     }
   }, [client, row.worktreeId, t])
   useEffect(() => {

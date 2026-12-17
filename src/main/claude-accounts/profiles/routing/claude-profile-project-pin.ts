@@ -62,8 +62,12 @@ export function claudeLaunchPinnedAccountId(
   return accountId
 }
 
-/** Each pinned account keeps its own pointer beside its folder, so its panes ignore the selection
- *  and the pointer goes away with the account. Null writes the pointer of a pin that cannot run. */
+// A file, not a folder, so account-home listings of this directory skip it.
+const accountPointer = (profilesDir: string, accountId: string): string =>
+  join(profilesDir, `pinned-account-${accountId}`)
+
+/** Each pinned account keeps its own pointer outside its folder, so its panes ignore the selection
+ *  and removal can leave a refusal behind. Null writes the pointer of a pin that cannot run. */
 export function writeClaudeProjectPointer(
   router: ClaudeProjectPinRouter,
   accountId: string | null
@@ -72,7 +76,7 @@ export function writeClaudeProjectPointer(
   const pointer =
     accountId === null || system
       ? join(dirname(router.pointerPath), system ? 'pinned-system-default' : 'pinned-unavailable')
-      : join(dirname(router.accountHome(accountId)), 'project-pointer')
+      : accountPointer(dirname(router.pointerPath), accountId)
   // Empty runs System default, which a covered account's login already is; a value that names no
   // folder makes the shell's `claude` refuse rather than run another login.
   const home =
@@ -83,6 +87,15 @@ export function writeClaudeProjectPointer(
         : router.accountHome(accountId)
   writeClaudePointerFile(pointer, home)
   return pointer
+}
+
+/** Open panes pinned to a removed account keep its pointer, so it must refuse rather than read as
+ *  empty, which runs System default. */
+export function retireClaudeProjectPointer(dataRoot: string, accountId: string): void {
+  const pointer = accountPointer(join(dataRoot, 'claude-profiles'), accountId)
+  if (existsSync(pointer)) {
+    writeClaudePointerFile(pointer, 'unavailable')
+  }
 }
 
 export type ClaudeTerminalPin =

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
+import { retireClaudeProjectPointer } from './claude-profile-project-pin'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
@@ -42,6 +43,7 @@ export function createAccountRemovalLock() {
         await pendingSetup?.catch(() => {})
         try {
           await removeClaudeAccountFolder(dataRoot, accountId)
+          retireClaudeProjectPointer(dataRoot, accountId)
         } finally {
           homesCache.invalidateAccountHomes()
         }

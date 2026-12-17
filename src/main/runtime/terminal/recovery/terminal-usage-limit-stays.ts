@@ -19,8 +19,8 @@ export function terminalPaneStaysOutcome(
   spent?: { account: string | null; turnEndedAt: number; now: number }
 ): TerminalLimitSwitchOutcome | undefined {
   if (workspaceRunsOwnAccount(adapter.provider, pane.pty)) {
-    // The pinned account is still spent, so later launches and switches must see its limit.
-    if (limit && spent && adapter.terminal?.hostAccount() !== spent.account) {
+    // The pinned account is still spent (host selection or not), and no switch records it here.
+    if (limit && spent) {
       const { account, turnEndedAt, now } = spent
       const resetAt = cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now)
       noteFreshOffHostLimit(adapter, account, limit, turnEndedAt, resetAt, now)

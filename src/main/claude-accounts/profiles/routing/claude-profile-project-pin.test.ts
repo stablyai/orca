@@ -1,0 +1,53 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import { installWorkspaceAccountPinStore } from '../../../providers/accounts/workspace-account-pin'
+import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import { pinnedClaudePointer } from './claude-profile-project-pin'
+import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
+
+const roots: string[] = []
+afterEach(() => {
+  installWorkspaceAccountPinStore(undefined)
+  roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true }))
+})
+
+it('leaves an open pinned pane refusing, not on System default, after its account is removed', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-pin-'))
+  roots.push(root)
+  const account: ClaudeManagedAccount = {
+    id: 'acct-a',
+    email: 'a@example.com',
+    managedAuthPath: '',
+    authMethod: 'subscription-oauth',
+    createdAt: 0,
+    updatedAt: 0,
+    lastAuthenticatedAt: 0
+  }
+  const settings: ClaudeProfileRouterSettings = {
+    claudeManagedAccounts: [account],
+    activeClaudeManagedAccountId: null,
+    agentStatusHooksEnabled: false,
+    disabledTuiAgents: []
+  }
+  const router = new ClaudeProfileRouter({
+    getSettings: () => settings,
+    dataRoot: join(root, 'data'),
+    userHome: join(root, 'home'),
+    env: {}
+  })
+  mkdirSync(router.accountHome('acct-a'), { recursive: true })
+  installWorkspaceAccountPinStore({
+    getFolderWorkspace: () => ({ claudeAccountId: 'acct-a' }) as never,
+    getRepoForHost: () => undefined,
+    peekWorktreeMetaForHost: () => undefined
+  })
+
+  const pin = pinnedClaudePointer(router, { worktreeId: 'folder:f1' }, router.pointerPath)
+  expect(readFileSync(pin.pointer, 'utf8')).toBe(router.accountHome('acct-a'))
+
+  await router.removeAccount('acct-a')
+
+  expect(readFileSync(pin.pointer, 'utf8')).toBe('unavailable')
+})
