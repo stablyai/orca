@@ -16,8 +16,7 @@ export const TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS = 30_000
 export const TRACKED_UPSTREAM_SNAPSHOT_CACHE_MAX_ENTRIES = 512
 
 export type TrackedUpstreamSnapshot = {
-  branchesExpiresAt: number
-  resolverExpiresAt: number
+  expiresAt: number
   gitConfigSignature?: string
   upstreamsByBranchName: Map<string, TrackedUpstreamBranch | null>
   /** Raw upstream and remote name, parsed lazily for the requested branch. */
@@ -88,13 +87,9 @@ export function finishTrackedUpstreamSnapshotProbe(cacheKey: string, generation:
   }
 }
 
-export function hasLiveSnapshotData(snapshot: TrackedUpstreamSnapshot, now: number): boolean {
-  return snapshot.branchesExpiresAt > now || snapshot.resolverExpiresAt > now
-}
-
 export function pruneTrackedUpstreamSnapshotCache(now: number): void {
   for (const [cacheKey, cached] of trackedUpstreamSnapshotCache) {
-    if (!hasLiveSnapshotData(cached, now)) {
+    if (cached.expiresAt <= now) {
       trackedUpstreamSnapshotCache.delete(cacheKey)
     }
   }
