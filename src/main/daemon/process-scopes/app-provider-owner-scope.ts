@@ -259,7 +259,7 @@ async function populateAppProviderOwnerScope(pidPath: string | null): Promise<vo
     const daemonBacked = await resolveAppProviderOwnerScope({
       readDaemonScopeUnit: async () => (await readDaemonPidRecordAsync(pidPath))?.cgroupUnit ?? null
     })
-    if (daemonBacked) {
+    if (daemonBacked?.managerRuntimeDir) {
       cachedAppProviderScope = daemonBacked
       return
     }
