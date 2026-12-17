@@ -6,7 +6,10 @@ import {
   requestScrollToCurrentWorkspaceRevealAndRename,
   SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT
 } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import {
+  BOTS_GROUP_KEY,
+  PROJECTS_SECTION_GROUP_KEY
+} from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import type { SidebarRevealTarget } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
@@ -68,6 +71,26 @@ it('a directly requested rename supersedes the hold even if it completes before 
   appStoreActions.setRenamingWorktreeId('another')
   appStoreActions.setRenamingWorktreeId(null)
   expect(held.release()).toEqual([])
+})
+
+it('only a newer row request can supersede a held rename when Bots folds', () => {
+  const { collapsedGroups } = useAppStore.getState()
+  const navigate = () => appStoreActions.revealWorktreeInSidebar('same', { rowKey: 'row' })
+  try {
+    const held = holdRequest(() => {
+      navigate()
+      requestScrollToCurrentWorkspaceRevealAndRename()
+    })
+    useAppStore.setState({ collapsedGroups: new Set([...collapsedGroups, BOTS_GROUP_KEY]) })
+    expect(held.release()).toEqual([{ target: { type: 'active-workspace' }, beginRename: true }])
+
+    const next = holdRequest(requestScrollToCurrentWorkspaceRevealAndRename)
+    navigate()
+    expect(next.release()).toEqual([])
+  } finally {
+    appStoreActions.clearPendingRevealWorktreeId()
+    useAppStore.setState({ collapsedGroups })
+  }
 })
 
 it('a later Projects fold supersedes a reveal, but a reveal requested while folded survives', () => {

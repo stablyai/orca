@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useLayoutEffect } from 'react'
-import { useWorktreeListKeyboardNavigation, type KeyboardViewport } from './use-keyboard'
+import React, { createContext, useContext } from 'react'
+import { useWorktreeListKeyboardNavigation } from './use-keyboard'
 
 const KeyboardContext = createContext<ReturnType<typeof useWorktreeListKeyboardNavigation> | null>(
   null
@@ -17,15 +17,10 @@ export function WorktreeListShortcutKeyboard({
   return <KeyboardContext.Provider value={navigation}>{children}</KeyboardContext.Provider>
 }
 
-export function useKeyboardViewport(viewport: KeyboardViewport) {
+export function useWorktreeListShortcuts() {
   const navigation = useContext(KeyboardContext)
   if (!navigation) {
     throw new Error('Worktree viewport requires WorktreeListShortcutKeyboard')
   }
-  const { setViewport } = navigation
-  useLayoutEffect(() => {
-    setViewport(viewport)
-    return () => setViewport(null)
-  }, [setViewport, viewport])
   return navigation
 }

@@ -11,6 +11,17 @@ import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-lis
 import { sidebarRevealTargetKey } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
 import { watchHeldRename } from './watch-pending-sidebar-rename'
 
+const requestKeys = [
+  'pendingRevealWorktree',
+  'pendingRevealSidebarRow',
+  'renamingWorktreeId'
+] as const
+
+function readRequests() {
+  const state = useAppStore.getState()
+  return requestKeys.map((key) => state[key])
+}
+
 type HeldRequest = {
   detail: ScrollToCurrentWorkspaceRevealRequestDetail | undefined
   targetKey: string | null
@@ -37,6 +48,7 @@ export function useHeldWorkspaceRevealRequest(
       readTarget().section === 'projects'
         ? pendingRevealWorktree
         : null
+    let captured = readRequests()
     let stopRename: (() => void) | undefined
     const cancel = (): void => {
       stopRename?.()
@@ -63,6 +75,7 @@ export function useHeldWorkspaceRevealRequest(
       if (owner === 'projects' && target && target.section !== 'projects') {
         return
       }
+      captured = readRequests()
       pending.current = { detail, targetKey: target && sidebarRevealTargetKey(target) }
       if (owner === 'agents') {
         appStoreActions.setSidebarBody('workspaces')
@@ -72,22 +85,18 @@ export function useHeldWorkspaceRevealRequest(
       }
     }
     let folded = collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
-    const unsubscribe = subscribeAppStoreKeys(
-      ['pendingRevealWorktree', 'pendingRevealSidebarRow', 'renamingWorktreeId', 'collapsedGroups'],
-      () => {
-        const state = useAppStore.getState()
-        const nextFolded = state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
-        if (
-          (owner === 'projects' && !folded && nextFolded) ||
-          state.pendingRevealWorktree !== replayedRename ||
-          state.pendingRevealSidebarRow ||
-          state.renamingWorktreeId
-        ) {
-          cancel()
-        }
-        folded = nextFolded
+    const unsubscribe = subscribeAppStoreKeys([...requestKeys, 'collapsedGroups'], () => {
+      const state = useAppStore.getState()
+      const nextFolded = state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
+      const projectsFolded = owner === 'projects' && !folded && nextFolded
+      folded = nextFolded
+      if (
+        projectsFolded ||
+        requestKeys.some((key, i) => state[key] && state[key] !== captured[i])
+      ) {
+        cancel()
       }
-    )
+    })
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     return () => {
       unsubscribe()

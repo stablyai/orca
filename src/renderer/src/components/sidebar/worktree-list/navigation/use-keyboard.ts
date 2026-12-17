@@ -1,5 +1,5 @@
 import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
-import React, { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { listHiddenByRailPage } from '@/components/app-rail/app-rail-navigation'
@@ -37,22 +37,23 @@ import {
   registerWorktreeViewportKeyboardHandler
 } from '../listing/visible-worktrees'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { focusActiveWorkspaceSurfaceFromSidebar, focusProjects } from './focus-workspace-surface'
-import type { WorktreeContextMenuDeleteIntent } from '../../workspace-actions/context-menu/worktree-context-menu-delete-intent'
-import { useSidebarWorkspaceDeleteKeyboard } from './use-sidebar-workspace-delete-keyboard'
-import { textInputOwnsComposition } from '../../../../../../shared/keybindings/text-input-shortcut-policy'
+import {
+  runWorktreeContextMenuDeleteIntent,
+  type WorktreeContextMenuDeleteIntent
+} from '../../workspace-actions/context-menu/worktree-context-menu-delete-intent'
+import { focusProjects } from './focus-workspace-surface'
 
 export { withKeyboardPreview } from './worktree-keyboard-cycle'
 
 export type KeyboardViewport = {
   rows: HostSectionRow[]
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
-  scrollRef: React.RefObject<HTMLDivElement | null>
+  scrollRef: RefObject<HTMLDivElement | null>
   markDirectScrollInput: () => void
   onKeyboardSelect?: (worktree: Worktree) => void
   focusedWorktree?: Worktree | null
   focusedWorkspaceExecutionHostId?: ExecutionHostId | null
-  resolveDeleteIntent: () => WorktreeContextMenuDeleteIntent | null
+  resetDeleteGesture: () => void
 }
 
 export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
@@ -91,17 +92,14 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       setSidebarKeyboardPreview(null)
     }
   }, [clearPreviewCommitTimer])
-  const { handleDeleteKeyDown, handleContainerKeyUp, resetDeleteGesture } =
-    useSidebarWorkspaceDeleteKeyboard({
-      keybindings,
-      resolveDeleteIntent: () => viewportRef.current?.resolveDeleteIntent() ?? null,
-      dropPreview
-    })
   const commitPreview = useCallback(() => {
     const preview = previewRef.current
+    if (!preview) {
+      return
+    }
     dropPreview()
     const state = useAppStore.getState()
-    if (!preview || !isSidebarCycleOriginCurrent(preview.from, readSidebarCycleOrigin(state))) {
+    if (!isSidebarCycleOriginCurrent(preview.from, readSidebarCycleOrigin(state))) {
       return
     }
     // Catalog hydration or a fold can remove the previewed row before key release.
@@ -232,89 +230,41 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       }
     }
 
-    const handleKeyUp = () => {
-      if (previewRef.current !== null) {
-        commitPreview()
-      }
-    }
     // Why every press: a click on a row or agent row hands keys back to the workspace; modifier selection reclaims them on click.
     const cancelNavigation = () => {
       endListNavigation()
-      resetDeleteGesture()
+      viewportRef.current?.resetDeleteGesture()
       dropPreview()
     }
     const handleFocusOut = (event: FocusEvent) => {
       if (event.target === viewportRef.current?.scrollRef.current) {
         endListNavigation()
-        resetDeleteGesture()
+        viewportRef.current?.resetDeleteGesture()
       }
     }
     const unregisterViewportHandler = registerWorktreeViewportKeyboardHandler()
     addAppKeyListener('keydown', handleKeyDown)
-    window.addEventListener('keyup', handleKeyUp, { capture: true })
-    window.addEventListener('pointerdown', cancelNavigation, { capture: true })
-    window.addEventListener('pointercancel', cancelNavigation, { capture: true })
-    window.addEventListener('focusout', handleFocusOut, { capture: true })
-    window.addEventListener('blur', cancelNavigation)
+    const controller = new AbortController()
+    const capture = { signal: controller.signal, capture: true }
+    window.addEventListener('keyup', commitPreview, capture)
+    window.addEventListener('pointerdown', cancelNavigation, capture)
+    window.addEventListener('pointercancel', cancelNavigation, capture)
+    window.addEventListener('focusout', handleFocusOut, capture)
+    window.addEventListener('blur', cancelNavigation, { signal: controller.signal })
     return () => {
       unregisterViewportHandler()
       removeAppKeyListener('keydown', handleKeyDown)
-      window.removeEventListener('keyup', handleKeyUp, { capture: true })
-      window.removeEventListener('pointerdown', cancelNavigation, { capture: true })
-      window.removeEventListener('pointercancel', cancelNavigation, { capture: true })
-      window.removeEventListener('focusout', handleFocusOut, { capture: true })
-      window.removeEventListener('blur', cancelNavigation)
-      resetDeleteGesture()
+      controller.abort()
+      viewportRef.current?.resetDeleteGesture()
     }
-  }, [
-    commitPreview,
-    dropPreview,
-    keybindings,
-    navigateWorktree,
-    onPendingFocus,
-    resetDeleteGesture
-  ])
+  }, [commitPreview, dropPreview, keybindings, navigateWorktree, onPendingFocus])
 
-  const handleContainerKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (textInputOwnsComposition(e.nativeEvent)) {
-        resetDeleteGesture()
-        return
-      }
-      if (
-        e.defaultPrevented ||
-        e.target !== e.currentTarget ||
-        useAppStore.getState().activeModal !== 'none' ||
-        hasVisibleOverlay()
-      ) {
-        return
-      }
-      if (handleDeleteKeyDown(e)) {
-        return
-      }
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        // The focused DOM node owns navigation, including while a new terminal mounts.
-        e.currentTarget.setAttribute('data-keyboard-navigation', '')
-        viewportRef.current?.markDirectScrollInput()
-        navigateWorktree(e.key === 'ArrowUp' ? 'up' : 'down', e.repeat, true)
-        e.preventDefault()
-      } else if (e.key === 'Enter') {
-        if (previewRef.current !== null) {
-          commitPreview()
-        }
-        focusActiveWorkspaceSurfaceFromSidebar(e.currentTarget)
-        e.preventDefault()
-      } else if (['PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) {
-        viewportRef.current?.markDirectScrollInput()
-      }
+  const deleteSelection = useCallback(
+    (intent: WorktreeContextMenuDeleteIntent) => {
+      dropPreview()
+      runWorktreeContextMenuDeleteIntent(intent)
     },
-    [commitPreview, handleDeleteKeyDown, resetDeleteGesture, navigateWorktree]
+    [dropPreview]
   )
-
-  return {
-    handleContainerKeyDown,
-    handleContainerKeyUp,
-    handleContainerBlur: resetDeleteGesture,
-    setViewport
-  }
+  return { keybindings, setViewport, deleteSelection, commitPreview, navigateWorktree }
 }

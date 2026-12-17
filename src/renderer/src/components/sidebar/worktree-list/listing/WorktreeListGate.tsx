@@ -8,9 +8,13 @@ import {
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import {
+  ProjectsShortcutContext,
+  useProjectsShortcutGate
+} from '../controls/use-projects-collapse-shortcut'
 import { WorktreeListShortcutKeyboard } from '../navigation/WorktreeListShortcutKeyboard'
 import { focusProjects } from '../navigation/focus-workspace-surface'
+import { watchHeldRename, watchSidebarInput } from '../navigation/watch-pending-sidebar-rename'
 import { useHeldWorkspaceRevealRequest } from '../navigation/use-workspace-reveal-body-redirect'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
 import { useSidebarListFilters } from './use-sidebar-list-filters'
@@ -117,62 +121,50 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
 
   // Warm both chunks before paint. WithFallback owns the only recovery attempt until Retry.
   useLayoutEffect(() => {
-    if (listed && !full) {
+    if (!full && listed) {
       preloadWorktreeList()
       setFull(true)
     }
+    // Only the empty state publishes no targets. Pending shortcuts derive rows from the store.
+    if (!full && !listed) {
+      setVisibleWorktreeShortcutTargets([])
+      return () => setVisibleWorktreeShortcutTargets(null)
+    }
+    return undefined
   }, [full, listed])
 
   useLayoutEffect(() => {
-    if (!waiting) {
-      return
-    }
-    const cancel = (): void => {
-      pendingFocus.current = null
-    }
-    document.addEventListener('pointerdown', cancel, true)
-    document.addEventListener('focusin', cancel, true)
-    addAppKeyListener('keydown', cancel, { first: true })
-    return () => {
-      document.removeEventListener('pointerdown', cancel, true)
-      document.removeEventListener('focusin', cancel, true)
-      removeAppKeyListener('keydown', cancel)
-    }
-  }, [waiting])
-
-  useLayoutEffect(() => {
     if (waiting) {
-      return
+      return watchSidebarInput(() => {
+        pendingFocus.current = null
+      })
     }
     const focus = pendingFocus.current
-    pendingFocus.current = null
     if (viewportPending === null || focus === null) {
       return
     }
+    // Retry still owns focus if the viewport fails before the rename editor can take it.
+    if (focus === 'list' && useAppStore.getState().pendingRevealWorktree?.beginRename) {
+      const stop = watchHeldRename(() => {
+        pendingFocus.current = null
+        stop()
+      })
+      return stop
+    }
+    pendingFocus.current = null
     const container = document.querySelector<HTMLElement>(LIST_CONTAINER_SELECTOR)
     const list = container?.querySelector<HTMLElement>('[data-worktree-sidebar]')
     if (focus === 'list') {
-      // Focusing the list would cancel a replayed rename before its row can take focus.
-      if (
-        list !== document.activeElement &&
-        !useAppStore.getState().pendingRevealWorktree?.beginRename
-      ) {
+      if (list !== document.activeElement) {
         focusProjects(() => list ?? container?.querySelector('button') ?? container)
       }
     } else if (container && !list && document.activeElement === document.body) {
       container.querySelector('button')?.focus({ preventScroll: true })
     }
+    return undefined
   }, [viewportPending, waiting])
 
-  // Only the empty state publishes no targets. Pending digit shortcuts derive rows from the store.
-  useLayoutEffect(() => {
-    if (full || listed) {
-      return
-    }
-    setVisibleWorktreeShortcutTargets([])
-    return () => setVisibleWorktreeShortcutTargets(null)
-  }, [full, listed])
-
+  const projectsShortcut = useProjectsShortcutGate(listed || full)
   const releaseReveal = useHeldWorkspaceRevealRequest(waiting ? 'projects' : null)
 
   useEffect(() => {
@@ -244,7 +236,9 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
         <SidebarLoadingStatus section="workspaces" delayMs={startupPending ? undefined : 350} />
       ) : null}
       <WorktreeListShortcutKeyboard onPendingFocus={waiting ? focusPendingProjects : undefined}>
-        {body}
+        <ProjectsShortcutContext.Provider value={projectsShortcut}>
+          {body}
+        </ProjectsShortcutContext.Provider>
       </WorktreeListShortcutKeyboard>
     </>
   )

@@ -47,13 +47,24 @@ export function watchPendingSidebarRename(root: () => Node | null, cancel: () =>
     }
   }
   const stopTabs = subscribeAppStoreKeys(['groupsByWorktree', 'activeGroupIdByWorktree'], checkTabs)
+  const stopInput = watchSidebarInput(cancel, onKeyDown, cancelOutside)
+  return () => {
+    unsubscribe()
+    stopTabs()
+    stopInput()
+  }
+}
+
+export function watchSidebarInput(
+  cancel: () => void,
+  onKeyDown: (event: KeyboardEvent) => void = cancel,
+  cancelOutside: (event: Event) => void = cancel
+): () => void {
   addAppKeyListener('keydown', onKeyDown, { first: true })
   window.addEventListener('beforeinput', cancel, true)
   document.addEventListener('focusin', cancelOutside, true)
   document.addEventListener('pointerdown', cancelOutside, true)
   return () => {
-    unsubscribe()
-    stopTabs()
     removeAppKeyListener('keydown', onKeyDown)
     window.removeEventListener('beforeinput', cancel, true)
     document.removeEventListener('focusin', cancelOutside, true)

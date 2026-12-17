@@ -1,6 +1,11 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useLayoutEffect, useMemo } from 'react'
 import type React from 'react'
-import { useKeyboardViewport } from '../navigation/WorktreeListShortcutKeyboard'
+import { useAppStore } from '@/store'
+import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { textInputOwnsComposition } from '../../../../../../shared/keybindings/text-input-shortcut-policy'
+import { useSidebarWorkspaceDeleteKeyboard } from '../navigation/use-sidebar-workspace-delete-keyboard'
+import { focusActiveWorkspaceSurfaceFromSidebar } from '../navigation/focus-workspace-surface'
+import { useWorktreeListShortcuts } from '../navigation/WorktreeListShortcutKeyboard'
 import { useWorkspaceNeighborPrewarm } from '../navigation/use-neighbor-prewarm'
 import { useSidebarKeyboardPreview } from '../navigation/sidebar-keyboard-cycle-state'
 import { resolveSidebarWorkspaceDeleteIntent } from '../navigation/sidebar-workspace-delete'
@@ -18,32 +23,79 @@ export function useWorktreeViewportKeyboardNavigation(args: {
 }) {
   const { props, scrollRef, markDirectScrollInput } = args
   useWorkspaceNeighborPrewarm(props)
-  const navigation = useKeyboardViewport({
-    rows: props.rows,
-    pinnedDisplayPolicy: props.pinnedDisplayPolicy,
-    scrollRef,
-    markDirectScrollInput,
-    onKeyboardSelect: props.onKeyboardSelect,
-    focusedWorktree: props.focusedWorktree,
-    focusedWorkspaceExecutionHostId: props.focusedWorkspaceExecutionHostId,
-    resolveDeleteIntent: () =>
-      resolveSidebarWorkspaceDeleteIntent({
-        selectedWorktrees: props.selectedWorktrees,
-        focusedWorktree: props.focusedWorktree ?? null,
-        repoMap: props.repoMap
-      })
-  })
-  const {
-    handleContainerKeyDown,
-    handleContainerKeyUp,
-    handleContainerBlur: resetDeleteOnBlur
-  } = navigation
+  const { setViewport, keybindings, deleteSelection, commitPreview, navigateWorktree } =
+    useWorktreeListShortcuts()
+  const { handleDeleteKeyDown, handleContainerKeyUp, resetDeleteGesture } =
+    useSidebarWorkspaceDeleteKeyboard({
+      keybindings,
+      deleteSelection,
+      resolveDeleteIntent: () =>
+        resolveSidebarWorkspaceDeleteIntent({
+          selectedWorktrees: props.selectedWorktrees,
+          focusedWorktree: props.focusedWorktree ?? null,
+          repoMap: props.repoMap
+        })
+    })
+  useLayoutEffect(() => {
+    setViewport({
+      rows: props.rows,
+      pinnedDisplayPolicy: props.pinnedDisplayPolicy,
+      scrollRef,
+      markDirectScrollInput,
+      onKeyboardSelect: props.onKeyboardSelect,
+      focusedWorktree: props.focusedWorktree,
+      focusedWorkspaceExecutionHostId: props.focusedWorkspaceExecutionHostId,
+      resetDeleteGesture
+    })
+    return () => setViewport(null)
+  }, [setViewport, props, scrollRef, markDirectScrollInput, resetDeleteGesture])
+
+  const handleContainerKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (textInputOwnsComposition(e.nativeEvent)) {
+        resetDeleteGesture()
+        return
+      }
+      if (
+        e.defaultPrevented ||
+        e.target !== e.currentTarget ||
+        useAppStore.getState().activeModal !== 'none' ||
+        hasVisibleOverlay()
+      ) {
+        return
+      }
+      if (handleDeleteKeyDown(e)) {
+        return
+      }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        // The focused DOM node owns navigation, including while a new terminal mounts.
+        e.currentTarget.setAttribute('data-keyboard-navigation', '')
+        markDirectScrollInput()
+        navigateWorktree(e.key === 'ArrowUp' ? 'up' : 'down', e.repeat, true)
+        e.preventDefault()
+      } else if (e.key === 'Enter') {
+        commitPreview()
+        focusActiveWorkspaceSurfaceFromSidebar(e.currentTarget)
+        e.preventDefault()
+      } else if (['PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) {
+        markDirectScrollInput()
+      }
+    },
+    [
+      commitPreview,
+      handleDeleteKeyDown,
+      resetDeleteGesture,
+      navigateWorktree,
+      markDirectScrollInput
+    ]
+  )
+
   const handleContainerBlur = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
-      resetDeleteOnBlur()
+      resetDeleteGesture()
       handleSidebarListBlur(event)
     },
-    [resetDeleteOnBlur]
+    [resetDeleteGesture]
   )
   const containerProps = useMemo(
     () => ({
