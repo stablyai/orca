@@ -88,7 +88,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppDocumentParams,
-    handler: async ({ sessionId, itemId }, ctx): Promise<AgentSessionMcpAppDocumentResult> => {
+    handler: async (
+      { sessionId, itemId, legacyRow },
+      ctx
+    ): Promise<AgentSessionMcpAppDocumentResult> => {
       const app = await capturedApp(ctx, sessionId, itemId)
       if (app?.viewId || app?.previewState || app?.cancelled) {
         return {
@@ -100,11 +103,13 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           }
         }
       }
-      if (!app) {
+      if (!app || (legacyRow !== undefined && app.legacyRow !== legacyRow)) {
         return { ok: false, reason: 'not-an-app' }
       }
       const snapshot = await readMcpAppSnapshot(app)
-      return snapshot ? { ok: true, snapshot } : { ok: false, reason: 'gone' }
+      return snapshot
+        ? { ok: true, snapshot, legacyRow: app.legacyRow }
+        : { ok: false, reason: 'gone' }
     }
   }),
   // Calls spend the person's MCP credentials, so only their own clients make them.
@@ -113,10 +118,16 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppCallToolParams,
-    handler: ({ sessionId, itemId, name, arguments: args, confirmed }, ctx) =>
+    handler: ({ sessionId, itemId, legacyRow, name, arguments: args, confirmed }, ctx) =>
       answer(async () => {
+        using action = guardMcpAppAction(sessionId, itemId, undefined)
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
-        return (await agentOf(ctx, sessionId)).callTool(sessionId, {
+        if (legacyRow !== undefined && app.legacyRow !== legacyRow) {
+          return notAnApp()
+        }
+        const agent = await agentOf(ctx, sessionId)
+        action.check()
+        return agent.callTool(sessionId, {
           server: app.server,
           tool: name,
           arguments: args,
@@ -178,10 +189,15 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppReadResourceParams,
-    handler: ({ sessionId, itemId, uri }, ctx) =>
+    handler: ({ sessionId, itemId, legacyRow, uri }, ctx) =>
       answer(async () => {
+        using action = guardMcpAppAction(sessionId, itemId, undefined)
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
+        if (legacyRow !== undefined && app.legacyRow !== legacyRow) {
+          return notAnApp()
+        }
         const agent = await agentOf(ctx, sessionId)
+        action.check()
         return agent.readResource(sessionId, { server: app.server, uri })
       }) satisfies Promise<AgentSessionMcpAppReadResourceResult>
   })

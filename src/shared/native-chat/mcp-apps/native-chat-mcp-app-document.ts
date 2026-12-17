@@ -113,9 +113,15 @@ listen.call(window,'click',function(event){
   var id=++click, path=event.composedPath(), scope=new ClickScope(), intercepted=false;
   var link=path.find(function(node){return node.matches&&node.matches('a[href]');});
   var download=link&&link.hasAttribute('download'), url=null;
-  var blocked=false;
+  var blocked=false, cancelled=false;
+  var prevent=event.preventDefault;
   if(link){
     var stopNow=event.stopImmediatePropagation;
+    // A later app microtask can still veto the fallback after we blocked native navigation.
+    event.preventDefault=function(){
+      prevent.call(this);
+      if(this===event&&event.defaultPrevented)cancelled=true;
+    };
     event.stopImmediatePropagation=function(){
       stopNow.call(this);
       if(this!==event||intercepted)return;
@@ -123,14 +129,17 @@ listen.call(window,'click',function(event){
       queueMicrotask(function(){
         var href=link.getAttribute('href');
         if(!intercepted&&!event.defaultPrevented&&href!==null&&!href.trimStart().startsWith('#')){
-          event.preventDefault();
+          prevent.call(event);
           blocked=event.defaultPrevented;
         }
       });
     };
   }
   function mark(phase){if(live)sendToHost({anchor:id,phase:phase,url:url,proof:${JSON.stringify(proof)}},"*");}
-  function finish(){mark('end');}
+  function finish(){
+    if(cancelled)url=null;
+    mark('end');
+  }
   function intercept(e){
     if(e!==event||(!e.cancelBubble&&(e.currentTarget!==window||e.eventPhase!==Event.BUBBLING_PHASE)))return;
     pause();
@@ -139,10 +148,10 @@ listen.call(window,'click',function(event){
     scope.abort();
     intercepted=true;
     mark('pause');
-    if(!link||(event.defaultPrevented&&!blocked))return;
+    if(!link||cancelled||(event.defaultPrevented&&!blocked))return;
     var href=link.getAttribute('href');
     if(href===null||href.trimStart().startsWith('#'))return;
-    if(event.eventPhase!==Event.NONE)event.preventDefault();
+    if(event.eventPhase!==Event.NONE)prevent.call(event);
     if(download||link.hasAttribute('download')||!href.trim())return;
     try{
       var target=new URL(href,link.baseURI);

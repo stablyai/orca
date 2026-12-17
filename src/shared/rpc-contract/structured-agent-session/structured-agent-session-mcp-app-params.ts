@@ -8,7 +8,11 @@ import { SessionId } from './structured-agent-session-identifiers'
 
 // The host reads the app's server from this journal row, never from the caller.
 const ItemId = lazyZodSchema(() => z.string().min(1).max(1024))
-const AppRow = { sessionId: SessionId, itemId: ItemId }
+const AppRow = {
+  sessionId: SessionId,
+  itemId: ItemId,
+  legacyRow: lazyZodSchema(() => z.string().min(1).max(64).optional())
+}
 
 export const AgentSessionMcpAppDocumentParams = lazyZodSchema(() => z.object(AppRow).strict())
 
@@ -32,7 +36,6 @@ export const AgentSessionMcpAppModelContextParams = lazyZodSchema(() =>
   z
     .object({
       ...AppRow,
-      legacyRow: z.string().min(1).max(64).optional(),
       inspect: z.literal(true).optional(),
       removeIf: z.string().uuid().optional(),
       content: z
@@ -45,7 +48,7 @@ export const AgentSessionMcpAppModelContextParams = lazyZodSchema(() =>
 )
 
 export type AgentSessionMcpAppDocumentResult =
-  | { ok: true; snapshot: McpAppSnapshot }
+  | { ok: true; snapshot: McpAppSnapshot; legacyRow?: string }
   /** `gone`: the snapshot is no longer stored on the chat's host. */
   | { ok: false; reason: 'not-an-app' | 'gone' }
 
