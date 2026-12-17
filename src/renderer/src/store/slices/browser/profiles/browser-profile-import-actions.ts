@@ -33,7 +33,7 @@ export function createBrowserProfileImportActions(
   get: BrowserSliceGet
 ): Pick<BrowserSlice, 'importCookiesToProfile' | 'fetchDetectedBrowsers'> {
   return {
-    importCookiesToProfile: async (profileId, pageRoute?) => {
+    importCookiesToProfile: async (profileId, pageRoute?, ardiaProfileName?) => {
       if (pageRoute?.kind === 'ssh') {
         return importSshPageCookies(get, pageRoute, () =>
           window.api.browser.sessionImportCookies({ profileId, sshTargetId: pageRoute.sshTargetId })
@@ -61,6 +61,7 @@ export function createBrowserProfileImportActions(
             )) ?? remoteCookieImportUnavailable())
           : await window.api.browser.sessionImportCookies({
               profileId,
+              ...(ardiaProfileName ? { ardiaProfileName } : {}),
               ...(parsedHostId?.kind === 'ssh' ? { sshTargetId: parsedHostId.targetId } : {})
             })
         if (result.ok) {

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { FileUp, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,6 +21,7 @@ import type {
   BrowserDataImportCategoryResults,
   BrowserDataImportSelection
 } from '../../../../../shared/browser/import/browser-data-import-types'
+import { BrowserCookieFileButton } from './BrowserCookieFileButton'
 import { BrowserCookieImportSitePicker } from './BrowserCookieImportSitePicker'
 import { useBrowserCookieImportSiteScope } from './browser-cookie-import-site-scope'
 import { BrowserDataImportCategoryList } from './BrowserDataImportCategoryList'
@@ -57,7 +58,7 @@ export type BrowserDataImportDialogProps = {
   readPageSite?: () => string | null
   destinationRoute?: BrowserImportDestinationRoute
   initialCategories?: Partial<BrowserDataImportSelection>
-  onImportCookieFile?: () => Promise<void> | void
+  onImportCookieFile?: (ardiaProfileName?: string) => Promise<void> | void
   onCompleted?: (results: BrowserDataImportCategoryResults) => void
   /** Explicit connected element to focus when the dialog closes (for menu-item openers that unmount). */
   returnFocusRef?: React.RefObject<HTMLElement | null>
@@ -210,14 +211,16 @@ function BrowserDataImportDialogOpen({
     }
   }
 
-  const handleImportFile = async (): Promise<void> => {
+  const handleImportFile = async (ardiaProfileName?: string): Promise<void> => {
     if (onImportCookieFile) {
       closeIfIdle(false)
-      await onImportCookieFile()
+      await onImportCookieFile(ardiaProfileName)
       return
     }
     closeIfIdle(false)
-    const fileResult = await useAppStore.getState().importCookiesToProfile(profileId, pageRoute)
+    const fileResult = await useAppStore
+      .getState()
+      .importCookiesToProfile(profileId, pageRoute, ardiaProfileName)
     if (fileResult.ok) {
       emitBrowserCookieImportToast(
         fileResult.summary,
@@ -344,16 +347,11 @@ function BrowserDataImportDialogOpen({
             </div>
 
             <DialogFooter className="flex-row items-center justify-between sm:justify-between">
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="xs"
+              <BrowserCookieFileButton
+                local={(route ?? pageRoute)?.kind === 'local'}
                 disabled={phase === 'importing'}
-                onClick={() => void handleImportFile()}
-              >
-                <FileUp className="size-3.5" />
-                {t('browser.import.fromFile', 'Cookie file…')}
-              </Button>
+                onImport={handleImportFile}
+              />
               <div className="flex items-center gap-2">
                 <Button
                   type="button"

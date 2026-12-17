@@ -121,3 +121,33 @@ export const completeWithErrors = defineFixture({
     }
   }
 })
+
+export const ardiaCookieFiles = defineFixture({
+  width: 560,
+  setup: () => {
+    window.api.browser.listArdiaFileImportProfiles = async () => [
+      { id: 'work', name: 'Work' },
+      { id: 'personal', name: 'Personal' }
+    ]
+  },
+  render: () => (
+    <BrowserDataImportDialog
+      open
+      onOpenChange={() => {}}
+      profileId="default"
+      pageRoute={{ kind: 'local' }}
+      detectedBrowsers={SEEDED_BROWSERS}
+    />
+  ),
+  interact: async (frame) => {
+    const doc = frame.ownerDocument
+    for (let i = 0; i < 30; i++) {
+      const trigger = doc.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')
+      if (trigger) {
+        trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+        return
+      }
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+  }
+})
