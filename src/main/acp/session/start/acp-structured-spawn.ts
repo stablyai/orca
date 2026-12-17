@@ -277,7 +277,8 @@ export async function spawnAcpStructuredConnection(input: {
             try {
               input.track(opened, spawning, handoff())
             } catch (error) {
-              if ((await opened.close().catch(() => false)) || opened.sharedHasLiveSiblings) {
+              const closed = await opened.close().catch(() => false)
+              if (closed || opened.sharedHasLiveSiblings) {
                 releaseWindow()
               } else {
                 opened.onExit(releaseWindow)

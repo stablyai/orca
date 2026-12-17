@@ -15,9 +15,9 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '../bots/bot.test-fixture'
-import { createStubSeam } from '../external-conversations/__tests__/conformance/stub-seam'
+import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { sendLocalFiles } from '../local-connectors/outbound-files'
-import { createIMessageBridge } from './imessage-bridge'
+import { createIMessageBridge, type BridgeDeps } from './imessage-bridge'
 import {
   safeOutboundFileName,
   sendSelfChatFile,
@@ -55,6 +55,38 @@ function parsePayload(input?: string): { text?: string; filePath?: string } {
   }
 }
 
+function makeStubSeam(): {
+  messages: string[]
+  seam: BridgeDeps['seam']
+  journal: ConnectorReplyJournal
+} {
+  const messages: string[] = []
+  let linked = false
+  const seam: BridgeDeps['seam'] = {
+    signal: new AbortController().signal,
+    watch: () => () => {},
+    linkedChat: () => (linked ? { worktreeId: 'ws-im', sessionId: 'sess-im' } : null),
+    start: async (_h, key, _id, input) => {
+      linked = true
+      messages.push(input.prompt)
+      return { conversation: key, initial: { outcome: 'accepted' } }
+    },
+    send: async (_h, _key, _id, input) => {
+      messages.push(input.text)
+      return { outcome: 'accepted' }
+    },
+    cancel: async () => ({ outcome: 'accepted' }),
+    answer: async () => ({ outcome: 'accepted' })
+  }
+  const journal: ConnectorReplyJournal = {
+    read: async () => [],
+    readOwed: async () => [],
+    fillOutcomes: async () => false,
+    sent: async () => {}
+  }
+  return { messages, seam, journal }
+}
+
 describe('iMessage outbound workspace files', () => {
   let workDir: string
 
@@ -89,7 +121,7 @@ describe('iMessage outbound workspace files', () => {
     ).binding!
     const account = `imessage:${binding.generation}`
     let bot = makeTestBot({ id: 'bot-kestrel', name: 'Kestrel' })
-    const seamCtrl = createStubSeam('imessage', () => nowMs)
+    const seamCtrl = makeStubSeam()
     const bridge = createIMessageBridge(binding, {
       bot: () => bot,
       host: () => ({}),
@@ -194,7 +226,6 @@ describe('iMessage outbound workspace files', () => {
     ).rejects.toMatchObject({ code: 'connector_unavailable' })
     expect(runProcessMock).toHaveBeenCalledTimes(2)
     stack.bridge.stop()
-    stack.seamCtrl.dispose()
   })
 
   it('distinguishes Not Delivered, pending timeout, and post-marker unknown without retrying unknown sends', async () => {
@@ -278,7 +309,6 @@ describe('iMessage outbound workspace files', () => {
       DELIVERY_UNKNOWN
     )
     stack.bridge.stop()
-    stack.seamCtrl.dispose()
   })
 
   it('sanitizes filenames and sweeps only old UUID dirs inside an owned outbound root', async () => {
