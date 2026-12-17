@@ -7164,6 +7164,7 @@
               "9365b14a4e": "新输入",
               "3de9bf87fc": "还没有型号",
               "recentCombinedActivity": "近期 Claude、Codex、OpenCode 和 Muse 的综合 Token 活动",
+              "usageUnavailableForDay": "{{day}} 的使用数据不可用。",
               "statusScanning": "扫描中",
               "statusEnabled": "已启用",
               "statusOff": "关",

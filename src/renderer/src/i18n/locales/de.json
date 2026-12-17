@@ -8230,6 +8230,7 @@
               "statusEnabled": "Aktiviert",
               "statusOff": "Aus",
               "recentCombinedActivity": "Jüngste gemeinsame Token-Aktivität von Claude, Codex, OpenCode und Muse.",
+              "usageUnavailableForDay": "Für den {{day}} sind keine Nutzungsdaten verfügbar.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} Token",
               "sessionCount_one": "{{formatted}} Sitzung",

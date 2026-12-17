@@ -17,7 +17,6 @@ import {
   attachParamsForRecord,
   journalIdentityFor
 } from '../acquisition/structured-agent-session-attach'
-import { deliverPendingPullRequestEvents } from '../../../github/pr-watch/pr-event-delivery'
 import { writeOwedProviderSwitchDivider } from '../operations/structured-agent-session-provider-handoff'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import '../termination/structured-agent-session-dead-generation-settlement'
@@ -183,21 +182,20 @@ export async function openStructuredAgentSessionConversationJournal(
     // No local child writes unopened journals; settle the gone generation before readers/new children.
     let settled: Omit<OpenedStructuredAgentSessionConversation, 'session'> = {}
     if (!options.acquisition && !kept) {
-      settled = await settleGoneGeneration(deps, record, journal, {
-        ...options,
-        readHistory: true
-      })
+      settled = await settleGoneGeneration(deps, record, journal, { ...options, readHistory: true })
     }
     try {
       if (options.signal?.aborted) {
         return { session }
       }
       // CI lines that landed while the chat was closed go in before any new turn can start.
-      await deliverPendingPullRequestEvents({
+      const delivery = await import('../../../github/pr-watch/pr-event-delivery')
+      await delivery.deliverPendingPullRequestEvents({
         database: prWatchStorage(deps.journalDatabase),
         journal,
         sessionId,
-        fence
+        fence,
+        signal: options.signal
       })
     } catch (error) {
       deps.logger.warn('appending CI lines on open failed', {
