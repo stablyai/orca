@@ -3299,6 +3299,8 @@
       "terminals_other": "{{count}} терминала",
       "upToDate": "Обновлений нет",
       "alreadyCurrent": "Установлена актуальная версия Orca",
+      "olderThanClient": "Старее этого приложения",
+      "olderThanHost": "Старее, чем {{host}}",
       "serverUpdateAnyway": "Всё равно обновить {{server}}?",
       "updateAnyway": "Всё равно обновить",
       "notNow": "Не сейчас",
