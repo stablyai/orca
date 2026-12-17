@@ -51,7 +51,10 @@ export function parseMacHangPressure(
 type Pressure = ReturnType<typeof parseMacHangPressure>
 let collectingPressure = false
 
-async function readMacPressure(entryPath: string, signal: AbortSignal): Promise<Pressure | null> {
+export async function readMacPressure(
+  entryPath: string,
+  signal: AbortSignal
+): Promise<Pressure | null> {
   // Never stack new launches behind a worker stuck in posix_spawn or still reaping its children.
   if (collectingPressure) {
     return null
@@ -122,7 +125,7 @@ async function probeMacPressure(signal: AbortSignal): Promise<Pressure> {
 
 export async function collectHangMachineSnapshot(
   signal: AbortSignal,
-  entryPath: string
+  readPressure: () => Promise<Pressure | null>
 ): Promise<HangMachineSnapshot> {
   const loads = loadavg()
   const snapshot: HangMachineSnapshot = {
@@ -140,7 +143,7 @@ export async function collectHangMachineSnapshot(
     load15: process.platform === 'win32' ? null : loads[2]
   }
   if (process.platform === 'darwin' && !signal.aborted) {
-    const pressure = await readMacPressure(entryPath, signal).catch(() => null)
+    const pressure = await readPressure().catch(() => null)
     if (pressure) {
       Object.assign(snapshot, pressure)
     }

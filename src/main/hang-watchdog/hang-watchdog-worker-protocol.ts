@@ -33,12 +33,6 @@ export type HangWatchdogToMainMessage = {
   blockingCall?: string
 }
 
-export type HangWatchdogPort = {
-  on: (event: 'message', listener: (message: MainToHangWatchdogWorkerMessage) => void) => unknown
-  close: () => void
-  postMessage?: (message: HangWatchdogToMainMessage) => void
-}
-
 export function isHangWatchdogWorkerData(value: unknown): value is HangWatchdogWorkerData {
   const data = value as Partial<HangWatchdogWorkerData> | null
   return (
