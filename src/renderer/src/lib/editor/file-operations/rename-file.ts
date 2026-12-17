@@ -23,6 +23,7 @@ export function extractIpcErrorMessage(err: unknown, fallback: string): string {
 
 type RenameFileArgs = {
   oldPath: string
+  /** A changed name from renamedFileName. */
   newName: string
   worktreeId: string
   worktreePath: string
@@ -32,19 +33,11 @@ type RenameFileArgs = {
   documentScoped?: boolean
 }
 
-/** Share explorer/editor rename transactions, undo/redo and unwrapped IPC errors; the move coordinator owns quiesce/rename/rekey and unchanged names no-op. */
+/** Share explorer/editor rename transactions, undo/redo and unwrapped IPC errors; the move coordinator owns quiesce/rename/rekey. */
 export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
   const { oldPath, newName, worktreeId, worktreePath, refreshDir } = args
-  const trimmed = newName.trim()
-  if (!trimmed) {
-    return
-  }
-  const existingName = basename(oldPath)
-  if (trimmed === existingName) {
-    return
-  }
   const parentDir = dirname(oldPath)
-  const newPath = joinPath(parentDir, trimmed)
+  const newPath = joinPath(parentDir, newName)
   const historyMark = getFileExplorerHistoryMark()
 
   try {
@@ -106,7 +99,7 @@ export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
       extractIpcErrorMessage(
         err,
         translate('components.toastFallbacks.fileRenameFailed', "Failed to rename '{{name}}'.", {
-          name: existingName
+          name: basename(oldPath)
         })
       )
     )
