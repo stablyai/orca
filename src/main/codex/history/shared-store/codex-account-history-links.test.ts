@@ -474,6 +474,23 @@ describe('unshareCodexAccountHistory', () => {
     expect(readFileSync(join(f.account, 'state_5.sqlite'), 'utf8')).toBe('new private db')
     expect(f.warnings).toEqual([])
   })
+
+  it('removes a dangling thread-writer-locks link without moving live private databases aside', async () => {
+    const f = fixture()
+    expect(await f.share()).toBe('shared')
+    expect(await f.unshare()).toBe(true)
+    expect(existsSync(join(f.account, '.orca-pre-share-db'))).toBe(false)
+    writeFileSync(join(f.account, 'state_5.sqlite'), 'live private index')
+
+    rmSync(join(f.store, 'thread-writer-locks'), { recursive: true, force: true })
+
+    expect(await f.unshare()).toBe(true)
+    expect(f.warnings).toEqual([])
+    expect(readdirSync(f.account)).not.toContain('thread-writer-locks')
+    expect(readFileSync(join(f.account, 'state_5.sqlite'), 'utf8')).toBe('live private index')
+    expect(existsSync(join(f.account, '.orca-pre-share-db'))).toBe(false)
+    expect(existsSync(join(f.account, '.orca-unshare-pending'))).toBe(false)
+  })
 })
 
 function snapshotTree(dir: string): Record<string, string> {

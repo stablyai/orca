@@ -202,17 +202,14 @@ export async function isCodexAccountHistoryCleanlyLinked(
     if (
       entry.isSymbolicLink() &&
       isSharedDirectoryName(entry.name) &&
-      !directoriesToCheck.has(entry.name)
+      !directoriesToCheck.has(entry.name) &&
+      (await isDirectoryLinkToOtherTarget(
+        join(args.accountHome, entry.name),
+        join(args.storeHome, entry.name),
+        false
+      ))
     ) {
-      try {
-        if ((await stat(join(args.accountHome, entry.name))).isDirectory()) {
-          return false
-        }
-      } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
-          return false
-        }
-      }
+      return false
     }
   }
 
@@ -222,7 +219,7 @@ export async function isCodexAccountHistoryCleanlyLinked(
 async function isDirectoryLinkToOtherTarget(
   link: string,
   expectedTarget: string,
-  treatDanglingAsDirectory: boolean
+  isKnownDir: boolean
 ): Promise<boolean> {
   if (!(await lstatIfPresent(link))?.isSymbolicLink()) {
     return false
@@ -240,7 +237,10 @@ async function isDirectoryLinkToOtherTarget(
     return actualReal !== expectedReal
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
-      return treatDanglingAsDirectory
+      return isKnownDir
+    }
+    if (!isKnownDir) {
+      return false
     }
     throw error
   }
@@ -250,7 +250,7 @@ async function isDirectoryLinkToOtherTarget(
 export async function removeStaleHistoryLinks(args: {
   accountHome: string
   storeHome: string
-  beforeRemove?: () => Promise<void>
+  beforeRemove?: (name: string) => Promise<void>
   onWarning: (error: unknown) => void
 }): Promise<{ complete: boolean; locksFailed: boolean }> {
   const [accountEntries, storeEntries] = await Promise.all([
@@ -277,7 +277,7 @@ export async function removeStaleHistoryLinks(args: {
       ) {
         continue
       }
-      await args.beforeRemove?.()
+      await args.beforeRemove?.(name)
       await removeDirectoryLink(link)
     } catch (error) {
       complete = false

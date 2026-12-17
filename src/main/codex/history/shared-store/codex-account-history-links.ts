@@ -262,7 +262,11 @@ export async function unshareCodexAccountHistory(args: {
     const stale = await removeStaleHistoryLinks({
       accountHome: args.accountHome,
       storeHome: args.storeHome,
-      beforeRemove: markUnsharePending,
+      beforeRemove: async (name) => {
+        if (!name.endsWith('-locks')) {
+          await markUnsharePending()
+        }
+      },
       onWarning: args.onWarning
     })
     if (stale.locksFailed) {

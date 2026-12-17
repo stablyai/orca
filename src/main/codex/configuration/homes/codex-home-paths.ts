@@ -14,6 +14,10 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
+  isSameOrIndeterminateDirectorySync,
+  linkTargetsMatch
+} from './codex-home-link-target-match'
+import {
   clearCopiedResourceMarker,
   isOwnedFallbackCopyForSource,
   markCopiedResource,
@@ -100,6 +104,9 @@ export function syncSystemCodexResourcesIntoManagedHome(
   systemHomePath: string = getSystemCodexHomePath()
 ): void {
   const targetHome = managedHomePath ?? getOrcaManagedCodexHomePath()
+  if (isSameOrIndeterminateDirectorySync(systemHomePath, targetHome)) {
+    return
+  }
   for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
     linkSystemCodexResource(systemHomePath, targetHome, entryName)
   }
@@ -113,6 +120,9 @@ export function syncCodexGlobalInstructionsIntoManagedHome({
   systemHomePath: string
   managedHomePath: string
 }): void {
+  if (isSameOrIndeterminateDirectorySync(systemHomePath, managedHomePath)) {
+    return
+  }
   mkdirSync(managedHomePath, { recursive: true })
   // WSL cannot resolve host-side UNC symlink targets; copy instructions into its runtime home.
   linkSystemCodexResource(systemHomePath, managedHomePath, CODEX_GLOBAL_INSTRUCTIONS_ENTRY, {
@@ -126,6 +136,9 @@ export function linkSystemCodexResource(
   entryName: string,
   { preferCopy = false }: { preferCopy?: boolean } = {}
 ): void {
+  if (isSameOrIndeterminateDirectorySync(systemHomePath, managedHomePath)) {
+    return
+  }
   const sourcePath = join(systemHomePath, entryName)
   const targetPath = join(managedHomePath, entryName)
   // Distinguish unreadable sources from absent ones before deleting a managed copy.
@@ -152,7 +165,7 @@ export function linkSystemCodexResource(
     const currentTarget = observe(() => readlinkSync(targetPath))
     if (
       currentTarget.kind === 'present' &&
-      linkTargetsMatch(currentTarget.value, sourcePath) &&
+      linkTargetsMatch(currentTarget.value, sourcePath, targetPath) &&
       !preferCopy
     ) {
       clearCopiedResourceMarker(managedHomePath, entryName)
@@ -287,16 +300,6 @@ function copiedFileContentsMatch(
   } catch {
     return 'indeterminate'
   }
-}
-
-function linkTargetsMatch(actualTarget: string, expectedTarget: string): boolean {
-  if (process.platform !== 'win32') {
-    return actualTarget === expectedTarget
-  }
-  return (
-    actualTarget.replace(/^\\\\\?\\/, '').toLowerCase() ===
-    expectedTarget.replace(/^\\\\\?\\/, '').toLowerCase()
-  )
 }
 
 function removeCopiedResourceIfOwned(

@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -13,7 +14,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CODEX_BUNDLED_MARKETPLACES_ENTRY,
   linkSystemCodexResource,
@@ -64,6 +65,7 @@ function seedFolder(root: string, name: string, entries: Record<string, string>)
 }
 
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
@@ -198,4 +200,47 @@ describe('syncSystemCodexResourcesIntoManagedHome source switching', () => {
     expect(snapshotTree(folderA)).toEqual(snapA)
     expect(snapshotTree(folderB)).toEqual(snapB)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps a matching win32 junction target with a trailing backslash without recreating it',
+    () => {
+      const root = makeRoot()
+      const folderA = seedFolder(root, 'win-home', {
+        'skills/s/SKILL.md': 'skill\n'
+      })
+      const managed = join(root, 'win-managed')
+      mkdirSync(managed, { recursive: true })
+      const sourceSkills = join(folderA, 'skills')
+      const targetSkills = join(managed, 'skills')
+      const junctionReadlink = `\\\\?\\${sourceSkills}\\`
+      symlinkSync(junctionReadlink, targetSkills)
+
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+      linkSystemCodexResource(folderA, managed, 'skills')
+
+      // Must match and leave the existing link untouched rather than unlinking and recreating it.
+      expect(readlinkSync(targetSkills)).toBe(junctionReadlink)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'does nothing when source and managed homes resolve to the same canonical folder',
+    () => {
+      const root = makeRoot()
+      const dotfiles = seedFolder(root, 'dotfiles', {
+        'AGENTS.md': 'my dotfiles instructions\n'
+      })
+      const realHome = join(root, 'real-home')
+      mkdirSync(realHome, { recursive: true })
+      symlinkSync(join(dotfiles, 'AGENTS.md'), join(realHome, 'AGENTS.md'))
+      const aliasHome = join(root, 'alias-home')
+      symlinkSync(realHome, aliasHome)
+
+      linkSystemCodexResource(realHome, aliasHome, 'AGENTS.md')
+      syncSystemCodexResourcesIntoManagedHome(aliasHome, realHome)
+
+      expect(readlinkSync(join(realHome, 'AGENTS.md'))).toBe(join(dotfiles, 'AGENTS.md'))
+      expect(readFileSync(join(realHome, 'AGENTS.md'), 'utf-8')).toBe('my dotfiles instructions\n')
+    }
+  )
 })
