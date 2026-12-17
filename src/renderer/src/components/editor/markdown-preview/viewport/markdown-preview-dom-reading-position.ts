@@ -79,9 +79,12 @@ function firstChildWhere(
 function sourceBlocks(body: HTMLElement, content: string) {
   const lines = content.split(/\r\n?|\n/)
   const blocks: { element: HTMLElement; source: string }[] = []
-  for (const element of body.querySelectorAll<HTMLElement>('[data-source-line]')) {
+  let outer: HTMLElement | undefined
+  const elements = body.querySelectorAll<HTMLElement>('[data-source-line]')
+  for (let i = 0; i < elements.length; i++) {
+    const element = elements[i]
     // Lists and code wrap their source element. Skip nested ranges to keep block bottoms ordered.
-    if (blocks.at(-1)?.element.contains(element)) {
+    if (outer?.contains(element)) {
       continue
     }
     const start = Number(element.dataset.sourceLine) - 1
@@ -89,6 +92,7 @@ function sourceBlocks(body: HTMLElement, content: string) {
     // Repeated table headers and opening fences need the entire source block.
     const source = end > start + 1 ? lines.slice(start, end).join('\n') : lines[start]
     blocks.push({ element, source })
+    outer = element
   }
   return blocks
 }
