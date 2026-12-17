@@ -23,7 +23,10 @@ import {
   leaf
 } from '../../../persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture'
 import { tieWorkspaces } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import { hasPendingSessionPatchDeltaFor } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import {
+  hasPendingSessionPatchDeltaFor,
+  invalidateCachedSessionRefs
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { loadWholePartition, reloadWorkspaces } from './workspace-layout-partition-reload'
 import {
   MAX_PARTIAL_RELOAD_DELTA_CHAIN,
@@ -182,6 +185,8 @@ it('matches a whole load across a multi-command sequence and preserves subsumed-
 })
 
 it('keeps partial reload and session patch delta chains bounded after writes past the cap', () => {
+  // A larger partition's cached index deliberately sends this small fixture down the uncached path.
+  invalidateCachedSessionRefs(LOCAL_EXECUTION_HOST_ID)
   let session = fleet()
   let current = whole(session)
   const sessions: WorkspaceSessionState[] = [session]

@@ -93,8 +93,9 @@ export function openWorkspaceLayoutFrameSync(
   const shown = new Set<string>()
   /** Workspaces present in `cache` that are not yet in `shown`, avoiding full-cache scans per flush. */
   const unshown = new Set<string>()
-  /** Shown workspaces main removed since the last flush. */
-  const removed = createRemovedWorkspaces()
+  const isLocalSource = source.target.kind === 'local' && !source.subscribeParams?.environmentId
+  /** Shown workspaces main removed, and tabs it closed, since the last flush. */
+  const removed = createRemovedWorkspaces(isLocalSource ? cacheStore : null)
   /** Workspace key → what its records frames changed since the last flush. */
   const pending = new Map<string, PendingWorkspaceChanges>()
   let started = false
@@ -102,7 +103,6 @@ export function openWorkspaceLayoutFrameSync(
   let snapshotReceived = false
   let flushQueued = false
   let streamOpen = true
-  const isLocalSource = source.target.kind === 'local' && !source.subscribeParams?.environmentId
   const localRetirements = isLocalSource ? createLocalPaneRetirementTracker() : null
   // Workspaces needing pane trees after a build or skipped held-tab update.
   let paneTreeKeys = new Set<string>()
@@ -179,7 +179,6 @@ export function openWorkspaceLayoutFrameSync(
       : { patch: {}, waiting: paneTreeKeys }
     paneTreeKeys = trees.waiting
     const treePatch = trees.patch
-    const layoutsBeforeFlush = base.terminalLayoutsByTabId
     applyFlushWithHeldDragEnds(heldDrags, () => {
       show({ ...rekeyed, ...restoredDrag, ...patch, ...treePatch, ...paneStarts }, builtKeys, base)
     })
@@ -215,7 +214,8 @@ export function openWorkspaceLayoutFrameSync(
       })
     }
     followHeldTabs()
-    reconcileMountedPaneTreesAfterFlush(layoutsBeforeFlush, layoutsAfterFlush)
+    reconcileMountedPaneTreesAfterFlush(base.terminalLayoutsByTabId, layoutsAfterFlush)
+    removed.retireClosedTabs(store, state)
   }
 
   const scheduleFlush = (): void => {
