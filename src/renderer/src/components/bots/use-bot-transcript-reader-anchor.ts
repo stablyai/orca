@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import { BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE } from './items/use-bot-item-activity-window'
 
-type AnchorPoint = { node: Element; offset: number }
+type AnchorPoint = { node: Element; offset: number; scrollTop: number }
 type Anchor = AnchorPoint & { fallback?: AnchorPoint }
 type TopRowPick = { node: Element; top: number; fallback?: { node: Element; top: number } }
 
@@ -76,21 +76,10 @@ function topRow(
     }
     const next = node.children[found.index]!
     if (next.hasAttribute(BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE)) {
-      if (found.rect.top >= edge) {
+      if (found.rect.top >= edge || next.children.length === 0) {
         return { node: next, top: found.rect.top }
       }
-      // Prefer the next visible sibling so growth inside a card straddling the header is compensated.
-      const after = node.children[found.index + 1]
-      if (after) {
-        const afterRect = after.getBoundingClientRect()
-        if (afterRect.top < scrollerRect.bottom) {
-          return { node: after, top: afterRect.top }
-        }
-      }
-      if (next.children.length === 0) {
-        return { node: next, top: found.rect.top }
-      }
-      // Card spans the viewport (or is last): descend for inner growth, keeping the slot as fallback.
+      // Straddling slot: descend for inner growth while keeping the slot as fallback if a leaf disconnects.
       fallback = { node: next, top: found.rect.top }
       node = next
       nodeTop = found.rect.top
@@ -153,35 +142,56 @@ export function useBotTranscriptReaderAnchor({
   const anchor = useRef<Anchor | null>(null)
   // A layout change can land in the same frame as a scroll event, so both hold the anchor before
   // taking a new one.
-  const hold = useCallback(() => {
-    const scroller = scrollRef.current
-    const content = contentRef.current
-    if (!enabled || !scroller || !content || scroller.clientHeight === 0) {
-      anchor.current = null
-      return
-    }
-    const scrollerRect = scroller.getBoundingClientRect()
-    const scale = scrollerScale(scroller, scrollerRect)
-    const target = liveAnchor(anchor.current)
-    if (target && !followingEnd()) {
-      const moved = contentOffset(scroller, target.node, scrollerRect, scale) - target.offset
-      if (Math.abs(moved) > 0.5) {
-        scrollTo(scroller.scrollTop + moved)
+  const hold = useCallback(
+    (source: 'scroll' | 'resize') => {
+      const scroller = scrollRef.current
+      const content = contentRef.current
+      if (!enabled || !scroller || !content || scroller.clientHeight === 0) {
+        anchor.current = null
+        return
       }
-    }
-    const picked = topRow(scroller, content, scrollerRect, scale)
-    anchor.current = {
-      node: picked.node,
-      offset: offsetFromTop(picked.top, scrollerRect, scroller.scrollTop, scale),
-      fallback:
-        picked.fallback && picked.fallback.node !== picked.node
-          ? {
-              node: picked.fallback.node,
-              offset: offsetFromTop(picked.fallback.top, scrollerRect, scroller.scrollTop, scale)
-            }
-          : undefined
-    }
-  }, [contentRef, enabled, followingEnd, scrollRef, scrollTo])
+      const scrollerRect = scroller.getBoundingClientRect()
+      const scale = scrollerScale(scroller, scrollerRect)
+      const target = liveAnchor(anchor.current)
+      if (target && !followingEnd()) {
+        const moved = contentOffset(scroller, target.node, scrollerRect, scale) - target.offset
+        if (Math.abs(moved) > 0.5) {
+          let nextScrollTop: number
+          if (source === 'resize') {
+            nextScrollTop = target.scrollTop + moved
+          } else {
+            const maxScrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+            const clamped =
+              moved < 0 && scroller.scrollTop >= maxScrollTop - 1 && target.scrollTop > maxScrollTop
+                ? target.scrollTop - maxScrollTop
+                : 0
+            nextScrollTop = scroller.scrollTop + moved + clamped
+          }
+          nextScrollTop = Math.max(0, nextScrollTop)
+          if (Math.abs(nextScrollTop - scroller.scrollTop) > 0.5) {
+            scrollTo(nextScrollTop)
+          }
+        }
+      }
+      const picked = topRow(scroller, content, scrollerRect, scale)
+      const currentScrollTop = scroller.scrollTop
+      anchor.current = {
+        node: picked.node,
+        offset: offsetFromTop(picked.top, scrollerRect, currentScrollTop, scale),
+        scrollTop: currentScrollTop,
+        fallback:
+          picked.fallback && picked.fallback.node !== picked.node
+            ? {
+                node: picked.fallback.node,
+                offset: offsetFromTop(picked.fallback.top, scrollerRect, currentScrollTop, scale),
+                scrollTop: currentScrollTop
+              }
+            : undefined
+      }
+    },
+    [contentRef, enabled, followingEnd, scrollRef, scrollTo]
+  )
+  const holdOnScroll = useCallback(() => hold('scroll'), [hold])
   useEffect(() => {
     if (!enabled) {
       anchor.current = null
@@ -192,9 +202,9 @@ export function useBotTranscriptReaderAnchor({
     if (!scroller || !content || typeof ResizeObserver === 'undefined') {
       return
     }
-    const observer = new ResizeObserver(hold)
+    const observer = new ResizeObserver(() => hold('resize'))
     observer.observe(content)
     return () => observer.disconnect()
   }, [contentRef, enabled, hold, scrollRef])
-  return hold
+  return holdOnScroll
 }
