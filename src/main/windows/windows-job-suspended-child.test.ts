@@ -34,3 +34,25 @@ it('reports one child error when all three startup pipes are missing', async () 
   )
   expect(errors).toHaveLength(1)
 })
+
+it.each([
+  ['search', 2],
+  ['create-process', 267]
+] as const)('reports a missing path at %s as ENOENT like libuv', (step, code) => {
+  const launch = () =>
+    spawnSuspendedChildInJob(
+      {
+        createKillOnCloseJob: () => ({}),
+        assignProcessToJob: () => true,
+        isProcessInJob: () => true,
+        terminateJob: () => true,
+        spawnSuspendedWithJobList: () => ({ ok: false, step, code }),
+        resumeSpawned: () => true,
+        terminateSpawned: () => true
+      },
+      {},
+      { program: process.execPath },
+      { requireNestedJob: true }
+    )
+  expect(launch).toThrow(expect.objectContaining({ code: 'ENOENT' }))
+})

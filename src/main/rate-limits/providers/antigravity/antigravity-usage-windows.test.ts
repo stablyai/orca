@@ -1,11 +1,30 @@
 import { ChildProcess } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, expect, it, vi } from 'vitest'
 import * as windowsJobs from '../../../windows/windows-job-object'
 import * as suspended from '../../../windows/windows-job-suspended-child'
+import {
+  ANTIGRAVITY_USAGE_ARGS,
+  ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS,
+  ANTIGRAVITY_VERSION_ARGS
+} from './antigravity-usage-command'
 import { runWindowsAntigravityProbe } from './antigravity-usage-windows'
 
-const exitingProbe = { program: process.execPath, args: ['-e', 'process.exit(0)'] }
+// Node runs ./usage from cwd, so the agy usage argv exits cleanly when launched normally.
+const probeDir = mkdtempSync(join(tmpdir(), 'orca-agy-probe-'))
+writeFileSync(join(probeDir, 'usage'), 'process.exit(0)')
+const exitingProbe = {
+  program: process.execPath,
+  args: ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS,
+  cwd: probeDir
+}
+
+afterAll(() => {
+  rmSync(probeDir, { recursive: true, force: true })
+})
 
 const jobApi: windowsJobs.WindowsJobObjectApi = {
   createKillOnCloseJob: () => ({}),
@@ -48,7 +67,19 @@ it.each([
   await expect(runWindowsAntigravityProbe(exitingProbe)).resolves.toMatchObject({ code: 0 })
 })
 
-it.runIf(process.platform === 'win32').each([
+it.each([
+  ['--version', ANTIGRAVITY_VERSION_ARGS],
+  ['legacy -p /usage', ANTIGRAVITY_USAGE_ARGS]
+])('runs %s outside the job so a browser sign-in it opens survives', async (_name, args) => {
+  vi.spyOn(windowsJobs, 'windowsJobObjectApi').mockReturnValue(nestedJobApi)
+  const spawnInJob = vi.spyOn(suspended, 'spawnSuspendedChildInJob')
+  await expect(runWindowsAntigravityProbe({ ...exitingProbe, args })).resolves.toMatchObject({
+    timedOut: false
+  })
+  expect(spawnInJob).not.toHaveBeenCalled()
+})
+
+it.each([
   ['stdout', 'stderr'],
   ['stderr', 'stdout']
 ] as const)(

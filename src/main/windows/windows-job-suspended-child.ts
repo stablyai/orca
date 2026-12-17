@@ -8,6 +8,15 @@ import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { detachInheritedReadable } from '../provider-process/provider-child'
 import type { WindowsJobObjectApi } from './windows-job-object'
 
+const ERROR_FILE_NOT_FOUND = 2
+const ERROR_PATH_NOT_FOUND = 3
+const ERROR_DIRECTORY = 267
+const MISSING_PATH_ERRORS: ReadonlySet<number> = new Set([
+  ERROR_FILE_NOT_FOUND,
+  ERROR_PATH_NOT_FOUND,
+  ERROR_DIRECTORY
+])
+
 /** Top-level so an inherited output socket retains no reference to its departed child. */
 function destroyEndedSocket(this: Socket): void {
   this.destroy()
@@ -274,8 +283,11 @@ export function spawnSuspendedChildInJob(
       const error = new Error(
         `Suspended process launch failed at ${result.step} (Windows error ${result.code})`
       )
-      // Preserve hidden probe cwd recovery for a directory removed between lookup and launch.
-      if (result.step === 'create-process' && [2, 3, 267].includes(result.code)) {
+      // Match libuv's ENOENT so a missing program or removed hidden probe cwd is handled as on main.
+      if (
+        (result.step === 'search' || result.step === 'create-process') &&
+        MISSING_PATH_ERRORS.has(result.code)
+      ) {
         throw Object.assign(error, { code: 'ENOENT' })
       }
       throw error

@@ -3,13 +3,14 @@ import { finished } from 'node:stream/promises'
 import { runProcess } from '@orca/process-host'
 import { windowsJobObjectApi } from '../../../windows/windows-job-object'
 import { WindowsKillOnCloseJob } from '../../../windows/windows-kill-on-close-job'
-import { ANTIGRAVITY_VERSION_ARGS } from './antigravity-usage-command'
+import { ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS } from './antigravity-usage-command'
 
 const OUTPUT_DRAIN_TIMEOUT_MS = 1_000
 
-// Both agy usage and -p /usage can start stdio MCP servers and leave them running (#70903).
+// agy usage can start stdio MCP servers and leave them running (#70903). Only that silent-auth
+// subcommand runs in the kill-on-close job: -p /usage can open a browser sign-in that the job would kill.
 export const runWindowsAntigravityProbe: typeof runProcess = async (spec, outputCapture) => {
-  if (spec.signal?.aborted || spec.args === ANTIGRAVITY_VERSION_ARGS) {
+  if (spec.args?.[0] !== ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS[0]) {
     return runProcess(spec, outputCapture)
   }
   const api = windowsJobObjectApi()
