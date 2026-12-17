@@ -1,16 +1,5 @@
 import { isCurrentPtyExit, ptyOwnership } from './ownership-state'
 import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
-import {
-  localBackgroundStreamUnsub,
-  localDataUnsub,
-  localExitUnsub,
-  localWriteUnavailableUnsub,
-  setLocalBackgroundStreamUnsub,
-  setLocalDataUnsub,
-  setLocalExitUnsub,
-  setLocalWriteUnavailableUnsub
-} from './listener-lifecycle'
-import { localProvider } from './registry'
 import { clearProviderPtyState } from './state-cleanup'
 import { providerSnapshotRequiredPtys, visibleRendererPtys } from '../delivery/visibility-state'
 import { markPtyEscapeBoundaryUnknown } from '../delivery/pty-escape-boundary'
@@ -20,16 +9,16 @@ import { releaseWithheldHiddenDropMarker } from '../delivery/pty-hidden-delivery
 import type { PtyIpcSession } from '../session'
 import { publishPtyEndpointLoss } from '../../../runtime/terminal/pty-endpoint-loss-signal'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
+import { subscribeToPtyProvider, type PtyProviderListeners } from './subscribe'
 
 export function bindProviderListeners(session: PtyIpcSession): void {
-  localDataUnsub?.()
-  localExitUnsub?.()
-  localBackgroundStreamUnsub?.()
-  localWriteUnavailableUnsub?.()
+  subscribeToPtyProvider(createPtyProviderListeners(session))
+}
 
-  // Daemon death invalidates every session; notify background panes too so they can remount (STA-2373).
-  setLocalWriteUnavailableUnsub(
-    localProvider.onWriteUnavailable?.((payload) => {
+export function createPtyProviderListeners(session: PtyIpcSession): PtyProviderListeners {
+  return {
+    // Daemon death invalidates every session; notify background panes too so they can remount (STA-2373).
+    unavailable(payload) {
       // Before the window check: a headless host has no window, only remote streams.
       publishPtyEndpointLoss(payload.id)
       session.runtime?.notePtyEndpointLoss(payload.id, payload.lostConnection)
@@ -38,12 +27,9 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         return
       }
       slot.webContents.send('pty:writeUnavailable', { id: payload.id })
-    }) ?? null
-  )
-
-  // Apply thinning facts in stream order; gaps require snapshot restore and change transient-scan authority.
-  setLocalBackgroundStreamUnsub(
-    localProvider.onBackgroundStreamEvent?.((payload) => {
+    },
+    // Apply thinning facts in stream order; gaps require snapshot restore and change transient-scan authority.
+    background(payload) {
       if (payload.kind === 'backgroundMarker') {
         session.runtime?.setPtyTransientFactDelegation(
           payload.id,
@@ -68,12 +54,9 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         return
       }
       session.runtime?.emitDaemonPtyTransientFact(payload.id, payload.fact)
-    }) ?? null
-  )
-
-  // Feed the runtime unless the emitting provider already did via configure().
-  setLocalDataUnsub(
-    localProvider.onData((payload) => {
+    },
+    // Feed the runtime unless the emitting provider already did via configure().
+    data(payload) {
       const rawLength = payload.sequenceChars ?? payload.data.length
       const outputSeq = payload.runtimeFed
         ? session.runtime?.getPtyOutputSequence(payload.id)
@@ -85,10 +68,8 @@ export function bindProviderListeners(session: PtyIpcSession): void {
             payload.transformed
           )
       session.acceptPtyDataForRenderer(payload, outputSeq)
-    })
-  )
-  setLocalExitUnsub(
-    localProvider.onExit((payload) => {
+    },
+    exit(payload) {
       if (!isCurrentPtyExit(payload)) {
         return
       }
@@ -136,6 +117,6 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       } finally {
         settleRestartStop?.(true)
       }
-    })
-  )
+    }
+  }
 }

@@ -6,7 +6,7 @@ import {
   unbindLocalProviderListeners
 } from '../../../ipc/pty/provider/listener-lifecycle'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
-import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import { isDegradedDaemonProvider } from '../routing/is-degraded-daemon-provider'
 import {
   DaemonEndpointOwnershipError,
   cleanupFailedDaemonAdoption,
@@ -20,7 +20,6 @@ import {
 import {
   disposeProviderSubscriptionsOnly,
   getCurrentDaemonAdapter,
-  getLegacyDaemonAdapters,
   type DaemonProvider
 } from './daemon-provider-routing'
 import {
@@ -29,7 +28,6 @@ import {
   getDaemonSpawner,
   getFullDaemonShutdownSeq,
   getProviderRelayHostClient,
-  getRetainedRelayClients,
   replaceDaemonProvider
 } from './daemon-provider-state'
 import {
@@ -41,14 +39,12 @@ import {
   verifyRestartRelay,
   endProviderRelaysOfStoppedHost,
   recoverRetiredJobsForRestart,
-  requireFreshDaemonLaunch,
   prepareDaemonRestart
 } from './daemon-provider-deferred-restart'
-import { adoptRetainedRelay } from '../routing/daemon-legacy-adapters'
+import { createRestartedProvider, requireFreshDaemonLaunch } from './daemon-restart-provider'
 import { createCurrentDaemonAdapter } from './daemon-current-adapter'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
-import { isHoldingForNewerProtocolDaemon } from '../routing/daemon-newer-protocol-hold'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import {
   runCoalescedDaemonRestart,
@@ -58,6 +54,8 @@ import {
 import { clearSeveredDaemon, getSeveredDaemon } from './daemon-host-image-state'
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+
+export { createRestartedProvider }
 
 export async function restartDaemon(options: RestartOptions = {}): Promise<RestartDaemonResult> {
   return runCoalescedDaemonRestart(options, () => runRestartDaemon(options))
@@ -168,7 +166,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   if (
     targeted ||
     (options.confirmedDaemon && (sharedPrimary || !recoveryNonce || options.confirmedRetired)) ||
-    currentAdapter instanceof DegradedDaemonPtyProvider
+    isDegradedDaemonProvider(currentAdapter)
   ) {
     await verifyRestartPrimary(
       runtimeDir,
@@ -185,15 +183,13 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   assertActive()
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.
   currentSpawner.resetRespawnWindow()
-  const fallbackKilledCount =
-    currentAdapter instanceof DegradedDaemonPtyProvider
-      ? await currentAdapter.shutdownFallbackSessions(isRestartCanceled)
-      : 0
+  const fallbackKilledCount = isDegradedDaemonProvider(currentAdapter)
+    ? await currentAdapter.shutdownFallbackSessions(isRestartCanceled)
+    : 0
   assertActive()
-  const currentDaemonSessionIds =
-    currentAdapter instanceof DegradedDaemonPtyProvider
-      ? currentAdapter.getSessionIdsRoutedTo('current-daemon')
-      : []
+  const currentDaemonSessionIds = isDegradedDaemonProvider(currentAdapter)
+    ? currentAdapter.getSessionIdsRoutedTo('current-daemon')
+    : []
   const killedCount =
     new Set([...currentOnly.getActiveSessionIds(), ...currentDaemonSessionIds]).size +
     fallbackKilledCount +
@@ -206,7 +202,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     notified = true
     const restartExit = { replacedByRestart: true as const, cause: HOST_LOST_EXIT_CAUSE }
     currentOnly.fanoutSyntheticExits(-1, restartExit)
-    if (currentAdapter instanceof DegradedDaemonPtyProvider) {
+    if (isDegradedDaemonProvider(currentAdapter)) {
       currentAdapter.fanoutCurrentDaemonSyntheticExits(-1, restartExit)
     }
   }
@@ -290,23 +286,4 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       }
     }
   }
-}
-
-export function createRestartedProvider(
-  currentAdapter: DaemonProvider,
-  newCurrent: DaemonPtyAdapter,
-  runtimeDir: string
-): DaemonPtyAdapter | DaemonPtyRouter {
-  // Preserve legacy adapter instances and newer-protocol holds on the new router.
-  const legacyAdapters = getLegacyDaemonAdapters(currentAdapter).filter(
-    (legacy) => !legacy.hasRetiredForIdle()
-  )
-  return legacyAdapters.length > 0 || isHoldingForNewerProtocolDaemon()
-    ? new DaemonPtyRouter({
-        current: newCurrent,
-        legacy: legacyAdapters,
-        onLegacyRetainedForChats: (adapter) =>
-          adoptRetainedRelay(runtimeDir, getRetainedRelayClients(), adapter)
-      })
-    : newCurrent
 }

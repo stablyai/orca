@@ -31,6 +31,7 @@ import {
 import type { GetSelectedCodexHomePath } from '../host-env/types'
 import { isCurrentPtyExit, ptyOwnership } from './ownership-state'
 import { localProvider } from './registry'
+import { DegradedDaemonPtyProvider } from '../../../daemon/providers/routing/degraded-daemon-pty-provider'
 import { clearProviderPtyState } from './state-cleanup'
 import { visibleRendererPtys } from '../delivery/visibility-state'
 import {
@@ -47,7 +48,9 @@ export function configureLocalPtyProvider(args: {
   invalidateHiddenRendererPtyTail?: (id: string) => void
 }): void {
   // Daemon providers assemble their own environment; configure only the in-process provider.
-  if (!(localProvider instanceof LocalPtyProvider)) {
+  const provider =
+    localProvider instanceof DegradedDaemonPtyProvider ? localProvider.fallback : localProvider
+  if (!(provider instanceof LocalPtyProvider)) {
     return
   }
   const { runtime, getSettings, getSelectedCodexHomePath, trustedTerminalHandleEnv } = args
@@ -168,7 +171,7 @@ export function configureLocalPtyProvider(args: {
     }
     return env
   }
-  localProvider.configure({
+  provider.configure({
     isHistoryEnabled: () => getSettings?.()?.terminalScopeHistoryByWorktree ?? true,
     getWindowsShell: () => getSettings?.()?.terminalWindowsShell,
     getDefaultShell: () => getSettings?.()?.terminalDefaultShell,

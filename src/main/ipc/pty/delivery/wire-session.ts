@@ -123,7 +123,7 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     onDestroyed: (slot) => handleWindowSlotDestroyed(session, slot)
   })
   const defaultSlot = session.ptyWindowHolders.getDefaultSlot()
-  if (defaultSlot && !defaultSlot.dispatcherReady) {
+  if (defaultSlot && !defaultSlot.dispatcherReady && !defaultSlot.dispatcherReadyWatchdogTimer) {
     session.armDispatcherReadyWatchdog(defaultSlot)
   }
   setActivePtyWindowHolderBridges({

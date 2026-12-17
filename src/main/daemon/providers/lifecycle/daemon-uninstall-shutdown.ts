@@ -6,7 +6,7 @@ import {
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getAllDaemonAdapters } from './daemon-provider-routing'
 import { getDaemonProvider, shutdownDaemon } from './daemon-provider-state'
-import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import { isDegradedDaemonProvider } from '../routing/is-degraded-daemon-provider'
 import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 function notifyStoppedDaemonPanes(protocol: number, identity: DaemonEndpointIdentity): void {
@@ -22,7 +22,7 @@ function notifyStoppedDaemonPanes(protocol: number, identity: DaemonEndpointIden
       continue
     }
     adapter.fanoutSyntheticExits(0, exit)
-    if (provider instanceof DegradedDaemonPtyProvider && adapter === provider.getCurrentAdapter()) {
+    if (isDegradedDaemonProvider(provider) && adapter === provider.getCurrentAdapter()) {
       provider.fanoutCurrentDaemonSyntheticExits(0, exit)
     }
   }

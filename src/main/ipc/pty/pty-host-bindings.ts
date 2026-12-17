@@ -40,7 +40,7 @@ let currentResolveFullTrustWindowOfSender: PtyFullTrustWindowResolver | null = n
 export function setPtyHostBindings(bindings: {
   ipc?: PtyIpcSurface
   power?: PtyPowerSurface
-  windowKeyOfSender?: PtyWindowKeyResolver
+  windowKeyOfSender?: PtyWindowKeyResolver | null
   resolveFullTrustWindowOfSender?: PtyFullTrustWindowResolver | null
 }): void {
   currentWindowKeyOfSender = bindings.windowKeyOfSender ?? null

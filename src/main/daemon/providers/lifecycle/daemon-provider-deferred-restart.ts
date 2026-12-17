@@ -1,3 +1,4 @@
+import { requireFreshDaemonLaunch } from './daemon-restart-provider'
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import {
   discoverRetiredMacPrimaries,
@@ -44,12 +45,8 @@ import {
   DaemonEndpointOwnershipError
 } from '../../launch/daemon-endpoint-adoption'
 import { reclaimPreviousBootDaemonPid } from '../../launch/daemon-replacement-preflight'
-import {
-  getDaemonPidPath,
-  getDaemonSocketPath,
-  type DaemonProcessHandle
-} from '../../launch/daemon-spawner'
-import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import { getDaemonPidPath, getDaemonSocketPath } from '../../launch/daemon-spawner'
+import { isDegradedDaemonProvider } from '../routing/is-degraded-daemon-provider'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
   if (client && providerRelayChannelBound(client)) {
@@ -206,18 +203,6 @@ export async function retryRelayRestart(
   return { status: failure ?? 'restarted', killedCount }
 }
 
-export function requireFreshDaemonLaunch(handle: DaemonProcessHandle | null): string {
-  if (handle?.adopted || handle?.inheritedSessions) {
-    throw new DaemonEndpointOwnershipError(
-      'A different terminal daemon was discovered during restart'
-    )
-  }
-  if (!handle?.launchNonce || handle.mode) {
-    throw new Error('Terminal daemon restart failed to launch a fresh daemon')
-  }
-  return handle.launchNonce
-}
-
 export async function recoverRetiredJobsForRestart(
   runtimeDir: string,
   owner: DaemonEndpointIdentity,
@@ -296,7 +281,7 @@ export async function prepareDaemonRestart(
   }
   const handle = getDaemonSpawner()?.getHandle() ?? null
   if (!handle?.adopted && !handle?.inheritedSessions) {
-    if (provider instanceof DegradedDaemonPtyProvider) {
+    if (isDegradedDaemonProvider(provider)) {
       throw new Error('The terminal daemon is still in degraded mode')
     }
     requireFreshDaemonLaunch(handle)

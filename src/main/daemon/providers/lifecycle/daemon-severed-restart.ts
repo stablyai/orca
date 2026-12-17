@@ -14,7 +14,7 @@ import { getCurrentDaemonAdapter } from './daemon-provider-routing'
 import { DaemonRestartConflictError, type RestartDaemonResult } from './daemon-restart-state'
 import { restartDaemon } from './daemon-provider-restart'
 import { getDaemonProvider } from './daemon-provider-state'
-import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import { isDegradedDaemonProvider } from '../routing/is-degraded-daemon-provider'
 import { getDaemonPidPath } from '../../launch/daemon-spawner'
 
 type Dependencies = {
@@ -38,7 +38,7 @@ const defaultDependencies: Dependencies = {
   },
   countFallbackSessions: () => {
     const provider = getDaemonProvider()
-    return provider instanceof DegradedDaemonPtyProvider
+    return isDegradedDaemonProvider(provider)
       ? provider.getSessionIdsRoutedTo('fallback').length
       : 0
   }

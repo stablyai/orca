@@ -1,15 +1,13 @@
 import { checkpointTerminalPaneAccounts } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
 import { bindDeferredDaemonPreview } from './daemon-deferred-preview'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { hasInProcessTerminalSessions } from '../../../ipc/pty/provider/kill-all'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import {
   setKnownLocalDaemonPidReader,
   setLocalDaemonPidReader
 } from '../../../memory/local-daemon-pid'
-import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
-import { DaemonPtyRouter } from '../routing/daemon-pty-router'
-import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
+import { isDegradedDaemonProvider } from '../routing/is-degraded-daemon-provider'
 import { newerDaemonRelayClients } from '../routing/daemon-newer-protocol-relay-clients'
 import {
   getDaemonRuntimeDir as getRuntimeDir,
@@ -21,7 +19,6 @@ import { shutdownLazyRelayClient } from '../../provider-relay/lazy-relay-daemon-
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import {
   getAllDaemonAdapters,
-  getCurrentDaemonAdapter,
   getLegacyDaemonAdapters,
   listEveryDaemonGeneration,
   type DaemonProvider
@@ -32,14 +29,12 @@ import {
   getDaemonTokenPath,
   type DaemonSpawner
 } from '../../launch/daemon-spawner'
-
 import {
   getMacDaemonTccAttributionHealth,
   type MacDaemonTccAttributionHealth
 } from '../../permissions/daemon-tcc-attribution'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonSessionInfo, SessionInfo } from '../../protocol/daemon-session-info'
-import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
 import {
   canStartDeferredDaemonForManualRestart as canManualRestartDeferred,
   cancelDeferredDaemonProviderInit,
@@ -52,7 +47,23 @@ import {
   startDeferredDaemonProviderForManualRestart as startManualRestartDeferred
 } from './daemon-provider-lazy-init'
 import { runDeferredEmptyProof } from './daemon-provider-lazy-fences'
+import {
+  adapter,
+  clearDaemonProvider,
+  getCurrentDaemonPid,
+  replaceDaemonProvider
+} from './daemon-provider-access'
 
+export {
+  getCurrentDaemonPid,
+  getCurrentDaemonLastAuthenticatedIdentity,
+  getProviderProcessHostClient,
+  getProviderRelayHostClient,
+  isDaemonTerminalAdmissionClosed,
+  releaseDaemonRetirementFence,
+  replaceDaemonProvider,
+  requestIdleDaemonRetirement
+} from './daemon-provider-access'
 export {
   cancelDeferredDaemonProviderInit,
   getDaemonLifecycleEpoch,
@@ -67,7 +78,6 @@ export {
 } from './daemon-provider-lazy-init'
 
 let spawner: DaemonSpawner | null = null
-let adapter: DaemonProvider | null = null
 let retainedRelays = new Set<DaemonClient>()
 
 function disconnectRetainedRelays(): void {
@@ -128,7 +138,7 @@ export const getRetainedRelayClients = (): Set<DaemonClient> => retainedRelays
 /** Degraded providers spawn fresh terminals in-process until their routing recovers to the daemon. */
 export function daemonOwnsFreshPersistentPtys(): boolean {
   return adapter
-    ? !(adapter instanceof DegradedDaemonPtyProvider && adapter.routesFreshSpawnsToLocalProvider)
+    ? !(isDegradedDaemonProvider(adapter) && adapter.routesFreshSpawnsToLocalProvider)
     : isDeferredDaemonInitPending()
 }
 
@@ -184,17 +194,11 @@ export async function getCurrentDaemonMacTccAttributionHealth(): Promise<MacDaem
   )
 }
 
-// Keep module state and the quit-time provider reference in sync.
-export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
-  adapter = newAdapter
-  setLocalPtyProvider(newAdapter)
-}
-
 // Preserve warm sessions and unclean history so crashes while Orca is closed remain recoverable.
 export async function disconnectDaemon(): Promise<void> {
   await cancelDeferredDaemonProviderInit('disconnect')
   await adapter?.disconnectOnly()
-  adapter = null
+  clearDaemonProvider()
   disconnectRetainedRelays()
   await Promise.all([shutdownLazyRelayClient(), checkpointTerminalPaneAccounts()])
 }
@@ -211,7 +215,7 @@ export async function shutdownDaemon(
     primaryRuntimeDir = null
   }
   adapter?.dispose()
-  adapter = null
+  clearDaemonProvider()
   disconnectRetainedRelays()
   if (mode === 'kill') {
     await spawner?.shutdown()
@@ -264,9 +268,7 @@ export async function listLiveDaemonSessionsWithProtocol(): Promise<DaemonSessio
 
 /** Terminals the degraded provider ran in-process; none outside degraded mode. */
 export async function countInProcessFallbackTerminals(): Promise<number> {
-  return adapter instanceof DegradedDaemonPtyProvider
-    ? (await adapter.fallback.listProcesses()).length
-    : 0
+  return isDegradedDaemonProvider(adapter) ? (await adapter.fallback.listProcesses()).length : 0
 }
 
 /** Every terminal that ends with this process: degraded fallback ones, or all of them when no daemon is installed. */
@@ -282,61 +284,6 @@ export async function countInProcessTerminals(): Promise<number> {
   return (await local.listProcesses()).length
 }
 
-/** Atomically fence new daemon terminals and retire only an idle, single-generation daemon. */
-export async function requestIdleDaemonRetirement(
-  expected?: ReadonlyMap<DaemonPtyAdapter, string | null>,
-  canDispatch?: () => boolean
-): Promise<DaemonIdleRetirementResult> {
-  if (!adapter || adapter instanceof DegradedDaemonPtyProvider) {
-    return { state: 'unverifiable' }
-  }
-  if (adapter instanceof DaemonPtyRouter) {
-    return adapter.requestIdleRetirement(expected, canDispatch)
-  }
-  const instance = expected?.get(adapter)
-  if (expected && (expected.size !== 1 || !instance)) {
-    return { state: 'unverifiable' }
-  }
-  return adapter.requestIdleRetirement(instance ?? undefined, canDispatch)
-}
-
-/** Whether an idle-retirement attempt left the daemon refusing new terminals. */
-export function isDaemonTerminalAdmissionClosed(): boolean {
-  if (!adapter || adapter instanceof DegradedDaemonPtyProvider) {
-    return false
-  }
-  // Fresh terminals go to the current generation, behind the router's own fence.
-  return (
-    (adapter instanceof DaemonPtyRouter && adapter.retirement.admissionClosed) ||
-    getCurrentDaemonAdapter(adapter).isIdleRetirementAdmissionClosed()
-  )
-}
-
-/** The current daemon generation's last authenticated identity, even while disconnected. */
-export function getCurrentDaemonLastAuthenticatedIdentity() {
-  return adapter && !(adapter instanceof DegradedDaemonPtyProvider)
-    ? (getCurrentDaemonAdapter(adapter).getLastAuthenticatedDaemonIdentity?.() ?? null)
-    : null
-}
-
-/** The pid the current daemon generation last authenticated as, if it ever did. */
-export const getCurrentDaemonPid = (): number | null =>
-  getCurrentDaemonLastAuthenticatedIdentity()?.pid ?? null
-
-/** Reopens terminal admission when an idle-retirement attempt did not retire the daemon. */
-export function releaseDaemonRetirementFence(): void {
-  if (adapter && !(adapter instanceof DegradedDaemonPtyProvider)) {
-    adapter.releaseIdleRetirementFence()
-  }
-}
-
-/** The current daemon's client when it can relay chat agents. */
-export function getProviderRelayHostClient(): DaemonClient | null {
-  return adapter && !(adapter instanceof DegradedDaemonPtyProvider)
-    ? getCurrentDaemonAdapter(adapter).getProviderRelayClient()
-    : null
-}
-
 /** Every daemon generation's relay-capable client, current first, then newer ones (relays only). */
 export function getProviderRelayHostClients(): DaemonClient[] {
   // A failed daemon start still leaves newer daemons found before it reachable for their chats.
@@ -350,10 +297,4 @@ export function getProviderRelayHostClients(): DaemonClient[] {
     ...retainedRelays,
     ...newerDaemonRelayClients()
   ]
-}
-
-export function getProviderProcessHostClient() {
-  return adapter && !(adapter instanceof DegradedDaemonPtyProvider)
-    ? getCurrentDaemonAdapter(adapter).getProviderProcessClient()
-    : null
 }

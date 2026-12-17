@@ -1,6 +1,5 @@
 import { placeUnshownLiveTerminalsBestEffort } from '../../runtime/terminal/adoption/unshown-live-terminal-placement'
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
-import { registerHeadlessPtyRuntime } from '../../ipc/pty/register-headless-runtime'
 import { publishHeadlessRuntimeGraph } from '../../runtime/session-graph/headless-runtime-graph'
 import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
 import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
@@ -53,6 +52,7 @@ export async function launchServeMode(
   // Headless PTYs must not use fallback before desktop activation swaps providers.
   await state.localPtyStartupReady
   await state.localPtyProviderStartupReady
+  const { registerHeadlessPtyRuntime } = await import('../../ipc/pty/register-headless-runtime')
   await registerHeadlessPtyRuntime(
     runtime,
     prepareCodexRuntimeHomeForLaunch,

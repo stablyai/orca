@@ -1,4 +1,5 @@
-import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import type { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import { isDegradedDaemonProvider } from '../routing/is-degraded-daemon-provider'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -6,14 +7,14 @@ import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 export type DaemonProvider = DaemonPtyRouter | DaemonPtyAdapter | DegradedDaemonPtyProvider
 
 export function getCurrentDaemonAdapter(provider: DaemonProvider): DaemonPtyAdapter {
-  if (provider instanceof DaemonPtyRouter || provider instanceof DegradedDaemonPtyProvider) {
+  if (provider instanceof DaemonPtyRouter || isDegradedDaemonProvider(provider)) {
     return provider.getCurrentAdapter()
   }
   return provider
 }
 
 export function getLegacyDaemonAdapters(provider: IPtyProvider): DaemonPtyAdapter[] {
-  if (provider instanceof DaemonPtyRouter || provider instanceof DegradedDaemonPtyProvider) {
+  if (provider instanceof DaemonPtyRouter || isDegradedDaemonProvider(provider)) {
     return [...provider.getLegacyAdapters()]
   }
   return []
@@ -24,13 +25,13 @@ export function disposeProviderSubscriptionsOnly(provider: DaemonProvider): void
     provider.disposeRouterOnly()
     return
   }
-  if (provider instanceof DegradedDaemonPtyProvider) {
+  if (isDegradedDaemonProvider(provider)) {
     provider.disposeProviderOnly()
   }
 }
 
 export function getAllDaemonAdapters(provider: DaemonProvider): readonly DaemonPtyAdapter[] {
-  return provider instanceof DaemonPtyRouter || provider instanceof DegradedDaemonPtyProvider
+  return provider instanceof DaemonPtyRouter || isDegradedDaemonProvider(provider)
     ? provider.getAllAdapters()
     : [provider]
 }

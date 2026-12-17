@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import { DegradedDaemonPtyProvider } from '../../../daemon/providers/routing/degraded-daemon-pty-provider'
+import { isDegradedDaemonProvider } from '../../../daemon/providers/routing/is-degraded-daemon-provider'
 import type { DaemonPtyAdapter } from '../../../daemon/providers/adapter/daemon-pty-adapter'
 import {
   getCurrentDaemonMacTccAttributionHealth,
@@ -33,7 +33,11 @@ import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hel
 import { sameEndpointIdentity } from '../../../daemon/endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonSessionInfo } from '../../../daemon/protocol/daemon-session-info'
 import type { DaemonAsyncIoStatus } from '../../../../shared/terminal/daemon/daemon-async-io-health'
-import { isTeammatePty } from '../../../runtime/terminal/records/pty-audience'
+import {
+  listSessionsOfEveryAdapter,
+  listedEveryGeneration,
+  collectOwnerSessions
+} from './daemon-session-inventory'
 
 // Poll beyond the daemon's 5s SIGTERM-to-SIGKILL ladder to avoid false refusal reports.
 // A window, not an attempt count: a wedged generation fails each listing only after the request timeout.
@@ -55,55 +59,13 @@ function isDaemonDegraded(): boolean {
   if (!provider) {
     return hasDeferredDaemonInitFailed()
   }
-  return (
-    provider instanceof DegradedDaemonPtyProvider &&
-    provider.routesFreshSpawnsToLocalProvider === true
-  )
+  return isDegradedDaemonProvider(provider) && provider.routesFreshSpawnsToLocalProvider === true
 }
 
 // Match folder-access evidence against the current spawning daemon, never a legacy adapter.
 function readCurrentDaemonIdentity(): DaemonEndpointIdentity | null {
   const provider = getDaemonProvider()
   return provider ? getCurrentDaemonAdapter(provider).getDaemonIdentity() : null
-}
-
-// A generation that failed to list may still own sessions, so its silence is not "none".
-async function listSessionsOfEveryAdapter(
-  adapters: DaemonPtyAdapter[]
-): Promise<{ sessions: DaemonSessionInfo[]; unlistedVersions: Set<number> }> {
-  const results = await Promise.allSettled(
-    adapters.map(async (adapter) => {
-      const sessions = await adapter.listSessions()
-      return sessions.map<DaemonSessionInfo>((s) => ({
-        ...s,
-        protocolVersion: adapter.protocolVersion
-      }))
-    })
-  )
-  return {
-    sessions: results.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])),
-    unlistedVersions: new Set(
-      adapters
-        .filter((_, index) => results[index].status === 'rejected')
-        .map((adapter) => adapter.protocolVersion)
-    )
-  }
-}
-
-// With no adapter (failed startup) or a held newer-build daemon, unlisted sessions can survive.
-function listedEveryGeneration(
-  adapters: DaemonPtyAdapter[],
-  unlistedVersions: Set<number>
-): boolean {
-  return adapters.length > 0 && unlistedVersions.size === 0 && !isHoldingForNewerProtocolDaemon()
-}
-
-// The owner manages their own sessions; a teammate's own terminals are not theirs to list or kill.
-async function collectOwnerSessions(
-  adapters: DaemonPtyAdapter[]
-): Promise<{ sessions: DaemonSessionInfo[]; unlistedVersions: Set<number> }> {
-  const listed = await listSessionsOfEveryAdapter(adapters)
-  return { ...listed, sessions: listed.sessions.filter((s) => !isTeammatePty(s.sessionId)) }
 }
 
 async function resolveDaemonAdaptersOrProvenEmpty(): Promise<{

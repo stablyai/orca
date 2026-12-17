@@ -2,6 +2,7 @@ import {
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
   PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK,
+  PACKED_BACKEND_PTY_CHUNK,
   TERMINAL_EMULATION_CHUNK
 } from './main-chunk-classification-rules'
 import {
@@ -23,6 +24,7 @@ export type MainChunkGraphSets = {
   agentSessionStartupRpcIds: Set<string>
   orchestrationDbIds: Set<string>
   workspaceCleanupRunnerIds: Set<string>
+  ptyIpcIds: Set<string>
   terminalEmulationIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
@@ -262,6 +264,9 @@ export function classifyMainBuildModule(
     }
     if (sets.workspaceCleanupRunnerIds.has(id)) {
       return PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK
+    }
+    if (sets.ptyIpcIds.has(id)) {
+      return PACKED_BACKEND_PTY_CHUNK
     }
     return sharedCount === 1 ? 'packed-backend-runtime' : classifyPackedBackendLazyChunk(id)
   }

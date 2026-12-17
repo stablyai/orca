@@ -31,8 +31,6 @@ import { listRegisteredPtys, registerPty } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
 import { errorMessage } from '../../shared/errors/error-message'
 
-type HydrationStore = Store
-
 type DaemonInventory = {
   complete: boolean
   sessions: SessionInfo[]
@@ -51,8 +49,9 @@ let hasHydrated = false
 let hydrationInFlight: Promise<void> | null = null
 
 export function hydrateLocalPtyRegistryAtBoot(
-  store: HydrationStore,
-  onHydratedPty?: (ptyId: string, worktreeId: string) => void
+  store: Store,
+  onHydratedPty?: (ptyId: string, worktreeId: string) => void,
+  onLiveSessions?: () => void
 ): Promise<void> {
   if (hasHydrated) {
     return Promise.resolve()
@@ -67,7 +66,7 @@ export function hydrateLocalPtyRegistryAtBoot(
   }, LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS)
   let attempt!: Promise<void>
   attempt = waitForPromiseWithSignal(
-    hydrateLocalPtyRegistry(store, controller.signal, onHydratedPty),
+    hydrateLocalPtyRegistry(store, controller.signal, onHydratedPty, onLiveSessions),
     controller.signal
   )
     .then((complete) => {
@@ -89,9 +88,10 @@ export function hydrateLocalPtyRegistryAtBoot(
 }
 
 async function hydrateLocalPtyRegistry(
-  store: HydrationStore,
+  store: Store,
   signal: AbortSignal,
-  onHydratedPty?: (ptyId: string, worktreeId: string) => void
+  onHydratedPty?: (ptyId: string, worktreeId: string) => void,
+  onLiveSessions?: () => void
 ): Promise<boolean> {
   throwIfSignalAborted(signal)
   const provider = getDaemonProvider()
@@ -109,6 +109,9 @@ async function hydrateLocalPtyRegistry(
   let alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
 
   for (;;) {
+    if (inventory.sessions.length) {
+      onLiveSessions?.()
+    }
     const referencedRepos = new Map<string, Repo>()
     for (const info of inventory.sessions) {
       if (alreadyRegistered.has(info.sessionId)) {
@@ -239,10 +242,7 @@ function getLocalRepoCatalog(repos: Repo[]): LocalRepoCatalog {
   return { byId, ownerCountById }
 }
 
-function getVerifiedFolderWorktreeIds(
-  store: HydrationStore,
-  repoCatalog: LocalRepoCatalog
-): Set<string> {
+function getVerifiedFolderWorktreeIds(store: Store, repoCatalog: LocalRepoCatalog): Set<string> {
   const verified = new Set<string>()
   const metadata = readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID)
   for (const [worktreeId, meta] of Object.entries(metadata)) {

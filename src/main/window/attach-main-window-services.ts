@@ -14,11 +14,8 @@ import { setRepoRemoteClientNotifier } from '../ipc/repos/repos-changed-notifica
 import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
 import { registerWorktreeHandlers } from '../ipc/desktop-worktrees'
 import { registerWorkspaceCleanupHandlers } from '../ipc/workspace-cleanup/workspace-cleanup'
-import {
-  attachMainPtyWindow,
-  detachMainPtyWindow,
-  installPtyIpc
-} from '../ipc/pty/register-handlers'
+import { ensureLinuxTerminalOrcaCliShimDir } from '../cli/launchers/linux-terminal-orca-cli-shim'
+import { createDesktopPtyIpc } from '../ipc/pty/lazy-pty-ipc'
 import type {
   CodexHomePtySpawnedLifecycleArgs,
   GetSelectedCodexHomePath,
@@ -52,9 +49,9 @@ import { registerDroppedPathPreparation } from './file-drop/dropped-path-prepara
 import { isPluginFramePermissionRequest } from './security/host-frame-permission-policy'
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
 import { hasFullTrustWindow, isFullTrustWindowSender } from './app-window-registry'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { registerAppReloadHandler } from './app-reload-ipc'
 
+const desktopPtyIpc = createDesktopPtyIpc(ensureLinuxTerminalOrcaCliShimDir)
 let tccPromptHandlerTokenCounter = 0
 let activeTccPromptHandlerToken: number | null = null
 
@@ -112,25 +109,26 @@ export async function attachMainWindowServices(
     runtime,
     ipcMain
   )
-  installPtyIpc({
-    runtime,
-    getSelectedCodexHomePath,
-    getSettings: () => store.getSettings(),
-    prepareClaudeAuth,
-    store,
-    options: {
-      prepareCodexSessionResume: options?.prepareCodexSessionResume,
-      awaitLocalPtyStartup: options?.awaitLocalPtyStartup,
-      awaitLocalPtyProviderStartup: options?.awaitLocalPtyProviderStartup,
-      isRecoveryReloadInFlight: options?.isRecoveryReloadInFlight,
-      onCodexHomePtySpawned: options?.onCodexHomePtySpawned,
-      onPtyExit: options?.onPtyExit,
-      systemPrefersDark: () => nativeTheme.shouldUseDarkColors
-    }
-  })
-  attachMainPtyWindow(mainWindow, {
-    isRecoveryReloadInFlight: options?.isRecoveryReloadInFlight
-  })
+  const detachMainPtyWindow = await desktopPtyIpc.attachWindow(
+    mainWindow,
+    {
+      runtime,
+      getSelectedCodexHomePath,
+      getSettings: () => store.getSettings(),
+      prepareClaudeAuth,
+      store,
+      options: {
+        prepareCodexSessionResume: options?.prepareCodexSessionResume,
+        awaitLocalPtyStartup: options?.awaitLocalPtyStartup,
+        awaitLocalPtyProviderStartup: options?.awaitLocalPtyProviderStartup,
+        isRecoveryReloadInFlight: options?.isRecoveryReloadInFlight,
+        onCodexHomePtySpawned: options?.onCodexHomePtySpawned,
+        onPtyExit: options?.onPtyExit,
+        systemPrefersDark: () => nativeTheme.shouldUseDarkColors
+      }
+    },
+    options?.isServeMode
+  )
   // Register after PTY handlers so macOS reactivation reinstalls management IPC (docs/daemon-staleness-ux.md §Phase 1).
   registerLazyDaemonManagementHandlers()
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
@@ -160,26 +158,7 @@ export async function attachMainWindowServices(
     }, OPENCODE_CONFIG_DIR_GC_DELAY_MS)
     openCodeGcTimer.unref()
   }
-  const localPtyProviderStartupReady = options?.awaitLocalPtyProviderStartup?.()
-  const hydrateLocalPty = (): Promise<void> =>
-    import('../memory/hydrate-local-pty-registry').then(({ hydrateLocalPtyRegistryAtBoot }) =>
-      hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
-        runtime.windowOwnership.bindPty(
-          ptyId,
-          runtime.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
-        )
-      )
-    )
-  if (localPtyProviderStartupReady) {
-    void localPtyProviderStartupReady.then(hydrateLocalPty).catch((error) => {
-      console.warn(
-        '[memory] Deferred pty-registry hydration skipped:',
-        error instanceof Error ? error.message : String(error)
-      )
-    })
-  } else {
-    void hydrateLocalPty()
-  }
+  desktopPtyIpc.hydrate(store, runtime, options?.awaitLocalPtyProviderStartup?.())
   const sshReady = registerSshHandlers(
     store,
     () => mainWindow,
@@ -259,7 +238,7 @@ export async function attachMainWindowServices(
     } else {
       browserManager?.unregisterAll()
     }
-    detachMainPtyWindow(mainWindow)
+    detachMainPtyWindow()
   })
 }
 

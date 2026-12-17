@@ -1,17 +1,18 @@
-import { createLocalPtyStartupPromises } from './provider/local-startup-promises'
-
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { ensureLinuxTerminalOrcaCliShimDir } from '../../cli/launchers/linux-terminal-orca-cli-shim'
+import {
+  installPtyBootstrap,
+  updatePtyWindowOptions,
+  type DesktopPtyBootstrap,
+  type InstallPtyIpcArgs
+} from './pty-bootstrap'
+import type { PtyRuntimeControllerDeps } from './runtime/controller-deps'
+import { installPtyProviderController } from './runtime/provider-controller'
+import { createPtySessionController } from './runtime/controller'
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
 import { DegradedDaemonPtyProvider } from '../../daemon/providers/routing/degraded-daemon-pty-provider'
 import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/shell/launch/terminal-startup-cwd'
 import { localProvider } from './provider/registry'
 import { finishPtyShutdown } from './provider/liveness'
-import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from './host-env/types'
-import { installPtyInspectIpcHandlers } from './ipc/inspect'
-import { clearPtyIpcChannels } from './ipc/clear-pty-ipc-channels'
 import { installPtyCodexSharedServerIpcHandler } from './ipc/codex-shared-server'
 import { installPtyClaudeOldTerminalIpcHandler } from './ipc/claude-old-terminal'
 import { installPtyClaudeDiffPanelNoticeIpcHandler } from './ipc/claude-diff-panel-notice'
@@ -25,7 +26,6 @@ import { installPtyWriteIpcHandlers } from './ipc/write'
 import { installPtySpawnIpcHandler } from './ipc/spawn'
 import { installPtyLeafMoveIpcHandler } from './ipc/leaf-move'
 import { invalidateHiddenRendererPtyTail } from './delivery/hidden-transition'
-import { installPtyRuntimeController } from './runtime/controller'
 import { installPtySnapshotIpcHandlers } from './ipc/snapshot'
 import {
   assertWorkspaceAcceptsNewPty as assertWorkspaceAcceptsNewPtyImpl,
@@ -41,12 +41,7 @@ import {
   disposeActivePtyWindowHolders,
   isPtyRendererWindowLive
 } from './delivery/pty-window-holder'
-import {
-  createPtyIpcSession,
-  type PtyIpcSession,
-  type PtyIpcSessionOptions,
-  type PtyRendererDelivery
-} from './session'
+import { createPtyIpcSession, type PtyIpcSession, type PtyRendererDelivery } from './session'
 import { sendAdoptedPtySpawnedToRenderer } from './delivery/exit'
 import { wirePtyIpcSession } from './delivery/wire-session'
 import { configureLocalPtyProvider } from './provider/local-configure'
@@ -54,7 +49,6 @@ import { bindProviderListeners } from './provider/bind-listeners'
 import { installPtySerializeBufferIpc, settleSerializeRequest } from './ipc/serialize-buffer'
 import { installPtyResizeVisibilityIpc } from './ipc/resize-visibility'
 import { adoptStablePane } from './pane/adopt-stable'
-import { getPtyIpc } from './pty-host-bindings'
 import {
   noCodexResumeLaunch,
   prepareCodexResumeHome,
@@ -62,57 +56,36 @@ import {
   resolveCodexResumeLaunch,
   stripSequencedStartupResumeArgv
 } from './host-env/codex-resume'
-import { ensureLinuxTerminalOrcaCliShimDir } from '../../cli/launchers/linux-terminal-orca-cli-shim'
 import { bindTerminalPaneStatusLifecycle } from './pane/terminal-pane-status-lifecycle'
 
-export type InstallPtyIpcArgs = {
-  runtime?: OrcaRuntimeService
-  getSelectedCodexHomePath?: GetSelectedCodexHomePath
-  getSettings?: () => GlobalSettings
-  prepareClaudeAuth?: PrepareClaudeAuth
-  store?: Store
-  options?: PtyIpcSessionOptions
-}
+export { createPtyProviderListeners } from './provider/bind-listeners'
+export { writeHeldInputAfterMove } from './delivery/pty-held-input-drain'
+export type { InstallPtyIpcArgs } from './pty-bootstrap'
 
 let installedPtySession: PtyIpcSession | null = null
 
 /** Process-lifetime PTY IPC installation; re-entrant calls preserve holders and other windows. */
 export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
   if (installedPtySession) {
-    if (args.options) {
-      installedPtySession.options = {
-        ...installedPtySession.options,
-        ...(args.options.isRecoveryReloadInFlight
-          ? { isRecoveryReloadInFlight: args.options.isRecoveryReloadInFlight }
-          : {}),
-        ...(args.options.systemPrefersDark
-          ? { systemPrefersDark: args.options.systemPrefersDark }
-          : {})
-      }
-    }
+    updatePtyWindowOptions(installedPtySession, args)
     return installedPtySession
   }
 
-  const { runtime, getSelectedCodexHomePath, getSettings, prepareClaudeAuth, store, options } = args
+  return installPtySession(args, installPtyBootstrap(args, ensureLinuxTerminalOrcaCliShimDir))
+}
 
-  if (process.platform === 'linux') {
-    const appEnvironment = getAppEnvironment()
-    if (appEnvironment.isPackaged()) {
-      ensureLinuxTerminalOrcaCliShimDir({ userDataPath: appEnvironment.getPath('userData') })
-    }
+export function installPtySession(
+  args: InstallPtyIpcArgs,
+  startupPromises: ReturnType<typeof installPtyBootstrap>,
+  desktop?: DesktopPtyBootstrap
+): PtyIpcSession {
+  if (installedPtySession) {
+    throw new Error('PTY session already installed')
   }
-  const ipcMain = getPtyIpc()
-  const startupPromises = createLocalPtyStartupPromises(options)
+  const { runtime, getSelectedCodexHomePath, getSettings, prepareClaudeAuth, store, options } = args
   const { getLocalPtyProviderStartupPromise } = startupPromises
 
-  clearPtyIpcChannels(ipcMain)
-
-  const session = createPtyIpcSession({
-    runtime,
-    store,
-    getSettings,
-    options
-  })
+  const session = createPtyIpcSession({ ...args, ...desktop?.windowState })
   wirePtyIpcSession(session)
   bindTerminalPaneStatusLifecycle(runtime, store)
   configureLocalPtyProvider({
@@ -158,7 +131,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     })
 
   // Resolve by PTY owner so CLI operations also reach remote providers.
-  installPtyRuntimeController({
+  const deps: PtyRuntimeControllerDeps = {
     runtime,
     store,
     adoptStablePane: adoptStablePaneBound,
@@ -189,7 +162,11 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
       session.transitionSpawnHiddenRendererPtyDeliveryState,
     invalidateHiddenRendererPtyTail: (id) => invalidateHiddenRendererPtyTail(session, id),
     syncPtyBackgroundedDelivery: session.syncPtyBackgroundedDelivery
-  })
+  }
+  const controller = createPtySessionController(deps)
+  if (!desktop) {
+    installPtyProviderController(deps, controller)
+  }
 
   installPtySnapshotIpcHandlers({ runtime, pendingData: session.pendingData })
   const killDeps: PtyKillIpcDeps = {
@@ -232,16 +209,13 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     runtime
   })
   installPtyResizeVisibilityIpc(session)
-  installPtyInspectIpcHandlers({
-    getLocalPtyProviderStartupPromise,
-    ptyRecordOf: (ptyId) => runtime?.ptyRecordOf(ptyId)
-  })
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeOldTerminalIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeDiffPanelNoticeIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyNewerDaemonHoldIpcHandlers()
   installPtyKillIpcHandler(killDeps)
 
+  desktop?.publish(deps, controller)
   installedPtySession = session
   return session
 }
@@ -249,13 +223,14 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
 /** Binds a (re)created main window as the default PTY holder without touching other windows. */
 export function attachMainPtyWindow(
   mainWindow: PtyRendererDelivery,
-  options?: Pick<PtyIpcSessionOptions, 'isRecoveryReloadInFlight'>
+  options?: InstallPtyIpcArgs['options']
 ): void {
   const session = installedPtySession
   if (!session) {
     throw new Error('PTY IPC must be installed before attaching the main window')
   }
-  const isRecovery = options?.isRecoveryReloadInFlight ?? session.options?.isRecoveryReloadInFlight
+  updatePtyWindowOptions(session, { options })
+  const isRecovery = session.options?.isRecoveryReloadInFlight
   session.setDefaultWindow(mainWindow)
 
   // Only in-process PTYs are reload orphans; daemon sessions intentionally survive.

@@ -187,13 +187,15 @@ const unsetSessionFn = (): never => {
 
 export function createPtyIpcSession(args: {
   mainWindow?: PtyRendererDelivery
+  ptyWindowHolders?: PtyWindowHolderRegistry
+  retiredRejectedPtyIds?: Map<string, NodeJS.Timeout>
   runtime?: OrcaRuntimeService
   store?: Store
   getSettings?: () => GlobalSettings
   options?: PtyIpcSessionOptions
 }): PtyIpcSession {
   const session: PtyIpcSession = {
-    ptyWindowHolders: new PtyWindowHolderRegistry(args.mainWindow),
+    ptyWindowHolders: args.ptyWindowHolders ?? new PtyWindowHolderRegistry(args.mainWindow),
     runtime: args.runtime,
     store: args.store,
     getSettings: args.getSettings,
@@ -229,7 +231,7 @@ export function createPtyIpcSession(args: {
     pendingHeldInputWriteByPty: new Map(),
     announcedSpawnedIncarnationByPty: new Map(),
     syntheticKillExitPtyIds: new Map(),
-    retiredRejectedPtyIds: new Map(),
+    retiredRejectedPtyIds: args.retiredRejectedPtyIds ?? new Map(),
     pendingSerializeRequests: new Map(),
     canSendPtyDataToRenderer: unsetSessionFn,
     schedulePendingDataFlush: unsetSessionFn,

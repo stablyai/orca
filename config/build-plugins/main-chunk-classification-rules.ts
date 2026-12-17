@@ -40,6 +40,13 @@ export const WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES = [
   '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts'
 ] as const
 
+// Both desktop terminal demand and headless startup install the same session.
+export const PACKED_BACKEND_PTY_CHUNK = 'packed-backend-lazy-pty'
+export const PTY_IPC_ROOT_SUFFIXES = [
+  '/src/main/ipc/pty/register-handlers.ts',
+  '/src/main/ipc/pty/register-headless-runtime.ts'
+] as const
+
 // @xterm/headless and the emulators built on it load with the first terminal; in node-daemon they would also load its relay code.
 export const TERMINAL_EMULATION_CHUNK = 'node-daemon-emulation'
 export const TERMINAL_EMULATION_ROOT_SUFFIXES = [

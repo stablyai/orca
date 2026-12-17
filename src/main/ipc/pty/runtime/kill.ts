@@ -8,12 +8,11 @@ import {
 } from '../provider/registry'
 import { isPtyAlreadyGoneError, delay, verifyPtyStopped } from '../provider/liveness'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { publishSyntheticExit } from './synthetic-exit'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   PtyExitProof,
-  PtyRetirementWithoutProof,
-  type PtyRetirementEvidence
+  PtyRetirementWithoutProof
 } from '../../../pty/process-retirement/pty-exit-proof'
 import {
   isLegacyRelayBridgedPty,
@@ -23,33 +22,19 @@ import {
 // Bounds the wait for an observed exit to reach the runtime record when the caller set no deadline.
 export const OBSERVED_EXIT_RECORD_WAIT_MS = 10_000
 
-/** Unproved synthetic exit stays unverifiable; rejected incarnation proof publishes nothing for a same-ID respawn. */
-export function publishSyntheticExit(
-  deps: Pick<PtyRuntimeControllerDeps, 'rememberSyntheticKillExit' | 'sendPtyExitToRenderer'> & {
-    runtime?: Pick<OrcaRuntimeService, 'onPtyExit' | 'markPtyLivenessUnverifiable'>
-  },
-  ptyId: string,
-  code: number,
-  incarnationId: string | undefined | null,
-  evidence: PtyRetirementEvidence
-): void {
-  if (incarnationId === null) {
-    return
-  }
-  if (evidence instanceof PtyRetirementWithoutProof) {
-    deps.runtime?.markPtyLivenessUnverifiable?.(ptyId, evidence.unverifiableReason)
-  }
-  if (
-    evidence instanceof PtyExitProof &&
-    (evidence.source === 'exit-observed' || evidence.source === 'absent')
-  ) {
-    deps.runtime?.onPtyExit(ptyId, code, incarnationId, { hostExitConfirmed: true })
-  } else {
-    deps.runtime?.onPtyExit(ptyId, code, incarnationId)
-  }
-  deps.rememberSyntheticKillExit(ptyId, incarnationId)
-  deps.sendPtyExitToRenderer({ id: ptyId, code, ...(incarnationId ? { incarnationId } : {}) })
-}
+export { publishSyntheticExit } from './synthetic-exit'
+
+export type PtyRuntimeKillDeps = Pick<
+  PtyRuntimeControllerDeps,
+  | 'runtime'
+  | 'store'
+  | 'getLocalPtyProviderStartupPromise'
+  | 'shutdownProviderAndDetectExit'
+  | 'finishPtyShutdown'
+  | 'retiredRejectedPtyIds'
+  | 'rememberSyntheticKillExit'
+  | 'sendPtyExitToRenderer'
+>
 
 /**
  * COMPAT(legacy-relay-bridge, revisit 2027-01-15): an older relay's shell stops through the
@@ -70,10 +55,7 @@ export function stopLegacyRelayBridgedPty(
     : loadLegacyRelayBridge().then((bridge) => bridge.closeLegacyRelayPane(ptyId))
 }
 
-export function killPtyFromRuntimeController(
-  deps: PtyRuntimeControllerDeps,
-  ptyId: string
-): boolean {
+export function killPtyFromRuntimeController(deps: PtyRuntimeKillDeps, ptyId: string): boolean {
   const {
     runtime,
     store,

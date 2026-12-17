@@ -5,15 +5,18 @@ import { activeRendererPtys } from './visibility-state'
 import {
   PTY_BATCH_DRAIN_CONTINUE_MS,
   PTY_BATCH_FLUSH_CHUNK_CHARS,
-  PTY_BATCH_FLUSH_MAX_WRITES,
-  PTY_DISPATCHER_READY_WATCHDOG_MS
+  PTY_BATCH_FLUSH_MAX_WRITES
 } from './constants'
 import { makeDroppedOutputPayload } from './pending'
 import { pendingPtyDataLength, takePendingPtyFlushSlice } from './pending-pty-chunks'
 import { makePtyDataPayload, sendModelRestoreNeededMarker, sendPtyDataToRenderer } from './payload'
 import { dropHiddenPendingPtyData } from './hidden-transition'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
-import { isPtyWindowSlotLive, type PtyWindowDeliverySlot } from './pty-window-holder'
+import type { PtyWindowDeliverySlot } from './pty-window-holder'
+import {
+  watchDispatcherReady,
+  clearDispatcherReadyWatchdogForSlot
+} from './dispatcher-ready-watchdog'
 import type { PtyIpcSession } from '../session'
 
 export function schedulePendingDataFlush(session: PtyIpcSession, delayMs: number): void {
@@ -37,12 +40,7 @@ export function invalidatePendingPtyDrainClassification(
   }
 }
 
-export function clearDispatcherReadyWatchdogForSlot(slot: PtyWindowDeliverySlot): void {
-  if (slot.dispatcherReadyWatchdogTimer) {
-    clearTimeout(slot.dispatcherReadyWatchdogTimer)
-    slot.dispatcherReadyWatchdogTimer = null
-  }
-}
+export { clearDispatcherReadyWatchdogForSlot } from './dispatcher-ready-watchdog'
 
 export function clearDispatcherReadyWatchdog(
   session: PtyIpcSession,
@@ -59,22 +57,11 @@ export function armDispatcherReadyWatchdog(
   session: PtyIpcSession,
   slot: PtyWindowDeliverySlot
 ): void {
-  clearDispatcherReadyWatchdogForSlot(slot)
-  if (!isPtyWindowSlotLive(slot)) {
-    return
-  }
-  // A lost readiness handshake must not hold output forever; unref the recovery watchdog.
-  slot.dispatcherReadyWatchdogTimer = setTimeout(() => {
-    slot.dispatcherReadyWatchdogTimer = null
-    if (slot.dispatcherReady || !isPtyWindowSlotLive(slot)) {
-      return
-    }
-    slot.dispatcherReady = true
+  watchDispatcherReady(slot, () => {
     session.rendererDispatcherReadyForcedCount += 1
     session.pendingData.reactivateBlocked()
     schedulePendingDataFlush(session, 0)
-  }, PTY_DISPATCHER_READY_WATCHDOG_MS)
-  slot.dispatcherReadyWatchdogTimer.unref?.()
+  })
 }
 
 export function clearFlushTimerIfIdle(session: PtyIpcSession): void {

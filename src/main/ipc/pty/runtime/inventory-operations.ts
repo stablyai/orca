@@ -56,7 +56,7 @@ export async function listProcessesWithHostScopeFromRuntimeController(
 }
 
 export async function listProcessesFromRuntimeController(
-  deps: PtyRuntimeControllerDeps,
+  deps: Pick<PtyRuntimeControllerDeps, 'runtime'>,
   hostId?: ExecutionHostId,
   opts?: {
     deadlineMs?: number

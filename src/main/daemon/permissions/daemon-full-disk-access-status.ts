@@ -9,7 +9,7 @@ import {
   getInFlightDaemonProviderInit,
   isDeferredDaemonInitPending
 } from '../providers/lifecycle/daemon-provider-state'
-import { DegradedDaemonPtyProvider } from '../providers/routing/degraded-daemon-pty-provider'
+import { isDegradedDaemonProvider } from '../providers/routing/is-degraded-daemon-provider'
 import { getMacosFullDiskAccessStatus } from '../../macos-permissions/macos-full-disk-access-status'
 
 const TERMINAL_HOST_FDA_PROBE_TIMEOUT_MS = 2_000
@@ -21,7 +21,7 @@ function collectHostFullDiskAccessProbes(
   const probes = [getCurrentDaemonAdapter(provider), ...getLegacyDaemonAdapters(provider)].map(
     (adapter) => adapter.getFullDiskAccessStatus()
   )
-  if (provider instanceof DegradedDaemonPtyProvider) {
+  if (isDegradedDaemonProvider(provider)) {
     probes.push(getMacosFullDiskAccessStatus())
   }
   return probes

@@ -4,7 +4,7 @@ import type { PtyRuntimeControllerDeps } from './controller-deps'
 /** The host owning the PTY redraws its program; a host that cannot leaves queued input held.
  *  Resolves false only when a later ask could still reach it. */
 export async function requestRepaintFromRuntimeController(
-  deps: PtyRuntimeControllerDeps,
+  deps: Pick<PtyRuntimeControllerDeps, 'runtime'>,
   ptyId: string
 ): Promise<boolean> {
   const { runtime } = deps

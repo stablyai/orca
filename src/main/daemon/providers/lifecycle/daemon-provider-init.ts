@@ -41,7 +41,7 @@ import {
   registerActiveStartupSpawner,
   rememberAbandonedDaemonSpawner
 } from './daemon-provider-lazy-init'
-import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import { isDegradedDaemonProvider } from '../routing/is-degraded-daemon-provider'
 import { trackDaemonAdopted } from '../../observability/daemon-adoption-telemetry-event'
 import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getMacDaemonTccAttributionHealth } from '../../permissions/daemon-tcc-attribution'
@@ -49,7 +49,7 @@ import { createCurrentDaemonAdapter } from './daemon-current-adapter'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { isDaemonRestartInFlight, isElevatedDaemonRestartInFlight } from './daemon-restart-state'
-import { requireFreshDaemonLaunch } from './daemon-provider-deferred-restart'
+import { requireFreshDaemonLaunch } from './daemon-restart-provider'
 import { DaemonSpawner, getDaemonPidPath } from '../../launch/daemon-spawner'
 import { clearSeveredDaemon, installSeveredDaemonController } from './daemon-host-image-state'
 import {
@@ -164,37 +164,39 @@ export async function initDaemonPtyProvider(
     // An elevated restart must adopt the incumbent for teardown without routing new shells to it.
     const replacingIncumbent =
       options.manualRestart && handle?.adopted && isElevatedDaemonRestartInFlight()
-    routedAdapter =
-      handle?.mode === 'degraded-new-pty-fallback' || replacingIncumbent
-        ? new DegradedDaemonPtyProvider({
-            current: newAdapter,
-            legacy: legacyAdapters,
-            onLegacyRetainedForChats,
-            fallback: getLocalPtyProvider(),
-            // A severed daemon can pass health checks; require a new incarnation before routing fresh terminals.
-            probeCurrentDaemonSpawn: async () =>
-              (quarantine !== 'host-image-severed' ||
-                hasSeveredDaemonBeenReplaced(getDaemonPidPath(runtimeDir))) &&
-              (await checkDaemonHealth(info.socketPath, info.tokenPath)) === 'healthy'
-          })
-        : legacyAdapters.length > 0 || isHoldingForNewerProtocolDaemon()
-          ? new DaemonPtyRouter({
-              current: newAdapter,
-              legacy: legacyAdapters,
-              onLegacyRetainedForChats
-            })
-          : newAdapter
-    if (routedAdapter instanceof DegradedDaemonPtyProvider) {
+    if (handle?.mode === 'degraded-new-pty-fallback' || replacingIncumbent) {
+      const { DegradedDaemonPtyProvider } = await import('../routing/degraded-daemon-pty-provider')
+      if (isInstallCanceled()) {
+        return
+      }
+      routedAdapter = new DegradedDaemonPtyProvider({
+        current: newAdapter,
+        legacy: legacyAdapters,
+        onLegacyRetainedForChats,
+        fallback: getLocalPtyProvider(),
+        // A severed daemon can pass health checks; require a new incarnation before routing fresh terminals.
+        probeCurrentDaemonSpawn: async () =>
+          (quarantine !== 'host-image-severed' ||
+            hasSeveredDaemonBeenReplaced(getDaemonPidPath(runtimeDir))) &&
+          (await checkDaemonHealth(info.socketPath, info.tokenPath)) === 'healthy'
+      })
       // Discover existing daemon sessions so fresh terminals can use the local fallback.
       await routedAdapter.discoverDaemonSessions()
-    } else if (routedAdapter instanceof DaemonPtyRouter) {
+    } else if (legacyAdapters.length > 0 || isHoldingForNewerProtocolDaemon()) {
+      routedAdapter = new DaemonPtyRouter({
+        current: newAdapter,
+        legacy: legacyAdapters,
+        onLegacyRetainedForChats
+      })
       await routedAdapter.discoverLegacySessions()
+    } else {
+      routedAdapter = newAdapter
     }
     await connectRetainedRelays(runtimeDir, retained)
     if (isInstallCanceled()) {
       return
     }
-    if (options.manualRestart && !(routedAdapter instanceof DegradedDaemonPtyProvider)) {
+    if (options.manualRestart && !isDegradedDaemonProvider(routedAdapter)) {
       // A healthy incumbent can keep serving its sessions, but cannot satisfy a fresh restart.
       const nonce =
         handle?.adopted || handle?.inheritedSessions

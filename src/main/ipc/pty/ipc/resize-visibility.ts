@@ -1,7 +1,6 @@
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { getPtyIpc } from '../pty-host-bindings'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
-import { installTerminalViewAttributesIpc } from './terminal-view-attributes-ipc'
 import { installPtyDeliveryAckIpc } from './delivery-ack-ipc'
 import {
   consumeHiddenRendererPtyDropMemory,
@@ -188,8 +187,6 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     }
     updateHiddenRendererPtyClaim(session, args)
   })
-
-  installTerminalViewAttributesIpc(session)
 
   ipcMain.removeAllListeners('pty:setPtyDeliveryInterest')
   ipcMain.on('pty:setPtyDeliveryInterest', (event, args: { id: string; interested: boolean }) => {

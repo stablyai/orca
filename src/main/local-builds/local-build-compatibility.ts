@@ -3,7 +3,7 @@ import {
   getLocalBuildCompatibilityError,
   type LocalBuildCompatibility
 } from '../../shared/remote-runtime/orcad-distribution/local-build-compatibility'
-import { DegradedDaemonPtyProvider } from '../daemon/providers/routing/degraded-daemon-pty-provider'
+import { isDegradedDaemonProvider } from '../daemon/providers/routing/is-degraded-daemon-provider'
 import {
   ensureDaemonPtyProviderInitialized,
   getDaemonProvider,
@@ -56,7 +56,7 @@ async function getLiveDaemonProtocols(): Promise<{
       throw new Error('The terminal service is still starting. Try again in a moment.')
     }
   }
-  if (provider instanceof DegradedDaemonPtyProvider) {
+  if (isDegradedDaemonProvider(provider)) {
     throw new Error(
       'Local build switching is blocked while the terminal service is in fallback mode. Restart Orca first.'
     )

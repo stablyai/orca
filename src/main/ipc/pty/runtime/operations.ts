@@ -15,7 +15,7 @@ import { windowHearsPty } from '../../../runtime/client/events/window-relay-guar
 export { writePtyFromRuntimeController } from './runtime-pty-write'
 
 export async function probePtyLivenessFromRuntimeController(
-  deps: PtyRuntimeControllerDeps,
+  deps: Pick<PtyRuntimeControllerDeps, 'getLocalPtyProviderStartupPromise'>,
   ptyId: string
 ): Promise<boolean | null> {
   try {
@@ -179,7 +179,7 @@ const settledLocalPtyProviderStartups = new WeakSet<Promise<void>>()
 const watchedLocalPtyProviderStartups = new WeakSet<Promise<void>>()
 
 function readReadyPtyProvider(
-  deps: PtyRuntimeControllerDeps,
+  deps: Pick<PtyRuntimeControllerDeps, 'getLocalPtyProviderStartupPromise'>,
   ptyId: string,
   read: (provider: IPtyProvider) => boolean | null
 ): boolean | null {
@@ -206,12 +206,15 @@ function readReadyPtyProvider(
   }
 }
 
-export function hasPtyFromRuntimeController(deps: PtyRuntimeControllerDeps, ptyId: string) {
+export function hasPtyFromRuntimeController(
+  deps: Pick<PtyRuntimeControllerDeps, 'getLocalPtyProviderStartupPromise'>,
+  ptyId: string
+) {
   return readReadyPtyProvider(deps, ptyId, (provider) => provider.hasPty?.(ptyId) ?? null)
 }
 
 export function getPtyAvailabilityFromRuntimeController(
-  deps: PtyRuntimeControllerDeps,
+  deps: Pick<PtyRuntimeControllerDeps, 'getLocalPtyProviderStartupPromise'>,
   ptyId: string
 ): boolean | null {
   return readReadyPtyProvider(
@@ -222,7 +225,7 @@ export function getPtyAvailabilityFromRuntimeController(
 }
 
 export function resizePtyFromRuntimeController(
-  deps: PtyRuntimeControllerDeps,
+  deps: Pick<PtyRuntimeControllerDeps, 'invalidateHiddenRendererPtyTail'>,
   ptyId: string,
   cols: number,
   rows: number

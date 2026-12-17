@@ -2,6 +2,8 @@ import type { Rollup } from 'vite'
 import {
   AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,
   ORCHESTRATION_DB_ROOT_SUFFIXES,
+  PTY_IPC_ROOT_SUFFIXES,
+  PACKED_BACKEND_PTY_CHUNK,
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK
 } from './main-chunk-classification-rules'
@@ -16,6 +18,20 @@ type OutputChunk = Rollup.OutputChunk
 
 // A single RPC can otherwise load megabytes of unrelated lazy chunks.
 const ISOLATED_LAZY_CHUNKS = [
+  {
+    name: PACKED_BACKEND_PTY_CHUNK,
+    roots: [
+      ...PTY_IPC_ROOT_SUFFIXES,
+      '/src/main/daemon/providers/routing/degraded-daemon-pty-provider.ts',
+      '/src/main/ipc/pty/runtime/controller.ts',
+      '/src/main/ipc/pty/ipc/spawn.ts',
+      '/src/main/ipc/pty/ipc/write.ts',
+      '/src/main/ipc/pty/ipc/snapshot.ts',
+      '/src/main/ipc/pty/ipc/serialize-buffer.ts'
+    ],
+    rootsName: 'PTY_IPC_ROOT_SUFFIXES',
+    why: 'Keep the first terminal independent of unrelated feature code.'
+  },
   {
     name: PACKED_BACKEND_AGENT_SESSION_CHUNK,
     roots: AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,

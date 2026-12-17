@@ -22,7 +22,6 @@ import {
 import { AgentMcpConfigEditError } from '../../../mcp-servers/agent-configs/agent-mcp-config-removal'
 import { hasMcpAgentProblem } from '../../../mcp-servers/mcp-agent-problems'
 import { thisAppOrcaCliLauncher } from '../../../cli/launchers/this-app-orca-cli-launcher'
-import { terminalMcpAdapterFor } from '../../../mcp-servers/terminal/terminal-mcp-adapters'
 import { addMcpServers } from '../../../mcp-servers/mcp-host-list-add'
 import { findOwnMcpServer, readMcpAgentFiles } from '../../../mcp-servers/mcp-host-list-file-reads'
 import { McpServersError } from '../../../mcp-servers/mcp-servers-error'
@@ -40,6 +39,8 @@ const isLocal = (executionHostId: string | null | undefined): boolean =>
  * otherwise. Orca launches no other agent (Gemini CLI) with the list.
  */
 async function hostListReaches(agents: readonly string[]): Promise<AgentMcpReach> {
+  const { terminalMcpAdapterFor } =
+    await import('../../../mcp-servers/terminal/terminal-mcp-adapters')
   // The consent is read only when a file-based agent is asked about.
   const asksFiles = agents.some((agent) => MCP_FILE_AGENTS.some((fileAgent) => fileAgent === agent))
   const hasLauncher = asksFiles

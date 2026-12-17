@@ -28,7 +28,7 @@ import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { HostTerminalPolicy } from '../../admission/host-terminal-policy'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
-import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import { isDegradedDaemonProvider } from '../routing/is-degraded-daemon-provider'
 import { isDeferredDaemonInitPending } from './daemon-provider-state'
 import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 
@@ -39,7 +39,7 @@ export function localDaemons(provider: IPtyProvider): LocalDaemons | null {
   if (provider instanceof DaemonPtyAdapter) {
     return { current: provider, legacy: [] }
   }
-  if (provider instanceof DaemonPtyRouter || provider instanceof DegradedDaemonPtyProvider) {
+  if (provider instanceof DaemonPtyRouter || isDegradedDaemonProvider(provider)) {
     return { current: provider.getCurrentAdapter(), legacy: provider.getLegacyAdapters() }
   }
   return null

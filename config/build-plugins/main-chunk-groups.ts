@@ -8,6 +8,7 @@ import { classifyMainBuildModule, type MainChunkGraphSets } from './main-chunk-c
 import {
   AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,
   ORCHESTRATION_DB_ROOT_SUFFIXES,
+  PTY_IPC_ROOT_SUFFIXES,
   WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES,
   TERMINAL_EMULATION_ROOT_SUFFIXES,
   BACKEND_READY_BOOT_ROOT_SUFFIXES,
@@ -146,22 +147,23 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           false
         )
 
-      // Runner modules other code also imports stay in deferred startup, so no other chunk requires the runner's.
+      // Shared leaves must not make unrelated domains (e.g. terminal.list) load a whole lazy service.
+      const sharedDependencies = (closure: Set<string>, roots: readonly string[]): Set<string> => {
+        const rootIds = new Set(roots.map(findModuleBySuffix))
+        return collectReachableModules(
+          [...closure].filter(
+            (id) =>
+              !rootIds.has(id) &&
+              getModuleInfo(id)?.importers.some((importer) => !closure.has(importer))
+          ),
+          getModuleInfo,
+          false
+        )
+      }
       const workspaceCleanupRunnerIds = staticClosureForSuffixes(
         WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES
       )
-      const cleanupRootIds = new Set(WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES.map(findModuleBySuffix))
-      const sharedCleanupIds = collectReachableModules(
-        [...workspaceCleanupRunnerIds].filter(
-          (id) =>
-            !cleanupRootIds.has(id) &&
-            getModuleInfo(id)?.importers.some(
-              (importer) => !workspaceCleanupRunnerIds.has(importer)
-            )
-        ),
-        getModuleInfo,
-        false
-      )
+      const ptyIpcIds = staticClosureForSuffixes(PTY_IPC_ROOT_SUFFIXES)
 
       const cliEntryIds = new Set(idsFor([...CLI_ENTRY_SET]))
       const backendIds = reachableFor(['backend-entry'])
@@ -176,11 +178,14 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         // Backend-owned desktop boot (`ORCA_DESKTOP_CORE_OWNER=backend`) stays separate from main's desktop core.
         mainBackendReadyStaticIds: staticClosureForSuffixes(BACKEND_READY_BOOT_ROOT_SUFFIXES),
         // Normal desktop post-whenReady boot static closure; dynamic imports stay in lazy domain chunks.
-        mainBootStaticIds: staticClosureForSuffixes(DESKTOP_BOOT_ROOT_SUFFIXES),
+        mainBootStaticIds: new Set([
+          ...staticClosureForSuffixes(DESKTOP_BOOT_ROOT_SUFFIXES),
+          ...sharedDependencies(ptyIpcIds, PTY_IPC_ROOT_SUFFIXES)
+        ]),
         // Post-first-paint startup maintenance, diagnostics, and push helpers stay off heavy lazy domains.
         mainDeferredStartupStaticIds: new Set([
           ...staticClosureForSuffixes(DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES),
-          ...sharedCleanupIds
+          ...sharedDependencies(workspaceCleanupRunnerIds, WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES)
         ]),
         // Core plugin runtime startup stays isolated from marketplace/skills/capture/misc lazy domains.
         mainPluginStartupStaticIds: staticClosureForSuffixes(PLUGIN_STARTUP_ROOT_SUFFIXES),
@@ -190,6 +195,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         ),
         orchestrationDbIds: staticClosureForSuffixes(ORCHESTRATION_DB_ROOT_SUFFIXES),
         workspaceCleanupRunnerIds,
+        ptyIpcIds,
         terminalEmulationIds: staticClosureForSuffixes(TERMINAL_EMULATION_ROOT_SUFFIXES),
         workerCoreIds: reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES),
         lightweightWorkerIds: reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES),
