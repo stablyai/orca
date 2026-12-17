@@ -69,7 +69,6 @@ export function renderWorktreeItemRow(
   forceActiveSurface = false
 ): React.JSX.Element {
   const { left: surfaceInset, right, contentIndent: cardContentIndent } = frame
-  // Why: Pinned mixes projects even when the rest of the list is grouped by project.
   const groupedByProject = ctx.groupBy === 'repo' && itemRow.sectionKey !== PINNED_GROUP_KEY
   const worktreeDragGroupKey = ctx.groupKeyByRowKey.get(itemRow.rowKey)
   const worktreeIdentity = getWorktreeHostIdentity(itemRow.worktree)
