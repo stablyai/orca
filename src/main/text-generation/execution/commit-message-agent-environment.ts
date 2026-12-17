@@ -15,6 +15,8 @@ export type CommitMessageAgentEnvironmentResolvers = {
   prepareForCodexLaunch?: (
     target?: CommitMessageAgentRuntimeTarget
   ) => string | null | Promise<string | null>
+  /** Read-only local CLI capability checks can skip launch preparation on a clean system home. */
+  prepareForCodexProbe?: () => Promise<string | null>
   prepareForClaudeLaunch?: (
     target?: CommitMessageAgentRuntimeTarget
   ) => Promise<ClaudeRuntimeAuthPreparation>

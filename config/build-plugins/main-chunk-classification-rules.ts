@@ -34,6 +34,18 @@ export const ORCHESTRATION_DB_ROOT_SUFFIXES = [
   '/src/main/runtime/orchestration/terminal-authority/release/stopped-worker-terminal-release.ts'
 ] as const
 
+// The desktop and orcad share the account services. Keep unrelated lazy RPCs out of the poller.
+export const DESKTOP_PROVIDER_ACCOUNTS_CHUNK = 'main-lazy-provider-accounts'
+export const PACKED_BACKEND_PROVIDER_ACCOUNTS_CHUNK = 'packed-backend-lazy-provider-accounts'
+export const DESKTOP_PROVIDER_ACCOUNTS_ROOT =
+  '/src/main/providers/accounts/desktop-provider-account-services.ts'
+export const SHARED_PROVIDER_ACCOUNTS_ROOT =
+  '/src/main/providers/accounts/provider-account-services.ts'
+export const PROVIDER_ACCOUNTS_ROOT_SUFFIXES = [
+  DESKTOP_PROVIDER_ACCOUNTS_ROOT,
+  SHARED_PROVIDER_ACCOUNTS_ROOT
+] as const
+
 // Profiles with a Git project start the cleanup runner after first paint; it loads on first use otherwise.
 export const PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK = 'packed-backend-lazy-workspace-cleanup'
 export const WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES = [

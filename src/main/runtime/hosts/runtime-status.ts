@@ -116,7 +116,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       process.env.ORCA_E2E_DISABLE_AUTHORITATIVE_SESSION_TABS_INVENTORY === '1'
     const durablePromptDelivery = supportsDurableTerminalPromptDelivery()
     const remoteUpdater = isRemoteServerUpdaterConfigured()
-    const hasUsageRateLimits = this.getUsageRateLimits() !== null
+    const hasUsageRateLimits =
+      !!this.loadProviderAccountServices || this.getUsageRateLimits() !== null
     const hostAccountSignIn = hostAccountSignInRunsOn(process.platform)
     const hasBrowserIdentity =
       isBrowserIdentityModeStoreInitialized() || Boolean(runtimeBrowserEngineIdentity())

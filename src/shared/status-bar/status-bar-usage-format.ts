@@ -32,7 +32,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isStatusBarUsageProvider(value: string): value is StatusBarUsageProvider {
+export function isStatusBarUsageProvider(value: string): value is StatusBarUsageProvider {
   return STATUS_BAR_USAGE_PROVIDERS.has(value)
 }
 

@@ -3,18 +3,11 @@ const MAIN_WINDOW_SERVICE_REQUIREMENTS = [
   ['store', 'Store must be initialized before opening the main window'],
   ['runtime', 'Runtime must be initialized before opening the main window'],
   ['stats', 'Stats must be initialized before opening the main window'],
-  ['rateLimits', 'Rate limit service must be initialized before opening the main window'],
+  [
+    'providerAccounts',
+    'Provider account loader must be initialized before opening the main window'
+  ],
   ['automations', 'Automation service must be initialized before opening the main window'],
-  ['codexAccounts', 'Codex account service must be initialized before opening the main window'],
-  [
-    'codexRuntimeHome',
-    'Codex runtime home service must be initialized before opening the main window'
-  ],
-  ['claudeAccounts', 'Claude account service must be initialized before opening the main window'],
-  [
-    'claudeRuntimeAuth',
-    'Claude runtime auth service must be initialized before opening the main window'
-  ],
   ['keybindings', 'Keybinding service must be initialized before opening the main window']
 ] as const
 

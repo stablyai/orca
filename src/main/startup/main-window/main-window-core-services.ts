@@ -1,4 +1,6 @@
 import type { BrowserWindow } from 'electron'
+import { broadcastCodexPendingLoginUrl } from '../../ipc/accounts/codex-pending-login-url-broadcast'
+import { openAccountSignInLink } from '../../ipc/accounts/account-sign-in-link-opener'
 import { registerCoreHandlers } from '../../ipc/register-core-handlers/register-core-handlers'
 import { attachMainWindowServices } from '../../window/attach-main-window-services'
 import { initTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
@@ -6,11 +8,7 @@ import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
 import { isFullTrustWindowSender, mainWindow } from '../../window/app-window-registry'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
-import {
-  emitPluginWorktreeLifecycle,
-  handleCodexHomePtySpawned,
-  handlePtyExit
-} from '../pty-startup/main-process-pty-startup'
+import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
 import { prepareCodexRuntimeHomeForLaunch } from '../agent-accounts/codex-launch-preparation'
 import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { isRecoveryReloadInFlight } from './main-window-lifecycle-flags'
@@ -46,41 +44,39 @@ async function installMainWindowCoreServices(
   const nativeSettings = state.nativeSettings
   const runtime = state.core.runtime
   const stats = state.core.stats
-  const codexAccounts = state.core.codexAccounts
-  const claudeAccounts = state.core.claudeAccounts
-  const rateLimits = state.core.rateLimits
+  const accounts = state.core.providerAccounts
   const automations = state.core.automations
   const keybindings = state.core.keybindings
-  const codexRuntimeHome = state.core.codexRuntimeHome
-  const claudeRuntimeAuth = state.core.claudeRuntimeAuth
   const orcaAccount = state.core.orcaAccount
   if (
     !store ||
     !nativeSettings ||
     !runtime ||
     !stats ||
-    !codexAccounts ||
-    !claudeAccounts ||
-    !rateLimits ||
+    !accounts ||
     !automations ||
     !keybindings ||
-    !codexRuntimeHome ||
-    !claudeRuntimeAuth ||
     !orcaAccount
   ) {
     throw new Error('Main window services must be initialized before attaching')
   }
+  const detachSignIn = accounts.whenLoaded(({ codexAccounts, claudeAccounts }) => {
+    codexAccounts.onPendingLoginUrlChanged(broadcastCodexPendingLoginUrl)
+    codexAccounts.setWslLoginUrlOpener((url) => openAccountSignInLink('codex', url))
+    claudeAccounts.setWslSignInLinkOpener((url) => openAccountSignInLink('claude', url))
+  })
+  window.once('closed', detachSignIn)
   await registerCoreHandlers(
     store,
     runtime,
     stats,
-    codexAccounts,
-    claudeAccounts,
-    rateLimits,
+    async () => (await accounts.load()).codexAccounts,
+    async () => (await accounts.load()).claudeAccounts,
+    async () => (await accounts.load()).rateLimits,
     automations,
     {
       prepareForCodexLaunch: prepareCodexRuntimeHomeForLaunch,
-      prepareForClaudeLaunch: (target) => claudeRuntimeAuth.prepareForClaudeLaunch(target),
+      prepareForClaudeLaunch: accounts.prepareClaudeAuth,
       resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings())
     },
     state.agentAwakeService ?? undefined,
@@ -89,8 +85,7 @@ async function installMainWindowCoreServices(
     {
       deferHostInitialization: true,
       hostInitialization: deps.hostInitialization,
-      getAdditionalAiVaultCodexHomePaths: () =>
-        codexRuntimeHome.getHostCodexHomePathsForSessionDiscovery(),
+      getAdditionalAiVaultCodexHomePaths: accounts.discoveryHomes,
       prepareAiVaultSessionResume: async (args) => {
         const [
           { prepareCodexAiVaultSessionResume },
@@ -102,7 +97,7 @@ async function installMainWindowCoreServices(
           import('../agent-accounts/codex-session-resume-launch')
         ])
         return prepareCodexAiVaultSessionResume(args, {
-          runtimeHome: codexRuntimeHome,
+          runtimeHome: (await accounts.load()).codexRuntimeHome,
           systemCodexHomePath: resolveHostCodexSessionSourceHome(store.getSettings()),
           preparePinnedLaunchHome: (home) => prepareCodexPinnedLaunchHome(home)
         })
@@ -115,7 +110,10 @@ async function installMainWindowCoreServices(
         const { preserveAgentAuthBeforeRestart } =
           await import('../../providers/accounts/agent-auth-restart-preservation')
         await Promise.all([
-          preserveAgentAuthBeforeRestart({ codexRuntimeHome, store }),
+          preserveAgentAuthBeforeRestart({
+            codexRuntimeHome: accounts.current?.codexRuntimeHome,
+            store
+          }),
           state.core.runtime?.bots.slackIcons.shownRecords.finalSave()
         ])
       },
@@ -164,7 +162,7 @@ async function installMainWindowCoreServices(
     nativeSettings,
     runtime,
     prepareCodexRuntimeHomeForLaunch,
-    (target) => claudeRuntimeAuth.prepareForClaudeLaunch(target),
+    accounts.prepareClaudeAuth,
     {
       prepareCodexSessionResume: async (...args) => {
         const { prepareCodexSessionResumeForLaunch } =
@@ -183,12 +181,15 @@ async function installMainWindowCoreServices(
       },
       // Recovery did-finish-load must skip orphan sweeping to preserve live PTYs (#5787).
       isRecoveryReloadInFlight,
-      onCodexHomePtySpawned: handleCodexHomePtySpawned,
-      onPtyExit: handlePtyExit,
+      onCodexHomePtySpawned: accounts.onCodexHomePtySpawned,
+      onPtyExit: accounts.onPtyExit,
       onBeforeUpdateQuit: async () => {
         const { preserveStateBeforeUpdateRestart } =
           await import('../../core-desktop/update-restart-preservation')
-        return preserveStateBeforeUpdateRestart({ codexRuntimeHome, store })
+        return preserveStateBeforeUpdateRestart({
+          codexRuntimeHome: accounts.current?.codexRuntimeHome,
+          store
+        })
       },
       onBeforeUpdateQuitFailure: 'abort',
       isServeMode: state.isServeMode,
@@ -200,7 +201,12 @@ async function installMainWindowCoreServices(
   }
   // Attach durable diagnostic pulls now, defer process launch past first paint.
   initTccPromptNotice(window, { deferWatchUntilReadyToShow: true })
-  rateLimits.attach(window, (rateLimitState) => {
-    sendToAllFullWindows('rateLimits:update', rateLimitState)
+  const detach = accounts.whenLoaded(({ rateLimits }) => {
+    if (!window.isDestroyed() && mainWindow() === window) {
+      rateLimits.attach(window, (rateLimitState) => {
+        sendToAllFullWindows('rateLimits:update', rateLimitState)
+      })
+    }
   })
+  window.once('closed', detach)
 }

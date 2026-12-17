@@ -48,8 +48,14 @@ export function registerAvatarGenerationHandlers(
   } | null = null
 
   // Never fall back to the default account when the selected one fails to prepare.
-  const envFor: AvatarAgentEnv = async (agent) => {
-    const prepared = await prepareLocalCommitMessageAgentEnv(agent, agentEnvironment())
+  const envFor = async (agent: Parameters<AvatarAgentEnv>[0], probe = false) => {
+    const env = agentEnvironment()
+    const prepared = await prepareLocalCommitMessageAgentEnv(
+      agent,
+      probe && env?.prepareForCodexProbe
+        ? { ...env, prepareForCodexLaunch: env.prepareForCodexProbe }
+        : env
+    )
     return prepared.ok ? prepared.env : null
   }
   const capability = (allowSignedOutRefresh = false): Promise<AvatarGenerationCapability> => {
@@ -59,7 +65,7 @@ export function registerAvatarGenerationHandlers(
       age > CAPABILITY_TTL_MS ||
       (allowSignedOutRefresh && cached.hasSignedOut && age > SIGNED_OUT_REFRESH_MIN_MS)
     ) {
-      const value = probeAvatarGenerationCapability(envFor)
+      const value = probeAvatarGenerationCapability((agent) => envFor(agent, true))
       const entry = { at: Date.now(), value, hasSignedOut: false }
       cached = entry
       // A failed probe must not stick for the whole TTL; remember signed-out status for picker reopen refreshes.

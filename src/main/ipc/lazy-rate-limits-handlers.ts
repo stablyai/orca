@@ -28,12 +28,16 @@ const RATE_LIMIT_IPC_CHANNELS = [
 ] as const
 
 export function registerLazyRateLimitHandlers(
-  rateLimits: RateLimitService,
-  codexAccounts: CodexAccountService,
+  loadRateLimits: () => Promise<RateLimitService>,
+  loadCodexAccounts: () => Promise<CodexAccountService>,
   getSettings: () => GlobalSettings
 ): void {
   registerLazyIpcHandleGroup(RATE_LIMIT_IPC_CHANNELS, async (ipc) => {
-    const { registerRateLimitHandlers } = await import('./rate-limits')
+    const [{ registerRateLimitHandlers }, rateLimits, codexAccounts] = await Promise.all([
+      import('./rate-limits'),
+      loadRateLimits(),
+      loadCodexAccounts()
+    ])
     registerRateLimitHandlers(rateLimits, codexAccounts, getSettings, ipc)
   })
 }

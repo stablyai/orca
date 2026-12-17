@@ -1,5 +1,4 @@
 import { initializeAppProviderOwnerScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
-import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { app } from 'electron'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isLocalExecutionHost } from '../../../shared/execution-host/execution-host'
@@ -28,7 +27,6 @@ import { shouldDeferDesktopDaemonStartup } from './daemon-startup-probes'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
 import { reconcileCodexPaneAccountsWithLivePtys } from '../../codex/configuration/homes/codex-pane-account-registry'
 import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
-import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
@@ -77,20 +75,10 @@ export function emitPluginWorktreeLifecycle(event: RuntimeWorktreeLifecycleEvent
   )
 }
 
-export function handleCodexHomePtySpawned(args: {
-  id: string
-  codexHomePath: string | null
-  reattached?: boolean
-  reattachedHomeRoute?: CodexPaneHomeRoute | null
-  launchEnv?: NodeJS.ProcessEnv
-  startedAt?: Date
-  startedSequence?: number
-}): void {
-  recordCodexMigrationPtySpawn(state.core.codexSessionMigration, state.core.codexRuntimeHome, args)
-}
-
-export function handlePtyExit(id: string, exitSequence: number): void {
-  state.core.codexSessionMigration?.finishLaunch(id, exitSequence)
+export async function loadCodexPtyRecorder() {
+  const { recordCodexMigrationPtySpawn } =
+    await import('../../codex/history/backfill/desktop-codex-session-migration')
+  return recordCodexMigrationPtySpawn
 }
 
 /** Runs once provider and hook hydration settle, so targeted PTY liveness can answer. */
@@ -172,15 +160,15 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     // Retained shells keep their launch-time Codex home despite routing changes.
     const { hasRetainedManagedHostPane, hasAnyRetainedCodexPane } =
       await inspectRecordedRetainedCodexPanes()
-    if (state.core.codexRuntimeHome && hasAnyRetainedCodexPane) {
+    if (hasAnyRetainedCodexPane) {
+      const { codexRuntimeHome } = await state.core.providerAccounts!.load()
       const livePtyIds = await listLiveDaemonPtyIds()
       if (livePtyIds) {
         reconcileCodexPaneAccountsWithLivePtys(livePtyIds)
         const settings = state.store?.getSettings()
         // #16441: retained homes may each need an app-server grant; awaiting N sessions delays first paint, while shells cannot invoke Codex before provider readiness.
         if (hasRetainedManagedHostPane) {
-          const runtimeHomePaths =
-            state.core.codexRuntimeHome.getRetainedHostCodexHookHomePaths(livePtyIds)
+          const runtimeHomePaths = codexRuntimeHome.getRetainedHostCodexHookHomePaths(livePtyIds)
           void Promise.all([
             import('../../codex/hooks/installation/retained-codex-hook-state'),
             import('../../codex/hooks/installation/hook-service')
@@ -199,7 +187,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       }
     }
     // Retained shells may invoke Codex as soon as the startup gate opens.
-    state.core.codexRuntimeHome?.reconcileLegacySharedHomeForRetainedPanes()
+    state.core.providerAccounts?.current?.codexRuntimeHome.reconcileLegacySharedHomeForRetainedPanes()
     logStartupMilestone('startup-service-done', {
       service: 'daemon-pty-provider',
       ...(lazy ? { lazy: true } : {})

@@ -161,6 +161,7 @@ export function beginDesktopCoreShutdown(
     }
   )
   core.desktopPushService?.stop()
+  core.providerAccounts?.dispose()
   core.rateLimits?.stop()
   native.afterPushStopped()
   const { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown } =

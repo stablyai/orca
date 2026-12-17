@@ -77,12 +77,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
         store: state.store,
         runtime: state.core.runtime,
         stats: state.core.stats,
-        rateLimits: state.core.rateLimits,
+        providerAccounts: state.core.providerAccounts,
         automations: state.core.automations,
-        codexAccounts: state.core.codexAccounts,
-        codexRuntimeHome: state.core.codexRuntimeHome,
-        claudeAccounts: state.core.claudeAccounts,
-        claudeRuntimeAuth: state.core.claudeRuntimeAuth,
         keybindings: state.core.keybindings
       }).keybindings
   if (process.platform === 'win32') {

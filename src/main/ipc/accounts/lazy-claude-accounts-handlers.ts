@@ -1,5 +1,4 @@
 import type { ClaudeAccountService } from '../../claude-accounts/service'
-import { openAccountSignInLink } from './account-sign-in-link-opener'
 import type { MoveUnheldClaudeSessions } from './claude-accounts'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
@@ -16,13 +15,14 @@ const CLAUDE_ACCOUNT_IPC_CHANNELS = [
 ] as const
 
 export function registerLazyClaudeAccountHandlers(
-  claudeAccounts: ClaudeAccountService,
+  loadClaudeAccounts: () => Promise<ClaudeAccountService>,
   moveUnheldSessions: MoveUnheldClaudeSessions
 ): void {
-  claudeAccounts.setWslSignInLinkOpener((signInLink) => openAccountSignInLink('claude', signInLink))
-
   registerLazyIpcHandleGroup(CLAUDE_ACCOUNT_IPC_CHANNELS, async (ipc) => {
-    const { registerClaudeAccountIpcHandlers } = await import('./claude-accounts')
+    const [{ registerClaudeAccountIpcHandlers }, claudeAccounts] = await Promise.all([
+      import('./claude-accounts'),
+      loadClaudeAccounts()
+    ])
     registerClaudeAccountIpcHandlers(claudeAccounts, moveUnheldSessions, ipc)
   })
 }

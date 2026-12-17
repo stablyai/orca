@@ -1,10 +1,7 @@
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import type { StatsCollector } from '../stats/collector'
 import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
-import type { CodexAccountService } from '../codex-accounts/service'
-import type { CodexRuntimeHomeService } from '../codex-accounts/runtime-home-service'
-import type { ClaudeAccountService } from '../claude-accounts/service'
-import type { ClaudeRuntimeAuthService } from '../claude-accounts/runtime-auth-service'
+import type { DesktopProviderAccounts } from '../startup/agent-accounts/desktop-provider-accounts'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
@@ -24,7 +21,6 @@ import type { KeybindingService } from '../keybindings/keybinding-service'
 import type { DesktopPairingNotification } from '../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { MobileRelayStatusDetail } from '../../shared/remote-runtime/relay/mobile-relay-status'
 import type { EmulatorBridge } from '../emulator/emulator-bridge'
-import type { createCodexSessionMigrationScheduler } from '../codex/history/backfill/codex-session-migration-scheduler'
 import type { Store } from '../persistence/loading-store/store'
 import type { RendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
 import { ServeReadinessPublisher } from '../server/serve-readiness'
@@ -36,11 +32,7 @@ export class DesktopCore {
   usageWorktreeHistory: UsageWorktreeHistory | null = null
   claudeUsage: AutomationUsageClient | null = null
   codexUsage: AutomationUsageClient | null = null
-  codexAccounts: CodexAccountService | null = null
-  codexRuntimeHome: CodexRuntimeHomeService | null = null
-  codexSessionMigration: ReturnType<typeof createCodexSessionMigrationScheduler> | null = null
-  claudeAccounts: ClaudeAccountService | null = null
-  claudeRuntimeAuth: ClaudeRuntimeAuthService | null = null
+  providerAccounts: DesktopProviderAccounts | null = null
   orcaAccount: OrcaAccountService | null = null
   stopTeamPolicyRefresh: (() => void) | null = null
   runtime: OrcaRuntimeService | null = null

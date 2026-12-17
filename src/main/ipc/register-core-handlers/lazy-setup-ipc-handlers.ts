@@ -71,7 +71,7 @@ export const OAUTH_LOOPBACK_IPC_CHANNELS = [
 
 export function registerLazySetupIpcHandlers(
   store: Store,
-  codexAccounts: CodexAccountService,
+  loadCodexAccounts: () => Promise<CodexAccountService>,
   keybindings?: KeybindingService
 ): void {
   registerLazyIpcHandleGroup(CLI_IPC_CHANNELS, async (ipc) => {
@@ -88,7 +88,7 @@ export function registerLazySetupIpcHandlers(
   })
   registerLazyIpcHandleGroup(CODEX_CONFIG_SYNC_IPC_CHANNELS, async (ipc) => {
     const { registerCodexConfigSyncHandlers } = await import('../accounts/codex-config-sync')
-    registerCodexConfigSyncHandlers(codexAccounts.runtimeHomeService, ipc)
+    registerCodexConfigSyncHandlers((await loadCodexAccounts()).runtimeHomeService, ipc)
   })
   registerLazyIpcHandleGroup(LOCALHOST_WORKTREE_LABELS_IPC_CHANNELS, async (ipc) => {
     const { registerLocalhostWorktreeLabelHandlers } =

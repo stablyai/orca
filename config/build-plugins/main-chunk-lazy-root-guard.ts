@@ -2,6 +2,10 @@ import type { Rollup } from 'vite'
 import {
   AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,
   ORCHESTRATION_DB_ROOT_SUFFIXES,
+  DESKTOP_PROVIDER_ACCOUNTS_ROOT,
+  SHARED_PROVIDER_ACCOUNTS_ROOT,
+  DESKTOP_PROVIDER_ACCOUNTS_CHUNK,
+  PACKED_BACKEND_PROVIDER_ACCOUNTS_CHUNK,
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK
 } from './main-chunk-classification-rules'
@@ -16,6 +20,30 @@ type OutputChunk = Rollup.OutputChunk
 
 // A single RPC can otherwise load megabytes of unrelated lazy chunks.
 const ISOLATED_LAZY_CHUNKS = [
+  {
+    name: DESKTOP_PROVIDER_ACCOUNTS_CHUNK,
+    roots: [
+      DESKTOP_PROVIDER_ACCOUNTS_ROOT,
+      '/src/main/providers/accounts/provider-account-catalog-warmup.ts',
+      '/src/main/codex/history/backfill/desktop-codex-session-migration.ts'
+    ],
+    allowed: new Set([PACKED_BACKEND_PROVIDER_ACCOUNTS_CHUNK]),
+    rootsName: 'PROVIDER_ACCOUNTS_ROOT_SUFFIXES',
+    why: 'Keep desktop migration out of the plain Node backend.'
+  },
+  {
+    name: PACKED_BACKEND_PROVIDER_ACCOUNTS_CHUNK,
+    roots: [
+      SHARED_PROVIDER_ACCOUNTS_ROOT,
+      '/src/main/rate-limits/service/rate-limit-service.ts',
+      '/src/main/codex-accounts/runtime-home-service.ts',
+      '/src/main/codex-accounts/service.ts',
+      '/src/main/claude-accounts/service.ts',
+      '/src/main/claude-accounts/runtime-auth-service.ts'
+    ],
+    rootsName: 'PROVIDER_ACCOUNTS_ROOT_SUFFIXES',
+    why: 'Keep account polling independent of other lazy domains.'
+  },
   {
     name: PACKED_BACKEND_AGENT_SESSION_CHUNK,
     roots: AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,

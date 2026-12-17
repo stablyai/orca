@@ -78,9 +78,9 @@ export async function registerCoreHandlers(
   store: Store,
   runtime: OrcaRuntimeService,
   stats: StatsCollector,
-  codexAccounts: CodexAccountService,
-  claudeAccounts: ClaudeAccountService,
-  rateLimits: RateLimitService,
+  loadCodexAccounts: () => Promise<CodexAccountService>,
+  loadClaudeAccounts: () => Promise<ClaudeAccountService>,
+  loadRateLimits: () => Promise<RateLimitService>,
   automations?: Pick<AutomationService, 'externalProbePriority'>,
   commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers,
   agentAwakeService?: AgentAwakeService,
@@ -115,17 +115,17 @@ export async function registerCoreHandlers(
     registerBunAotRuntimeHandlers(store)
     registerWslDistroUnregisteredHandler()
     registerLazyRareIpcHandlers(store)
-    registerLazySetupIpcHandlers(store, codexAccounts, keybindings)
-    registerLazyCodexAccountHandlers(codexAccounts, () => store.getSettings())
+    registerLazySetupIpcHandlers(store, loadCodexAccounts, keybindings)
+    registerLazyCodexAccountHandlers(loadCodexAccounts, () => store.getSettings())
     registerAgentHookHandlers(ipcMain, runtime, {
       getPtyIdForPaneKey,
       tagSnapshot: (entries, event) => tagAgentStatusSnapshotForSender(entries, event?.sender)
     })
-    registerLazyClaudeAccountHandlers(claudeAccounts, (change, held) =>
+    registerLazyClaudeAccountHandlers(loadClaudeAccounts, (change, held) =>
       runtime.moveRunningClaudePanes(change, held)
     )
-    registerLazyAccountAndDiagnosticIpcHandlers(rateLimits)
-    registerLazyRateLimitHandlers(rateLimits, codexAccounts, () => store.getSettings())
+    registerLazyAccountAndDiagnosticIpcHandlers(loadRateLimits)
+    registerLazyRateLimitHandlers(loadRateLimits, loadCodexAccounts, () => store.getSettings())
     registerGitHubHandlers(store, stats, runtime)
     registerLazyGitLabHandlers(store)
     registerLazySecondaryIpcHandlers(store, stats, runtime, keybindings)

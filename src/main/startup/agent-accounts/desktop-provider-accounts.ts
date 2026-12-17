@@ -1,0 +1,256 @@
+import { access, readdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { DEFAULT_STATUS_BAR_ITEMS } from '../../../shared/status-bar/status-bar-defaults'
+import { isStatusBarUsageProvider } from '../../../shared/status-bar/status-bar-usage-format'
+import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import {
+  affectsAccountCatalog,
+  observeProviderAccountSettings
+} from '../../providers/accounts/provider-account-settings'
+import {
+  getCodexSessionBackfillStateDirPath,
+  getOrcaUserDataPath,
+  getSystemCodexHomePath,
+  resolveOrcaManagedCodexHomePath
+} from '../../codex/configuration/homes/codex-home-paths'
+import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
+import { mayHaveShellCodexHome } from '../../codex/configuration/homes/shell-codex-home-preflight'
+import { loadCodexPtyRecorder } from '../pty-startup/main-process-pty-startup'
+import type { PrepareClaudeAuth } from '../../ipc/pty/host-env/types'
+import type { Store } from '../../persistence/loading-store/store'
+import type { createDesktopProviderAccountServices } from '../../providers/accounts/desktop-provider-account-services'
+import { createDesktopStatusBarVisibilitySource } from '../../window/window-list/window-status-bar-visibility'
+
+type Services = ReturnType<typeof createDesktopProviderAccountServices> & {
+  recordSpawn: Awaited<ReturnType<typeof loadCodexPtyRecorder>>
+}
+type Listener = (services: Services) => void
+export type DesktopProviderAccounts = ReturnType<typeof createDesktopProviderAccounts>
+
+async function hasProviderState(userData: string): Promise<boolean> {
+  // Include interrupted auth migrations, retired shared homes, and pending index heals.
+  const paths = [
+    join(userData, 'codex-accounts'),
+    join(userData, 'claude-profiles'),
+    join(userData, 'claude-observed-config-dirs.json'),
+    join(userData, 'antigravity-accounts'),
+    getCodexSessionBackfillStateDirPath(),
+    join(getOrcaUserDataPath(), 'codex-pane-accounts.json')
+  ]
+  const present = await Promise.all(
+    paths.map((path) =>
+      access(path).then(
+        () => true,
+        (error) => !isDefinitiveAbsence(error)
+      )
+    )
+  )
+  if (present.some(Boolean)) {
+    return true
+  }
+  // Recovery creates an empty mirror even on profiles that never used Codex.
+  try {
+    const metadata = await readdir(join(userData, 'codex-runtime-home'))
+    return (
+      metadata.some((entry) => entry !== 'home') ||
+      (await readdir(resolveOrcaManagedCodexHomePath())).length > 0
+    )
+  } catch (error) {
+    return !isDefinitiveAbsence(error)
+  }
+}
+
+function historySource(settings: GlobalSettings): string {
+  return `${settings.codexSessionSourceHome?.host ?? ''}\0${settings.codexShareHistoryAcrossAccounts}`
+}
+
+export function createDesktopProviderAccounts(store: Store, isQuitting: () => boolean) {
+  let services: Services | undefined
+  let pending: Promise<Services> | undefined
+  let disposed = false
+  const stopped = () => disposed || isQuitting()
+  const listeners = new Set<Listener>()
+  const statusBar = createDesktopStatusBarVisibilitySource()
+  const setStatusLine = (
+    listener: Parameters<typeof agentHookServer.setClaudeStatusLineListener>[0]
+  ) => agentHookServer.setClaudeStatusLineListener(listener)
+
+  function loadProviderAccountServices(): Promise<Services> {
+    if (stopped()) {
+      return Promise.reject(new Error('Provider accounts are shutting down'))
+    }
+    return (pending ??= Promise.all([
+      import('../../providers/accounts/desktop-provider-account-services'),
+      loadCodexPtyRecorder()
+    ])
+      .then(([{ createDesktopProviderAccountServices }, recordSpawn]) => {
+        if (stopped()) {
+          throw new Error('Provider accounts are shutting down')
+        }
+        services = {
+          ...createDesktopProviderAccountServices(store, stopped, statusBar, setStatusLine),
+          recordSpawn
+        }
+        stopUI()
+        stopWindows()
+        for (const listener of listeners) {
+          listener(services)
+        }
+        listeners.clear()
+        return services
+      })
+      .catch((error: unknown) => {
+        pending = services && Promise.resolve(services)
+        throw error
+      }))
+  }
+
+  function whenLoaded(listener: Listener): () => void {
+    if (services) {
+      listener(services)
+    } else {
+      listeners.add(listener)
+    }
+    return () => listeners.delete(listener)
+  }
+
+  function onDemand(action?: Listener): void {
+    if (stopped()) {
+      return
+    }
+    if (services) {
+      action?.(services)
+      return
+    }
+    void loadProviderAccountServices()
+      .then(action)
+      .catch((error: unknown) => {
+        if (!stopped()) {
+          console.warn('[accounts] Failed to start provider services:', error)
+        }
+      })
+  }
+
+  setStatusLine((event) =>
+    onDemand(({ rateLimits }) => rateLimits.ingestLiveClaudeRateLimits(event))
+  )
+  let source = historySource(store.getSettings())
+  const stopSettings = observeProviderAccountSettings(store, (updates, settings) => {
+    const next = historySource(settings)
+    if (next !== source) {
+      source = next
+      onDemand(({ codexRuntimeHome }) =>
+        codexRuntimeHome.importCodexHistoryInBackground({ settingChanged: true })
+      )
+    }
+    if (services) {
+      services.applySettings(updates, settings)
+    } else if (
+      affectsAccountCatalog(updates) ||
+      updates.automaticAccountSwitching ||
+      'claudeOAuthUsageEnabled' in updates ||
+      'geminiCliOAuthEnabled' in updates ||
+      'opencodeSessionCookie' in updates ||
+      'opencodeWorkspaceId' in updates ||
+      'minimaxGroupId' in updates ||
+      'minimaxEndpoint' in updates ||
+      'minimaxUsageModels' in updates ||
+      'zcodePlanSite' in updates ||
+      'localAccountRuntime' in updates ||
+      'localAccountWslDistro' in updates ||
+      'localWindowsRuntimeDefault' in updates
+    ) {
+      onDemand((loaded) => loaded.applySettings(updates, settings))
+    }
+  })
+  const ui = store.getUI()
+  let visible = ui?.statusBarVisible !== false
+  let items = ui?.statusBarItems
+  const watchesUsage = () =>
+    store.getOnboarding().closedAt !== null &&
+    statusBar.isAnyVisible(visible) &&
+    (items ?? DEFAULT_STATUS_BAR_ITEMS).some(isStatusBarUsageProvider)
+  const checkVisibility = () => {
+    if (watchesUsage()) {
+      onDemand()
+    }
+  }
+  const stopWindows = statusBar.onChanged(checkVisibility)
+  const stopUI = store.onUIChanged((next) => {
+    visible = next?.statusBarVisible !== false
+    items = next?.statusBarItems
+    checkVisibility()
+  })
+
+  const prepareClaudeAuth: PrepareClaudeAuth = async (target) =>
+    (await loadProviderAccountServices()).claudeRuntimeAuth.prepareForClaudeLaunch(target)
+
+  return {
+    load: loadProviderAccountServices,
+    prepareClaudeAuth,
+    canProbeSystemHome: () =>
+      !pending && !store.getSettings().codexManagedAccounts.length && !hasCustomCodexHomeOverride(),
+    onCodexHomePtySpawned(args: Parameters<Services['recordSpawn']>[2]) {
+      onDemand(({ recordSpawn, migration, codexRuntimeHome }) =>
+        recordSpawn(migration, codexRuntimeHome, args)
+      )
+    },
+    onPtyExit(id: string, sequence: number) {
+      if (pending) {
+        onDemand((loaded) => loaded.migration.finishLaunch(id, sequence))
+      }
+    },
+    whenLoaded,
+    get current() {
+      return services
+    },
+    async initialize(userData: string) {
+      const settings = store.getSettings()
+      if (
+        settings.claudeManagedAccounts.length ||
+        settings.codexManagedAccounts.length ||
+        settings.codexSessionSourceHome?.host ||
+        settings.codexShareHistoryAcrossAccounts ||
+        settings.automaticAccountSwitching ||
+        settings.geminiCliOAuthEnabled ||
+        settings.opencodeSessionCookie ||
+        watchesUsage() ||
+        hasCustomCodexHomeOverride() ||
+        (
+          await Promise.all([
+            hasProviderState(userData),
+            mayHaveShellCodexHome(settings.agentDefaultEnv?.codex)
+          ])
+        ).some(Boolean)
+      ) {
+        await loadProviderAccountServices()
+      }
+    },
+    // Before first use there is no managed selection. Catalog and hook reads must stay side-effect free.
+    launchHome(launchEnv?: NodeJS.ProcessEnv) {
+      if (services) {
+        return services.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv)
+      }
+      return hasCustomCodexHomeOverride(launchEnv) ? resolveOrcaManagedCodexHomePath() : null
+    },
+    discoveryHomes() {
+      if (services) {
+        return services.codexRuntimeHome.getHostCodexHomePathsForSessionDiscovery()
+      }
+      return hasCustomCodexHomeOverride()
+        ? [resolveOrcaManagedCodexHomePath()]
+        : [resolveOrcaManagedCodexHomePath(), getSystemCodexHomePath()]
+    },
+    dispose() {
+      disposed = true
+      stopSettings()
+      services?.stopUsagePolicySync()
+      stopUI()
+      stopWindows()
+      setStatusLine(null)
+      listeners.clear()
+    }
+  }
+}

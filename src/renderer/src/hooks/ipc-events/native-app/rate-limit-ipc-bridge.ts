@@ -3,6 +3,10 @@ import {
   setAccountUsageUpdate,
   type AccountUsageUpdate
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import { isStatusBarUsageProvider } from '../../../../../shared/status-bar/status-bar-usage-format'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '../../../store/index'
 
 export function registerRateLimitIpcBridge(unsubs: (() => void)[]): void {
@@ -15,7 +19,7 @@ export function registerRateLimitIpcBridge(unsubs: (() => void)[]): void {
         receivedPushBeforeInitialSnapshot = true
         startupUpdates.clear()
       }
-      useAppStore.getState().setRateLimitsFromPush(state)
+      appStoreActions.setRateLimitsFromPush(state)
     })
   )
   const unsubscribeUsage = window.api.rateLimits.onUsageUpdate?.((updates) => {
@@ -25,7 +29,7 @@ export function registerRateLimitIpcBridge(unsubs: (() => void)[]): void {
       }
     }
     const store = useAppStore.getState()
-    store.setRateLimitsFromPush(applyAccountUsageUpdates(store.rateLimits, updates))
+    appStoreActions.setRateLimitsFromPush(applyAccountUsageUpdates(store.rateLimits, updates))
   })
   let active = true
   unsubs.push(() => {
@@ -33,25 +37,62 @@ export function registerRateLimitIpcBridge(unsubs: (() => void)[]): void {
     startupUpdates.clear()
     unsubscribeUsage?.()
   })
-  // A full push owns the base; deltas can fill the startup read when it is the first base.
-  void window.api.rateLimits.get().then(
-    (state) => {
-      initialSnapshotPending = false
-      if (active && !receivedPushBeforeInitialSnapshot) {
-        useAppStore
-          .getState()
-          .setRateLimitsFromPush(applyAccountUsageUpdates(state, [...startupUpdates.values()]))
-      }
-      startupUpdates.clear()
-    },
-    () => {
-      initialSnapshotPending = false
-      startupUpdates.clear()
+  // Listen for pushes immediately. A hidden usage surface need not start the local poller.
+  const readInitialUsage = () => {
+    const {
+      activeView,
+      persistedUIReady,
+      contextualToursOnboardingVisible,
+      statusBarVisible,
+      statusBarItems,
+      settings
+    } = useAppStore.getState()
+    if (
+      !isPairedWebClientWindow() &&
+      activeView !== 'settings' &&
+      !settings?.claudeManagedAccounts?.length &&
+      !settings?.codexManagedAccounts?.length &&
+      (!persistedUIReady ||
+        contextualToursOnboardingVisible ||
+        !statusBarVisible ||
+        !statusBarItems.some(isStatusBarUsageProvider))
+    ) {
+      return
     }
+    stopWatching()
+    // A full push owns the base; deltas can fill the startup read when it is the first base.
+    void window.api.rateLimits.get().then(
+      (state) => {
+        initialSnapshotPending = false
+        if (active && !receivedPushBeforeInitialSnapshot) {
+          appStoreActions.setRateLimitsFromPush(
+            applyAccountUsageUpdates(state, [...startupUpdates.values()])
+          )
+        }
+        startupUpdates.clear()
+      },
+      () => {
+        initialSnapshotPending = false
+        startupUpdates.clear()
+      }
+    )
+  }
+  const stopWatching = subscribeAppStoreKeys(
+    [
+      'activeView',
+      'persistedUIReady',
+      'contextualToursOnboardingVisible',
+      'statusBarVisible',
+      'statusBarItems',
+      'settings'
+    ],
+    readInitialUsage
   )
+  unsubs.push(stopWatching)
+  readInitialUsage()
 
   const unsubscribeWorkspaceSpaceProgress = window.api.workspaceSpace?.onProgress?.((progress) => {
-    useAppStore.getState().applyWorkspaceSpaceProgress(progress)
+    appStoreActions.applyWorkspaceSpaceProgress(progress)
   })
   if (unsubscribeWorkspaceSpaceProgress) {
     unsubs.push(unsubscribeWorkspaceSpaceProgress)

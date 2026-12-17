@@ -1,16 +1,6 @@
-import { join } from 'node:path'
-import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
-import { installProviderAccountCatalogWarmup } from '../../providers/accounts/provider-account-catalog-warmup'
-import { createDesktopCodexSessionMigration } from '../../codex/history/backfill/desktop-codex-session-migration'
+import { createDesktopProviderAccounts } from './desktop-provider-accounts'
 import { KeybindingService } from '../../keybindings/keybinding-service'
 import { getUnavailableKeybindingActionIds } from '../../../shared/keybindings/keybinding-feature-gates'
-import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
-import {
-  hasOpenCodeGoApiKey,
-  readOpenCodeGoApiKey,
-  saveOpenCodeGoApiKey
-} from '../../opencode/accounts/opencode-go-api-key-store'
-import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
 import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
 import { whenBrowserHubLoaded } from '../../browser/hub/browser-hub-loader'
@@ -21,10 +11,10 @@ import { createDesktopOrcaAccountService } from '../desktop-orca-account-service
 import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
 import { installGoogleConnect } from '../../google/google-connect-slot'
 import { setBotToolSignInBrowser } from '../../bots/tool-oauth/bot-tool-sign-in-browser-slot'
-import { createDesktopStatusBarVisibilitySource } from '../../window/window-list/window-status-bar-visibility'
 
 export type DesktopAccountServiceDeps = {
   store: Store
+  userDataPath: string
   homePath: string
   isQuitting: () => boolean
   openExternal: (url: string) => Promise<void>
@@ -32,39 +22,17 @@ export type DesktopAccountServiceDeps = {
 
 export async function initializeMainProcessAccountServices(
   core: DesktopCore,
-  { store, homePath, isQuitting, openExternal }: DesktopAccountServiceDeps
+  { store, userDataPath, homePath, isQuitting, openExternal }: DesktopAccountServiceDeps
 ): Promise<void> {
   if (!core.claudeUsage || !core.codexUsage) {
     throw new Error('Usage stores must be initialized before account services')
   }
-  core.codexSessionMigration = createDesktopCodexSessionMigration(
-    store,
-    () => core.codexRuntimeHome,
-    isQuitting
-  )
-  const services = createProviderAccountServices(store, {
-    codexAccountLifecycle: { onHostSystemDefaultSelected: core.codexSessionMigration.requestRun },
-    setClaudeStatusLineListener: (listener) =>
-      agentHookServer.setClaudeStatusLineListener(listener),
-    statusBarVisibility: createDesktopStatusBarVisibilitySource(),
-    readingsFilePath: join(getCanonicalUserDataPath(), 'orca-usage-readings.json')
+  const accounts = createDesktopProviderAccounts(store, isQuitting)
+  core.providerAccounts = accounts
+  accounts.whenLoaded(({ rateLimits }) => {
+    core.rateLimits = rateLimits
   })
-  core.rateLimits = services.rateLimits
-  core.codexRuntimeHome = services.codexRuntimeHome
-  // Saving the field rewrites it even unchanged; only a new host folder or sharing switch counts.
-  const importSetting = (): string =>
-    `${store.getSettings().codexSessionSourceHome?.host ?? ''}\0${store.getSettings().codexShareHistoryAcrossAccounts}`
-  let lastImportSetting = importSetting()
-  store.onSettingsChanged(() => {
-    const next = importSetting()
-    if (next !== lastImportSetting) {
-      lastImportSetting = next
-      services.codexRuntimeHome.importCodexHistoryInBackground({ settingChanged: true })
-    }
-  })
-  core.codexAccounts = services.codexAccounts
-  core.claudeRuntimeAuth = services.claudeRuntimeAuth
-  core.claudeAccounts = services.claudeAccounts
+  await accounts.initialize(userDataPath)
   core.orcaAccount = createDesktopOrcaAccountService(openExternal)
   const orcaAccount = core.orcaAccount
   // A paired client may sign this host in too (D3); the desktop keeps its own window sign-in.
@@ -77,13 +45,11 @@ export async function initializeMainProcessAccountServices(
     return new GoogleConnect({ openBrowser: openExternal })
   })
   setBotToolSignInBrowser(openExternal)
-  // Defer shared-home migration; compatibility launches re-arm non-destructive scans for new rollouts (#4444, #8612, #12480).
-  core.codexSessionMigration.scheduleInitialRun()
-  installProviderAccountCatalogWarmup(store)
+  const openCodeStore = () => import('../../opencode/accounts/opencode-go-api-key-store')
   await store.migrateLegacyOpenCodeGoApiKey({
-    has: hasOpenCodeGoApiKey,
-    read: readOpenCodeGoApiKey,
-    save: saveOpenCodeGoApiKey
+    has: async () => (await openCodeStore()).hasOpenCodeGoApiKey(),
+    read: async () => (await openCodeStore()).readOpenCodeGoApiKey(),
+    save: async (key) => (await openCodeStore()).saveOpenCodeGoApiKey(key)
   })
   core.keybindings = new KeybindingService({
     homePath,

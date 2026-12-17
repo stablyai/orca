@@ -8,7 +8,6 @@ import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
 import { startMainProcessRelayService } from '../cloud-startup/main-process-relay-startup'
 import type { ServeOptions } from '../serve-launch/serve-options'
 import { printServeReady } from '../serve-launch/main-process-serve'
-import { handleCodexHomePtySpawned, handlePtyExit } from '../pty-startup/main-process-pty-startup'
 import { prepareCodexRuntimeHomeForLaunch } from '../agent-accounts/codex-launch-preparation'
 import { prepareCodexSessionResumeForLaunch } from '../agent-accounts/codex-session-resume-launch'
 import { installServeQuitHandling } from '../serve-launch/serve-quit-handling'
@@ -57,10 +56,13 @@ export async function launchServeMode(
     runtime,
     prepareCodexRuntimeHomeForLaunch,
     () => state.store!.getSettings(),
-    (target) => state.core.claudeRuntimeAuth!.prepareForClaudeLaunch(target),
+    state.core.providerAccounts!.prepareClaudeAuth,
     state.store!,
     prepareCodexSessionResumeForLaunch,
-    { onCodexHomePtySpawned: handleCodexHomePtySpawned, onPtyExit: handlePtyExit }
+    {
+      onCodexHomePtySpawned: state.core.providerAccounts!.onCodexHomePtySpawned,
+      onPtyExit: state.core.providerAccounts!.onPtyExit
+    }
   )
   await runtime.refreshRestoredOrchestrationAuthority()
   await runtime.reconcileLegacyWorkerTerminals()
@@ -113,7 +115,10 @@ export async function launchServeMode(
   const store = state.store!
   setupHeadlessServeAutoUpdater(state.nativeSettings!, runtime, {
     onBeforeUpdateQuit: () =>
-      preserveStateBeforeUpdateRestart({ codexRuntimeHome: state.core.codexRuntimeHome, store }),
+      preserveStateBeforeUpdateRestart({
+        codexRuntimeHome: state.core.providerAccounts?.current?.codexRuntimeHome,
+        store
+      }),
     onBeforeUpdateQuitFailure: 'abort',
     isServeMode: true
   })

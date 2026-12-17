@@ -11,6 +11,7 @@ import type {
 } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import { observeProviderAccountSettings } from '../../providers/accounts/provider-account-settings'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import { createCodexSessionResumeLaunchPreparation } from '../../codex/history/resume/codex-session-resume-launch-preparation'
@@ -70,7 +71,10 @@ export function createOrcadAccountServices(args: {
   const services = createProviderAccountServices(store, {
     setClaudeStatusLineListener: args.setClaudeStatusLineListener
   })
+  const stopSettings = observeProviderAccountSettings(store, services.applySettings)
   args.registerCleanup(() => {
+    stopSettings()
+    services.stopUsagePolicySync()
     services.rateLimits.stop()
     args.setClaudeStatusLineListener(null)
   })

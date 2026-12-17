@@ -2,7 +2,7 @@ import { createCodexSessionResumeLaunchPreparation } from '../../codex/history/r
 import { mainProcessState as state } from '../main-process-state'
 
 const desktopResumeLaunch = createCodexSessionResumeLaunchPreparation({
-  getRuntimeHome: () => state.core.codexRuntimeHome,
+  getRuntimeHome: () => state.core.providerAccounts?.current?.codexRuntimeHome ?? null,
   getSettings: () => state.store?.getSettings(),
   getRateLimits: () => state.core.rateLimits,
   advanceBlockedSelection: async (input) =>
@@ -12,5 +12,10 @@ const desktopResumeLaunch = createCodexSessionResumeLaunchPreparation({
       ?.advanceBlockedSelectionForResume?.(input)) ?? false
 })
 
-export const { prepareCodexSessionResumeForLaunch, prepareCodexPinnedLaunchHome } =
-  desktopResumeLaunch
+export const prepareCodexSessionResumeForLaunch: typeof desktopResumeLaunch.prepareCodexSessionResumeForLaunch =
+  async (args) => {
+    await state.core.providerAccounts!.load()
+    return desktopResumeLaunch.prepareCodexSessionResumeForLaunch(args)
+  }
+
+export const prepareCodexPinnedLaunchHome = desktopResumeLaunch.prepareCodexPinnedLaunchHome

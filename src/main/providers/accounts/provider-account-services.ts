@@ -1,6 +1,5 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
-import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
@@ -37,6 +36,8 @@ export type ProviderAccountServices = {
   codexAccounts: CodexAccountService
   claudeRuntimeAuth: ClaudeRuntimeAuthService
   claudeAccounts: ClaudeAccountService
+  applySettings: Parameters<Store['onSettingsChanged']>[0]
+  stopUsagePolicySync: () => void
 }
 
 export function createProviderAccountServices(
@@ -48,8 +49,6 @@ export function createProviderAccountServices(
     readingsFilePath?: string
   }
 ): ProviderAccountServices {
-  const agentView = getClaudeAgentViewService()
-  void agentView.reconcile(store.getSettings())
   const rateLimits = new RateLimitService()
   if (options.readingsFilePath) {
     rateLimits.setReadingsStore(new UsageReadingsStore(options.readingsFilePath))
@@ -128,8 +127,7 @@ export function createProviderAccountServices(
     rateLimits,
     store.getSettings()
   )
-  store.onSettingsChanged((updates, settings) => {
-    void agentView.reconcile(settings)
+  const applySettings: ProviderAccountServices['applySettings'] = (updates, settings) => {
     if (
       'disabledTuiAgents' in updates ||
       'claudeManagedAccounts' in updates ||
@@ -193,7 +191,7 @@ export function createProviderAccountServices(
         )
       })
     }
-  })
+  }
   rateLimits.setClaudeAuthPreparationResolver((target) =>
     claudeRuntimeAuth.prepareForRateLimitFetch(target)
   )
@@ -250,7 +248,11 @@ export function createProviderAccountServices(
   })
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
-  installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)
+  const stopUsagePolicySync = installStatusBarUsagePolicySync(
+    store,
+    rateLimits,
+    options.statusBarVisibility
+  )
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
   rateLimits.setInactiveClaudeAccountsResolver(() => {
     const settings = store.getSettings()
@@ -274,5 +276,13 @@ export function createProviderAccountServices(
   )
   // Every host runs the poll timer; ticks fetch only while a window or remote reader watches.
   rateLimits.start({ fetchImmediately: false })
-  return { rateLimits, codexRuntimeHome, codexAccounts, claudeRuntimeAuth, claudeAccounts }
+  return {
+    rateLimits,
+    codexRuntimeHome,
+    codexAccounts,
+    claudeRuntimeAuth,
+    claudeAccounts,
+    applySettings,
+    stopUsagePolicySync
+  }
 }

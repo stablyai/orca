@@ -45,27 +45,32 @@ export function readPowerShellProfileEnvValues(name: string, userProfile: string
     // User/Machine targets also persist values; count them conservatively.
     `^\\[(?:System\\.)?Environment\\]::SetEnvironmentVariable\\(\\s*['"]${name}['"]\\s*,(.*?)(?:,\\s*(?:'[^']*'|"[^"]*"|[\\w.:[\\]]+)\\s*)?\\)$`
   ].map((source) => new RegExp(source, 'i'))
-  // Registry Documents follows OneDrive/policy redirection, matching $PROFILE.
-  const documentsDir = readRegistryDocumentsDir() ?? join(userProfile, 'Documents')
-  const values = POWERSHELL_EDITIONS.map((edition) => {
-    let last = ''
-    const profilePaths = [
-      ...PROFILE_FILES.map((file) => join(edition.psHome(), file)),
-      ...PROFILE_FILES.map((file) => join(documentsDir, edition.documentsSubdir, file))
-    ]
-    for (const path of profilePaths) {
-      for (const line of readProfile(path)?.split(/\r?\n/) ?? []) {
-        const statement = stripTrailingComment(line).trim().replace(/;$/, '')
-        const value = assignments.map((form) => form.exec(statement)?.[1]).find(Boolean)
-        if (value !== undefined) {
-          last = parsePowerShellValue(value, userProfile)
+  const values = powerShellProfilePaths(userProfile)
+    .map((profilePaths) => {
+      let last = ''
+      for (const path of profilePaths) {
+        for (const line of readProfile(path)?.split(/\r?\n/) ?? []) {
+          const statement = stripTrailingComment(line).trim().replace(/;$/, '')
+          const value = assignments.map((form) => form.exec(statement)?.[1]).find(Boolean)
+          if (value !== undefined) {
+            last = parsePowerShellValue(value, userProfile)
+          }
         }
       }
-    }
-    return last
-  }).filter(Boolean)
+      return last
+    })
+    .filter(Boolean)
   cache.set(cacheKey, values)
   return values
+}
+
+export function powerShellProfilePaths(userProfile: string): string[][] {
+  // Registry Documents follows OneDrive/policy redirection, matching $PROFILE.
+  const documentsDir = readRegistryDocumentsDir() ?? join(userProfile, 'Documents')
+  return POWERSHELL_EDITIONS.map((edition) => [
+    ...PROFILE_FILES.map((file) => join(edition.psHome(), file)),
+    ...PROFILE_FILES.map((file) => join(documentsDir, edition.documentsSubdir, file))
+  ])
 }
 
 function readRegistryDocumentsDir(): string | null {

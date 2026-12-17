@@ -55,7 +55,9 @@ const CURSOR_ACCOUNT_CHANNELS = ['cursorAccounts:getStatus'] as const
 
 const COPILOT_ACCOUNT_CHANNELS = ['copilotAccounts:getStatus'] as const
 
-export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimitService): void {
+export function registerLazyAccountAndDiagnosticIpcHandlers(
+  loadRateLimits: () => Promise<RateLimitService>
+): void {
   registerLazyIpcHandleGroup(DIAGNOSTICS_CHANNELS, async (ipc) => {
     const { registerDiagnosticsHandlers } = await import('../diagnostics')
     registerDiagnosticsHandlers(ipc)
@@ -80,23 +82,23 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
   registerLazyIpcHandleGroup(OPENCODE_GO_CREDENTIALS_CHANNELS, async (ipc) => {
     const { registerOpenCodeGoCredentialsHandlers } =
       await import('../accounts/opencode-go-credentials')
-    registerOpenCodeGoCredentialsHandlers(rateLimits, ipc)
+    registerOpenCodeGoCredentialsHandlers(await loadRateLimits(), ipc)
   })
 
   registerLazyIpcHandleGroup(MINIMAX_CREDENTIALS_CHANNELS, async (ipc) => {
     const { registerMiniMaxCredentialsHandlers } = await import('../accounts/minimax-credentials')
-    registerMiniMaxCredentialsHandlers(rateLimits, ipc)
+    registerMiniMaxCredentialsHandlers(await loadRateLimits(), ipc)
   })
 
   registerLazyIpcHandleGroup(ZCODE_PLAN_CREDENTIALS_CHANNELS, async (ipc) => {
     const { registerZcodePlanCredentialsHandlers } =
       await import('../accounts/zcode-plan-credentials')
-    registerZcodePlanCredentialsHandlers(rateLimits, ipc)
+    registerZcodePlanCredentialsHandlers(await loadRateLimits(), ipc)
   })
 
   registerLazyIpcHandleGroup(DEEPSEEK_CREDENTIALS_CHANNELS, async (ipc) => {
     const { registerDeepSeekCredentialsHandlers } = await import('../accounts/deepseek-credentials')
-    registerDeepSeekCredentialsHandlers(rateLimits, ipc)
+    registerDeepSeekCredentialsHandlers(await loadRateLimits(), ipc)
   })
 
   registerLazyIpcHandleGroup(GROK_ACCOUNT_CHANNELS, async (ipc) => {

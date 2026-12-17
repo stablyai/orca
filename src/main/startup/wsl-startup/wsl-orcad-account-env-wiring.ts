@@ -39,21 +39,16 @@ function broadcastAccountNotApplied(distro: string): void {
 
 export function installWslOrcadAccountShim(store: Pick<Store, 'getSettings'>): void {
   installWslOrcadAccountEnvDependencies({
-    prepareClaudeLaunch: (target) => {
-      const auth = state.core.claudeRuntimeAuth
-      if (!auth) {
-        throw new Error('Claude account service is not initialized')
-      }
-      return auth.prepareForClaudeLaunch(target)
-    },
+    prepareClaudeLaunch: state.core.providerAccounts!.prepareClaudeAuth,
     claudeTerminalEnv: (target) => withClaudeProfileTerminalEnv({}, target),
     prepareCodexHome: async (target) => {
-      const runtimeHome = state.core.codexRuntimeHome
-      if (!runtimeHome || !getSelectedCodexAccountIdForTarget(store.getSettings(), target)) {
+      if (!getSelectedCodexAccountIdForTarget(store.getSettings(), target)) {
         return null
       }
       // Do not install desktop relay hooks: WSL agent status belongs to that host's orcad.
-      return runtimeHome.prepareForCodexLaunchAsync(target)
+      return (
+        await state.core.providerAccounts!.load()
+      ).codexRuntimeHome.prepareForCodexLaunchAsync(target)
     },
     managedAccountSelected: (target) => {
       const settings = store.getSettings()

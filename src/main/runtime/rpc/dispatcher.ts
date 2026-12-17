@@ -22,7 +22,7 @@ import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-inte
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
-import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
+import { rpcFeatureWait } from './startup/rpc-feature-wait'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
 import { traceTrackedRpcCall } from '../../observability/slow-rpc-trace'
 
@@ -90,10 +90,7 @@ export class RpcDispatcher {
       emulatorProbe(`rpc ${request.method}`, request.params)
     }
     try {
-      const featureWait = rpcMethodFeatureWait(
-        resolveOrcadFeatureRequirement(admission.method.requires, admission.params),
-        [options?.signal, options?.connectionSignal]
-      )
+      const featureWait = rpcFeatureWait(this.runtime, admission, options)
       if (featureWait) {
         await featureWait
       }
@@ -137,36 +134,23 @@ export class RpcDispatcher {
       return
     }
     const { method, request, params, caller } = admission
-    const featureWait = rpcMethodFeatureWait(
-      resolveOrcadFeatureRequirement(method.requires, params),
-      [options?.signal, options?.connectionSignal]
-    )
-    if (featureWait) {
-      try {
+    try {
+      const featureWait = rpcFeatureWait(this.runtime, admission, options)
+      if (featureWait) {
         await featureWait
-      } catch (error) {
-        reply(mapDispatcherError(request, meta, error))
-        return
       }
-    }
-
-    if (!isStreamingMethod(method)) {
-      try {
+      if (!isStreamingMethod(method)) {
         const result = await this.invokeUnary({ method, request, params, caller }, options)
         reply(successResponse(request.id, meta, result))
-      } catch (error) {
-        reply(mapDispatcherError(request, meta, error))
+        return
       }
-      return
-    }
 
-    const { emit, recordedFeatureInteractions } = createDispatcherStreamingFeatureEmitter(
-      this.runtime,
-      request,
-      meta,
-      reply
-    )
-    try {
+      const { emit, recordedFeatureInteractions } = createDispatcherStreamingFeatureEmitter(
+        this.runtime,
+        request,
+        meta,
+        reply
+      )
       const result = await method.handler(
         params,
         rpcCallContext(this.runtime, request, options, this.pinnedCallerScope, caller, params),
