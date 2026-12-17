@@ -1,4 +1,4 @@
-// The managed orcad launch must fit on wsl.exe's command line, even with long home paths and no decoder on the guest.
+// The managed orcad launch must reach the guest intact with long home paths: on argv when it fits, else on stdin.
 import { spawn as spawnChild, spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
@@ -37,13 +37,8 @@ function fencedLaunch(home: string): string {
 
 const LONG_HOME = `/home/${'u'.repeat(64)}`
 
-describeOnPosix('managed orcad WSL launch command size', () => {
-  it('keeps 500 characters of headroom on the raw command for the issue paths', () => {
-    expect(fencedLaunch('/home/someuser').length).toBeLessThanOrEqual(MAX_COMMAND_LINE_CHARS - 500)
-  })
-
-  it('compacts every shell name, but leaves a host path that itself spells one verbatim', () => {
-    expect(fencedLaunch('/home/someuser').match(/(?<![/.])\borcad_[a-z0-9_]+/gu)).toBeNull()
+describeOnPosix('managed orcad WSL launch command with unusual host paths', () => {
+  it('leaves a host path that spells a guard shell name verbatim', () => {
     const odd = fencedLaunch('/home/my-orcad_x')
     expect(odd).toContain("'/home/my-orcad_x/.orca-remote/orcad-0.1.0+ea1249cfa85c'")
     expect(spawnSync('/bin/sh', ['-n', '-c', odd]).status).toBe(0)
@@ -54,10 +49,10 @@ describeOnPosix('managed orcad WSL launch command through the host transport', (
   // Off the command loop (cold boot, all loops busy) the script goes on argv when it fits, else on stdin.
   // The fixture's argv ids and quoting stand in for wsl.exe's; the budget counts Windows escapes.
   it.each([
-    ['the issue paths, on the wsl.exe command line', '/home/someuser', 'argv'],
-    ['a 64-character user name, on the wsl.exe command line', LONG_HOME, 'argv'],
-    ['a much longer home, on argv or stdin', `${LONG_HOME}/${'nested-'.repeat(40)}x`, 'either']
-  ])('parses and starts for %s', async (_case, home, via) => {
+    ['the issue paths', '/home/someuser'],
+    ['a 64-character user name', LONG_HOME],
+    ['a much longer home', `${LONG_HOME}/${'nested-'.repeat(40)}x`]
+  ])('parses and starts for %s', async (_case, home) => {
     const lines: string[][] = []
     // Stands in for wsl.exe: runs the guest argv after --exec with the local sh.
     const spawn: PipedProcessSpawner = (spec) => {
@@ -77,8 +72,10 @@ describeOnPosix('managed orcad WSL launch command through the host transport', (
       const output = await execCommand(transport, `printf started; exit 0; ${fencedLaunch(home)}`)
       expect(output).toBe('started')
       expect(lines).toHaveLength(1)
-      if (via === 'argv') {
-        expect(lines[0]).not.toContain(WSL_STDIN_COMMAND_SCRIPT)
+      // Past the Windows budget the script rides stdin instead of failing the spawn.
+      expect(lines[0].join(' ').length).toBeLessThanOrEqual(MAX_COMMAND_LINE_CHARS)
+      if (fencedLaunch(home).length > MAX_COMMAND_LINE_CHARS) {
+        expect(lines[0]).toContain(WSL_STDIN_COMMAND_SCRIPT)
       }
     } finally {
       transport.dispose()

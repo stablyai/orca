@@ -35,10 +35,19 @@ const CHECKS: Record<string, string> = {
   U2: 'the server readiness file is too large to check'
 }
 
-/** Another launch, a probe that timed out or a process mid-exit can clear on its own; a retry is the right answer. */
+/**
+ * Another launch, a probe that timed out, a process mid-exit or a scan that raced process churn
+ * can clear on its own; wake paths reprobe on the retried code, so a retry is the right answer.
+ */
 export function orcadLaunchBlockClearsItself(reason: string): boolean {
   const probe = /^[FU]:([A-Z_]*)/u.exec(reason)?.[1]
-  return reason.startsWith('M') || reason === 'P1' || probe === 'UNKNOWN' || probe === 'BUSY'
+  return (
+    reason.startsWith('M') ||
+    reason === 'P1' ||
+    reason === 'S1' ||
+    probe === 'UNKNOWN' ||
+    probe === 'BUSY'
+  )
 }
 
 function describeCheck(reason: string): string {
@@ -55,8 +64,9 @@ function describeCheck(reason: string): string {
 export function describeOrcadLaunchBlocked(reason: string): string {
   const advice = orcadLaunchBlockClearsItself(reason)
     ? 'This usually clears by itself; connect again in a moment.'
-    : 'Stop any orcad process left running on the host, or restart the host (for WSL, run ' +
-      'wsl --terminate on the distro), then connect again; Orca then finishes the interrupted activation.'
+    : // wsl --terminate keeps the WSL VM and its boot, so the same check refuses again; --shutdown restarts it.
+      'Stop any orcad process left running on the host, or restart the host (for WSL, run ' +
+      'wsl --shutdown), then connect again; Orca then finishes the interrupted activation.'
   return (
     `The interrupted activation could not be finished: the server did not start because ` +
     `${describeCheck(reason)} (launch check ${reason}). Nothing was started or changed. ${advice}`

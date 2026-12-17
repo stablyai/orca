@@ -17,7 +17,7 @@ import {
 } from './orcad-remote-host-support'
 import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-identity'
 import { posixEndedPidNamespaceShellFunction } from './orcad-ended-pid-namespace-shell'
-import { posixRelaunchProbeVerdictCases } from './orcad-relaunch-probe-verdict'
+import { ORCAD_PROBE_ANSWERS, posixRelaunchProbeVerdictCases } from './orcad-relaunch-probe-verdict'
 
 // A slot's PID marker can be empty or garbled after a crash; these shell pieces write it safely and judge it fail-closed (#51014).
 
@@ -197,13 +197,13 @@ export function posixSlotLaunchGuardCommands(args: {
     'case "$orcad_pm_mt:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_pm_mt" -lt "$orcad_bt" ] && orcad_local_reboot=1 ;; esac; fi; ' +
     'if [ "$orcad_local_reboot" = 0 ]; then ' +
     `${dataRootOwnedCheck} orcad_ns_probe=$(orcad_ns_probe_fn); ` +
-    `case "$orcad_ns_probe" in ${posixRelaunchProbeVerdictCases(args.host)} esac; fi;`
+    `case "$orcad_ns_probe" in ${posixRelaunchProbeVerdictCases(args.host, fileMtimeExpr)} esac; fi;`
   const inData = (name: string): string => `"$orcad_ud/${name}"`
   return [
     `orcad_llock=${args.lockPath}; orcad_rfile=${args.readinessFile}; orcad_data_boot=${inData(`.orcad-launch-boot-${args.slotBootTag}`)}; orcad_devices_file=${inData(DEVICE_REGISTRY_FILENAME)};`,
     `orcad_host_inst_file=${inData(HOST_INSTALLATION_FILENAME)}; orcad_keypair_file=${inData(E2EE_KEYPAIR_FILENAME)}; orcad_meta_file=${inData(PRIMARY_RUNTIME_METADATA_FILE)}; orcad_inst_lock=${inData(ORCAD_LOCK_FILE_NAME)};`,
     // Define once so WSL direct-exec commands stay well under MAX_COMMAND_LINE_CHARS.
-    `orcad_ns_probe_fn() { ${args.crossNsProbe}; }; orcad_login_umask=$(umask); umask 077; ` +
+    `orcad_ns_probe_fn() { orcad_npo=$(${args.crossNsProbe}); case "$orcad_npo" in ${ORCAD_PROBE_ANSWERS}) echo "$orcad_npo" ;; *) echo OTHER ;; esac; }; orcad_login_umask=$(umask); umask 077; ` +
       `orcad_rfile_ready() { [ -s "$orcad_rfile" ] || return 1; [ "$(head -c ${ORCAD_READINESS_MAX_BYTES + 1} "$orcad_rfile" 2>/dev/null | wc -c)" -le ${ORCAD_READINESS_MAX_BYTES} ] || return 2; head -c ${ORCAD_READINESS_MAX_BYTES} "$orcad_rfile" 2>/dev/null | grep -q '"orca_server_ready"'; };`,
     'orcad_jstr() { sed -n \'s/.*"\'"$1"\'"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p\' ${2:+"$2"} 2>/dev/null | head -n 1; }; ' +
       'orcad_legacy_data_owned() { ' +

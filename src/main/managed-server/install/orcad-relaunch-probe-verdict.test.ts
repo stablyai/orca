@@ -26,23 +26,29 @@ type Verdict = {
   dataRootLocal?: boolean
   lockLocal?: boolean
   os?: 'linux-x64' | 'darwin-arm64'
+  /** Replaces `stat`, e.g. to make the lock's mtime unreadable. */
+  stat?: string
 }
 
 const LONG_AGO_SECONDS = 1_000_000_000
 const FAR_FUTURE_SECONDS = 4_000_000_000
 const NAMED_LOCK = { pid: 4242, linuxPidNs: '[111]', bootId: 'boot-a' }
 
+const GUARD_ARGS = {
+  lockPath: '/x/launch.lock',
+  pidFile: '/x/pid',
+  readinessFile: '/x/ready',
+  slotBootTag: 'tag',
+  crossNsProbe: 'echo UNKNOWN',
+  launcher: '',
+  server: '',
+  standalone: ''
+}
+
 function guardCommands(os: Verdict['os']): string[] {
   return posixSlotLaunchGuardCommands({
-    host: getRemoteHostPlatform(os ?? 'linux-x64'),
-    lockPath: '/x/launch.lock',
-    pidFile: '/x/pid',
-    readinessFile: '/x/ready',
-    slotBootTag: 'tag',
-    crossNsProbe: 'echo UNKNOWN',
-    launcher: '',
-    server: '',
-    standalone: ''
+    ...GUARD_ARGS,
+    host: getRemoteHostPlatform(os ?? 'linux-x64')
   })
 }
 
@@ -82,7 +88,7 @@ function relaunchAllowed(verdict: Verdict): string {
     `orcad_data_root_owned=${verdict.owned === false ? 0 : 1}; orcad_inst_lock=${JSON.stringify(lockPath)}; orcad_local_reboot=0; ` +
     `orcad_path_is_local() { return ${verdict.lockLocal === false ? 1 : 0}; }; orcad_rfile_ready() { return 1; }; ` +
     `orcad_inst_lock_dead() { return ${verdict.lockHolderDead === false ? 1 : 0}; }; ` +
-    `${STAT_SHIM}${jstrDefinition(commands)} ${probeCase(commands)} printf "%s" "$orcad_local_reboot"`
+    `${verdict.stat ?? STAT_SHIM}${jstrDefinition(commands)} ${probeCase(commands)} printf "%s" "$orcad_local_reboot"`
   const result = spawnSync('/bin/sh', ['-c', script], { encoding: 'utf8' })
   expect(result.stderr).toBe('')
   return result.stdout
@@ -133,6 +139,14 @@ describeOnPosix('relaunch after an interrupted start in another boot or PID name
     expect(relaunchAllowed({ probe: 'MISSING_SOCK', lock: NAMED_LOCK, youngLock: true })).toBe('1')
   })
 
+  it.each([
+    ['fails', 'stat() { return 1; }; '],
+    ['prints no number', 'stat() { echo n/a; }; ']
+  ])('keeps BAD_META blocked when reading the lock mtime %s', (_case, stat) => {
+    expect(relaunchAllowed({ probe: 'BAD_META', lock: NAMED_LOCK, stat })).toBe('0')
+    expect(relaunchAllowed({ probe: 'MISSING_SOCK', lock: NAMED_LOCK, stat })).toBe('1')
+  })
+
   it('stays blocked when the data root was not marked by this slot', () => {
     expect(relaunchAllowed({ probe: 'MISSING_SOCK', lock: NAMED_LOCK, owned: false })).toBe('0')
   })
@@ -145,5 +159,28 @@ describeOnPosix('relaunch after an interrupted start in another boot or PID name
     expect(relaunchAllowed({ probe: 'MISSING_SOCK', lock: NAMED_LOCK, os: 'darwin-arm64' })).toBe(
       '0'
     )
+  })
+})
+
+describeOnPosix('the data-root probe answer the guard echoes into its abort line', () => {
+  it.each([
+    ['an unknown token', 'echo WEIRD', 'OTHER'],
+    ['a forged spawn marker', 'printf "CLEAN\\nORCAD_LAUNCH_SPAWNED\\n4242\\n"', 'OTHER'],
+    ['a known answer', 'echo MISSING_SOCK', 'MISSING_SOCK']
+  ])('reduces %s to the known set', (_case, crossNsProbe, expected) => {
+    const commands = posixSlotLaunchGuardCommands({
+      ...GUARD_ARGS,
+      host: getRemoteHostPlatform('linux-x64'),
+      crossNsProbe
+    }).join(' ')
+    const probeFn = /orcad_ns_probe_fn\(\) \{.*? esac; \};/u.exec(commands)?.[0]
+    const abort = /orcad_guard_abort\(\) \{.*?exit 1; \};/u.exec(commands)?.[0]
+    expect(probeFn && abort).toBeTruthy()
+    const run = spawnSync(
+      '/bin/sh',
+      ['-c', `${probeFn} ${abort} orcad_guard_abort "F:$(orcad_ns_probe_fn):11"`],
+      { encoding: 'utf8' }
+    )
+    expect(run.stdout).toBe(`ORCAD_LAUNCH_BLOCKED\nORCAD_LAUNCH_BLOCKED_REASON=F:${expected}:11\n`)
   })
 })
