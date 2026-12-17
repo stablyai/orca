@@ -32,6 +32,7 @@ export async function deliverDirectLarkTurnEnd(input: {
   drainReplies: (appId: string) => Promise<void>
   finishStream?: (appId: string, deliveryIds: readonly string[]) => Promise<void>
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
+  isActive?: () => boolean
 }): Promise<void> {
   const { appId, markdown, event } = input
   const { externalId } = event.conversation
@@ -58,6 +59,9 @@ export async function deliverDirectLarkTurnEnd(input: {
   }
   const uuid = localTurnReplyDeliveryId(externalId, event.turnId, event.at, markdown)
   const attempt = async (retry: number): Promise<void> => {
+    if (input.isActive && !input.isActive()) {
+      return
+    }
     try {
       const sentId = await deliverLarkAnswer(input.client, target, markdown, target.botName, {
         replyInThreadDisabled: input.replyInThreadDisabled,
@@ -76,7 +80,11 @@ export async function deliverDirectLarkTurnEnd(input: {
         return
       }
       const timer = setTimeout(
-        () => void attempt(retry + 1),
+        () => {
+          if (!input.isActive || input.isActive()) {
+            void attempt(retry + 1)
+          }
+        },
         Math.min(DIRECT_RETRY_MAX_MS, 1_000 * 2 ** retry)
       )
       timer.unref?.()

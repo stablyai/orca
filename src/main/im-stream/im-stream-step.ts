@@ -12,8 +12,11 @@ export type ImStep = { name: string; summary: string; state: ImStepState }
 
 // `KEY=value cmd`, `export KEY="x"`: an assignment's value never shows, whatever its name says.
 const ASSIGNMENT_START = /(^|[\s;&|(])((?:export\s+)?[A-Za-z_][A-Za-z0-9_]*)=/g
-// A URL's userinfo (whatever stands between `scheme://` and `@host`) never shows.
-const URL_CREDENTIALS = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@]+@/gi
+// A URL's userinfo (whatever stands between `scheme://` and `@host`) never shows, including a
+// partial userinfo with a password whose `@host` has not arrived yet. The lookbehind keeps the
+// scan linear for hyphenated text without `://`.
+const URL_CREDENTIALS =
+  /(?<![A-Za-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)([^\s/?#@:]+(?::[^\s/?#@]*)?@|[^\s/?#@:]+:[^\s/?#@]*)/gi
 
 function maskAssignments(text: string): string {
   let out = ''
@@ -64,7 +67,12 @@ function maskAssignments(text: string): string {
 /** Text bound for an IM: variable assignments and URL credentials lose their values, and anything
  *  else shaped like a key, token or credential is masked. */
 export function maskImText(text: string): string {
-  return redactString(maskAssignments(text.replace(URL_CREDENTIALS, '$1…@')))
+  const withoutUrls = text.replace(
+    URL_CREDENTIALS,
+    (_match, scheme: string, credentials: string) =>
+      `${scheme}${credentials.endsWith('@') ? '…@' : '…'}`
+  )
+  return redactString(maskAssignments(withoutUrls))
 }
 
 // Before a preview clips it, so a value cut in half can't slip past the patterns.

@@ -152,22 +152,26 @@ describe('ImLiveStream', () => {
     await clock.advance(2000)
     expect(writes).toEqual(['same'])
 
+    const expiryClock = manualClock()
+    const written: string[] = []
     const expired = new ImLiveStream({
-      write: async () => {
-        throw new Error('must not write after deadline')
+      write: async (text) => {
+        written.push(text)
       },
       classify: () => null,
       render: (view) => view.answer,
       deadline: 950,
       onDegraded: () => {},
-      now: clock.now,
-      timer: clock.timer,
+      now: expiryClock.now,
+      timer: expiryClock.timer,
       gapMs: 1000
     })
-    expired.update({ ...EMPTY_IM_TURN_VIEW, phase: 'running', answer: 'late' })
-    await clock.advance(500)
-    expired.update({ ...EMPTY_IM_TURN_VIEW, phase: 'running', answer: 'late' })
-    await clock.advance(1000)
+    expired.update({ ...EMPTY_IM_TURN_VIEW, phase: 'running', answer: 'first' })
+    await expiryClock.advance(0)
+    expired.update({ ...EMPTY_IM_TURN_VIEW, phase: 'running', answer: 'second' })
+    await expiryClock.advance(900)
+    await expiryClock.advance(200)
+    expect(written).toEqual(['first'])
     expect(expired.degraded).toBe('expired')
   })
 })
@@ -208,6 +212,15 @@ describe('IM step text', () => {
     )
     expect(JSON.stringify(adjacent)).not.toContain('synthetic-one')
     expect(JSON.stringify(adjacent)).not.toContain('synthetic-two')
+    expect(maskImText('postgresql://alice:synthetic-value')).not.toContain('synthetic-value')
+    expect(maskImText('postgresql://alice:synthetic-value@db.test')).not.toContain(
+      'synthetic-value'
+    )
+    expect(maskImText('https://example.test/path')).toContain('https://example.test/path')
+    const repeat = 'a-b-c.'.repeat(4_000)
+    const started = performance.now()
+    maskImText(repeat)
+    expect(performance.now() - started).toBeLessThan(100)
   })
 })
 
@@ -258,5 +271,14 @@ describe('splitImText', () => {
     const midParts = splitImText(midline, 512)
     expect(midParts.join('')).toContain('```ts')
     expect(midParts.some((part) => part.includes('```\n') && part.includes('```ts'))).toBe(false)
+    const indented = `\`\`\`\n    \`\`\`\n${'x'.repeat(21_000)}\n\`\`\`\nend`
+    const indentedParts = splitImText(indented, 20_480)
+    expect(indentedParts.length).toBeGreaterThan(1)
+    for (const part of indentedParts) {
+      expect(getUtf8ByteLength(part)).toBeLessThanOrEqual(20_480)
+      expect(part.split('\n').filter((line) => /^ {0,3}(`{3,}|~{3,})/.test(line)).length % 2).toBe(
+        0
+      )
+    }
   })
 })

@@ -13,7 +13,7 @@ export const IM_PART_LABEL: ImPartLabel = (part, total) => ({
   after: part < total ? `\n\n(${part}/${total}, continued)` : ''
 })
 
-const FENCE = /^\s*(`{3,}|~{3,})(.*)$/
+const FENCE = /^( {0,3})(`{3,}|~{3,})(.*)$/
 const INFO_MAX_BYTES = 64
 const MIN_BUDGET = 256
 
@@ -36,8 +36,8 @@ function openFenceAfter(
     if (!match) {
       continue
     }
-    const marker = match[1] ?? ''
-    const info = match[2] ?? ''
+    const marker = match[2] ?? ''
+    const info = match[3] ?? ''
     if (fence === null) {
       fence = { ch: marker[0] ?? '`', len: marker.length, info }
     } else if (marker[0] === fence.ch && marker.length >= fence.len && info.trim() === '') {

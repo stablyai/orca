@@ -73,7 +73,7 @@ export function parseLarkReview(
   }
 }
 
-const retryClaims = new Set<string>()
+const retryClaims = new Map<string, { appId: string; dismissed: boolean }>()
 
 export async function retryStoredLarkReviews(
   store: Pick<LarkStateStore, 'listReviews' | 'removeReview'>,
@@ -101,7 +101,7 @@ export async function retryStoredLarkReviews(
     ) {
       continue
     }
-    retryClaims.add(key)
+    retryClaims.set(key, { appId: app.appId, dismissed: false })
     try {
       const routing = parseLarkReview(current)
       const bot = bots.find((candidate) => candidate.id === current.botId)
@@ -113,6 +113,10 @@ export async function retryStoredLarkReviews(
         await dispatch({ app, bot, ...routing })
       } catch {
         // The dispatch records its own review entry when it fails again.
+      }
+      if (retryClaims.get(key)?.dismissed) {
+        store.removeReview(app.appId, snapshot.messageId)
+        continue
       }
       const stillQueued = store
         .listReviews(app.appId)
@@ -131,6 +135,11 @@ export function dismissStoredLarkReviews(
   store: Pick<LarkStateStore, 'listReviews' | 'removeReview'>,
   appId: string
 ): number {
+  for (const claim of retryClaims.values()) {
+    if (claim.appId === appId) {
+      claim.dismissed = true
+    }
+  }
   const entries = store.listReviews(appId)
   for (const entry of entries) {
     store.removeReview(appId, entry.messageId)

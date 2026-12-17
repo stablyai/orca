@@ -89,6 +89,19 @@ describe('Lark review entries', () => {
     store.close()
   })
 
+  it('keeps a dismissal made while its retry is in flight', async () => {
+    const store = new LarkStateStore(':memory:')
+    const message = routed()
+    recordLarkReview(store, message, 'retryable', 10)
+    const dispatch = vi.fn(async (item: LarkRoutedMessage) => {
+      dismissStoredLarkReviews(store, APP_ID)
+      recordLarkReview(store, item, 'retryable', 12)
+    })
+    await expect(retryStoredLarkReviews(store, app, [bot], dispatch)).resolves.toBe(0)
+    expect(store.listReviews(APP_ID)).toEqual([])
+    store.close()
+  })
+
   it('keeps an entry when the retry dispatch does not deliver or record it', async () => {
     const store = new LarkStateStore(':memory:')
     const message = routed()
