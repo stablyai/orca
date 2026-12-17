@@ -133,7 +133,9 @@ export function TaskFolderUnifiedSourceControl({
     const jobs = committing
       ? plan
       : (single ? [single] : pushTargets).map((repo) => ({ repo, paths: [] }))
+    const attempted = jobs.map(({ repo }) => repo.rootPath)
     session.setState({ running: action })
+    recordTaskFolderResult(session, action, attempted, [])
     const succeeded: string[] = []
     const errors: TaskFolderError[] = []
     const execute = async (): Promise<void> => {
@@ -178,12 +180,9 @@ export function TaskFolderUnifiedSourceControl({
               })
         )
       }
-      recordTaskFolderResult(
-        session,
-        action,
-        jobs.map(({ repo }) => repo.rootPath),
-        errors
-      )
+      if (errors.length) {
+        recordTaskFolderResult(session, action, attempted, errors)
+      }
     }
     await execute().finally(() => {
       // Re-enable the mounted observer even if a different panel started the action.
