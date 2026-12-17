@@ -20,6 +20,7 @@ import {
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { ClaudeBackgroundTimeLimitSetting } from './ClaudeBackgroundTimeLimitSetting'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getChatBehaviorEntriesByKey, getChatBehaviorTitle } from './chat-behavior-search'
@@ -66,6 +67,7 @@ export function ChatBehaviorSetting({
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
     entries.idleCompaction,
     entries.claudeArtifactTool,
+    entries.claudeBackgroundTimeLimit,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
@@ -195,6 +197,20 @@ export function ChatBehaviorSetting({
           label={entries.claudeArtifactTool.title}
           description={entries.claudeArtifactTool.description}
           ariaLabel={entries.claudeArtifactTool.title}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.claudeBackgroundTimeLimit}
+        id={entries.claudeBackgroundTimeLimit.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <ClaudeBackgroundTimeLimitSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+          title={entries.claudeBackgroundTimeLimit.title}
+          description={entries.claudeBackgroundTimeLimit.description}
         />
       </SearchableSetting>
       {hostQueuesMessages ? (

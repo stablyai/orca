@@ -60,6 +60,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   }
   /** This host's opt-in to Claude's Artifact tool in Claude chats, read at each Claude process start. */
   nativeChatClaudeArtifactTool?: () => boolean
+  /** This host's background command time limit for Claude chats in minutes (0 keeps Claude Code's), read at each Claude process start. */
+  nativeChatClaudeBackgroundTimeLimitMinutes?: () => number
   /** Whether Pi chats refresh Orca's managed extensions in their agent dir. */
   piManagedExtensionsEnabled?: () => boolean
   /** This host's preference for agents' suggested next prompts, read when a chat starts one. */
