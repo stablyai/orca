@@ -238,7 +238,7 @@ async function updateAgentCli(
       program: cli.program,
       args: plan.args,
       cwd: homedir(),
-      env: agentCliUpdaterEnvironment(agent, cli.env),
+      env: await agentCliUpdaterEnvironment(agent, cli),
       ...agentCliUpdaterLimits(agent, cli.realPath)
     })
   } catch (error) {

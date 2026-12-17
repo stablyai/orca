@@ -32,6 +32,7 @@ import { supportsAcpStructuredLocation } from './acp-structured-location-support
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { AcpSessionDispatchGates } from './acp-dispatch-gates'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
 type SetOptionInput = adapterTypes.StructuredAgentSessionSetOptionInput
@@ -45,8 +46,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
   private readonly sharedServers: ReturnType<typeof sharedPool.resolveAcpSharedServerPool>
-  /** Mail still preparing holds the steering slot, so the host keeps the next one unprepared. */
-  private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
+  private readonly dispatchGates = new AcpSessionDispatchGates()
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
     const { reconcileAtRestHistory, forgetAtRestHistory } = deps.spec
@@ -112,15 +112,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       return rejectedAcpDispatch(lost)
     }
     const session = this.live(input.sessionId)
-    if (orchestrationMailNotice(input.body.from) === null) {
-      return this.dispatchTo(session, input, false)
-    }
-    this.preparingMail.set(session, (this.preparingMail.get(session) ?? 0) + 1)
-    try {
-      return await this.dispatchTo(session, input, true)
-    } finally {
-      this.preparingMail.set(session, (this.preparingMail.get(session) ?? 1) - 1)
-    }
+    const mail = orchestrationMailNotice(input.body.from) !== null
+    return this.dispatchGates.track(session, mail, () => this.dispatchTo(session, input, mail))
   }
 
   private async dispatchTo(
@@ -290,12 +283,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       session.turns.running &&
       session.turns.steersMail &&
       session.turns.takesSteerNow &&
-      !this.preparingMail.get(session)
+      !this.dispatchGates.preparing(session)
       ? 'inject'
       : 'queue'
   }
 
   takesSendNow = (id: string) => childState.takesSteer(this.children.sessions.get(id))
+
+  queueBoundaryState = (id: string) =>
+    this.dispatchGates.queueBoundaryState(this.children.sessions.get(id))
 
   private session = (id: string) => this.children.sessions.get(id)
   confirmIdle = (id: string) => relayWork.acpChildConfirmIdle(this.session(id), this.now())
