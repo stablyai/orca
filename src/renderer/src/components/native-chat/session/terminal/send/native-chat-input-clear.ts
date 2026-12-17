@@ -1,5 +1,4 @@
 import type { RuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
-import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import { AGENT_TUI_CLEAR_INPUT_MAX } from '../../../../../../../shared/agent-launch/startup/agent-tui-input-clear'
 import type { NativeChatPtySendContext } from './native-chat-pty-send-queue'
@@ -11,7 +10,7 @@ export const NATIVE_CHAT_CLEAR_CONFIRM_MS = 140
 export type NativeChatSendOptions = {
   /** Pins delayed clears, body and Enter to the command's original host. */
   pairing?: RuntimePtyPairing
-  /** Observe local writes too when the caller needs the queue's delivery outcome. */
+  /** Wait for each receipt even if the host supports ordered writes. */
   observeWrites?: boolean
   /** Request provider acknowledgments for body/submit writes; false includes uncertain acceptance. */
   onDeliverySettled?: (acknowledged: boolean) => void
@@ -33,7 +32,14 @@ function writeClear(
 ): Promise<boolean> {
   return options?.writeClear
     ? options.writeClear(bytes, beforeSend)
-    : sendRuntimePtyInputVerified(ptyId, bytes, 'driving', undefined, options?.pairing, beforeSend)
+    : sendRuntimePtyInputVerified(
+        ptyId,
+        bytes,
+        'driving',
+        { requireWriteSettlement: true },
+        options?.pairing,
+        beforeSend
+      )
 }
 
 /** Clear a cancelled send's own body; the pre-send clear is sized for the old line, not the body. */
@@ -46,12 +52,7 @@ export async function clearUnsubmittedAgentInput(
     return
   }
   try {
-    if (options?.pairing) {
-      await writeClear(ptyId, options, AGENT_TUI_CLEAR_INPUT_MAX, beforeClear)
-    } else {
-      beforeClear()
-      sendRuntimePtyInput(ptyId, AGENT_TUI_CLEAR_INPUT_MAX, 'driving')
-    }
+    await writeClear(ptyId, options, AGENT_TUI_CLEAR_INPUT_MAX, beforeClear)
   } catch {
     // Cleanup is best effort and must never strand the queue.
   }

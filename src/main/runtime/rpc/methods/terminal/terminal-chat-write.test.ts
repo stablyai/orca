@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
+import { stubWriteSettlement } from '../../../../providers/testing/settled-pty-write-stub'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import { TERMINAL_SEND_METHODS } from './terminal-send-method'
@@ -8,9 +9,10 @@ it('restores the order of chat RPCs and stops the entire suffix at a refused att
   const runtime = new OrcaRuntimeService()
   const writes: string[] = []
   runtime.setPtyController({
-    write: (_ptyId, data) => {
+    write: () => true,
+    writeWithSettlement: (_ptyId, data) => {
       writes.push(data)
-      return data !== 'B'
+      return stubWriteSettlement(data !== 'B')
     },
     kill: () => true,
     getForegroundProcess: async () => 'codex'

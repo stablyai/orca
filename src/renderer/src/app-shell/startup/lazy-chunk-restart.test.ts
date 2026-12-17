@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 import { ipcRenderer } from 'electron'
 import { expect, it, vi } from 'vitest'
+import { updaterApi } from '../../../../preload/api/updater/updater-bridge'
+import {
+  createShutdownCheckpointBeforeUnloadHandler,
+  createShutdownCheckpointGuard
+} from '../shutdown/shutdown-checkpoint-guard'
 import { appApi } from '../../../../preload/api/app-bridge'
 import { registerAppRestartRequestIpcBridge } from '@/hooks/ipc-events/native-app/app-restart-request-ipc-bridge'
 import {
@@ -54,6 +59,42 @@ it('restores dirty-close protection as soon as another window owns the restart',
     await appApi.restart(() => true)
     expect(isIntentionalAppRestartInProgress()).toBe(false)
   } finally {
+    unsubscribe()
+  }
+})
+
+it('retains the install checkpoint when an automatic restart loses the race', async () => {
+  const started = Promise.withResolvers<void>()
+  const restart = Promise.withResolvers<void>()
+  vi.mocked(ipcRenderer.invoke).mockImplementation(async (channel) => {
+    if (channel === 'app:restart') {
+      started.resolve()
+      return restart.promise
+    }
+    return channel === 'updater:quitAndInstall' ? { accepted: true } : { ok: true }
+  })
+  let captures = 0
+  const checkpoint = createShutdownCheckpointGuard(() => {
+    captures++
+  })
+  const unsubscribe = registerUpdaterBeforeUnloadBypass(checkpoint)
+  const persist = createShutdownCheckpointBeforeUnloadHandler(checkpoint)
+  window.addEventListener('beforeunload', persist)
+  try {
+    const automatic = appApi.restart(() => true)
+    await started.promise
+    await updaterApi.quitAndInstall()
+    restart.reject(new Error('Automatic restart superseded'))
+    await expect(automatic).rejects.toThrow('superseded')
+    expect(isIntentionalAppRestartInProgress()).toBe(true)
+    window.dispatchEvent(new Event('beforeunload'))
+    expect(captures).toBe(1)
+    ipcRenderer.emit('updater:quitAndInstallAborted', {})
+    expect(isIntentionalAppRestartInProgress()).toBe(false)
+    window.dispatchEvent(new Event('beforeunload'))
+    expect(captures).toBe(2)
+  } finally {
+    window.removeEventListener('beforeunload', persist)
     unsubscribe()
   }
 })

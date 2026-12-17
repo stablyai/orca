@@ -8,7 +8,6 @@ import {
   sendNativeChatObservedWrites,
   type NativeChatObservedWrite
 } from './native-chat-observed-send'
-import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
 import { captureRuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
@@ -27,6 +26,7 @@ import {
   buildNativeChatPasteBytes,
   NATIVE_CHAT_SUBMIT
 } from '../../../../../../../shared/native-chat/input/composer/native-chat-paste-bytes'
+import { AGENT_TUI_CLEAR_INPUT_LINE } from '../../../../../../../shared/agent-launch/startup/agent-tui-input-clear'
 import {
   AGENT_TUI_COMMAND_KEY_INTERVAL_MS,
   typeAgentTuiCommand
@@ -53,68 +53,20 @@ export function sendNativeChatMessage(
   images?: { writes: readonly string[]; mentions: string; captionDelayMs: number | null }
 ): NativeChatSendHandle {
   const pairing = options?.pairing ?? captureRuntimePtyPairing(ptyId)
-  const captionDelay = images?.captionDelayMs ?? 0
-  const includeText = images?.captionDelayMs !== null
-  const expected = (images?.mentions ?? '') + text
-  if (options?.observeWrites || options?.onDeliverySettled || pairing) {
-    const writes: NativeChatObservedWrite[] =
-      images?.writes.map((data) => ({ data, delayBeforeMs: 0 })) ?? []
-    if (includeText) {
-      writes.push({ data: buildNativeChatPasteBytes(text), delayBeforeMs: captionDelay })
-    }
+  const writes: NativeChatObservedWrite[] =
+    images?.writes.map((data) => ({ data, delayBeforeMs: 0 })) ?? []
+  if (images?.captionDelayMs !== null) {
     writes.push({
-      data: NATIVE_CHAT_SUBMIT,
-      delayBeforeMs: NATIVE_CHAT_SUBMIT_DELAY_MS,
-      afterPasteOf: expected
+      data: buildNativeChatPasteBytes(text),
+      delayBeforeMs: images?.captionDelayMs ?? 0
     })
-    return sendNativeChatObservedWrites(ptyId, writes, { ...options, pairing })
   }
-  return enqueueNativeChatPtySend(
-    ptyId,
-    captionDelay + NATIVE_CHAT_SUBMIT_DELAY_MS + clearConfirmDurationMs(options),
-    (ctx) => {
-      const { delay, markSubmitted, markWriteStarted } = ctx
-      clearThenWrite(
-        ptyId,
-        options,
-        ctx,
-        () => {
-          markWriteStarted()
-          const lineWasEmpty = readNativeChatInputLine(options?.readInputLine) === ''
-          for (const data of images?.writes ?? []) {
-            sendRuntimePtyInput(ptyId, data, 'driving')
-          }
-          const writeText = (): void => {
-            if (includeText) {
-              sendRuntimePtyInput(ptyId, buildNativeChatPasteBytes(text), 'driving')
-            }
-            // Measure from the actual paste so renderer stalls cannot collapse the gap.
-            delay(NATIVE_CHAT_SUBMIT_DELAY_MS, () =>
-              afterNativeChatPasteLands({
-                readInputLine: options?.readInputLine,
-                lineWasEmpty,
-                text: expected,
-                delay,
-                submit: () => {
-                  sendRuntimePtyInput(ptyId, NATIVE_CHAT_SUBMIT, 'driving')
-                  markSubmitted()
-                }
-              })
-            )
-          }
-          if (captionDelay) {
-            delay(captionDelay, writeText)
-          } else {
-            writeText()
-          }
-        },
-        () => markSubmitted('not-submitted')
-      )
-    },
-    {
-      onCancelUnsubmitted: (beforeClear) => clearUnsubmittedAgentInput(ptyId, options, beforeClear)
-    }
-  )
+  writes.push({
+    data: NATIVE_CHAT_SUBMIT,
+    delayBeforeMs: NATIVE_CHAT_SUBMIT_DELAY_MS,
+    afterPasteOf: (images?.mentions ?? '') + text
+  })
+  return sendNativeChatObservedWrites(ptyId, writes, { ...options, pairing })
 }
 
 export async function typeNativeChatCommand(
@@ -129,8 +81,12 @@ export async function typeNativeChatCommand(
     command,
     signal,
     write: async (key) =>
-      (await sendRuntimePtyInputVerified(ptyId, key, 'driving', undefined, pairing, () =>
-        signal?.throwIfAborted()
+      (await sendRuntimePtyInputVerified(
+        ptyId,
+        key,
+        'driving',
+        { requireWriteSettlement: true, admissionSignal: signal },
+        pairing
       ))
         ? 'accepted'
         : 'rejected'
@@ -152,14 +108,15 @@ export function sendNativeChatTypedCommand(
       const {
         beforeSend,
         markSubmitted,
-        markWriteStarted,
+        markInputAccepted,
         markSubmitDispatched,
         trackWrite,
         signal
       } = ctx
+      let hasInput = false
       let submitDispatched = false
       const finish = async (outcome: 'accepted' | 'rejected' | 'unknown'): Promise<void> => {
-        if (!signal.aborted && outcome !== 'accepted' && !submitDispatched) {
+        if (hasInput && !signal.aborted && outcome !== 'accepted' && !submitDispatched) {
           await clearUnsubmittedAgentInput(ptyId, { pairing }, beforeSend)
         }
         markSubmitted(
@@ -175,7 +132,7 @@ export function sendNativeChatTypedCommand(
           ptyId,
           data,
           'driving',
-          { admissionSignal: signal },
+          { requireWriteSettlement: true, admissionSignal: signal },
           pairing,
           check
         )
@@ -186,14 +143,20 @@ export function sendNativeChatTypedCommand(
           write: async (key) => {
             const dispatch = (): void => {
               beforeSend()
-              markWriteStarted()
               if (key === NATIVE_CHAT_SUBMIT) {
                 submitDispatched = true
                 markSubmitDispatched()
               }
             }
             try {
-              return (await write(key, dispatch)) ? 'accepted' : 'rejected'
+              if (!(await write(key, dispatch))) {
+                return 'rejected'
+              }
+              if (key !== AGENT_TUI_CLEAR_INPUT_LINE && !submitDispatched) {
+                hasInput = true
+                markInputAccepted()
+              }
+              return 'accepted'
             } catch {
               return submitDispatched ? 'unknown' : 'rejected'
             }

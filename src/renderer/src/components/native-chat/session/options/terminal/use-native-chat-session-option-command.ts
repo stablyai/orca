@@ -93,6 +93,7 @@ export function useNativeChatSessionOptionCommand(args: {
         if (detectClaudeConfirmation) {
           observer = createClaudeModelSwitchConfirmationObserver({
             ptyId: target.ptyId,
+            pairing,
             expectedModelLabel: options?.expectedChoiceLabel ?? null
           })
           activeObserversRef.current.add(observer)

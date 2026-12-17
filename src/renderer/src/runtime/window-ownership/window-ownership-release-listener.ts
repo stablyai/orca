@@ -251,7 +251,9 @@ export function installWindowOwnershipReleaseListener(deps: {
     releasingWorkspacesByTransferId.delete(transferId)
     abortOwnershipReleaseHold(transferId, (ptyId, segment) =>
       segment.ackId !== undefined
-        ? window.api.pty.writeAccepted(ptyId, segment.data, segment.inputKind)
+        ? window.api.pty.writeAccepted(ptyId, segment.data, segment.inputKind, {
+            requireWriteSettlement: true
+          })
         : window.api.pty.write(ptyId, segment.data, segment.inputKind)
     )
   })

@@ -2,7 +2,10 @@ import { subscribeToPtyData } from '../../../../terminal-pane/pty-transport/deli
 import { isRemoteRuntimePtyId } from '../../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { subscribeToRuntimeTerminalData } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
-import { captureRuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
+import {
+  captureRuntimePtyPairing,
+  type RuntimePtyPairing
+} from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
 import { isRuntimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { NATIVE_CHAT_SUBMIT } from '../../../../../../../shared/native-chat/input/composer/native-chat-paste-bytes'
 import { stripScrollbackAnsi } from '../../terminal/assembly/native-chat-scrape-fallback'
@@ -86,6 +89,7 @@ function subscribeToClaudeModelSwitchData(args: {
 export function createClaudeModelSwitchConfirmationObserver(args: {
   ptyId: string
   expectedModelLabel: string | null
+  pairing?: RuntimePtyPairing
   subscribeToData?: SubscribeToData
   submitConfirmation?: () => boolean | void
   timeoutMs?: number
@@ -98,7 +102,7 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
   let timeout: ReturnType<typeof setTimeout> | null = null
   let unsubscribe: (() => void) | null = null
   let resolveResult!: (outcome: ClaudeModelSwitchOutcome) => void
-  const pairing = captureRuntimePtyPairing(args.ptyId)
+  const { pairing = captureRuntimePtyPairing(args.ptyId) } = args
   const result = new Promise<ClaudeModelSwitchOutcome>((resolve) => {
     resolveResult = resolve
   })

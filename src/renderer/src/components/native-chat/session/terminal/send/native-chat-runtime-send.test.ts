@@ -193,37 +193,79 @@ it.each(['refused', 'lost'])(
   }
 )
 
-it('never replays a refused ordered paste onto a replacement WSL runtime', async () => {
-  replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
-  const ptyId = toRemoteRuntimePtyId('term_123', 'relayed-wsl:server:wsl%3AUbuntu')
-  const input: unknown[] = []
-  let moved = false
-  runtimeEnvironmentTransportCall.mockImplementation(
-    ({ method, params, expectedEnvironmentRuntimeId }) => {
-      if (method === 'status.get') {
-        const status = createCompatibleRuntimeStatusResponse(moved ? 'replacement' : 'original')
-        if (moved) {
-          status.result.capabilities = []
+it.each(['paste', 'typed command'])(
+  'never replays a refused %s onto a replacement WSL runtime',
+  async (mode) => {
+    replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
+    const ptyId = toRemoteRuntimePtyId('term_123', 'relayed-wsl:server:wsl%3AUbuntu')
+    const input: unknown[] = []
+    let moved = false
+    runtimeEnvironmentTransportCall.mockImplementation(
+      ({ method, params, expectedEnvironmentRuntimeId }) => {
+        if (method === 'status.get') {
+          const status = createCompatibleRuntimeStatusResponse(moved ? 'replacement' : 'original')
+          if (moved) {
+            status.result.capabilities = []
+          }
+          return status
         }
-        return status
-      }
-      if (params && typeof params === 'object' && 'text' in params) {
-        input.push([expectedEnvironmentRuntimeId, params.text, 'chatWrite' in params])
-      }
-      if (!moved) {
-        moved = true
-        return {
-          ok: false,
-          error: {
-            code: 'runtime_environment_changed',
-            message: 'Runtime environment identity changed'
+        if (params && typeof params === 'object' && 'text' in params) {
+          input.push([expectedEnvironmentRuntimeId, params.text, 'chatWrite' in params])
+        } else {
+          throw new Error('Unexpected terminal request')
+        }
+        if (!moved && (mode === 'paste' || params.text === '\r')) {
+          moved = true
+          return {
+            ok: false,
+            error: {
+              code: 'runtime_environment_changed',
+              message: 'Runtime environment identity changed'
+            }
           }
         }
+        return { ok: true, result: { send: { accepted: true } } }
       }
-      return { ok: true, result: { send: { accepted: true } } }
+    )
+    const send =
+      mode === 'paste'
+        ? sendNativeChatMessage(ptyId, 'private', { clearInput: '' })
+        : sendNativeChatTypedCommand(ptyId, '/new')
+    await expect(send.outcome).resolves.toBe('not-submitted')
+    expect(input).toEqual(
+      mode === 'paste'
+        ? [['original', 'private', true]]
+        : ['\x15', '/', 'n', 'e', 'w', '\r'].map((key) => ['original', key, false])
+    )
+  }
+)
+
+it('keeps another window’s draft when a cancelled body is refused', async () => {
+  replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
+  const ptyId = toRemoteRuntimePtyId('term_123', 'server')
+  const body = Promise.withResolvers<void>()
+  const refuse = Promise.withResolvers<void>()
+  let line = ''
+  runtimeEnvironmentTransportCall.mockImplementation(async ({ method, params }) => {
+    if (method === 'status.get') {
+      return createCompatibleRuntimeStatusResponse()
     }
-  )
-  const send = sendNativeChatMessage(ptyId, 'private', { clearInput: '' })
-  await expect(send.outcome).resolves.toBe('not-submitted')
-  expect(input).toEqual([['original', 'private', true]])
+    if (params && typeof params === 'object' && 'text' in params && params.text === 'body') {
+      body.resolve()
+      await refuse.promise
+      return {
+        ok: false,
+        error: { code: 'terminal_not_writable', message: 'terminal_not_writable' }
+      }
+    }
+    line = ''
+    return { ok: true, result: { send: { accepted: true } } }
+  })
+  const send = sendNativeChatMessage(ptyId, 'body', { readInputLine: () => line })
+  await body.promise
+  send.cancel()
+  line = 'other draft'
+  refuse.resolve()
+  await waitForNativeChatPtyIdle(ptyId)
+  expect(line).toBe('other draft')
 })

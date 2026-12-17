@@ -6,7 +6,6 @@ import {
   type TerminalChatWrite,
   type TerminalInputSessionBinding
 } from '../../../../../shared/terminal/input/terminal-ordered-input'
-import { readTerminalSendAcknowledgment } from '../../../../../shared/terminal/pty/lifecycle/terminal-send-acknowledgment'
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { RpcContext } from '../../core'
 
@@ -85,7 +84,7 @@ export async function sendOrderedChatWrite(
         throw new Error('terminal_guard_not_writable')
       }
     })
-    if (binding && readTerminalSendAcknowledgment(result) === 'accepted') {
+    if (binding && result.send.accepted && result.send.writeSettlement?.outcome === 'accepted') {
       entry.result.resolve({ binding, at: performance.now() })
     }
     return result

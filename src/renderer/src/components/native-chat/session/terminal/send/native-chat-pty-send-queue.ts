@@ -21,7 +21,7 @@ export type NativeChatPtySendContext = {
   after?: OrderedSubmit
   trackWrite: <T>(write: Promise<T>) => Promise<T>
   delay: (ms: number, fn: () => void) => void
-  markWriteStarted: () => void
+  markInputAccepted: () => void
   /** Input belongs to the next prompt as soon as Enter can have landed. */
   markSubmitDispatched: (submit?: OrderedSubmit) => void
   markSubmitted: (outcome?: NativeChatPtySubmissionOutcome) => void
@@ -30,7 +30,7 @@ export type NativeChatPtySendContext = {
 type OrderedSubmit = { id: string; runtimeId: string }
 
 export type EnqueueNativeChatPtySendOptions = {
-  /** Clear leftover TUI input only if cancellation follows start but precedes submission. */
+  /** Clear leftover TUI input only if cancellation follows accepted input but precedes submission. */
   onCancelUnsubmitted?: (beforeClear: () => void) => void | Promise<void>
   ordered?: boolean
 }
@@ -91,7 +91,7 @@ export function enqueueNativeChatPtySend(
   let preserveInput = false
   let finished = false
   let submitDispatched = false
-  let writeStarted = false
+  let inputAccepted = false
   const outcome = Promise.withResolvers<NativeChatPtySubmissionOutcome>()
   const writes: Promise<unknown>[] = []
   const timers: ReturnType<typeof setTimeout>[] = []
@@ -128,8 +128,8 @@ export function enqueueNativeChatPtySend(
             ordered?.resolve(submit)
           }
         },
-        markWriteStarted: () => {
-          writeStarted = true
+        markInputAccepted: () => {
+          inputAccepted = true
         }
       })
     }
@@ -151,7 +151,7 @@ export function enqueueNativeChatPtySend(
     if (writes.length) {
       await Promise.allSettled(writes)
     }
-    if (signal.aborted && writeStarted && !submitDispatched && !preserveInput) {
+    if (signal.aborted && inputAccepted && !submitDispatched && !preserveInput) {
       await options?.onCancelUnsubmitted?.(() => {
         if (preserveInput) {
           throw new Error('Chat input no longer belongs to this send')
@@ -166,7 +166,7 @@ export function enqueueNativeChatPtySend(
   }
 
   const receipt = runPromise
-    .catch((): NativeChatPtySubmissionOutcome => (writeStarted ? 'uncertain' : 'not-submitted'))
+    .catch((): NativeChatPtySubmissionOutcome => (inputAccepted ? 'uncertain' : 'not-submitted'))
     .finally(settleQueueEntry)
   const settled = receipt.then(() => undefined)
   // Only writes carrying the host's dependency may start before the preceding Enter receipt.

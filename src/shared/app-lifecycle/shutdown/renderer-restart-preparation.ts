@@ -4,7 +4,7 @@ import {
 } from '../../editor/saving/editor-save-events'
 import {
   consumeShutdownCheckpointFailureReason,
-  ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
+  restartCheckpointAbortedEvent,
   ORCA_RENDERER_SHUTDOWN_CHECKPOINT_FAILED_EVENT
 } from './renderer-shutdown-events'
 import type { UpdateStatus } from '../../updater/update-status-types'
@@ -73,9 +73,7 @@ export async function prepareRendererForAppRestart(
       // The guard swallows persist errors; its out-of-band reason gives the update dialog the actual cause.
       const reason = consumeShutdownCheckpointFailureReason()
       throw new Error(
-        reason
-          ? `Renderer shutdown checkpoint was not completed: ${reason}`
-          : 'Renderer shutdown checkpoint was not completed.'
+        `Renderer shutdown checkpoint was not completed${reason ? `: ${reason}` : '.'}`
       )
     }
     // Await durability: synchronous checkpoint staging alone cannot survive a crash or power loss.
@@ -84,7 +82,7 @@ export async function prepareRendererForAppRestart(
     // Preserve the retry-then-degrade budget for the next user restart attempt.
     eventTarget.dispatchEvent(
       new Event(
-        checkpointFailed ? ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT : abortedEventName
+        checkpointFailed ? restartCheckpointAbortedEvent(abortedEventName) : abortedEventName
       )
     )
     throw error

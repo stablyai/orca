@@ -75,7 +75,7 @@ export function withTerminalInputSequence(
         params.terminal,
         params.chatWrite,
         params.text.length,
-        (assertBinding) => send(params, context, assertBinding)
+        (assertBinding) => send({ ...params, requireWriteSettlement: true }, context, assertBinding)
       )
     }
     const owner = mobileOwner(params, context)

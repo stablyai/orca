@@ -45,46 +45,38 @@ export async function sendRuntimePtyInputVerified(
     // Native chat controls and other runtime writes are user input too; they hold atlas rebuilds like typing.
     noteTerminalWebglAtlasTyping()
   }
+  const { requireWriteSettlement, requireStartupDialog, admissionSignal, chatWriteForStatus } =
+    options ?? {}
   if (!pairing) {
+    admissionSignal?.throwIfAborted()
     beforeSend?.()
-    if (!options?.requireWriteSettlement && isOwnershipReleaseHeld(ptyId)) {
-      const accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
-      if (accepted) {
-        recordRuntimeTerminalInputForPtyId(ptyId)
-      }
-      return accepted
-    }
-    if (isPtyDetachedFromWindow(ptyId)) {
+    // A held segment cannot carry a startup dialog's screen guard.
+    const held = requireStartupDialog === undefined && isOwnershipReleaseHeld(ptyId)
+    if (!held && isPtyDetachedFromWindow(ptyId)) {
       return false
     }
-    if (options?.requireWriteSettlement) {
-      // Why: an answer that dismisses its card must not fall back to an unacknowledged write.
-      const accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind, options)
-      if (accepted) {
-        recordRuntimeTerminalInputForPtyId(ptyId)
-      }
-      return accepted
-    }
-    const accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind)
-    if (!accepted) {
-      // Never fall back to a dropped fire-and-forget write once this window detached from the PTY.
-      if (isPtyDetachedFromWindow(ptyId)) {
-        return false
-      }
+    let accepted = held
+      ? await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
+      : await window.api.pty.writeAccepted(
+          ptyId,
+          data,
+          inputKind,
+          requireWriteSettlement ? { requireWriteSettlement, requireStartupDialog } : undefined
+        )
+    // Only ordinary input may use the legacy SSH fallback after a refusal.
+    if (!accepted && !held && !requireWriteSettlement && !isPtyDetachedFromWindow(ptyId)) {
+      admissionSignal?.throwIfAborted()
       beforeSend?.()
       if (isOwnershipReleaseHeld(ptyId)) {
-        const heldAccepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
-        if (heldAccepted) {
-          recordRuntimeTerminalInputForPtyId(ptyId)
-        }
-        return heldAccepted
+        accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
+      } else {
+        window.api.pty.write(ptyId, data, inputKind)
+        accepted = true
       }
-      window.api.pty.write(ptyId, data, inputKind)
-      // SSH/local fallback writes are fire-and-forget; boolean advances UX while hook telemetry proves actual turns.
-      recordRuntimeTerminalInputForPtyId(ptyId)
-      return true
     }
-    recordRuntimeTerminalInputForPtyId(ptyId)
+    if (accepted) {
+      recordRuntimeTerminalInputForPtyId(ptyId)
+    }
     return accepted
   }
 
@@ -94,24 +86,20 @@ export async function sendRuntimePtyInputVerified(
       terminal,
       text: data,
       client: DESKTOP_RUNTIME_CLIENT,
-      ...(options?.requireWriteSettlement ? { requireWriteSettlement: true } : {}),
-      ...(options?.requireStartupDialog !== undefined
-        ? { requireStartupDialog: options.requireStartupDialog }
-        : {})
+      ...(requireWriteSettlement ? { requireWriteSettlement } : {}),
+      ...(requireStartupDialog !== undefined ? { requireStartupDialog } : {})
     }
-    const select = options?.chatWriteForStatus
     const result = await callRuntimeRpc<{ send: RuntimeTerminalSend }>(
       target,
       'terminal.send',
       params,
       {
-        admissionSignal: options?.admissionSignal,
-        paramsForStatus: select
-          ? (status) => {
-              const chatWrite = select(status)
-              return chatWrite ? { ...params, chatWrite } : params
-            }
-          : undefined,
+        admissionSignal,
+        paramsForStatus: (status) => {
+          pairing.assertCurrent(status?.runtimeId ?? null)
+          const chatWrite = chatWriteForStatus?.(status)
+          return chatWrite ? { ...params, chatWrite } : params
+        },
         timeoutMs: 15_000,
         expectedEnvironmentPairingRevision: pairing.revision,
         beforeSend: () => {
@@ -133,7 +121,8 @@ export async function sendRuntimePtyInputVerified(
     return acknowledgment === 'accepted'
   } catch (error) {
     if (
-      (error instanceof RuntimeRpcCallError && error.code === 'terminal_not_writable') ||
+      (error instanceof RuntimeRpcCallError &&
+        (error.code === 'terminal_not_writable' || error.code === 'runtime_environment_changed')) ||
       isRuntimeEnvironmentPairingChangedError(error) ||
       classifyTerminalProcessInspectionFailure(error) === 'terminal_gone'
     ) {

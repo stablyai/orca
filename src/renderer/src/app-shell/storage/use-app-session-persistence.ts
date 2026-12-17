@@ -28,23 +28,13 @@ import {
   dispatchWindowCloseRequest,
   isWindowCloseCheckpointInProgress
 } from '../shutdown/window-close-request-coordinator'
-import {
-  ORCA_APP_RESTART_ABORTED_EVENT,
-  ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
-} from '../../../../shared/updater/updater-renderer-events'
-import {
-  ORCA_NATIVE_UNLOAD_FAILED_EVENT,
-  ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
-  ORCA_RENDERER_UNLOAD_PREVENTED_EVENT
-} from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+import { ORCA_NATIVE_UNLOAD_FAILED_EVENT } from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 
 // Capture unchanged-skipping resume records each minute to bound hard-kill loss.
 const SLEEPING_AGENT_RESUME_CAPTURE_INTERVAL_MS = 60_000
 
 /** Persist renderer sessions through per-host debounced writes and a synchronous shutdown checkpoint. */
 export function useAppSessionPersistence(): void {
-  useEffect(() => registerUpdaterBeforeUnloadBypass(), [])
-
   // Subscribe outside React: disk persistence needs no renders on tab/file/browser changes.
   useEffect(() => {
     // A remount starts from whole fields again.
@@ -140,32 +130,11 @@ export function useAppSessionPersistence(): void {
     const reportNativeUnloadFailure = (): void => showShutdownCheckpointFailureToast('reload')
     window.addEventListener(ORCA_NATIVE_UNLOAD_FAILED_EVENT, reportNativeUnloadFailure)
     window.addEventListener('beforeunload', persistBeforeUnload)
-    window.addEventListener(
-      ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
-      shutdownCheckpoint.abortAfterCheckpointFailure
-    )
-    window.addEventListener(ORCA_APP_RESTART_ABORTED_EVENT, shutdownCheckpoint.abandonAttempt)
-    window.addEventListener(
-      ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT,
-      shutdownCheckpoint.abandonAttempt
-    )
-    window.addEventListener(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT, shutdownCheckpoint.abandonAttempt)
+    const stopBypass = registerUpdaterBeforeUnloadBypass(shutdownCheckpoint)
     return () => {
+      stopBypass()
       window.removeEventListener(ORCA_NATIVE_UNLOAD_FAILED_EVENT, reportNativeUnloadFailure)
       window.removeEventListener('beforeunload', persistBeforeUnload)
-      window.removeEventListener(
-        ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
-        shutdownCheckpoint.abortAfterCheckpointFailure
-      )
-      window.removeEventListener(ORCA_APP_RESTART_ABORTED_EVENT, shutdownCheckpoint.abandonAttempt)
-      window.removeEventListener(
-        ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT,
-        shutdownCheckpoint.abandonAttempt
-      )
-      window.removeEventListener(
-        ORCA_RENDERER_UNLOAD_PREVENTED_EVENT,
-        shutdownCheckpoint.abandonAttempt
-      )
     }
   }, [])
 

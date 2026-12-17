@@ -46,6 +46,9 @@ function sendRuntimePtyInputWithinLimit(
   pairing: RuntimePtyPairing,
   admissionSignal?: AbortSignal
 ): boolean {
+  if (admissionSignal?.aborted) {
+    return false
+  }
   if (!pairing) {
     if (!captureOwnershipHeldInput(ptyId, data, inputKind)) {
       window.api.pty.write(ptyId, data, inputKind)
@@ -54,17 +57,17 @@ function sendRuntimePtyInputWithinLimit(
     return true
   }
 
-  void callRuntimeRpc<{ send: RuntimeTerminalSend }>(
-    pairing.target,
-    'terminal.send',
-    { terminal: pairing.terminal, text: data, client: DESKTOP_RUNTIME_CLIENT },
-    {
-      timeoutMs: 15_000,
-      expectedEnvironmentPairingRevision: pairing.revision,
-      admissionSignal,
-      beforeSend: pairing.assertCurrent
-    }
-  )
+  const params = { terminal: pairing.terminal, text: data, client: DESKTOP_RUNTIME_CLIENT }
+  void callRuntimeRpc<{ send: RuntimeTerminalSend }>(pairing.target, 'terminal.send', params, {
+    timeoutMs: 15_000,
+    expectedEnvironmentPairingRevision: pairing.revision,
+    admissionSignal,
+    paramsForStatus: (status) => {
+      pairing.assertCurrent(status?.runtimeId ?? null)
+      return params
+    },
+    beforeSend: pairing.assertCurrent
+  })
     .then((result) => {
       if (result.send.accepted === true) {
         recordRuntimeTerminalInputForPtyId(ptyId)
