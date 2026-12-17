@@ -163,7 +163,8 @@ async function readActiveClaudeRateLimits(
       return abortedClaudeRateLimitResult()
     }
     const planType =
-      readClaudeProfilePlanType(credentials.token, proxyAccount) ?? credentials.planType
+      readClaudeProfilePlanType(credentials.token, proxyAccount, credentials.planType) ??
+      credentials.planType
     return {
       ...usage,
       ...(planType ? { planType } : {}),

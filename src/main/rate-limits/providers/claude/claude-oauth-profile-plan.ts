@@ -9,8 +9,8 @@ const PROFILE_TTL_MS = 24 * 60 * 60 * 1000
 const FAILED_PROFILE_RETRY_MS = 10 * 60 * 1000
 const MAX_CACHED_PROFILES = 64
 // An unrecognised organization type must not displace the plan stored beside the token.
-// Bare "max" is left to the credential plan, which keeps Ultra (max_20x) when the profile omits the tier.
-const KNOWN_PROFILE_PLAN = /^(pro|team|enterprise|max_\d+x)$/i
+const KNOWN_PROFILE_PLAN = /^(pro|team|enterprise|max(_\d+x)?)$/i
+const MAX_TIER_PLAN = /^max_\d+x$/i
 
 // Marks a lookup that was not attempted, as opposed to one that failed.
 const SKIPPED = Symbol('skipped')
@@ -96,13 +96,19 @@ function rememberPlan(
 /** Returns the plan from Claude's OAuth profile when already cached and fresh; otherwise starts one background lookup and returns undefined. The usage path never waits on it. */
 export function readClaudeProfilePlanType(
   token: string,
-  account?: ClaudeUsageAccount
+  account?: ClaudeUsageAccount,
+  credentialPlan?: string
 ): string | undefined {
   const digest = createHash('sha256').update(token).digest('hex')
   const now = Date.now()
   const cached = planByTokenDigest.get(digest)
   if (cached && cached.expiresAt > now) {
-    return cached.planType
+    // A bare Max keeps a Max tier the credential already names (Ultra), otherwise a stale plan is replaced.
+    return cached.planType.toLowerCase() === 'max' &&
+      credentialPlan &&
+      MAX_TIER_PLAN.test(credentialPlan)
+      ? credentialPlan
+      : cached.planType
   }
   if (lookupsInFlight.has(digest) || (retryAfterByTokenDigest.get(digest) ?? 0) > now) {
     return undefined
