@@ -206,6 +206,40 @@ describe('Telegram Rich Message delivery & fallback', () => {
     const lossyCalls = rig.fake.recordedCalls.slice(beforeLossy)
     expect(lossyCalls.map((c) => c.method)).toEqual(['sendDocument'])
     expect(lossyCalls[0]!.rawBody?.toString('utf8')).toContain('EXTRA_CELL_MUST_NOT_BE_DROPPED')
+
+    // 100,000 inline code spans must fall back cleanly to reply.md without throwing RangeError.
+    const beforeSpans = rig.fake.recordedCalls.length
+    const manySpansSent = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:many-code-spans',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: `# Code\n\n${'`a` '.repeat(100_000)}`,
+      botName: 'Scout'
+    })
+    expect(manySpansSent).toHaveLength(1)
+    expect(rig.fake.recordedCalls.slice(beforeSpans).map((c) => c.method)).toEqual(['sendDocument'])
+
+    // HTTP 413 from sendRichMessage must fall back transparently to legacy reply.md / HTML delivery.
+    const before413 = rig.fake.recordedCalls.length
+    rig.fake.injectNextError(TOKEN, 'sendRichMessage', {
+      status: 413,
+      errorCode: 413,
+      description: 'Request Entity Too Large'
+    })
+    const fallback413 = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:413-fallback',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: structured15Kb,
+      botName: 'Scout'
+    })
+    expect(fallback413).toHaveLength(1)
+    expect(rig.fake.recordedCalls.slice(before413).map((c) => c.method)).toEqual([
+      'sendRichMessage',
+      'sendDocument'
+    ])
   })
 
   it('handles migrate_to_chat_id on sendRichMessage and propagates 429 rate limits without fallback', async () => {
