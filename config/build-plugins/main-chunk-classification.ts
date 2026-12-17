@@ -35,9 +35,21 @@ export type MainChunkGraphSets = {
   backendUsageIds: Set<string>
 }
 
-// Jira shares this tiny leaf with the journal worker's lazy markdown; in workers-zod-lazy it makes GitHub PR refresh load that chunk.
+// Jira shares this tiny leaf with the journal worker's lazy markdown; in the boot-loaded desktop half GitHub PR refresh loads no journal chunk.
 function isZodIsolatedEagerLeaf(normalizedId: string): boolean {
   return normalizedId.endsWith('/src/shared/text/prose-url-boundary.ts')
+}
+
+// Desktop startup static closures (incl. restored agent-session RPCs): a `-desktop` half never requires its worker-only half.
+function isDesktopStartupStatic(id: string, sets: MainChunkGraphSets): boolean {
+  return (
+    sets.mainBackendReadyStaticIds.has(id) ||
+    sets.mainBootStaticIds.has(id) ||
+    sets.mainDeferredStartupStaticIds.has(id) ||
+    sets.mainPluginStartupStaticIds.has(id) ||
+    sets.mainPluginCatalogStaticIds.has(id) ||
+    sets.agentSessionStartupRpcIds.has(id)
+  )
 }
 
 export function classifyMainBuildModule(
@@ -46,6 +58,7 @@ export function classifyMainBuildModule(
   sets: MainChunkGraphSets
 ): string {
   const isMainStatic = sets.rawMainStaticIds.has(id)
+  const isDesktopStatic = isDesktopStartupStatic(id, sets)
   const normalizedId = normalizeModulePath(id)
   if (
     sets.workerCoreIds.has(id) ||
@@ -96,8 +109,11 @@ export function classifyMainBuildModule(
     return `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`
   }
   if (sets.sessionScannerIds.has(id)) {
-    return isMainStatic || sets.zodIsolatedStaticIds.has(id)
-      ? `${UNPACKED_CHUNK_PREFIX}scanner-startup`
+    if (isMainStatic || sets.zodIsolatedStaticIds.has(id)) {
+      return `${UNPACKED_CHUNK_PREFIX}scanner-startup`
+    }
+    return isDesktopStatic
+      ? `${UNPACKED_CHUNK_PREFIX}session-scanner-desktop`
       : `${UNPACKED_CHUNK_PREFIX}session-scanner`
   }
   // The daemon's shared helpers (and backend bootstrap's Zod-free lock deps) stay Zod-free.
@@ -128,19 +144,26 @@ export function classifyMainBuildModule(
     return `${UNPACKED_CHUNK_PREFIX}daemon-zod-isolated`
   }
   if (sets.daemonIds.has(id)) {
-    return isMainStatic
-      ? `${UNPACKED_CHUNK_PREFIX}daemon-startup`
+    if (isMainStatic) {
+      return `${UNPACKED_CHUNK_PREFIX}daemon-startup`
+    }
+    return isDesktopStatic
+      ? `${UNPACKED_CHUNK_PREFIX}daemon-desktop`
       : `${UNPACKED_CHUNK_PREFIX}daemon`
   }
   if (sets.cliIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`
   }
   if (sets.zodIsolatedWorkerIds.has(id)) {
-    return isMainStatic
-      ? `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
-      : sets.zodIsolatedStaticIds.has(id) || isZodIsolatedEagerLeaf(normalizedId)
-        ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
-        : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
+    if (isMainStatic) {
+      return `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
+    }
+    if (isDesktopStatic || isZodIsolatedEagerLeaf(normalizedId)) {
+      return `${UNPACKED_CHUNK_PREFIX}workers-zod-desktop`
+    }
+    return sets.zodIsolatedStaticIds.has(id)
+      ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
+      : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
   }
   if (sets.cliIds.has(id) && isMainStatic && sets.profileIndexIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-profile-startup`
@@ -152,20 +175,17 @@ export function classifyMainBuildModule(
     if (sets.packedWorkerIds.has(id) || sets.unpackedWorkerIds.has(id)) {
       return `${UNPACKED_CHUNK_PREFIX}cli-workers`
     }
-    if (
-      sets.mainBackendReadyStaticIds.has(id) ||
-      sets.mainBootStaticIds.has(id) ||
-      sets.mainDeferredStartupStaticIds.has(id) ||
-      sets.mainPluginStartupStaticIds.has(id) ||
-      sets.mainPluginCatalogStaticIds.has(id)
-    ) {
+    if (isDesktopStatic) {
       return `${UNPACKED_CHUNK_PREFIX}cli-desktop`
     }
     return `${UNPACKED_CHUNK_PREFIX}cli`
   }
   if (sets.unpackedWorkerIds.has(id)) {
-    return isMainStatic
-      ? `${UNPACKED_CHUNK_PREFIX}workers-startup`
+    if (isMainStatic) {
+      return `${UNPACKED_CHUNK_PREFIX}workers-startup`
+    }
+    return isDesktopStatic
+      ? `${UNPACKED_CHUNK_PREFIX}workers-desktop`
       : `${UNPACKED_CHUNK_PREFIX}workers`
   }
   if (sets.lightweightWorkerIds.has(id)) {
@@ -184,7 +204,10 @@ export function classifyMainBuildModule(
     if (normalizedId.includes('/node_modules/pdfjs-dist/')) {
       return 'packed-workers-pdf'
     }
-    return isMainStatic ? 'packed-workers-startup' : 'packed-workers'
+    if (isMainStatic) {
+      return 'packed-workers-startup'
+    }
+    return isDesktopStatic ? 'packed-workers-desktop' : 'packed-workers'
   }
   if (sets.backendIds.has(id)) {
     if (sets.backendStaticIds.has(id)) {

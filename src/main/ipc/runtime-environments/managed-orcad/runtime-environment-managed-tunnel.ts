@@ -9,25 +9,7 @@ import type {
   SshManagedServerUpdateNote,
   SshTarget
 } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { managedServerUpdateDeps } from '../../../ssh/host-server/managed-server-update-deps'
-import {
-  ensureOrcadManagedTunnel,
-  rebuildOrcadManagedTunnel
-} from '../../../managed-server/lifecycle/orcad-managed-tunnel'
-import { verifyOrcadManagedServing } from '../../../managed-server/lifecycle/orcad-managed-serving-verify'
-import {
-  getManagedOrcadCrashLoopBrake,
-  OrcadCrashLoopError
-} from '../../../managed-server/lifecycle/orcad-managed-crash-loop'
-import {
-  MANAGED_ORCAD_NOT_ACTIVATED_DETAIL,
-  setManagedOrcadStartListener,
-  type OrcadManagedServing
-} from '../../../managed-server/lifecycle/orcad-managed-serving'
-import {
-  redeployStoppedManagedOrcad,
-  updateManagedOrcadOnRestore
-} from '../../../managed-server/lifecycle/orcad-managed-update-on-restore'
+import { setManagedOrcadStartListener } from '../../../managed-server/lifecycle/orcad-managed-start-listener'
 import {
   getSshHostServerStatus,
   setSshHostServerStatus
@@ -169,10 +151,30 @@ async function prepareWslHostForCall(
   )
 }
 
+// Lazy: the managed tunnel/serving/update stack stays cold until a network or SSH server is called.
+function loadManagedServerStack() {
+  return Promise.all([
+    import('../../../managed-server/lifecycle/orcad-managed-tunnel'),
+    import('../../../managed-server/lifecycle/orcad-managed-serving-verify'),
+    import('../../../managed-server/lifecycle/orcad-managed-crash-loop'),
+    import('../../../managed-server/lifecycle/orcad-managed-serving'),
+    import('../../../managed-server/lifecycle/orcad-managed-update-on-restore'),
+    import('../../../ssh/host-server/managed-server-update-deps')
+  ])
+}
+
 async function prepareNetworkServerForCall(
   userDataPath: string,
   environment: KnownRuntimeEnvironment
 ): Promise<void> {
+  const [
+    { ensureOrcadManagedTunnel, rebuildOrcadManagedTunnel },
+    { verifyOrcadManagedServing },
+    { getManagedOrcadCrashLoopBrake, OrcadCrashLoopError },
+    { MANAGED_ORCAD_NOT_ACTIVATED_DETAIL },
+    { redeployStoppedManagedOrcad, updateManagedOrcadOnRestore },
+    { managedServerUpdateDeps }
+  ] = await loadManagedServerStack()
   await ensureOrcadManagedTunnel(userDataPath, environment.id)
   restoreForwardsOverTunnel(environment)
   // Calls must restart managed servers stopped by idle timeout, kill or host reboot.
@@ -191,7 +193,9 @@ async function prepareNetworkServerForCall(
     },
     publish: publishRestoreUpdate
   })
-  if (isStoppedElsewhere(serving)) {
+  const stoppedElsewhere =
+    serving.state === 'unverifiable' && serving.detail === MANAGED_ORCAD_NOT_ACTIVATED_DETAIL
+  if (stoppedElsewhere) {
     // Await redeployment: another desktop can stop the server mid-session.
     if (await redeployStoppedManagedOrcad(environment.id, createDeps)) {
       const targetId = getOrcadSshDeployment(environment)?.sshTargetId
@@ -229,10 +233,6 @@ async function forgetLaunchSessionVerdictLazily(targetId: string): Promise<void>
   // Import lazily because the note module publishes through this module.
   const { forgetLaunchSessionVerdict } = await import('../../ssh/ssh-host-launch-session-note')
   forgetLaunchSessionVerdict(targetId)
-}
-
-function isStoppedElsewhere(serving: OrcadManagedServing): boolean {
-  return serving.state === 'unverifiable' && serving.detail === MANAGED_ORCAD_NOT_ACTIVATED_DETAIL
 }
 
 function publishRestoreUpdate(
