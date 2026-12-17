@@ -82,7 +82,12 @@ export function getTerminalTabActivityFlags(
       continue
     }
     // Apply sidebar freshness rules so abandoned/slept panes cannot keep tab spinners alive.
-    if (!isAgentStatusFresh(entry, now, AGENT_STATUS_STALE_AFTER_MS)) {
+    // blocked/waiting rows are explicit "needs user input" signals: no hook events arrive while
+    // the question stays open, so silence must not decay their waiting badge (#71156).
+    if (
+      !isAwaitingUserInputState(entry.state) &&
+      !isAgentStatusFresh(entry, now, AGENT_STATUS_STALE_AFTER_MS)
+    ) {
       // Stale identity suppresses Orca's one-shot permission label without suppressing native titles.
       getOrCreateTerminalTabActivityFlags(flagsByTabId, identity.tabId).stalePaneIds.add(
         identity.paneId
@@ -123,9 +128,14 @@ function getOrCreateTerminalTabActivityFlags(
   return flags
 }
 
+// blocked/waiting rows represent an open permission/AskUserQuestion awaiting user input.
+function isAwaitingUserInputState(state: AgentStatusEntry['state']): boolean {
+  return state === 'blocked' || state === 'waiting'
+}
+
 // Mirrors applyAgentPaneActivityFlags: monitoring and verdict-marked rows drive no ring status.
 function progressRingStatusForEntry(entry: AgentStatusEntry): ProgressRingStatus | null {
-  if (entry.state === 'blocked' || entry.state === 'waiting') {
+  if (isAwaitingUserInputState(entry.state)) {
     return 'permission'
   }
   return entry.state === 'working' &&
