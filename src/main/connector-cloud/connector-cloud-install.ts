@@ -187,14 +187,7 @@ export function createConnectorCloud({
         const { project, github } = botInventory()
         return project(github ? gitHubInstallations.ids() : [])
       },
-      previewBots: () => {
-        const { project, github } = botInventory()
-        if (github) {
-          return gitHubInstallations.snapshot(project)
-        }
-        const bots = project([])
-        return () => bots
-      },
+      previewBots: () => gitHubInstallations.snapshot(botInventory()),
       beforeFirstHello: async () => {
         await Promise.all([
           runtime.machineNameReady(),

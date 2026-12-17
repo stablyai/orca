@@ -33,8 +33,14 @@ export class ConnectorGitHubInstallations {
   ) {}
 
   /** Project both possible inventories before an asynchronous preview reads the account. */
-  snapshot<T>(project: (ids: readonly string[]) => T): (account: string | null) => T {
-    const known = this.known
+  snapshot<T>({
+    github,
+    project
+  }: {
+    github: boolean
+    project: (ids: readonly string[]) => T
+  }): (account: string | null) => T {
+    const known = github ? this.known : null
     const without = project([])
     if (!known?.ids.length) {
       return () => without
