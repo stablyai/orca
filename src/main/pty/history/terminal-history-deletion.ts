@@ -36,12 +36,11 @@ type HistoryRemovalQueue = {
 const historyRemovalQueues = new Map<string, HistoryRemovalQueue>()
 
 function historyRemovalQueueFor(historyRoot: string): HistoryRemovalQueue {
-  const existing = historyRemovalQueues.get(historyRoot)
-  if (existing) {
-    return existing
+  let queue = historyRemovalQueues.get(historyRoot)
+  if (!queue) {
+    queue = { names: [], refill: null }
+    historyRemovalQueues.set(historyRoot, queue)
   }
-  const queue: HistoryRemovalQueue = { names: [], refill: null }
-  historyRemovalQueues.set(historyRoot, queue)
   return queue
 }
 
@@ -197,14 +196,10 @@ function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
       }
     }
     await removeHostTree(dir)
+    removalSucceeded = true
+    historyTreeRemovalAttempts.delete(dir)
+    wslDistroByTombstone.delete(dir)
   })()
-    .then(() => {
-      removalSucceeded = !awaitingDistro
-      if (removalSucceeded) {
-        historyTreeRemovalAttempts.delete(dir)
-        wslDistroByTombstone.delete(dir)
-      }
-    })
     .catch((err: unknown) => {
       console.warn(
         `[pty:history] Failed to delete history dir: ${err instanceof Error ? err.message : String(err)}`
@@ -217,16 +212,25 @@ function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
       }
       if (awaitingDistro && cleanupDistro) {
         tombstonesAwaitingWslDistro.add(dir)
-        deferUntilWslDistroRunning(cleanupDistro, `history-tombstone:${dir}`, async () => {
+        const key = `history-tombstone:${dir}`
+        const resume = async (): Promise<void> => {
           const queue = historyRemovalQueueFor(historyRootForTombstone(dir))
-          await queue.owners?.refresh()
-          if (tombstonesAwaitingWslDistro.delete(dir)) {
-            wslDistroByTombstone.delete(dir)
-            if (!queue.owners?.protects(basename(dir))) {
-              scheduleHistoryTreeRemoval(dir, cleanupDistro)
-            }
+          const checked = queue.owners
+          await checked?.refresh()
+          if (!tombstonesAwaitingWslDistro.has(dir)) {
+            return
           }
-        })
+          if (checked !== queue.owners || checked?.unknown()) {
+            deferUntilWslDistroRunning(cleanupDistro, key, resume)
+            return
+          }
+          tombstonesAwaitingWslDistro.delete(dir)
+          wslDistroByTombstone.delete(dir)
+          if (!checked?.protects(basename(dir))) {
+            scheduleHistoryTreeRemoval(dir, cleanupDistro)
+          }
+        }
+        deferUntilWslDistroRunning(cleanupDistro, key, resume)
       }
       if (removalSucceeded || awaitingDistro) {
         replenishHistoryTreeRemovals(historyRootForTombstone(dir))

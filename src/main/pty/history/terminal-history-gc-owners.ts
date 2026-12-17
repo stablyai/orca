@@ -1,5 +1,5 @@
 import { hashWorktreeId } from './terminal-history-id'
-import { readTombstoneNames } from './terminal-history-paths'
+import { listWslHistoryRootsAsync, readTombstoneNames } from './terminal-history-paths'
 import type {
   SessionFolderGcOwners,
   SessionFolderGcScan
@@ -69,6 +69,17 @@ export async function resolveHistoryGcOwners(
   getWindowsPreview?: () => Promise<Set<string>>
 ): Promise<{ liveWorktreeIds: Set<string>; owners: SessionFolderGcOwners | LoadOwners | null }> {
   if (process.platform === 'win32' && getWindowsPreview) {
+    // Pending guest deletions need the authoritative startup snapshot before any history walk.
+    for (const root of await listWslHistoryRootsAsync()) {
+      if ((await readTombstoneNames(root))?.length) {
+        const snapshot = await getOwners()
+        return {
+          liveWorktreeIds: snapshot.liveWorktreeIds,
+          owners: (options) =>
+            options?.catalogOnly ? getOwners(options) : Promise.resolve(snapshot)
+        }
+      }
+    }
     return { liveWorktreeIds: await getWindowsPreview(), owners: getOwners }
   }
   const { liveWorktreeIds, liveSessionIds, ...rest } = await getOwners()
@@ -80,6 +91,7 @@ export function createWslHistoryOwners(hashes: ReadonlySet<string>, load?: LoadO
   let live = hashes
   let pending: Promise<void> | undefined
   return {
+    unknown: () => live.size === 0,
     protects: (name: string) => live.size === 0 || live.has(name.split('.')[0]),
     async refresh() {
       if (!load) {
