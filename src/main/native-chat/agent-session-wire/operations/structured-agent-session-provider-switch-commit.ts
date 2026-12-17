@@ -7,7 +7,7 @@ import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import { attachParamsForRecord } from '../host/structured-agent-session-conversation-open'
+import { attachParamsForRecord } from '../acquisition/structured-agent-session-attach'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession

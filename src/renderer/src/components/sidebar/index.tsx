@@ -17,9 +17,9 @@ import {
   useCurrentWindowProjectClaim
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
-import SetupScriptPromptCard from './setup-script-prompts/SetupScriptPromptCard'
+import { LazySetupScriptPromptCard } from './setup-script-prompts/LazySetupScriptPromptCard'
 import { SidebarUpdatePillGate } from './updates/SidebarUpdatePillGate'
-import WorktreeList from './worktree-list/listing/WorktreeList'
+import { WorktreeListGate } from './worktree-list/listing/WorktreeListGate'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
 import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
 import SidebarToolbar from './chrome/SidebarToolbar'
@@ -62,8 +62,8 @@ import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace
 import { appStoreActions } from '@/store/actions'
 
 const MainSidebarBotsSection = lazyWithPreload(() =>
-  import('@/components/bots/SidebarBotsSectionContent').then((module) => ({
-    default: module.SidebarBotsSectionContent
+  import('@/components/bots/SidebarBotsSectionGate').then((module) => ({
+    default: module.SidebarBotsSectionGate
   }))
 )
 
@@ -283,7 +283,7 @@ function Sidebar({
             </>
           )}
           <SidebarProjectsListSlot botsShown={botsShown} collapsed={projectsCollapsed}>
-            <WorktreeList
+            <WorktreeListGate
               visible={sidebarOpen && !projectsCollapsed}
               scrollOffsetRef={worktreeScrollOffsetRef}
               scrollAnchorRef={worktreeScrollAnchorRef}
@@ -377,7 +377,7 @@ function Sidebar({
               {/* Popped-out windows omit setup prompts, update pills, and the bottom settings/footer bar. */}
               {setScoped ? null : (
                 <div className="relative mt-auto shrink-0">
-                  <SetupScriptPromptCard />
+                  <LazySetupScriptPromptCard />
                   <SidebarUpdatePillGate />
 
                   <SidebarToolbar

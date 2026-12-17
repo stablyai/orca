@@ -323,6 +323,7 @@ export function createAgentCompletionCoordinator(
     observeForegroundAgentProcess: processMonitor.observeRecognizedProcess,
     hasPendingHookDoneCompletion: lifecycle.hasPendingHookDoneCompletion,
     canAnnounceCompletion: notification.canAnnounceCompletion,
+    establishHostAttestedAgentEvidence: establishAgentEvidence,
     resetCompletionState: lifecycle.resetCompletionState,
     dispose: lifecycle.dispose
   }
