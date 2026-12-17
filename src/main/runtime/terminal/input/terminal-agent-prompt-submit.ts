@@ -1,4 +1,9 @@
-import { agentPromptObservationSignal } from './agent-prompt-signals'
+import { promptQueueKey } from './terminal-agent-status-and-submission'
+import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import {
+  agentPromptObservationSignal,
+  assertAgentPromptRequestActive
+} from './agent-prompt-signals'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import type {
   RuntimeTerminalPromptDelivery,
@@ -27,6 +32,32 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
     return this.refreshRestoredWait(handle, ptyId)?.then(write) ?? write()
   }
 
+  protected async serializeAgentPromptSubmission<T>(
+    ptyId: string,
+    generation: number,
+    signal: AbortSignal | undefined,
+    submit: () => Promise<T>
+  ): Promise<T> {
+    assertAgentPromptRequestActive(signal)
+    const queueKey = promptQueueKey(ptyId, generation)
+    const queue = this.agentPromptSubmissionQueues.get(queueKey) ?? new PrioritySemaphore(1)
+    this.agentPromptSubmissionQueues.set(queueKey, queue)
+    const release = await queue.acquire(0, signal).catch((error: unknown) => {
+      assertAgentPromptRequestActive(signal)
+      throw error
+    })
+    try {
+      // A disconnect can withdraw a waiter, but must never release an in-flight paste.
+      assertAgentPromptRequestActive(signal)
+      return await submit()
+    } finally {
+      if (queue.pendingCount === 0) {
+        this.agentPromptSubmissionQueues.delete(queueKey)
+      }
+      release()
+    }
+  }
+
   protected async submitTerminalAgentPrompt(
     handle: string,
     ptyId: string,
@@ -35,20 +66,26 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
     options: RuntimeAgentPromptWriteOptions
   ): Promise<RuntimeTerminalSend> {
     const generation = this.getPtyLifecycleGeneration(ptyId)
+    const signal = agentPromptObservationSignal(options)
     for (;;) {
       if (options.onPermission === 'wait') {
-        await this.waitWhileTerminalAgentPromptBlocked(handle, ptyId, generation, options)
+        await this.waitWhileTerminalAgentPromptBlocked(handle, ptyId, generation, options, signal)
       }
       try {
-        const delivery = await this.serializeAgentPromptSubmission(ptyId, generation, async () => {
-          this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
-          this.assertAgentPromptGeneration(ptyId, generation)
-          this.assertAgentPromptExpectedBinding(handle, options.expectedBinding)
-          return await this.writeTerminalAgentPrompt(handle, ptyId, generation, payload, {
-            ...options,
-            promptForSchedule: prompt
-          })
-        })
+        const delivery = await this.serializeAgentPromptSubmission(
+          ptyId,
+          generation,
+          signal,
+          async () => {
+            this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
+            this.assertAgentPromptGeneration(ptyId, generation)
+            this.assertAgentPromptExpectedBinding(handle, options.expectedBinding)
+            return await this.writeTerminalAgentPrompt(handle, ptyId, generation, payload, {
+              ...options,
+              promptForSchedule: prompt
+            })
+          }
+        )
         return {
           handle,
           accepted: true,
@@ -69,7 +106,8 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
     handle: string,
     ptyId: string,
     generation: number,
-    options: RuntimeAgentPromptWriteOptions
+    options: RuntimeAgentPromptWriteOptions,
+    signal: AbortSignal | undefined
   ): Promise<void> {
     const paneKey = this.getPaneKeyForTerminalHandle(handle)
     return waitWhileAgentPromptBlocked({
@@ -91,7 +129,7 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
           }
         : {}),
       subscribeExit: (exited) => this.subscribeToPtyExit(ptyId, exited),
-      signal: agentPromptObservationSignal(options)
+      signal
     })
   }
 }

@@ -1,3 +1,4 @@
+import type { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { OrcaRuntimeWithPluginHookedTerminalInput } from './terminal-plugin-hooked-input'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -13,32 +14,11 @@ export function promptQueueKey(ptyId: string, generation: number): string {
   return `${ptyId}\u0000${generation}`
 }
 
-export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends OrcaRuntimeWithPluginHookedTerminalInput {
+export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWithPluginHookedTerminalInput {
+  protected readonly agentPromptSubmissionQueues = new Map<string, PrioritySemaphore>()
   protected readonly agentPromptCorrelation = new AgentPromptRequestCorrelation()
 
   protected abstract getPaneKeyForTerminalHandle(handle: string): string | null
-
-  protected async serializeAgentPromptSubmission<T>(
-    ptyId: string,
-    generation: number,
-    submit: () => Promise<T>
-  ): Promise<T> {
-    const queueKey = promptQueueKey(ptyId, generation)
-    const previous = this.agentPromptSubmissionTailByPtyId.get(queueKey) ?? Promise.resolve()
-    const submission = previous.catch(() => undefined).then(submit)
-    const tail = submission.then(
-      () => undefined,
-      () => undefined
-    )
-    this.agentPromptSubmissionTailByPtyId.set(queueKey, tail)
-    try {
-      return await submission
-    } finally {
-      if (this.agentPromptSubmissionTailByPtyId.get(queueKey) === tail) {
-        this.agentPromptSubmissionTailByPtyId.delete(queueKey)
-      }
-    }
-  }
 
   async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
     // A restored permission wait reads its screen first, so a dialog answered after the restart lifts it (#35962).

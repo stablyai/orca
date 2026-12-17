@@ -30,8 +30,7 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       row.structuredHost ||
       row.isReplay ||
       row.payload.state !== 'working' ||
-      (!this.agentPromptCorrelation.needsHookStart() &&
-        this.agentPromptSubmissionTailByPtyId.size === 0)
+      (!this.agentPromptCorrelation.needsHookStart() && this.agentPromptSubmissionQueues.size === 0)
     ) {
       return
     }
@@ -44,7 +43,7 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     if (
       generation === undefined ||
       (!this.agentPromptCorrelation.needsHookStart(ptyId) &&
-        !this.agentPromptSubmissionTailByPtyId.has(promptQueueKey(ptyId, generation)))
+        !this.agentPromptSubmissionQueues.has(promptQueueKey(ptyId, generation)))
     ) {
       return
     }
