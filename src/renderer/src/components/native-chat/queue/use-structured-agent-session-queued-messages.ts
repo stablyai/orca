@@ -17,7 +17,7 @@ import { useStructuredAgentSessionQueuedEdit } from './editing/use-structured-ag
 import type { QueuedEditTransport } from './editing/native-chat-queued-edit-session'
 import type { StructuredAgentSessionPendingSend } from '../session/structured/delivery/structured-agent-session-pending-sends'
 import {
-  headSteerableQueuedMessageCard,
+  headSendableQueuedMessageCard,
   projectQueuedMessageCards
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { useStructuredAgentSessionWaitingAgentMail } from './use-structured-agent-session-waiting-agent-mail'
@@ -37,7 +37,7 @@ import { createQueueBatchCardSource } from '../../../../../shared/agent-session/
 import { useStructuredAgentSessionQueueBatch } from './use-structured-agent-session-queue-actions'
 
 type QueueController = ReturnType<typeof useStructuredAgentSessionQueuedMessages>
-type OptionalQueueControls = 'reorder' | 'steerInterrupts' | 'sendAll'
+type OptionalQueueControls = 'reorder' | 'steerInterrupts' | 'mailSteerInterrupts' | 'sendAll'
 export type StructuredAgentSessionQueuedMessagesController = Omit<
   QueueController,
   OptionalQueueControls | 'pause'
@@ -65,6 +65,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   isWorking: boolean
   /** The chat's current agent, used to tag cards that switch to another agent. */
   chatAgent?: string
+  nextWhileMonitoring?: string | null
   steerInterrupts: boolean
   stopping: boolean
   /** The pane draws a transcript, where other agents' waiting mail is drawn. */
@@ -78,7 +79,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   editTransport: QueuedEditTransport
 }) {
   const { composerScopeKey, enabled, hasPendingPrompt, mutate, submissions } = args
-  const { admit, capturePresentation, isWorking, queuePause } = args
+  const { admit, capturePresentation, isWorking, queuePause, steerInterrupts } = args
+  const { chatAgent, nextWhileMonitoring } = args
   const { sessionId } = args.editTransport
   const queueSource = useMemo(() => createQueueBatchCardSource(), [])
   const queuedMessages = queueSource(args.queuedMessages)
@@ -90,7 +92,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
       ...projectQueuedMessageCards(queuedMessages, submissions, {
         // A command or cross-agent card offers no send while the agent works.
         agentWorking: isWorking,
-        chatAgent: args.chatAgent,
+        chatAgent,
+        nextWhileMonitoring,
         queuePaused,
         steersInTranscript: true
       }),
@@ -100,10 +103,11 @@ export function useStructuredAgentSessionQueuedMessages(args: {
           (queuedMessages ?? []).map((message) => message.messageId),
           isWorking,
           submissions
-        )
+        ),
+        chatAgent
       )
     ],
-    [args.chatAgent, isWorking, sending, queuePaused, queuedMessages, submissions]
+    [chatAgent, nextWhileMonitoring, isWorking, sending, queuePaused, queuedMessages, submissions]
   )
   const editing = useStructuredAgentSessionQueuedEdit({
     transport: args.editTransport,
@@ -197,23 +201,19 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   // The host's whole queue, in the order a pending drag will leave it: its head is what the shortcut sends.
   const steerOrder = reordered.held
   const mailLeads = steerOrder[0] !== undefined && mail.waitingIds.has(steerOrder[0].messageId)
+  const head = enabled
+    ? headSendableQueuedMessageCard(steerOrder, isWorking, steerInterrupts)
+    : null
   const steerHead = useCallback((): boolean => {
-    if (!enabled) {
-      return false
-    }
-    const head = headSteerableQueuedMessageCard(steerOrder)
     if (!head || editingMessageId === head.messageId || readInFlight().has(head.messageId)) {
       return false
     }
     void steer(head.messageId)
     return true
-  }, [editingMessageId, enabled, readInFlight, steerOrder, steer])
-  const steerableHead = enabled ? headSteerableQueuedMessageCard(steerOrder) : null
+  }, [editingMessageId, head, readInFlight, steer])
   // The same checks as the press, read from rendered state, so the composer never offers a dead steer.
   const headSteers =
-    steerableHead !== null &&
-    editingMessageId !== steerableHead.messageId &&
-    !inFlight.has(steerableHead.messageId)
+    head !== null && editingMessageId !== head.messageId && !inFlight.has(head.messageId)
 
   const resume = useCallback(
     (): Promise<boolean> =>
@@ -315,7 +315,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     editor: editing.editor,
     steerHead: headSteers ? steerHead : undefined,
     isWorking,
-    steerInterrupts: args.steerInterrupts,
+    steerInterrupts,
+    mailSteerInterrupts: steerInterrupts || args.chatAgent === 'hermes',
     holds: mail.holds,
     stopping: args.stopping,
     agentMail: mail.agentMail,

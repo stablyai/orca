@@ -65,6 +65,20 @@ DROP TABLE IF EXISTS bot_pr_pending;
 DROP TABLE IF EXISTS bot_pr_flushed;
 `
 
+// Older resets recorded a date and generation instead of marking the whole conversation.
+export const RECENT_CLOSED_WORK = `SELECT work.* FROM bot_work AS work
+         WHERE work.bot_id = ? AND work.closed_at IS NOT NULL AND work.forgotten = 0
+           AND work.close_reason IN ('stopped', 'start_failed', 'workspace_gone', 'task_gone')
+           AND NOT EXISTS (
+             SELECT 1 FROM bot_work AS reset
+             WHERE reset.bot_id = work.bot_id AND reset.source = work.source
+               AND reset.external_id = work.external_id
+               AND reset.close_reason = 'owner_reset' AND reset.forgotten = 0
+               AND (reset.generation > work.generation OR reset.closed_at >= work.closed_at)
+           )
+         ORDER BY work.closed_at DESC, work.created_at DESC, work.id
+         LIMIT 50`
+
 export function text(row: SqliteRow, column: string): string {
   const value = row[column]
   return typeof value === 'string' ? value : String(value ?? '')
@@ -143,7 +157,9 @@ export function forgetBotWork(
     db.exec('COMMIT')
     return changed
   } catch (error) {
-    db.exec('ROLLBACK')
+    if (db.isTransaction) {
+      db.exec('ROLLBACK')
+    }
     throw error
   }
 }

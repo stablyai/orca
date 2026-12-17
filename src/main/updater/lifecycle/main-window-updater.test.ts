@@ -1,23 +1,30 @@
 import { EventEmitter } from 'node:events'
+import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
-import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
+import { createDetachedNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 
-const loadUpdaterService = vi.fn(() => new Promise<never>(() => {}))
+const loadUpdaterService = vi.fn<() => Promise<unknown>>(() => new Promise<never>(() => {}))
 const electronApp = Object.assign(new EventEmitter(), { getVersion: () => '1.0.0' })
 
-vi.mock('electron', () => ({ app: electronApp }))
-vi.mock('../../ipc/ui', () => ({ getTrustedUIRendererWindow: () => null }))
+const fromPartition = vi.fn()
+vi.mock('electron', () => ({ app: electronApp, session: { fromPartition } }))
+vi.mock('../../window/app-window-registry', () => ({ mainWindow: () => null }))
 vi.mock('../../startup/diagnostics/startup-diagnostics', () => ({ logStartupMilestone: vi.fn() }))
 vi.mock('../../orca-profiles/cloud-auth/active-team-capabilities', () => ({}))
 vi.mock('../../orca-profiles/profile-storage-paths', () => ({}))
 vi.mock('../updater-service-slot', () => ({ loadUpdaterService }))
+vi.mock('../releases/updater-emergency-policy', () => ({
+  getEmergencyUpdateFloor: () => null,
+  watchEmergencyUpdateFloor: () => () => {}
+}))
+vi.mock('../releases/updater-release-policy', () => ({ applyEmergencyUpdateFloor: () => null }))
 
 describe('scheduleMainWindowAutoUpdaterSetup', () => {
   beforeEach(() => {
     vi.resetModules()
     vi.useFakeTimers()
-    loadUpdaterService.mockClear()
+    loadUpdaterService.mockReset()
     electronApp.removeAllListeners()
   })
   afterEach(() => {
@@ -30,12 +37,31 @@ describe('scheduleMainWindowAutoUpdaterSetup', () => {
     scheduleMainWindowAutoUpdaterSetup(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: scheduling reads only once() and isDestroyed()
       window as unknown as BrowserWindow,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: setup stops at the pending service load, before settings are read
-      {} as NativeSettingsProjection
+      createDetachedNativeSettingsProjection(tmpdir())
     )
     window.emit('ready-to-show')
     return window
   }
+
+  it('keeps the updater partition idle through setup, proxy edits and unrelated login events', async () => {
+    loadUpdaterService.mockResolvedValue({ setupAutoUpdater: () => {} })
+    const { ensureAutoUpdaterConfigured } = await import('./main-window-updater')
+    await expect(ensureAutoUpdaterConfigured()).rejects.toThrow()
+    await scheduleForShownWindow()
+    await ensureAutoUpdaterConfigured()
+    await ensureAutoUpdaterConfigured()
+
+    const { applyProxyToElectronUpdaterSession, handleElectronUpdaterProxyLogin } =
+      await import('./electron-updater-proxy-session')
+    await applyProxyToElectronUpdaterSession({ httpProxyUrl: 'http://proxy.test:8080' })
+    handleElectronUpdaterProxyLogin(
+      { isProxy: true, host: 'proxy.test', port: 8080, scheme: 'basic', realm: '' },
+      () => {
+        throw new Error('Unexpected credentials')
+      }
+    )
+    expect(fromPartition).not.toHaveBeenCalled()
+  })
 
   it('starts updater setup a few seconds after first paint, not on the paint tick', async () => {
     await scheduleForShownWindow()
@@ -62,5 +88,23 @@ describe('scheduleMainWindowAutoUpdaterSetup', () => {
 
     await vi.advanceTimersByTimeAsync(20_000)
     expect(loadUpdaterService).not.toHaveBeenCalled()
+  })
+
+  it('reruns setup before a menu check when the first service load failed', async () => {
+    const calls: string[] = []
+    const updaterService = { setupAutoUpdater: () => calls.push('setup') }
+    loadUpdaterService
+      .mockRejectedValueOnce(new Error('simulated chunk load failure'))
+      .mockResolvedValue(updaterService)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await scheduleForShownWindow()
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(warn).toHaveBeenCalledWith('[updater] deferred setup failed:', expect.any(Error))
+    expect(calls).toEqual([])
+
+    const { ensureAutoUpdaterConfigured } = await import('./main-window-updater')
+    await ensureAutoUpdaterConfigured()
+    expect(calls).toEqual(['setup'])
+    warn.mockRestore()
   })
 })

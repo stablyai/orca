@@ -39,6 +39,7 @@ type PointerSubmitDependencies = {
   preparePtyScreenBeforeEnter?: (ptyId: string, options?: { deferred?: boolean }) => Promise<void>
   isPtyBlockedBeforeEnter?: (ptyId: string) => boolean
   canResumeDeferredEnter?: (ptyId: string) => boolean
+  readTypedInputRevision?: (ptyId: string) => number
   verifyDeferredPointerInComposer?: (ptyId: string, pointer: string) => DeferredPointerComposerState
   armDeliveryRecheck?: (ptyId: string) => void
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
@@ -111,12 +112,18 @@ export function submitOrchestrationMailboxPointer(
       const sameMailbox =
         terminal && deps.mailboxOwner.resolve(terminal, input.mailboxHandle) === input.mailboxHandle
       const queueSafe = !!terminal && isMailboxTerminalTakingInput(terminal)
+      const typedSinceWrite =
+        !input.resumedFromDeferral &&
+        deps.readTypedInputRevision !== undefined &&
+        input.flight.typedInputRevisionAtWrite !== undefined &&
+        deps.readTypedInputRevision(input.ptyId) !== input.flight.typedInputRevisionAtWrite
       const blockedBeforeEnter =
-        input.resumedFromDeferral && deps.canResumeDeferredEnter
+        typedSinceWrite ||
+        (input.resumedFromDeferral && deps.canResumeDeferredEnter
           ? !deps.canResumeDeferredEnter(input.ptyId)
           : deps.isPtyBlockedBeforeEnter
             ? deps.isPtyBlockedBeforeEnter(input.ptyId)
-            : deps.isPtyAwaitingUserInput(input.ptyId)
+            : deps.isPtyAwaitingUserInput(input.ptyId))
       const deferEnter = (unreadableResumes = input.unreadableResumes ?? 0): void => {
         deps.state.deferFlightUntilIdle(input.ptyId)
         input.flight.submitEnter = () =>

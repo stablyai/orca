@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import SyncDatabase from '../sqlite/sync-database'
 import { BotWorkRecord, type BotTurnAddress, type BotWorkWorker } from './bot-work-record'
@@ -71,13 +71,12 @@ describe('the work record across a bot chats', () => {
       caller: { sessionId: string; workspaceId: string },
       dispatchId: string
     ): Promise<void> => {
-      prepareBotWorkerStart(
+      // Awaits the recording itself rather than polling the store against a deadline.
+      await prepareBotWorkerStart(
         { bots: { list: () => [BOT] }, botWork: record, hostOf: () => 'local' },
         caller
       )({ taskId: `task-${dispatchId}`, dispatchId })
-      await vi.waitFor(async () =>
-        expect((await store.liveRows()).some((row) => row.dispatchId === dispatchId)).toBe(true)
-      )
+      expect((await store.liveRows()).some((row) => row.dispatchId === dispatchId)).toBe(true)
     }
     return { store, record, start }
   }
@@ -87,9 +86,12 @@ describe('the work record across a bot chats', () => {
     const { record, store, start } = setup(turn)
     record.handedOver(HOME.sessionId, { origin: 'connector' })
     await start(HOME, 'current')
-    const delayed = await record.prepareStart(HOME.sessionId, turn)
+    const delayed = prepareBotWorkerStart(
+      { bots: { list: () => [BOT] }, botWork: record, hostOf: () => 'local' },
+      HOME
+    )
     expect(await record.forget(HOME.sessionId)).toBe(true)
-    await delayed({ taskId: 'old-task', dispatchId: 'late', host: 'local' })
+    await delayed({ taskId: 'old-task', dispatchId: 'late' })
     await start(HOME, 'fresh')
     expect((await store.liveRows()).map((row) => row.dispatchId)).toEqual(['fresh'])
   })

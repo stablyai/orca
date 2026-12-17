@@ -93,13 +93,15 @@ export function mutateQueued<TValue>(
 }
 
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
-export function sendQueuedStructuredAgentMessage(
+export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   params: { envelope: AgentSessionMutationEnvelope; messageId: string }
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
-  const { messageId } = params
+  const { messageId, envelope } = params
   const operationId = params.envelope.clientOperationId
+  /** Sending a pick now while a turn runs ends that turn once the card is marked to go next. */
+  let interruptTurnId: string | null = null
   const plan: MutationPlan<AgentSessionSendResult> = {
     method: 'agentSession.queuedMessageSend',
     fields: { messageId },
@@ -143,16 +145,17 @@ export function sendQueuedStructuredAgentMessage(
       }
       const picksOtherAgent = queuedPick.queuedCardPicksOtherAgent(context, record, row)
       const pickRefusal = picksOtherAgent
-        ? queuedPick.queuedSendPickRefusal(caller, record, row, work)
+        ? await queuedPick.queuedSendPickRefusal(context, caller, ctx.sessionId, row, work)
         : null
       if (pickRefusal) {
-        return invalid(pickRefusal)
+        return { ok: false, refusal: pickRefusal }
       }
       if (
         await queuedPick.queuedSendWaits(context, ctx.sessionId, record, work, row, picksOtherAgent)
       ) {
         const card =
           (await ctx.journal.queuedMessages.steerWhenReady(messageId, picksOtherAgent)) ?? row
+        interruptTurnId = await queuedPick.turnToInterrupt(ctx.journal, row, picksOtherAgent, work)
         return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(card) } }
       }
       const submissionId = operationId
@@ -233,7 +236,10 @@ export function sendQueuedStructuredAgentMessage(
         : null
     }
   }
-  return mutateQueued(context, caller, params.envelope, plan)
+  const result = await mutateQueued(context, caller, params.envelope, plan)
+  // Outside the lane, once the card is marked: the turn's end is written on that lane.
+  queuedPick.interruptTurnForPick(context, envelope.sessionId, result.ok ? interruptTurnId : null)
+  return result
 }
 
 /** Discard with no text in the reply; published removal is the client’s outcome. */

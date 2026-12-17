@@ -1596,6 +1596,18 @@
           "type": "string",
           "maxLength": 256
         },
+        "alignment": {
+          "description": "Side of the status bar the item appears on. Defaults to `right`.",
+          "x-orca-since": "1.4.300",
+          "examples": [
+            "left"
+          ],
+          "type": "string",
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
         "command": {
           "description": "Id of a command this plugin contributes in `contributes.commands`, run when the item is pressed.",
           "x-orca-since": "1.4.248",

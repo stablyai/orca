@@ -5,9 +5,13 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import {
+  getRepoIdFromWorktreeId,
+  splitWorktreeIdForFilesystem
+} from '../../../../shared/worktree/id'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { movedProjectForKey, wslMovedProjectOnHost } from './wsl-moved-projects'
+import { wslMovedProjectOnHost } from './wsl-moved-projects'
+import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import { selectWorktreesByRepo } from '../workspaces/catalog/workspace-record-fields'
 import { omitRecordKeys } from '../slices/worktrees/teardown/record-key-omission'
 import { repoCatalogSource } from './saved-host-catalog-rows'
@@ -31,6 +35,14 @@ export function dropReplacedDistroSessionBindings(
     return
   }
   const state = get()
+  // Runs after every live list: with no journal entry for this host's distro it touches nothing else.
+  const movedRepoIds = movedRepoIdsOnHost(state, hostId)
+  if (movedRepoIds.size === 0) {
+    return
+  }
+  const listedRepoIds = new globalThis.Set(
+    state.repos.filter((repo) => getRepoExecutionHostId(repo) === hostId).map((repo) => repo.id)
+  )
   const staleKeys: string[] = []
   const staleWorktreeIds = new Set<string>()
   for (const [key, boundHostId] of Object.entries(
@@ -44,14 +56,8 @@ export function dropReplacedDistroSessionBindings(
     const parsed = splitWorktreeIdForFilesystem(worktreeId)
     if (
       !parsed ||
-      !wslMovedProjectOnHost(
-        movedProjectForKey(state.wslMovedProjects, key),
-        state.runtimeEnvironments,
-        hostId
-      ) ||
-      state.repos.some(
-        (repo) => repo.id === parsed.repoId && getRepoExecutionHostId(repo) === hostId
-      )
+      !movedRepoIds.has(getRepoIdFromWorktreeId(worktreeId)) ||
+      listedRepoIds.has(parsed.repoId)
     ) {
       continue
     }
@@ -80,12 +86,41 @@ export function dropReplacedDistroSessionBindings(
   })
 }
 
+/**
+ * The journal's repo ids a key names on this host, as movedProjectForKey and wslMovedProjectOnHost
+ * decide them: an id's first repo entry, kept when its distro is the host's.
+ */
+function movedRepoIdsOnHost(
+  state: Pick<AppState, 'wslMovedProjects' | 'runtimeEnvironments'>,
+  hostId: string
+): ReadonlySet<string> {
+  const ids = new globalThis.Set<string>()
+  if (state.wslMovedProjects.length === 0) {
+    return ids
+  }
+  const firstById = new Map<string, WslMovedProject>()
+  for (const project of state.wslMovedProjects) {
+    if (project.kind === 'repo' && !firstById.has(project.id)) {
+      firstById.set(project.id, project)
+    }
+  }
+  for (const [id, project] of firstById) {
+    if (wslMovedProjectOnHost(project, state.runtimeEnvironments, hostId)) {
+      ids.add(id)
+    }
+  }
+  return ids
+}
+
 /** A live list that landed before the session read gets the same check once bindings exist. */
 export function dropReplacedDistroBindingsOfLiveHosts(
   set: Set,
   get: Get,
   bindings: Record<string, ExecutionHostId> | undefined
 ): void {
+  if (get().wslMovedProjects.length === 0) {
+    return
+  }
   for (const hostId of new globalThis.Set(Object.values(bindings ?? {}))) {
     if (repoCatalogSource(get, hostId) === 'live') {
       const hostRepos = get().repos.filter((repo) => getRepoExecutionHostId(repo) === hostId)

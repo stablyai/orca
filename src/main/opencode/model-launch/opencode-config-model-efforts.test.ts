@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -46,17 +46,39 @@ describe('readOpenCodeConfigModelEfforts', () => {
         ),
         writeFile(join(configDir, 'opencode.json'), glmCfg(['low', 'max']))
       ])
+      const env = {
+        XDG_CONFIG_HOME: join(home, '.config'),
+        OPENCODE_CONFIG_DIR: configDir,
+        OPENCODE_CONFIG: explicit,
+        OPENCODE_CONFIG_CONTENT:
+          '{"providers":{"inline":{"models":{"m-1":{"capabilities":{"reasoning":{"supported":true,"effort":["xhigh"]}}}}}}}'
+      }
       const efforts = await readOpenCodeConfigModelEfforts({
-        env: {
-          XDG_CONFIG_HOME: join(home, '.config'),
-          OPENCODE_CONFIG_DIR: configDir,
-          OPENCODE_CONFIG: explicit,
-          OPENCODE_CONFIG_CONTENT:
-            '{"providers":{"inline":{"models":{"m-1":{"capabilities":{"reasoning":{"supported":true,"effort":["xhigh"]}}}}}}}'
-        },
+        env,
         homePath: home,
         directory: workspace
       })
+      const preRead = new Map<string, Buffer>(
+        await Promise.all(
+          [
+            join(home, '.config', 'opencode', 'opencode.jsonc'),
+            explicit,
+            join(home, '.opencode', 'opencode.json'),
+            join(home, '.opencode', 'opencode.jsonc'),
+            join(workspace, 'opencode.json'),
+            join(configDir, 'opencode.json')
+          ].map(async (file) => [file, await readFile(file)] as const)
+        )
+      )
+      await rm(root, { recursive: true, force: true })
+      expect(
+        await readOpenCodeConfigModelEfforts({
+          env,
+          homePath: home,
+          directory: workspace,
+          configFiles: preRead
+        })
+      ).toEqual(efforts)
       expect(vals(efforts.get('example/model-a'))).toBe('low,high,default')
       expect(efforts.has('anthropic/claude-sonnet')).toBe(false)
       expect(vals(efforts.get('routerai/deepseek/v4'))).toBe('none,low,high,max,turbo,default')

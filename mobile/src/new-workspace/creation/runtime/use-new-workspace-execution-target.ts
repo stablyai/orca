@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { translate } from '../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   localAgentDetectionRead,
@@ -32,12 +33,14 @@ export function useNewWorkspaceExecutionTarget(args: {
   connectionId: string | null
   visible: boolean
   repoId?: string | null
+  /** Gate initial agent detection until repo auto-selection settles so it runs once with repoId. */
+  ready?: boolean
 }): {
   sshGate: WorkspaceSshGate
   detectedAgentIds: Set<string> | null
   connect: () => Promise<void>
 } {
-  const { client, connectionId, visible, repoId = null } = args
+  const { client, connectionId, visible, repoId = null, ready = true } = args
   const [sshState, setSshState] = useState<WorkspaceSshRecord | null>(null)
   const [connectingTargetId, setConnectingTargetId] = useState<string | null>(null)
   const [detectedAgentIdsState, setDetectedAgentIdsState] = useState<DetectedAgentIdsState | null>(
@@ -76,7 +79,12 @@ export function useNewWorkspaceExecutionTarget(args: {
             fallbackSshState(
               connectionId,
               'error',
-              error instanceof Error ? error.message : 'Failed to read SSH connection state.'
+              error instanceof Error
+                ? error.message
+                : translate(
+                    'newWorkspace.errors.sshStateReadFailed',
+                    'Failed to read SSH connection state.'
+                  )
             )
           )
         }
@@ -87,7 +95,7 @@ export function useNewWorkspaceExecutionTarget(args: {
   }, [client, connectionId, visible])
 
   useEffect(() => {
-    if (!visible || !client || (connectionId && sshGate.status !== 'connected')) {
+    if (!visible || !ready || !client || (connectionId && sshGate.status !== 'connected')) {
       return
     }
     let stale = false
@@ -119,7 +127,7 @@ export function useNewWorkspaceExecutionTarget(args: {
     return () => {
       stale = true
     }
-  }, [client, connectionId, repoId, sshGate.status, visible])
+  }, [client, connectionId, ready, repoId, sshGate.status, visible])
 
   async function connect(): Promise<void> {
     if (!client || !connectionId) {
@@ -140,7 +148,12 @@ export function useNewWorkspaceExecutionTarget(args: {
         fallbackSshState(
           connectionId,
           'error',
-          error instanceof Error ? error.message : 'Failed to connect to SSH repository.'
+          error instanceof Error
+            ? error.message
+            : translate(
+                'newWorkspace.errors.sshConnectFailed',
+                'Failed to connect to SSH repository.'
+              )
         )
       )
     } finally {

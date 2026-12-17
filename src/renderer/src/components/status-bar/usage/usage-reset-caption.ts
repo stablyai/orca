@@ -1,5 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { UsageSection } from './usage-headline-sections'
+import type { RateLimitWindow } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import {
@@ -51,14 +52,17 @@ export function formatResetsInCaption(
       })
 }
 
-/** "Resets in 3h 12m" for the provider's next reset; Detailed rows show it beside the name. */
+/** "Resets in 3h 12m" for the provider's next reset; Detailed rows show it beside the name.
+ *  A window blocked by a spent one frees nothing at its own reset, so it is skipped. */
 export function soonestResetLabel(
   sections: UsageSection[],
   now: number,
   intlLocale: string,
-  t: Translate
+  t: Translate,
+  blocked?: ReadonlyMap<RateLimitWindow, RateLimitWindow> | null
 ): string | null {
   const resets = sections
+    .filter((section) => !blocked?.has(section.window))
     .map((section) => validResetAt(section.window.resetsAt))
     .filter((resetAt): resetAt is number => resetAt !== null)
   if (resets.length === 0) {

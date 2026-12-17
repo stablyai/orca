@@ -1,4 +1,3 @@
-import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -32,19 +31,26 @@ export function triggerTerminalSpawnPushTargetMaterialization(
   ) {
     return
   }
-  materializeWorktreePushTargetRemote(
-    worktreePath,
-    pushTarget,
-    store,
-    repoId,
-    localGitOptionsForTerminalSpawn(store, repo),
-    worktreeId ? hostWorktreeTarget({ id: worktreeId, hostId }) : undefined
-  ).catch((error: unknown) => {
-    console.warn(
-      `[terminal-spawn] failed to materialize push target remote for ${worktreePath}:`,
-      error
+  const gitOptions = localGitOptionsForTerminalSpawn(store, repo)
+  const worktree = worktreeId ? hostWorktreeTarget({ id: worktreeId, hostId }) : undefined
+  // Lazy: only deferred fork remotes reach the worktree-remote stack.
+  import('../../../ipc/worktrees/worktree-remote')
+    .then(({ materializeWorktreePushTargetRemote }) =>
+      materializeWorktreePushTargetRemote(
+        worktreePath,
+        pushTarget,
+        store,
+        repoId,
+        gitOptions,
+        worktree
+      )
     )
-  })
+    .catch((error: unknown) => {
+      console.warn(
+        `[terminal-spawn] failed to materialize push target remote for ${worktreePath}:`,
+        error
+      )
+    })
 }
 
 function localGitOptionsForTerminalSpawn(

@@ -1,21 +1,30 @@
+import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
+import { parseDaemonPidOwner } from '../endpoint/identity/daemon-pid-file-parse'
+import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
+import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { isDurableDaemonScopeSupported } from '../process-scopes/daemon-cgroup-scope'
 import { DAEMON_EXIT_ENDPOINT_OCCUPIED } from '../endpoint/publication/daemon-endpoint-ownership'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
+  resolveDaemonStartupTimeoutMs,
   spawnDaemonChildProcess,
+  usesBunAotForDaemonChild,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
+import {
+  recordBunAotFallback,
+  startBunAotHelperHealthProbe
+} from '../../runtime/bun-aot-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
-import { unlinkOwnedDaemonPidFile } from './daemon-spawner'
-import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
 import { watchLaunchedDaemonExit } from './daemon-exit-record'
 
-/** Default readiness IPC budget; callers may allow longer. */
-export const DAEMON_CHILD_STARTUP_TIMEOUT_MS = 10_000
-const DAEMON_CHILD_TERMINATION_GRACE_MS = 5_000
-const DAEMON_CHILD_FORCE_EXIT_WAIT_MS = 1_000
+import { terminateLaunchedDaemonChild } from './daemon-child-termination'
+export { terminateLaunchedDaemonChild }
+
 const STARTUP_STDERR_MAX_BYTES = 8192
 
 export class DaemonEndpointUnavailableError extends Error {
@@ -35,11 +44,21 @@ export type LaunchedDaemonChild = {
   identity: DaemonEndpointIdentity
 }
 
+export function launchedDaemonHandle({
+  child,
+  identity
+}: LaunchedDaemonChild): DaemonProcessHandle {
+  return { launchNonce: identity.launchNonce, shutdown: () => terminateLaunchedDaemonChild(child) }
+}
+
 export async function launchDaemonChild(
-  options: DaemonChildSpawnOptions
+  options: DaemonChildSpawnOptions,
+  signal?: AbortSignal
 ): Promise<LaunchedDaemonChild> {
-  // Probe once: the synchronous systemd-run spawn need not repeat for AppImage fallbacks.
-  const scopeSupported = isDurableDaemonScopeSupported()
+  signal?.throwIfAborted()
+  // Probe once: the systemd-run check need not repeat for AppImage fallbacks.
+  const scopeSupported = await isDurableDaemonScopeSupported({ signal })
+  signal?.throwIfAborted()
   const appImageRungs = [
     ...(options.extractedGeneration
       ? [{ from: 'the extracted AppImage copy', options: { ...options, appImage: undefined } }]
@@ -48,18 +67,19 @@ export async function launchDaemonChild(
       ? [{ from: 'the AppImage', options: { ...options, extractedGeneration: undefined } }]
       : [])
   ]
+  const isTerminal = (e: unknown): boolean =>
+    e instanceof DaemonEndpointUnavailableError || e instanceof DaemonStartupCleanupError
   for (const rung of appImageRungs) {
+    signal?.throwIfAborted()
     try {
       // A fresh scope nonce avoids colliding with a failed attempt's lingering FUSE server.
       return await launchDaemonChildAttempt(
         { ...rung.options, launchNonce: randomUUID() },
-        scopeSupported
+        scopeSupported,
+        signal
       )
     } catch (error) {
-      if (
-        error instanceof DaemonEndpointUnavailableError ||
-        error instanceof DaemonStartupCleanupError
-      ) {
+      if (signal?.aborted || isTerminal(error)) {
         throw error
       }
       // Try the next launch source; the current mount remains available while this window lives.
@@ -69,24 +89,43 @@ export async function launchDaemonChild(
       )
     }
   }
-  return launchDaemonChildInEitherScope(
-    { ...options, appImage: undefined, extractedGeneration: undefined },
-    scopeSupported
-  )
+  let directOptions = { ...options, appImage: undefined, extractedGeneration: undefined }
+  for (;;) {
+    signal?.throwIfAborted()
+    try {
+      return await launchDaemonChildInEitherScope(directOptions, scopeSupported, signal)
+    } catch (error) {
+      if (
+        signal?.aborted ||
+        directOptions.disableDesktopBunAot ||
+        !usesBunAotForDaemonChild(directOptions) ||
+        isTerminal(error)
+      ) {
+        throw error
+      }
+      console.warn(
+        '[daemon] Bun AOT launch failed; falling back to standard runtime:',
+        error instanceof Error ? error.message : String(error)
+      )
+      recordBunAotFallback('daemon', 'launch_failed')
+      directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
+    }
+  }
 }
 
 /** Scope setup can fail after its capability probe; retry unscoped unless another daemon owns the endpoint. */
 async function launchDaemonChildInEitherScope(
   options: DaemonChildSpawnOptions,
-  scopeSupported: boolean
+  scopeSupported: boolean,
+  signal?: AbortSignal
 ): Promise<LaunchedDaemonChild> {
   if (!scopeSupported) {
-    return launchDaemonChildAttempt(options, false)
+    return launchDaemonChildAttempt(options, false, signal)
   }
   try {
-    return await launchDaemonChildAttempt(options, true)
+    return await launchDaemonChildAttempt(options, true, signal)
   } catch (error) {
-    if (error instanceof DaemonEndpointUnavailableError) {
+    if (signal?.aborted || error instanceof DaemonEndpointUnavailableError) {
       // Let the caller adopt the winner instead of launching another child into the same race.
       throw error
     }
@@ -94,15 +133,18 @@ async function launchDaemonChildInEitherScope(
       '[daemon] durable cgroup-scope launch failed, retrying without cgroup isolation:',
       error instanceof Error ? error.message : String(error)
     )
-    return launchDaemonChildAttempt(options, false)
+    return launchDaemonChildAttempt(options, false, signal)
   }
 }
 
 async function launchDaemonChildAttempt(
   options: DaemonChildSpawnOptions,
-  useDurableScope: boolean
+  useDurableScope: boolean,
+  signal?: AbortSignal
 ): Promise<LaunchedDaemonChild> {
+  signal?.throwIfAborted()
   const { pidPath, launchNonce } = options
+  const healthProbe = startBunAotHelperHealthProbe('daemon', usesBunAotForDaemonChild(options))
   const child = spawnDaemonChildProcess(options, useDurableScope)
 
   // Bound startup stderr while retaining the crash tail.
@@ -204,6 +246,7 @@ async function launchDaemonChildAttempt(
         child.disconnect()
         child.unref()
         watchLaunchedDaemonExit(child, readyIdentity.pid)
+        healthProbe.markReady(readyIdentity.pid)
         resolve()
       }
     }
@@ -222,7 +265,7 @@ async function launchDaemonChildAttempt(
 
     timer = setTimeout(() => {
       void fail(new Error('Daemon startup timed out'))
-    }, options.startupTimeoutMs ?? DAEMON_CHILD_STARTUP_TIMEOUT_MS)
+    }, resolveDaemonStartupTimeoutMs(options.startupTimeoutMs))
 
     child.on('message', onReadyMessage)
     child.on('error', onStartupError)
@@ -243,68 +286,21 @@ async function launchDaemonChildAttempt(
   return { child, identity: launchedIdentity }
 }
 
-/** On failure, signal child.pid: systemd-run --scope execs the daemon in place, without an intermediate child. */
-export async function terminateLaunchedDaemonChild(child: ChildProcess): Promise<void> {
-  try {
-    if (childProcessHasExited(child)) {
-      return
-    }
-    await new Promise<void>((resolve, reject) => {
-      let gracefulTimer: ReturnType<typeof setTimeout>
-      let forcedTimer: ReturnType<typeof setTimeout> | undefined
-      let settled = false
-      const finish = (error?: unknown): void => {
-        if (settled) {
-          return
-        }
-        settled = true
-        clearTimeout(gracefulTimer)
-        if (forcedTimer) {
-          clearTimeout(forcedTimer)
-        }
-        child.off('exit', onExit)
-        if (error) {
-          reject(error)
-        } else {
-          resolve()
-        }
-      }
-      const onExit = (): void => finish()
-      child.on('exit', onExit)
-      gracefulTimer = setTimeout(() => {
-        if (child.pid) {
-          try {
-            process.kill(child.pid, 'SIGKILL')
-          } catch (error) {
-            finish(isNoSuchProcessError(error) ? undefined : error)
-            return
-          }
-        }
-        if (!settled) {
-          forcedTimer = setTimeout(
-            () => finish(new Error('Daemon did not exit after SIGKILL')),
-            DAEMON_CHILD_FORCE_EXIT_WAIT_MS
-          )
-        }
-      }, DAEMON_CHILD_TERMINATION_GRACE_MS)
-      if (child.pid) {
-        try {
-          process.kill(child.pid, 'SIGTERM')
-        } catch (error) {
-          finish(isNoSuchProcessError(error) ? undefined : error)
-        }
-      } else {
-        finish()
-      }
+export async function cleanupFailedChildLease(
+  launched: LaunchedDaemonChild,
+  pidPath: string,
+  error: unknown
+): Promise<void> {
+  const removeExitedPidRecord = () =>
+    claimAndUnlinkDaemonPidFile(pidPath, (contents) => {
+      const owner = parseDaemonPidOwner(contents)
+      return !!owner && sameEndpointIdentity(owner, launched.identity)
     })
-  } finally {
-    if (child.connected) {
-      child.disconnect()
-    }
-    child.unref()
+  if (error instanceof DaemonEndpointOwnershipError) {
+    await terminateLaunchedDaemonChild(launched.child)
+  } else if (!childProcessHasExited(launched.child)) {
+    launched.child.once('exit', () => void removeExitedPidRecord())
+    return
   }
-}
-
-function isNoSuchProcessError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ESRCH'
+  await removeExitedPidRecord()
 }

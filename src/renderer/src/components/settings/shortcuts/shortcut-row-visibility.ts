@@ -1,10 +1,11 @@
 import { getEffectiveKeybindingsForDefinition } from '../../../../../shared/keybindings/effective'
+import { getKeybindingResetBindings } from '../../../../../shared/keybindings/profile-defaults'
 import type {
   KeybindingActionId,
   KeybindingOverrides,
   TerminalShortcutPolicy
 } from '../../../../../shared/keybindings/types'
-import { hasOwnBindingOverride } from './keybinding-override-edits'
+import { sameBindings } from './keybinding-override-edits'
 import type { ShortcutGroup } from './shortcut-groups'
 import { getShortcutTerminalStatus } from './shortcut-terminal-status'
 import {
@@ -21,6 +22,7 @@ export function buildShortcutRowVisibility(
   options: {
     groups: ShortcutGroup[]
     keybindings: KeybindingOverrides
+    commonOverrides: KeybindingOverrides
     conflictByAction: Map<KeybindingActionId, string[]>
     terminalShortcutPolicy: TerminalShortcutPolicy
     platform: NodeJS.Platform
@@ -64,7 +66,12 @@ export function buildShortcutRowVisibility(
           item,
           groupTitle: group.title,
           effective,
-          modified: hasOwnBindingOverride(options.keybindings, item.id),
+          modified: isBindingOverrideModified(
+            item.id,
+            options.keybindings,
+            options.commonOverrides,
+            options.platform
+          ),
           clearOnly,
           warnings: options.conflictByAction.get(item.id) ?? [],
           terminalStatus: getShortcutTerminalStatus(
@@ -108,4 +115,23 @@ export function buildShortcutRowVisibility(
     visibleShortcutCount: visibleShortcutGroups.reduce((sum, group) => sum + group.rows.length, 0),
     visibleShortcutGroups
   }
+}
+
+// A reset that persists a non-empty default is not a user modification. An empty record stays
+// modified because Disable writes the same [] that Reset saves for an empty default.
+function isBindingOverrideModified(
+  actionId: KeybindingActionId,
+  keybindings: KeybindingOverrides,
+  commonOverrides: KeybindingOverrides,
+  platform: NodeJS.Platform
+): boolean {
+  const override = keybindings[actionId]
+  if (!override) {
+    return false
+  }
+  if (override.length === 0) {
+    return true
+  }
+  const resetBindings = getKeybindingResetBindings(actionId, platform, commonOverrides)
+  return resetBindings === null || !sameBindings(override, resetBindings)
 }

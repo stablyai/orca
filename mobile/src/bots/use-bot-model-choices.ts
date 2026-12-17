@@ -1,6 +1,6 @@
 // The bot's model and effort choices: its computer's model lists for its agent in its folder, the read the
 // desktop's Agent and model page makes, through the same shared picker rules.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AgentSessionModelCatalogResult } from '../../../src/shared/agent-session/agent-session-wire'
 import type { CatalogOption } from '../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type { AgentPickerModel } from '../../../src/shared/agent-launch/picker/agent-launch-picker'
@@ -35,45 +35,160 @@ export type BotModelChoices = {
 const CATALOG_WAIT_MS = 35_000
 const CATALOG_WAITS = 3
 
-type HostChoices = {
+export type HostModelChoices = {
   catalog: AgentSessionModelCatalogResult
   /** The computer's chat defaults for this agent in the folder, as a new chat would seed them. */
   seed: Record<string, string> | undefined
 }
 
-async function readHostChoices(
+async function readHostCatalog(
   client: RpcClient,
   agent: string,
-  folderWorkspaceId: string,
+  worktree: string | undefined,
   selectedModel?: string
-): Promise<HostChoices> {
-  const worktree = `id:${folderWorkspaceKey(folderWorkspaceId)}`
+): Promise<AgentSessionModelCatalogResult> {
   const read = (waitForListing: boolean) =>
     callAgentSession<AgentSessionModelCatalogResult>(
       client,
       'agentSession.modelCatalog',
       {
         agent,
-        worktree,
+        ...(worktree ? { worktree } : {}),
         ...(selectedModel ? { selectedModel } : {}),
         ...(waitForListing ? { waitForListing } : {})
       },
       CATALOG_WAIT_MS
     )
-  const [first, support] = await Promise.all([
-    read(false),
-    callAgentSession<{ seedOptions?: Record<string, string> }>(
-      client,
-      'agentSession.createSupport',
-      { worktree, agent }
-    ).catch(() => undefined)
-  ])
   // A listing still running answers when it lands, as the desktop's picker waits for it.
-  let catalog = first
+  let catalog = await read(false)
   for (let wait = 0; catalog.listingInProgress && wait < CATALOG_WAITS; wait += 1) {
     catalog = await read(true)
   }
+  return catalog
+}
+
+async function readHostChoices(
+  client: RpcClient,
+  agent: string,
+  worktree: string | undefined,
+  selectedModel?: string
+): Promise<HostModelChoices> {
+  const [catalog, support] = await Promise.all([
+    readHostCatalog(client, agent, worktree, selectedModel),
+    worktree
+      ? callAgentSession<{ seedOptions?: Record<string, string> }>(
+          client,
+          'agentSession.createSupport',
+          { worktree, agent }
+        ).catch(() => undefined)
+      : Promise.resolve(undefined)
+  ])
   return { catalog, seed: parseStructuredLaunchSeedOptions(support?.seedOptions) }
+}
+
+export function useHostTargetModelChoices(
+  client: RpcClient | null,
+  online: boolean,
+  target: {
+    agent: string | null
+    worktree: string | undefined
+    scopeKey: string
+    pickedModel?: string
+    supportsEffortDiscovery?: boolean
+  }
+): HostModelChoices | null {
+  const { agent, worktree, scopeKey: key, pickedModel } = target
+  const supportsEffortDiscovery =
+    target.supportsEffortDiscovery === true && agent !== null && usesModelSpecificAcpEfforts(agent)
+  const [answer, setAnswer] = useState<{ key: string; host: HostModelChoices | null } | null>(null)
+  const host = agent && answer?.key === key ? answer.host : null
+  const activeModel =
+    pickedModel ??
+    host?.seed?.model ??
+    (host && host.catalog.origin !== 'unknown'
+      ? host.catalog.models.find((m) => m.isDefault)?.id
+      : undefined)
+  const initialSelectedModel = supportsEffortDiscovery ? activeModel : undefined
+  const selectedModelRef = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    selectedModelRef.current = initialSelectedModel
+  }, [initialSelectedModel])
+  const baseStateRef = useRef<{ loading: boolean; attempted: Set<string> }>({
+    loading: false,
+    attempted: new Set()
+  })
+  useEffect(() => {
+    if (!client || !online || !agent) {
+      return
+    }
+    let live = true
+    const baseState = { loading: true, attempted: new Set<string>() }
+    baseStateRef.current = baseState
+    const initialModel = selectedModelRef.current
+    void readHostChoices(client, agent, worktree, initialModel).then(
+      (nextHost) => {
+        if (!live) {
+          return
+        }
+        baseState.loading = false
+        if (initialModel) {
+          baseState.attempted.add(initialModel)
+        }
+        setAnswer({ key, host: nextHost })
+      },
+      () => {
+        if (!live) {
+          return
+        }
+        baseState.loading = false
+        setAnswer((held) => (held?.key === key && held.host ? held : { key, host: null }))
+      }
+    )
+    return () => {
+      live = false
+    }
+  }, [client, online, agent, worktree, key])
+  const demandedModel =
+    supportsEffortDiscovery &&
+    activeModel &&
+    host &&
+    host.catalog.origin !== 'unknown' &&
+    host.catalog.models.some((row) => row.id === activeModel && row.effortsKnown === false)
+      ? activeModel
+      : undefined
+  useEffect(() => {
+    if (!client || !online || !agent || !demandedModel || !host) {
+      return
+    }
+    const baseState = baseStateRef.current
+    if (baseState.loading || baseState.attempted.has(demandedModel)) {
+      return
+    }
+    let live = true
+    void readHostCatalog(client, agent, worktree, demandedModel).then(
+      (catalog) => {
+        if (!live) {
+          return
+        }
+        baseState.attempted.add(demandedModel)
+        if (catalog.origin === 'unknown') {
+          return
+        }
+        setAnswer((held) =>
+          held?.key === key && held.host ? { key, host: { ...held.host, catalog } } : held
+        )
+      },
+      () => {
+        if (live) {
+          baseState.attempted.add(demandedModel)
+        }
+      }
+    )
+    return () => {
+      live = false
+    }
+  }, [client, online, agent, worktree, key, demandedModel, host])
+  return host
 }
 
 /** Null until the computer answers, and when it can't; read again when it comes back online. */
@@ -86,25 +201,13 @@ export function useBotModelChoices(
   const canDiscoverEfforts = useOptionalRouteCapability(
     AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
   )
-  const selectedModel =
-    canDiscoverEfforts && usesModelSpecificAcpEfforts(agent) ? bot.launch?.model : undefined
-  const [answer, setAnswer] = useState<{ key: string; host: HostChoices | null } | null>(null)
-  const key = `${agent}\n${folderWorkspaceId}`
-  useEffect(() => {
-    if (!client || !online) {
-      return
-    }
-    let live = true
-    void readHostChoices(client, agent, folderWorkspaceId, selectedModel).then(
-      (host) => live && setAnswer({ key, host }),
-      () =>
-        live && setAnswer((held) => (held?.key === key && held.host ? held : { key, host: null }))
-    )
-    return () => {
-      live = false
-    }
-  }, [client, online, agent, folderWorkspaceId, key, selectedModel])
-  const host = answer?.key === key ? answer.host : null
+  const host = useHostTargetModelChoices(client, online, {
+    agent,
+    worktree: `id:${folderWorkspaceKey(folderWorkspaceId)}`,
+    scopeKey: `${agent}\n${folderWorkspaceId}`,
+    pickedModel: bot.launch?.model,
+    supportsEffortDiscovery: canDiscoverEfforts
+  })
   if (!host || !isTuiAgent(agent)) {
     return null
   }
@@ -116,10 +219,9 @@ export function useBotModelChoices(
     terminal: {}
   }
   // The bot's own picks over the chat defaults, as a new chat of the bot seeds them.
-  const listed = agentPickerModels(entry, 'chat')
+  const models = agentPickerModels(entry, 'chat')
   const modelId =
-    bot.launch?.model ?? host.seed?.model ?? listed.find((model) => model.isDefault)?.id
-  const models = listed.filter((model) => !model.hidden || model.id === modelId)
+    bot.launch?.model ?? host.seed?.model ?? models.find((model) => model.isDefault)?.id
   const model = modelId ? listedModelDescribing(models, undefined, modelId) : undefined
   const option = agentPickerEntryOptions(entry, modelId, 'chat').find(
     (candidate): candidate is EffortOption =>

@@ -6,7 +6,9 @@ import type { BotWorkHost } from './bot-work-store'
 
 /** Reads which conversation a bot's turn is when a worker start begins, so a message arriving while
  *  it starts can't move it; records the worker once it started. A turn no connector conversation
- *  named (Home, any other chat, a group room, an automation run) records under the chat itself. */
+ *  named (Home, any other chat, a group room, an automation run) records under the chat itself.
+ *  The returned recorder's promise settles once the row is written (or the write failed and was
+ *  logged); it never rejects. */
 export function prepareBotWorkerStart(
   runtime: {
     bots: { list: () => readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[] }
@@ -15,7 +17,7 @@ export function prepareBotWorkerStart(
     hostOf: (dispatchId: string) => BotWorkHost
   },
   callerSession: { sessionId: string; workspaceId: string } | undefined
-): (start: { taskId: string; dispatchId: string }) => void {
+): (start: { taskId: string; dispatchId: string }) => Promise<void> {
   async function capture() {
     const bot = botOfHome(runtime.bots, callerSession)
     if (!bot || !callerSession) {
@@ -28,11 +30,12 @@ export function prepareBotWorkerStart(
     })
   }
   const registration = capture().catch(warnUnrecorded)
-  return ({ taskId, dispatchId }) => {
-    void registration
+  return ({ taskId, dispatchId }) =>
+    registration
       .then((record) => record?.({ taskId, dispatchId, host: runtime.hostOf(dispatchId) }))
-      .catch(warnUnrecorded)
-  }
+      .catch((error: unknown) => {
+        warnUnrecorded(error)
+      })
 }
 
 function warnUnrecorded(error: unknown): null {
