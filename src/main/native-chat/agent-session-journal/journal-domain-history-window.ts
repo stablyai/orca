@@ -320,5 +320,3 @@ export function* journalDomainSequenceGroups<T extends { sequence: number }>(
     yield group.toReversed()
   }
 }
-
-export { fittingJournalDomainEventCount } from './journal-domain-history-event-fit'

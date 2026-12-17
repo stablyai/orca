@@ -20,7 +20,7 @@ import {
   readJournalDomainSourceBody
 } from './journal-domain-source-items'
 import { JournalSqlScope } from './journal-sql-scope'
-import { fittingJournalDomainEventCount } from './journal-domain-history-window'
+import { fittingJournalDomainEventCount } from './journal-domain-history-event-fit'
 import { readJournalDomainClientItems } from './journal-domain-item-presentation'
 import { findSequenceGap, resolveJournalResume } from './replay/journal-cursor'
 import type { JournalDomainEventChanges } from './journal-domain-schema'
