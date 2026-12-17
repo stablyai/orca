@@ -68,11 +68,8 @@ export function countIo() {
         return out
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spyOn binds a verified function property on target.
-      spies.push(
-        vi
-          .spyOn(target as Record<string, (...a: never[]) => unknown>, method)
-          .mockImplementation(wrapped)
-      )
+      const host = target as Record<string, (...a: never[]) => unknown>
+      spies.push(vi.spyOn(host, method).mockImplementation(wrapped))
     }
   }
   spy('fs', fs, ...FS_SYNC)
