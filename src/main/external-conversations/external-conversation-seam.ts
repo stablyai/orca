@@ -6,12 +6,7 @@ import { slackChannelPlaceOf, type SlackPlace } from '../../shared/connectors/sl
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '../../shared/bot-types'
-import {
-  type ConversationChatHost,
-  chatTurnFacts,
-  runningTurnAnswerDeliveryId,
-  sessionProviderOf
-} from './external-conversation-chat'
+import * as chatHost from './external-conversation-chat'
 import { answerConversation } from './external-conversation-answer'
 import { botChatFor } from './external-conversation-bots'
 import {
@@ -22,7 +17,7 @@ import {
 import { cancelConversation } from './external-conversation-cancel'
 import { resumeRefusal } from './external-conversation-resume'
 import { ConversationChain, type QueuedWork } from './external-conversation-chain'
-import { GoneChats } from './external-conversation-gone-chats'
+import { GoneChats, unlinkedByRelink, unlinkedOf } from './external-conversation-gone-chats'
 import type { ConversationEvents, ConversationWatchListener } from './external-conversation-events'
 import { WatchAudiences } from './external-conversation-watch-audiences'
 import { conversationOwnsTurn } from './external-conversation-chat-turns'
@@ -83,6 +78,7 @@ export class ExternalConversationSeam {
         if (linkedTo === worktreeId && !findLink(this.deps.store, key)) {
           this.linked.delete(id)
           this.chain.cancel(id, 'agent_not_reachable')
+          this.deps.onUnlinked?.(unlinkedOf(key))
         }
       }
     })
@@ -152,7 +148,7 @@ export class ExternalConversationSeam {
 
   /** Whether the chat's running turn is its conversation's, so workers it starts report there too: a
    *  turn the owner typed that the Slack mirror posted to the thread is the thread's ask as well. */
-  conversationTurn(chats: ConversationChatHost | undefined, sessionId: string): boolean {
+  conversationTurn(chats: chatHost.ConversationChatHost | undefined, sessionId: string): boolean {
     const linked = findLinkForSession(this.deps.store, sessionId)
     return Boolean(
       linked &&
@@ -162,15 +158,11 @@ export class ExternalConversationSeam {
   }
 
   /** The single connector delivery the chat's running turn answers, if any. */
-  turnAnswerDeliveryId = (chats: ConversationChatHost | undefined, sessionId: string) =>
-    runningTurnAnswerDeliveryId(chats, sessionId, this.linkForSession(sessionId))
-
+  turnAnswerDeliveryId = (chats: chatHost.ConversationChatHost | undefined, sessionId: string) =>
+    chatHost.runningTurnAnswerDeliveryId(chats, sessionId, this.linkForSession(sessionId))
   linkForSession = (sessionId: string) => findLinkForSession(this.deps.store, sessionId)?.link
-
-  private turnFacts = (chats: ConversationChatHost | undefined) =>
-    chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
-
-  /** Null unless a watch runs (replies need the connector) and the chat is linked. */
+  private turnFacts = (chats: chatHost.ConversationChatHost | undefined) =>
+    chatHost.chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
   replyTarget = (paneKey: string): ReturnType<ConversationEvents['replyTarget']> =>
     this.events?.replyTarget(paneKey) ?? null
 
@@ -281,7 +273,9 @@ export class ExternalConversationSeam {
   /** Links a conversation to an existing native chat, which runs only on this host. */
   linkChat(key: ConversationKey, chat: LinkableChat, text?: string, asker?: ConnectorAsker): void {
     const fresh = findLink(this.deps.store, key) === null
+    const dropped = unlinkedByRelink(this.deps.store, key, chat)
     const written = writeChatLink(this.deps.store, key, chat, text)
+    dropped.forEach((d) => this.deps.onUnlinked?.(d))
     const linked = (asker && this.deps.slackMirror?.()?.opened(written, asker, fresh)) || written
     const kept = !linked ? findLink(this.deps.store, key) : null
     if (linked) {
@@ -306,6 +300,7 @@ export class ExternalConversationSeam {
   private unlinked(dropped: LinkedConversation): void {
     this.linked.delete(conversationId(dropped.link))
     this.events?.unlinked(dropped)
+    this.deps.onUnlinked?.(unlinkedOf(dropped.link, dropped.link.bot))
     this.deps.onLinked?.()
   }
 
@@ -318,7 +313,7 @@ export class ExternalConversationSeam {
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
-    const agent = sessionProviderOf(host.chat, chat.sessionId)
+    const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
     const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
     const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
     const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, payload)

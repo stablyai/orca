@@ -14,7 +14,7 @@ import { collectChunkClosure } from './main-chunk-isolation-guard'
 
 type OutputChunk = Rollup.OutputChunk
 
-// Each is loaded on its own; reaching any other lazy chunk loads megabytes with it.
+// A single RPC can otherwise load megabytes of unrelated lazy chunks.
 const ISOLATED_LAZY_CHUNKS = [
   {
     name: PACKED_BACKEND_AGENT_SESSION_CHUNK,
@@ -27,6 +27,19 @@ const ISOLATED_LAZY_CHUNKS = [
     roots: ORCHESTRATION_DB_ROOT_SUFFIXES,
     rootsName: 'ORCHESTRATION_DB_ROOT_SUFFIXES',
     why: 'A profile with an orchestration database loads only the database class graph.'
+  },
+  {
+    name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}terminal-rpc`,
+    roots: [
+      '/src/main/runtime/rpc/methods/terminal/terminal.ts',
+      '/src/main/runtime/terminal/query/runtime-terminal-list.ts'
+    ],
+    rootsName: 'the terminal-rpc rule in MAIN_LAZY_DOMAIN_RULES',
+    allowed: new Set([
+      PACKED_BACKEND_AGENT_SESSION_CHUNK,
+      `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}terminal-queries`
+    ]),
+    why: 'Keep terminal.list independent of unrelated feature code.'
   }
 ] as const
 
@@ -55,6 +68,7 @@ export function assertIsolatedLazyChunks(
     const leaked = collectChunkClosure(chunk, byFileName, false).filter(
       (dep) =>
         dep !== chunk &&
+        !('allowed' in isolated && isolated.allowed.has(dep.name)) &&
         (dep.name.startsWith(PACKED_BACKEND_LAZY_CHUNK_PREFIX) ||
           dep.name.startsWith(PACKED_LAZY_CHUNK_PREFIX))
     )

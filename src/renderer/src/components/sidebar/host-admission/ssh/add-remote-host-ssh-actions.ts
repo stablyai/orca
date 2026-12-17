@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { sshSyncConflictMessage } from '../../../settings/ssh/targets/ssh-sync-conflict-message'
 import { translate } from '@/i18n/i18n'
 import {
+  parseSshHostInput,
   getDefaultSshTargetLabel,
   getEditingTargetFromSshConfigHost,
   getSshTargetDraftConnectionFields,
@@ -32,6 +33,8 @@ type SshApi = {
   importConfig: (args?: { reAdopt?: boolean }) => Promise<SshConfigImportResult>
 }
 
+export type SshFieldError = { field: 'host' | 'port'; message: string }
+
 /** `ssh` is this client's own API or a paired server's (whose hosts never touch local metadata). */
 export async function saveNewSshHostFromForm<T extends SshTargetIdentity>({
   form,
@@ -50,25 +53,25 @@ export async function saveNewSshHostFromForm<T extends SshTargetIdentity>({
   recordSshRepoReadoptions: (readoptions: readonly SshRepoReadoption[]) => void
   setSshTargetsMetadata: (targets: T[]) => void
   recordFeatureInteraction: (feature: 'ssh') => void
-}): Promise<'saved' | 'validation-failed' | 'failed'> {
+}): Promise<'saved' | SshFieldError | 'failed'> {
   const { host, configHost, username, port } = getSshTargetDraftConnectionFields(form)
   if (!host) {
-    toast.error(
-      translate(
+    return {
+      field: 'host',
+      message: translate(
         'auto.components.sidebar.AddRemoteHostDialog.sshHostRequired',
         'Host or SSH config alias is required.'
       )
-    )
-    return 'validation-failed'
+    }
   }
   if (Number.isNaN(port) || port < 1 || port > 65535) {
-    toast.error(
-      translate(
+    return {
+      field: parseSshHostInput(form.host)?.invalidPort ? 'host' : 'port',
+      message: translate(
         'auto.components.sidebar.AddRemoteHostDialog.sshPortInvalid',
         'Port must be between 1 and 65535.'
       )
-    )
-    return 'validation-failed'
+    }
   }
   const identityFile = form.identityFile.trim() || undefined
   const proxyCommand = form.proxyCommand.trim() || undefined
@@ -93,13 +96,13 @@ export async function saveNewSshHostFromForm<T extends SshTargetIdentity>({
 
   try {
     if (isDuplicateSshTarget(await ssh.listTargets(), target)) {
-      toast.error(
-        translate(
+      return {
+        field: 'host',
+        message: translate(
           'auto.components.sidebar.AddRemoteHostDialog.sshAlreadyExists',
           'That SSH host is already in Orca.'
         )
-      )
-      return 'validation-failed'
+      }
     }
 
     const result = await ssh.addTarget({ target })

@@ -6,7 +6,7 @@ import { setSharedHosts } from '../../../shared/remote-runtime/pairing/shared-ho
 import { join } from 'node:path'
 import type { ConnectorHost } from '../../connector-cloud/connector-host-install'
 import { registerSharedBotHostsHandlers } from '../../ipc/shared-bot-hosts'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../../browser/hub/browser-hub-loader'
 import { installGoogleSetupHostWatch } from '../../google/google-setup-host-watch'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { onSystemResume } from '../../power/system-power-lifecycle'
@@ -51,8 +51,11 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
   })
   // `orca serve` runs agents too, with its own offscreen browser or a paired desktop's.
   installGoogleSetupHostWatch(runtime, {
-    setStandingDownloadClaim: (resolver) => browserManager.setStandingDownloadClaim(resolver),
-    getWorktreeIdForTab: (id) => browserManager.getWorktreeIdForTab(id),
+    setStandingDownloadClaim: (resolver) =>
+      whenBrowserHubLoaded(({ browserManager }) =>
+        browserManager.setStandingDownloadClaim(resolver)
+      ),
+    getWorktreeIdForTab: (id) => getLoadedBrowserHub()?.browserManager.getWorktreeIdForTab(id),
     keyStagingDir: join(userDataPath, 'google-setup-keys')
   })
   if (serve) {
