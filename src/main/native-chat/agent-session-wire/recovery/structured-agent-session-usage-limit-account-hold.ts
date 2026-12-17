@@ -1,3 +1,4 @@
+import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
 import {
   isSignedOutReSignInMove,
   signedOutCutFence
@@ -91,7 +92,7 @@ export class UsageLimitAccountHolds {
   ): Promise<void> {
     const record = host.store.getRecord(id)
     const hit = usageLimitCutLaunch(
-      record?.launchedAccount,
+      record,
       signedOutCutFence(record?.launchedAccount?.fence, limited),
       limited.signedOut ? undefined : limited.launchAccount
     )
@@ -113,7 +114,7 @@ export class UsageLimitAccountHolds {
     const group = this.savedAccounts.groupFor(id, record)
     const quota = limited.signedOut ? limited.signedOut.cause === 'quota' : !limited.switchOnly
     const attributable = limited.signedOut || hit.route === 'managed' || hit.route === 'system'
-    if (record && quota && attributable) {
+    if (record && quota && attributable && !isUnnamedAgyLogin(record.provider, hitAccountId)) {
       const resetsAt = limited.signedOut ? limited.signedOut.resetsAt : limited.resetsAt
       this.savedAccounts.note(record.provider, hitAccountId, resetsAt, group, now)
     }
