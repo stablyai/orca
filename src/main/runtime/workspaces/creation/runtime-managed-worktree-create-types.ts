@@ -6,6 +6,7 @@ import type {
   AutomationWorkspaceProvenance,
   CliWorkspaceProvenance,
   GitPushTarget,
+  OrchestrationWorkspaceProvenance,
   WorkspaceBotOwner,
   WorkspaceLinkedItem,
   WorkspaceAttachment,
@@ -111,6 +112,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   /** Host-only opt-in for user-initiated offline creates to use the remote base's named local branch; never sent over wire. */
   allowLocalBaseFallback?: boolean
   cliProvenance?: CliWorkspaceProvenance
+  orchestrationProvenance?: OrchestrationWorkspaceProvenance
   creatorProvenance?: Worktree['creatorProvenance']
   botOwner?: WorkspaceBotOwner
   startup?: WorktreeStartupLaunch

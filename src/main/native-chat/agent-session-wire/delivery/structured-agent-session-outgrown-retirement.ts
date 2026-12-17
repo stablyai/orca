@@ -1,6 +1,7 @@
 // Replace a chat's agent the chat outgrew: before a send's handover, or after an account switch.
 
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { effectiveHandoverExecutionOptions } from './structured-agent-session-handover-dispatch'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type {
   StructuredAgentSessionHostDeps,
@@ -110,7 +111,10 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         deps.adapter.requiresModelTransitionRestart?.({
           sessionId,
           fence: session.child.fence,
-          executionOptions: submission.options
+          executionOptions: effectiveHandoverExecutionOptions(
+            deps.store.getRecord(sessionId),
+            submission
+          )
         }) === true,
       work: input.retainedWork(sessionId, continuingId),
       launchPermission: async () => {
@@ -140,6 +144,18 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         return kept === 'pending'
           ? false
           : (kept ?? (await launchTools?.changed(sessionId)) === true)
+      },
+      launchCliOutdated: async () => {
+        if (session?.child?.phase !== 'ready') {
+          return false
+        }
+        const outdated = await deps.adapter.requiresCliUpgradeRestart?.(
+          sessionId,
+          session.child.fence,
+          () => structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
+        )
+        // Pending: reattached replay is not acked yet; fresh-input admission waits for it.
+        return outdated === true
       },
       logger: deps.logger,
       ...(committed && session

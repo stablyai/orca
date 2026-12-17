@@ -467,8 +467,10 @@ describe('sendAcpTurnPrompt adopted wire-order callback', () => {
         connection: {} as never,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal dialect flag under test.
         dialect: { promptSteers: true } as never,
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal lane flag under test.
-        lane: { translator: { injectsPromptIdentity: false } } as never
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal lane fields read by sendAcpTurnPrompt.
+        lane: {
+          translator: { injectsPromptIdentity: false, context: { hidden: { release: () => {} } } }
+        } as never
       },
       entry,
       'p1',

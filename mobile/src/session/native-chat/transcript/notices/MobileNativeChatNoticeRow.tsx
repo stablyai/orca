@@ -1,4 +1,5 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-launch-messages'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
@@ -50,7 +51,7 @@ import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../../../../../..
 import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
-import { MobileNativeChatUsageLimitRow } from './MobileNativeChatUsageLimitStatus'
+import { MobileNativeChatUsageLimitCard } from './MobileNativeChatUsageLimitStatus'
 import { MobileAntigravityVerificationAction } from './MobileAntigravityVerificationAction'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
@@ -196,7 +197,15 @@ export function MobileNativeChatNoticeRow({
     case 'compaction':
       return <MobileNativeChatCompactionDivider {...{ look, fontScale }} failureText={lineText} />
     case 'harness-switched':
-      return <MobileNativeChatDivider label={notice.text} fontScale={fontScale} />
+      return (
+        <MobileNativeChatDivider
+          label={t('chat.notice.harnessSwitched', 'Switched from {{from}} to {{to}}', {
+            from: mobileTuiAgentLabel(look.fromAgent),
+            to: mobileTuiAgentLabel(look.toAgent)
+          })}
+          fontScale={fontScale}
+        />
+      )
     case 'automatic-switch':
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
     case 'forked-from': {
@@ -304,9 +313,8 @@ export function MobileNativeChatNoticeRow({
     case 'line': {
       if (failure?.kind === 'usageLimitReached') {
         return (
-          <MobileNativeChatUsageLimitRow
+          <MobileNativeChatUsageLimitCard
             notice={notice}
-            text={lineText}
             fontScale={fontScale}
             onLongPress={onLongPress}
             details={detail || payload ? diagnosticBody : null}

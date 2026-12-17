@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { buildWindowsRunnerScript } from './setup-runner-script-text'
+import { spawnSync } from 'node:child_process'
+import { assert, describe, expect, it } from 'vitest'
+import { inspectCopilotSetupStepsConfig } from '../../shared/workspace-setup/setup-script-import-copilot-setup-steps'
+import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
 const HEADER =
   '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n' +
@@ -368,6 +370,12 @@ describe('buildWindowsRunnerScript', () => {
     ])
   })
 
+  it('omits the per-line errorlevel check for a precheck so the last line decides', () => {
+    expect(buildWindowsRunnerScript('cmd /c exit 3\nexit 0', false)).toBe(
+      `${HEADER}call cmd /c exit 3\r\ncall exit 0\r\n`
+    )
+  })
+
   it('reads a non-ASCII script as UTF-8 and restores the caller code page', () => {
     expect(buildWindowsRunnerScript('cd "C:\\Users\\J\u00f6rg"')).toBe(
       '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n' +
@@ -390,5 +398,49 @@ describe('buildWindowsRunnerScript', () => {
     expect(buildWindowsRunnerScript('#!/bin/bash\nif true')).toMatch(
       /^@echo off\r\n.*\r\nexit \/b 1\r\n$/s
     )
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('buildPosixRunnerScript', () => {
+  it.each([
+    ['#!/bin/bash -n', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -o noexec', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -t', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -o onecmd', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -eno pipefail', 'exit 7 | cat\nexit 8', 7],
+    ['#!/bin/bash -nu', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
+    ['#!/bin/bash -euo noexec', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
+    ['#!/bin/bash -uto onecmd', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
+    ['#!/usr/bin/env python3 -u', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 0]
+  ])('replays safe shebang options for %s', (shebang, body, expectedStatus) => {
+    const runner = buildPosixRunnerScript(`${shebang}\n${body}`)
+    expect(spawnSync('bash', ['-s'], { input: runner }).status).toBe(expectedStatus)
+  })
+
+  it('stops imported Copilot setup when a Bash step has a failed pipeline', async () => {
+    const candidate = await inspectCopilotSetupStepsConfig(
+      async () => `
+defaults:
+  run:
+    shell: bash
+jobs:
+  copilot-setup-steps:
+    steps:
+      - shell: sh
+        run: |
+          false | cat
+          echo sh-step-continued
+      - run: |
+          false | cat
+          echo bash-step-continued
+      - run: echo later-step-started
+`
+    )
+    assert(candidate)
+    const runner = buildPosixRunnerScript(candidate.setup)
+    const { status, stdout } = spawnSync('bash', ['-s'], { input: runner, encoding: 'utf8' })
+
+    expect(status).toBe(1)
+    expect(stdout).toBe('sh-step-continued\n')
   })
 })
