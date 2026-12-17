@@ -62,6 +62,7 @@ export function moveClaudePaneToAccount(args: {
   paneKey: string
   accountId: string | null
   stopWork?: boolean
+  sessionId?: string | null
 }): Promise<ClaudeSessionMoveResult> {
   return callRuntimeRpc<ClaudeSessionMoveResult>(
     { kind: 'local' },
@@ -69,7 +70,8 @@ export function moveClaudePaneToAccount(args: {
     {
       paneKey: args.paneKey,
       accountId: args.accountId,
-      ...(args.stopWork ? { stopWork: true } : {})
+      ...(args.stopWork ? { stopWork: true } : {}),
+      ...(args.sessionId ? { sessionId: args.sessionId } : {})
     },
     { timeoutMs: MOVE_TIMEOUT_MS }
   )
