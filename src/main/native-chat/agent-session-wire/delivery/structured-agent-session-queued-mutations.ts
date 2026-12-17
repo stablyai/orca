@@ -1,6 +1,8 @@
 // Commit action receipts with effects so lost replies replay without ledger admission.
 // Published cards own rendered text; mutation answers carry none.
 
+import { randomUUID } from 'node:crypto'
+import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
@@ -162,22 +164,35 @@ export async function sendQueuedStructuredAgentMessage(
       const released =
         context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       try {
-        const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
-        const effectiveOptions = queuedPick.queuedSendOptions(context, record, row, picksOtherAgent)
-        await ctx.journal.appendSubmission(
-          {
-            clientMessageId: submissionId,
-            origin: 'client',
-            payloadFingerprint: row.fingerprint,
-            body: row.body,
-            ...(effectiveOptions ? { options: effectiveOptions } : {}),
-            ...(released && row.targetSelection ? { targetSelection: row.targetSelection } : {}),
-            fence: ctx.fence,
-            handoverRecorded: true
-          },
-          { messageId, expect: row.state, ...(owed && { owed }) },
-          ctx.operationReceipt
-        )
+        const handOver = async (
+          card: QueuedMessageRow,
+          expect: 'waiting' | 'returned',
+          clientMessageId: string,
+          receipt?: typeof ctx.operationReceipt
+        ) => {
+          const owed = admitQueuedMessage(context.deps, ctx.sessionId, card.messageId, card.body)
+          const options = queuedPick.queuedSendOptions(context, record, card, picksOtherAgent)
+          await ctx.journal.appendSubmission(
+            {
+              clientMessageId,
+              origin: 'client',
+              payloadFingerprint: card.fingerprint,
+              body: card.body,
+              ...(options ? { options } : {}),
+              ...(released && card.targetSelection
+                ? { targetSelection: card.targetSelection }
+                : {}),
+              fence: ctx.fence,
+              handoverRecorded: true
+            },
+            { messageId: card.messageId, expect, ...(owed && { owed }) },
+            receipt
+          )
+        }
+        for (const card of await queuedPick.steersAheadOfSend(context, ctx, record, work, row)) {
+          await handOver(card, 'waiting', createStructuredAgentSessionOperationId(randomUUID))
+        }
+        await handOver(row, row.state, submissionId, ctx.operationReceipt)
       } catch (error) {
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')

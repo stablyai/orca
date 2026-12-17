@@ -10,6 +10,7 @@ import { readAgentSessionFailureFact } from '../../../../shared/agent-session/fa
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
@@ -70,6 +71,46 @@ export async function queuedSendWaits(
       row
     )
   )
+}
+
+/** A person's steers still waiting ahead of a card Sent now, such as behind mail the agent has not
+ *  read: they were meant for this turn first, so they go just before it. Paused, edited or
+ *  unsteerable ones stay. */
+export async function steersAheadOfSend(
+  context: StructuredAgentSessionMutationContext,
+  ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>,
+  record: AgentSessionRecord | null,
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
+  row: QueuedMessageRow
+): Promise<QueuedMessageRow[]> {
+  const { queuedMessages } = ctx.journal
+  if (work.activeTurnId() === null || (await queuedMessages.pauses()).length > 0) {
+    return []
+  }
+  const steering = {
+    record,
+    work,
+    child: context.sessions.get(ctx.sessionId)?.child,
+    stopping: await context.readStopping(ctx.sessionId),
+    adapter: context.deps.adapter
+  }
+  const ahead: QueuedMessageRow[] = []
+  for (const card of await queuedMessages.list()) {
+    if (
+      card.position < row.position &&
+      card.state === 'waiting' &&
+      card.holdReason === null &&
+      card.deliveryMode === 'steer' &&
+      card.unattended === false &&
+      card.body.command === undefined &&
+      !queuedCardPicksOtherAgent(context, record, card) &&
+      canSteerStructuredQueuedMessage(steering, card) &&
+      !(await queuedMessages.editHeld(card.messageId))
+    ) {
+      ahead.push(card)
+    }
+  }
+  return ahead.sort((a, b) => a.position - b.position)
 }
 
 function callerReadsAgentRefusal(
