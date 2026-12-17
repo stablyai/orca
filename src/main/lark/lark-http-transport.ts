@@ -1,8 +1,20 @@
 // Authenticated fetch transport for Feishu/Lark Open APIs: token cache, 429 backoff, and error ring.
 import { larkEndpoints, type LarkRegion } from '../../shared/connector-bot-lark-contract'
 import { mainSessionFetch } from '../network/main-session-fetch'
+import {
+  asLarkNumber,
+  asLarkString,
+  parseResetSeconds,
+  readLarkBinaryResponse,
+  tryParseRecord,
+  type LarkRawRecord
+} from './lark-http-response'
+
+export { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-response'
 
 const DEFAULT_TIMEOUT_MS = 15_000
+const BINARY_TIMEOUT_MS = 30_000
+const UPLOAD_TIMEOUT_MS = 120_000
 const DEFAULT_MAX_RATE_LIMIT_RETRIES = 3
 const MAX_RECORDED_ERRORS = 20
 const TOKEN_REFRESH_LEAD_MS = 300_000
@@ -12,8 +24,6 @@ const RATE_LIMIT_CODE = 99991400
 const MAX_RATE_LIMIT_WAIT_SEC = 30
 const AUTH_ERROR_CODES = new Set([10003, 10014, 20001, 99991660, 99991665])
 const PERMISSION_PENDING_CODES = new Set([99991672, 99991679, 99991668, 230027, 10012])
-
-export type LarkRawRecord = Record<string, unknown>
 
 export type LarkApiErrorRecord = {
   at: number
@@ -76,33 +86,6 @@ export function isLarkPermissionPendingError(error: unknown): boolean {
   }
   const msg = error.apiMessage.toLowerCase()
   return msg.includes('im:message.group_msg') || msg.includes('approval') || msg.includes('scope')
-}
-
-export function asLarkRecord(value: unknown): LarkRawRecord | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrowed to non-null plain object above.
-      (value as LarkRawRecord)
-    : null
-}
-
-export const asLarkString = (value: unknown): string | undefined =>
-  typeof value === 'string' && value.length > 0 ? value : undefined
-
-export const asLarkNumber = (value: unknown): number | undefined =>
-  typeof value === 'number' && Number.isFinite(value) ? value : undefined
-
-function parseResetSeconds(headers: Headers): number | null {
-  const raw = headers.get('x-ogw-ratelimit-reset') ?? headers.get('retry-after')
-  const parsed = raw ? Number(raw) : Number.NaN
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null
-}
-
-function tryParseRecord(text: string): LarkRawRecord | null {
-  try {
-    return asLarkRecord(JSON.parse(text))
-  } catch {
-    return null
-  }
 }
 
 const defaultSleep = (ms: number): Promise<void> =>
@@ -173,7 +156,12 @@ export class LarkHttpTransport {
     }
   }
 
-  authedJson(method: string, path: string, body?: unknown): Promise<LarkRawRecord> {
+  authedJson(
+    method: string,
+    path: string,
+    body?: unknown,
+    options?: { maxRateLimitRetries?: number; timeoutMs?: number }
+  ): Promise<LarkRawRecord> {
     return this.executeWithAuthRetry(async (token) => {
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
       if (body !== undefined) {
@@ -184,30 +172,53 @@ export class LarkHttpTransport {
         headers,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
       }
-      return this.request(path, init, (response) => this.readJsonResponse(path, response))
-    })
+      return this.request(
+        path,
+        init,
+        (response) => this.readJsonResponse(path, response),
+        options?.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined
+      )
+    }, options?.maxRateLimitRetries)
   }
 
-  authedMultipart(path: string, form: FormData): Promise<LarkRawRecord> {
-    return this.executeWithAuthRetry(async (token) => {
-      const init = { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form }
-      return this.request(path, init, (response) => this.readJsonResponse(path, response))
-    })
+  authedMultipart(path: string, body: FormData): Promise<LarkRawRecord> {
+    return this.executeWithAuthRetry((token) =>
+      this.request(
+        path,
+        { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body },
+        (response) => this.readJsonResponse(path, response),
+        { timeoutMs: Math.max(this.timeoutMs, UPLOAD_TIMEOUT_MS) }
+      )
+    )
   }
 
-  authedBinary(path: string): Promise<{ bytes: Buffer; contentType?: string }> {
+  authedBinary(
+    path: string,
+    options: { maxBytes: number; signal?: AbortSignal }
+  ): Promise<{ bytes: Buffer; contentType?: string }> {
     return this.executeWithAuthRetry(async (token) => {
-      const init = { method: 'GET', headers: { Authorization: `Bearer ${token}` } }
-      return this.request(path, init, async (response) => {
-        if (!response.ok) {
-          const parsed = tryParseRecord(await response.text())
-          throw this.recordError(path, response.status, parsed, parseResetSeconds(response.headers))
-        }
-        return {
-          bytes: Buffer.from(await response.arrayBuffer()),
-          contentType: response.headers.get('content-type') ?? undefined
-        }
-      })
+      const init: RequestInit = {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+        redirect: 'error'
+      }
+      return this.request(
+        path,
+        init,
+        async (response) => {
+          const result = await readLarkBinaryResponse(response, options.maxBytes)
+          if (!result.ok) {
+            throw this.recordError(
+              path,
+              response.status,
+              result.error,
+              parseResetSeconds(response.headers)
+            )
+          }
+          return { bytes: result.bytes, contentType: result.contentType }
+        },
+        { signal: options.signal, timeoutMs: Math.max(this.timeoutMs, BINARY_TIMEOUT_MS) }
+      )
     })
   }
 
@@ -229,7 +240,10 @@ export class LarkHttpTransport {
     return token
   }
 
-  private async executeWithAuthRetry<T>(work: (token: string) => Promise<T>): Promise<T> {
+  private async executeWithAuthRetry<T>(
+    work: (token: string) => Promise<T>,
+    maxRateLimitRetries: number = this.maxRateLimitRetries
+  ): Promise<T> {
     let tokenRefreshed = false
     for (let rateAttempt = 0; ; rateAttempt += 1) {
       try {
@@ -244,7 +258,7 @@ export class LarkHttpTransport {
         if (
           error instanceof LarkApiError &&
           isLarkRateLimitError(error) &&
-          rateAttempt < this.maxRateLimitRetries
+          rateAttempt < maxRateLimitRetries
         ) {
           // A server-sent reset is capped too: a large one would park the send and its caller.
           const waitSec = Math.min(MAX_RATE_LIMIT_WAIT_SEC, error.retryAfterSec ?? 2 ** rateAttempt)
@@ -290,14 +304,18 @@ export class LarkHttpTransport {
   private async request<T>(
     path: string,
     init: RequestInit,
-    read: (response: Response) => Promise<T>
+    read: (response: Response) => Promise<T>,
+    options?: { signal?: AbortSignal; timeoutMs?: number }
   ): Promise<T> {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs)
+    const timer = setTimeout(() => controller.abort(), options?.timeoutMs ?? this.timeoutMs)
     timer.unref?.()
+    const signal = options?.signal
+      ? AbortSignal.any([options.signal, controller.signal])
+      : controller.signal
     try {
       const url = `${this.baseUrl}${path}`
-      return await read(await this.fetchImpl(url, { ...init, signal: controller.signal }))
+      return await read(await this.fetchImpl(url, { ...init, signal }))
     } finally {
       clearTimeout(timer)
     }

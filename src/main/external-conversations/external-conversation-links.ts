@@ -120,10 +120,14 @@ export function findConversationChat(
   store: ExternalConversationLinkStore,
   key: ConversationKey,
   botId?: string
-): { worktreeId: string; sessionId: string } | null {
+): { worktreeId: string; sessionId: string; bot?: ExternalConversationLink['bot'] } | null {
   const linked = findLink(store, key)
   return linked && (!botId || linked.link.bot?.botId === botId)
-    ? { worktreeId: linked.workspace.worktreeId, sessionId: linked.link.sessionId }
+    ? {
+        worktreeId: linked.workspace.worktreeId,
+        sessionId: linked.link.sessionId,
+        ...(linked.link.bot ? { bot: linked.link.bot } : {})
+      }
     : null
 }
 

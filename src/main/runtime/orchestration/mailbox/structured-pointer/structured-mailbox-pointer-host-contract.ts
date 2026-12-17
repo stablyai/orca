@@ -23,8 +23,9 @@ export type StructuredPointerSendOutcome =
   | { kind: 'queued' }
   /** Sent at once; `pending` is still waiting on the agent's answer. */
   | { kind: 'sent'; state: 'accepted' | 'pending' | 'rejected' | 'unknown' }
-  /** Refused before anything was recorded (for example a full queue); nothing to observe. */
-  | { kind: 'refused' }
+  /** Refused before anything was recorded (for example a full queue); nothing to observe.
+   *  `final`: its typed reason names a start that cannot succeed until something changes. */
+  | { kind: 'refused'; final?: true }
   | { kind: 'unattached' }
   /** A check took or a waiter claimed its mail before admission; nothing ran. */
   | { kind: 'obsolete' }
@@ -63,6 +64,10 @@ export type StructuredMailboxPointerHost = {
    *  `ended` is mail it will never carry, retired so selection moves past it. */
   narrowBatch?: StructuredMailOwner['narrowBatch']
   mailHeld?: StructuredMailOwner['mailHeld']
+  /** The chat's agent is running, not still starting. */
+  agentReady?: (sessionId: string) => boolean
+  /** No agent runs in this chat and Orca removed its workspace: mail can never start it. */
+  chatGone?: (sessionId: string) => boolean
 }
 
 /** A session owner's rules for the mail it receives: what one turn carries, and admitting it. */

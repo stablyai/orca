@@ -43,7 +43,7 @@ export function* getVisibleHostedReviewWorkspaces(
       : null)
   // An open item page shows its PRs whatever host the left sidebar is filtered to.
   const itemPageIds = new Set(state.visibleItemPageReviewWorktreeIds ?? [])
-  for (const id of options?.worktreeIds ?? state.visibleReviewWorktreeIds) {
+  for (const id of options?.worktreeIds ?? state.reviewVisibility.getState().reported) {
     const lookupIndex = getWorktreeLookupIndex(state)
     const trackedOwners = lookupIndex.byId.get(id)?.owners
     const owners = new Set(trackedOwners)
@@ -282,7 +282,6 @@ export function visibleHostedReviewRefreshInputsChanged(
   previous: AppState
 ): boolean {
   return (
-    state.visibleReviewWorktreeIds !== previous.visibleReviewWorktreeIds ||
     state.activeWorktreeId !== previous.activeWorktreeId ||
     state.activeWorkspaceExecutionHostId !== previous.activeWorkspaceExecutionHostId ||
     state.visibleWorkspaceHostIds !== previous.visibleWorkspaceHostIds ||

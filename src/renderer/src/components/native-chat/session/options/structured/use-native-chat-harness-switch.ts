@@ -2,10 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { structuredTargetSelectionsEqual } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
-  AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
-  AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY
-} from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+  useHarnessSwitchAvailability,
+  type NativeChatHarnessSwitchUnavailable,
+  type NativeChatHarnessSwitchUnavailableReason
+} from './use-harness-switch-availability'
+
+export type { NativeChatHarnessSwitchUnavailable, NativeChatHarnessSwitchUnavailableReason }
 import {
   pickedSwitchSummary,
   resolveHarnessSwitchCurrent,
@@ -27,13 +31,6 @@ import {
   queuedAgentSwitch,
   type QueuedMessageCard
 } from '../../../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-
-export type NativeChatHarnessSwitchUnavailableReason = 'host-unsupported' | 'host-unreachable'
-
-export type NativeChatHarnessSwitchUnavailable = {
-  environmentId: string
-  reason: NativeChatHarnessSwitchUnavailableReason
-}
 
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
@@ -65,6 +62,8 @@ export type NativeChatHarnessSwitchControl = {
   targetModelLabel?: string
   /** Why another agent can't be picked here; absent when it can. */
   unavailable?: NativeChatHarnessSwitchUnavailable
+  /** Suppress pre-work switch banners/tooltips when no turn has started yet. */
+  hidePendingSwitchNotice?: boolean
 }
 
 export function useNativeChatHarnessSwitch(args: {
@@ -76,6 +75,7 @@ export function useNativeChatHarnessSwitch(args: {
   worktreeId?: string
   transportEnabled: boolean
   queuedCards?: readonly QueuedMessageCard[]
+  hidePendingSwitchNotice?: boolean
   onSwitched?: () => void
 }): NativeChatHarnessSwitchControl | null {
   const {
@@ -86,33 +86,17 @@ export function useNativeChatHarnessSwitch(args: {
     stagedTargetSelection,
     worktreeId,
     transportEnabled,
-    queuedCards
+    queuedCards,
+    hidePendingSwitchNotice
   } = args
-  // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
-  const remoteCapability = useStructuredAgentSessionHostCapabilityState(
-    target.kind === 'local' ? null : target,
-    AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
-    true
-  )
+  const { released, supported, unavailable } = useHarnessSwitchAvailability(target)
   const stagedTargetCapability = useStructuredAgentSessionHostCapabilityState(
     target.kind === 'local' ? null : target,
     AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
     true
   )
-  const released = isAgentSessionProviderSwitchReleased()
-  const supported = target.kind === 'local' || remoteCapability === 'supported'
   const stagedTargetSupported =
     supported && (target.kind === 'local' || stagedTargetCapability === 'supported')
-  const environmentId = target.kind === 'environment' ? target.environmentId : null
-  const unavailable = useMemo<NativeChatHarnessSwitchUnavailable | undefined>(() => {
-    if (!released || environmentId === null || remoteCapability === 'supported') {
-      return undefined
-    }
-    return {
-      environmentId,
-      reason: remoteCapability === 'unknown' ? 'host-unreachable' : 'host-unsupported'
-    }
-  }, [released, environmentId, remoteCapability])
   // Why the draft: the pick must outlive remounts and restarts until a send carries it.
   const scopeKey = structuredAgentSessionDraftScopeKey(sessionId)
   // Unreleased or unsupported, nothing reads a pick, so typing never wakes this hook.
@@ -265,7 +249,8 @@ export function useNativeChatHarnessSwitch(args: {
         target,
         ...(worktreeId ? { worktreeId } : {}),
         unavailable,
-        switchTo
+        switchTo,
+        ...(hidePendingSwitchNotice ? { hidePendingSwitchNotice: true } : {})
       }
     }
     if (!supported) {
@@ -298,7 +283,8 @@ export function useNativeChatHarnessSwitch(args: {
             pickedTargetSelection: sendableTargetSelection(current),
             targetModelLabel: current.modelLabel
           }
-        : {})
+        : {}),
+      ...(hidePendingSwitchNotice ? { hidePendingSwitchNotice: true } : {})
     }
   }, [
     unavailable,
@@ -313,6 +299,7 @@ export function useNativeChatHarnessSwitch(args: {
     target,
     worktreeId,
     switchTo,
-    transportEnabled
+    transportEnabled,
+    hidePendingSwitchNotice
   ])
 }

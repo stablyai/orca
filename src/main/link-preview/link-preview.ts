@@ -3,8 +3,11 @@ import {
   type LinkPreviewRequest,
   type LinkPreviewResult
 } from '../../shared/browser/link-preview'
+import { MAX_TIMER_DELAY_MS } from '../../shared/concurrency/timer-delay'
+import { unrefTimer } from '../../shared/timers/unref-timer'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { REMOTE_RPC_MAX_CONTENT_BYTES } from '../../shared/remote-runtime/rpc/remote-rpc-content-budget'
+import { withImageFetchSlot } from './link-preview-image-fetch-slots'
 import { fetchLinkPreviewResource } from './link-preview-page-fetch'
 import { decodeHtmlBody, readLinkPreviewMetadata } from './link-preview-page-metadata'
 
@@ -33,12 +36,72 @@ const DOCUMENT_IMAGE_TYPES = new Set([...IMAGE_TYPES, 'image/svg+xml'])
 const UNAVAILABLE: LinkPreviewResult = { kind: 'unavailable' }
 
 type CacheEntry<T> = { promise: Promise<T>; expiresAt: number; bytes: number }
-type Cache<T> = { entries: Map<string, CacheEntry<T>>; bytes: number }
+type Cache<T> = {
+  entries: Map<string, CacheEntry<T>>
+  bytes: number
+  expiryTimer: ReturnType<typeof setTimeout> | null
+  scheduledExpiryAt: number
+}
+const newCache = <T>(): Cache<T> => ({
+  entries: new Map(),
+  bytes: 0,
+  expiryTimer: null,
+  scheduledExpiryAt: Number.POSITIVE_INFINITY
+})
 // Document images get their own budget, so a README's badges never evict chat link previews.
-const pageCache: Cache<LinkPreviewResult> = { entries: new Map(), bytes: 0 }
-const imageCache: Cache<string | null> = { entries: new Map(), bytes: 0 }
+const pageCache = newCache<LinkPreviewResult>()
+const imageCache = newCache<string | null>()
 let lastProxyUrl = ''
 let lastProxyBypass = ''
+
+function clearExpiryTimer<T>(cache: Cache<T>): void {
+  if (cache.expiryTimer !== null) {
+    clearTimeout(cache.expiryTimer)
+    cache.expiryTimer = null
+  }
+  cache.scheduledExpiryAt = Number.POSITIVE_INFINITY
+}
+
+function pruneExpired<T>(cache: Cache<T>, now = Date.now()): void {
+  for (const [key, entry] of cache.entries) {
+    if (entry.expiresAt <= now) {
+      cache.bytes -= entry.bytes
+      cache.entries.delete(key)
+    }
+  }
+  if (cache.entries.size === 0) {
+    cache.bytes = 0
+    clearExpiryTimer(cache)
+  }
+}
+
+function scheduleExpiry<T>(cache: Cache<T>): void {
+  let nextExpiryAt = Number.POSITIVE_INFINITY
+  for (const entry of cache.entries.values()) {
+    if (entry.expiresAt < nextExpiryAt) {
+      nextExpiryAt = entry.expiresAt
+    }
+  }
+  if (!Number.isFinite(nextExpiryAt)) {
+    clearExpiryTimer(cache)
+    return
+  }
+  if (cache.expiryTimer !== null && cache.scheduledExpiryAt <= nextExpiryAt) {
+    return
+  }
+  clearExpiryTimer(cache)
+  cache.scheduledExpiryAt = nextExpiryAt
+  cache.expiryTimer = setTimeout(
+    () => {
+      cache.expiryTimer = null
+      cache.scheduledExpiryAt = Number.POSITIVE_INFINITY
+      pruneExpired(cache)
+      scheduleExpiry(cache)
+    },
+    Math.min(MAX_TIMER_DELAY_MS, Math.max(0, nextExpiryAt - Date.now()))
+  )
+  unrefTimer(cache.expiryTimer)
+}
 
 /** Drops cached previews and images when the proxy settings change, since they decide what loads. */
 function clearCachesOnProxyChange(): void {
@@ -51,6 +114,7 @@ function clearCachesOnProxyChange(): void {
   lastProxyUrl = proxyUrl
   lastProxyBypass = proxyBypass
   for (const cache of [pageCache, imageCache]) {
+    clearExpiryTimer(cache)
     cache.entries.clear()
     cache.bytes = 0
   }
@@ -59,6 +123,10 @@ function clearCachesOnProxyChange(): void {
 function removeCacheEntry<T>(cache: Cache<T>, key: string): void {
   cache.bytes -= cache.entries.get(key)?.bytes ?? 0
   cache.entries.delete(key)
+  if (cache.entries.size === 0) {
+    cache.bytes = 0
+    clearExpiryTimer(cache)
+  }
 }
 
 function evictOldest<T>(cache: Cache<T>, keep: string): void {
@@ -89,13 +157,16 @@ function cachedLoad<T>(
     promise: load().then((value) => {
       const bytes = size(value)
       entry.expiresAt = Date.now() + (bytes === null ? unavailableTtlMs : PAGE_TTL_MS)
-      if (bytes !== null && cache.entries.get(key) === entry) {
-        entry.bytes = bytes
-        cache.bytes += entry.bytes
-        // Re-insert as newest so the budget evicts older entries, not this one.
-        cache.entries.delete(key)
-        cache.entries.set(key, entry)
-        evictOldest(cache, key)
+      if (cache.entries.get(key) === entry) {
+        if (bytes !== null) {
+          entry.bytes = bytes
+          cache.bytes += entry.bytes
+          // Re-insert as newest so the budget evicts older entries, not this one.
+          cache.entries.delete(key)
+          cache.entries.set(key, entry)
+          evictOldest(cache, key)
+        }
+        scheduleExpiry(cache)
       }
       return value
     }),
@@ -145,45 +216,6 @@ export function getLinkPreviewImage(url: string): Promise<string | null> {
     // A failed image is not remembered, so the phone's Retry fetches it again.
     0
   )
-}
-
-// A document with many images queues its fetches instead of opening a socket for each at once.
-const MAX_IMAGE_FETCHES = 6
-let imageFetches = 0
-const waitingImageFetches = new Set<() => void>()
-
-function admitNextImageFetch(): void {
-  if (imageFetches < MAX_IMAGE_FETCHES) {
-    waitingImageFetches.values().next().value?.()
-  }
-}
-
-async function withImageFetchSlot(
-  signal: AbortSignal,
-  fetch: () => Promise<string | null>
-): Promise<string | null> {
-  if (imageFetches >= MAX_IMAGE_FETCHES) {
-    await new Promise<void>((resolve) => {
-      const wake = (): void => {
-        waitingImageFetches.delete(wake)
-        signal.removeEventListener('abort', wake)
-        resolve()
-      }
-      waitingImageFetches.add(wake)
-      signal.addEventListener('abort', wake)
-    })
-  }
-  if (signal.aborted) {
-    admitNextImageFetch()
-    return null
-  }
-  imageFetches += 1
-  try {
-    return await fetch()
-  } finally {
-    imageFetches -= 1
-    admitNextImageFetch()
-  }
 }
 
 function cacheKey(raw: string): string | null {

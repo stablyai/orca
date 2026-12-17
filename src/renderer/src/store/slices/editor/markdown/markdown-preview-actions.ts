@@ -4,7 +4,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import { createUntitledMarkdownFileWithTemplateSelection } from '@/lib/editor/file-operations/create-untitled-markdown'
 import { createUntitledFileInActiveWorkspace } from '../opening/untitled-file-creation'
 import type { OpenFile } from '../types/open-file'
-import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
+import { resolveMarkdownPreviewTarget } from '../file-ids/editor-file-ids'
 import {
   buildEditorActiveResult,
   resolveEditorLinkOpenPlacement
@@ -85,16 +85,12 @@ export function createMarkdownPreviewActions(
           : (file.runtimeEnvironmentId ??
             initialState.settings?.activeRuntimeEnvironmentId?.trim() ??
             undefined)
-      const sourceFileId =
-        options?.sourceFileId ??
-        resolveEditorFileIdForOwner(
-          initialState,
-          file.filePath,
-          file.worktreeId,
-          resolvedRuntimeEnvironmentId,
-          ['edit']
-        )
-      const id = `markdown-preview::${sourceFileId}`
+      const { id, sourceFileId } = resolveMarkdownPreviewTarget(
+        initialState,
+        file,
+        resolvedRuntimeEnvironmentId,
+        options?.sourceFileId
+      )
       // A link open lands where an editor open of the same link would: beside its source, never over it.
       const linkIntent = options?.linkIntent
       const placement = linkIntent
@@ -125,6 +121,7 @@ export function createMarkdownPreviewActions(
       }
       intent.register(id)
       const anchor = options?.anchor || undefined
+      let previewRelativePath = file.relativePath
       set((s) => {
         const existing = s.openFiles.find((openFile) => openFile.id === id)
         // Why: with the source tab closed, a retarget keeps the authority the preview already reads with.
@@ -144,14 +141,18 @@ export function createMarkdownPreviewActions(
         const activeResult = buildEditorActiveResult(s, placementWorkspaceId, id)
 
         if (existing) {
+          const isPathAlias = existing.filePath !== file.filePath
+          const nextFilePath = isPathAlias ? existing.filePath : file.filePath
+          const nextRelativePath = isPathAlias ? existing.relativePath : file.relativePath
+          previewRelativePath = nextRelativePath
           // Why: a fresh grant means the file was re-resolved; cached bytes may predate it.
           const grantChanged =
             terminalArtifactGrantId !== undefined &&
             existing.terminalArtifactGrantId !== terminalArtifactGrantId
           const needsUpdate =
             existing.operationProvenance !== operationProvenance ||
-            existing.relativePath !== file.relativePath ||
-            existing.filePath !== file.filePath ||
+            existing.relativePath !== nextRelativePath ||
+            existing.filePath !== nextFilePath ||
             existing.language !== file.language ||
             existing.externalSshTargetId !== externalSshTargetId ||
             existing.terminalArtifactGrantId !== terminalArtifactGrantId ||
@@ -165,8 +166,8 @@ export function createMarkdownPreviewActions(
                   openFile.id === id
                     ? {
                         ...openFile,
-                        filePath: file.filePath,
-                        relativePath: file.relativePath,
+                        filePath: nextFilePath,
+                        relativePath: nextRelativePath,
                         worktreeId: file.worktreeId,
                         language: file.language,
                         runtimeEnvironmentId,
@@ -224,7 +225,7 @@ export function createMarkdownPreviewActions(
           get(),
           id,
           placementWorkspaceId,
-          `${file.relativePath} (preview)`,
+          `${previewRelativePath} (preview)`,
           'editor',
           false,
           targetGroupId

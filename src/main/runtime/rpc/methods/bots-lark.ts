@@ -158,7 +158,7 @@ export const BOT_LARK_METHODS = [
           return res.status === 'pairing_needed' && res.pairingCode
             ? ok({ status: 'pairing_needed', app: res.app, pairingCode: res.pairingCode })
             : ok({
-                status: res.status === 'pending_admin' ? 'pending_admin' : 'connected',
+                status: res.status === 'pairing_needed' ? 'connected' : res.status,
                 app: res.app
               })
         } catch (error) {
@@ -214,9 +214,14 @@ export const BOT_LARK_METHODS = [
             ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
           })
         const probe = await client.probeAccess()
+        const flags = {
+          ...(probe.appEnabled !== undefined ? { appEnabled: probe.appEnabled } : {}),
+          ...(probe.canSendReplies !== undefined ? { canSendReplies: probe.canSendReplies } : {})
+        }
         if (probe.status !== 'auth_error') {
           await host.updateAppMetadata(appId, {
             groupMsgStatus: probe.groupMsgStatus,
+            ...flags,
             ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
             ...(probe.botName ? { botName: probe.botName } : {})
           })
@@ -235,7 +240,7 @@ export const BOT_LARK_METHODS = [
               .catch(() => undefined)
           }
         }
-        return ok({ status: probe.status, groupMsgStatus: probe.groupMsgStatus })
+        return ok({ status: probe.status, groupMsgStatus: probe.groupMsgStatus, ...flags })
       })
   }),
   defineMethod({
@@ -244,9 +249,7 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkPeople,
     handler: ({ appId, query }, ctx): Promise<ConnectorLarkResult<ConnectorLarkPeopleResult>> =>
-      larkRpc.withHost(ctx, async (host) =>
-        ok({ people: await listLarkCandidatePeople(host, appId, query) })
-      )
+      larkRpc.withHost(ctx, async (host) => ok(await listLarkCandidatePeople(host, appId, query)))
   }),
   defineMethod({
     name: 'bots.lark.disconnect',
