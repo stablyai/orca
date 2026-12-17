@@ -1,3 +1,4 @@
+import type { CodexStateDbPath } from '../foreign-sqlite-reader-protocol'
 import {
   codexStateDbBackfillPendingStateFromStatus,
   readCodexStateDbBackfillStatus
@@ -8,9 +9,14 @@ import type { CodexStateDbBackfillRead } from '../codex-state-db-backfill-result
 export function readCodexStateDbBackfillInWorker(request: {
   codexHomePath: string
   sqliteHomeEnv: string | null
+  stateDbPaths?: CodexStateDbPath[]
   countSessions: boolean
 }): CodexStateDbBackfillRead {
-  const status = readCodexStateDbBackfillStatus(request.codexHomePath, request.sqliteHomeEnv)
+  const status = readCodexStateDbBackfillStatus(
+    request.codexHomePath,
+    request.sqliteHomeEnv,
+    request.stateDbPaths
+  )
   return {
     status,
     pending: request.countSessions

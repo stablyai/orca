@@ -1,3 +1,4 @@
+import { codexStatePaths } from './codex-state-paths'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
@@ -64,21 +65,29 @@ export async function codexGoalsAbsent(
   return directory !== null && sqliteDatabaseAbsent(join(directory, 'goals_1.sqlite'))
 }
 
-export async function codexStateAbsent({
-  codexHomePath,
-  sqliteHomeEnv,
-  countSessions
-}: {
-  codexHomePath: string
-  sqliteHomeEnv: string | null
-  countSessions?: boolean
-}): Promise<boolean> {
+export async function codexStateAbsent(
+  {
+    codexHomePath,
+    sqliteHomeEnv,
+    countSessions
+  }: {
+    codexHomePath: string
+    sqliteHomeEnv: string | null
+    countSessions?: boolean
+  },
+  found?: (paths: ReturnType<typeof codexStatePaths>) => void
+): Promise<boolean> {
   const directory = await codexDatabaseDirectory(codexHomePath, sqliteHomeEnv)
   if (directory === null) {
     return false
   }
   try {
     const entries = await readdir(directory)
+    const paths = codexStatePaths(directory, entries)
+    if (paths.length) {
+      found?.(paths)
+      return false
+    }
     if (entries.some((name) => /^state_\d+\.sqlite(?:-wal|-journal|-shm)?$/i.test(name))) {
       return false
     }
@@ -197,4 +206,15 @@ export async function probeOpenCodeBinderSessions(dbPath: string, cursor: OpenCo
     }
   }
   return undefined
+}
+
+export function codexStateProbe(request: Parameters<typeof codexStateAbsent>[0]) {
+  const result: { stateDbPaths?: ReturnType<typeof codexStatePaths> } = {}
+  return {
+    result,
+    absent: () =>
+      codexStateAbsent(request, (paths) => {
+        result.stateDbPaths = paths
+      })
+  }
 }

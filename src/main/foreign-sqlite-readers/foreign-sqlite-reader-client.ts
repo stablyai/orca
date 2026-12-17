@@ -239,15 +239,15 @@ export class ForeignSqliteReaderClient {
     generation: number
   ): Promise<CodexStateDbBackfillRead | null> {
     // The generation keeps a read started after a forget from joining an older one in flight.
-    const key = JSON.stringify([request, generation])
+    const probe = presence.codexStateProbe(request)
     const lane = parseWslUncPath(request.codexHomePath)
       ? this.codexStateDbBackfillWsl
       : this.codexStateDbBackfillHost
     return lane
       .readWithStatus(
-        key,
-        (id) => ({ id, kind: 'codexStateDbBackfill', ...request }),
-        whenAbsent(() => presence.codexStateAbsent(request), {
+        JSON.stringify([request, generation]),
+        (id) => ({ id, kind: 'codexStateDbBackfill', ...request, ...probe.result }),
+        whenAbsent(probe.absent, {
           status: { kind: 'missing' },
           pending: request.countSessions ? 'not-pending' : null
         })
@@ -262,15 +262,15 @@ export class ForeignSqliteReaderClient {
     threadIds: readonly string[]
   }): Promise<CodexStateDbIndexedThreadsResult | null> {
     // Unique key avoids stringifying large threadId arrays or coalescing distinct heal passes.
-    const key = `${request.codexHomePath}\0${++this.indexedThreadsSeq}`
+    const probe = presence.codexStateProbe(request)
     const lane = parseWslUncPath(request.codexHomePath)
       ? this.codexStateDbIndexedThreadsWsl
       : this.codexStateDbIndexedThreadsHost
     return lane
       .readWithStatus(
-        key,
-        (id) => ({ id, kind: 'codexStateDbIndexedThreads', ...request }),
-        whenAbsent(() => presence.codexStateAbsent(request), { kind: 'missing' })
+        `${request.codexHomePath}\0${++this.indexedThreadsSeq}`,
+        (id) => ({ id, kind: 'codexStateDbIndexedThreads', ...request, ...probe.result }),
+        whenAbsent(probe.absent, { kind: 'missing' })
       )
       .then((result) => (result.ok ? result.value : null))
   }
