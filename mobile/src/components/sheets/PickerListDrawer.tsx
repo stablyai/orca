@@ -35,6 +35,8 @@ type Props<T extends PickerListItem> = {
   renderDetail?: (item: T) => ReactNode
   /** A muted line under the list that says what a pick changes. */
   footnote?: string
+  /** What a screen reader says for a row when its label alone can't tell it from another. */
+  accessibilityLabelFor?: (item: T) => string
 }
 
 export function PickerListDrawer<T extends PickerListItem>({
@@ -49,7 +51,8 @@ export function PickerListDrawer<T extends PickerListItem>({
   renderIcon,
   action,
   renderDetail,
-  footnote
+  footnote,
+  accessibilityLabelFor
 }: Props<T>) {
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
@@ -125,6 +128,7 @@ export function PickerListDrawer<T extends PickerListItem>({
             title={item.label}
             subtitle={item.detail || undefined}
             detail={renderDetail?.(item)}
+            accessibilityLabel={accessibilityLabelFor?.(item)}
             leading={renderIcon ? (renderIcon(item) ?? null) : undefined}
             selected={item.id === selectedId}
             onPress={() => closeThenSelect(item)}

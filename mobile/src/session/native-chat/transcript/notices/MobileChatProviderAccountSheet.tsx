@@ -166,6 +166,7 @@ function MobileChatProviderAccountSheet({
     {
       id: SYSTEM_DEFAULT_ID,
       label: t('accounts.screen.default', 'System default'),
+      detail: undefined,
       usage: readingFor?.(null) ?? null
     },
     ...saved.map((account) => {
@@ -219,6 +220,7 @@ function MobileChatProviderAccountSheet({
       onSelect={select}
       onClose={onClose}
       renderDetail={(item) => <AccountUsageLine limits={item.usage} now={now} />}
+      accessibilityLabelFor={(item) => [item.label, item.detail].filter(Boolean).join(', ')}
       footnote={t(
         'chat.usageLimit.providerAccountsNote',
         'Changes the account for every {{agent}} chat on this computer.',
