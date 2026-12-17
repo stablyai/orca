@@ -4,7 +4,12 @@ import type { Editor } from '@tiptap/react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 export function useRichMarkdownCodeWrap(editor: Editor | null): boolean {
-  const wrap = useAppStoreKey('settings', (settings) => settings?.editorWordWrap !== false)
+  // Numbered code never wraps, so each number stays on its line.
+  const wrap = useAppStoreKey(
+    'settings',
+    (settings) =>
+      settings?.editorWordWrap !== false && settings?.markdownCodeBlockLineNumbers !== true
+  )
   useLayoutEffect(() => {
     if (!wrap && editor && !editor.isDestroyed) {
       const { from, to } = editor.state.selection
