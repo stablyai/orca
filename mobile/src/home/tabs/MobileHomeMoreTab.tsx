@@ -95,12 +95,12 @@ const SPREAD_PT = 1.5
 function MoreIcon({ size, color, active }: HomeTabIconProps) {
   const open = use(MoreMenuOpen)
   const reduceMotion = useReduceMotion()
-  const spread = useSharedValue(open ? 1 : 0)
+  // Reduce Motion keeps the chevrons still.
+  const parted = open && !reduceMotion
+  const spread = useSharedValue(parted ? 1 : 0)
   useEffect(() => {
-    spread.set(
-      withTiming(open ? 1 : 0, { duration: reduceMotion ? 0 : 220, easing: HOME_EASE_OUT })
-    )
-  }, [open, reduceMotion, spread])
+    spread.set(withTiming(parted ? 1 : 0, { duration: 220, easing: HOME_EASE_OUT }))
+  }, [parted, spread])
   const upStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -SPREAD_PT * spread.get() }]
   }))
