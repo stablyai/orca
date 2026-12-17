@@ -18696,6 +18696,7 @@
           "4dedd55efa": "显示空白字符"
         },
         "EditorPanelShell": {
+          "gbkReadOnly": "此文件按 GBK / GB18030 编码只读显示",
           "e2c4dec350": "正在加载编辑器..."
         },
         "EditorViewToggle": {

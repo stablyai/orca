@@ -101,6 +101,7 @@ export function EditorPanelShell({
   onRenameConfirm,
   markdownAnnotationsEnabled
 }: EditorPanelShellProps): JSX.Element {
+  const t = useTranslate()
   const panel = (
     <div ref={panelRef} className="flex flex-col flex-1 min-w-0 min-h-0">
       {shouldShowEditorPanelHeader(activeFile, model.isCombinedDiff) && (
@@ -140,6 +141,11 @@ export function EditorPanelShell({
           createArtifactRequest={createArtifactRequest}
           onReloadFromDisk={onReloadFromDisk}
         />
+      )}
+      {fileContents[activeFile.id]?.readOnlyEncoding && (
+        <div className="border-b border-border px-3 py-1 text-xs text-muted-foreground">
+          {t('auto.components.editor.EditorPanelShell.gbkReadOnly', 'GBK / GB18030 · Read-only')}
+        </div>
       )}
       <Suspense fallback={<EditorLoadingFallback />}>
         <EditorContent

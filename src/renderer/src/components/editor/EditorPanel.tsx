@@ -134,6 +134,7 @@ function EditorPanelInner({
   const isChangesMode =
     requestedChangesMode &&
     !!activeFile &&
+    !fileContents[activeFile.id]?.readOnlyEncoding &&
     !fileContents[activeFile.id]?.isBinary &&
     !fileContents[activeFile.id]?.loadError
   const {
@@ -211,7 +212,7 @@ function EditorPanelInner({
     markdownDefaultViewMode,
     markdownRichModeSizeOverridden,
     isChangesMode,
-    hasGitBaseline: activeFileHasGitBaseline,
+    hasGitBaseline: activeFileHasGitBaseline && !fileContents[activeFile.id]?.readOnlyEncoding,
     canOpenWorkspaceFileBrowser,
     ...customEditors
   })
