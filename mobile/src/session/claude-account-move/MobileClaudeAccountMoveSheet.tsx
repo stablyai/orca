@@ -15,13 +15,19 @@ import {
   type MobileTerminalClaudeAccountMove
 } from './mobile-terminal-claude-account-move'
 
-type LoadedAccounts = { choices: MobileClaudeAccountChoice[]; current: string | undefined }
+type LoadedAccounts = {
+  choices: MobileClaudeAccountChoice[]
+  current: string | undefined
+  sessionId: string | null
+}
 
 /** A move the host refused because Claude is mid-turn; the picker has already closed. */
 type StopRequest = {
   client: RpcClient
   move: MobileTerminalClaudeAccountMove
   choice: MobileClaudeAccountChoice
+  /** The conversation the picker opened on, so Stop and move leaves a newer one alone. */
+  sessionId: string | null
 }
 
 /** Lists the paired computer's Claude accounts with the one its host says the terminal runs on
@@ -60,8 +66,9 @@ export function MobileClaudeAccountMoveSheet({
       ([claude, session]) => {
         if (live) {
           setLoaded({
-            choices: mobileClaudeAccountChoices(claude, session.otherOrganization, t),
-            current: mobileClaudeAccountChoiceOf(session.folder)
+            choices: mobileClaudeAccountChoices(claude, session, t),
+            current: mobileClaudeAccountChoiceOf(session.folder),
+            sessionId: session.sessionId
           })
         }
       },
@@ -87,7 +94,8 @@ export function MobileClaudeAccountMoveSheet({
         request.client,
         request.move,
         request.choice.value,
-        stopWork
+        stopWork,
+        request.sessionId
       )
       if (result.ok) {
         showToast(
@@ -133,8 +141,8 @@ export function MobileClaudeAccountMoveSheet({
         selected={loaded?.current ?? ''}
         onSelect={(value) => {
           const choice = loaded?.choices.find((candidate) => candidate.value === value)
-          if (move && client && choice && value !== loaded?.current) {
-            void runMove({ client, move, choice }, false)
+          if (move && client && loaded && choice && value !== loaded.current) {
+            void runMove({ client, move, choice, sessionId: loaded.sessionId }, false)
           }
         }}
         onClose={() => {
