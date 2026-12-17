@@ -18,7 +18,8 @@ import {
   removeMissingWorktreeRegistration
 } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
+import { readCompanionRemovalBlocker, removeCompanionCheckout } from './companion-checkout-removal'
+import { runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
   assertRealTaskFolderRoot,
@@ -104,6 +105,7 @@ export async function assertCompanionMembersCleanForRemoval(args: {
   }
   const normalizedAnchor = args.anchorCheckoutPath ? path.resolve(args.anchorCheckoutPath) : null
   const dirtyMembers: string[] = []
+  const submoduleWorkMembers: string[] = []
   const unreadableMembers: string[] = []
   for (const member of args.members) {
     if (
@@ -116,18 +118,23 @@ export async function assertCompanionMembersCleanForRemoval(args: {
       unreadableMembers.push(member.displayName)
       continue
     }
-    try {
-      const dirty = await isTaskFolderGitDirty(member.checkoutPath)
-      if (dirty) {
-        dirtyMembers.push(member.displayName)
-      }
-    } catch {
+    const blocker = await readCompanionRemovalBlocker(member.checkoutPath)
+    if (blocker === 'dirty') {
+      dirtyMembers.push(member.displayName)
+    } else if (blocker === 'submodule-work') {
+      submoduleWorkMembers.push(member.displayName)
+    } else if (blocker === 'unreadable') {
       unreadableMembers.push(member.displayName)
     }
   }
   if (dirtyMembers.length > 0) {
     throw new Error(
       `Companion repositories have uncommitted changes: ${dirtyMembers.join(', ')}. Commit or stash changes, or force-remove the workspace.`
+    )
+  }
+  if (submoduleWorkMembers.length > 0) {
+    throw new Error(
+      `Companion repositories have submodules that may hold the only copy of commits, stashes or ignored files: ${submoduleWorkMembers.join(', ')}. Push or remove that work, or force-remove the workspace.`
     )
   }
   if (unreadableMembers.length > 0) {
@@ -214,10 +221,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
           checkedOutBranch = await getGitCurrentBranchName(async (gitArgs) => ({
             stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
           }))
-          const removeArgs = args.force
-            ? ['worktree', 'remove', '--force', '--', member.checkoutPath]
-            : ['worktree', 'remove', '--', member.checkoutPath]
-          await runTaskFolderGit(member.sourcePath, removeArgs)
+          await removeCompanionCheckout(member, args.force === true)
         } else if (!args.force) {
           // A moved checkout can still depend on its original registration and index.
           throw new Error('Missing companion checkout')
