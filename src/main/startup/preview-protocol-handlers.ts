@@ -2,10 +2,9 @@ import { protocol } from 'electron'
 import { CONNECTOR_AVATAR_SCHEME } from '../../shared/connector-avatar-scheme'
 import { MEDIA_PREVIEW_SCHEME } from '../../shared/file-preview/media-preview-scheme'
 import { JIRA_IMAGE_SCHEME } from '../../shared/jira/jira-attachment-image'
-import { installDocPreviewProtocolHandler } from '../browser/document-preview/doc-preview-protocol'
 import type { JiraAttachmentImageReader } from '../jira/attachments/image-protocol'
 
-/** The protocol-scoped preview handlers, which must exist before any webview attaches. */
+/** Default-session preview schemes; DOC_PREVIEW_SCHEME registers lazily on first preview grant/attach. */
 export function installPreviewProtocolHandlers(readJiraImage?: JiraAttachmentImageReader): void {
   protocol.handle(MEDIA_PREVIEW_SCHEME, async (request) => {
     const { handleMediaPreviewRequest } = await import('../media/media-preview-protocol')
@@ -20,5 +19,4 @@ export function installPreviewProtocolHandlers(readJiraImage?: JiraAttachmentIma
       await import('../connector-avatars/connector-avatar-protocol')
     return handleConnectorAvatarRequest(request)
   })
-  installDocPreviewProtocolHandler()
 }

@@ -4,16 +4,19 @@ import * as fs from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { removeAgyLoginFromAppDataDir } from './agy-login-copy'
-import { AGY_NO_LOGIN_MARKER } from './agy-stranded-login'
-import { AGY_UNIFIED_SESSION_FLAG } from './agy-unified-session'
+import {
+  ANTIGRAVITY_PLUGIN_BIN_DIR,
+  isAntigravityPluginBinBackup,
+  isCanonicalPluginBinAliasedInSlot
+} from './antigravity-plugin-bin'
 import {
   antigravitySessionSlotDir,
   resolveAntigravitySessionSlot,
   withAntigravitySlotTurn
 } from './antigravity-session-store'
+import { isAgyLoginArtifactFileName } from './native-credential-slot'
 
 const MCP_TOKENS_FILE = 'mcp_oauth_tokens.json'
-const AGY_LOGIN_TOKEN_PREFIX = 'antigravity-oauth-token'
 
 const hasCode = (e: unknown, ...c: readonly string[]) =>
   typeof e === 'object' && e !== null && 'code' in e && c.includes(String(e.code))
@@ -41,7 +44,8 @@ function antigravitySlotDirsForSession(
  *  Returns true only when at least one file or folder was removed. */
 export function stripAntigravitySessionSlotDir(
   slotDir: string,
-  userHome = homedir()
+  userHome = homedir(),
+  dataDir?: string
 ): Promise<boolean> {
   return withAntigravitySlotTurn(slotDir, async () => {
     const rootStat = await lstatSafe(slotDir)
@@ -55,18 +59,41 @@ export function stripAntigravitySessionSlotDir(
     if (!names) {
       return false
     }
-    const hasLoginToken = names.some(
-      (n) =>
-        n === AGY_LOGIN_TOKEN_PREFIX ||
-        n === AGY_UNIFIED_SESSION_FLAG ||
-        (n.startsWith(`${AGY_LOGIN_TOKEN_PREFIX}.`) && n !== AGY_NO_LOGIN_MARKER)
-    )
+    const hasLoginToken = names.some(isAgyLoginArtifactFileName)
     // Only strip mcp_oauth_tokens.json when linked to canonical; preserve standalone slot-local copies.
     const mcpPath = join(slotDir, MCP_TOKENS_FILE)
     const mcpStat = names.includes(MCP_TOKENS_FILE) ? await lstatSafe(mcpPath) : null
     const stripMcp = Boolean(mcpStat && (mcpStat.isSymbolicLink() || mcpStat.nlink > 1))
     const hasBin = names.includes('bin')
-    if (!hasLoginToken && !stripMcp && !hasBin) {
+    const pluginBinPath = join(slotDir, ANTIGRAVITY_PLUGIN_BIN_DIR)
+    const pluginBinStat = names.includes(ANTIGRAVITY_PLUGIN_BIN_DIR)
+      ? await lstatSafe(pluginBinPath)
+      : null
+    // Strip slot-local plugin_bin copies from older builds or link fallbacks, keeping shared links
+    // and any real directory that canonical plugin_bin aliases into.
+    const stripPluginBin = Boolean(
+      pluginBinStat &&
+      !pluginBinStat.isSymbolicLink() &&
+      !(await isCanonicalPluginBinAliasedInSlot(pluginBinPath, userHome, dataDir))
+    )
+    const pluginBinBackups: string[] = []
+    for (const name of names) {
+      if (!isAntigravityPluginBinBackup(name)) {
+        continue
+      }
+      const backupPath = join(slotDir, name)
+      const st = await lstatSafe(backupPath)
+      if (st && !st.isSymbolicLink()) {
+        pluginBinBackups.push(backupPath)
+      }
+    }
+    if (
+      !hasLoginToken &&
+      !stripMcp &&
+      !hasBin &&
+      !stripPluginBin &&
+      pluginBinBackups.length === 0
+    ) {
       return false
     }
     // Secrets go first so a locked bin/ on Windows still leaves no credentials behind.
@@ -79,6 +106,12 @@ export function stripAntigravitySessionSlotDir(
     if (hasBin) {
       await fs.rm(join(slotDir, 'bin'), { recursive: true, force: true, maxRetries: 3 })
     }
+    if (stripPluginBin) {
+      await fs.rm(pluginBinPath, { recursive: true, force: true, maxRetries: 3 })
+    }
+    for (const backupPath of pluginBinBackups) {
+      await fs.rm(backupPath, { recursive: true, force: true, maxRetries: 3 })
+    }
     return true
   })
 }
@@ -90,7 +123,7 @@ export async function stripAntigravitySessionSlot(
 ): Promise<boolean> {
   let stripped = false
   for (const dir of antigravitySlotDirsForSession(dataDir, sessionId, options)) {
-    if (await stripAntigravitySessionSlotDir(dir, options?.userHome)) {
+    if (await stripAntigravitySessionSlotDir(dir, options?.userHome, dataDir)) {
       stripped = true
     }
   }

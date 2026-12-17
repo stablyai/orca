@@ -67,6 +67,8 @@ export const AGENT_SESSION_SEND_ANSWERS_PROOF_RUNTIME_CAPABILITY =
 export const AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY =
   'agent-session.queued-messages.v2' as const
 export const AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY = 'agent-session.queue-batch.v1' as const
+export const AGENT_SESSION_QUEUE_BATCH_LIVE_RUNTIME_CAPABILITY =
+  'agent-session.queue-batch-live.v1' as const
 // Advertise in-place update/edit holds separately from mid-turn queueing: kept/mail cards remain editable while queueing is off. Never fall back to copy/delete.
 export const AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY =
   'agent-session.queued-message-edit.v1' as const
@@ -180,6 +182,10 @@ export const AGENT_SESSION_PR_EVENTS_RUNTIME_CAPABILITY = 'agent-session.pr-even
 // The host takes targetSelection on agentSession.send. v1 named the removed agentSession.switchProvider RPC; never advertise it.
 export const AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY = 'agent-session.switch-provider.v2' as const
 
+// The host persists a passive staged next-turn target via agentSession.setTargetSelection and mirrors it on status summaries.
+export const AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY =
+  'agent-session.staged-target-selection.v1' as const
+
 export const AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY =
   'agent-session.picked-agent-commands.v1' as const
 
@@ -208,6 +214,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_SEND_ANSWERS_PROOF_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY,
+    AGENT_SESSION_QUEUE_BATCH_LIVE_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY,
@@ -252,7 +259,11 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
     AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
     ...(isAgentSessionProviderSwitchReleased()
-      ? [AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY, AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY]
+      ? [
+          AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
+          AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
+          AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY
+        ]
       : []),
     ...AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES
   ] as const)()

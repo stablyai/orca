@@ -22,7 +22,7 @@ import {
 } from '../../window/bot-dock-window'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
-import { getTrustedUIRendererWindow, isTrustedUIRenderer } from '../ui'
+import { mainWindow as getMainWindow, senderIs } from '../../window/app-window-registry'
 import { BOT_DOCK_IPC_CHANNELS } from './bot-dock-channels'
 
 function sideOf(store: Store): BotDockSide {
@@ -51,19 +51,19 @@ export function registerBotDockHandlers(store: Store, ipc: IpcHandleRegistrar = 
   ipc.handle('botDock:supported', (): boolean => isBotDockSupported())
 
   ipc.handle('botDock:open', (event): void => {
-    if (isTrustedUIRenderer(event.sender) && isEnabled(store)) {
+    if (senderIs(event.sender, 'main') && isEnabled(store)) {
       openBotDock(sideOf(store))
     }
   })
 
   ipc.handle('botDock:close', (event): void => {
-    if (isTrustedUIRenderer(event.sender)) {
+    if (senderIs(event.sender, 'main')) {
       closeBotDock()
     }
   })
 
   ipc.handle('botDock:publishSnapshot', (event, raw: unknown): void => {
-    if (!isTrustedUIRenderer(event.sender) || !isEnabled(store)) {
+    if (!senderIs(event.sender, 'main') || !isEnabled(store)) {
       return
     }
     const snapshot = admitBotDockSnapshot(raw)
@@ -75,7 +75,7 @@ export function registerBotDockHandlers(store: Store, ipc: IpcHandleRegistrar = 
   })
 
   ipc.handle('botDock:publishPictures', (event, raw: unknown): void => {
-    if (!isTrustedUIRenderer(event.sender) || !isEnabled(store)) {
+    if (!senderIs(event.sender, 'main') || !isEnabled(store)) {
       return
     }
     const pictures = admitBotDockPictures(raw)
@@ -104,7 +104,7 @@ export function registerBotDockHandlers(store: Store, ipc: IpcHandleRegistrar = 
     if (!isBotDockRenderer(event.sender) || !isEnabled(store) || !request) {
       return
     }
-    const mainWindow = getTrustedUIRendererWindow()
+    const mainWindow = getMainWindow()
     if (!mainWindow) {
       return
     }

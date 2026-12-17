@@ -18,7 +18,8 @@ export async function refreshCurrentOrcaProfileAuth(
   userDataPath: string
 ): Promise<RefreshCurrentOrcaProfileAuthResult> {
   const active = ensureActiveOrcaProfile(userDataPath)
-  const auth = () => getOrcaProfileAuthStatusFromProfile(active, userDataPath)
+  const auth = () =>
+    getOrcaProfileAuthStatusFromProfile(ensureActiveOrcaProfile(userDataPath), userDataPath)
   if (!active.profile.cloud) {
     return { status: 'local', auth: auth() }
   }
@@ -83,10 +84,7 @@ export async function refreshCurrentOrcaProfileAuth(
     }
     return {
       status: 'refreshed',
-      auth: getOrcaProfileAuthStatusFromProfile(
-        ensureActiveOrcaProfile(userDataPath),
-        userDataPath
-      ),
+      auth: auth(),
       activeProfileId: list.activeProfileId,
       profiles: list.profiles
     }

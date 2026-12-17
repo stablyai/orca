@@ -169,6 +169,9 @@ export function createAgentSessionCurrentRequestsReader(args: {
       desired = marker
       void pump()
     },
+    retryNow(): void {
+      retry.retryNow()
+    },
     invalidate(): void {
       generation += 1
       desired = undefined

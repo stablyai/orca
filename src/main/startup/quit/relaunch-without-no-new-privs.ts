@@ -1,7 +1,10 @@
 import { spawnProcess } from '@orca/process-host'
 import { app } from 'electron'
 import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
-import { FD_CLOSING_EXEC_ARGS } from '../../daemon/launch/daemon-fd-closing-exec'
+import {
+  envWithoutNodeChannelFd,
+  FD_CLOSING_EXEC_ARGS
+} from '../../daemon/launch/daemon-fd-closing-exec'
 import { packagedLinuxProviderExecPath } from '../../provider-process/provider-exec-path'
 import { envWithoutAppImageRuntime } from '../../pty/shell-startup/appimage-terminal-env'
 
@@ -65,7 +68,7 @@ function spawnRelaunchHelper(command: string[], env: NodeJS.ProcessEnv): boolean
       ],
       detached: true,
       stdio: ['pipe', 'ignore', 'ignore'],
-      env
+      env: envWithoutNodeChannelFd(env)
     })
     // An async spawn failure leaves pid undefined, which already reports false.
     helper.once('error', () => {})

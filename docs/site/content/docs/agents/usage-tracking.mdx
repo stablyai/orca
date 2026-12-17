@@ -13,6 +13,7 @@ Antigravity usage is read via `agy -p /usage` (requires `agy` 1.1.11 or newer) a
 - Time to reset for 5-hour, daily, weekly, and Claude Fable weekly windows (where applicable).
 - A warning chip when you cross 80% of a limit.
 - Provider credit balances when the provider reports one — Claude usage credits, OpenCode Zen balance, and Codex credits — alongside the usage limits. A provider that returns no balance reads as unavailable rather than zero.
+- Today's estimated spend for supported API-key logins, when usage tracking is enabled in **Settings → Stats & Usage**. Claude and Codex logins on WSL are excluded. If today's usage has no known price, the chip can show tokens instead.
 
 ## How it works
 
@@ -46,7 +47,7 @@ When polling is enabled, Orca uses the token from your existing Claude Code logi
 
 The status bar always reflects the _active_ account. Other configured accounts are visible in the account switcher with their own usage.
 
-When **Switch accounts automatically** is on, a confirmed limit can move an eligible Codex terminal or worker to the next saved account on that host. Orca waits for the current turn to finish before restarting the session on the selected account; the chat shows **Switching accounts automatically** while it works. Manual account changes still follow the provider's normal restart rules.
+When **Switch accounts automatically** is on, a confirmed limit can move an eligible Codex chat, terminal or worker to the next saved account on that host. A Codex chat limit card offers **Auto-switch** when an eligible alternative is saved; turning it on resumes the chat and enables automatic switching. Orca waits for the current turn to finish before restarting the session on the selected account; the chat shows **Switching accounts automatically** while it works. Manual account changes still follow the provider's normal restart rules.
 
 ## Usage roster
 

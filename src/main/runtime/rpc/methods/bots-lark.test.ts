@@ -531,7 +531,7 @@ describe('BOT_LARK_METHODS', () => {
     const peopleRes = await callMethod('bots.lark.people', { appId: APP_ID, query: 'dan' }, ctx)
     expect(peopleRes).toEqual({
       ok: true,
-      value: { people: [{ openId: 'ou_daniel', name: 'Daniel Cho' }] }
+      value: { people: [{ openId: 'ou_daniel', name: 'Daniel Cho' }], groups: [], complete: true }
     })
 
     // checkApproval does not overwrite groupMsgStatus on auth_error.
@@ -542,15 +542,37 @@ describe('BOT_LARK_METHODS', () => {
     await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)
     expect((await store.getApp(APP_ID))?.groupMsgStatus).toBe('pending_admin')
 
+    // checkApproval persists appEnabled: false with downgrade-safe groupMsgStatus: 'pending_admin'.
     vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValueOnce({
-      status: 'connected',
-      groupMsgStatus: 'active',
+      status: 'pending_enable',
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false,
       botOpenId: 'ou_bot_scout',
       botName: 'Scout'
     })
     expect(await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)).toEqual({
       ok: true,
-      value: { status: 'connected', groupMsgStatus: 'active' }
+      value: { status: 'pending_enable', groupMsgStatus: 'pending_admin', appEnabled: false }
+    })
+    expect(await store.getApp(APP_ID)).toMatchObject({
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
+    })
+
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValueOnce({
+      status: 'connected',
+      groupMsgStatus: 'active',
+      appEnabled: true,
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    expect(await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)).toEqual({
+      ok: true,
+      value: { status: 'connected', groupMsgStatus: 'active', appEnabled: true }
+    })
+    expect(await store.getApp(APP_ID)).toMatchObject({
+      groupMsgStatus: 'active',
+      appEnabled: true
     })
 
     const diagRes = await callMethod<{ ok: boolean; value?: { json: string } }>(

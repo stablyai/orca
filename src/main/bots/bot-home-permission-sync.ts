@@ -1,10 +1,4 @@
 // Carry a bot's Permissions choice into its existing Home chats, through the composer pill's own path.
-import {
-  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  newChatPermissionMode,
-  newChatPermissionModeForSettings
-} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { Bot } from '../../shared/bot-types'
 import type { BotHomeFollowChanges } from './bot-controller-store'
 import { botHomes } from '../../shared/bots/bot-home-of'
@@ -15,8 +9,6 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
-import { requireStructuredHost } from './bot-structured-host'
 
 type HomePermissionRuntime = Pick<
   OrcaRuntimeService,
@@ -63,18 +55,20 @@ async function applyBotHomePermission(
     ? { entries: {} }
     : { replace: true, entries: {} }
   try {
-    const mode = bot.permissionMode
-      ? newChatPermissionMode(bot.agent, bot.permissionMode)
-      : newChatPermissionModeForSettings(bot.agent, runtime.requireStore().getSettings())
-    if (!mode) {
-      return changes
-    }
+    const settings = bot.permissionMode ? null : runtime.requireStore().getSettings()
     const host: StructuredAgentSessionHost | null = followOnly
       ? getStructuredAgentSessionHost()
-      : await requireStructuredHost(runtime)
+      : await (await import('./bot-structured-host')).requireStructuredHost(runtime)
     if (!host || host.deps.store.readOnly) {
       return changes
     }
+    const [
+      { newChatPermissionMode, newChatPermissionModeForSettings },
+      { resolveCompatiblePermissionMode }
+    ] = await Promise.all([
+      import('../../shared/agent-launch/permissions/agent-chat-permission-mode'),
+      import('../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff')
+    ])
     const { store } = host.deps
     for (const { sessionId } of botHomes(bot)) {
       const record =
@@ -82,11 +76,21 @@ async function applyBotHomePermission(
           ? null
           : store.getRecord(sessionId)
       const entry = followOnly ? bot.homePermissionFollowed?.[sessionId] : undefined
-      if (record?.provider !== bot.agent || entry === 'picked') {
+      if (!record || entry === 'picked') {
         continue
       }
-      // On a mode Orca didn't give it: picked in that chat, so it keeps it.
-      if (entry !== undefined && record.permissionMode !== entry) {
+      const mode = bot.permissionMode
+        ? newChatPermissionMode(record.provider, bot.permissionMode)
+        : newChatPermissionModeForSettings(record.provider, settings)
+      if (!mode) {
+        continue
+      }
+      // On a mode Orca didn't give it (allowing provider-handoff conversion): picked in that chat, so it keeps it.
+      const expected =
+        entry !== undefined
+          ? (resolveCompatiblePermissionMode(record.provider, undefined, entry) ?? entry)
+          : undefined
+      if (expected !== undefined && record.permissionMode !== expected) {
         changes.entries[sessionId] = 'picked'
         continue
       }
@@ -118,6 +122,15 @@ async function setHomeMode(
   record: { lease: { runtimeFence: number | null } },
   mode: string
 ): Promise<boolean> {
+  const [
+    { AGENT_CHAT_PERMISSION_MODE_OPTION_ID },
+    { computeAgentSessionPayloadFingerprint },
+    { mintAgentSessionOperationId }
+  ] = await Promise.all([
+    import('../../shared/agent-launch/permissions/agent-chat-permission-mode'),
+    import('../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'),
+    import('../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id')
+  ])
   const fields = { key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID, value: mode }
   const result = await host.mutations
     .setOption(
