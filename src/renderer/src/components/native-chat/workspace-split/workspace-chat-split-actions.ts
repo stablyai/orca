@@ -54,7 +54,7 @@ export function removeWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry)
   }
   const remaining = entries.filter((_, paneIndex) => paneIndex !== index)
   if (entries[index]!.isFocusedGroup) {
-    focusWorkspaceChatSplitPane(remaining[Math.min(index, remaining.length - 1)]!)
+    focusWorkspaceChatSplitPane(remaining[Math.min(index, remaining.length - 1)]!, 'focus-only')
     if (useWorkspaceChatSplitStore.getState().split !== split) {
       return
     }
@@ -67,7 +67,10 @@ export function removeWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry)
   })
 }
 
-export function focusWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry): void {
+export function focusWorkspaceChatSplitPane(
+  entry: ShownNativeChatSurfaceEntry,
+  navigationIntent?: 'focus-only'
+): void {
   const state = useAppStore.getState()
   const current = selectedWorkspaceChat(state, entry.worktreeId)
   if (current?.tabId !== entry.tab.id || current.owner !== entry.owner) {
@@ -82,6 +85,7 @@ export function focusWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry):
     }
     const activated = activateAndRevealWorkspace(entry.worktreeId, {
       executionHostId: host.id,
+      navigationIntent,
       providesInitialSurface: true,
       revealInSidebar: false
     })

@@ -76,14 +76,17 @@ export function activateAndRevealWorktreeWithOutcome(
     state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
     state.activeView === 'terminal'
 
+  const navigationIntent = opts?.navigationIntent
+  const focusOnly = navigationIntent === 'focus-only'
   const activated = state.setActiveWorktree(worktreeId, opts?.executionHostId, {
     ...buildActivationStateTransition(state, worktreeId, {
       repoId: wt.repoId,
       // Why: Cmd+J focus recency (docs/cmd-j-empty-query-ordering.md); a plain reselect must not restamp it.
-      stampsVisit: !isPlainAlreadyActiveTerminal,
+      stampsVisit: !focusOnly && !isPlainAlreadyActiveTerminal,
       nextHostId: opts?.executionHostId ?? null
     }),
-    ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {})
+    ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {}),
+    focusOnly
   })
   if (activated === false) {
     return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
@@ -92,7 +95,10 @@ export function activateAndRevealWorktreeWithOutcome(
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }
-  noteUserWorkspaceOpen(worktreeId, opts?.navigationIntent)
+  if (focusOnly) {
+    return { opened: { primaryTabId: null } }
+  }
+  noteUserWorkspaceOpen(worktreeId, navigationIntent)
   const postActivationState = useAppStore.getState()
   const ownerRuntimeEnvironmentId =
     opts && 'runtimeEnvironmentId' in opts
