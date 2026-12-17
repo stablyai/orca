@@ -7,7 +7,7 @@
 // sent with (src/shared/bots/bot-item-held-answers). Box words with no line named post at once and
 // take the picks along. What each send answers is kept on its pending entry
 // (`intent`), so its lines show as sent and can't be sent twice, whatever its words.
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { botItemAskedIntent, useBotItemAnswerSend } from './bot-item-answer-sent'
 import { useBotItemSkippedLines } from './use-bot-item-skipped-lines'
@@ -42,6 +42,7 @@ import type { BotItemPendingComment } from '../../../../../shared/bots/bot-item-
 import { botItemSentAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
 import { botItemCommentDraftScope, botItemReplyTargetDrafts } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope, useBotItemHeldAnswers } from './bot-item-held-answers'
+import { useBotItemReopenedLine } from './bot-item-other-drafts'
 import type {
   BotItemQuestionSteps,
   BotItemQuickReplyActions,
@@ -81,14 +82,14 @@ export function useBotItemQuestionSteps(
   const shape = waiting?.shape ?? NO_ASK
   // One question, or one in prose: the box names it until its × closes.
   const oneLine = waiting ? null : botItemWaitingLine(item, events)
+  const boxScope = botItemCommentDraftScope(bot, item.uid)
   const heldScope = botItemHeldAnswersScope(bot, item.uid, askId)
-  const { held, hold } = useBotItemHeldAnswers(heldScope, shape)
+  const { held, hold } = useBotItemHeldAnswers(heldScope, shape, boxScope)
   const sent = botItemSentAnswers(pending)
   const sending = (waiting && sent.get(askId)) || null
   const skipping = pending.find(
     (entry) => entry.intent?.askId === askId && !entry.failed && entry.skipped?.length
   )?.skipped
-  const boxScope = botItemCommentDraftScope(bot, item.uid)
   const subscribeBox = useCallback(
     (listener: () => void) => subscribeToNativeChatComposerDraft(boxScope, listener),
     [boxScope]
@@ -109,9 +110,10 @@ export function useBotItemQuestionSteps(
   )
   // A line another client answered meanwhile keeps that answer; its pick is dropped.
   const picks = shape.decisions.map((_, at) => (lines.includes(at) ? (held[at] ?? null) : null))
-  const [reopenedAt, setReopenedAt] = useState<{ askId: string; index: number } | null>(null)
-  const reopened = reopenedAt?.askId === askId && picks[reopenedAt.index] ? reopenedAt.index : null
-  const { skipped, setSkipped, canSkip } = useBotItemSkippedLines(bot, askId, lines, picks)
+  // The line Change reopened, else one whose Other… words were edited since: open past a remount too.
+  const [reopened, setReopenedAt, settle] = useBotItemReopenedLine(bot, item, askId, shape, picks)
+  const skippedState = useBotItemSkippedLines(bot, item.uid, askId, shape, lines, picks)
+  const { skipped, setSkipped, canSkip } = skippedState
   const eligible = (index: number): boolean =>
     lines.includes(index) && !skipped.includes(index) && (!picks[index] || index === reopened)
   // The line the box's draft answers, taken when its first words arrived (typed, pasted, dictated or
@@ -275,10 +277,8 @@ export function useBotItemQuestionSteps(
           return over
         }
         target.release()
-        // Another line reopened still waits for its own new answer.
-        if (line === reopened) {
-          setReopenedAt(null)
-        }
+        // Its line folds to the box's words, over any Other… words; another reopened line still waits.
+        settle(line)
       } else if (picks.some(Boolean)) {
         // The picks name their lines; the words ride along answering none.
         const comment = botItemHeldAnswersComment(shape, picks, answer)

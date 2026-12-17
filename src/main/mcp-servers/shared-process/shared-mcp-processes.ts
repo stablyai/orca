@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, resolve as resolvePath } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dropInheritedOrcaIdentityEnv } from '../../ipc/pty/host-env/inherited-orca-identity-env'
+import { removeAppImageRuntimeEnv } from '../../pty/shell-startup/appimage-terminal-env'
 import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
 import {
   hostShellEnvironment,
@@ -67,8 +68,7 @@ export type SharedMcpProcessRequest = {
   body: Buffer | undefined
   /** The relay's cut: the token was revoked, or the relay closed. */
   signal?: AbortSignal
-  /** Normalize `tools/list` array schemas without `items` (Antigravity / Gemini compatibility). */
-  normalizeArrayItems?: boolean
+  normalizeForAntigravity?: boolean
 }
 
 /** Where the server comes from and how its launch is built: the host list and the login shell. */
@@ -92,8 +92,9 @@ export async function prepareMcpCommandLaunch(
     shellEnv: await hostShellEnvironment(),
     policy: { inheritAll: true, names: [] }
   })
-  // It serves every session, so it carries none's identity.
+  // It serves every session, so it carries none's identity or AppImage mount environment.
   dropInheritedOrcaIdentityEnv(env)
+  removeAppImageRuntimeEnv(env)
   // Case-insensitive on Windows, so the server's `Path` replaces the shell's `PATH`.
   const withServer = overlayEnvironmentVariables(env, server.env ?? {}, process.platform)
   const expanded =
@@ -154,7 +155,7 @@ export class SharedMcpProcesses {
 
   /** False when the child stopped before it could answer an initialize. */
   private async handleOnce(
-    { folder, serverId, req, res, body, normalizeArrayItems }: SharedMcpProcessRequest,
+    { folder, serverId, req, res, body, normalizeForAntigravity }: SharedMcpProcessRequest,
     parsed: unknown
   ): Promise<boolean> {
     const key = `${folder}\0${serverId}`
@@ -194,7 +195,7 @@ export class SharedMcpProcesses {
       process = this.start(key, server, fingerprint, SharedMcpProcess)
     }
     try {
-      return await process.handle(req, res, parsed, normalizeArrayItems)
+      return await process.handle(req, res, parsed, normalizeForAntigravity)
     } catch (error) {
       if (error instanceof SharedMcpStartFailed) {
         // Every agent waiting on that start lands here; the first records it. One a newer start

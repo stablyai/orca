@@ -21,7 +21,8 @@ jobs:
   update:
     # Badge updates belong to the upstream repository.
     if: github.repository == 'stablyai/orca'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
     steps:
       - name: Generate badge update token
         id: app-token
@@ -38,6 +39,11 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: main
+          filter: blob:none
+          sparse-checkout: |
+            /.github/scripts/render-readme-downloads-badge.mjs
+            /docs/assets/readme-downloads.svg
+          sparse-checkout-cone-mode: false
           token: ${{ steps.app-token.outputs.token }}
 
       - name: Render downloads badge

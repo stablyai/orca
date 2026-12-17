@@ -3,16 +3,19 @@
 import { homedir } from 'node:os'
 import { isAbsolute, resolve } from 'node:path'
 import type { BotToolServer } from '../../../shared/bot-tools'
+import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
 import {
   findAgentExecutableIndex,
   isAgentExecutableToken,
   withArgsAfterAgentExecutable,
+  withArgsBeforeAgentTerminator,
   type UnwrappedAgentCommandSlice
 } from '../../../shared/agent-launch/startup/agent-executable-args'
 import {
   quoteStartupArg,
   type AgentStartupShell
 } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { withClaudeResumeFolderEnv } from '../../../shared/agent-launch/startup/claude-resume-folder'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { cmdShimmedCommand } from '../../bots/bot-tools-claude'
 import {
@@ -20,6 +23,7 @@ import {
   CLAUDE_MCP_CONFIG_FLAG,
   claudeCliFlagSupport
 } from '../../claude/cli-capabilities/claude-cli-flag-support'
+import { isClaudeSideloadingRefused } from '../../claude/configuration/claude-sideload-policy'
 import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
 import { RELAY_AUTHORIZATION } from './codex-terminal-mcp-args'
 import {
@@ -159,29 +163,36 @@ export function launchFileBasename(path: string | null): string | undefined {
   return path?.split(/[\\/]/).pop() || undefined
 }
 
+/** `args` after the executable (or `subcommand`), or with `beforeTerminatorOf` after the launch's
+ *  own args, before that agent's `--`. */
 export function withArgs(
   launch: TerminalMcpLaunch,
   executables: readonly string[],
   args: readonly string[],
-  subcommand?: string
+  subcommand?: string,
+  beforeTerminatorOf?: AgentType
 ): string | null {
-  return withArgsAfterAgentExecutable(
-    launch.command,
-    launch.shell,
-    (tokens, shell) =>
-      findAgentExecutableIndex(tokens, shell, (token) =>
-        isAgentExecutableToken(token, executables)
-      ),
-    args.map((arg) => ` ${quoteStartupArg(arg, launch.shell)}`).join(''),
-    subcommand
-  )
+  const findIndex = (tokens: readonly string[], shell: AgentStartupShell): number =>
+    findAgentExecutableIndex(tokens, shell, (token) => isAgentExecutableToken(token, executables))
+  const quotedArgs = args.map((arg) => ` ${quoteStartupArg(arg, launch.shell)}`).join('')
+  return beforeTerminatorOf
+    ? withArgsBeforeAgentTerminator(
+        launch.command,
+        launch.shell,
+        findIndex,
+        quotedArgs,
+        beforeTerminatorOf,
+        subcommand
+      )
+    : withArgsAfterAgentExecutable(launch.command, launch.shell, findIndex, quotedArgs, subcommand)
 }
 
 export const NOT_PLAIN = 'its launch command isn’t a plain call of the CLI'
 
-/** The env the CLI will run with: process env overlaid by launch env, with `envToDelete` removed. */
+/** The env the CLI will run with: process env overlaid by launch env, with `envToDelete` removed,
+ *  then the resume folder its command gives `claude`. */
 export function effectiveLaunchEnv(
-  launch: Pick<TerminalMcpLaunch, 'env' | 'envToDelete'>
+  launch: Pick<TerminalMcpLaunch, 'env' | 'envToDelete' | 'command' | 'shell'>
 ): Record<string, string> {
   const base: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) {
@@ -204,7 +215,7 @@ export function effectiveLaunchEnv(
       }
     }
   }
-  return merged
+  return withClaudeResumeFolderEnv(merged, launch.command, launch.shell)
 }
 
 /** A skip unless the CLI meets `requirement`; agent-wide only when it's proven too old. */
@@ -234,6 +245,9 @@ export async function claudeRefusesMcpConfig(
     return false
   }
   const env = effectiveLaunchEnv(launch)
+  if (await isClaudeSideloadingRefused({ env })) {
+    return true
+  }
   const command = await resolveCommandOnLocalPath(executable, {
     env,
     ...(launch.cwd ? { cwd: launch.cwd } : {})

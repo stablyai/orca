@@ -280,10 +280,6 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     }
   }
 
-  async discardKeptHistory(id: string): Promise<void> {
-    await this.withHistorySpawnLock(id, () => this.completeShutdownWithHistoryLock(id, {}))
-  }
-
   ackColdRestore(sessionId: string): void {
     this.coldRestoreCache.delete(sessionId)
     this.sleepRestoreSessionIds.delete(sessionId)

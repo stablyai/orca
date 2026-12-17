@@ -1,0 +1,116 @@
+---
+title: Build a plugin and catalog
+description: Create an Orca theme, generate a pinned release, validate orca-catalog.json, and share a custom Git catalog with your team or publish a community plugin.
+---
+
+This walkthrough puts a theme called **Dusk** and a catalog called **Acme Plugins** in one Git repository. Your teammates add the repository once. After that, you can publish more plugins and updates through the same catalog.
+
+You'll need Git, the [Orca CLI](/docs/cli/overview), and a clone of a repository you can push to. Run the commands from the repository root. On Linux, substitute `orca-ide` for `orca`. The example uses the `main` branch of `acme/orca-plugins`. Replace the owner, repository URL, and branch with your own throughout.
+
+## Create a theme
+
+```bash
+orca plugin create ./plugins/dusk --template theme --name "Dusk"
+orca plugin validate ./plugins/dusk
+orca plugin inspect ./plugins/dusk
+```
+
+Open `plugins/dusk/orca-plugin.json`. This manifest gives the plugin its ID (`dusk`), version, minimum Orca version, and the path to its theme. Edit the colors in `plugins/dusk/themes/dark.json`. To try the result, add `plugins/dusk` under **Settings → Plugins → ⋯ → Development folders…** and select **Dusk** in **Appearance**.
+
+Have a plugin already? Use its directory in the commands below. If it lives in a separate repository, run the release commands there and return to the catalog repository to edit the catalog.
+
+## Generate a release
+
+Validate your edits and commit the plugin **before** generating a release. Orca reads the files from the current Git commit (`HEAD`). Uncommitted changes won't be included.
+
+```bash
+orca plugin validate ./plugins/dusk
+git add plugins/dusk
+git commit -m "Add the Dusk theme"
+orca plugin release-entry ./plugins/dusk
+```
+
+The CLI prints a source path and a JSON release object. The commit identifies the exact revision to download. The content hash lets Orca verify the files in the plugin directory before installing them.
+
+## Write the catalog
+
+Create `orca-catalog.json` at the repository root, alongside the `plugins` directory. **Replace the entire object inside `releases` with the JSON object your command printed.** The sample commit and hash below belong to a local example.
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-catalog.v2.schema.json",
+  "catalogVersion": 2,
+  "name": "Acme Plugins",
+  "owner": "acme",
+  "plugins": [
+    {
+      "id": "acme.dusk",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/acme/orca-plugins.git",
+        "ref": "main",
+        "path": "plugins/dusk"
+      },
+      "description": "A dark app theme with violet accents.",
+      "categories": ["themes"],
+      "releases": [
+        {
+          "version": "0.1.0",
+          "commit": "9b496af612708954f05bfcae7b9d3e65f3eb9906",
+          "contentHash": "3971aefce7cc4be19bb0c0ba5b488d64d54e9914e8029881cdd7d82dc425e04e",
+          "execution": "data",
+          "minimumOrca": "1.4.246",
+          "name": "Dusk",
+          "contributes": [{ "kind": "themes", "name": "Dusk" }]
+        }
+      ]
+    }
+  ]
+}
+```
+
+- **Identity.** Use the plugin repository owner's lowercase name followed by the manifest ID, such as `acme.dusk`. Leave `publisher` out of the manifest. Names such as `stablyai` and plugin IDs starting with `orca-` are reserved.
+- **Location.** Set `source.url` to the plugin repository's clone URL. Set `source.path` to the directory containing the manifest, relative to that repository's root. Omit `path` when the manifest is at the root.
+- **Versions.** Keep the generated fields together. A branch or tag can go in `source.ref`. Each release needs the full commit SHA in `commit`.
+
+## Validate and share
+
+```bash
+orca plugin validate ./orca-catalog.json
+git add orca-catalog.json
+git commit -m "List Dusk in the plugin catalog"
+git push origin main
+```
+
+If the plugin lives in another repository, push its release commit there first. Readers need access to both repositories.
+
+1. [Add the catalog](/docs/plugins/catalogs#connect-a-catalog) using your repository URL and `main`.
+2. Filter by **Acme Plugins** and open **Dusk**. Verify the source and version, then install it. If you loaded a development copy, remove that folder from **Development folders…** first to test the published copy on its own.
+3. Share the clone URL and ref with your team. For a catalog on `main`, you can also share a link to a specific listing. Substitute your plugin ID and URL in this example.
+
+```text
+orca://plugins/acme.dusk?catalog=https%3A%2F%2Fgithub.com%2Facme%2Forca-plugins.git
+```
+
+Orca asks before adding an unfamiliar catalog. The recipient can inspect the plugin before installing it.
+
+## Add another plugin or update Dusk
+
+For **another plugin**, give it a separate directory and a unique ID. Commit it, run `orca plugin release-entry` on its directory, and append a new object to `plugins` with its own source and releases.
+
+For **a new version**, bump `version` in the plugin manifest, commit the changes, and generate a fresh release. Insert it **first** in the existing plugin's `releases` array. Orca offers the first compatible release, so keeping the previous one lets older clients continue installing it when you raise the minimum Orca version.
+
+In both cases, validate the catalog again, commit it, push, and use **Refresh catalogs** in Orca to check the listing.
+
+## Publish to the community catalog
+
+For a public plugin, read the [listing policy](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-listing-policy.md). Put `orca-plugin.json` at the root of a public GitHub repository, validate it with `orca plugin validate .`, and push the committed plugin. Tag that commit to match the manifest version (for example, `v0.1.0`), push the tag, and add the GitHub repository topic `orca-plugin`.
+
+The [community catalog](https://github.com/stablyai/orca-community-plugins) is generated automatically. Publish changes through new versions in your repository. Keep private plugins in your own catalog.
+
+## Examples and references
+
+- Browse the [official catalog file](https://github.com/stablyai/orca-plugins/blob/main/orca-catalog.json) alongside the [plugin directories](https://github.com/stablyai/orca-plugins/tree/main/plugins) to see how one repository distributes many plugins.
+- Compare [Orca Midnight](https://github.com/stablyai/orca-plugins/tree/main/plugins/midnight-theme), [Gleam syntax highlighting](https://github.com/stablyai/orca-plugins/tree/main/plugins/gleam), and the [Excalidraw editor](https://github.com/stablyai/orca-plugins/tree/main/plugins/excalidraw) for working examples.
+- Look up [manifest fields](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-manifest.md) and [catalog fields](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-catalog.md), including listing images and screenshots.
+- Follow the [plugin authoring guide](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md) for panels and workers, or give an agent the [plugin authoring skill](/docs/cli/skills#orca-plugin-authoring).

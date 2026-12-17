@@ -8,11 +8,12 @@ import { ZCODE_PLAN_SITE_BASE_URLS } from '../../shared/agent-accounts/usage-cre
 import { readSupportedZcodeV2Selection } from './zcode-v2-personal-overlay'
 
 const MAX_V2_FILE_BYTES = 4 * 1024 * 1024
-function readV2File(path: string): string {
-  return readNodeFileSyncWithinLimit(path, MAX_V2_FILE_BYTES, {
-    regularFileOnly: true
-  }).buffer.toString('utf8')
-}
+const MIN_SECRET_FILE_BYTES = 32
+const MAX_SECRET_FILE_BYTES = 4096
+const BASE64URL_PART_PATTERN = /^[A-Za-z0-9_-]*$/
+const KEY_FINGERPRINT_PATTERN = /^[a-f0-9]{24}$/
+
+class ZcodeOsKeychainCredentialError extends Error {}
 
 const credentialSchema = lazyZodSchema(() => z.record(z.string(), z.string()))
 const sites = new Map([
@@ -28,7 +29,8 @@ export type ZcodeCredentialHost = {
 }
 
 export type ZcodeV2PlanCredential =
-  | { status: 'absent' | 'unavailable' | 'error' }
+  | { status: 'absent' | 'unavailable' }
+  | { status: 'error'; reason?: 'os-keychain' }
   | { status: 'ok'; apiKey: string; baseUrl: string; identity: string; configPath: string }
 
 export function localZcodeCredentialHost(): ZcodeCredentialHost {
@@ -48,14 +50,17 @@ function userPath(value: string, home: string): string {
   return value.startsWith('~/') ? join(home, value.slice(2)) : resolve(value)
 }
 
-// Read-only enc:v1 compatibility with ZCode 29628c9 credential-cipher.ts.
-function decrypt(value: string, host: ZcodeCredentialHost): string {
-  if (!value.startsWith('enc:v1:')) {
-    return value
+function sha256(value: string | Buffer): Buffer {
+  return createHash('sha256').update(value).digest()
+}
+
+function openAesGcm(payload: string, key: Buffer): string {
+  const parts = payload.split('.')
+  if (parts.length !== 3 || parts.some((part) => !BASE64URL_PART_PATTERN.test(part))) {
+    throw new Error('Invalid credential')
   }
-  const parts = value.slice(7).split('.')
   const [nonce, tag, ciphertext] = parts
-  if (parts.length !== 3 || !nonce || !tag || !ciphertext) {
+  if (!nonce || !tag || ciphertext === undefined) {
     throw new Error('Invalid credential')
   }
   const iv = Buffer.from(nonce, 'base64url')
@@ -63,10 +68,6 @@ function decrypt(value: string, host: ZcodeCredentialHost): string {
   if (iv.length !== 12 || authTag.length !== 16) {
     throw new Error('Invalid credential')
   }
-  const secret =
-    host.env.ZCODE_CREDENTIAL_SECRET?.trim() ||
-    `zcode-credential-fallback:${host.platform}:${host.home}:${host.username}`
-  const key = createHash('sha256').update(secret).digest()
   const cipher = createDecipheriv('aes-256-gcm', key, iv)
   cipher.setAuthTag(authTag)
   return Buffer.concat([
@@ -75,17 +76,58 @@ function decrypt(value: string, host: ZcodeCredentialHost): string {
   ]).toString('utf8')
 }
 
+// Read-only enc:v1 and enc:v2:env compatibility with upstream ZCode systemCredentialCipher.ts.
+function decryptCredentialValue(
+  value: string,
+  host: ZcodeCredentialHost,
+  getManagedKey: () => { key: Buffer; fingerprint: string }
+): string {
+  if (value.startsWith('enc:v2:')) {
+    const parts = value.slice(7).split(':')
+    if (
+      parts.length !== 3 ||
+      (parts[0] !== 'os' && parts[0] !== 'env') ||
+      !parts[1] ||
+      !KEY_FINGERPRINT_PATTERN.test(parts[1]) ||
+      !parts[2]
+    ) {
+      throw new Error('Invalid credential')
+    }
+    if (parts[0] === 'os') {
+      throw new ZcodeOsKeychainCredentialError('OS keychain credential cannot be read')
+    }
+    const { key, fingerprint } = getManagedKey()
+    if (fingerprint !== parts[1]) {
+      throw new Error('Credential key mismatch')
+    }
+    return openAesGcm(parts[2], key)
+  }
+  if (value.startsWith('enc:v1:')) {
+    const secret =
+      host.env.ZCODE_CREDENTIAL_SECRET?.trim() ||
+      `zcode-credential-fallback:${host.platform}:${host.home}:${host.username}`
+    return openAesGcm(value.slice(7), sha256(secret))
+  }
+  if (value.startsWith('enc:')) {
+    throw new Error('Unsupported credential format')
+  }
+  return value
+}
+
 export function readZcodeV2PlanCredential(
   host = localZcodeCredentialHost()
 ): ZcodeV2PlanCredential {
   const base = userPath(host.env.ZCODE_DATA_BASE_DIR ?? host.home, host.home)
+  const v2Dir = join(base, '.zcode', 'v2')
   const configPath =
     (host.env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE?.trim()
       ? userPath(host.env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE.trim(), host.home)
-      : '') || join(base, '.zcode', 'v2', 'provider_config.json')
+      : '') || join(v2Dir, 'provider_config.json')
   let rawConfig: string
   try {
-    rawConfig = readV2File(configPath)
+    rawConfig = readNodeFileSyncWithinLimit(configPath, MAX_V2_FILE_BYTES, {
+      regularFileOnly: true
+    }).buffer.toString('utf8')
   } catch (error) {
     return {
       status:
@@ -101,14 +143,48 @@ export function readZcodeV2PlanCredential(
     if (!site) {
       return { status: 'unavailable' }
     }
-    const store = credentialSchema.parse(
-      JSON.parse(readV2File(join(base, '.zcode', 'v2', 'credentials.json')))
-    )
+    const rawStore = readNodeFileSyncWithinLimit(
+      join(v2Dir, 'credentials.json'),
+      MAX_V2_FILE_BYTES,
+      { regularFileOnly: true }
+    ).buffer.toString('utf8')
+    const store = credentialSchema.parse(JSON.parse(rawStore))
+    let cachedManagedKey: { key: Buffer; fingerprint: string } | null = null
+    const getManagedKey = (): { key: Buffer; fingerprint: string } => {
+      if (cachedManagedKey) {
+        return cachedManagedKey
+      }
+      const envSecret = host.env.ZCODE_CREDENTIAL_SECRET
+      const secretFile = host.env.ZCODE_CREDENTIAL_SECRET_FILE
+      if (envSecret && secretFile) {
+        throw new Error('Conflicting ZCode credential secret sources')
+      }
+      let secret = envSecret
+      if (!secret) {
+        const explicit = Boolean(secretFile)
+        const secretPath = secretFile
+          ? userPath(secretFile, host.home)
+          : join(v2Dir, 'credential-secret')
+        const { buffer, stats } = readNodeFileSyncWithinLimit(secretPath, MAX_SECRET_FILE_BYTES, {
+          regularFileOnly: true
+        })
+        if (!explicit && host.platform !== 'win32' && (stats.mode & 0o077) !== 0) {
+          throw new Error('Insecure ZCode credential secret file permissions')
+        }
+        if (buffer.length < MIN_SECRET_FILE_BYTES || buffer.length > MAX_SECRET_FILE_BYTES) {
+          throw new Error('Invalid ZCode credential secret size')
+        }
+        secret = buffer.toString('utf8')
+      }
+      const key = sha256(secret)
+      cachedManagedKey = { key, fingerprint: sha256(key).toString('hex').slice(0, 24) }
+      return cachedManagedKey
+    }
     const rawIdentity = store[`account-provider:${selection.providerId}:identity`]
     if (!rawIdentity) {
       return { status: 'unavailable' }
     }
-    const identity = decrypt(rawIdentity, host).trim()
+    const identity = decryptCredentialValue(rawIdentity, host, getManagedKey).trim()
     if (!identity) {
       return { status: 'unavailable' }
     }
@@ -119,7 +195,7 @@ export function readZcodeV2PlanCredential(
     if (!rawKey) {
       return { status: 'unavailable' }
     }
-    const apiKey = decrypt(rawKey, host).trim()
+    const apiKey = decryptCredentialValue(rawKey, host, getManagedKey).trim()
     if (!apiKey || /[\r\n]/.test(apiKey)) {
       return { status: 'error' }
     }
@@ -130,7 +206,9 @@ export function readZcodeV2PlanCredential(
       identity: JSON.stringify([selection.providerId, identity]),
       configPath
     }
-  } catch {
-    return { status: 'error' }
+  } catch (error) {
+    return error instanceof ZcodeOsKeychainCredentialError
+      ? { status: 'error', reason: 'os-keychain' }
+      : { status: 'error' }
   }
 }

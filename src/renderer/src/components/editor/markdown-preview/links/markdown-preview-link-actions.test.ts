@@ -118,3 +118,37 @@ describe('markdown preview link refusal for empty-basename :line links', () => {
     }
   )
 })
+
+describe('markdown preview OS handoff of a bare % file name outside every workspace', () => {
+  beforeEach(() => {
+    openMarkdownFileLinkWithSystemDefaultMock.mockReset()
+  })
+
+  it.each([
+    ['./50%off.pdf', 'file:///repo/50%25off.pdf'],
+    ['./100%.md', 'file:///repo/100%25.md']
+  ])('hands %s to the OS as %s', async (href, uri) => {
+    await handleMarkdownPreviewLinkClick({
+      event: createClickEvent(),
+      href,
+      filePath: '/repo/README.md',
+      context: createContext({ sourceRoutingWorktreeId: null })
+    })
+
+    expect(openMarkdownFileLinkWithSystemDefaultMock).toHaveBeenCalledWith(uri, null)
+  })
+
+  it('Cmd+Shift click hands a bare % file name to the OS escaped', () => {
+    handleMarkdownPreviewSystemLinkClick({
+      event: createClickEvent({ metaKey: true, shiftKey: true }),
+      href: './50%off.pdf',
+      filePath: '/repo/README.md',
+      context: createContext({ sourceRoutingWorktreeId: null })
+    })
+
+    expect(openMarkdownFileLinkWithSystemDefaultMock).toHaveBeenCalledWith(
+      'file:///repo/50%25off.pdf',
+      null
+    )
+  })
+})

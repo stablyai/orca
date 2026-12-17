@@ -58,6 +58,20 @@ describe('PaneStarter spent-start invariant and launch status scoping', () => {
       id: 'pty-restored-3'
     })
 
+    // Restart via layout command clears the dead window start and tracks the replacement ID so a
+    // restarted pane is neither poisoned by the prior dead ID when unbound nor infinitely re-run if it fails again.
+    live.delete('pty-restored-3')
+    starter.forget('pty-restored-3')
+    starter.forget('pty-exited')
+    bound = undefined
+    expect(starter.isSpent(pane, bound)).toBe(false)
+    await expect(
+      starter.ensureStarted(pane, { byLayoutCommand: true, trackAsWindowStart: true })
+    ).resolves.toEqual({ id: 'pty-restored-4' })
+    live.delete('pty-restored-4')
+    starter.noteEndedOnItsOwn('pty-restored-4')
+    expect(starter.isSpent(pane, 'pty-restored-4')).toBe(true)
+
     // A refused tab (main no longer holds it) leaves nothing spent.
     bound = undefined
     const refusedPane = { ...pane, leafId: '44444444-4444-4444-8444-444444444444' }

@@ -131,6 +131,8 @@ export function attachSurfaceEventHandlers(
         scope.touchGesture.pinchSurfX = (mid.x - scope.panX) / total
         scope.touchGesture.pinchSurfY = (mid.y - scope.panY) / total
       } else if (touches.length === 1) {
+        // Clear leftover sub-row remainder from earlier scrolls so micro-jitter on a fresh tap does not cancel it.
+        resetSmoothScrollOffset(scope)
         scope.touchGesture.isPinching = false
         scope.touchGesture.lastX = touches[0].clientX
         scope.touchGesture.lastY = touches[0].clientY
