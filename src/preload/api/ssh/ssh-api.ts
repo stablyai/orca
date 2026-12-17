@@ -1,4 +1,8 @@
 import type {
+  SshContainerSummary,
+  SshContainerRequest
+} from '../../../shared/remote-runtime/ssh/ssh-container-types'
+import type {
   EnrichedDetectedPort,
   PortForwardEntry,
   UnrestoredPortForward,
@@ -34,6 +38,10 @@ export type SshApi = {
   testConnection: (args: {
     targetId: string
   }) => Promise<{ success: boolean; error?: string; state?: SshConnectionState }>
+  attachContainer?: (
+    args: SshContainerRequest
+  ) => Promise<{ pairingCode: string; kind: 'git' | 'folder' }>
+  listContainers?: (args: { targetId: string }) => Promise<SshContainerSummary[]>
   onStateChanged: (
     callback: (data: { targetId: string; state: SshConnectionState }) => void
   ) => () => void

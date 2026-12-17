@@ -17,13 +17,22 @@ import { restoreManagedHostPortForwards } from './ssh-managed-port-forward-resto
 import { requestCredential } from './ssh-passphrase'
 import { broadcastSshState } from './ssh-renderer-broadcast'
 
+import { restoreContainerTunnels, updateContainerTunnels } from './ssh-containers'
+
 export function handleSshConnectionStateChange(targetId: string, state: SshConnectionState): void {
+  updateContainerTunnels(targetId, state.status, connectionManager?.getConnection(targetId))
   if (state.status === 'connected') {
     clearSshCredentialDeclined(targetId)
     recordSshSignInRequirement(targetId, getSshTargetRegistryStore(), connectionManager)
   }
   if (testingTargets.has(targetId)) {
     return
+  }
+  const connection = connectionManager?.getConnection(targetId)
+  if (state.status === 'connected' && connection && !isSshHostCensusInFlight(targetId)) {
+    void restoreContainerTunnels(connection, targetId).catch(() =>
+      console.warn('Cannot load container tunnels.')
+    )
   }
   if (
     state.status === 'connected' &&

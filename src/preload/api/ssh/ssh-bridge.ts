@@ -1,4 +1,8 @@
 import { ipcRenderer } from 'electron'
+import type {
+  SshContainerSummary,
+  SshContainerRequest
+} from '../../../shared/remote-runtime/ssh/ssh-container-types'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   SshConnectionState,
@@ -79,6 +83,14 @@ export const sshApi = {
       : null
     return { ...result, ...(state ? { state } : { state: undefined }) }
   },
+
+  attachContainer: (
+    args: SshContainerRequest
+  ): Promise<{ pairingCode: string; kind: 'git' | 'folder' }> =>
+    ipcRenderer.invoke('ssh:attachContainer', args),
+
+  listContainers: (args: { targetId: string }): Promise<SshContainerSummary[]> =>
+    ipcRenderer.invoke('ssh:listContainers', args),
 
   onStateChanged: (
     callback: (data: { targetId: string; state: SshConnectionState }) => void

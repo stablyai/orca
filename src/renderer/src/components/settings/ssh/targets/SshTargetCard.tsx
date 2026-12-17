@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
-import { Loader2, MoreHorizontal, Pencil, PlugZap, Trash2 } from 'lucide-react'
+import { Container, Loader2, MoreHorizontal, Pencil, PlugZap, Trash2 } from 'lucide-react'
+import { SshContainerDialog } from './SshContainerDialog'
 import type {
   SshConnectionState,
   SshConnectionStatus,
@@ -106,6 +107,7 @@ export function SshTargetCard({
   const t = useTranslate()
   const status: SshConnectionStatus = state?.status ?? 'disconnected'
   const [actionInFlight, setActionInFlight] = useState<'connect' | 'disconnect' | null>(null)
+  const [containerOpen, setContainerOpen] = useState(false)
   const [serverDialog, setServerDialog] = useState<SshTargetServerDialog | null>(null)
   const hasActionInFlight = actionInFlight !== null || busyAction !== undefined
   const removeInFlight = busyAction === 'remove'
@@ -286,6 +288,15 @@ export function SshTargetCard({
               <Pencil />
               {t('auto.components.settings.SshTargetCard.edit', 'Edit…')}
             </DropdownMenuItem>
+            {window.api.ssh.attachContainer && (
+              <DropdownMenuItem
+                disabled={hasActionInFlight || status !== 'connected'}
+                onSelect={() => setContainerOpen(true)}
+              >
+                <Container />
+                {t('auto.components.sshContainer.title', 'Connect to remote container…')}
+              </DropdownMenuItem>
+            )}
             <SshTargetServerMenuItems
               target={target}
               state={state}
@@ -304,6 +315,9 @@ export function SshTargetCard({
         </DropdownMenu>
       </div>
 
+      {containerOpen && (
+        <SshContainerDialog target={target} onClose={() => setContainerOpen(false)} />
+      )}
       <SshTargetServerDialogs
         target={target}
         state={state}
