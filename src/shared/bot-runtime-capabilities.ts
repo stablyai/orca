@@ -99,6 +99,10 @@ export const ITEM_WAIT_ENDED_CAPABILITY = 'items.wait-ended.v1' as const
 export const BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY =
   'bots.chat-tree-connector-origins.v1' as const
 
+// Clients send this when they render automation resultsTo `'owner'`; older clients throw in
+// botResultsPlace on a string, so the host projects `'owner'` to an object shape without it.
+export const BOTS_RESULTS_TO_OWNER_CAPABILITY = 'bots.results-to-owner.v1' as const
+
 // Host cancels an item for the owner with no reason (bots.items.owner.status `canceled`); an older host
 // refuses one, so a client sends it a plain reason (botItemStatusFields).
 export const BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY = 'bots.item-cancel-no-reason.v1' as const

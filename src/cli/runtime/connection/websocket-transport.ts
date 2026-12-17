@@ -23,6 +23,7 @@ import {
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/cli-agent-caller-capability'
 import {
   BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
+  BOTS_RESULTS_TO_OWNER_CAPABILITY,
   ITEM_WAIT_ENDED_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../shared/bot-runtime-capabilities'
@@ -49,6 +50,8 @@ export const CLI_CLIENT_CAPABILITIES = [
   ITEM_WAIT_ENDED_CAPABILITY,
   // Accepts Discord/Telegram/Lark/iMessage chat origins without crashing.
   BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
+  // Reads automation resultsTo `'owner'` directly.
+  BOTS_RESULTS_TO_OWNER_CAPABILITY,
   // A full-page screenshot can outgrow one reply.
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const

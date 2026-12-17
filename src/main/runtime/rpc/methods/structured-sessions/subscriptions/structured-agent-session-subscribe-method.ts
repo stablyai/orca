@@ -16,6 +16,7 @@ import { structuredAgentSessionSubscriptionId as subscriptionIdFor } from './str
 import { SubscribeParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-subscribe-params'
 import * as queuedImages from '../attachments/structured-agent-session-queued-image-capability'
 import { projectReceiptDeviceEvent } from './structured-agent-session-receipt-devices'
+import { projectOwnerResultsEvent } from '../../../owner-results-for-client'
 import {
   liveTextViewerKey,
   registerLiveTextViewer
@@ -60,11 +61,14 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
         queuedImages.projectQueuedImageCardPublication(publication, ctx),
       emit: (event) =>
         emit(
-          projectReceiptDeviceEvent(
-            projectTurnItemEvent(
-              projectBackgroundTaskEvent(event, ctx),
-              ctx,
-              host.sessionAgent(params.sessionId)
+          projectOwnerResultsEvent(
+            projectReceiptDeviceEvent(
+              projectTurnItemEvent(
+                projectBackgroundTaskEvent(event, ctx),
+                ctx,
+                host.sessionAgent(params.sessionId)
+              ),
+              ctx
             ),
             ctx
           )

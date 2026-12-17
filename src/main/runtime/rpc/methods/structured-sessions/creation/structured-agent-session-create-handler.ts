@@ -37,6 +37,7 @@ import {
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 import { expectingCreatorToReadPromptSuggestions } from './structured-agent-session-creator-reads'
 import { projectReceiptDeviceAttach } from '../subscriptions/structured-agent-session-receipt-devices'
+import { projectOwnerResultsAttach } from '../../../owner-results-for-client'
 import {
   structuredAgentSessionClosedBeforeCreate,
   structuredAgentSessionClosedBeforeCreateRefusal
@@ -79,7 +80,10 @@ export async function attachClientSuppliedLocation(
     true,
     chatAuthorOf(ctx.callerScope)
   )
-  return projectReceiptDeviceAttach(await host.attach(callerFor(ctx), attach), ctx)
+  return projectOwnerResultsAttach(
+    projectReceiptDeviceAttach(await host.attach(callerFor(ctx), attach), ctx),
+    ctx
+  )
 }
 
 export async function handleStructuredAgentSessionCreate(
@@ -180,7 +184,7 @@ async function resolveAndCommitStructuredAgentSessionCreate(
     if (!selects && created.ok && workspaceId && ctx.pairedDeviceId) {
       await pickForCaller(ctx, workspaceId, created.value.sessionId)
     }
-    return projectReceiptDeviceAttach(created, ctx)
+    return projectOwnerResultsAttach(projectReceiptDeviceAttach(created, ctx), ctx)
   } finally {
     await prepared.attachParams.fork?.prepared.close()
   }

@@ -16,7 +16,14 @@ import { deleteAutomationRecordingCancelledWait } from '../../../bots/bot-wait-c
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
 import { dropWebhookRule } from '../../../webhooks/webhook-hooks'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { defineMethod } from '../core'
+import type { WebhookSummary } from '../../../../shared/rpc-contract/webhooks-params'
+import { defineMethod, type RpcContext } from '../core'
+import { resultsToForClient } from '../owner-results-for-client'
+
+function webhookForClient(summary: WebhookSummary, context: RpcContext): WebhookSummary {
+  const resultsTo = resultsToForClient(summary.resultsTo, context)
+  return resultsTo === summary.resultsTo ? summary : { ...summary, resultsTo }
+}
 
 function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
   const service = runtime.getWebhooks()
@@ -34,14 +41,19 @@ export const WEBHOOK_METHODS = [
     permission: 'workspace',
     share: SHARE_BY_BOT,
     params: WebhooksList,
-    handler: async ({ botId }, { runtime }) => ({ hooks: await webhooks(runtime).list(botId) })
+    handler: async ({ botId }, context) => ({
+      hooks: (await webhooks(context.runtime).list(botId)).map((hook) =>
+        webhookForClient(hook, context)
+      )
+    })
   }),
   defineMethod({
     name: 'webhooks.card',
     permission: 'workspace',
     share: 'not-shared',
     params: WebhookCard,
-    handler: async ({ hookId }, { runtime }) => webhooks(runtime).card(hookId)
+    handler: async ({ hookId }, context) =>
+      webhookForClient(await webhooks(context.runtime).card(hookId), context)
   }),
   defineMethod({
     name: 'webhooks.calls',

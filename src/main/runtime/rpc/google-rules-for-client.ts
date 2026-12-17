@@ -4,6 +4,7 @@ import { isGoogleTrigger } from '../../../shared/automation-google-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../../../shared/google/google-connect-types'
 import type { RpcContext } from './core'
+import { resultsToForClient } from './owner-results-for-client'
 
 export function readsGoogleRules(context: Pick<RpcContext, 'clientCapabilities'>): boolean {
   return (
@@ -19,9 +20,16 @@ function withoutGoogle<A extends Pick<Automation, 'on'>>(automation: A): A {
   return { ...automation, on: automation.on.filter((rule) => !isGoogleTrigger(rule)) }
 }
 
-export function automationForClient<A extends Pick<Automation, 'on'>>(
+export function automationForClient<A extends Pick<Automation, 'on'> & { bot?: Automation['bot'] }>(
   automation: A,
-  context: Pick<RpcContext, 'clientCapabilities'>
+  context: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
 ): A {
-  return readsGoogleRules(context) ? automation : withoutGoogle(automation)
+  const withRules = readsGoogleRules(context) ? automation : withoutGoogle(automation)
+  if (!withRules.bot) {
+    return withRules
+  }
+  const resultsTo = resultsToForClient(withRules.bot.resultsTo, context)
+  return resultsTo === withRules.bot.resultsTo
+    ? withRules
+    : { ...withRules, bot: { ...withRules.bot, resultsTo } }
 }

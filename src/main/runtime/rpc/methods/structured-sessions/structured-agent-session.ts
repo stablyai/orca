@@ -77,6 +77,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { refusingStructuredAgentSessionCreatesClosedFirst } from './creation/structured-agent-session-close-before-create'
 import * as queuedImages from './attachments/structured-agent-session-queued-image-capability'
 import { projectReceiptDeviceHistory } from './subscriptions/structured-agent-session-receipt-devices'
+import { projectOwnerResultsHistory } from '../../owner-results-for-client'
 
 export const STRUCTURED_AGENT_SESSION_METHODS = [
   defineMethod({
@@ -234,25 +235,18 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       const host = await requireInstalledHost(ctx, params.sessionId)
       const readsCurrentRequests = clientReadsCurrentRequests(ctx)
       const scope = ctx.clientKind === 'mobile' && readsCurrentRequests ? 'own-agent' : undefined
-      return projectReceiptDeviceHistory(
-        projectTurnItemHistory(
-          queuedImages.projectQueuedImageCardHistory(
-            projectBackgroundTaskHistory(
-              await host.history(
-                params,
-                scope,
-                queuedImages.queuedImageHistoryReader(ctx),
-                clientSupportsSnapshotCatchUp(ctx) && readsCurrentRequests
-              ),
-              ctx
-            ),
-            ctx
-          ),
-          ctx,
-          host.sessionAgent(params.sessionId)
-        ),
+      const raw = await host.history(
+        params,
+        scope,
+        queuedImages.queuedImageHistoryReader(ctx),
+        clientSupportsSnapshotCatchUp(ctx) && readsCurrentRequests
+      )
+      const withTasks = queuedImages.projectQueuedImageCardHistory(
+        projectBackgroundTaskHistory(raw, ctx),
         ctx
       )
+      const withTurns = projectTurnItemHistory(withTasks, ctx, host.sessionAgent(params.sessionId))
+      return projectOwnerResultsHistory(projectReceiptDeviceHistory(withTurns, ctx), ctx)
     }
   }),
   STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD,

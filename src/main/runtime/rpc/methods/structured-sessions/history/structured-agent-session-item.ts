@@ -8,6 +8,7 @@ import { JOURNAL_ITEM_DETAIL_MAX_BYTES } from '../../../../../native-chat/agent-
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { projectReceiptDeviceItem } from '../subscriptions/structured-agent-session-receipt-devices'
+import { projectOwnerResultsItem } from '../../../owner-results-for-client'
 
 export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
   defineMethod({
@@ -25,7 +26,7 @@ export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
       // Null only for an item whose identifiers alone exceed a reply; the client keeps its head.
       return {
         item: shortenedAgentJournalItem(
-          projectReceiptDeviceItem(item, ctx),
+          projectOwnerResultsItem(projectReceiptDeviceItem(item, ctx), ctx),
           JOURNAL_ITEM_DETAIL_MAX_BYTES
         )
       }

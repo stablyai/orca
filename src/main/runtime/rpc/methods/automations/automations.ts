@@ -21,6 +21,7 @@ import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient, readsGoogleRules } from '../../google-rules-for-client'
+import { readsOwnerResultsTo, restoreOwnerResultsTo } from '../../owner-results-for-client'
 import {
   assertBotGroupRoomAutomationCaller,
   targetInCallerChat,
@@ -73,7 +74,7 @@ export const AUTOMATION_METHODS = [
       return {
         ...listed,
         ...(await triggerOmissions(context, listed.automations, fired)),
-        ...(readsGoogleRules(context)
+        ...(readsGoogleRules(context) && readsOwnerResultsTo(context)
           ? {}
           : {
               automations: listed.automations.map((entry) => automationForClient(entry, context))
@@ -148,7 +149,18 @@ export const AUTOMATION_METHODS = [
       const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
       const current = context.runtime.showAutomation(params.id, expectedOwner)
       assertBotGroupRoomAutomationCaller(current.bot, caller, context)
-      const automation = await context.runtime.updateAutomation(params.id, params.updates, {
+      const restoredResultsTo = restoreOwnerResultsTo(
+        params.updates.bot?.resultsTo,
+        current.bot?.resultsTo,
+        context
+      )
+      const updates =
+        params.updates.bot &&
+        restoredResultsTo !== params.updates.bot.resultsTo &&
+        restoredResultsTo
+          ? { ...params.updates, bot: { ...params.updates.bot, resultsTo: restoredResultsTo } }
+          : params.updates
+      const automation = await context.runtime.updateAutomation(params.id, updates, {
         expectedOwner,
         destination: params.destination,
         expectedWorkspaceMode: params.expectedWorkspaceMode,
