@@ -38,9 +38,9 @@ import {
 import {
   emitPendingReplacements,
   promoteConfirmedUncertainPredecessors,
-  recheckAbnormalIncarnations,
-  runIntentionalDaemonReplacement
-} from './daemon-replacement-settlement'
+  recheckAbnormalIncarnations
+} from './daemon-recovery-reconciliation'
+import { runIntentionalDaemonReplacement } from './daemon-replacement-settlement'
 import {
   isDaemonRestartInFlight,
   LocalPtyProviderChangedError,
@@ -50,11 +50,13 @@ import {
 function hasEligiblePendingTelemetry(tracker: DaemonDeathTracker): boolean {
   return (
     tracker.pending.some((item) => item.eligibleForFlush === true) ||
-    tracker.pendingReplacements.length > 0
+    tracker.pendingReplacements.length > 0 ||
+    tracker.uncertainPredecessors.length > 0
   )
 }
 
 function emitEligibleTelemetry(tracker: DaemonDeathTracker): void {
+  promoteConfirmedUncertainPredecessors(tracker, { eligibleForFlush: true })
   emitPendingDeaths(tracker, { eligibleOnly: true })
   emitPendingReplacements(tracker)
 }
@@ -119,7 +121,9 @@ export function reconcilePendingDeathsOnRestartCommit(spawner: DaemonSpawner): v
   if (nextInc) {
     // A late timeout from the outgoing adapter must never emit or retire the newly committed successor.
     tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, nextInc))
-    tracker.uncertainPredecessors = []
+    tracker.uncertainPredecessors = tracker.uncertainPredecessors.filter(
+      (item) => !sameObservedIncarnation(item, nextInc)
+    )
   }
   markPendingEligibleForFlush(tracker)
   flushOrDeferEligibleTelemetry(tracker, { ignoreRestartFence: true })
@@ -242,9 +246,6 @@ export function createCurrentDaemonRespawnHandler(
         provenReplacedThisCall,
         nextInc
       )
-      if (nextInc) {
-        tracker.uncertainPredecessors = []
-      }
       markPendingEligibleForFlush(tracker)
       flushOrDeferEligibleTelemetry(tracker)
       reviveObservedIncarnation(tracker, nextInc)

@@ -20,7 +20,7 @@ import {
 } from '../../runtime/bun-aot-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
-import { watchLaunchedDaemonExit } from './daemon-exit-record'
+import { takeLastDaemonExit, watchLaunchedDaemonExit } from './daemon-exit-record'
 
 import { terminateLaunchedDaemonChild } from './daemon-child-termination'
 export { terminateLaunchedDaemonChild }
@@ -51,7 +51,9 @@ export function launchedDaemonHandle({
   return {
     launchNonce: identity.launchNonce,
     observedIdentity: identity,
-    shutdown: () => terminateLaunchedDaemonChild(child)
+    shutdown: async () => {
+      await terminateLaunchedDaemonChild(child)
+    }
   }
 }
 
@@ -294,17 +296,22 @@ export async function cleanupFailedChildLease(
   launched: LaunchedDaemonChild,
   pidPath: string,
   error: unknown
-): Promise<void> {
+): Promise<boolean> {
   const removeExitedPidRecord = () =>
     claimAndUnlinkDaemonPidFile(pidPath, (contents) => {
       const owner = parseDaemonPidOwner(contents)
       return !!owner && sameEndpointIdentity(owner, launched.identity)
     })
+  let terminatedBySignal = false
   if (error instanceof DaemonEndpointOwnershipError) {
-    await terminateLaunchedDaemonChild(launched.child)
+    terminatedBySignal = await terminateLaunchedDaemonChild(launched.child)
+    if (terminatedBySignal) {
+      takeLastDaemonExit(undefined, launched.identity)
+    }
   } else if (!childProcessHasExited(launched.child)) {
     launched.child.once('exit', () => void removeExitedPidRecord())
-    return
+    return false
   }
   await removeExitedPidRecord()
+  return terminatedBySignal
 }

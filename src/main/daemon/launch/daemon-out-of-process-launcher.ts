@@ -280,7 +280,9 @@ export function createOutOfProcessLauncher(
             expectedIdentity: launched.identity
           })
         } catch (error) {
-          await cleanupFailedChildLease(launched, pidPath, error)
+          if (await cleanupFailedChildLease(launched, pidPath, error)) {
+            onIncumbentReplaced?.(launched.identity)
+          }
           throw error
         }
       } catch (error) {

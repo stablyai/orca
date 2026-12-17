@@ -5,10 +5,11 @@ const DAEMON_CHILD_TERMINATION_GRACE_MS = 5_000
 const DAEMON_CHILD_FORCE_EXIT_WAIT_MS = 1_000
 
 /** On failure, signal child.pid: systemd-run --scope execs the daemon in place, without an intermediate child. */
-export async function terminateLaunchedDaemonChild(child: ChildProcess): Promise<void> {
+export async function terminateLaunchedDaemonChild(child: ChildProcess): Promise<boolean> {
+  let signalDelivered = false
   try {
     if (childProcessHasExited(child)) {
-      return
+      return false
     }
     await new Promise<void>((resolve, reject) => {
       let gracefulTimer: ReturnType<typeof setTimeout>
@@ -36,6 +37,7 @@ export async function terminateLaunchedDaemonChild(child: ChildProcess): Promise
         if (child.pid) {
           try {
             process.kill(child.pid, 'SIGKILL')
+            signalDelivered = true
           } catch (error) {
             finish(isNoSuchProcessError(error) ? undefined : error)
             return
@@ -51,6 +53,7 @@ export async function terminateLaunchedDaemonChild(child: ChildProcess): Promise
       if (child.pid) {
         try {
           process.kill(child.pid, 'SIGTERM')
+          signalDelivered = true
         } catch (error) {
           finish(isNoSuchProcessError(error) ? undefined : error)
         }
@@ -58,6 +61,7 @@ export async function terminateLaunchedDaemonChild(child: ChildProcess): Promise
         finish()
       }
     })
+    return signalDelivered
   } finally {
     if (child.connected) {
       child.disconnect()
