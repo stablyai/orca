@@ -24,7 +24,7 @@ import { defaultWslOrcadEnvironmentId } from './wsl-orcad-deploy'
 import { requireConfirmedRunning } from './wsl-orcad-connection-errors'
 import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
 import { withStopFencedWslLivenessTransport } from './wsl-orcad-liveness-transport'
-import { openWslOrcadWatch } from './wsl-orcad-watch'
+import { openWslOrcadWatch, unverifiableWslOrcadWatch } from './wsl-orcad-watch'
 import { isWslHostIdleStopped } from '../host-lifecycle/wsl-host-idle-stop'
 
 function targetFor(distro: string, environmentId = defaultWslOrcadEnvironmentId(distro)) {
@@ -49,15 +49,18 @@ export function createWslOrcadLivenessSupervisor(options: {
     manager: options.manager,
     readRunning: readWslOrcadLivenessRunning,
     readIdentity: (distro, orcadPid) =>
-      withStopFencedWslLivenessTransport(targetFor(distro), (transport) =>
-        readWslGuestIdentity(transport, orcadPid)
+      withStopFencedWslLivenessTransport(
+        targetFor(distro),
+        (transport) => readWslGuestIdentity(transport, orcadPid),
+        () => null
       ),
     openWatch: (connection) =>
       probeThenWatchWslOrcadBridges(
         () =>
           withStopFencedWslLivenessTransport(
             targetFor(connection.distro, connection.environmentId),
-            (transport) => openWslOrcadWatch(transport, connection.remotePort)
+            (transport) => openWslOrcadWatch(transport, connection.remotePort),
+            unverifiableWslOrcadWatch
           ),
         options.bridgeActivity,
         connection.environmentId
