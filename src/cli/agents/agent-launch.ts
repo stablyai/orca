@@ -53,7 +53,8 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
         'This Orca host cannot start agents from the CLI. Update Orca on the execution host.'
       )
     }
-    if (accountPin && !launch.operationId) {
+    const savesPin = Boolean(accountPin && !launch.operationId)
+    if (accountPin && savesPin) {
       await saveWorkspaceAccountPin(client, worktree, accountPin)
     }
     const result = await callAgentLaunch(
@@ -65,7 +66,13 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       },
       capabilities,
       rawArgs
-    )
+    ).catch((error: unknown) => {
+      // The pin was its own request, so a failed launch leaves it saved; say so.
+      if (savesPin && error instanceof Error) {
+        error.message += ` The workspace's --account choice was saved before the launch and stays in effect.`
+      }
+      throw error
+    })
     printResult(result, json, formatAgentLaunch)
   }
 }

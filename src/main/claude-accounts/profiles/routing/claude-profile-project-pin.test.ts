@@ -79,3 +79,29 @@ it('leaves an open pane pinned through System default refusing when its pointer 
   expect(readFileSync(pointer, 'utf8')).not.toBe('')
   expect(readFileSync(pointer, 'utf8')).not.toMatch(/^(\/|[A-Za-z]:)/)
 })
+
+it('restores at start a pointer a removal retired but never finished, and only then', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-pin-'))
+  roots.push(root)
+  const router = new ClaudeProfileRouter({
+    getSettings: () => ({
+      claudeManagedAccounts: [account],
+      activeClaudeManagedAccountId: null,
+      agentStatusHooksEnabled: false,
+      disabledTuiAgents: []
+    }),
+    dataRoot: join(root, 'data'),
+    userHome: join(root, 'home'),
+    env: {}
+  })
+  mkdirSync(router.accountHome('acct-a'), { recursive: true })
+  const pointer = join(root, 'data', 'claude-profiles', 'pinned-account-acct-a')
+  writeFileSync(pointer, 'unavailable')
+
+  await router.writePointer()
+  expect(readFileSync(pointer, 'utf8')).toBe(router.accountHome('acct-a'))
+
+  writeFileSync(pointer, 'unavailable')
+  await router.writePointer()
+  expect(readFileSync(pointer, 'utf8')).toBe('unavailable')
+})

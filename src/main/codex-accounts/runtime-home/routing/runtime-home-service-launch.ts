@@ -213,7 +213,11 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
         await this.prepareAccountHistory(pinnedHome, { forLaunch: true })
         shared = sharedNow
       }
-      // The home whose history just finished, even if the pin changed during that pass.
+      // The home whose history just finished, even if the pin changed during that pass; an account
+      // removed meanwhile may keep its folder when deletion fails, so check it is still saved.
+      if (!this.store.getSettings().codexManagedAccounts.some((saved) => saved.id === pinned.id)) {
+        throw pinnedAccountUnavailable('codex')
+      }
       return this.preparePinnedManagedHomeForLaunch(pinned, options)
     }
     if (this.pinsHostSystemDefault(target)) {

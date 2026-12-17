@@ -181,8 +181,9 @@ export class ClaudeProfileRouter {
       rmSync(this.pointerPath, { force: true })
       return null
     }
-    claudePin.writeClaudePointerFile(this.pointerPath, this.routedProfile()?.home ?? '')
-    return claudePin.refreshPinnedClaudePointers(this)
+    return claudePin.publishClaudePointers(this, this.removalLock, () =>
+      claudePin.writeClaudePointerFile(this.pointerPath, this.routedProfile()?.home ?? '')
+    )
   }
 
   private setUpInBackground(profile: ClaudeProfileDescriptor): void {

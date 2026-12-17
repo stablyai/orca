@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { open, readdir, readFile, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
@@ -163,8 +163,12 @@ async function readPointer(pointer: string): Promise<string | null> {
 }
 
 /** Open panes reread their account's pointer, so a System default login change must reach it
- *  whenever the selection pointer is refreshed; retired pointers keep their refusal. */
-export async function refreshPinnedClaudePointers(router: ClaudeProjectPinRouter): Promise<void> {
+ *  whenever the selection pointer is refreshed. Retired pointers keep their refusal, except that
+ *  `reconcileRetired` restores a saved, usable account's: a removal that retired it never finished. */
+export async function refreshPinnedClaudePointers(
+  router: ClaudeProjectPinRouter,
+  reconcileRetired?: { removing(accountId: string): unknown }
+): Promise<void> {
   const profilesDir = dirname(router.pointerPath)
   const names = await readdir(profilesDir).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') {
@@ -182,7 +186,13 @@ export async function refreshPinnedClaudePointers(router: ClaudeProjectPinRouter
       try {
         const current = await readFile(pointer, 'utf8')
         const { home } = projectPointerFile(router, accountId)
-        if (current !== RETIRED_POINTER && current !== home) {
+        const retired =
+          current === RETIRED_POINTER &&
+          !(
+            reconcileRetired &&
+            (await retiredByUnfinishedRemoval(router, accountId, reconcileRetired))
+          )
+        if (!retired && current !== home) {
           await writePluginFileAtomically(pointer, home, { mode: 0o600 })
         }
       } catch (error) {
@@ -193,6 +203,49 @@ export async function refreshPinnedClaudePointers(router: ClaudeProjectPinRouter
   }
 }
 
+const reconciledRouters = new WeakSet<ClaudeProjectPinRouter>()
+
+/** Writes the selection pointer, then refreshes pinned ones, which panes read instead, even when
+ *  the selection write fails. The first refresh since start also restores pointers a removal
+ *  retired but never finished. */
+export function publishClaudePointers(
+  router: ClaudeProjectPinRouter,
+  removals: { wait(accountId: string): unknown },
+  writeSelection: () => void
+): Promise<void> {
+  const reconcile = !reconciledRouters.has(router)
+  reconciledRouters.add(router)
+  const refreshPinned = (): Promise<void> =>
+    refreshPinnedClaudePointers(
+      router,
+      reconcile ? { removing: (accountId) => removals.wait(accountId) } : undefined
+    )
+  try {
+    writeSelection()
+  } catch (error) {
+    refreshInBackground(refreshPinned())
+    throw error
+  }
+  return refreshPinned()
+}
+
+async function retiredByUnfinishedRemoval(
+  router: ClaudeProjectPinRouter,
+  accountId: string,
+  removals: { removing(accountId: string): unknown }
+): Promise<boolean> {
+  if (removals.removing(accountId)) {
+    return false
+  }
+  if (router.coveredBySystemDefault(accountId)) {
+    return true
+  }
+  return stat(router.accountHome(accountId)).then(
+    (folder) => folder.isDirectory(),
+    () => false
+  )
+}
+
 export function refreshInBackground(refresh: Promise<void> | null): void {
   refresh?.catch((error: unknown) => {
     console.warn('[claude-profile] Could not refresh the pinned account pointers:', error)
@@ -200,11 +253,17 @@ export function refreshInBackground(refresh: Promise<void> | null): void {
 }
 
 /** A stale empty pointer would run whatever System default became, so open panes refuse until the
- *  next refresh. Written in place, since the atomic rename is what may have failed. */
+ *  next refresh. A stale home still names the pinned account, so only an empty one is replaced, in
+ *  place (the atomic rename is what may have failed) and without truncating. */
 async function refuseUnrefreshedPointer(pointer: string): Promise<void> {
   try {
-    if ((await readFile(pointer, 'utf8')) !== RETIRED_POINTER) {
-      await writeFile(pointer, UNREFRESHED_POINTER, { mode: 0o600 })
+    const handle = await open(pointer, 'r+')
+    try {
+      if ((await handle.stat()).size === 0) {
+        await handle.write(UNREFRESHED_POINTER, 0)
+      }
+    } finally {
+      await handle.close()
     }
   } catch (error) {
     console.warn('[claude-profile] Could not mark a pinned account pointer unrefreshed:', error)

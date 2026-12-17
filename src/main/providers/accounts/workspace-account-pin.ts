@@ -7,6 +7,7 @@ import {
   type AgentAccountPinAgent
 } from '../../../shared/agent-accounts/agent-account-pin'
 import { folderIdOfSelector } from '../../../shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
@@ -33,16 +34,18 @@ export function workspaceAgentAccountPin(
   if (!worktreeId || !store) {
     return null
   }
+  // A teammate's person workspace runs in its Home, so it uses the Home's pin.
+  const workspaceId = physicalWorkspaceOf(worktreeId)
   // Chats name a folder workspace by its bare id, terminals by its `folder:<id>` key.
-  const folder = store.getFolderWorkspace?.(folderIdOfSelector(worktreeId) ?? worktreeId)
+  const folder = store.getFolderWorkspace?.(folderIdOfSelector(workspaceId) ?? workspaceId)
   if (folder) {
     return resolveAgentAccountPin(agent, folder, null)
   }
   // Pins drive this host's own launches, so read its rows, not whichever host registered first.
   return resolveAgentAccountPin(
     agent,
-    store.peekWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID),
-    store.getRepoForHost(getRepoIdFromWorktreeId(worktreeId), LOCAL_EXECUTION_HOST_ID)
+    store.peekWorktreeMetaForHost(workspaceId, LOCAL_EXECUTION_HOST_ID),
+    store.getRepoForHost(getRepoIdFromWorktreeId(workspaceId), LOCAL_EXECUTION_HOST_ID)
   )
 }
 

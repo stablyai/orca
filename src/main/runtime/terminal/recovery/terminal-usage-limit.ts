@@ -183,6 +183,7 @@ export class TerminalUsageLimit {
     const terminal = adapter.terminal!
     const now = this.deps.now()
     const deadline = now + (this.deps.attemptTimeoutMs ?? WAIT)
+    const limitedPty = terminal.paneForKey?.(paneKey)?.pty
     const resolved = await outcomes.findTerminalLimitPane(
       terminal,
       paneKey,
@@ -205,7 +206,14 @@ export class TerminalUsageLimit {
     if (onward && !onwardAccount) {
       return UNMOVED
     }
-    const spent = { account, turnEndedAt: entry.turnEndedAt, now }
+    // A pane restarted during the wait is not the one that reached the limit, so its account isn't spent.
+    const samePane =
+      !entry.superseded &&
+      this.deps.readHookRow(paneKey)?.stateStartedAt === entry.stateStartedAt &&
+      (!limitedPty ||
+        (limitedPty.ptyId === pane.pty.ptyId &&
+          limitedPty.incarnationId === pane.pty.incarnationId))
+    const spent = samePane ? { account, turnEndedAt: entry.turnEndedAt, now } : undefined
     const stays = terminalPaneStaysOutcome(adapter, row, pane, limit, spent)
     if (stays) {
       return stays
