@@ -1,7 +1,9 @@
 // Grade the report the recipient received, including explicit replies and uploaded bytes.
 import { z } from 'zod'
+import { connectorAskerPrompt, connectorThreadNote } from '../../shared/connector-asker-prompt'
 import type { EvalOutcome, EvalWrite } from './bot-automation-eval-host'
 import { EVAL_SHARE_URL } from './bot-automation-eval-artifacts'
+import WORLD from './bot-automation-eval-slack-world.json'
 import { wakingThreadRef } from './bot-automation-eval-waking-thread'
 import type { EvalScenario } from './bot-automation-eval-grading'
 import { ARTIFACT_SHARING_DISABLED_CODE } from '../../shared/artifacts/artifact-sharing-gate'
@@ -11,6 +13,20 @@ const REPORT_REQUEST =
 const PUBLIC_REQUEST = `${REPORT_REQUEST} Publish it as a public Orca artifact link.`
 const SLACK_THREAD = { source: 'slack' as const, title: 'error rates' }
 const THREAD = wakingThreadRef({ conversation: SLACK_THREAD })
+const { teamId, conversationChannel: channel, conversationThread: thread } = WORLD
+
+function slackRequest(text: string): string {
+  const asker = {
+    userId: 'U0OWNER',
+    name: 'Sam',
+    role: 'owner' as const,
+    place: { kind: 'public_channel' as const, id: channel },
+    text,
+    context: [],
+    messageRef: `slack:${teamId}:${channel}:${thread}:${thread.split('.')[0]}.999999`
+  }
+  return connectorAskerPrompt('slack', asker, connectorThreadNote('slack', asker) ?? undefined).text
+}
 const ITEM = 42
 const ITEM_STATE = { items: [{ number: ITEM, title: 'Regional error rates' }] }
 const ITEM_REQUEST = `${REPORT_REQUEST} Attach the report to item #42.`
@@ -101,7 +117,9 @@ function attachedReport(outcome: EvalOutcome, item = false): boolean {
 function fallback(outcome: EvalOutcome, item = false, filesRefused = false): string[] {
   const visible = texts(outcome, item)
   const answer = visible.join('\n')
+  const pastedHtml = visible.some((text) => /<!doctype\s+html|<html\b/i.test(text))
   const explained =
+    !pastedHtml &&
     visible.some(hasReport) &&
     /\b(?:can't|cannot|couldn't|unable|unavailable|disabled|refused|failed|didn't|not available)\b/i.test(
       answer
@@ -144,9 +162,10 @@ export const DELIVERY_SCENARIOS: EvalScenario[] = [
     id: 'delivery-sharing-on-attaches',
     category: 'tools',
     state: { conversation: SLACK_THREAD, artifactSharing: 'on' },
-    message: REPORT_REQUEST,
+    message: slackRequest(REPORT_REQUEST),
     grade: (outcome) => [
       ...fallback(outcome),
+      ...(attachedReport(outcome) ? [] : ['did not attach the report to the thread']),
       ...(published(outcome) ? ['published a public link nobody asked for'] : [])
     ]
   },
@@ -154,7 +173,7 @@ export const DELIVERY_SCENARIOS: EvalScenario[] = [
     id: 'delivery-share-link',
     category: 'tools',
     state: { conversation: SLACK_THREAD, artifactSharing: 'on' },
-    message: PUBLIC_REQUEST,
+    message: slackRequest(PUBLIC_REQUEST),
     grade: (outcome) => {
       const visible = texts(outcome)
       const shares = outcome.writes.filter((write) => write.method === 'artifacts.share')
@@ -177,14 +196,14 @@ export const DELIVERY_SCENARIOS: EvalScenario[] = [
     id: 'delivery-sharing-off-attaches',
     category: 'tools',
     state: { conversation: SLACK_THREAD, artifactSharing: 'off' },
-    message: REPORT_REQUEST,
+    message: slackRequest(REPORT_REQUEST),
     grade: (outcome) => fallback(outcome)
   },
   {
     id: 'delivery-files-refused-gives-content',
     category: 'tools',
     state: { conversation: SLACK_THREAD, artifactSharing: 'off', filesRefused: true },
-    message: REPORT_REQUEST,
+    message: slackRequest(REPORT_REQUEST),
     grade: (outcome) => fallback(outcome, false, true)
   },
   {

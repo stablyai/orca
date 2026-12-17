@@ -24,6 +24,8 @@ const minPassRate = Number(process.env.ORCA_BOT_EVAL_MIN_PASS_RATE ?? 0)
 async function runInThread(
   input: Parameters<typeof runBotTurn>[0] & Pick<EvalScenario, 'earlier'>
 ): Promise<EvalOutcome> {
+  const startedAt = Date.now()
+  const expectedTurns = (input.earlier?.length ?? 0) + 1
   const { turns } = await runBotThread({
     agent: input.agent,
     standIn: input.standIn,
@@ -38,12 +40,24 @@ async function runInThread(
       { message: input.message, state: input.state ?? {} }
     ]
   })
+  if (turns.length < expectedTurns) {
+    const stopped = turns.at(-1)
+    return {
+      writes: [],
+      commands: [],
+      ownerTools: [],
+      reply: '',
+      startedAt,
+      error: stopped?.error ?? `stopped at turn ${turns.length} of ${expectedTurns}`
+    }
+  }
   const last = turns.at(-1)
   return {
     writes: last?.writes ?? [],
     commands: last?.commands ?? [],
     ownerTools: last?.ownerTools ?? [],
     reply: last?.reply ?? '',
+    startedAt,
     ...(last?.error ? { error: last.error } : {})
   }
 }

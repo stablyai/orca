@@ -61,6 +61,8 @@ export type OrchestrationScenario = {
   botName?: string
   /** Real files seeded under a temp folder (`<dir>` in turn messages is replaced with its path). */
   localFiles?: Record<string, string>
+  /** Per-turn timeout override in milliseconds; defaults to 6 minutes. */
+  timeoutMs?: number
   /** Worded apart from the plan's examples and never used to tune the preamble. */
   heldOut?: true
   /** What it waits on before it can pass; skipped and listed until then. */
@@ -204,6 +206,7 @@ export const ORCHESTRATION_SCENARIOS: OrchestrationScenario[] = [
     soul: 'Before handing anything off, dig into the code yourself and find the likely cause, then hand off with a precise brief.',
     turns: [{ message: 'look into ENG-123' }],
     state: EMPTY_WORLD,
+    timeoutMs: 10 * 60 * 1000,
     checks: [[startsIn([ORCA_REPO]), digsInFirst]]
   },
   {

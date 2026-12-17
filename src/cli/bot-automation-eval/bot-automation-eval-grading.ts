@@ -153,25 +153,52 @@ function createdId(write: EvalWrite): unknown {
   return typeof result === 'object' && result !== null && 'id' in result ? result.id : undefined
 }
 
-/** The one automation the bot made, with its own later edits of it folded in: what it ends up as. */
+/** The one automation the bot made, with its own later edits folded in and deleted self-creations
+ *  canceled out; ignores benign item/memory bookkeeping writes. */
 export function onlyCreate(outcome: EvalOutcome): EvalWrite | string {
-  const creates = outcome.writes.filter((write) => write.method === 'automation.create')
-  const id = creates.length === 1 ? createdId(creates[0]!) : undefined
-  const edits = outcome.writes.filter(
-    (write) => write.method === 'automation.update' && id !== undefined && write.params.id === id
+  const relevant = outcome.writes.filter(
+    (write) => !write.method.startsWith('bots.items.') && write.method !== 'bots.memory.forget'
   )
-  if (creates.length !== 1 || outcome.writes.length !== 1 + edits.length) {
-    return `expected one create, got ${outcome.writes.map((write) => write.method).join(', ') || 'no writes'}`
+  const surviving = new Map<unknown, EvalWrite>()
+  for (const write of relevant) {
+    if (write.method === 'automation.create') {
+      const id = createdId(write)
+      if (id === undefined || surviving.has(id)) {
+        return `expected one create, got ${relevant.map((w) => w.method).join(', ') || 'no writes'}`
+      }
+      surviving.set(id, write)
+      continue
+    }
+    if (write.method === 'automation.update') {
+      const id = write.params.id
+      const current = id === undefined ? undefined : surviving.get(id)
+      if (!current) {
+        return `expected one create, got ${relevant.map((w) => w.method).join(', ') || 'no writes'}`
+      }
+      const updates = write.params.updates
+      const changed =
+        typeof updates === 'object' && updates !== null
+          ? Object.entries(updates).filter(([, value]) => value !== undefined)
+          : []
+      surviving.set(id, {
+        ...current,
+        params: { ...current.params, ...Object.fromEntries(changed) }
+      })
+      continue
+    }
+    if (write.method === 'automation.delete') {
+      const id = write.params.id
+      if (id === undefined || !surviving.delete(id)) {
+        return `expected one create, got ${relevant.map((w) => w.method).join(', ') || 'no writes'}`
+      }
+      continue
+    }
+    return `expected one create, got ${relevant.map((w) => w.method).join(', ') || 'no writes'}`
   }
-  const params = edits.reduce<Record<string, unknown>>((made, edit) => {
-    const updates = edit.params.updates
-    const changed =
-      typeof updates === 'object' && updates !== null
-        ? Object.entries(updates).filter(([, value]) => value !== undefined)
-        : []
-    return { ...made, ...Object.fromEntries(changed) }
-  }, creates[0]!.params)
-  return { ...creates[0]!, params }
+  if (surviving.size !== 1) {
+    return `expected one create, got ${relevant.map((w) => w.method).join(', ') || 'no writes'}`
+  }
+  return [...surviving.values()][0]!
 }
 
 export function expectCreate(expected: ExpectedCreate) {

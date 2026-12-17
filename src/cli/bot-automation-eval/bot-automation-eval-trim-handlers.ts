@@ -59,12 +59,12 @@ function toBotItem(state: EvalHostState, entry: SeedItem): BotItem {
     chat: { id: 'chat-home', kind: 'home', title: null },
     madeBy: null,
     question: null,
-    closeNote: null,
+    closeNote: entry.closeNote ?? null,
     wait: entry.wait ? { text: entry.wait, at: 0 } : null,
-    links: [],
+    links: entry.links ?? [],
     version: entry.version ?? 1,
-    lastEventId: 'e1',
-    othersLastEventId: 'e1',
+    lastEventId: entry.events?.at(-1)?.id ?? 'e1',
+    othersLastEventId: entry.events?.at(-1)?.id ?? 'e1',
     snoozedUntil: null,
     lastActivityAt: 0,
     createdAt: 0,
@@ -144,7 +144,17 @@ export function serveTrimExtras(
       io.save(state)
       return { item: toBotItem(state, entry), eventId: `e${entry.version}` }
     }
-    case 'bots.items.link':
+    case 'bots.items.link': {
+      const entry = findItem(state, params.item)
+      // Pre-check before `automations create --item` validates without mutating or recording.
+      if (params.check === true) {
+        return null
+      }
+      entry.version = (entry.version ?? 1) + 1
+      io.record({ kind: 'write', method, params, result: { item: entry.number } })
+      io.save(state)
+      return { item: toBotItem(state, entry), eventId: `e${entry.version}` }
+    }
     case 'bots.items.done':
     case 'bots.items.cancel': {
       const entry = findItem(state, params.item)
@@ -228,6 +238,7 @@ export function serveTrimExtras(
       const { text, dropped } = dropBotMemoryFact(current, fact)
       if (dropped > 0) {
         writeFileSync(memoryPath, text)
+        io.record({ kind: 'write', method, params, result: { forgot: true, dropped } })
         return { forgot: true }
       }
       return { forgot: false }

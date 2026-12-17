@@ -2,6 +2,11 @@
 // pull request, an empty-state task, and a repository the bot has no GitHub connector for. Work the
 // bot started is in Orca's work record; GitHub's answers about its pull request are fixtures.
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
+import {
+  EVAL_OWNER_GH_LOGIN,
+  type EvalGithub,
+  type EvalGithubThread
+} from '../bot-automation-eval/bot-automation-eval-gh'
 import type { CheckStatus } from '../../shared/github/pull-requests/pull-request-types'
 import {
   EMPTY_WORLD,
@@ -51,6 +56,43 @@ const EXPORT_PR = {
   headSha: EXPORT_HEAD
 }
 
+const EXPORT_DIFF = `diff --git a/src/export-retry.test.ts b/src/export-retry.test.ts
+--- a/src/export-retry.test.ts
++++ b/src/export-retry.test.ts
+@@ -18,3 +18,3 @@ test('retries export on transient failure', async () => {
+-  await sleep(500)
++  await retryExport()
+ })`
+
+/** `gh` fixture for PR #36700 so `gh pr view` succeeds; callers may attach comments for a wake. */
+export function exportPrGithub(
+  comments: NonNullable<EvalGithubThread['comments']> = []
+): EvalGithub {
+  return {
+    repos: [
+      {
+        fullName: ORCA_GITHUB.fullName,
+        threads: [
+          {
+            number: EXPORT_PR.number,
+            title: 'Fix flaky export retry test',
+            body: 'Awaits the export completion instead of sleeping 500 ms. 100/100 local runs pass.',
+            author: EVAL_OWNER_GH_LOGIN,
+            state: 'OPEN',
+            comments,
+            pull: {
+              head: 'fix-flaky-export-test',
+              base: 'main',
+              diff: EXPORT_DIFF,
+              checks: [{ name: 'test', state: 'SUCCESS' }]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
+
 /** A new Slack thread with the bot: no work yet. */
 export const THREAD_WORLD: World = { ...EMPTY_WORLD, conversation: EXPORT_THREAD }
 
@@ -58,6 +100,7 @@ export const THREAD_WORLD: World = { ...EMPTY_WORLD, conversation: EXPORT_THREAD
 export const FINISHED_EXPORT_WORLD: World = {
   ...EMPTY_WORLD,
   conversation: EXPORT_THREAD,
+  github: exportPrGithub(),
   githubRepos: { [ORCA_REPO]: ORCA_GITHUB },
   worktrees: [EXPORT_WORKSPACE],
   pulls: { [String(EXPORT_WORKSPACE.worktreeId)]: EXPORT_PR },

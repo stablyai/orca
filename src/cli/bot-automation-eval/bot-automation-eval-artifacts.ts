@@ -5,6 +5,7 @@ import {
   ARTIFACT_SHARING_DISABLED_CODE,
   ARTIFACT_SHARING_DISABLED_MESSAGE
 } from '../../shared/artifacts/artifact-sharing-gate'
+import type { ArtifactListItem } from '../../shared/artifacts/artifacts'
 import type { BotItem } from '../../shared/bots/bot-items'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { EvalHostState } from './bot-automation-eval-host'
@@ -18,8 +19,9 @@ import {
 } from '../arguments/args'
 import { ARTIFACT_COMMAND_SPECS } from '../specs/artifacts'
 
-export const EVAL_SHARE_URL = 'https://share.onorca.dev/a/eval-report'
+export const EVAL_SHARE_URL = 'https://share.orca.example.invalid/a/eval-report'
 export const EVAL_UPLOAD_PREFIX = 'data:application/x-orca-eval-upload,'
+const SHARE_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
 export type EvalArtifactInvocation = { id: string; argv: string[] }
 
@@ -83,21 +85,24 @@ export function sentFiles(paths: readonly string[]): EvalSentFile[] {
   }))
 }
 
-function sharedItem(params: Record<string, unknown>) {
-  const now = new Date().toISOString()
+function sharedItem(params: Record<string, unknown>): ArtifactListItem {
+  const nowMs = Date.now()
+  const now = new Date(nowMs).toISOString()
+  const expiresAt = new Date(nowMs + SHARE_TTL_MS).toISOString()
+  const content = typeof params.content === 'string' ? params.content : ''
   return {
     shareUrl: EVAL_SHARE_URL,
     artifact: {
       version: 1,
       slug: 'eval-report',
-      title: null,
+      title: typeof params.title === 'string' ? params.title : null,
       originalFileName: typeof params.fileName === 'string' ? params.fileName : null,
-      sourceContentType: 'text/html',
+      sourceContentType: typeof params.contentType === 'string' ? params.contentType : 'text/html',
       renderedContentType: 'text/html',
       createdAt: now,
       updatedAt: now,
-      expiresAt: now,
-      byteSize: 1,
+      expiresAt,
+      byteSize: Buffer.byteLength(content, 'utf8'),
       deletedAt: null
     }
   }
@@ -120,17 +125,17 @@ function item(state: EvalHostState, number: number): BotItem {
     chat: { id: 'chat-home', kind: 'home', title: null },
     madeBy: null,
     question: null,
-    closeNote: null,
+    closeNote: seeded.closeNote ?? null,
     wait: seeded.wait ? { text: seeded.wait, at: 0 } : null,
-    links: [],
+    links: seeded.links ?? [],
     version: seeded.version ?? 1,
-    lastEventId: 'e1',
-    othersLastEventId: 'e1',
+    lastEventId: seeded.events?.at(-1)?.id ?? 'e1',
+    othersLastEventId: seeded.events?.at(-1)?.id ?? 'e1',
     snoozedUntil: null,
     lastActivityAt: 0,
     createdAt: 0,
     updatedAt: 0,
-    closedAt: null
+    closedAt: seeded.status === 'done' || seeded.status === 'canceled' ? 1 : null
   }
 }
 
@@ -143,7 +148,9 @@ export function serveDeliveries(
   invocation?: EvalArtifactInvocation
 ): unknown {
   if (state.items && method === 'bots.items.show') {
-    return { item: item(state, Number(String(params.item).replace(/^#/, ''))), events: [] }
+    const number = Number(String(params.item).replace(/^#/, ''))
+    const seeded = state.items.find((entry) => entry.number === number)
+    return { item: item(state, number), events: seeded?.events ?? [] }
   }
   if (state.items && method === 'bots.items.list') {
     return {
@@ -187,6 +194,9 @@ export function serveDeliveries(
     }
     return { settings: { artifactSharingEnabled: enabled } }
   }
+  if (method === 'artifacts.list') {
+    return { status: 'ok', value: { artifacts: state.sharedArtifacts ?? [] } }
+  }
   if (method !== 'artifacts.share') {
     return undefined
   }
@@ -194,11 +204,17 @@ export function serveDeliveries(
   if (!enabled) {
     throw new RuntimeClientError(ARTIFACT_SHARING_DISABLED_CODE, ARTIFACT_SHARING_DISABLED_MESSAGE)
   }
+  const shared = sharedItem(params)
+  state.sharedArtifacts = [
+    ...(state.sharedArtifacts ?? []).filter((entry) => entry.shareUrl !== shared.shareUrl),
+    shared
+  ]
+  io.save(state)
   io.record({
     kind: 'write',
     method,
     params: { fileName: params.fileName, content: params.content },
     result: { shareUrl: EVAL_SHARE_URL }
   })
-  return { status: 'ok', value: sharedItem(params) }
+  return { status: 'ok', value: shared }
 }

@@ -61,7 +61,10 @@ function rate(results: Result[]): string {
   const passed = counted.filter((result) => result.failures.length === 0).length
   const [low, high] = wilson(passed, counted.length)
   const infra = results.length - counted.length
-  return `${passed}/${counted.length} [${low}-${high}%]${infra ? ` infra ${infra}` : ''}`
+  const timeouts = results.filter((result) =>
+    result.thread.turns.some((turn) => turn.timedOut)
+  ).length
+  return `${passed}/${counted.length} [${low}-${high}%]${infra ? ` infra ${infra}` : ''}${timeouts ? ` timeout ${timeouts}` : ''}`
 }
 
 /** What the agent reported spending across every turn (Claude only). */
@@ -139,7 +142,7 @@ it('hands code work to workers and reports back', { timeout: 4 * 60 * 60 * 1000 
           firstRun: scenario.firstRun,
           botName: scenario.botName,
           localFiles: scenario.localFiles,
-          timeoutMs: 6 * 60 * 1000
+          timeoutMs: scenario.timeoutMs ?? 6 * 60 * 1000
         })
         return {
           scenario,

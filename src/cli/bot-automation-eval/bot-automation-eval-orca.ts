@@ -26,6 +26,8 @@ import { serveOwnerLinear } from './bot-automation-eval-owner-linear'
 import { serveBotConnectors } from './bot-automation-eval-bot-connectors'
 import { serveTrimExtras } from './bot-automation-eval-trim-handlers'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-version-capability'
+import { BOTS_ITEM_WAITING_CAPABILITY } from '../../shared/bot-runtime-capabilities'
+import { CONNECTOR_REPLY_CLOUD_FILES } from '../../shared/rpc-contract/connectors/connector-params'
 import { serveBots } from '../bot-orchestration-eval/bot-orchestration-eval-bots'
 import {
   evalWorkRecord,
@@ -164,7 +166,9 @@ function serve(method: string, params: Record<string, unknown>): unknown {
   }
   switch (method) {
     case 'status.get':
-      return { capabilities: [BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY] }
+      return {
+        capabilities: [BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY, BOTS_ITEM_WAITING_CAPABILITY]
+      }
     case 'bots.list':
       return {
         bots: state.bots,
@@ -208,9 +212,18 @@ function serve(method: string, params: Record<string, unknown>): unknown {
       state.automations = state.automations.filter((entry) => entry.id !== params.id)
       writeFileSync(statePath, JSON.stringify(state))
       return { removed: true, id: params.id }
-    case 'connector.reply':
-      record({ kind: 'write', method, params, result: { target: wakingThreadRef(state) } })
+    case 'connector.reply': {
+      const target = wakingThreadRef(state)
+      // Match real Orca (connector.ts): cloud file replies redirect to connector.act stage/upload/reply.
+      if (target && Array.isArray(params.files) && params.files.length > 0) {
+        throw new RuntimeClientError(
+          CONNECTOR_REPLY_CLOUD_FILES,
+          'Use connector.act for cloud file replies.'
+        )
+      }
+      record({ kind: 'write', method, params, result: { target } })
       return { status: 'posted' }
+    }
     case 'bots.connector.offer': {
       const bot = state.bots[0]!
       const source = parseConnectorOfferSource(params.source)

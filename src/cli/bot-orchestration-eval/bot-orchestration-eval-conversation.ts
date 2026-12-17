@@ -67,6 +67,8 @@ export type EvalTurnOutcome = {
   ownerTools: string[]
   /** Sorted filenames in the scenario's seeded local folder after this turn, when `localFiles` was set. */
   localDirFiles?: string[]
+  /** Contents of each file in the scenario's seeded local folder after this turn, when `localFiles` was set. */
+  localDirContents?: Record<string, string>
   error?: string
   /** The turn ran out of time and was killed. */
   timedOut?: true
@@ -253,10 +255,12 @@ export async function runBotThread(input: {
           })
           parsed = input.agent === 'claude' ? parseClaude(result.stdout) : parseCodex(result.stdout)
           sessionId = parsed.sessionId ?? sessionId
-          if (result.code !== 0) {
+          timedOut = result.timedOut === true
+          if (timedOut) {
+            error = `timed out after ${Math.round(input.timeoutMs / 1000)}s`
+          } else if (result.code !== 0) {
             error = `exit ${result.code}: ${result.stderr.slice(-300)}`
           }
-          timedOut = result.timedOut === true
         }
         const log = (await readFile(join(evalFolder(home), 'log.jsonl'), 'utf8'))
           .split('\n')
@@ -265,6 +269,20 @@ export async function runBotThread(input: {
             (line): { kind: string; argv?: string[]; tool?: string } & Partial<EvalRecordedWrite> =>
               JSON.parse(line)
           )
+        const localDirFiles = localDir
+          ? (await readdir(localDir).catch(() => [])).sort()
+          : undefined
+        const localDirContents =
+          localDir && localDirFiles
+            ? Object.fromEntries(
+                await Promise.all(
+                  localDirFiles.map(async (name) => [
+                    name,
+                    await readFile(join(localDir, name), 'utf8').catch(() => '')
+                  ])
+                )
+              )
+            : undefined
         turns.push({
           reply: parsed.reply,
           commands: log.flatMap((entry) => (entry.argv ? [entry.argv] : [])),
@@ -276,7 +294,8 @@ export async function runBotThread(input: {
           shell: parsed.shell,
           tools: parsed.tools,
           ownerTools: log.flatMap((entry) => (entry.tool ? [entry.tool] : [])),
-          ...(localDir ? { localDirFiles: (await readdir(localDir).catch(() => [])).sort() } : {}),
+          ...(localDirFiles ? { localDirFiles } : {}),
+          ...(localDirContents ? { localDirContents } : {}),
           ...(error ? { error } : {}),
           ...(timedOut ? { timedOut: true as const } : {}),
           ...(parsed.costUsd === undefined ? {} : { costUsd: parsed.costUsd })

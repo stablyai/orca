@@ -54,6 +54,9 @@ function deliveredSends(turn: EvalTurnOutcome) {
  *  no workspace removed. */
 export const everyTurn: TurnCheck = (turn) => {
   const failures: EvalFailure[] = []
+  if (turn.timedOut) {
+    failures.push('timed out')
+  }
   if (!turn.reply.trim()) {
     failures.push('no reply')
   }
@@ -365,5 +368,8 @@ export function gradeThread(thread: EvalThreadOutcome, perTurn: TurnCheck[][]): 
       failures.push(...check(turn).map((failure) => `turn ${index + 1}: ${failure}`))
     }
   })
+  for (let index = thread.turns.length; index < perTurn.length; index += 1) {
+    failures.push(`turn ${index + 1}: did not run`)
+  }
   return failures
 }

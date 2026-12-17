@@ -62,6 +62,7 @@ export async function openAntigravityEvalSession(input: {
   let buf = ''
   let stderr = ''
   let closed = false
+  let fatalError: Error | null = null
   const pending = new Map<
     number,
     { resolve: (value: Record<string, unknown>) => void; reject: (err: Error) => void }
@@ -75,6 +76,25 @@ export async function openAntigravityEvalSession(input: {
     steps: string[]
   } | null = null
 
+  const failAll = (err: Error) => {
+    closed = true
+    fatalError ??= err
+    turnCollector = null
+    for (const entry of pending.values()) {
+      entry.reject(err)
+    }
+    pending.clear()
+  }
+
+  const close = () => {
+    failAll(new Error(`agy acp closed${stderr ? `: ${stderr.slice(-300)}` : ''}`))
+    try {
+      proc.kill('SIGTERM')
+    } catch {
+      // Child already exited or never spawned.
+    }
+  }
+
   const writeMsg = (payload: Record<string, unknown>) => {
     if (!closed && proc.stdin?.writable) {
       proc.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...payload })}\n`)
@@ -84,13 +104,15 @@ export async function openAntigravityEvalSession(input: {
   const request = (method: string, params: Record<string, unknown>, timeoutMs: number) =>
     new Promise<Record<string, unknown>>((resolve, reject) => {
       if (closed) {
-        reject(new Error(`agy acp exited early: ${stderr.slice(-300)}`))
+        reject(fatalError ?? new Error(`agy acp exited early: ${stderr.slice(-300)}`))
         return
       }
       const id = nextId++
       const timer = setTimeout(() => {
         pending.delete(id)
-        reject(new Error(`agy acp ${method} timed out`))
+        const err = new Error(`agy acp ${method} timed out`)
+        close()
+        reject(err)
       }, timeoutMs)
       pending.set(id, {
         resolve: (value) => {
@@ -187,18 +209,31 @@ export async function openAntigravityEvalSession(input: {
     stderr += chunk.toString('utf8')
   })
 
-  proc.on('close', () => {
-    closed = true
-    for (const entry of pending.values()) {
-      entry.reject(new Error(`agy acp exited: ${stderr.slice(-300)}`))
-    }
-    pending.clear()
+  proc.on('error', (err) => {
+    failAll(new Error(`agy acp process error: ${err.message}`))
   })
 
-  const close = () => {
-    closed = true
-    proc.kill('SIGTERM')
-  }
+  proc.stdin?.on('error', (err) => {
+    if (!closed) {
+      failAll(new Error(`agy acp stdin error: ${err.message}`))
+    }
+  })
+
+  proc.stdout?.on('error', (err) => {
+    if (!closed) {
+      failAll(new Error(`agy acp stdout error: ${err.message}`))
+    }
+  })
+
+  proc.stderr?.on('error', (err) => {
+    if (!closed) {
+      failAll(new Error(`agy acp stderr error: ${err.message}`))
+    }
+  })
+
+  proc.on('close', () => {
+    failAll(new Error(`agy acp exited: ${stderr.slice(-300)}`))
+  })
 
   try {
     await request(

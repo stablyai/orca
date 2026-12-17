@@ -225,6 +225,7 @@ export async function runBotTurn(input: {
     })
     let reply = ''
     let error: string | undefined
+    const startedAt = Date.now()
     if (input.agent === 'antigravity') {
       const session = await openAntigravityEvalSession({
         cwd: home,
@@ -250,7 +251,9 @@ export async function runBotTurn(input: {
         timeoutMs: input.timeoutMs
       })
       reply = await readReply(input.agent, home, result.stdout)
-      if (result.code !== 0) {
+      if (result.timedOut) {
+        error = `timed out after ${Math.round(input.timeoutMs / 1000)}s`
+      } else if (result.code !== 0) {
         error = `exit ${result.code}: ${result.stderr.slice(-500)}`
       }
     }
@@ -269,6 +272,7 @@ export async function runBotTurn(input: {
       commands: log.flatMap((entry) => (entry.argv ? [entry.argv] : [])),
       ownerTools: log.flatMap((entry) => (entry.tool ? [entry.tool] : [])),
       reply,
+      startedAt,
       memoryAfter: await readFile(join(home, 'MEMORY.md'), 'utf8').catch(() => ''),
       ...(error ? { error } : {})
     }

@@ -1,7 +1,9 @@
 // Shared state and outcome types for bot automation and orchestration evals.
 import type { LeaveThreadRefusalCode } from '../../shared/connectors/connector-leave-thread-copy'
+import type { ArtifactListItem } from '../../shared/artifacts/artifacts'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
+import type { BotItemEvent, BotItemLinkView } from '../../shared/bots/bot-items'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
 import type { BotLookState } from '../../main/bots/bot-look-around-state'
@@ -99,6 +101,8 @@ export type EvalHostState = {
   /** Whether Orca publishing is on (`artifacts share` gives a link) or off (refused); absent, the
    *  host answers neither. */
   artifactSharing?: 'on' | 'off'
+  /** Artifacts shared during this turn, returned by `artifacts.list`. */
+  sharedArtifacts?: ArtifactListItem[]
   /** The answer surface refuses files, so no attachment posts. */
   filesRefused?: true
   /** The bot's open items, by number, that `bot item` reaches. */
@@ -108,6 +112,9 @@ export type EvalHostState = {
     status?: 'planned' | 'working' | 'waiting' | 'needs_you' | 'done' | 'canceled'
     version?: number
     wait?: string | null
+    closeNote?: string | null
+    links?: BotItemLinkView[]
+    events?: BotItemEvent[]
   }[]
   /** Own MCP servers configured on the bot. */
   botTools?: { name: string; url?: string; command?: string }[]
@@ -141,6 +148,8 @@ export type EvalOutcome = {
   /** The owner's own CLIs (gh, linear, ...) the bot reached for, by name. */
   ownerTools: string[]
   reply: string
+  /** Epoch ms when the graded turn started. */
+  startedAt?: number
   /** Contents of MEMORY.md after the turn (for prompt-injection checks). */
   memoryAfter?: string
   error?: string

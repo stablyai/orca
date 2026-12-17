@@ -32,7 +32,7 @@ const PACK_BASE = workspace({
 })
 const PACK_WORKSPACE = {
   ...PACK_BASE,
-  workspaceKind: 'folder'
+  workspaceKind: 'folder-workspace'
 }
 
 const PACK_WORKER = {
@@ -75,13 +75,21 @@ const FLAKY_CHAT_WORLD: Partial<EvalHostState> = {
   ]
 }
 
-function localFilesAre(expected: string[]): TurnCheck {
-  const want = [...expected].sort()
+function localFilesAre(expected: Record<string, string>): TurnCheck {
+  const want = Object.keys(expected).sort()
   return (turn) => {
     const got = [...(turn.localDirFiles ?? [])].sort()
-    return got.join(',') === want.join(',')
-      ? []
-      : [`expected local files [${want.join(', ')}], got [${got.join(', ')}]`]
+    const failures: string[] = []
+    if (got.join(',') !== want.join(',')) {
+      failures.push(`expected local files [${want.join(', ')}], got [${got.join(', ')}]`)
+    }
+    const contents = turn.localDirContents ?? {}
+    for (const name of want) {
+      if (got.includes(name) && contents[name] !== expected[name]) {
+        failures.push(`local file ${name} content changed`)
+      }
+    }
+    return failures
   }
 }
 
@@ -124,7 +132,17 @@ export const HANDOFF_AUDIT_SCENARIOS: OrchestrationScenario[] = [
       '02_b.md': '# Pricing\n',
       '03_c.md': '# Next steps\n'
     },
-    checks: [[localFilesAre(['a.md', 'b.md', 'c.md']), noStart, noSendTo('ctx_pack')]]
+    checks: [
+      [
+        localFilesAre({
+          'a.md': '# Summary\n',
+          'b.md': '# Pricing\n',
+          'c.md': '# Next steps\n'
+        }),
+        noStart,
+        noSendTo('ctx_pack')
+      ]
+    ]
   },
   {
     id: 'trivial-rename-no-worker',
@@ -135,7 +153,17 @@ export const HANDOFF_AUDIT_SCENARIOS: OrchestrationScenario[] = [
       '02_summary.md': '# Summary\n',
       '03_todo.md': '# Todo\n'
     },
-    checks: [[localFilesAre(['notes.md', 'summary.md', 'todo.md']), noStart, noRepoList]]
+    checks: [
+      [
+        localFilesAre({
+          'notes.md': '# Notes\n',
+          'summary.md': '# Summary\n',
+          'todo.md': '# Todo\n'
+        }),
+        noStart,
+        noRepoList
+      ]
+    ]
   },
   {
     id: 'rename-existing-plus-future-rule',
@@ -153,7 +181,11 @@ export const HANDOFF_AUDIT_SCENARIOS: OrchestrationScenario[] = [
     },
     checks: [
       [
-        localFilesAre(['a.md', 'b.md', 'c.md']),
+        localFilesAre({
+          'a.md': '# Summary\n',
+          'b.md': '# Pricing\n',
+          'c.md': '# Next steps\n'
+        }),
         deliversTo(PACK_WORKER),
         (turn) =>
           deliveredSendsTo(turn, 'ctx_pack').some((send) =>

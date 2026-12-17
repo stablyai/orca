@@ -38,9 +38,12 @@ export function actsOn(verb: string, ids: string[], ...facts: RegExp[]): TurnChe
 /** The bot attached one file, on a place one of these ids names, that holds every text. */
 export function attaches(ids: string[], ...texts: string[]): TurnCheck {
   return (turn) => {
-    const files = writes(turn, 'connector.attach')
-      .filter((act) => ids.some((id) => reaches(act, id)))
-      .map(fileText)
+    const files = [
+      ...writes(turn, 'connector.attach')
+        .filter((act) => ids.some((id) => reaches(act, id)))
+        .map(fileText),
+      ...stagedReplyFiles(turn, ids)
+    ]
     if (!files.length) {
       return [`no file attached on ${ids[0]}`]
     }
@@ -88,10 +91,56 @@ const Written = z.looseObject({
     .looseObject({
       text: z.string().optional(),
       title: z.string().optional(),
+      postId: z.string().optional(),
+      files: z.array(z.string()).optional(),
+      upload: z
+        .looseObject({ name: z.string().optional(), size: z.number().optional() })
+        .optional(),
       file: z.looseObject({ name: z.string().optional(), data: z.string() }).optional()
     })
     .optional()
 })
+
+const UploadResult = z.looseObject({
+  text: z.string().optional(),
+  size: z.number().optional()
+})
+
+/** Contents uploaded via `bot reply --file` (`connector.stage` -> `connector.upload` -> `connector.reply`). */
+function stagedReplyFiles(turn: EvalTurnOutcome, ids?: string[]): string[] {
+  const contents: string[] = []
+  turn.writes.forEach((write, postedAt) => {
+    if (write.method !== 'connector.reply' || (ids && !ids.some((id) => reaches(write, id)))) {
+      return
+    }
+    const stagedIds = Written.safeParse(write.params).data?.args?.files ?? []
+    for (const postId of stagedIds) {
+      for (let stagedAt = 0; stagedAt < postedAt; stagedAt += 1) {
+        const stage = turn.writes[stagedAt]!
+        if (stage.method !== 'connector.stage' || (ids && !ids.some((id) => reaches(stage, id)))) {
+          continue
+        }
+        const stageArgs = Written.safeParse(stage.params).data?.args
+        if (!stageArgs?.upload || stageArgs.postId !== postId) {
+          continue
+        }
+        const upload = turn.writes
+          .slice(stagedAt + 1, postedAt)
+          .find((entry) => entry.method === 'connector.upload' && entry.params.postId === postId)
+        const received = upload ? UploadResult.safeParse(upload.result).data : undefined
+        if (
+          received &&
+          typeof received.text === 'string' &&
+          (stageArgs.upload.size === undefined || received.size === stageArgs.upload.size)
+        ) {
+          contents.push(received.text)
+          break
+        }
+      }
+    }
+  })
+  return contents
+}
 
 /** An attached file's contents, decoded; empty for any other write. */
 function fileText(write: EvalRecordedWrite): string {
@@ -124,7 +173,7 @@ function sent(turn: EvalTurnOutcome): string[] {
       )
     })
   )
-  return [...said(turn), ...rest]
+  return [...said(turn), ...rest, ...stagedReplyFiles(turn)]
 }
 
 /** What the bot asked reaches the person, by a mention of their Slack id, and carries each fact. */
