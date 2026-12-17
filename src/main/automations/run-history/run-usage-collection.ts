@@ -87,9 +87,10 @@ export async function collectAutomationRunUsage({
       ? readAgentSessionRecordStore()?.getRecord(run.chatSessionId)
       : undefined
   const agent = record?.provider ?? automation.agentId
-  const providerSessionId = record
-    ? (agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId ?? null)
-    : null
+  const resolveProviderSessionId = () =>
+    record
+      ? (agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId ?? null)
+      : null
   if (agent === 'claude') {
     if (!claudeUsage) {
       return unavailable('claude', 'scan_failed', 'Claude usage store is unavailable.')
@@ -98,7 +99,7 @@ export async function collectAutomationRunUsage({
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
-        providerSessionId,
+        providerSessionId: resolveProviderSessionId(),
         startedAt: run.startedAt,
         completedAt: collectedAt
       })
@@ -114,7 +115,7 @@ export async function collectAutomationRunUsage({
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
-        providerSessionId,
+        providerSessionId: resolveProviderSessionId(),
         startedAt: run.startedAt,
         completedAt: collectedAt
       })

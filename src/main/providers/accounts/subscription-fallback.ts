@@ -1,3 +1,4 @@
+import { isHostAccountCoolingDown } from '../../../shared/agent-accounts/next-account-in-order'
 import { botStartOptions } from '../../bots/bot-start-options'
 import type { AccountSwitchSettings } from './automatic-account-switch'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
@@ -13,6 +14,7 @@ import { normalizeCodexRuntimeSelection } from '../../codex-accounts/account-man
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 type LaunchSettings = ReturnType<Parameters<typeof botStartOptions>[0]>
+type ReadUsage = (agent: BotAgentSetup['agent'], model?: string) => ProviderRateLimits | null
 type Availability = 'spent' | 'room' | 'unknown'
 type Decision = 'primary' | 'defer' | BotAgentSetup
 
@@ -40,10 +42,12 @@ function windows(reading: ProviderRateLimits, model?: string): SubscriptionWindo
 
 function subscription(
   setup: BotAgentSetup,
-  reading: ProviderRateLimits | null,
+  read: ReadUsage,
   now: number,
   settings: LaunchSettings
 ): Availability {
+  const model = botStartOptions(() => settings, setup, true).model
+  const reading = read(setup.agent, model)
   const meta = reading?.usageMetadata
   if (
     !reading ||
@@ -61,7 +65,6 @@ function subscription(
   ) {
     return 'unknown'
   }
-  const model = botStartOptions(() => settings, setup, true).model
   const bands = windows(reading, model)
   if (!bands.length) {
     return 'unknown'
@@ -118,19 +121,19 @@ export function selectRunSetup(
   primary: BotAgentSetup,
   first: BotAgentSetup,
   second: BotAgentSetup | undefined,
-  read: (agent: BotAgentSetup['agent']) => ProviderRateLimits | null,
+  read: ReadUsage,
   now: number,
   settings?: LaunchSettings
 ): Decision {
   if (
     !validFallbacks(primary, first, second) ||
-    subscription(primary, read(primary.agent), now, settings) !== 'spent'
+    subscription(primary, read, now, settings) !== 'spent'
   ) {
     return 'primary'
   }
   let allSpent = true
   for (const choice of second ? [first, second] : [first]) {
-    const state = subscription(choice, read(choice.agent), now, settings)
+    const state = subscription(choice, read, now, settings)
     if (state === 'room') {
       return choice
     }
@@ -153,7 +156,7 @@ export function chooseSubscription(
     primary,
     first,
     second,
-    (provider) => {
+    (provider, model) => {
       if (provider === 'antigravity') {
         if (
           readPausedAccountIds(settings, provider).size ||
@@ -172,8 +175,15 @@ export function chooseSubscription(
           : normalizeCodexRuntimeSelection(settings).host
       const paused = readPausedAccountIds(settings, provider)
       if (
-        (accountId ? [accountId] : [`${provider}-system-default`, 'system', 'default']).some(
-          (id) => paused.has(id) || (settings.accountCooldowns?.[provider]?.[id] ?? 0) > now
+        (accountId ? [accountId] : [`${provider}-system-default`, 'system', 'default']).some((id) =>
+          paused.has(id)
+        ) ||
+        isHostAccountCoolingDown(
+          provider,
+          accountId,
+          settings.accountCooldowns?.[provider],
+          now,
+          model
         )
       ) {
         return null
