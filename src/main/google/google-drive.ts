@@ -38,7 +38,7 @@ export async function searchDrive(
   api: GoogleApi,
   args: { query?: string; in?: string; pageToken?: string; limit?: number }
 ): Promise<DriveListView> {
-  const folder = args.in ? await resolveFolder(api, args.in) : undefined
+  const folder = args.in ? await resolveFolder(api, args.in, 'search') : undefined
   const words = args.query?.trim()
   const terms = [
     ...(words

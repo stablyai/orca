@@ -51,34 +51,31 @@ import {
   setPaneHiddenDomPreserved
 } from './terminal-hidden-dom-renderer'
 
+export { primeTerminalWebglAddon }
+
 export const ENABLE_WEBGL_RENDERER = true
 let suggestedRendererType: 'dom' | undefined
 // Latch attach failures per pane to avoid repeated canvas/getContext allocation and stack warnings on title changes. Retry on rendering resume/GPU settings recovery; a global latch would strand unrelated panes on DOM.
 
 type XtermWebglAddonInternals = {
-  _renderer?: {
-    _gl?: {
-      getExtension(name: 'WEBGL_lose_context'): WEBGL_lose_context | null
-      isContextLost?: () => boolean
-    }
-    _canvas?: HTMLCanvasElement
-  }
+  _renderer?: { _gl?: { isContextLost?: () => boolean } }
 }
 
-const panesAwaitingWebglAddon = new Map<ManagedPane['terminal'], ManagedPaneInternal>()
+type PendingAttach = { pane: ManagedPaneInternal; reservation?: 'prewarm' }
+const panesAwaitingWebglAddon = new Map<ManagedPane['terminal'], PendingAttach>()
 export const isPaneAwaitingWebglAddon = (pane: Pick<ManagedPane, 'terminal'>): boolean =>
   panesAwaitingWebglAddon.has(pane.terminal)
 
 setTerminalWebglAddonLoadHandlers({
   onLoaded: () => {
     // Panes opened before lazy resolution retain DOM-measured grids; pair late attach with refit. attachWebgl removes its current Map entry safely during iteration.
-    for (const pane of panesAwaitingWebglAddon.values()) {
-      attachWebglAndRefit(pane, 'webgl-deferred-attach')
+    for (const { pane, reservation } of panesAwaitingWebglAddon.values()) {
+      attachWebglAndRefit(pane, 'webgl-deferred-attach', reservation)
     }
   },
   onFailed: () => {
     // Latch loader failures like construction failures; retry at recovery boundaries, never every frame.
-    for (const pane of panesAwaitingWebglAddon.values()) {
+    for (const { pane } of panesAwaitingWebglAddon.values()) {
       pane.webglAttachFailedSinceRecovery = true
     }
     panesAwaitingWebglAddon.clear()
@@ -209,8 +206,12 @@ function refitAfterLateWebglAttach(pane: ManagedPaneInternal): void {
 }
 
 /** Pair every late attach with refit to replace DOM-measured dimensions. */
-function attachWebglAndRefit(pane: ManagedPaneInternal, diagnosticKind: string): void {
-  attachWebgl(pane)
+function attachWebglAndRefit(
+  pane: ManagedPaneInternal,
+  diagnosticKind: string,
+  reservation?: 'prewarm'
+): void {
+  attachWebgl(pane, reservation)
   if (pane.webglAddon) {
     recordTerminalWebglDiagnostic(diagnosticKind, { paneId: pane.id })
     refitAfterLateWebglAttach(pane)
@@ -234,13 +235,13 @@ export function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
 
 setPaneFitWebglAttachHook(attachWebglAfterFitIfMissing)
 
-export function attachWebgl(pane: ManagedPaneInternal): void {
+export function attachWebgl(pane: ManagedPaneInternal, reservation?: 'prewarm'): void {
   pane.webglReparentReattachPending = false
   if (
     !ENABLE_WEBGL_RENDERER ||
     !pane.gpuRenderingEnabled ||
     !shouldUseTerminalWebgl(pane) ||
-    pane.webglAttachmentDeferred ||
+    (pane.webglAttachmentDeferred && !reservation) ||
     pane.webglDisabledAfterContextLoss ||
     pane.webglAttachFailedSinceRecovery
   ) {
@@ -254,7 +255,7 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
   const WebglAddonConstructor = getTerminalWebglAddonConstructor()
   if (!WebglAddonConstructor) {
     // Opening before lazy resolution parks here; the load continuation attaches, with the fit hook as backstop.
-    panesAwaitingWebglAddon.set(pane.terminal, pane)
+    panesAwaitingWebglAddon.set(pane.terminal, { pane, reservation })
     void primeTerminalWebglAddon()
     return
   }
@@ -304,7 +305,8 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
         (devicePixelSize) => restoreReleasedPaneWebglCanvas(pane, devicePixelSize),
         {
           ...createHiddenWebglReleaseHooks(addon),
-          isSynchronizedFrameActive: () => isPaneHoldingSynchronizedFrame(pane)
+          isSynchronizedFrameActive: () => isPaneHoldingSynchronizedFrame(pane),
+          isVisible: () => pane.container.closest('[data-worktree-surface-hidden]') === null
         },
         pane.terminal,
         (onReleasable) => {

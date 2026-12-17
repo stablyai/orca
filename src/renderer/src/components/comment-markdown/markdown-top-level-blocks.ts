@@ -8,7 +8,9 @@ import { chatMathCodeFences } from '../../../../shared/markdown/chat-markdown-ma
 import { unified } from 'unified'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import { hasLiteralMath, shiftMarkdownPositions } from './markdown-block-tree'
-import { appendToPlainTable } from './markdown-streaming-table'
+import { appendToTightList } from './markdown-streaming-list'
+import { appendToParagraph } from './markdown-streaming-paragraph'
+import { appendToTable } from './markdown-streaming-table'
 
 export type MarkdownBlock = {
   /** Source offset, retained for settled blocks on append. */
@@ -72,8 +74,7 @@ function wholeDocument(source: string, literalMath = false, hasBom?: boolean): M
 function canParseLastBlock(previous: MarkdownBlockSplit, source: string): boolean {
   const before = previous.blocks.at(-UNSETTLED_BLOCKS)
   const last = previous.blocks.at(-1)
-  // A sliced, indented opener must retain the original discovery context.
-  if (!before || !last || source[last.start - 1] !== '\n') {
+  if (!before || !last) {
     return false
   }
   if (before.closedFence) {
@@ -143,6 +144,37 @@ function appendToOpenFence(
   return { ...previous, source, blocks: [...previous.blocks.slice(0, -1), block] }
 }
 
+// remend can close inline formatting or trim the end while a block streams.
+export function repairStreamingBlock(
+  block: MarkdownBlock,
+  source: string,
+  text: string,
+  parse: (source: string) => Root
+): Root | undefined {
+  const tree = block.tree
+  const type = tree?.children[0]?.type
+  if (
+    !tree ||
+    tree.children.length !== 1 ||
+    (type !== 'list' && type !== 'table' && type !== 'paragraph') ||
+    block.literalMath ||
+    // A list interrupting a paragraph can have a different first item when parsed alone.
+    (block.start !== 0 && !source.endsWith('\n\n', block.start)) ||
+    (type !== 'paragraph' && !text.startsWith(block.text.trimEnd()))
+  ) {
+    return
+  }
+  const previous = { source: block.text, blocks: [{ ...block, start: 0, line: 1 }], whole: false }
+  const append =
+    type === 'table' ? appendToTable : type === 'paragraph' ? appendToParagraph : appendToTightList
+  const repaired = append(previous, text, block.end !== undefined, parse, 0)?.blocks[0].tree
+  const position = repaired?.children[0]?.position
+  if (!repaired || position?.end.offset !== text.length) {
+    return
+  }
+  return { ...repaired, position: { start: { ...position.start }, end: { ...position.end } } }
+}
+
 export function splitMarkdownTopLevelBlocks(
   source: string,
   previous: MarkdownBlockSplit | null,
@@ -171,8 +203,10 @@ export function splitMarkdownTopLevelBlocks(
   }
   if (parse && grewFromPrevious) {
     const extended =
+      appendToParagraph(previous, source, math, parse, candidateBase) ??
       appendToOpenFence(previous, source, math) ??
-      appendToPlainTable(previous, source, math, parse, candidateBase)
+      appendToTable(previous, source, math, parse, candidateBase) ??
+      appendToTightList(previous, source, math, parse, candidateBase)
     if (extended) {
       return extended
     }
@@ -195,7 +229,9 @@ export function splitMarkdownTopLevelBlocks(
   const points = tree.children.map((child) =>
     'position' in child ? child.position?.start : undefined
   )
-  const starts = points.map((point) => point?.offset ?? 0)
+  // Cut at the line start: parsed without its indentation, an opener can nest list items or keep
+  // spaces in code, unlike in the whole reply.
+  const starts = points.map((point) => (point?.offset ?? 0) - ((point?.column ?? 1) - 1))
   starts[0] = 0
   const blocks = starts.map((start, index): MarkdownBlock => {
     const child = tree.children[index]
@@ -224,11 +260,8 @@ export function splitMarkdownTopLevelBlocks(
     }
     if (parse && child) {
       block.closedFence = isClosedFence(child, text, start)
-      // Slicing an indented opener changes its standalone parse, so preserve that parse.
-      if (index === 0 || points[index]?.column === 1) {
-        block.tree = { type: 'root', children: [child] }
-        shiftMarkdownPositions(block.tree, start, line - 1)
-      }
+      block.tree = { type: 'root', children: [child] }
+      shiftMarkdownPositions(block.tree, start, line - 1)
     }
     return block
   })

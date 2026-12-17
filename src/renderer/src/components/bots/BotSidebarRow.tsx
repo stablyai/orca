@@ -2,12 +2,14 @@ import React, { useState } from 'react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
-import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
+import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-frame-geometry'
 import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import { WorktreeCardNotificationsMutedBadge } from '@/components/sidebar/workspace-card/identity/WorktreeCardNotificationsMutedBadge'
 import { WorktreeTitleInlineRename } from '@/components/sidebar/workspace-card/identity/WorktreeTitleInlineRename'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import { cn } from '@/lib/class-names'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { selectDrawsWorktreeCardV2 } from '@/store/appearance/worktree-card-style'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -138,6 +140,10 @@ export function BotSidebarRow({
   const [renameRequested, setRenameRequested] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [hoverOpen, setHoverOpen] = useState(false)
+  const v2ActivePaint = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    selectDrawsWorktreeCardV2
+  )
   const [keyboardFocus, setKeyboardFocus] = useState(false)
   const [batchMenuEntries, setBatchMenuEntries] = useState<
     readonly BotSidebarSelectionEntry[] | null
@@ -163,6 +169,7 @@ export function BotSidebarRow({
         <div
           data-worktree-card-surface="true"
           data-worktree-card-active={isActive ? 'primary' : undefined}
+          data-worktree-card-v2-active-paint={v2ActivePaint ? '' : undefined}
           data-worktree-card-selected={(isMultiSelected && !isActive) || undefined}
           data-bot-window-marker={windowMarkerKey ?? undefined}
           aria-selected={isMultiSelected || undefined}

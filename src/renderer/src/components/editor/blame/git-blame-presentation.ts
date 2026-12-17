@@ -30,8 +30,17 @@ export function formatBlameCommitDetails(commit: GitBlameCommit): {
   }
 }
 
+const MARKDOWN_PUNCTUATION = /[\\`*_{}[\]()#+\-.!<>|~]/g
+// Escape an entity-shaped "&" except in an autolinked URL, where Monaco keeps "\&" in the link.
+const MARKDOWN_ESCAPE_TARGETS = new RegExp(
+  `((?:https?|ftp):\\/\\/[a-z0-9][^\\s<]*)|${MARKDOWN_PUNCTUATION.source}|&(?=#?\\w+;)`,
+  'gi'
+)
+
 function escapeMarkdown(text: string): string {
-  return text.replace(/[\\`*_{}[\]()#+\-.!<>|~]/g, '\\$&')
+  return text.replace(MARKDOWN_ESCAPE_TARGETS, (match, url: string | undefined) =>
+    url ? url.replace(MARKDOWN_PUNCTUATION, '\\$&') : `\\${match}`
+  )
 }
 
 export function blameHoverMarkdown(commit: GitBlameCommit): IMarkdownString {
