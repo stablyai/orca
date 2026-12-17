@@ -1,3 +1,4 @@
+import type { FolderProjectGroupTarget } from '@/lib/workspace/creation/folder-project-group-target'
 import { buildLinearWorkspaceSource } from '../../../../shared/new-workspace/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import {
@@ -12,7 +13,7 @@ import type { AppState } from '../../store/types'
 type NewWorkspaceShortcutModalData = {
   telemetrySource: 'shortcut'
   initialRepoId?: string
-  initialProjectGroupId?: string
+  initialProjectGroup?: FolderProjectGroupTarget
   initialWorkspaceTarget?: WorkspaceCreationTargetHint
   lockProject?: boolean
   prefilledName?: string
@@ -27,6 +28,7 @@ export function buildNewWorkspaceShortcutModalData(
         | 'repos'
         | 'projectHostSetups'
         | 'folderWorkspaces'
+        | 'projectGroups'
         | 'activeWorkspaceKey'
         | 'activeWorktreeId'
         | 'activeWorkspaceExecutionHostId'
@@ -47,6 +49,7 @@ export function buildNewWorkspaceShortcutModalData(
         repos: state.repos ?? [],
         projectHostSetups: state.projectHostSetups ?? [],
         folderWorkspaces: selectFolderWorkspaces(state),
+        projectGroups: state.projectGroups,
         activeWorkspaceKey: state.activeWorkspaceKey,
         activeWorktreeId: state.activeWorktreeId,
         activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId,
@@ -79,6 +82,7 @@ export function openNewWorkspaceFromShortcut(
         | 'repos'
         | 'projectHostSetups'
         | 'folderWorkspaces'
+        | 'projectGroups'
         | 'activeWorkspaceKey'
         | 'activeWorktreeId'
         | 'activeWorkspaceExecutionHostId'

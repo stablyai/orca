@@ -151,7 +151,7 @@ function QuickTabBody({
     initialWorkspaceTarget: modalData.initialWorkspaceTarget ?? null,
     initialRepoId: modalData.initialRepoId,
     initialEphemeralVmRecipeId: modalData.initialEphemeralVmRecipeId,
-    initialProjectGroupId: modalData.initialProjectGroupId,
+    initialProjectGroup: modalData.initialProjectGroup,
     initialWorkspaceStatus: modalData.initialWorkspaceStatus,
     initialParentWorktreeId: modalData.initialParentWorktreeId,
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
