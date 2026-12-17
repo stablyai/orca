@@ -628,18 +628,20 @@ def string_value(node, **attributes):
     return ""
 
 
-def is_secure_node(node, *, role=None, name=None, automation_id=None, state_set=None):
-    # Retry missing attributes rather than treating a failed read as a non-sensitive label.
-    label = " ".join([role or role_of(node), name or name_of(node), automation_id or accessible_id(node)]).lower()
+def sensitive_label(role, name, automation_id):
+    label = " ".join([role or "", name or "", automation_id or ""]).lower()
     sensitive_terms = ("password", "passcode", "secret", "one-time code", "verification code")
-    if any(term in label for term in sensitive_terms) or re.search(r"(^|[^a-z0-9])pin([^a-z0-9]|$)", label):
+    return any(term in label for term in sensitive_terms) or bool(re.search(r"(^|[^a-z0-9])pin([^a-z0-9]|$)", label))
+
+
+def is_secure_node(node, *, role=None, name=None, automation_id=None, state_set=None):
+    # Earlier metadata can require redaction, but only a fresh check can allow a value read.
+    protected = getattr(Atspi.StateType, "PROTECTED", None)
+    if sensitive_label(role, name, automation_id) or (protected is not None and state_set_contains(state_set, protected)):
         return True
-    if state_set is None:
-        state_set = attempt(node.get_state_set)
-    protected_state = getattr(Atspi.StateType, "PROTECTED", None)
-    if state_set is not None and protected_state is not None and attempt(lambda: state_set.contains(protected_state), False):
+    if sensitive_label(role_of(node), name_of(node), accessible_id(node)):
         return True
-    return False
+    return protected is not None and state_set_contains(attempt(node.get_state_set), protected)
 
 
 def accessible_id(node):
@@ -656,10 +658,9 @@ def is_disabled(state_set):
 
 def record(node, index, path):
     role = role_of(node)
-    name = name_of(node)
-    automation_id = accessible_id(node)
     state_set = attempt(node.get_state_set)
-    value = string_value(node, role=role, name=name, automation_id=automation_id, state_set=state_set)
+    automation_id = accessible_id(node)
+    name = name_of(node)
     return {
         "index": index,
         "runtimeId": path,
@@ -668,7 +669,7 @@ def record(node, index, path):
         "controlType": role,
         "localizedControlType": role,
         "className": str(attempt(node.get_toolkit_name, "") or ""),
-        "value": value,
+        "value": string_value(node, role=role, name=name, automation_id=automation_id, state_set=state_set),
         "isSelected": state_set_contains(state_set, Atspi.StateType.SELECTED),
         "isDisabled": is_disabled(state_set),
         "nativeWindowHandle": 0,

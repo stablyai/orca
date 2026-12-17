@@ -5,6 +5,7 @@ import tempfile
 import time
 import types
 import unittest
+from itertools import chain, repeat
 from pathlib import Path
 
 
@@ -15,6 +16,7 @@ def load_runtime():
     repository.Atspi = types.SimpleNamespace(
         StateType=types.SimpleNamespace(FOCUSED="focused", SELECTED="selected", PROTECTED="protected"),
         Text=types.SimpleNamespace(
+            get_character_count=lambda iface: len(iface.value),
             get_text_selections=lambda iface: iface.selections,
             get_text=lambda iface, start, end: iface.read(start, end),
         ),
@@ -50,6 +52,15 @@ def node(role, name, *children, focused=False):
         is_text=lambda: role == "text",
         get_value_iface=lambda: None,
     )
+
+
+def text_field():
+    field = node("text", "Input")
+    field.get_accessible_id = lambda: "field-id"
+    field.value = "example"
+    field.read = lambda start, end: field.value[start:end]
+    field.get_text_iface = lambda: field
+    return field
 
 
 class SnapshotTest(unittest.TestCase):
@@ -103,6 +114,45 @@ class SnapshotTest(unittest.TestCase):
 
         field.get_name = read_name
         self.assertEqual(runtime.record(field, 0, [])["value"], "[redacted]")
+
+    def test_record_rechecks_nonempty_metadata_before_reading_text(self):
+        protected = types.SimpleNamespace(contains=lambda state: state == "protected")
+        for getter, sensitive in (
+            ("get_name", "Verification code"),
+            ("get_role_name", "password text"),
+            ("get_accessible_id", "pin"),
+            ("get_state_set", protected),
+        ):
+            with self.subTest(getter=getter):
+                field = text_field()
+                initial = getattr(field, getter)()
+                setattr(field, getter, chain([initial], repeat(sensitive)).__next__)
+                records, lines, _ = runtime.render_accessibility_tree(field, [])
+                self.assertEqual(records[0]["value"], "[redacted]")
+                self.assertNotIn(field.value, lines[0])
+
+    def test_record_rechecks_after_the_last_metadata_read(self):
+        field = text_field()
+
+        def toolkit_name():
+            field.get_name = lambda: "Password"
+            return "test"
+
+        field.get_toolkit_name = toolkit_name
+        self.assertEqual(runtime.record(field, 0, [])["value"], "[redacted]")
+
+    def test_snippet_redacts_a_relabelled_field_and_keeps_ordinary_text(self):
+        field = text_field()
+        row = node("row", "", field)
+        records, lines, _ = runtime.render_accessibility_tree(row, [])
+        self.assertEqual(records[1]["value"], "example")
+        self.assertEqual(lines[0], "0 row, Text: Input example")
+
+        field.get_name = chain(["Input"], repeat("Passcode")).__next__
+        records, lines, _ = runtime.render_accessibility_tree(row, [])
+        self.assertEqual(records[1]["value"], "[redacted]")
+        self.assertEqual(lines[0], "0 row, Text: Input [redacted]")
+        self.assertNotIn(field.value, "\n".join(lines))
 
     def test_row_includes_depth_limit_and_later_sibling_without_descending_into_link(self):
         link = node("link", "Edge")
