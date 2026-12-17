@@ -232,7 +232,7 @@ class WorkerDockFeed {
 const feeds = new Map<string, WorkerDockFeed>()
 const noopSubscribe = () => () => {}
 
-function getOrCreateWorkerDockFeed(
+export function getOrCreateWorkerDockFeed(
   target: RuntimeClientTarget,
   sessionId: string,
   presence?: WorkerDockPresence
@@ -254,34 +254,6 @@ function getOrCreateWorkerDockFeed(
     }
   }
   return feed
-}
-
-export function warmWorkerDockFeed(
-  target: RuntimeClientTarget,
-  sessionId: string,
-  presence: WorkerDockPresence
-): { release: () => void; answered: Promise<void> | null } {
-  const feed = getWindowParkVisible()
-    ? getOrCreateWorkerDockFeed(target, sessionId, presence)
-    : undefined
-  if (!feed) {
-    return { release: () => {}, answered: null }
-  }
-  let settle: (() => void) | undefined
-  const answered = feed.live ? null : new Promise<void>((resolve) => (settle = resolve))
-  const finish = (): void => {
-    settle?.()
-    settle = undefined
-  }
-  let unsubscribe: (() => void) | undefined = feed.subscribe(finish, false)
-  return {
-    answered,
-    release: () => {
-      finish()
-      unsubscribe?.()
-      unsubscribe = undefined
-    }
-  }
 }
 
 export function useWorkerDockFeed(

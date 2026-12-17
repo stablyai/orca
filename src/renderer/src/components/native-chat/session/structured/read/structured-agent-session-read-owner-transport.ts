@@ -6,7 +6,7 @@ import type { StructuredAgentSessionAction } from '../../../../../../../shared/a
 import type { createReadOwnerCommandCredit } from './structured-agent-session-read-owner-command-credit'
 import { createStructuredAgentSessionReadHydrate } from './structured-agent-session-read-hydrate'
 import type { createStructuredAgentSessionPRLinkObserver } from './structured-agent-session-pr-link-observer'
-import { warmWorkerDockFeed } from '../../../tools/tasks/dock/worker-dock-feed'
+import { warmWorkerDockFeed } from '../../../tools/tasks/dock/warm-worker-dock-feed'
 import type { createReadOwnerReplyTextInterest } from './structured-agent-session-reply-text-interest'
 import type {
   StructuredAgentSessionReadEffects,
