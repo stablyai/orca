@@ -34,20 +34,21 @@ export type ProviderOwnerScope = (
   env: Record<string, string>
 ) => ProviderOwnerLaunch
 let ownerScope: ProviderOwnerScope | null = null
-let prepareOwnerScope: (() => Promise<void> | null) | undefined
+type PrepareOwnerScope = (env: NodeJS.ProcessEnv) => Promise<ProviderOwnerScope | undefined> | null
+let prepareOwnerScope: PrepareOwnerScope | undefined
 
 /** Linux hosts install the terminal slice here so native owners leave the app's and daemon's cgroup. */
 export function installProviderOwnerScope(
   wrap: ProviderOwnerScope | null,
-  prepare?: () => Promise<void> | null
+  prepare?: PrepareOwnerScope
 ): void {
   ownerScope = wrap
   prepareOwnerScope = prepare
 }
 
 /** Only the owner launch changes; the child keeps the original spec for errors and teardown. */
-function scopedOwnerSpec(spec: ProviderSpawnSpec): ProviderSpawnSpec {
-  if (!ownerScope) {
+function scopedOwnerSpec(spec: ProviderSpawnSpec, wrap = ownerScope): ProviderSpawnSpec {
+  if (!wrap) {
     return spec
   }
   const env: Record<string, string> = {}
@@ -56,7 +57,7 @@ function scopedOwnerSpec(spec: ProviderSpawnSpec): ProviderSpawnSpec {
       env[key] = value
     }
   }
-  const scoped = ownerScope(spec.program, spec.args, env)
+  const scoped = wrap(spec.program, spec.args, env)
   return scoped.file === spec.program
     ? spec
     : { ...spec, program: scoped.file, args: scoped.args, env: scoped.env }
@@ -89,15 +90,16 @@ export function spawnProviderProcess(
         detached: spec.detached,
         stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe']
       })
-    const scopeReady = prepareOwnerScope?.()
+    const scopeReady = prepareOwnerScope?.(spec.env)
     if (scopeReady) {
       const prepared = withTimeout(scopeReady, HOST_COLD_START_BUDGET_MS, undefined)
-      const owner = new DeferredProviderOwner(prepared)
+      const ready = prepared.then(() => undefined)
+      const owner = new DeferredProviderOwner(ready)
       const child = new DirectProviderChild(owner, spec, bootId)
       void prepared
-        .then(() => {
+        .then((wrap) => {
           assertProviderSpawnAllowed()
-          const scoped = scopedOwnerSpec(spec)
+          const scoped = scopedOwnerSpec(spec, wrap)
           return launchProviderOwnerOnWorker(
             owner,
             scoped,
@@ -108,7 +110,7 @@ export function spawnProviderProcess(
         .catch((error: unknown) =>
           owner.fail(error instanceof Error ? error : new Error(String(error)))
         )
-      return Object.assign(child, { ownerScopeReady: prepared })
+      return Object.assign(child, { ownerScopeReady: ready })
     }
     const ownerSpec = scopedOwnerSpec(spec)
     const spawnOwner = (): ChildProcess => spawnScoped(ownerSpec)

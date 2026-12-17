@@ -13,6 +13,7 @@ import {
 } from './terminal-scopes'
 
 const STANDALONE_SCOPE_PROBE_TIMEOUT_MS = 1_500
+let probeSequence = 0
 
 /** Top-level and unbound: an agent the app launched must not stop when the daemon does. */
 export const APP_PROVIDER_SLICE = 'orca_agents.slice'
@@ -202,7 +203,6 @@ export async function resolveStandaloneAppProviderOwnerScope(
     return null
   }
   const pid = deps.pid ?? process.pid
-  let attempt = 0
   const probeArgs = () => [
     '--user',
     '--scope',
@@ -210,7 +210,7 @@ export async function resolveStandaloneAppProviderOwnerScope(
     '--collect',
     ...(noExpandEnvironment ? ['--expand-environment=no'] : []),
     `--slice=${APP_PROVIDER_SLICE}`,
-    `--unit=orca_provider_probe_${pid}_${++attempt}.scope`,
+    `--unit=orca_provider_probe_${pid}_${++probeSequence}.scope`,
     '--',
     trueBinary
   ]
@@ -270,11 +270,16 @@ export function getCachedAppProviderOwnerScope(): ProviderOwnerScopeRuntime | nu
   return cachedAppProviderScope
 }
 
+let daemonSlicePresent = false
 let initialScopeProbe: Promise<void> | null | undefined
 
 // A direct provider can beat the startup decision. Only its owner needs to wait.
 export function prepareAppProviderOwnerScope(): Promise<void> | null {
   return initialScopeProbe === undefined ? initializeAppProviderOwnerScope(null) : initialScopeProbe
+}
+
+export function canProbeProviderRuntimeDir(): boolean {
+  return daemonSlicePresent && !cachedAppProviderScope
 }
 
 export function initializeAppProviderOwnerScope(pidPath: string | null): Promise<void> {
@@ -290,8 +295,8 @@ export function initializeAppProviderOwnerScope(pidPath: string | null): Promise
 
 /** Populate the cached app-side provider scope asynchronously; a failed standalone probe never clobbers a valid daemon scope. */
 async function populateAppProviderOwnerScope(pidPath: string | null): Promise<void> {
-  let daemonSlicePresent = false
   if (pidPath) {
+    daemonSlicePresent = false
     const daemonBacked = await resolveAppProviderOwnerScope({
       readDaemonScopeUnit: async () =>
         (await readDaemonPidRecordAsync(pidPath))?.cgroupUnit ?? null,
