@@ -1,9 +1,14 @@
+import { useEffect } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { renderAccountsLocationSection } from './accounts-pane-location-section'
 
+const WINDOWS_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+
+let previousUserAgentDescriptor: PropertyDescriptor | undefined
+
 function locationModel(runtime: 'host' | 'wsl'): AccountsPaneSectionModel {
-  // SAFETY: fixture only drives renderAccountsLocationSection's location-control fields.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture model with only the location-control fields the section reads.
   return {
     accountRuntime: {
       runtime,
@@ -18,13 +23,27 @@ function locationModel(runtime: 'host' | 'wsl'): AccountsPaneSectionModel {
   } as unknown as AccountsPaneSectionModel
 }
 
+function restoreUserAgent(): void {
+  if (previousUserAgentDescriptor) {
+    Object.defineProperty(navigator, 'userAgent', previousUserAgentDescriptor)
+  } else {
+    Reflect.deleteProperty(navigator, 'userAgent')
+  }
+}
+
+function WindowsUaLocationFixture({ runtime }: { runtime: 'host' | 'wsl' }): React.JSX.Element {
+  useEffect(() => restoreUserAgent, [])
+  return renderAccountsLocationSection(locationModel(runtime))!
+}
+
 export const windowsHost = defineFixture({
   width: 720,
   setup() {
-    Object.defineProperty(window.navigator, 'userAgent', {
+    previousUserAgentDescriptor = Object.getOwnPropertyDescriptor(navigator, 'userAgent')
+    Object.defineProperty(navigator, 'userAgent', {
       configurable: true,
-      get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+      get: () => WINDOWS_UA
     })
   },
-  render: () => renderAccountsLocationSection(locationModel('host'))
+  render: () => <WindowsUaLocationFixture runtime="host" />
 })
