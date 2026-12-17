@@ -1,9 +1,4 @@
-import {
-  createHistoryGcScan,
-  type HistoryGcOwners,
-  type LoadOwners,
-  type GcScan
-} from './terminal-history-gc-owners'
+import { createHistoryGcScan, type LoadOwners, type GcScan } from './terminal-history-gc-owners'
 import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { join } from 'node:path'
 import type { Dirent } from 'node:fs'
@@ -165,7 +160,7 @@ async function executeHistoryGc(
     // Previously tombstoned entries are safe to drain even if the live set below is unavailable.
     await schedulePendingHistoryTreeRemovals(getHistoryRoot())
     // An empty live set may mean state loading failed; do not delete recoverable history.
-    if (liveWorktreeIds.size === 0) {
+    if (liveWorktreeIds.size === 0 && typeof sessionFolderOwners !== 'function') {
       console.log('[pty:history:gc] Skipped: live worktree set is empty')
       return
     }
@@ -308,7 +303,8 @@ export function cancelHistoryGc(): void {
 
 /** Use already-known worktree IDs; do not probe repo paths. */
 export function scheduleHistoryGc(
-  getOwners: () => Promise<HistoryGcOwners & { refreshOwners?: LoadOwners }>
+  getOwners: LoadOwners,
+  getPreview?: () => Promise<Set<string>>
 ): void {
   if (scheduledHistoryGcTimer !== null || historyGcStarting || activeHistoryGc !== null) {
     return
@@ -319,15 +315,20 @@ export function scheduleHistoryGc(
     scheduledHistoryGcTimer = null
     historyGcStarting = true
     try {
-      const { liveWorktreeIds, liveSessionIds, refreshOwners, ...sessionFolderOwners } =
-        await getOwners()
-      if (historyGcCancelled) {
+      if (getPreview) {
+        const preview = await getPreview()
+        if (!historyGcCancelled) {
+          await runHistoryGc(preview, getOwners)
+        }
         return
       }
-      await runHistoryGc(
-        liveWorktreeIds,
-        refreshOwners ?? (liveSessionIds ? { ...sessionFolderOwners, liveSessionIds } : null)
-      )
+      const { liveWorktreeIds, liveSessionIds, ...sessionFolderOwners } = await getOwners()
+      if (!historyGcCancelled) {
+        await runHistoryGc(
+          liveWorktreeIds,
+          liveSessionIds ? { ...sessionFolderOwners, liveSessionIds } : null
+        )
+      }
     } catch (err) {
       console.warn(
         `[pty:history:gc] Failed to enumerate live worktrees for GC: ${err instanceof Error ? err.message : String(err)}`

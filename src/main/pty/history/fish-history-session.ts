@@ -71,7 +71,7 @@ export async function sweepOrphanedFishHistoryFiles(
   now = Date.now(),
   refreshHashes?: () => Promise<ReadonlySet<string>>
 ): Promise<number> {
-  if (liveWorktreeHashes.size === 0) {
+  if (liveWorktreeHashes.size === 0 && !refreshHashes) {
     return 0
   }
   let removed = 0
