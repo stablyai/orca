@@ -2,6 +2,7 @@ import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/c
 import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
 import type { ClaudeAccountRuntime, ClaudeAccountSettings } from './claude-account-selection'
 import type { ClaudeAccountSelectionTarget } from './runtime-selection'
+import { withManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
 
 type ClaudeSelectionPointer = Pick<
   ClaudeAccountSettings,
@@ -77,4 +78,48 @@ export async function accountHoldsNoLogin(home: string): Promise<boolean> {
     keychainConfigDir: home
   })
   return !login.token && !login.hasRefreshableCredentials && !login.unavailable
+}
+
+export const CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE =
+  "Orca couldn't delete this Claude account's folder. Quit any Claude running in this account, then remove it again."
+
+export const CLAUDE_WSL_ACCOUNT_FOLDER_LEFT_MESSAGE =
+  'Removed the account, but Orca could not delete its Claude folder in WSL. Delete it there to remove its sign-in.'
+
+/** Deletes the account's folder; false when a WSL folder may stay. If deletion throws, the account
+ *  stays, so `restore` puts back the selection removal moved before the in-use error is thrown. */
+export async function removeClaudeAccountFolderOrRestore(
+  runtimeAuth: Pick<ClaudeAccountRuntime, 'removeAccountFolder'>,
+  accountId: string,
+  target: ClaudeAccountSelectionTarget,
+  restore: false | (() => Promise<void>)
+): Promise<boolean> {
+  try {
+    return await runtimeAuth.removeAccountFolder(accountId, target)
+  } catch (error) {
+    console.warn('[claude-accounts] Could not delete the account folder:', error)
+    if (restore) {
+      await restore().catch((restoreError: unknown) => {
+        console.warn('[claude-accounts] Could not restore the Claude selection:', restoreError)
+      })
+    }
+    throw new Error(CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE)
+  }
+}
+
+/** Drops a removed account's record and its display name. */
+export function claudeAccountRemovalPatch(
+  settings: Pick<ClaudeAccountSettings, 'claudeManagedAccounts' | 'managedAccountDisplayNames'>,
+  accountId: string
+): Partial<ClaudeAccountSettings> {
+  const names = withManagedAccountDisplayName(
+    settings.managedAccountDisplayNames,
+    'claude',
+    accountId,
+    null
+  )
+  return {
+    claudeManagedAccounts: settings.claudeManagedAccounts.filter((entry) => entry.id !== accountId),
+    ...(names ? { managedAccountDisplayNames: names } : {})
+  }
 }

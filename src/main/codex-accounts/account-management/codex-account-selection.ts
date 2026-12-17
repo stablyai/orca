@@ -16,6 +16,7 @@ import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-re
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
 import {
+  assertManagedAccountEmail,
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
@@ -46,7 +47,8 @@ type CodexAccountSelectionDependencies = {
     expectedAccountId: string,
     validate?: (auth: string) => boolean
   ) => ResolvedCodexIdentity
-  removeManagedHome: (candidatePath: string, expectedAccountId: string) => Promise<void>
+  /** False when the home could stay on disk with its sign-in. */
+  removeManagedHome: (candidatePath: string, expectedAccountId: string) => Promise<boolean>
   discardResetAttempts: (accountId: string) => Promise<void>
 }
 
@@ -83,8 +85,12 @@ export class CodexAccountSelection {
     return account
   }
 
-  async remove(accountId: string): Promise<CodexRateLimitAccountsState> {
+  async remove(accountId: string, expectedEmail?: string): Promise<CodexRateLimitAccountsState> {
+    if (expectedEmail !== undefined) {
+      this.adoptManagedHomeIdentities()
+    }
     const account = this.requireAccount(accountId)
+    assertManagedAccountEmail(expectedEmail, () => account.email)
     const settings = this.dependencies.store.getSettings()
     const nextAccounts = settings.codexManagedAccounts.filter((entry) => entry.id !== accountId)
     const previousSelection = normalizeCodexRuntimeSelection(settings)
@@ -115,7 +121,10 @@ export class CodexAccountSelection {
       this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
     }
 
-    await this.dependencies.removeManagedHome(account.managedHomePath, account.id)
+    const homeRemoved = await this.dependencies.removeManagedHome(
+      account.managedHomePath,
+      account.id
+    )
     this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
     this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
     try {
@@ -131,6 +140,11 @@ export class CodexAccountSelection {
           ? accountId
           : undefined,
         accountTarget
+      )
+    }
+    if (homeRemoved === false) {
+      throw new Error(
+        `Removed the account, but Orca could not delete its Codex folder at ${account.managedHomePath}. Delete it to remove its sign-in and MCP logins.`
       )
     }
     return this.snapshot()

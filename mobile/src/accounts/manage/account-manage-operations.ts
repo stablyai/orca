@@ -23,13 +23,15 @@ export function renameManagedAccount(
   })
 }
 
+/** The host refuses when the row now holds a login other than `expectedEmail`, the one confirmed. */
 export function removeManagedAccount(
   client: RpcClient,
   provider: OrderedAccountProvider,
-  accountId: string
+  account: { id: string; email: string }
 ): Promise<void> {
   return send(client, provider === 'claude' ? 'accounts.removeClaude' : 'accounts.removeCodex', {
-    accountId
+    accountId: account.id,
+    expectedEmail: account.email
   })
 }
 

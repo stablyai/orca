@@ -197,13 +197,15 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     name: 'accounts.removeClaude',
     ...notShared('accounts-admin'),
     params: RemoveAccountParams,
-    handler: async (params, { runtime }) => runtime.removeClaudeAccount(params.accountId)
+    handler: async (params, { runtime }) =>
+      runtime.removeClaudeAccount(params.accountId, params.expectedEmail)
   }),
   defineMethod({
     name: 'accounts.removeCodex',
     ...notShared('accounts-admin'),
     params: RemoveAccountParams,
-    handler: async (params, { runtime }) => runtime.removeCodexAccount(params.accountId)
+    handler: async (params, { runtime }) =>
+      runtime.removeCodexAccount(params.accountId, params.expectedEmail)
   }),
   ...ACCOUNT_RENAME_METHODS,
   defineMethod({

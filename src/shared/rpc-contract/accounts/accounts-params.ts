@@ -77,7 +77,9 @@ export const SelectCodexAccountForTargetParams = lazyZodSchema(() =>
 
 export const RemoveAccountParams = lazyZodSchema(() =>
   z.object({
-    accountId: z.string().min(1, 'Missing accountId')
+    accountId: z.string().min(1, 'Missing accountId'),
+    // Why: a re-sign-in keeps the row ID, so the caller names the login it confirmed removing.
+    expectedEmail: z.string().optional()
   })
 )
 

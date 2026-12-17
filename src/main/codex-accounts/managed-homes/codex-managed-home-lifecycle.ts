@@ -1,4 +1,12 @@
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+  type Dirent
+} from 'node:fs'
 import { readdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -167,13 +175,14 @@ export class CodexManagedHomeLifecycle {
     await this.safeRemove(managedHomePath, accountId)
   }
 
-  async safeRemove(candidatePath: string, expectedAccountId: string): Promise<void> {
+  /** False when the home may still be on disk. */
+  async safeRemove(candidatePath: string, expectedAccountId: string): Promise<boolean> {
     let managedHomePath: string
     try {
       managedHomePath = await this.paths.assert(candidatePath, expectedAccountId)
     } catch (error) {
       console.warn('[codex-accounts] Refusing to remove untrusted managed home:', error)
-      return
+      return !existsSync(candidatePath)
     }
 
     const wslHome = parseWslUncPath(managedHomePath)
@@ -193,19 +202,20 @@ export class CodexManagedHomeLifecycle {
         }
       } catch (error) {
         console.warn('[codex-accounts] Failed to remove managed home:', error)
+        return false
       }
-      return
+      return true
     }
 
     try {
       if (await removeManagedHomeKeepingSharedHistory(managedHomePath)) {
-        return
+        return true
       }
       removeManagedHomeTreeSync(managedHomePath)
     } catch (error) {
       // Cleanup failures must not mask the original error.
       console.warn('[codex-accounts] Failed to remove managed home:', error)
-      return
+      return false
     }
 
     // Remove the account directory left after deleting its home leaf.
@@ -219,6 +229,7 @@ export class CodexManagedHomeLifecycle {
     } catch {
       // Best-effort cleanup
     }
+    return true
   }
 
   private async tryCreateWslHome(

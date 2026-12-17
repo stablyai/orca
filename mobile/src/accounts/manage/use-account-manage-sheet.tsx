@@ -86,6 +86,8 @@ export function useAccountManageSheet(input: {
     } catch (e) {
       triggerError()
       input.onNotice({ title: failedTitle, message: e instanceof Error ? e.message : String(e) })
+      // A removal can fail after the host dropped the row (its folder stayed), so show what is left.
+      await input.onChanged().catch(() => {})
     } finally {
       input.onBusyAccountId(null)
     }
@@ -222,7 +224,7 @@ export function useAccountManageSheet(input: {
             void run(
               current.account.id,
               t('accounts.manage.removeFailed', 'Could not remove account'),
-              (client) => removeManagedAccount(client, current.provider, current.account.id),
+              (client) => removeManagedAccount(client, current.provider, current.account),
               t('accounts.manage.removed', 'Removed {{account}}', {
                 account: getManagedAccountPrimaryLabel(current.account)
               })

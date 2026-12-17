@@ -211,9 +211,12 @@ export class CodexAccountService {
     return this.serializeMutation(() => this.registration.reauthenticate(accountId, options))
   }
 
-  async removeAccount(accountId: string): Promise<CodexRateLimitAccountsState> {
+  async removeAccount(
+    accountId: string,
+    expectedEmail?: string
+  ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.remove(accountId))
+    return this.serializeMutation(() => this.selection.remove(accountId, expectedEmail))
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this
