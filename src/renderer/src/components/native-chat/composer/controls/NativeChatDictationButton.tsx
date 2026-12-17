@@ -59,7 +59,12 @@ export function NativeChatDictationButton({
               onHoldEnd()
             }
           }}
-          className={compact ? 'pointer-coarse:size-8' : 'pointer-coarse:size-11'}
+          // Button's default ring-ring/50 fails 3:1 on the composer; keep the chat focus ring opaque.
+          className={
+            compact
+              ? 'pointer-coarse:size-8 focus-visible:ring-2 focus-visible:ring-ring'
+              : 'pointer-coarse:size-11 focus-visible:ring-2 focus-visible:ring-ring'
+          }
         >
           {isDictating ? (
             <Square className={compact ? 'size-3 fill-current' : 'size-3.5 fill-current'} />

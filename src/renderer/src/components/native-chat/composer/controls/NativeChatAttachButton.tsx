@@ -22,7 +22,8 @@ export function NativeChatAttachButton({
           aria-label={t('components.native-chat.composer.attach', 'Attach file')}
           disabled={disabled}
           onClick={onAttach}
-          className="pointer-coarse:size-11"
+          // Button's default ring-ring/50 fails 3:1 on the composer; keep the chat focus ring opaque.
+          className="pointer-coarse:size-11 focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Plus className="size-4" />
         </Button>
