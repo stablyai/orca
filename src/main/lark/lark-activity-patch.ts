@@ -123,7 +123,7 @@ export async function dispatchLarkActivityPatch<
       client,
       slot.accountId,
       slot.statusRef,
-      buildLiveActivityCard(turn, externalId, event.text, slot.turnId ?? undefined)
+      buildLiveActivityCard(turn, externalId, event.text, slot.turnId)
     )
     return
   }
@@ -147,7 +147,7 @@ export async function dispatchLarkActivityPatch<
       liveClient,
       slot.accountId,
       slot.statusRef,
-      buildLiveActivityCard(turn, externalId, undefined, slot.turnId ?? undefined)
+      buildLiveActivityCard(turn, externalId, undefined, slot.turnId)
     )
   }, delayMs)
   timer.unref?.()

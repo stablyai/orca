@@ -73,7 +73,7 @@ export async function cancelLarkConversation(
   return res.outcome === 'accepted'
 }
 
-/** Closes a Lark status slot only if it still shows the ended turn. */
+/** Keeps a multi-delivery Lark status card alive when only one delivery ended and another remains. */
 export async function settleLarkTurnEnd(
   turnUi: LarkTurnUi,
   ackReactions: ConnectorAckReactions<string>,
@@ -84,29 +84,30 @@ export async function settleLarkTurnEnd(
   nowMs: number
 ): Promise<void> {
   const { externalId } = event.conversation
-  const pending = turnUi.turns.get(externalId)
-  if (pending?.some((s) => s.deliveryIds.length > 1) && event.stateOnly && hasJournal) {
+  const head = turnUi.turns.get(externalId)?.[0]
+  const headIdsBefore = head ? [...head.deliveryIds] : []
+  if (head && head.deliveryIds.length > 1 && event.stateOnly && hasJournal) {
     await drainer.drain(appId)
   }
-  const head = (turnUi.turns.get(externalId) ?? []).find((s) =>
-    turnUi.matchesEndedTurn(s, event.turnId)
-  )
-  if (!head) {
-    await drainer.handleTurnEnded(appId, event, undefined, nowMs)
-    return
-  }
-  const endedId =
-    event.answerDeliveryId && head.deliveryIds.includes(event.answerDeliveryId)
-      ? event.answerDeliveryId
-      : undefined
-  if (endedId && turnUi.trimSlotDeliveries(head, new Set([endedId]))) {
-    await turnUi.persist(head)
-    if (!event.stateOnly || !hasJournal) {
-      await ackReactions.clear(appId, [endedId])
+  const drainTrimmed = Boolean(head && headIdsBefore.some((id) => !head.deliveryIds.includes(id)))
+  if (head && turnUi.turns.get(externalId)?.[0] === head) {
+    if (drainTrimmed) {
+      return
     }
-    await drainer.handleTurnEnded(appId, event, undefined, nowMs)
-    return
+    const endedId =
+      event.answerDeliveryId && head.deliveryIds.includes(event.answerDeliveryId)
+        ? event.answerDeliveryId
+        : undefined
+    if (endedId && turnUi.trimSlotDeliveries(head, new Set([endedId]))) {
+      await turnUi.persist(head)
+      if (!event.stateOnly || !hasJournal) {
+        await ackReactions.clear(appId, [endedId])
+      }
+      await drainer.handleTurnEnded(appId, event, undefined, nowMs)
+      return
+    }
   }
-  const ended = turnUi.shiftTurn(externalId, head)
+  const ended =
+    !head || turnUi.turns.get(externalId)?.[0] === head ? turnUi.shiftTurn(externalId) : undefined
   await drainer.handleTurnEnded(appId, event, ended ? toActiveLarkTurnUi(ended) : undefined, nowMs)
 }

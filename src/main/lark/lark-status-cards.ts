@@ -62,7 +62,7 @@ export function createLarkTurnUi(p: {
         stopValue: {
           action: 'stop',
           externalId: s.externalId,
-          ...(s.turnId != null ? { turnId: String(s.turnId) } : {})
+          ...(s.turnId !== undefined ? { turnId: String(s.turnId) } : {})
         }
       })
       return client
@@ -209,9 +209,8 @@ function collectAnswered(
       void turnUi.persist(s)
       continue
     }
-    turnUi.detachStatusStop(s.accountId, cardId, s.turnId, true)
+    turnUi.shiftTurn(externalId, s)
     s.statusRef = undefined
-    clearTrailingPatchTimer(s.meta)
     byId.set(cardId, {
       appId: parsed?.appId ?? s.accountId,
       messageId: cardId,
