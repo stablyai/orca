@@ -106,6 +106,7 @@ export class PiRpcSession {
         this.optionObservations.prepareState((current) =>
           this.startup.reportOptions(generation, current)
         ),
+      accountDir: resolvedLaunch.env?.PI_CODING_AGENT_DIR,
       settled: (id, outcome) => this.settle(id, outcome),
       accepting: (id, opener) => this.joinedTurns.accepting(id, opener),
       idle: () => this.dialogs.cancelAll('turnEnded'),
@@ -161,7 +162,7 @@ export class PiRpcSession {
       deps,
       resolvesConfig,
       (state) => {
-        this.lane.apply(this.turns.context.setModel(state.model ?? undefined, Date.now()))
+        this.turns.usage.modelInForce(state.model ?? undefined)
         this.optionObservations.seed(state)
       },
       () => this.failure,
@@ -230,10 +231,9 @@ export class PiRpcSession {
       sessionId: this.input.identity.sessionId,
       error
     })
-    if (!this.openedLink) {
-      return
+    if (this.openedLink) {
+      closeFailedPiSession(this, this.deps.logger)
     }
-    closeFailedPiSession(this, this.deps.logger)
   }
 
   drainObservedExit(): Promise<void> {

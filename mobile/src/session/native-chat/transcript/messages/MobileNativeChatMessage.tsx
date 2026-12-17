@@ -8,9 +8,6 @@ import { selectActiveToolCall } from '../../../../../../src/shared/native-chat/t
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { withoutSubagentGroupTwins } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
-import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-provider-turn-start'
-import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
-import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { MobileNativeChatReasoningRow } from '../message-content/MobileNativeChatReasoningRow'
 import { useMobileNativeChatRunAsides } from '../use-mobile-native-chat-run-asides'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
@@ -35,7 +32,10 @@ import { MobileNativeChatSubagentGroup } from './MobileNativeChatSubagentGroup'
 import { MobileNativeChatBackgroundTaskRun } from './MobileNativeChatBackgroundTaskRun'
 import { withoutBackgroundTaskRows } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { ToolRun } from '../tool-results/MobileNativeChatToolRun'
-import type { MobileNativeChatMessageProps } from './mobile-native-chat-message-props'
+import {
+  mobileNativeChatRowIsBarOnly,
+  type MobileNativeChatMessageProps
+} from './mobile-native-chat-message-props'
 import { stylesSheet } from './mobile-native-chat-message-styles'
 import {
   mobileNativeChatGap,
@@ -66,6 +66,7 @@ function MobileNativeChatMessageImpl({
   turnStatusLive = false,
   turnStatusGap = 0,
   turnSummary,
+  beforeActions,
   turnExpanded,
   turnKey,
   rewindable,
@@ -86,13 +87,17 @@ function MobileNativeChatMessageImpl({
   awaiting,
   userMessageOpen,
   onToggleUserMessage,
-  withoutMeta
+  withoutMeta,
+  foldedIntoRequest: foldedIntoRequestProp
 }: MobileNativeChatMessageProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { shown: message, showFull, recovery } = useMobileNativeChatFullMessage(rowMessage)
   const agentFrom = message.role === 'user' || message.agentStart ? message.from : undefined
-  const foldedIntoRequest = useMobileFoldedIntoBotRequest(agentFrom)
+  const foldedFromStore = useMobileFoldedIntoBotRequest(
+    foldedIntoRequestProp === undefined ? agentFrom : undefined
+  )
+  const foldedIntoRequest = foldedIntoRequestProp ?? foldedFromStore
   const isUser = message.role === 'user' && !agentFrom
   const isReasoning = message.role === 'reasoning'
   const { prose, tools: blocksOfTools } = splitNativeChatBlocks(message.blocks)
@@ -196,12 +201,7 @@ function MobileNativeChatMessageImpl({
   }
   const botItemRow = receipt ? null : mobileNativeChatBotItemRow(message, rowId, fontScale)
   // Keep answered receipts visible even when their tool run folds away; turn marks draw only their bar.
-  const barOnly =
-    joinsWorkRun ||
-    (foldedAway && !receipt) ||
-    isNativeChatProviderTurnStart(message) ||
-    isAgentSessionReplyBoundary(message) ||
-    isTaskListControlFrameMessage(message)
+  const barOnly = mobileNativeChatRowIsBarOnly({ message, joinsWorkRun, foldedAway, receipt })
   if (barOnly || botItemRow) {
     return withStatus(barOnly ? null : botItemRow)
   }
@@ -355,6 +355,7 @@ function MobileNativeChatMessageImpl({
               {askRow}
               {showToolRun ? (
                 <ToolRun
+                  flat={turnExpanded === true && activeTurnIsWorking !== true}
                   blocks={tools}
                   disclosureId={runOwner ?? rowId}
                   asides={asides}
@@ -386,6 +387,7 @@ function MobileNativeChatMessageImpl({
         {isUser ? <Marks.MobileNativeChatUserMessageNotes message={message} /> : null}
         {unsentNotice ? <Text style={styles.unsentNotice}>{unsentNotice}</Text> : null}
         {unsentNotice && unsentHostUpdate ? <MobileNativeChatUnsentNoticeUpdate /> : null}
+        {beforeActions}
         {isChatTurn && !agentFrom ? (
           <MobileNativeChatMessageMeta
             message={message}
