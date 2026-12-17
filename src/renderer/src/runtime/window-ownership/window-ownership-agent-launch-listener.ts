@@ -11,6 +11,7 @@ import {
   setWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
   workspaceIdentityOf,
   type WindowWorkspaceRef,
@@ -220,16 +221,37 @@ export function createOwnerWindowAgentLaunchHandler(
     },
     ensureWorkspaceLoaded: async (request) => {
       const { workspaceKey, hostId } = request.workspace
-      if (useAppStore.getState().getKnownWorktreeById(workspaceKey, hostId)) {
+      const loaded = () =>
+        Boolean(useAppStore.getState().getKnownWorktreeById(workspaceKey, hostId))
+      if (loaded()) {
         return true
       }
       if (request.payload.kind === 'foreground') {
-        return false
+        if (useAppStore.getState().startupWorktreeRefreshCompleted) {
+          return false
+        }
+        // Layout delivery can start before the catalog arrives. Stop before the router's 15s timeout.
+        return new Promise<boolean>((resolve) => {
+          const finish = () => {
+            clearTimeout(timeout)
+            unsubscribe()
+            resolve(loaded())
+          }
+          const timeout = setTimeout(finish, 10_000)
+          const unsubscribe = subscribeAppStoreKeys(
+            ['worktreesByRepo', 'folderWorkspaces', 'startupWorktreeRefreshCompleted'],
+            () => {
+              if (useAppStore.getState().startupWorktreeRefreshCompleted || loaded()) {
+                finish()
+              }
+            }
+          )
+        })
       }
       await useAppStore
         .getState()
         .fetchWorktrees(request.payload.repoId, { executionHostId: hostId })
-      return Boolean(useAppStore.getState().getKnownWorktreeById(workspaceKey, hostId))
+      return loaded()
     },
     executeLaunch: executeOwnerWindowAgentLaunch,
     reply: (ack) => ownership.replyLaunchAgentResult(ack)

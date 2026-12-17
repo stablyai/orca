@@ -59,7 +59,14 @@ export async function resumeAiVaultSessionInNewChat(
 ): Promise<void> {
   try {
     const recordingHost = parseRoutableExecutionHostId(session.executionHostId)
-    const workspaceOwner = structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)
+    // The owner listener already verified the prepared session's exact workspace and host.
+    const workspaceOwner = structuredLaunchOwner(
+      {
+        route: 'structured-native-chat',
+        executionHostId: 'prepared' in session ? session.executionHostId : undefined
+      },
+      worktreeId
+    )
     if (
       !recordingHost ||
       recordingHost.kind === 'ssh' ||
