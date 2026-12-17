@@ -4,6 +4,7 @@ import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local
 import { agentLaunchQuotingShell } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 
 const assemble = (overrides: Partial<Parameters<typeof assemblePtySpawnLaunchOptions>[0]> = {}) =>
   assemblePtySpawnLaunchOptions({
@@ -29,6 +30,24 @@ const assemble = (overrides: Partial<Parameters<typeof assemblePtySpawnLaunchOpt
   })
 
 const originalPlatform = process.platform
+
+it.each([
+  [FLOATING_TERMINAL_WORKTREE_ID, true, false],
+  ['repo::/worktree', true, true],
+  ['folder:/workspace', true, true],
+  ['repo::/worktree', false, false],
+  [undefined, true, false]
+] as const)(
+  'sets history isolation for %s with setting %s',
+  async (worktreeId, setting, expected) => {
+    const { spawnOptions } = await assemble({
+      args: { cols: 80, rows: 24, worktreeId },
+      historyIsolationEnabled: setting,
+      launchCommand: undefined
+    })
+    expect(spawnOptions.historyIsolationEnabled).toBe(expected)
+  }
+)
 
 function stubPlatform(platform: NodeJS.Platform): void {
   Object.defineProperty(process, 'platform', { value: platform, configurable: true })

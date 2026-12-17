@@ -54,20 +54,20 @@ export function finalizeLocalPtySpawnEnvironment(args: {
 
   // Scope history per workspace to avoid sharing a global shell history.
   const worktreeId = spawn.worktreeId
-  const historyEnabled = worktreeId && (getOptions().isHistoryEnabled?.() ?? true)
+  const historyEnabled =
+    spawn.historyIsolationEnabled !== false && (getOptions().isHistoryEnabled?.() ?? true)
   // WSL launches wsl.exe outside, but history targets the inner bash shell.
   const isWslTerminal =
     Boolean(plan.wslInfo || plan.worktreeWslContext || plan.preferredWslContext) ||
     pathWin32.basename(plan.shellPath).toLowerCase() === 'wsl.exe'
   const effectiveShellPath = isWslTerminal ? 'bash' : plan.shellPath
   let historyResult: ReturnType<typeof injectHistoryEnv> | null = null
-  if (historyEnabled) {
+  if (worktreeId && historyEnabled) {
     historyResult = injectHistoryEnv(env, worktreeId, effectiveShellPath, plan.cwd, {
       wslDistro: plan.launchWslDistro
     })
     if (isWslTerminal && plan.launchWslDistro) {
       injectWslFishHistoryEnv(env, worktreeId, plan.launchWslDistro)
-      addWslEnvKeys(env, ['HISTFILE', 'fish_history'])
     }
     logHistoryInjection(worktreeId, historyResult)
   } else {
@@ -77,6 +77,12 @@ export function finalizeLocalPtySpawnEnvironment(args: {
     dropInheritedOrcaFishHistory(env)
     // Exported HISTFILE must not select the launching workspace history when isolation is off.
     dropInheritedOrcaHistFile(env)
+  }
+  if (isWslTerminal) {
+    const historyKeys = ['HISTFILE', 'fish_history'].filter((key) => env[key] !== undefined)
+    if (historyKeys.length > 0) {
+      addWslEnvKeys(env, historyKeys)
+    }
   }
 
   if (!plan.wslInfo && process.platform !== 'win32') {

@@ -24,6 +24,7 @@ import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/termin
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv } from './terminal-project-env'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
@@ -156,8 +157,11 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       ? { prevalidatedCwd: input.prevalidatedCwd }
       : {}),
     env,
-    historyIsolationEnabled:
-      input.historyIsolationEnabled ?? settings?.terminalScopeHistoryByWorktree ?? true,
+    historyIsolationEnabled: Boolean(
+      args.worktreeId &&
+      args.worktreeId !== FLOATING_TERMINAL_WORKTREE_ID &&
+      (input.historyIsolationEnabled ?? settings?.terminalScopeHistoryByWorktree ?? true)
+    ),
     ...(input.isNewSession ? { isNewSession: true } : {}),
     envToDelete: input.envToDelete
   }

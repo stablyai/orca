@@ -27,6 +27,7 @@ vi.mock('../../filesystem/host-tree-removal', () => ({
 import * as eventLoopYield from '../../../shared/concurrency/event-loop-yield'
 import {
   cancelPendingHistoryTreeRemovalRetries,
+  deleteWorktreeHistoryDir,
   flushPendingWorktreeHistoryDeletions
 } from './terminal-history-deletion'
 import {
@@ -192,6 +193,25 @@ describe('history GC prune decisions', () => {
 })
 
 describe('history GC live owners', () => {
+  it.each([
+    ['native', ['terminal-history']],
+    ['WSL', ['terminal-history-wsl', 'Ubuntu']]
+  ] as const)('preserves floating history and legacy tombstones under %s', async (_kind, parts) => {
+    const root = join(userDataDir, ...parts)
+    const hash = hashWorktreeId(FLOATING_TERMINAL_WORKTREE_ID)
+    const liveDir = join(root, hash)
+    const tombstone = join(root, PENDING_DELETE_DIR_NAME, `${hash}.1700000000000.deadbeef`)
+    mkdirSync(liveDir, { recursive: true })
+    mkdirSync(tombstone, { recursive: true })
+
+    deleteWorktreeHistoryDir(FLOATING_TERMINAL_WORKTREE_ID)
+    await flushPendingWorktreeHistoryDeletions()
+
+    expect(existsSync(liveDir)).toBe(true)
+    expect(existsSync(tombstone)).toBe(true)
+    expect(removeHostTreeMock).not.toHaveBeenCalled()
+  })
+
   it('keeps the floating terminal history while a real workspace is known', async () => {
     seedDir('floating', { 'meta.json': meta(FLOATING_TERMINAL_WORKTREE_ID, OLD), zsh_history: 'f' })
     seedDir('orphan', { 'meta.json': meta(DEAD_WORKTREE_ID, OLD) })

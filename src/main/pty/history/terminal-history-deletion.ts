@@ -1,4 +1,4 @@
-import { basename, dirname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { removeHostTree } from '../../filesystem/host-tree-removal'
@@ -8,7 +8,10 @@ import {
   getHistoryRoot,
   listWslHistoryRoots,
   listWslHistoryRootsAsync,
-  PENDING_DELETE_DIR_NAME
+  getPendingDeleteRoot,
+  historyRootForTombstone,
+  isFloatingHistoryName,
+  wslDistroForHistoryRoot
 } from './terminal-history-paths'
 import { hashWorktreeId } from './terminal-history-id'
 import { deleteWslFishHistoryFile } from '../../wsl/history/wsl-fish-history-cleanup'
@@ -81,7 +84,11 @@ function refillHistoryRemovalQueue(historyRoot: string, queue: HistoryRemovalQue
     try {
       queue.names = names.filter((name) => {
         const dir = join(pendingRoot, name)
-        return !removalsUnderWay.has(dir) && !isHistoryTreeRemovalTracked(dir)
+        return (
+          !isFloatingHistoryName(name) &&
+          !removalsUnderWay.has(dir) &&
+          !isHistoryTreeRemovalTracked(dir)
+        )
       })
       admitQueuedHistoryTreeRemovals(historyRoot, queue)
     } catch (err) {
@@ -121,20 +128,6 @@ function replenishHistoryTreeRemovals(historyRoot: string): void {
   if (queue.names.length === 0 && !historyTreeRemovalsAtCapacity()) {
     void refillHistoryRemovalQueue(historyRoot, queue)
   }
-}
-
-function wslDistroForHistoryRoot(historyRoot: string): string | undefined {
-  return basename(dirname(historyRoot)) === 'terminal-history-wsl'
-    ? basename(historyRoot)
-    : undefined
-}
-
-function getPendingDeleteRoot(historyRoot: string): string {
-  return join(historyRoot, PENDING_DELETE_DIR_NAME)
-}
-
-function historyRootForTombstone(dir: string): string {
-  return dirname(dirname(dir))
 }
 
 // Rename first so the caller never recursively walks the live tree.
@@ -253,6 +246,9 @@ function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
 
 /** Returns false if tombstoning fails; leave the live tree for a later GC pass. */
 export function scheduleWorktreeHistoryTreeDeletion(dir: string, historyRoot: string): boolean {
+  if (isFloatingHistoryName(basename(dir))) {
+    return false
+  }
   // Read metadata before renaming; fish stores its history outside this tree.
   const meta = readHistoryMeta(dir)
   const wslDistro = wslDistroForHistoryRoot(historyRoot)
