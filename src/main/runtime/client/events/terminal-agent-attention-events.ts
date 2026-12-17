@@ -6,6 +6,9 @@ import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/sessi
 
 /** The notice for a pane that just finished or started needing input; null for every other change. */
 export function terminalAgentAttentionEvent(change: AgentPaneChange): RuntimeClientEvent | null {
+  if (change.kind === 'observed' && change.renewedAttention && change.workspace) {
+    return { type: 'terminalAgentAttention', worktreeId: change.workspace.worktreeId }
+  }
   if (change.kind !== 'moved' || change.from === change.to) {
     return null
   }
