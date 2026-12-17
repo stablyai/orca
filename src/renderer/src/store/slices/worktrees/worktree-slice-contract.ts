@@ -203,6 +203,7 @@ export type WorktreeSlice = {
       loaderVisible?: boolean
       request?: PendingWorktreeCreation['request']
       chatSessionOptions?: Readonly<Record<string, string>>
+      chatLaunchPick?: PendingWorktreeCreation['chatLaunchPick']
       provisioningLog?: string
       environmentCheck?: PendingWorktreeCreation['environmentCheck']
       checkoutProgress?: PendingWorktreeCreation['checkoutProgress']

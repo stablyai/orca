@@ -26,7 +26,6 @@ function enableVoiceDictation(): void {
   })
 }
 
-const NAV_TIP_KEY = 'orca.bots.quick-reply-nav-tip-dismissed'
 const ORIGINAL_UA = navigator.userAgent
 
 function setUserAgent(ua: string): void {
@@ -37,13 +36,11 @@ function setUserAgent(ua: string): void {
 }
 
 beforeEach(() => {
-  window.localStorage.clear()
   setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')
 })
 
 afterEach(() => {
   cleanup()
-  window.localStorage.clear()
   setUserAgent(ORIGINAL_UA)
   useAppStore.setState({ settings: initialSettings, dictationState: initialDictationState })
 })
@@ -168,7 +165,7 @@ it('keeps mid-string caret across consecutive blurred dictation inserts', async 
   expect(field.value).toBe('a very good long answer')
 })
 
-it('steps focus across options and Other… with Cmd+Up/Down on macOS, places entry caret at end, and auto-dismisses the one-time tip', () => {
+it('steps focus across options and Other… with Cmd+Up/Down on macOS and places entry caret at end', () => {
   render(
     <div data-bot-item-pane="">
       <BotItemQuickReplyRows
@@ -190,16 +187,19 @@ it('steps focus across options and Other… with Cmd+Up/Down on macOS, places en
   const opt2 = screen.getByRole('button', { name: /No, hold/ })
   const other = screen.getByRole<HTMLTextAreaElement>('textbox')
 
-  expect(screen.getByRole('status')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Got it' })).toBeTruthy()
+  expect(screen.queryByRole('status')).toBeNull()
 
   fireEvent.keyDown(pane, { key: 'ArrowDown', metaKey: true })
   expect(document.activeElement).toBe(opt1)
-  expect(screen.queryByRole('status')).toBeNull()
-  expect(window.localStorage.getItem(NAV_TIP_KEY)).toBe('1')
+  // Programmatic Cmd/Ctrl+Up/Down focus does not trigger :focus-visible in Chromium, so options must use :focus styling.
+  expect(opt1.className).toContain('focus:ring-2')
+  expect(opt1.className).toContain('focus:ring-ring/50')
+  expect(opt1.className).not.toContain('focus-visible:ring-2')
 
   fireEvent.keyDown(opt1, { key: 'ArrowDown', metaKey: true })
   expect(document.activeElement).toBe(opt2)
+  expect(opt2.className).toContain('focus:ring-2')
+  expect(opt2.className).toContain('focus:bg-foreground/5')
 
   fireEvent.keyDown(opt2, { key: 'ArrowDown', metaKey: true })
   expect(document.activeElement).toBe(other)
@@ -267,8 +267,8 @@ it('preserves native macOS Cmd+Up/Down inside non-empty Other… until caret is 
   expect(document.activeElement).toBe(winOpt1)
 })
 
-it('ignores Mod+Alt, Mod+Shift, and other editable inputs, and hides the tip when there are 0 quick replies', () => {
-  const { rerender } = render(
+it('ignores Mod+Alt, Mod+Shift, and other editable inputs', () => {
+  render(
     <div data-bot-item-pane="">
       <textarea aria-label="Comment box" />
       <BotItemQuickReplyRows
@@ -306,36 +306,4 @@ it('ignores Mod+Alt, Mod+Shift, and other editable inputs, and hides the tip whe
   })
   pane.dispatchEvent(shiftEv)
   expect(shiftEv.defaultPrevented).toBe(false)
-
-  rerender(
-    <div data-bot-item-pane="">
-      <BotItemQuickReplyRows
-        question="Any notes?"
-        quickReplies={[]}
-        onPick={() => {}}
-        onOther={() => {}}
-        onAnswerInBox={() => {}}
-      />
-    </div>
-  )
-  expect(screen.queryByRole('status')).toBeNull()
-})
-
-it('dismisses the one-time tip permanently when clicking Got it and restores pane focus', () => {
-  render(
-    <div data-bot-item-pane="" tabIndex={-1}>
-      <BotItemQuickReplyRows
-        question="Pick one"
-        quickReplies={[{ label: 'Option 1', recommended: true }]}
-        onPick={() => {}}
-        onOther={() => {}}
-        onAnswerInBox={() => {}}
-      />
-    </div>
-  )
-  const pane = document.querySelector<HTMLElement>('[data-bot-item-pane]')!
-  fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
-  expect(screen.queryByRole('status')).toBeNull()
-  expect(window.localStorage.getItem(NAV_TIP_KEY)).toBe('1')
-  expect(document.activeElement).toBe(pane)
 })

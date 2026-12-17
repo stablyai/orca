@@ -13,6 +13,8 @@ export type StructuredAgentSessionAdapterAccount = {
   launchAuthRetired?(sessionId: string): boolean
   /** Reconciles an at-rest journal with external provider transcript changes on disk (no child). */
   reconcileAtRestHistory?(input: StructuredAgentSessionGoneRun): Promise<void>
+  /** Drops what reconciling cached for a closed chat. */
+  forgetAtRestHistory?(sessionId: string): void
 }
 
 /** How a provider stops, changes the permission mode of, and names the account of its children. */

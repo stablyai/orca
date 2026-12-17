@@ -28,6 +28,16 @@ import {
   type WakeEntry
 } from './browser-client-page-freed-operations'
 import type { BrowserClientPageMemoryOwner } from './browser-client-page-memory-registry'
+import {
+  ExecutionTracker,
+  resolveWakePlan,
+  startTrackedWakeEntry
+} from './browser-client-page-relocation'
+import {
+  cancelClientPageRelocationInProbes,
+  hasProtectedClientPageInHost,
+  hasSyncProtectedClientPageInHost
+} from './browser-client-page-relocation-guard'
 import type { BrowserClientRetainedPage } from './browser-client-page-retained-state'
 
 /**
@@ -41,7 +51,8 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
   private readonly waking = new Map<string, WakeEntry>()
   private readonly probing = new Map<string, ClientPageUnloadProbe>()
   private readonly reopening = new Map<string, Promise<void>>()
-  private readonly busy = new Map<string, number>()
+  private readonly busy = new ExecutionTracker()
+  private readonly execution = new ExecutionTracker()
   private readonly lifetime = new AbortController()
   private wakeEpoch = new AbortController()
 
@@ -60,27 +71,16 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     this.freed.set(event.browserPageId, entry)
   }
 
-  admitDeferred(browserPageId: string, entry: FreedPage): void {
-    this.freed.set(browserPageId, entry)
-  }
-
-  cancelWakes(): void {
-    this.wakeEpoch.abort()
-  }
-
-  resumeWakes(): void {
+  admitDeferred = (id: string, entry: FreedPage): void => void this.freed.set(id, entry)
+  cancelWakes = (): void => this.wakeEpoch.abort()
+  resumeWakes = (): void => {
     if (!this.lifetime.signal.aborted) {
       this.wakeEpoch = new AbortController()
     }
   }
-
-  whenWakesSettled(): Promise<void> {
-    return settleAllWakes(this.waking)
-  }
-
-  ownsGuest(browserPageId: string, guestId: number): boolean {
-    return this.host.pages.get(browserPageId)?.registration.webContentsId === guestId
-  }
+  whenWakesSettled = (): Promise<void> => settleAllWakes(this.waking)
+  ownsGuest = (id: string, guestId: number): boolean =>
+    this.host.pages.get(id)?.registration.webContentsId === guestId
 
   canFree(browserPageId: string, guest: Electron.WebContents, checking = false): boolean {
     const page = this.host.pages.get(browserPageId)
@@ -90,7 +90,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       !page.retiring &&
       !page.reconciling &&
       page.inventory.state === 'active' &&
-      !this.busy.has(browserPageId) &&
+      !this.busy.isActive(browserPageId) &&
       (checking || (!this.probing.has(browserPageId) && canAttemptBrowserGuestUnload(guest))) &&
       this.host.isSettled(browserPageId) &&
       canFreeBrowserGuest(guest)
@@ -114,29 +114,51 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       freedPages: this.freed,
       probing: this.probing,
       lifetimeSignal: this.lifetime.signal,
-      canClose: () => this.canFree(browserPageId, guest, true) && admitted()
+      canClose: () => admitted() && this.canFree(browserPageId, guest, true)
     })
   }
 
-  wake(browserPageId: string): Promise<boolean> | null {
-    if (this.lifetime.signal.aborted || this.wakeEpoch.signal.aborted) {
-      return null
-    }
-    try {
-      this.host.assertAvailable()
-    } catch {
-      return null
-    }
-    if (this.freed.has(browserPageId) || this.waking.has(browserPageId)) {
-      return this.remake(browserPageId).promise.then(
-        () => true,
-        () => false
-      )
-    }
-    if (this.reopening.has(browserPageId)) {
-      return Promise.resolve(true)
-    }
-    return null
+  cancelRelocationFromSource = (id: string, sourceId: number): void =>
+    cancelClientPageRelocationInProbes(this.probing, id, sourceId)
+  hasSyncProtectedPageInRenderer = (rendererId: number, pageIds?: readonly string[]): boolean =>
+    hasSyncProtectedClientPageInHost(
+      this.host.pages,
+      this.host.dependencies.readGuest,
+      rendererId,
+      pageIds
+    )
+  hasProtectedPageInRenderer = (
+    rendererId: number,
+    pageIds?: readonly string[],
+    signal?: AbortSignal
+  ) =>
+    hasProtectedClientPageInHost(
+      this.host.pages,
+      this.host.dependencies.readGuest,
+      rendererId,
+      pageIds,
+      signal
+    )
+  wake(id: string, targetId?: number, expectedGen?: number, opts?: { force?: boolean }) {
+    return resolveWakePlan(
+      {
+        waking: this.waking,
+        freed: this.freed,
+        probing: this.probing,
+        busy: this.busy,
+        execution: this.execution,
+        host: this.host,
+        reopening: this.reopening,
+        aborted: () => this.lifetime.signal.aborted || this.wakeEpoch.signal.aborted,
+        signal: () => AbortSignal.any([this.lifetime.signal, this.wakeEpoch.signal]),
+        remake: (p, t) => this.remake(p, { targetId: t }).promise,
+        recreate: (p, f, e, t) => this.recreate(p, f, e, t)
+      },
+      id,
+      targetId,
+      expectedGen,
+      opts
+    )
   }
 
   async executeCommand<T>(
@@ -145,11 +167,14 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     execute: () => Promise<T>
   ): Promise<T | undefined> {
     const pageId = event.browserPageId
-    this.busy.set(pageId, (this.busy.get(pageId) ?? 0) + 1)
+    this.busy.enter(pageId)
+    let entered = false
     try {
       await abortClientPageUnloadProbe(this.probing, pageId)
       await this.waitWaking(pageId, signal)
       assertBrowserClientPageCommandNotAborted(signal)
+      this.execution.enter(pageId)
+      entered = true
       const freed = this.freed.get(pageId)
       let fallbackReopen: (() => void) | undefined
       if (!freed) {
@@ -184,22 +209,16 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
         throw error
       }
     } finally {
-      const next = (this.busy.get(pageId) ?? 1) - 1
-      if (next > 0) {
-        this.busy.set(pageId, next)
-      } else {
-        this.busy.delete(pageId)
+      if (entered) {
+        this.execution.leave(pageId)
       }
+      this.busy.leave(pageId)
     }
   }
 
-  holds(browserPageId: string): boolean {
-    return this.freed.has(browserPageId) || this.waking.has(browserPageId)
-  }
-
-  private waitWaking(browserPageId: string, signal?: AbortSignal): Promise<void> {
-    return waitWakingMap(this.waking, browserPageId, signal)
-  }
+  holds = (id: string): boolean => this.freed.has(id) || this.waking.has(id)
+  private waitWaking = (id: string, signal?: AbortSignal): Promise<void> =>
+    waitWakingMap(this.waking, id, signal)
 
   async retire(browserPageId: string, pageHostGeneration: number): Promise<boolean | null> {
     await abortClientPageUnloadProbe(this.probing, browserPageId)
@@ -222,25 +241,21 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     this.freed.clear()
     this.dropping.clear()
     this.reopening.clear()
+    this.busy.clear()
+    this.execution.clear()
     retirings.push(...abortAllClientPageUnloadProbes(this.probing))
     await Promise.allSettled([this.whenWakesSettled(), ...retirings])
   }
 
-  private async remakeForCommand(
-    browserPageId: string,
-    signal: AbortSignal,
-    skipReopen: boolean
-  ): Promise<(() => void) | undefined> {
-    const entry = this.remake(browserPageId, { skipReopen })
+  private async remakeForCommand(id: string, signal: AbortSignal, skipReopen: boolean) {
+    const entry = this.remake(id, { skipReopen })
     const fallback = skipReopen
-      ? createFallbackReopen(browserPageId, entry, this.host.pages, (page, freed) =>
-          this.reopen(browserPageId, page, freed)
-        )
+      ? createFallbackReopen(id, entry, this.host.pages, (p, f) => this.reopen(id, p, f))
       : undefined
     try {
       await awaitWithSignal(entry.promise, signal)
       if (skipReopen) {
-        this.reopening.delete(browserPageId)
+        this.reopening.delete(id)
         entry.reopened = false
       } else if (entry.reopen) {
         await awaitWithSignal(entry.reopen, signal)
@@ -252,73 +267,49 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     return fallback
   }
 
-  private remake(browserPageId: string, options?: { skipReopen?: boolean }): WakeEntry {
-    const existing = this.waking.get(browserPageId)
+  private remake(id: string, opts?: { skipReopen?: boolean; targetId?: number }): WakeEntry {
+    const existing = this.waking.get(id)
     if (existing) {
-      if (!options?.skipReopen) {
-        existing.needsReopen = true
-      }
+      existing.needsReopen ||= !opts?.skipReopen
       return existing
     }
-    const freed = this.freed.get(browserPageId)
+    const freed = this.freed.get(id)
     if (!freed) {
       return { promise: Promise.resolve(), needsReopen: false, reopened: true }
     }
-    const entry: WakeEntry = {
-      promise: Promise.resolve(),
-      needsReopen: !options?.skipReopen,
-      reopened: false
-    }
-    entry.promise = this.recreate(browserPageId, freed, entry).finally(() => {
-      if (this.waking.get(browserPageId) === entry) {
-        this.waking.delete(browserPageId)
-      }
-    })
-    this.waking.set(browserPageId, entry)
-    return entry
+    return startTrackedWakeEntry(this.waking, id, !opts?.skipReopen, opts?.targetId, (e) =>
+      this.recreate(id, freed, e, opts?.targetId)
+    )
   }
 
-  private async recreate(browserPageId: string, freed: FreedPage, entry: WakeEntry): Promise<void> {
-    const { pages, failedPages, dependencies } = this.host
+  private async recreate(id: string, freed: FreedPage, entry: WakeEntry, targetId?: number) {
     const page = await recreateFreedBrowserClientPage({
-      browserPageId,
+      ...this.host,
+      browserPageId: id,
       freed,
       freedPages: this.freed,
-      pages,
-      failedPages,
-      dependencies,
       authority: this.host.authority(),
       signal: AbortSignal.any([this.lifetime.signal, this.wakeEpoch.signal]),
-      assertAvailable: () => this.host.assertAvailable(),
-      retireSupersededExecutionHostPages: (r) => this.host.retireSupersededExecutionHostPages(r)
+      targetRendererWebContentsId: targetId
     })
     entry.published = { page, freed }
     if (entry.needsReopen && !entry.reopened) {
       entry.reopened = true
-      entry.reopen = this.reopen(browserPageId, page, freed)
+      entry.reopen = this.reopen(id, page, freed)
     }
   }
 
-  private reopen(
-    browserPageId: string,
-    page: BrowserClientRetainedPage,
-    freed: FreedPage
-  ): Promise<void> | undefined {
-    return startFreedPageReopen({
-      browserPageId,
+  private reopen = (id: string, page: BrowserClientRetainedPage, freed: FreedPage) =>
+    startFreedPageReopen({
+      ...this.host,
+      browserPageId: id,
       page,
       freed,
-      pages: this.host.pages,
       freedPages: this.freed,
-      failedPages: this.host.failedPages,
-      reopening: this.reopening,
-      dependencies: this.host.dependencies,
-      cleanupPage: (target) => this.host.cleanupPage(target)
+      reopening: this.reopening
     })
-  }
-
-  private async awaitReopen(browserPageId: string, signal: AbortSignal): Promise<void> {
-    const nav = this.reopening.get(browserPageId)
+  private awaitReopen = async (id: string, signal: AbortSignal): Promise<void> => {
+    const nav = this.reopening.get(id)
     if (nav) {
       await awaitWithSignal(nav, signal)
     }

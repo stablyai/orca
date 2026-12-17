@@ -1,4 +1,4 @@
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { AgentWorkspaceTrustDecision } from '../../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
 import { agentWorkspaceTrustDecisionCopy as copy } from '../../agent-workspace-trust/agent-workspace-trust-decision-copy'
@@ -26,8 +26,9 @@ export function RepositoryAgentTrustSection({
   ) => void | Promise<boolean>
   forceVisible?: boolean
 }): React.JSX.Element {
-  const globalTrustEnabled = useAppStore(
-    (state) => state.settings?.agentWorkspaceTrustEnabled !== false
+  const globalTrustEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.agentWorkspaceTrustEnabled !== false
   )
   const entry = getRepositoryAgentTrustSearchEntry()
   const value = repo.agentWorkspaceTrust ?? 'pre-trust'
