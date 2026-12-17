@@ -71,11 +71,13 @@ export default function HostChatSettingsScreen({
   const writesStarted = useRef(0)
   // Writes snapshot this, not render state, so a queued write sees the settled result of the one before.
   const settingsRef = useRef<HostChatSettings | null>(null)
+  const settingsOwner = useRef<RpcClient | null>(null)
   // Bumped on disconnect: a reconnect may hand back the same client, which must read again first.
   const acquisition = useRef(0)
   const showSettings = (owner: RpcClient, next: HostChatSettings, epoch: number) => {
     if (epoch === acquisition.current) {
       settingsRef.current = next
+      settingsOwner.current = owner
       setShown({ client: owner, settings: next })
     }
   }
@@ -85,6 +87,7 @@ export default function HostChatSettingsScreen({
     if (!client) {
       acquisition.current += 1
       settingsRef.current = null
+      settingsOwner.current = null
       setShown(null)
       setIdlePickerOpen(false)
       return
@@ -105,6 +108,11 @@ export default function HostChatSettingsScreen({
         }
         // A write that started after this read already replied with newer settings.
         if (!cancelled && writesAtStart === writesStarted.current) {
+          // A refused reread reports nothing current: keep what's shown, its lock and Retry.
+          if (!verdict.accepted && settingsOwner.current === client) {
+            setReadFailed(true)
+            return
+          }
           showSettings(client, verdict.accepted ? (verdict.value ?? {}) : {}, epoch)
           setUnverified(false)
           setRecoveryFailed(false)
@@ -224,6 +232,60 @@ export default function HostChatSettingsScreen({
     idleStop === undefined &&
     queueFollowUps.value === null
   const queueTitle = t('settings.hostChatSettings.queueFollowUpsTitle', 'Queue follow-ups')
+  // Its own live report and capability gate it, so it shows even while the other settings load.
+  const queueSection = (first: boolean) =>
+    queueFollowUps.value === null ? null : (
+      <SettingsSection
+        first={first}
+        footer={t(
+          'settings.hostChatSettings.queueFollowUpsFooter',
+          'Messages sent while the agent works wait as cards until the turn ends, instead of going into the running turn.'
+        )}
+      >
+        <ListRow
+          title={queueTitle}
+          accessory={
+            <MobileSwitch
+              accessibilityLabel={queueTitle}
+              value={queueFollowUps.value}
+              disabled={queueLocked}
+              onValueChange={(next) =>
+                void mutate(async () => {
+                  const outcome = await queueFollowUps.write(next)
+                  if (outcome !== 'saved') {
+                    setWriteNotice(outcome)
+                  }
+                })
+              }
+              testID="host-chat-nativeChatQueueFollowUps"
+            />
+          }
+        />
+      </SettingsSection>
+    )
+  const notice =
+    writeNotice === 'failed' ? (
+      <SettingsNote error>
+        {t(
+          'settings.hostChatSettings.writeFailed',
+          'This computer didn’t save the change. Try again.'
+        )}
+      </SettingsNote>
+    ) : writeNotice === 'unconfirmed' ||
+      writeNotice === 'unreadable' ||
+      ((unverified || queueFollowUps.unverified) && !saving) ? (
+      <SettingsNote error>
+        {readFailed || writeNotice === 'unreadable' || unverified || queueFollowUps.unverified
+          ? t(
+              'settings.hostChatSettings.writeUnconfirmedStale',
+              'This computer didn’t confirm the change, and its settings couldn’t be reloaded. Reopen this screen to check.'
+            )
+          : t(
+              'settings.hostChatSettings.writeUnconfirmed',
+              'This computer didn’t confirm the change. Showing the settings it reports now.'
+            )}
+      </SettingsNote>
+    ) : null
 
   return (
     <SettingsScreen
@@ -245,30 +307,36 @@ export default function HostChatSettingsScreen({
         />
       }
     >
-      {client && settings === null && readFailed ? (
-        <SettingsSection first>
-          <SettingsEmptyRow>
-            {t(
-              'settings.hostChatSettings.loadFailed',
-              'Couldn’t load this computer’s chat settings.'
-            )}
-          </SettingsEmptyRow>
-          <ListRow
-            title={t('common.retry', 'Retry')}
-            accent
-            onPress={() => setReadAttempt((attempt) => attempt + 1)}
-            testID="host-chat-settings-retry"
-          />
-        </SettingsSection>
+      {client && settings === null ? (
+        <>
+          <SettingsSection first>
+            <SettingsEmptyRow>
+              {readFailed
+                ? t(
+                    'settings.hostChatSettings.loadFailed',
+                    'Couldn’t load this computer’s chat settings.'
+                  )
+                : t('settings.hostChatSettings.loading', 'Loading…')}
+            </SettingsEmptyRow>
+            {readFailed ? (
+              <ListRow
+                title={t('common.retry', 'Retry')}
+                accent
+                onPress={() => setReadAttempt((attempt) => attempt + 1)}
+                testID="host-chat-settings-retry"
+              />
+            ) : null}
+          </SettingsSection>
+          {queueSection(false)}
+          {notice}
+        </>
       ) : !client || settings === null ? (
         <SettingsSection first>
           <SettingsEmptyRow>
-            {client
-              ? t('settings.hostChatSettings.loading', 'Loading…')
-              : t(
-                  'settings.hostChatSettings.offline',
-                  'Connect to this computer to change its chat settings.'
-                )}
+            {t(
+              'settings.hostChatSettings.offline',
+              'Connect to this computer to change its chat settings.'
+            )}
           </SettingsEmptyRow>
         </SettingsSection>
       ) : empty ? (
@@ -301,35 +369,7 @@ export default function HostChatSettingsScreen({
               </SettingsSection>
             )
           })}
-          {queueFollowUps.value !== null ? (
-            <SettingsSection
-              first={switches.length === 0}
-              footer={t(
-                'settings.hostChatSettings.queueFollowUpsFooter',
-                'Messages sent while the agent works wait as cards until the turn ends, instead of going into the running turn.'
-              )}
-            >
-              <ListRow
-                title={queueTitle}
-                accessory={
-                  <MobileSwitch
-                    accessibilityLabel={queueTitle}
-                    value={queueFollowUps.value}
-                    disabled={queueLocked}
-                    onValueChange={(next) =>
-                      void mutate(async () => {
-                        const outcome = await queueFollowUps.write(next)
-                        if (outcome !== 'saved') {
-                          setWriteNotice(outcome)
-                        }
-                      })
-                    }
-                    testID="host-chat-nativeChatQueueFollowUps"
-                  />
-                }
-              />
-            </SettingsSection>
-          ) : null}
+          {queueSection(switches.length === 0)}
           {idleStop !== undefined ? (
             <SettingsSection
               first={switches.length === 0 && queueFollowUps.value === null}
@@ -348,28 +388,7 @@ export default function HostChatSettingsScreen({
               />
             </SettingsSection>
           ) : null}
-          {writeNotice === 'failed' ? (
-            <SettingsNote error>
-              {t(
-                'settings.hostChatSettings.writeFailed',
-                'This computer didn’t save the change. Try again.'
-              )}
-            </SettingsNote>
-          ) : writeNotice === 'unconfirmed' ||
-            writeNotice === 'unreadable' ||
-            ((unverified || queueFollowUps.unverified) && !saving) ? (
-            <SettingsNote error>
-              {readFailed || writeNotice === 'unreadable' || unverified || queueFollowUps.unverified
-                ? t(
-                    'settings.hostChatSettings.writeUnconfirmedStale',
-                    'This computer didn’t confirm the change, and its settings couldn’t be reloaded. Reopen this screen to check.'
-                  )
-                : t(
-                    'settings.hostChatSettings.writeUnconfirmed',
-                    'This computer didn’t confirm the change. Showing the settings it reports now.'
-                  )}
-            </SettingsNote>
-          ) : null}
+          {notice}
           {unverified && !saving && (readFailed || recoveryFailed) ? (
             <SettingsSection>
               <ListRow
