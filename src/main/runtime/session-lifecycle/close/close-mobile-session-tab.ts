@@ -91,6 +91,8 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
     })
     if (!snapshot || !tab) {
       if (
+        options.expectedTerminalHandle === undefined &&
+        options.expectedPtyCloseAuthority === undefined &&
         (!windowOwns(worktreeId) || !this.notifier?.closeSessionTab) &&
         (options.reason === undefined || options.reason === 'user') &&
         (await this.closeHeadlessBrowserRow(worktreeId, tabId, options.force))

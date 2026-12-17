@@ -135,7 +135,9 @@ export function savedTabOfPage(
     }
     // Desktop-only tabs (and saved tabs missing page rows) live in browserTabsByWorktree without server browserPagesByWorkspace entries.
     const tab = (session.browserTabsByWorktree?.[worktreeId] ?? []).find((entry) =>
-      (entry.pageIds?.length ? entry.pageIds : [entry.id]).includes(pageId)
+      entry.pageIds?.length
+        ? entry.pageIds.includes(pageId)
+        : entry.id === pageId && !session.browserPagesByWorkspace?.[entry.id]?.length
     )
     return tab?.id ?? null
   }

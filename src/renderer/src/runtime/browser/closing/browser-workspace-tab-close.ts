@@ -3,6 +3,7 @@ import { clearBrowserAddressBarEditSession } from '@/components/browser-pane/ass
 import { clearBrowserPageDeferredNavigation } from '@/components/browser-pane/navigate/browser-page-deferred-navigation'
 import { clearRemoteBrowserPendingInitialOpen } from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
 import { destroyWorkspaceWebviews } from '@/store/slices/browser/cleanup/browser-webview-cleanup'
+import { closeRemoteBrowserPageInOwningEnvironment } from '@/store/slices/browser/hosts/browser-remote-close'
 import { useAppStore } from '@/store/index'
 import {
   collectPendingClientHostedBrowserCloses,
@@ -109,6 +110,14 @@ async function settleBrowserWorkspaceTabCloseOnHosts(args: {
     outcomes.length > 0 &&
     outcomes.every((entry) => entry.outcome === 'unknown-tab')
   ) {
+    // Capture remote handles before server closeTabs frames can remove the workspace row and bypass closeBrowserTab.
+    const stateBeforeClose = useAppStore.getState()
+    const remotePagesBeforeClose = (
+      stateBeforeClose.browserPagesByWorkspace[args.workspaceId] ?? []
+    ).flatMap((page) => {
+      const handle = stateBeforeClose.remoteBrowserPageHandlesByPageId[page.id]
+      return handle ? [{ worktreeId: page.worktreeId, handle }] : []
+    })
     // A server without a browser backend omits persisted browser tabs from session.tabs while layout frames still hold them.
     const serverCloses = await Promise.all(
       outcomes.map(({ environmentId }) => {
@@ -145,14 +154,22 @@ async function settleBrowserWorkspaceTabCloseOnHosts(args: {
       }
       return
     }
-    tearDownBrowserWorkspaceTabLocally(args.worktreeId, args.workspaceId)
+    if (!tearDownBrowserWorkspaceTabLocally(args.worktreeId, args.workspaceId)) {
+      for (const remotePage of remotePagesBeforeClose) {
+        closeRemoteBrowserPageInOwningEnvironment(
+          remotePage.worktreeId,
+          remotePage.handle,
+          args.recordCloseIntents
+        )
+      }
+    }
   }
 }
 
-function tearDownBrowserWorkspaceTabLocally(worktreeId: string, workspaceId: string): void {
+function tearDownBrowserWorkspaceTabLocally(worktreeId: string, workspaceId: string): boolean {
   const state = useAppStore.getState()
   if (!(state.browserTabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === workspaceId)) {
-    return
+    return false
   }
   // Close before guest teardown so MRU fallback uses announced selection, not registration order (#16306).
   state.closeBrowserTab(workspaceId)
@@ -164,4 +181,5 @@ function tearDownBrowserWorkspaceTabLocally(worktreeId: string, workspaceId: str
   if (mirroredTab) {
     useAppStore.getState().closeUnifiedTab(mirroredTab.id)
   }
+  return true
 }
