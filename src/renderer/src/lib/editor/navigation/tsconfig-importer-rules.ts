@@ -6,6 +6,7 @@ export type ProjectOwnership = {
   files: readonly string[]
   folders: readonly { path: string; extension?: string }[]
   excluded: readonly string[]
+  allowJs: boolean
 }
 
 export type ProjectFiles = {
@@ -69,7 +70,19 @@ export function readProjectFiles(
   }
   // Like tsc, `include` defaults to everything only when `files` is absent.
   const include = stringList(raw, 'include') ?? (files ? [] : ['**/*'])
-  const exclude = stringList(raw, 'exclude') ?? []
+  const compilerOptions: unknown = Reflect.get(raw, 'compilerOptions')
+  const option = (key: string): unknown =>
+    typeof compilerOptions === 'object' && compilerOptions !== null
+      ? Reflect.get(compilerOptions, key)
+      : undefined
+  const outDir = option('outDir')
+  // Like tsc, a missing `exclude` still leaves out dependency folders and `outDir`.
+  const exclude = stringList(raw, 'exclude') ?? [
+    'node_modules',
+    'bower_components',
+    'jspm_packages',
+    ...(typeof outDir === 'string' && !GLOB_CHARS.test(outDir) ? [outDir] : [])
+  ]
   const folders = include.map((pattern) => readIncludeFolder(configDir, pattern))
   if (folders.includes(null) || exclude.some((pattern) => GLOB_CHARS.test(pattern))) {
     return { listedFiles }
@@ -77,7 +90,12 @@ export function readProjectFiles(
   const excluded = exclude.map((pattern) => underConfigDir(configDir, pattern)).filter(isPresent)
   return {
     listedFiles,
-    owner: { files: listedFiles, folders: folders.filter(isPresent), excluded }
+    owner: {
+      files: listedFiles,
+      folders: folders.filter(isPresent),
+      excluded,
+      allowJs: option('allowJs') === true
+    }
   }
 }
 
@@ -85,15 +103,26 @@ function isInside(path: string, folder: string): boolean {
   return folder === '' || path === folder || path.startsWith(`${folder}/`)
 }
 
+const TS_FILE = /\.(?:ts|tsx|mts|cts)$/
+const JS_FILE = /\.(?:js|jsx|mjs|cjs)$/
+
 function owns(owner: ProjectOwnership, path: string): boolean {
-  const included =
-    owner.files.includes(path) ||
+  // Like tsc, `exclude` only filters what `include` finds, never a listed file.
+  if (owner.files.includes(path)) {
+    return true
+  }
+  const compiled = TS_FILE.test(path) || (owner.allowJs && JS_FILE.test(path))
+  return (
     owner.folders.some(
       (folder) =>
-        isInside(path, folder.path) && (!folder.extension || path.endsWith(folder.extension))
-    )
-  return included && !owner.excluded.some((excluded) => isInside(path, excluded))
+        isInside(path, folder.path) &&
+        (folder.extension ? path.endsWith(folder.extension) : compiled)
+    ) && !owner.excluded.some((excluded) => isInside(path, excluded))
+  )
 }
+
+const withTargets = (rule: TsconfigPathRule, targets: readonly string[]): TsconfigPathRule[] =>
+  targets.length > 0 ? [{ ...rule, targets }] : []
 
 function samePattern(a: TsconfigPathRule, b: TsconfigPathRule): boolean {
   return a.prefix === b.prefix && a.suffix === b.suffix && a.hasWildcard === b.hasWildcard
@@ -119,6 +148,15 @@ export function rulesForImporter(
     const own = shadowed.find(
       (entry) => samePattern(entry.rule, rule) && owns(entry.owner, importerRelativePath)
     )
-    return own ? [own.rule, rule] : [rule]
+    if (!own) {
+      return [rule]
+    }
+    // Why: candidates share one cap, so the old rule's first target comes right after the own one's.
+    return [
+      ...withTargets(own.rule, own.rule.targets.slice(0, 1)),
+      ...withTargets(rule, rule.targets.slice(0, 1)),
+      ...withTargets(own.rule, own.rule.targets.slice(1)),
+      ...withTargets(rule, rule.targets.slice(1))
+    ]
   })
 }
