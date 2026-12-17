@@ -296,40 +296,35 @@ describe('HostUpdatesSection resting status parity', () => {
     ).props.footer
   }
 
+  const delayed: RemoteServerUpdaterSnapshot['status'] = {
+    state: 'not-available',
+    delayedUpdate: {
+      version: '1.4.290',
+      releasedAt: '2026-12-10T00:00:00Z',
+      availableAt: '2026-12-17T00:00:00Z',
+      delayDays: 7
+    }
+  }
+
   it('omits "Up to date" for manual interactive and policy-delayed hosts, and shows steps when needed', () => {
-    expect(
-      footerFor({
-        support: {
-          installMode: 'interactive',
-          automatic: false,
-          reason: 'manual-service-update-required'
-        }
-      })
-    ).toBeUndefined()
-    expect(
-      footerFor({
-        support: {
-          installMode: 'unsupported-headless-serve',
-          automatic: false,
-          reason: 'manual-service-update-required'
-        }
-      })
-    ).toBe('Update it with its package manager or service manager.')
-    expect(
-      footerFor({
-        status: {
-          state: 'not-available',
-          delayedUpdate: {
-            version: '1.4.290',
-            releasedAt: '2026-12-10T00:00:00Z',
-            availableAt: '2026-12-17T00:00:00Z',
-            delayDays: 7
-          }
-        }
-      })
-    ).toBeUndefined()
+    const manual = { automatic: false, reason: 'manual-service-update-required' } as const
+    expect(footerFor({ support: { installMode: 'interactive', ...manual } })).toBeUndefined()
+    expect(footerFor({ support: { installMode: 'unsupported-headless-serve', ...manual } })).toBe(
+      'Update it with its package manager or service manager.'
+    )
+    expect(footerFor({ status: delayed })).toBeUndefined()
     expect(footerFor({}, true)).toBe('On the computer, open Orca and check for updates.')
     expect(footerFor({})).toBe('Up to date')
+  })
+
+  it('gives a policy-delayed supervised headless host server steps instead of desktop ones', () => {
+    const support = { ...AUTO_SUPPORT, installMode: 'supervised-headless-serve' } as const
+    expect(footerFor({ support, status: delayed }, true)).toBe(
+      'Update Orca on the server, then restart it.'
+    )
+    expect(footerFor({ status: delayed }, true)).toBe(
+      'On the computer, open Orca and check for updates.'
+    )
   })
 })
 

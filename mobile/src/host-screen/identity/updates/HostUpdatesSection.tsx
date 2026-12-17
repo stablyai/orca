@@ -248,7 +248,9 @@ export function HostUpdatesSection(props: {
     // Arrived to update with nothing the phone can install: a desktop too old to take it from a
     // phone, or one whose updater hasn't found the version yet, updates from its own window.
     (props.openUpdate && (!automatic || !orcaDue)
-      ? t('host.edit.updateStepsDesktop', 'On the computer, open Orca and check for updates.')
+      ? support && support.installMode !== 'interactive'
+        ? t('host.edit.updateStepsServer', 'Update Orca on the server, then restart it.')
+        : t('host.edit.updateStepsDesktop', 'On the computer, open Orca and check for updates.')
       : null)
   if (listed.length === 0 && !orcaDue && !servers.anyDue) {
     const snapshotStatus = orca.snapshot?.status
