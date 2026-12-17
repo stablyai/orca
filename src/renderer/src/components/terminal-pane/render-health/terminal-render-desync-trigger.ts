@@ -4,9 +4,10 @@ import {
   startRenderDesyncSampleBurst,
   stopRenderDesyncSampleBurst
 } from './terminal-render-desync-sentinel'
-
-/** Opt-in Cmd/Ctrl+click samples divergence for 10s; add Shift for immediate capture without detection/recovery. Enable through localStorage or the live hidden-experimental toggle. */
-export const RENDER_DESYNC_SENTINEL_FLAG = 'orca:render-desync-sentinel'
+import {
+  RENDER_DESYNC_SENTINEL_FLAG,
+  readRenderDesyncSentinelFlag
+} from './terminal-render-desync-flag'
 
 type SentinelPane = {
   terminal: unknown
@@ -61,11 +62,7 @@ export function isTerminalRenderDesyncSentinelArmed(): boolean {
   if (sessionArmedOverride != null) {
     return sessionArmedOverride
   }
-  try {
-    return globalThis.localStorage?.getItem(RENDER_DESYNC_SENTINEL_FLAG) === '1'
-  } catch {
-    return false
-  }
+  return readRenderDesyncSentinelFlag()
 }
 
 /** Persist and toggle capture gestures live; content-free weight/reveal probes remain always on independently. */

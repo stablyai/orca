@@ -1,8 +1,11 @@
-import { getRemoteRuntimeTerminalMultiplexer } from './registry/remote-runtime-terminal-multiplexer-registry'
 import type { RemoteTerminalTransportCloseEvent } from './remote-terminal-stream-contracts'
 import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 
 const LIVE_TAIL_SUBSCRIPTION_TIMEOUT_MS = 10_000
+
+// Remote-only transport stays out of the boot bundle; local PTYs never load it.
+const loadMultiplexerRegistry = () =>
+  import('./registry/remote-runtime-terminal-multiplexer-registry')
 
 export type RuntimeTerminalDataSubscriptionOptions = {
   startAtLiveTail?: boolean
@@ -38,6 +41,7 @@ export async function subscribeToRuntimeTerminalData(
     rejectLiveTail = null
   }
 
+  const { getRemoteRuntimeTerminalMultiplexer } = await loadMultiplexerRegistry()
   const stream = await getRemoteRuntimeTerminalMultiplexer(target.environmentId).subscribeTerminal({
     terminal,
     client: { id: clientId, type: 'desktop' },

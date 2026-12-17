@@ -24,12 +24,17 @@ import {
   isRuntimeConnectionChangedError
 } from './runtime-file-mutation-rpc'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { readWorktreeFileContent } from '../reads/runtime-file-read-client'
 import {
   captureRuntimeEnvironmentRequestRevision,
   getRuntimeEnvironmentRevision
 } from '../../rpc/environment-revisions/runtime-environment-revision'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
+
+// Only guarded remote writes read the disk back, so the read client loads on first such write.
+async function readWorktreeFile(context: RuntimeFileOperationArgs, filePath: string) {
+  const { readWorktreeFileContent } = await import('../reads/runtime-file-read-client')
+  return readWorktreeFileContent(context, filePath)
+}
 
 /** `files.write` params; the guarded method adds `diskPrecondition`. */
 export type RemoteFileWriteParams = {
@@ -58,7 +63,7 @@ async function diskHoldsWrittenContent(
     if (!samePairing()) {
       return false
     }
-    const current = await readWorktreeFileContent(context, filePath)
+    const current = await readWorktreeFile(context, filePath)
     return (
       samePairing() &&
       !current.isBinary &&
@@ -152,7 +157,7 @@ async function checkDiskPreconditionFromClient(
 ): Promise<FileWriteDiskComparison> {
   let current: { content: string; isBinary: boolean }
   try {
-    current = await readWorktreeFileContent(context, filePath)
+    current = await readWorktreeFile(context, filePath)
   } catch (error) {
     return diskConflictFromReadFailure(precondition, error)
   }

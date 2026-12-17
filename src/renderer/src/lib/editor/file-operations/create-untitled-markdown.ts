@@ -1,9 +1,4 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  createRuntimePath,
-  deleteRuntimePath,
-  writeRuntimeFile
-} from '../../../runtime/files/mutations/runtime-file-mutation-client'
 import { runtimePathExists } from '../../../runtime/files/metadata/runtime-file-metadata-client'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import {
@@ -74,6 +69,8 @@ export async function createUntitledMarkdownFile(
   const templateContent = options.template
     ? await readMarkdownDocumentTemplateContent(context, options.template)
     : null
+  const { createRuntimePath, deleteRuntimePath, writeRuntimeFile } =
+    await import('../../../runtime/files/mutations/runtime-file-mutation-client')
 
   // Existence is only a hint: createFile uses wx, so retry EEXIST races with the next name. Probe via the same runtime/SSH-aware files API, never the local shell.
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
