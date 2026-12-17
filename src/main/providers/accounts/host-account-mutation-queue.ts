@@ -130,12 +130,14 @@ export class HostAccountMutationQueue {
     }
     const selected = runKeyedSerializedOperation(this.queue, KEY, async () => {
       const before = hostSelectionId(this.provider, this.store.getSettings())
-      const result = await select(() => this.queue.get(KEY) === tail)
-      const after = hostSelectionId(this.provider, this.store.getSettings())
-      if (after !== before) {
-        this.trace(before, after, 'automatic')
+      try {
+        return await select(() => this.queue.get(KEY) === tail)
+      } finally {
+        const after = hostSelectionId(this.provider, this.store.getSettings())
+        if (after !== before) {
+          this.trace(before, after, 'automatic')
+        }
       }
-      return result
     })
     const tail = this.queue.get(KEY)
     return selected

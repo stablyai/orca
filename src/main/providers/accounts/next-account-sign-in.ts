@@ -21,8 +21,8 @@ import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/c
 import { canonicalPath } from './account-recovery-history'
 
 const LOGIN_EVIDENCE_TTL_MS = 30_000
-// A lapsed access token renews only while its refresh token lives (weeks unused in practice);
-// three months past expiry is past any such lifetime, yet keeps a recently lapsed login eligible.
+// Heuristic for automatic selection, not proof of logout: a refresh token rarely outlives months
+// unused, and the margin keeps a recently lapsed (still renewable) login eligible.
 const CODEX_LOGIN_DEAD_AFTER_EXPIRY_MS = 90 * 24 * 60 * 60 * 1000
 const MAX_LOGIN_EVIDENCE = 128
 
