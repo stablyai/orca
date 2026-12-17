@@ -1,6 +1,5 @@
 import { RuntimeUsageListeners } from './runtime-account-usage-listeners'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
-import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
@@ -42,6 +41,7 @@ import { HostAccountLaunchEnvState } from './host-account-launch-env-state'
 import { subscribeRuntimeAccountChanges } from './runtime-account-change-subscription'
 import type { AccountUsageUpdate } from '../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import {
+  readDataAccountsSnapshot,
   readRuntimeAccountsSnapshot,
   readStreamDataAccountsSnapshot,
   type RuntimeAccountsStreamSnapshot
@@ -146,11 +146,7 @@ export class RuntimeAccountController {
   }
 
   dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
-    if (!hasAppEnvironment()) {
-      return {}
-    }
-    const service = getManagedDataAccountService()
-    return { opencode: service.list('opencode'), devin: service.list('devin') }
+    return readDataAccountsSnapshot()
   }
 
   addDataFromHome(

@@ -173,3 +173,26 @@ it('forces retry past retryAtMs holds and coalesces concurrent forced refreshes'
     (await service.getState()).inactiveClaudeAccounts[0]?.rateLimits?.session?.usedPercent
   ).toBe(25)
 })
+
+it('publishes an inactive account reading to usage listeners', async () => {
+  const service = new RateLimitService()
+  service.setAccountUsageDeltasEnabled(() => true)
+  service.setInactiveClaudeAccountsResolver(() => [{ id: 'idle' }])
+  vi.mocked(fetchClaudeOAuthUsage).mockResolvedValueOnce({
+    provider: 'claude',
+    session: { usedPercent: 100, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: null,
+    updatedAt: start + 90_000,
+    error: null,
+    status: 'ok'
+  })
+  const seen: { provider: string; accountId: string | null }[] = []
+  service.onUsageChange((updates) => {
+    seen.push(...updates.map(({ provider, accountId }) => ({ provider, accountId })))
+  })
+
+  await service.fetchInactiveClaudeAccountsOnOpen()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  expect(seen).toContainEqual({ provider: 'claude', accountId: 'idle' })
+})
