@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
 import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/agent-account-pin'
 import type { ClaudeProjectPinRouter } from './claude-profile-project-pin'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 // A file, not a folder, so account-home listings of this directory skip it.
 export const ACCOUNT_POINTER_PREFIX = 'pinned-account-'
@@ -186,9 +187,15 @@ async function retiredByUnfinishedRemoval(
   if (router.coveredBySystemDefault(accountId)) {
     return true
   }
+  // Only a proven-missing folder keeps the refusal; any other failure leaves reconciliation incomplete.
   return stat(router.accountHome(accountId)).then(
     (folder) => folder.isDirectory(),
-    () => false
+    (error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return false
+      }
+      throw error
+    }
   )
 }
 

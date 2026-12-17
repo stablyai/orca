@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -130,3 +130,30 @@ it('restores at start a pointer a removal retired but never finished, and only t
   await router.writePointer()
   expect(readFileSync(pointer, 'utf8')).toBe('unavailable')
 })
+
+it.skipIf(process.platform === 'win32')(
+  'leaves start reconciliation incomplete when a retired account folder cannot be checked',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'claude-pin-'))
+    roots.push(root)
+    const profiles = join(root, 'claude-profiles')
+    mkdirSync(profiles)
+    writeFileSync(join(profiles, 'pinned-account-acct-a'), 'unavailable')
+    // A self-referencing link fails stat with ELOOP, which proves nothing about the folder.
+    symlinkSync(join(profiles, 'acct-a'), join(profiles, 'acct-a'))
+    const complete = await refreshPinnedClaudePointers(
+      {
+        pointerPath: join(profiles, 'pointer'),
+        accountHome: (id) => join(profiles, id),
+        coveredBySystemDefault: () => false,
+        savedAccount: () => account,
+        routedHome: () => null,
+        removalLock: { wait: () => undefined },
+        shellEnvResolved: true
+      },
+      { removing: () => false }
+    )
+    expect(complete).toBe(false)
+    expect(readFileSync(join(profiles, 'pinned-account-acct-a'), 'utf8')).toBe('unavailable')
+  }
+)

@@ -27,7 +27,8 @@ export function assertWorkerAccountPinForAgent(
   }
 }
 
-/** `--account` on an existing workspace: saved on the one this host resolved for the worker. */
+/** `--account` on an existing workspace: saved on the one this host resolved for the worker. A new
+ *  worktree carries the pin into its creation, so it is only checked here, before any side effect. */
 export async function saveWorkerWorkspaceAccountPin(
   runtime: Pick<OrcaRuntimeService, 'updateFolderWorkspace' | 'updateManagedWorktreeMeta'>,
   worktreeId: string | undefined,
@@ -35,9 +36,6 @@ export async function saveWorkerWorkspaceAccountPin(
   writer: RpcCallerScope | undefined,
   onStage: (stage: string) => void
 ): Promise<void> {
-  if (worktreeId === undefined) {
-    return
-  }
   const pin: AgentAccountPinUpdates = {}
   for (const field of REPO_AGENT_ACCOUNT_FIELDS) {
     if (params[field] !== undefined) {
@@ -47,8 +45,12 @@ export async function saveWorkerWorkspaceAccountPin(
   if (Object.keys(pin).length === 0) {
     return
   }
-  assertHostAccountPinUpdates(pin)
   onStage('account_pin')
+  assertHostAccountPinUpdates(pin)
+  if (worktreeId === undefined) {
+    onStage('terminal_create')
+    return
+  }
   const folderWorkspaceId = folderIdOfSelector(worktreeId)
   if (folderWorkspaceId === undefined) {
     await runtime.updateManagedWorktreeMeta(`id:${worktreeId}`, pin, writer)

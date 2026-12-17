@@ -190,6 +190,17 @@ function runManagedLaunchCheck(
       )
     )
     expect(readFileSync(envCalls, 'utf8')).toBe('env\n')
+
+    // 4) A pointer that exists but cannot be read refuses instead of running System default
+    rmSync(captureFile, { force: true })
+    const unreadable = join(root, 'unreadable-pointer')
+    mkdirSync(unreadable)
+    const unreadableRun = spawnSync(shellPath, [...shellArgs, `${fnSource}\nclaude --ok`], {
+      env: { HOME: root, PATH: binDir, ORCA_CLAUDE_PROFILE_POINTER: unreadable },
+      encoding: 'utf8'
+    })
+    expect(unreadableRun.status).not.toBe(0)
+    expect(existsSync(captureFile)).toBe(false)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
