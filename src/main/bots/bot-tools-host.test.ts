@@ -17,7 +17,6 @@ describe('inherited tools and name checks across agent configs', () => {
     root = mkdtempSync(join(tmpdir(), 'bot-tools-host-'))
     folder = join(root, 'bot')
     mkdirSync(folder)
-    // Isolate from the developer's own machine configs.
     vi.stubEnv('HOME', root)
     vi.stubEnv('USERPROFILE', root)
     vi.stubEnv('XDG_CONFIG_HOME', join(root, 'orca-env-xdg'))
@@ -31,53 +30,44 @@ describe('inherited tools and name checks across agent configs', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  function writeJson(path: string, value: unknown): string {
+  const writeJson = (path: string, value: unknown): string => {
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, JSON.stringify(value))
     return path
   }
 
+  const base = () => ({
+    botId: 'bot-1',
+    folder,
+    signInFolder: join(root, 'sign-in'),
+    otherBotFolders: []
+  })
+
   const openCodeHome = (
     env?: Record<string, string>,
-    agent: 'opencode' | 'opencode2' = 'opencode'
+    agent: 'opencode' | 'opencode2' = 'opencode',
+    openCodeRelease?: 1 | 2
   ): BotToolsHome => ({
-    botId: 'bot-1',
-    folder,
-    signInFolder: join(root, 'sign-in'),
-    otherBotFolders: [],
+    ...base(),
     agent,
-    ...(env ? { env } : {})
+    ...(env ? { env } : {}),
+    ...(openCodeRelease ? { openCodeRelease } : {})
   })
 
-  const claudeHome = (accountHome: string): BotToolsHome => ({
-    botId: 'bot-1',
-    folder,
-    signInFolder: join(root, 'sign-in'),
-    otherBotFolders: [],
-    agent: 'claude',
-    command: 'claude',
+  const cliHome = (agent: 'claude' | 'codex', accountHome: string): BotToolsHome => ({
+    ...base(),
+    agent,
+    command: agent,
     prefixArgs: [],
-    env: { CLAUDE_CONFIG_DIR: accountHome },
-    accountHome
-  })
-
-  const codexHome = (accountHome: string): BotToolsHome => ({
-    botId: 'bot-1',
-    folder,
-    signInFolder: join(root, 'sign-in'),
-    otherBotFolders: [],
-    agent: 'codex',
-    command: 'codex',
-    prefixArgs: [],
-    env: {},
+    env: agent === 'claude' ? { CLAUDE_CONFIG_DIR: accountHome } : {},
     accountHome
   })
 
   const remote = { type: 'remote', url: 'https://mcp.example.com/mcp' }
+  const names = (list: { name: string }[]) => list.map((item) => item.name)
 
-  it('merges OpenCode 1 configs in precedence order, resolving relative paths against the bot folder', async () => {
+  it('merges OpenCode 1 configs in precedence order with relative paths and deep-merge switches', async () => {
     const xdg = join(root, 'xdg')
-    // Global config.json (lowest) + opencode.json
     writeJson(join(xdg, 'opencode', 'config.json'), {
       mcp: {
         base: remote,
@@ -85,14 +75,9 @@ describe('inherited tools and name checks across agent configs', () => {
         wiki: { ...remote, enabled: false }
       }
     })
-    // Relative OPENCODE_CONFIG disables `base` and enables `custom`
     writeJson(join(folder, 'rel-config.json'), {
-      mcp: {
-        base: { ...remote, enabled: false },
-        custom: remote
-      }
+      mcp: { base: { ...remote, enabled: false }, custom: remote }
     })
-    // Project files in bot folder: opencode.jsonc wins over opencode.json in OpenCode 1.18+
     writeJson(join(folder, 'opencode.json'), {
       mcp: { docs: remote, projectOverride: { ...remote, enabled: false } }
     })
@@ -102,30 +87,27 @@ describe('inherited tools and name checks across agent configs', () => {
     writeJson(join(folder, '.orca', 'bot-tools.json'), {
       servers: [{ name: 'own', url: 'https://own.example.com/mcp' }]
     })
-    // Relative OPENCODE_CONFIG_DIR read beside global in OpenCode 1
     writeJson(join(root, 'shared-oc', 'opencode.json'), { mcp: { dirTool: remote } })
-    // Inline OPENCODE_CONFIG_CONTENT: deep-merges `notes` without `enabled` (stays off), turns `wiki` on
-    const inline = {
-      mcp: {
-        notes: { type: 'remote', url: 'https://notes.example.com/mcp' },
-        wiki: { enabled: true },
-        inlineTool: remote
-      }
-    }
     const env = {
       XDG_CONFIG_HOME: xdg,
       OPENCODE_CONFIG: './rel-config.json',
       OPENCODE_CONFIG_DIR: '../shared-oc',
-      OPENCODE_CONFIG_CONTENT: JSON.stringify(inline)
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({
+        mcp: {
+          notes: { type: 'remote', url: 'https://notes.example.com/mcp' },
+          wiki: { enabled: true },
+          inlineTool: remote
+        }
+      })
     }
 
-    expect(await inheritedTools(openCodeHome(env))).toEqual([
-      { name: 'wiki' },
-      { name: 'custom' },
-      { name: 'docs' },
-      { name: 'projectOverride' },
-      { name: 'dirTool' },
-      { name: 'inlineTool' }
+    expect(names(await inheritedTools(openCodeHome(env)))).toEqual([
+      'wiki',
+      'custom',
+      'docs',
+      'projectOverride',
+      'dirTool',
+      'inlineTool'
     ])
     expect((await botToolNameTaken(openCodeHome(env), 'inlineTool'))?.data.botFailure).toEqual({
       code: 'toolNameTakenByAgent',
@@ -135,52 +117,54 @@ describe('inherited tools and name checks across agent configs', () => {
     expect(await botToolNameTaken(openCodeHome(env), 'base')).toBeNull()
   })
 
-  it('follows OpenCode 2 replacement semantics and evaluates bridge ownership on the effective entry', async () => {
+  it('follows OpenCode 2 replacement semantics, bridge ownership, and resolved release 2 on opencode', async () => {
     const xdg = join(root, 'xdg')
     writeJson(join(xdg, 'opencode', 'opencode.json'), { mcp: { servers: { globalOnly: remote } } })
     const customDir = join(root, 'custom-v2')
+    const bridge = (name: string) => ({ type: 'local', command: ['orca', 'mcp', 'connect', name] })
     writeJson(join(customDir, 'opencode.json'), {
       mcp: {
         servers: {
           notes: { ...remote, disabled: true },
-          'bridge-replaced': {
-            type: 'local',
-            command: ['orca', 'mcp', 'connect', 'bridge-replaced']
-          },
-          'bridge-kept': {
-            type: 'local',
-            command: ['orca', 'mcp', 'connect', 'bridge-kept']
-          }
+          'bridge-replaced': bridge('bridge-replaced'),
+          'bridge-kept': bridge('bridge-kept')
         }
       }
     })
-    // Inline replaces `notes` whole (clears disabled) and replaces `bridge-replaced` with a user server
-    const inline = {
-      mcp: {
-        servers: {
-          notes: remote,
-          'bridge-replaced': remote
-        }
-      }
-    }
     const env = {
       XDG_CONFIG_HOME: xdg,
       OPENCODE_CONFIG_DIR: customDir,
-      OPENCODE_CONFIG_CONTENT: JSON.stringify(inline)
+      OPENCODE_CONFIG_CONTENT: JSON.stringify({
+        mcp: { servers: { notes: remote, 'bridge-replaced': remote } }
+      })
     }
 
-    expect(await inheritedTools(openCodeHome(env, 'opencode2'))).toEqual([
-      { name: 'notes' },
-      { name: 'bridge-replaced' }
+    const v2 = openCodeHome(env, 'opencode2')
+    expect(names(await inheritedTools(v2))).toEqual(['notes', 'bridge-replaced'])
+    expect(names(await inheritedTools(openCodeHome(env, 'opencode', 2)))).toEqual([
+      'notes',
+      'bridge-replaced'
     ])
+    for (const name of ['bridge-replaced', 'bridge-kept']) {
+      expect((await botToolNameTaken(v2, name))?.data.botFailure.code).toBe('toolNameTakenByAgent')
+    }
+  })
+
+  it('walks ancestor configs, honors OPENCODE_DISABLE_PROJECT_CONFIG, and keeps global before project on duplicate OPENCODE_CONFIG_DIR', async () => {
+    const xdg = join(root, 'xdg')
+    const globalDir = join(xdg, 'opencode')
+    writeJson(join(globalDir, 'opencode.json'), { mcp: { shared: remote } })
+    mkdirSync(join(root, '.git'))
+    writeJson(join(root, 'opencode.json'), { mcp: { ancestorTool: remote } })
+    writeJson(join(folder, '.opencode', 'opencode.json'), {
+      mcp: { shared: { ...remote, enabled: false } }
+    })
+    const env = { XDG_CONFIG_HOME: xdg, OPENCODE_CONFIG_DIR: globalDir }
+
+    expect(names(await inheritedTools(openCodeHome(env)))).toEqual(['ancestorTool'])
     expect(
-      (await botToolNameTaken(openCodeHome(env, 'opencode2'), 'bridge-replaced'))?.data.botFailure
-        .code
-    ).toBe('toolNameTakenByAgent')
-    // An active Orca bridge entry is hidden from inheritedTools, but still loaded so its name stays taken.
-    expect(
-      (await botToolNameTaken(openCodeHome(env, 'opencode2'), 'bridge-kept'))?.data.botFailure.code
-    ).toBe('toolNameTakenByAgent')
+      names(await inheritedTools(openCodeHome({ ...env, OPENCODE_DISABLE_PROJECT_CONFIG: '1' })))
+    ).toEqual(['shared'])
   })
 
   it('omits folder-disabled Claude servers from inherited tools while keeping Claude-known names reserved', async () => {
@@ -188,7 +172,6 @@ describe('inherited tools and name checks across agent configs', () => {
     writeJson(join(configDir, '.claude.json'), {
       mcpServers: {
         linear: { type: 'http', url: 'https://mcp.linear.app/mcp' },
-        // Claude ignores entry-level disabled/enabled flags and still starts these servers.
         withDisabledFlag: { type: 'http', url: 'https://a.example.com/mcp', disabled: true },
         withEnabledFalse: { command: 'off-mcp', enabled: false },
         folderOff: { type: 'http', url: 'https://folder.example.com/mcp' },
@@ -202,27 +185,22 @@ describe('inherited tools and name checks across agent configs', () => {
       }
     })
 
-    const home = claudeHome(configDir)
-    expect(await inheritedTools(home)).toEqual([
-      { name: 'linear' },
-      { name: 'withDisabledFlag' },
-      { name: 'withEnabledFalse' },
-      { name: 'localOn' }
+    const home = cliHome('claude', configDir)
+    expect(names(await inheritedTools(home))).toEqual([
+      'linear',
+      'withDisabledFlag',
+      'withEnabledFalse',
+      'localOn'
     ])
-    // Claude's disabledMcpServers disables by name (including dynamic launch servers), so reserve it.
     expect((await botToolNameTaken(home, 'folderOff'))?.data.botFailure).toEqual({
       code: 'toolNameTakenByAgent',
       params: { agent: 'Claude Code', name: 'folderOff' }
     })
-    expect((await botToolNameTaken(home, 'disabledOnly'))?.data.botFailure.code).toBe(
-      'toolNameTakenByAgent'
-    )
-    expect((await botToolNameTaken(home, 'withDisabledFlag'))?.data.botFailure.code).toBe(
-      'toolNameTakenByAgent'
-    )
-    expect((await botToolNameTaken(home, 'orcaBridge'))?.data.botFailure.code).toBe(
-      'toolNameTakenByAgent'
-    )
+    for (const reserved of ['disabledOnly', 'withDisabledFlag', 'orcaBridge']) {
+      expect((await botToolNameTaken(home, reserved))?.data.botFailure.code).toBe(
+        'toolNameTakenByAgent'
+      )
+    }
   })
 
   it('omits disabled Codex servers from inherited tools while keeping their names reserved', async () => {
@@ -230,19 +208,11 @@ describe('inherited tools and name checks across agent configs', () => {
     mkdirSync(accountHome)
     writeFileSync(
       join(accountHome, 'config.toml'),
-      [
-        '[mcp_servers.linear]',
-        'url = "https://mcp.linear.app/mcp"',
-        '',
-        '[mcp_servers.notes]',
-        'command = "notes-mcp"',
-        'enabled = false',
-        ''
-      ].join('\n')
+      '[mcp_servers.linear]\nurl = "https://mcp.linear.app/mcp"\n\n[mcp_servers.notes]\ncommand = "notes-mcp"\nenabled = false\n'
     )
 
-    const home = codexHome(accountHome)
-    expect(await inheritedTools(home)).toEqual([{ name: 'linear' }])
+    const home = cliHome('codex', accountHome)
+    expect(names(await inheritedTools(home))).toEqual(['linear'])
     expect(await takenAgentToolNames(home)).toEqual(new Set(['linear', 'notes']))
     expect((await botToolNameTaken(home, 'notes'))?.data.botFailure).toEqual({
       code: 'toolNameTakenByAgent',

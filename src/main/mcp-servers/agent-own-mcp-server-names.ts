@@ -67,7 +67,7 @@ export async function agentOwnMcpConfig(
   agent: string,
   env: NodeJS.ProcessEnv,
   cwd: string | null,
-  { asLaunched = false }: { asLaunched?: boolean } = {}
+  { asLaunched = false, openCodeRelease }: { asLaunched?: boolean; openCodeRelease?: 1 | 2 } = {}
 ): Promise<AgentOwnMcpConfig> {
   const configAgent = configAgentOf(agent)
   if (!configAgent) {
@@ -87,7 +87,9 @@ export async function agentOwnMcpConfig(
   const { names, bridges, folderDisabled } = await readAgentMcpServerNames(configAgent, context, {
     ...(cwd === null ? {} : { projectPath: cwd }),
     skipProject: (projectPath) => !inFolder({ projectPath }),
-    ...(asLaunched ? { launch: { openCodeRelease: agent === 'opencode2' ? 2 : 1 } } : {})
+    ...(asLaunched
+      ? { launch: { openCodeRelease: openCodeRelease ?? (agent === 'opencode2' ? 2 : 1) } }
+      : {})
   })
   const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : null
   const bridged: string[] = []

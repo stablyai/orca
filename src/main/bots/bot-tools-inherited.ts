@@ -30,8 +30,12 @@ export async function ownerServers(
       taken: new Set([...effective.keys(), ...scanned])
     }
   }
-  const env = cli.env ?? (await cli.resolveEnv?.()) ?? scrubbedProcessEnv(cli.agent)
-  const effective = await ownServersEffective(cli.agent, env, cli.folder)
+  const launched =
+    cli.env || cli.openCodeRelease
+      ? { env: cli.env, openCodeRelease: cli.openCodeRelease }
+      : await cli.resolveLaunch?.()
+  const env = launched?.env ?? scrubbedProcessEnv(cli.agent)
+  const effective = await ownServersEffective(cli.agent, env, cli.folder, launched?.openCodeRelease)
   const inherited = enabledUserServers(effective)
   const taken = new Set<string>()
   for (const [name, state] of effective) {
@@ -81,10 +85,12 @@ function scrubbedProcessEnv(agent: string): NodeJS.ProcessEnv {
 async function ownServersEffective(
   agent: string,
   env: NodeJS.ProcessEnv,
-  cwd: string | null
+  cwd: string | null,
+  openCodeRelease?: 1 | 2
 ): Promise<Map<string, EffectiveServerState>> {
   const { entries, folderDisabled } = await agentOwnMcpConfig(agent, env, cwd, {
-    asLaunched: true
+    asLaunched: true,
+    openCodeRelease
   })
   const effective = new Map<string, EffectiveServerState>()
   for (const entry of entries) {
