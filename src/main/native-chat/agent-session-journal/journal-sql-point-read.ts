@@ -10,6 +10,7 @@ import {
 } from './journal-domain-fork-reads'
 import { readJournalSqlRequestFailure } from './journal-sql-request-failure-read'
 import { readJournalDomainConsumer } from './journal-domain-consumer-reads'
+import { readJournalBotWakeUsage } from './journal-bot-wake-usage'
 import { readJournalDomainBotAsks } from './journal-domain-bot-asks'
 import { readJournalDomainTurnAnswersConversation } from './journal-domain-turn-attribution'
 import { readJournalDomainRewindTarget } from './journal-domain-rewind-target'
@@ -63,7 +64,14 @@ export function readJournalSqlPoint(
   db: Database.Database,
   request: JournalSqlPointRead
 ): JournalSqlPointReadResult {
-  return readJournalSqlProjection(db, request.sessionId, (scope) => read(scope, request.operation))
+  return readJournalSqlProjection(
+    db,
+    request.sessionId,
+    (scope) => read(scope, request.operation),
+    request.operation.kind === 'bot-wake-usage'
+      ? () => ({ kind: 'bot-wake-usage', usage: null })
+      : undefined
+  )
 }
 
 function read(
@@ -127,6 +135,8 @@ function read(
     case 'accepted-send-of-row':
     case 'first-submitted-prompt':
       return readJournalDomainConsumer(scope, operation)
+    case 'bot-wake-usage':
+      return { kind: operation.kind, usage: readJournalBotWakeUsage(scope, operation.range) }
     case 'bot-asks':
       return { kind: operation.kind, asks: readJournalDomainBotAsks(scope, operation.limit) }
     case 'history-source-items':

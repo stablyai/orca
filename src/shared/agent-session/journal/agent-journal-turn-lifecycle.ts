@@ -1,5 +1,8 @@
 import type { AgentJournalTurnOutcome } from '../../agent-status/lifecycle/agent-turn-outcome'
-import type { AgentSessionContextUsage } from '../conversation-context/agent-session-context-usage'
+import type {
+  AgentSessionContextUsage,
+  AgentSessionTokenUsage
+} from '../conversation-context/agent-session-context-usage'
 
 export const AGENT_JOURNAL_TURN_LIFECYCLE_STATES = [
   'running',
@@ -30,6 +33,8 @@ export type AgentJournalTurnLifecycle = {
   /** What the provider said about its context window during or after this turn.
    *  Usually written by a later revision, since the provider answers after the end. */
   contextUsage?: AgentSessionContextUsage
+  /** Provider-reported usage for this completed turn. */
+  tokenUsage?: AgentSessionTokenUsage
   /** On a turn a conversation command opened: the provider turn that carried out the command,
    *  once the provider opened one. Nothing else re-derives it after the command settles. */
   providerTurnId?: string

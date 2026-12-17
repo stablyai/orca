@@ -6,7 +6,10 @@ import { settleJournalLazyOutputs } from './journal-stored-output'
 export function readJournalSqlProjection<T>(
   db: Database.Database,
   sessionId: string,
-  read: (scope: JournalSqlScope) => T
+  read: (scope: JournalSqlScope) => T,
+  onMissing: () => T = () => {
+    throw new Error('chat needs conversion before reading')
+  }
 ): T {
   db.exec('BEGIN')
   try {
@@ -15,10 +18,7 @@ export function readJournalSqlProjection<T>(
         .prepare('SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL')
         .get(sessionId)
         ?.epoch?.toString() ?? null
-    if (epoch === null) {
-      throw new Error('chat needs conversion before reading')
-    }
-    const result = read(new JournalSqlScope(db, sessionId, epoch))
+    const result = epoch === null ? onMissing() : read(new JournalSqlScope(db, sessionId, epoch))
     // What leaves the read is restored from this snapshot; reads that kept no item restore nothing.
     settleJournalLazyOutputs(result)
     db.exec('COMMIT')
