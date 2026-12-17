@@ -228,3 +228,31 @@ it('shares only unstarted refreshes before a profile write and recovers after th
   expect(rebound.listTargets()[0]?.host).toBe('127.0.0.3')
   expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected'])
 })
+
+it('protects a saved edit from an import waiting behind another registry', async () => {
+  const store = createProfile()
+  const old = new SshConnectionStore(store)
+  const initial = old.addTarget({
+    label: 'alpha',
+    configHost: 'alpha',
+    host: '127.0.0.1',
+    port: 22,
+    username: 'fixture',
+    source: 'ssh-config'
+  })
+  const held = holdFirstRead('', 'Host alpha\n HostName 127.0.0.2')
+  const active = old.refreshSshRouteSnapshot()
+  await held.started
+  const rebound = new SshConnectionStore(store)
+  const pending = rebound.importFromSshConfig()
+  old.updateTarget(initial.id, { port: 2222 })
+  held.resume()
+  await active
+  expect(await pending).toMatchObject({ targets: [], skippedConflicts: 1 })
+  expect(rebound.getTarget(initial.id)?.port).toBe(2222)
+  expect(await rebound.importFromSshConfig()).toMatchObject({
+    targets: [{ port: 22 }],
+    skippedConflicts: 0
+  })
+  await rebound.refreshSshRouteSnapshot()
+})

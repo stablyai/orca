@@ -1,3 +1,4 @@
+import type { Store } from '../../persistence/loading-store/store'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 
 export function sshConfigTargetUpdate(
@@ -33,4 +34,33 @@ export function sshConfigTargetUpdate(
     return 'conflict' as const
   }
   return { ...nextFields, source: 'ssh-config' as const }
+}
+
+// Remember direct edits while queued, without mistaking earlier imports for user edits.
+const waiting = new WeakMap<Store, Set<Map<string, SshTarget | undefined>>>()
+
+export function trackQueuedSshEdits(store: Store) {
+  const requests = waiting.get(store) ?? new Set<Map<string, SshTarget | undefined>>()
+  waiting.set(store, requests)
+  const originals = new Map<string, SshTarget | undefined>()
+  requests.add(originals)
+  return (targets: SshTarget[]): Map<string, SshTarget> => {
+    requests.delete(originals)
+    const baseline = new Map<string, SshTarget>()
+    for (const target of targets) {
+      const before = originals.has(target.id) ? originals.get(target.id) : target
+      if (before) {
+        baseline.set(target.id, { ...before })
+      }
+    }
+    return baseline
+  }
+}
+
+export function rememberSshEdit(store: Store, id: string, previous?: SshTarget): void {
+  for (const originals of waiting.get(store) ?? []) {
+    if (!originals.has(id)) {
+      originals.set(id, previous && { ...previous })
+    }
+  }
 }

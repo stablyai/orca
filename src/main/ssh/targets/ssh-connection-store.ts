@@ -1,4 +1,8 @@
-import { sshConfigTargetUpdate } from './ssh-config-target-update'
+import {
+  sshConfigTargetUpdate,
+  trackQueuedSshEdits,
+  rememberSshEdit
+} from './ssh-config-target-update'
 import { readSshConfigForImport } from '../config/ssh-config-worker-client'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
@@ -81,6 +85,7 @@ export class SshConnectionStore {
     // Explicit re-add reclaims the alias from passive-sync tombstones.
     reclaimSshConfigAlias(this.store, full.configHost ?? full.label)
     this.store.addSshTarget(full)
+    rememberSshEdit(this.store, full.id)
     // Readopt orphaned workspaces with exact migrations so clients prune only proven stale rows.
     this.lastRepoReadoptions = readoptOrphanedWorkspacesForTarget(this.store, full)
     return full
@@ -141,6 +146,7 @@ export class SshConnectionStore {
             ...(clearsIdentityFileNone ? { identityFileNone: undefined } : {})
           }
         : updates
+    rememberSshEdit(this.store, id, existing)
     const updated = this.store.updateSshTarget(id, nextUpdates)
     if (updated) {
       // Explicit edits also reclaim tombstoned aliases.
@@ -174,10 +180,9 @@ export class SshConnectionStore {
     const untrack = restoredAliases.size
       ? trackSshAliasRestore(this.store, restoredAliases)
       : undefined
+    const captureBaseline = trackQueuedSshEdits(this.store)
     return this.enqueueRouteRun(async () => {
-      const originalTargets = new Map(
-        this.listTargets().map((target) => [target.id, { ...target }])
-      )
+      const originalTargets = captureBaseline(this.listTargets())
       let config: ReturnType<typeof loadUserSshConfigWithText>
       try {
         config = await readSshConfigForImport()

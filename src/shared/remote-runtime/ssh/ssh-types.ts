@@ -182,7 +182,7 @@ export type SshConfigHostListResult = {
 }
 
 /** `refresh` re-reads ~/.ssh/config; filter keystrokes reuse the cached parse. */
-export type SshConfigHostListArgs = { query?: string; refresh?: boolean }
+export type SshConfigHostListArgs = { query?: string; refresh?: boolean; waitForRoutes?: boolean }
 
 /** Effective OpenSSH values used to prefill one manually managed target. */
 export type SshConfigHostResolution = {

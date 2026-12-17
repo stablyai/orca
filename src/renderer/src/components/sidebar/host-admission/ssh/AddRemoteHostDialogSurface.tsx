@@ -132,7 +132,10 @@ export function AddRemoteHostDialog({
     )
   }
 
-  const loadSshConfigHosts = async (query = '', options?: { refresh?: boolean }) => {
+  const loadSshConfigHosts = async (
+    query = '',
+    options?: { refresh?: boolean; waitForRoutes?: boolean }
+  ) => {
     configSearchQuery.current = query
     const generation = configSearchGeneration.current + 1
     configSearchGeneration.current = generation
@@ -140,7 +143,7 @@ export function AddRemoteHostDialog({
     setConfigHostsError(null)
     const result = await loadSshConfigHostsForPicker(window.api.ssh, {
       query,
-      ...(options?.refresh ? { refresh: true } : {})
+      ...options
     })
     if (generation !== configSearchGeneration.current) {
       return
@@ -236,7 +239,10 @@ export function AddRemoteHostDialog({
         }
         if (result.kind === 'already-synced' || result.kind === 'conflict') {
           // Reuse the loader to retain filtering and generation guards against in-flight searches.
-          await loadSshConfigHosts(configSearchQuery.current)
+          await loadSshConfigHosts(
+            configSearchQuery.current,
+            result.kind === 'conflict' ? { refresh: true, waitForRoutes: true } : undefined
+          )
         }
       },
       () => setIsBulkImporting(false)
