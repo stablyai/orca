@@ -1,3 +1,4 @@
+import { UNNAMED_LOGIN } from './agy-login-key'
 import { credentialFileExists } from '../credentials/credential-file-io'
 import { recognizeAgentProcessFromCommandLine } from '../../shared/agent-status/process/agent-process-recognition'
 import type { AntigravityTerminalAccountNotice } from '../../shared/agent-session/lifecycle/agent-session-resume'
@@ -115,9 +116,6 @@ export async function prepareAntigravityAccountForLaunch(args: {
   notePane()
   return prepared
 }
-
-/** A login no fresh evidence names. */
-const UNNAMED_LOGIN = '?'
 
 /** Where a launch left agy's login: on the selected account, else on `holder`, the account fresh
  *  evidence names (null: none), with why it isn't the selected one. */
