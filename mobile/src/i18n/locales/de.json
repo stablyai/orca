@@ -2352,7 +2352,8 @@
         "saving": "Ergebnis wird gespeichert…",
         "failed": "Fehlgeschlagen",
         "unexpected": "Unerwartet beendet",
-        "stopping": "Wird gestoppt…"
+        "stopping": "Wird gestoppt…",
+        "unavailable": "Status unbekannt"
       },
       "steer": {
         "notAnswered": "Nicht beantwortet",

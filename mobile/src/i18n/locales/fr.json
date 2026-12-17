@@ -2410,7 +2410,8 @@
         "saving": "Enregistrement du résultat…",
         "failed": "Échec",
         "unexpected": "Arrêté de manière inattendue",
-        "stopping": "Arrêt en cours…"
+        "stopping": "Arrêt en cours…",
+        "unavailable": "État inconnu"
       },
       "steer": {
         "notAnswered": "Sans réponse",

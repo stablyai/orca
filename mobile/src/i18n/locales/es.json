@@ -2410,7 +2410,8 @@
         "saving": "Guardando resultado…",
         "failed": "Fallido",
         "unexpected": "Se detuvo inesperadamente",
-        "stopping": "Deteniendo…"
+        "stopping": "Deteniendo…",
+        "unavailable": "Estado desconocido"
       },
       "steer": {
         "notAnswered": "Sin respuesta",

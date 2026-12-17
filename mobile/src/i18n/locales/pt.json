@@ -2384,7 +2384,8 @@
         "saving": "Salvando resultado…",
         "failed": "Falhou",
         "unexpected": "Parou inesperadamente",
-        "stopping": "Parando…"
+        "stopping": "Parando…",
+        "unavailable": "Status desconhecido"
       },
       "steer": {
         "notAnswered": "Não respondida",

@@ -2328,7 +2328,8 @@
         "saving": "Sonuç kaydediliyor…",
         "failed": "Başarısız oldu",
         "unexpected": "Beklenmedik şekilde durdu",
-        "stopping": "Durduruluyor…"
+        "stopping": "Durduruluyor…",
+        "unavailable": "Durum bilinmiyor"
       },
       "steer": {
         "notAnswered": "Yanıtlanmadı",

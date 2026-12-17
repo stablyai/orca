@@ -1,6 +1,5 @@
 import type { AgentChildRowModel } from '../../../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
-import { workerDockCanStop } from '../../../../../../src/shared/orchestration/dock/worker-dock-can-stop'
 import {
   nativeChatCompletedTaskCount,
   type NativeChatTaskList
@@ -30,7 +29,7 @@ export type LiveRailPill = {
   words: LiveRailWords
   /** The oldest start among its work, on the clock its rows are stamped with; null hides the time. */
   startedAt: number | null
-  /** The only pill: it fills the row, and when it stands for one stoppable thing, carries its Stop. */
+  /** The only pill: it fills the row, and when it stands for one stoppable task, carries its Stop. */
   lone: boolean
   task: LiveRailTask | null
   worker: LiveRailWorker | null
@@ -38,12 +37,11 @@ export type LiveRailPill = {
   agents: readonly LiveRailWorker[]
 }
 
-export function liveRailWorkerFailed(worker: Pick<WorkerDockEntry, 'state'>): boolean {
-  return worker.state === 'failed' || worker.state === 'unexpected'
-}
-
-export function liveRailWorkerCanStop(worker: LiveRailWorker): boolean {
-  return workerDockCanStop(worker)
+/** Failed for good: an unexpected exit whose dispatch is still open has not settled yet. */
+export function liveRailWorkerFailed(
+  worker: Pick<WorkerDockEntry, 'state' | 'settlement'>
+): boolean {
+  return worker.state === 'failed' || (worker.state === 'unexpected' && Boolean(worker.settlement))
 }
 
 export function liveRailPlanDone(plan: NativeChatTaskList): number {
@@ -133,18 +131,8 @@ export function liveRailPills(work: LiveRailWork): LiveRailPill[] {
   return pills
 }
 
-/** The lone pill's Stop target, if it stands for exactly one thing that can stop. */
-export function liveRailLoneStop(
-  only: LiveRailPill
-): { task: LiveRailTask } | { worker: LiveRailWorker } | null {
-  if (!only.lone) {
-    return null
-  }
-  if (only.kind === 'tasks' && only.task?.stopId) {
-    return { task: only.task }
-  }
-  if (only.kind === 'workers' && only.worker && liveRailWorkerCanStop(only.worker)) {
-    return { worker: only.worker }
-  }
-  return null
+/** The lone pill's Stop target, if it stands for exactly one task that can stop. Workers stop on
+ *  the desktop: the host doesn't take a worker's Stop from a phone. */
+export function liveRailLoneStop(only: LiveRailPill): { task: LiveRailTask } | null {
+  return only.lone && only.kind === 'tasks' && only.task?.stopId ? { task: only.task } : null
 }

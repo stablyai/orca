@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { X } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, SectionHeader } from '../../../../components/list/ListGroup'
@@ -23,13 +22,11 @@ import {
 } from './mobile-native-chat-live-rail-copy'
 import {
   liveRailPlanDone,
-  liveRailWorkerCanStop,
   liveRailWorkerFailed,
   type LiveRailTask,
   type LiveRailWork,
   type LiveRailWorker
 } from './mobile-native-chat-live-rail-model'
-import type { MobileWorkerDockActions } from './use-mobile-worker-dock-actions'
 
 const SLOT = 20
 const ROW_PAD = spacing.lg
@@ -37,7 +34,7 @@ const TIME_WIDTH = 48
 const BUTTON_WIDTH = STOP_CIRCLE_SIZE
 
 /** Everything still running, in one sheet: the plan, each background task and each worker, every
- *  one with its time and its Stop in the same column. */
+ *  one with its time. Tasks stop here; a worker opens, and stops from its own chat on the desktop. */
 export function MobileNativeChatRunningSheet({
   visible,
   onClose,
@@ -49,7 +46,6 @@ export function MobileNativeChatRunningSheet({
   stoppingAll,
   onStopTask,
   offersStopAll,
-  workerActions,
   onOpenWorker
 }: {
   visible: boolean
@@ -63,8 +59,8 @@ export function MobileNativeChatRunningSheet({
   stoppingAll: boolean
   /** No id stops every background task. */
   onStopTask: (taskId?: string) => void
+  /** The host's own word that one Stop reaches all its background work. */
   offersStopAll: boolean
-  workerActions: MobileWorkerDockActions | null
   onOpenWorker: ((worker: LiveRailWorker) => void) | null
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
@@ -73,10 +69,6 @@ export function MobileNativeChatRunningSheet({
   const say = mobileBackgroundTaskSay(t)
   const failed = work.workers.filter(liveRailWorkerFailed)
   const workers = work.workers.filter((worker) => !liveRailWorkerFailed(worker))
-  const stoppableWorkers = workerActions ? workers.filter(liveRailWorkerCanStop) : []
-  const stoppableTasks = work.tasks.filter((task) => task.stopId !== null)
-  const stopAll =
-    stoppableTasks.length + stoppableWorkers.length > 1 || (offersStopAll && work.tasks.length > 0)
   const taskRow = (task: LiveRailTask, depth: number): ReactNode[] => {
     const { trail } = mobileAgentChildRowText(task.row, hostNow, t)
     const name = liveRailTaskName(t, task)
@@ -108,48 +100,18 @@ export function MobileNativeChatRunningSheet({
       )
     ]
   }
-  const workerRow = (worker: LiveRailWorker, action: 'stop' | 'clear') => {
-    const name = liveRailWorkerName(worker)
-    const clearable = action === 'clear' && Boolean(worker.settlement)
-    const stoppable = action === 'stop' && liveRailWorkerCanStop(worker)
-    return (
-      <Row
-        key={worker.id}
-        glyph={<MobileAgentIcon agentId={worker.agent ?? 'unknown'} size={18} />}
-        title={name}
-        detail={liveRailWorkerDetail(t, worker)}
-        detailTone={worker.question ? 'amber' : action === 'clear' ? 'red' : null}
-        time={worker.startedAt && action === 'stop' ? liveRailClock(now - worker.startedAt) : null}
-        onPress={onOpenWorker && !worker.question ? () => onOpenWorker(worker) : undefined}
-        button={
-          workerActions && (clearable || stoppable) ? (
-            <MobileNativeChatStopCircle
-              // Clearing a failed worker dismisses it; only Stop is red.
-              tone={clearable ? 'neutral' : 'red'}
-              icon={
-                clearable ? (
-                  <X size={14} color={colors.textSecondary} strokeWidth={2.4} />
-                ) : undefined
-              }
-              accessibilityLabel={
-                clearable
-                  ? t('chat.liveRail.clearWorker', 'Clear {{value0}}', { value0: name })
-                  : t('chat.liveRail.stopWorker', 'Stop {{value0}}', { value0: name })
-              }
-              pending={workerActions.pending.has(worker.dispatchId)}
-              onPress={() =>
-                clearable && worker.settlement
-                  ? workerActions.clear([
-                      { dispatchId: worker.dispatchId, settlement: worker.settlement }
-                    ])
-                  : workerActions.stop(worker.dispatchId)
-              }
-            />
-          ) : null
-        }
-      />
-    )
-  }
+  const workerRow = (worker: LiveRailWorker, settled: boolean) => (
+    <Row
+      key={worker.id}
+      glyph={<MobileAgentIcon agentId={worker.agent ?? 'unknown'} size={18} />}
+      title={liveRailWorkerName(worker)}
+      detail={liveRailWorkerDetail(t, worker)}
+      detailTone={worker.question ? 'amber' : settled ? 'red' : null}
+      time={worker.startedAt && !settled ? liveRailClock(now - worker.startedAt) : null}
+      onPress={onOpenWorker && !worker.question ? () => onOpenWorker(worker) : undefined}
+      button={null}
+    />
+  )
   const plan = work.plan
   return (
     <BottomDrawer visible={visible} onClose={onClose} onAfterClose={onAfterClose}>
@@ -159,7 +121,7 @@ export function MobileNativeChatRunningSheet({
           <>
             <SectionHeader first title={t('chat.liveRail.failedSection', 'Failed')} />
             <ListGroup separatorInset={ROW_PAD + SLOT + spacing.md}>
-              {failed.map((worker) => workerRow(worker, 'clear'))}
+              {failed.map((worker) => workerRow(worker, true))}
             </ListGroup>
           </>
         ) : null}
@@ -198,23 +160,18 @@ export function MobileNativeChatRunningSheet({
           <>
             <SectionHeader title={t('chat.liveRail.workersSection', 'Workers')} />
             <ListGroup separatorInset={ROW_PAD + SLOT + spacing.md}>
-              {workers.map((worker) => workerRow(worker, 'stop'))}
+              {workers.map((worker) => workerRow(worker, false))}
             </ListGroup>
           </>
         ) : null}
-        {stopAll ? (
+        {offersStopAll ? (
           <MobilePendingButton
             label={t('chat.liveRail.stopAll', 'Stop all')}
             style={styles.stopAll}
             labelStyle={styles.stopAllLabel}
             spinnerColor={colors.statusRed}
             pending={stoppingAll}
-            onPress={() => {
-              if (stoppableTasks.length || offersStopAll) {
-                onStopTask()
-              }
-              stoppableWorkers.forEach((worker) => workerActions?.stop(worker.dispatchId))
-            }}
+            onPress={() => onStopTask()}
           />
         ) : null}
       </ScrollView>

@@ -1,5 +1,6 @@
 import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, StyleSheet } from 'react-native'
+import type { AgentChildRowModel } from '../../../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import {
   backgroundTaskRowStopId,
   buildBackgroundTaskGroups,
@@ -31,10 +32,10 @@ import { useMobileBackgroundTaskStops } from '../tasks/use-mobile-background-tas
 import type { MobileStructuredBackgroundTasks } from '../tasks/use-mobile-structured-background-tasks'
 import {
   liveRailClock,
+  liveRailPillLabel,
   liveRailPillWords,
   liveRailTaskName,
-  liveRailWorkerDetail,
-  liveRailWorkerName
+  liveRailWorkerDetail
 } from './mobile-native-chat-live-rail-copy'
 import {
   liveRailLoneStop,
@@ -48,7 +49,6 @@ import {
 import { MobileNativeChatLivePill, type LivePillStop } from './MobileNativeChatLivePill'
 import { MobileNativeChatRunningSheet } from './MobileNativeChatRunningSheet'
 import { MobileNativeChatLiveSheetContext } from './mobile-native-chat-live-sheet-context'
-import type { MobileWorkerDockActions } from './use-mobile-worker-dock-actions'
 
 type Props = {
   taskList: NativeChatTaskList | null
@@ -56,7 +56,6 @@ type Props = {
   workerDock: readonly WorkerDockEntry[]
   /** Open worker approvals: their workers read as waiting on you. */
   workerApprovals: readonly MobileWorkerApproval[]
-  workerActions: MobileWorkerDockActions | null
 }
 
 const NO_TASKS: readonly LiveRailTask[] = []
@@ -90,15 +89,10 @@ function WithTaskStops(props: Props & { backgroundTasks: MobileStructuredBackgro
       view.children !== undefined
         ? buildBackgroundTaskGroupsFromViews(view.children, rowContext)
         : buildBackgroundTaskGroups(view.tasks, view.settledTasks, say)
-    // Only what still runs: finished work is the transcript's to tell.
-    return groups.flatMap((group) =>
-      group.tasks
-        .filter((entry) => !entry.row.settled)
-        .map((entry) => ({
-          row: entry.row,
-          stopId: backgroundTaskRowStopId(entry.row, view.supportsStop)
-        }))
-    )
+    // Only what still runs: finished work is the transcript's to tell, though its live children stay.
+    return groups
+      .flatMap((group) => group.tasks.flatMap((entry) => stillRunning(entry.row)))
+      .map((row) => ({ row, stopId: backgroundTaskRowStopId(row, view.supportsStop) }))
   }, [view, rowContext, say])
   return (
     <Rail
@@ -115,7 +109,6 @@ function Rail({
   taskList,
   workerDock,
   workerApprovals,
-  workerActions,
   tasks,
   unlisted,
   hostClockOffsetMs,
@@ -147,11 +140,10 @@ function Rail({
   const ticks = open || pills.some((pill) => pill.startedAt !== null)
   const now = useNow(1_000, ticks)
   const hostNow = now - hostClockOffsetMs
-  // Pills that join a shown rail fade in; the rail's first ones arrive with its own ease.
-  const shownBefore = useRef(false)
-  const animate = shownBefore.current
-  shownBefore.current = pills.length > 0
   const empty = pills.length === 0
+  // Pills that join a shown rail fade in; the rail's first ones arrive with its own ease.
+  const [animate, setAnimate] = useState(false)
+  useEffect(() => setAnimate(!empty), [empty])
   // The last work leaving closes the sheet, so new work never reopens it on its own.
   useEffect(() => {
     if (open && empty) {
@@ -178,8 +170,10 @@ function Rail({
             words={words}
             detail={pill.lone ? loneDetail(t, pill, hostNow) : null}
             time={time}
-            stop={loneStop(t, pill, stops, workerActions)}
-            accessibilityLabel={[words, time].filter(Boolean).join(', ')}
+            stop={loneStop(t, pill, stops)}
+            accessibilityLabel={[liveRailPillLabel(t, pill, { planStep, tasks }), time]
+              .filter(Boolean)
+              .join(', ')}
             fontScale={fontScale}
             animate={animate}
             onOpen={() => setOpen(true)}
@@ -206,7 +200,6 @@ function Rail({
         stoppingAll={stops?.stopping.all ?? false}
         onStopTask={(taskId) => stops?.onStop(taskId)}
         offersStopAll={stops?.offersStopAll ?? false}
-        workerActions={workerActions}
         onOpenWorker={(worker) => {
           const opener = dispatchOpener(openSender, worker.dispatchId, worker.name)
           if (opener) {
@@ -244,6 +237,10 @@ function withApprovals(
     .sort(compareWorkerDockEntries)
 }
 
+function stillRunning(row: AgentChildRowModel): AgentChildRowModel[] {
+  return row.settled ? row.owned.flatMap(stillRunning) : [row]
+}
+
 function currentStep(list: NativeChatTaskList): string | null {
   const task =
     list.tasks.find((each) => each.status === 'in_progress') ??
@@ -277,14 +274,9 @@ function loneDetail(t: Translate, pill: LiveRailPill, hostNow: number): string |
   return null
 }
 
-function loneStop(
-  t: Translate,
-  pill: LiveRailPill,
-  stops: TaskStops | null,
-  workerActions: MobileWorkerDockActions | null
-): LivePillStop | null {
+function loneStop(t: Translate, pill: LiveRailPill, stops: TaskStops | null): LivePillStop | null {
   const target = liveRailLoneStop(pill)
-  if (target && 'task' in target && stops && target.task.stopId) {
+  if (target && stops && target.task.stopId) {
     const id = target.task.stopId
     return {
       accessibilityLabel: mobileBackgroundTaskSay(t)('stopTask', {
@@ -292,16 +284,6 @@ function loneStop(
       }),
       pending: stops.stopping.taskIds.has(id),
       onPress: () => stops.onStop(id)
-    }
-  }
-  if (target && 'worker' in target && workerActions) {
-    const { dispatchId } = target.worker
-    return {
-      accessibilityLabel: t('chat.liveRail.stopWorker', 'Stop {{value0}}', {
-        value0: liveRailWorkerName(target.worker)
-      }),
-      pending: workerActions.pending.has(dispatchId),
-      onPress: () => workerActions.stop(dispatchId)
     }
   }
   return null

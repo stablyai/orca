@@ -2294,7 +2294,8 @@
         "saving": "正在儲存結果…",
         "failed": "失敗",
         "unexpected": "意外停止",
-        "stopping": "正在停止…"
+        "stopping": "正在停止…",
+        "unavailable": "狀態未知"
       },
       "slackMirror": {
         "retry": "重試",

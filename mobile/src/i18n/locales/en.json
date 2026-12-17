@@ -2107,7 +2107,8 @@
         "saving": "Saving result…",
         "failed": "Failed",
         "unexpected": "Stopped unexpectedly",
-        "stopping": "Stopping…"
+        "stopping": "Stopping…",
+        "unavailable": "Status unknown"
       },
       "slashCommandDescriptions": {
         "newChat": "Start a new chat",
@@ -5213,8 +5214,6 @@
       "answer": "Answer"
     },
     "liveRail": {
-      "stopWorker": "Stop {{value0}}",
-      "clearWorker": "Clear {{value0}}",
       "title": "Running now",
       "failedSection": "Failed",
       "planSection": "Plan",

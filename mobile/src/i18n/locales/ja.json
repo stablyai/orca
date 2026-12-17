@@ -2348,7 +2348,8 @@
         "saving": "結果を保存中…",
         "failed": "失敗",
         "unexpected": "予期せず停止しました",
-        "stopping": "停止中…"
+        "stopping": "停止中…",
+        "unavailable": "状態不明"
       },
       "steer": {
         "notAnswered": "未回答",

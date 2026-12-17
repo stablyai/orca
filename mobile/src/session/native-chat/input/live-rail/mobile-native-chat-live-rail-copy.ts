@@ -41,6 +41,9 @@ function workerStateWords(t: Translate, state: WorkerDockEntry['state']): string
       return t('components.native-chat.workerDock.unexpected', 'Stopped unexpectedly')
     case 'stopping':
       return t('components.native-chat.workerDock.stopping', 'Stopping…')
+    // The host can't tell whether it still works.
+    case 'unavailable':
+      return t('components.native-chat.workerDock.unavailable', 'Status unknown')
     default:
       return null
   }
@@ -66,6 +69,22 @@ export function liveRailWorkerDetail(t: Translate, worker: LiveRailWorker): stri
 
 export function liveRailTaskName(t: Translate, task: LiveRailTask): string {
   return mobileAgentChildRowName(task.row, t)
+}
+
+/** What a pill stands for in full, for screen readers, however few words its glyph has room for. */
+export function liveRailPillLabel(
+  t: Translate,
+  pill: LiveRailPill,
+  context: { planStep: string | null; tasks: readonly LiveRailTask[] }
+): string | null {
+  const full = {
+    ...pill,
+    words: pill.count === 1 || pill.kind === 'plan' ? 'name' : 'kind'
+  } as const
+  const words = liveRailPillWords(t, full, context)
+  return pill.kind === 'plan'
+    ? [t('chat.liveRail.planSection', 'Plan'), words].filter(Boolean).join(', ')
+    : words
 }
 
 /** The words beside a pill's glyph, by how much room the rail gives it. */

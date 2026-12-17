@@ -2343,7 +2343,8 @@
         "saving": "결과 저장 중…",
         "failed": "실패",
         "unexpected": "예기치 않게 중지됨",
-        "stopping": "중지하는 중…"
+        "stopping": "중지하는 중…",
+        "unavailable": "상태 알 수 없음"
       },
       "steer": {
         "notAnswered": "응답 없음",

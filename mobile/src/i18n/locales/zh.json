@@ -2348,7 +2348,8 @@
         "saving": "正在保存结果…",
         "failed": "失败",
         "unexpected": "意外停止",
-        "stopping": "正在停止…"
+        "stopping": "正在停止…",
+        "unavailable": "状态未知"
       },
       "steer": {
         "notAnswered": "未回复",
