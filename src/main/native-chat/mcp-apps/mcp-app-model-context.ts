@@ -1,5 +1,11 @@
 // What a chat's MCP Apps told its agent since the last turn: the next turn carries it once, after which it is in the agent's history.
 
+import {
+  journalMcpApp,
+  mcpAppLegacyRow,
+  type AgentJournalMcpApp
+} from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalEpochCommit } from '../agent-session-journal/context-epochs/journal-epoch-replacements'
 import {
   hasMcpAppActions,
@@ -15,6 +21,7 @@ export const MCP_APP_MODEL_CONTEXT_MAX_BYTES = 16 * 1024
 export type McpAppModelContextUpdate = {
   itemId: string
   legacyRow?: string
+  capture?: AgentJournalMcpApp & { sequence: number }
   server: string
   tool: string
   text: string
@@ -40,7 +47,14 @@ function makeRoom<T>(
 class McpAppModelContext {
   private readonly latest = new Map<
     string,
-    { id: string; legacyRow?: string; raw: string; quoted: string; writers: number }
+    {
+      id: string
+      capture?: McpAppModelContextUpdate['capture']
+      legacyRow?: string
+      raw: string
+      quoted: string
+      writers: number
+    }
   >()
 
   inspect(itemId: string, removeIf?: string, legacyRow?: string): McpAppContextInspection {
@@ -57,7 +71,7 @@ class McpAppModelContext {
   }
 
   /** Replaces this app's context; empty text clears it. */
-  set({ itemId, legacyRow, server, tool, text }: McpAppModelContextUpdate): void {
+  set({ itemId, legacyRow, capture, server, tool, text }: McpAppModelContextUpdate): void {
     this.latest.delete(itemId)
     if (text.trim() === '') {
       return
@@ -69,13 +83,35 @@ class McpAppModelContext {
     this.latest.set(itemId, {
       id: randomUUID(),
       legacyRow,
+      capture,
       writers: 0,
       raw: text,
       quoted: `<mcp-app-context id="${id}">\nThe ${server} app (${tool}) in this chat reports:\n${body}\n</mcp-app-context>`
     })
   }
 
-  discard(itemId: string): void {
+  reconcile(itemId: string, row: AgentJournalRenderItem | undefined): void {
+    const entry = this.latest.get(itemId)
+    const saved = entry?.capture
+    const app = row?.body.kind === 'tool-call' ? journalMcpApp(row.body) : undefined
+    if (
+      entry &&
+      saved &&
+      row &&
+      saved.sequence === row.sequence &&
+      app &&
+      !app.viewId &&
+      !app.cancelled &&
+      !app.previewState &&
+      saved.snapshotPath === app.snapshotPath &&
+      saved.documentPath === app.documentPath &&
+      saved.server === app.server &&
+      saved.tool === app.tool &&
+      saved.resourceUri === app.resourceUri
+    ) {
+      entry.legacyRow = mcpAppLegacyRow(row)
+      return
+    }
     this.latest.delete(itemId)
   }
 
@@ -158,15 +194,16 @@ export function inspectMcpAppModelContext(
 }
 export function reconcileMcpAppContext(
   sessionId: string,
-  changes: readonly { itemId: string }[]
+  changes: readonly { itemId: string; deleted: boolean }[],
+  rows: readonly AgentJournalRenderItem[] = []
 ): void {
   const context = contexts.get(sessionId)
   if (!context && !hasMcpAppActions(sessionId)) {
     return
   }
-  for (const { itemId } of changes) {
+  for (const { itemId, deleted } of changes) {
     invalidateMcpAppActions(sessionId, itemId)
-    context?.discard(itemId)
+    context?.reconcile(itemId, deleted ? undefined : rows.findLast((row) => row.itemId === itemId))
   }
   if (context?.empty()) {
     contexts.delete(sessionId)

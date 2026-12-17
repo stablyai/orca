@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import {
   dropMcpAppModelContext,
+  reconcileMcpAppContext,
   setMcpAppModelContext,
   inspectMcpAppModelContext,
   reserveMcpAppModelContext
@@ -96,4 +97,52 @@ it('keeps reserved context under capacity pressure until dispatch releases it', 
   expect(inspectMcpAppModelContext(session, 'first')).toBeNull()
   expect(inspectMcpAppModelContext(session, 'retry')).toMatchObject({ text: 'retry' })
   dropMcpAppModelContext(session)
+})
+
+it('keeps a reserved legacy capture through a row edit but drops it on replacement', () => {
+  const session = 'edited-legacy-row'
+  const capture = {
+    sequence: 1,
+    server: 'server',
+    tool: 'tool',
+    resourceUri: 'ui://app',
+    snapshotPath: 'a.json',
+    documentPath: 'doc.html'
+  }
+  const rewrite = (revision: number, snapshotPath: string) =>
+    reconcileMcpAppContext(
+      session,
+      [{ itemId: 'row', deleted: false }],
+      [
+        {
+          itemId: 'row',
+          sequence: 1,
+          observedAt: 100,
+          revision,
+          body: {
+            kind: 'tool-call',
+            name: 'tool',
+            state: 'completed',
+            input: {},
+            mcpApp: { ...capture, snapshotPath }
+          }
+        }
+      ]
+    )
+  setMcpAppModelContext(session, {
+    itemId: 'row',
+    legacyRow: '[1,1]',
+    capture,
+    server: 'server',
+    tool: 'tool',
+    text: 'keep'
+  })
+  using send = reserveMcpAppModelContext(session)
+  rewrite(2, 'a.json')
+  expect(send?.text).toContain('\nkeep\n')
+  expect(inspectMcpAppModelContext(session, 'row', undefined, '[1,2]')).toMatchObject({
+    text: 'keep'
+  })
+  rewrite(3, 'b.json')
+  expect(send?.text).toBe('')
 })

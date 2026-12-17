@@ -37,7 +37,7 @@ const escapeAttribute = (value: string): string =>
  * app navigating its own frame (an opaque document gets no `navigate` events): on desktop the main
  * process's frame guard blocks it, and on the web client the frame may leave, as any page's can.
  */
-function bootstrapScript(proof: string, declarativeShadow: boolean): string {
+function bootstrapScript(proof: string, marker: string | undefined): string {
   return `<script>(function(){
 ["RTCPeerConnection","webkitRTCPeerConnection"].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined,writable:false,configurable:false});}catch(e){}});
 try{void document.cookie;}catch(e){if(e&&e.name==="SecurityError"){Object.defineProperty(document,"cookie",{configurable:true,get:function(){return "";},set:function(){}});}}
@@ -65,9 +65,14 @@ function canChainScroll(event,delta) {
 }
 // Closed roots hide nested scrollers from the window's event path.
 var closedRoots=new WeakSet(), attach=Element.prototype.attachShadow;
+function observeRoot(root){
+  if(root.mode!=='closed'||closedRoots.has(root.host))return;
+  closedRoots.add(root.host);
+  root.addEventListener('click',shadowClick,true);
+}
 Element.prototype.attachShadow=function(options){
   var root=attach.call(this,options);
-  if(root.mode==='closed')closedRoots.add(this);
+  observeRoot(root);
   return root;
 };
 function reader(value,at,touch,edge){if(live)post({reader:value,at:at,touch:touch,edge:edge,proof:${JSON.stringify(proof)}})}
@@ -75,25 +80,24 @@ function scrollInput(event,delta,touch){
   if(!delta)return;
   if(touch){
     // As in the transcript, a vertical drag takes over a jump even inside a nested scroller.
-    if(event.composedPath().some(function(node){
-      return node.nodeType===1&&!/(auto|manipulation|pan-y|pan-up|pan-down)/.test(window.getComputedStyle(node).touchAction);
-    }))return;
+    for(var node of event.composedPath()){
+      if(node.nodeType!==1)continue;
+      var style=window.getComputedStyle(node);
+      if(!/(auto|manipulation|pan-y|pan-up|pan-down)/.test(style.touchAction))return;
+      if(node===document.scrollingElement||/^(auto|scroll|overlay|hidden)$/.test(style.overflowY))break;
+    }
   }else if(!canChainScroll(event,delta))return;
   var at=performance.timeOrigin+event.timeStamp;
-  // Declarative roots bypass attachShadow. Require actual movement when the target may conceal one.
-  var target=event.composedPath()[0];
-  var mayHost=${declarativeShadow}&&target instanceof HTMLElement&&!target.shadowRoot&&
-    (target.localName.includes('-')||target.matches('article,aside,blockquote,body,div,footer,h1,h2,h3,h4,h5,h6,header,main,nav,p,section,span'));
-  var edge=!closedRoots.has(target)&&!mayHost;
+  var edge=!event.composedPath().some(function(node){return closedRoots.has(node);});
   afterInput(function(){if(!event.defaultPrevented)reader(delta,at,touch,edge)},0);
 }
 window.addEventListener('wheel',function(event){
   if(event.isTrusted&&!event.ctrlKey)scrollInput(event,event.deltaY,false);
-},{passive:true});
+},{passive:true,capture:true});
 window.addEventListener('keydown',function(event){
 if(!event.isTrusted||event.key!=='Escape'||event.isComposing)return;
 afterInput(function(){if(!event.defaultPrevented)reader('escape')},0)
-});
+},true);
 var finger;
 window.addEventListener('touchstart',function(event){
   if(event.isTrusted)finger=event.touches.length===1?event.touches[0]:null;
@@ -105,8 +109,19 @@ window.addEventListener('touchmove',function(event){
   if(!finger||!previous||previous.identifier!==finger.identifier)return;
   var delta=previous.clientY-finger.clientY;
   if(Math.abs(delta)>Math.abs(previous.clientX-finger.clientX))scrollInput(event,delta,true);
-},{passive:true});
+},{passive:true,capture:true});
 ${mcpAppDocumentClickScript(proof)}
+${
+  marker
+    ? `customElements.define(${JSON.stringify(marker)},class extends HTMLElement {
+  connectedCallback(){
+    var root=this.getRootNode();
+    if(root instanceof ShadowRoot)observeRoot(root);
+    this.remove();
+  }
+});`
+    : ''
+}
 document.currentScript.remove();
 function stop(){if(!live)return;live=false;post({closed:true});close();}
 window.addEventListener("pagehide",function(event){if(event.isTrusted)stop();},true);
@@ -126,25 +141,42 @@ host.postMessage({orca:${JSON.stringify(MCP_APP_DOCUMENT_HANDSHAKE)},proof:${JSO
 })();</script>`
 }
 
-function hasClosedTemplate(html: string): boolean {
-  if (!/shadowrootmode/i.test(html) || typeof document === 'undefined') {
-    return false
-  }
-  // Inert template contents decode character references without activating scripts or loading resources.
+// Declarative roots bypass attachShadow. Locate real templates in an inert parse so that
+// marker elements never rewrite script text, comments or the app's original serialization.
+function markClosedTemplates(html: string): { html: string; marker?: string } {
+  if (!/shadowrootmode/i.test(html) || typeof document === 'undefined') return { html }
+  const marker = 'orca-shadow-' + crypto.getRandomValues(new Uint32Array(4)).join('-')
   const fragment = document.createElement('template')
-  fragment.innerHTML = html
+  fragment.innerHTML = html.replace(
+    /<template(?=[\s/>])(?:[^<"'>]|"[^"]*"|'[^']*')*>/gi,
+    (tag: string, start: number) =>
+      /shadowrootmode/i.test(tag)
+        ? tag + '<' + marker + ' data-at="' + (start + tag.length) + '"></' + marker + '>'
+        : tag
+  )
   const pending = [fragment.content]
+  const offsets: number[] = []
   for (let root = pending.pop(); root; root = pending.pop()) {
     for (const template of root.querySelectorAll('template')) {
-      if (template.getAttribute('shadowrootmode')?.toLowerCase() === 'closed') {
-        return true
+      if (!template.content) continue
+      const first = template.content.firstElementChild
+      if (
+        first?.localName === marker &&
+        template.getAttribute('shadowrootmode')?.toLowerCase() === 'closed'
+      ) {
+        offsets.push(Number(first.getAttribute('data-at')))
       }
-      if (template.content) {
-        pending.push(template.content)
-      }
+      pending.push(template.content)
     }
   }
-  return false
+  if (!offsets.length) return { html }
+  let from = 0
+  const chunks: string[] = []
+  for (const offset of offsets.sort((a, b) => a - b)) {
+    chunks.push(html.slice(from, offset), '<' + marker + '></' + marker + '>')
+    from = offset
+  }
+  return { html: chunks.join('') + html.slice(from), marker }
 }
 
 export function buildMcpAppDocument(input: {
@@ -154,15 +186,16 @@ export function buildMcpAppDocument(input: {
   /** Random per document; a stranger document can't name it in its handshake. */
   proof: string
 }): string {
+  const { html, marker } = markClosedTemplates(input.html)
   const head = [
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(mcpAppContentSecurityPolicy(input.csp))}">`,
     // A meta tag, unlike an inline style, survives the app's own <html style>.
     `<meta name="color-scheme" content="${input.colorScheme}">`,
-    bootstrapScript(input.proof, hasClosedTemplate(input.html))
+    bootstrapScript(input.proof, marker)
   ].join('')
   // Ours leads: any character the app puts first, even a no-break space, would start the body and
   // move the policy out of the head, where the browser ignores it. Only the parser's whitespace
   // may precede the app's own doctype, which ours replaces.
-  const doctype = /^\uFEFF?[\t\n\f\r ]*<!doctype[^>]*>/i.exec(input.html)
-  return `<!doctype html>${head}${doctype ? input.html.slice(doctype[0].length) : input.html}`
+  const doctype = /^\uFEFF?[\t\n\f\r ]*<!doctype[^>]*>/i.exec(html)
+  return `<!doctype html>${head}${doctype ? html.slice(doctype[0].length) : html}`
 }

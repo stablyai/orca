@@ -96,7 +96,7 @@ export class StructuredAgentSessionConversations extends Map<
       if (!current()) {
         return
       }
-      reconcileMcpAppContext(sessionId, commit.items)
+      reconcileMcpAppContext(sessionId, commit.items, commit.publication?.items)
       if (!isDisplayOnlySentRequest(commit)) {
         operational = true
         this.publish(sessionId, 'commit', commit)
