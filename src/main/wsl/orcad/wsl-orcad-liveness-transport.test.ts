@@ -22,11 +22,11 @@ vi.mock('../discovery/distro-catalog', async (importOriginal) => {
 
 import {
   noteWslDistroMayHaveStopped,
-  noteWslDistroWoken,
   readSettledConfirmedRunningWslDistros,
   wasWslDistroMayHaveStoppedSince
 } from '../discovery/wsl-background-distro-gate'
 import { readWslGuestIdentity } from '../execution/wsl-guest-process-identity'
+import { runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
 import { WSL_COMMAND_LOOP_ARGV0 } from '../execution/wsl-command-loop'
 import {
   createWslOrcadHostTransport,
@@ -133,10 +133,10 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
     expect(spawned).toEqual([])
   })
 
-  it('reads at once after a user reconnect woke the distro since the last stop (arm)', async () => {
+  it('reads at once after a user act begun since the last stop succeeded (reconnect, arm)', async () => {
     noteWslDistroMayHaveStopped(distro)
-    // The reconnect's launch: no running list since the stop, and none needed.
-    noteWslDistroWoken(distro)
+    // The user's reconnect starts after the stop and succeeds: it started the distro.
+    await runAsWslUserAct(distro, async () => {})
     const probesBefore = wsl.probes
     const { target, createTransport } = wslStandIn(distro)
     const read = await withStopFencedWslLivenessTransport(
@@ -147,6 +147,42 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
     )
     expect(read).toBe('read')
     expect(wsl.probes).toBe(probesBefore)
+  })
+
+  it('reads at once inside a user act on the distro (arm within the user’s connect)', async () => {
+    noteWslDistroMayHaveStopped(distro)
+    const probesBefore = wsl.probes
+    const { target, createTransport } = wslStandIn(distro)
+    const read = await runAsWslUserAct(distro, () =>
+      withStopFencedWslLivenessTransport(
+        target,
+        async () => 'read',
+        () => 'refused',
+        createTransport
+      )
+    )
+    expect(read).toBe('read')
+    expect(wsl.probes).toBe(probesBefore)
+  })
+
+  it('re-proves running after a user act that failed across a terminate', async () => {
+    const { target, spawned, createTransport } = wslStandIn(distro)
+    // The act starts, `wsl --terminate` is noted, the act throws: its settle still stamps a wake.
+    await expect(
+      runAsWslUserAct(distro, async () => {
+        noteWslDistroMayHaveStopped(distro)
+        wsl.listed = []
+        throw new Error('act failed')
+      })
+    ).rejects.toThrow('act failed')
+    const identity = await withStopFencedWslLivenessTransport(
+      target,
+      (transport) => readWslGuestIdentity(transport, 1234),
+      () => null,
+      createTransport
+    )
+    expect(identity).toBeNull()
+    expect(spawned).toEqual([])
   })
 
   for (const order of ['note-after-exit', 'no-note'] as const) {

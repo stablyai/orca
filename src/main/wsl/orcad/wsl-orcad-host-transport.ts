@@ -130,6 +130,9 @@ export function createWslOrcadHostTransport(
           // A gated (no-boot) transport's loop ending before it answered may be a terminate. Why
           // note here: the stop's own note (holder exit, bridge) can land after this, or never.
           // An ungated (user) transport notes nothing: its fallback may boot the distro anyway.
+          // At most one note per fenced command: the fence then fails it, and no-boot reconnects
+          // follow the supervisor's backoff. A guest whose loop always ends before answering
+          // (other than 97/98) has a wsl.exe that cannot start it, so a direct one fails too.
           onSelfTestExit: () => {
             if (spawnGates.size > 0) {
               noteWslDistroMayHaveStopped(target.distro)
