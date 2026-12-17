@@ -21,50 +21,14 @@ import {
 } from './bot-items-cleanup-holds-read'
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
+import { readItemSlackOrigin } from './bot-item-slack-intents'
+import type { BotItemSlackOrigin } from './bot-item-slack-origin'
 
-export type BotItemListQuery = {
-  botId: string
-  statuses: readonly BotItemStatus[]
-  /** Only these chats' items, counts included. */
-  chatIds?: readonly string[]
-  /** Also include Home Chat handoffs originated from `chatIds` (`made_by.chatId`): group panel only. */
-  viaHandoff?: boolean
-  /** Only these people's items (`botItemListScope`): those acting for any of these teammates'
-   *  accounts, or null for the owner's; absent: everyone's. */
-  actsForAccounts?: readonly string[] | null
-  /** Only items linking this: `item list --link`. */
-  link?: { kind: BotItemLinkKind; ref: string }
-  /** Only these items; the counts stay the whole scope's. */
-  uids?: readonly string[]
-  /** Default: newest change first (`desc`); `asc` reads oldest first. */
-  order?: 'desc' | 'asc'
-  /** Only items whose effective activity (last_activity_at and any snooze wake) is at or before this time. */
-  activeAtMost?: number
-  /** Skip the per-status count scan when the caller already has counts for the same scope. */
-  skipCounts?: boolean
-  limit: number
-  /** The last row of the previous page. */
-  cursor?: { at: number; number: number }
-}
+import { peopleScope, type BotItemListQuery } from './bot-items-list-read'
+
+export { peopleScope, type BotItemListQuery }
 
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
-
-/** The list's people part: the owner's own (null), any of these teammates', or everyone's (absent). */
-export function peopleScope(query: Pick<BotItemListQuery, 'actsForAccounts'>): {
-  sql: string
-  args: string[]
-} {
-  const accounts = query.actsForAccounts
-  if (accounts === undefined) {
-    return { sql: '', args: [] }
-  }
-  return accounts === null
-    ? { sql: ' AND items.acts_for_accounts IS NULL', args: [] }
-    : {
-        sql: ' AND EXISTS (SELECT 1 FROM json_each(items.acts_for_accounts) WHERE value IN (SELECT value FROM json_each(?)))',
-        args: [JSON.stringify(accounts)]
-      }
-}
 
 export class BotItemsReads extends BotItemsTables {
   /** Links of a kind to any of these refs, across items. */
@@ -118,6 +82,9 @@ export class BotItemsReads extends BotItemsTables {
     const startedIn = made?.started_in
     return { item, startedIn: typeof startedIn === 'string' && startedIn ? startedIn : null }
   }
+
+  /** Immutable Slack binding from the item's `made` event; null for legacy URL-only or non-Slack items. */
+  itemSlackOrigin = (uid: string): BotItemSlackOrigin | null => readItemSlackOrigin(this.db, uid)
 
   /** Whom the item was added for, as its `made` event kept it; null when the add could not tell. */
   madeActsFor(uid: string): BotRequestAsker[] | null {
@@ -188,11 +155,11 @@ export class BotItemsReads extends BotItemsTables {
     const from = query.uids
       ? 'json_each(?) AS named CROSS JOIN items WHERE items.uid = named.value AND'
       : 'items WHERE'
-    const singleStatus = query.statuses.length === 1
-    const plannedOnly = singleStatus && query.statuses[0] === 'planned'
-    const statusClause = plannedOnly
-      ? " AND status = 'planned'"
-      : singleStatus
+    const single = query.statuses.length === 1 ? query.statuses[0] : undefined
+    const literalStatus = single === 'planned' || single === 'needs_you' ? single : null
+    const statusClause = literalStatus
+      ? ` AND status = '${literalStatus}'`
+      : single
         ? ' AND status = ?'
         : ' AND status IN (SELECT value FROM json_each(?))'
     const activity =
@@ -207,7 +174,7 @@ export class BotItemsReads extends BotItemsTables {
     const baseArgs = [
       ...(query.uids ? [JSON.stringify(query.uids)] : []),
       ...scopeArgs,
-      ...(plannedOnly ? [] : [singleStatus ? query.statuses[0]! : JSON.stringify(query.statuses)])
+      ...(literalStatus ? [] : [single ?? JSON.stringify(query.statuses)])
     ]
     const activeAtMostArgs = query.activeAtMost !== undefined ? [query.activeAtMost] : []
     if (!query.cursor) {
@@ -319,7 +286,8 @@ export class BotItemsReads extends BotItemsTables {
     /** Also each open item's waiting ask, which reads its events: for its own view only. */
     withWaitingAsks = false,
     /** Whose unseen marks `othersLast` holds: the owner's (kept on each row), or a teammate's. */
-    viewer = BOT_ITEM_OWNER_VIEWER
+    viewer = BOT_ITEM_OWNER_VIEWER,
+    includeLinks = true
   ): BotItemViewRows {
     return readBotItemViewRows(
       this.db,
@@ -327,7 +295,8 @@ export class BotItemsReads extends BotItemsTables {
       (item) => this.waitingAsk(item),
       withWaitingAsks,
       viewer,
-      this.canMutateSchema
+      this.canMutateSchema,
+      includeLinks
     )
   }
 

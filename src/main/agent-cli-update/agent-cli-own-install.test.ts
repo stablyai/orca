@@ -218,6 +218,137 @@ describe.skipIf(process.platform === 'win32')('a CLI mise installed', () => {
     await answer('outdated.err', stderr)
     expect(await latestReleaseFor('codex', await find(codex), '0.177.3')).toBe(latest)
   })
+
+  // By default mise keeps the old version directory (upgrade.prune_after = 24h); creating the new sibling
+  // version folder alone (without editing mise.toml) must refresh the cached shim target and inventory at once.
+  it('refreshes the cached shim target when mise upgrades while keeping the old version folder', async () => {
+    launchEnv.HOME = dir
+    try {
+      const shim = join(dir, 'shims/codex')
+      expect((await find(shim)).realPath).toBe(codex)
+
+      const upgraded = join(dir, 'installs/npm-openai-codex/0.177.4/node_modules/.bin/codex')
+      await mkdir(dirname(upgraded), { recursive: true })
+      await writeFile(upgraded, '')
+      await answer('which.out', `${upgraded}\n`)
+      await answer(
+        'ls.out',
+        JSON.stringify({
+          'npm:@openai/codex': [
+            {
+              version: '0.177.4',
+              requested_version: 'latest',
+              install_path: join(dir, 'installs/npm-openai-codex/0.177.4'),
+              active: true
+            }
+          ]
+        })
+      )
+
+      const next = await find(shim)
+      expect(next.realPath).toBe(upgraded)
+      expect(updatePlan('codex', next, '0.177.4')).toEqual({
+        runnable: false,
+        command: 'mise -C ~ upgrade npm:@openai/codex'
+      })
+    } finally {
+      delete launchEnv.HOME
+    }
+  })
+
+  // On an activated PATH, moving to a newly upgraded version misses the cached inventory and rereads it once.
+  it('rereads the cached mise inventory when an activated PATH moves to a newly installed version', async () => {
+    expect((await find(codex)).managedPackage?.installedVersion).toBe('0.177.3')
+
+    const upgraded = join(dir, 'installs/npm-openai-codex/0.177.4/node_modules/.bin/codex')
+    await mkdir(dirname(upgraded), { recursive: true })
+    await writeFile(upgraded, '')
+    await answer(
+      'ls.out',
+      JSON.stringify({
+        'npm:@openai/codex': [
+          {
+            version: '0.177.4',
+            requested_version: 'latest',
+            install_path: join(dir, 'installs/npm-openai-codex/0.177.4'),
+            active: true
+          }
+        ]
+      })
+    )
+
+    const next = await find(upgraded)
+    expect(next.managedPackage?.installedVersion).toBe('0.177.4')
+    expect(updatePlan('codex', next, '0.177.4')).toEqual({
+      runnable: false,
+      command: 'mise -C ~ upgrade npm:@openai/codex'
+    })
+  })
+
+  // For mise `http:` tools (Cursor, Grok), `installs/<tool>/<ver>` symlinks into `http-tarballs/<hash>/`.
+  // Upgrading adds a new hash folder beside the old one; both `installs/<tool>` and `http-tarballs` must trigger a refresh.
+  it('refreshes the cached shim target when an http-tarballs mise tool upgrades while keeping the old hash folder', async () => {
+    launchEnv.HOME = dir
+    try {
+      const oldTarball = join(dir, 'http-tarballs/aaa111/grok')
+      const oldInstallLink = join(dir, 'installs/grok/1.0.0')
+      const oldTarget = join(oldInstallLink, 'grok')
+      const shim = join(dir, 'shims/grok')
+      await mkdir(dirname(oldTarball), { recursive: true })
+      await mkdir(dirname(oldInstallLink), { recursive: true })
+      await writeFile(oldTarball, '')
+      await symlink(dirname(oldTarball), oldInstallLink)
+      await symlink(join(dir, 'bin/mise'), shim)
+      await answer('which.out', `${oldTarget}\n`)
+      await answer(
+        'ls.out',
+        JSON.stringify({
+          grok: [
+            {
+              version: '1.0.0',
+              requested_version: 'latest',
+              install_path: oldInstallLink,
+              active: true
+            }
+          ]
+        })
+      )
+
+      resolveCliCommandAsync.mockImplementation(async (command: string) =>
+        command === 'mise' ? join(dir, 'bin/mise') : shim
+      )
+      const first = await findOwnAgentCli('grok', {})
+      expect(first?.realPath).toBe(oldTarball)
+
+      // Upgrade installs a new tarball hash + version symlink while keeping the old tarball on disk.
+      const newTarball = join(dir, 'http-tarballs/bbb222/grok')
+      const newInstallLink = join(dir, 'installs/grok/1.0.1')
+      const newTarget = join(newInstallLink, 'grok')
+      await mkdir(dirname(newTarball), { recursive: true })
+      await writeFile(newTarball, '')
+      await symlink(dirname(newTarball), newInstallLink)
+      await answer('which.out', `${newTarget}\n`)
+      await answer(
+        'ls.out',
+        JSON.stringify({
+          grok: [
+            {
+              version: '1.0.1',
+              requested_version: 'latest',
+              install_path: newInstallLink,
+              active: true
+            }
+          ]
+        })
+      )
+
+      const next = await findOwnAgentCli('grok', {})
+      expect(next?.realPath).toBe(newTarball)
+      expect(next?.managedPackage?.installedVersion).toBe('1.0.1')
+    } finally {
+      delete launchEnv.HOME
+    }
+  })
 })
 
 // A self-updater can't replace a file in a folder this account can't write; Homebrew and Windows are judged elsewhere.

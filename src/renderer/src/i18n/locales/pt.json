@@ -19551,6 +19551,7 @@
               "statusEnabled": "Ativado",
               "statusOff": "Desativado",
               "recentCombinedActivity": "Atividade recente combinada de tokens do Claude, Codex, OpenCode e Muse.",
+              "usageUnavailableForDay": "Os dados de uso de {{day}} estão indisponíveis.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Tokens: {{tokens}}",
               "sessionCount_one": "{{formatted}} sessão",
@@ -30043,12 +30044,20 @@
     },
     "install": {
       "title": "Adicionar {{name}}?",
-      "profileDescription": "Ela é executada nas abas que usam o perfil {{profile}}.",
-      "description": "Ela é executada nas abas do navegador do Orca.",
-      "noAccess": "Ela não pede para ler ou alterar dados em sites.",
-      "canHeading": "Ela pode:",
       "cancel": "Cancelar",
-      "confirm": "Adicionar extensão"
+      "noAccessSummary": "Sem acesso aos dados dos sites",
+      "allSitesSummary": "Acesso total a todos os sites",
+      "hideDetails": "Ocultar",
+      "moreDetails": "mais {{count}}",
+      "details": "Detalhes",
+      "batchTitle_one": "Adicionar {{count}} extensão?",
+      "batchTitle_many": "Adicionar {{count}} extensões?",
+      "batchTitle_other": "Adicionar {{count}} extensões?",
+      "accessLabel": "Acesso",
+      "extensionsLabel": "Extensões",
+      "profileLabel": "Perfil",
+      "unsupportedLabel": "Ainda não disponível no Orca",
+      "add": "Adicionar"
     },
     "uninstall": {
       "title": "Remover {{name}}?",

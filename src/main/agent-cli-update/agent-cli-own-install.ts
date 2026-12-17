@@ -64,8 +64,12 @@ export type OwnAgentCli = {
 const WINDOWS_DRIVE_MOUNT = /^\/mnt\/[a-z]\//i
 
 // A package manager's .cmd shim names the file it runs; a hand-written wrapper is the installed file itself.
-async function packagedFile(program: string): Promise<string | null> {
-  const realPath = await realpath(program).catch(() => null)
+async function packagedFile(
+  program: string,
+  knownRealPath?: string | null
+): Promise<string | null> {
+  const realPath =
+    knownRealPath !== undefined ? knownRealPath : await realpath(program).catch(() => null)
   if (!realPath || !/\.cmd$/i.test(realPath)) {
     return realPath
   }
@@ -78,15 +82,15 @@ async function packagedFile(program: string): Promise<string | null> {
 
 async function installedFile(
   program: string,
+  programRealPath: string | null,
   findMise: () => Promise<string>,
   env: Record<string, string>
 ): Promise<string | null> {
-  const realPath = await realpath(program).catch(() => null)
-  if (realPath && isMiseShim(program, realPath, env)) {
+  if (programRealPath && isMiseShim(program, programRealPath, env)) {
     const target = await miseShimTarget(program, await findMise(), env)
-    return target ? packagedFile(target) : realPath
+    return target ? packagedFile(target) : programRealPath
   }
-  return packagedFile(program)
+  return packagedFile(program, programRealPath)
 }
 
 export async function findOwnAgentCli(
@@ -123,18 +127,20 @@ export async function findOwnAgentCli(
   ) {
     return null
   }
-  const findMise = async () => {
-    const linked = await realpath(program).catch(() => '')
-    return isMiseBinary(linked)
-      ? linked
-      : resolveCliCommandAsync('mise', {
-          pathEnv: effectivePathEnv,
-          ...(homePath ? { homePath } : {})
-        })
-  }
-  const volta = await voltaShim(program, await realpath(program).catch(() => ''), env)
+  const programRealPath = await realpath(program).catch(() => null)
+  let misePath: Promise<string> | undefined
+  const findMise = () =>
+    (misePath ??=
+      programRealPath && isMiseBinary(programRealPath)
+        ? Promise.resolve(programRealPath)
+        : resolveCliCommandAsync('mise', {
+            pathEnv: effectivePathEnv,
+            ...(homePath ? { homePath } : {})
+          }))
+  const volta = await voltaShim(program, programRealPath ?? '', env)
   const realPath =
-    (volta && (await packagedFile(volta.target))) ?? (await installedFile(program, findMise, env))
+    (volta && (await packagedFile(volta.target))) ??
+    (await installedFile(program, programRealPath, findMise, env))
   // Orca's own copies live in its data folder and update without asking.
   if (
     !realPath ||
