@@ -31,6 +31,17 @@ export function recordSwitchWrites(writes: SwitchWrites, updates: Partial<Global
   }
 }
 
+/** The keys a settings write sets: a combined cleanup toggle also rewrites the parts listeners watch. */
+export function settingsFlushKeys(
+  previous: GlobalSettings,
+  updates: Partial<GlobalSettings>
+): Set<string> {
+  return new Set([
+    ...Object.keys(updates),
+    ...Object.keys(chatHistoryDeletionUpdates(previous, updates))
+  ])
+}
+
 /** Restores the keys a failed flush wrote unless a later write already replaced them. */
 export function createSettingsFlushRollback(
   runtime: { state: { settings: GlobalSettings } },
@@ -40,11 +51,11 @@ export function createSettingsFlushRollback(
   updates: Partial<GlobalSettings>
 ): () => void {
   const previousEntries = new Map(Object.entries(previous))
-  const updateKeys = new Set(Object.keys(updates))
-  const chatHistoryKeys = Object.keys(chatHistoryDeletionUpdates(previous, updates))
+  const flushKeys = settingsFlushKeys(previous, updates)
+  const rewritesChatHistory = Object.keys(chatHistoryDeletionUpdates(previous, updates)).length > 0
   const written = { ...switchWrites }
   return () => {
-    const rollbackKeys = new Set([...updateKeys, ...chatHistoryKeys])
+    const rollbackKeys = new Set(flushKeys)
     for (const key of trackedSwitches) {
       if (switchWrites[key] !== written[key]) {
         rollbackKeys.delete(key)
@@ -67,7 +78,7 @@ export function createSettingsFlushRollback(
     if (rollbackKeys.has('experimentalAppRail') && !restoredSettings.experimentalAppRail) {
       restoredSettings.experimentalActivityCenter = false
     }
-    if (chatHistoryKeys.length > 0) {
+    if (rewritesChatHistory) {
       // A concurrent settings write can change either part during the disk wait.
       restoredSettings.deleteChatHistoryWithWorkspace = chatHistoryDeletionUpdates(
         restoredSettings,
@@ -79,6 +90,6 @@ export function createSettingsFlushRollback(
       restoredSettings
     )
     runtime.state.settings = restoredSettings
-    retireAtRestCommandSettings(updateKeys)
+    retireAtRestCommandSettings(new Set(Object.keys(updates)))
   }
 }

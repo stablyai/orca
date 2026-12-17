@@ -33,7 +33,7 @@ it.each([
   { deleteOrcaChatsWithWorkspace: false },
   { deleteAgentTranscriptsWithWorkspace: false },
   { deleteChatHistoryWithWorkspace: false }
-])('has history cleanup off on disk once settings.update replies (%o)', async (update) => {
+])('saves and publishes history cleanup off once settings.update replies (%o)', async (update) => {
   writeDataFile({
     schemaVersion: 1,
     repos: [],
@@ -50,7 +50,18 @@ it.each([
   const store = createStore()
   await store.flushPendingOrThrowAsync()
 
+  const notified: Record<string, unknown> = {}
+  store.onSettingsChanged((changed) => Object.assign(notified, changed))
+
   await new RuntimeClientSettingsController(store).update(update)
 
   expect(readPersistedState().settings.deleteChatHistoryWithWorkspace).toBe(false)
+  // The cleanup scheduler only hears the split switches, so a combined toggle must publish them.
+  const legacy = 'deleteChatHistoryWithWorkspace' in update
+  expect(notified).toMatchObject({
+    deleteChatHistoryWithWorkspace: false,
+    ...(legacy
+      ? { deleteOrcaChatsWithWorkspace: false, deleteAgentTranscriptsWithWorkspace: false }
+      : update)
+  })
 })
