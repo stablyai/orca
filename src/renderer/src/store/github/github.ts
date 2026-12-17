@@ -11,7 +11,7 @@ import {
 import { evictStaleEntries } from './cache/cache-policy'
 import { deletePRRefreshStartedEntry } from './pull-requests/pr-result-cache'
 import { persistGitHubCacheChanges } from './cache/cache-persistence'
-import { createProjectRowActions } from './projects/project-row-actions'
+import { createProjectRowContentAction } from './projects/project-row-content'
 import { createWorkItemFetchActions } from './work-items/work-item-fetch-actions'
 import { createWorkItemPrefetchAction } from './work-items/work-item-prefetch-action'
 import { deferAsyncActions } from '../lazy-async-slice-actions'
@@ -78,7 +78,7 @@ export const createGitHubSlice: StateCreator<AppState, [], [], GitHubSlice> = (
     })
   },
 
-  ...createProjectRowActions(set, get),
+  ...createProjectRowContentAction(set, get),
   ...createWorkItemFetchActions(set, get),
   ...createWorkItemPrefetchAction(get),
   ...deferAsyncActions(
@@ -87,6 +87,8 @@ export const createGitHubSlice: StateCreator<AppState, [], [], GitHubSlice> = (
       'fetchProjectViewTable',
       'updateProjectFieldValue',
       'clearProjectFieldValue',
+      'patchProjectIssueOrPr',
+      'patchProjectRowIssueType',
       'fetchWorkItemsAcrossRepos',
       'fetchWorkItemsNextPage',
       'countWorkItemsAcrossRepos',

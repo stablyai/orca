@@ -41,13 +41,14 @@ export function useFeatureWallTaskSourcePresentation(
   const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
+  const githubUnconfirmed = preflightStatus?.gh.authUnconfirmed === true
 
   useEffect(() => {
     if (!isOpen) {
       return
     }
     // Refresh connection facts before choosing setup-oriented tour copy.
-    if (!preflightStatusCurrent || !preflightStatusChecked) {
+    if (!preflightStatusCurrent || !preflightStatusChecked || githubUnconfirmed) {
       void refreshPreflightStatus()
     }
     if (!linearStatusCurrent || !linearStatusChecked) {
@@ -60,6 +61,7 @@ export function useFeatureWallTaskSourcePresentation(
     checkJiraConnection,
     checkLinearConnection,
     expectedPreflightContextKey,
+    githubUnconfirmed,
     isOpen,
     jiraStatusCurrent,
     jiraStatusChecked,
@@ -75,7 +77,14 @@ export function useFeatureWallTaskSourcePresentation(
   ])
 
   const taskSourceStatus = deriveIntegrationConnectionStatus({
-    preflightStatus,
+    preflightStatus: preflightStatus && {
+      ...preflightStatus,
+      gh:
+        githubUnconfirmed || preflightStatus.gh.fromWslCache || preflightStatus.gh.authRetryAt
+          ? undefined
+          : preflightStatus.gh,
+      glab: preflightStatus.glab?.fromWslCache ? undefined : preflightStatus.glab
+    },
     preflightStatusChecked,
     preflightStatusContextKey,
     preflightStatusError,

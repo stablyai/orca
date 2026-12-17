@@ -1,17 +1,11 @@
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-detection'
 import {
   execCommandInWslOrThrow,
   execLocalPreflightCommandOrThrow
 } from '../ipc/preflight/preflight-command-exec'
-import { ghTokenEnvVarForHost } from '../../shared/github/accounts/account-binding'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { readMacOSKeychainLock } from '../macos-keychain/lock-state'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
-import {
-  openLocalRegularFile,
-  readLocalFileBounded
-} from '../filesystem/local-file-io/local-regular-file-read'
 import {
   getGhRateLimitBlockedUntilMs,
   ghRateLimitScopeKey,
@@ -21,13 +15,12 @@ import {
 import { GH_NOT_LOGGED_IN } from '../git/command-runner/hosted-cli/github-cli-host-fallback'
 import { extractExecError } from '../git/command-runner/process-capture/exec-error'
 import { noteRepositoryRateLimitSpend } from '../github/api/rate-limit'
-import { readMacOSKeychainLock } from '../macos-keychain/lock-state'
 import { DEFAULT_GITLAB_HOSTS } from '../gitlab/projects/project-ref-parser'
 
 export type HostedCliAuthProbeTarget = {
   wslTarget?: WslPreflightTarget | null
   binary?: string | null
-  ghVersion?: string
+  onWslAuthTimeout?: () => void
 }
 
 // A stored-token read takes ~0.1s; a short budget keeps a hung keyring inside the 15s remote preflight call.
@@ -54,11 +47,13 @@ function readLocally(binary: string, args: string[], options: LocalReadOptions) 
 async function hasStoredToken(
   binary: string,
   args: string[],
-  options: LocalReadOptions
+  options: LocalReadOptions,
+  unavailableValue?: string
 ): Promise<boolean | undefined> {
   try {
     const { stdout } = await readLocally(binary, args, options)
-    return stdout.trim() !== ''
+    const token = stdout.trim()
+    return token === unavailableValue ? undefined : token !== ''
   } catch (error) {
     return !isTimeout(error) && GH_NOT_LOGGED_IN.test(extractExecError(error).stderr)
       ? false
@@ -66,78 +61,56 @@ async function hasStoredToken(
   }
 }
 
-// go-gh uses the sole configured host, otherwise github.com. Only inspect top-level keys.
-async function configuredGhHost(): Promise<string | null> {
-  const { GH_CONFIG_DIR, XDG_CONFIG_HOME } = process.env
-  const dir = GH_CONFIG_DIR || join(XDG_CONFIG_HOME || join(homedir(), '.config'), 'gh')
-  try {
-    const { handle, stats } = await openLocalRegularFile(join(dir, 'hosts.yml'))
-    const bytes = await readLocalFileBounded(handle, 256 * 1024, stats.size).finally(() =>
-      handle.close()
+// Let gh resolve hosts and aliases. Mask the missing family only in this child to avoid a locked Keychain read.
+async function readGhToken(binary: string): Promise<boolean | undefined> {
+  const cloud = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
+  const enterprise = process.env.GH_ENTERPRISE_TOKEN || process.env.GITHUB_ENTERPRISE_TOKEN
+  const deadline = performance.now() + STORED_TOKEN_READ_TIMEOUT_MS
+  const unavailable = 'orca:unavailable'
+  let extraEnv: Record<string, string> | undefined
+  if (!cloud || !enterprise) {
+    const lock = await withTimeout(
+      readMacOSKeychainLock(undefined, AbortSignal.timeout(GH_LOCK_CHECK_TIMEOUT_MS)),
+      GH_LOCK_CHECK_TIMEOUT_MS,
+      'timeout'
     )
-    const { isMap, isScalar, parseDocument } = await import('yaml')
-    const { contents, errors } = parseDocument(bytes.toString('utf8'), { prettyErrors: false })
-    if (errors.length || (contents && !isMap(contents))) {
-      return null
-    }
-    if (!contents || contents.items.length !== 1) {
-      return 'github.com'
-    }
-    const { key } = contents.items[0]
-    return isScalar(key) && typeof key.value === 'string' ? key.value : null
-  } catch (error) {
-    return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-      ? 'github.com'
-      : null
-  }
-}
-
-async function shouldSkipGhTokenRead(ghVersion?: string): Promise<boolean> {
-  const env = process.env
-  const cloud = Boolean(env.GH_TOKEN || env.GITHUB_TOKEN)
-  const enterprise = Boolean(env.GH_ENTERPRISE_TOKEN || env.GITHUB_ENTERPRISE_TOKEN)
-  const matches = (host: string) => {
-    // go-gh normalizes subdomains of github.com and github.localhost before selecting a token.
-    const normalized = host.toLowerCase().replace(/^.+\.(github\.(?:com|localhost))$/, '$1')
-    // gh 2.45.0 adopted go-gh 2.6.0, which switched *.ghe.com to cloud tokens.
-    if (normalized.endsWith('.ghe.com')) {
-      if (!ghVersion) {
-        return false
+    if (lock === 'locked') {
+      if (!cloud && !enterprise) {
+        return undefined
       }
-      const [major, minor] = ghVersion.split('.').map(Number)
-      return major > 2 || (major === 2 && minor >= 45) ? cloud : enterprise
+      extraEnv = cloud ? { GH_ENTERPRISE_TOKEN: unavailable } : { GH_TOKEN: unavailable }
     }
-    return ghTokenEnvVarForHost(normalized) === 'GH_TOKEN' ? cloud : enterprise
   }
-  if ((cloud && enterprise) || (env.GH_HOST && matches(env.GH_HOST))) {
-    return false
+  const timeoutMs = Math.ceil(deadline - performance.now())
+  if (timeoutMs <= 0) {
+    return undefined
   }
-  const lock = await withTimeout(
-    readMacOSKeychainLock(undefined, AbortSignal.timeout(GH_LOCK_CHECK_TIMEOUT_MS)),
-    GH_LOCK_CHECK_TIMEOUT_MS,
-    'timeout'
+  return hasStoredToken(
+    binary,
+    ['auth', 'token'],
+    { timeoutMs, extraEnv },
+    extraEnv ? unavailable : undefined
   )
-  if (lock !== 'locked') {
-    return false
-  }
-  if (env.GH_HOST || (!cloud && !enterprise)) {
-    return true
-  }
-  const host = await configuredGhHost()
-  return !host || !matches(host)
 }
 
 // Local auth must use the verified binary, bypassing dead PATH shims; WSL resolves inside its guest (#22975).
 export async function isGhAuthenticated(
   probe: HostedCliAuthProbeTarget,
-  previousAuthenticated?: boolean,
-  onInconclusive?: () => void
+  previousAuthenticated?: boolean
 ): Promise<boolean> {
-  // Neither a rate-limit hold nor a blocked token read confirms a cached login.
-  const inconclusive = (defaultAuthenticated: boolean): boolean => {
-    onInconclusive?.()
-    return previousAuthenticated ?? defaultAuthenticated
-  }
+  const result = await probeGhAuthentication(probe, previousAuthenticated)
+  return typeof result === 'boolean' ? result : result.authenticated
+}
+
+/** Preserve the optimistic fallback separately from a verified sign-in. */
+export async function probeGhAuthentication(
+  probe: HostedCliAuthProbeTarget,
+  previousAuthenticated?: boolean
+): Promise<
+  | boolean
+  | { authenticated: boolean; authRetryAt: number }
+  | { authenticated: boolean; authUnconfirmed: true }
+> {
   const ghHost = process.env.GH_HOST?.trim() || 'github.com'
   const wslDistro = probe.wslTarget?.distro
   const scope = probe.wslTarget
@@ -145,8 +118,9 @@ export async function isGhAuthenticated(
       ? ghRateLimitScopeKey(`wsl:${wslDistro.toLowerCase()}`, ghHost)
       : null
     : ghRateLimitScopeKey('native', ghHost)
-  if (scope && getGhRateLimitBlockedUntilMs('core', Date.now(), scope) !== null) {
-    return inconclusive(true)
+  const blockedUntil = scope && getGhRateLimitBlockedUntilMs('core', Date.now(), scope)
+  if (blockedUntil) {
+    return { authenticated: previousAuthenticated ?? true, authRetryAt: blockedUntil }
   }
   try {
     await (probe.wslTarget
@@ -162,23 +136,12 @@ export async function isGhAuthenticated(
   } catch (error) {
     if (isTimeout(error)) {
       if (probe.wslTarget) {
+        probe.onWslAuthTimeout?.()
         return false
       }
-      // Version and status can each take 5s of the remote caller's 15s. Charge the lock
-      // and hosts.yml checks to the existing token budget so a slow probe can't add 3s.
-      const deadline = performance.now() + STORED_TOKEN_READ_TIMEOUT_MS
-      const skip = await withTimeout(
-        shouldSkipGhTokenRead(probe.ghVersion),
-        STORED_TOKEN_READ_TIMEOUT_MS,
-        true
-      )
-      const timeoutMs = Math.ceil(deadline - performance.now())
-      // Retrying a blocked keychain read can immediately open a second macOS unlock dialog.
-      const stored =
-        skip || timeoutMs <= 0
-          ? undefined
-          : await hasStoredToken(probe.binary ?? 'gh', ['auth', 'token'], { timeoutMs })
-      return stored ?? inconclusive(false)
+      // gh 2.17+; only an expiring token makes it call out, as auth status does.
+      const stored = await readGhToken(probe.binary ?? 'gh')
+      return stored ?? { authenticated: previousAuthenticated ?? false, authUnconfirmed: true }
     }
     // Some nonzero auth results retain success markers; preserve compatibility with partial output.
     const stdout = (error as { stdout?: string }).stdout ?? ''
@@ -186,7 +149,10 @@ export async function isGhAuthenticated(
     const output = `${stdout}\n${stderr}`
     if (scope && isGhPrimaryRateLimitStderr(output)) {
       notifyGhPrimaryRateLimit('core', scope)
-      return inconclusive(true)
+      return {
+        authenticated: previousAuthenticated ?? true,
+        authRetryAt: getGhRateLimitBlockedUntilMs('core', Date.now(), scope) ?? Date.now() + 1000
+      }
     }
     return output.includes('Logged in') || output.includes('Active account: true')
   }
@@ -239,6 +205,7 @@ export async function isGlabAuthenticated(probe: HostedCliAuthProbeTarget): Prom
   } catch (error) {
     if (isTimeout(error)) {
       if (probe.wslTarget) {
+        probe.onWslAuthTimeout?.()
         return false
       }
       // glab gets no previous answer; undecided reads as signed out.

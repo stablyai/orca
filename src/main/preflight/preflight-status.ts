@@ -1,4 +1,11 @@
-export type ProviderCliStatus = { installed: boolean; authenticated: boolean }
+export type ProviderCliStatus = {
+  installed: boolean
+  authenticated: boolean
+  fromWslCache?: boolean
+  authRetryAt?: number
+  authUnconfirmed?: true
+  authTimedOut?: boolean
+}
 
 export type PreflightStatus = {
   git: { installed: boolean }

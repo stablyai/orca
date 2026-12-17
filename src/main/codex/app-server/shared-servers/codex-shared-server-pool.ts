@@ -6,13 +6,11 @@ import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
-import {
-  codexSharedServerSpec,
-  type CodexSharedServerFreshStartCheck,
-  type CodexSharedServerOpenOptions
+import type {
+  CodexSharedServerFreshStartCheck,
+  CodexSharedServerOpenOptions
 } from './codex-shared-server-key'
 export type { CodexSharedServerFreshStartCheck, CodexSharedServerOpenOptions }
-import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { CodexSharedServer } from './codex-shared-server'
 import type { CodexSharedServerProcessSweep } from './codex-shared-server-chat-workload'
 import { CodexSharedServerMemoryCeiling } from './codex-shared-server-memory-ceiling'
@@ -25,21 +23,19 @@ import {
   providerRelayQuitting,
   providerRelayRouteInstalled
 } from '../../../provider-relay/app-provider-relays'
-import {
-  forgetListedProviderRelayChat,
-  noteProviderRelayReattachedFromLastRun
-} from '../../../provider-relay/provider-relay-launch-inventory'
 import { codexSharedRelayChatKey, onCodexSharedRelayChats } from './codex-shared-server-relay'
-import { codexPooledRunOf, type CodexPooledRun } from './codex-shared-server-kept-runs'
-import { CodexKeptServers } from './codex-shared-server-kept-servers'
-import { stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
-import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
 import {
-  codexSharedServerProblemFacts,
-  codexSharedServerExitedBeforeJoin,
-  tagCodexSharedServerJoinError,
-  withCodexSharedJoinProblemFacts
-} from './codex-shared-server-problem-facts'
+  codexAccountMatches,
+  codexPooledRunOf,
+  sameCodexRun,
+  type CodexAccountTarget,
+  type CodexPooledRun
+} from './codex-shared-server-kept-runs'
+import { CodexKeptServers } from './codex-shared-server-kept-servers'
+import { cleanKept, preparePlacedRun, type KeptChat } from './codex-shared-server-kept-cleanup'
+import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
+import { codexSharedServerProblemFacts } from './codex-shared-server-problem-facts'
+import { openCodexSharedServer } from './codex-shared-server-open'
 
 /** A server with no chats waits this long for the next one before it stops. */
 const IDLE_SERVER_STOP_MS = 60_000
@@ -73,6 +69,7 @@ export class CodexSharedServerPool {
       process.platform === 'win32' ? CodexSharedServerWindowsJob.create() : undefined
   ) {
     onProviderRelayQuit(() => {
+      this.kept.clearProofs()
       for (const server of this.allServers()) {
         server.keep.settleQuit()
       }
@@ -84,115 +81,74 @@ export class CodexSharedServerPool {
     return !this.connect && process.platform !== 'win32' && providerRelayRouteInstalled()
   }
 
-  async open(
+  open(
     launch: CodexAppServerLaunch,
     handlers: CodexAppServerConnectionHandlers,
     options: CodexSharedServerOpenOptions
   ): Promise<CodexAppServerConnection> {
-    const keepable = options.keepable !== false
-    const launchSpec = await codexSharedServerSpec(
+    return openCodexSharedServer(
+      {
+        relaying: () => this.relaying,
+        kept: this.kept,
+        sample: () => {
+          this.ceiling.sampleIfStale()
+          for (const server of this.unproven) {
+            this.stop(server)
+          }
+        },
+        liveServer: (spec) => this.liveServer(spec),
+        startServer: (spec) => this.startServer(spec),
+        cancelIdleStop: (server) => this.cancelIdleStop(server),
+        freeUnleased: (server) => this.freeUnleased(server),
+        ready: (server) => this.contained.get(server) ?? server.ready
+      },
       launch,
-      options.skillRoots,
-      options.codexVersion,
-      options.launchAccount
-    )
-    // A chat whose run ends with this app (a bot's) never shares a server that outlives it.
-    const spec =
-      keepable || !this.relaying ? launchSpec : { ...launchSpec, key: `${launchSpec.key}:app` }
-    this.ceiling.sampleIfStale()
-    for (const stale of this.unproven) {
-      this.stop(stale)
-    }
-    // A kept run is reattached where it runs, and stays kept, even when this launch's tools would
-    // end with the app (its thread is open there); only a new server is chosen by keepability.
-    let run = this.relaying ? codexPooledRunOf(options.sessionId) : null
-    let kept = run ? await this.kept.serverFor(options.sessionId, run, launchSpec) : null
-    if (!kept && !this.liveServer(spec.key) && options.freshStart) {
-      const refusal = await options.freshStart(launch, spec.launch).catch((error: unknown) => {
-        throw tagCodexSharedServerJoinError(error, 'fresh_start')
-      })
-      const placed = this.relaying ? codexPooledRunOf(options.sessionId) : null
-      if (placed?.relayId !== run?.relayId || placed?.workload !== run?.workload) {
-        // A run placed meanwhile takes its own gate; the observation predates it.
-        run = placed
-        kept = placed ? await this.kept.serverFor(options.sessionId, placed, launchSpec) : null
-      } else if (!this.liveServer(spec.key)) {
-        const refused = refusal?.()
-        if (refused) {
-          throw tagCodexSharedServerJoinError(refused, 'fresh_start')
-        }
-      }
-    }
-    const server = kept ?? this.liveServer(spec.key) ?? this.startServer(spec)
-    const pausedAtJoin = server.pausedMs()
-    this.cancelIdleStop(server)
-    if (kept) {
-      // Its own commands keep their tag, and its threads come back with what they held.
-      forgetListedProviderRelayChat(options.sessionId)
-      noteProviderRelayReattachedFromLastRun(options.sessionId)
-    }
-    // Reserved before the server is ready, so concurrent opens join the same server.
-    const lease = new CodexSharedServerLease(
-      server,
       handlers,
-      options.sessionId,
-      spec.chatEnv,
-      kept && run ? run.workload : null,
-      keepable || kept !== null
+      options
     )
-    server.leases.add(lease)
-    server.keep.endedChats.delete(options.sessionId)
-    try {
-      await (this.contained.get(server) ?? server.ready)
-      if (server.closed) {
-        throw codexSharedServerExitedBeforeJoin()
-      }
-      this.kept.placeRun(options.sessionId, server, lease)
-      await lease.announce().catch((error: unknown) => {
-        throw tagCodexSharedServerJoinError(error, 'announce')
-      })
-      // The server can exit while onSpawned runs; that ends the reserved lease.
-      if (lease.closed) {
-        throw codexSharedServerExitedBeforeJoin()
-      }
-    } catch (error) {
-      const tagged = withCodexSharedJoinProblemFacts(error, server, pausedAtJoin)
-      if (lease.restored) {
-        // A kept run's chat that couldn't join leaves its run as it was, for its next open.
-        lease.endQuietly()
-        server.leases.delete(lease)
-      } else {
-        await server.release(lease).catch(() => {})
-      }
-      throw tagged
-    }
-    return lease
   }
 
   /** Stops an unopened kept chat's threads on its shared server (or confirms the server is gone). */
-  async stopKeptChat(input: {
-    sessionId: string
-    run: CodexPooledRun
-    rootThreadIds: readonly string[]
-  }): Promise<boolean> {
-    const resolved = await this.kept.serverForDelete(input.sessionId, input.run)
-    if (resolved.kind !== 'server') {
-      return resolved.kind === 'ended'
+  stopKeptChat(input: KeptChat): Promise<boolean> {
+    return cleanKept(this.cleanupHost, input)
+  }
+
+  canPassivelyRestore(sessionId: string, run: CodexPooledRun): boolean {
+    return sameCodexRun(run, codexPooledRunOf(sessionId)) && !this.kept.partial(sessionId, run)
+  }
+
+  preparePlacedRun(
+    sessionId: string,
+    target: CodexAccountTarget,
+    start: NonNullable<CodexSharedServerOpenOptions['start']>,
+    root: string | null
+  ): Promise<boolean> {
+    return preparePlacedRun(this.cleanupHost, sessionId, target, start, root)
+  }
+
+  private readonly cleanupHost = {
+    kept: this.kept,
+    freeUnleased: (server: CodexSharedServer) => this.freeUnleased(server),
+    cancelIdleStop: (server: CodexSharedServer) => this.cancelIdleStop(server)
+  }
+
+  private freeUnleased(server: CodexSharedServer | null): void {
+    if (server && !server.exited && server.leases.size === 0) {
+      this.onServerFreed(server)
     }
-    this.cancelIdleStop(resolved.server)
-    return stopUnopenedKeptCodexChat(resolved.server, {
-      sessionId: input.sessionId,
-      workload: input.run.workload,
-      rootThreadIds: input.rootThreadIds
-    })
   }
 
   private allServers(): CodexSharedServer[] {
     return [...[...this.servers.values()].flat(), ...this.stopping]
   }
 
-  private liveServer(key: string): CodexSharedServer | undefined {
-    return this.servers.get(key)?.find((server) => !server.draining)
+  private liveServer(spec: CodexSharedServer['spec']): CodexSharedServer | undefined {
+    return this.servers
+      .get(spec.key)
+      ?.find(
+        (server) =>
+          !server.draining && !server.relayed?.attach && codexAccountMatches(spec, server.spec)
+      )
   }
 
   private startServer(spec: CodexSharedServer['spec']): CodexSharedServer {
@@ -342,3 +298,8 @@ export function sharedCodexServerPool(): CodexSharedServerPool {
 onCodexSharedRelayChats({
   holds: (chatKey, relayId) => pool?.kept.holds(chatKey, relayId) ?? true
 })
+export function pruneSharedCodexProofs(sessionIds: readonly string[]): void {
+  for (const id of sessionIds) {
+    pool?.kept.prune(id)
+  }
+}

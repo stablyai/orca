@@ -1,8 +1,9 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
+import {
+  isGhAuthenticated,
+  isGlabAuthenticated,
+  probeGhAuthentication
+} from './hosted-cli-auth-probe'
 
 const { execLocal, readLock } = vi.hoisted(() => ({ execLocal: vi.fn(), readLock: vi.fn() }))
 vi.mock('../macos-keychain/lock-state', () => ({ readMacOSKeychainLock: readLock }))
@@ -70,82 +71,36 @@ describe('isGhAuthenticated', () => {
   })
 
   it.each([
-    ['github.com', 'GH_ENTERPRISE_TOKEN', 'GITHUB_TOKEN'],
-    ['api.github.com', 'GH_ENTERPRISE_TOKEN', 'GH_TOKEN'],
-    ['API.GitHub.Localhost', 'GITHUB_ENTERPRISE_TOKEN', 'GITHUB_TOKEN'],
-    ['git.example.com', 'GH_TOKEN', 'GH_ENTERPRISE_TOKEN'],
-    ['git.example.com', 'GITHUB_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']
+    ['GH_TOKEN', 'GITHUB_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'],
+    ['GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GITHUB_TOKEN']
   ])(
-    'keeps a locked keychain out of the fallback on %s with only %s set',
-    async (host, unrelated, applicable) => {
-      vi.stubEnv('GH_HOST', host)
-      vi.stubEnv(unrelated, 'other-host')
+    'lets gh select %s without treating a locked store as a login',
+    async (primary, alias, other) => {
       readLock.mockResolvedValue('locked')
-      answer({
-        'auth status': () => Promise.reject(timedOut()),
-        'auth token': async () => ({ stdout: 'token-after-unlock\n', stderr: '' })
+      execLocal.mockImplementation(
+        async (_binary: string, args: string[], options: { extraEnv?: Record<string, string> }) => {
+          if (args[1] === 'status') {
+            throw timedOut()
+          }
+          const env = { ...process.env, ...options.extraEnv }
+          // An unguarded lookup would reach a stored credential and incorrectly confirm the login.
+          return { stdout: env[primary] || env[alias] || 'stored-credential', stderr: '' }
+        }
+      )
+      vi.stubEnv(other, 'other-host')
+      await expect(probeGhAuthentication({}, false)).resolves.toEqual({
+        authenticated: false,
+        authUnconfirmed: true
       })
-
-      await expect(isGhAuthenticated({}, false)).resolves.toBe(false)
-      vi.stubEnv(unrelated, undefined)
-      vi.stubEnv(applicable, 'this-host')
-      await expect(isGhAuthenticated({}, false)).resolves.toBe(true)
+      await expect(probeGhAuthentication({}, true)).resolves.toEqual({
+        authenticated: true,
+        authUnconfirmed: true
+      })
+      vi.stubEnv(other, undefined)
+      vi.stubEnv(alias, 'this-host')
+      await expect(probeGhAuthentication({}, false)).resolves.toBe(true)
     }
   )
-
-  it.each([
-    ['2.44.1', 'GH_ENTERPRISE_TOKEN', 'GITHUB_TOKEN'],
-    ['2.45.0', 'GH_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']
-  ])(
-    'uses the token accepted by gh %s for a locked ghe.com host',
-    async (ghVersion, applicable, unrelated) => {
-      vi.stubEnv('GH_HOST', 'team.ghe.com')
-      readLock.mockResolvedValue('locked')
-      answer({
-        'auth status': () => Promise.reject(timedOut()),
-        'auth token': async () => ({ stdout: 'fixture-token\n', stderr: '' })
-      })
-      vi.stubEnv(applicable, 'this-host')
-      await expect(isGhAuthenticated({ ghVersion })).resolves.toBe(true)
-      vi.stubEnv(applicable, undefined)
-      vi.stubEnv(unrelated, 'other-host')
-      await expect(isGhAuthenticated({ ghVersion })).resolves.toBe(false)
-      await expect(isGhAuthenticated({})).resolves.toBe(false)
-    }
-  )
-
-  it('uses the sole configured host unless GH_HOST overrides it and defaults to github.com for multiple hosts', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-gh-hosts-'))
-    try {
-      vi.stubEnv('GH_CONFIG_DIR', dir)
-      vi.stubEnv('GITHUB_ENTERPRISE_TOKEN', 'enterprise-only')
-      readLock.mockResolvedValue('locked')
-      answer({
-        'auth status': () => Promise.reject(timedOut()),
-        'auth token': async () => ({ stdout: 'fixture-token\n', stderr: '' })
-      })
-      const hosts = join(dir, 'hosts.yml')
-      await expect(isGhAuthenticated({})).resolves.toBe(false)
-      await writeFile(hosts, 'git.example.com:\n  user: fixture\n')
-      await expect(isGhAuthenticated({})).resolves.toBe(true)
-      vi.stubEnv('GH_HOST', 'api.github.com')
-      await expect(isGhAuthenticated({})).resolves.toBe(false)
-      vi.stubEnv('GH_HOST', undefined)
-      await writeFile(hosts, 'git.example.com: {}\nsecond.example.com: {}\n')
-      await expect(isGhAuthenticated({})).resolves.toBe(false)
-      vi.stubEnv('GITHUB_ENTERPRISE_TOKEN', undefined)
-      vi.stubEnv('GITHUB_TOKEN', 'cloud-only')
-      await expect(isGhAuthenticated({})).resolves.toBe(true)
-      await writeFile(hosts, 'git.example.com: {}\n')
-      await expect(isGhAuthenticated({})).resolves.toBe(false)
-      await writeFile(hosts, 'git.example.com: [')
-      await expect(isGhAuthenticated({})).resolves.toBe(false)
-      await rm(hosts)
-      await expect(isGhAuthenticated({})).resolves.toBe(true)
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
-  })
 
   it('reports signed out when auth status times out and gh has no token', async () => {
     answer({

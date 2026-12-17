@@ -23,9 +23,9 @@ import {
 } from './mobile-native-chat-message-styles'
 import { MobileNativeChatElapsed } from './MobileNativeChatElapsed'
 import {
-  mobileNativeChatLooksLikeCommand,
-  mobileNativeChatTidyCommand
-} from '../tool-results/mobile-native-chat-step-words'
+  nativeChatLooksLikeCommand,
+  nativeChatTidyCommand
+} from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
 import { EVENT_GLYPH_SIZE } from './MobileNativeChatEventRow'
 
 export function MobileNativeChatBackgroundTaskRun({
@@ -38,14 +38,14 @@ export function MobileNativeChatBackgroundTaskRun({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const [sheetOpen, setSheetOpen] = useState(false)
+  const [sheet, setSheet] = useState<'closed' | 'open' | 'closing'>('closed')
   const row = nativeChatBackgroundTaskRun(block, mobileBackgroundTaskSay(t))
   const meta = chatMetaType(fontScale)
   const working = row.dotState === 'working'
   const failed = row.dotState === 'failed'
   // The task's name, or for want of one its command cut to what it runs, in the code face.
-  const command = mobileNativeChatLooksLikeCommand(row.label)
-  const label = command ? mobileNativeChatTidyCommand(row.label) : row.label
+  const command = nativeChatLooksLikeCommand(row.label)
+  const label = command ? nativeChatTidyCommand(row.label) : row.label
   const fullCommand = command && row.label.trim() !== label.trim() ? row.label : null
   // Only a failure says more than its line inline; any outcome, output, or path opens in its sheet.
   const failure = failed ? (row.commandOutputLastLine ?? row.sentence) : null
@@ -62,7 +62,7 @@ export function MobileNativeChatBackgroundTaskRun({
     <View testID="background-task-run">
       <Pressable
         style={({ pressed }) => [styles.header, hasDetail && pressed && pressedStyle]}
-        onPress={hasDetail ? () => setSheetOpen(true) : undefined}
+        onPress={hasDetail ? () => setSheet('open') : undefined}
         disabled={!hasDetail}
         accessibilityRole={hasDetail ? 'button' : undefined}
         accessibilityHint={
@@ -121,9 +121,13 @@ export function MobileNativeChatBackgroundTaskRun({
           {failure}
         </Text>
       ) : null}
-      {hasDetail ? (
-        <BottomDrawer visible={sheetOpen} onClose={() => setSheetOpen(false)}>
-          <SheetHeader title={label} subtitle={sheetSubtitle} onClose={() => setSheetOpen(false)} />
+      {hasDetail && sheet !== 'closed' ? (
+        <BottomDrawer
+          visible={sheet === 'open'}
+          onClose={() => setSheet('closing')}
+          onAfterClose={() => setSheet((current) => (current === 'closing' ? 'closed' : current))}
+        >
+          <SheetHeader title={label} subtitle={sheetSubtitle} onClose={() => setSheet('closing')} />
           <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
             {fullCommand ? (
               <>

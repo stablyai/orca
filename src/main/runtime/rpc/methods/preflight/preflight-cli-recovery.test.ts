@@ -135,7 +135,10 @@ it.skipIf(process.platform === 'win32')(
           ? Promise.reject(Object.assign(new Error('timeout'), { timedOut: true }))
           : exec(binary, args, options)
       )
-      await expect(runPreflightCheck(true)).resolves.toMatchObject(ready)
+      await expect(runPreflightCheck(true)).resolves.toMatchObject({
+        gh: { authenticated: true, authUnconfirmed: true },
+        glab: { authenticated: true }
+      })
     } finally {
       status.mockRestore()
       lock.mockRestore()

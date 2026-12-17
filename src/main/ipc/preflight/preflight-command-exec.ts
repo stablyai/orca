@@ -63,7 +63,7 @@ export async function execLocalPreflightCommandOrThrow(
     configuredProxy?: boolean
   } = {}
 ): Promise<PreflightCommandResult> {
-  const defaultEnv = options.env ?? buildLocalPreflightEnv()
+  const defaultEnv = options.env ?? (await buildLocalPreflightEnv())
   const baseEnv = options.extraEnv
     ? { ...(defaultEnv ?? process.env), ...options.extraEnv }
     : defaultEnv
@@ -116,7 +116,7 @@ export async function execCommandInWslOrThrow(
 const PREFLIGHT_LOCAL_PROBE_LIMIT = 4
 
 export type LocalCommandProbe =
-  | { status: 'available'; binary: string; ghVersion?: string }
+  | { status: 'available'; binary: string }
   | { status: 'absent' }
   | { status: 'exec_failed' | 'timeout' | 'limit_reached'; binary: string }
 
@@ -174,7 +174,7 @@ async function probeRunnableLocalCommand(
   command: string,
   terminationBarrier: boolean
 ): Promise<LocalCommandProbe> {
-  const env = buildLocalPreflightEnv()
+  const env = await buildLocalPreflightEnv()
   const explicit = command.includes('/') || (process.platform === 'win32' && command.includes('\\'))
   // An explicit path is the user's selection, even when it cannot run.
   const candidates = explicit ? [] : await localProbeCandidates(command, env)
@@ -192,14 +192,12 @@ async function probeRunnableLocalCommand(
       ? Math.max(1, Math.floor(remainingMs / (probes.length - index)))
       : remainingMs
     try {
-      const { stdout } = await execLocalPreflightCommandOrThrow(binary, ['--version'], {
+      await execLocalPreflightCommandOrThrow(binary, ['--version'], {
         env,
         timeoutMs,
         ...(terminationBarrier || probes.length > 1 ? { terminationBarrier: true } : {})
       })
-      const ghVersion =
-        command === 'gh' ? /^gh version (\d+\.\d+\.\d+)/m.exec(stdout)?.[1] : undefined
-      return { status: 'available', binary, ghVersion }
+      return { status: 'available', binary }
     } catch (error) {
       if (probeTimedOut(error)) {
         timedOutBinary = binary
@@ -248,7 +246,7 @@ export async function isCommandOnPath(
 ): Promise<boolean> {
   if (!wslTarget) {
     // Filesystem PATH lookup avoids privilege-gated per-agent where/which spawns (#9297).
-    return isCommandOnLocalPath(command, { env: buildLocalPreflightEnv() })
+    return isCommandOnLocalPath(command, { env: await buildLocalPreflightEnv() })
   }
   try {
     // Require an executable, excluding shell aliases and functions.

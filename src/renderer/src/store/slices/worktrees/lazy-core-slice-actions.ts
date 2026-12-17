@@ -1,17 +1,19 @@
 /**
  * Keeps already-async store actions off the boot graph until first use. Create one per store
- * instance so test store resets never share a loaded factory.
+ * instance so test store resets never share a loaded factory. `onLoadFailure` settles an action
+ * whose callers rely on it never rejecting when its chunk fails to load.
  */
 export function createLazyActionGroup<T>(
   load: () => Promise<T>
 ): <A extends unknown[], R>(
-  pick: (actions: T) => (...args: A) => Promise<R>
+  pick: (actions: T) => (...args: A) => Promise<R>,
+  onLoadFailure?: (error: unknown) => R
 ) => (...args: A) => Promise<R> {
   let loaded: T | null = null
   let loading: Promise<T> | null = null
   let queued = 0
   let replaying = 0
-  return (pick) =>
+  return (pick, onLoadFailure) =>
     (...args) => {
       // Warm calls (and calls nested inside a replayed one) run synchronously like the eager action;
       // others wait behind queued cold calls so call order holds.
@@ -39,6 +41,9 @@ export function createLazyActionGroup<T>(
         },
         (error: unknown) => {
           queued -= 1
+          if (onLoadFailure) {
+            return onLoadFailure(error)
+          }
           throw error
         }
       )

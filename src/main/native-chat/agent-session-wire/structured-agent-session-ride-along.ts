@@ -32,7 +32,7 @@ import {
 export type StructuredAgentSessionRideAlong = {
   /** Claims what rides, after the pending write. A fresh agent started for this send reads the host's
    *  context again, so it never gets what its start already gave it. */
-  claim: (fence: number, turnScope: AgentJournalTurnScope, signal?: AbortSignal) => Promise<void>
+  claim: (fence: number, turnScope: AgentJournalTurnScope) => Promise<void>
   /** Reads and writes any owed replacement history outside the chat's serialized queue. */
   prepareCatchUp: (signal?: AbortSignal) => Promise<void>
   /** `sent` with what rides along, behind any provider `handoff` context. */
@@ -51,51 +51,39 @@ export function structuredAgentSessionRideAlong(
   body: AgentJournalMessageItem
 ): StructuredAgentSessionRideAlong {
   // Every message that starts a turn names it, attachments or not; the plan rides only on some.
-  const readPlan = (scope: AgentJournalTurnScope, signal?: AbortSignal) => {
-    const run = () => {
-      if (signal?.aborted) {
-        return Promise.resolve(null)
-      }
-      synced = true
-      if (scope.kind !== 'thread') {
-        return Promise.resolve(null)
-      }
+  const readPlan = (scope: AgentJournalTurnScope) => {
+    if (scope.kind === 'thread') {
       ctx.turnContext?.handedOver?.(ctx.sessionId, body)
-      if (!ctx.turnContext) {
-        return Promise.resolve(null)
-      }
-      carried = sendCarriesRideAlong(scope, submission, body)
-      if (carried) {
-        return ctx.turnContext.plan(ctx.sessionId, body, held, submission.clientMessageId)
-      }
-      // A command must open the prompt; the update waits for the next turn it can go ahead of.
-      return isPromptCommand(body)
-        ? Promise.resolve(null)
-        : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, held) ?? Promise.resolve(null))
     }
-    const ready =
-      synced || signal?.aborted
-        ? null
-        : ctx.turnContext?.beforeHandover?.(ctx.sessionId, signal, scope.kind !== 'thread')
-    return ready ? ready.then(run) : run()
+    if (!ctx.turnContext || scope.kind !== 'thread') {
+      return Promise.resolve(null)
+    }
+    carried = sendCarriesRideAlong(scope, submission, body)
+    if (carried) {
+      return ctx.turnContext.plan(ctx.sessionId, body, held, submission.clientMessageId)
+    }
+    // A command must open the prompt; the update waits for the next turn it can go ahead of.
+    return isPromptCommand(body)
+      ? Promise.resolve(null)
+      : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, held) ?? Promise.resolve(null))
   }
   // Whether the whole ride-along goes with this send; otherwise only the host's context update
   // (`launchUpdate`), kept apart from the message's own blocks.
   let carried = false
-  let synced = false
   let plan: Awaited<ReturnType<typeof readPlan>> = null
   let results: AutomationResultNote[] = []
   let mentions: string | null = null
   /** The provider context the plan was read against; its receipt lands only in that one. */
   let context: string | null = null
   let held: string | null | undefined
+  let compactionGen = 0
   let replacementTarget:
     | { linkId: string; beforeFence: number; wslDistro: string | null; announce?: string }
     | undefined
   let replacementPreparedLinkId: string | undefined
   let catchUp: Awaited<ReturnType<typeof readReplacementCatchUp>> = null
   return {
-    claim: async (fence, scope, signal) => {
+    claim: async (fence, scope) => {
       const record = ctx.record?.()
       const link = owedHistoryCatchUp(record)
       if (
@@ -117,8 +105,9 @@ export function structuredAgentSessionRideAlong(
       }
       context = record ? agentSessionInstructionsContext(record) : null
       held = record ? (record.instructionsKey ?? null) : undefined
+      compactionGen = ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0
       const [read, named] = await Promise.all([
-        readPlan(scope, signal),
+        readPlan(scope),
         agentSessionSendDeliversStoppedHistory(submission, body)
           ? ctx.turnContext?.mentions?.(ctx.sessionId, body).catch(() => null)
           : null
@@ -186,10 +175,13 @@ export function structuredAgentSessionRideAlong(
         return
       }
       const key = plan.instructionsKey
+      const compacted =
+        (ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0) !== compactionGen
+      const botContextKeys = compacted ? undefined : plan.botContextKeys
       // At least once: a crash before this write sends them again, which is harmless.
       const instructionsRecorded =
-        key !== undefined && context !== null && writeReceipt
-          ? await writeReceipt(key, context)
+        (key !== undefined || botContextKeys !== undefined) && context !== null && writeReceipt
+          ? await writeReceipt(key, context, botContextKeys)
           : false
       plan.given({ instructionsRecorded })
       if (!plan.note) {

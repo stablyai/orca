@@ -99,6 +99,7 @@ export type ConnectorLarkAppStatus = {
   ownerName?: string
   groupMsgStatus?: LarkGroupMsgStatus
   appEnabled?: boolean
+  canSendReplies?: boolean
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
   wsFailureReason?: LarkWsFailureReason
   pairingCode?: string
@@ -135,8 +136,14 @@ export type ConnectorLarkCheckApprovalResult = {
   status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
   groupMsgStatus: LarkGroupMsgStatus
   appEnabled?: boolean
+  canSendReplies?: boolean
 }
 
 export type ConnectorLarkPerson = { openId: string; name: string }
-export type ConnectorLarkPeopleResult = { people: ConnectorLarkPerson[] }
+export type ConnectorLarkGroup = { chatId: string; name: string }
+export type ConnectorLarkPeopleResult = {
+  people: ConnectorLarkPerson[]
+  groups?: ConnectorLarkGroup[]
+  complete?: boolean
+}
 export type ConnectorLarkDiagnosticsResult = { json: string }

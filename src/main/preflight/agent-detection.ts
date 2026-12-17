@@ -18,7 +18,7 @@ import {
   type PreflightRuntimeContext
 } from '../ipc/preflight/preflight-runtime-target'
 import { defaultWslCliDistroAsync } from '../git/command-runner/host-routing/wsl-command-resolution'
-import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
+import { isGlabAuthenticated, probeGhAuthentication } from './hosted-cli-auth-probe'
 
 export type { PreflightRuntimeContext }
 import { refreshAgentCommandSearchPath } from '../ipc/command-path/agent-detection-shell-path'
@@ -57,8 +57,6 @@ export type { RemoteWindowsTerminalCapabilities }
 
 const LOCAL_UNREADY_PREFLIGHT_TTL_MS = 30_000
 let cachedLocal: { result: PreflightStatus; expiresAt: number } | null = null
-// A carried-forward login can answer this request but must not suppress the next retry.
-const unconfirmedGh = new WeakSet<ProviderCliStatus>()
 // Statuses whose native probe found no CLI at all, as opposed to one that failed to run.
 const nativeAbsentClis = new WeakMap<PreflightStatus, Record<'gh' | 'glab', boolean>>()
 const MAX_WSL_PREFLIGHT_DISTRO_ENTRIES = 128
@@ -92,7 +90,6 @@ type CommandRuntime = {
   installed: boolean
   wslTarget?: WslPreflightTarget
   binary?: string
-  ghVersion?: string
   absent?: boolean
 }
 
@@ -109,7 +106,7 @@ async function detectCommandRuntime(
   // Pin auth to the copy that passed --version, so PATH cannot select the dead shim again.
   const probe = await findRunnableLocalCommand(command, { terminationBarrier: command !== 'git' })
   return probe.status === 'available'
-    ? { installed: true, binary: probe.binary, ghVersion: probe.ghVersion }
+    ? { installed: true, binary: probe.binary }
     : { installed: false, absent: probe.status === 'absent' }
 }
 
@@ -158,31 +155,38 @@ export async function refreshShellPathAndDetectAgents(
   }
 }
 
+function confirmedLogin(status: ProviderCliStatus): boolean {
+  return status.authenticated && !status.authUnconfirmed && status.authRetryAt === undefined
+}
+
 async function readProviderCliStatus(
   command: 'gh' | 'glab',
+  isAuthenticated: (probe: CommandRuntime) => ReturnType<typeof probeGhAuthentication>,
   context: PreflightRuntimeContext | undefined,
-  previous: ProviderCliStatus | undefined,
-  previousGhAuthenticated?: boolean
+  previous: ProviderCliStatus | undefined
 ): Promise<{ status: ProviderCliStatus; absent?: boolean }> {
   // A refreshed PATH can invalidate the selected executable for a signed-in CLI.
-  const ready = previous?.authenticated && !unconfirmedGh.has(previous)
-  if (ready && (process.platform === 'win32' || !isCliSelectionStale(command))) {
+  if (
+    previous &&
+    confirmedLogin(previous) &&
+    (process.platform === 'win32' || !isCliSelectionStale(command))
+  ) {
     return { status: previous }
   }
   const probe = await detectCommandRuntime(command, context)
-  const status = { installed: probe.installed, authenticated: false }
-  if (probe.installed) {
-    status.authenticated =
-      command === 'gh'
-        ? await isGhAuthenticated(probe, previousGhAuthenticated, () => unconfirmedGh.add(status))
-        : await isGlabAuthenticated(probe)
+  const auth = probe.installed && (await isAuthenticated(probe))
+  return {
+    status: {
+      installed: probe.installed,
+      ...(typeof auth === 'boolean' ? { authenticated: auth } : auth)
+    },
+    absent: probe.absent
   }
-  return { status, absent: probe.absent }
 }
 
 export async function runPreflightCheck(
   force = false,
-  context?: PreflightRuntimeContext
+  context?: PreflightRuntimeContext & { reuseWslHostedCli?: boolean }
 ): Promise<PreflightStatus> {
   const status = await readPreflightStatus(force, context)
   const nativeAbsent = nativeAbsentClis.get(status)
@@ -199,7 +203,7 @@ export async function runPreflightCheck(
     status,
     nativeAbsent,
     distro,
-    force,
+    force && !context?.reuseWslHostedCli,
     fullEntry
   )
   return { ...status, ...hosted }
@@ -259,11 +263,10 @@ async function readPreflightStatus(
         )
       } else {
         // Installation and sign-in can change outside Orca while the host stays up.
-        const ghReady = result.gh.authenticated && !unconfirmedGh.has(result.gh)
         cachedLocal = {
           result,
           expiresAt:
-            ghReady && result.glab?.authenticated
+            confirmedLogin(result.gh) && result.glab?.authenticated
               ? Infinity
               : Date.now() + LOCAL_UNREADY_PREFLIGHT_TTL_MS
         }
@@ -305,8 +308,13 @@ async function executePreflightCheck(
   // Preserve unrelated integration results on an automatic retry.
   const [git, gh, glab, bitbucket, azureDevOps, gitea] = await Promise.all([
     previousLocalStatus?.git ?? detectCommandRuntime('git', context),
-    readProviderCliStatus('gh', context, previousLocalStatus?.gh, previousGhAuthenticated),
-    readProviderCliStatus('glab', context, previousLocalStatus?.glab),
+    readProviderCliStatus(
+      'gh',
+      (probe) => probeGhAuthentication(probe, previousGhAuthenticated),
+      context,
+      previousLocalStatus?.gh
+    ),
+    readProviderCliStatus('glab', isGlabAuthenticated, context, previousLocalStatus?.glab),
     previousLocalStatus ? previousLocalStatus.bitbucket : getBitbucketAuthStatus(),
     previousLocalStatus ? previousLocalStatus.azureDevOps : getAzureDevOpsAuthStatus(),
     previousLocalStatus ? previousLocalStatus.gitea : getGiteaAuthStatus()
