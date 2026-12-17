@@ -1,3 +1,4 @@
+import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-config-alias'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   RemovedSshTargetTombstone,
@@ -72,5 +73,28 @@ export function buildRemovedSshTargetTombstone(
     username: target.username,
     label: target.label,
     removedAt
+  }
+}
+
+export function reclaimSshConfigAlias(store: Store, alias: string | undefined): void {
+  const normalized = normalizeSshConfigAlias(alias)
+  if (normalized) {
+    reclaimSshConfigAliases(store, new Set([normalized]))
+  }
+}
+
+// Include case variants saved before normalization, preserving any later removals.
+export function reclaimSshConfigAliases(store: Store, aliases: ReadonlySet<string>): void {
+  if (!aliases.size) {
+    return
+  }
+  const current = store.getDeletedSshConfigAliases()
+  const restore = current.filter((alias) => aliases.has(normalizeSshConfigAlias(alias)))
+  if (restore.length > 0 && restore.length === current.length) {
+    store.clearDeletedSshConfigAliases()
+  } else {
+    for (const alias of restore) {
+      store.removeDeletedSshConfigAlias(alias)
+    }
   }
 }

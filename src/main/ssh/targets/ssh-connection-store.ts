@@ -14,6 +14,8 @@ import type { SshRouteResolvers, SshRouteSnapshot } from './ssh-target-route-res
 import { SshTargetOrcadClaims } from './ssh-target-orcad-claims'
 import {
   buildRemovedSshTargetTombstone,
+  reclaimSshConfigAlias,
+  reclaimSshConfigAliases,
   readoptOrphanedWorkspacesForTarget
 } from './ssh-target-readoption'
 
@@ -29,6 +31,7 @@ const ROUTE_SNAPSHOT_TTL_MS = 5 * 60_000
 export class SshConnectionStore {
   // Imports and picker refreshes run one at a time, each against one snapshot, so none can race another.
   private routeQueue: Promise<unknown> = Promise.resolve()
+  private pendingRestoreAliases?: Set<string>
   private latestRouteSnapshot: SshRouteSnapshot | null = null
 
   constructor(
@@ -68,7 +71,7 @@ export class SshConnectionStore {
       generation: this.store.allocateSshTargetGeneration()
     }
     // Explicit re-add reclaims the alias from passive-sync tombstones.
-    this.reclaimAlias(full.configHost ?? full.label)
+    reclaimSshConfigAlias(this.store, full.configHost ?? full.label)
     this.store.addSshTarget(full)
     // Readopt orphaned workspaces with exact migrations so clients prune only proven stale rows.
     this.lastRepoReadoptions = readoptOrphanedWorkspacesForTarget(this.store, full)
@@ -133,7 +136,7 @@ export class SshConnectionStore {
     const updated = this.store.updateSshTarget(id, nextUpdates)
     if (updated) {
       // Explicit edits also reclaim tombstoned aliases.
-      this.reclaimAlias(updated.configHost ?? updated.label)
+      reclaimSshConfigAlias(this.store, updated.configHost ?? updated.label)
     }
     return updated
   }
@@ -144,24 +147,12 @@ export class SshConnectionStore {
       const alias = target.configHost ?? target.label
       if (alias) {
         // Suppress passive resurrection while keeping the alias available for explicit picker re-add.
+        this.pendingRestoreAliases?.delete(normalizeSshConfigAlias(alias))
         this.store.addDeletedSshConfigAlias(alias)
       }
       this.store.addRemovedSshTargetTombstone(buildRemovedSshTargetTombstone(target, Date.now()))
     }
     this.store.removeSshTarget(id)
-  }
-
-  private reclaimAlias(alias: string | undefined): void {
-    const normalized = normalizeSshConfigAlias(alias)
-    if (!normalized) {
-      return
-    }
-    // Lift all case variants, including tombstones saved before normalization.
-    for (const stored of this.store.getDeletedSshConfigAliases()) {
-      if (normalizeSshConfigAlias(stored) === normalized) {
-        this.store.removeDeletedSshConfigAlias(stored)
-      }
-    }
   }
 
   /**
@@ -172,15 +163,18 @@ export class SshConnectionStore {
     reAdopt?: boolean
   }): Promise<{ targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] }> {
     return this.enqueueRouteRun(async () => {
-      const config = await readSshConfigForImport()
-      // Explicit Import clears tombstones; passive on-open sync preserves them.
-      const restoredAliases = new Set<string>()
-      if (options?.reAdopt) {
-        for (const alias of this.store.getDeletedSshConfigAliases()) {
-          restoredAliases.add(normalizeSshConfigAlias(alias))
-        }
-        this.store.clearDeletedSshConfigAliases()
+      // A removal during the read must win, even if the alias was re-added and removed again.
+      const restoredAliases = new Set(
+        options?.reAdopt ? this.store.getDeletedSshConfigAliases().map(normalizeSshConfigAlias) : []
+      )
+      this.pendingRestoreAliases = restoredAliases
+      let config: ReturnType<typeof loadUserSshConfigWithText>
+      try {
+        config = await readSshConfigForImport()
+      } finally {
+        this.pendingRestoreAliases = undefined
       }
+      reclaimSshConfigAliases(this.store, restoredAliases)
       const snapshot = await this.buildSshRouteSnapshot(config)
       const routeDuplicates = new Set(snapshot.duplicateOf.keys())
       // Restore asked for these hosts by name, so it brings them back even when another target shares the route.
