@@ -46,16 +46,30 @@ export function registerLazyMobileHandlers(
       rpcServer.assertPairingAllowed()
       const { registerMobileHandlers } = await import('./mobile')
       rpcServer.assertPairingAllowed()
-      registerMobileHandlers(server, { getRelayStatus: dependencies.getRelayStatus }, ipc)
+      registerMobileHandlers(
+        server,
+        { getRelayStatus: dependencies.getRelayStatus },
+        {
+          handle(channel, listener) {
+            ipc.handle(channel, (event, ...args) => {
+              rpcServer.assertPairingAllowed()
+              server.retryPendingMetadata()
+              return listener(event, ...args)
+            })
+          }
+        }
+      )
       cacheHandlers = server === rpcServer.current
     },
     {
       handle(channel, listener) {
         if (channel === 'mobile:listDevices') {
           // The sidebar asks on mount. A confirmed empty list needs no pairing listener.
-          ipcMain.handle(channel, async (event, ...args) =>
-            (await rpcServer.hasPairing()) ? listener(event, ...args) : { devices: [] }
-          )
+          ipcMain.handle(channel, async (event, ...args) => {
+            const paired = await rpcServer.hasPairing()
+            rpcServer.assertPairingAllowed()
+            return paired ? listener(event, ...args) : { devices: [] }
+          })
         } else {
           ipcMain.handle(channel, listener)
         }

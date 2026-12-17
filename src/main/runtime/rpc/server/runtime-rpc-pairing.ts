@@ -200,6 +200,9 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     address?: string | null
     createdByDeviceId?: string
   }): PairingOfferPrerequisites {
+    if (!this.local.pairingAllowed || this.local.candidateFenced) {
+      return pairingUnavailable('websocket_unavailable', 'Runtime RPC server is stopping')
+    }
     return validatePairingOfferPrerequisites(
       {
         pairingInitializationFailure: this.pairingInitializationFailure,

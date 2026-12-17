@@ -11,6 +11,8 @@ import { UnpairedDeviceAuthThrottle } from '../mobile/unpaired-device-auth-throt
 import { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import { RuntimeRpcWebSocketDispatch } from './runtime-rpc-websocket-dispatch'
 import {
+  E2EE_KEY_UNAVAILABLE_GUIDANCE,
+  pairingUnavailable,
   formatWsEndpoint,
   type PairingOfferUnavailable,
   WS_BIND_HOST_ALL_INTERFACES,
@@ -22,13 +24,17 @@ import { prepareWebSocketBinding } from './runtime-rpc-lifecycle'
 export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
   async start(): Promise<void> {
     const started = await this.local.start(async () => {
+      let failure: PairingOfferUnavailable | undefined
       try {
-        await this.startWebSocket()
+        failure = await this.startWebSocket()
       } catch (error) {
         if (this.serveNetworkSources || error instanceof PinnedPortUnavailableError) {
           throw error
         }
         console.error('[runtime] Failed to start WebSocket transport:', error)
+      }
+      if (failure?.reason === 'e2ee_key_unavailable' && this.local.keypair) {
+        throw new Error(failure.guidance)
       }
     })
     if (started) {
@@ -77,6 +83,13 @@ export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
     } catch (error) {
       this.mobileSocketWiring?.dispose()
       this.mobileSocketWiring = null
+      if (error instanceof IdentityChangedError) {
+        this.pairingInitializationFailure = pairingUnavailable(
+          'e2ee_key_unavailable',
+          E2EE_KEY_UNAVAILABLE_GUIDANCE
+        )
+        return this.pairingInitializationFailure
+      }
       throw error
     }
     this.queueRelayPhonesChanged()
@@ -113,11 +126,15 @@ export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
     if (!deviceRegistry || !e2eeKeypair) {
       throw new Error('WebSocket transport requires an initialized pairing identity')
     }
+    let validated = false
+    const guard = this.webSocketSourceGuard
     const wsTransport = new WebSocketTransport({
       host: options.host,
       port: options.port,
       staticRoot: this.webClientRoot,
-      ...this.webSocketSourceGuardOption(),
+      sourceGuard: {
+        admit: (address) => validated && this.registryActive && (guard?.admit(address) ?? true)
+      },
       ...(options.fallbackPort !== undefined ? { fallbackPort: options.fallbackPort } : {}),
       ...(options.preferPinnedPort ? { preferPinnedPort: true } : {}),
       ...(options.requirePinnedPort ? { requirePinnedPort: true } : {}),
@@ -131,8 +148,13 @@ export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
     try {
       const { signal } = this.local.listenerShutdown
       await wsTransport.start(signal, options.assertRunning)
+      const keypair = this.local.keypair
+      if (!keypair || !(await matchesStoredE2EEKeypair(this.userDataPath, keypair))) {
+        throw new IdentityChangedError(E2EE_KEY_UNAVAILABLE_GUIDANCE)
+      }
       signal.throwIfAborted()
       options.assertRunning?.()
+      validated = true
     } catch (error) {
       // Detach listeners that failed to bind so session wiring never retains dead revocation targets.
       this.detachWebSocketWiring?.()
@@ -250,3 +272,5 @@ export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
     return mobileSocketWiring
   }
 }
+
+class IdentityChangedError extends Error {}

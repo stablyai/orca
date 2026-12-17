@@ -1,7 +1,9 @@
 import '../dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { mkdtempSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
 import { OrcaRuntimeService } from '../../orca-runtime'
@@ -65,7 +67,17 @@ describe('update candidate admission fence', () => {
       }
       expect(await connects(direct!)).toBe(false)
 
-      server.openCommittedAdmission()
+      const lock = new DatabaseSync(join(userDataPath, 'orca-runtime.json.lock'))
+      try {
+        lock.exec('BEGIN IMMEDIATE')
+        await expect(server.openCommittedAdmission()).rejects.toThrow(/locked|busy/i)
+        expect(await connects(direct!)).toBe(false)
+        expect(readRuntimeMetadata(userDataPath)).toBeNull()
+      } finally {
+        lock.close()
+      }
+
+      await server.openCommittedAdmission()
       const metadata = readRuntimeMetadata(userDataPath)
       expect(metadata?.runtimeId).toBe(runtime.getRuntimeId())
       const served = await sendRequest(local, {
@@ -77,6 +89,7 @@ describe('update candidate admission fence', () => {
       expect(await connects(direct!)).toBe(true)
     } finally {
       await server.stop()
+      await rm(userDataPath, { recursive: true, force: true })
     }
   })
 })

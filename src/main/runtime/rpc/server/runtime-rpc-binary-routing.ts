@@ -135,9 +135,15 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
 
   // Restored owner pages can be published once discovery and the desktop proxy are live.
   activateDeviceRegistry(): void {
-    if (!this.deviceRegistry) {
+    if (
+      !this.deviceRegistry ||
+      !this.local.metadataOwnershipWatch ||
+      this.stopping ||
+      this.registryActive
+    ) {
       return
     }
+    this.registryActive = true
     this.deviceRegistry.setOnPairedDevicesChanged((change) => {
       if (!change.labelOnly) {
         this.runtime.republishClientHostedBrowserRows()

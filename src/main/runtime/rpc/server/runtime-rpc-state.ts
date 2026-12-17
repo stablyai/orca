@@ -62,6 +62,7 @@ export class RuntimeRpcState {
   protected readonly relayRevokeOutbox: RelayRevokeOutbox
   protected readonly pushUnregisterOutbox: PushUnregisterOutbox
   protected readonly phoneCredentialOutbox: BotSharePhoneCredentialOutbox
+  protected registryActive = false
   protected deviceRegistry: DeviceRegistry | null = null
   protected botShareDevices: BotShareDeviceStore | null = null
   protected e2eeKeypair: E2EEKeypair | null = null
@@ -183,19 +184,6 @@ export class RuntimeRpcState {
       return work()
     }
     return this.local.trackClientRequest(work)
-  }
-
-  /** A fenced candidate accepts no connection: the handshake alone would start client-visible work. */
-  protected webSocketSourceGuardOption(): { sourceGuard?: WebSocketSourceGuard } {
-    const guard = this.webSocketSourceGuard
-    if (!this.local.candidateFenced) {
-      return guard ? { sourceGuard: guard } : {}
-    }
-    return {
-      sourceGuard: {
-        admit: (address) => !this.local.candidateFenced && (guard?.admit(address) ?? true)
-      }
-    }
   }
 
   /** One log per socket wiring: a relay close that lands after stop must not touch a later session's counts. */

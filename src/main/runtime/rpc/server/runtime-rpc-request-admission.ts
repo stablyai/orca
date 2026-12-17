@@ -243,29 +243,31 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcLocalState {
     return errorResponse(id, { runtimeId: this.runtime.getRuntimeId() }, code, message)
   }
 
+  metadataDirty = false
+
   /** Republishes metadata lost to a dead runtime. A fenced candidate has published none, so it starts at commit. */
   watchMetadataOwnership(): void {
     if (this.candidateFenced || this.metadataOwnershipWatch) {
       return
     }
-    this.metadataOwnershipWatch = watchRuntimeMetadataOwnership({
+    const watch = watchRuntimeMetadataOwnership({
       userDataPath: this.userDataPath,
       ownedPid: this.pid,
       ownedRuntimeId: this.runtime.getRuntimeId(),
       pollIntervalMs: this.metadataOwnershipPollMs,
-      republish: (previous) => this.activeTransports.length > 0 && this.writeMetadata(previous),
+      needsRefresh: () => this.metadataDirty,
+      republish: (previous) =>
+        this.metadataOwnershipWatch === watch && this.writeMetadata(previous),
       onReclaim: (previous) => {
         console.warn(
           `[runtime] Reclaimed orca-runtime.json from a dead runtime (pid ${previous?.pid ?? 'none'}); republished pid ${this.pid}.`
         )
       }
     })
+    this.metadataOwnershipWatch = watch
   }
 
-  writeMetadata(expected?: RuntimeMetadataOwner | null): boolean {
-    if (this.candidateFenced) {
-      return false
-    }
+  protected writeMetadata(expected?: RuntimeMetadataOwner | null): boolean {
     const metadata: RuntimeMetadata = {
       runtimeId: this.runtime.getRuntimeId(),
       pid: this.pid,
@@ -273,6 +275,9 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcLocalState {
       authToken: this.authToken,
       startedAt: this.runtime.getStartedAt()
     }
-    return writeRuntimeMetadata(this.userDataPath, metadata, expected)
+    const published = writeRuntimeMetadata(this.userDataPath, metadata, expected)
+    // A sibling now owning discovery also ends our refresh. Reclaim always writes current transports.
+    this.metadataDirty = false
+    return published
   }
 }

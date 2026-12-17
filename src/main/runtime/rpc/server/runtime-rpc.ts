@@ -19,6 +19,7 @@ export type RuntimeRpcClientActivity = {
 
 export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
   private stopWatchingShares: () => void
+  private opening?: Promise<void>
 
   constructor(options: OrcaRuntimeRpcServerOptions, local?: RuntimeRpcLocalServer) {
     super(options, local)
@@ -93,12 +94,21 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
   }
 
   /** Opens a committed update candidate to clients and lets them discover it. */
-  openCommittedAdmission(): void {
-    if (this.local.candidateFenced) {
-      this.local.candidateFenced = false
-      this.local.writeMetadata()
-      this.local.watchMetadataOwnership()
+  async openCommittedAdmission(): Promise<void> {
+    if (!this.local.candidateFenced) {
+      return
     }
+    this.opening ??= this.local
+      .claimMetadata()
+      .then(() => {
+        this.local.candidateFenced = false
+        this.local.watchMetadataOwnership()
+        this.activateDeviceRegistry()
+      })
+      .finally(() => {
+        this.opening = undefined
+      })
+    await this.opening
   }
 
   /** Refuses every later message undispatched; 4410 promises nothing unanswered ran, else 1012. */
@@ -112,6 +122,7 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
   }
 
   async stop({ keepLocal = false } = {}): Promise<void> {
+    this.registryActive = false
     this.deviceRegistry?.setOnPairedDevicesChanged(null)
     this.stopWatchingShares()
     this.mobileDesktopRelay?.dispose()
@@ -145,6 +156,11 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
       // Relay input is fenced before quit; direct auth may still update lastSeen while transports close.
       this.deviceRegistry?.flushPendingLastSeen()
       this.deviceRegistry = null
+      this.wsBoundHost = null
+      this.webSocketSourceGuard = null
+      this.botShareDevices = null
+      this.e2eeKeypair = null
+      this.hostDescriptor = null
       // Direct sockets have closed; relay sockets may still close later, so close() also records who is attached.
       this.clientConnectionLog?.close()
       this.clientConnectionLog = null

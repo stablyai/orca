@@ -3,8 +3,12 @@ import {
   loadHostDescriptor,
   publishHostDescriptor
 } from '../../hosts/platform-probe/host-descriptor'
-import { loadOrCreateE2EEKeypair, type StoredE2EEKeypair } from './pairing/e2ee-keypair'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import {
+  loadOrCreateE2EEKeypair,
+  matchesStoredE2EEKeypair,
+  type StoredE2EEKeypair
+} from './pairing/e2ee-keypair'
+import { isHostQuitPending, isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { ServeNetworkSourceGuardArgs } from './serve-network-source-policy'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
 
@@ -30,7 +34,7 @@ import {
   ensureDaemonSocketDir
 } from '../../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { isBrowserEngineSidecarLaunch } from '../callers/browser-engine-sidecar-launch'
-import { readRuntimeMetadata } from './runtime-metadata'
+import { readRuntimeMetadata, retryMetadataLock } from './runtime-metadata'
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
 
 /** Owns discovery, request limits and the Unix socket or named pipe for the entire session. */
@@ -123,6 +127,16 @@ export class RuntimeRpcLocalServer extends RuntimeRpcRequestAdmission {
     }
   }
 
+  get pairingAllowed(): boolean {
+    return !this.listenerShutdown.signal.aborted && !isHostShuttingDown() && !isHostQuitPending()
+  }
+
+  assertPairingAllowed(): void {
+    if (!this.pairingAllowed) {
+      throw new Error('Runtime RPC server is stopping')
+    }
+  }
+
   async start(prepare: () => Promise<void>): Promise<boolean> {
     if (this.activeTransports.length > 0) {
       return false
@@ -175,7 +189,9 @@ export class RuntimeRpcLocalServer extends RuntimeRpcRequestAdmission {
     try {
       await prepare()
       this.assertRunning()
-      this.writeMetadata()
+      if (!this.candidateFenced) {
+        await this.claimMetadata()
+      }
     } catch (error) {
       await this.stop().catch(() => {})
       throw error
@@ -184,11 +200,36 @@ export class RuntimeRpcLocalServer extends RuntimeRpcRequestAdmission {
     return true
   }
 
-  // Skip contention with a known sibling. The writer rechecks this owner under the lock.
-  refreshMetadata(): void {
+  async claimMetadata(): Promise<void> {
+    const { signal } = this.listenerShutdown
+    if (!this.activeTransports.length) {
+      throw new Error('Cannot publish discovery without a listener')
+    }
+    await retryMetadataLock(async (retry) => {
+      if (
+        (retry || this.candidateFenced) &&
+        this.keypair &&
+        this.transports.some((t) => t.kind === 'websocket') &&
+        !(await matchesStoredE2EEKeypair(this.userDataPath, this.keypair))
+      ) {
+        throw new Error('E2EE identity changed before discovery publication')
+      }
+      signal.throwIfAborted()
+      this.assertPairingAllowed()
+      this.writeMetadata()
+    })
+  }
+
+  publishTransportChange(): void {
+    if (!this.metadataOwnershipWatch || !this.metadataDirty) {
+      return
+    }
+    // Skip contention with a known sibling. The writer rechecks this owner under the lock.
     const current = readRuntimeMetadata(this.userDataPath)
     if (current?.pid === this.pid && current.runtimeId === this.runtime.getRuntimeId()) {
       this.writeMetadata(current)
+    } else {
+      this.metadataDirty = false
     }
   }
 
@@ -197,6 +238,7 @@ export class RuntimeRpcLocalServer extends RuntimeRpcRequestAdmission {
     this.transports.length = 0
     this.metadataOwnershipWatch?.stop()
     this.metadataOwnershipWatch = null
+    this.metadataDirty = false
     this.attachRelayHosts(null)
     this.descriptor = undefined
     publishHostDescriptor(this.runtime.getRuntimeId(), null)

@@ -218,7 +218,8 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
         validatePrerequisites: (prereqArgs) => this.validatePairingOfferPrerequisites(prereqArgs),
         getRelayProvider: () => this.mobileRelayPairingProvider,
         installRelayProvider: this.mobileRelayPairingProviderInstaller,
-        isGenerationCurrent: (gen) => gen === this.mobilePairingOfferGeneration,
+        isGenerationCurrent: (gen) =>
+          this.local.pairingAllowed && gen === this.mobilePairingOfferGeneration,
         getDeviceRegistry: () => this.deviceRegistry,
         getE2EEPublicKey: () => this.getE2EEPublicKey(),
         createDirectOffer: (directArgs) =>

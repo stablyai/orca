@@ -68,7 +68,7 @@ export class RuntimeRpcBotShareDevices extends RuntimeRpcMobileDevices {
 
   /** See `BotShareDevices.isOwnerDevice`. Share devices live in their own store, never this registry. */
   isOwnerDevice(deviceId: string): boolean {
-    const device = this.deviceRegistry?.getDevice(deviceId)
+    const device = this.registryActive && this.deviceRegistry?.getDevice(deviceId)
     return device ? callerScopeOf(device).kind !== 'bot-share' : false
   }
 

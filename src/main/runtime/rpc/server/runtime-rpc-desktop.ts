@@ -82,7 +82,10 @@ export class DesktopRuntimeRpcServer {
       } finally {
         this.startup = undefined
       }
-      throw error
+      // A veto retries startup. An interrupted launch needs no CLI failure dialog.
+      if (this.stopping || !this.deferUntilVeto() || hasExplicitListener(this.options)) {
+        throw error
+      }
     })
     this.started.resolve()
     return this.startup
@@ -96,7 +99,7 @@ export class DesktopRuntimeRpcServer {
           await this.ensurePairing()
           return
         } catch (error) {
-          this.local.assertRunning()
+          this.assertPairingAllowed()
           if (hasExplicitListener(this.options)) {
             throw error
           }
@@ -128,6 +131,7 @@ export class DesktopRuntimeRpcServer {
     this.demanded = true
     this.assertPairingAllowed()
     if (this.server) {
+      this.server.retryPendingMetadata()
       return this.server
     }
     this.loading ??= this.load().finally(() => {
@@ -160,11 +164,7 @@ export class DesktopRuntimeRpcServer {
       return server
     }
     if (server.getWebSocketEndpoint()) {
-      try {
-        this.local.refreshMetadata()
-      } catch (error) {
-        console.error('[runtime] Failed to publish WebSocket endpoint:', error)
-      }
+      server.refreshMetadata()
     }
     server.activateDeviceRegistry()
     this.notifyReady()
@@ -180,7 +180,13 @@ export class DesktopRuntimeRpcServer {
       if (this.stopping || isHostShuttingDown() || this.deferUntilVeto()) {
         return
       }
-      this.ready.shift()!(this.server)
+      const report = (error: unknown) =>
+        console.error('[runtime] Pairing readiness observer failed:', error)
+      try {
+        void Promise.resolve(this.ready.shift()!(this.server)).catch(report)
+      } catch (error) {
+        report(error)
+      }
     }
   }
 
@@ -192,11 +198,13 @@ export class DesktopRuntimeRpcServer {
     if (this.resuming !== veto) {
       this.resuming = veto
       void veto.then(async () => {
-        await this.loading?.catch(() => {})
+        await Promise.allSettled([this.startup, this.loading])
         if (this.stopping || isHostShuttingDown()) {
           return
         }
-        if (this.server) {
+        if (!this.localReady) {
+          await this.start().catch((error) => console.warn('[runtime] RPC resume failed:', error))
+        } else if (this.server) {
           this.notifyReady()
         } else if (this.demanded) {
           await this.pairing().catch((error) =>

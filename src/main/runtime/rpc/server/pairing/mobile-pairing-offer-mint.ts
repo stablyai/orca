@@ -124,6 +124,9 @@ export async function mintAutomaticMobilePairingOffer(
     // Bounded: the install waits for the persisted proxy, which has no time limit of its own.
     await withTimeout(host.installRelayProvider(), RELAY_PROVIDER_INSTALL_WAIT_MS, undefined)
   }
+  if (!host.isGenerationCurrent(generation)) {
+    return host.superseded()
+  }
   const relayProvider = host.getRelayProvider()
   if (!relayProvider) {
     return relayMintFailed({

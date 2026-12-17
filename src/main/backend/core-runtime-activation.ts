@@ -292,7 +292,7 @@ export async function activateBackendRuntime(
       boundEndpoint: rpc.getWebSocketEndpoint()
     })
   )
-  rpc.openCommittedAdmission()
+  await rpc.openCommittedAdmission()
   await agentHookServer.openHeldIngress()
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
   void import('../workspaces/removal/worktree-trash')

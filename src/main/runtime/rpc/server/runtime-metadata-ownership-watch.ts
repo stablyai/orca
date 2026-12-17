@@ -19,6 +19,7 @@ export type RuntimeMetadataOwnershipWatchOptions = {
   ownedPid: number
   ownedRuntimeId: string
   republish: (previous: RuntimeMetadata | null) => boolean
+  needsRefresh: () => boolean
   pollIntervalMs?: number
   isProcessRunning?: (pid: number) => boolean
   onReclaim?: (previous: RuntimeMetadata | null) => void
@@ -50,13 +51,17 @@ export function watchRuntimeMetadataOwnership(
   let inFlight: Promise<void> | null = null
   const runCheck = async (): Promise<void> => {
     const current = await tryReadRuntimeMetadata(options.userDataPath)
+    const refresh =
+      current?.pid === options.ownedPid && current.runtimeId === options.ownedRuntimeId
     if (
-      !shouldReclaimRuntimeMetadata(
-        current,
-        options.ownedPid,
-        options.ownedRuntimeId,
-        isProcessRunning
-      )
+      refresh
+        ? !options.needsRefresh()
+        : !shouldReclaimRuntimeMetadata(
+            current,
+            options.ownedPid,
+            options.ownedRuntimeId,
+            isProcessRunning
+          )
     ) {
       return
     }
@@ -69,7 +74,9 @@ export function watchRuntimeMetadataOwnership(
       console.error('[runtime] Failed to reclaim runtime metadata ownership:', error)
       return
     }
-    options.onReclaim?.(current)
+    if (!refresh) {
+      options.onReclaim?.(current)
+    }
   }
   // Serialize off-thread reads so slow volumes cannot stack poll ticks.
   const check = (): Promise<void> => {

@@ -1,9 +1,45 @@
 import { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { writeWsFallbackPort } from '../transports/websocket/ws-fallback-port-store'
+import { retryMetadataLock } from './runtime-metadata'
 import { RuntimeRpcWebSocketLifecycle } from './runtime-rpc-websocket-lifecycle'
 import { WS_BIND_HOST_ALL_INTERFACES, WS_BIND_HOST_LOOPBACK } from './runtime-rpc-pairing-types'
 
 export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
+  private refreshing = false
+
+  // Serve immediately, even when the writer lock is busy. The watch repairs longer outages.
+  refreshMetadata(): void {
+    this.local.metadataDirty = true
+    this.retryPendingMetadata()
+  }
+
+  retryPendingMetadata(): void {
+    if (!this.local.metadataDirty || this.stopping) {
+      return
+    }
+    if (this.refreshing) {
+      try {
+        this.local.publishTransportChange()
+      } catch {
+        // The existing retry will publish the latest endpoint.
+      }
+      return
+    }
+    const { signal } = this.local.listenerShutdown
+    this.refreshing = true
+    void retryMetadataLock(() => {
+      if (!signal.aborted && !this.stopping) {
+        this.local.publishTransportChange()
+      }
+    })
+      .catch((error) => {
+        console.error('[runtime] Failed to refresh runtime discovery:', error)
+      })
+      .finally(() => {
+        this.refreshing = false
+      })
+  }
+
   // Advertise addresses the widened listener will answer, not its current loopback bind.
   getNetworkExposureBindHost(): string {
     return this.pinnedBindHost ?? WS_BIND_HOST_ALL_INTERFACES
@@ -16,6 +52,7 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
 
   // LAN opt-in rebinds loopback and disconnects local clients; reuse their already-issued port so all endpoints can reconnect (STA-2370).
   async ensureNetworkExposure(): Promise<void> {
+    this.retryPendingMetadata()
     // A pinned bind is the operator's exposure choice: never widen it; offers advertise only what it answers.
     if (this.pinnedBindHost) {
       return
@@ -27,6 +64,7 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
     ) {
       return
     }
+    this.local.assertPairingAllowed()
     // Coalesce pairing rebinds or competing stop/start races can strand the listener on another port.
     if (!this.networkExposurePromise) {
       this.networkExposurePromise = this.widenWebSocketBind().finally(() => {
@@ -52,6 +90,7 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
       await current.stop()
       widened = await this.startWebSocketTransport({
         host: WS_BIND_HOST_ALL_INTERFACES,
+        assertRunning: () => this.local.assertPairingAllowed(),
         port: previousPort,
         preferPinnedPort: true
       })
@@ -75,7 +114,6 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
       if (this.wsPort !== 0 && widened.transport.resolvedPort !== this.wsPort) {
         writeWsFallbackPort(this.userDataPath, widened.transport.resolvedPort)
       }
-      this.local.refreshMetadata()
     } catch (persistError) {
       // Persistence failure cannot undo an already-live tracked listener; in-memory endpoint is valid.
       console.error(
@@ -83,6 +121,7 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
         persistError
       )
     }
+    this.refreshMetadata()
   }
 
   // Restore a failed widen's loopback listener; retain loopback bound-host state for later exposure retry.
@@ -109,11 +148,7 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
         this.transports.splice(metaIndex, 1)
       }
       this.wsBoundHost = null
-      try {
-        this.local.refreshMetadata()
-      } catch {
-        // Metadata already describes the removed listener; no further recovery needed.
-      }
+      this.refreshMetadata()
       return
     }
     // Track restored loopback before persistence so write failure cannot orphan a live listener.
@@ -122,14 +157,6 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
     if (metaIndex !== -1) {
       this.transports[metaIndex] = { kind: 'websocket', endpoint: restored.endpoint }
     }
-    try {
-      this.local.refreshMetadata()
-    } catch (persistError) {
-      // Keep serving through persistence failure; loopback is already live and tracked.
-      console.error(
-        '[runtime] Restored loopback WebSocket listener but failed to persist metadata:',
-        persistError
-      )
-    }
+    this.refreshMetadata()
   }
 }

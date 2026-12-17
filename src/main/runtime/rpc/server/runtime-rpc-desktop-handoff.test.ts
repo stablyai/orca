@@ -146,7 +146,7 @@ it.each(['startup', 'late pairing'])(
       expect(candidate?.getBoundWebSocketHost()).toBeNull()
       expect(desktop.current).toBeUndefined()
       if (phase === 'startup') {
-        clearRuntimeMetadataIfOwned(userDataPath, process.pid, runtime.getRuntimeId())
+        await clearRuntimeMetadataIfOwned(userDataPath, process.pid, runtime.getRuntimeId())
         const stopped = createRuntimeTransportMetadata(
           userDataPath,
           process.pid,
@@ -172,7 +172,7 @@ it.each(['startup', 'late pairing'])(
   }
 )
 
-it.each(['desktop', 'orcad'])(
+it.each(['desktop', 'orcad', 'candidate'])(
   'publishes restored owner pages only for a committed, live %s session',
   async (mode) => {
     const userDataPath = await mkdtemp(join(tmpdir(), 'orca-rpc-'))
@@ -196,7 +196,7 @@ it.each(['desktop', 'orcad'])(
     const server =
       mode === 'desktop'
         ? new DesktopRuntimeRpcServer(options, null, () => {})
-        : new OrcaRuntimeRpcServer(options)
+        : new OrcaRuntimeRpcServer({ ...options, fenceUntilCommitted: mode === 'candidate' })
     try {
       rehydrateClientHostedBrowserPages(getRuntimeBrowserPageRegistry(runtime), {
         now: () => 1000,
@@ -226,16 +226,25 @@ it.each(['desktop', 'orcad'])(
         ]
       })
       expect(runtime.listClientHostedBrowserRows()).toEqual([])
-      const lock = new DatabaseSync(join(userDataPath, 'orca-runtime.json.lock'))
-      try {
-        lock.exec('BEGIN IMMEDIATE')
-        await expect(server.start()).rejects.toThrow(/locked|busy/i)
+      const off = runtime.onBotShareHostKeyReady(() => runtime.republishClientHostedBrowserRows())
+      if (mode === 'candidate' && server instanceof OrcaRuntimeRpcServer) {
+        await server.start()
         expect(events).toEqual([])
         expect(runtime.listClientHostedBrowserRows()).toEqual([])
-      } finally {
-        lock.close()
+        await server.openCommittedAdmission()
+      } else {
+        const lock = new DatabaseSync(join(userDataPath, 'orca-runtime.json.lock'))
+        try {
+          lock.exec('BEGIN IMMEDIATE')
+          await expect(server.start()).rejects.toThrow(/locked|busy/i)
+          expect(events).toEqual([])
+          expect(runtime.listClientHostedBrowserRows()).toEqual([])
+        } finally {
+          lock.close()
+        }
+        await server.start()
       }
-      await server.start()
+      off()
       const active = server instanceof DesktopRuntimeRpcServer ? await server.pairing() : server
       expect(active.getWebSocketEndpoint()).toBeTruthy()
       expect(events).toMatchObject([
