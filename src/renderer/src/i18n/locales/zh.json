@@ -3816,6 +3816,24 @@
       }
     },
     "components": {
+      "sshContainer": {
+        "example": "/workspace",
+        "title": "连接远程容器…",
+        "loading": "正在加载容器…",
+        "empty": "没有运行中的容器",
+        "choose": "选择容器",
+        "refresh": "刷新",
+        "user": "用户（可选）",
+        "path": "工作目录",
+        "install": "如缺少 Orca Server，从 GitHub 下载并安装到此容器",
+        "cancel": "取消",
+        "connect": "连接",
+        "starting": "正在启动容器内服务…",
+        "pair": "正在配对…",
+        "failed": "配对失败，请检查服务版本和 SSH 连接。",
+        "folder": "已连接，但无法添加项目。",
+        "done": "已添加容器项目"
+      },
       "railPage": {
         "closeSearch": "关闭搜索"
       },

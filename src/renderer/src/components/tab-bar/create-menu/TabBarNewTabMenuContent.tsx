@@ -2,6 +2,7 @@ import React from 'react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { ProjectedAgentMenuItems } from '../../agent/launch-menu/AgentMenuItems'
 import { OpenAgentSettingsMenuItem } from '../../agent/launch-menu/OpenAgentSettingsMenuItem'
+import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
 import { TabBarAgentPickerEntry } from '../create-entry/TabBarAgentPickerEntry'
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from '../model/use-tab-bar-runtime-model'
@@ -160,6 +161,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
   }
 
   const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null
+  const settingsHost = useWorktreeRuntimeTarget(worktreeId)
   const workspaceTabs = botOffers?.workspaceTabs ?? 'all'
 
   return (
@@ -234,7 +236,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
         <>
           <DropdownMenuSeparator />
           {bot ? (
-            <OpenAgentSettingsMenuItem variant="create" />
+            <OpenAgentSettingsMenuItem variant="create" host={settingsHost} />
           ) : (
             <ProjectedAgentMenuItems
               model={agentMenu}

@@ -4900,6 +4900,24 @@
       }
     },
     "components": {
+      "sshContainer": {
+        "example": "/workspace",
+        "title": "Connect to remote container…",
+        "loading": "Loading containers…",
+        "empty": "No running containers",
+        "choose": "Select a container",
+        "refresh": "Refresh",
+        "user": "User (optional)",
+        "path": "Working directory",
+        "install": "Download and install Orca Server from GitHub in this container if missing",
+        "cancel": "Cancel",
+        "connect": "Connect",
+        "starting": "Starting container service…",
+        "pair": "Pairing…",
+        "failed": "Pairing failed. Check the server version and SSH connection.",
+        "folder": "Connected, but the project could not be added.",
+        "done": "Container project added"
+      },
       "railPage": {
         "closeSearch": "Close search"
       },
