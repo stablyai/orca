@@ -22,6 +22,7 @@ import {
 } from '@/store/slices/workspace-attention/workspace-live-markers'
 import type { WorkspaceAttentionSet } from '@/store/slices/workspace-attention/workspace-attention-contract'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type {
   PublishedTab,
@@ -160,10 +161,11 @@ function layoutHoldsMarker(
 /** Whether the store holds a marker on a tab no layout this window has lays out, nor the store draws. */
 function holdsUnplacedMarker(state: AppState, cache: WorkspaceLayoutCache): boolean {
   const tabs = Object.values(cache).flatMap((layout) => layout.tabs.flatMap(markerTabsOf))
-  // What the store draws from any source, a paired server's too, sits in its own workspace.
+  // What the store draws of this window's own workspaces from any source, a paired server's too,
+  // sits in its own workspace.
   for (const workspaceId of new Set([
-    ...Object.keys(state.tabsByWorktree),
-    ...Object.keys(state.unifiedTabsByWorktree)
+    ...ownWorkspaceKeys(state.tabsByWorktree),
+    ...ownWorkspaceKeys(state.unifiedTabsByWorktree)
   ])) {
     tabs.push(...workspaceMarkerTabs(state, workspaceId))
   }
