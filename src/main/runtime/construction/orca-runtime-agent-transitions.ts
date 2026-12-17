@@ -16,7 +16,7 @@ import { botsCloudClient } from '../../connector-cloud/bots-cloud-client'
 import type { ConnectorCloudFeature } from '../../../shared/connectors/connector-cloud-contract'
 import { cloudTriggerPeopleSearch } from '../../automations/bot-trigger-people'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
-import { installExternalConversations } from '../../external-conversations/external-conversations-install'
+import { deferredExternalConversations } from './deferred-external-conversations'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -118,7 +118,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     markApprovalReported: (approvalId) => this.terminalWorkerApprovals.markReported(approvalId)
   })
 
-  private readonly externalConversations = installExternalConversations(this.store, this)
+  private readonly externalConversations = deferredExternalConversations(this.store, this)
 
   // The sidebar feed's activity facts already announce row changes when it is on.
   private readonly worktreeRowsChanges = ORCA_SIDEBAR_INPUTS_IS_MAIN
@@ -128,6 +128,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   protected override hasOpenApproval(paneKey?: string): boolean {
     return this.terminalWorkerApprovals.hasOpenApproval(paneKey)
   }
+  readonly reconcileHydratedTerminalLimit = (k: string): void =>
+    this.terminalUsageLimit.reconcileHydratedPane(k)
 
   protected onTitleAgentStatusChanged(): void {
     this.worktreeRowsChanges?.changed()

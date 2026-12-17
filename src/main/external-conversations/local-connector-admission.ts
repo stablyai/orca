@@ -4,6 +4,7 @@ import type { ConnectorStartInput, ConversationKey, Delivery } from './external-
 import { botMemberSource, type Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
+import { botPausedSentence } from '../../shared/connectors/connector-failure-copy'
 
 export type LocalConnectorContextLine = {
   userId: string
@@ -34,10 +35,30 @@ export function localSenderRole(
     return 'owner'
   }
   return bot.members.some(
-    (m) => botMemberSource(m) === source && m.id === sender && m.workspaceId === workspaceId
+    (m) =>
+      botMemberSource(m) === source &&
+      m.kind !== 'group' &&
+      m.id === sender &&
+      m.workspaceId === workspaceId
   )
     ? 'member'
     : null
+}
+
+/** Whether `chatId` is explicitly listed as an allowed group on this connector workspace. */
+export function localGroupAllowed(
+  bot: Pick<Bot, 'members'>,
+  source: ConnectorSource,
+  workspaceId: string,
+  chatId: string
+): boolean {
+  return bot.members.some(
+    (m) =>
+      botMemberSource(m) === source &&
+      m.kind === 'group' &&
+      m.id === chatId &&
+      m.workspaceId === workspaceId
+  )
 }
 
 export async function deliverLocalMessage(
@@ -46,7 +67,8 @@ export async function deliverLocalMessage(
   key: ConversationKey,
   id: string,
   input: ConnectorStartInput,
-  newThread = false
+  newThread = false,
+  rebuildOnReset?: () => Promise<ConnectorStartInput>
 ): Promise<Delivery> {
   const existing = !newThread ? seam.linkedChat?.(key, input.target.botId) : null
   // A DM link still bound to the bot's Chat moves to its own chat via seam.start (botChatFor).
@@ -66,6 +88,8 @@ export async function deliverLocalMessage(
         throw error
       }
     }
+    const fresh = rebuildOnReset ? await rebuildOnReset() : input
+    return (await seam.start(host, key, id, fresh)).initial
   }
   return (await seam.start(host, key, id, input)).initial
 }
@@ -79,4 +103,25 @@ export function canActOnLocalConversation(
   sender: string
 ): boolean {
   return localSenderRole(bot, source, workspaceId, owner, sender) !== null
+}
+
+/** What a sender the bot won't answer is told: a paused bot says so to whoever may ask it, as
+ *  Slack does; anyone else learns who can ask. Its connector drops the message either way. */
+export function localTurnAwayNotice(
+  bot: Pick<Bot, 'name' | 'paused'>,
+  role: 'owner' | 'member' | null
+): string | null {
+  if (bot.paused) {
+    return role && botPausedSentence(bot.name, role === 'owner')
+  }
+  return `Only the owner or invited people can ask ${bot.name}.`
+}
+
+/** At most one notice per key an hour; true when this one may go out. */
+export function takeLocalNotice(sentAt: Map<string, number>, key: string, now: number): boolean {
+  if ((sentAt.get(key) ?? -Infinity) + 3_600_000 > now) {
+    return false
+  }
+  sentAt.set(key, now)
+  return true
 }

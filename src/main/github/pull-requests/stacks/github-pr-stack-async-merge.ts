@@ -91,8 +91,7 @@ export async function mergeGitHubPRStack(args: {
   try {
     const { stdout } = await runStackMergeCommand(command, {
       ...args.ghOptions,
-      ...githubHostExecOptions(args.repository),
-      env: { ...process.env, GH_PROMPT_DISABLED: '1' }
+      ...githubHostExecOptions(args.repository)
     })
     submitted = parseResponse(stdout)
   } catch (error) {
