@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import type React from 'react'
+import { worktreeOwnerIdentity } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { useWorktreeListKeyboardNavigation } from '../navigation/use-keyboard'
 import { resolveSidebarWorkspaceDeleteIntent } from '../navigation/sidebar-workspace-delete'
 import {
@@ -45,15 +46,22 @@ export function useWorktreeViewportKeyboardNavigation(args: {
     },
     [resetDeleteOnBlur]
   )
+  const selectedParent =
+    props.focusedWorktree ??
+    (props.selectedWorktrees.length === 1 ? props.selectedWorktrees[0] : null)
   const containerProps = useMemo(
     () => ({
+      'data-selected-worktree-id': selectedParent?.id,
+      'data-selected-worktree-owner': selectedParent
+        ? worktreeOwnerIdentity(selectedParent)
+        : undefined,
       onKeyDown: handleContainerKeyDown,
       onKeyUp: handleContainerKeyUp,
       onFocus: handleSidebarListFocus,
       onBlur: handleContainerBlur,
       onPointerDownCapture: handleSidebarListPointerDownCapture
     }),
-    [handleContainerKeyDown, handleContainerKeyUp, handleContainerBlur]
+    [selectedParent, handleContainerKeyDown, handleContainerKeyUp, handleContainerBlur]
   )
   return {
     containerProps,

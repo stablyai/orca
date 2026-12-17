@@ -37,6 +37,14 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'workspace.createChild',
+    title: 'Create child worktree',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['global', 'worktree', 'create', 'child', 'parent', 'new workspace'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'sidebar.projects.toggleCollapse',
     title: 'Collapse / Expand All Projects',
     group: 'Global',

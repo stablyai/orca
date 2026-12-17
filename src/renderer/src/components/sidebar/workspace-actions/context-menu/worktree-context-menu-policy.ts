@@ -1,3 +1,6 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
+import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
 import { createContext } from 'react'
 import {
   requestVirtualizedScrollAnchorRecord,
@@ -143,6 +146,37 @@ export function canCreateChildWorktree(args: {
     !args.folderWorkspaceId &&
     !args.worktree.isArchived
   )
+}
+
+export function resolveChildWorktreeRepository(
+  repos: readonly Repo[],
+  worktree: Worktree,
+  folderWorkspaceId: string | null
+): Repo | null {
+  const repo = resolveReviewRepository(repos, {
+    ...worktree,
+    // Unstamped clicked rows are local, regardless of the active workspace's owner.
+    hostId:
+      worktree.hostId ??
+      (worktree.runtimeOwnerEnvironmentId?.trim() ? undefined : LOCAL_EXECUTION_HOST_ID)
+  })
+  return canCreateChildWorktree({ repo, worktree, folderWorkspaceId }) ? repo : null
+}
+
+export function getChildWorktreeComposerData(
+  state: Pick<AppState, 'repos' | 'projectHostSetups'>,
+  worktree: Worktree,
+  folderWorkspaceId: string | null
+) {
+  const repo = resolveChildWorktreeRepository(state.repos, worktree, folderWorkspaceId)
+  if (!repo) {
+    return null
+  }
+  return {
+    initialRepoId: repo.id,
+    initialWorkspaceTarget: getRepoWorkspaceCreationTargetHint(repo, state.projectHostSetups),
+    initialParentWorktreeId: worktree.id
+  }
 }
 
 export function getWorktreeParentPickerAnchor(
