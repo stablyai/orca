@@ -14,7 +14,7 @@ import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeLifecycle } from './bot-home-lifecycle'
-export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
+import type { ChatStatusLineHost } from './bot-chat-status-line'
 import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 export { requireStructuredHost } from './bot-structured-host'
 import {
@@ -54,7 +54,8 @@ import { supportedStructuredSeedOptions } from '../runtime/agent-session/install
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
   QueuedCarryHost &
-  BotSessionTabHost
+  BotSessionTabHost &
+  ChatStatusLineHost
 
 export type BotChatDependencies = {
   bots: Pick<BotController, 'list' | 'setHome'>
@@ -161,9 +162,8 @@ export function botChatSessions(deps: BotChatDependencies) {
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const key = sessionLockKey(botId, botHomeRootOf(host)(replaced))
-      const saved = await runKeyedSerializedOperation(queues, key, () =>
-        adopt(host, bot, of, replaced, next)
-      )
+      const adoptHome = () => adopt(host, bot, of, replaced, next)
+      const saved = await runKeyedSerializedOperation(queues, key, adoptHome)
       if (saved) {
         await shown(host, saved, of, next)
       }
