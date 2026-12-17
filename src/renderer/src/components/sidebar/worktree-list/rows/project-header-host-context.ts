@@ -177,13 +177,24 @@ export function getProjectHeaderHostSummaries(args: {
     if (row.type !== 'header' || row.icon.kind !== 'project' || !row.repo) {
       continue
     }
-    if (!row.hostRepos || row.hostRepos.size <= 1) {
+    const hostIds = new Set<ExecutionHostId>()
+    for (const hostId of row.hostWorktreeCounts?.keys() ?? []) {
+      hostIds.add(hostId)
+    }
+    for (const hostId of row.hostWorktreeIds?.keys() ?? []) {
+      hostIds.add(hostId)
+    }
+    for (const hostId of row.hostRepos?.keys() ?? []) {
+      hostIds.add(hostId)
+    }
+    if (hostIds.size <= 1) {
       continue
     }
     const byHost = new Map<ExecutionHostId, ProjectHeaderHostSummaryEntry>()
-    for (const rawHostId of row.hostRepos.keys()) {
+    for (const rawHostId of hostIds) {
       const hostId = canonicalHostId(rawHostId)
-      const count = row.hostWorktreeCounts?.get(rawHostId) ?? 0
+      const count =
+        row.hostWorktreeCounts?.get(rawHostId) ?? row.hostWorktreeIds?.get(rawHostId)?.length ?? 0
       const existing = byHost.get(hostId)
       if (existing) {
         existing.count += count

@@ -119,7 +119,14 @@ export function scopeHostSectionCollapse(args: {
         (row.hostWorktreeCounts?.size === 1
           ? row.hostWorktreeCounts.keys().next().value
           : undefined)
-      const collapseKey = hostId ? getHostSectionCollapseKey(row.key, hostId) : row.key
+      const scopedCollapseKey = hostId ? getHostSectionCollapseKey(row.key, hostId) : row.key
+      // Why: header read/toggle must use whichever key actually hides the lane (scoped or inherited).
+      const inheritedUnscoped =
+        hostId !== undefined &&
+        scopedCollapseKey !== row.key &&
+        !args.collapsedGroups.has(scopedCollapseKey) &&
+        args.collapsedGroups.has(row.key)
+      const collapseKey = inheritedUnscoped ? row.key : scopedCollapseKey
       sectionCollapsed = hostId
         ? isHostSectionCollapsed(args.collapsedGroups, row.key, hostId)
         : args.collapsedGroups.has(collapseKey)
