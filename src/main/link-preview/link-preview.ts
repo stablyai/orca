@@ -113,11 +113,14 @@ function clearCachesOnProxyChange(): void {
   }
   lastProxyUrl = proxyUrl
   lastProxyBypass = proxyBypass
-  for (const cache of [pageCache, imageCache]) {
-    clearExpiryTimer(cache)
-    cache.entries.clear()
-    cache.bytes = 0
-  }
+  clearCache(pageCache)
+  clearCache(imageCache)
+}
+
+function clearCache<T>(cache: Cache<T>): void {
+  clearExpiryTimer(cache)
+  cache.entries.clear()
+  cache.bytes = 0
 }
 
 function removeCacheEntry<T>(cache: Cache<T>, key: string): void {
