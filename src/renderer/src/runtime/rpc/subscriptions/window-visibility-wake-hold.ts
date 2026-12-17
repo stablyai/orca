@@ -10,7 +10,7 @@ export type WakeableWindowVisibilitySubscriptionParking = WindowVisibilitySubscr
 export type WindowVisibilityWakes = {
   /** Held specs stay live through a park; their hold's end parks them. */
   isHeld: (index: number) => boolean
-  wake: (specIndexes: readonly number[], holdMs: number) => void
+  wake: (specIndexes: readonly number[], holdMs: number, worktreeId?: string) => void
   clear: () => void
 }
 
@@ -44,13 +44,20 @@ export function createWindowVisibilityWakes(deps: {
   }
   return {
     isHeld: (index) => holds.has(index),
-    wake: (specIndexes, holdMs) => {
+    wake: (specIndexes, holdMs, worktreeId) => {
       if (!deps.canWake()) {
         return
       }
       const woken = specIndexes.filter((index) => deps.entries[index] !== undefined)
+      const promote = woken.some((index) => {
+        const scope = deps.entries[index].wakeWorktreeId
+        return scope && scope !== worktreeId
+      })
       for (const index of woken) {
         hold(index, holdMs)
+        if (promote && deps.entries[index].wakeWorktreeId) {
+          deps.stop(index)
+        }
       }
       const restarting = woken.filter((index) => !deps.entries[index].desired)
       if (restarting.length === 0) {
@@ -58,11 +65,14 @@ export function createWindowVisibilityWakes(deps: {
       }
       // Only these specs resume; every other host's stream stays exactly as parked.
       const visibilityGeneration = deps.visibilityGeneration()
-      deps.onVisibilityResume?.({ visibilityGeneration, restartingSpecIndexes: restarting })
+      if (promote || !worktreeId) {
+        deps.onVisibilityResume?.({ visibilityGeneration, restartingSpecIndexes: restarting })
+      }
       for (const index of restarting) {
         const entry = deps.entries[index]
         entry.visibilityGeneration = visibilityGeneration
         entry.background = true
+        entry.wakeWorktreeId = promote ? undefined : worktreeId
         entry.wakeHiddenSinceMs = deps.hiddenSinceMs()
         entry.desired = true
         deps.start(index)

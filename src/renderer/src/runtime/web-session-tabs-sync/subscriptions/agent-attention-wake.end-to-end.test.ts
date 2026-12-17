@@ -264,4 +264,55 @@ describe('agent attention while the window is minimized', () => {
       dispose()
     }
   )
+  it('applies a scoped wake once and fences it after promotion to a visible inventory', async () => {
+    const dispose = await minimizedAfter()
+    const alert = (noticeId: string, previousNoticeId?: string) =>
+      emitRuntimeClientWindowEvent(ENV_ID, {
+        type: 'terminalAgentAttention',
+        worktreeId: WT,
+        noticeId,
+        previousNoticeId
+      })
+    alert('first')
+    await vi.advanceTimersByTimeAsync(0)
+    inventory(mirrorStreams()[1]!, 2, surface({ state: 'working' }))
+    await vi.advanceTimersByTimeAsync(10_000)
+    observe.mockClear()
+    alert('second', 'first')
+    await vi.advanceTimersByTimeAsync(0)
+    const scoped = streams.at(-1)!
+    expect(scoped.args.method).toBe('session.tabs.subscribe')
+    const row = surface({
+      state: 'waiting',
+      toolName: 'AskUserQuestion',
+      stateStartedAt: NOW + 11_000,
+      updatedAt: NOW + 11_000
+    })
+    const snapshot = makeSnapshot([row], { snapshotVersion: 3 })
+    const response = {
+      id: 'scoped',
+      ok: true,
+      result: { type: 'snapshot', ...snapshot },
+      _meta: { runtimeId: RUNTIME_ID }
+    } as const
+    scoped.onResponse(response)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(observe).toHaveBeenCalledTimes(1)
+    expect(observe.mock.calls[0]![0]).not.toHaveProperty('seedOnly')
+    setVisible(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(scoped.closed).toBe(true)
+    inventory(mirrorStreams()[2]!, 3, row)
+    scoped.onResponse({
+      ...response,
+      result: {
+        type: 'updated',
+        ...makeSnapshot([surface({ state: 'blocked' })], { snapshotVersion: 4 })
+      }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(observe).toHaveBeenCalledTimes(1)
+    expect(useAppStore.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('waiting')
+    dispose()
+  })
 })

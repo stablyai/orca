@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   getRegisteredSshState,
   listRegisteredSshTargets
@@ -81,6 +82,7 @@ export const CLIENT_EVENT_METHODS = [
         callerTakesTabList(runtime.bots.list(), list, ctx.callerScope)
       await new Promise<void>((resolve) => {
         const legacyNeedsYou = !tracker && needsLegacyBotCounts(ctx)
+        let previousNoticeId: string | undefined
         let lastBotNotice = Promise.resolve()
         let subscribed = true
         // Mobile discards terminalSideEffects; filter per-OSC batch frames before they cross the relay.
@@ -116,6 +118,14 @@ export const CLIENT_EVENT_METHODS = [
                 .catch((error: unknown) =>
                   console.warn('[bots] sending legacy bot counts failed', error)
                 )
+              return
+            }
+            // A fresh stream or missed notice breaks the chain and requires a full catch-up.
+            if (!tracker && event.type === 'terminalAgentAttention') {
+              const noticeId = randomUUID()
+              const notice = { ...event, noticeId, previousNoticeId }
+              previousNoticeId = noticeId
+              deliver(notice)
               return
             }
             deliver(event)

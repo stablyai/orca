@@ -114,7 +114,12 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
         applySnapshot: (snapshot, censusResponse) => {
           const event = { ...snapshot, type: 'snapshot' as const }
           carryBrowserInitializationReceipt(snapshot, event)
-          handleGlobalSessionEvent({ ...args, event, response: censusResponse })
+          handleGlobalSessionEvent({
+            ...args,
+            wakeHiddenSinceMs: undefined,
+            event,
+            response: censusResponse
+          })
         }
       },
       event.worktree,
@@ -163,11 +168,14 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
             ]
           },
           recovered,
-          event.type !== 'updated' || replayed
+          replayed
             ? false
             : args.wakeHiddenSinceMs !== undefined
-              ? { wakeHiddenSinceMs: args.wakeHiddenSinceMs, live: true }
-              : true
+              ? {
+                  wakeHiddenSinceMs: args.wakeHiddenSinceMs,
+                  ...(event.type === 'updated' ? { live: true } : {})
+                }
+              : event.type === 'updated'
         )
         coordinator.recordSnapshot(environmentId, recovered, receivedFrame, runtimeId)
       } else {

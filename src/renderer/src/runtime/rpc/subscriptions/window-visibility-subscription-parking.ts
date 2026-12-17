@@ -5,7 +5,7 @@ import {
 } from '@/lib/window-activity/window-park-visibility'
 import {
   clearSubscriptionEntryRetry as clearRetry,
-  clearSubscriptionEntryStart as clearStart,
+  stopSubscriptionEntry,
   createWindowVisibilitySubscriptionEntry,
   unsubscribeSubscriptionEntry as unsubscribeEntry,
   type SubscriptionEntry
@@ -25,6 +25,7 @@ export type WindowVisibilitySubscriptionContext = {
   visibilityGeneration: number
   /** Opened by a wake, not by the user: the host must count neither it nor its end as use. */
   background?: boolean
+  wakeWorktreeId?: string
   /** With `background`: when the window was hidden, so the woken inventory announces only news. */
   wakeHiddenSinceMs?: number
   /** Resubscribe host-ended/error streams on backoff. Transport drops are reconnect replay’s responsibility; lost contact alone is no stream end. */
@@ -135,6 +136,7 @@ export function installWindowVisibilitySubscriptionParking(
       subscription = spec.subscribe(isCurrent, {
         visibilityGeneration: entry.visibilityGeneration,
         background: entry.background,
+        ...(entry.wakeWorktreeId ? { wakeWorktreeId: entry.wakeWorktreeId } : {}),
         ...(entry.background ? { wakeHiddenSinceMs: entry.wakeHiddenSinceMs } : {}),
         ended: () => endEntry(entry, spec, generation)
       })
@@ -191,7 +193,12 @@ export function installWindowVisibilitySubscriptionParking(
 
   const startAll = (isVisibilityResume: boolean): void => {
     // A shown window's streams are the user's again, including ones a wake opened.
-    entries.forEach((entry) => (entry.background = false))
+    entries.forEach((entry, index) => {
+      if (entry.wakeWorktreeId) {
+        stopEntry(index)
+      }
+      entry.background = false
+    })
     const restartingSpecIndexes = entries.flatMap((entry, index) => (entry.desired ? [] : [index]))
     if (isVisibilityResume && restartingSpecIndexes.length > 0) {
       options.onVisibilityResume?.({ visibilityGeneration, restartingSpecIndexes })
@@ -236,12 +243,7 @@ export function installWindowVisibilitySubscriptionParking(
   }
   function stopEntry(index: number): void {
     const entry = entries[index]
-    entry.desired = false
-    entry.generation += 1
-    entry.retryAttempt = 0
-    clearStart(entry)
-    clearRetry(entry)
-    unsubscribeEntry(entry, specs[index])
+    stopSubscriptionEntry(entry, specs[index])
   }
   const stopAll = (keepHeld: boolean): void => {
     entries.forEach((_entry, index) => {
