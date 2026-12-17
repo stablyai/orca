@@ -1,3 +1,5 @@
+import { app } from 'electron'
+import { startHeadlessRuntimeEnvironmentStatus } from '../serve-launch/headless-runtime-environment-status'
 import { placeUnshownLiveTerminalsBestEffort } from '../../runtime/terminal/adoption/unshown-live-terminal-placement'
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { registerHeadlessPtyRuntime } from '../../ipc/pty/register-headless-runtime'
@@ -87,6 +89,7 @@ export async function launchServeMode(
   publishHeadlessRuntimeGraph(runtime)
   // Register SSH before binding RPC so the first paired client sees targets.
   await registerHeadlessServeSshHandlers(state.store!, runtime)
+  app.once('will-quit', startHeadlessRuntimeEnvironmentStatus(state.store!))
   await runtimeRpc.start().catch((error) => {
     console.error('[runtime] Failed to start headless RPC transport:', error)
     throw error
