@@ -10,9 +10,10 @@ import { prepareClaudeLaunchAccount } from './claude-launch-account'
 export async function resolveClaudeStructuredLaunchHome(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
-  recordHome: string
+  recordHome: string,
+  options?: Parameters<typeof prepareClaudeLaunchAccount>[4]
 ): Promise<string> {
-  return (await prepareClaudeLaunchAccount(router, env, recordHome)).home
+  return (await prepareClaudeLaunchAccount(router, env, recordHome, false, options)).home
 }
 
 /** Where the chat last ran; launches follow the selection, so it can differ from the record's home. */

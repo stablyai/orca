@@ -8,12 +8,23 @@ import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supe
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
+export const CLAUDE_CODE_OAUTH_TOKEN_ENV = 'CLAUDE_CODE_OAUTH_TOKEN'
+
+export function hasExplicitClaudeOAuthToken(
+  overlay: Readonly<Record<string, string>> | undefined,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  return Boolean(
+    overlay && readEnvironmentVariable(overlay, CLAUDE_CODE_OAUTH_TOKEN_ENV, platform)?.trim()
+  )
+}
+
 function stripClaudeOAuthToken(
   env: Record<string, string>,
   platform: NodeJS.Platform = process.platform
 ): void {
   for (const key of Object.keys(env)) {
-    if ((platform === 'win32' ? key.toUpperCase() : key) === 'CLAUDE_CODE_OAUTH_TOKEN') {
+    if ((platform === 'win32' ? key.toUpperCase() : key) === CLAUDE_CODE_OAUTH_TOKEN_ENV) {
       delete env[key]
     }
   }
@@ -61,13 +72,7 @@ export async function prepareClaudeLaunchAccount(
   // A managed saved account authenticates from its own CLAUDE_CONFIG_DIR; strip any inherited
   // CLAUDE_CODE_OAUTH_TOKEN so another account's shell token cannot override it, while keeping
   // proxy credentials (ANTHROPIC_BASE_URL / API key) and explicit per-launch overlay tokens intact.
-  if (
-    managed &&
-    !(
-      options?.overlay &&
-      readEnvironmentVariable(options.overlay, 'CLAUDE_CODE_OAUTH_TOKEN', platform)?.trim()
-    )
-  ) {
+  if (managed && !hasExplicitClaudeOAuthToken(options?.overlay, platform)) {
     stripClaudeOAuthToken(env, platform)
   }
   applyClaudeEnvPatch(env, preparation.envPatch, { platform })

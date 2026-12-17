@@ -5,11 +5,16 @@ import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/rout
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import {
+  CLAUDE_CODE_OAUTH_TOKEN_ENV,
   followsDesktopClaudeSelection,
   prepareClaudeLaunchAccount,
   withClaudeLaunchAccountPin
 } from './claude-launch-account'
-import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
+import {
+  claudeLaunchResumesTranscript,
+  resolveClaudeStructuredLaunchHome
+} from './claude-structured-launch-home'
+import { mergeSessionEnvironment } from '../../../runtime/agent-session/environment/structured-session-child-env'
 
 describe('Claude chat resume on a desktop-managed WSL host', () => {
   const savedHome = '/home/wsl/.local/share/orca/claude-profiles/previous/home'
@@ -144,5 +149,35 @@ describe('prepareClaudeLaunchAccount inherited OAuth token isolation', () => {
     )
     expect(systemRecipe.route).toBe('system')
     expect(systemEnv.CLAUDE_CODE_OAUTH_TOKEN).toBe('sk-ant-oat-system')
+  })
+
+  it('forwards explicit overlay tokens through resolveClaudeStructuredLaunchHome and blocks project env tokens when scrubbed', async () => {
+    const namingEnv: Record<string, string> = { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-explicit' }
+    const home = await resolveClaudeStructuredLaunchHome(
+      fakeRouter('profile:acct-b', managedHome),
+      namingEnv,
+      systemHome,
+      { overlay: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-explicit' }, platform: 'linux' }
+    )
+    expect(home).toBe(managedHome)
+    expect(namingEnv.CLAUDE_CODE_OAUTH_TOKEN).toBe('sk-ant-oat-explicit')
+
+    const managedEnv: Record<string, string> = { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-shell' }
+    await prepareClaudeLaunchAccount(
+      fakeRouter('profile:acct-b', managedHome),
+      managedEnv,
+      systemHome,
+      false,
+      { platform: 'linux' }
+    )
+    const merged = mergeSessionEnvironment(
+      { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat-project', PROJECT_VAR: '1' },
+      managedEnv,
+      [CLAUDE_CODE_OAUTH_TOKEN_ENV],
+      'linux'
+    )
+    expect(merged.env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
+    expect(merged.env.PROJECT_VAR).toBe('1')
+    expect(merged.inheritedEnvToDelete).toContain(CLAUDE_CODE_OAUTH_TOKEN_ENV)
   })
 })

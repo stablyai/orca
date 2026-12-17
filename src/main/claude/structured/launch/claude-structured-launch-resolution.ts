@@ -1,7 +1,9 @@
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
+  CLAUDE_CODE_OAUTH_TOKEN_ENV,
   followsDesktopClaudeSelection,
+  hasExplicitClaudeOAuthToken,
   prepareClaudeLaunchAccount,
   withClaudeLaunchAccountPin
 } from './claude-launch-account'
@@ -303,7 +305,12 @@ export function claudeStructuredLaunchPart(
           : {})
       },
       env: withSessionMcpToolsEnv(baseEnv, delivered),
-      inheritedEnvToDelete: refused.envToDelete,
+      inheritedEnvToDelete: [
+        ...refused.envToDelete,
+        ...(accountRecipe.route === 'managed' && !hasExplicitClaudeOAuthToken(sources.overlay)
+          ? [CLAUDE_CODE_OAUTH_TOKEN_ENV]
+          : [])
+      ],
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command
     }
