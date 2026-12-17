@@ -1,4 +1,7 @@
-import { assertProviderSpawnAllowed } from '../startup/quit/host-shutdown-state'
+import {
+  assertProviderSpawnAllowed,
+  getHostDaemonLaunchSignal
+} from '../startup/quit/host-shutdown-state'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { dirname } from 'node:path'
@@ -9,6 +12,7 @@ import { DirectProviderChild } from './direct-provider-child'
 import { LegacyProviderChild } from './legacy-provider-child'
 import { providerOwnershipBootId } from './provider-ownership-journal'
 import { DeferredProviderOwner } from './deferred-provider-owner'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import {
   HOST_COLD_START_BUDGET_MS,
@@ -92,7 +96,12 @@ export function spawnProviderProcess(
       })
     const scopeReady = prepareOwnerScope?.(spec.env)
     if (scopeReady) {
-      const prepared = withTimeout(scopeReady, HOST_COLD_START_BUDGET_MS, undefined)
+      const signal = getHostDaemonLaunchSignal()
+      const prepared = withTimeout(
+        waitForPromiseWithSignal(scopeReady, signal),
+        HOST_COLD_START_BUDGET_MS,
+        undefined
+      )
       const ready = prepared.then(() => undefined)
       const owner = new DeferredProviderOwner(ready)
       const child = new DirectProviderChild(owner, spec, bootId)
@@ -104,6 +113,7 @@ export function spawnProviderProcess(
             owner.fail(new Error('Provider launch canceled'))
             return
           }
+          signal.throwIfAborted()
           assertProviderSpawnAllowed()
           const scoped = scopedOwnerSpec(spec, wrap)
           return launchProviderOwnerOnWorker(

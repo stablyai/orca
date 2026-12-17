@@ -66,7 +66,9 @@ function prepareDesktopOwnerScope(
       canonicalRuntimeDir: null,
       allowPrivateSocket: true
     })
-    return (file, args, childEnv) => wrapProviderOwnerInTerminalScope(file, args, childEnv, scope)
+    return scope
+      ? (file, args, childEnv) => wrapProviderOwnerInTerminalScope(file, args, childEnv, scope)
+      : undefined
   })
 }
 

@@ -34,6 +34,18 @@ async function isSocket(path: string): Promise<boolean> {
   }
 }
 
+async function sharedManagerDir(dir: string | null): Promise<string | null> {
+  if (!dir) {
+    return null
+  }
+  // A private-only socket must not replace a provider's independently selected manager.
+  const [bus, manager] = await Promise.all([
+    isSocket(join(dir, 'bus')),
+    isSocket(join(dir, 'systemd', 'private'))
+  ])
+  return bus && manager ? dir : null
+}
+
 async function resolveStandaloneRuntimeDir(
   env: NodeJS.ProcessEnv,
   canonicalDir: string | null,
@@ -114,8 +126,7 @@ export async function resolveAppProviderOwnerScope(
     find('env'),
     deps.resolveManagerRuntimeDir
       ? deps.resolveManagerRuntimeDir(env, canonicalDir)
-      : canonicalDir &&
-        isSocket(join(canonicalDir, 'systemd', 'private')).then((ok) => (ok ? canonicalDir : null))
+      : sharedManagerDir(canonicalDir)
   ])
   if (!systemdRun || !envBinary || !managerRuntimeDir) {
     return null
@@ -136,20 +147,13 @@ export async function resolveAppProviderOwnerScope(
   }
 }
 
-export type StandaloneAppProviderScopeDeps = {
+export type StandaloneAppProviderScopeDeps = Omit<
+  AppProviderScopeDeps,
+  'readDaemonScopeUnit' | 'sliceExists'
+> & {
   allowPrivateSocket?: boolean
-  platform?: NodeJS.Platform
-  env?: NodeJS.ProcessEnv
-  uid?: number
   pid?: number
-  canonicalRuntimeDir?: string | null
   pathExists?: (path: string) => Promise<boolean>
-  findExecutable?: (name: string) => Promise<string | null>
-  supportsNoExpandEnvironment?: (systemdRun: string) => Promise<boolean | null>
-  resolveManagerRuntimeDir?: (
-    env: NodeJS.ProcessEnv,
-    canonicalDir: string | null
-  ) => Promise<string | null>
   runScopeProbe?: (
     systemdRun: string,
     args: string[],
