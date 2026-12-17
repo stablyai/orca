@@ -1648,6 +1648,15 @@
     "keepAwake": {
       "teamDisabled": "「コンピュータをスリープさせない」はチームによってオフにされています。"
     },
+    "keepScreenOn": {
+      "title": "画面をオンのままにする",
+      "description": "Orca がこのコンピュータをスリープさせない間、画面をオンのままにします。この設定がオフの場合、画面はオフになり、ロックされることがあります。",
+      "descriptionRequired": "このコンピュータは画面がオフになるとスリープすることがあるため、スリープさせない間は Orca が画面をオンのままにします。",
+      "menuDescription": "画面がオフにならないようにします",
+      "menuRequired": "スリープを防ぐにはオンが必要です",
+      "keywordScreen": "画面",
+      "keywordLock": "ロック"
+    },
     "artifacts": {
       "teamDisabled": "アーティファクトの共有はチームによってオフにされています。",
       "hostReadFailed": "{{host}} からアーティファクトの公開設定を読み込めませんでした。",

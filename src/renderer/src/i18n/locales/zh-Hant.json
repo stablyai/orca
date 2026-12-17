@@ -2535,6 +2535,15 @@
     "keepAwake": {
       "teamDisabled": "你的團隊已關閉「保持電腦處於喚醒狀態」。"
     },
+    "keepScreenOn": {
+      "title": "保持螢幕開啟",
+      "description": "Orca 讓此電腦保持喚醒時，螢幕會保持開啟。關閉此設定後，螢幕可以關閉並鎖定。",
+      "descriptionRequired": "此電腦在螢幕關閉後可能會進入睡眠，因此 Orca 讓電腦保持喚醒時也會保持螢幕開啟。",
+      "menuDescription": "不讓螢幕關閉",
+      "menuRequired": "此電腦需要螢幕開啟才能保持喚醒",
+      "keywordScreen": "螢幕",
+      "keywordLock": "鎖定"
+    },
     "artifacts": {
       "teamDisabled": "你的團隊已關閉成品分享。",
       "hostReadFailed": "無法從 {{host}} 載入成品發布設定。",

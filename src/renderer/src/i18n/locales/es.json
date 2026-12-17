@@ -1504,6 +1504,15 @@
     "keepAwake": {
       "teamDisabled": "Tu equipo desactivó «Mantener la computadora activa»."
     },
+    "keepScreenOn": {
+      "title": "Mantener la pantalla encendida",
+      "description": "La pantalla permanece encendida mientras Orca mantiene activa esta computadora. Si desactivas esta opción, la pantalla puede apagarse y bloquearse.",
+      "descriptionRequired": "Esta computadora puede suspenderse cuando se apaga la pantalla, así que Orca la deja encendida siempre que mantiene activa la computadora.",
+      "menuDescription": "No dejar que la pantalla se apague",
+      "menuRequired": "Esta computadora la necesita para seguir activa",
+      "keywordScreen": "pantalla",
+      "keywordLock": "bloqueo"
+    },
     "artifacts": {
       "teamDisabled": "Tu equipo desactivó el uso compartido de artefactos.",
       "hostReadFailed": "No se pudo cargar desde {{host}} la configuración de publicación de artefactos.",

@@ -1981,6 +1981,15 @@
     "keepAwake": {
       "teamDisabled": "你的团队已关闭「保持电脑唤醒」。"
     },
+    "keepScreenOn": {
+      "title": "保持屏幕常亮",
+      "description": "Orca 防止此电脑休眠期间，屏幕保持常亮。关闭此设置后，屏幕可以关闭并锁定。",
+      "descriptionRequired": "此电脑在屏幕关闭后可能会休眠，因此 Orca 在防止电脑休眠时会保持屏幕常亮。",
+      "menuDescription": "不让屏幕关闭",
+      "menuRequired": "此电脑需要屏幕常亮才能不休眠",
+      "keywordScreen": "屏幕",
+      "keywordLock": "锁定"
+    },
     "shareSkills": {
       "hostReadFailed": "无法从 {{host}} 加载技能发布设置。",
       "hostUnsupported": "{{host}} 不支持发布技能。"

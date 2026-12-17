@@ -1480,6 +1480,15 @@
     "keepAwake": {
       "teamDisabled": "팀에서 컴퓨터 절전 방지를 꺼 두었습니다."
     },
+    "keepScreenOn": {
+      "title": "화면 켜 두기",
+      "description": "Orca가 이 컴퓨터의 절전을 방지하는 동안 화면을 켜 둡니다. 이 설정을 끄면 화면이 꺼지고 잠길 수 있습니다.",
+      "descriptionRequired": "이 컴퓨터는 화면이 꺼지면 절전 모드로 전환될 수 있으므로, Orca가 절전을 방지하는 동안 화면을 켜 둡니다.",
+      "menuDescription": "화면이 꺼지지 않게 합니다",
+      "menuRequired": "절전을 방지하려면 켜져 있어야 합니다",
+      "keywordScreen": "화면",
+      "keywordLock": "잠금"
+    },
     "artifacts": {
       "teamDisabled": "팀에서 아티팩트 공유를 꺼 두었습니다.",
       "hostReadFailed": "{{host}}에서 아티팩트 게시 설정을 불러올 수 없습니다.",
