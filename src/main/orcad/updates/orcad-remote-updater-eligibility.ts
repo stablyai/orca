@@ -72,9 +72,10 @@ export async function probeOrcadRemoteStoreWritable(
   }
 }
 
-/** Node base tarballs (`node-tarball`) and `activated-slot` are eligible for supervised updates; `standalone-bun` and `none` are not. */
+/** Node base tarballs, a desktop package's unpacked server (`package-template`) and `activated-slot` are eligible for supervised updates; `standalone-bun` and `none` are not. */
 export type StandaloneOrcadInstallKind =
   | 'node-tarball'
+  | 'package-template'
   | 'activated-slot'
   | 'standalone-bun'
   | 'none'
@@ -98,6 +99,13 @@ export async function classifyStandaloneOrcadInstall(
   const remoteRoot = resolve(join(userDataPath, ORCAD_REMOTE_DIRNAME))
   // The server resolves its own install root through links; the data root keeps its configured spelling.
   const real = (path: string): Promise<string> => realpath(path).catch(() => path)
+  // The package's serve unpacks its server to <data>/orcad-artifacts/<target>/<build>.
+  if (
+    (await real(dirname(parentDir))) ===
+    (await real(resolve(join(userDataPath, 'orcad-artifacts'))))
+  ) {
+    return 'package-template'
+  }
   if ((await real(parentDir)) !== (await real(remoteRoot))) {
     return 'none'
   }
@@ -154,7 +162,7 @@ export type OrcadRemoteUpdaterSetupOptions = {
 
 /**
  * The cheap launch facts an automatic update needs: Linux, a supervisor that performs cutovers,
- * and neither a managed slot nor an AppImage. Nothing heavier may load unless this passes.
+ * and not a managed slot. Nothing heavier may load unless this passes.
  */
 export function orcadRemoteUpdaterLaunchArch(launch: {
   platform: NodeJS.Platform
@@ -162,9 +170,8 @@ export function orcadRemoteUpdaterLaunchArch(launch: {
   supervisorOwned: boolean
   supervised?: boolean
   managed: boolean
-  appImage: boolean
 }): LinuxServerArch | null {
-  return launch.supervisorOwned && !launch.managed && !launch.appImage
+  return launch.supervisorOwned && !launch.managed
     ? asLinuxServerArch(launch.platform, launch.arch)
     : null
 }
@@ -194,7 +201,7 @@ export async function configureOrcadRemoteUpdaterForLaunch(
   try {
     const kind = await classifyStandaloneOrcadInstall(options.installRoot, options.userDataPath)
     if (
-      (kind !== 'node-tarball' && kind !== 'activated-slot') ||
+      (kind !== 'node-tarball' && kind !== 'package-template' && kind !== 'activated-slot') ||
       !(await probeOrcadRemoteStoreWritable(options.userDataPath))
     ) {
       markManualStandalone()
