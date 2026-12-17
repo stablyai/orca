@@ -6,7 +6,8 @@ import type {
 import { writeToDiskSync } from './primary-state-write-sync'
 import {
   markPrimaryStateWriteDurable,
-  markSessionDomainsDurable
+  markSessionDomainsDurable,
+  retireWorkerAuthorityForMissingBundle
 } from './primary-state-write-runtime'
 import { prepareSelectiveProfileStateWrite } from './profile-state-selective-write'
 import type {
@@ -14,7 +15,10 @@ import type {
   CapturedAutomationRunsWrite
 } from '../automation-state/automation-runs-change-tracker'
 import { isAutomationRunsPatchFallbackError } from '../../profile-state/automation-runs/profile-state-automation-runs-patch-codec'
-import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
+import {
+  isMissingWorkerBundleError,
+  profileStateWriterFailureOutcome
+} from '../../profile-state/writer/profile-state-writer-errors'
 
 // Capture intent now; edits made while this operation waits belong to the next write.
 export async function writeProfileStateInWorker(
@@ -91,6 +95,30 @@ export async function writeProfileStateInWorker(
         return writeProfileStateInWorker(context, authority, wholeSessions, false)
       }
       return false
+    }
+    if (isMissingWorkerBundleError(error) && authority.retireToSyncAuthority) {
+      restoreIntent(false)
+      runtime.automationRunsChanges.markReplace()
+      serialization.sessionSaveBaseline.clear()
+      if (!(await retireWorkerAuthorityForMissingBundle(runtime, authority))) {
+        return false
+      }
+      if (runtime.writeGeneration !== generation) {
+        try {
+          if (!(await sealProtectedSecretsBeforeCapture(context))) {
+            if (runtime.writesFrozen) {
+              runtime.profileStateAuthority?.close?.()
+            }
+            return false
+          }
+        } catch (sealError) {
+          if (runtime.writesFrozen || runtime.fatalMutationError) {
+            runtime.profileStateAuthority?.close?.()
+          }
+          throw sealError
+        }
+      }
+      return writeToDiskSync(context, { expectedGeneration: runtime.writeGeneration })
     }
     restoreIntent(profileStateWriterFailureOutcome(error) === 'indeterminate')
     // A failed or indeterminate write leaves the writer's session copy unknown.

@@ -42,6 +42,7 @@ import {
   retireBrowserClientPageAutomation
 } from '../../client-pages/execution/browser-client-page-automation-runtime'
 import {
+  readBrowserClientGuest,
   selectBrowserClientPageRenderer,
   whenBrowserClientPageRendererAvailable
 } from '../../client-pages/renderer/browser-client-page-renderer-runtime'
@@ -125,6 +126,7 @@ const browserClientHosts =
             storageScope: next.storageScope,
             retainNetworkRoute,
             selectRenderer: selectBrowserClientPageRenderer,
+            readGuest: readBrowserClientGuest,
             routeSessions: browserRouteSessionRegistry,
             routeWebContents: browserRouteWebContentsRegistry,
             guestBinding: createBrowserClientPageGuestBinding(browserManager),

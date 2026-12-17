@@ -47,13 +47,11 @@ import {
   runAsWslUserAct
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
-export async function registerFilesystemGitStatusHandlers(
+export function registerFilesystemGitStatusHandlers(
   context: FilesystemHandlerContext,
   ipc: IpcHandleRegistrar = ipcMain
-): Promise<void> {
+): void {
   const { store, gitStatusCancellations } = context
-  const { registerFilesystemGitHistoryHandlers } = await import('./filesystem-git-history-handlers')
-  registerFilesystemGitHistoryHandlers(context, ipc)
   ipc.handle(
     'git:status',
     async (

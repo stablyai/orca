@@ -357,9 +357,13 @@ function MediaDownload({
     )
   }
   if ('error' in state) {
+    const error =
+      state.error === 'File changed during download. Retry the preview'
+        ? t('files.fileMediaPreview.changed', 'File changed during download. Retry the preview')
+        : state.error
     return (
       <MobileLoadErrorState
-        error={state.error}
+        error={error}
         onRetry={state.retryable ? () => setAttempt(attempt + 1) : null}
       />
     )

@@ -1,7 +1,11 @@
 import React, { useState } from 'react'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
-import { SettingsGroupScrollRows } from '@/components/settings/section-layout/SettingsGroup'
+import {
+  SETTINGS_GROUP_BLOCK_CLASS,
+  SettingsGroupInsetList
+} from '@/components/settings/section-layout/SettingsGroup'
 import { GoogleIcon } from '@/components/icons/GoogleIcon'
+import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -71,7 +75,7 @@ function NoApp({
         </p>
       </div>
       {file.error ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-xs text-destructive">
           {file.error}
         </p>
       ) : null}
@@ -169,27 +173,23 @@ function AccountList({
     void signIn.connect(services, account)
   return (
     <div className="space-y-3">
-      <div className="divide-y divide-border rounded-md border border-border">
-        <SettingsGroupScrollRows
-          rowCount={google.accounts.length}
-          label={t('bots.google.title', 'Google')}
-          inset
-          rowsClassName="divide-y divide-border"
-        >
-          {google.accounts.map((account) => (
-            <GoogleAccountRow
-              key={account.email}
-              target={target}
-              google={google}
-              account={account}
-              isDefault={account.email === defaultAccount}
-              nextDefault={nextDefault?.email ?? null}
-              canSetDefault={canAdd}
-              signIn={signInOpens ? connect : null}
-            />
-          ))}
-        </SettingsGroupScrollRows>
-      </div>
+      <SettingsGroupInsetList
+        rowCount={google.accounts.length}
+        label={t('bots.google.title', 'Google')}
+      >
+        {google.accounts.map((account) => (
+          <GoogleAccountRow
+            key={account.email}
+            target={target}
+            google={google}
+            account={account}
+            isDefault={account.email === defaultAccount}
+            nextDefault={nextDefault?.email ?? null}
+            canSetDefault={canAdd}
+            signIn={signInOpens ? connect : null}
+          />
+        ))}
+      </SettingsGroupInsetList>
       {signIn.state.kind === 'waiting' ? (
         <GoogleSignInWaiting
           state={signIn.state}
@@ -282,14 +282,14 @@ export function GoogleAccountSettings({
   let body: React.ReactNode
   if (view.status === 'update-server') {
     body = (
-      <p className="text-sm text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {t('bots.google.updateServer', 'Update this server to connect Google.')}
       </p>
     )
   } else if (view.status === 'failed') {
     body = (
       <div className="flex items-center gap-3">
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">{view.error}</p>
+        <p className="min-w-0 flex-1 text-xs text-muted-foreground">{view.error}</p>
         <Button size="sm" variant="outline" onClick={() => void refreshGoogle(target)}>
           {t('bots.google.retry', 'Try again')}
         </Button>
@@ -305,7 +305,10 @@ export function GoogleAccountSettings({
   return (
     <section
       {...(noApp ? file.dropTarget : {})}
-      className="space-y-3 rounded-md outline-offset-4 data-[dragging=true]:outline-2 data-[dragging=true]:outline-dashed data-[dragging=true]:outline-ring"
+      className={cn(
+        SETTINGS_GROUP_BLOCK_CLASS,
+        'outline-offset-4 data-[dragging=true]:outline-2 data-[dragging=true]:outline-dashed data-[dragging=true]:outline-ring'
+      )}
     >
       {header}
       {body}

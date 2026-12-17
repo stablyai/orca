@@ -1,9 +1,13 @@
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { onAgentCliUpdateFinished } from './agent-cli-update-events'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const {
   expire,
   findOwnAgentCli,
+  getProfileUserDataPath,
   invalidateAgentCliReleaseCache,
   latestAgentCliRelease,
   readAgentCliVersion,
@@ -13,6 +17,7 @@ const {
 } = vi.hoisted(() => ({
   expire: vi.fn(),
   findOwnAgentCli: vi.fn(),
+  getProfileUserDataPath: vi.fn(),
   invalidateAgentCliReleaseCache: vi.fn(),
   latestAgentCliRelease: vi.fn(),
   readAgentCliVersion: vi.fn(),
@@ -25,6 +30,7 @@ vi.mock('@orca/process-host', () => ({
   runProcess,
   spawnProcess: () => ({ pid: 123, once: vi.fn() })
 }))
+vi.mock('../orca-profiles/profile-storage-paths', () => ({ getProfileUserDataPath }))
 vi.mock('./agent-cli-own-install', () => ({ findOwnAgentCli }))
 vi.mock('../agent-launch/preflight/agent-cli-version-probe', () => ({ readAgentCliVersion }))
 // The launcher file stays put while the version behind it changes.
@@ -61,6 +67,9 @@ let update = () => {}
 
 beforeEach(() => {
   vi.resetAllMocks()
+  getProfileUserDataPath.mockImplementation(() => {
+    throw new Error('userData unset')
+  })
   findOwnAgentCli.mockImplementation(async () => cliAt(found))
   readAgentCliVersion.mockImplementation(async ({ program }: { program: string }) => ({
     version: onDisk.get(program) ?? null
@@ -109,31 +118,66 @@ describe('runAgentCliUpdate', () => {
     expect(await runAgentCliUpdate('claude', {})).toEqual({ ok: true })
   })
 
-  it('answers checks asked before and during an update with the updated version', async () => {
-    onDisk = new Map([['/slow/bin/claude', '1.0.0']])
-    found = '/slow/bin/claude'
-    update = () => onDisk.set('/slow/bin/claude', '2.0.0')
-    let lookupStarted = () => {}
-    const started = new Promise<void>((resolve) => {
-      lookupStarted = resolve
-    })
-    let answerLookup = () => {}
-    latestAgentCliRelease.mockImplementationOnce(() => {
-      lookupStarted()
-      return new Promise((resolve) => {
-        answerLookup = () => resolve('2.0.0')
+  it('answers checks while an update runs, and reads its CLI again only once it ends', async () => {
+    findOwnAgentCli.mockImplementation(async (agent) => cliAt(`/gate/${agent}`))
+    onDisk = new Map([
+      ['/gate/codebuddy', '1.0.0'],
+      ['/gate/goose', '1.0.0']
+    ])
+    const both = ['goose', 'codebuddy']
+    const offered = (agent: string) => expect.objectContaining({ agent, installedVersion: '1.0.0' })
+    const holdNextLookup = () => {
+      const asked = Promise.withResolvers<void>()
+      const answer = Promise.withResolvers<string>()
+      latestAgentCliRelease.mockImplementationOnce(() => {
+        asked.resolve()
+        return answer.promise
       })
+      return { asked: asked.promise, answer: () => answer.resolve('2.0.0') }
+    }
+    let finish = () => {}
+    // A failure here must not keep its installer slot from the next test.
+    onTestFinished(() => finish())
+    runProcess.mockImplementation(async () => {
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      onDisk.set('/gate/codebuddy', '2.0.0')
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
     })
 
-    const before = checkAgentCliUpdates({}, ['claude'])
-    await started
-    const run = runAgentCliUpdate('claude', {})
-    const during = checkAgentCliUpdates({}, ['claude'])
-    answerLookup()
+    // The update waits for a read of its CLI that is already out.
+    const first = holdNextLookup()
+    const before = checkAgentCliUpdates({}, ['codebuddy'])
+    await first.asked
+    const run = runAgentCliUpdate('codebuddy', {})
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(runProcess).not.toHaveBeenCalled()
+    first.answer()
+    expect(await before).toEqual({ updates: [offered('codebuddy')], current: [] })
+    await vi.waitFor(() => expect(runProcess).toHaveBeenCalledOnce())
 
+    findOwnAgentCli.mockClear()
+    expect(await checkAgentCliUpdates({}, both)).toEqual({
+      updates: [offered('goose'), offered('codebuddy')],
+      current: []
+    })
+    expect(findOwnAgentCli).not.toHaveBeenCalledWith('codebuddy', {})
+
+    // Still out for Goose's release when CodeBuddy's update ends.
+    const second = holdNextLookup()
+    const across = checkAgentCliUpdates({}, both)
+    await second.asked
+    finish()
     expect(await run).toEqual({ ok: true })
-    expect(await before).toEqual({ updates: [], current: ['claude'] })
-    expect(await during).toEqual({ updates: [], current: ['claude'] })
+    second.answer()
+    expect(await across).toEqual({ updates: [offered('goose')], current: ['codebuddy'] })
+
+    const again = runAgentCliUpdate('codebuddy', {})
+    await vi.waitFor(() => expect(runProcess).toHaveBeenCalledTimes(2))
+    expect(await checkAgentCliUpdates({}, ['codebuddy'])).toEqual({ updates: [], current: [] })
+    finish()
+    await again
   })
 
   it('reports success when the update fails but the CLI is already the latest', async () => {
@@ -408,4 +452,78 @@ it('checks authority inside launch before starting or expiring launch scopes', a
   })
   expect(auto.onStart).not.toHaveBeenCalled()
   expect(expire).not.toHaveBeenCalled()
+})
+
+it('removes temporary npm update logs after a manual update succeeds, fails, or throws', async () => {
+  const userData = await mkdtemp(join(tmpdir(), 'agent-cli-update-run-'))
+  onTestFinished(async () => {
+    await rm(userData, { recursive: true, force: true })
+  })
+  getProfileUserDataPath.mockReturnValue(userData)
+  const emptyNpmrc = join(userData, 'empty.npmrc')
+  found = '/npm/bin/opencode'
+  findOwnAgentCli.mockImplementation(async () => ({
+    ...cliAt(found),
+    env: { npm_config_userconfig: emptyNpmrc, npm_config_globalconfig: emptyNpmrc }
+  }))
+
+  let observedDir: string | undefined
+  onDisk = new Map([[found, '1.0.0']])
+  runProcess.mockImplementation(
+    async (spec: { env: Record<string, string>; launch: (s: unknown) => void }) => {
+      spec.launch(spec)
+      observedDir = spec.env.npm_config_logs_dir
+      if (observedDir) {
+        await writeFile(
+          join(observedDir, '2026-12-16T14_10_18_000Z-debug-0.log'),
+          '17 verbose exit 0\n'
+        )
+      }
+      onDisk.set(found, '2.0.0')
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
+    }
+  )
+
+  expect(await runAgentCliUpdate('opencode', {})).toEqual({ ok: true })
+  expect(observedDir).toBe(join(userData, 'agent-cli-update-npm-logs', 'opencode'))
+  await expect(access(observedDir!)).rejects.toThrow()
+
+  // Cleaned up after a failed manual update, and dangling pointers to the temp log are stripped from updater stderr too.
+  onDisk.set(found, '1.0.0')
+  runProcess.mockImplementation(
+    async (spec: { env: Record<string, string>; launch: (s: unknown) => void }) => {
+      spec.launch(spec)
+      observedDir = spec.env.npm_config_logs_dir
+      const logFile = join(observedDir!, '2026-12-16T14_10_19_000Z-debug-0.log')
+      await writeFile(
+        logFile,
+        `8 verbose argv "install" "--global" "opencode-ai@2.0.0"\n19 error code ECONNREFUSED\n29 verbose exit 1\n32 error A complete log of this run can be found in: ${logFile}\n`
+      )
+      return {
+        code: 1,
+        stdout: '',
+        stderr: `Upgrade failed\nnpm error A complete log of this run can be found in: ${logFile}\n`,
+        timedOut: false
+      }
+    }
+  )
+
+  const failed = await runAgentCliUpdate('opencode', {})
+  expect(failed).toMatchObject({ ok: false })
+  expect(failed.ok ? '' : failed.output).toContain('npm error code ECONNREFUSED')
+  expect(failed.ok ? '' : failed.output).not.toContain(
+    'A complete log of this run can be found in:'
+  )
+  await expect(access(observedDir!)).rejects.toThrow()
+
+  // Also cleaned up if the updater throws before returning a result.
+  runProcess.mockImplementationOnce(async (spec: { env: Record<string, string> }) => {
+    observedDir = spec.env.npm_config_logs_dir
+    throw new Error('spawn ENOENT')
+  })
+  expect(await runAgentCliUpdate('opencode', {})).toMatchObject({
+    ok: false,
+    output: 'spawn ENOENT'
+  })
+  await expect(access(observedDir!)).rejects.toThrow()
 })
