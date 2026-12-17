@@ -41,23 +41,38 @@ function runPasteboard(
   })
 }
 
-// No clock: staging and the watcher's read can each take up to PASTEBOARD_TIMEOUT_MS. A hash, so
-// pasted secrets do not stay in memory. Copying exactly the last pasted text on the device is not synced.
-const stagedTextHashByDevice = new Map<string, string>()
+// Texts Orca pasted that the guest pasteboard may still hold: until a paste is confirmed, the earlier
+// text may remain. No clock, since staging and the watcher's read can each take up to
+// PASTEBOARD_TIMEOUT_MS. Hashes, so pasted secrets do not stay in memory. Copying one of these texts
+// on the device is not synced.
+const MAX_STAGED_TEXTS = 4
+const stagedTextHashesByDevice = new Map<string, string[]>()
 
 function textHash(text: string): string {
   return createHash('sha256').update(text).digest('hex')
 }
 
+function stagedTextHashes(udid: string): string[] {
+  return stagedTextHashesByDevice.get(udid) ?? []
+}
+
+function setStagedTextHashes(udid: string, hashes: string[]): void {
+  if (hashes.length === 0) {
+    stagedTextHashesByDevice.delete(udid)
+  } else {
+    stagedTextHashesByDevice.set(udid, hashes.slice(-MAX_STAGED_TEXTS))
+  }
+}
+
 /**
  * Call before reading the pasteboard. The returned check is true for text Orca put there to paste
- * it, which is no copy of the person's: the text staged when the read began, or staged since.
+ * it, which is no copy of the person's: text staged when the read began, or staged since.
  */
 export function orcaStagedSimulatorTextCheck(udid: string): (text: string) => boolean {
-  const stagedAtRead = stagedTextHashByDevice.get(udid)
+  const stagedAtRead = stagedTextHashes(udid)
   return (text) => {
     const hash = textHash(text)
-    return hash === stagedAtRead || hash === stagedTextHashByDevice.get(udid)
+    return stagedAtRead.includes(hash) || stagedTextHashes(udid).includes(hash)
   }
 }
 
@@ -76,12 +91,14 @@ export async function readSimulatorPasteboard(udid: string): Promise<string | nu
 
 /** Exit 0 is not proof: simctl pbcopy can leave the guest pasteboard stale, so success needs a matching read-back. */
 async function stageSimulatorPasteboard(udid: string, text: string): Promise<void> {
-  const previousStaged = stagedTextHashByDevice.get(udid)
+  const previousStaged = stagedTextHashes(udid)
+  const hash = textHash(text)
+  // Set before the copy, since the watcher can see its change before the command exits. Until the
+  // read-back confirms it, the guest may hold this text or still the earlier one.
+  setStagedTextHashes(udid, [...previousStaged.filter((other) => other !== hash), hash])
   let copied = false
   for (const route of pasteboardRoutes) {
     const run = (verb: 'copy' | 'paste', input?: string) => runPasteboard(route, verb, udid, input)
-    // Set before the copy: the watcher can see its change before the copy command exits.
-    stagedTextHashByDevice.set(udid, textHash(text))
     if ((await run('copy', text)).code !== 0) {
       continue
     }
@@ -89,16 +106,14 @@ async function stageSimulatorPasteboard(udid: string, text: string): Promise<voi
     const readBack = await run('paste')
     if (readBack.code === 0 && readBack.stdout === text) {
       pasteboardRoutes = [route, ...pasteboardRoutes.filter((other) => other !== route)]
+      setStagedTextHashes(udid, [hash])
       return
     }
   }
-  // No copy ran, so the pasteboard still holds the earlier text; a later copy of this text is the person's.
+  // No copy ran, so the pasteboard still holds the earlier text; a later copy of this text is the
+  // person's. After an unconfirmed copy, either text may be there, so both stay.
   if (!copied) {
-    if (previousStaged === undefined) {
-      stagedTextHashByDevice.delete(udid)
-    } else {
-      stagedTextHashByDevice.set(udid, previousStaged)
-    }
+    setStagedTextHashes(udid, previousStaged)
   }
   throw new EmulatorError(
     'emulator_error',

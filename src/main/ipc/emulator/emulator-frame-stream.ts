@@ -47,7 +47,7 @@ export function registerEmulatorFrameStreamHandlers(
       // The pane falls back to MJPEG when H.264 fails; a paired server's URL resolves to no local simulator.
       const udid =
         typeof args.streamUrl === 'string' ? resolveIosDeviceForStreamUrl(args.streamUrl) : null
-      // Synced only while frames arrive: a pane showing a stream error is not showing the simulator.
+      // Synced only while frames arrive: a stream that ended or errored is not showing the simulator.
       let unwatchClipboard: (() => void) | null = null
       const releaseClipboard = (): void => {
         unwatchClipboard?.()
@@ -57,6 +57,7 @@ export function registerEmulatorFrameStreamHandlers(
       const stream = new MjpegFrameStream(
         args.streamUrl,
         {
+          onEnd: releaseClipboard,
           onError: (message) => {
             releaseClipboard()
             if (sessions.has(streamId) && !owner.isDestroyed()) {
