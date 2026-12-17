@@ -339,7 +339,7 @@ function ArtifactRow({
       }
       subtitle={subtitle}
       subtitleColor={expired ? colors.statusAmberText : undefined}
-      accessibilityLabel={title + ', ' + subtitle}
+      accessibilityLabel={`${title}, ${subtitle}`}
       onPress={
         expired
           ? undefined
