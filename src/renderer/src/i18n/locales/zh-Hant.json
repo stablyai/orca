@@ -19922,6 +19922,7 @@
           "invalidSyntax": "無效的 Mermaid 語法"
         },
         "MonacoEditor": {
+          "5b155e6ce8": "執行 {{value0}}",
           "68cb83f4a7": "在選定的文字上新增備註",
           "fd68ae03b3": "在檔案中搜尋",
           "largePasteTooLarge": "貼上內容過大。"
