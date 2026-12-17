@@ -82,7 +82,7 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   project, or when your workspace has no project: load
   `references/placement-and-remote.md` ("Which machine"). Otherwise your
   current workspace's project runs where you are, with no host check.
-- Add `--model` only if the user named one. A model the user names (like Neon or Opus) may belong to another installed agent: run `ORCA agent models --environment local` (or `--environment <server>` for `--on <server>`) to find which agent has it, and use that agent before falling back.
+- Add `--model` only if the user named one. If it is not one of your agent's models, run `ORCA agent models` to find the installed agent that has it.
 - If `worker-start` fails, do not rerun it; read `failedStage` and load
   `references/recovery-and-cleanup.md`.
 - To talk to a worker, use

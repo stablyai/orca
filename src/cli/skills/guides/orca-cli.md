@@ -69,8 +69,6 @@ ORCA orchestration send --to <terminal handle or orca_session_id:<chat id>> --su
 
 To see which agents can start here, run `ORCA agent installed --json`: each `agents[].id` is a valid `--agent` value, and `default: true` marks the user's default agent. When the user names no agent, use the default. Pass `--worktree <selector>` to check where that workspace runs agents, such as its SSH host or WSL distro. It lists installed agent CLIs, not running agents; for those, use `agent list` below.
 
-A model the user names (like Neon or Opus) may belong to another installed agent: run `ORCA agent models` (add `--worktree <selector>` or `--environment <server>` for another workspace or server) to find which agent has it, and use that agent before falling back.
-
 If a launch reply is lost, use the returned `operationId` to re-issue the exact same command from the same directory against the same execution host with `--retry-launch <operationId>`. Keep that ID on every retry: the host replays the accepted launch instead of starting another agent or submitting the brief twice. Do not retry as a fresh launch. If replay says the outcome is unknown or expired, or an older host gives no replay ID, inspect the workspace and agent without sending input before deciding whether another launch is needed. A host that cannot safely carry prompts or honor background/focus requests is refused before launch; update Orca on that execution host.
 
 ## Agents by ID
