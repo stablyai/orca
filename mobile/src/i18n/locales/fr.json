@@ -973,14 +973,7 @@
       "windowWeeklyModel": "hebdomadaire du modèle",
       "switchAccount": "Changer de compte",
       "accounts": "Comptes",
-      "accountUnavailable": "Ce chat ne peut pas passer à un autre compte. Transférez-le plutôt à un autre agent.",
-      "autoContinueCancelFailed": "Impossible d’annuler la reprise automatique. Réessayez.",
-      "autoContinueCancel": "Ne pas reprendre",
-      "statusResetAt": "Réinitialisé à {{time}}",
-      "statusResetsAt": "Réinitialisation à {{time}}",
-      "statusContinuesShortly": "Orca reprendra sous peu",
-      "statusContinuesThen": "Orca reprendra à ce moment-là",
-      "statusWontContinue": "Orca ne reprendra pas automatiquement"
+      "accountUnavailable": "Ce chat ne peut pas passer à un autre compte. Transférez-le plutôt à un autre agent."
     },
     "useImageUpload": {
       "attachFailed": "Échec de l'ajout",
@@ -2411,17 +2404,7 @@
         "failed": "Échec",
         "unexpected": "Arrêté de manière inattendue",
         "stopping": "Arrêt en cours…",
-        "workerCount_many": "{{count}} workers",
-        "workerCount_one": "{{count}} worker",
-        "workerCount_other": "{{count}} workers",
-        "taskCount_many": "{{count}} tâches",
-        "taskCount_one": "{{count}} tâche",
-        "taskCount_other": "{{count}} tâches",
-        "failedCount": "{{count}} en échec",
-        "needsYouCount": "{{count}} à traiter",
-        "runningCount": "{{count}} en cours",
-        "workersRegion": "Workers",
-        "stopOnComputer": "Arrêtez ou effacez les workers sur l'ordinateur où ils s'exécutent"
+        "unavailable": "État inconnu"
       },
       "steer": {
         "notAnswered": "Sans réponse",
@@ -3136,6 +3119,21 @@
       "workspaceCount_other": "{{count}} espaces de travail",
       "workspaceListUnavailable": "Liste des espaces de travail indisponible",
       "workspaceCount_many": "{{count}} espaces de travail"
+    },
+    "search": {
+      "placeholder": "Rechercher ou démarrer",
+      "start": "Démarrer",
+      "newWorkspace": "Nouvel espace de travail",
+      "newBot": "Nouveau bot",
+      "workspaces": "Espaces de travail",
+      "agents": "Agents",
+      "noResults": "Aucun bot, espace de travail ou agent ne correspond à « {{query}} ».",
+      "hint": "Recherchez des bots, des espaces de travail et des agents sur tous vos ordinateurs."
+    },
+    "start": {
+      "title": "Démarrer",
+      "sideChatWith": "Chat annexe avec",
+      "allBots": "Tous les bots"
     }
   },
   "hooks": {
@@ -4778,7 +4776,6 @@
       "badge": "Worker",
       "badgeTooltip": "Worker d’orchestration",
       "keepOpen": "Garder ouvert",
-      "running": "Ferme 2 min après la fin",
       "finished": "Ferme dans {{countdown}}"
     },
     "terminalLayoutSheet": {

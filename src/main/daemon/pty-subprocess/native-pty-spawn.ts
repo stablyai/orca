@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import type { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
@@ -57,6 +58,7 @@ export async function spawnNativeDaemonPty(args: {
   env: Record<string, string>
   cols: number
   rows: number
+  cell?: PtyCellSize
   startupCommandStaging?: WindowsPowerShellStartupCommandStaging
   windowsFallbackAttempts: WindowsShellSpawnAttempt[]
   /** The primary shell's argv is Orca's interactive default, so a respawn cannot repeat a command. */
@@ -98,6 +100,7 @@ export async function spawnNativeDaemonPty(args: {
         name: args.env.TERM ?? 'xterm-256color',
         cols: args.cols,
         rows: args.rows,
+        cell: args.cell,
         cwd,
         env: wrapped.env,
         preparedRustHost,
