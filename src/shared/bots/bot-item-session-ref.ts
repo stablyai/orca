@@ -18,3 +18,8 @@ export function botItemSessionAddress(ref: string) {
   const id = ref.slice(PREFIX.length)
   return isOrcaSessionId(id) ? formatOrcaSessionAddress(id) : null
 }
+
+// Activity stores each link as a single kind:ref word. Preserve explicit file names verbatim.
+export function isBotItemSessionWord(word: string): boolean {
+  return word.startsWith('url:') && botItemSessionAddress(word.slice(4)) !== null
+}

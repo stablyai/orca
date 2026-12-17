@@ -6,6 +6,7 @@ import {
   botItemWorkerStopReason,
   type BotItemActivityEntry
 } from '../../../../src/shared/bots/bot-item-activity'
+import { isBotItemSessionWord } from '../../../../src/shared/bots/bot-item-session-ref'
 import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-name'
 import type { Bot } from '../../../../src/shared/bot-types'
 import { linkedWaitsOnly } from '../../../../src/shared/automations/item-wait-events'
@@ -123,7 +124,15 @@ export function MobileBotItemEventLine({
         <Text style={styles.line}>
           <Text style={styles.actor}>{by}</Text>{' '}
           {t('bots.items.activity.linked', 'linked {{links}}', {
-            links: Array.isArray(data.links) ? data.links.join(', ') : ''
+            links: Array.isArray(data.links)
+              ? data.links
+                  .map((word: unknown) =>
+                    isBotItemSessionWord(String(word))
+                      ? t('bots.items.link.sessionName', 'Agent session')
+                      : word
+                  )
+                  .join(', ')
+              : ''
           })}
         </Text>
       )

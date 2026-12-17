@@ -1,3 +1,4 @@
+import { isBotItemSessionWord } from './bot-item-session-ref'
 import { botItemLinkNames } from './bot-item-link-names'
 import { describe, expect, it } from 'vitest'
 import type { BotItemLinkView } from './bot-items'
@@ -238,5 +239,7 @@ it('keeps a session ahead of an open PR on both surfaces without exposing its ID
   }
   expect(botItemLinkRows(links).find((row) => row.kind !== 'worker')).toMatchObject(session)
   expect(botItemLinksByImportance(links)[0]).toMatchObject(session)
+  expect(isBotItemSessionWord(`url:${ref}`)).toBe(true)
+  expect(isBotItemSessionWord(`file:${ref}`)).toBe(false)
   expect(botItemLinkNames([`url:${ref}`], links)[`url:${ref}`]).toBe('Agent session')
 })
