@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { buildCombinedDiffSections } from './build-combined-diff-sections'
 import {
   type CombinedDiffViewSuccession,
   claimCombinedDiffView,
@@ -90,4 +91,22 @@ it('keeps the only unsaved text when a newer clean snapshot covers the same diff
   const inherited = claimCombinedDiffView('next', 'worktree', scope('next'))
   expect(readCombinedDiffViewMemory('next')?.view?.sections[0]?.modifiedContent).toBe('typed\n')
   releaseCombinedDiffView(inherited)
+})
+
+it('retains a claimed draft missing from the other split preview when rebuilding the view', () => {
+  const draft = loadedSection('older.ts', {
+    key: 'unstaged:older.ts',
+    area: 'unstaged',
+    dirty: true,
+    modifiedContent: 'older draft'
+  })
+  const sections = buildCombinedDiffSections({
+    treeMode: 'uncommitted',
+    entries: [{ path: 'newer.ts', status: 'modified', area: 'unstaged' }],
+    previousSections: [draft],
+    restoringView: true
+  })
+  expect(sections.find((section) => section.path === 'older.ts')?.modifiedContent).toBe(
+    'older draft'
+  )
 })
