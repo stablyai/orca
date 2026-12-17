@@ -63,6 +63,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   /** The worker read failed. */
   unavailable?: boolean
   stoppingTaskIds: ReadonlySet<string>
+  dismissingTaskIds?: ReadonlySet<string>
   stoppingAll: boolean
   /** Let monitoring speak only when idle; a running turn owns the indicator. */
   indicatorActive: boolean
@@ -242,6 +243,15 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             .filter((row) => row.providerId && props.stoppingTaskIds.has(row.providerId))
             .map((row) => row.id)
         ])
+      }
+      dismissing={
+        props.dismissingTaskIds?.size
+          ? new Set(
+              [...rows.values()]
+                .filter((row) => row.providerId && props.dismissingTaskIds!.has(row.providerId))
+                .map((row) => row.id)
+            )
+          : undefined
       }
       onOpen={(row, opener) => {
         if (row.kind === 'worker') {

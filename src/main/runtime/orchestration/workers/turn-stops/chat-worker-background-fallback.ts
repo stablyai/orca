@@ -60,6 +60,7 @@ export class ChatWorkerBackgroundFallbacks {
 
   constructor(private readonly deps: ChatWorkerBackgroundFallbackDeps) {
     deps.onBackgroundStopRequested?.((sessionId) => this.noteBackgroundStop(sessionId))
+    deps.onBackgroundDismissed?.((sessionId) => this.noteBackgroundStop(sessionId))
   }
 
   /** True while `paneKey` is still idle on the exact turn end whose fallback wake is pending. */
@@ -137,20 +138,19 @@ export class ChatWorkerBackgroundFallbacks {
       return
     }
     const sessionId = row.tabId ? structuredAgentSessionIdOfTab(row.tabId) : null
-    const userStopped =
-      sessionId !== null && this.deps.backgroundStopRequestedSince?.(sessionId, wait.since) === true
-    if (mode === 'fallback' && !userStopped) {
+    const suppressed = this.suppressesWake(sessionId, wait.since)
+    if (mode === 'fallback' && !suppressed) {
       this.schedule(paneKey, row, wait)
       return
     }
-    if (userStopped) {
+    if (suppressed) {
       for (const worker of this.deps.workersOf(paneKey, row)) {
         if (worker.target.kind === 'local') {
           settleWorkerRestUnreported(worker.db, worker.target.dispatch.id)
         }
       }
     }
-    this.deps.wakeOrReportChatFinish(paneKey, row, wait, userStopped)
+    this.deps.wakeOrReportChatFinish(paneKey, row, wait, suppressed)
   }
 
   /** Persist `fallbackPending` once the task actually ended, then arm the bounded fallback timer. */
@@ -225,6 +225,15 @@ export class ChatWorkerBackgroundFallbacks {
     })
   }
 
+  // Session-scoped (matching WorkerBackgroundWaits): suppresses exit mail without blocking reportChatFinish.
+  private suppressesWake(sessionId: string | null, since: number): boolean {
+    return (
+      sessionId !== null &&
+      (this.deps.backgroundStopRequestedSince?.(sessionId, since) === true ||
+        this.deps.backgroundDismissedSince?.(sessionId, since) === true)
+    )
+  }
+
   private noteBackgroundStop(sessionId: string): void {
     const paneKey = chatPaneKey(sessionId)
     const entry = this.pending.get(paneKey)
@@ -247,17 +256,15 @@ export class ChatWorkerBackgroundFallbacks {
           return
         }
         const sessionId = row.tabId ? structuredAgentSessionIdOfTab(row.tabId) : null
-        const userStopped =
-          sessionId !== null &&
-          this.deps.backgroundStopRequestedSince?.(sessionId, wait.since) === true
-        if (userStopped) {
+        const suppressed = this.suppressesWake(sessionId, wait.since)
+        if (suppressed) {
           for (const worker of this.deps.workersOf(paneKey, row)) {
             if (worker.target.kind === 'local') {
               settleWorkerRestUnreported(worker.db, worker.target.dispatch.id)
             }
           }
         }
-        this.deps.wakeOrReportChatFinish(paneKey, row, wait, userStopped)
+        this.deps.wakeOrReportChatFinish(paneKey, row, wait, suppressed)
         return
       }
       if (!unseededDispatchIds?.length) {

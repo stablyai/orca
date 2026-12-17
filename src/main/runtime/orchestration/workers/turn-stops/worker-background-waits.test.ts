@@ -8,6 +8,12 @@ import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import {
+  backgroundStopRequestedSince,
+  noteBackgroundDismissed,
+  onBackgroundStopRequested
+} from '../../../../native-chat/agent-session-wire/termination/background-stop-requests'
+import { cancelStructuredAgentSessionTurn } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-host-mutations'
 import { WorkerBackgroundWaits } from './worker-background-waits'
 import { chatWaitsOnBackground } from './worker-background-wait-rows'
 import { SELF_WAKE_FALLBACK_MS, chatBackgroundExitWake } from './chat-worker-background-wake'
@@ -64,6 +70,8 @@ describe('a worker waiting on its own background task', () => {
   let row: AgentStatusIpcPayload | null
   let stopRequestedSince: (sessionId: string, since: number) => boolean
   let stopListeners: Set<(sessionId: string) => void>
+  let dismissedSince: (sessionId: string, since: number) => boolean
+  let dismissListeners: Set<(sessionId: string) => void>
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -87,6 +95,8 @@ describe('a worker waiting on its own background task', () => {
     row = null
     stopRequestedSince = () => false
     stopListeners = new Set()
+    dismissedSince = () => false
+    dismissListeners = new Set()
   })
 
   afterEach(() => {
@@ -104,6 +114,11 @@ describe('a worker waiting on its own background task', () => {
       onBackgroundStopRequested: (listener) => {
         stopListeners.add(listener)
         return () => stopListeners.delete(listener)
+      },
+      backgroundDismissedSince: (sessionId, since) => dismissedSince(sessionId, since),
+      onBackgroundDismissed: (listener) => {
+        dismissListeners.add(listener)
+        return () => dismissListeners.delete(listener)
       },
       readHookRow: () => row,
       getHandle: () => HANDLE,
@@ -409,10 +424,10 @@ describe('a worker waiting on its own background task', () => {
       return orca
     }
 
-    const workerMail = () =>
+    const workerMail = (id = chatDispatch) =>
       db.db
         .prepare('SELECT from_handle, body FROM messages WHERE to_handle = ? ORDER BY sequence')
-        .all(`dispatch:${chatDispatch}`)
+        .all(`dispatch:${id}`)
         .map((m) => ({ from: String(m.from_handle), body: String(m.body) }))
 
     it('wakes a Codex worker once through its own Dispatch, naming the command', () => {
@@ -697,6 +712,139 @@ describe('a worker waiting on its own background task', () => {
     it('does not wake a worker whose turn was stopped', () => {
       endWait('codex', chatRow('done', 'codex', 'cancellation'))
       expect(workerMail()).toEqual([])
+    })
+
+    it('does not send continuation mail when completion arrives while a scoped Stop is queued', () => {
+      const queuedSession = '44444444-4444-4444-8444-444444444444'
+      if (!isOrcaSessionId(queuedSession)) {
+        throw new Error('test session id must be an Orca session id')
+      }
+      const queuedPane = chatPaneKey(queuedSession)
+      const queuedDispatch = db.createDispatchContext({
+        taskId: db.createTask({ spec: 'watch queued stop', runId }).id,
+        assigneeHandle: formatOrcaSessionAddress(queuedSession),
+        creator: { kind: 'system' },
+        maxDepth: Number.MAX_SAFE_INTEGER
+      }).id
+      const queuedRow = (state: 'working' | 'done'): AgentStatusIpcPayload => ({
+        ...chatRow(state, 'codex'),
+        paneKey: queuedPane,
+        tabId: structuredAgentSessionTabId(queuedSession)
+      })
+      stopRequestedSince = backgroundStopRequestedSince
+      const unsub = onBackgroundStopRequested((sessionId) => {
+        for (const listener of stopListeners) {
+          listener(sessionId)
+        }
+      })
+      try {
+        const orca = startOrca()
+        row = queuedRow('working')
+        orca.observe({
+          kind: 'observed',
+          paneKey: queuedPane,
+          workspace: null,
+          phase: 'working',
+          at: 0
+        })
+
+        // Queue a scoped Stop behind blocked session work; the mutation never runs yet.
+        void cancelStructuredAgentSessionTurn(
+          {
+            deps: {},
+            serialize: () => new Promise(() => {})
+          } as never,
+          { callerKey: 'user' } as never,
+          {
+            envelope: {
+              sessionId: queuedSession,
+              clientOperationId: 'op-queued-stop',
+              expectedRuntimeFence: null,
+              payloadFingerprint: 'fp'
+            },
+            scope: 'background-tasks'
+          }
+        )
+
+        row = queuedRow('done')
+        orca.observe({
+          kind: 'moved',
+          paneKey: queuedPane,
+          workspace: { worktreeId: 'repo::/w', sshHostId: null },
+          from: 'working',
+          to: 'done',
+          at: 1,
+          transition: null
+        })
+        expect(workerMail(queuedDispatch)).toEqual([])
+      } finally {
+        unsub()
+      }
+    })
+
+    it('does not send exit-specific mail or persist a fallback when the last task is manually dismissed', () => {
+      for (const agent of ['codex', 'opencode'] as const) {
+        dismissedSince = (sessionId, since) => sessionId === SESSION && since <= TURN_END
+        const orca = endWait(agent)
+        expect(orca.hasPendingFallback(CHAT_PANE)).toBe(false)
+        advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
+        expect(workerMail()).toEqual([])
+      }
+      // Restart must not wake it either, since fallbackPending was never persisted.
+      dismissedSince = () => false
+      row = null
+      const restarted = startOrca('incarnation_after_dismiss')
+      restarted.arm(db, chatDispatch)
+      advanceTo(TURN_END + 2 * SELF_WAKE_FALLBACK_MS + 5_000)
+      expect(workerMail()).toEqual([])
+    })
+
+    it('cancels a pending fallback durably when a delayed dismissal commits, without suppressing a later turn', () => {
+      const orca = endWait('opencode')
+      expect(orca.hasPendingFallback(CHAT_PANE)).toBe(true)
+
+      const dismissOnlySession = '33333333-3333-4333-8333-333333333333'
+      noteBackgroundDismissed(dismissOnlySession, TURN_END)
+      expect(backgroundStopRequestedSince(dismissOnlySession, 0)).toBe(false)
+
+      dismissedSince = (sessionId, since) => sessionId === SESSION && TURN_END >= since
+      for (const listener of dismissListeners) {
+        listener(SESSION)
+      }
+      expect(orca.hasPendingFallback(CHAT_PANE)).toBe(false)
+
+      advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
+      expect(workerMail()).toEqual([])
+
+      // A later turn's task ending after the earlier dismissal is still woken normally.
+      const laterTurnEnd = TURN_END + SELF_WAKE_FALLBACK_MS + 10_000
+      row = {
+        ...chatRow('working', 'codex'),
+        mainAgent: { state: 'done', outcome: 'success', stateStartedAt: laterTurnEnd }
+      }
+      orca.observe({
+        kind: 'observed',
+        paneKey: CHAT_PANE,
+        workspace: null,
+        phase: 'working',
+        at: 2
+      })
+      row = {
+        ...chatRow('done', 'codex'),
+        mainAgent: { state: 'done', outcome: 'success', stateStartedAt: laterTurnEnd }
+      }
+      orca.observe({
+        kind: 'moved',
+        paneKey: CHAT_PANE,
+        workspace: { worktreeId: 'repo::/w', sshHostId: null },
+        from: 'working',
+        to: 'done',
+        at: 3,
+        transition: null
+      })
+      expect(workerMail()).toEqual([
+        { from: BACKGROUND_WAKE_SENDER, body: expect.stringContaining('gh pr checks 1 --watch') }
+      ])
     })
   })
 })

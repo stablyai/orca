@@ -29,8 +29,7 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { useStructuredAgentSessionTransportState } from './use-structured-agent-session-transport-state'
 import {
-  dismissStructuredAgentSessionBackgroundTask,
-  stopStructuredAgentSessionBackgroundTask,
+  structuredAgentSessionTaskActions,
   useStructuredAgentSessionStop
 } from './writes/use-structured-agent-session-stop'
 import { useStructuredAgentSessionTransport } from './use-structured-agent-session-transport'
@@ -314,10 +313,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     sendFollowUp: nativeChatSendFollowUp((alt) => structuredAgentSessionSendQueues(queue, alt)),
     cancel: (turnId: string | undefined, prompt?: { itemId: string; expectedRevision: number }) =>
       cancelStructuredAgentSessionPrompt(admit(), turnId, prompt),
-    stopBackgroundTask: (taskId?: string) =>
-      stopStructuredAgentSessionBackgroundTask(mutate, taskId),
-    dismissBackgroundTask: (taskId: string) =>
-      dismissStructuredAgentSessionBackgroundTask(mutate, taskId),
+    ...structuredAgentSessionTaskActions(mutate),
     respond: (item: StructuredPromptItem, response: AgentSessionPromptResponse) =>
       respondToStructuredAgentSessionPrompt({ item, response, action: admit() }),
     optionSnapshot: options.optionSnapshot,

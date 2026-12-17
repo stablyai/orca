@@ -30,6 +30,12 @@ export function dismissStructuredAgentSessionBackgroundTask(
   })
 }
 
+export const structuredAgentSessionTaskActions = (mutate: StructuredAgentSessionMutate) => ({
+  stopBackgroundTask: (taskId?: string) => stopStructuredAgentSessionBackgroundTask(mutate, taskId),
+  dismissBackgroundTask: (taskId: string) =>
+    dismissStructuredAgentSessionBackgroundTask(mutate, taskId)
+})
+
 /** This session's Stop: whether the chat reads "Stopping…", and the request itself. */
 export function useStructuredAgentSessionStop(input: {
   sessionId: string

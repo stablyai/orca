@@ -4,7 +4,9 @@ import { agentBackgroundWait } from '../../../../../shared/agent-status/lifecycl
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import {
+  backgroundDismissedSince,
   backgroundStopRequestedSince,
+  onBackgroundDismissed,
   onBackgroundStopRequested
 } from '../../../../native-chat/agent-session-wire/termination/background-stop-requests'
 
@@ -44,6 +46,8 @@ export function backgroundWaitReportDeps(
   | 'chatWaitsOnBackground'
   | 'backgroundStopRequestedSince'
   | 'onBackgroundStopRequested'
+  | 'backgroundDismissedSince'
+  | 'onBackgroundDismissed'
   | 'bindPendingFallback'
 > {
   let hasPendingFallback: ((paneKey: string) => boolean) | undefined
@@ -52,6 +56,8 @@ export function backgroundWaitReportDeps(
       chatWaitsOnBackground(rows, sessionId, hasPendingFallback),
     backgroundStopRequestedSince,
     onBackgroundStopRequested,
+    backgroundDismissedSince,
+    onBackgroundDismissed,
     bindPendingFallback: (fn) => {
       hasPendingFallback = fn
     }

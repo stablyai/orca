@@ -170,6 +170,16 @@ it('cancels a held command press when the chat slot swaps without a feed', () =>
   fireEvent.pointerUp(dismiss, { button: 0, pointerId: 2 })
   fireEvent.click(dismiss, { detail: 1 })
   expect(onAction).toHaveBeenCalledWith(row, 'dismiss')
+
+  // A -> B -> A round-trip while holding must stay cancelled even after returning to chat-a.
+  onAction.mockClear()
+  view.rerender(<Host sessionId="chat-a" />)
+  fireEvent.pointerDown(dismiss, { button: 0, pointerId: 3 })
+  view.rerender(<Host sessionId="chat-b" />)
+  view.rerender(<Host sessionId="chat-a" />)
+  fireEvent.pointerUp(dismiss, { button: 0, pointerId: 3 })
+  fireEvent.click(dismiss, { detail: 1 })
+  expect(onAction).not.toHaveBeenCalled()
 })
 
 it('dismisses the command for the session that owns the row', async () => {
@@ -185,6 +195,59 @@ it('dismisses the command for the session that owns the row', async () => {
   await act(async () => {})
   expect(dismissA).toHaveBeenCalledWith('acp-task:sh_1')
   expect(capture.current?.stop.stoppingTaskIds.has('acp-task:sh_1')).toBe(true)
+  expect(capture.current?.stop.dismissingTaskIds?.has('acp-task:sh_1')).toBe(true)
   await act(async () => resolveDismiss(null))
   expect(capture.current?.stop.stoppingTaskIds.size).toBe(0)
+  expect(capture.current?.stop.dismissingTaskIds?.size).toBe(0)
+})
+
+it('shows Dismissing… instead of Stopping… while Dismiss is pending, and keeps Stopping… for Stop', async () => {
+  const base: WorkerDockRowView = {
+    id: 'command-row',
+    dispatchId: 'command-row',
+    source: 'chat-a',
+    kind: 'command',
+    name: 'Command',
+    title: 'Run the build',
+    model: null,
+    state: 'running',
+    changedAt: null,
+    startedAt: null,
+    reason: null,
+    settlement: null,
+    resultId: null,
+    stoppable: false,
+    dismissible: true,
+    ownerActionsAvailable: true
+  }
+  const view = render(
+    <TooltipProvider delayDuration={0}>
+      <WorkerDockRowAction row={base} pending onAction={() => {}} />
+    </TooltipProvider>
+  )
+  const dismissButton = screen.getByRole('button', {
+    name: 'Dismiss Command · Run the build unavailable · Dismissing…'
+  })
+  expect(dismissButton).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.pointerMove(dismissButton)
+  fireEvent.mouseEnter(dismissButton)
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Dismissing…')
+  expect(screen.queryByText('Stopping…')).toBeNull()
+  view.unmount()
+
+  render(
+    <TooltipProvider delayDuration={0}>
+      <WorkerDockRowAction
+        row={{ ...base, stoppable: true, dismissible: false }}
+        pending
+        onAction={() => {}}
+      />
+    </TooltipProvider>
+  )
+  const stopButton = screen.getByRole('button', {
+    name: 'Stop Command · Run the build unavailable · Stopping…'
+  })
+  fireEvent.pointerMove(stopButton)
+  fireEvent.mouseEnter(stopButton)
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('Stopping…')
 })

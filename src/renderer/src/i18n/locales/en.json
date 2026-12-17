@@ -25157,6 +25157,8 @@
         "workersAndSubagentsRegion": "Workers and subagents",
         "clearName": "Clear {{name}}",
         "dismissName": "Dismiss {{name}} · {{title}}",
+        "dismissUnavailable": "Dismiss {{name}} · {{title}} unavailable · {{reason}}",
+        "dismissing": "Dismissing…",
         "stopUnavailable": "Stop {{name}} · {{title}} unavailable · {{reason}}",
         "stopName": "Stop {{name}} · {{title}}",
         "stopping": "Stopping…",

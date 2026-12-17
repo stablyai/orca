@@ -89,6 +89,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   mixed,
   visible,
   pending,
+  pendingAction,
   expandedDetail,
   onOpen,
   onAction
@@ -99,6 +100,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   mixed: boolean
   visible: boolean
   pending: boolean
+  pendingAction?: 'stop' | 'dismiss'
   expandedDetail?: WorkerDockExpandedDetail | null
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear' | 'dismiss') => void
@@ -243,7 +245,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           )}
         >
           {row && !expandedDetail ? (
-            <WorkerDockRowAction row={row} pending={pending} onAction={onAction} />
+            <WorkerDockRowAction
+              row={row}
+              pending={pending}
+              pendingAction={pendingAction}
+              onAction={onAction}
+            />
           ) : null}
         </div>
       </div>

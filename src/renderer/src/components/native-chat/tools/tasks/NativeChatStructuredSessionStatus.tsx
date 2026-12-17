@@ -242,6 +242,7 @@ export function NativeChatStructuredSessionStatus(props: {
         supportsTaskDismiss={backgroundTasks.supportsDismiss === true}
         offersStopAll={backgroundTasks.offersStopAll}
         stoppingTaskIds={new Set([...stop.stoppingTaskIds, ...owner.pending])}
+        dismissingTaskIds={stop.dismissingTaskIds}
         stoppingAll={stop.stoppingAll}
         expanded={expandedHere}
         onExpandedChange={(value) => {

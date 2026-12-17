@@ -37,10 +37,13 @@ function workerDockPressStillLive(press: Press, guard: WorkerDockPressGuard): bo
 export function WorkerDockRowAction({
   row,
   pending,
+  pendingAction,
   onAction
 }: {
   row: WorkerDockRowView
   pending: boolean
+  /** Authoritative in-flight action kind so late Stop capability cannot flip Dismissing… to Stopping…. */
+  pendingAction?: 'stop' | 'dismiss'
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear' | 'dismiss') => void
 }) {
   const t = useTranslate()
@@ -63,6 +66,23 @@ export function WorkerDockRowAction({
     }
   }, [])
   const feedGuard = useContext(WorkerDockFeedLossesContext)
+  const lastSessionId = useRef(feedGuard.sessionId)
+  useEffect(() => {
+    if (lastSessionId.current === feedGuard.sessionId) {
+      return
+    }
+    lastSessionId.current = feedGuard.sessionId
+    // Cancel in-flight presses on any chat swap so A -> B -> A cannot reactivate a held press.
+    for (const press of [
+      ...pointerPresses.current.values(),
+      releasedPointer.current,
+      keyPress.current
+    ]) {
+      if (press) {
+        press.cancelled = true
+      }
+    }
+  }, [feedGuard.sessionId])
   const [focusedAction, setFocusedAction] = useState<'stop' | 'clear' | 'dismiss' | null>(null)
   const failed = row.state === 'failed' || row.state === 'unexpected'
   const owner = row.ownerActionsAvailable !== false && !row.retired
@@ -74,6 +94,8 @@ export function WorkerDockRowAction({
   // Settling a command its provider cannot report on is clearing the record, not stopping anything.
   const canDismiss = owner && row.dismissible === true && !canClear
   const action = focusedAction ?? (canClear ? 'clear' : canDismiss ? 'dismiss' : 'stop')
+  // Keep the submitted pending label/icon stable if stop capability arrives while unfocused.
+  const displayAction = pending && pendingAction && action !== 'clear' ? pendingAction : action
   const unavailable =
     (action === 'stop' && !canStop) || (action === 'dismiss' && !canDismiss) || pending
   const startPress = (): Press => ({
@@ -99,19 +121,29 @@ export function WorkerDockRowAction({
               data-worker-dock-action={row.id}
               className="size-5 [@media(pointer:coarse)]:size-7"
               aria-label={
-                action === 'clear'
+                displayAction === 'clear'
                   ? t('components.native-chat.workerDock.clearName', 'Clear {{name}}', {
                       name: row.name
                     })
-                  : action === 'dismiss'
-                    ? t(
-                        'components.native-chat.workerDock.dismissName',
-                        'Dismiss {{name}} · {{title}}',
-                        {
-                          name: row.name,
-                          title: workerDockSpokenTitle(row.kind, row.title)
-                        }
-                      )
+                  : displayAction === 'dismiss'
+                    ? pending
+                      ? t(
+                          'components.native-chat.workerDock.dismissUnavailable',
+                          'Dismiss {{name}} · {{title}} unavailable · {{reason}}',
+                          {
+                            name: row.name,
+                            title: workerDockSpokenTitle(row.kind, row.title),
+                            reason: t('components.native-chat.workerDock.dismissing', 'Dismissing…')
+                          }
+                        )
+                      : t(
+                          'components.native-chat.workerDock.dismissName',
+                          'Dismiss {{name}} · {{title}}',
+                          {
+                            name: row.name,
+                            title: workerDockSpokenTitle(row.kind, row.title)
+                          }
+                        )
                     : pending
                       ? t(
                           'components.native-chat.workerDock.stopUnavailable',
@@ -248,7 +280,7 @@ export function WorkerDockRowAction({
                 }
               }}
             >
-              {action === 'clear' || action === 'dismiss' ? (
+              {displayAction === 'clear' || displayAction === 'dismiss' ? (
                 <X className="size-3.5" />
               ) : (
                 <Square className="size-3.5 p-[3px]" fill="currentColor" />
@@ -257,10 +289,12 @@ export function WorkerDockRowAction({
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>
             {pending
-              ? t('components.native-chat.workerDock.stopping', 'Stopping…')
-              : action === 'clear'
+              ? displayAction === 'dismiss'
+                ? t('components.native-chat.workerDock.dismissing', 'Dismissing…')
+                : t('components.native-chat.workerDock.stopping', 'Stopping…')
+              : displayAction === 'clear'
                 ? t('components.native-chat.workerDock.clear', 'Clear')
-                : action === 'dismiss'
+                : displayAction === 'dismiss'
                   ? t('components.native-chat.workerDock.dismiss', 'Dismiss')
                   : t('components.native-chat.workerDock.stop', 'Stop')}
           </TooltipContent>

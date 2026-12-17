@@ -324,6 +324,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   stopBackgroundTasks: NonNullable<SessionAdapter['stopBackgroundTasks']> = (i) =>
     childStop.stopAcpChildren(this.live(i.sessionId), i, this.now)
 
+  dismissBackgroundTask: NonNullable<SessionAdapter['dismissBackgroundTask']> = (i) =>
+    childStop.dismissAcpBackgroundTask(this.session(i.sessionId), i, this.now)
+
   backgroundTaskStops = (sessionId: string) =>
     childStop.acpChildStopCapabilities(this.children.sessions.get(sessionId))
 

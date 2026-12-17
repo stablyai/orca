@@ -1,5 +1,6 @@
 // Preserve event order across journal backpressure; hold later events until the sink accepts.
 
+import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   createProviderTimelineAssembler,
@@ -11,10 +12,7 @@ import {
   createLegacyProviderTimelineIdentityScheme,
   spellProviderTimelineKey
 } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
-import type { ProviderTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { AcpChildStops, AcpDialect } from '../acp-dialects/acp-dialect'
-import type { AcpLocalPidProbe } from '../timeline/acp-background-task-timeline'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpBackgroundTaskChildWorkEvent } from '../timeline/acp-background-task-child-work'
 import { AcpLiveChildWork, acpChildWorkEntries } from './acp-live-child-work'
@@ -29,36 +27,12 @@ import { AcpLaneBackpressure } from './acp-lane-backpressure'
 import {
   dropPendingAcpRequests,
   hasPendingAcpDiagnostic,
-  type AcpLaneEntry
+  type AcpLaneEntry,
+  type AcpStructuredLaneDeps
 } from './acp-lane-entries'
 import { AcpLaneTurnWatchers } from './acp-lane-turn-watchers'
 
-export type AcpStructuredLaneDeps = {
-  sink: ProviderTimelineSink
-  sessionId: string
-  agent: string
-  agentName: string
-  generation: string
-  /** A relayed agent's requests are its process's: a reattach keeps their cards. */
-  requestGeneration?: string
-  providerSessionId: string
-  dialect: AcpDialect
-  logger: StructuredAgentSessionLogger
-  /** First provider event confirms receipt of an Orca send. */
-  onInputAccepted: (clientMessageId: string) => void
-  /** Permanent sink refusal prevents further journaling. */
-  onFailed: (reason: string) => void
-  onChildWorkEvidence?: (evidence: AgentChildWorkEvidence[]) => void
-  onChildWorkFailure?: (error: unknown) => void
-  now?: () => number
-  childStops?: () => AcpChildStops
-  /** An agent-started turn ended (quiet, Stop or a send): its messages stream no more. */
-  onAgentTurnEnded?: () => void
-  /** An unprompted agent turn settled a session-loss notice. */
-  onSessionLost?: (error: Error) => void
-  /** Present only when the provider child shares this OS PID namespace. */
-  probeLocalPid?: AcpLocalPidProbe
-}
+export type { AcpStructuredLaneDeps }
 
 export class AcpStructuredLane {
   readonly translator: AcpTimelineTranslator
@@ -101,6 +75,22 @@ export class AcpStructuredLane {
       ...(deps.requestGeneration ? { requestGeneration: deps.requestGeneration } : {}),
       namespace: deps.providerSessionId
     })
+  }
+
+  get isActive(): boolean {
+    return !this.failed && !this.disposed
+  }
+
+  get hasBacklog(): boolean {
+    return this.backlog.length > 0
+  }
+
+  backgroundTaskIdentity(taskId: string): AgentJournalItemIdentity {
+    return this.assembler.itemIdentity(`background-task:${taskId}`, this.deps.providerSessionId)
+  }
+
+  forgetLiveChildWork(handleId: string): void {
+    this.children.forget(handleId)
   }
 
   hasPendingDiagnostic(clientMessageId: string): boolean {

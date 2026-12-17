@@ -67,6 +67,11 @@ export class AcpLiveChildWork {
     return masked(this.stops() ?? NO_STOPS)
   }
 
+  /** Drop a handle settled outside the lane so later `restateChildStops` cannot resurrect it. */
+  forget(handleId: string): void {
+    this.live.delete(handleId)
+  }
+
   /** The live children again, with the stops known now and nothing said of their operation. */
   restated(at: number): AgentChildWorkLiveEvidence[] {
     const stops = this.stops() ?? NO_STOPS
