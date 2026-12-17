@@ -7,8 +7,7 @@ import { readAutomationRunMessage } from '../../automations/automation-run-messa
 import { queuedMessageEditableText } from '../../native-chat/input/queued-messages/queued-message-edit'
 import {
   readWholeAgentSessionFailureFact,
-  type AgentSessionFailureFact,
-  type UnreadAgentSessionFailureFact
+  type AgentSessionFailureFact
 } from '../failures/agent-session-failure'
 import { agentSessionFailureStatedByRow } from '../failures/agent-session-visible-failures'
 import { agentSessionWriteNotDoneParts } from '../failures/agent-session-refusal-notice'
@@ -30,7 +29,7 @@ import {
   readAgentMessageSource,
   type AgentMessageSource
 } from '../journal/agent-session-message-source'
-import { normalizeBotItemOwner, type BotItemOwner } from '../../bots/bot-item-owner'
+import { normalizeBotItemOwner } from '../../bots/bot-item-owner'
 import { handedOffQueuedMessageIds } from './structured-agent-session-draft-hand-off'
 import { queuedMessageIsWaitingAgentMail } from './structured-agent-session-waiting-agent-mail'
 import {
@@ -49,14 +48,14 @@ export type QueuedMessageCardHold =
   /** Still in flight to the host: not editable yet, while Send now and Delete arm for settlement. */
   | 'sending'
 
-export type QueuedMessageCard = {
-  messageId: string
-  position: number
+export type QueuedMessageCard = Pick<
+  AgentSessionQueuedMessage,
+  'messageId' | 'position' | 'state' | 'returnedReason' | 'returnedRejection' | 'itemOwner'
+> & {
   text: string
   displayText?: string
   /** The draft's images, which an edit of its text keeps. */
   images?: readonly NativeChatImageRefBlock[]
-  state: 'waiting' | 'returned'
   hold: QueuedMessageCardHold
   /** Visible unheld waiting work. */
   resumeEligible?: true
@@ -67,12 +66,7 @@ export type QueuedMessageCard = {
   /** No send until the agent is idle: a command, or a pick that cannot interrupt the turn. */
   waitsForAgent?: true
   pausedReason?: string
-  returnedReason?: string | null
-  /** The typed fact the returned card's submission settled with; read like its `rejection`. */
-  returnedRejection?: UnreadAgentSessionFailureFact
   from?: AgentMessageSource
-  /** Owning bot preserved on an edited item-mail card after `from` is removed. */
-  itemOwner?: BotItemOwner
   /** An automation's run, never the viewer's own message. */
   automationRun?: true
   /** Who typed it on a paired computer; drawn only when not the viewer (`typistOtherThanViewer`). */
