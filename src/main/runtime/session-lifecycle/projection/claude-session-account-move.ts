@@ -12,6 +12,7 @@ import {
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   CLAUDE_ACCOUNT_PIN_ENV,
+  CLAUDE_OAUTH_TOKEN_ENV,
   encodeClaudeAccountPin,
   type ClaudeAccountPin
 } from '../../../../shared/agent-accounts/claude/claude-account-pin'
@@ -21,6 +22,8 @@ import type {
   ClaudeSessionMoveResult
 } from '../../../../shared/agent-accounts/claude/claude-session-move'
 import type { AgentPaneRestartRefusal } from './restart-agent-pane-in-place'
+import type { PaneRestartSession } from './restart-agent-pane-types'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
 type PinChoice =
   | { pin: ClaudeAccountPin; accountId: string | null }
@@ -41,12 +44,23 @@ const refused = (reason: ClaudeSessionMoveRefusal): ClaudeSessionMoveResult => (
   reason
 })
 
-/** A missing or expired System default login; one Orca cannot read is not refused. */
+/** A missing or expired System default login; one Orca cannot read, or a token the terminal's
+ *  recorded launch env carries (a System default pin keeps it), is not refused. */
 async function claudeSystemDefaultNeedsSignIn(
   home: string | undefined,
-  email: string | undefined
+  email: string | undefined,
+  launchEnv: Record<string, string> | undefined
 ): Promise<boolean> {
-  return !!home && !!(await readClaudeSystemDefaultSignInIssue(home, email).catch(() => undefined))
+  const carriesToken = Object.entries(launchEnv ?? {}).some(
+    ([key, value]) =>
+      (process.platform === 'win32' ? key.toUpperCase() : key) === CLAUDE_OAUTH_TOKEN_ENV &&
+      value.trim() !== ''
+  )
+  return (
+    !carriesToken &&
+    !!home &&
+    !!(await readClaudeSystemDefaultSignInIssue(home, email).catch(() => undefined))
+  )
 }
 
 /** Moves one Claude terminal to another account without touching the host's selection. */
@@ -110,7 +124,11 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     }
     if (
       choice.pin.kind === 'system-default' &&
-      (await claudeSystemDefaultNeedsSignIn(targetDir, host.systemDefaultEmail))
+      (await claudeSystemDefaultNeedsSignIn(
+        targetDir,
+        host.systemDefaultEmail,
+        pty.launchConfig?.agentEnv
+      ))
     ) {
       return refused('needs_sign_in')
     }
@@ -120,37 +138,47 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     // A turn that starts while the folder is prepared asks for consent, as one before it does.
     let turnStarted = false
     let crossedOrganization = false
+    let sessionChanged = false
+    const restart: PaneRestartSession = {
+      agent: 'claude',
+      providerSession: session,
+      alreadyAtRest: !working,
+      extraLaunchEnv: { [CLAUDE_ACCOUNT_PIN_ENV]: encodeClaudeAccountPin(choice.pin) }
+    }
+    const runsSession = (current: RuntimePtyWorktreeRecord): boolean => {
+      const id = this.claudePaneOf(current)?.session?.id
+      sessionChanged = id !== undefined && id !== session.id
+      return id === session.id
+    }
     const result = await this.restartAgentPaneInPlace(
       pty.ptyId,
-      {
-        agent: 'claude',
-        providerSession: session,
-        alreadyAtRest: !working,
-        extraLaunchEnv: { [CLAUDE_ACCOUNT_PIN_ENV]: encodeClaudeAccountPin(choice.pin) }
-      },
+      restart,
       () => {
         const current = this.ptysById.get(pty.ptyId)
-        return Boolean(current?.connected && this.claudePaneOf(current)?.session?.id === session.id)
+        return Boolean(current?.connected && runsSession(current))
       },
-      // Last before the stop: the same conversation, outside Agent Teams, still inside its organization
-      // after any sign-in during the awaits, and a new turn only with consent.
+      // Last before the stop: the same conversation, outside Agent Teams, the pin's own destination
+      // still inside its organization after any sign-in during the awaits, and a new turn only with consent.
       (current) => {
         const currentHandle = this.handleByPtyId.get(current.ptyId)
         if (
-          this.claudePaneOf(current)?.session?.id !== session.id ||
+          !runsSession(current) ||
           (currentHandle !== undefined && this.claudeAgentTeams.holdsHandle(currentHandle))
         ) {
           return false
         }
         crossedOrganization = claudeMoveCrossesOrganization(
           folder,
-          args.accountId,
+          choice.accountId,
           this.freshClaudeHostFolders()
         )
         if (crossedOrganization) {
           return false
         }
-        turnStarted = args.stopWork !== true && isWorking()
+        const workingNow = isWorking()
+        // The resumed worker's continuation follows its state at the stop, not at the call.
+        restart.alreadyAtRest = !workingNow
+        turnStarted = args.stopWork !== true && workingNow
         return !turnStarted
       }
     )
@@ -158,9 +186,11 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       return refused(
         crossedOrganization
           ? 'other_organization'
-          : turnStarted
-            ? 'working'
-            : RESTART_REFUSALS[result.reason]
+          : sessionChanged
+            ? 'session_changed'
+            : turnStarted
+              ? 'working'
+              : RESTART_REFUSALS[result.reason]
       )
     }
     // Its launch-seeded row still names the old folder until a hook names the pinned one.
@@ -191,7 +221,8 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       ),
       systemDefaultNeedsSignIn: await claudeSystemDefaultNeedsSignIn(
         host.systemDefaultHome ?? getClaudeProfileRouter()?.systemDefaultHome(),
-        host.systemDefaultEmail
+        host.systemDefaultEmail,
+        pty.launchConfig?.agentEnv
       )
     }
   }
