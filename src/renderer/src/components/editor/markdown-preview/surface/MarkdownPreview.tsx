@@ -9,7 +9,7 @@ import { useMarkdownPreviewComponents } from '../render-tree/use-markdown-previe
 import { MarkdownPreviewImageContext } from '../render-tree/MarkdownPreviewImage'
 import { useMarkdownPreviewFoundation } from './use-markdown-preview-foundation'
 import { useMarkdownPreviewReviewActions } from '../review/use-markdown-preview-review-actions'
-import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
+import { exceedsMarkdownRichModeRenderLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
 import { useMarkdownPreviewDocument } from '../document-worker/use-markdown-preview-document'
 import { useMarkdownPreviewDocumentSearch } from '../search/use-markdown-preview-document-search'
 import type { VirtualMarkdownPreviewNavigation } from '../viewport/use-markdown-preview-navigation'
@@ -37,7 +37,7 @@ export default function MarkdownPreview({
   onOpenDocument,
   markdownAnnotationsEnabled = false
 }: MarkdownPreviewProps): React.JSX.Element {
-  const incomingLargePreview = exceedsMarkdownRichModeSizeLimit(content)
+  const incomingLargePreview = exceedsMarkdownRichModeRenderLimit(content)
   const largeNavigationRef = useRef<VirtualMarkdownPreviewNavigation | null>(null)
   const foundation = useMarkdownPreviewFoundation({
     content,
@@ -51,7 +51,7 @@ export default function MarkdownPreview({
     largePreview: incomingLargePreview
   })
   const { rootRef } = foundation
-  const largePreview = exceedsMarkdownRichModeSizeLimit(foundation.renderedContent)
+  const largePreview = exceedsMarkdownRichModeRenderLimit(foundation.renderedContent)
   const recordBeforeSwap = useCallback(() => {
     rootRef.current?.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
   }, [rootRef])
