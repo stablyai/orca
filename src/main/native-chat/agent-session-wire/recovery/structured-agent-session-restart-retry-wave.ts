@@ -29,15 +29,9 @@ export type RestartStartRetry = {
   note?: () => Promise<void>
 }
 
-export function identityOf(record: AgentSessionRecord): string {
-  return JSON.stringify([
-    record.provider,
-    record.accountHome,
-    record.location,
-    record.options,
-    record.permissionMode,
-    record.sleptAt
-  ])
+export function identityOf(r: AgentSessionRecord): string {
+  const { provider, accountHome, location, options, permissionMode, sleptAt } = r
+  return JSON.stringify([provider, accountHome, location, options, permissionMode, sleptAt])
 }
 
 export function createRetryWaves(
@@ -49,16 +43,11 @@ export function createRetryWaves(
   let dismissal = Promise.resolve()
   const running = new Set<Promise<void>>()
   const stopWaves = new AbortController()
+  const settle = () => undefined
   const track = (work: Promise<unknown>): Promise<void> => {
-    const done = work.then(
-      () => undefined,
-      () => undefined
-    )
+    const done = work.then(settle, settle)
     running.add(done)
-    void done.finally(() => {
-      running.delete(done)
-    })
-    return done
+    return (void done.finally(() => running.delete(done)), done)
   }
   return {
     stopSignal: stopWaves.signal,
@@ -71,19 +60,15 @@ export function createRetryWaves(
     },
     dismissal: () => dismissal,
     dismissing(write: Promise<RecoveryDismissal>) {
-      const settled = write.then((result) => {
-        for (const { sessionId, teardownId } of result.removed ?? []) {
+      const settled = write.then((r) => {
+        for (const { sessionId, teardownId } of r.removed ?? []) {
           if (pending.get(sessionId)?.teardownId === teardownId) {
             cancel(sessionId)
           }
         }
-        return result
+        return r
       })
-      dismissal = settled.then(
-        () => {},
-        () => {}
-      )
-      return settled
+      return ((dismissal = settled.then(settle, settle)), settled)
     },
     takeOver(
       tickets: Map<string, RestartStartRetry>,
@@ -120,17 +105,13 @@ export function createRetryWaves(
     },
     retryAccount(
       id: string,
-      message:
-        | string
-        | Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
+      msg: string | Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
     ) {
-      const ticket = pending.get(id)
-      const messageId = typeof message === 'string' ? message : message.clientMessageId
-      const queuedCardId = typeof message === 'string' ? undefined : hostQueuedCardId(message)
-      return ticket?.admitted &&
-        (ticket.retryId === messageId ||
-          (queuedCardId !== undefined && ticket.retryId === queuedCardId))
-        ? (ticket.account ?? undefined)
+      const t = pending.get(id)
+      const [msgId, cardId] =
+        typeof msg === 'string' ? [msg, undefined] : [msg.clientMessageId, hostQueuedCardId(msg)]
+      return t?.admitted && (t.retryId === msgId || (cardId !== undefined && t.retryId === cardId))
+        ? (t.account ?? undefined)
         : undefined
     },
     started(id: string) {
@@ -146,23 +127,19 @@ export function createRetryWaves(
       }
       let released: Promise<void> | undefined
       const timer = setTimeout(() => {
-        if (stopWaves.signal.aborted) {
-          return
+        if (!stopWaves.signal.aborted) {
+          released = track(
+            retry(wave).catch(() =>
+              logger.warn('retrying a restart batch failed', { scope: 'restart-start-retry' })
+            )
+          )
         }
-        released = track(
-          retry(wave).catch(() => {
-            logger.warn('retrying a restart batch failed', { scope: 'restart-start-retry' })
-          })
-        )
       }, delay)
       timer.unref?.()
       for (const [id, ticket] of wave) {
         ticket.withdraw = () => {
-          if (!released) {
-            wave.delete(id)
-            if (!wave.size) {
-              clearTimeout(timer)
-            }
+          if (!released && wave.delete(id) && !wave.size) {
+            clearTimeout(timer)
           }
           return released
         }
