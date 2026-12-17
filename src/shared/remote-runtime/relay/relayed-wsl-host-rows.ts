@@ -27,16 +27,36 @@ const RelayHostRowSchema = lazyZodSchema(() =>
 )
 const RelayHostsListSchema = lazyZodSchema(() => z.object({ hosts: z.array(z.unknown()) }))
 
-/** The rows one paired machine's answer names as its own WSL hosts. */
+/** The rows one paired machine's answer names as its own WSL hosts (and, when opted in, its
+ *  paired remote servers, dropping any circular pairing back to the paired server or this host). */
 export function relayedWslHostsFrom(
-  paired: { id: string; name: string },
-  result: unknown
+  paired: { id: string; name: string; runtimeId?: string | null },
+  result: unknown,
+  options?: {
+    includePairedServers?: boolean
+    ownRuntimeId?: string | null
+    ownInstallationId?: string | null
+  }
 ): RelayedWslHostView[] {
   const hosts = RelayHostsListSchema.safeParse(result).data?.hosts ?? []
+  const includePairedServers = options?.includePairedServers === true
   return hosts.flatMap((raw) => {
     const row = RelayHostRowSchema.safeParse(raw).data
     const host = parseExecutionHostId(row?.hostId)
-    if (!row?.wsl || host?.kind !== 'runtime') {
+    if (!row || host?.kind !== 'runtime') {
+      return []
+    }
+    if (!row.wsl && !includePairedServers) {
+      return []
+    }
+    // Loop guard: never list a pairing back to the server that relayed it or to this own host.
+    if (
+      (row.runtimeId &&
+        (row.runtimeId === paired.runtimeId || row.runtimeId === options?.ownRuntimeId)) ||
+      (row.installationId &&
+        options?.ownInstallationId &&
+        row.installationId === options.ownInstallationId)
+    ) {
       return []
     }
     return [
@@ -48,11 +68,12 @@ export function relayedWslHostsFrom(
         pairedEnvironmentId: paired.id,
         pairedName: paired.name,
         label: row.label,
-        distro: row.wsl.distro,
+        distro: row.wsl?.distro ?? '',
+        ...(row.wsl ? {} : { pairedServer: true as const }),
         relay: row.relay,
         ...(row.stoppedOnDesktop ? { stopped: true as const } : {}),
-        ...(row.wsl.clientsNeedUpdate ? { needsUpdate: true as const } : {}),
-        ...(row.wsl.idle ? { idle: true as const } : {}),
+        ...(row.wsl?.clientsNeedUpdate ? { needsUpdate: true as const } : {}),
+        ...(row.wsl?.idle ? { idle: true as const } : {}),
         ...(row.installationId ? { installationId: row.installationId } : {}),
         ...(row.runtimeId ? { runtimeId: row.runtimeId } : {})
       }

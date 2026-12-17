@@ -1,6 +1,10 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { enqueueRuntimeSubscription } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-subscription-queue'
 import { isTimedPRRead } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
+import {
+  parseRelayedWslHostEnvironmentId,
+  relayedWslExecutionHost
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { WebRuntimeSubscriptionRegistration } from './web-runtime-crew-subscription'
 import {
   assertEnvironmentPairing,
@@ -30,7 +34,9 @@ export function createWebRuntimeEnvironmentSubscriber(
     },
     callbacks
   ) => {
-    const environment = resolveEnvironment(selector)
+    const relayed = parseRelayedWslHostEnvironmentId(selector)
+    const environment = resolveEnvironment(relayed ? relayed.pairedEnvironmentId : selector)
+    const executionHost = relayed ? relayedWslExecutionHost(relayed) : undefined
     assertEnvironmentPairing(selector, expectedEnvironmentPairingRevision)
     const client = getClientForEnvironment(environment)
     const controller = new AbortController()
@@ -44,7 +50,7 @@ export function createWebRuntimeEnvironmentSubscriber(
     try {
       subscription = await enqueueRuntimeSubscription(
         runtimeCallQueuePool,
-        environment.id,
+        selector,
         method,
         params,
         (complete) => {
@@ -81,13 +87,16 @@ export function createWebRuntimeEnvironmentSubscriber(
                 const result = manuallyDisconnectedEnvironmentIds.has(environment.id)
                   ? manuallyDisconnectedResponse(environment)
                   : response
-                updateEnvironmentFromResponse(environment, result)
+                if (!relayed) {
+                  updateEnvironmentFromResponse(environment, result)
+                }
                 callbacks.onResponse(result)
               }
             },
             {
               timeoutMs,
               signal: controller.signal,
+              ...(executionHost ? { executionHost } : {}),
               ...pinnedWebSubscriptionOptions(
                 selector,
                 expectedEnvironmentPairingRevision,

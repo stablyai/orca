@@ -25,11 +25,12 @@ const readNull = (): null => null
 
 /**
  * The paired server a bot runs on, by its name in Settings, or the computer of whoever shared it;
- * null for this computer's own bots, and in a paired web window, whose bots are all on its one server.
+ * null for this computer's own bots, and in a paired web window for its own primary server's bots
+ * (relayed paired servers' bots still show their server name).
  */
 export function useBotHostLabel(hostId: ExecutionHostId): string | null {
   const t = useTranslate()
-  // Read so a share or relayed WSL host listed later relabels its bot.
+  // Read so a share or relayed host listed later relabels its bot.
   useSharedBotHostOf(hostId)
   const relayed = useSyncExternalStore(
     subscribeRelayedWslHosts,
@@ -37,7 +38,7 @@ export function useBotHostLabel(hostId: ExecutionHostId): string | null {
     () => relayedWslHostOf(hostId)
   )
   return useAppStore((state) =>
-    hostId === LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow()
+    hostId === LOCAL_EXECUTION_HOST_ID || (isPairedWebClientWindow() && relayed === null)
       ? null
       : recomputeOn([relayed], () => selectExecutionHostDisplayLabel(state, hostId, { t }))
   )
@@ -75,12 +76,19 @@ export function useBotHostLabels(
   const key = hostIds.join('\n')
   const remote = useMemo(
     () =>
-      isPairedWebClientWindow()
-        ? []
-        : [...new Set(key.split('\n'))].filter(
-            (hostId): hostId is ExecutionHostId =>
-              hostId !== '' && hostId !== LOCAL_EXECUTION_HOST_ID
-          ),
+      [...new Set(key.split('\n'))].filter((hostId): hostId is ExecutionHostId => {
+        if (hostId === '' || hostId === LOCAL_EXECUTION_HOST_ID) {
+          return false
+        }
+        if (!isPairedWebClientWindow()) {
+          return true
+        }
+        const parsed = parseExecutionHostId(hostId)
+        return (
+          parsed?.kind === 'runtime' &&
+          parseRelayedWslHostEnvironmentId(parsed.environmentId) !== null
+        )
+      }),
     [key]
   )
   const hasRelayed = useMemo(

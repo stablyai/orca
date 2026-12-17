@@ -31,7 +31,7 @@ export function selectWslHostDistro(
   // A paired machine's own WSL host, reached through it, carries the same mark.
   const relayed = relayedWslHostOf(hostId)
   if (relayed) {
-    return relayed.distro
+    return relayed.pairedServer ? null : relayed.distro
   }
   const environment = (state.runtimeEnvironments ?? []).find(
     (candidate) => candidate.id === host.environmentId

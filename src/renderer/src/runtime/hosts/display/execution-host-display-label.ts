@@ -48,6 +48,9 @@ export function selectExecutionHostDisplayLabel(
     }
     const relayed = relayedWslHostOf(hostId)
     if (relayed) {
+      if (relayed.pairedServer) {
+        return relayed.label
+      }
       const machine =
         runtimeEnvironmentById(
           state.runtimeEnvironments,

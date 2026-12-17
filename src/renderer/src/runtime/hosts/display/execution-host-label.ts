@@ -54,7 +54,7 @@ export function translateHostDisplayLabel(
     return translateExecutionHostLabel(host.label, t)
   }
   const relayed = relayedWslHostOf(host.id ?? host.hostId)
-  if (relayed) {
+  if (relayed && !relayed.pairedServer) {
     const prefix = `${relayed.distro} on `
     if (host.label.startsWith(prefix)) {
       const machine = host.label.slice(prefix.length)

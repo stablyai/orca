@@ -7,6 +7,7 @@ import { listEnvironments } from '../../../../shared/remote-runtime/host-store/r
 import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '../../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RelayedWslHostMachine } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { relayedWslHostsFrom } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-rows'
+import { knownHostInstallationId } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import {
   beginRelayedWslHostListRead,
   relayedWslHostConnection,
@@ -49,7 +50,10 @@ export async function listRelayedWslHosts(
               getPreferredPairedRuntimeConnection(environment)
             ).request(MOBILE_RELAY_HOSTS_LIST_METHOD, undefined, LIST_TIMEOUT_MS)
             if (response.ok) {
-              const hosts = relayedWslHostsFrom(environment, response.result)
+              const hosts = relayedWslHostsFrom(environment, response.result, {
+                includePairedServers: true,
+                ownInstallationId: knownHostInstallationId(userDataPath)
+              })
               noteRelayedWslHostsListed(pairedEnvironmentId, hosts)
               return { pairedEnvironmentId, hosts }
             }

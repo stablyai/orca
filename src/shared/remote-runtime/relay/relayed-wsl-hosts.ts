@@ -225,8 +225,8 @@ export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHos
     const pairedName = paired?.label ?? view.pairedName
     hosts.set(hostId, {
       ...host,
-      label: formatRelayedWslHostLabel(view.distro, pairedName),
-      detail: RELAYED_WSL_HOST_DETAIL,
+      label: view.pairedServer ? view.label : formatRelayedWslHostLabel(view.distro, pairedName),
+      detail: view.pairedServer ? pairedName : RELAYED_WSL_HOST_DETAIL,
       ...(view.needsUpdate
         ? { health: 'blocked' as const, blockedReason: 'incompatible' as const }
         : { health: relayedWslHostHealth(view, paired?.health) })

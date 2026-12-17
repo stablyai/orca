@@ -10,6 +10,13 @@ import { parseHostAccessLink } from '../../../../../shared/remote-runtime/pairin
 import { verifyRemotePairingRuntimeStatus } from '../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '../../../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import {
+  pairingEnvironmentId,
+  parseRelayedWslHostEnvironmentId
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { relayedWslHostsFrom } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-rows'
 import { parseWebPairingInput } from '../../pairing/web-pairing'
 import { WebRuntimeClient } from '../../runtime/client/web-runtime-client'
 import { isWebRuntimeUnauthorizedError } from '../../runtime/client/web-runtime-client-error'
@@ -182,7 +189,7 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
     // Teammate views from a paired device are the desktop's only.
     bindTeammateView: async () => {},
     resolve: async ({ selector }) =>
-      redactStoredWebRuntimeEnvironment(resolveEnvironment(selector)),
+      redactStoredWebRuntimeEnvironment(resolveEnvironment(pairingEnvironmentId(selector))),
     remove: async ({ selector }) => {
       const environment = resolveEnvironment(selector)
       if (webRuntimeState.activeEnvironment?.id === environment.id) {
@@ -200,6 +207,9 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       return { disconnected: redactStoredWebRuntimeEnvironment(environment) }
     },
     connect: ({ selector, timeoutMs }) => {
+      if (parseRelayedWslHostEnvironmentId(selector) !== null) {
+        return callEnvironmentEnvelope<RuntimeStatus>(selector, 'status.get', undefined, timeoutMs)
+      }
       const environment = resolveEnvironment(selector)
       manuallyDisconnectedEnvironmentIds.delete(environment.id)
       closeActiveRuntimeClients()
@@ -209,6 +219,54 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
         undefined,
         timeoutMs
       )
+    },
+    listRelayedWslHosts: async (onlyMachineId) => {
+      const environment = requireActiveEnvironmentOrNull()
+      if (!environment || (onlyMachineId !== undefined && onlyMachineId !== environment.id)) {
+        return []
+      }
+      if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
+        return [{ pairedEnvironmentId: environment.id, hosts: null }]
+      }
+      const snapshot = readWebRuntimeStatusSnapshots().find(
+        (entry) => entry.environmentId === environment.id
+      )
+      const verified = snapshot?.verification === 'verified' && !snapshot.retired
+      if (!verified) {
+        return [{ pairedEnvironmentId: environment.id, hosts: null }]
+      }
+      const relays =
+        snapshot.status?.capabilities?.includes(RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY) === true
+      if (!relays) {
+        return []
+      }
+      try {
+        const response = await callEnvironmentEnvelope(
+          environment.id,
+          MOBILE_RELAY_HOSTS_LIST_METHOD,
+          undefined,
+          10_000
+        )
+        if (response.ok) {
+          return [
+            {
+              pairedEnvironmentId: environment.id,
+              hosts: relayedWslHostsFrom(
+                {
+                  id: environment.id,
+                  name: environment.name,
+                  runtimeId: snapshot.status?.runtimeId ?? environment.runtimeId
+                },
+                response.result,
+                { includePairedServers: true }
+              )
+            }
+          ]
+        }
+      } catch {
+        // Falls through: kept until the next status/contact refresh.
+      }
+      return [{ pairedEnvironmentId: environment.id, hosts: null }]
     },
     getStatus: getWebRuntimeStatus,
     prepareBrowserClientHostPlacement: async () => ({ kind: 'server' }),

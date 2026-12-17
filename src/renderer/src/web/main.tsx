@@ -23,12 +23,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { installOsFileDropCancellationGuard } from '../lib/files/drop/os-file-drop-cancellation-guard'
 import { installBodyOverlayAttributes } from '../lib/overlay-interaction/body-overlay-attributes'
 import { installAppKeyboardRouter } from '../lib/keyboard/app-keyboard-router'
+import { installRelayedWslHostStatuses } from '../runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-status-install'
 
 const disposeOsFileDropGuard = installOsFileDropCancellationGuard()
 import.meta.hot?.dispose(disposeOsFileDropGuard)
 const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 installAppKeyboardRouter()
+const disposeRelayedWslHostStatuses = installRelayedWslHostStatuses()
+import.meta.hot?.dispose(disposeRelayedWslHostStatuses)
 const App = lazy(() => import('../App'))
 
 function WebRoot(): React.JSX.Element {

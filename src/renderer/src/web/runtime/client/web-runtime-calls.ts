@@ -9,6 +9,11 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  pairingEnvironmentId,
+  parseRelayedWslHostEnvironmentId,
+  relayedWslExecutionHost
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -23,7 +28,7 @@ import {
   runtimeCallQueuePool,
   updateEnvironmentFromResponse
 } from './web-runtime-session'
-import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from './web-runtime-request-registry'
+import { callPinnedToRuntime } from './web-runtime-pinned-call'
 
 export type WebRuntimeResultCaller = <TResult>(
   method: string,
@@ -73,7 +78,7 @@ export async function callRuntimeEnvelope<TResult = unknown>(
 }
 
 export function assertEnvironmentPairing(selector: string, expectedRevision?: number): void {
-  const current = resolveEnvironment(selector)
+  const current = resolveEnvironment(pairingEnvironmentId(selector))
   if (
     expectedRevision !== undefined &&
     (current.pairingRevision ?? current.createdAt) !== expectedRevision
@@ -82,84 +87,6 @@ export function assertEnvironmentPairing(selector: string, expectedRevision?: nu
       'The paired Orca server changed while the request was in progress.'
     )
   }
-}
-
-/** Per client (epochs restart with each client): the connection whose runtime last answered a status probe. */
-const probedConnections = new WeakMap<object, { epoch: number; runtimeId: string }>()
-
-function responseRuntimeId(response: unknown): string | undefined {
-  if (typeof response !== 'object' || response === null || !('_meta' in response)) {
-    return undefined
-  }
-  const meta: unknown = response._meta
-  return typeof meta === 'object' && meta !== null && 'runtimeId' in meta
-    ? typeof meta.runtimeId === 'string'
-      ? meta.runtimeId
-      : undefined
-    : undefined
-}
-
-type RuntimeClient = ReturnType<typeof getClientForEnvironment>
-
-async function probeRuntimeStatus(
-  client: RuntimeClient,
-  params: unknown,
-  timeoutMs: number | undefined,
-  force?: true,
-  signal?: AbortSignal
-): Promise<RuntimeRpcResponse<unknown>> {
-  const epoch = client.connectionEpoch
-  const response = await client.call('status.get', params, {
-    timeoutMs,
-    signal,
-    ...(force ? { force } : {})
-  })
-  const runtimeId = responseRuntimeId(response)
-  if (response.ok && runtimeId && client.connectionEpoch === epoch) {
-    probedConnections.set(client, { epoch, runtimeId })
-  }
-  return response
-}
-
-/** Pin capability-shaped requests to the probed connection; clients reconnect internally, and probes outside this wrapper provide no proof, so re-probe stale/missing evidence. */
-async function callPinnedToRuntime(
-  client: RuntimeClient,
-  method: string,
-  params: unknown,
-  timeoutMs: number | undefined,
-  expectedEnvironmentRuntimeId: string | undefined,
-  forceStatusProbe?: true,
-  callOptions?: { signal?: AbortSignal; onDispatched?: () => void; responseTimeoutMs?: number }
-): Promise<RuntimeRpcResponse<unknown>> {
-  if (method === 'status.get') {
-    return probeRuntimeStatus(client, params, timeoutMs, forceStatusProbe, callOptions?.signal)
-  }
-  if (expectedEnvironmentRuntimeId === undefined) {
-    return client.call(method, params, {
-      timeoutMs,
-      ...(callOptions?.responseTimeoutMs !== undefined
-        ? { responseTimeoutMs: callOptions.responseTimeoutMs }
-        : {}),
-      signal: callOptions?.signal,
-      onDispatched: callOptions?.onDispatched
-    })
-  }
-  if (probedConnections.get(client)?.epoch !== client.connectionEpoch) {
-    await probeRuntimeStatus(client, undefined, timeoutMs, undefined, callOptions?.signal)
-  }
-  const probed = probedConnections.get(client)
-  if (probed?.runtimeId !== expectedEnvironmentRuntimeId) {
-    throw new RuntimeConnectionChangedBeforeSendError(RUNTIME_CONNECTION_CHANGED_MESSAGE)
-  }
-  return client.call(method, params, {
-    timeoutMs,
-    ...(callOptions?.responseTimeoutMs !== undefined
-      ? { responseTimeoutMs: callOptions.responseTimeoutMs }
-      : {}),
-    signal: callOptions?.signal,
-    expectedConnectionEpoch: probed.epoch,
-    onDispatched: callOptions?.onDispatched
-  })
 }
 
 export async function callEnvironmentEnvelope<TResult = unknown>(
@@ -172,14 +99,16 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
   forceStatusProbe?: true,
   callOptions?: { signal?: AbortSignal; onDispatched?: () => void; responseTimeoutMs?: number }
 ): Promise<RuntimeRpcResponse<TResult>> {
-  const environment = resolveEnvironment(selector)
+  const relayed = parseRelayedWslHostEnvironmentId(selector)
+  const environment = resolveEnvironment(relayed ? relayed.pairedEnvironmentId : selector)
+  const executionHost = relayed ? relayedWslExecutionHost(relayed) : undefined
   const assertPairing = () => assertEnvironmentPairing(selector, expectedEnvironmentPairingRevision)
   assertPairing()
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
   }
   const response = await runtimeCallQueuePool.enqueue(
-    environment.id,
+    selector,
     method,
     () => {
       assertPairing()
@@ -193,7 +122,7 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
         timeoutMs,
         expectedEnvironmentRuntimeId,
         forceStatusProbe,
-        callOptions
+        executionHost ? { ...callOptions, executionHost } : callOptions
       )
     },
     0,
@@ -203,7 +132,9 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
   }
-  updateEnvironmentFromResponse(environment, response)
+  if (!relayed) {
+    updateEnvironmentFromResponse(environment, response)
+  }
   return response as RuntimeRpcResponse<TResult>
 }
 
@@ -265,7 +196,11 @@ export function pinnedWebSubscriptionOptions(
         expectedEnvironmentRuntimeId: expectedRuntimeId,
         beforeSend: () => {
           assertEnvironmentPairing(selector, expectedRevision)
-          if (manuallyDisconnectedEnvironmentIds.has(resolveEnvironment(selector).id)) {
+          if (
+            manuallyDisconnectedEnvironmentIds.has(
+              resolveEnvironment(pairingEnvironmentId(selector)).id
+            )
+          ) {
             throw new Error('runtime_manually_disconnected')
           }
         }
@@ -298,7 +233,7 @@ export const getWebRuntimeStatus: PreloadApi['runtimeEnvironments']['getStatus']
   observeOnly,
   force
 }) =>
-  observeOnly
+  observeOnly && parseRelayedWslHostEnvironmentId(selector) === null
     ? observeWebRuntimeStatus(selector, timeoutMs, force)
     : callEnvironmentEnvelope<RuntimeStatus>(
         selector,

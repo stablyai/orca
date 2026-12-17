@@ -9,7 +9,10 @@ export function relayedWslHostMetadata(
   t: Translate
 ): string | null {
   const relayed = relayedWslHostOf(host.id)
-  if (relayed?.needsUpdate) {
+  if (!relayed || relayed.pairedServer) {
+    return null
+  }
+  if (relayed.needsUpdate) {
     return t(
       'hosts.relayedWsl.needsUpdate',
       'Update Orca on {{distro}} to open its projects here',

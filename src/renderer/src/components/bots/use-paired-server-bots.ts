@@ -1,9 +1,21 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { callBotRpc } from '@/lib/bot-hosts'
-import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import {
+  readBotHostIds,
+  readLiveBotHostIds,
+  subscribeToBotChanges
+} from '@/lib/bot-catalog-snapshot'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import {
+  parseRelayedWslHostEnvironmentId,
+  toRelayedWslHostEnvironmentId
+} from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   PAIRED_SERVER_BOTS_METHOD,
   pairedServerBotsToShow,
@@ -18,6 +30,7 @@ const MIN_GAP_MS = 5_000
 const NONE: PairedServerBotsView[] = []
 
 const readLiveHostKey = (): string => readLiveBotHostIds().join('\n')
+const readListedHostKey = (): string => readBotHostIds().join('\n')
 
 function isAnswer(value: unknown): value is PairedServerBotsAnswer {
   return (
@@ -31,16 +44,25 @@ function isAnswer(value: unknown): value is PairedServerBotsAnswer {
 }
 
 /**
- * In a paired web window, the bots on the servers its server is paired to: this window can't reach
- * them, so each is read through the server it is connected to. Empty in the desktop app, which
- * reaches every paired server itself.
+ * In a paired web window, fallback read-only bots on servers its server is paired to when those
+ * servers aren't already listed interactively via the client relay. Empty in the desktop app.
  */
 export function usePairedServerBots(): PairedServerBotsView[] {
   const webClient = isPairedWebClientWindow()
   const hostKey = useSyncExternalStore(subscribeToBotChanges, readLiveHostKey)
+  const listedHostKey = useSyncExternalStore(subscribeToBotChanges, readListedHostKey)
   const [shown, setShown] = useState<PairedServerBotsView[]>(NONE)
   useEffect(() => {
-    const hostIds = webClient && hostKey ? [...readLiveBotHostIds()] : []
+    const hostIds =
+      webClient && hostKey
+        ? readLiveBotHostIds().filter((hostId) => {
+            const parsed = parseExecutionHostId(hostId)
+            return (
+              parsed?.kind !== 'runtime' ||
+              parseRelayedWslHostEnvironmentId(parsed.environmentId) === null
+            )
+          })
+        : []
     if (hostIds.length === 0) {
       setShown(NONE)
       return
@@ -83,5 +105,24 @@ export function usePairedServerBots(): PairedServerBotsView[] {
       stopListening()
     }
   }, [webClient, hostKey])
-  return shown
+  return useMemo(() => {
+    if (shown.length === 0) {
+      return NONE
+    }
+    const listed = new Set(listedHostKey ? listedHostKey.split('\n') : [])
+    const remaining = shown.filter((server) => {
+      const via = parseExecutionHostId(server.viaHostId)
+      if (via?.kind !== 'runtime') {
+        return true
+      }
+      const relayedHostId = toRuntimeExecutionHostId(
+        toRelayedWslHostEnvironmentId({
+          pairedEnvironmentId: via.environmentId,
+          hostEnvironmentId: server.environmentId
+        })
+      )
+      return !listed.has(relayedHostId)
+    })
+    return remaining.length === shown.length ? shown : remaining
+  }, [shown, listedHostKey])
 }
