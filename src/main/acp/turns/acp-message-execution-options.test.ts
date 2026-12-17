@@ -65,6 +65,27 @@ it.each(['opencode', 'kilo', 'mimo-code'])(
   }
 )
 
+it('refuses an unlisted OpenCode 2 effort instead of running the default', async () => {
+  const spec = acpLaunchSpecFor('opencode2')!
+  const options = new AcpStructuredOptions(spec.dialect)
+  options.adoptSession({ configOptions: configFor(FLASH, 'default') }, 'new')
+  options.adoptOwnWrite('model', FLASH)
+  const setOption = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
+  const session = { spec, options } as AcpStructuredSession
+  await expect(
+    applyAcpMessageOptions(session, { model: FLASH, effort: 'turbo' }, setOption, () => true)
+  ).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
+  expect(setOption).not.toHaveBeenCalled()
+
+  options.adoptSession({ configOptions: configFor(FLASH, 'default').slice(0, 1) }, 'new')
+  options.adoptOwnWrite('model', FLASH)
+  await expect(
+    applyAcpMessageOptions(session, { model: FLASH, effort: 'high' }, setOption, () => true)
+  ).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
+  expect(setOption).not.toHaveBeenCalled()
+})
+
 function antigravityHarness(
   model: string,
   effort: string,
