@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
 import type {
   HostQualifiedDetectedWorktreeResult,
@@ -22,7 +22,6 @@ import {
 import { listHostQualifiedDetectedWorktrees } from './host-qualified-worktree-listing'
 import { findExactRepoOwner, isCapturedRepoCurrent } from './worktree-host-ownership'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'
 import { notifyWatchedWorktreeCatalogChanged } from './watched-worktree-catalog-notification'
 import { setWslStoppedWorktreeRescanNotifier } from './wsl-stopped-worktree-listing'
@@ -30,13 +29,16 @@ import { scanWorktreesStartingWslDistro } from './wsl-distro-starting-scan'
 
 export const DETECTED_WORKTREE_PROVIDER_TIMEOUT_MS = 30_000
 
-export function registerDetectedWorktreeHandlers(context: WorktreeIpcContext): void {
+export function registerDetectedWorktreeHandlers(
+  context: WorktreeIpcContext,
+  ipc: IpcHandleRegistrar
+): void {
   const { store, detectedWorktreeCancellations } = context
   setWslStoppedWorktreeRescanNotifier((repoId) =>
     notifyWatchedWorktreeCatalogChanged(context.mainWindow, repoId)
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:listDetected',
     async (
       event,
@@ -120,9 +122,9 @@ export function registerDetectedWorktreeHandlers(context: WorktreeIpcContext): v
           isCapturedRepoCurrent(store, repo) &&
           (!connectionId || (authority !== undefined && isCurrentSshProviderAuthority(authority)))
       )
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        dropWorkspacesTheListingInvalidates(store, result)
-      }
+
+      dropWorkspacesTheListingInvalidates(store, result)
+
       return result && !('providerAbortStatus' in result)
         ? result
         : {
@@ -134,7 +136,7 @@ export function registerDetectedWorktreeHandlers(context: WorktreeIpcContext): v
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:scanStartingWslDistro',
     async (_event, args: { repoId: string }): Promise<void> => {
       if (typeof args?.repoId === 'string') {
@@ -143,7 +145,7 @@ export function registerDetectedWorktreeHandlers(context: WorktreeIpcContext): v
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'worktrees:cancelListDetected',
     (event, args: { providerRequestId: ProviderRequestId }): void => {
       detectedWorktreeCancellations.cancel(event, args.providerRequestId)

@@ -206,7 +206,7 @@ export function createClaudeTranscriptImportPlan(input: {
               tracker.setInTurn(false)
             } else {
               // Anything Claude does after an end (such as a tool result) reopens it.
-              tracker.onRow(row, sourceObservedAt, true)
+              tracker.onRow(row, sourceObservedAt, true, frame)
             }
           }
           if (hasWork && sourceObservedAt !== undefined) {
@@ -229,7 +229,7 @@ export function createClaudeTranscriptImportPlan(input: {
         // Folded input stays in the ongoing turn; a physical opener also settles its predecessor.
         if (queued) {
           if (mainChain) {
-            tracker.onRow(row, sourceObservedAt, false)
+            tracker.onRow(row, sourceObservedAt, false, frame)
           }
         } else {
           idle()

@@ -82,6 +82,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
   deleteBranch: boolean
+  backgroundBranchProof?: boolean
   verifiedMergedBranch?: VerifiedMergedBranchHead
   /** This removal archives the workspace rather than deleting it. */
   isArchive: boolean
@@ -132,7 +133,15 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         repo,
         undefined,
         args.hasLocalOptions ? localOptions : undefined,
-        { identity: { worktreeId: args.target.id }, hooks }
+        {
+          identity: { worktreeId: args.target.id },
+          hooks,
+          projectStore: args.store,
+          verifyCheckout: async () => {
+            assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
+            await args.target.checkoutGuard?.verify()
+          }
+        }
       )
       archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
         worktreePath: canonicalPath,
@@ -274,6 +283,7 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   | 'localOptions'
   | 'force'
   | 'deleteBranch'
+  | 'backgroundBranchProof'
   | 'verifiedMergedBranch'
   | 'closeWatchers'
   | 'preserveBranchHead'

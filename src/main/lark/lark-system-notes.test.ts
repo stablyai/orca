@@ -90,41 +90,47 @@ describe('Lark system notes', () => {
       expect(service!.wsManager.getConnectionState(APP_HELPER)).toBe('connected')
     )
 
-    // 1) Attachment-only inbound message -> neutral grey Card 2.0 subtext.
+    // 1) Unsupported sticker-only inbound message -> neutral grey Card 2.0 subtext, no turn started.
     await server.pushEvent(APP_HELPER, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_owner_alex' }, sender_type: 'user' },
       message: {
-        message_id: 'om_img_note',
+        message_id: 'om_sticker_note',
         chat_id: 'oc_dm_note',
         chat_type: 'p2p',
-        message_type: 'image',
-        content: JSON.stringify({ image_key: 'img_v2_note' })
+        message_type: 'sticker',
+        content: JSON.stringify({ file_key: 'file_v2_sticker' })
       }
     })
     await vi.waitFor(() =>
-      expect(server!.ops.some((op) => op.kind === 'reply' && op.targetId === 'om_img_note')).toBe(
-        true
-      )
+      expect(
+        server!.ops.some((op) => op.kind === 'reply' && op.targetId === 'om_sticker_note')
+      ).toBe(true)
     )
-    const imgReply = server.ops.find((op) => op.kind === 'reply' && op.targetId === 'om_img_note')!
-    expect(imgReply.msgType).toBe('interactive')
-    expect(JSON.parse(imgReply.content!)).toEqual({
+    const stickerReply = server.ops.find(
+      (op) => op.kind === 'reply' && op.targetId === 'om_sticker_note'
+    )!
+    expect(stickerReply.msgType).toBe('interactive')
+    expect(JSON.parse(stickerReply.content!)).toEqual({
       schema: '2.0',
       config: {
         wide_screen_mode: true,
         update_multi: true,
-        summary: { content: "Attachments can't be read here. Paste the text instead." }
+        summary: {
+          content:
+            'Skipped unsupported attachment (images, documents, audio, and video are supported).'
+        }
       },
       body: {
         elements: [
           {
             tag: 'markdown',
             content:
-              '<font color="grey">Attachments can\'t be read here. Paste the text instead.</font>'
+              '<font color="grey">Skipped unsupported attachment (images, documents, audio, and video are supported).</font>'
           }
         ]
       }
     })
+    expect(startSeam).not.toHaveBeenCalled()
 
     // 2) Unauthorized sender notice stays plain text.
     await server.pushEvent(APP_HELPER, 'im.message.receive_v1', {

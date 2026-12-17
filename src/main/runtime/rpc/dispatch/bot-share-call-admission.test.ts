@@ -116,7 +116,7 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'bot-share-admission-'))
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
   runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue(db)
+  Object.assign(runtime, { getOrchestrationDb: () => db, getExistingOrchestrationDb: () => db })
   // The guard opens the chat host first; this one is already installed below.
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockRejectedValue(new Error('installed'))
   const linkedBot = (bot: typeof SHARED): Bot =>
@@ -798,6 +798,7 @@ describe('the share guard', () => {
         'agentSession.respondToQuestion',
         'agentSession.send',
         'agentSession.setOption',
+        'agentSession.setTargetSelection',
         'agentSession.subscribe',
         'agentSession.subscribeStatus',
         'agentSession.unsubscribe',

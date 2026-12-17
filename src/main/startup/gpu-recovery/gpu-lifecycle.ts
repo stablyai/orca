@@ -1,4 +1,5 @@
 import { app, type BrowserWindow } from 'electron'
+import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
 import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
 import { relaunchAppIfPossible } from '../quit/app-relaunch'
 import { destroySystemTray } from '../../tray/system-tray'
@@ -25,6 +26,7 @@ import {
   waitForInstallDirAclVerdict
 } from '../windows-install-permissions/windows-install-dir-acl-recovery'
 import { mainProcessState as state, gpuFallbackEnvironment } from '../main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import { noteGpuInfoUpdate } from '../../diagnostics/gpu-process-activity'
 import { createGpuAccelerationAboutPanelOptions } from '../../menu/gpu-acceleration-about-panel'
 import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
@@ -145,9 +147,7 @@ async function relaunchAndExitForGpuFallback(
   state.isQuitting = true
   relaunchAppIfPossible('gpu-fallback', data)
   try {
-    const { flushBrowserSessionCookiesBeforeExit } =
-      await import('../../browser/cookies/session-restore/browser-session-cookie-save-now')
-    await flushBrowserSessionCookiesBeforeExit(flushDeadlineMs)
+    await flushStartedBrowserSessionCookiesBeforeExit(flushDeadlineMs)
   } catch {
     // Best-effort final save must not prevent the GPU recovery exit.
   } finally {
@@ -286,10 +286,12 @@ export async function handleGpuChildCrash(
         })
       },
       clearMarker: () => clearGpuFallbackMarker(userDataPath),
-      promptForRestart: () =>
-        promptForGpuFallbackRestart(
-          isWindowShownAndVisible(state.mainWindow) ? state.mainWindow : undefined
-        ),
+      promptForRestart: () => {
+        const targetWindow = mainWindow()
+        return promptForGpuFallbackRestart(
+          isWindowShownAndVisible(targetWindow) ? targetWindow : undefined
+        )
+      },
       onPromptFailed: (error) =>
         console.warn('[gpu-fallback] failed to show restart prompt:', error),
       onRestartDeferred: () =>

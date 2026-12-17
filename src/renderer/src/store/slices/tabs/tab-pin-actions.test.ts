@@ -1,7 +1,6 @@
 import type * as RuntimeRpcCallModule from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import { drawTabsFromMain, type TabsDrawnFromMain } from './tabs-drawn-from-main.test-fixture'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
@@ -79,47 +78,38 @@ const pinned = (tabId: string) =>
   (store.getState().unifiedTabsByWorktree[WT] ?? []).find((tab) => tab.id === tabId)?.isPinned ===
   true
 
-it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-  'a pin main answers as today is asked once, then made here',
-  async () => {
-    const { tabId, sentBefore } = await twinWithEditorTab()
-    store.getState().pinTab(tabId, { recordInteraction: false })
-    await main!.settle()
-    expect(layoutApplyTestTransport.sent.slice(sentBefore).map((c) => c.type)).toEqual([
-      'setTabProps'
-    ])
-    expect(pinned(tabId)).toBe(true)
-  }
-)
+it('a pin main answers as today is asked once, then made here', async () => {
+  const { tabId, sentBefore } = await twinWithEditorTab()
+  store.getState().pinTab(tabId, { recordInteraction: false })
+  await main!.settle()
+  expect(layoutApplyTestTransport.sent.slice(sentBefore).map((c) => c.type)).toEqual([
+    'setTabProps'
+  ])
+  expect(pinned(tabId)).toBe(true)
+})
 
-it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-  'a caller main already answered pins here at once, without asking again',
-  async () => {
-    const { tabId, sentBefore } = await twinWithEditorTab()
-    store.getState().pinTab(tabId, { recordInteraction: false, layoutOwnerHandled: true })
-    // Synchronous: a caller that places the tab next reads the pin.
-    expect(pinned(tabId)).toBe(true)
-    await main!.settle()
-    expect(layoutApplyTestTransport.sent.length).toBe(sentBefore)
-  }
-)
+it('a caller main already answered pins here at once, without asking again', async () => {
+  const { tabId, sentBefore } = await twinWithEditorTab()
+  store.getState().pinTab(tabId, { recordInteraction: false, layoutOwnerHandled: true })
+  // Synchronous: a caller that places the tab next reads the pin.
+  expect(pinned(tabId)).toBe(true)
+  await main!.settle()
+  expect(layoutApplyTestTransport.sent.length).toBe(sentBefore)
+})
 
-it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
-  "the tab menu's as-today fallback pins with one request to main",
-  async () => {
-    const { tabId, sentBefore } = await twinWithEditorTab()
-    const { togglePinned } = withLayoutOwnerTabProps(
-      {
-        togglePinned: (item, opts) => store.getState().pinTab(item.unifiedTabId, opts),
-        makePreviewFilePermanent: () => {}
-      },
-      () => WT
-    )
-    togglePinned({ unifiedTabId: tabId, isPinned: false })
-    await main!.settle()
-    expect(layoutApplyTestTransport.sent.slice(sentBefore).map((c) => c.type)).toEqual([
-      'setTabProps'
-    ])
-    expect(pinned(tabId)).toBe(true)
-  }
-)
+it("the tab menu's as-today fallback pins with one request to main", async () => {
+  const { tabId, sentBefore } = await twinWithEditorTab()
+  const { togglePinned } = withLayoutOwnerTabProps(
+    {
+      togglePinned: (item, opts) => store.getState().pinTab(item.unifiedTabId, opts),
+      makePreviewFilePermanent: () => {}
+    },
+    () => WT
+  )
+  togglePinned({ unifiedTabId: tabId, isPinned: false })
+  await main!.settle()
+  expect(layoutApplyTestTransport.sent.slice(sentBefore).map((c) => c.type)).toEqual([
+    'setTabProps'
+  ])
+  expect(pinned(tabId)).toBe(true)
+})

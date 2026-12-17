@@ -3,9 +3,11 @@ import type { RefObject } from 'react'
 import type { editor } from 'monaco-editor'
 import { monaco } from '@/lib/editor/monaco/monaco-setup'
 import {
+  advanceDiffViewerLargeDiffGeneration,
   disposeUnattachedDiffViewerMonacoModels,
   disposeUnattachedMonacoModelPaths,
   getDiffViewerMonacoModelPaths,
+  recallDiffViewerLargeDiffGeneration,
   recallDiffViewerModelPaths,
   rememberDiffViewerModelPaths
 } from '../monaco-view/diff-monaco-model-disposal'
@@ -32,7 +34,19 @@ export function useDiffViewerLargeDiffLifecycle({
   originalModelPath: string
   modifiedModelPath: string
 } {
-  const [largeDiffModelGeneration, setLargeDiffModelGeneration] = useState(0)
+  const [generationScope, setGenerationScope] = useState(() => ({
+    ownerKey: modelOwnerKey,
+    modelKey,
+    generation: modelOwnerKey ? recallDiffViewerLargeDiffGeneration(modelOwnerKey, modelKey) : 0
+  }))
+  if (generationScope.ownerKey !== modelOwnerKey || generationScope.modelKey !== modelKey) {
+    setGenerationScope({
+      ownerKey: modelOwnerKey,
+      modelKey,
+      generation: modelOwnerKey ? recallDiffViewerLargeDiffGeneration(modelOwnerKey, modelKey) : 0
+    })
+  }
+  const largeDiffModelGeneration = generationScope.generation
   const largeDiffModelGenerationSuffix =
     largeDiffModelGeneration === 0 ? '' : `:large-diff-generation:${largeDiffModelGeneration}`
   const currentDiffModelPaths = useMemo(
@@ -96,14 +110,19 @@ export function useDiffViewerLargeDiffLifecycle({
     }
     const modelPathsToDispose = currentDiffModelPathsRef.current
     // Rotate paths after fallback so a shrinking diff cannot reuse its old oversized model.
-    setLargeDiffModelGeneration((generation) => generation + 1)
+    if (modelOwnerKey) {
+      const nextGeneration = advanceDiffViewerLargeDiffGeneration(modelOwnerKey, modelKey)
+      setGenerationScope({ ownerKey: modelOwnerKey, modelKey, generation: nextGeneration })
+    } else {
+      setGenerationScope((current) => ({ ...current, generation: current.generation + 1 }))
+    }
     onEnterFallback()
     // Fallback must release huge retained models after unmount cleanup, unlike ordinary tab switching.
     const disposeTimer = window.setTimeout(() => {
       disposeUnattachedDiffViewerMonacoModels(monaco, modelPathsToDispose)
     }, 0)
     return () => window.clearTimeout(disposeTimer)
-  }, [limited, onEnterFallback])
+  }, [limited, modelKey, modelOwnerKey, onEnterFallback])
 
   return currentDiffModelPaths
 }

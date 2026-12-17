@@ -115,7 +115,8 @@ export function AutomationRunHistory({
     getItemKey: getRunRowKey,
     scrollMargin,
     // Inset top-aligned rows below the sticky header.
-    scrollPaddingStart: scrollMargin
+    scrollPaddingStart: scrollMargin,
+    useFlushSync: false
   })
 
   useRevealAutomationRun(
