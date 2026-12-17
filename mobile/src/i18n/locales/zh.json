@@ -1677,8 +1677,8 @@
       "working": "处理中",
       "failed": "失败",
       "failedCount": "{{count}} 项失败",
-      "needsYou": "需要你处理",
-      "needYouCount": "{{count}} 项需要你处理",
+      "needsYou": "需要你",
+      "needYouCount": "{{count}} 项需要你",
       "running": "运行中",
       "commandCount_one": "{{count}} 条命令",
       "commandCount_other": "{{count}} 条命令",
@@ -10187,7 +10187,7 @@
       "loading": "正在加载活动…",
       "noComputerBody": "电脑连接后，活动就会显示在这里。",
       "noUnread": "没有未读活动",
-      "body": "需要你处理的智能体、已完成的轮次和 bot 发来的请求会显示在这里。"
+      "body": "需要你的智能体、已完成的轮次和 bot 发来的请求会显示在这里。"
     },
     "filter": {
       "unread": "未读",
