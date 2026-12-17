@@ -36,7 +36,7 @@ export type ProjectRemovalTarget = {
 /** Desktop's Remove project for a phone row's project: Orca forgets it on that host; files stay on disk. */
 export function useHostProjectRemoval(args: {
   clientForRow: (item: Worktree) => RpcClient | null
-  fetchWorktrees: () => Promise<void>
+  fetchWorktrees: (options?: { serverRows?: boolean }) => Promise<void>
   hostCapabilities: readonly string[]
   hostId: string | undefined
   state: HostScreenState
@@ -112,7 +112,7 @@ export function useHostProjectRemoval(args: {
         )
       } finally {
         if (stillHere()) {
-          void fetchWorktrees()
+          void fetchWorktrees({ serverRows: true })
         }
       }
     },

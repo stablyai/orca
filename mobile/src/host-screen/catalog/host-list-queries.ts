@@ -8,7 +8,8 @@ import { MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY } from '../../../.
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { Query, QueryClient } from '@tanstack/react-query'
 import { defineHostQuery } from '../../query/host-query'
-import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
+import { hostQueryKey, hostScopeKey, type HostQueryTarget } from '../../query/host-query-key'
+import { refetchHostQueryAfterInFlight } from '../../query/host-event-router'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   applyServerWorkspaces,
@@ -285,6 +286,17 @@ const HOST_LIST_FAMILIES: readonly unknown[] = [
 
 export const isHostListQuery = (query: Query): boolean =>
   HOST_LIST_FAMILIES.includes(query.queryKey[2])
+
+/** Server-row reads already out may predate a change, so their answer must not restore what it removed. */
+export function refetchServerRowsAfterInFlight(queryClient: QueryClient, hostId: string): void {
+  const serverRows = queryClient.getQueryCache().findAll({
+    queryKey: hostScopeKey(hostId),
+    predicate: (query) => query.queryKey[2] === hostServerWorkspacesQuery.family
+  })
+  for (const query of serverRows) {
+    refetchHostQueryAfterInFlight(queryClient, query)
+  }
+}
 
 /** The host's repo.list rows as this JS world last read them, or null. */
 export function cachedHostRepos<Repo>(

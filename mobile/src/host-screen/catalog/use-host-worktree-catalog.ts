@@ -43,7 +43,8 @@ import {
   hostServerWorkspacesQuery,
   hostWorktreeCatalogKey,
   hostWorktreeCatalogQuery,
-  NO_HOST_LIST_INPUT
+  NO_HOST_LIST_INPUT,
+  refetchServerRowsAfterInFlight
 } from './host-list-queries'
 
 // Shown verbatim so broken remote hosts stay diagnosable instead of looking empty (STA-3123).
@@ -251,9 +252,12 @@ export function useHostWorktreeCatalog(args: {
   }, [client, listedRelayHosts, relays, relaysRuledOut, servers.data, servers.dataUpdatedAt])
 
   const fetchWorktrees = useCallback(
-    async (options: { allowDuringModal?: boolean } = {}) => {
+    async (options: { allowDuringModal?: boolean; serverRows?: boolean } = {}) => {
       if (!hostId) {
         return
+      }
+      if (options.serverRows) {
+        refetchServerRowsAfterInFlight(queryClient, hostId)
       }
       const query = queryClient
         .getQueryCache()
