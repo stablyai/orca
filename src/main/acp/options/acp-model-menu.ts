@@ -62,7 +62,7 @@ export function acpModelMenuModels(input: {
       : dialect.modelVariantFamilies?.efforts(model.id, rawModels)
     // The running model's live menu outranks variants advertised for its family.
     const advertised =
-      (info ? dialect.modelEfforts?.(info) : undefined) ??
+      (info ? dialect.modelEfforts?.(info, modelOption !== null) : undefined) ??
       (model.id === currentModel && sessionEfforts.length > 0
         ? undefined
         : (variantEfforts ??

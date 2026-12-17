@@ -67,6 +67,9 @@ export abstract class CodexRuntimeHomeState {
   protected abstract resolveSelfContainedManagedHome(
     account: CodexManagedAccount
   ): CodexSelfContainedManagedHomeResolution
+  protected abstract resolveSelfContainedManagedHomeAsync(
+    account: CodexManagedAccount
+  ): Promise<CodexSelfContainedManagedHomeResolution>
   protected abstract getTrustedSelfContainedManagedHomePath(
     account: CodexManagedAccount
   ): string | null
@@ -87,7 +90,7 @@ export abstract class CodexRuntimeHomeState {
   abstract resolveSelectedHostAccountCodexHomePathForResume(): string | null
   abstract resolveCodexManagedAccountHomeForInactiveFetch(
     account: CodexManagedAccount
-  ): { kind: 'ready'; homePath: string } | { kind: 'skip' }
+  ): Promise<{ kind: 'ready'; homePath: string } | { kind: 'skip' }>
   abstract getRetainedHostCodexHookHomePaths(ptyIds: readonly string[]): string[]
   abstract isHostSystemDefaultRealHomeSelected(launchEnv?: NodeJS.ProcessEnv): boolean
   abstract reconcileLegacySharedHomeForRetainedPanes(): void
@@ -105,7 +108,7 @@ export abstract class CodexRuntimeHomeState {
   abstract prepareForRateLimitFetch(
     target?: CodexAccountSelectionTarget,
     pinnedWslDistro?: string
-  ): CodexRateLimitHomeResolution
+  ): Promise<CodexRateLimitHomeResolution>
   abstract syncForCurrentSelection(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv
@@ -166,7 +169,7 @@ export abstract class CodexRuntimeHomeState {
   protected abstract safeMigrateLegacyManagedState(): void
   protected abstract safeMigrateLegacyActiveHomePointer(): void
   protected abstract getRuntimeHomePath(): string
-  abstract getMirroredHostHomePathForStatus(): CodexMirroredHomeStatus
+  abstract getMirroredHostHomePathForStatus(): Promise<CodexMirroredHomeStatus>
   protected abstract getRuntimeAuthPath(): string
   protected abstract getSystemDefaultSnapshotPath(): string
   protected abstract getRuntimeLogoutMarkerPath(): string

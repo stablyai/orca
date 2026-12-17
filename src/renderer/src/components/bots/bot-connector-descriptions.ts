@@ -24,10 +24,17 @@ export function connectorDescription(id: BotConnectorId): string {
         'bots.connectors.discord',
         'Chat with the bot from Discord channels, threads, and direct messages.'
       )
+    case 'imessage':
+      return translate('bots.imessage.description', 'Chat through iMessage on a Mac.')
     case 'telegram':
       return translate(
         'bots.connectors.telegram',
         'Chat with the bot from Telegram groups, forum topics, and direct messages.'
+      )
+    case 'lark':
+      return translate(
+        'bots.connectors.lark',
+        'Chat with the bot from Feishu or Lark groups and direct messages.'
       )
     case 'google':
       return translate(

@@ -3,14 +3,21 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import { editorTabModelUri } from '../queue/editor-save-disk-precondition'
 import { hasPendingEditorBufferChange } from '../flush/editor-pending-flush'
+import { withoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
 import { normalizeToModelEol } from '../../model-lifetime/buffer-text/monaco-content-sync'
+import {
+  extendsModelText,
+  getModelText,
+  replaceModelText
+} from '../../model-lifetime/buffer-text/monaco-model-file-text'
 import {
   beginProgrammaticContentSync,
   endProgrammaticContentSync
 } from '../../model-lifetime/buffer-text/monaco-programmatic-sync'
 
+/** A file that holds only its BOM is empty, which keeps no final newline. */
 export function needsFinalNewline(text: string): boolean {
-  return text !== '' && !text.endsWith('\n') && !text.endsWith('\r')
+  return withoutByteOrderMark(text) !== '' && !text.endsWith('\n') && !text.endsWith('\r')
 }
 
 function finalLineEnding(text: string, modelEol: string | undefined): '\n' | '\r\n' {
@@ -42,9 +49,10 @@ export function insertFinalNewlineBeforeSave(
   }
 
   const registry = editorModelRegistry.get()
-  const modelUri = editorTabModelUri(state, file)
-  const model = registry?.editor.getModel(registry.Uri.parse(modelUri))
-  const currentModel = model && !model.isDisposed() ? model.getValue() : undefined
+  const modelUri = registry ? editorTabModelUri(state, file, registry.Uri) : undefined
+  const model =
+    registry && modelUri ? registry.editor.getModel(registry.Uri.parse(modelUri)) : undefined
+  const currentModel = model && !model.isDisposed() ? getModelText(model) : undefined
   const eol = finalLineEnding(content, model?.isDisposed() ? undefined : model?.getEOL())
   const next = needsNewline ? `${content}${eol}` : content
   const divergedModel =
@@ -60,7 +68,7 @@ export function insertFinalNewlineBeforeSave(
     return next
   }
 
-  if (registry && model && currentModel !== undefined) {
+  if (registry && modelUri && model && currentModel !== undefined) {
     const uniformEol = isUniformLineEnding(next, eol)
     const modelText = uniformEol ? next : normalizeToModelEol(next, model, currentModel)
     const modelEol = uniformEol ? eol : model.getEOL()
@@ -70,9 +78,7 @@ export function insertFinalNewlineBeforeSave(
       viewState: editor.saveViewState(),
       selections: editor.getSelections()
     }))
-    const range = model.getFullModelRange()
-    const append = modelText.startsWith(currentModel)
-    const end = range.getEndPosition()
+    const end = model.getFullModelRange().getEndPosition()
     beginProgrammaticContentSync(modelUri)
     try {
       model.pushStackElement()
@@ -83,23 +89,25 @@ export function insertFinalNewlineBeforeSave(
             : registry.editor.EndOfLineSequence.LF
         )
       }
-      model.pushEditOperations(
-        [],
-        [
-          {
-            range: append
-              ? {
-                  startLineNumber: end.lineNumber,
-                  startColumn: end.column,
-                  endLineNumber: end.lineNumber,
-                  endColumn: end.column
-                }
-              : range,
-            text: append ? modelText.slice(currentModel.length) : modelText
-          }
-        ],
-        () => null
-      )
+      if (extendsModelText(currentModel, modelText)) {
+        model.pushEditOperations(
+          [],
+          [
+            {
+              range: {
+                startLineNumber: end.lineNumber,
+                startColumn: end.column,
+                endLineNumber: end.lineNumber,
+                endColumn: end.column
+              },
+              text: modelText.slice(currentModel.length)
+            }
+          ],
+          () => null
+        )
+      } else if (modelText !== currentModel) {
+        replaceModelText(model, modelText)
+      }
       model.pushStackElement()
     } finally {
       endProgrammaticContentSync(modelUri)

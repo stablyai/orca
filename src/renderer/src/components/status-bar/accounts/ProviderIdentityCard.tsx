@@ -3,8 +3,12 @@ import { Card } from '@/components/ui/card'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useTranslate } from '@/i18n/use-translate'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { formatTimeAgo, ProviderIcon, ProviderPanel } from '../usage/provider-usage-panel'
+import {
+  getProviderDisplayName,
+  hasUsageData
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { formatTimeAgo, ProviderIcon } from '../usage/provider-usage-labels'
+import { ProviderPanel } from '../usage/provider-usage-panel'
 import { UsageRefreshButton } from '../usage/UsageRefreshButton'
 import { UsageDisplayToggle } from '../usage/usage-meter'
 
@@ -32,6 +36,9 @@ export function ProviderIdentityCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const providerName = getProviderDisplayName(p.provider)
+  const hideMeterControls =
+    Boolean(p.usageMetadata?.chatBilledMethod || p.usageMetadata?.apiKeyBilling) ||
+    (p.status === 'unavailable' && !hasUsageData(p))
   return (
     <div className="w-full space-y-2 text-xs">
       <div className="flex items-center justify-between gap-2">
@@ -40,7 +47,7 @@ export function ProviderIdentityCard({
           {providerName}
         </div>
         <div className="flex shrink-0 items-center gap-1 text-muted-foreground">
-          <span>
+          <span hidden={hideMeterControls}>
             {isRefreshing
               ? t('auto.components.status.bar.UsageRosterPanel.refreshing', 'Refreshing…')
               : p.updatedAt
@@ -65,7 +72,9 @@ export function ProviderIdentityCard({
             <div className="min-h-5 min-w-0 truncate text-sm font-medium" title={accountLabel}>
               {accountLabel}
             </div>
-            {usageSignInHint ? null : <UsageDisplayToggle asMenuItem={inMenu} />}
+            {usageSignInHint || hideMeterControls ? null : (
+              <UsageDisplayToggle asMenuItem={inMenu} />
+            )}
           </div>
           {statusContent ?? (
             <ProviderPanel

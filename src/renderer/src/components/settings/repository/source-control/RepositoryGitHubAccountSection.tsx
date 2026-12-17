@@ -182,14 +182,25 @@ export function RepositoryGitHubAccountSection({
       keywords={searchKeywords(
         [
           repo.displayName,
-          'github',
-          'gh account',
-          'github account',
-          'login',
-          'token',
+          {
+            key: 'auto.components.settings.repository.search.9dc60d7f6d',
+            fallback: 'github'
+          },
+          {
+            key: 'auto.components.settings.repository.search.ghAccount',
+            fallback: 'gh account'
+          },
           {
             key: 'auto.components.settings.repository.search.githubAccountKeyword',
             fallback: 'github account'
+          },
+          {
+            key: 'auto.components.settings.repository.search.login',
+            fallback: 'login'
+          },
+          {
+            key: 'auto.components.settings.repository.search.token',
+            fallback: 'token'
           }
         ],
         t
@@ -208,7 +219,7 @@ export function RepositoryGitHubAccountSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.RepositoryGitHubAccountSection.longDescription',
-              'Orca injects a short-lived token from the selected keyring login into each gh call for this project. Project View stays on the ambient login.'
+              'Each gh call uses a temporary token from the selected keyring login. Project View keeps its usual login.'
             )}
           </p>
         </div>
@@ -260,7 +271,11 @@ export function RepositoryGitHubAccountSection({
             void applyBinding({ host: account.host, user: account.user })
           }}
         >
-          <SelectTrigger size="sm" className="w-full" aria-labelledby={selectLabelId}>
+          <SelectTrigger
+            size="sm"
+            className="h-auto! min-h-8 w-full text-left whitespace-normal wrap-anywhere"
+            aria-labelledby={selectLabelId}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -1,6 +1,7 @@
-// Agent and model: the agents this bot's computer can run; switching asks first, as the desktop does,
-// because the Home Chat starts over on the new agent.
+// Agent and model: the agents this bot's computer can run; switching asks first
+// because it changes the bot's Home Chat and default agent for new work.
 import { useState, type ReactNode } from 'react'
+import { Text, View } from 'react-native'
 import { RotateCcw } from 'lucide-react-native'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
 import {
@@ -21,6 +22,9 @@ import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { spacing, type } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { SheetBot } from './bot-sheet-operations'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
@@ -72,7 +76,7 @@ export function MobileBotAgentPage(props: {
     const pickedModel = optionId === 'model' ? value : modelId
     // With no model known, an effort is kept on its own rather than adopting a model.
     const launch = pickedModel
-      ? botLaunchWithPicks(bot.launch, [{ modelId: pickedModel, optionId, value }])
+      ? botLaunchWithPicks(bot.agent, bot.launch, [{ modelId: pickedModel, optionId, value }])
       : botLaunchFromChoices({ options: { ...bot.launch?.options, [optionId]: value } })
     if (launch && JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
       props.onLaunch(launch)
@@ -153,21 +157,7 @@ export function MobileBotAgentPage(props: {
             name: bot.name,
             agent
           })}
-          message={[
-            t(
-              'bots.agentSwitch.description',
-              '{{name}}’s Home Chat starts fresh on {{agent}}. The current conversation stays in history.',
-              { name: bot.name, agent }
-            ),
-            '',
-            t('bots.agentSwitch.kept', 'Kept: soul, memory, automations, connectors'),
-            t('bots.agentSwitch.notKept', 'Not kept: the current conversation'),
-            t(
-              'bots.agentSwitch.threads',
-              'Slack threads already running stay on {{agent}} until they finish',
-              { agent: botAgentLabel(bot.agent) }
-            )
-          ].join('\n')}
+          details={<AgentSwitchDetails agent={switching} />}
           confirmLabel={t('bots.agentSwitch.action', 'Switch to {{agent}}', { agent })}
           onCancel={() => setSwitching(null)}
           onConfirm={() => void props.onSwitch(switching)}
@@ -253,3 +243,69 @@ export function MobileBotAgentPage(props: {
     </PushLevels>
   )
 }
+
+// Stands in for the agent so its mark can sit beside its name.
+const AGENT_SLOT = '\uFFFC'
+
+function AgentSwitchDetails({ agent }: { agent: BotAgent }) {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const label = botAgentLabel(agent)
+  const [before, after] = t(
+    'bots.agentSwitch.homeChatContinuesOn',
+    'Home Chat continues on {{agent}}',
+    { agent: AGENT_SLOT }
+  ).split(AGENT_SLOT)
+  const bullet = (content: ReactNode) => (
+    <View style={styles.item}>
+      <View style={styles.dot} />
+      <Text style={styles.itemText}>{content}</Text>
+    </View>
+  )
+  return (
+    <View style={styles.groups}>
+      <View>
+        <Text style={styles.label}>{t('bots.agentSwitch.changesHeading', 'Changes')}</Text>
+        {bullet(
+          <>
+            {after === undefined ? `${before} ` : before}
+            <View style={styles.mark}>
+              <MobileAgentIcon agentId={agent} size={14} />
+            </View>
+            {/* Word joiner: the mark never wraps away from the name. */}
+            {`\u2060${label}`}
+            {after}
+          </>
+        )}
+        {bullet(
+          t('bots.agentSwitch.newChatsUse', 'New chats and automations use {{agent}}', {
+            agent: label
+          })
+        )}
+      </View>
+      <View>
+        <Text style={styles.label}>{t('bots.agentSwitch.staysSameHeading', 'Stays the same')}</Text>
+        {bullet(t('bots.agentSwitch.keptItems', 'Home Chat history, memory, skills and tools'))}
+        {bullet(t('bots.agentSwitch.otherChatsKeep', 'Other chats keep their agent'))}
+      </View>
+    </View>
+  )
+}
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  // On the title's edge, like the message it replaces.
+  groups: { paddingHorizontal: spacing.lg, marginTop: spacing.md, gap: spacing.md },
+  label: { ...type.navSubtitle, color: colors.textMuted },
+  item: { flexDirection: 'row', alignItems: 'flex-start', marginTop: spacing.xs },
+  dot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.textMuted,
+    marginTop: 8,
+    marginLeft: spacing.xxs,
+    marginRight: spacing.sm
+  },
+  itemText: { ...type.footnote, color: colors.textPrimary, flexShrink: 1 },
+  mark: { paddingRight: spacing.xs, transform: [{ translateY: 2 }] }
+}))
