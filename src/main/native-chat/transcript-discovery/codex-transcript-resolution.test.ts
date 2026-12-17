@@ -47,11 +47,41 @@ it('validates the thread ID past 64 KiB in an indexed Codex continuation', async
     .spyOn(foreignReads, 'readCodexGoneRunRolloutFromWorker')
     .mockResolvedValue({ status: 'found', suffix })
   const lookup = () =>
-    resolveSessionFilePath('codex', ID, { codexSessionsDirs: [root], includeCompressedCodex: true })
+    resolveSessionFilePath('codex', ID, {
+      codexSessionsDirs: [root],
+      includeCompressedCodex: true,
+      followCodexContinuation: true
+    })
   try {
     expect(await lookup()).toBe(continuation)
+    expect(index).toHaveBeenCalledWith(
+      expect.any(String),
+      process.env.CODEX_SQLITE_HOME?.trim() || null,
+      ID,
+      'discovery'
+    )
+    // A single-file account transfer cannot reconstruct a continuation without its prefix.
+    expect(
+      await resolveSessionFilePath('codex', ID, {
+        codexSessionsDirs: [root],
+        includeCompressedCodex: true
+      })
+    ).toBe(original)
+    expect(await resolveSessionFilePath('codex', ID, { codexSessionsDirs: [root] })).toBe(original)
     write(continuation, largeMeta('another-thread') + turn(1))
     expect(await lookup()).toBe(original)
+    write(continuation, largeMeta(ID), '2026-12-05T00:00:00Z')
+    write(`${continuation}.zst`, z(largeMeta(ID)), '2026-12-06T00:00:00Z')
+    const secondary = join(mkDir(), 'sessions')
+    fs.mkdirSync(join(secondary, '2026/12/06'), { recursive: true })
+    write(join(secondary, `${stem}.jsonl`), meta(ID))
+    expect(
+      await resolveSessionFilePath('codex', ID, {
+        codexSessionsDirs: [root, secondary],
+        includeCompressedCodex: true,
+        followCodexContinuation: true
+      })
+    ).toBe(original)
   } finally {
     index.mockRestore()
   }

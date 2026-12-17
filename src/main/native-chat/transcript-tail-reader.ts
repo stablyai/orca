@@ -6,7 +6,8 @@ import type {
   NativeChatTurnLifecycle
 } from '../../shared/native-chat/native-chat-types'
 import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat/native-chat-agent-support'
-import { resolveSessionFilePath, type ResolveSessionFileOptions } from './session-file-resolver'
+import type { ResolveSessionFileOptions } from './session-file-resolver'
+import { chatTranscriptOptions, resolveSessionFilePath } from './session-file-resolver'
 import {
   nativeChatLineDecoderForAgent,
   type NativeChatLineDecoder
@@ -269,7 +270,7 @@ export async function readNativeChatTranscriptTail(
   }
   let filePath: string | null
   try {
-    const opts = { ...args, includeCompressedCodex: args.includeCompressedCodex ?? true }
+    const opts = chatTranscriptOptions(args)
     filePath =
       args.filePath ?? (await resolveSessionFilePath(args.agent, args.sessionId, opts, signal))
   } catch (error) {

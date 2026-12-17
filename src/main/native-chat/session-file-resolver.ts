@@ -30,6 +30,7 @@ import type { SessionIdLookupAgent } from './transcript-discovery/session-file-i
 import { findWslSessionPath } from './transcript-discovery/wsl-session-path-scan'
 import {
   findHostSessionFile,
+  indexedCodexContinuation,
   type HostSessionLookupOptions
 } from './transcript-discovery/session-file-host-lookup'
 import { parseSshTranscriptPath } from './transcript-filesystem/ssh-transcript-path'
@@ -72,6 +73,8 @@ export type ResolveSessionFileOptions = {
   codexSessionsDirs?: string[]
   /** Codex only: a host store's `.jsonl.zst` counts when it holds no plain rollout. */
   includeCompressedCodex?: boolean
+  /** Only chat readers can reconstruct a paginated rollout from its active segment. */
+  followCodexContinuation?: boolean
   copilotSessionsDir?: string
   grokSessionsDir?: string
   ompSessionsDir?: string
@@ -81,6 +84,14 @@ export type ResolveSessionFileOptions = {
   wslDistro?: string
   /** Search only this machine's stores, never running WSL distros. */
   hostOnly?: boolean
+}
+
+export function chatTranscriptOptions(options: ResolveSessionFileOptions) {
+  return {
+    ...options,
+    followCodexContinuation: true,
+    includeCompressedCodex: options.includeCompressedCodex ?? true
+  }
 }
 
 /** Prefer hook paths, then provider-specific ID lookup; null means no matching transcript. */
@@ -192,6 +203,7 @@ async function resolveSessionFileById(
       findInDirs: (dirs, lookupOptions, resolveHit) =>
         findFirstInDirs('codex', trimmedId, dirs, lookupOptions, resolveHit),
       lookupBase: {
+        followCodexContinuation: options.followCodexContinuation,
         signal,
         assertCurrent: options.assertCurrent,
         strictErrors: options.strictErrors
@@ -266,7 +278,22 @@ async function findFirstInDirs(
   let unavailable: WslTranscriptFsError | undefined
   for (const dir of dirs) {
     try {
-      const hit = isWslUncPath(dir)
+      const wsl = isWslUncPath(dir)
+      if (
+        !wsl &&
+        agent === 'codex' &&
+        options.followCodexContinuation &&
+        !options.includeCompressed
+      ) {
+        const indexed = await indexedCodexContinuation(dir, sessionId, signal)
+        signal?.throwIfAborted()
+        options.assertCurrent?.()
+        // A newer compressed twin can disqualify the segment, not the rest of this home.
+        if (indexed && (!resolveHit || (await resolveHit(indexed, dir)))) {
+          return indexed
+        }
+      }
+      const hit = wsl
         ? await findWslSessionPath(agent, dir, sessionId, signal, options.includeCompressed)
         : await findHostSessionFile(agent, dir, sessionId, options)
       if (hit) {

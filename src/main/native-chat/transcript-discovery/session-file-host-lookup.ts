@@ -29,6 +29,7 @@ export type HostSessionLookupOptions = {
   strictErrors?: boolean
   assertCurrent?: () => void
   includeCompressed?: boolean
+  followCodexContinuation?: boolean
 }
 
 export async function findHostSessionFile(
@@ -60,15 +61,6 @@ export async function findHostSessionFile(
   if (agent === 'copilot') {
     signal?.throwIfAborted()
     return findCopilotSessionTranscript(root, sessionId)
-  }
-  if (agent === 'codex' && !options.includeCompressed && basename(root) === 'sessions') {
-    signal?.throwIfAborted()
-    const indexed = await indexedCodexContinuation(root, sessionId, signal)
-    signal?.throwIfAborted()
-    assertCurrent?.()
-    if (indexed) {
-      return indexed
-    }
   }
   const { fileMatchesId, directoryPredicate } = SESSION_FILE_ID_LAYOUTS[agent]
   const wanted = (id: string): boolean => id === sessionId
@@ -118,9 +110,14 @@ export async function findHostSessionFile(
 }
 
 // After pagination the original file still matches the thread id, but only the indexed segment receives turns.
-async function indexedCodexContinuation(root: string, sessionId: string, signal?: AbortSignal) {
+export async function indexedCodexContinuation(
+  root: string,
+  sessionId: string,
+  signal?: AbortSignal
+) {
+  signal?.throwIfAborted()
   const id = canonicalCodexGoneRunThreadId(sessionId)
-  if (!id) {
+  if (!id || basename(root) !== 'sessions') {
     return null
   }
   try {
@@ -128,7 +125,8 @@ async function indexedCodexContinuation(root: string, sessionId: string, signal?
       readCodexGoneRunRolloutFromWorker(
         dirname(root),
         process.env.CODEX_SQLITE_HOME?.trim() || null,
-        id
+        id,
+        'discovery'
       ),
       signal
     )
