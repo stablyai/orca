@@ -1,4 +1,4 @@
-import React, { useRef } from 'react'
+import React from 'react'
 import { ChevronDown, ExternalLink, GitMerge, LoaderCircle, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
@@ -25,10 +25,6 @@ import type { PRCheckDetail } from '../../../../../shared/github/checks/check-ty
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getSolidStateTone } from '../presentation/state-badge'
 import type { PullRequestStateActions } from './pull-request-state-actions'
-import {
-  useGitHubPRMergeabilityRecheck,
-  type GitHubPRMergeabilityReadTarget
-} from '@/components/github/use-github-pr-mergeability-recheck'
 
 const DOT_TONE: Record<HostedReviewMergeTone, string> = {
   neutral: 'bg-muted-foreground',
@@ -45,9 +41,7 @@ export function PRStatusStrip({
   actions,
   canFixChecks,
   fixChecksPending,
-  onFixChecks,
-  mergeabilityTarget = null,
-  mergeabilityBaseSha
+  onFixChecks
 }: {
   item: GitHubWorkItem
   localState: GitHubWorkItem['state']
@@ -58,19 +52,9 @@ export function PRStatusStrip({
   /** A Fix checks request or launch is in flight. */
   fixChecksPending: boolean
   onFixChecks: () => void
-  /** Where to re-read this PR while GitHub is still computing its mergeability. */
-  mergeabilityTarget?: GitHubPRMergeabilityReadTarget | null
-  /** The base commit the shown mergeability was computed against; a moved base drops a shared answer. */
-  mergeabilityBaseSha?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const stripRef = useRef<HTMLDivElement>(null)
-  const rechecked = useGitHubPRMergeabilityRecheck(
-    { ...item, baseSha: mergeabilityBaseSha, state: localState },
-    mergeabilityTarget,
-    stripRef
-  )
-  const actionItem = { ...item, ...rechecked, state: localState }
+  const actionItem = { ...item, state: localState }
   const { canMutateState, canMergeWithRepoContext, mergeMethods } = actions
 
   // Why: merged, closed and draft reuse the header chip's fill so both read as the same state.
@@ -210,8 +194,6 @@ export function PRStatusStrip({
                   type="button"
                   variant={mergeVariant}
                   size="icon-toolbar"
-                  // While checking, the chevron still opens the menu but reads as part of the dimmed control.
-                  data-checking={presentation.checking || undefined}
                   disabled={!canMergeWithRepoContext}
                   aria-label={t('auto.components.PullRequestPage.mergeOptions', 'Merge options')}
                 >
@@ -257,10 +239,7 @@ export function PRStatusStrip({
   const labelNode = <span className="min-w-0 truncate text-foreground">{label}</span>
 
   return (
-    <div
-      ref={stripRef}
-      className="flex h-11 shrink-0 items-center gap-2 border-b border-border/60 bg-muted/30 px-6 text-[13px]"
-    >
+    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border/60 bg-muted/30 px-6 text-[13px]">
       <span className={cn('size-2 shrink-0 rounded-full', dotClass)} aria-hidden />
       {tooltip ? (
         <Tooltip>
@@ -278,9 +257,7 @@ export function PRStatusStrip({
         </span>
       ) : null}
       <span className="min-w-0 flex-1" />
-      <div className="flex min-w-0 items-center justify-end gap-2 [&_[data-checking]]:opacity-50">
-        {trailing}
-      </div>
+      <div className="flex min-w-0 items-center justify-end gap-2">{trailing}</div>
     </div>
   )
 }

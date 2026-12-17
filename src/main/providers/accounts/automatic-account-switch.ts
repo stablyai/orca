@@ -5,9 +5,9 @@ import {
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
+import * as cdCodec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
   automaticAccountSwitchAfter,
-  cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
@@ -26,7 +26,7 @@ import {
 } from './account-recovery-history'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
-import { hostCooldownAccountKey, resolveNextHostAccountLogged } from './next-account-resolution'
+import { resolveNextHostAccountLogged } from './next-account-resolution'
 import {
   MANAGED_ACCOUNT_LANES,
   provenManagedSwitchCooldown,
@@ -135,7 +135,7 @@ export async function switchAccountAfterLimit(
     accounts.length,
     handled,
     cutIdOf,
-    cutCooldownResetAt,
+    cdCodec.effectiveCutCooldownResetAt,
     isCurrent
   )
   const first = pending[0]
@@ -248,8 +248,7 @@ export async function switchAccountAfterLimit(
             affected,
             onward,
             now,
-            cutCooldownResetAt,
-            () => hostCooldownAccountKey(provider, id, covered),
+            () => cdCodec.hostCooldownPayer(provider, id, covered),
             deps
           ),
         handledIds,

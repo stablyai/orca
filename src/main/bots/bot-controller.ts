@@ -17,7 +17,7 @@ import {
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
 import { join } from 'node:path'
-import { BOT_AVATAR_FILE, type BotPictureRevision, isUploadAvatar } from '../../shared/bot-avatar'
+import type { BotPictureRevision } from '../../shared/bot-avatar'
 import type { Bot } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
@@ -35,13 +35,14 @@ import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
 import {
+  BotAvatarUploadGate,
   botForManualPicture,
   knownBotPicture,
-  readBotHomePicture,
-  writeBotAvatarImage
+  readBotHomePicture
 } from './bot-avatar-revision'
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
 import { withoutBotHandover } from './bot-side-chat-handover'
+import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
@@ -78,6 +79,7 @@ export type BotControllerDependencies = {
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
+  private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
   readonly memory: BotMemoryRecord
@@ -90,6 +92,16 @@ export class BotController {
   constructor(private readonly deps: BotControllerDependencies) {
     this.memory = hostBotMemoryRecord(deps.filesystem)
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
+    this.avatarUploads = new BotAvatarUploadGate(
+      {
+        filesystem: deps.filesystem,
+        botsRoot: deps.botsRoot,
+        notifyBotsWritten: deps.notifyBotsWritten,
+        requireStore: () => requireBotStore(deps.getStore()),
+        requireBot: requireStoredBot
+      },
+      (work) => this.serialize(work)
+    )
   }
 
   /** Off, bots take no conversations or runs, and nothing creates or opens one; their homes stay. */
@@ -262,32 +274,17 @@ export class BotController {
     expectedAvatarRevision?: number,
     expectedAvatarEpoch?: string
   ): Promise<Bot> {
-    return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
-      const bot = requireStoredBot(store, botId)
-      const next = await writeBotAvatarImage(
-        this.deps,
-        bot,
-        png,
-        () => store.getFolderWorkspaces(),
-        expectedAvatarRevision,
-        expectedAvatarEpoch
-      )
-      store.saveBot(next)
-      this.deps.notifyBotsWritten(false)
-      return next
-    })
+    return this.avatarUploads.setImage(botId, png, expectedAvatarRevision, expectedAvatarEpoch)
+  }
+
+  /** The uploaded picture's PNG and stored avatar label, read lock-free unless that bot's avatar is mid-write. */
+  readAvatarUpload(botId: string): Promise<{ png: Buffer | null; avatar: string | null }> {
+    return this.avatarUploads.read(botId)
   }
 
   /** The uploaded picture's PNG; null when the bot shows a mascot, an emoji or its initial. */
-  async readAvatarImage(botId: string): Promise<Buffer | null> {
-    const bot = requireStoredBot(requireBotStore(this.deps.getStore()), botId)
-    if (!isUploadAvatar(bot.avatar)) {
-      return null
-    }
-    return this.deps.filesystem.readBytes(
-      join(botHomeFolder(bot, this.deps.botsRoot()), BOT_AVATAR_FILE)
-    )
+  readAvatarImage(botId: string): Promise<Buffer | null> {
+    return this.readAvatarUpload(botId).then((upload) => upload.png)
   }
 
   /** Not a user edit: the Chat module names that person's Home Chat and its agent. Throws
@@ -342,11 +339,14 @@ export class BotController {
         // Stops the workspace's processes, which could otherwise hold the folder open.
         await this.deps.deleteFolderWorkspace(workspace.id)
       }
-      if (deleteFolder) {
-        // Before the record goes, so a failed removal can be retried.
-        await this.deps.filesystem.removeTree(folderPath)
-      }
-      store.removeBot(bot)
+      await suspendBotOwnSkillsSync(botId, folderPath, async () => {
+        if (deleteFolder) {
+          // Before the record goes, so a failed removal can be retried.
+          await this.deps.filesystem.removeTree(folderPath)
+        }
+        store.removeBot(bot)
+      })
+      this.avatarUploads.forget(bot.id)
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.deps.forgetBot?.(bot.id)
