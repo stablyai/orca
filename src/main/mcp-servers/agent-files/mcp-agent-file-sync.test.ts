@@ -188,7 +188,7 @@ describe("Orca's servers in agents' own MCP files", () => {
     )
   })
 
-  it('retries a retired Grok path once its real closing marker is restored', async () => {
+  it('recovers the latest user text while a retired Grok block awaits repair', async () => {
     const { homeDir, folder, paths } = await setUp()
     const app = instance(folder, homeDir, join(homeDir, 'orca'))
     await setMcpAgentFileAllowed('grok', true, folder)
@@ -196,8 +196,15 @@ describe("Orca's servers in agents' own MCP files", () => {
     const managed = read(paths.grok)
     const { endMarker } = mcpAgentFileMarkers(app.userDataPath)
     const example = `[example]\r\ntext = """\r\n${endMarker}\r\n"""`
-    const edited = managed.replace(endMarker, example)
-    writeFileSync(paths.grok, edited)
+    writeFileSync(paths.grok, managed.replace(endMarker, example))
+    await addMcpServers(
+      [{ name: 'extra', command: 'npx', args: ['extra'] }],
+      { nameGiven: true },
+      folder
+    )
+    await syncMcpAgentFiles(app)
+    const revised = example.replace('[example]', '[revised]')
+    writeFileSync(paths.grok, read(paths.grok).replace(example, revised))
 
     const moved = {
       ...app,
@@ -205,11 +212,16 @@ describe("Orca's servers in agents' own MCP files", () => {
     }
     await setMcpAgentFileAllowed('grok', false, folder)
     await syncMcpAgentFiles(moved)
-    expect(read(paths.grok)).toBe(edited)
+    const remaining = managed.replace(endMarker, revised)
+    expect(read(paths.grok)).toBe(remaining)
 
-    writeFileSync(paths.grok, managed + example)
+    writeFileSync(paths.grok, '\0'.repeat(300))
     await syncMcpAgentFiles(moved)
-    expect(read(paths.grok)).toBe(`${GROK_BEFORE}\r\n${example}`)
+    expect(read(paths.grok)).toBe(remaining)
+
+    writeFileSync(paths.grok, managed + revised)
+    await syncMcpAgentFiles(moved)
+    expect(read(paths.grok)).toBe(`${GROK_BEFORE}\r\n${revised}`)
   })
 
   it('leaves no partial agent config when creating one fails partway', async () => {

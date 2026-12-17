@@ -260,13 +260,14 @@ async function syncFileOnce(
     return false
   }
   // Keep retired paths discoverable until a damaged block around our bridge is repaired.
-  if (record && adding.size === 0 && hasIncompleteMcpAgentBlock(edit, next, deps.userDataPath)) {
+  const pendingCleanup =
+    record && adding.size === 0 && hasIncompleteMcpAgentBlock(edit, next, deps.userDataPath)
+  if (pendingCleanup) {
     deps.log(`[mcp-servers] An incomplete Orca block remains in ${path}, so cleanup will retry`)
-    return true
   }
   await deps.ledger.set(
     path,
-    next !== null && adding.size > 0
+    next !== null && (adding.size > 0 || pendingCleanup)
       ? {
           agent: edit.agent,
           created,
