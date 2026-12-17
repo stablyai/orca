@@ -6,7 +6,7 @@ const TABLE_HTML = '<TABLE><tr><td>x</td></tr></TABLE>'
 describe('pastedTableMarkdown', () => {
   it('turns an Excel copy with a quoted multiline cell and empty cells into a Markdown table', () => {
     const tsv = 'Task\tDetails\tDue\tNotes\r\nReview\t"- Scope\n- Cadence ""monthly"""\t\t\r\n'
-    expect(pastedTableMarkdown(tsv, TABLE_HTML)).toBe(
+    expect(pastedTableMarkdown(tsv, TABLE_HTML, 1000)).toBe(
       [
         '| Task | Details | Due | Notes |',
         '| --- | --- | --- | --- |',
@@ -16,17 +16,23 @@ describe('pastedTableMarkdown', () => {
   })
 
   it('escapes pipes', () => {
-    expect(pastedTableMarkdown('a\tb\nx|y\tz', TABLE_HTML)).toBe(
+    expect(pastedTableMarkdown('a\tb\nx|y\tz', TABLE_HTML, 1000)).toBe(
       '| a | b |\n| --- | --- |\n| x\\|y | z |'
     )
   })
 
   it.each(['plain text', 'one\trow', 'a\tb\nc', 'a\nb\tc'])('leaves %j alone', (text) => {
-    expect(pastedTableMarkdown(text, TABLE_HTML)).toBeNull()
+    expect(pastedTableMarkdown(text, TABLE_HTML, 1000)).toBeNull()
   })
 
   it('leaves tab-indented code alone without an HTML table', () => {
-    expect(pastedTableMarkdown('\tfoo()\n\tbar()', undefined)).toBeNull()
-    expect(pastedTableMarkdown('a\tb\nc\td', '<p>a</p>')).toBeNull()
+    expect(pastedTableMarkdown('\tfoo()\n\tbar()', undefined, 1000)).toBeNull()
+    expect(pastedTableMarkdown('a\tb\nc\td', '<p>a</p>', 1000)).toBeNull()
+  })
+
+  it('returns null when the Markdown would exceed maxBytes or the text is too large to parse', () => {
+    expect(pastedTableMarkdown('a\tb\nc\td', TABLE_HTML, 20)).toBeNull()
+    const huge = `a\tb\n${'c'.repeat(300_000)}\td`
+    expect(pastedTableMarkdown(huge, TABLE_HTML, 10 ** 9)).toBeNull()
   })
 })

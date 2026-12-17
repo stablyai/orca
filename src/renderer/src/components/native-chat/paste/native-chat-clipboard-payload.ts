@@ -5,6 +5,7 @@ import {
 } from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import { withPastedLinks } from './native-chat-pasted-links'
 import { pastedTableMarkdown } from './native-chat-pasted-table'
+import { NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES } from './native-chat-context-paste-limit'
 import type { ClipboardPasteImageProbe } from '../../../../../shared/clipboard/clipboard-paste-content'
 
 /** Copied files whose text, if any, only names them: they attach as files, not prompt text. */
@@ -66,7 +67,8 @@ export function clipboardEventTableMarkdown(
 ): string | null {
   return pastedTableMarkdown(
     clipboardEventPromptText(event, attachingFile),
-    event.clipboardData?.getData('text/html')
+    event.clipboardData?.getData('text/html'),
+    NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES
   )
 }
 
@@ -120,12 +122,12 @@ export async function readClipboardPasteText(
   const { text, hasImage, imageProbeError } = read
   const filePaths = eventFilePaths ?? read.filePaths
   if (!copiesOnlyFiles(text, filePaths)) {
-    const table = pastedTableMarkdown(text, read.linkHtml)
+    const table = pastedTableMarkdown(text, read.linkHtml, maxBytes)
     return {
       text: table ?? withPastedLinks(text, read.linkHtml),
       copiedFilePaths: [],
       hasImage: table ? false : hasImage,
-      imageProbeError
+      imageProbeError: table ? undefined : imageProbeError
     }
   }
   // macOS lists a screenshot tool's saved file beside its picture; only Finder also names files.
