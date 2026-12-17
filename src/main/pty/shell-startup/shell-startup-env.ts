@@ -2,24 +2,24 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 
 // Scan only the active shell family; mixing files lets unused config override the real startup value.
-const ZSH_ENV_FILE = '.zshenv'
-const ZSH_AFTER_ENV_FILES = ['.zprofile', '.zshrc', '.zlogin']
+export const ZSH_ENV_FILE = '.zshenv'
+export const ZSH_AFTER_ENV_FILES = ['.zprofile', '.zshrc', '.zlogin']
 // Orca login Bash sources the first available login file and does not force .bashrc.
-const BASH_LOGIN_FILES = ['.bash_profile', '.bash_login', '.profile']
+export const BASH_LOGIN_FILES = ['.bash_profile', '.bash_login', '.profile']
 // fish reads sorted conf.d snippets before config.fish for login and non-login shells.
-const FISH_SNIPPET_DIR = 'conf.d'
-const FISH_SNIPPET_SUFFIX = '.fish'
-const FISH_CONFIG_FILE = 'config.fish'
+export const FISH_SNIPPET_DIR = 'conf.d'
+export const FISH_SNIPPET_SUFFIX = '.fish'
+export const FISH_CONFIG_FILE = 'config.fish'
 
 // `parameter` also reads unexported assignments, which zsh still uses for its own startup (ZDOTDIR).
-type StartupFileSyntax = 'export' | 'parameter' | 'fish-set'
+export type StartupFileSyntax = 'export' | 'parameter' | 'fish-set'
 
 type ShellStartupFiles = {
   paths: readonly string[]
   syntax: StartupFileSyntax
 }
 
-function parseAssignedValue(
+export function parseAssignedValue(
   content: string,
   name: string,
   home: string,
