@@ -7744,7 +7744,6 @@
           "b100311784": "이름을 지정하면 Orca가 적절한 기본값으로 실제 프로젝트를 만듭니다.",
           "685b5eefe1": "{{parent}}의 {{kind}}",
           "2a762f3b19": "이 호스트에서 Git 확인 중...",
-          "fe1e616c5b": "프로젝트를 만들려면 Git이 필요합니다.",
           "c234df77f7": "만들기 전에 호스트 상위 폴더를 선택하거나 입력하세요.",
           "3a13f6e88b": "위치가 선택되지 않음",
           "6ed14c0281": "호스트 폴더가 선택되지 않음"
@@ -8576,7 +8575,6 @@
                   "5f9ffac036": "원격 Git 저장소 복제",
                   "7edb8ebe24": "URL에서 복제",
                   "serverSshTitle": "이 서버의 SSH 호스트에 있는 프로젝트",
-                  "serverSshAddOnThisComputer": "서버에서는 사용할 수 없습니다. 프로젝트를 열려면 이 컴퓨터에 SSH 호스트를 추가하세요.",
                   "fb4fc5380e": "로컬 프로젝트, Git 저장소 또는 저장소가 많은 폴더",
                   "2281fdc8c7": "폴더 찾아보기",
                   "runtimeBrowseDescription": "이 호스트의 기존 Git 저장소 또는 폴더"
@@ -32947,7 +32945,6 @@
       "there": "그곳",
       "executionComputer": "이 에이전트가 실행되는 컴퓨터",
       "yourComputer": "내 컴퓨터",
-      "confirmRoleWarning": "{{server}}에서 {{roles}} 역할이 있는 사람은 나중에 추가되더라도 {{name}}에 요청하고 해당 도구를 사용할 수 있습니다. 승인에는 여전히 사용자의 허가가 필요합니다.",
       "reachDiscord": "{{name}} 이름으로 Discord에 게시",
       "reachTelegram": "{{name}} 이름으로 Telegram에 게시",
       "reachLark": "{{name}} 이름으로 Feishu / Lark에 게시"
@@ -34569,13 +34566,9 @@
         "appAlreadyLinked": "이 {{service}} 앱은 이미 다른 컴퓨터에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요."
       },
       "whoCanAsk": {
-        "searchIn": "{{org}}에서 사람 검색",
         "peopleIn": "{{org}}의 사람",
-        "noMatch": "“{{query}}”와(과) 일치하는 사람이 없습니다",
-        "noMatchDetail": "{{name}}이(가) {{org}}에서 확인한 사람이 여기에 표시됩니다.",
         "outsiders": "{{org}}의 나머지 사용자에게는 소유자 또는 초대된 사람만 질문할 수 있다고 안내됩니다.",
-        "notYet": "{{org}}에서 사람을 추가하려면 {{service}}를 다시 연결하세요.",
-        "loadFailed": "{{service}}에서 사람을 불러오지 못했습니다. 다시 시도하세요."
+        "notYet": "{{org}}에서 사람을 추가하려면 {{service}}를 다시 연결하세요."
       },
       "connection": {
         "diagnosticsCopied": "진단 정보가 클립보드에 복사되었습니다",

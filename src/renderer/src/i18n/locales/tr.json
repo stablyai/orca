@@ -8816,7 +8816,6 @@
           "b100311784": "Bir ad verin, Orca makul varsayılanlarla gerçek bir proje oluştursun.",
           "685b5eefe1": "{{parent}} içinde {{kind}}",
           "2a762f3b19": "Bu sunucuda Git kontrol ediliyor...",
-          "fe1e616c5b": "Proje oluşturmak için Git gereklidir.",
           "c234df77f7": "Oluşturmadan önce bir üst klasör seçin veya girin.",
           "3a13f6e88b": "konum seçilmedi",
           "6ed14c0281": "sunucu klasörü seçilmedi",
@@ -9646,7 +9645,6 @@
                   "5f9ffac036": "Uzak bir Git reposunu klonla",
                   "7edb8ebe24": "URL'den clone'la",
                   "serverSshTitle": "Bu sunucunun SSH sunucusundaki proje",
-                  "serverSshAddOnThisComputer": "Sunucudan kullanılamaz. Projelerini açmak için SSH sunucusunu bu bilgisayara ekleyin.",
                   "fb4fc5380e": "Yerel proje, Git reposu veya birçok repo içeren klasör",
                   "2281fdc8c7": "Klasöre göz at",
                   "runtimeBrowseDescription": "Bu ana makinedeki mevcut Git reposu veya klasör"
@@ -31866,7 +31864,6 @@
       "reachGoogleDocs": "Google Dokümanlar belgelerinizi okuma ve düzenleme",
       "reachGoogleSheets": "Google E-Tablolar dosyalarınızı okuma ve düzenleme",
       "yourComputer": "bilgisayarınız",
-      "confirmRoleWarning": "{{server}} sunucusunda {{roles}} rollerine sahip herkes — sonradan eklenenler dahil — {{name}} adlı bota istek gönderebilir ve araçlarını kullanabilir. Onaylar için yine sizin izniniz gerekir.",
       "reachDiscord": "Discord'da {{name}} olarak paylaşım yap",
       "reachTelegram": "Telegram'da {{name}} olarak paylaşım yap",
       "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap"
@@ -34303,13 +34300,9 @@
         "appAlreadyLinked": "Bu {{service}} uygulaması başka bir bilgisayarda zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın."
       },
       "whoCanAsk": {
-        "searchIn": "{{org}} içinde kişi ara",
         "peopleIn": "{{org}} içindeki kişiler",
-        "noMatch": "“{{query}}” ile eşleşen kişi yok",
-        "noMatchDetail": "{{name}} adlı botun {{org}} içinde gördüğü kişiler burada görünür.",
         "outsiders": "{{org}} içindeki diğer herkese yalnızca sahibin veya davet edilen kişilerin soru sorabileceği bildirilir.",
-        "notYet": "{{org}} içinden kişi eklemek için {{service}} bağlantısını yenileyin.",
-        "loadFailed": "{{service}} kişileri yüklenemedi. Yeniden deneyin."
+        "notYet": "{{org}} içinden kişi eklemek için {{service}} bağlantısını yenileyin."
       },
       "connection": {
         "diagnosticsCopied": "Tanılama verileri panoya kopyalandı",

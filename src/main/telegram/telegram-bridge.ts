@@ -16,7 +16,6 @@ import {
 } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
-  buildStopKeyboard,
   deliverTelegramAnswer,
   postTelegramPrompt,
   resolveTelegramCallback,
@@ -61,7 +60,7 @@ export class TelegramBridge {
   private unwatch: (() => void) | null = null
 
   constructor(private readonly deps: TelegramBridgeDeps) {
-    this.slots = new TelegramTurnSlots(deps.stateStore, () => this.now(), deps.getClient)
+    this.slots = new TelegramTurnSlots(deps.stateStore, () => this.now(), deps.getClient, deps)
   }
 
   private now(): number {
@@ -168,8 +167,10 @@ export class TelegramBridge {
         },
         routed.isNewThread
       )
-      if (result.outcome === 'refused') {
+      if (result.outcome !== 'accepted') {
         await this.slots.finish(client, externalId, slot, { clearAck: true })
+      } else {
+        slot.admitted = true
       }
     } catch (err) {
       await this.slots.finish(client, externalId, slot, { clearAck: true })
@@ -224,21 +225,27 @@ export class TelegramBridge {
   private async drainOnce(id: string): Promise<void> {
     const journal = this.deps.replyJournal?.() ?? null
     const client = this.deps.getClient(id)
-    if (!journal || !client || this.retryTimers.has(id)) {
+    if (!client || this.retryTimers.has(id)) {
       return
     }
-    await drainTelegramOutboxForBot({
-      journal,
-      telegramBotId: id,
-      client,
-      stateStore: this.deps.stateStore,
-      getBot: () => this.deps.getBotForTelegramId(id),
-      finishSlot: (extId, count) => this.slots.finishOldest(client, extId, count),
-      clearAckReactions: (deliveryIds) => this.slots.clearAckDeliveries(id, deliveryIds),
-      progress: this.progress,
-      onRetryAfter: (delayMs) => this.scheduleDrainRetry(id, delayMs),
-      now: () => this.now()
-    })
+    if (journal) {
+      await drainTelegramOutboxForBot({
+        journal,
+        telegramBotId: id,
+        client,
+        stateStore: this.deps.stateStore,
+        getBot: () => this.deps.getBotForTelegramId(id),
+        finishSlot: (extId, count) => this.slots.finishOldest(client, extId, count),
+        clearAckReactions: (deliveryIds) => this.slots.clearAckDeliveries(id, deliveryIds),
+        progress: this.progress,
+        onRetryAfter: (delayMs) => this.scheduleDrainRetry(id, delayMs),
+        now: () => this.now()
+      })
+    }
+    // Sweep pre-restart status messages out-of-band so reply delivery never waits behind slow deletes.
+    if (!this.retryTimers.has(id)) {
+      void this.slots.cleanupStaleStatusMessages(client, id)
+    }
   }
 
   private scheduleDrainRetry(id: string, delayMs: number): void {
@@ -261,7 +268,7 @@ export class TelegramBridge {
     const { externalId } = event.conversation
     const target = parseTelegramConversationExternalId(externalId)
     const client = target ? this.deps.getClient(target.telegramBotId) : null
-    if (!target || (!client && event.kind !== 'turn-ended')) {
+    if (!target || (!client && event.kind !== 'turn-ended' && event.kind !== 'unlinked')) {
       return
     }
     if (
@@ -275,26 +282,11 @@ export class TelegramBridge {
       return
     }
     if (event.kind === 'unlinked') {
-      await this.slots.clearAckConversation(target.telegramBotId, externalId)
+      await this.slots.finishAdmitted(client, target.telegramBotId, externalId)
       return
     }
     if (event.kind === 'activity' && client) {
-      const head = this.slots.turns.get(externalId)?.[0]
-      const now = this.now()
-      if (
-        head?.statusMessageId &&
-        now - head.lastEditedAt >= (this.deps.statusThrottleMs ?? 3_000)
-      ) {
-        head.lastEditedAt = now
-        await client
-          .editMessageText({
-            chatId: target.chatId,
-            messageId: head.statusMessageId,
-            text: event.text || 'Working on it…',
-            replyMarkup: buildStopKeyboard(head.shortTurnId)
-          })
-          .catch(() => undefined)
-      }
+      await this.slots.updateActivity(client, externalId, event.text, this.deps.statusThrottleMs)
     } else if (event.kind === 'turn-ended') {
       const fallbackDelivered = await handleTelegramTurnEndReply({
         client,

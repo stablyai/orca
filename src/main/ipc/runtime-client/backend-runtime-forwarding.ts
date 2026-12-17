@@ -52,6 +52,14 @@ type ActiveStream = {
   deliver: (response: RuntimeRpcResponse<unknown>) => void
 }
 
+const SENDER_ONLY_HOST_SEND_CHANNELS = new Set([
+  'ownership:createdElsewhere',
+  'repos:clone-progress',
+  'projectGroups:scanNestedProgress',
+  'workspaceCleanup:scanProgress',
+  'workspaceSpace:progress'
+])
+
 /**
  * Forwards renderer `runtime:call`, `runtime:subscribe`, and `runtime:unsubscribe` IPC channels
  * to the backend utility process with zero replay and a single `backend_unavailable` error contract.
@@ -250,11 +258,7 @@ export function createBackendRuntimeForwarder(
           if (target) {
             sendToSenderWindow(target, parsed.channel, ...parsed.args)
           }
-        } else if (
-          parsed.channel !== 'ownership:createdElsewhere' &&
-          parsed.channel !== 'repos:clone-progress' &&
-          parsed.channel !== 'projectGroups:scanNestedProgress'
-        ) {
+        } else if (!SENDER_ONLY_HOST_SEND_CHANNELS.has(parsed.channel)) {
           broadcastToWindows(parsed.channel, parsed.args)
         }
         return null
