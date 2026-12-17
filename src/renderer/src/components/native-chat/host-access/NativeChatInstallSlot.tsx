@@ -12,6 +12,7 @@ import {
 import type { ManagedRuntimeInstallState } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
 import { NativeChatInstallStrip } from './NativeChatInstallStrip'
 import {
+  dismissAntigravityChatSignInStrip,
   NativeChatSignInStrip,
   useAntigravityChatSignInStrip,
   type NativeChatSignInStripState
@@ -69,7 +70,8 @@ export function useNativeChatInstallSlot(
     installAgent === 'antigravity' && props.isVisible && slot.kind === 'none' ? props.target : null,
     installAgent,
     // The running session is the chat's own agent; it doesn't vouch for a picked one.
-    sessionActive && installAgent === props.agent
+    sessionActive && installAgent === props.agent,
+    { dismissible: true }
   )
   const unavailableHint =
     slot.kind === 'install'
@@ -138,7 +140,11 @@ export function NativeChatInstallSlot(props: {
   const strip = props.inCard ? null : slot.kind === 'install' && slot.layout === 'strip' ? (
     <NativeChatInstallStrip slot={slot} agentLabel={agentLabel} />
   ) : signIn ? (
-    <NativeChatSignInStrip state={signIn} agentLabel={agentLabel} />
+    <NativeChatSignInStrip
+      state={signIn}
+      agentLabel={agentLabel}
+      onDismiss={() => dismissAntigravityChatSignInStrip(signIn)}
+    />
   ) : null
   if (!strip) {
     return null

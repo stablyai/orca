@@ -340,3 +340,7 @@ export const readAntigravityChatAuthVersion = (owner: RuntimeClientTarget): numb
 /** Monotonic counter per host that bumps whenever Antigravity catalogs should re-probe. */
 export const readAntigravityChatCatalogVersion = (owner: RuntimeClientTarget): number =>
   locals.get(hostKey(owner))?.versions.catalogVersion ?? 0
+
+/** Monotonic counter per host that bumps each time this client starts a sign-in attempt. */
+export const readAntigravityChatSignInStarts = (owner: RuntimeClientTarget): number =>
+  locals.get(hostKey(owner))?.starts ?? 0
