@@ -49,6 +49,8 @@ export type AcpStructuredSessionAdapterDeps = {
     sentAt?: number | null
   }>
   readProcessStartTime?: (pid: number) => Promise<number | null>
+  /** Whether `sessionId` currently holds an active orchestration worker dispatch. */
+  hasActiveWorkerDispatch?: (sessionId: string) => boolean
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void
   onTitleChanged?: (
     sessionId: string,

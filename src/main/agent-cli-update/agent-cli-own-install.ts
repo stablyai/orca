@@ -1,8 +1,9 @@
 // The user's own agent CLI on this host, as a new chat finds it; never Orca's copy.
 
-import { readFile, realpath } from 'node:fs/promises'
+import { access, readFile, realpath } from 'node:fs/promises'
+import { constants } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, isAbsolute, join, win32 } from 'node:path'
+import { dirname, delimiter, isAbsolute, join, win32 } from 'node:path'
 import { parseWindowsCmdShim } from '@orca/process-host/windows-cmd-shim-resolution'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
@@ -17,6 +18,7 @@ import {
 } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+import { systemPackageFor, type SystemPackage } from './agent-cli-system-package'
 
 export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
   Partial<
@@ -35,6 +37,10 @@ export type OwnAgentCli = {
   command: string
   /** Read as a chat's version check reads it. */
   version: { prefixArgs: readonly string[]; env: Record<string, string> }
+  /** The folder holding the installed file, when this account can't write to it. */
+  unwritableDirectory?: string
+  /** Set when a Linux system package owns the installed file and its manager offers a version. */
+  systemPackage?: SystemPackage
 }
 
 // A WSL host can't run a Windows-drive copy, so it isn't the user's own install there.
@@ -95,11 +101,40 @@ export async function findOwnAgentCli(
   ) {
     return null
   }
+  const unwritableDirectory = await unwritableInstallDirectory(realPath)
+  const systemPackage = managedElsewhere(realPath) ? null : await systemPackageFor(realPath)
   return {
     program,
     realPath,
     env,
     command,
-    version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } }
+    version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },
+    ...(unwritableDirectory ? { unwritableDirectory } : {}),
+    ...(systemPackage ? { systemPackage } : {})
   }
+}
+
+// A mise or Volta shim on PATH resolves to that manager's own binary; the CLI it runs lives elsewhere.
+const SHIM_LAUNCHER = /\/(?:mise|volta-shim)$/
+
+const managedElsewhere = (realPath: string): boolean =>
+  /\/(?:Cellar|Caskroom)\//.test(realPath) || SHIM_LAUNCHER.test(realPath)
+
+// A self-updater replaces the installed file, which takes write access to its folder. Homebrew
+// keeps its own kegs writable only to itself, and Windows ACLs aren't what access() reads.
+export async function unwritableInstallDirectory(
+  realPath: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<string | undefined> {
+  if (platform === 'win32' || managedElsewhere(realPath)) {
+    return undefined
+  }
+  const directory = dirname(realPath)
+  return access(directory, constants.W_OK).then(
+    () => undefined,
+    (error: NodeJS.ErrnoException) =>
+      error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EROFS'
+        ? directory
+        : undefined
+  )
 }
