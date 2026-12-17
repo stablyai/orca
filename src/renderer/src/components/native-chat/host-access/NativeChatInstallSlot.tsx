@@ -20,7 +20,7 @@ import {
   useStructuredAgentSessionAgentCopy,
   useStructuredAgentSessionOwnLogin
 } from '../session/status/structured-agent-session-status-hooks'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { findAgentCopy } from '../../../../../shared/agent-launch/catalog/agent-copies'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
@@ -121,9 +121,8 @@ export function useAgentCopyOwnCommand(
   copyId: string | null,
   target: RuntimeClientTarget
 ): boolean {
-  return useAppStateValue((state) => {
-    const copy =
-      copyId && target.kind === 'local' ? findAgentCopy(state.settings, copyId) : undefined
+  return useAppStoreKey('settings', (settings) => {
+    const copy = copyId && target.kind === 'local' ? findAgentCopy(settings, copyId) : undefined
     return Boolean(copy?.command && copy.agent === agent)
   })
 }

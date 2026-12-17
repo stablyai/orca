@@ -1,4 +1,5 @@
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
@@ -15,7 +16,6 @@ import { rowId, rowLabel, rowTitle } from './agent-menu-row-presentation'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { agentCopyMenuRows } from '../../../../../shared/agent-launch/picker/agent-copy-menu-rows'
 import type { NativeChatDefaultSettings } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import { useShallow } from 'zustand/react/shallow'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import {
   withAgentPickerCopyEntries,
@@ -108,15 +108,21 @@ export function AgentCopyMenuItems({
 /** The Chat | CLI settings a copy's menu rows follow, read field by field so the menu re-renders
  *  only when they change. */
 export function useAgentCopyMenuChatSettings(): NativeChatDefaultSettings {
-  const agentDefaultSurface = useAppStateValue((s) => s.settings?.agentDefaultSurface)
-  const nativeChatProviders = useAppStateValue((s) => s.settings?.nativeChatProviders)
+  const agentDefaultSurface = useAppStoreKey(
+    'settings',
+    (settings) => settings?.agentDefaultSurface
+  )
+  const nativeChatProviders = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatProviders
+  )
   return { agentDefaultSurface, nativeChatProviders }
 }
 
 /** This desktop's saved copies that are turned on, as their agent is. */
 export function useAgentCopiesForMenu(): AgentCopy[] {
-  const savedCopies = useAppStateValue((s) => s.settings?.agentCopies)
-  const disabledAgents = useAppStateValue((s) => s.settings?.disabledTuiAgents)
+  const savedCopies = useAppStoreKey('settings', (settings) => settings?.agentCopies)
+  const disabledAgents = useAppStoreKey('settings', (settings) => settings?.disabledTuiAgents)
   return normalizeAgentCopies(savedCopies).filter(
     (copy) => !copy.disabled && isTuiAgentEnabled(copy.agent, disabledAgents)
   )
@@ -128,19 +134,20 @@ export function useAgentPickerEntriesWithCopies(
   detectedIds: readonly TuiAgent[] | null
 ): AgentPickerEntry[] {
   const copies = useAgentCopiesForMenu()
-  const settings: AgentPickerCopySettings = useAppStateValue(
+  const settings: AgentPickerCopySettings = useAppStoreKey(
+    'settings',
     useShallow((s) => ({
-      agentCopies: s.settings?.agentCopies,
-      agentCmdOverrides: s.settings?.agentCmdOverrides,
-      agentDefaultArgs: s.settings?.agentDefaultArgs,
-      agentDefaultEnv: s.settings?.agentDefaultEnv,
-      agentLaunchChoices: s.settings?.agentLaunchChoices,
-      agentPermissionDefault: s.settings?.agentPermissionDefault,
-      agentPermissionOverrides: s.settings?.agentPermissionOverrides,
-      agentDefaultSurface: s.settings?.agentDefaultSurface,
-      nativeChatProviders: s.settings?.nativeChatProviders,
-      nativeChatSessionOptions: s.settings?.nativeChatSessionOptions,
-      nativeChatPermissionMode: s.settings?.nativeChatPermissionMode
+      agentCopies: s?.agentCopies,
+      agentCmdOverrides: s?.agentCmdOverrides,
+      agentDefaultArgs: s?.agentDefaultArgs,
+      agentDefaultEnv: s?.agentDefaultEnv,
+      agentLaunchChoices: s?.agentLaunchChoices,
+      agentPermissionDefault: s?.agentPermissionDefault,
+      agentPermissionOverrides: s?.agentPermissionOverrides,
+      agentDefaultSurface: s?.agentDefaultSurface,
+      nativeChatProviders: s?.nativeChatProviders,
+      nativeChatSessionOptions: s?.nativeChatSessionOptions,
+      nativeChatPermissionMode: s?.nativeChatPermissionMode
     }))
   )
   return withAgentPickerCopyEntries(entries, copies, detectedIds, settings)
