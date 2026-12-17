@@ -86,6 +86,8 @@ export async function checkCompleteSlotReuseBeforeLock(options: {
       options.host,
       {
         signal: options.signal,
+        // A slot GC is claiming falls through to the lock path, which waits out the claim.
+        checkGcClaim: true,
         onStages:
           options.isLocalSlot || options.host.os === 'win32'
             ? undefined
