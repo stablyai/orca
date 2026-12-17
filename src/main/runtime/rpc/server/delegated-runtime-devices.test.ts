@@ -110,13 +110,12 @@ describe('a relayed desktop/web client on the WSL host', () => {
     ).toEqual([asPhone!.deviceId])
   })
 
-  it('is minted only by an orcad deployed in WSL; any other host drops it', () => {
+  it('is minted on any Orca host, not only WSL orcad, for paired-server relay', () => {
     const { registry, windows, sync } = wslHost()
-    const [child] = sync(windows.deviceId, [client]).devices
     wslOrcad.is = false
     const { devices } = sync(windows.deviceId, [phone, client])
-    expect(devices.map((device) => device.phoneKey)).toEqual([phone.phoneKey])
-    expect(registry.getDevice(child!.deviceId)).toBeNull()
+    expect(devices.map((device) => device.phoneKey)).toEqual([phone.phoneKey, client.phoneKey])
+    expect(registry.getDevice(devices[1]!.deviceId)?.scope).toBe('runtime')
   })
 
   it('is never minted by a session-only key or over a browser tab’s socket', () => {
