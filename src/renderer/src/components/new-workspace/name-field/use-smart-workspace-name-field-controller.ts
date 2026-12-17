@@ -26,6 +26,7 @@ import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-
 export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFieldProps) {
   const t = useTranslate()
   const resultsListRef = useRef<HTMLDivElement>(null)
+  const showResultsLoadingRef = useRef<() => void>(null)
   const resultsRetryRef = useRef<HTMLButtonElement>(null)
   const search = useWorkItemSourceSearch({
     ...props,
@@ -90,8 +91,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     }
     search.setMode(mode)
     if (!search.disabled && mode !== 'text') {
-      focus.markSourcePopoverUserEngaged()
-      focus.setOpen(true)
+      focus.openSourcePopover(mode)
     } else {
       focus.setOpen(false)
     }
@@ -142,6 +142,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   return {
     ...foundation,
     resultsListRef,
+    showResultsLoadingRef,
     resultsRetryRef,
     jiraRelayedWslMachine,
     ...actions,

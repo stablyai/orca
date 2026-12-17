@@ -20,7 +20,7 @@ const SourceResults = lazyWithPreload(
     import('./smart-workspace-source-results-surface').then((module) => ({
       default: module.SmartWorkspaceSourceResults
     })),
-  { reloadKey: 'smart-workspace-source-results' }
+  { reloadKey: 'smart-workspace-source-results', retryWhileNeeded: true }
 )
 
 function SmartWorkspaceSourcePopover({
@@ -34,7 +34,8 @@ function SmartWorkspaceSourcePopover({
 }): React.JSX.Element {
   // Warm the children with the field. Radix must own dismissal even while the import is pending.
   useEffect(() => SourceResults.preload(), [])
-  const { localInputRef, mode, tabsListRef } = controller
+  const { localInputRef, mode, tabsListRef, resultsRetryRef } = controller
+  const focusInput = () => localInputRef.current?.focus({ preventScroll: true })
   const hasFilterHeader = mode === 'gitlab' || mode === 'linear' || mode === 'jira'
   const maxHeight = hasFilterHeader
     ? 'min(var(--radix-popover-content-available-height,8rem),8rem)'
@@ -52,9 +53,14 @@ function SmartWorkspaceSourcePopover({
       // Why: results must not cover the create-workspace dialog's submit footer.
       style={{ maxHeight }}
       onOpenAutoFocus={(event) => event.preventDefault()}
+      onEscapeKeyDown={(event) => {
+        if (event.target === resultsRetryRef.current) {
+          focusInput()
+        }
+      }}
       // Tab comes from outside this portal, so the popover misses the key that reveals its ring.
       onFocusCapture={(event) => {
-        if (controller.resultsRetryRef.current) {
+        if (resultsRetryRef.current) {
           event.currentTarget.removeAttribute('data-suppress-initial-focus-ring')
         }
       }}
@@ -74,7 +80,7 @@ function SmartWorkspaceSourcePopover({
         surface="modal"
         // Reopening retries a chunk that failed to load.
         resetKey={sourcesOpen}
-        onReset={() => localInputRef.current?.focus({ preventScroll: true })}
+        onReset={focusInput}
         fallback={({ reset }) => (
           <div role="alert" className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
             {t(
@@ -82,7 +88,7 @@ function SmartWorkspaceSourcePopover({
               'This part of Orca hit an error.'
             )}
             <Button
-              ref={controller.resultsRetryRef}
+              ref={resultsRetryRef}
               type="button"
               variant="outline"
               size="xs"
@@ -97,7 +103,7 @@ function SmartWorkspaceSourcePopover({
                   if (event.shiftKey) {
                     event.preventDefault()
                   }
-                  localInputRef.current?.focus({ preventScroll: true })
+                  focusInput()
                 }
               }}
               onClick={reset}
@@ -115,6 +121,7 @@ function SmartWorkspaceSourcePopover({
               <DelayedLoadingStatus
                 label={t('common.loading', 'Loading…')}
                 delayMs={350}
+                showNowRef={controller.showResultsLoadingRef}
                 className="mx-3 my-2"
               />
             }
