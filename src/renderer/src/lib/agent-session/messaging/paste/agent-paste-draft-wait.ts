@@ -15,9 +15,7 @@ export async function waitForAgentDraftInputReadyOnPty(
 ) {
   const pairing = captureRuntimePtyPairing(ptyId)
   const ready = await waitForAgentDraftInputReady(ptyId, timeoutMs, readySignal)
-  return ready === null || pairing?.isCurrent() === false
-    ? null
-    : { ptyId, ready, beforeSend: pairing?.assertCurrent }
+  return ready === null || pairing?.isCurrent() === false ? null : { ptyId, ready, pairing }
 }
 
 type DraftReadiness = Awaited<ReturnType<typeof waitForAgentDraftInputReadyOnPty>>

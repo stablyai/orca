@@ -87,6 +87,7 @@ export async function writeRuntimeFile(
       content,
       diskPrecondition,
       () => tooLarge,
+      context.expectedEnvironmentPairingRevision,
       beforeSend
     )
   }
@@ -101,7 +102,7 @@ export async function writeRuntimeFile(
       'files.write',
       params,
       15_000,
-      undefined,
+      context.expectedEnvironmentPairingRevision,
       beforeSend
     )
     return FILE_WRITE_OK

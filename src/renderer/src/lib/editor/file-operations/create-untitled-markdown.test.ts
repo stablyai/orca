@@ -15,7 +15,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('keeps memory-only Reopen edits through an exhausted creation import', async () => {
+it('keeps memory-only Reopen edits when a concurrent New File exhausts the same import', async () => {
   let edits: string | undefined = 'unsaved text'
   vi.stubGlobal(
     'window',
@@ -33,19 +33,76 @@ it('keeps memory-only Reopen edits through an exhausted creation import', async 
     throw new TypeError('Failed to fetch dynamically imported module')
   })
 
-  await expect(
-    createUntitledMarkdownFile(
+  const reopen = createUntitledMarkdownFile(
+    '/repo',
+    'wt-1',
+    undefined,
+    { kind: 'local' },
+    {
+      recoveredDocument: { originalPath: '/removed/notes.md', content: edits }
+    }
+  )
+  const newFile = createUntitledMarkdownFile('/repo', 'wt-1', undefined, { kind: 'local' })
+  const results = await Promise.allSettled([reopen, newFile])
+  expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected'])
+  expect(edits).toBe('unsaved text')
+})
+
+it.each(['status.get', 'files.saveBegin', 'files.saveChunk'])(
+  'keeps a staged WSL Reopen on the original registration when replaced at %s',
+  async (replaceAt) => {
+    const host = { id: 'server', createdAt: 1, pairingRevision: 7 }
+    replaceRuntimeEnvironmentRevisions([host])
+    const transport = runtimeEnvironmentTransportCall.getMockImplementation()
+    let created = false
+    let replaced = false
+    const leaked: string[] = []
+    runtimeEnvironmentTransportCall.mockImplementation((request) => {
+      const { method, expectedEnvironmentPairingRevision } = request
+      if (!created) {
+        if (method === 'files.stat') {
+          throw new Error('ENOENT')
+        }
+        if (method !== 'files.createFile') {
+          return transport?.(request)
+        }
+        created = true
+        return { ok: true, result: {} }
+      }
+      if (
+        method.startsWith('files.save') &&
+        (replaced || expectedEnvironmentPairingRevision !== 7)
+      ) {
+        leaked.push(method)
+      }
+      if (method === replaceAt && !replaced) {
+        replaced = true
+        replaceRuntimeEnvironmentRevisions([host], { retired: [host.id], sameHost: [] })
+      }
+      return {
+        ok: true,
+        result:
+          method === 'status.get'
+            ? {
+                runtimeId: 'remote-runtime',
+                capabilities: ['files.mutation-ownership.v1', 'files.write.staged.v1']
+              }
+            : { saveId: 'original-save' }
+      }
+    })
+
+    const creation = createUntitledMarkdownFile(
       '/repo',
       'wt-1',
       undefined,
-      { kind: 'local' },
-      {
-        recoveredDocument: { originalPath: '/removed/notes.md', content: edits }
-      }
+      { kind: 'environment', environmentId: 'relayed-wsl:server:wsl%3AUbuntu' },
+      { recoveredDocument: { originalPath: '/removed/notes.md', content: 'x'.repeat(800 * 1024) } }
     )
-  ).rejects.toThrow()
-  expect(edits).toBe('unsaved text')
-})
+    await expect(creation).rejects.toThrow(/pairing changed/)
+    expect(replaced).toBe(true)
+    expect(leaked).toEqual([])
+  }
+)
 
 it.each(['create', 'rollback'])(
   'leaves a replacement host untouched during the %s probe',

@@ -10,6 +10,7 @@ import {
 } from 'react'
 
 import {
+  captureChunkRecoveryGuard,
   clearChunkReloadGuard,
   isKnownDynamicImportFailure,
   markChunkReloadAttempted,
@@ -38,8 +39,7 @@ export type LazyWithRetryOptions = {
   baseDelayMs?: number
   /** Names the call site on the reload breadcrumbs and on LazyChunkLoadError; never control flow. */
   reloadKey?: string
-  /** Asked just before a reload is requested; false contains the failure instead, so a caller
-   *  that no longer needs the chunk cannot reload the window. Omitted, recovery always may run. */
+  /** A caller that no longer needs the chunk can veto recovery in addition to document holds. */
   canRecover?: () => boolean
 }
 
@@ -115,23 +115,18 @@ async function recoverWithRestartWhenReloadExhausted(
   lastError: unknown,
   reloadKey: string,
   failureMessage: string,
-  canRecover?: () => boolean
+  canRecover: () => boolean
 ): Promise<'retry' | boolean> {
   const pendingRestart = inFlightRestart
   if (pendingRestart) {
     const settled = await waitForInFlightRecovery(pendingRestart)
-    if (
-      settled !== 'wait-expired' &&
-      settled.outcome === 'recovery-withdrawn' &&
-      canRecover?.() !== false
-    ) {
-      return 'retry'
-    }
     if (settled === 'wait-expired') {
       recordReloadBreadcrumb('lazy_chunk_reload_vetoed', reloadKey, failureMessage, settled)
       return isBundleReplacedForFailureContainment(lastError)
     }
-    return settled.bundleReplaced
+    return settled.outcome === 'recovery-withdrawn' && canRecover()
+      ? 'retry'
+      : settled.bundleReplaced
   }
 
   if (readChunkRestartGuardState() !== 'available') {
@@ -173,6 +168,7 @@ export async function loadChunkWithRetry<T>(
 ): Promise<T> {
   const retries = options.retries ?? DEFAULT_RETRIES
   const baseDelayMs = options.baseDelayMs ?? DEFAULT_BASE_DELAY_MS
+  const canRecover = captureChunkRecoveryGuard(options.canRecover)
 
   let lastError: unknown
   for (let attempt = 0; attempt <= retries; attempt += 1) {
@@ -191,7 +187,7 @@ export async function loadChunkWithRetry<T>(
   const failureMessage = lastError instanceof Error ? lastError.message : String(lastError)
   const reloadGuardState = readChunkReloadGuardState()
 
-  if (options.canRecover?.() === false) {
+  if (!canRecover()) {
     const bundleReplaced = await isBundleReplacedForFailureContainment(lastError)
     // Leave the guard untouched so a later caller that still needs a chunk keeps its one recovery.
     throw containedChunkFailure(lastError, reloadKey, bundleReplaced)
@@ -217,7 +213,7 @@ export async function loadChunkWithRetry<T>(
     let bundleReplaced = false
     try {
       // A landed reload tears down this document before the promise settles.
-      outcome = await requestLazyChunkRecoveryReload(window, undefined, options.canRecover, {
+      outcome = await requestLazyChunkRecoveryReload(window, undefined, canRecover, {
         onBundleReplaced: () => {
           bundleReplaced = true
         },
@@ -245,7 +241,7 @@ export async function loadChunkWithRetry<T>(
       // Only the in-flight request may clear its guard. Wait on it while the caller still holds its
       // need: a landed reload replaces this document, and a withdrawn one leaves this failure its own try.
       const settled = await waitForInFlightRecovery(pendingReload)
-      if (settled === 'recovery-withdrawn' && options.canRecover?.() !== false) {
+      if (settled === 'recovery-withdrawn' && canRecover()) {
         return loadChunkWithRetry(factory, options)
       }
       if (settled === 'wait-expired') {
@@ -272,7 +268,7 @@ export async function loadChunkWithRetry<T>(
       lastError,
       reloadKey,
       failureMessage,
-      options.canRecover
+      canRecover
     )
     if (recovery === 'retry') {
       return loadChunkWithRetry(factory, options)

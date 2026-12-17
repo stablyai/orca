@@ -85,7 +85,8 @@ async function captureWhenLoaded(
       }
       implementation = await loadChunkWithRetry(loadSentinel, {
         reloadKey: 'terminal-render-desync',
-        canRecover: stillLive
+        // Reloading would destroy the broken frame before evidence can be saved.
+        canRecover: () => false
       })
       if (!stillLive()) {
         return

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { emitNativeChatMessageSent } from '@/components/native-chat/telemetry/native-chat-telemetry'
-import { captureRuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
+import {
+  captureRuntimePtyPairing,
+  type RuntimePtyPairing
+} from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
 import {
   nativeChatComposerTargetIsRemote,
   type NativeChatResolvedTarget
@@ -108,18 +111,13 @@ export function useNativeChatSessionOptionCommand(args: {
         }
         const accepted =
           agent === 'codex'
-            ? await typeNativeChatCommand(
-                target.ptyId,
-                command,
-                sendController.signal,
-                pairing?.assertCurrent
-              )
+            ? await typeNativeChatCommand(target.ptyId, command, sendController.signal, pairing)
             : await sendNativeChatCommandAsMessage(
                 target.ptyId,
                 command,
                 sendController.signal,
                 readTerminalDraft,
-                pairing?.assertCurrent
+                pairing
               )
         if (!accepted) {
           throw new Error(
@@ -159,11 +157,11 @@ async function sendNativeChatCommandAsMessage(
   command: string,
   signal: AbortSignal,
   readTerminalDraft: (() => string | null) | undefined,
-  beforeSend?: () => void
+  pairing: RuntimePtyPairing
 ): Promise<boolean> {
   const handle = sendNativeChatMessage(ptyId, command, {
     ...resolveNativeChatInputLineSend(() => readTerminalDraft?.() ?? null),
-    beforeSend,
+    pairing,
     // Selects the acknowledged writer that chat messages use; the outcome carries the result.
     onWriteRejected: () => {}
   })

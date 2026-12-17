@@ -6,7 +6,7 @@ import { readTerminalSendAcknowledgment } from '../../../../../shared/terminal/p
 import { classifyTerminalProcessInspectionFailure } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { isRuntimeEnvironmentPairingChangedError } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
-import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
+import { captureRuntimePtyPairing } from '../identity/runtime-pty-pairing'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
 import {
   isOwnershipReleaseHeld,
@@ -26,7 +26,7 @@ export async function sendRuntimePtyInputVerified(
   data: string,
   inputKind: TerminalInputKind,
   options?: { requireWriteSettlement?: true; requireStartupDialog?: string },
-  beforeSend?: () => void
+  pairing = captureRuntimePtyPairing(ptyId)
 ): Promise<boolean> {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (typeof tooLarge === 'boolean' ? tooLarge : await tooLarge) {
@@ -36,8 +36,7 @@ export async function sendRuntimePtyInputVerified(
     // Native chat controls and other runtime writes are user input too; they hold atlas rebuilds like typing.
     noteTerminalWebglAtlasTyping()
   }
-  const owner = getRemoteRuntimePtyOwner(ptyId)
-  if (!owner) {
+  if (!pairing) {
     if (!options?.requireWriteSettlement && isOwnershipReleaseHeld(ptyId)) {
       const accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
       if (accepted) {
@@ -78,7 +77,7 @@ export async function sendRuntimePtyInputVerified(
     return accepted
   }
 
-  const { target, terminal } = owner
+  const { target, terminal } = pairing
   try {
     const result = await callRuntimeRpc<{ send: RuntimeTerminalSend }>(
       target,
@@ -92,7 +91,11 @@ export async function sendRuntimePtyInputVerified(
           ? { requireStartupDialog: options.requireStartupDialog }
           : {})
       },
-      { timeoutMs: 15_000, beforeSend }
+      {
+        timeoutMs: 15_000,
+        expectedEnvironmentPairingRevision: pairing.revision,
+        beforeSend: pairing.assertCurrent
+      }
     )
     if (result.send.accepted === true) {
       recordRuntimeTerminalInputForPtyId(ptyId)
@@ -125,7 +128,8 @@ export async function sendRuntimePtyInputBatchVerified(
   if (inputKind === 'driving') {
     noteTerminalWebglAtlasTyping()
   }
-  if (!getRemoteRuntimePtyOwner(ptyId) && isOwnershipReleaseHeld(ptyId)) {
+  const pairing = captureRuntimePtyPairing(ptyId)
+  if (!pairing && isOwnershipReleaseHeld(ptyId)) {
     const accepted = await writeAcceptedPtyBatchOrHoldDuringRelease(ptyId, chunks, inputKind)
     if (accepted) {
       recordRuntimeTerminalInputForPtyId(ptyId)
@@ -133,7 +137,7 @@ export async function sendRuntimePtyInputBatchVerified(
     return accepted
   }
   for (const chunk of chunks) {
-    if (!(await sendRuntimePtyInputVerified(ptyId, chunk, inputKind))) {
+    if (!(await sendRuntimePtyInputVerified(ptyId, chunk, inputKind, undefined, pairing))) {
       return false
     }
   }

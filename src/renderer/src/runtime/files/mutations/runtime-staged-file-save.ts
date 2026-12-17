@@ -16,9 +16,9 @@ import {
 } from '../../../../../shared/file-write/staged-file-save'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { captureRuntimeTargetPairing } from '../../rpc/environment-revisions/runtime-target-pairing'
 import {
-  callRuntimeFileMutationWithCapabilities,
+  getRuntimeFileMutationStatus,
   RuntimeConnectionChangedError
 } from './runtime-file-mutation-rpc'
 import { bytesToBase64 } from '../reads/runtime-paged-file-read'
@@ -35,37 +35,40 @@ export async function writeRemoteFileStaged(
   content: string,
   precondition: FileWriteDiskPrecondition | undefined,
   tooLargeForHost: () => Error,
+  expectedEnvironmentPairingRevision: number | undefined,
   beforeSend?: () => void
 ): Promise<FileWriteResult> {
+  const pairing = captureRuntimeTargetPairing(target, expectedEnvironmentPairingRevision)
+  pairing.assertCurrent()
   const bytes = new TextEncoder().encode(content)
-  const pairingRevision = captureRuntimeEnvironmentRequestRevision(target.environmentId)
   const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
-  const { saveId } = await callRuntimeFileMutationWithCapabilities<{ saveId: string }>(
-    target,
-    STAGED_FILE_SAVE_METHODS.begin,
-    async (capabilities) => {
-      // An older host keeps today's refusal: it can't take more than one request's worth.
-      if (!capabilities.includes(STAGED_FILE_SAVE_RUNTIME_CAPABILITY)) {
-        throw tooLargeForHost()
-      }
-      return { params: { ...params, totalBytes: bytes.length } }
-    },
-    15_000,
-    pairingRevision
-  )
+  const status = await getRuntimeFileMutationStatus(target, pairing.revision)
+  if (!status.capabilities?.includes(STAGED_FILE_SAVE_RUNTIME_CAPABILITY)) {
+    throw tooLargeForHost()
+  }
   const send = <TResult>(method: string, sendParams: unknown, timeoutMs = CHUNK_TIMEOUT_MS) =>
     callRuntimeRpc<TResult>(target, method, sendParams, {
       timeoutMs,
-      expectedEnvironmentPairingRevision: pairingRevision,
+      expectedEnvironmentPairingRevision: pairing.revision,
+      expectedEnvironmentRuntimeId: status.runtimeId,
       beforeSend: () => {
+        pairing.assertCurrent()
         // Another socket can't continue this save: the host ties it to the one that began it.
         if (
           getRuntimeEnvironmentConnectionGeneration(target.environmentId) !== connectionGeneration
         ) {
           throw new RuntimeConnectionChangedError()
         }
+        if (method !== STAGED_FILE_SAVE_METHODS.abort) {
+          beforeSend?.()
+        }
       }
     })
+  const { saveId } = await send<{ saveId: string }>(
+    STAGED_FILE_SAVE_METHODS.begin,
+    { ...params, totalBytes: bytes.length },
+    15_000
+  )
   try {
     for (let offset = 0; offset < bytes.length; offset += STAGED_FILE_SAVE_CHUNK_BYTES) {
       const chunk = bytes.subarray(offset, offset + STAGED_FILE_SAVE_CHUNK_BYTES)
@@ -75,8 +78,6 @@ export async function writeRemoteFileStaged(
         contentBase64: bytesToBase64(chunk)
       })
     }
-    // The target changes only at the commit, so that is "the last moment before sending".
-    beforeSend?.()
     return parseFileWriteResult(
       await send(
         STAGED_FILE_SAVE_METHODS.commit,

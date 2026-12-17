@@ -6,6 +6,7 @@ import {
 } from './native-chat-pty-send-queue'
 import { sendNativeChatObservedWrites } from './native-chat-observed-send'
 import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
+import type { RuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import type { AskAnswerKeyGroup } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
@@ -47,7 +48,7 @@ export function sendNativeChatMessage(
   text: string,
   options?: NativeChatSendOptions
 ): NativeChatSendHandle {
-  if (options?.onWriteRejected || options?.onDeliverySettled || options?.beforeSend) {
+  if (options?.onWriteRejected || options?.onDeliverySettled || options?.pairing) {
     return sendNativeChatObservedWrites(
       ptyId,
       [
@@ -106,7 +107,7 @@ export async function typeNativeChatCommand(
   ptyId: string,
   command: string,
   signal?: AbortSignal,
-  beforeSend?: () => void
+  pairing?: RuntimePtyPairing
 ): Promise<boolean> {
   cancelNativeChatPtySends(ptyId)
   await waitForNativeChatPtyIdle(ptyId)
@@ -114,7 +115,7 @@ export async function typeNativeChatCommand(
     command,
     signal,
     write: async (key) =>
-      (await sendRuntimePtyInputVerified(ptyId, key, 'driving', undefined, beforeSend))
+      (await sendRuntimePtyInputVerified(ptyId, key, 'driving', undefined, pairing))
         ? 'accepted'
         : 'rejected'
   })

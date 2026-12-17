@@ -11,6 +11,21 @@ type RestartGuardState = 'available' | 'exhausted' | 'unavailable'
 
 let restartAttemptsThisDocument = 0
 
+const recoveryHolds = new Set<symbol>()
+
+/** Removed-workspace edits can outlive their tabs and are absent from the reload checkpoint. */
+export function holdAutomaticChunkRecovery(): () => void {
+  const hold = Symbol()
+  recoveryHolds.add(hold)
+  return () => void recoveryHolds.delete(hold)
+}
+
+export function captureChunkRecoveryGuard(canRecover?: () => boolean): () => boolean {
+  // A concurrent failure can finish its retries just after the failed Reopen releases its hold.
+  const startedWhileHeld = recoveryHolds.size > 0
+  return () => !startedWhileHeld && recoveryHolds.size === 0 && canRecover?.() !== false
+}
+
 function parseRestartAttemptCount(stored: string | null): number {
   if (stored === null) {
     return 0

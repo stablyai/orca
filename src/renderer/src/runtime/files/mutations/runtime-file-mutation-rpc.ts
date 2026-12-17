@@ -21,7 +21,7 @@ export type RuntimeFileImportSession = {
   assertCurrent: () => void
 }
 
-async function getRuntimeFileMutationStatus(
+export async function getRuntimeFileMutationStatus(
   target: RuntimeFileMutationTarget,
   expectedEnvironmentPairingRevision: number | undefined,
   wake?: true

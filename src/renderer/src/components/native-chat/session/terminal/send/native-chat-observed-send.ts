@@ -70,7 +70,7 @@ export function sendNativeChatObservedWrites(
             write.data,
             'driving',
             writeOptions,
-            options.beforeSend
+            options.pairing
           )
             .then((accepted) => {
               if (isCancelled()) {

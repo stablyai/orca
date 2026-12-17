@@ -1,4 +1,5 @@
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { holdAutomaticChunkRecovery } from '@/app-shell/startup/lazy-chunk-recovery-guards'
 import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { EditorFileOperationProvenance } from './editor-file-operation-provenance'
@@ -50,10 +51,6 @@ async function loadUntitledFileCreation(
   const creation = await loadChunkWithRetry(() => import('./untitled-markdown-creation'), {
     reloadKey: 'create-untitled-file',
     canRecover: () => {
-      // Reopen may hold the only copy of removed-workspace edits outside the reload checkpoint.
-      if (options.recoveredDocument) {
-        return false
-      }
       try {
         assertCurrent()
         return true
@@ -83,14 +80,19 @@ export async function createUntitledMarkdownFile(
   target: RuntimeClientTarget,
   options: CreateUntitledMarkdownOptions = {}
 ): Promise<UntitledMarkdownFileInfo> {
-  const { creation, context, assertCurrent } = await loadUntitledFileCreation(
-    worktreePath,
-    worktreeId,
-    connectionId,
-    target,
-    options
-  )
-  return creation.createUntitledFile(context, options, assertCurrent)
+  const release = options.recoveredDocument ? holdAutomaticChunkRecovery() : undefined
+  try {
+    const { creation, context, assertCurrent } = await loadUntitledFileCreation(
+      worktreePath,
+      worktreeId,
+      connectionId,
+      target,
+      options
+    )
+    return await creation.createUntitledFile(context, options, assertCurrent)
+  } finally {
+    release?.()
+  }
 }
 
 export async function createUntitledMarkdownFileWithTemplateSelection(

@@ -8,6 +8,7 @@ import {
 } from '@/runtime/files/runtime-file-client-test-harness'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
+import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { pasteDraftToAgentPtyWhenReady, pasteDraftWhenAgentReady } from './agent-paste-draft'
 
 installRuntimeFileClientEnvironment()
@@ -66,4 +67,33 @@ it('stops a queued paste when a host is replaced after ordinary fallback', async
   expect(delivered).toBe(false)
   expect(input).toEqual([])
   await expect(pasteDraftToAgentPtyWhenReady(draft)).resolves.toBe(true)
+})
+
+it('keeps relayed WSL draft and confirmation bytes off a host already replaced in main', async () => {
+  const ptyId = toRemoteRuntimePtyId('term_123', 'relayed-wsl:server:wsl%3AUbuntu')
+  replaceRuntimeEnvironmentRevisions([{ ...host, pairingRevision: 7 }])
+  runtimeEnvironmentSubscribe.mockRejectedValue(new Error('offline'))
+  const transport = runtimeEnvironmentCall.getMockImplementation()
+  const confirmation = Promise.withResolvers<void>()
+  let confirming = false
+  runtimeEnvironmentCall.mockImplementation((request) => {
+    if (request.method === 'terminal.send') {
+      if (confirming) {
+        confirmation.resolve()
+      }
+      const revision = request.expectedEnvironmentPairingRevision
+      if (revision !== undefined && revision !== 8) {
+        throw runtimeEnvironmentPairingChangedError()
+      }
+    }
+    return transport?.(request)
+  })
+
+  await expect(pasteDraftToAgentPtyWhenReady({ ...draft, ptyId, submit: true })).resolves.toBe(
+    false
+  )
+  confirming = true
+  sendRuntimePtyInput(ptyId, '\r', 'driving')
+  await confirmation.promise
+  expect(input).toEqual([])
 })

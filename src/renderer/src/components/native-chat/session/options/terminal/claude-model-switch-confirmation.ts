@@ -146,7 +146,7 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
         // The picker already authorizes switching; this exact warning defaults to Yes and needs one Enter.
         const accepted = args.submitConfirmation
           ? args.submitConfirmation() !== false
-          : sendRuntimePtyInput(args.ptyId, NATIVE_CHAT_SUBMIT, 'driving', pairing?.assertCurrent)
+          : sendRuntimePtyInput(args.ptyId, NATIVE_CHAT_SUBMIT, 'driving', pairing)
         if (!accepted) {
           finish('unknown')
           return
