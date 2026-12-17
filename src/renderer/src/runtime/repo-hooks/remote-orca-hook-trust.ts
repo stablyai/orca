@@ -207,13 +207,14 @@ export function mutatePairedHostOrcaHookTrust(
 export function syncPairedHostOrcaHookTrustMutation(
   hostId: ExecutionHostId | null | undefined,
   mutation: UiMutateOrcaHookTrustParams,
-  options: { silent?: boolean } = {}
+  options: { silent?: boolean; onSyncError?: () => void } = {}
 ): void {
   if (!isPairedRuntimeHostId(hostId)) {
     return
   }
   void mutatePairedHostOrcaHookTrust(hostId, mutation).catch((error) => {
     console.error('[orca-hook-trust] failed to sync trust to paired host:', error)
+    options.onSyncError?.()
     if (options.silent) {
       return
     }

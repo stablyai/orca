@@ -74,6 +74,7 @@ export function OrcaYamlApprovalRow({
   const t = useTranslate()
   const isPairedHost = isPairedRuntimeHostId(hostId)
   const [pending, setPending] = useState(false)
+  const [trustRefresh, setTrustRefresh] = useState(0)
   const [unconfirmedRevoke, setUnconfirmedRevoke] = useState<{
     hostId: ExecutionHostId
     repoId: string
@@ -141,7 +142,7 @@ export function OrcaYamlApprovalRow({
       unsubscribe()
       window.removeEventListener('focus', retryOnFocus)
     }
-  }, [hostId, isPairedHost])
+  }, [hostId, isPairedHost, trustRefresh])
   const repos = useAppStoreKey('repos')
   const projectGroups = useAppStoreKey('projectGroups')
   const repoTrust = useAppStoreEntry('trustedOrcaHooks', repoId)
@@ -185,7 +186,15 @@ export function OrcaYamlApprovalRow({
     if (pairedTrustLoading || pairedTrustError) {
       setUnconfirmedRevoke({ hostId, repoId })
     }
-    appStoreActions.clearOrcaHookTrustForRepo(repoId, hostId)
+    appStoreActions.clearOrcaHookTrustForRepo(repoId, hostId, {
+      onSyncError: () => {
+        setPairedTrustState((current) =>
+          current.hostId === hostId ? { hostId, trust: null, status: 'error' } : current
+        )
+        setUnconfirmedRevoke({ hostId, repoId })
+        setTrustRefresh((revision) => revision + 1)
+      }
+    })
   }
   const serverLabel = t('auto.components.repo.repo.icon.d37b4e2641', 'Server')
 
