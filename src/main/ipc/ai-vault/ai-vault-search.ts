@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -13,6 +12,7 @@ import {
 } from '../../../shared/ai-vault/search/ai-vault-search-client'
 import {
   AiVaultSearchRequestSchema,
+  AiVaultSearchResponseSchema,
   AiVaultSearchStatusSchema,
   AiVaultSetSearchEnabledParamsSchema
 } from '../../../shared/ai-vault/search/ai-vault-search-contract'
@@ -35,6 +35,8 @@ import {
   OPENS_EVERY_STRUCTURED_CHAT,
   searchWithStructuredOwners
 } from '../../ai-vault/structured-sessions/structured-session-ownership'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 export type RuntimeSessionSearchCall = (
   environmentId: string,
@@ -47,7 +49,6 @@ export type AiVaultSearchHandlerOptions = {
   ensureStructuredSessionOwnership?: () => Promise<void>
 }
 
-const UNROUTABLE_HOST_MESSAGE = 'Agent Session History is not available for this execution host.'
 // Consent is written where the index lives: locally through settings, never here.
 const LOCAL_ENABLE_MESSAGE =
   'Local Agent Session History indexing is changed through Settings, not this channel.'
@@ -59,22 +60,23 @@ const scopeSchema = lazyZodSchema(() => z.string().min(1).optional())
 let handlerOptions: AiVaultSearchHandlerOptions = {}
 
 export function registerAiVaultSearchHandlers(
-  options: AiVaultSearchHandlerOptions = {},
-  ipc: IpcHandleRegistrar = ipcMain
+  options: AiVaultSearchHandlerOptions,
+  ipc: IpcHandleRegistrar
 ): void {
   handlerOptions = options
   // Async so a refused scope reaches the renderer as a rejection, like every other parse failure.
   ipc.handle('aiVault:searchSessions', async (_event, raw: unknown, rawScope?: unknown) => {
     const request = AiVaultSearchRequestSchema.parse(raw)
     // Only the desktop fans out: a runtime or CLI caller would make it two hops.
-    if (scopeSchema.parse(rawScope) === ALL_EXECUTION_HOSTS_SCOPE) {
-      return searchAllExecutionHosts(request, await allExecutionHostLegs())
-    }
-    return searchByExecutionHostScope(request, requestedSearchScope(rawScope))
+    const response =
+      scopeSchema.parse(rawScope) === ALL_EXECUTION_HOSTS_SCOPE
+        ? await searchAllExecutionHosts(request, await allExecutionHostLegs())
+        : await searchByExecutionHostScope(request, requestedSearchScope(rawScope))
+    return AiVaultSearchResponseSchema.parse(response)
   })
   ipc.handle('aiVault:searchStatus', async (_event, rawScope?: unknown) => {
     const scope = requestedSearchScope(rawScope)
-    return statusByExecutionHost(scope)
+    return AiVaultSearchStatusSchema.parse(await statusByExecutionHost(scope))
   })
   ipc.handle('aiVault:setSearchEnabled', async (_event, rawScope: unknown, rawEnabled: unknown) => {
     const { enabled } = AiVaultSetSearchEnabledParamsSchema.parse({ enabled: rawEnabled })
@@ -120,7 +122,13 @@ function requestedSearchScope(raw: unknown): ParsedExecutionHost {
   }
   const parsed = parseRoutableExecutionHostId(value)
   if (!parsed) {
-    throw new Error(UNROUTABLE_HOST_MESSAGE)
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+    throw new Error(
+      translate(
+        'auto.web.webPreloadApi.aiVaultUnavailableForHost',
+        'Agent Session History is not available for this execution host.'
+      )
+    )
   }
   return parsed
 }
@@ -144,10 +152,14 @@ async function searchByExecutionHostScope(
 }
 
 async function searchLocalSessions(request: AiVaultSearchRequest): Promise<AiVaultSearchResponse> {
-  return searchWithStructuredOwners(searchSessionService(request, 'ipc'), {
-    ensureHost: handlerOptions.ensureStructuredSessionOwnership,
-    opensChat: OPENS_EVERY_STRUCTURED_CHAT
-  })
+  return searchWithStructuredOwners(
+    (chatNamed) => searchSessionService(request, 'ipc', undefined, { chatNamed }),
+    {
+      query: request.titles === false ? undefined : request.query,
+      ensureHost: handlerOptions.ensureStructuredSessionOwnership,
+      opensChat: OPENS_EVERY_STRUCTURED_CHAT
+    }
+  )
 }
 
 /** One leg per list-visible host; broken enumeration loses only its own host class. */

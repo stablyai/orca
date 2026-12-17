@@ -4,12 +4,16 @@ import type { MobileSessionTab } from './mobile-session-tabs'
 export type PendingSessionSelection =
   | { kind: 'tab'; tabId: string }
   | { kind: 'terminal'; handle: string; tabId: string | null }
-  | {
-      kind: 'launched'
-      lock: string
-      surface: LaunchedSurface
-      snapshotsLeft: number | null
-    }
+  | LaunchedSessionSelection
+
+type LaunchedSessionSelection = {
+  kind: 'launched'
+  lock: string
+  surface: LaunchedSurface
+  snapshotsLeft: number | null
+  /** A CLI pick opens as a terminal even where this device shows agent terminals as chats. */
+  terminalView?: boolean
+}
 
 // Match launches by reserved pane, returned handle or session id; structured chats are not listed under the reserved tab id.
 export type LaunchedSurface = {
@@ -25,7 +29,7 @@ export function launchedSelection(
   lock: string,
   surface: Partial<LaunchedSurface>,
   snapshotsLeft: number | null = LAUNCHED_SELECTION_SNAPSHOT_BUDGET
-): PendingSessionSelection {
+): LaunchedSessionSelection {
   return {
     kind: 'launched',
     lock,
@@ -88,12 +92,23 @@ export function withoutPendingHandle(
   return selection.tabId ? { kind: 'tab', tabId: selection.tabId } : null
 }
 
+// An explicit CLI pick pins only a tab this device would otherwise open as a chat.
+export function pinsLaunchedTerminal(
+  selection: LaunchedSessionSelection,
+  landed: MobileSessionTab,
+  view: { isTabChatView: (tabId: string) => boolean }
+): boolean {
+  return (
+    selection.terminalView === true && landed.type === 'terminal' && view.isTabChatView(landed.id)
+  )
+}
+
 export function resolveLaunchedSelection(
   selection: PendingSessionSelection | null,
   tabs: readonly MobileSessionTab[]
-): { selection: PendingSessionSelection | null; landedTabId: string | null } {
+): { selection: PendingSessionSelection | null; landed: MobileSessionTab | null } {
   if (selection?.kind !== 'launched') {
-    return { selection, landedTabId: null }
+    return { selection, landed: null }
   }
   const landed = tabs.find((tab) => isLaunchedTab(tab, selection.surface))
   if (landed) {
@@ -102,16 +117,16 @@ export function resolveLaunchedSelection(
         landed.type === 'terminal' && landed.terminal
           ? { kind: 'terminal', handle: landed.terminal, tabId: landed.id }
           : { kind: 'tab', tabId: landed.id },
-      landedTabId: landed.id
+      landed
     }
   }
   if (selection.snapshotsLeft === null) {
-    return { selection, landedTabId: null }
+    return { selection, landed: null }
   }
   const snapshotsLeft = selection.snapshotsLeft - 1
   return {
     selection: snapshotsLeft > 0 ? { ...selection, snapshotsLeft } : null,
-    landedTabId: null
+    landed: null
   }
 }
 

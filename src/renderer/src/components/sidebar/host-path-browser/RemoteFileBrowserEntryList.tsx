@@ -74,15 +74,15 @@ export function RemoteFileBrowserEntryList({
             <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
           </div>
         ) : error ? (
-          <div className="flex items-center justify-center h-full px-4">
-            <p className="text-xs text-destructive text-center">{error}</p>
+          <div className="flex items-center-safe justify-center h-full px-4">
+            <p className="text-xs text-destructive text-center wrap-anywhere">{error}</p>
           </div>
         ) : isPreviewActive &&
           preview!.entries.length === 0 &&
           !preview!.error &&
           !preview!.loading ? (
-          <div className="flex items-center justify-center h-full">
-            <p className="text-xs text-muted-foreground">
+          <div className="flex items-center-safe justify-center h-full px-4">
+            <p className="text-xs text-muted-foreground text-center wrap-anywhere">
               {t(
                 'auto.components.sidebar.RemoteFileBrowserEntryList.pathEmpty',
                 '{{path}} is empty',
@@ -98,8 +98,10 @@ export function RemoteFileBrowserEntryList({
           </div>
         ) : displayEntries.length === 0 && !preview?.error ? (
           // Filtered-out entries need different copy from a directory that is genuinely empty.
-          <div className="flex items-center justify-center h-full">
-            <p className="text-xs text-muted-foreground">{displayNoMatchesCopy}</p>
+          <div className="flex items-center-safe justify-center h-full px-4">
+            <p className="text-xs text-muted-foreground text-center wrap-anywhere">
+              {displayNoMatchesCopy}
+            </p>
           </div>
         ) : (
           displayEntries.map((entry, index) => {

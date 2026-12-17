@@ -62,15 +62,24 @@ export class ProjectSecretResolver {
   private readonly cache = new Map<string, CacheEntry>()
   // Concurrent cold resolves of one key share a run so the user sees one 1Password/SSO prompt.
   private readonly inFlight = new Map<string, Promise<ProjectSecretReadinessResult>>()
+  private globalGeneration = 0
+  private readonly projectGenerations = new Map<string, number>()
 
   constructor(private readonly deps: ProjectSecretResolverDeps) {}
 
+  private generationFor(projectId: string): string {
+    return `${this.globalGeneration}:${this.projectGenerations.get(projectId) ?? 0}`
+  }
+
   invalidate(projectId?: string): void {
     if (!projectId) {
+      this.globalGeneration += 1
+      this.projectGenerations.clear()
       this.cache.clear()
       this.inFlight.clear()
       return
     }
+    this.projectGenerations.set(projectId, (this.projectGenerations.get(projectId) ?? 0) + 1)
     for (const map of [this.cache, this.inFlight]) {
       for (const key of map.keys()) {
         if (key.startsWith(`${projectId}\u0000`)) {
@@ -101,11 +110,31 @@ export class ProjectSecretResolver {
       return declStage === 'runtime' || declStage === 'both'
     })
     const now = (this.deps.now ?? Date.now)()
-    const cacheKey = `${args.projectId}\u0000${stage}\u0000${args.cacheSalt ?? ''}\u0000${activeDeclarations.map((d) => d.name).join(',')}`
+    const bindingByName = new Map(args.bindings.map((b) => [b.name, b]))
+    // Key by each secret's binding source (refs, never values) so a run over replaced bindings
+    // can neither serve nor overwrite the result for their replacement.
+    const sources = JSON.stringify(
+      activeDeclarations.map((d) => [d.name, bindingByName.get(d.name)?.value ?? null])
+    )
+    const cacheKey = `${args.projectId}\u0000${stage}\u0000${args.cacheSalt ?? ''}\u0000${sources}`
+    const startGeneration = this.generationFor(args.projectId)
+    const run = async (): Promise<ProjectSecretReadinessResult> => {
+      const result = await this.resolveUncached(bindingByName, activeDeclarations)
+      // Never cache failures so recovering auth (e.g. `aws sso login` / `op signin`) works immediately,
+      // and never re-seed the cache if `invalidate()` ran while this resolve was in flight.
+      if (
+        result.entries.every((entry) => entry.status === 'resolved') &&
+        this.generationFor(args.projectId) === startGeneration
+      ) {
+        this.cache.set(cacheKey, {
+          result,
+          expiresAt: now + (this.deps.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS)
+        })
+      }
+      return result
+    }
     if (args.fresh) {
-      return copyResult(
-        await this.resolveUncached(args.bindings, activeDeclarations, cacheKey, now)
-      )
+      return copyResult(await run())
     }
     const cached = this.cache.get(cacheKey)
     if (cached && cached.expiresAt > now) {
@@ -114,20 +143,13 @@ export class ProjectSecretResolver {
     // A failed run reports each caller's required flags (bots force them on), so only callers
     // that agree on them may share one; the cache holds fully resolved results, where they agree.
     const runKey = `${cacheKey}\u0000${activeDeclarations.map((d) => Number(d.required !== false)).join('')}`
-    return copyResult(
-      await dedupeInFlightRun(this.inFlight, runKey, () =>
-        this.resolveUncached(args.bindings, activeDeclarations, cacheKey, now)
-      )
-    )
+    return copyResult(await dedupeInFlightRun(this.inFlight, runKey, run))
   }
 
   private async resolveUncached(
-    bindings: readonly HostProjectSecretBinding[],
-    activeDeclarations: readonly ProjectSecretDeclaration[],
-    cacheKey: string,
-    now: number
+    bindingByName: ReadonlyMap<string, HostProjectSecretBinding>,
+    activeDeclarations: readonly ProjectSecretDeclaration[]
   ): Promise<ProjectSecretReadinessResult> {
-    const bindingByName = new Map(bindings.map((b) => [b.name, b]))
     const entries: ProjectSecretCheckEntry[] = []
     const resolvedEnv: Record<string, string> = {}
     const awsQueries: { name: string; query: AwsSecretQuery; required: boolean }[] = []
@@ -286,15 +308,6 @@ export class ProjectSecretResolver {
     }
 
     const ready = entries.every((entry) => entry.status === 'resolved' || !entry.required)
-    const allResolved = entries.every((entry) => entry.status === 'resolved')
-    const result: ProjectSecretReadinessResult = { ready, entries, resolvedEnv }
-    // Never cache failures so recovering auth (e.g. `aws sso login` / `op signin`) works immediately.
-    if (ready && allResolved) {
-      this.cache.set(cacheKey, {
-        result,
-        expiresAt: now + (this.deps.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS)
-      })
-    }
-    return result
+    return { ready, entries, resolvedEnv }
   }
 }

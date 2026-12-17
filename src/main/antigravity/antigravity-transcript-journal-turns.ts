@@ -3,6 +3,7 @@
 import { setImmediate } from 'node:timers/promises'
 import { compareAgentJournalItems } from '../../shared/agent-session/journal/agent-session-journal-position'
 import {
+  agyRecordedSlashCommandPrompt,
   digestAntigravityText,
   normalizeAntigravityText
 } from './antigravity-transcript-prompt-digests'
@@ -25,6 +26,7 @@ export type CompactRootJournalItem =
       turnId: string
       userItemId?: string
       commandTurn: boolean
+      importedTurn?: true
       ownership: 'own' | 'foreign' | 'minted'
     }
   | {
@@ -54,6 +56,9 @@ type JournalTurnBuilder = {
   startPosition: PositionedJournalItem
   endPosition: PositionedJournalItem
   turnItemIds: Set<string>
+  sentMidTurn?: boolean
+  answeredSteer?: boolean
+  notAnswered?: boolean
 }
 
 function isFoldableSelfOpenedTurn(
@@ -74,11 +79,11 @@ function isFoldableSelfOpenedTurn(
 function attachTurnToBuilder(
   target: JournalTurnBuilder,
   turnItemId: string,
-  turn: PositionedJournalItem | undefined,
+  turn: CompactTurnItem | undefined,
   turnForTurnItemId: Map<string, JournalTurnBuilder>
 ): void {
   target.turnItemIds.add(turnItemId)
-  target.importedOnly = false
+  target.importedOnly &&= turn?.importedTurn === true
   turnForTurnItemId.set(turnItemId, target)
   if (turn) {
     target.startPosition = minJournalPosition(target.startPosition, turn)
@@ -93,6 +98,8 @@ export async function buildAntigravityJournalTurns(input: {
   commandTurnItemIds: ReadonlySet<string>
   rejectedSubmissionIds: ReadonlySet<string>
   queuedSubmissionIds: ReadonlySet<string>
+  answeredSteerSubmissionIds?: ReadonlySet<string>
+  notAnsweredSubmissionIds?: ReadonlySet<string>
   hasForeignHistory: boolean
   priorBoundaryPosition: PositionedJournalItem | null
   signal: AbortSignal
@@ -195,15 +202,14 @@ export async function buildAntigravityJournalTurns(input: {
         scopedCandidate.userItemId !== scopedCandidate.itemId
           ? scopedCandidate
           : undefined)
+      const nativeTurn = associated !== undefined && !associated.importedTurn
       const ignoredCompact =
-        item.ownLegacyStep &&
-        associated === undefined &&
-        normalizeAntigravityText(item.text) === '/compact'
+        item.ownLegacyStep && !nativeTurn && normalizeAntigravityText(item.text) === '/compact'
       const entry: JournalTurnBuilder = {
         userItemId: item.itemId,
         userText: item.text,
         hasNonText: item.hasNonText,
-        importedOnly: item.ownLegacyStep && associated === undefined,
+        importedOnly: item.ownLegacyStep && !nativeTurn,
         ignoredCompact,
         assistantTexts: [],
         startPosition: associated
@@ -212,7 +218,13 @@ export async function buildAntigravityJournalTurns(input: {
         endPosition: associated
           ? maxJournalPosition(item, associated)
           : positionOfJournalItem(item),
-        turnItemIds: new Set<string>(associated ? [associated.itemId] : [])
+        turnItemIds: new Set<string>(associated ? [associated.itemId] : []),
+        sentMidTurn:
+          scopedCandidate?.userItemId !== undefined &&
+          scopedCandidate.userItemId !== scopedCandidate.itemId &&
+          scopedCandidate.userItemId !== item.itemId,
+        answeredSteer: input.answeredSteerSubmissionIds?.has(item.itemId) === true,
+        notAnswered: input.notAnsweredSubmissionIds?.has(item.itemId) === true
       }
       builders.push(entry)
       if (associated) {
@@ -235,26 +247,19 @@ export async function buildAntigravityJournalTurns(input: {
           userItemId: null,
           userText: '',
           hasNonText: false,
-          importedOnly: item.ownLegacyStep && !item.scopedTurnId,
+          importedOnly: true,
           ignoredCompact: false,
           assistantTexts: [],
-          startPosition: scopedTurn
-            ? minJournalPosition(scopedTurn, item)
-            : positionOfJournalItem(item),
-          endPosition: scopedTurn
-            ? maxJournalPosition(scopedTurn, item)
-            : positionOfJournalItem(item),
-          turnItemIds: new Set<string>(item.scopedTurnId ? [item.scopedTurnId] : [])
+          startPosition: positionOfJournalItem(item),
+          endPosition: positionOfJournalItem(item),
+          turnItemIds: new Set<string>()
         }
         builders.push(target)
-        if (item.scopedTurnId) {
-          turnForTurnItemId.set(item.scopedTurnId, target)
-        }
-      } else if (item.scopedTurnId) {
-        attachTurnToBuilder(target, item.scopedTurnId, scopedTurn, turnForTurnItemId)
-      } else if (!item.ownLegacyStep) {
-        target.importedOnly = false
       }
+      if (item.scopedTurnId) {
+        attachTurnToBuilder(target, item.scopedTurnId, scopedTurn, turnForTurnItemId)
+      }
+      target.importedOnly &&= item.ownLegacyStep
       if (item.text.length > 0) {
         target.assistantTexts.push(item.text)
       }
@@ -275,20 +280,28 @@ export async function buildAntigravityJournalTurns(input: {
       .map((entry) => {
         const joinedAssist = normalizeAntigravityText(entry.assistantTexts.join('\n'))
         const normalizedUser = normalizeAntigravityText(entry.userText)
+        const agyPrompt = agyRecordedSlashCommandPrompt(normalizedUser)
         const hasAssistText = joinedAssist.length > 0
-        const importedOnly = entry.importedOnly && entry.turnItemIds.size === 0
         return {
           userItemId: entry.userItemId,
           userTextDigest: entry.userItemId !== null ? digestAntigravityText(normalizedUser) : null,
           userTextLength: normalizedUser.length,
+          agyRecordedPrompt:
+            agyPrompt === null
+              ? null
+              : { digest: digestAntigravityText(agyPrompt), length: agyPrompt.length },
           userTextEmpty: normalizedUser.length === 0,
           hasNonText: entry.hasNonText,
-          importedOnly,
+          importedOnly: entry.importedOnly,
           hasAssistText,
           assistTextDigest: hasAssistText ? digestAntigravityText(joinedAssist) : null,
           startPosition: entry.startPosition,
           endPosition: entry.endPosition,
-          turnItemIds: entry.turnItemIds
+          turnItemIds: entry.turnItemIds,
+          unansweredSteer:
+            !hasAssistText &&
+            (entry.notAnswered === true ||
+              (entry.sentMidTurn === true && entry.answeredSteer !== true))
         }
       })
   }

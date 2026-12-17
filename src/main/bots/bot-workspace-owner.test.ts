@@ -5,9 +5,12 @@ import { execFileSync } from 'node:child_process'
 import { describe, expect, it, vi } from 'vitest'
 import { BotWorktreeLineageController } from '../runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller'
 import { OrcaRuntimeWithCreateManagedWorktree } from '../runtime/workspaces/creation/workspace-creation'
+import { OrcaRuntimeWithListManagedWorktrees } from '../runtime/workspaces/managed-workspace-operations'
+import { WORKTREE_SHOW_METHOD } from '../runtime/rpc/methods/workspaces/worktree-show-method'
 import { botOwnerOf, readHostBotWorkspacePlace } from './bot-workspace-place'
 import { buildRuntimeWorktreePsSummaries } from '../runtime/workspaces/process-listing/runtime-worktree-ps-summaries'
 import { collectAgentWorkspaceSet } from '../runtime/workspaces/process-listing/agent-workspace-set'
+import { recordCreatedWorktreeLineage } from '../runtime/workspaces/lineage/runtime-worktree-lineage-recording'
 import { updateRuntimeManagedWorktreeMetadata } from '../runtime/workspaces/metadata/runtime-managed-worktree-metadata'
 import { BOT_TAKE_OVER_METHOD } from '../runtime/rpc/methods/bots-take-over'
 import { withTeammateLists } from './team-share/teammate-workspace-lists'
@@ -244,15 +247,14 @@ describe('durable workspace botOwner (step 1)', () => {
     })
     vi.spyOn(controller, 'readStoreInstallationId').mockResolvedValue(INST_ALPHA)
 
+    const createdStamp = { installationId: INST_ALPHA, botId: BOT_NOVA_ID, how: 'created' } as const
+    const topStamp = { ...createdStamp, placement: 'top-level' } as const
+
     const workerRes = await controller.resolveCreate({
       parentWorkspace: `folder:${HOME_NOVA}`,
       callerTerminalHandle: 'term-bot-home'
     })
-    expect(workerRes.botOwner).toEqual({
-      installationId: INST_ALPHA,
-      botId: BOT_NOVA_ID,
-      how: 'created'
-    })
+    expect(workerRes.botOwner).toEqual(createdStamp)
     metas[workerId] = makeMeta(workerId, { botOwner: workerRes.botOwner })
 
     const topRes = await controller.resolveCreate({
@@ -260,11 +262,7 @@ describe('durable workspace botOwner (step 1)', () => {
       callerTerminalHandle: 'term-worker'
     })
     expect(topRes.kind).toBe('none')
-    expect(topRes.botOwner).toEqual({
-      installationId: INST_ALPHA,
-      botId: BOT_NOVA_ID,
-      how: 'created'
-    })
+    expect(topRes.botOwner).toEqual(topStamp)
     metas[topLevelId] = makeMeta(topLevelId, { botOwner: topRes.botOwner })
 
     const subRes = await controller.resolveCreate({
@@ -272,11 +270,7 @@ describe('durable workspace botOwner (step 1)', () => {
       callerTerminalHandle: 'term-top-level'
     })
     expect(subRes.kind).toBe('none')
-    expect(subRes.botOwner).toEqual({
-      installationId: INST_ALPHA,
-      botId: BOT_NOVA_ID,
-      how: 'created'
-    })
+    expect(subRes.botOwner).toEqual(topStamp)
 
     const topRow = mergeWorktree(
       'repo-demo',
@@ -290,42 +284,69 @@ describe('durable workspace botOwner (step 1)', () => {
       metas[topLevelId]
     )
     const subRow = makeWorktreeRow(subWorkerId, { botOwner: subRes.botOwner })
+    const legacyTopRow = makeWorktreeRow('repo-demo::/work/wt-legacy-top', {
+      botOwner: createdStamp
+    })
     const humanRow = makeWorktreeRow('repo-demo::/work/wt-human')
     const homeNova = store.getFolderWorkspace!(HOME_NOVA)!
 
+    const rows = [topRow, subRow, legacyTopRow, humanRow]
     const hidden = getBotListedWorktreeIdentities([homeNova], new Map(), {
-      rows: [topRow, subRow, humanRow],
+      rows,
       owners: [{ botId: BOT_NOVA_ID, hostId: 'local', installationId: INST_ALPHA }]
     })
-    expect(hidden.has(getWorktreeHostIdentity(topRow))).toBe(true)
-    expect(hidden.has(getWorktreeHostIdentity(subRow))).toBe(true)
-    expect(hidden.has(getWorktreeHostIdentity(humanRow))).toBe(false)
+    const ids = rows.map(getWorktreeHostIdentity)
+    expect(ids.map((id) => hidden.has(id))).toEqual([false, false, true, false])
 
-    const revealOwners = buildBotWorkerOwners(
-      [
-        {
-          kind: 'bot',
-          entryKey: `local/${BOT_NOVA_ID}`,
-          home: homeNova,
-          botId: BOT_NOVA_ID,
-          hostId: 'local',
-          installationId: INST_ALPHA,
-          hidden: false,
-          hostDown: false
-        }
-      ],
-      new Map(),
-      [topRow, subRow, humanRow]
+    const owner = {
+      kind: 'bot' as const,
+      entryKey: `local/${BOT_NOVA_ID}`,
+      home: homeNova,
+      botId: BOT_NOVA_ID,
+      hostId: 'local' as const,
+      installationId: INST_ALPHA,
+      hidden: false,
+      hostDown: false
+    }
+    const reveal = buildBotWorkerOwners([owner], new Map(), rows)
+    expect(ids.map((i) => reveal.get(i)?.entryKey ?? null)).toEqual([
+      null,
+      null,
+      owner.entryKey,
+      null
+    ])
+  })
+
+  it('keeps the dispatch task and run on a new-top-level worker create via worktree show without nesting', async () => {
+    const { store } = makeInMemoryStore()
+    const folder = makeFolder(HOME_NOVA)
+    const controller = new BotWorktreeLineageController({
+      getStore: () => store,
+      getDb: () => null,
+      resolveWorkspace: async () => ({ kind: 'folder', folder, hostId: 'local' }),
+      showTerminal: async () => ({ worktreeId: `folder:${HOME_NOVA}` }),
+      getSessionWorkspaceKey: async () => `folder:${HOME_NOVA}`
+    })
+    vi.spyOn(controller, 'readStoreInstallationId').mockResolvedValue(INST_ALPHA)
+    const dispatch = { taskId: 'task-1', orchestrationRunId: 'run-1' }
+    const req = { noParent: true, callerTerminalHandle: 'term', orchestrationContext: dispatch }
+    const res = await controller.resolveCreate(req)
+    expect(res).toMatchObject({ kind: 'none', botOwner: { placement: 'top-level' } })
+    const row = makeWorktreeRow('repo-demo::/work/wt-home-top', {
+      orchestrationProvenance: res.orchestrationProvenance
+    })
+    expect(recordCreatedWorktreeLineage(store, row, res).workspaceLineage).toBeNull()
+    const raw = await OrcaRuntimeWithListManagedWorktrees.prototype.showManagedWorktree.call(
+      stub({ store, resolveWorkspaceSelector: async () => row }),
+      `id:${row.id}`
     )
-    expect(revealOwners.get(getWorktreeHostIdentity(topRow))).toEqual({
-      entryKey: `local/${BOT_NOVA_ID}`,
-      ancestors: []
-    })
-    expect(revealOwners.get(getWorktreeHostIdentity(subRow))).toEqual({
-      entryKey: `local/${BOT_NOVA_ID}`,
-      ancestors: []
-    })
-    expect(revealOwners.has(getWorktreeHostIdentity(humanRow))).toBe(false)
+    expect(raw.workspaceLineage).toBeNull()
+    const { worktree: shown } = await WORKTREE_SHOW_METHOD.handler(
+      { worktree: `id:${row.id}` },
+      stub({ runtime: { showManagedWorktree: async () => raw, readBotWorkspacePlace: () => null } })
+    )
+    expect(shown.workspaceLineage).toMatchObject(dispatch)
+    expect('parentWorkspaceKey' in (shown.workspaceLineage ?? {})).toBe(false)
   })
 
   it('stamps the acting member bot on a group-home create and never stamps a human workspace', async () => {
@@ -380,7 +401,7 @@ describe('durable workspace botOwner (step 1)', () => {
     expect(store.getWorktreeMeta(humanId)?.botOwner).toBeUndefined()
   })
 
-  it('survives parent removal and manual re-parent, and refuses local botOwner spoofing', async () => {
+  it('survives manual re-parent, clears on Move to Project (noParent), and refuses local botOwner spoofing', async () => {
     const workerId = 'repo-demo::/work/wt-stamped'
     const otherHumanId = 'repo-demo::/work/wt-other-human'
     const stamp: WorkspaceBotOwner = {
@@ -421,6 +442,7 @@ describe('durable workspace botOwner (step 1)', () => {
     })
     expect(metas[workerId]?.botOwner).toEqual(stamp)
 
+    // Explicit Move to Project (noParent: true) transfers ownership back to the project (#60555 / #60704).
     await updateRuntimeManagedWorktreeMetadata({
       selector: `id:${workerId}`,
       updates: { lineage: { noParent: true } },
@@ -437,14 +459,11 @@ describe('durable workspace botOwner (step 1)', () => {
         showWorktree: async () => workerRow
       }
     })
-    expect(metas[workerId]?.botOwner).toEqual(stamp)
-    expect(botOwnerOf(store, { workspaceId: workerId }, { ownInstallationId: INST_ALPHA })).toEqual(
-      {
-        kind: 'bot',
-        ...stamp
-      }
-    )
-    expect(readHostBotWorkspacePlace(store, workerId)).toBe('below-home')
+    expect(metas[workerId]?.botOwner).toBeUndefined()
+    expect(
+      botOwnerOf(store, { workspaceId: workerId }, { ownInstallationId: INST_ALPHA })
+    ).toBeNull()
+    expect(readHostBotWorkspacePlace(store, workerId)).toBeNull()
   })
 
   it('worktree ps and teammate view see the bot on a broken chain, preserve stamp whole, and prevent re-parent widening', async () => {
@@ -673,7 +692,8 @@ describe('durable workspace botOwner (step 1)', () => {
     expect(topFromLegacy.botOwner).toEqual({
       installationId: INST_ALPHA,
       botId: BOT_NOVA_ID,
-      how: 'created'
+      how: 'created',
+      placement: 'top-level'
     })
 
     // Deleted agent's stamp is ignored on read and never inherited onto new workspaces.
@@ -746,6 +766,7 @@ describe('durable workspace botOwner (step 1)', () => {
         botId: BOT_NOVA_ID,
         how: 'created'
       }
+      const prov = { taskId: 'task-save', orchestrationRunId: 'run-save' }
       const { store, metas } = makeInMemoryStore({ workspaceDir: wsDir })
       const folderRepo = {
         id: 'repo-folder',
@@ -770,7 +791,11 @@ describe('durable workspace botOwner (step 1)', () => {
           requireStore: () => store,
           resolveRepoSelector: async (sel: string) =>
             sel === folderRepo.id ? folderRepo : gitRepo,
-          resolveLineageForWorktreeCreate: async () => ({ kind: 'none' as const, botOwner: stamp }),
+          resolveLineageForWorktreeCreate: async () => ({
+            kind: 'none' as const,
+            botOwner: stamp,
+            orchestrationProvenance: prov
+          }),
           recordCreatedWorktreeLineage: () => ({}),
           notifyActivateWorktree: () => {},
           invalidateResolvedWorktreeCache: () => {},
@@ -793,36 +818,29 @@ describe('durable workspace botOwner (step 1)', () => {
         }
       )
 
-      const createdFolder =
-        await OrcaRuntimeWithCreateManagedWorktree.prototype.createManagedWorktree.call(
+      const expected = { botOwner: stamp, orchestrationProvenance: prov }
+      const create = (extra: Record<string, unknown>) =>
+        OrcaRuntimeWithCreateManagedWorktree.prototype.createManagedWorktree.call(
           stub(host),
-          {
-            repoSelector: folderRepo.id,
-            name: 'worker-folder-ws',
+          stub({
             setupDecision: 'skip',
             activate: false,
             runHooks: false,
-            lineage: { noParent: true }
-          }
+            lineage: { noParent: true, orchestrationContext: prov },
+            ...extra
+          })
         )
-      expect(createdFolder.worktree.botOwner).toEqual(stamp)
-      expect(metas[createdFolder.worktree.id]?.botOwner).toEqual(stamp)
+      const createdFolder = await create({ repoSelector: folderRepo.id, name: 'worker-folder-ws' })
+      expect(createdFolder.worktree).toMatchObject(expected)
+      expect(metas[createdFolder.worktree.id]).toMatchObject(expected)
 
-      const createdGit =
-        await OrcaRuntimeWithCreateManagedWorktree.prototype.createManagedWorktree.call(
-          stub(host),
-          {
-            repoSelector: gitRepo.id,
-            name: 'worker-git-ws',
-            baseBranch: 'main',
-            setupDecision: 'skip',
-            activate: false,
-            runHooks: false,
-            lineage: { noParent: true }
-          }
-        )
-      expect(createdGit.worktree.botOwner).toEqual(stamp)
-      expect(metas[createdGit.worktree.id]?.botOwner).toEqual(stamp)
+      const createdGit = await create({
+        repoSelector: gitRepo.id,
+        name: 'worker-git-ws',
+        baseBranch: 'main'
+      })
+      expect(createdGit.worktree).toMatchObject(expected)
+      expect(metas[createdGit.worktree.id]).toMatchObject(expected)
     } finally {
       rmSync(tmpRoot, { recursive: true, force: true })
     }

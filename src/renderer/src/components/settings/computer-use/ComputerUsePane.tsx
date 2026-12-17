@@ -17,6 +17,7 @@ import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { COMPUTER_USE_SETTINGS_TARGET_ID } from './computer-use-search'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type PermissionDefinition = {
   id: ComputerUsePermissionId
@@ -184,12 +185,11 @@ function ComputerUseSetup(): React.JSX.Element {
         return
       }
       toast.error(
-        error instanceof Error
-          ? error.message
-          : translate(
-              'auto.components.settings.ComputerUsePane.2168fa5ab0',
-              'Could not load Computer Use permissions'
-            )
+        readIpcErrorDetail(error) ??
+          translate(
+            'auto.components.settings.ComputerUsePane.2168fa5ab0',
+            'Could not load Computer Use permissions'
+          )
       )
     } finally {
       if (operationId === permissionOperationSequence.current && mountedRef.current) {
@@ -249,12 +249,11 @@ function ComputerUseSetup(): React.JSX.Element {
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.ComputerUsePane.5c45349665',
-                'Could not open Computer Use permissions'
-              )
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.ComputerUsePane.5c45349665',
+              'Could not open Computer Use permissions'
+            )
         )
       }
     } finally {
@@ -291,12 +290,11 @@ function ComputerUseSetup(): React.JSX.Element {
         return
       }
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.ComputerUsePane.3383ea1aab',
-              'Could not reset Computer Use permissions'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.ComputerUsePane.3383ea1aab',
+            'Could not reset Computer Use permissions'
+          )
       )
     } finally {
       if (operationId === permissionOperationSequence.current && mountedRef.current) {
@@ -310,7 +308,7 @@ function ComputerUseSetup(): React.JSX.Element {
   const isMac = platform === null || platform === 'darwin'
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       {isMac ? (
         <SettingsGroup id={COMPUTER_USE_SETTINGS_TARGET_ID}>
           <div className="flex flex-wrap items-start justify-between gap-4 py-4">
@@ -349,9 +347,9 @@ function ComputerUseSetup(): React.JSX.Element {
               <div
                 key={permission.id}
                 data-settings-row=""
-                className="flex items-center justify-between gap-4 py-3"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
               >
-                <div className="flex min-w-0 items-start gap-3">
+                <div className="flex min-w-0 grow basis-48 items-start gap-3">
                   <div className="mt-0.5 text-muted-foreground">{permission.icon}</div>
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -371,7 +369,7 @@ function ComputerUseSetup(): React.JSX.Element {
                     </p>
                   </div>
                 </div>
-                <div className="flex w-28 shrink-0 justify-end">
+                <div className="ml-auto flex shrink-0 justify-end">
                   <Button
                     variant="outline"
                     size="sm"

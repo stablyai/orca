@@ -28,12 +28,7 @@ export async function readContainedPluginArtifactText(
   )
 }
 
-export async function readContainedPluginArtifactBytes(
-  rootDir: string,
-  relativePath: string,
-  maxBytes: number
-): Promise<Buffer> {
-  const artifact = await resolveContainedPluginArtifact(rootDir, relativePath, maxBytes)
+export async function readBoundedFileBytes(artifact: string, maxBytes: number): Promise<Buffer> {
   const chunks: Buffer[] = []
   let totalBytes = 0
   for await (const chunk of createReadStream(artifact)) {
@@ -45,6 +40,15 @@ export async function readContainedPluginArtifactBytes(
     chunks.push(bytes)
   }
   return Buffer.concat(chunks, totalBytes)
+}
+
+export async function readContainedPluginArtifactBytes(
+  rootDir: string,
+  relativePath: string,
+  maxBytes: number
+): Promise<Buffer> {
+  const artifact = await resolveContainedPluginArtifact(rootDir, relativePath, maxBytes)
+  return readBoundedFileBytes(artifact, maxBytes)
 }
 
 /** Whether a real path lies strictly inside the plugin's real root. */

@@ -35,7 +35,8 @@ export type StructuredAgentSessionRideAlong = {
   claim: (fence: number, turnScope: AgentJournalTurnScope) => Promise<void>
   /** Reads and writes any owed replacement history outside the chat's serialized queue. */
   prepareCatchUp: (signal?: AbortSignal) => Promise<void>
-  outgoing: (sent: AgentJournalMessageItem) => AgentJournalMessageItem
+  /** `sent` with what rides along, behind any provider `handoff` context. */
+  outgoing: (sent: AgentJournalMessageItem, handoff?: string | null) => AgentJournalMessageItem
   /** The agent took the turn: the host's context is given, and its row is written. */
   taken: (fence: number) => Promise<void>
 }
@@ -66,8 +67,8 @@ export function structuredAgentSessionRideAlong(
       ? Promise.resolve(null)
       : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, held) ?? Promise.resolve(null))
   }
-  // Whether the whole ride-along goes with this send; otherwise only a launch update, kept apart from
-  // the message's own blocks.
+  // Whether the whole ride-along goes with this send; otherwise only the host's context update
+  // (`launchUpdate`), kept apart from the message's own blocks.
   let carried = false
   let plan: Awaited<ReturnType<typeof readPlan>> = null
   let results: AutomationResultNote[] = []
@@ -75,6 +76,7 @@ export function structuredAgentSessionRideAlong(
   /** The provider context the plan was read against; its receipt lands only in that one. */
   let context: string | null = null
   let held: string | null | undefined
+  let compactionGen = 0
   let replacementTarget:
     | { linkId: string; beforeFence: number; wslDistro: string | null; announce?: string }
     | undefined
@@ -103,6 +105,7 @@ export function structuredAgentSessionRideAlong(
       }
       context = record ? agentSessionInstructionsContext(record) : null
       held = record ? (record.instructionsKey ?? null) : undefined
+      compactionGen = ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0
       const [read, named] = await Promise.all([
         readPlan(scope),
         agentSessionSendDeliversStoppedHistory(submission, body)
@@ -141,17 +144,21 @@ export function structuredAgentSessionRideAlong(
       replacementPreparedLinkId = target.linkId
       catchUp = prepared
     },
-    outgoing: (sent) => {
+    outgoing: (sent, handoff) => {
       // A plan may only vouch for what the launch gave, with nothing to say.
       const text = plan?.text || null
-      let own =
-        carried || !text
-          ? withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)])
-          : { ...sent, blocks: [{ type: 'text' as const, text }, ...sent.blocks] }
-      if (mentions) {
-        own = prepend(own, mentions)
+      const ahead = [handoff, catchUp?.text, mentions].filter((part): part is string => !!part)
+      if (!carried && text) {
+        // One context block ahead of the words: merging them would glue it on with a single `\n`.
+        return {
+          ...sent,
+          blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...sent.blocks]
+        }
       }
-      return catchUp?.text ? prepend(own, catchUp.text) : own
+      return prepend(
+        withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
+        ahead
+      )
     },
     taken: async (fence) => {
       if (catchUp) {
@@ -168,10 +175,13 @@ export function structuredAgentSessionRideAlong(
         return
       }
       const key = plan.instructionsKey
+      const compacted =
+        (ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0) !== compactionGen
+      const botContextKeys = compacted ? undefined : plan.botContextKeys
       // At least once: a crash before this write sends them again, which is harmless.
       const instructionsRecorded =
-        key !== undefined && context !== null && writeReceipt
-          ? await writeReceipt(key, context)
+        (key !== undefined || botContextKeys !== undefined) && context !== null && writeReceipt
+          ? await writeReceipt(key, context, botContextKeys)
           : false
       plan.given({ instructionsRecorded })
       if (!plan.note) {
@@ -204,8 +214,14 @@ function sendDeliversReplacementCatchUp(
   )
 }
 
-function prepend(body: AgentJournalMessageItem, text: string): AgentJournalMessageItem {
+function prepend(body: AgentJournalMessageItem, parts: readonly string[]): AgentJournalMessageItem {
+  if (parts.length === 0) {
+    return body
+  }
   return agentSessionSendCarriesStoppedHistory(body)
-    ? withRideAlong(body, [text])
-    : { ...body, blocks: [{ type: 'text', text }, ...body.blocks] }
+    ? withRideAlong(body, parts)
+    : {
+        ...body,
+        blocks: [...parts.map((text) => ({ type: 'text' as const, text })), ...body.blocks]
+      }
 }

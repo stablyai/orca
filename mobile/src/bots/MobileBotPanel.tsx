@@ -3,8 +3,9 @@
 // settings, and an item, an access request or an automation opens as a page pushed over it, with Back
 // returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ScrollView, View } from 'react-native'
+import { Animated as ScrollAnimated, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import {
   BOT_ITEM_NO_FILTER,
   botItemStaleDays,
@@ -27,6 +28,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotChatsTab } from './MobileBotActivityTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
 import type { BotSettingsTarget } from './MobileBotSettingsRoot'
+import { useNavBarScrollDivider } from '../components/nav-bar/NavBar'
 import { SheetPageScroll } from '../components/nav-bar/sheet-page-scroll'
 import { MobileBotUpNext } from './MobileBotUpNext'
 import { botAgentLabel } from './mobile-bot-sheet-copy'
@@ -75,6 +77,7 @@ export function MobileBotPanel(props: {
   /** The computer the bot runs on, for "Studio Mac is offline." */
   hostName: string
   hostId: string
+  executionHost?: ExecutionHostId
   worktreeId: string
   /** The phone's key for the bot's host (`hostBotsKey`). */
   hostKey: string
@@ -90,7 +93,7 @@ export function MobileBotPanel(props: {
   /** Opens an item's chat, or another chat of its agent by id; the panel closes first. */
   onOpenItemChat: (item: BotItem, chatId?: string) => void
   /** Opens a file an item links; a path outside the bot's folder is refused with a toast. */
-  onOpenFile: (path: string, showToast: (message: string) => void) => void
+  onOpenFile: (path: string, showToast: (message: string) => void, current: () => boolean) => void
   home: Parameters<typeof MobileBotSettingsTab>[0]['home']
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -99,6 +102,7 @@ export function MobileBotPanel(props: {
   const keyboardLift = useMobileSessionKeyboardLift(insets.bottom)
   const { bot } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
+  const scrollDivider = useNavBarScrollDivider()
   const pager = useOptionPager<PanelPage>()
   const { message, action, showToast } = useTransientToast()
   const automations = useBotPanelAutomations(props, pager, showToast)
@@ -118,9 +122,14 @@ export function MobileBotPanel(props: {
   const { settings, showSettings } = useBotItemsPageLanding(props.open, pager)
   // Whether it is still in front when a worker lookup lands.
   const shownRef = useRef(props.shown)
+  // What is in front (the page, and the item a walk shows on it), so a file lookup lands only where it was tapped.
+  const frontRef = useRef('')
   useEffect(() => {
     shownRef.current = props.shown
   })
+  useEffect(() => {
+    scrollDivider.reset()
+  }, [tab, scrollDivider])
 
   const items = usePhoneBotItems({
     client: props.client,
@@ -167,7 +176,13 @@ export function MobileBotPanel(props: {
     now
   })
 
-  const seenAtOpen = useBotItemsSeenAtOpen(props.shown, items.read, props.client, bot.id)
+  const seenAtOpen = useBotItemsSeenAtOpen(
+    props.shown,
+    items.landed ? items.read : null,
+    props.client,
+    bot.id,
+    items.noteSeen
+  )
 
   const upNext = useBotUpNext({
     client: props.client,
@@ -220,7 +235,8 @@ export function MobileBotPanel(props: {
   let body: ReactNode
   if (tab === 'items') {
     body = (
-      <ScrollView
+      <ScrollAnimated.ScrollView
+        {...scrollDivider.scrollProps}
         style={styles.scroll}
         contentContainerStyle={
           selectedItems.length > 0 ? styles.scrollSelecting : styles.scrollContent
@@ -252,9 +268,10 @@ export function MobileBotPanel(props: {
             connector: showSettings
           }}
           client={props.client}
+          listVisible={props.shown && pager.page === null}
           showToast={showToast}
         />
-      </ScrollView>
+      </ScrollAnimated.ScrollView>
     )
   } else if (tab === 'chats') {
     body = (
@@ -272,6 +289,7 @@ export function MobileBotPanel(props: {
         online={props.online}
         hostName={props.hostName}
         withoutUpNext
+        scrollProps={scrollDivider.scrollProps}
       />
     )
   } else {
@@ -283,6 +301,7 @@ export function MobileBotPanel(props: {
           name={bot.name}
           embedded
           headerless
+          scrollProps={scrollDivider.scrollProps}
         />
       </View>
     )
@@ -301,6 +320,7 @@ export function MobileBotPanel(props: {
         needsYouOnly={filter.needsYou}
         onNeedsYouOnly={() => changeFilter({ ...filter, needsYou: !filter.needsYou })}
         onSettings={() => showSettings(undefined)}
+        dividerOpacity={scrollDivider.dividerOpacity}
       />
       <View style={styles.inset}>
         {body}
@@ -317,6 +337,12 @@ export function MobileBotPanel(props: {
 
   const page = pager.page
   const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
+  const front = `${page ?? ''}\n${shownItem?.uid ?? ''}`
+  useEffect(() => {
+    frontRef.current = front
+  })
+  const fileOpener = (path: string) =>
+    props.onOpenFile(path, showToast, () => shownRef.current && frontRef.current === front)
   const pageNode =
     page === 'settings' ? (
       <SheetPageScroll style={styles.scroll}>
@@ -335,7 +361,7 @@ export function MobileBotPanel(props: {
           home={props.home}
           accessRequests={accessRequests}
           onAskInChat={props.onStartSuggestion}
-          onOpenFile={(path) => props.onOpenFile(path, showToast)}
+          onOpenFile={fileOpener}
           upNext={upNext}
         />
       </SheetPageScroll>
@@ -350,6 +376,7 @@ export function MobileBotPanel(props: {
         client={props.client}
         hostKey={props.hostKey}
         hostId={props.hostId}
+        executionHost={props.executionHost}
         bot={bot}
         showToast={showToast}
         reads={props.routeBot.itemReads}
@@ -359,7 +386,7 @@ export function MobileBotPanel(props: {
         setSheet={setSheet}
         onOpenChat={props.onOpenItemChat}
         onOpenWorker={openWorker}
-        onOpenFile={(path) => props.onOpenFile(path, showToast)}
+        onOpenFile={fileOpener}
         onCommentBoxHeight={setBoxHeight}
       />
     ) : null

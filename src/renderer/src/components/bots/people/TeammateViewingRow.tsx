@@ -1,7 +1,8 @@
 // Whose workspace the main area shows while it is a teammate's, and the way back. One row across
 // the whole area above every tab strip, at the strip row's height; it is the window's drag region.
 import { useEffect } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -30,8 +31,8 @@ export function TeammateViewingRow({
   const t = useTranslate()
   const home = homeOfPersonWorkspace(view)
   const name = useViewedTeammateName(view)
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
-  const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
+  const sidebarOpen = useAppStoreKey('sidebarOpen')
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
   useEffect(() => {
     if (!home) {
       return undefined
@@ -48,10 +49,13 @@ export function TeammateViewingRow({
     return null
   }
   return (
-    <div className="flex h-(--app-header-height) shrink-0 items-center gap-2.5 bg-app-canvas pr-1.5 pl-3 text-xs [-webkit-app-region:drag]">
+    <div
+      data-teammate-viewing-row=""
+      className="flex h-(--app-header-height) shrink-0 items-center gap-2.5 bg-app-canvas pr-1.5 pl-3 text-xs [-webkit-app-region:drag]"
+    >
       {/* Same spacers the top strip keeps: the floating sidebar toggles stay clickable. */}
       {sidebarOpen ? null : (
-        <div className="-ml-3 w-(--collapsed-sidebar-header-width) shrink-0 [-webkit-app-region:no-drag]" />
+        <CollapsedSidebarHeaderSpacer className="-ml-3 [-webkit-app-region:no-drag]" />
       )}
       <ConnectorAvatar avatarUrl={null} name={name} className="size-4" />
       <p className="m-0 min-w-0 flex-1 truncate font-medium text-foreground">

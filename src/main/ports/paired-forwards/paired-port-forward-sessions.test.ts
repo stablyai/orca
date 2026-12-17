@@ -33,7 +33,7 @@ async function freePort(): Promise<number> {
 
 function configure(saved: Map<string, unknown>): void {
   configurePairedPortForwards({
-    resolveConnection: async () => connection,
+    resolveConnection: async () => ({ connection }),
     onChanged: () => {},
     saved: {
       all: () => Object.fromEntries(saved),

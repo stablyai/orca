@@ -1,4 +1,5 @@
 import { readFile, stat } from 'node:fs/promises'
+import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
@@ -7,6 +8,8 @@ import {
   type GitRuntimeOptions,
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
+import { parseGitLfsPointer } from '../../objects/git-lfs-pointer'
+import { readCachedLfsImage } from './git-lfs-image'
 import { gitExecFileAsyncBuffer } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
@@ -17,8 +20,10 @@ import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-dif
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
+import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
 
-export type GitDiffReadOptions = GitRuntimeOptions & GitDiffEncodingOptions
+export type GitDiffContentOptions = GitDiffEncodingOptions & { maxContentBytes?: number }
+export type GitDiffReadOptions = GitRuntimeOptions & GitDiffContentOptions
 
 export type GitBlobReadResult = {
   content: string
@@ -27,6 +32,8 @@ export type GitBlobReadResult = {
   utf8DiskSignature?: () => Promise<string>
   /** Unknown presence: never cache a diff whose empty side came from an incomplete read. */
   failed?: boolean
+  /** Fetching or pruning an object changes the preview without changing the index or HEAD. */
+  lfsPointer?: string
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
 }
@@ -53,20 +60,6 @@ export function blobConversion(
   mode: BlobConversion['mode'] = 'textconv'
 ): BlobConversion {
   return { mode, hasDriver: hasTextconvDriver(worktreePath, filePath, options) }
-}
-
-export async function readUnstagedLeftBlob(
-  worktreePath: string,
-  filePath: string,
-  options: GitDiffReadOptions = {},
-  conversion?: BlobConversion
-): Promise<GitBlobReadResult> {
-  const indexBlob = await readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
-  if (indexBlob.exists || indexBlob.failed) {
-    return indexBlob
-  }
-
-  return readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
 }
 
 /** Omitting `conversion` looks up the path's driver and applies textconv. */
@@ -98,20 +91,28 @@ export async function readComparedBlobAtOidPath(
   conversion: BlobConversion
 ): Promise<GitBlobReadResult> {
   const blob = await readGitBlob(worktreePath, oid, filePath, options, conversion)
-  if (blob.failed && !(await isGitlinkOrTreeEntry(worktreePath, oid, filePath, options))) {
-    options.signal?.throwIfAborted()
-    throw new Error(`Git could not read ${filePath} at ${oid.slice(0, 7)}.`)
+  if (!blob.failed) {
+    return blob
   }
-  return blob
+  // Gitlinks and directories have no blob; a gitlink shows its pointer as the working-tree diff does.
+  const entry = await readTreeEntry(worktreePath, oid, filePath, options)
+  if (entry?.type === 'commit') {
+    return { content: subprojectCommitText(entry.oid), isBinary: false, exists: true }
+  }
+  if (entry?.type === 'tree') {
+    return blob
+  }
+  options.signal?.throwIfAborted()
+  throw new Error(`Git could not read ${filePath} at ${oid.slice(0, 7)}.`)
 }
 
-/** Gitlinks and directories have no blob, so their empty side is right. Runs only after a failed read. */
-async function isGitlinkOrTreeEntry(
+/** Runs only after a failed read. */
+async function readTreeEntry(
   worktreePath: string,
   oid: string,
   filePath: string,
   options: GitRuntimeOptions
-): Promise<boolean> {
+): Promise<{ type: string; oid: string } | undefined> {
   const stdout = await listPathEntry(
     worktreePath,
     oid,
@@ -121,8 +122,8 @@ async function isGitlinkOrTreeEntry(
     offlineGitEnv()
   )
   // `<mode> SP <type> SP <oid> TAB <path>`
-  const type = stdout?.toString('utf8').split(' ', 2)[1]
-  return type === 'commit' || type === 'tree'
+  const match = stdout?.toString('utf8').match(/^\d+ (\w+) ([0-9a-f]+)\t/)
+  return match ? { type: match[1], oid: match[2] } : undefined
 }
 
 async function readGitBlob(
@@ -177,7 +178,27 @@ async function readGitBlob(
   }
   const { mode, hasDriver } = selectedConversion
   const retainUtf8DiskSignature = mode === 'checkout'
-  if (!(await hasDriver)) {
+  const useDriver = await hasDriver
+  const pointer = !useDriver && isRasterImagePath(filePath) ? parseGitLfsPointer(raw) : null
+  if (
+    pointer &&
+    !pointer.hasExtensions &&
+    pointer.size > 0n &&
+    pointer.size <= MAX_GIT_SHOW_BYTES
+  ) {
+    const fallback = await bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
+    const maxBytes = options.maxContentBytes
+    const image =
+      maxBytes === undefined || 4 * Math.ceil(Number(pointer.size) / 3) <= maxBytes
+        ? await readCachedLfsImage(worktreePath, pointer, options)
+        : null
+    return {
+      ...fallback,
+      lfsPointer: fallback.content,
+      ...(image ? { content: image.toString('base64'), isBinary: true } : {})
+    }
+  }
+  if (!useDriver) {
     return bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
   }
   try {

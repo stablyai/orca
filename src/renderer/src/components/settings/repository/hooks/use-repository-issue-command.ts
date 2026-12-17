@@ -6,6 +6,7 @@ import {
 } from '@/runtime/repo-hooks/runtime-hooks-client'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { watchRefusedWslRead } from '@/runtime/hosts/wsl/wsl-refused-read-watch'
+import { translate } from '@/i18n/i18n'
 
 export function useRepositoryIssueCommand({
   repoId,
@@ -111,7 +112,12 @@ export function useRepositoryIssueCommand({
     } catch (error) {
       console.error('[RepositoryHooksSection] Failed to write issue command:', error)
       const message =
-        error instanceof Error ? error.message : 'Failed to save GitHub issue command.'
+        error instanceof Error
+          ? error.message
+          : translate(
+              'auto.components.settings.RepositoryHooksSection.saveIssueCommandFailed',
+              'Failed to save GitHub issue command.'
+            )
       setIssueCommandSaveError(message)
       toast.error(message)
     }

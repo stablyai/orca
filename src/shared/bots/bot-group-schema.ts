@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { BOT_AGENTS } from '../bot-types'
+import { AGENT_TURN_OUTCOMES } from '../agent-status/lifecycle/agent-turn-outcome'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
 import { isAdmissibleAgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-schemas'
@@ -50,6 +51,15 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     /** The finished reply, saved when the turn ended; null when it ended without one. Absent while
      *  the turn runs, and on turns saved before replies were. */
     reply: z.string().nullable().optional(),
+    /** How the turn ended, saved beside `reply`. */
+    outcome: z.enum(AGENT_TURN_OUTCOMES).optional().catch(undefined),
+    /** How long the turn worked, in milliseconds, saved beside `reply`. */
+    durationMs: z.number().finite().nonnegative().optional().catch(undefined),
+    /** The later person post that joined this turn and took its reply from there on. */
+    continuedBy: z.string().optional().catch(undefined),
+    /** Steered into a turn an earlier post opened and keeps: that post holds the reply, so this
+     *  one shows no turn of its own once the turn stops working. */
+    openerKeepsTurn: z.literal(true).optional().catch(undefined),
     /** Its answer to another member's request: sent as mail, so its own chat shows only the call. */
     answer: z.string().optional(),
     /** The members its reply named, saved as their hand-offs were reserved: a replay wakes none. */
@@ -121,6 +131,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
       z.object({ kind: z.literal('bot'), id: z.string(), name: z.string() })
     ]),
     text: z.string(),
+    /** Keep the sender's choice across remote delivery and pending-send recovery. */
+    followUps: z.enum(['steer', 'queue']).optional().catch(undefined),
     images: z.array(BotGroupMessageImageSchema).optional(),
     createdAt: z.number(),
     rootRequestId: z.string().optional(),
@@ -199,17 +211,24 @@ function holdsAnswer(words: string, answer: string): boolean {
   return false
 }
 
-/** A turn's reply as room history: its answer to a member's request added unless the reply
- *  already says it, and a quiet reply's marker dropped. Null when neither has words. */
+/** The room quotes both parts together but renders their Markdown independently. */
+function botGroupTurnReplyParts(
+  reply: string | null | undefined,
+  answer: string | undefined
+): string[] {
+  const said = reply && isQuietBotResult(reply) ? quietBotResultText(reply) : (reply ?? '')
+  if (!answer?.trim() || holdsAnswer(said, answer)) {
+    return said ? [said] : []
+  }
+  return said ? [said, answer] : [answer]
+}
+
+/** A turn's reply as room history, including any distinct answer to a member's request. */
 export function botGroupTurnReplyText(
   reply: string | null | undefined,
   answer: string | undefined
 ): string | null {
-  const said = reply && isQuietBotResult(reply) ? quietBotResultText(reply) : (reply ?? '')
-  if (!answer?.trim() || holdsAnswer(said, answer)) {
-    return said || null
-  }
-  return said ? `${said}\n\n${answer}` : answer
+  return botGroupTurnReplyParts(reply, answer).join('\n\n') || null
 }
 
 /** A turn's rows as the room draws them: closed by its saved reply when the journal holds no prose,
@@ -220,13 +239,6 @@ export function withBotGroupTurnAnswer(
   turn: Pick<BotGroupTurn, 'operationId' | 'answer' | 'reply'>,
   journalMessages: readonly NativeChatMessage[] = messages
 ): NativeChatMessage[] {
-  const words = messages
-    .flatMap((message) =>
-      message.role === 'assistant'
-        ? message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-        : []
-    )
-    .join('\n')
   const reply =
     turn.reply &&
     !journalMessages.some(
@@ -234,19 +246,31 @@ export function withBotGroupTurnAnswer(
     )
       ? turn.reply
       : undefined
-  const text = botGroupTurnReplyText(reply, turn.answer)
-  return text?.trim() && !holdsAnswer(words, text)
-    ? [
-        ...messages,
-        {
-          id: `${turn.operationId}:answer`,
-          role: 'assistant',
-          blocks: [{ type: 'text', text }],
-          timestamp: null,
-          source: 'transcript'
+  const parts = botGroupTurnReplyParts(reply, turn.answer)
+  if (parts.length === 0) {
+    return messages
+  }
+  const prose: string[] = []
+  for (const message of messages) {
+    if (message.role === 'assistant') {
+      for (const block of message.blocks) {
+        if (block.type === 'text') {
+          prose.push(block.text)
         }
-      ]
-    : messages
+      }
+    }
+  }
+  const words = prose.join('\n')
+  const added = parts
+    .filter((text) => text.trim() && !holdsAnswer(words, text))
+    .map((text, index, rows): NativeChatMessage => ({
+      id: `${turn.operationId}:${index === rows.length - 1 ? 'answer' : 'reply'}`,
+      role: 'assistant',
+      blocks: [{ type: 'text', text }],
+      timestamp: null,
+      source: 'transcript'
+    }))
+  return added.length ? [...messages, ...added] : messages
 }
 
 /** An owner post's transcript blocks for desktop and mobile message rows. */
