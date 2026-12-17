@@ -259,19 +259,15 @@ export function scan(
   }
 }
 
-export function verifySendTarget(reader: Reader): void {
-  const { state, path, target, connection } = reader
-  const saved = state
+export function verifySendTarget(reader: Reader): number {
+  const saved = reader.state
     .prepare('SELECT file,cursor FROM checkpoint WHERE generation=? AND paused=0')
-    .get(connection.generation)
-  snapshot(path, target, (source) => {
-    if (
-      saved?.file !== source.file ||
-      typeof saved.cursor !== 'number' ||
-      source.high < saved.cursor
-    ) {
+    .get(reader.connection.generation)
+  return snapshot(reader.path, reader.target, ({ file, high }) => {
+    if (saved?.file !== file || typeof saved.cursor !== 'number' || high < saved.cursor) {
       throw new Error('IMESSAGE_DATABASE_CHANGED')
     }
+    return high
   })
 }
 

@@ -33,7 +33,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
     if (!enabled() || !queue) {
       throw new Error('IMESSAGE_UNAVAILABLE')
     }
-    const timeout = command.kind === 'reply' && command.reply.file ? 45_000 : 20_000
+    const timeout = command.kind === 'reply' && command.reply.file ? 100_000 : 20_000
     const result = await queue.dispatch((id) => ({ id, command }), timeout)
     if (result.error) {
       throw new Error(result.error)
@@ -278,7 +278,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
     bridge: {
       sendFiles: async (id: string, replyId: string, files: readonly OutboundFileItem[]) => {
         await restored
-        const active = enabled() && id === `imessage:${connectedGeneration}` ? bridge : undefined
+        const active = enabled() ? bridge : undefined
         await active?.ready()
         const sent = active?.bridge()?.sendFiles(id, replyId, files)
         return sent ?? { sent: 0, failed: 'unreachable' as const }

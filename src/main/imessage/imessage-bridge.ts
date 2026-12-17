@@ -31,7 +31,6 @@ export type BridgeDeps = {
   journal: () => ConnectorReplyJournal | null
   call: Transport
   now: () => number
-  wait?: (ms: number) => Promise<void>
 }
 
 function clip(text: string): string {
@@ -278,11 +277,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     stop,
     drain,
     sendFiles: (id: string, replyId: string, files: readonly OutboundFileItem[]) =>
-      sendIMessageFiles(
-        { generation, canSend: () => canSend(id), drain, call, wait: deps.wait },
-        replyId,
-        files
-      ),
+      sendIMessageFiles({ generation, canSend: () => canSend(id), drain, call }, replyId, files),
     async disconnect() {
       stop()
       await call({ kind: 'disconnect', generation })

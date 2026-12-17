@@ -18,7 +18,6 @@ export async function sendIMessageFiles(
     canSend: () => boolean
     drain: () => Promise<void>
     call: Transport
-    wait?: (ms: number) => Promise<void>
   },
   replyId: string,
   files: readonly OutboundFileItem[]
@@ -27,8 +26,10 @@ export async function sendIMessageFiles(
     return { sent: 0, failed: 'unreachable' as const }
   }
   await deps.drain()
-  const wait = deps.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   for (const [index, { path, name }] of files.entries()) {
+    if (!deps.canSend()) {
+      return { sent: index, failed: 'unreachable' as const }
+    }
     let outcome: Awaited<ReturnType<Transport>>['outcome']
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
@@ -40,7 +41,7 @@ export async function sendIMessageFiles(
       if (outcome !== 'deferred' || attempt === 2) {
         break
       }
-      await wait(2_100)
+      await new Promise((r) => setTimeout(r, 2_100))
     }
     if (outcome !== 'submitted' && outcome !== 'already-attempted') {
       return { sent: index, failed: (outcome && REFUSALS[outcome]) || ('unreachable' as const) }

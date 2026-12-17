@@ -13,7 +13,8 @@ import {
 import { requireIMessageHost } from './imessage-switch'
 import { readProblem, retryRead } from './imessage-retry'
 import type { Command, Result } from './imessage-transport'
-import { attemptReply, digest, readSelfChat, type FileSender, type Send } from './selfchat-engine'
+import type { SendFile } from './imessage-outbound-files'
+import { attemptReply, digest, readSelfChat, type Send } from './selfchat-engine'
 
 export function lockLogin(profile: string, home?: string): DatabaseSync {
   requireIMessageHost()
@@ -40,7 +41,7 @@ export function workerCommands(
   path: string,
   send: Send,
   now = Date.now,
-  files?: FileSender
+  sendFile?: SendFile
 ) {
   let reader: Reader | undefined
   return async (command: Command): Promise<Result> => {
@@ -158,7 +159,7 @@ export function workerCommands(
         return {}
       case 'reply': {
         const max = Number.MAX_SAFE_INTEGER
-        return { outcome: await attemptReply(current, command.reply, send, now(), max, files) }
+        return { outcome: await attemptReply(current, command.reply, send, now(), max, sendFile) }
       }
       case 'disconnect':
         disconnect(state, current.connection, current.target)

@@ -2,12 +2,7 @@ import type { IMessageProblem } from '../../shared/connector-imessage-contract'
 import { createHmac } from 'node:crypto'
 import type SyncDatabase from '../sqlite/sync-database'
 import { scan, verifySendTarget, type Reader, type SelfRow } from './chat-db-reader'
-import {
-  currentChatHigh,
-  safeOutboundFileName,
-  waitForFileDelivery,
-  type SendFile
-} from './imessage-outbound-files'
+import type { SendFile } from './imessage-outbound-files'
 import { DELIVERY_UNKNOWN, connectionKey, transaction, type SelfChat } from './imessage-state'
 import { readProblem, retryRead } from './imessage-retry'
 import { requireIMessageHost } from './imessage-switch'
@@ -130,7 +125,6 @@ export type Send = (
   target: SelfChat,
   text: string
 ) => Promise<void | IMessageProblem | 'permission'>
-export type FileSender = { send: SendFile; waitMs?: number; pollMs?: number }
 
 export async function attemptReply(
   reader: Reader,
@@ -138,7 +132,7 @@ export async function attemptReply(
   send: Send,
   now: number,
   maxSends: number,
-  files?: FileSender
+  sendFile?: SendFile
 ) {
   const { state, connection } = reader
   const target = { ...reader.target }
@@ -146,7 +140,7 @@ export async function attemptReply(
   if (
     !id ||
     (file
-      ? !files || !file.path || !file.name || `${file.path}${file.name}`.includes('\0')
+      ? !sendFile || !file.path || !file.name || `${file.path}${file.name}`.includes('\0')
       : !reply.text.trim() || reply.text.includes('\0') || Buffer.byteLength(reply.text) > 4096)
   ) {
     return 'not-ready'
@@ -201,10 +195,7 @@ export async function attemptReply(
       return 'deferred'
     }
     try {
-      retryRead(() => verifySendTarget(reader))
-      if (file) {
-        high = retryRead(() => currentChatHigh(reader))
-      }
+      high = retryRead(() => verifySendTarget(reader))
     } catch (error) {
       if (error instanceof Error && error.message === 'IMESSAGE_BUSY') {
         return 'deferred'
@@ -224,22 +215,11 @@ export async function attemptReply(
   }
   try {
     requireIMessageHost()
-    let refused = file
-      ? await files!.send(target, file.path, file.name)
+    const refused = file
+      ? await sendFile!(reader, high, file.path, file.name)
       : await send(target, reply.text)
-    if (!refused && file) {
-      const status = await waitForFileDelivery(
-        reader,
-        high,
-        safeOutboundFileName(file.name),
-        files!
-      )
-      if (status === 'pending') {
-        return 'uncertain'
-      }
-      if (status === 'not-delivered') {
-        refused = 'rejected'
-      }
+    if (refused === 'uncertain') {
+      return refused
     }
     if (refused) {
       transaction(state, () => {

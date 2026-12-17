@@ -47,7 +47,7 @@ export async function runMessagesSend(
   { address, accountId, chatGuid }: SelfChat,
   payload: { text: string } | { filePath: string },
   timeoutMs: number
-): Promise<void | IMessageProblem | 'permission' | 'rejected' | 'timeout'> {
+): Promise<void | IMessageProblem | 'permission' | 'rejected'> {
   requireIMessageHost()
   if (canonicalPeer(address) !== address) {
     return 'chat'
@@ -68,28 +68,22 @@ export async function runMessagesSend(
   if (!result.timedOut && result.code === 0) {
     return
   }
-  if (result.timedOut) {
-    return 'timeout'
-  }
-  if (result.stderrTruncated || result.stderr.includes('ORCA_SEND_STARTED')) {
+  if (result.timedOut || result.stderrTruncated || result.stderr.includes('ORCA_SEND_STARTED')) {
     throw new Error('IMESSAGE_DELIVERY_UNKNOWN')
   }
-  const err = result.stderr
-  return /-174[34]/.test(err)
-    ? 'permission'
-    : /\(-1700\)|\(-43\)/.test(err)
-      ? 'rejected'
-      : /\(100[156]\)/.test(err)
-        ? 'chat'
-        : /\(100[234]\)/.test(err)
-          ? 'account'
-          : 'not-ready'
+  if (/-174[34]/.test(result.stderr)) {
+    return 'permission'
+  }
+  if (/\(-1700\)|\(-43\)/.test(result.stderr)) {
+    return 'rejected'
+  }
+  if (/\(100[156]\)/.test(result.stderr)) {
+    return 'chat'
+  }
+  return /\(100[234]\)/.test(result.stderr) ? 'account' : 'not-ready'
 }
 
 export const sendSelfChat: Send = async (target, text) => {
   const outcome = await runMessagesSend(target, { text }, 15_000)
-  if (outcome === 'timeout') {
-    throw new Error('IMESSAGE_DELIVERY_UNKNOWN')
-  }
   return outcome === 'rejected' ? 'not-ready' : outcome
 }

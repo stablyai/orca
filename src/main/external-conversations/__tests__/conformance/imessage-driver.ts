@@ -65,16 +65,14 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
           }
           add(text, 1, nowMs)
           add(text, 0, nowMs + 50)
+          nowMs += 2_100
         },
         () => nowMs,
-        {
-          send: async (_target, _filePath, name) => {
-            outboundFiles.push({ kind: /\.(png|jpe?g|webp|gif)$/i.test(name) ? 'image' : 'file' })
-            addAttachment(name, { fromMe: 1, at: nowMs, isSent: 1, isDelivered: 1 })
-            addAttachment(name, { fromMe: 0, at: nowMs + 50, isSent: 0, isDelivered: 1 })
-          },
-          waitMs: 50,
-          pollMs: 5
+        async (_reader, _high, _filePath, name) => {
+          outboundFiles.push({ kind: /\.(png|jpe?g|webp|gif)$/i.test(name) ? 'image' : 'file' })
+          addAttachment(name, { fromMe: 1, at: nowMs, isSent: 1, isDelivered: 1 })
+          addAttachment(name, { fromMe: 0, at: nowMs + 50, isSent: 0, isDelivered: 1 })
+          nowMs += 2_100
         }
       )
 
@@ -109,10 +107,7 @@ export const imessageDriverFactory: ConformanceDriverFactory = {
         seam: seamCtrl.seam,
         journal: () => seamCtrl.journal,
         call: (cmd) => call(cmd),
-        now: () => nowMs,
-        wait: async (ms) => {
-          nowMs += ms
-        }
+        now: () => nowMs
       }
       return createIMessageBridge(binding, deps)
     }

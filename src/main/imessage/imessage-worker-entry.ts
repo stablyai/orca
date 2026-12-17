@@ -23,9 +23,9 @@ function start(directory: string) {
   port!.once('close', () => lock.close())
   const state = retryRead(() => openIMessageState(directory))
   port!.once('close', () => state.close())
-  void sweepStaleOutboundFiles().catch(() => {})
-  const chatDb = join(home, 'Library', 'Messages', 'chat.db')
-  return workerCommands(state, chatDb, sendSelfChat, Date.now, { send: sendSelfChatFile })
+  const dir = join(home, 'Library', 'Messages')
+  void sweepStaleOutboundFiles(dir).catch(() => {})
+  return workerCommands(state, join(dir, 'chat.db'), sendSelfChat, Date.now, sendSelfChatFile)
 }
 let run: ReturnType<typeof start> | undefined
 port.on('message', async ({ id, command }: { id: number; command: Command | Probe }) => {
