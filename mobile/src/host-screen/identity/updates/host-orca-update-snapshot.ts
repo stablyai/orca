@@ -11,7 +11,7 @@ export function offeredOrcaVersion(snapshot: RemoteServerUpdaterSnapshot | null)
 }
 
 /** Two reads of the computer's updater that would show the same row. */
-export function sameSnapshot(
+function sameSnapshot(
   a: RemoteServerUpdaterSnapshot | null,
   b: RemoteServerUpdaterSnapshot
 ): boolean {
@@ -23,11 +23,25 @@ export function sameSnapshot(
     a.support.installMode === b.support.installMode &&
     a.support.reason === b.support.reason &&
     a.status.state === b.status.state &&
-    (a.status.state !== 'not-available' ||
-      (b.status.state === 'not-available' &&
-        Boolean(a.status.delayedUpdate) === Boolean(b.status.delayedUpdate))) &&
     offeredOrcaVersion(a) === offeredOrcaVersion(b)
   )
+}
+
+const delayed = (snapshot: RemoteServerUpdaterSnapshot): boolean =>
+  snapshot.status.state === 'not-available' && snapshot.status.delayedUpdate !== undefined
+
+/** What a new read changes: the row, only the computer's own update steps (no list shows those), or nothing. */
+export function snapshotChange(
+  before: RemoteServerUpdaterSnapshot | null,
+  after: RemoteServerUpdaterSnapshot
+): 'row' | 'steps' | null {
+  if (before === null || !sameSnapshot(before, after)) {
+    return 'row'
+  }
+  return delayed(before) === delayed(after) &&
+    before.support.manualOnly === after.support.manualOnly
+    ? null
+    : 'steps'
 }
 
 /** Identity of one followed update: compared by reference, never read. */

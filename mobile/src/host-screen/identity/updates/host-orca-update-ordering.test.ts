@@ -8,7 +8,8 @@ import {
   recheckHostOrcaUpdate,
   refreshHostOrcaRestartImpact,
   restartHostOrcaUpdate,
-  settleHostOrcaUpdate
+  settleHostOrcaUpdate,
+  subscribeHostOrcaUpdate
 } from './host-orca-update'
 import { hostOrcaUpdateKey } from './host-orca-update-transport'
 
@@ -250,11 +251,16 @@ describe('Orca update store: the newest answer wins', () => {
       delayDays: 7
     }
     const plain = { state: 'not-available' }
+    const published: unknown[] = []
+    const stop = subscribeHostOrcaUpdate('h-delayed', () =>
+      published.push(readHostOrcaUpdateState('h-delayed').snapshot?.status)
+    )
     for (const status of [plain, { ...plain, delayedUpdate }, plain]) {
       host.status = status
       await readHostOrcaUpdate(rpc, 'h-delayed')
-      expect(readHostOrcaUpdateState('h-delayed').snapshot?.status).toEqual(status)
     }
+    stop()
+    expect(published).toEqual([plain, { ...plain, delayedUpdate }, plain])
   })
 
   it('keeps manualOnly so a server that can never update remotely is not called merely old', async () => {
