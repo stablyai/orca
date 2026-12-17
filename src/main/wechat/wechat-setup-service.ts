@@ -137,8 +137,12 @@ export async function connectWechatBot(
     return { status: 'failed', error: 'bot_update_failed' }
   }
 
-  // Start the poller.
-  await host.connectBotWithRetry(saved)
+  // Start the poller; a concurrent disconnect can revoke the binding after the record write, and
+  // then setup must not claim a connected account.
+  const connected = await host.connectBotWithRetry(saved)
+  if (!connected) {
+    return { status: 'failed', error: 'not_connected' }
+  }
 
   return {
     status: 'connected',

@@ -134,7 +134,11 @@ export class WechatBridge {
       asker,
       reply
     })
-    this.sendReceipt(client, message.fromUserId, message.contextToken, delivery)
+    // A concurrent disconnect detaches the client without invalidating the capture; the receipt
+    // then would speak for a bot the owner just disconnected, so send it only while live.
+    if (this.deps.getClient(app.wechatBotId) === client) {
+      this.sendReceipt(client, message.fromUserId, message.contextToken, delivery)
+    }
     if (delivery.outcome === 'refused') {
       console.warn('[wechat] conversation start refused', {
         wechatBotId: app.wechatBotId,

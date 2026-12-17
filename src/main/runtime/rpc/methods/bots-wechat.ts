@@ -145,8 +145,8 @@ export const BOT_WECHAT_METHODS = [
           return fail('wechat_bot_not_found')
         }
         await host.disconnectBot(wechatBotId)
-        await host.connectBot(credential)
-        return ok(undefined)
+        const connected = await host.connectBot(credential)
+        return connected ? ok(undefined) : fail('not_connected')
       })
   }),
   defineMethod({
