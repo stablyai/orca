@@ -5,14 +5,16 @@ export type ReplyDrainers = {
   telegramHost?: ReplyDrainer
   larkHost?: ReplyDrainer
   wechatHost?: ReplyDrainer
+  imessageHost?: ReplyDrainer
 }
 
-/** Wakes every drainer of the shared reply outbox; iMessage drains on its own poll. */
+/** Wakes every drainer of the shared reply outbox. */
 export function wakeReplyDrainers(runtime: ReplyDrainers): void {
   ;[
     runtime.getConnectorCloud?.(),
     runtime.telegramHost,
     runtime.larkHost,
-    runtime.wechatHost
+    runtime.wechatHost,
+    runtime.imessageHost
   ].forEach((drainer) => drainer?.repliesFilled())
 }

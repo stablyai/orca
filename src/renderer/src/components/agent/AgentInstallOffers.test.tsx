@@ -421,7 +421,8 @@ it('omits misleading chat setup Install rows in AgentLaunchPicker when managed r
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
   })
 
-  expect(screen.getByText('No agents detected')).toBeTruthy()
+  // The open menu's body loads apart from the trigger.
+  expect(await screen.findByText('No agents detected')).toBeTruthy()
   expect(screen.queryByText('Claude')).toBeNull()
   expect(screen.queryByText('Install')).toBeNull()
   expect(screen.queryByText('Agent settings…')).toBeNull()
