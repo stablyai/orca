@@ -86,7 +86,7 @@ describe('telegram media', () => {
     expect(caption.slice(0, -footer.length)).toMatch(/^(?:&amp;)+a*…$/)
   })
 
-  async function startMediaHarness(opts?: { fetchFn?: typeof fetch }) {
+  async function startMediaHarness(opts?: { fetchFn?: typeof fetch; failFirstStarts?: number }) {
     const fake = new FakeTelegramServer()
     const baseUrl = await fake.start()
     const dir = mkdtempSync(join(tmpdir(), 'telegram-media-order-'))
@@ -102,7 +102,15 @@ describe('telegram media', () => {
       username: 'scout_order_bot'
     })
     fake.addDownloadableFile(token, 'photo-1', 'photos/1.png', png)
-    const delivered: { id: string; prompt: string; images: string[] }[] = []
+    let remainingFailures = opts?.failFirstStarts ?? 0
+    let startAttempts = 0
+    const delivered: {
+      id: string
+      externalId: string
+      prompt: string
+      images: string[]
+      context: readonly { text: string }[]
+    }[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double for seam delivery order
     const seam = {
       receipts: { known: () => false },
@@ -110,11 +118,26 @@ describe('telegram media', () => {
       linkedChat: () => null,
       start: async (
         _h: unknown,
-        _k: unknown,
+        key: { externalId: string },
         id: string,
-        input: { prompt: string; images?: string[] }
+        input: {
+          prompt: string
+          images?: string[]
+          asker?: { context?: readonly { text: string }[] }
+        }
       ) => {
-        delivered.push({ id, prompt: input.prompt, images: input.images ?? [] })
+        startAttempts += 1
+        if (remainingFailures > 0) {
+          remainingFailures -= 1
+          throw new Error('transient host hiccup')
+        }
+        delivered.push({
+          id,
+          externalId: key.externalId,
+          prompt: input.prompt,
+          images: input.images ?? [],
+          context: input.asker?.context ?? []
+        })
         return { initial: { outcome: 'accepted' } }
       }
     } as unknown as ExternalConversationSeam
@@ -166,6 +189,7 @@ describe('telegram media', () => {
       bot,
       seam,
       delivered,
+      getStartAttempts: () => startAttempts,
       stateStore,
       statePath,
       credPath,
@@ -350,6 +374,52 @@ describe('telegram media', () => {
       expect(h.delivered[0]!.images).toHaveLength(1)
     } finally {
       await h.cleanup(restarted ? [restarted] : [])
+    }
+  })
+
+  it('preserves topic and recent context when retrying a forum-topic photo after a failed dispatch', async () => {
+    const h = await startMediaHarness({ failFirstStarts: 1 })
+    try {
+      h.fake.pushUpdate(h.token, {
+        update_id: 60,
+        message: {
+          message_id: 401,
+          date: 1_700_000_000,
+          chat: { id: -100500, type: 'supergroup', is_forum: true, title: 'Design' },
+          from: { id: 5001, is_bot: false, first_name: 'Maya' },
+          is_topic_message: true,
+          message_thread_id: 77,
+          text: 'earlier context in topic'
+        }
+      })
+      h.fake.pushUpdate(h.token, {
+        update_id: 61,
+        message: {
+          message_id: 402,
+          date: 1_700_000_001,
+          chat: { id: -100500, type: 'supergroup', is_forum: true, title: 'Design' },
+          from: { id: 5001, is_bot: false, first_name: 'Maya' },
+          is_topic_message: true,
+          message_thread_id: 77,
+          caption: '@scout_order_bot check this',
+          photo: [
+            {
+              file_id: 'photo-1',
+              file_unique_id: 'u1',
+              width: 10,
+              height: 10,
+              file_size: h.png.byteLength
+            }
+          ]
+        }
+      })
+      await vi.waitFor(() => expect(h.delivered).toHaveLength(1), { timeout: 3_000 })
+      expect(h.getStartAttempts()).toBe(2)
+      expect(h.delivered[0]!.externalId).toBe(`telegram:${h.botId}:-100500:topic:77`)
+      expect(h.delivered[0]!.images).toHaveLength(1)
+      expect(h.delivered[0]!.context.map((item) => item.text)).toContain('earlier context in topic')
+    } finally {
+      await h.cleanup()
     }
   })
 })

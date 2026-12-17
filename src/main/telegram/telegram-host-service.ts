@@ -10,6 +10,7 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
 import { displayNameOf, resolveTelegramOwnerPlace } from './telegram-addressing'
+import type { TelegramRouteDecision } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
 import { TelegramClaimCodes } from './telegram-claim-codes'
@@ -55,6 +56,7 @@ export class TelegramHostService {
   private readonly isEnabled: () => boolean
   private readonly botsCache = new Map<string, TelegramBotCredential>()
   private readonly clients = new Map<string, TelegramBotApiClient>()
+  private readonly retries = new Map<string, { id: number; d: TelegramRouteDecision }>()
   private started = false
 
   constructor(private readonly deps: TelegramHostServiceDeps) {
@@ -98,21 +100,19 @@ export class TelegramHostService {
         if (!cred) {
           return
         }
+        let d: TelegramRouteDecision | undefined
         try {
-          const d = await this.router.routeUpdate(cred, update)
+          const cached = this.retries.get(cred.telegramBotId)
+          d =
+            cached?.id === update.update_id ? cached.d : await this.router.routeUpdate(cred, update)
+          this.retries.delete(cred.telegramBotId)
           if (d.kind === 'message') {
             await this.bridge.dispatchInbound(d, signal)
           } else if (d.kind === 'callback') {
             await this.bridge.handleCallback(d)
           } else if (d.kind === 'notice') {
-            const sent = await this.clients
-              .get(cred.telegramBotId)
-              ?.sendMessage(d)
-              .then(
-                () => true,
-                () => false
-              )
-            if (!sent) {
+            const client = this.clients.get(cred.telegramBotId)
+            if (!(await client?.sendMessage(d).catch(() => null))) {
               d.unsent?.()
             }
           }
@@ -121,6 +121,9 @@ export class TelegramHostService {
           }
         } catch (error) {
           if (!signal.aborted) {
+            if (d && d.kind !== 'ignore') {
+              this.retries.set(cred.telegramBotId, { id: update.update_id, d })
+            }
             this.warnUpdateError(error)
           }
           // Released and rethrown so the poller's bounded retry sees the update again.
@@ -163,6 +166,7 @@ export class TelegramHostService {
     this.bridge.stopWatching()
     void this.poller.stopAll().finally(() => void this.stateStore.flush().catch(() => undefined))
     this.clients.clear()
+    this.retries.clear()
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
       this.router.clearTeammateContext(id)
@@ -279,6 +283,7 @@ export class TelegramHostService {
     this.claimCodes.clear(telegramBotId)
     this.bridge.clearBot(telegramBotId)
     this.clients.delete(telegramBotId)
+    this.retries.delete(telegramBotId)
     this.botsCache.delete(telegramBotId)
     this.recentContext.clearBot(telegramBotId)
     this.router.clearTeammateContext(telegramBotId)
