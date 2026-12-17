@@ -3483,8 +3483,11 @@
       "silentName": "Notificações silenciosas do Orca"
     },
     "watchPrompt": {
-      "approve": "Permitir uma vez",
-      "deny": "Recusar"
+      "approve": "Aprovar",
+      "deny": "Recusar",
+      "placeholder": "Mensagem",
+      "reply": "Responder",
+      "send": "Enviar"
     },
     "notificationDeliverySection": {
       "sound": "Som de notificação",

@@ -12,7 +12,7 @@ import type {
 import { startWatchHostActivity, type WatchHostActivity } from './watch-host-activity'
 import { agentPromptRespond } from './watch-agent-prompt-operations'
 import { createWatchGatewayController, type WatchGatewayHandlers } from './watch-gateway'
-import { type WatchStoredPrompt, type WatchWorktreeRow } from './watch-host-snapshot-read'
+import type { WatchStoredPrompt, WatchWorktreeRow } from './watch-host-snapshot-read'
 import {
   commitWatchHostRefresh,
   pushWatchFeed,

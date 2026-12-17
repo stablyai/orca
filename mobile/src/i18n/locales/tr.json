@@ -3406,7 +3406,10 @@
     },
     "watchPrompt": {
       "approve": "Onayla",
-      "deny": "Reddet"
+      "deny": "Reddet",
+      "placeholder": "Mesaj",
+      "reply": "Yanıtla",
+      "send": "Gönder"
     },
     "notificationDeliverySection": {
       "sound": "Bildirim sesi",
