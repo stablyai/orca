@@ -11,7 +11,10 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import type { Bot } from '../../../shared/bot-types'
 import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { whenOrchestrationDbClassLoads } from '../../runtime/orchestration/db/orchestration-db-class'
+import {
+  orchestrationDbClassLoading,
+  whenOrchestrationDbClassLoads
+} from '../../runtime/orchestration/db/orchestration-db-class'
 import {
   replaceWrappedDispatchCapabilities,
   stringifyRedactedPayload
@@ -66,6 +69,14 @@ export function resolveAutomationRunNoticeRecipient(
     return homeChatId
   }
   return null
+}
+
+/** Notices write the owner's mail synchronously; on a profile that never loaded the database code,
+ *  the first one would fail and wait for the next status change. */
+export function ownerNoticeDatabaseLoading(
+  ...args: Parameters<typeof resolveAutomationRunNoticeRecipient>
+): Promise<unknown> | null {
+  return resolveAutomationRunNoticeRecipient(...args) ? orchestrationDbClassLoading() : null
 }
 
 function cleanNoticeText(value: string | undefined): string | undefined {
