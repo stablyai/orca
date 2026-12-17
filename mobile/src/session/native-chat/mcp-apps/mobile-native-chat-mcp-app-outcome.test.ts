@@ -220,6 +220,27 @@ it('settles the original call after a subscriber observes a missing marker', asy
   expect(await view.begin()).toBe('started')
 })
 
+it('keeps long tool names and their receipts clearable across a page restart', async () => {
+  const rows = new Map<string, string>()
+  const sender = mount(rows)
+  const receipt = 'ebfd0c82-5333-437d-b874-85baac519b43'
+  const tool = Array.from({ length: 512 }, (_, i) => String.fromCharCode(0x410 + i)).join('')
+  expect(await sender.begin(tool)).toBe('started')
+  await sender.finish({ tool, receipt, delivered: true })
+  sender.close()
+  const reopened = mount(rows)
+  expect(await reopened.begin('next')).toBe('unknown')
+  const notice = reopened.snapshot()
+  if (!notice) {
+    throw new Error('Missing long tool warning')
+  }
+  expect(notice).toEqual({ tool, receipt, delivered: true })
+  await reopened.acknowledge(notice, async (token) => token === receipt)
+  expect(rows.size).toBe(0)
+  expect(await reopened.begin('next')).toBe('started')
+  await reopened.finish()
+})
+
 it('preserves the delivered action through a lost acknowledgement and a page restart', async () => {
   const rows = new Map<string, string>()
   const sender = mount(rows)

@@ -11,6 +11,7 @@ const ItemId = lazyZodSchema(() => z.string().min(1).max(1024))
 const AppRow = () => ({
   sessionId: SessionId,
   itemId: ItemId,
+  legacyRow: z.string().min(1).max(64).optional(),
   viewId: z.string().min(1).max(64).optional()
 })
 
@@ -53,7 +54,6 @@ export const AgentSessionMcpAppModelContextParams = lazyZodSchema(() =>
   z
     .object({
       ...AppRow(),
-      legacyRow: z.string().min(1).max(64).optional(),
       inspect: z.literal(true).optional(),
       removeIf: z.string().uuid().optional(),
       content: z
@@ -66,7 +66,13 @@ export const AgentSessionMcpAppModelContextParams = lazyZodSchema(() =>
 )
 
 export type AgentSessionMcpAppDocumentResult =
-  | { ok: true; snapshot: McpAppSnapshot; htmlLength?: number; revision?: string }
+  | {
+      ok: true
+      snapshot: McpAppSnapshot
+      legacyRow?: string
+      htmlLength?: number
+      revision?: string
+    }
   /** `gone`: the snapshot is no longer stored on the chat's host. */
   | { ok: false; reason: 'not-an-app' | 'gone' }
 

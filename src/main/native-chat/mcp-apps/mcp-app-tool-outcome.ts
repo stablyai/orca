@@ -14,19 +14,15 @@ export class McpAppToolOutcomeUnknown extends Error {
   }
 }
 
-// A mobile result remains unconfirmed until the client receives it or someone checks the outcome.
+// A lost provider reply is uncertain on every device. Phones also acknowledge delivery.
 const RECEIPT_LIFETIME_MS = 24 * 60 * 60 * 1000
-const MAX_MOBILE_CALLS = 4096
-const mobileCalls = new Map<
-  string,
-  'running' | { receipt: string; tool: string; expires: number }
->()
-const desktopCalls = new Set<string>()
+const MAX_TRACKED_CALLS = 4096
+const calls = new Map<string, 'running' | { receipt: string; tool: string; expires: number }>()
 
 export function acknowledgeMcpAppCall(key: string, receipt: string) {
-  const call = mobileCalls.get(key)
+  const call = calls.get(key)
   if (call && call !== 'running' && call.receipt === receipt) {
-    mobileCalls.delete(key)
+    calls.delete(key)
   }
 }
 
@@ -37,46 +33,42 @@ export async function runMcpAppCall(
   invoke: () => Promise<McpAppToolResult>
 ): Promise<{ result: McpAppToolResult; receipt?: string }> {
   const now = Date.now()
-  const pending = mobileCalls.get(key)
+  const pending = calls.get(key)
   if (pending && pending !== 'running') {
     if (pending.expires > now) {
       throw new McpAppToolOutcomeUnknown(undefined, pending.receipt, pending.tool)
     }
-    mobileCalls.delete(key)
+    calls.delete(key)
   }
-  if (pending === 'running' || desktopCalls.has(key)) {
+  if (pending === 'running') {
     throw new Error('A tool call from this view is still running.')
   }
-  if (!mobile) {
-    desktopCalls.add(key)
-    try {
-      return { result: await invoke() }
-    } finally {
-      desktopCalls.delete(key)
-    }
-  }
-  if (mobileCalls.size >= MAX_MOBILE_CALLS) {
-    for (const [id, call] of mobileCalls) {
+  if (calls.size >= MAX_TRACKED_CALLS) {
+    for (const [id, call] of calls) {
       if (call !== 'running' && call.expires <= now) {
-        mobileCalls.delete(id)
+        calls.delete(id)
       }
     }
   }
-  if (mobileCalls.size >= MAX_MOBILE_CALLS) {
-    throw new Error('Too many unconfirmed mobile tool calls. Check their results first.')
+  if (calls.size >= MAX_TRACKED_CALLS) {
+    throw new Error('Too many unconfirmed tool calls. Check their results first.')
   }
   const receipt = randomUUID()
-  mobileCalls.set(key, 'running')
+  calls.set(key, 'running')
   try {
     const result = await invoke()
-    mobileCalls.set(key, { receipt, tool, expires: Date.now() + RECEIPT_LIFETIME_MS })
+    if (!mobile) {
+      calls.delete(key)
+      return { result }
+    }
+    calls.set(key, { receipt, tool, expires: Date.now() + RECEIPT_LIFETIME_MS })
     return { result, receipt }
   } catch (error) {
     if (error instanceof McpAppToolOutcomeUnknown) {
-      mobileCalls.set(key, { receipt, tool, expires: Date.now() + RECEIPT_LIFETIME_MS })
+      calls.set(key, { receipt, tool, expires: Date.now() + RECEIPT_LIFETIME_MS })
       throw new McpAppToolOutcomeUnknown(error, receipt, tool)
     }
-    mobileCalls.delete(key)
+    calls.delete(key)
     throw error
   }
 }

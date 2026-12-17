@@ -64,7 +64,11 @@ function CardHeader({ title, server }: { title: string; server: string }): React
 
 function ExpandableCard(props: CardProps): React.JSX.Element {
   const [expanded, setExpanded] = useState(!props.collapsed)
-  const { source, callId, app } = props
+  const { callId, app } = props
+  const source = useMemo(
+    () => (app.legacyRow ? { ...props.source, legacyRow: app.legacyRow } : props.source),
+    [props.source, app.legacyRow]
+  )
   const uncertain = useMemo(
     () => mobileMcpAppOutcome(source, callId, app.viewId),
     [source, callId, app.viewId]
@@ -122,7 +126,7 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
       ) : null}
       {opened ? (
         <View style={!expanded && styles.collapsed}>
-          <GrantedCard {...props} uncertain={uncertain} pending={!!pending} />
+          <GrantedCard {...props} source={source} uncertain={uncertain} pending={!!pending} />
         </View>
       ) : null}
     </View>

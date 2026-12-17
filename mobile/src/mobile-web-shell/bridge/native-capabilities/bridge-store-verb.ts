@@ -6,6 +6,8 @@ import { BRIDGE_MAX_REPLY_BYTES } from '../protocol/bridge-caps'
 export const BRIDGE_STORE_VERB = 'native.store.rows'
 
 export const BRIDGE_STORE_MAX_KEYS = 64
+// Covers a 512-unit tool name even when JSON escapes every unit, plus receipt, gzip and base64.
+export const BRIDGE_STORE_MAX_CLAIM_LENGTH = 8 * 1024
 
 // 64 values at the store's 512 KiB cap would pass the reply cap, which refuses a reply whole. The shell
 // stops filling values here, leaving room for the envelope, and lists the rest as deferred to read again.
@@ -34,7 +36,7 @@ export const storeParamsSchema = z.discriminatedUnion('action', [
         z.strictObject({
           key: keySchema,
           value: z.string().nullable(),
-          expectedValue: z.string().max(256).nullable().optional(),
+          expectedValue: z.string().max(BRIDGE_STORE_MAX_CLAIM_LENGTH).nullable().optional(),
           claim: z.enum(['hold', 'settle']).optional()
         })
       )

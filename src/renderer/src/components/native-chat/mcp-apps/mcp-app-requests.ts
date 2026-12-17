@@ -1,5 +1,9 @@
 import { readMcpAppPages } from '../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import {
+  captureRuntimeEnvironmentRequestRevision,
+  getRuntimeEnvironmentRevision
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { ensureLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { MCP_APP_CONTEXT_INSPECTION_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -25,6 +29,66 @@ export type McpAppRow = {
   tabId?: string
 }
 
+const boundRows = new WeakSet<McpAppRow>()
+const boundSnapshots = new WeakSet<McpAppSnapshot>()
+
+function bindDocument(row: McpAppRow, read: Promise<McpAppSnapshot | null>) {
+  return read.then((snapshot) => {
+    if (snapshot && boundSnapshots.has(snapshot)) {
+      boundRows.add(row)
+    }
+    return snapshot
+  })
+}
+
+// Older hosts reject unknown fields. Only inspection and removal require positive proof.
+async function rowAccess(row: McpAppRow, inspection = false) {
+  const base = rowParams(row)
+  if (!inspection && boundRows.has(row)) {
+    return { params: { ...base, legacyRow: row.legacyRow }, options: {}, supported: true }
+  }
+  if (!inspection && !row.legacyRow) {
+    return { params: base, options: {}, supported: false }
+  }
+  const id = row.target.kind === 'environment' ? row.target.environmentId.trim() : undefined
+  const revision = id === undefined ? undefined : captureRuntimeEnvironmentRequestRevision(id)
+  try {
+    const proof =
+      id === undefined
+        ? null
+        : await runtimeEnvironmentCapabilityProof(id, MCP_APP_CONTEXT_INSPECTION_CAPABILITY)
+    const supported = proof
+      ? proof.supported
+      : (await ensureLocalRuntimeCapabilities())?.includes(MCP_APP_CONTEXT_INSPECTION_CAPABILITY)
+    if (inspection && supported === undefined) {
+      throw new Error('App context capabilities unavailable.')
+    }
+    return {
+      params: { ...base, ...(supported && row.legacyRow ? { legacyRow: row.legacyRow } : {}) },
+      options: proof
+        ? {
+            expectedEnvironmentRuntimeId: proof.runtimeId,
+            expectedEnvironmentPairingRevision: proof.pairingRevision
+          }
+        : {},
+      supported
+    }
+  } catch (error) {
+    if (
+      inspection ||
+      (id !== undefined &&
+        (revision === undefined || getRuntimeEnvironmentRevision(id) !== revision))
+    ) {
+      throw error
+    }
+    return {
+      params: base,
+      options: { expectedEnvironmentPairingRevision: revision },
+      supported: false
+    }
+  }
+}
+
 // Snapshots run to megabytes; keep the few a reader scrolls back and forth between.
 const KEPT_DOCUMENTS = 8
 const keptDocuments = new Map<string, Promise<McpAppSnapshot | null>>()
@@ -48,14 +112,27 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
   if (kept) {
     keptDocuments.delete(key)
     keptDocuments.set(key, kept)
-    return kept
+    return bindDocument(row, kept)
   }
-  const read = readMcpAppPages(row.revision, (page) =>
-    callStructuredAgentSession<AgentSessionMcpAppDocumentResult>(
-      row.target,
-      'agentSession.mcpAppDocument',
-      { ...rowParams(row), ...page }
-    )
+  const read = rowAccess(row).then(({ params, options }) =>
+    readMcpAppPages(row.revision, async (page) => {
+      const answer = await callStructuredAgentSession<AgentSessionMcpAppDocumentResult>(
+        row.target,
+        'agentSession.mcpAppDocument',
+        { ...params, ...page },
+        options
+      )
+      if (!answer.ok) {
+        return answer
+      }
+      if (answer.legacyRow && row.legacyRow) {
+        if (answer.legacyRow !== row.legacyRow) {
+          return { ok: false, reason: 'not-an-app' } as const
+        }
+        boundSnapshots.add(answer.snapshot)
+      }
+      return answer
+    })
   )
   keptDocuments.set(key, read)
   const forget = () => keptDocuments.get(key) === read && keptDocuments.delete(key)
@@ -71,7 +148,7 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
     }
     keptDocuments.delete(oldest)
   }
-  return read
+  return bindDocument(row, read)
 }
 
 export async function checkMcpAppPreview(row: McpAppRow) {
@@ -88,10 +165,12 @@ async function request<T>(
   method: string,
   params: Record<string, unknown>
 ): Promise<T> {
+  const access = await rowAccess(row)
   const answer = await callStructuredAgentSession<AgentSessionMcpAppRequestResult<T>>(
     row.target,
     method,
-    { ...rowParams(row), ...params }
+    { ...access.params, ...params },
+    access.options
   )
   if (!answer.ok) {
     throw new Error(answer.message)
@@ -106,16 +185,18 @@ export async function callMcpAppTool(
   args: Record<string, unknown>,
   confirm: (tool: string, checkOutcome?: boolean) => Promise<boolean>
 ): Promise<McpAppToolResult> {
+  const access = await rowAccess(row)
   const call = (confirmed?: true) =>
     callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
       row.target,
       'agentSession.mcpAppCallTool',
       {
-        ...rowParams(row),
+        ...access.params,
         name,
         arguments: args,
         ...(confirmed ? { confirmed } : {})
-      }
+      },
+      access.options
     )
   let answer = await call()
   if (!answer.ok && 'confirm' in answer) {
@@ -147,20 +228,9 @@ async function contextRequest(
   row: McpAppRow,
   params: AppContext | { inspect: true } | { removeIf: string }
 ): Promise<McpAppContextInspection | 'unsupported'> {
-  const proof =
-    row.target.kind === 'environment'
-      ? await runtimeEnvironmentCapabilityProof(
-          row.target.environmentId,
-          MCP_APP_CONTEXT_INSPECTION_CAPABILITY
-        )
-      : null
-  const supported = proof
-    ? proof.supported
-    : (await ensureLocalRuntimeCapabilities())?.includes(MCP_APP_CONTEXT_INSPECTION_CAPABILITY)
-  if (supported === undefined) {
-    throw new Error('App context capabilities unavailable.')
-  }
-  if (!supported && ('inspect' in params || 'removeIf' in params)) {
+  const inspection = 'inspect' in params || 'removeIf' in params
+  const access = await rowAccess(row, inspection)
+  if (inspection && !access.supported) {
     return 'unsupported'
   }
   const answer = await callStructuredAgentSession<
@@ -168,17 +238,8 @@ async function contextRequest(
   >(
     row.target,
     'agentSession.mcpAppSetModelContext',
-    {
-      ...rowParams(row),
-      ...params,
-      ...(supported && row.legacyRow ? { legacyRow: row.legacyRow } : {})
-    },
-    proof
-      ? {
-          expectedEnvironmentRuntimeId: proof.runtimeId,
-          expectedEnvironmentPairingRevision: proof.pairingRevision
-        }
-      : {}
+    { ...access.params, ...params },
+    access.options
   )
   if (!answer.ok) {
     throw new Error(answer.message)

@@ -39,7 +39,7 @@ export function mcpAppToolPrompt(
     subtitle: checkOutcome
       ? t(
           'components.native-chat.mcpApp.checkSubtitle',
-          'A mobile action may already have run. Check its result before retrying. This only clears the warning and does not run the requested tool.'
+          'The previous action may already have run. Check its result before retrying. This only clears the warning and does not run the requested tool.'
         )
       : t(
           'components.native-chat.mcpApp.confirmSubtitle',

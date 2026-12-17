@@ -112,6 +112,14 @@ const viewResourceRead = bindDeferredRpcOperation(
   })
 )
 
+function appRow(source: MobileNativeChatMcpAppViewSource, itemId: string, viewId?: string) {
+  return {
+    sessionId: source.sessionId,
+    itemId,
+    ...(viewId ? { viewId } : { legacyRow: source.legacyRow })
+  }
+}
+
 export async function checkMobileMcpAppPreview(
   source: MobileNativeChatMcpAppViewSource,
   itemId: string,
@@ -120,7 +128,7 @@ export async function checkMobileMcpAppPreview(
 ) {
   const response = await viewRead.request(
     source.client,
-    { sessionId: source.sessionId, itemId, revision, viewId, checkPreview: true },
+    { ...appRow(source, itemId, viewId), revision, checkPreview: true },
     { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
   )
   const reply = viewRead.interpret(response)
@@ -138,7 +146,7 @@ export async function readMobileNativeChatMcpAppView(
     const view = await readMcpAppPages(revision, async (page) => {
       const response = await viewRead.request(
         source.client,
-        { sessionId: source.sessionId, itemId, ...(viewId ? { viewId } : {}), ...page },
+        { ...appRow(source, itemId, viewId), ...page },
         { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
       )
       if (
@@ -170,7 +178,7 @@ export async function acknowledgeMobileMcpAppCall(
   try {
     const response = await viewToolCall.request(
       source.client,
-      { sessionId: source.sessionId, itemId, ...(viewId ? { viewId } : {}), acknowledge },
+      { ...appRow(source, itemId, viewId), acknowledge },
       { timeoutMs: 5000, budgetSpansConnect: true }
     )
     return viewToolCall.interpret(response)?.ok === true
@@ -189,7 +197,7 @@ export async function callMobileNativeChatMcpAppViewTool(
   try {
     const response = await viewToolCall.request(
       source.client,
-      { sessionId: source.sessionId, itemId, ...(viewId ? { viewId } : {}), name, arguments: args },
+      { ...appRow(source, itemId, viewId), name, arguments: args },
       { timeoutMs: CALL_TIMEOUT_MS, budgetSpansConnect: true }
     )
     const reply = viewToolCall.interpret(response)
@@ -239,7 +247,7 @@ export async function readMobileNativeChatMcpAppViewResource(
   try {
     const response = await viewResourceRead.request(
       source.client,
-      { sessionId: source.sessionId, itemId, ...(viewId ? { viewId } : {}), uri },
+      { ...appRow(source, itemId, viewId), uri },
       { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
     )
     const reply = viewResourceRead.interpret(response)

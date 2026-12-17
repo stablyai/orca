@@ -45,7 +45,8 @@ function ViewsOfRun({
                   source.clientKey,
                   source.sessionId,
                   block.mcpApp.itemId,
-                  block.mcpApp.viewId
+                  block.mcpApp.viewId,
+                  block.mcpApp.legacyRow
                 ])}
                 collapsed={enabled === 'collapsed'}
                 source={source}

@@ -7,6 +7,7 @@ export type MobileNativeChatMcpAppViewSource = {
   clientKey: number
   sessionId: string
   draftKey: string | null
+  legacyRow?: string
 }
 
 const clientKeys = new WeakMap<RpcClient, number>()

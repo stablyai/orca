@@ -24726,7 +24726,7 @@
         "closed": "The {{server}} app was closed",
         "confirmRun": "Run",
         "checkTitle": "Check the previous result for {{server}}",
-        "checkSubtitle": "A mobile action may already have run. Check its result before retrying. This only clears the warning and does not run the requested tool.",
+        "checkSubtitle": "The previous action may already have run. Check its result before retrying. This only clears the warning and does not run the requested tool.",
         "checked": "I checked the result",
         "confirmSubtitle": "Your agent doesn't ask before running tools an app calls.",
         "confirmTitle": "Let the {{server}} app run {{tool}}?",

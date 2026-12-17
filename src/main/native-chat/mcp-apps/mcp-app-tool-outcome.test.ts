@@ -48,6 +48,41 @@ it('blocks a second client after a lost mobile reply until that exact attempt is
   expect(effects).toBe(3)
 })
 
+it('requires the same receipt on a phone after an unanswered desktop effect', async () => {
+  let effects = 0
+  const attempt = (mobile: boolean) =>
+    runMcpAppCall('handoff', mobile, 'send', () =>
+      invokeMcpAppTool(
+        async () => {
+          effects++
+          if (!mobile) {
+            throw new Error('Lost reply')
+          }
+          return { content: [] }
+        },
+        () => true
+      )
+    )
+  const lost = await attempt(false).catch((error: unknown) => {
+    if (error instanceof McpAppToolOutcomeUnknown) {
+      return error
+    }
+    throw error
+  })
+  if (!(lost instanceof McpAppToolOutcomeUnknown) || !lost.receipt) {
+    throw new Error('Missing desktop receipt')
+  }
+  acknowledgeMcpAppCall('handoff', 'stale')
+  await expect(attempt(true)).rejects.toMatchObject({ receipt: lost.receipt, previousTool: 'send' })
+  expect(effects).toBe(1)
+  acknowledgeMcpAppCall('handoff', lost.receipt)
+  const { receipt } = await attempt(true)
+  expect(effects).toBe(2)
+  if (receipt) {
+    acknowledgeMcpAppCall('handoff', receipt)
+  }
+})
+
 it('serializes desktop and phone effects per view and releases a rejected call', async () => {
   const busy = Promise.withResolvers<never>()
   const first = runMcpAppCall('busy', false, 'send', () => busy.promise)

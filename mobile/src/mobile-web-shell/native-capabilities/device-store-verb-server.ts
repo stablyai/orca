@@ -1,6 +1,7 @@
 import type { DeviceStore } from '../../device-store/device-store-contract'
 import { DEVICE_STORE_MAX_VALUE_LENGTH } from '../../device-store/device-store-value-codec'
 import {
+  BRIDGE_STORE_MAX_CLAIM_LENGTH,
   BRIDGE_STORE_READ_REPLY_BUDGET_CHARS,
   storeParamsSchema,
   type BridgeStoreReadResult,
@@ -38,7 +39,11 @@ export async function serveDeviceStoreVerb(
     const refused = { written: false, refusal: 'unavailable' } as const
     const op = call.ops[0]!
     if (call.ops.some((entry) => entry.claim || rows.has(id(entry.key)))) {
-      if (call.ops.length !== 1 || call.table !== 'draft') {
+      if (
+        call.ops.length !== 1 ||
+        call.table !== 'draft' ||
+        (op.value !== null && op.value.length > BRIDGE_STORE_MAX_CLAIM_LENGTH)
+      ) {
         return refused
       }
       const key = id(op.key)
@@ -54,7 +59,7 @@ export async function serveDeviceStoreVerb(
         // The sender has its outcome. Only its conditional write may replace this marker.
         current.release()
       } else if (op.claim === 'hold') {
-        if (!op.value || op.value.length > 256 || op.expectedValue !== null) {
+        if (!op.value || op.expectedValue !== null) {
           return refused
         }
         const claim: Claim = {
