@@ -237,8 +237,14 @@ export class ClaudeUsageLimits {
       evidence?.cause === 'quota' ||
       (evidence?.cause === 'untyped' && ambiguous) ||
       (compactionFailure && limit && (ambiguous || (answered && reason === 'blocking_limit')))
-    const usageLimit = limit ?? line ?? evidence?.refusal?.failure.usageLimit ?? {}
-    return limited ? this.row(compactionFailure?.detail?.text ?? resultText, usageLimit) : null
+    const usageLimit =
+      limit ??
+      line ??
+      evidence?.refusal?.failure.usageLimit ??
+      (evidence?.cause === 'quota' ? {} : null)
+    return limited && usageLimit
+      ? this.row(compactionFailure?.detail?.text ?? resultText, usageLimit)
+      : null
   }
 
   private record(rejections: Rejections, info: Record<string, unknown> | null, at: number): void {

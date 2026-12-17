@@ -16,7 +16,13 @@ import {
   showBotItemFileOpenFailedToast
 } from '@/components/bots/items/bot-item-file-open'
 import { isBotHome } from '../../../../shared/bots/bot-homes'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { fetchBotHomeFolders, sayBotItemNotOpened } from '@/lib/bot-link-open'
@@ -27,7 +33,10 @@ import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target
 import { openBotHome, readHostBots, refreshBotHost, startBotSession } from '@/lib/bot-catalog'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
-import { claimWindowItem } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  claimWindowItem,
+  isWorkspaceOwnedByThisWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { formatBotClaimRefusal, moveFailedMessage } from './window-ownership-toast-labels'
 import { useAppStore } from '@/store/index'
 
@@ -44,7 +53,11 @@ async function resolveTargetBot(request: BotOpenRequest) {
 /** Apply an owner-routed bot open locally without bouncing it back to main. */
 export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
   const { target } = request
-  if (target.kind === 'file') {
+  if (target.kind === 'file' || target.kind === 'web') {
+    const failed = () =>
+      target.kind === 'file'
+        ? showBotItemFileOpenFailedToast(target.path)
+        : showBrowserOpenFailure(null)
     const isCurrent = beginLinkOpenRequest()
     const ready = await waitForWorkspaceSessionReady()
     const bot = ready && isCurrent() ? await resolveTargetBot(request) : null
@@ -52,15 +65,14 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       return
     }
     if (!bot) {
-      showBotItemFileOpenFailedToast(target.path)
-      return
+      return failed()
     }
     const findHome = () =>
       selectFolderWorkspaces(useAppStore.getState()).find(
         (folder) => !folder.connectionId && isBotHome(folder, bot)
       )
     let home = findHome()
-    // Startup skips paired host catalogs. Only fetch the host that owns this file.
+    // Startup skips paired host catalogs. Only fetch the host that owns this link.
     if (!home && request.hostId !== LOCAL_EXECUTION_HOST_ID) {
       await fetchBotHomeFolders(bot).catch(() => {})
       if (!isCurrent()) {
@@ -69,7 +81,38 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       home = findHome()
     }
     if (!home) {
-      showBotItemFileOpenFailedToast(target.path)
+      return failed()
+    }
+    if (target.kind === 'web') {
+      const { homeWorkspaceKey: worktreeId, hostId } = request
+      const host = parseExecutionHostId(hostId)
+      if (
+        !host ||
+        (host.kind !== 'local' && host.kind !== 'runtime') ||
+        folderWorkspaceKey(home.id) !== worktreeId ||
+        !readHostBots(hostId).some(
+          (current) => current.id === bot.id && isBotHome(home, current)
+        ) ||
+        !isWorkspaceOwnedByThisWindow(worktreeId, hostId)
+      ) {
+        return failed()
+      }
+      const destination = openOwnedHttpLink(target.url, {
+        worktreeId,
+        sourceOwner:
+          host.kind === 'runtime'
+            ? { kind: 'runtime', runtimeEnvironmentId: host.environmentId }
+            : { kind: 'local' },
+        forceInApp: true,
+        allowRemoteInApp: true,
+        linkContext: {
+          linkIntent: { workspaceId: worktreeId, hostId, sourceTabId: '' },
+          isCurrentRequest: isCurrent
+        }
+      })
+      if (destination === 'none') {
+        failed()
+      }
       return
     }
     runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
