@@ -10597,8 +10597,7 @@
           "bd16d363ed": "Codex 帳戶",
           "4d274a02f0": "OpenCode Go 工作階段 Cookie",
           "4d41177f74": "MiniMax 工作階段 Cookie",
-          "109431f707": "OpenCode Go 工作區 ID",
-          "340d6f7a85": "各帳戶的登入資訊彼此獨立，並保留在此裝置上。"
+          "109431f707": "OpenCode Go 工作區 ID"
         },
         "AdvancedPane": {
           "40b29e0bf3": "重新啟動",
@@ -28457,7 +28456,6 @@
       "busy": "請等待帳戶更新完成。",
       "checkWsl": "正在檢查 WSL 可用性…",
       "codexSessions": "只有新的 Codex 工作階段會使用所選帳戶。",
-      "copyClaude": "複製 Claude 登入連結",
       "details": "詳細資訊",
       "done": "完成",
       "include": "納入自動切換",

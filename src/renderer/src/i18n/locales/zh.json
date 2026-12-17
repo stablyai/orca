@@ -9500,8 +9500,7 @@
           "bd16d363ed": "Codex 账户",
           "4d274a02f0": "OpenCode Go 会话 Cookie",
           "4d41177f74": "MiniMax 会话 Cookie",
-          "109431f707": "OpenCode Go 工作区 ID",
-          "340d6f7a85": "每个账户的登录信息相互独立，且保留在此设备上。"
+          "109431f707": "OpenCode Go 工作区 ID"
         },
         "AdvancedPane": {
           "40b29e0bf3": "重新启动",
@@ -28194,7 +28193,6 @@
       "busy": "请等待账户更新完成。",
       "checkWsl": "正在检查 WSL 可用性…",
       "codexSessions": "只有新的 Codex 会话使用所选账户。",
-      "copyClaude": "复制 Claude 登录链接",
       "details": "详情",
       "done": "完成",
       "include": "纳入自动切换",
