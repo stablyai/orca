@@ -69,7 +69,12 @@ export function applyClaudeAccountPinEnv(
   }
   delete rest[CLAUDE_INJECTED_CONFIG_DIR_ENV]
   if (pin.kind === 'config-dir') {
-    delete rest[CLAUDE_OAUTH_TOKEN_ENV]
+    // Windows reads env names in any case, so a recorded lowercase token would still log in.
+    for (const key of Object.keys(rest)) {
+      if (key.toUpperCase() === CLAUDE_OAUTH_TOKEN_ENV) {
+        delete rest[key]
+      }
+    }
     rest[CLAUDE_CONFIG_DIR_ENV] = pin.configDir
     rest[CLAUDE_PINNED_CONFIG_DIR_ENV] = pin.configDir
     return { env: rest, envToDelete: [CLAUDE_INJECTED_CONFIG_DIR_ENV, CLAUDE_OAUTH_TOKEN_ENV] }

@@ -302,7 +302,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       const restarting = ptyId
       const result = await this.restartAgentPaneInPlace(
         restarting,
-        { agent: 'claude', providerSession: session },
+        { agent: 'claude', providerSession: session, useSelectedAccount: true },
         () => this.claudePaneStillMoves(restarting, session, attempt > 0)
       )
       if (!result.ok) {
