@@ -153,9 +153,12 @@ export function startWslCommandLoop(
     ;(pending.section === 'out' ? pending.stdout : pending.errors).push(line)
   }
 
+  // Why only while it runs: a kill or end landing after wsl.exe died but before 'close' (a timeout,
+  // the idle timer, an abort) must not pass a terminate off as a stop this loop asked for.
+  const exited = (): boolean => child.exitCode !== null || child.signalCode !== null
   const kill = (): void => {
-    stopRequested = true
-    if (child.exitCode === null && child.signalCode === null) {
+    if (!exited()) {
+      stopRequested = true
       child.kill()
     }
   }
@@ -177,7 +180,7 @@ export function startWslCommandLoop(
   child.stdout.on('error', ignore)
   child.stderr.on('error', ignore)
   child.on('error', (error) => {
-    // A wsl.exe that failed to start (or to pipe) is no sign the distro stopped.
+    // A wsl.exe that failed to start (or a kill that failed) is no sign the distro stopped.
     stopRequested = true
     alive = false
     fail(error.message)
@@ -240,7 +243,9 @@ export function startWslCommandLoop(
       return commandChannel
     },
     end() {
-      stopRequested = true
+      if (!exited()) {
+        stopRequested = true
+      }
       if (alive) {
         child.stdin.end()
       }

@@ -2,7 +2,12 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { once } from 'node:events'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
-import { WSL_COMMAND_LOOP_ARGV0, WSL_COMMAND_LOOP_SCRIPT } from './wsl-command-loop'
+import {
+  startWslCommandLoop,
+  WSL_COMMAND_LOOP_ARGV0,
+  WSL_COMMAND_LOOP_SCRIPT,
+  wslCommandLoopMarker
+} from './wsl-command-loop'
 import { createWslCommandLoopPool, type WslCommandLoopPool } from './wsl-command-loop-pool'
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
@@ -108,5 +113,25 @@ describeOnPosix('WSL command loop pool: loop exits nobody asked for', { timeout:
     disposed.pool.dispose()
     await closed
     expect(disposed.notes()).toBe(0)
+  })
+
+  it('still notes a terminate when kill() and end() land after wsl.exe exited, before close', async () => {
+    const marker = wslCommandLoopMarker()
+    const child = loopChild('answers', marker)
+    const loop = startWslCommandLoop(child, marker)
+    let notes = 0
+    loop.onUnrequestedExit(() => {
+      notes += 1
+    })
+    await loop.ready
+    // The loop's own stop requests (a timeout, the idle timer) race the terminate's exit.
+    child.once('exit', () => {
+      loop.kill()
+      loop.end()
+    })
+    const closed = once(child, 'close')
+    process.kill(child.pid!, 'SIGKILL')
+    await closed
+    expect(notes).toBe(1)
   })
 })
