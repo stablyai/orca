@@ -26,9 +26,20 @@ import {
   prepareProjectHostSetupMutation,
   upsertProjectHostSetup
 } from './project-host-routing'
+import { prepareFolderProjectPin } from './folder-project-link'
 import { toastProjectAddFailure } from './project-add-failure-toast'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { applyInheritedProjectGroups } from '../../../../shared/project/groups/project-group-inheritance'
+import { isRepoKeyedProjectId } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import { upsertProjectKeepingLocalName } from '../../../../shared/project/catalog/project-compatibility-merge'
+
+function upsertSetupRepo(repos: readonly Repo[], repo: Repo): Repo[] {
+  const hostId = getRepoExecutionHostId(repo)
+  const matches = (entry: Repo): boolean => repoMatchesHostIdentity(entry, repo.id, hostId)
+  return repos.some(matches)
+    ? repos.map((entry) => (matches(entry) ? repo : entry))
+    : [...repos, repo]
+}
 
 export function createProjectHostSetupActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -46,7 +57,9 @@ export function createProjectHostSetupActions(
       try {
         assertNotSshProjectHost(get(), args.hostId)
         const target = getProjectSetupRuntimeTarget(args.hostId)
-        await assertProjectHostSetupMutationRuntimeCapabilities(target)
+        const folderLink = args.kind === 'folder' && isRepoKeyedProjectId(args.projectId)
+        await assertProjectHostSetupMutationRuntimeCapabilities(target, folderLink)
+        const pinSource = folderLink ? await prepareFolderProjectPin(get(), args) : undefined
         const projectProviderIdentity =
           args.projectProviderIdentity ??
           get().projects.find((project) => project.id === args.projectId)?.providerIdentity
@@ -63,26 +76,30 @@ export function createProjectHostSetupActions(
                   { timeoutMs: 15_000 }
                 )
               ).result
-        const repo = adoptFromEndpoint(target, {
+        await pinSource?.(result)
+        const adoptedRepo = adoptFromEndpoint(target, {
           kind: 'repo',
           row: result.repo
         })
-        const repoHostId = getRepoExecutionHostId(repo)
+        const repo = folderLink
+          ? applyInheritedProjectGroups(get().repos, [adoptedRepo])[0]
+          : adoptedRepo
         const setup = adoptFromEndpoint(target, {
           kind: 'projectHostSetup',
           row: result.setup
         })
         const project = normalizeProjectRow(result.project)
         set((s) => {
-          const nextRepos = s.repos.some((entry) =>
-            repoMatchesHostIdentity(entry, repo.id, repoHostId)
-          )
-            ? s.repos.map((entry) =>
-                repoMatchesHostIdentity(entry, repo.id, repoHostId) ? repo : entry
-              )
-            : [...s.repos, repo]
-          const nextProjects = upsertProjectKeepingLocalName(s.projects, project, nextRepos)
+          const nextRepos = upsertSetupRepo(s.repos, repo)
           const nextSetups = upsertProjectHostSetup(s.projectHostSetups, setup)
+          const oldId = folderLink
+            ? s.projectHostSetups.find((entry) => isSameProjectHostSetup(entry, setup))?.projectId
+            : undefined
+          const projects =
+            oldId && oldId !== project.id && !nextSetups.some((entry) => entry.projectId === oldId)
+              ? s.projects.filter((entry) => entry.id !== oldId || entry.isStandalone)
+              : s.projects
+          const nextProjects = upsertProjectKeepingLocalName(projects, project, nextRepos)
           return {
             repos: nextRepos,
             projects: nextProjects,
@@ -136,7 +153,8 @@ export function createProjectHostSetupActions(
       try {
         const { target, hostArgs } = await prepareProjectHostSetupMutation(
           get().projectHostSetups,
-          args
+          args,
+          !!args.updates.pinFolderProjectId
         )
         const result =
           target.kind === 'local'
@@ -157,15 +175,8 @@ export function createProjectHostSetupActions(
         const repo = result.repo
           ? adoptFromEndpoint(target, { kind: 'repo', row: result.repo })
           : undefined
-        const repoHostId = repo ? getRepoExecutionHostId(repo) : null
         set((s) => {
-          const nextRepos = repo
-            ? s.repos.some((entry) => repoMatchesHostIdentity(entry, repo.id, repoHostId!))
-              ? s.repos.map((entry) =>
-                  repoMatchesHostIdentity(entry, repo.id, repoHostId!) ? repo : entry
-                )
-              : [...s.repos, repo]
-            : s.repos
+          const nextRepos = repo ? upsertSetupRepo(s.repos, repo) : s.repos
           return {
             repos: nextRepos,
             projects: upsertProjectKeepingLocalName(s.projects, project, nextRepos),
@@ -174,6 +185,9 @@ export function createProjectHostSetupActions(
         })
         return { ...result, project, repo, setup }
       } catch (err) {
+        if (args.updates.pinFolderProjectId) {
+          throw err
+        }
         console.error('Failed to update project host setup:', err)
         toastProjectAddFailure(err)
         return null

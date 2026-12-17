@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
-import { describe, expect, it } from 'vitest'
+import { assert, describe, expect, it } from 'vitest'
+import { inspectCopilotSetupStepsConfig } from '../../shared/workspace-setup/setup-script-import-copilot-setup-steps'
 import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
 const HEADER =
@@ -414,5 +415,32 @@ describe.skipIf(process.platform === 'win32')('buildPosixRunnerScript', () => {
   ])('replays safe shebang options for %s', (shebang, body, expectedStatus) => {
     const runner = buildPosixRunnerScript(`${shebang}\n${body}`)
     expect(spawnSync('bash', ['-s'], { input: runner }).status).toBe(expectedStatus)
+  })
+
+  it('stops imported Copilot setup when a Bash step has a failed pipeline', async () => {
+    const candidate = await inspectCopilotSetupStepsConfig(
+      async () => `
+defaults:
+  run:
+    shell: bash
+jobs:
+  copilot-setup-steps:
+    steps:
+      - shell: sh
+        run: |
+          false | cat
+          echo sh-step-continued
+      - run: |
+          false | cat
+          echo bash-step-continued
+      - run: echo later-step-started
+`
+    )
+    assert(candidate)
+    const runner = buildPosixRunnerScript(candidate.setup)
+    const { status, stdout } = spawnSync('bash', ['-s'], { input: runner, encoding: 'utf8' })
+
+    expect(status).toBe(1)
+    expect(stdout).toBe('sh-step-continued\n')
   })
 })
