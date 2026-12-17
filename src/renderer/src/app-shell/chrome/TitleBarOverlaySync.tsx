@@ -86,13 +86,17 @@ export function TitleBarOverlaySync({
   }, [surface, topRightGroupId, tabStripKey, leftSidebarTint])
 
   useEffect(() => {
-    // Re-sync when root theme, plugin palette, terminal pane surface, or window backdrop attributes change.
+    // Re-sync when root theme, plugin palette, terminal pane surface, window backdrop or modal scrim changes.
     const observer = new MutationObserver(() => {
       syncTitleBarOverlayColors()
     })
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ROOT_THEME_ATTRIBUTES
+    })
+    observer.observe(document.body, {
+      attributes: true,
+      attributeFilter: ['data-modal-overlay-open']
     })
     return () => observer.disconnect()
   }, [])
