@@ -61,6 +61,7 @@ export function toVisibleWorktree(
     ownership: _ownership,
     selectedCheckout: _selectedCheckout,
     visible: _visible,
+    listingSource: _listingSource,
     ...base
   } = worktree
   if (!base.displayName) {

@@ -137,8 +137,9 @@ export function isOrcaCreatedGitWorktree(
     if (detected.selectedCheckout || detected.isMainWorktree) {
       return false
     }
-    // Legacy worktree.list fallback stamps every visible row as orca-managed; verify provenance there.
-    if (source === 'session-fallback') {
+    // Legacy worktree.list fallback stamps every visible row as orca-managed; verify provenance per row.
+    const effectiveSource = detected.listingSource ?? source
+    if (effectiveSource === 'session-fallback') {
       return (
         hasOrcaWorktreeCreationProvenance(detected) || hasOrcaWorktreeCreationProvenance(worktree)
       )

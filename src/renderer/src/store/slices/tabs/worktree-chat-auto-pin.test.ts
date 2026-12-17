@@ -48,6 +48,8 @@ const { installWorktreeChatAutoPin } = await import('@/app-shell/worktree-chat-a
 const { dispatchWorkspaceTabCommand } = await import('@/lib/workspace/tabs/workspace-tab-commands')
 const { isOrcaCreatedGitWorktree } =
   await import('@/store/slices/tabs/worktree-chat-auto-pin-policy')
+const { mergeDetectedWorktreesForHost } =
+  await import('@/store/slices/worktrees/listing/detected-worktree-host-merge')
 const { openStructuredAgentSessionProvisionalTab } =
   await import('@/lib/agent-session/launch/structured-agent-session-launch-surface')
 
@@ -575,5 +577,95 @@ describe('worktree chat auto-pin', () => {
     await main.settle()
     expect(store.getState().pinnedTabCloseConfirm).toBeNull()
     expect(hasTab(LEGACY_EXTERNAL_WT_ID, legacyExternalChat.id)).toBe(false)
+  })
+
+  it('preserves per-row listingSource across multi-host twin merges in either refresh order', () => {
+    const TWIN_REPO_ID = 'repo-mixed-source'
+    const LOCAL_WT_ID = `${TWIN_REPO_ID}::/workspaces/local-orca`
+    const LEGACY_EXT_WT_ID = `${TWIN_REPO_ID}::/external/remote-ext`
+
+    const localGitResult = {
+      repoId: TWIN_REPO_ID,
+      authoritative: true,
+      source: 'git' as const,
+      worktrees: [
+        detected({
+          id: LOCAL_WT_ID,
+          repoId: TWIN_REPO_ID,
+          path: '/workspaces/local-orca',
+          hostId: 'local',
+          isMainWorktree: false,
+          ownership: 'orca-managed'
+        })
+      ]
+    }
+    const remoteFallbackResult = {
+      repoId: TWIN_REPO_ID,
+      authoritative: true,
+      source: 'session-fallback' as const,
+      worktrees: [
+        detected({
+          id: LEGACY_EXT_WT_ID,
+          repoId: TWIN_REPO_ID,
+          path: '/external/remote-ext',
+          hostId: 'runtime:legacy-box',
+          runtimeOwnerEnvironmentId: 'legacy-box',
+          isMainWorktree: false,
+          ownership: 'orca-managed'
+        })
+      ]
+    }
+
+    const assertEligibility = (
+      mergedDetected: ReturnType<typeof mergeDetectedWorktreesForHost>
+    ): void => {
+      store.setState(store.getInitialState(), true)
+      store.setState({
+        workspaceSessionReady: true,
+        settings: { ...getDefaultSettings('/tmp'), autoPinWorktreeChatTabs: true },
+        repos: [
+          { ...GIT_REPO, id: TWIN_REPO_ID, executionHostId: 'local' },
+          { ...GIT_REPO, id: TWIN_REPO_ID, executionHostId: 'runtime:legacy-box' }
+        ],
+        worktreesByRepo: {
+          [TWIN_REPO_ID]: mergedDetected.worktrees
+        },
+        detectedWorktreesByRepo: {
+          [TWIN_REPO_ID]: mergedDetected
+        }
+      })
+
+      expect(isOrcaCreatedGitWorktree(store.getState(), LOCAL_WT_ID, 'local')).toBe(true)
+      expect(
+        isOrcaCreatedGitWorktree(store.getState(), LEGACY_EXT_WT_ID, 'runtime:legacy-box')
+      ).toBe(false)
+    }
+
+    // Order 1: authoritative git refresh first, then legacy session-fallback refresh overwrites repo source.
+    const gitFirst = mergeDetectedWorktreesForHost(undefined, localGitResult, 'local', {})
+    const gitThenFallback = mergeDetectedWorktreesForHost(
+      gitFirst,
+      remoteFallbackResult,
+      'runtime:legacy-box',
+      {}
+    )
+    expect(gitThenFallback.source).toBe('session-fallback')
+    assertEligibility(gitThenFallback)
+
+    // Order 2: legacy session-fallback refresh first, then authoritative git refresh overwrites repo source.
+    const fallbackFirst = mergeDetectedWorktreesForHost(
+      undefined,
+      remoteFallbackResult,
+      'runtime:legacy-box',
+      {}
+    )
+    const fallbackThenGit = mergeDetectedWorktreesForHost(
+      fallbackFirst,
+      localGitResult,
+      'local',
+      {}
+    )
+    expect(fallbackThenGit.source).toBe('git')
+    assertEligibility(fallbackThenGit)
   })
 })
