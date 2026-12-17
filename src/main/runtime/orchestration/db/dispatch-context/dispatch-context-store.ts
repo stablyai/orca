@@ -161,6 +161,20 @@ export function getDispatchContextById(
   return row
 }
 
+/** The newest Dispatch that created a structured worker session. */
+export function getDispatchContextForAssigneeSession(
+  this: OrchestrationDb,
+  sessionId: string
+): DispatchContextRow | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type.
+  return this.db
+    .prepare(
+      `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
+       WHERE assignee_orca_session_id = ? ORDER BY rowid DESC LIMIT 1`
+    )
+    .get(sessionId) as DispatchContextRow | undefined
+}
+
 /** The newest Dispatches a chat created, by the Orca session id it is addressed by. */
 export function listDispatchIdsCreatedBySession(
   this: OrchestrationDb,
@@ -261,6 +275,7 @@ export type DispatchContextStoreMethods = {
   createDispatchContext: typeof createDispatchContext
   getDispatchContext: typeof getDispatchContext
   getDispatchContextById: typeof getDispatchContextById
+  getDispatchContextForAssigneeSession: typeof getDispatchContextForAssigneeSession
   listDispatchIdsCreatedBySession: typeof listDispatchIdsCreatedBySession
   listDispatchesCreatedByAny: typeof listDispatchesCreatedByAny
   listDispatchLinksCreatedByAny: typeof listDispatchLinksCreatedByAny
@@ -272,6 +287,7 @@ export function attachDispatchContextStore(ctor: { prototype: object }): void {
     createDispatchContext,
     getDispatchContext,
     getDispatchContextById,
+    getDispatchContextForAssigneeSession,
     listDispatchIdsCreatedBySession,
     listDispatchesCreatedByAny,
     listDispatchLinksCreatedByAny,
