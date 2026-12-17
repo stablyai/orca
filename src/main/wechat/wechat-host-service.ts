@@ -153,15 +153,18 @@ export class WechatHostService {
     if (this.closed || !this.isEnabled()) {
       return false
     }
+    // Revalidate the saved binding: a concurrent Disconnect can revoke the link between the
+    // retry's snapshot read and this reconnect, and a revoked account must not come back live.
+    const record = this.deps.getBots().find((b) => b.id === credential.botId)
+    if (!(record?.wechatBots ?? []).some((wx) => wx.wechatBotId === credential.wechatBotId)) {
+      return false
+    }
     this.clearRetryTimer(credential.wechatBotId)
     // A re-setup with the same account id replaces the poller; stop the old loop first so it
     // does not keep running behind the replacement.
     this.pollers.get(credential.wechatBotId)?.stop()
     this.botsCache.set(credential.wechatBotId, credential)
-    const client = new WechatApiClient({
-      token: credential.token,
-      baseUrl: credential.baseUrl
-    })
+    const client = new WechatApiClient({ token: credential.token, baseUrl: credential.baseUrl })
     this.clients.set(credential.wechatBotId, client)
     this.bridge.startWatching()
     const poller = new WechatPoller({
@@ -238,6 +241,16 @@ export class WechatHostService {
     contextToken?: string
   ): Promise<WechatSendResult> {
     return this.sender.sendText(wechatBotId, toUserId, text, contextToken)
+  }
+
+  /** An administrative text send to the configured owner, resolved from the live binding so the
+   *  recipient and the client come from one coherent view. */
+  sendOwnerTextMessage(
+    wechatBotId: string,
+    text: string,
+    contextToken?: string
+  ): Promise<WechatSendResult> {
+    return this.sender.sendText(wechatBotId, this.peerUserIdOf(wechatBotId), text, contextToken)
   }
 
   sendImageMessage(

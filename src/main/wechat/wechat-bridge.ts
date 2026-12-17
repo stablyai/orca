@@ -134,7 +134,7 @@ export class WechatBridge {
       asker,
       reply
     })
-    this.sendReceipt(app.wechatBotId, message.fromUserId, message.contextToken, delivery)
+    this.sendReceipt(client, message.fromUserId, message.contextToken, delivery)
     if (delivery.outcome === 'refused') {
       console.warn('[wechat] conversation start refused', {
         wechatBotId: app.wechatBotId,
@@ -156,6 +156,14 @@ export class WechatBridge {
       }
       for (const trigger of automation.on ?? []) {
         if (!isWechatTrigger(trigger) || trigger.event !== 'message') {
+          continue
+        }
+        // The wechat.message feature is owner-triggered: a member's message only runs a rule
+        // that names that sender explicitly.
+        if (
+          routed.role !== 'owner' &&
+          !(trigger.from?.length && trigger.from.includes(routed.message.fromUserId))
+        ) {
           continue
         }
         if (trigger.from?.length && !trigger.from.includes(routed.message.fromUserId)) {
@@ -180,22 +188,18 @@ export class WechatBridge {
   /** An immediate "got it" for the owner: the turn that answers can run long, and silence reads as
    *  a dead bot. Best-effort: a receipt that fails never blocks or repeats the answer. */
   private sendReceipt(
-    wechatBotId: string,
+    client: WechatApiClient | null,
     fromUserId: string,
     contextToken: string | undefined,
     delivery: { outcome: string }
   ): void {
-    if (delivery.outcome === 'refused') {
-      return
-    }
-    const client = this.deps.getClient(wechatBotId)
-    if (!client) {
+    if (delivery.outcome === 'refused' || !client) {
       return
     }
     void client
       .sendMessage(fromUserId, WECHAT_INBOUND_RECEIPT_TEXT, contextToken)
       .catch((error: unknown) => {
-        console.warn('[wechat] receipt send failed', { wechatBotId, error })
+        console.warn('[wechat] receipt send failed', { error })
       })
   }
 }

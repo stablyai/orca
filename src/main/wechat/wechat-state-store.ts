@@ -40,6 +40,9 @@ export class WechatStateStore {
   private loaded: Promise<void> | null = null
   private persist: Promise<void> = Promise.resolve()
   private closed = false
+  /** The newest persist chain per state file. A replacement store on the same path awaits it in
+   *  load(), so a disable/re-enable never reads a cursor the outgoing store has not written yet. */
+  private static readonly drains = new Map<string, Promise<void>>()
 
   constructor(filePath: string = defaultWechatStatePath()) {
     this.filePath = filePath
@@ -50,7 +53,13 @@ export class WechatStateStore {
   }
 
   load(): Promise<void> {
-    this.loaded ??= this.loadFromDisk().catch((error: unknown) => {
+    this.loaded ??= (async () => {
+      const previous = WechatStateStore.drains.get(this.filePath)
+      if (previous) {
+        await previous
+      }
+      await this.loadFromDisk()
+    })().catch((error: unknown) => {
       this.loaded = null
       throw error
     })
@@ -184,5 +193,6 @@ export class WechatStateStore {
         console.warn('[wechat] state persist failed', error)
       }
     })
+    WechatStateStore.drains.set(this.filePath, this.persist)
   }
 }

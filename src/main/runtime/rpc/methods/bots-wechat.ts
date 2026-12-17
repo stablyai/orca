@@ -164,9 +164,8 @@ export const BOT_WECHAT_METHODS = [
             if (!params.text) {
               return fail('text_required')
             }
-            const result = await host.sendTextMessage(
+            const result = await host.sendOwnerTextMessage(
               params.wechatBotId,
-              (await host.credentialStore.getBot(params.wechatBotId))?.ownerUserId ?? '',
               params.text,
               params.contextToken
             )
