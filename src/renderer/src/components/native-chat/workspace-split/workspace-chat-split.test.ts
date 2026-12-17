@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import {
+  forgetWorktreeSleepIntent,
+  hasWorktreeSleepIntent,
+  markWorktreeSleepIntent
+} from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import type { AppState } from '@/store/types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { removeWorkspaceChatSplitPane } from './workspace-chat-split-actions'
 import {
   createWorkspaceChatSplitSelector,
   selectedWorkspaceChat,
+  useWorkspaceChatSplitStore,
   type WorkspaceChatSplit
 } from './workspace-chat-split'
 
@@ -81,6 +89,28 @@ describe('workspace chat split ownership', () => {
     state.activeWorkspaceExecutionHostId = 'runtime:other'
     expect(selectedWorkspaceChat(state, 'first')).toBeNull()
     expect(selectedWorkspaceChat(state, 'folder:second')).toEqual(split.panes[1])
+  })
+
+  it('keeps the next workspace asleep until it is explicitly opened', () => {
+    const previous = useAppStore.getState()
+    const previousSplit = useWorkspaceChatSplitStore.getState()
+    const target = 'folder:second'
+    const state = makeState()
+    state.folderWorkspaces = [makeFolderWorkspace({ id: 'second', executionHostId: 'local' })]
+    useAppStore.setState(state, true)
+    useWorkspaceChatSplitStore.setState({ split })
+    markWorktreeSleepIntent(target)
+    try {
+      removeWorkspaceChatSplitPane(createWorkspaceChatSplitSelector(split)(state)![0]!)
+      expect(useAppStore.getState().activeWorktreeId).toBe(target)
+      expect(hasWorktreeSleepIntent(target)).toBe(true)
+      useAppStore.getState().setActiveFolderWorkspace('second', 'local')
+      expect(hasWorktreeSleepIntent(target)).toBe(false)
+    } finally {
+      forgetWorktreeSleepIntent(target)
+      useWorkspaceChatSplitStore.setState(previousSplit)
+      useAppStore.setState(previous, true)
+    }
   })
 
   it('never replaces a pinned chat with a newly selected tab or a different host', () => {
