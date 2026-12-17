@@ -173,7 +173,8 @@ async function restore(store: Store, batch: Batch): Promise<void> {
 async function initialize(
   store: Store,
   directory: string,
-  committed: (bot: string) => string | undefined = () => undefined
+  committed: (bot: string) => string | undefined = () => undefined,
+  publish?: (sessionId: string) => void
 ) {
   const file = join(directory, 'bot-provider-switch.json')
   const raw = await readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
@@ -188,7 +189,7 @@ async function initialize(
     const saved = committed(batch.bot) === batch.id
     const recovery = ownBatch(store, slot, batch)
     // Known sessions remain fenced by the pending batch; unrelated chats may start.
-    await recovery.finish(saved).catch(() => {
+    await recovery.finish(saved, publish).catch(() => {
       if (slot.pending) {
         slot.pending.waiting = true
         retryWhileWaiting(slot.pending)

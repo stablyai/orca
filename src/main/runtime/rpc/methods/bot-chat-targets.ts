@@ -45,6 +45,10 @@ export const BOT_CHAT_TARGETS = defineMethod({
     if (!change) {
       return { chats: targets(ctx) }
     }
+    // The switch journal needs a durable directory rename, unavailable via Node on Windows.
+    if (change.scope === 'bot' && process.platform === 'win32') {
+      return { id: change.sessionId, status: 'unsupported' }
+    }
     // Local CLI transport also carries agent and trusted worker requests. A revision is not consent.
     if (ctx.caller.kind === 'local-cli') {
       const wholeBot = change.scope === 'bot'

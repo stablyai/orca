@@ -305,13 +305,19 @@ describe('staged target selection for non-composer wakes', () => {
     await current.crashRestartHostFromDisk()
     const retired = join(current.root, 'bot-provider-switch.json.retired')
     await mkdir(retired)
-    await openBotSwitchJournal(current.store, current.root)
+    const published: string[] = []
+    await openBotSwitchJournal(current.store, current.root, undefined, (id) => {
+      current.host.publishBotSwitchStatus(id)
+      published.push(id)
+    })
+    published.length = 0
     expect(enterBotChat(current.store, SESSION)).toBeNull()
     const leave = enterBotChat(current.store, 'independent')
     expect(leave).toBeTypeOf('function')
     leave?.()
     await rm(retired, { recursive: true })
     await waitForBotSwitch(current.store, SESSION)
+    expect(published).toContain(SESSION)
     expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
     expect((await stageTarget(current, AGY_PICK)).ok).toBe(true)
   })

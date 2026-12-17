@@ -322,9 +322,9 @@ async function install(
     stopAgentSessionAttachments = attachments.stopAgentSessionAttachments
     assertInstalling(signal)
     attempt.stage = 'recovering bot provider switches'
-    const { openBotSwitchJournal } = await import('../../../bots/bot-switch-journal')
+    const { recoverBotSwitch } = await import('./bot-switch-recovery')
     assertInstalling(signal)
-    await openBotSwitchJournal(recordStore.store, stateDirectory, deps.botSwitchCommit)
+    await recoverBotSwitch(recordStore.store, stateDirectory, deps.botSwitchCommit)
     assertInstalling(signal)
     attempt.stage = 'installing chat host'
     return await installOnJournal({ ...deps, logger }, recordStore, catalogOwner)

@@ -50,7 +50,8 @@ versions need separate compatibility testing.
 When the journal identifies the affected sessions, the host keeps those sessions
 on hold while it retries recovery. Other chats can start. Repair storage or
 directory permissions if the hold persists. On Windows, Node cannot flush a
-directory handle, so a power loss can still lose the rename.
+directory handle. Whole-bot switching is unavailable there. Individual chat
+switches remain available, and existing journals are still read for recovery.
 
 If the host cannot read or validate `bot-provider-switch.json`, it cannot safely
 identify the affected sessions. Stop the host, preserve a copy of the profile,

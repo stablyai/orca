@@ -1,3 +1,4 @@
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import React from 'react'
 import {
   AppWindow,
@@ -218,7 +219,7 @@ export function BotRowMenuItems({
   }
   return (
     <>
-      {onSwitch && bot.hostId === LOCAL_EXECUTION_HOST_ID && (
+      {onSwitch && bot.hostId === LOCAL_EXECUTION_HOST_ID && !isWindowsDesktopClient() && (
         <ContextMenuItem disabled={offline || bot.paused} onSelect={onSwitch}>
           <ArrowLeftRight className="size-3.5" />
           {t('bots.row.switchProvider', 'Switch provider…')}
