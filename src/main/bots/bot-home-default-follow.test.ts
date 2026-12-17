@@ -606,27 +606,20 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
 
     await env.bots.update('bot-1', { agent: 'codex' })
 
-    // Teammate Home and side chat never derive a default switch.
-    expect(
-      env.wiring.resolveDefaultTargetSelection(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow record for resolver unit check.
-        { sessionId: 'alice-home', provider: 'claude', location: { workspaceId } } as never
-      )
-    ).toBeUndefined()
-    expect(
-      env.wiring.resolveDefaultTargetSelection(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow record for resolver unit check.
-        { sessionId: 'owner-side-chat', provider: 'claude', location: { workspaceId } } as never
-      )
-    ).toBeUndefined()
-
-    // Ambiguous legacy manual pick (chatAgent='claude', live provider='gemini', bot.agent='codex') is preserved.
-    expect(
-      env.wiring.resolveDefaultTargetSelection(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow record for resolver unit check.
-        { sessionId: 'owner-home', provider: 'gemini', location: { workspaceId } } as never
-      )
-    ).toBeUndefined()
+    // Active overrides, teammate Homes, side chats and ambiguous legacy picks stay put.
+    for (const pick of [
+      { sessionId: 'owner-home', provider: 'claude', botChatOverride: true },
+      { sessionId: 'alice-home', provider: 'claude' },
+      { sessionId: 'owner-side-chat', provider: 'claude' },
+      { sessionId: 'owner-home', provider: 'gemini' }
+    ]) {
+      expect(
+        env.wiring.resolveDefaultTargetSelection(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow record for resolver unit check.
+          { ...pick, location: { workspaceId } } as never
+        )
+      ).toBeUndefined()
+    }
 
     // Recheck after account lookup: if bot.agent reverts back to claude while codex lookup is in flight, stay on claude.
     let releaseLookup!: () => void

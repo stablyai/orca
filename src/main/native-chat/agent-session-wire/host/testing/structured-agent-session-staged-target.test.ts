@@ -214,6 +214,8 @@ describe('staged target selection for non-composer wakes', () => {
         ).ok
       ).toBe(true)
       await eventually(() => expect(sources).toEqual(['bot-chat-only']))
+      await current.crashRestartHostFromDisk()
+      expect(current.store.getRecord(SESSION)?.botChatOverride).toBe(true)
     }
   )
 

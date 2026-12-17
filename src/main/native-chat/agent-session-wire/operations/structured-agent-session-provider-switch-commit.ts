@@ -198,6 +198,7 @@ export async function commitProviderSwitchOnRecord(
   const updated = await context.deps.store.updateRecord(sessionId, {
     kind: 'commit-provider-switch',
     commit: {
+      ...(target.source === 'bot-chat-only' ? { botChatOverride: true } : {}),
       provider: target.provider,
       accountHome: target.accountHome,
       options: target.options,

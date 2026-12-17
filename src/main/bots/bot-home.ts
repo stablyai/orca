@@ -1,6 +1,7 @@
 // A bot's home folder: what it is (SOUL.md), what it remembers (MEMORY.md, memory/) and the files that point its agent at both.
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { syncSwitchDirectory } from './bot-switch-directory'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -215,6 +216,9 @@ export async function writeBotHome(
         ? fs.replaceBytes(path, Buffer.from(file.text))
         : fs.writeText(path, file.text))
     }
+  }
+  if (atomicGenerated) {
+    await syncSwitchDirectory(join(folder, 'bot.json'))
   }
 }
 

@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import type { BotLaunch } from '../../shared/bots/bot-launch'
@@ -111,7 +112,14 @@ export async function saveBotHomeChange(
   }
   const agentChanged = of === 'owner' && agent !== undefined && agent !== bot.agent
   const launchChanged = of === 'owner' && launch !== undefined
-  const home = agentChanged || launchChanged ? await readBotHomePicture(deps, bot) : null
+  const home =
+    agentChanged || launchChanged || switchCommit ? await readBotHomePicture(deps, bot) : null
+  if (switchCommit && !home?.known) {
+    const manifest = join(botHomeFolder(bot, deps.botsRoot()), 'bot.json')
+    if (!(await deps.filesystem.fileMissing(manifest))) {
+      throw new Error('bot_home_unverified')
+    }
+  }
   const base = home ? home.bot : bot
   let updatedBot = agentChanged
     ? botOnSetup(withUnrecordedBotHomeAgents(base, base.agent), {

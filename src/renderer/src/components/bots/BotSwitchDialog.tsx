@@ -87,6 +87,7 @@ export function BotSwitchDialog({
     (agent) => agent !== bot.agent || rows?.some((c) => c.current.agent !== agent)
   )
   function refresh() {
+    void menu.refreshInventory?.().catch(() => fail(true))
     fail(false)
     setRows(undefined)
     setPick(undefined)
@@ -94,7 +95,14 @@ export function BotSwitchDialog({
   }
   const pick = selected ?? setup
   const settled = menu.model.state === 'settled'
-  const ready = settled && target && !busy && choices.includes(pick.agent) && !saving && !error
+  const ready =
+    settled &&
+    target &&
+    !busy &&
+    choices.includes(pick.agent) &&
+    !saving &&
+    !error &&
+    !menu.detectionFailed
   async function apply(): Promise<void> {
     if (!ready || !target) {
       return
@@ -180,13 +188,18 @@ export function BotSwitchDialog({
             )}
           </DialogDescription>
         </DialogHeader>
-        {error ? (
+        {error || menu.detectionFailed ? (
           <>
             <p className="text-sm text-destructive">
-              {t(
-                'bots.row.switchFailed',
-                'Could not confirm the switch. Check the chats and try again.'
-              )}
+              {menu.detectionFailed
+                ? t(
+                    'components.agentSessionContinuation.detectionFailed',
+                    'Could not detect Agents on this workspace host.'
+                  )
+                : t(
+                    'bots.row.switchFailed',
+                    'Could not confirm the switch. Check the chats and try again.'
+                  )}
             </p>
             <Button variant="outline" onClick={refresh}>
               {t('bots.chats.searchRetry', 'Try again')}

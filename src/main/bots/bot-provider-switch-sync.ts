@@ -89,6 +89,7 @@ export function createBotDefaultTargetResolver(
     const bot = deps.botOfRecord(record)
     if (
       !bot ||
+      record.botChatOverride ||
       bot.chatAgent === undefined ||
       bot.chatAgent !== record.provider ||
       bot.chatAgent === bot.agent

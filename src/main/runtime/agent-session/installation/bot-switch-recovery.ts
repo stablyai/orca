@@ -3,6 +3,7 @@ import {
   writeFileDurableIfCurrent
 } from '../../../filesystem/durable-file-write'
 import type { Bot } from '../../../../shared/bot-types'
+import { syncSwitchDirectory } from '../../../bots/bot-switch-directory'
 import { join } from 'node:path'
 import {
   botHomeFolder,
@@ -69,7 +70,8 @@ export function reconcileSwitchHome(
       throw new Error('bot_folder_not_owned')
     }
     if ('agent' in data && data.agent === bot.agent) {
-      return
+      // A previous attempt may have renamed the file but failed the barrier.
+      return syncSwitchDirectory(path)
     }
     // Preserve avatar revisions ahead of the store. Never truncate the only
     // readable copy: a failed write must leave a complete file for the retry.
@@ -83,5 +85,6 @@ export function reconcileSwitchHome(
     if (!published) {
       throw new Error('bot_home_changed')
     }
+    await syncSwitchDirectory(path)
   })
 }

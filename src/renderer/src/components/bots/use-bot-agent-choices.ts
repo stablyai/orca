@@ -1,3 +1,4 @@
+import { appStoreActions } from '@/store/actions'
 import { useMemo } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -13,6 +14,8 @@ import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 
 export type BotAgentMenu = {
   model: NewTabAgentMenuModel
+  detectionFailed?: boolean
+  refreshInventory?: () => Promise<unknown>
   choices: BotAgent[]
   /** The agent a new bot starts on among those it can start there without installing them first
    *  (`readyBotDefaultAgent`); while the menu loads, the host's default as known so far, so New bot
@@ -38,13 +41,26 @@ export function useBotAgentMenu(
       ? { kind: 'runtime', environmentId: target.environmentId }
       : target
   }, [hostId])
-  const { model, preferences } = useAgentMenuObservation(home, open, detection, {
+  const {
+    model,
+    preferences,
+    detection: inventory
+  } = useAgentMenuObservation(home, open, detection, {
     offerAgentSetup: true,
     includeChatOnlyInstalled: true
   })
+  // A failed local probe publishes an empty list, while detectionFailed
+  // covers remote targets that never returned a list.
+  // The menu observation above already subscribes to probe results and refresh state.
+  const localFailed =
+    open &&
+    detection.kind === 'local' &&
+    appStoreActions.readLocalAgentInventory(detection.worktreeId).state === 'failed'
   const hostDefault = preferences.defaultTuiAgent
   return {
     model,
+    detectionFailed: inventory.detectionFailed || localFailed,
+    refreshInventory: inventory.refresh,
     choices: botAgentChoices(model, current, installedOnly),
     defaultAgent:
       model.state === 'settled'

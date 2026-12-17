@@ -7,6 +7,12 @@ marked submission in the chat. Emptying the queue cannot make that history reada
 1. In the newer build, let active switches and recovery finish. Resolve pending
    Home picks and queued sends, then quit all hosts using the profile. If recovery
    is stuck, stay on the newer build. Keep an untouched backup of the stopped profile.
+   Before opening the older build, verify that the session state directory
+   contains no `bot-provider-switch.json`, even after a successful switch.
+   Failed cleanup can leave a committed journal. An older save can drop the
+   commit marker and cause a later restart to undo the staged selections.
+   Restart the newer host to finish cleanup, stop it and verify absence again.
+   If the journal remains, do not downgrade or delete it.
 2. Build the older application with the reader and handoff fixes below. Use a clean,
    disposable source checkout of the older revision with the switch branch available
    locally. Install dependencies per the [development guide](../development.md).
@@ -50,6 +56,15 @@ versions need separate compatibility testing.
 On restart, the host reconciles the provider in an existing Home’s `bot.json`
 with the saved bot before retiring the journal. A mismatched bot ID or failed
 write keeps recovery pending. Other metadata stays intact.
+
+For a Home identity mismatch, stop all hosts and preserve the entire profile.
+Compare the journal's `bot` with the saved bot ID, locate that record's
+`folder` under the profile's bots root and check the `id` in its `bot.json`.
+If these disagree, do not edit IDs or copy a different bot's manifest.
+Restore the entire profile from one known matching snapshot in isolation.
+Verify the IDs, Home provider and chat selections there with the newer build
+before resuming. Without a matching snapshot, keep the original stopped for
+manual recovery.
 
 When the journal identifies the affected sessions, the host keeps those sessions
 on hold while it retries recovery. Other chats can start. Repair storage or

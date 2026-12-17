@@ -55,6 +55,8 @@ export type AgentSessionProviderSwitchFields = {
   providerSwitchDivider?: AgentSessionHarnessSwitchRow
   /** Passive next-turn agent pick staged from the composer; inherited by non-composer wakes. */
   stagedTargetSelection?: StructuredAgentSessionTargetSelection
+  /** Keep targetless connector turns on the committed conversation override. */
+  botChatOverride?: true
 }
 
 /** Each committed switch owns one divider row, named by its fence, so repair is idempotent. */
@@ -191,6 +193,7 @@ export function hasValidOptionalProviderSwitchFields(record: {
   providerSwitchedAtFence?: unknown
   providerSwitchDivider?: unknown
   stagedTargetSelection?: unknown
+  botChatOverride?: unknown
 }): boolean {
   return (
     (record.providerSwitchDivider === undefined ||
@@ -201,6 +204,7 @@ export function hasValidOptionalProviderSwitchFields(record: {
       (typeof record.providerSwitchedAtFence === 'number' &&
         Number.isSafeInteger(record.providerSwitchedAtFence) &&
         record.providerSwitchedAtFence > 0)) &&
+    (record.botChatOverride === undefined || record.botChatOverride === true) &&
     (record.stagedTargetSelection === undefined ||
       isStructuredAgentSessionTargetSelection(record.stagedTargetSelection))
   )

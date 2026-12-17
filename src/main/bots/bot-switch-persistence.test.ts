@@ -59,6 +59,10 @@ it('rejects a newly paused bot and distinguishes a failed rollback from a durabl
     current.paused = false
     const metadata = join(root, initial.id, 'bot.json')
     const original = await readFile(metadata, 'utf8')
+    await expect(save({ ...localBotHomeFilesystem, readText: async () => null })).rejects.toThrow(
+      'bot_home_unverified'
+    )
+    expect(persisted.providerSwitchCommit).toBeUndefined()
     await expect(
       save({
         ...localBotHomeFilesystem,

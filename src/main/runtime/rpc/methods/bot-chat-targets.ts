@@ -68,14 +68,13 @@ export const BOT_CHAT_TARGETS = defineMethod({
       }
     }
     // Both paths re-read and validate the revision after the owner decides.
-    if (change.scope !== 'bot') {
-      return stageOne(ctx, change)
-    }
-    const home = targets(ctx, change.sessionId).find((row) => row.scope === 'home')
-    if (!home) {
+    const seat = targets(ctx, change.sessionId).find((row) => row.id === change.sessionId)
+    if (!seat || (change.scope === 'bot' && seat.scope !== 'home')) {
       return { id: change.sessionId, status: 'stale' }
     }
-    return coordination.withBotDefaults(ctx.runtime.bots, [home.bot], () => switchBot(ctx, change))
+    return coordination.withBotDefaults(ctx.runtime.bots, [seat.bot], () =>
+      change.scope === 'bot' ? switchBot(ctx, change) : stageOne(ctx, change)
+    )
   }
 })
 type Change = NonNullable<ReturnType<typeof BotChatTargets.parse>['change']>
@@ -100,11 +99,8 @@ async function switchBot(ctx: RpcContext, change: Change) {
   }
   const bot = ctx.runtime.bots.list().find((b) => b.id === home.bot)
   const homeId = bot?.chatSessionId
-  if (!bot || !homeId) {
-    return result('stale')
-  }
   const store = readAgentSessionRecordStore()
-  if (!store) {
+  if (!bot || !homeId || !store) {
     return result('stale')
   }
   const entries = rows.map((row) => {
@@ -215,6 +211,9 @@ async function switchBot(ctx: RpcContext, change: Change) {
     committed = ctx.runtime.bots
       .list()
       .some((b) => b.id === bot.id && b.providerSwitchCommit === owner)
+    if (committed) {
+      return { ...result('applied'), retainedOptions }
+    }
     return result(error instanceof StaleBotSetupError ? 'stale' : 'unknown')
   })
   if (outcome.status === 'recovery-required') {
