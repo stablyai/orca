@@ -4,6 +4,7 @@ import type { MarkdownPreviewDocument } from './markdown-preview-document-types'
 
 type ReadyDocumentState = {
   content: string
+  nativeChatFileLinks: boolean
   status: 'ready'
   revision: number
   document: MarkdownPreviewDocument
@@ -17,7 +18,8 @@ type DocumentState =
 export function useMarkdownPreviewDocument(
   content: string,
   enabled: boolean,
-  beforeSwap?: () => void
+  beforeSwap?: () => void,
+  nativeChatFileLinks = false
 ) {
   const [state, setState] = useState<DocumentState>({ content, status: 'loading' })
   const [refreshFailure, setRefreshFailure] = useState<{ content: string; message: string } | null>(
@@ -58,7 +60,10 @@ export function useMarkdownPreviewDocument(
       displayed.current = null
       return cleanup
     }
-    if (displayed.current?.content === content) {
+    if (
+      displayed.current?.content === content &&
+      displayed.current.nativeChatFileLinks === nativeChatFileLinks
+    ) {
       return cleanup
     }
     const fail = (error: Error): void => {
@@ -86,12 +91,13 @@ export function useMarkdownPreviewDocument(
       }
       const loadingClient = client
       void loadingClient
-        .request({ type: 'load', content })
+        .request({ type: 'load', content, nativeChatFileLinks })
         .then((result) => {
           if (active && result.type === 'loaded') {
             const previous = displayed.current
             const ready: ReadyDocumentState = {
               content,
+              nativeChatFileLinks,
               status: 'ready',
               revision: ++revision.current,
               document: result.document,
@@ -116,7 +122,7 @@ export function useMarkdownPreviewDocument(
       load()
     }
     return cleanup
-  }, [content, enabled, beforeSwap])
+  }, [content, enabled, beforeSwap, nativeChatFileLinks])
 
   const visibleState =
     enabled &&

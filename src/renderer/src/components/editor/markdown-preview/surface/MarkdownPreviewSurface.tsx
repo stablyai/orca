@@ -39,6 +39,7 @@ export function MarkdownPreviewSurface({
   viewport,
   reviewActions,
   components,
+  nativeChatFileLinks,
   filePath,
   showTableOfContents,
   onCloseTableOfContents
@@ -52,6 +53,7 @@ export function MarkdownPreviewSurface({
   viewport: MarkdownPreviewViewport
   reviewActions: MarkdownPreviewReviewActions
   components: Components
+  nativeChatFileLinks: boolean
   filePath: string
   showTableOfContents: boolean
   onCloseTableOfContents?: () => void
@@ -238,7 +240,11 @@ export function MarkdownPreviewSurface({
               )}
             </>
           ) : (
-            <MarkdownPreviewBody content={renderedContent} components={components} />
+            <MarkdownPreviewBody
+              content={renderedContent}
+              components={components}
+              nativeChatFileLinks={nativeChatFileLinks}
+            />
           )}
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { canOpenAgentReplyInLayout } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
@@ -17,15 +18,20 @@ export function useOpenNativeChatReply(
 ): ((reply: NativeChatMessage) => void) | undefined {
   const t = useTranslate()
   const openReply = useLatestHandler((reply: NativeChatMessage) => {
-    if (!workspaceId) {
+    if (!workspaceId || !linkContext) {
       return
     }
     const markdown = nativeChatReplyMarkdown(reply)
     if (!markdown) {
       return
     }
-    const environmentId = runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), workspaceId)
-    if (!canOpenAgentReplyInLayout(environmentId, workspaceId)) {
+    const state = useAppStore.getState()
+    const environmentId = runtimeEnvironmentIdUnlessTwin(state, workspaceId)
+    const status = environmentId
+      ? lastVerifiedRuntimeStatus(state.runtimeStatusByEnvironmentId.get(environmentId))
+      : undefined
+    const capabilities = status ? (status.capabilities ?? []) : undefined
+    if (!canOpenAgentReplyInLayout(environmentId, workspaceId, capabilities)) {
       toast.info(
         t(
           'components.native-chat.agentReplyTab.upgradeHost',
@@ -44,10 +50,10 @@ export function useOpenNativeChatReply(
         mode: 'agent-reply',
         readOnly: true,
         agentReplyMarkdown: markdown,
-        agentReplyLinkContext: linkContext ?? null
+        agentReplyLinkContext: linkContext
       },
       { preview: false, reopenId: filePath }
     )
   })
-  return workspaceId ? openReply : undefined
+  return workspaceId && linkContext ? openReply : undefined
 }

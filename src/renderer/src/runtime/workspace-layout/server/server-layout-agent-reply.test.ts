@@ -31,6 +31,12 @@ it('allows replies on local layouts and requires reply-view support from the own
     expect(canOpenAgentReplyInLayout(environmentId, 'older')).toBe(false)
     expect(canOpenAgentReplyInLayout(environmentId, 'current')).toBe(true)
     expect(canOpenAgentReplyInLayout(environmentId, 'local-projection')).toBe(true)
+    expect(
+      canOpenAgentReplyInLayout(environmentId, 'local-projection', ['layout.intents.v1'])
+    ).toBe(false)
+    expect(
+      canOpenAgentReplyInLayout(environmentId, 'local-projection', ['layout.agentReply.v1'])
+    ).toBe(true)
     expect(canOpenAgentReplyInLayout(null, 'older')).toBe(true)
   } finally {
     stop()

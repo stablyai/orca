@@ -75,7 +75,7 @@ export class MarkdownPreviewDocumentEngine {
   private searchIndexFailed = false
   private searchRevision = 0
 
-  load(content: string) {
+  load(content: string, nativeChatFileLinks = false) {
     this.searchRevision += 1
     this.tree = null
     this.cache.clear()
@@ -86,7 +86,7 @@ export class MarkdownPreviewDocumentEngine {
     if (isClipboardTextByteLengthOverLimit(content, LARGE_MARKDOWN_PREVIEW_MAX_BYTES)) {
       throw new Error('Document exceeds the preview size limit.')
     }
-    const { tree, document } = parseMarkdownPreviewDocument(content)
+    const { tree, document } = parseMarkdownPreviewDocument(content, nativeChatFileLinks)
     this.tree = tree
     return document
   }

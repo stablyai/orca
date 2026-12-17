@@ -1,3 +1,4 @@
+import { remarkNativeChatFileDestinations } from '../../../native-chat/markdown/native-chat-markdown-file-destinations'
 import type { Options as ReactMarkdownOptions } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
@@ -152,6 +153,10 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkMath,
   remarkLocalFileLinks,
   remarkMarkdownDocLinks
+]
+export const NATIVE_CHAT_MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
+  [remarkNativeChatFileDestinations, { previewLinkedImages: false }],
+  ...MARKDOWN_REMARK_PLUGINS
 ]
 export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   [rehypeSanitize, markdownPreviewSanitizeSchema],

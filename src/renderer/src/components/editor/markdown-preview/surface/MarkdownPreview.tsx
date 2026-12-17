@@ -24,6 +24,7 @@ const EMPTY_MARKDOWN_DOCUMENTS: MarkdownDocument[] = []
 export default function MarkdownPreview({
   content,
   disableImages = false,
+  nativeChatFileLinks = false,
   linkClickOverride,
   filePath,
   sourceFileId = null,
@@ -61,7 +62,8 @@ export default function MarkdownPreview({
   const documentState = useMarkdownPreviewDocument(
     foundation.renderedContent,
     largePreview,
-    recordBeforeSwap
+    recordBeforeSwap,
+    nativeChatFileLinks
   )
   const annotationsEnabled = markdownAnnotationsEnabled && !documentState.refreshing
   const largeDocument = documentState.status === 'ready' ? documentState.document : null
@@ -114,6 +116,7 @@ export default function MarkdownPreview({
           viewport={viewport}
           reviewActions={reviewActions}
           components={components}
+          nativeChatFileLinks={nativeChatFileLinks}
           filePath={filePath}
           showTableOfContents={showTableOfContents}
           onCloseTableOfContents={onCloseTableOfContents}

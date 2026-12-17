@@ -2,7 +2,11 @@ import { memo, useSyncExternalStore } from 'react'
 import 'katex/dist/katex.min.css'
 import '@/assets/markdown-preview.css'
 import Markdown, { type Components } from 'react-markdown'
-import { MARKDOWN_REMARK_PLUGINS, MARKDOWN_REHYPE_PLUGINS } from './markdown-preview-plugins'
+import {
+  MARKDOWN_REMARK_PLUGINS,
+  MARKDOWN_REHYPE_PLUGINS,
+  NATIVE_CHAT_MARKDOWN_REMARK_PLUGINS
+} from './markdown-preview-plugins'
 import { markdownPreviewUrlTransform } from '../links/markdown-preview-url-transform'
 import {
   isPierreHighlightsReady,
@@ -19,9 +23,11 @@ const MAY_HAVE_HIGHLIGHTABLE_CODE = /(?:`{3}|~{3})[ \t]*[^\s`~]|<pre\b/i
 // Why: find-state renders must not rebuild the full remark/rehype pipeline.
 export const MarkdownPreviewBody = memo(function MarkdownPreviewBody({
   content,
+  nativeChatFileLinks = false,
   components
 }: {
   content: string
+  nativeChatFileLinks?: boolean
   components: Components
 }) {
   const waitForHighlights = !isPierreHighlightsReady() && MAY_HAVE_HIGHLIGHTABLE_CODE.test(content)
@@ -34,7 +40,9 @@ export const MarkdownPreviewBody = memo(function MarkdownPreviewBody({
     <Markdown
       components={components}
       urlTransform={markdownPreviewUrlTransform}
-      remarkPlugins={MARKDOWN_REMARK_PLUGINS}
+      remarkPlugins={
+        nativeChatFileLinks ? NATIVE_CHAT_MARKDOWN_REMARK_PLUGINS : MARKDOWN_REMARK_PLUGINS
+      }
       rehypePlugins={highlightsReady ? READY_MARKDOWN_REHYPE_PLUGINS : MARKDOWN_REHYPE_PLUGINS}
     >
       {content}

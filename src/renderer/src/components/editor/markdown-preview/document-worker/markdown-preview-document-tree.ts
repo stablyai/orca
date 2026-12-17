@@ -13,6 +13,7 @@ import rehypeRaw from 'rehype-raw'
 import { unified } from 'unified'
 import {
   MARKDOWN_REMARK_PLUGINS,
+  NATIVE_CHAT_MARKDOWN_REMARK_PLUGINS,
   MARKDOWN_REHYPE_NORMALIZATION_PLUGINS,
   MARKDOWN_REHYPE_EXPANSION_PLUGINS
 } from '../render-tree/markdown-preview-plugins'
@@ -97,6 +98,10 @@ function sourceBounds(node: Nodes): { sourceLine: number | null; sourceEndLine: 
 }
 
 const previewParser = unified().use(remarkParse).use(MARKDOWN_REMARK_PLUGINS).freeze()
+const nativeChatPreviewParser = unified()
+  .use(remarkParse)
+  .use(NATIVE_CHAT_MARKDOWN_REMARK_PLUGINS)
+  .freeze()
 const previewNormalizerWithHtml = unified()
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
@@ -116,16 +121,20 @@ export function normalizeMarkdownPreviewTree(
   return normalizer.runSync(transformed)
 }
 
-export function parseMarkdownPreviewDocument(content: string): {
+export function parseMarkdownPreviewDocument(
+  content: string,
+  nativeChatFileLinks = false
+): {
   tree: Root
   document: MarkdownPreviewDocument
 } {
-  const parsed = previewParser.parse(content)
+  const parser = nativeChatFileLinks ? nativeChatPreviewParser : previewParser
+  const parsed = parser.parse(content)
   assertDocumentBudget(parsed)
   // Raw HTML may span Markdown blocks, so normalize it before dividing the document.
   const containsHtml = hasHtml(parsed)
   // Only the remark pass gets the source; rehype-raw would compute positions from it.
-  const transformed = previewParser.runSync(parsed, content)
+  const transformed = parser.runSync(parsed, content)
   if (!isMarkdownRoot(transformed)) {
     throw new Error('Invalid preview document.')
   }

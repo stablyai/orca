@@ -40,6 +40,7 @@ export function useNativeChatLinkActions(
     sessionId: string | null
     isVisible: boolean
     resolveWebLinkSource?: NativeChatWebLinkSourceResolver
+    opensInSystemBrowserOnMiddleClick?: boolean
   }
 ): NativeChatLinkActions {
   const [linkActionRequest, setLinkActionRequest] = useState<LinkActionRequest | null>(null)
@@ -62,7 +63,8 @@ export function useNativeChatLinkActions(
     context,
     setLinkActionRequest,
     rootRef,
-    scope.resolveWebLinkSource
+    scope.resolveWebLinkSource,
+    scope.opensInSystemBrowserOnMiddleClick
   )
   return {
     onLinkClick,
@@ -79,7 +81,8 @@ export function useNativeChatLinkClick(
   context: NativeChatFileLinkContext | null,
   request: (request: LinkActionRequest) => void,
   rootRef: RefObject<HTMLElement | null>,
-  resolveWebLinkSource?: NativeChatWebLinkSourceResolver
+  resolveWebLinkSource?: NativeChatWebLinkSourceResolver,
+  opensInSystemBrowserOnMiddleClick = false
 ): CommentMarkdownLinkClickHandler | undefined {
   const openFileLink = useNativeChatFileLinkClick(context, request, rootRef)
   const onLinkClick = useCallback<CommentMarkdownLinkClickHandler>(
@@ -104,6 +107,7 @@ export function useNativeChatLinkClick(
         worktreeId: source.worktreeId,
         sourceTabId: source.sourceTabId,
         ...resolveNativeChatHttpLinkRouting(state, source.worktreeId, route.url),
+        opensInSystemBrowserOnMiddleClick,
         actionsEnabled: plainClickBehavior === 'actions',
         plainClickBehavior,
         restoreFocus: () =>
@@ -111,7 +115,14 @@ export function useNativeChatLinkClick(
         request
       })
     },
-    [context, openFileLink, request, rootRef, resolveWebLinkSource]
+    [
+      context,
+      openFileLink,
+      opensInSystemBrowserOnMiddleClick,
+      request,
+      rootRef,
+      resolveWebLinkSource
+    ]
   )
 
   return context ? onLinkClick : undefined

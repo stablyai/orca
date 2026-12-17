@@ -30,7 +30,11 @@ export function AgentReplyTab({
   const { onLinkClick, linkActionRequest, closeLinkActions } = useNativeChatLinkActions(
     file.agentReplyLinkContext ?? null,
     rootRef,
-    { sessionId: file.id, isVisible: isVisible && mode === 'preview' }
+    {
+      sessionId: file.id,
+      isVisible: isVisible && mode === 'preview',
+      opensInSystemBrowserOnMiddleClick: true
+    }
   )
   if (markdown === undefined) {
     return (
@@ -62,6 +66,7 @@ export function AgentReplyTab({
               linkClickOverride={onLinkClick ?? null}
               showTableOfContents={showTableOfContents}
               onCloseTableOfContents={() => setShowTableOfContents(false)}
+              nativeChatFileLinks
               disableImages
             />
           </MarkdownPreviewSizeGate>

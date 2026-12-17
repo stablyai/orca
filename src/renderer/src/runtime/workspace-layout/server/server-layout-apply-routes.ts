@@ -1,5 +1,6 @@
 // Leaf ownership registry for store-free senders: only paired workspaces currently drawn by server-layout-frames take server intents.
 
+import { LAYOUT_AGENT_REPLY_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 /** A workspace a server's frames draw, as `layout.apply` reaches that server's main. */
@@ -54,10 +55,14 @@ export function serverLayoutApplyRoute(
 
 export function canOpenAgentReplyInLayout(
   environmentId: string | null | undefined,
-  worktreeId: string
+  worktreeId: string,
+  capabilities?: readonly string[]
 ): boolean {
   const route = environmentId ? serverLayoutApplyRoute(environmentId, worktreeId) : null
-  return !route || route.supportsAgentReply === true
+  return (
+    (!route || route.supportsAgentReply === true) &&
+    (!environmentId || !capabilities || capabilities.includes(LAYOUT_AGENT_REPLY_CAPABILITY))
+  )
 }
 
 /** True when `worktreeId` is currently drawn from a `layout.remoteClient.v1` paired server. */

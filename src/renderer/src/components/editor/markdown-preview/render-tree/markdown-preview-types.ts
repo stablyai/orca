@@ -5,6 +5,7 @@ import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations
 export type MarkdownPreviewProps = {
   content: string
   disableImages?: boolean
+  nativeChatFileLinks?: boolean
   linkClickOverride?: CommentMarkdownLinkClickHandler | null
   filePath: string
   sourceFileId?: string | null
