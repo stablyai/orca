@@ -310,11 +310,7 @@ export async function writeManagedSkillCopies(
     throw new Error('bot-skill-copies-manifest-unavailable')
   }
   if (state === 'missing') {
-    await mkdir(join(realHome, COPIES_MANIFEST_DIR)).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'EEXIST') {
-        throw error
-      }
-    })
+    await mkdir(join(realHome, COPIES_MANIFEST_DIR), { recursive: true })
   }
   const sortedEntries = Object.fromEntries(
     [...entries.entries()].sort(([left], [right]) => compareCodeUnits(left, right))
