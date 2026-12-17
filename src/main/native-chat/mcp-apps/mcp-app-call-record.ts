@@ -2,13 +2,16 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 
-const pendingCall = z.object({
-  receipt: z.string().uuid(),
-  tool: z.string().min(1).max(512),
-  attemptId: z.string().uuid().optional()
-})
+const pendingCall = lazyZodSchema(() =>
+  z.object({
+    receipt: z.string().uuid(),
+    tool: z.string().min(1).max(512),
+    attemptId: z.string().uuid().optional()
+  })
+)
 export type PendingCall = z.infer<typeof pendingCall>
 
 const unavailable = () => new Error('Cannot verify stored tool calls. Check the host storage.')
@@ -44,7 +47,7 @@ export function mcpAppCallRecord(key: string) {
     if (!name) {
       return null
     }
-    if (entries.length !== 1 || !z.string().uuid().safeParse(name).success) {
+    if (entries.length !== 1 || !pendingCall.shape.receipt.safeParse(name).success) {
       throw unavailable()
     }
     try {

@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import {
   seedRootIndex,
   createRootIndex,
@@ -106,16 +106,25 @@ it('expires ordinary drafts while preserving unchecked results through launch ma
     ...rows.keys(),
     'draft:ordinary'
   ])
+  const modifiedAt = 1700000000000
   for (const row of [held!, draft!]) {
-    await fs.writeBytes(row.uri, new Uint8Array([1]))
+    fs.seed(row.uri.slice(fs.rootUri.length + 1), {
+      kind: 'file',
+      bytes: new Uint8Array([1]),
+      modifiedAt
+    })
   }
+  vi.stubGlobal('requestIdleCallback', (run: () => void) => queueMicrotask(run))
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
   const index = createRootIndex()
   await seedRootIndex({
     fs,
     rootUri,
     index,
     table: 'draft',
-    now: Date.now() + 31 * 86400000,
+    now: modifiedAt + 31 * 86400000,
     exact: true,
     loadPairedHostIds: async () => ['host'],
     runSlice: async (run) => {
