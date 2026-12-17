@@ -65,6 +65,8 @@ export default function HostChatSettingsScreen({
   const [pendingWrites, setPendingWrites] = useState(0)
   // A lost write reply left a guess on screen that no read of this computer has replaced yet.
   const [unverified, setUnverified] = useState(false)
+  // Kept apart from writeNotice so a later queue write can't hide this lock's Retry.
+  const [recoveryFailed, setRecoveryFailed] = useState(false)
   const writeQueue = useRef<Promise<void>>(Promise.resolve())
   const writesStarted = useRef(0)
   // Writes snapshot this, not render state, so a queued write sees the settled result of the one before.
@@ -105,6 +107,7 @@ export default function HostChatSettingsScreen({
         if (!cancelled && writesAtStart === writesStarted.current) {
           showSettings(client, verdict.accepted ? (verdict.value ?? {}) : {}, epoch)
           setUnverified(false)
+          setRecoveryFailed(false)
         }
       })
       .catch(() => {
@@ -205,6 +208,7 @@ export default function HostChatSettingsScreen({
       } else if (client.getGeneration?.() !== rereadGeneration) {
         setReadAttempt((attempt) => attempt + 1)
       }
+      setRecoveryFailed(!current)
       setWriteNotice(current ? 'unconfirmed' : 'unreadable')
     })
   }
@@ -366,7 +370,7 @@ export default function HostChatSettingsScreen({
                   )}
             </SettingsNote>
           ) : null}
-          {unverified && !saving && (readFailed || writeNotice === 'unreadable') ? (
+          {unverified && !saving && (readFailed || recoveryFailed) ? (
             <SettingsSection>
               <ListRow
                 title={t('common.retry', 'Retry')}
