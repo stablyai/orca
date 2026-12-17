@@ -44,6 +44,7 @@ import {
   stripRetiredGlobalSettings
 } from './terminal-settings-migrations'
 import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
+import { mergeChatAccountRouting } from '../../../shared/agent-accounts/native-chat-account-routing'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
 import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
 
@@ -142,6 +143,12 @@ export function updateSettings(
         external: 'hide'
       })
     }
+  }
+  if ('nativeChatAccountRouting' in updates) {
+    sanitizedUpdates.nativeChatAccountRouting = mergeChatAccountRouting(
+      operations.state.settings.nativeChatAccountRouting,
+      updates.nativeChatAccountRouting
+    )
   }
   if ('workspaceCleanupPolicy' in updates) {
     sanitizedUpdates.workspaceCleanupPolicy = mergeWorkspaceCleanupRulesInput(

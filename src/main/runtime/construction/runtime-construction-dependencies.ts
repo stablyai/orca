@@ -107,6 +107,7 @@ export type RuntimeConstructionDependencies = {
     args: AiVaultPrepareSessionResumeArgs
   ) => Promise<AiVaultPrepareSessionResumeResult>
   prepareCodexStructuredLaunch?: (input: {
+    chatAccountId?: string
     launchEnv: NodeJS.ProcessEnv
     pollWindowsSandboxMarker?: boolean
   }) => string | null | Promise<string | null>

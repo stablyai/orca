@@ -1,3 +1,4 @@
+import { ChatAccountUnavailableError } from '../../../providers/accounts/chat-account-unavailable'
 // Replace an outgrown child only when its provider needs acquisition to apply the current choice.
 
 import type {
@@ -92,7 +93,12 @@ export async function launchedUnderOtherAccount(
     return true
   }
   if (child.accountHome && current) {
-    const home = await current().catch(() => null)
+    const home = await current().catch((error: unknown) => {
+      if (error instanceof ChatAccountUnavailableError) {
+        throw error
+      }
+      return null
+    })
     if (home !== null && !agentSessionAccountHomesEqual(home, child.accountHome)) {
       return true
     }

@@ -35721,5 +35721,23 @@
     "destinationLinkUnconfirmed": "Could not confirm the folder link on the destination host.",
     "sourceLinkUnconfirmed": "The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.",
     "folderLinkUpdateRequired": "Update Orca on this host to link folder projects."
+  },
+  "chat": {
+    "routing": {
+      "saveError": "Could not save account routing",
+      "pool": "All {{provider}} chats",
+      "chat": "This chat",
+      "selected": "Follow Orca selection",
+      "sequential": "One account at a time",
+      "spread": "Spread across accounts",
+      "inherit": "Use chat default",
+      "missing": "Account unavailable",
+      "pinned": "This chat will wait for the chosen account if it reaches a limit.",
+      "enable": "Turn on automatic switching in Accounts to pool saved accounts.",
+      "spreadHint": "Distribute chats across saved accounts. Each chat stays on its account while it has quota.",
+      "sequentialHint": "Use the selected account first, then the next available saved account in order.",
+      "defaultHint": "Chats follow the account selected in Orca.",
+      "boundary": "Changes apply at the next safe turn."
+    }
   }
 }

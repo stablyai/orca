@@ -6,6 +6,7 @@ import {
   type StructuredChatWorkspaceTrust
 } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import { isClaudeEnvSwitchOn } from '../../configuration/claude-env-switch'
 import type { ClaudeStructuredLaunch } from './claude-structured-launch-types'
 
 const IGNORE_PERSISTED_TRUST_FLAG = 'ignore-persisted-trust'
@@ -43,14 +44,14 @@ export function withClaudeWorkspaceTrust(
     }
     const { location } = basis.record
     const beforeSpawn = async (cwd: string, env: Record<string, string>): Promise<void> => {
+      await resolved.launch.beforeSpawn?.(cwd, env)
       try {
         const ignoreTrust = readEnvironmentVariable(
           env,
           'CLAUDE_CODE_IGNORE_PERSISTED_TRUST',
           process.platform
         )
-        // Claude reads only these values as on.
-        if (['1', 'true', 'yes', 'on'].includes(ignoreTrust?.trim().toLowerCase() ?? '')) {
+        if (isClaudeEnvSwitchOn(ignoreTrust)) {
           return
         }
         const settings = trust.workspaceTrustSettings()

@@ -18,4 +18,6 @@ export type CodexBotLaunchOptions = {
   linkedSkillsRefused?: () => void
   /** Verified launch account binding for this Codex spawn. */
   launchAccount?: CodexLaunchAccountBinding
+  /** The account came from this chat's own routing, not the host selection. */
+  chatRouted?: true
 }

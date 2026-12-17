@@ -121,6 +121,25 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
     if (target?.runtime !== 'wsl') {
+      // Chat routing must never publish a selection or write the shared auth mirror.
+      if (options?.chatAccountId) {
+        const account = this.store
+          .getSettings()
+          .codexManagedAccounts.find(
+            (a) => a.id === options.chatAccountId && a.managedHomeRuntime !== 'wsl'
+          )
+        const before = account && (await this.resolveSelfContainedManagedHomeAsync(account))
+        if (!account || before?.kind !== 'owned') {
+          throw new ManagedCodexHomeTemporarilyUnavailableError()
+        }
+        await this.prepareAccountHistory(before.homePath, { forLaunch: true })
+        const after = await this.resolveSelfContainedManagedHomeAsync(account)
+        if (after.kind !== 'owned' || after.homePath !== before.homePath) {
+          throw new ManagedCodexHomeTemporarilyUnavailableError()
+        }
+        this.importCodexHistoryInBackground()
+        return this.prepareManagedLaunchFiles(after.homePath, options.deferConfigSync)
+      }
       // Codex must start on linked history, so the launched home's pass finishes first; the
       // selection or the setting may change while it runs, so prepare until both held still.
       let prepared: string | null = null

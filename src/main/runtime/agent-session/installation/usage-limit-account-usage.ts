@@ -1,3 +1,5 @@
+import { chatPoolIdentity } from '../../../providers/accounts/chat-account-pool'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -258,6 +260,7 @@ export function usageLimitAutoContinueSwitchDeps(
   type CE = { s: unknown; rl: unknown; rev: number; until: number; val?: number }
   const cache = new Map<string, CE>()
   return {
+    chatPoolIdentity: (record: AgentSessionRecord) => chatPoolIdentity(settings(), record),
     isEnabled: () => continuesAfterUsageLimit(settings()),
     isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
     ...createAccountRecoveryDeps(settings, rateLimits, updateSettings, recovery),

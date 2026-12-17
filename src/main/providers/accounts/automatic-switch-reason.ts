@@ -50,6 +50,7 @@ export function sameAutomaticSwitchSettings(
     return true
   }
   const shared =
+    latest.nativeChatAccountRouting === before.nativeChatAccountRouting &&
     latest.automaticAccountSwitching === before.automaticAccountSwitching &&
     automaticAccountSwitchAfter(latest, provider) ===
       automaticAccountSwitchAfter(before, provider) &&
@@ -130,11 +131,10 @@ export async function persistRejectedSwitchAccounts(
   rejected: readonly { id: string; signedOutAt: number }[] | undefined,
   markSignedOut: ((accountId: string, signedOutAt: number) => Promise<void> | void) | undefined
 ): Promise<void> {
-  if (!rejected?.length || !markSignedOut) {
-    return
-  }
-  for (const entry of rejected) {
-    await markSignedOut(entry.id, entry.signedOutAt)
+  if (markSignedOut) {
+    for (const entry of rejected ?? []) {
+      await markSignedOut(entry.id, entry.signedOutAt)
+    }
   }
 }
 

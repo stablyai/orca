@@ -52,17 +52,13 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       settings.codexManagedAccounts,
       normalizeCodexRuntimeSelection(settings).host
     )
-    if (!account || this.getWslManagedHomePath(account)) {
-      return null
-    }
-    return account
+    return account && !this.getWslManagedHomePath(account) ? account : null
   }
 
   protected getManagedAccountHomesForSessionDiscovery(): string[] {
-    const settings = this.store.getSettings()
     const homes: string[] = []
     let hostAccountsRootMissing: boolean | undefined
-    for (const account of settings.codexManagedAccounts) {
+    for (const account of this.store.getSettings().codexManagedAccounts) {
       const wslHome = this.getWslManagedHomePath(account)
       if (wslHome) {
         homes.push(wslHome)
@@ -92,9 +88,8 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   }
 
   protected getManagedHostAccountHomesForSessionDiscovery(): string[] {
-    const settings = this.store.getSettings()
     const homes: string[] = []
-    for (const account of settings.codexManagedAccounts) {
+    for (const account of this.store.getSettings().codexManagedAccounts) {
       if (this.getWslManagedHomePath(account)) {
         continue
       }
@@ -138,17 +133,21 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     this.lastHostAccountUsedSelfContainedHome = true
     this.sharedAuthRefreshBlockedByManagedTransition = true
     this.markSharedRuntimeAuthManaged(account.id)
-    syncSystemCodexResourcesIntoManagedHome(perAccountHome)
-    const mirrorHomes = {
-      runtimeHomePath: perAccountHome,
-      systemHomePath: getSystemCodexHomePath()
-    }
-    if (deferConfigSync) {
-      deferConfigSync(mirrorHomes)
+    return this.prepareManagedLaunchFiles(perAccountHome, deferConfigSync)
+  }
+
+  protected prepareManagedLaunchFiles(
+    home: string,
+    defer?: CodexHomeLaunchOptions['deferConfigSync']
+  ): string {
+    syncSystemCodexResourcesIntoManagedHome(home)
+    const mirror = { runtimeHomePath: home, systemHomePath: getSystemCodexHomePath() }
+    if (defer) {
+      defer(mirror)
     } else {
-      syncSystemConfigIntoManagedCodexHome(mirrorHomes)
+      syncSystemConfigIntoManagedCodexHome(mirror)
     }
-    return perAccountHome
+    return home
   }
 
   /** Links this home's history into ~/.codex (fresh private folders when sharing is off). */

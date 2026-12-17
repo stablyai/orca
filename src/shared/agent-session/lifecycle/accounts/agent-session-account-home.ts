@@ -106,6 +106,8 @@ export type AgentSessionLaunchedAccount = {
   accountId?: string
   /** Explicit payer classification; absent on legacy records written before this field existed. */
   route?: AgentSessionLaunchedAccountRoute
+  /** Chat routing chose this account, so its limits never move the host selection. */
+  chatRouted?: true
 }
 
 const MAX_LAUNCHED_ACCOUNT_ID_CHARS = 200

@@ -1,3 +1,5 @@
+import { chatAccountPolicy } from '../../../shared/agent-accounts/native-chat-account-routing'
+import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type {
@@ -20,7 +22,10 @@ import {
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import {
+  sameAccountHome,
+  usageLimitCutLaunch
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/agy-quota-group'
 import {
@@ -288,4 +293,24 @@ export function nextManagedSwitchState(
     automaticAccountSwitchHandledCuts: h.automaticAccountSwitchHandledCuts,
     ...applyManagedCooldownUpdates(before, p, cd.explicit, cd.guessed, at, true)!
   }
+}
+
+// A pooled chat consumes its source cooldown without rotating unrelated terminals or chats.
+export function hostSwitchCuts(
+  cuts: readonly AutomaticAccountSwitchCut[],
+  settings: AccountSwitchSettings,
+  provider: OrderedAccountProvider
+) {
+  return cuts.filter(
+    ({ record, cut }) =>
+      !record ||
+      !isNativeLocalLocation(record.location) ||
+      // The launch decides too, so a later routing edit can't hand this cut to the host.
+      (!chatAccountPolicy(settings, provider, record.sessionId) &&
+        !usageLimitCutLaunch(
+          record.launchedAccount,
+          cut.signedOut?.fence ?? cut.fence,
+          cut.signedOut ? undefined : cut.launchAccount
+        ).chatRouted)
+  )
 }

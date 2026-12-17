@@ -1,3 +1,4 @@
+import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
 import { expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { LegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -413,4 +414,35 @@ it('keeps a moved cut schedulable when the only room reading is older than a day
   expect(holds.schedulable('chat', cut, now + 20_000)).toBe(true)
   expect(holds.ready('chat', cut, now + 20_000)).toBe(false)
   expect(refreshes).toBe(1)
+})
+
+it('releases the moved chat but keeps its pinned sibling on hold in the same pass', async () => {
+  const holds = new UsageLimitAccountHolds()
+  const host = {
+    store: {
+      getRecord: (id: string) =>
+        agentSessionRecordFixture({
+          provider: 'codex',
+          sessionId: id,
+          accountHome: HIT,
+          launchedAccount: { fence: 3, accountHome: HIT, route: 'managed', accountId: 'a' }
+        })
+    },
+    launchAccountHome: async ({ sessionId }: { sessionId: string }) =>
+      sessionId === 'fixed' ? HIT : NEXT,
+    usageLimitAutoContinue: {
+      chatPoolIdentity: () => (home: unknown) => (home === NEXT ? 'b' : 'a'),
+      automaticSwitchAdapters: new Map([
+        ['codex', { targetHold: (id: string) => (id === 'b' ? undefined : SWITCHED + 3600000) }]
+      ])
+    }
+  }
+  const cut = { ...CUT, resetsAt: SWITCHED + 3600000 }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the account lookup and hold are exercised.
+  const source = host as unknown as Parameters<UsageLimitAccountHolds['attribute']>[1]
+  for (const id of ['fixed', 'moving']) {
+    await holds.attribute(id, source, cut, SWITCHED)
+  }
+  expect(holds.verdict('fixed', cut, SWITCHED).resetsAt).toBe(SWITCHED + 3600000)
+  expect(holds.verdict('moving', cut, SWITCHED).resetsAt).toBe(SWITCHED)
 })

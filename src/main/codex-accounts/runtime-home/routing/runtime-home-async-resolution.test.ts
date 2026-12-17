@@ -45,6 +45,29 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     teardownRuntimeHomeTest()
   })
 
+  it('prepares a second chat home without moving the host or falling back on a missing pin', async () => {
+    const accounts = ['a', 'b'].map((id) => {
+      const email = `${id}@example.test`
+      const home = createManagedAuth(testState.userDataDir, id, createCodexAuthJson(email, id, id))
+      return createCodexAccountRecord(id, email, id, home)
+    })
+    const store = createStore(
+      createSettings({
+        codexManagedAccounts: accounts,
+        activeCodexManagedAccountId: 'a',
+        activeCodexManagedAccountIdsByRuntime: { host: 'a', wsl: {} }
+      })
+    )
+    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
+    const service = new CodexRuntimeHomeService(asStore(store))
+    const prepare = (chatAccountId: string) =>
+      service.prepareForCodexLaunchAsync(undefined, {}, { chatAccountId })
+    await expect(prepare('b')).resolves.toBe(accounts[1].managedHomePath)
+    await expect(prepare('removed')).rejects.toThrow()
+    expect(store.getSettings().activeCodexManagedAccountIdsByRuntime?.host).toBe('a')
+    expect(service.resolveHostCodexHomePathForLaunchReadOnly()).toBe(accounts[0].managedHomePath)
+  })
+
   it('resolves polled rate-limit, inactive, and status homes asynchronously without sync verdict calls', async () => {
     const homeA = createManagedAuth(
       testState.userDataDir,

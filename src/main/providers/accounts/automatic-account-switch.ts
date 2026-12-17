@@ -24,7 +24,7 @@ import {
   hasClaudeNonSubscriptionSettingsEnv,
   type RecoveryTranscriptReader
 } from './account-recovery-history'
-import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
+import { recordManagedSourceCooldowns, hostSwitchCuts } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { resolveNextHostAccountLogged } from './next-account-resolution'
 import {
@@ -128,7 +128,7 @@ export async function switchAccountAfterLimit(
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
   const cutIdOf = (e: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(e.id, e.cut)
   const { onward, pending } = filterManagedSwitchCuts(
-    cuts,
+    hostSwitchCuts(cuts, settings, provider),
     after,
     now,
     id,
