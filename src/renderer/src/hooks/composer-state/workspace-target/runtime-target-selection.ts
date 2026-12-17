@@ -146,7 +146,7 @@ export function useComposerRuntimeTargetSelection(input: ComposerRuntimeTargetSe
       : requestedRepoId
 
   const selectedRepo = isProjectGroupTarget
-    ? eligibleRepos.find((repo) => repo.id === resolvedRepoId)
+    ? folderSourceRepos.find((repo) => repo.id === resolvedRepoId && eligibleRepos.includes(repo))
     : selectedWorkspaceTarget.status === 'ready' &&
         selectedWorkspaceTarget.target.repoId === resolvedRepoId
       ? selectedWorkspaceTarget.target.repo
