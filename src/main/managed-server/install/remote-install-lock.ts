@@ -184,7 +184,11 @@ export async function acquireInstallLock(
   while (true) {
     // Recover crashed GC claims rather than polling them forever.
     if (relayGcClaim) {
-      await waitForRelayGcClaimRelease(conn, remoteRelayDir, host, options?.signal)
+      // Bounded by this attempt's deadline: a claim held past it reads as a busy lock.
+      await waitForRelayGcClaimRelease(conn, remoteRelayDir, host, options?.signal, {
+        deadlineAt: deadline,
+        busyError: () => new RemoteInstallLockBusyError(lockDir, deadline - start)
+      })
     }
     options?.signal?.throwIfAborted()
     await execHostCommand(conn, host, acquireInstallLockParentCommand(host, remoteRelayDir), {
