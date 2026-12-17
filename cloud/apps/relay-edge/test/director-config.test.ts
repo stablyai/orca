@@ -13,8 +13,11 @@ describe('director config', () => {
       edgeUrl: EDGE_URL,
       frontDoorUrl: FRONT_DOOR_URL,
       frontDoorCountries: ['CN'],
+      frontDoorAuth: false,
       takeBack: false
     })
+    expect(parseDirectorConfig({ ...VALID, DIRECTOR_FRONT_DOOR_AUTH: 'on' }).config?.frontDoorAuth).toBe(true)
+    expect(parseDirectorConfig({ ...VALID, DIRECTOR_FRONT_DOOR_AUTH: 'off' }).config?.frontDoorAuth).toBe(false)
     expect(parseDirectorConfig({ ...VALID, DIRECTOR_TAKE_BACK: '1' }).config?.takeBack).toBe(true)
     expect(parseDirectorConfig({ ...VALID, DIRECTOR_TAKE_BACK: '0' }).config?.takeBack).toBe(false)
     expect(parseDirectorConfig({ DIRECTOR_HOSTNAME: DIRECTOR_HOST, DIRECTOR_EDGE_URL: EDGE_URL }).config?.frontDoorUrl).toBeNull()
@@ -30,6 +33,7 @@ describe('director config', () => {
     expect(problems({ DIRECTOR_FRONT_DOOR_COUNTRIES: 'China' }).problems).toEqual(['countries_invalid'])
     expect(problems({ DIRECTOR_HOSTNAME: 'https://director' }).problems).toEqual(['hostname_invalid'])
     expect(problems({ DIRECTOR_TAKE_BACK: 'true' }).problems).toEqual(['take_back_invalid'])
+    expect(problems({ DIRECTOR_FRONT_DOOR_AUTH: '1' }).problems).toEqual(['front_door_auth_invalid'])
     // Handing out the director's own host as a cell would send clients in a loop.
     expect(problems({ DIRECTOR_EDGE_URL: `https://${DIRECTOR_HOST}` }).problems).toEqual(['cell_url_is_director'])
     expect(problems({ DIRECTOR_FRONT_DOOR_URL: EDGE_URL }).problems).toEqual(['front_door_is_edge'])
