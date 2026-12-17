@@ -118,6 +118,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       dispatchId: args.dispatchId,
       terminalHandle,
       prompt: promptDelivery,
+      cursorBriefHeld: delivery.cursorBriefHeld,
       // Why: a delivery that waited out a held Windows paste must still fit the client's grace.
       timeoutMs: Math.min(
         AGENT_PROMPT_EFFECT_TIMEOUT_MS,
