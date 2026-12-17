@@ -19,16 +19,19 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['chat', 'close'],
     summary: 'Close chat tabs (history is kept; a running turn ends)',
-    usage: 'orca chat close --session <id>[,<id>...] [--force] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'session', 'force'],
+    usage: 'orca chat close --session <id>[,<id>...] [--force] [--dry-run] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'session', 'force', 'dry-run'],
     notes: [
-      '--session takes one or more chat session ids, comma-separated; an `orca_session_id:` prefix is accepted. Prints one line per id: closed, not found, skipped (working), or refused (with the reason). Exits 1 if any id was not closed.',
-      'Closing is the same as the tab X in the Orca UI: the chat stays in Session History and nothing is deleted, but a turn in progress ends.',
-      'A chat that is working or blocked is skipped, and so is the chat this command runs in; pass --force to close them anyway.'
+      '--session takes one or more chat session ids, comma-separated; an `orca_session_id:` prefix is accepted, and a chat that was `/clear`ed is found by its original id. Prints one line per id: closed, would close, not found, skipped (<reason>) or refused (<reason>).',
+      "Closing is the same as the tab X in the Orca UI: the chat stays in Session History and nothing is deleted, but a turn in progress ends. A bot chat keeps running in the bot's Activity.",
+      'The host skips a chat that is not open, and a chat that is working, blocked or waiting for a person. It refuses a terminal agent (not a chat) and the chat this command runs in. --force closes the busy chats and your own chat anyway.',
+      '--dry-run runs the same checks on the host and closes nothing: it reports closed ids as "would close".',
+      'Exit code: 1 if any id was not closed. With --dry-run, 1 only if an id is not found or would be refused; ids that would be skipped exit 0.'
     ],
     examples: [
       'orca chat close --session <sessionId>',
       'orca chat close --session <id1>,<id2> --json',
+      'orca chat close --session <sessionId> --dry-run',
       'orca chat close --session <sessionId> --force'
     ]
   }

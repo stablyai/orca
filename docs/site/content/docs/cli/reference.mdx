@@ -323,12 +323,12 @@ orca bot chats open <chat-id> --bot <name> --json
 ```bash
 orca chat rename --session <sessionId> --name "Release notes" --json
 orca chat rename --name "Migrate auth"
-orca chat close --session <sessionId>[,<sessionId>...] [--force] --json
+orca chat close --session <sessionId>[,<sessionId>...] [--force] [--dry-run] --json
 ```
 
 Renames a chat tab, the same as renaming it by hand. `--session` takes the `sessionId` that `orca agent launch` prints. Run inside a chat, it defaults to that chat; with `--environment` it is required.
 
-`chat close` closes one or more chats by `--session` (comma-separated), the same as the tab X: the chat stays in Session History and nothing is deleted, but a turn in progress ends. Chats that are working or blocked, and the chat the command runs in, are skipped unless you pass `--force`. It prints one line per id (closed, not found, skipped (working), or refused) and exits 1 if any id was not closed.
+`chat close` closes one or more chats by `--session` (comma-separated), the same as the tab X: the chat stays in Session History and nothing is deleted, but a turn in progress ends. The host skips chats that are not open and chats that are working, blocked or waiting for a person, and refuses terminal agents and the chat the command runs in; `--force` closes the busy chats and your own chat anyway. `--dry-run` runs the same checks and closes nothing. It prints one line per id (closed, would close, not found, skipped, or refused, each with its reason) and exits 1 if any id was not closed. With `--dry-run` it exits 1 only if an id is not found or would be refused.
 
 ## Files
 
