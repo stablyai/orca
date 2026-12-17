@@ -2,7 +2,7 @@ import React, { memo, useMemo, useState } from 'react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
-import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
+import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-frame-geometry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import {
@@ -203,7 +203,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           </span>
           {markerWindowKey ? (
             <span className="ml-auto flex shrink-0 items-center">
-              <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" />
+              <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" focusable={false} />
             </span>
           ) : null}
         </span>

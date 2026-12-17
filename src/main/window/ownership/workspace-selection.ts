@@ -26,6 +26,9 @@ export type SelectWorkspaceOptions = {
   focus?: boolean
   /** Optional tab id to reveal inside the window that owns that tab (may be a tab window). */
   tabId?: string
+  /** Route to the window that owns this tab without asking it to reveal the tab; when that tab
+   *  window can't take the call (e.g. crashed), land in the workspace's window instead. */
+  ownerTabId?: string
   repoId?: string
   setup?: CreateWorktreeResult['setup']
   startup?: WorktreeStartupLaunch
@@ -112,8 +115,13 @@ export async function selectWorkspace(
   ws: WorkspaceIdentity,
   options: SelectWorkspaceOptions = {}
 ): Promise<boolean> {
-  const ownerKey = ownerOfTab(ws, options.tabId)
-  const resolved = await resolveOrCreateOwnerWindow(ownerKey)
+  const ownerKey = ownerOfTab(ws, options.tabId ?? options.ownerTabId)
+  let resolved = await resolveOrCreateOwnerWindow(ownerKey)
+  if (!resolved && options.ownerTabId) {
+    // The tab-owner lookup without a tab is the workspace's own window.
+    const workspaceKey = ownerOfTab(ws, undefined)
+    resolved = workspaceKey === ownerKey ? null : await resolveOrCreateOwnerWindow(workspaceKey)
+  }
   if (!resolved) {
     return false
   }
