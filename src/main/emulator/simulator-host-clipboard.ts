@@ -47,18 +47,29 @@ export function watchSimulatorClipboard(udid: string): () => void {
     }
     released = true
     held.viewers -= 1
-    if (held.viewers === 0) {
+    if (held.viewers === 0 && watches.get(udid) === held) {
       watches.delete(udid)
       held.stop()
     }
   }
 }
 
-// changeCount tells a newer host copy apart even when its text matches; escaping keeps it locale-proof.
+/** Turning sync off stops every watch: a simulator already showing syncs again only once reopened. */
+export function stopSimulatorClipboardWatches(): void {
+  for (const watch of watches.values()) {
+    watch.stop()
+  }
+  watches.clear()
+}
+
+// changeCount tells a newer host copy apart even when its text matches; read on both sides of the
+// text, so the text belongs to that count. Escaping keeps the output locale-proof.
 const HOST_CLIPBOARD_SCRIPT = String.raw`ObjC.import('AppKit')
 const pasteboard = $.NSPasteboard.generalPasteboard
+const changeCount = Number(pasteboard.changeCount)
 const text = pasteboard.stringForType($.NSPasteboardTypeString)
-JSON.stringify({ changeCount: Number(pasteboard.changeCount), text: text.isNil() ? null : ObjC.unwrap(text) })
+const unchanged = Number(pasteboard.changeCount) === changeCount
+JSON.stringify(unchanged ? { changeCount, text: text.isNil() ? null : ObjC.unwrap(text) } : null)
   .replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))`
 
 type HostClipboardState = { changeCount: number; text: string | null }
@@ -90,8 +101,8 @@ async function readHostClipboard(): Promise<HostClipboardState | null> {
     args: ['-l', 'JavaScript', '-e', HOST_CLIPBOARD_SCRIPT],
     timeoutMs: HOST_READ_TIMEOUT_MS,
     env: psLocaleEnvironment()
-  })
-  return result.code === 0 && !result.timedOut && !result.stdoutTruncated
+  }).catch(() => null)
+  return result?.code === 0 && !result.timedOut && !result.stdoutTruncated
     ? parseHostClipboard(result.stdout)
     : null
 }
@@ -99,14 +110,14 @@ async function readHostClipboard(): Promise<HostClipboardState | null> {
 async function copyToHost(
   udid: string,
   clipboard: SimulatorHostClipboard,
-  watching: () => boolean
+  watching: () => boolean,
+  hostAtChange: Promise<HostClipboardState | null>
 ): Promise<void> {
   const allowed = (): boolean => watching() && clipboard.enabled()
   if (!allowed()) {
     return
   }
-  // Read first: a host copy made after this is newer than the simulator's, so it wins.
-  const hostBefore = await readHostClipboard()
+  const hostBefore = await hostAtChange
   const isOrcaStaged = orcaStagedSimulatorTextCheck(udid)
   const text = await readSimulatorPasteboard(udid)
   // Simulator.app syncs the host clipboard in; writing that back as plain text would drop the
@@ -130,22 +141,28 @@ function startWatch(udid: string, clipboard: SimulatorHostClipboard): () => void
   let respawnTimer: ReturnType<typeof setTimeout> | null = null
   let respawnDelay = RESPAWN_MIN_MS
   let reading = false
-  let changedWhileReading = false
+  let hostAtLatestChange: Promise<HostClipboardState | null> | null = null
 
   const onChanged = (): void => {
+    if (stopped || !clipboard.enabled()) {
+      return
+    }
+    // Snapshot the host now, not when a read already running finishes: a host copy made after the
+    // simulator's is newer and must win.
+    hostAtLatestChange = readHostClipboard()
     if (reading) {
-      changedWhileReading = true
       return
     }
     reading = true
     void (async () => {
-      do {
-        changedWhileReading = false
-        await copyToHost(udid, clipboard, () => !stopped).catch(() => {
+      while (hostAtLatestChange && !stopped) {
+        const hostAtChange = hostAtLatestChange
+        hostAtLatestChange = null
+        await copyToHost(udid, clipboard, () => !stopped, hostAtChange).catch(() => {
           // The cause can name platform state, and the copied text must never reach a log.
           console.warn('[emulator] could not copy the simulator pasteboard to this computer')
         })
-      } while (changedWhileReading && !stopped)
+      }
       reading = false
     })()
   }

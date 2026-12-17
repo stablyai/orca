@@ -2,7 +2,10 @@ import { app, ipcMain, session } from 'electron'
 import { installServeSimControlOriginPolicy } from '../../emulator/serve-sim-control-origin'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { setAndroidHostClipboard } from '../../emulator/android/android-host-clipboard'
-import { setSimulatorHostClipboard } from '../../emulator/simulator-host-clipboard'
+import {
+  setSimulatorHostClipboard,
+  stopSimulatorClipboardWatches
+} from '../../emulator/simulator-host-clipboard'
 
 export const EMULATOR_IPC_CHANNELS = [
   'emulator:frameStreamStart',
@@ -16,7 +19,8 @@ export function registerLazyEmulatorHandlers(
   resolveIosVideoStreamUrl: (deviceId: string) => string | null | undefined,
   resolveIosDeviceForStreamUrl: (streamUrl: string) => string | null | undefined,
   androidClipboardSyncEnabled: () => boolean,
-  iosClipboardSyncEnabled: () => boolean
+  iosClipboardSyncEnabled: () => boolean,
+  onIosClipboardSyncTurnedOff: (stop: () => void) => void
 ): void {
   installServeSimControlOriginPolicy(
     session.defaultSession,
@@ -38,6 +42,7 @@ export function registerLazyEmulatorHandlers(
       )
   setAndroidHostClipboard({ enabled: androidClipboardSyncEnabled, write: writeHostClipboard })
   setSimulatorHostClipboard({ enabled: iosClipboardSyncEnabled, write: writeHostClipboard })
+  onIosClipboardSyncTurnedOff(stopSimulatorClipboardWatches)
   registerLazyIpcHandleGroup(EMULATOR_IPC_CHANNELS, async (ipc) => {
     const [
       { registerEmulatorFrameStreamHandlers },

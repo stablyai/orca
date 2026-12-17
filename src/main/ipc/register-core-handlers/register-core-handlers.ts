@@ -189,7 +189,13 @@ export async function registerCoreHandlers(
       (id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id),
       (url) => runtime.getEmulatorBridge()?.getIosDeviceForStreamUrl(url),
       () => store.getSettings().mobileEmulatorAndroidClipboardSync !== false,
-      () => store.getSettings().mobileEmulatorIosClipboardSync !== false
+      () => store.getSettings().mobileEmulatorIosClipboardSync !== false,
+      (stop) =>
+        store.onSettingsChanged((updates) => {
+          if (updates.mobileEmulatorIosClipboardSync === false) {
+            stop()
+          }
+        })
     )
     registerLazyWorkspacePortHandlers(store)
     registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
