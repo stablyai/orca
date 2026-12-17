@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { hashKey, useQueries, type QueryObserverResult } from '@tanstack/react-query'
+import {
+  hashKey,
+  useQueries,
+  type QueryObserverResult,
+  type QueryState
+} from '@tanstack/react-query'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { hostObserverOptions } from '../../query/host-query'
@@ -52,15 +57,30 @@ export function useHomeBots(args: {
   const t = useMobileTranslation()
   const queries = useMemo(
     () =>
-      homeHosts.map((host) =>
-        hostObserverOptions(
+      homeHosts.map((host) => ({
+        ...hostObserverOptions(
           homeBotsQuery,
           host.client,
           host.hostId,
           HOST_LIST_TARGET,
           NO_HOST_LIST_INPUT
-        )
-      ),
+        ),
+        // A snooze can end without a botsChanged notice, even when no bot currently has a badge.
+        refetchInterval: ({ state }: { state: QueryState<HomeComputerBots> }) => {
+          if (!state.data || state.status === 'error') {
+            return false
+          }
+          let delay = Infinity
+          for (const { answer } of state.data.answers) {
+            if (answer.kind === 'bots' && answer.needsYouChangeInMs !== undefined) {
+              delay = Math.min(delay, answer.needsYouChangeInMs)
+            }
+          }
+          return Number.isFinite(delay)
+            ? Math.min(2 ** 31 - 1, Math.max(3000, state.data.readAt + delay + 1000 - Date.now()))
+            : false
+        }
+      })),
     [homeHosts]
   )
   const { data: results, failed } = useQueries({ queries, combine, subscribed })

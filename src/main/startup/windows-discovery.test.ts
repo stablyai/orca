@@ -257,3 +257,19 @@ it('retries the preferred shell after congestion before either spawn acknowledge
   }
   expect((await next)[0].status).toBe('captured')
 })
+
+it('decodes split multi-byte UTF-8 PATH bytes across worker stdout chunks', async () => {
+  const payload = Buffer.from(pathOutput('C:\\Users\\café\\bin;C:\\tools\\bin'), 'utf8')
+  const splitAt = payload.indexOf(0xc3) + 1
+  const read = shellPath.hydrateShellPath({ shellOverride: 'C:\\tools\\pwsh.exe' })
+  await tick()
+  const { id } = latest('spawn')
+  send({ type: 'stdout', id, chunk: payload.subarray(0, splitAt) })
+  send({ type: 'stdout', id, chunk: payload.subarray(splitAt) })
+  send({ type: 'close', id, code: 0, signal: null })
+  expect(await read).toEqual({
+    ok: true,
+    segments: ['C:\\Users\\café\\bin', 'C:\\tools\\bin'],
+    failureReason: 'none'
+  })
+})
