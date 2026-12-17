@@ -31,7 +31,7 @@ import {
 const ROUTE_SNAPSHOT_TTL_MS = 5 * 60_000
 
 // A window rebind can replace the registry while its config read still owns the next profile write.
-const routeQueues = new WeakMap<Store, Promise<void>>()
+const routeQueues = new WeakMap<Store, Promise<unknown>>()
 
 export class SshConnectionStore {
   private latestRouteSnapshot: SshRouteSnapshot | null = null
@@ -171,6 +171,7 @@ export class SshConnectionStore {
       ? trackSshAliasRestore(this.store, restoredAliases)
       : undefined
     return this.enqueueRouteRun(async () => {
+      const originalIds = new Set(this.listTargets().map((target) => target.id))
       let config: ReturnType<typeof loadUserSshConfigWithText>
       try {
         config = await readSshConfigForImport()
@@ -184,7 +185,7 @@ export class SshConnectionStore {
       for (const alias of restoredAliases) {
         routeDuplicates.delete(alias)
       }
-      const result = this.reconcileSshConfig(snapshot.configHosts, routeDuplicates)
+      const result = this.reconcileSshConfig(snapshot.configHosts, routeDuplicates, originalIds)
       if (result.targets.length > 0) {
         // Its own changes outdate the snapshot; rebuild next so the picker keeps the flags it just acted on.
         void this.refreshSshRouteSnapshot().catch(() => {})
@@ -212,14 +213,8 @@ export class SshConnectionStore {
 
   private enqueueRouteRun<T>(run: () => Promise<T>): Promise<T> {
     const previous = routeQueues.get(this.store) ?? Promise.resolve()
-    const result = previous.then(run)
-    routeQueues.set(
-      this.store,
-      result.then(
-        () => undefined,
-        () => undefined
-      )
-    )
+    const result = previous.then(run, run)
+    routeQueues.set(this.store, result)
     return result
   }
 
@@ -303,7 +298,8 @@ export class SshConnectionStore {
 
   private reconcileSshConfig(
     configHosts: SshConfigHost[],
-    routeDuplicates: ReadonlySet<string>
+    routeDuplicates: ReadonlySet<string>,
+    originalIds: ReadonlySet<string>
   ): { targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] } {
     const readoptions: SshRepoReadoption[] = []
     const { candidates, syncableByAlias } = this.planSshConfigImport(configHosts)
@@ -311,6 +307,9 @@ export class SshConnectionStore {
 
     for (const { alias, candidate } of candidates) {
       const existing = syncableByAlias.get(alias)
+      if (existing && !originalIds.has(existing.id)) {
+        continue
+      }
       if (existing) {
         const nextFields = {
           configHost: candidate.configHost,

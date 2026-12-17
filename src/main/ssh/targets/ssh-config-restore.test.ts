@@ -135,3 +135,34 @@ it('keeps later removals suppressed when a failed read releases a queued restore
   expect(rebound.listSuppressedSshConfigAliases()).toEqual(['alpha'])
   expect(rebound.listTargets().map((target) => target.configHost)).toEqual(['beta'])
 })
+
+it('leaves a directly added config successor untouched by an older read', async () => {
+  const store = createProfile()
+  const old = new SshConnectionStore(store)
+  const alias = {
+    label: 'alpha',
+    configHost: 'alpha',
+    username: 'fixture',
+    source: 'ssh-config' as const
+  }
+  const initial = old.addTarget({ ...alias, host: '127.0.0.1', port: 22 })
+  const held = holdFirstRead(
+    'Host alpha\n HostName 127.0.0.2\n IdentityFile old-key\n ProxyCommand old-proxy',
+    ''
+  )
+  const pending = old.importFromSshConfig()
+  await held.started
+  const rebound = new SshConnectionStore(store)
+  rebound.removeTarget(initial.id)
+  const replacement = rebound.addTarget({
+    ...alias,
+    host: '127.0.0.3',
+    port: 2222,
+    identityFile: 'new-key',
+    proxyCommand: 'new-proxy'
+  })
+  held.resume()
+  await pending
+  await rebound.refreshSshRouteSnapshot()
+  expect(rebound.listTargets()).toEqual([replacement])
+})
