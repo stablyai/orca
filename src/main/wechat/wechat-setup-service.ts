@@ -8,7 +8,12 @@ import {
   isValidWechatBotToken
 } from '../../shared/connector-bot-wechat-contract'
 import type { WechatHostService } from './wechat-host-service'
-import { WECHAT_ILINK_BASE_URL, WechatApiClient, WechatApiError } from './wechat-api-client'
+import {
+  WECHAT_ILINK_BASE_URL,
+  WechatApiClient,
+  WechatApiError,
+  isOfficialWechatHostUrl
+} from './wechat-api-client'
 import type { WechatBotCredentialInput } from './wechat-credential-store'
 import type { LocalConnectorSetupRecovery } from '../connector-cloud/local-connector-host-rpc'
 
@@ -39,11 +44,34 @@ export function wechatCredentialInput(params: WechatConnectParams, wechatBotId: 
     botId: params.botId,
     ownerUserId: params.ownerUserId,
     ...(params.ownerName ? { ownerName: params.ownerName } : {}),
-    baseUrl: params.baseUrl ?? WECHAT_ILINK_BASE_URL
+    // A gateway-supplied baseurl becomes the bearer destination: adopt it only on the official
+    // WeChat hosts, else keep the published gateway.
+    baseUrl:
+      params.baseUrl && isOfficialWechatHostUrl(params.baseUrl)
+        ? params.baseUrl
+        : WECHAT_ILINK_BASE_URL
   } satisfies WechatBotCredentialInput
 }
 
+/** Two concurrent setups for one fresh account must not both pass the ownership check: the whole
+ *  check-then-write sequence runs as one chain. */
+let setupChain: Promise<unknown> = Promise.resolve()
+
 export async function connectWechatBot(
+  initialHost: WechatHostService | null,
+  updateBot: UpdateBotFn,
+  allBots: readonly Bot[],
+  params: WechatConnectParams,
+  recovery?: LocalConnectorSetupRecovery<WechatHostService, WechatBotCredentialInput>
+): Promise<WechatConnectResult> {
+  const run = setupChain.then(() =>
+    connectWechatBotOnce(initialHost, updateBot, allBots, params, recovery)
+  )
+  setupChain = run.catch(() => undefined)
+  return run
+}
+
+async function connectWechatBotOnce(
   initialHost: WechatHostService | null,
   updateBot: UpdateBotFn,
   allBots: readonly Bot[],
@@ -135,6 +163,12 @@ export async function connectWechatBot(
       prior ? host.credentialStore.saveBot(prior) : host.credentialStore.deleteBot(wechatBotId)
     ).catch(() => undefined)
     return { status: 'failed', error: 'bot_update_failed' }
+  }
+
+  // A replacement revokes the old account's live outbound authority before the new one starts:
+  // inbound admission alone would let the old client keep sending owed replies.
+  if (params.replaceWechatBotId && params.replaceWechatBotId !== wechatBotId) {
+    await host.disconnectBot(params.replaceWechatBotId)
   }
 
   // Start the poller; a concurrent disconnect can revoke the binding after the record write, and

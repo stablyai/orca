@@ -123,7 +123,13 @@ export function useWechatQrSession(
     }
   }, [open, phase, start])
 
-  const qrActive = open && phase === 'waiting' && sessionId !== null && !expired && error === null
+  // The expiry countdown must keep running during PIN entry: the QR window does not pause there.
+  const qrActive =
+    open &&
+    (phase === 'waiting' || phase === 'verify') &&
+    sessionId !== null &&
+    !expired &&
+    error === null
   useEffect(() => {
     if (!qrActive) {
       return undefined

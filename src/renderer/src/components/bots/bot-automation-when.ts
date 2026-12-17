@@ -117,7 +117,9 @@ export function eventLabel(trigger: AutomationEventKind): string {
     case 'calendar':
       return translate('bots.automations.on.calendarStartingSoon', 'Before a meeting starts')
     case 'wechat':
-      return translate('bots.automations.on.wechatMessage', 'When the owner writes on WeChat')
+      return trigger.from?.length
+        ? translate('bots.automations.on.wechatMessageFrom', 'When listed senders write on WeChat')
+        : translate('bots.automations.on.wechatMessage', 'When the owner writes on WeChat')
   }
 }
 

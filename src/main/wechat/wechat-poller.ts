@@ -36,7 +36,7 @@ export type WechatPollerDeps = {
   wechatBotId: string
   client: WechatApiClient
   stateStore: WechatStateStore
-  onInbound: (message: WechatInboundMessage) => Promise<void>
+  onInbound: (message: WechatInboundMessage) => Promise<boolean>
   onStateChanged?: (state: WechatPollState, error?: string) => void
   now?: () => number
 }
@@ -90,8 +90,6 @@ export class WechatPoller {
           this.deps.stateStore.getUpdatesBuf(this.deps.wechatBotId),
           { abortSignal: this.abort.signal }
         )
-        consecutiveFailures = 0
-        backoffMs = RETRY_DELAY_MS
         if (this.status.state !== 'connected') {
           this.setStatus('connected')
         }
@@ -103,6 +101,10 @@ export class WechatPoller {
           }
           await this.handleMessage(message)
         }
+        // Backoff resets only once the whole batch is admitted: a message that keeps throwing
+        // must keep growing the delay instead of retrying the same batch every two seconds.
+        consecutiveFailures = 0
+        backoffMs = RETRY_DELAY_MS
         // The cursor moves only after the batch is admitted; a failure above retries the whole
         // batch, and a message marked seen is one that reached the conversation.
         // A stopped poller (a replacement took over) must not commit its older cursor over the
@@ -177,15 +179,7 @@ export class WechatPoller {
       this.deps.stateStore.markSeen(this.deps.wechatBotId, messageId)
       return
     }
-    if (message.context_token) {
-      this.deps.stateStore.setContextToken(this.deps.wechatBotId, fromUserId, message.context_token)
-      this.deps.stateStore.setMessageContextToken(
-        this.deps.wechatBotId,
-        messageId,
-        message.context_token
-      )
-    }
-    await this.deps.onInbound({
+    const admitted = await this.deps.onInbound({
       wechatBotId: this.deps.wechatBotId,
       messageId,
       fromUserId,
@@ -193,9 +187,19 @@ export class WechatPoller {
       ...(media.length ? { media } : {}),
       ...(message.context_token ? { contextToken: message.context_token } : {})
     })
+    // Context is stored only for admitted senders: a rejected sender must not leave an entry in
+    // the per-sender map, and a refused conversation must not consume the retryable seen mark.
+    if (admitted && message.context_token) {
+      this.deps.stateStore.setContextToken(this.deps.wechatBotId, fromUserId, message.context_token)
+      this.deps.stateStore.setMessageContextToken(
+        this.deps.wechatBotId,
+        messageId,
+        message.context_token
+      )
+    }
     // Seen only after the message is admitted; a failure above leaves it retryable. A stopped
     // poller commits nothing, so a replacement's newer state stands.
-    if (!this.stopped) {
+    if (admitted && !this.stopped) {
       this.deps.stateStore.markSeen(this.deps.wechatBotId, messageId)
     }
   }
@@ -240,15 +244,19 @@ export class WechatPoller {
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms)
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer)
-        resolve()
-      },
-      { once: true }
-    )
+    if (signal.aborted) {
+      resolve()
+      return
+    }
+    const onAbort = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
   })
 }
 

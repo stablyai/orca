@@ -40,13 +40,14 @@ type WechatRouterLike = {
   handleMessage: (
     app: WechatRoutedMessage['app'],
     message: WechatRoutedMessage['message']
-  ) => Promise<void>
+  ) => Promise<boolean>
 }
 
 export class WechatBridge {
   private readonly deps: WechatBridgeDeps
   private readonly drainer: WechatReplyDrainer
   private unwatch: (() => void) | null = null
+  private readonly triggerRetries = new Map<string, number>()
 
   constructor(deps: WechatBridgeDeps) {
     this.deps = deps
@@ -91,11 +92,12 @@ export class WechatBridge {
     void this.drainer.drain()
   }
 
-  /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
-  async dispatchInbound(routed: WechatRoutedMessage): Promise<void> {
+  /** Returns whether the message reached a conversation: a refused start or a binding that moved
+   *  mid-flight leaves the poller's seen mark and context store untouched. */
+  async dispatchInbound(routed: WechatRoutedMessage): Promise<boolean> {
     const seam = this.deps.seam()
     if (!seam) {
-      return
+      return false
     }
     this.startWatching()
     const { app, bot, message, role } = routed
@@ -115,6 +117,11 @@ export class WechatBridge {
       if (resolved.inlineImagePaths.length > 0) {
         images = resolved.inlineImagePaths
       }
+    }
+    // A disconnect during the download detaches the client: admitting after it would start a
+    // conversation and automations for a bot the owner just unlinked.
+    if (this.deps.getClient(app.wechatBotId) !== client) {
+      return false
     }
     const asker: ConnectorAsker = {
       userId: message.fromUserId,
@@ -146,6 +153,7 @@ export class WechatBridge {
       })
     }
     void this.runMessageTriggers(routed)
+    return delivery.outcome !== 'refused'
   }
 
   /** A wechat.message rule this bot owns: the admitted message is its event, run like any trigger. */
@@ -184,9 +192,29 @@ export class WechatBridge {
         }
         await run(automation.id, event).catch((error: unknown) => {
           console.warn('[wechat] automation run failed', { automationId: automation.id, error })
+          this.retryTrigger(automation.id, event)
         })
       }
     }
+  }
+
+  /** A failed automation handoff is retried with backoff: the poller already committed the
+   *  message, so the event must not be lost to a one-off admission failure. */
+  private retryTrigger(automationId: string, event: AutomationRunEvent): void {
+    const attempt = (this.triggerRetries.get(automationId) ?? 0) + 1
+    if (attempt > 3) {
+      this.triggerRetries.delete(automationId)
+      return
+    }
+    this.triggerRetries.set(automationId, attempt)
+    setTimeout(
+      () => {
+        void this.deps
+          .runForEvent?.(automationId, event)
+          .catch(() => this.retryTrigger(automationId, event))
+      },
+      1_000 * 2 ** (attempt - 1)
+    )
   }
 
   /** An immediate "got it" for the owner: the turn that answers can run long, and silence reads as

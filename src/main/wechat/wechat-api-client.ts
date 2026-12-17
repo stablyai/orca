@@ -18,6 +18,7 @@ export const WECHAT_CDN_BASE_URL = 'https://novac2c.cdn.weixin.qq.com/c2c'
 const DEFAULT_LONG_POLL_TIMEOUT_MS = 35_000
 const DEFAULT_API_TIMEOUT_MS = 15_000
 const UPLOAD_MAX_RETRIES = 3
+const UPLOAD_ATTEMPT_TIMEOUT_MS = 30_000
 /** iLink UploadMediaType, from the proto enum. */
 export const WECHAT_UPLOAD_MEDIA_TYPE = {
   IMAGE: 1,
@@ -160,7 +161,19 @@ export class WechatApiClient {
     const resp = await this.post<GetUpdatesResponse>(
       'ilink/bot/getupdates',
       { get_updates_buf: getUpdatesBuf, base_info: this.baseInfo() },
-      { timeoutMs, abortSignal: options?.abortSignal, label: 'getUpdates' }
+      {
+        timeoutMs,
+        abortSignal: options?.abortSignal,
+        label: 'getUpdates',
+        // uint64 message ids round past 2^53 in JSON.parse; keep them distinct as strings.
+        preserveBigInts: true,
+        validate: (parsed) => {
+          const msgs = (parsed as GetUpdatesResponse).msgs
+          if (msgs !== undefined && !Array.isArray(msgs)) {
+            throw new WechatApiError('getUpdates: msgs is not a list')
+          }
+        }
+      }
     )
     const failed =
       (resp.ret !== undefined && resp.ret !== 0) ||
@@ -168,7 +181,7 @@ export class WechatApiClient {
     if (failed) {
       throw new WechatApiError(
         `getUpdates ret=${resp.ret ?? 0} errcode=${resp.errcode ?? 0} errmsg=${resp.errmsg ?? ''}`,
-        { errcode: resp.errcode ?? resp.ret }
+        { errcode: resp.errcode || resp.ret }
       )
     }
     if (resp.longpolling_timeout_ms && resp.longpolling_timeout_ms > 0) {
@@ -203,10 +216,17 @@ export class WechatApiClient {
       this.buildMessageBody(toUserId, [{ type: 1, text_item: { text } }], contextToken),
       { timeoutMs: this.timeoutMs, label: 'sendMessage' }
     )
-    if (resp.ret !== undefined && resp.ret !== 0) {
-      throw new WechatApiError(`sendMessage ret=${resp.ret} errmsg=${resp.errmsg ?? ''}`, {
-        errcode: resp.ret
-      })
+    const failed =
+      (resp.ret !== undefined && resp.ret !== 0) ||
+      (resp.errcode !== undefined && resp.errcode !== 0)
+    if (failed) {
+      throw new WechatApiError(
+        `sendMessage ret=${resp.ret ?? 0} errcode=${resp.errcode ?? 0} errmsg=${resp.errmsg ?? ''}`,
+        { errcode: resp.errcode || resp.ret }
+      )
+    }
+    if (resp.message_id === undefined) {
+      throw new WechatApiError('sendMessage: missing message_id')
     }
     return resp.message_id ?? ''
   }
@@ -229,7 +249,10 @@ export class WechatApiClient {
     if (base && param) {
       url.searchParams.set('encrypt_query_param', param)
     }
-    const res = await this.fetchFn(url.toString(), {
+    if (!isOfficialWechatUrl(url)) {
+      throw new WechatApiError(`downloadMedia: non-official host ${url.hostname}`)
+    }
+    const res = await fetchOfficialWechat(this.fetchFn, url, {
       method: 'GET',
       ...(options.signal ? { signal: options.signal } : {})
     })
@@ -283,11 +306,17 @@ export class WechatApiClient {
       )
       // iLink signals failure with either `ret` or `errcode` depending on the endpoint; treat any
       // nonzero as an error so a session-timeout (-14) never masquerades as an empty send.
-      const sendErrcode = resp.ret ?? resp.errcode
-      if (sendErrcode !== undefined && sendErrcode !== 0) {
+      const sendFailed =
+        (resp.ret !== undefined && resp.ret !== 0) ||
+        (resp.errcode !== undefined && resp.errcode !== 0)
+      const sendErrcode = resp.errcode || resp.ret
+      if (sendFailed) {
         throw new WechatApiError(`sendItems errcode=${sendErrcode} errmsg=${resp.errmsg ?? ''}`, {
           errcode: sendErrcode
         })
+      }
+      if (resp.message_id === undefined) {
+        throw new WechatApiError('sendItems: missing message_id')
       }
       lastMessageId = resp.message_id ?? lastMessageId
     }
@@ -474,12 +503,22 @@ export class WechatApiClient {
     for (let attempt = 1; attempt <= UPLOAD_MAX_RETRIES; attempt++) {
       params.abortSignal?.throwIfAborted()
       try {
-        const res = await this.fetchFn(cdnUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/octet-stream' },
-          body: new Uint8Array(ciphertext),
-          signal: params.abortSignal
-        })
+        const attempt = new AbortController()
+        const deadline = setTimeout(() => attempt.abort(), UPLOAD_ATTEMPT_TIMEOUT_MS)
+        const onCallerAbort = () => attempt.abort()
+        params.abortSignal?.addEventListener('abort', onCallerAbort, { once: true })
+        let res: Response
+        try {
+          res = await fetchOfficialWechat(this.fetchFn, new URL(cdnUrl), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: new Uint8Array(ciphertext),
+            signal: attempt.signal
+          })
+        } finally {
+          clearTimeout(deadline)
+          params.abortSignal?.removeEventListener('abort', onCallerAbort)
+        }
         if (res.status >= 400 && res.status < 500) {
           throw new WechatApiError(`CDN upload client error ${res.status}`, {
             httpStatus: res.status
@@ -521,12 +560,19 @@ export class WechatApiClient {
   private async post<T>(
     endpoint: string,
     body: unknown,
-    options: { timeoutMs: number; abortSignal?: AbortSignal; label: string }
+    options: {
+      timeoutMs: number
+      abortSignal?: AbortSignal
+      label: string
+      preserveBigInts?: boolean
+      validate?: (parsed: unknown) => void
+    }
   ): Promise<T> {
     const url = new URL(endpoint, this.baseUrl.endsWith('/') ? this.baseUrl : `${this.baseUrl}/`)
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), options.timeoutMs)
-    options.abortSignal?.addEventListener('abort', () => controller.abort(), { once: true })
+    const onCallerAbort = () => controller.abort()
+    options.abortSignal?.addEventListener('abort', onCallerAbort, { once: true })
     try {
       const res = await this.fetchFn(url.toString(), {
         method: 'POST',
@@ -549,25 +595,82 @@ export class WechatApiClient {
       }
       let parsed: unknown
       try {
-        parsed = JSON.parse(rawText)
+        parsed = JSON.parse(options.preserveBigInts ? preserveBigIntIntegers(rawText) : rawText)
       } catch {
         throw new WechatApiError(`${options.label}: unreadable response`)
       }
+      options.validate?.(parsed)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the endpoint's JSON shape is the response type; callers pass the matching T.
       return parsed as T
     } finally {
       clearTimeout(timer)
+      options.abortSignal?.removeEventListener('abort', onCallerAbort)
     }
   }
+}
+
+/** iLink sends message_id as a uint64 JSON number; JSON.parse rounds past 2^53, so quote the
+ *  long integers before parsing and keep them distinct downstream. */
+function preserveBigIntIntegers(raw: string): string {
+  return raw.replace(/([:,[[]\s*)(-?\d{16,})(?=\s*[,}\]])/g, '$1"$2"')
+}
+
+/** The bearer and media destinations must stay on Tencent's published WeChat hosts. */
+function isOfficialWechatUrl(url: URL): boolean {
+  return (
+    url.protocol === 'https:' &&
+    (url.hostname === 'weixin.qq.com' || url.hostname.endsWith('.weixin.qq.com'))
+  )
+}
+
+/** Setup and QR adoption validate a server-supplied baseurl with the same policy. */
+export function isOfficialWechatHostUrl(raw: string): boolean {
+  try {
+    return isOfficialWechatUrl(new URL(raw))
+  } catch {
+    return false
+  }
+}
+
+/** Fetch with the official-host policy applied to every redirect hop. */
+async function fetchOfficialWechat(
+  fetchFn: (input: string, init?: RequestInit) => Promise<Response>,
+  url: URL,
+  init: RequestInit
+): Promise<Response> {
+  let current = url
+  for (let hop = 0; hop <= 3; hop++) {
+    const res = await fetchFn(current.toString(), { ...init, redirect: 'manual' })
+    if (res.status < 300 || res.status >= 400) {
+      return res
+    }
+    const location = res.headers.get('location')
+    if (!location) {
+      return res
+    }
+    const next = new URL(location, current)
+    if (!isOfficialWechatUrl(next)) {
+      throw new WechatApiError(`redirect to non-official host ${next.hostname}`)
+    }
+    current = next
+  }
+  throw new WechatApiError('too many redirects')
 }
 
 function randomWechatUin(): string {
   return Buffer.from(String(randomBytes(4).readUInt32BE(0)), 'utf-8').toString('base64')
 }
 
-/** The protocol's key is base64 of 16 raw bytes or a 32-char hex key; normalize both to 16 bytes. */
+/** The protocol's key is base64 of 16 raw bytes or a 32-char hex key, or base64 wrapping the hex
+ *  form; normalize every accepted shape to 16 bytes. */
 function decodeWechatMediaKey(raw: string): Buffer {
-  const key = /^[0-9a-fA-F]{32}$/.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64')
+  const decoded = Buffer.from(raw, 'base64')
+  const hex = decoded.toString('ascii')
+  const key = /^[0-9a-fA-F]{32}$/.test(raw)
+    ? Buffer.from(raw, 'hex')
+    : /^[0-9a-fA-F]{32}$/.test(hex)
+      ? Buffer.from(hex, 'hex')
+      : decoded
   if (key.length !== 16) {
     throw new WechatApiError(`downloadMedia: invalid AES key length ${key.length}`)
   }

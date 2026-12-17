@@ -40,6 +40,7 @@ export class WechatStateStore {
   private loaded: Promise<void> | null = null
   private persist: Promise<void> = Promise.resolve()
   private closed = false
+  private lastPersistError: unknown = null
   /** The newest persist chain per state file. A replacement store on the same path awaits it in
    *  load(), so a disable/re-enable never reads a cursor the outgoing store has not written yet. */
   private static readonly drains = new Map<string, Promise<void>>()
@@ -159,7 +160,13 @@ export class WechatStateStore {
 
   /** Resolves once every queued write has reached disk. */
   drained(): Promise<void> {
-    return this.persist.then(() => undefined)
+    return this.persist.then(() => {
+      const error = this.lastPersistError
+      this.lastPersistError = null
+      if (error) {
+        throw error
+      }
+    })
   }
 
   private ensure(wechatBotId: string): WechatBotState {
@@ -191,6 +198,7 @@ export class WechatStateStore {
       } catch (error) {
         // A failed write must not poison the queue: the next write of the latest state still runs.
         console.warn('[wechat] state persist failed', error)
+        this.lastPersistError = error
       }
     })
     WechatStateStore.drains.set(this.filePath, this.persist)

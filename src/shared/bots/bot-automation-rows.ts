@@ -81,7 +81,12 @@ function triggerFacts(trigger: AutomationEventTrigger): BotAutomationTrigger {
     case 'calendar':
       return { id: trigger.id, source: trigger.source, event: trigger.event }
     case 'wechat':
-      return { id: trigger.id, source: trigger.source, event: trigger.event }
+      return {
+        id: trigger.id,
+        source: trigger.source,
+        event: trigger.event,
+        ...(trigger.from?.length ? { from: trigger.from } : {})
+      }
   }
 }
 

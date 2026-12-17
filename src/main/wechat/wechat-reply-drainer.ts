@@ -95,6 +95,9 @@ export class WechatReplyDrainer {
     }
     // A stop or clear mid-drain invalidates this run: every wait and send checks it first.
     const generation = this.generations.get(wechatBotId) ?? 0
+    // Register the run so stop() increments an existing key: a drain that never inserted one
+    // would survive a stop and keep sending after invalidation.
+    this.generations.set(wechatBotId, generation)
     const stale = (): boolean => (this.generations.get(wechatBotId) ?? 0) !== generation
     const account = wechatReplyAccount(wechatBotId)
     // Page with a cursor so rows that keep failing don't hide the rows behind them.
@@ -163,7 +166,11 @@ export class WechatReplyDrainer {
     // The token of the message this row answers. Admission keeps the inbound WeChat id as the
     // delivery identity (row.messageId), and the poller stores each message's token under it; a
     // row whose message carried none sends without one, never with a later message's token.
-    const contextToken = this.deps.stateStore.messageContextToken(wechatBotId, row.messageId)
+    // row.messageId is the journal's own id; the per-message token lives under the inbound WeChat
+    // id, so fall back to the conversation's newest token rather than sending without one.
+    const contextToken =
+      this.deps.stateStore.messageContextToken(wechatBotId, row.messageId) ??
+      this.deps.stateStore.contextToken(wechatBotId, peerUserId)
     // sendTextMessage checks errcode through sendItems, so a rejected answer stays owed.
     await client.sendTextMessage({ toUserId: peerUserId, text: markdown, contextToken })
   }

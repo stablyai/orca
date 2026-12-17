@@ -14,7 +14,7 @@ export type WechatRoutedMessage = {
 
 export type WechatRouterDeps = {
   getBot: (botId: string) => Bot | null
-  onAuthorizedMessage: (routed: WechatRoutedMessage) => Promise<void>
+  onAuthorizedMessage: (routed: WechatRoutedMessage) => Promise<boolean>
   onUnauthorizedSender?: (message: WechatInboundMessage, bot: Bot) => void
 }
 
@@ -25,15 +25,15 @@ export class WechatRouter {
     this.deps = deps
   }
 
-  async handleMessage(app: WechatBotCredential, message: WechatInboundMessage): Promise<void> {
+  async handleMessage(app: WechatBotCredential, message: WechatInboundMessage): Promise<boolean> {
     const bot = this.deps.getBot(app.botId)
     if (!bot || bot.paused) {
-      return
+      return false
     }
     // Revoked at admission: the bot record no longer lists this account, so its credential is
     // stale even while its poller still runs; refuse instead of answering an unlinked account.
     if (!(bot.wechatBots ?? []).some((wx) => wx.wechatBotId === app.wechatBotId)) {
-      return
+      return false
     }
     // v1 answers the owner's DM only; a group_id means the message came from a group chat.
     const role = localSenderRole(
@@ -45,8 +45,8 @@ export class WechatRouter {
     )
     if (!role) {
       this.deps.onUnauthorizedSender?.(message, bot)
-      return
+      return false
     }
-    await this.deps.onAuthorizedMessage({ app, bot, message, role })
+    return this.deps.onAuthorizedMessage({ app, bot, message, role })
   }
 }

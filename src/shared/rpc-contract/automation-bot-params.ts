@@ -107,6 +107,15 @@ export const AutomationEventTriggers = lazyZodSchema(() => {
             minutesBefore: z.number().int().nonnegative()
           })
           .strict(),
+        z
+          .object({
+            ...EventTriggerFields,
+            source: z.literal('wechat'),
+            event: z.enum(AUTOMATION_EVENT_KINDS.wechat),
+            // Sender filter; absent runs for the owner only.
+            from: z.array(FilterText).optional()
+          })
+          .strict(),
         // id '' and rev 0 ask the host to make the hook; the store checks paths and sizes.
         z
           .object({

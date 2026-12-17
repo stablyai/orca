@@ -4,6 +4,9 @@ type TelegramHostLike = { forgetBot(botId: string): Promise<unknown> }
 type TelegramLifecycleLike = {
   startIfConfigured(): Promise<{ forgetBot(botId: string): Promise<unknown> } | null>
 }
+type WechatLifecycleLike = {
+  startIfConfigured(): Promise<{ forgetBot(botId: string): Promise<unknown> } | null>
+}
 type HostLike = { forgetBot(botId: string): Promise<unknown> }
 
 export type LocalConnectorHostsForgetting = {
@@ -11,6 +14,7 @@ export type LocalConnectorHostsForgetting = {
   telegramHostLifecycle?: TelegramLifecycleLike | null
   larkHost?: HostLike | null
   wechatHost?: HostLike | null
+  wechatHostLifecycle?: WechatLifecycleLike | null
 }
 
 /** Each connector forgets the bot in its own way; a failing host never blocks the others. */
@@ -24,5 +28,9 @@ export function forgetLocalConnectorHosts(
       : hosts.telegramHostLifecycle?.startIfConfigured().then((h) => h?.forgetBot(botId))
   )?.catch(() => undefined)
   void hosts.larkHost?.forgetBot(botId).catch(() => undefined)
-  void hosts.wechatHost?.forgetBot(botId).catch(() => undefined)
+  void (
+    hosts.wechatHost
+      ? hosts.wechatHost.forgetBot(botId)
+      : hosts.wechatHostLifecycle?.startIfConfigured().then((h) => h?.forgetBot(botId))
+  )?.catch(() => undefined)
 }

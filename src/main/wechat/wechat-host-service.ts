@@ -97,7 +97,7 @@ export class WechatHostService {
       this.closed = true
       this.stateStore.close()
       // Drain before any replacement store loads on the same path.
-      void this.stateStore.drained()
+      void this.stateStore.drained().catch(() => undefined)
     }
   }
 
@@ -173,9 +173,11 @@ export class WechatHostService {
       stateStore: this.stateStore,
       onInbound: (message) => this.handleInbound(message),
       onStateChanged: (_state, error) => {
-        if (error) {
-          this.lastErrors.set(credential.wechatBotId, error)
-        }
+        // A recovered poller clears the stale error: listBotStates must not keep reporting a
+        // pause that has ended.
+        const errors = this.lastErrors
+        const id = credential.wechatBotId
+        void (error ? errors.set(id, error) : errors.delete(id))
         this.deps.onStateChanged?.()
       }
     })
@@ -194,6 +196,8 @@ export class WechatHostService {
     if (options.deleteCredentials) {
       await this.credentialStore.deleteBot(wechatBotId)
       this.stateStore.purgeBot(wechatBotId)
+      // The purge must reach disk before the caller believes the account is gone.
+      await this.stateStore.drained()
     }
     this.deps.onStateChanged?.()
   }
@@ -282,12 +286,12 @@ export class WechatHostService {
     return stored.ownerUserId
   }
 
-  private async handleInbound(message: WechatInboundMessage): Promise<void> {
+  private async handleInbound(message: WechatInboundMessage): Promise<boolean> {
     const credential = this.botsCache.get(message.wechatBotId)
     if (!credential) {
-      return
+      return false
     }
-    await this.router.handleMessage(credential, message)
+    return this.router.handleMessage(credential, message)
   }
 
   private clearRetryTimer(wechatBotId: string): void {

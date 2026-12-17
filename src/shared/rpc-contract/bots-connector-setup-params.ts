@@ -120,7 +120,8 @@ export const BotWechatSend = lazyZodSchema(() =>
     /** Text body (text) or caption before a media item. */
     text: z.string().trim().max(8000).optional(),
     /** Local media path (image/voice/file); image also accepts `file`. */
-    filePath: z.string().trim().min(1).max(4096).optional(),
+    // No trim: a path with leading or trailing spaces is a different file on disk.
+    filePath: z.string().min(1).max(4096).optional(),
     /** Display name for a file item. */
     fileName: z.string().trim().max(512).optional(),
     contextToken: z.string().trim().max(1024).optional(),

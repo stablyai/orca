@@ -70,7 +70,7 @@ function setup(send: Delivery = { outcome: 'accepted' }) {
     getClient: () => client,
     listConnectedBotIds: () => [WECHAT_BOT_ID],
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge only calls handleMessage here.
-    getRouter: () => ({ handleMessage: async () => {} }) as never,
+    getRouter: () => ({ handleMessage: async () => true }) as never,
     replyJournal: memoryJournal
   })
   const bot = makeTestBot({ id: 'bot-1', name: 'Test Bot' })
@@ -143,11 +143,11 @@ describe('WechatBridge receipt', () => {
       getClient: () => failing,
       listConnectedBotIds: () => [WECHAT_BOT_ID],
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge only calls handleMessage here.
-      getRouter: () => ({ handleMessage: async () => {} }) as never,
+      getRouter: () => ({ handleMessage: async () => true }) as never,
       replyJournal: memoryJournal
     })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await expect(seamBridge.dispatchInbound(routed('wm_1', '你好'))).resolves.toBeUndefined()
+    await expect(seamBridge.dispatchInbound(routed('wm_1', '你好'))).resolves.toBe(true)
     expect(failing.sendMessage).toHaveBeenCalled()
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()

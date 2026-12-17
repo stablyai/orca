@@ -145,7 +145,10 @@ export const BOT_WECHAT_METHODS = [
           return fail('wechat_bot_not_found')
         }
         await host.disconnectBot(wechatBotId)
-        const connected = await host.connectBot(credential)
+        // A concurrent setup may have saved a newer credential for the same account; retry the
+        // freshest one so a replacement is not rolled back by this stale snapshot.
+        const fresh = (await host.credentialStore.getBot(wechatBotId)) ?? credential
+        const connected = await host.connectBot(fresh)
         return connected ? ok(undefined) : fail('not_connected')
       })
   }),

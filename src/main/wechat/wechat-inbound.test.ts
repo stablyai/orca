@@ -51,6 +51,7 @@ describe('WechatPoller checkpointing', () => {
       stateStore: store,
       onInbound: async (message) => {
         seen.push(message)
+        return true
       },
       // The loop otherwise spins on empty microtasks; stop it once it is connected.
       onStateChanged: (state) => {
@@ -88,18 +89,47 @@ describe('WechatPoller checkpointing', () => {
 
   it('rejects group messages before dispatch', async () => {
     const store = stateStore()
-    const onInbound = vi.fn(async () => undefined)
+    const onInbound = vi.fn(async () => true)
     const poller = new WechatPoller({
       wechatBotId: WECHAT_BOT_ID,
       client: {
-        getUpdates: vi.fn(async () => ({
-          msgs: [{ ...DM, group_id: 'g1' }],
-          get_updates_buf: 'b1'
-        }))
+        getUpdates: vi.fn(async () => {
+          // Yield a macrotask so the loop does not spin microtasks until the stop lands.
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          return { msgs: [{ ...DM, group_id: 'g1' }], get_updates_buf: 'b1' }
+        })
       } as unknown as WechatApiClient,
       stateStore: store,
       onInbound,
-      // The loop otherwise spins on empty microtasks; stop it once it is connected.
+      onStateChanged: () => {}
+    })
+    poller.start()
+    await vi.waitFor(() => expect(poller.pollState).toBe('connected'))
+    // Stop only after the batch has run and committed its cursor, so the group guard is what
+    // keeps the group message out of onInbound.
+    await vi.waitFor(() => expect(store.getUpdatesBuf(WECHAT_BOT_ID)).toBe('b1'))
+    poller.stop()
+    expect(onInbound).not.toHaveBeenCalled()
+  })
+
+  it('resumes a -14 session pause as reconnecting, not a dead poller', async () => {
+    vi.useFakeTimers()
+    const store = stateStore()
+    let calls = 0
+    const poller = new WechatPoller({
+      wechatBotId: WECHAT_BOT_ID,
+      client: {
+        getUpdates: vi.fn(async () => {
+          calls += 1
+          if (calls === 1) {
+            throw new WechatApiError('paused', { errcode: -14 })
+          }
+          return { msgs: [], get_updates_buf: 'b1' }
+        })
+      } as unknown as WechatApiClient,
+      stateStore: store,
+      onInbound: async () => true,
+      // The empty-batch loop is microtask-only; stop it once the pause has resumed.
       onStateChanged: (state) => {
         if (state === 'connected') {
           poller.stop()
@@ -107,30 +137,14 @@ describe('WechatPoller checkpointing', () => {
       }
     })
     poller.start()
-    await vi.waitFor(() => expect(poller.pollState).toBe('connected'))
-    expect(onInbound).not.toHaveBeenCalled()
-  })
-
-  it('resumes a -14 session pause as reconnecting, not a dead poller', async () => {
-    const store = stateStore()
-    const poller = new WechatPoller({
-      wechatBotId: WECHAT_BOT_ID,
-      client: {
-        getUpdates: vi.fn(async () => {
-          throw new WechatApiError('paused', { errcode: -14 })
-        })
-      } as unknown as WechatApiClient,
-      stateStore: store,
-      onInbound: async () => undefined,
-      onStateChanged: (state) => {
-        if (state === 'reconnecting') {
-          poller.stop()
-        }
-      }
-    })
-    poller.start()
     await vi.waitFor(() => expect(poller.pollState).toBe('reconnecting'))
     expect(poller.lastError).toContain('paused')
+    // The same poller waits out the hour and polls again with the same token.
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000 + 1_000)
+    await vi.waitFor(() => expect(poller.pollState).toBe('connected'))
+    poller.stop()
+    vi.useRealTimers()
+    expect(calls).toBeGreaterThanOrEqual(2)
   })
 })
 
@@ -142,7 +156,7 @@ describe('WechatRouter revocation', () => {
       members: [],
       wechatBots: []
     } as unknown as Bot
-    const onAuthorizedMessage = vi.fn(async () => undefined)
+    const onAuthorizedMessage = vi.fn(async () => true)
     const router = new WechatRouter({
       getBot: () => bot,
       onAuthorizedMessage
@@ -163,7 +177,7 @@ describe('WechatRouter revocation', () => {
       members: [],
       wechatBots: [{ wechatBotId: WECHAT_BOT_ID, ownerUserId: 'owner-1' }]
     } as unknown as Bot
-    const onAuthorizedMessage = vi.fn(async () => undefined)
+    const onAuthorizedMessage = vi.fn(async () => true)
     const router = new WechatRouter({
       getBot: () => bot,
       onAuthorizedMessage
