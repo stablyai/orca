@@ -1,10 +1,25 @@
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { normalizeAutomationStartDir } from '../../shared/automations/launch/automation-start-directory'
+import { parseWslUncPath, wslUncPathToLinux } from '../../shared/file-access/wsl-paths'
 import { realpathAcrossWslDriveMount, windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { statWithoutArchiveLock } from './asar-transparent-fs'
 import { isDescendantOrEqualAsync } from './local-file-io/filesystem-path-containment'
 
 export class AutomationStartDirectoryError extends Error {}
+
+export async function isWithinAutomationWorkspace(target: string, root: string): Promise<boolean> {
+  const guest = parseWslUncPath(root)
+  if (!guest) {
+    return isDescendantOrEqualAsync(target, root)
+  }
+  const guestTarget = wslUncPathToLinux(target, guest.distro)
+  if (guestTarget === null) {
+    return false
+  }
+  // The UNC server and distro names fold case. The guest's directory names keep it.
+  const descent = posix.relative(guest.linuxPath, guestTarget)
+  return descent !== '..' && !descent.startsWith('../') && !posix.isAbsolute(descent)
+}
 
 export async function resolveAutomationStartDirectory(
   workspacePath: string,
@@ -27,7 +42,7 @@ export async function resolveAutomationStartDirectory(
       { cause }
     )
   })
-  if (!(await isDescendantOrEqualAsync(resolved, root))) {
+  if (!(await isWithinAutomationWorkspace(resolved, root))) {
     throw new AutomationStartDirectoryError(
       `Automation start folder "${startDir}" is outside the workspace.`
     )

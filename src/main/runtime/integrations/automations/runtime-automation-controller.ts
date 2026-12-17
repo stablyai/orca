@@ -18,11 +18,13 @@ import type {
   AutomationListResult
 } from '../../../../shared/automations/ownership/automation-list-scope'
 import type {
+  AutomationDefinitionVersion,
   AutomationOwnerFenceOperation,
   AutomationOwnerPrecondition,
   AutomationDestination,
   AutomationUpdatePreconditions
 } from '../../../../shared/automations/ownership/automation-owner-precondition'
+import { assertAutomationDefinitionVersion } from '../../../../shared/automations/ownership/automation-owner-precondition'
 import type { EventRunOptions } from '../../../automations/automation-trigger-runs'
 import { paginateAutomationRuns } from '../../../../shared/automations/history/automation-run-cursor'
 import * as BatchUpdate from './runtime-automation-batch-update'
@@ -285,16 +287,15 @@ export class RuntimeAutomationController {
     return BatchUpdate.updateRuntimeAutomations(this.store, entries)
   }
 
-  private requireService(): AutomationService {
-    return this.service ?? this.unavailable()
-  }
+  private requireService = (): AutomationService => this.service ?? this.unavailable()
 
   async delete(
     id: string,
-    expectedOwner?: AutomationOwnerPrecondition
+    expectedOwner?: AutomationOwnerPrecondition,
+    expectedDefinition?: AutomationDefinitionVersion
   ): Promise<{ removed: boolean; id: string }> {
     const deleteAutomation = this.store?.deleteAutomation ?? this.unavailable()
-    this.show(id)
+    assertAutomationDefinitionVersion(this.show(id), expectedDefinition)
     deleteAutomation.call(this.store, id, expectedOwner ? { expectedOwner } : undefined)
     await this.store?.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
     return { removed: true, id }

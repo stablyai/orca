@@ -1,6 +1,9 @@
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
-import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
+import {
+  assertAutomationDefinitionVersion,
+  type AutomationOwnerPrecondition
+} from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
 import { previewAutomationRunsPage } from './automation-runs-preview-page'
@@ -9,6 +12,7 @@ import {
   attachAutomationRunWaiting
 } from '../../../../automations/observation/automation-run-waiting'
 import {
+  AutomationCommitMove,
   AutomationCreate,
   AutomationId,
   AutomationList,
@@ -180,6 +184,37 @@ export const AUTOMATION_METHODS = [
         params.id,
         mutationOwner(params.id, params.expectedOwner, context)
       )
+  }),
+  defineMethod({
+    name: 'automation.commitMove',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AutomationCommitMove,
+    handler: async ({ id, expectedOwner, expectedDefinition, action }, context) => {
+      const owner = mutationOwner(id, expectedOwner, context)
+      if (action === 'verify') {
+        const automation = context.runtime.showAutomation(id, owner)
+        assertAutomationDefinitionVersion(automation, expectedDefinition)
+        return { automation: automationForClient(automation, context) }
+      }
+      if (action === 'delete') {
+        return deleteAutomationRecordingCancelledWait(
+          context.runtime,
+          id,
+          owner,
+          expectedDefinition
+        )
+      }
+      const automation = await context.runtime.updateAutomation(
+        id,
+        { enabled: true },
+        {
+          expectedOwner: owner,
+          expectedDefinition
+        }
+      )
+      return { automation: automationForClient(automation, context) }
+    }
   }),
   defineMethod({
     name: 'automation.runNow',

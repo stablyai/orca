@@ -3,7 +3,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { normalizeAutomationStartDir } from '../../shared/automations/launch/automation-start-directory'
-import { resolveAutomationStartDirectory } from './automation-start-directory'
+import {
+  isWithinAutomationWorkspace,
+  resolveAutomationStartDirectory
+} from './automation-start-directory'
+
+it('uses case-sensitive guest paths within the same WSL distro', async () => {
+  const root = '//wsl.localhost/Ubuntu/home/user/Workspace'
+  await expect(
+    isWithinAutomationWorkspace('//wsl$/ubuntu/home/user/Workspace/app', root)
+  ).resolves.toBe(true)
+  await expect(
+    isWithinAutomationWorkspace('//wsl$/Ubuntu/home/user/workspace/app', root)
+  ).resolves.toBe(false)
+  await expect(
+    isWithinAutomationWorkspace('//wsl$/Debian/home/user/Workspace/app', root)
+  ).resolves.toBe(false)
+})
 
 it('keeps a folder component intact when the CLI and runtime both normalize it', () => {
   const normalized = normalizeAutomationStartDir('app /')

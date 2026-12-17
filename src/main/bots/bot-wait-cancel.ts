@@ -6,7 +6,10 @@ import {
   type ItemWaitEnded,
   type ItemWaitFacts
 } from '../../shared/automations/item-wait-events'
-import type { AutomationOwnerPrecondition } from '../../shared/automations/ownership/automation-owner-precondition'
+import type {
+  AutomationDefinitionVersion,
+  AutomationOwnerPrecondition
+} from '../../shared/automations/ownership/automation-owner-precondition'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { BotCancelledWait } from '../../shared/bots/bot-cancelled-waits'
@@ -32,7 +35,8 @@ export type WaitCancelRuntime = {
   >[]
   deleteAutomation: (
     id: string,
-    expectedOwner?: AutomationOwnerPrecondition
+    expectedOwner?: AutomationOwnerPrecondition,
+    expectedDefinition?: AutomationDefinitionVersion
   ) => Promise<{ removed: boolean; id: string }>
   bots: {
     update: (botId: string, updates: { cancelledWait: BotCancelledWait }) => Promise<unknown>
@@ -77,11 +81,14 @@ function waitEndingOnDelete(runtime: WaitCancelRuntime, id: string): DeletedWait
 export async function deleteAutomationRecordingCancelledWait(
   runtime: WaitCancelRuntime,
   id: string,
-  expectedOwner: AutomationOwnerPrecondition | undefined
+  expectedOwner: AutomationOwnerPrecondition | undefined,
+  expectedDefinition?: AutomationDefinitionVersion
 ): Promise<{ removed: boolean; id: string }> {
   const { wait, result } = await runtime.inAutomationLane(id, async () => ({
     wait: waitEndingOnDelete(runtime, id),
-    result: await runtime.deleteAutomation(id, expectedOwner)
+    result: expectedDefinition
+      ? await runtime.deleteAutomation(id, expectedOwner, expectedDefinition)
+      : await runtime.deleteAutomation(id, expectedOwner)
   }))
   if (wait && result.removed) {
     if (wait.kind === 'cancelled') {

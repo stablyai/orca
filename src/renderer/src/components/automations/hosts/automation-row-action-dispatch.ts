@@ -9,7 +9,10 @@ import type {
   AutomationRunsPage
 } from '../../../../../shared/automations/history/automation-run'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
-import type { AutomationDestination } from '../../../../../shared/automations/ownership/automation-owner-precondition'
+import type {
+  AutomationDefinitionVersion,
+  AutomationDestination
+} from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import {
   automationActionAvailability,
   capturedAutomationOwner,
@@ -131,7 +134,8 @@ export async function dispatchAutomationUpdate(
 export async function dispatchAutomationDelete(
   context: AutomationDispatchContext,
   row: AutomationDispatchRow,
-  legacy: () => Promise<void>
+  legacy: () => Promise<void>,
+  expectedDefinition?: AutomationDefinitionVersion
 ): Promise<AutomationDispatchResult<void>> {
   return await dispatch(
     context,
@@ -141,7 +145,8 @@ export async function dispatchAutomationDelete(
       deleteOwnedAutomation(
         availability,
         capturedAutomationOwner(context.capturedOwners, row.rowKey).authority ?? context.authority,
-        row.automationId
+        row.automationId,
+        expectedDefinition
       ),
     legacy
   )

@@ -165,6 +165,7 @@ import {
   WriteRequest
 } from './artifacts/artifacts-params'
 import {
+  AutomationCommitMove,
   AutomationCreate,
   AutomationId,
   AutomationList,
@@ -1455,6 +1456,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'artifacts.unshare': SourceRequest,
   'artifacts.update': WriteRequest,
   'automation.cancelRun': AutomationRunCancel,
+  'automation.commitMove': AutomationCommitMove,
   'automation.create': AutomationCreate,
   'automation.delete': AutomationId,
   'automation.list': AutomationList,

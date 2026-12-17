@@ -1,5 +1,6 @@
 import type { AutomationsChangedPayload } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type {
+  AutomationDefinitionVersion,
   AutomationOwnerPrecondition,
   AutomationDestination,
   AutomationUpdatePreconditions
@@ -169,11 +170,12 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
 
   deleteAutomation(
     id: string,
-    expectedOwner?: AutomationOwnerPrecondition
+    expectedOwner?: AutomationOwnerPrecondition,
+    expectedDefinition?: AutomationDefinitionVersion
   ): Promise<{ removed: boolean; id: string }> {
     return this.automation.withExternalProbePriority(() => {
       const selector = this.automationChangeSelector(id)
-      return this.automation.delete(id, expectedOwner).then((result) => {
+      return this.automation.delete(id, expectedOwner, expectedDefinition).then((result) => {
         this.publishAutomationDefinitionChange(selector, selector)
         return result
       })
