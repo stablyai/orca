@@ -640,7 +640,7 @@ new file mode 100644
 index 0000000..77778b2
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,584 @@
+@@ -0,0 +1,579 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
@@ -854,13 +854,8 @@ index 0000000..77778b2
 +// libuv's search for a child's program: the name as given when it has an
 +// extension, then with .com and .exe, in the cwd and then each PATH entry (the
 +// child's PATH); a name with a directory is looked up there only.
-+std::wstring FindExecutable(std::wstring file, const std::wstring& cwd,
++std::wstring FindExecutable(const std::wstring& file, const std::wstring& cwd,
 +                            const std::wstring& search_path) {
-+  // A single leading separator roots the executable on the child's drive.
-+  const bool rooted = file.find_first_of(L"\\/") == 0;
-+  if (rooted && file.find_first_not_of(L"\\/") == 1 && cwd.size() >= 2 && cwd[1] == L':') {
-+    file.insert(0, cwd, 0, 2);
-+  }
 +  const size_t slash = file.find_last_of(L"\\/");
 +  const size_t dot = file.find_last_of(L'.');
 +  const bool has_ext = dot != std::wstring::npos &&
@@ -871,7 +866,7 @@ index 0000000..77778b2
 +  }
 +  names.push_back(file + L".com");
 +  names.push_back(file + L".exe");
-+  const bool absolute = rooted ||
++  const bool absolute = file.rfind(L"\\\\", 0) == 0 ||
 +                        (file.size() > 2 && file[1] == L':' && (file[2] == L'\\' || file[2] == L'/'));
 +  std::vector<std::wstring> dirs;
 +  if (absolute) {

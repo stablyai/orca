@@ -136,7 +136,7 @@ class SuspendedJobChild extends EventEmitter {
       socket?.once('connect', () => {
         socket.off('error', failed)
         pending -= 1
-        if (!startupFailed && pending === 0) {
+        if (pending === 0) {
           this.resume()
         }
       })

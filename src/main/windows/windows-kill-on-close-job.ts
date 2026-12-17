@@ -37,7 +37,8 @@ export class WindowsKillOnCloseJob {
   /** Preserve caller jobs and require private job membership before the root can run. */
   readonly spawnContained: ProviderProcessSpawner = (spec) => this.launch(spec, true)
 
-  /** Best effort: a normal spawn can start children before assignment. */
+  /** Outside-caller jobs assign the root before it runs where the suspended launcher allows it;
+   *  otherwise it joins just after it starts, when it may already have started children. */
   readonly spawn: ProviderProcessSpawner = (spec) => this.launch(spec, false)
 
   private launch(spec: ProcessSpec, requireNestedJob: boolean): ChildProcess {
