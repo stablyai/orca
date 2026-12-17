@@ -272,7 +272,9 @@ export function installGlobalSessionTabsSubscriptions({
       }
       const worktreeId = continuous ? notice.worktreeId : undefined
       awaitingWake.set(environmentId, { worktreeId })
-      dispose.wakeWhileHidden(specIndexes, SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS, worktreeId)
+      dispose.wakeWhileHidden(specIndexes, SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS, worktreeId, () =>
+        awaitingWake.has(environmentId)
+      )
     }
   })
   return Object.assign(

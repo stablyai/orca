@@ -10,7 +10,12 @@ export type WakeableWindowVisibilitySubscriptionParking = WindowVisibilitySubscr
 export type WindowVisibilityWakes = {
   /** Held specs stay live through a park; their hold's end parks them. */
   isHeld: (index: number) => boolean
-  wake: (specIndexes: readonly number[], holdMs: number | 'replay', worktreeId?: string) => void
+  wake: (
+    specIndexes: readonly number[],
+    holdMs: number | 'replay' | 'fallback',
+    worktreeId?: string,
+    needsFallback?: () => boolean
+  ) => void
   clear: () => void
 }
 
@@ -29,10 +34,13 @@ export function createWindowVisibilityWakes(deps: {
   stop: (index: number) => void
 }): WindowVisibilityWakes {
   const holds = new Map<number, ReturnType<typeof setTimeout>>()
+  const fallbacks = new Map<number, ReturnType<typeof setTimeout>>()
   const hold = (index: number, holdMs: number): void => {
     clearTimeout(holds.get(index))
     const timer = setTimeout(
       () => {
+        clearTimeout(fallbacks.get(index))
+        fallbacks.delete(index)
         holds.delete(index)
         if (!deps.isEffectivelyVisible()) {
           deps.stop(index)
@@ -42,22 +50,36 @@ export function createWindowVisibilityWakes(deps: {
     )
     holds.set(index, timer)
   }
-  return {
+  const wakes: WindowVisibilityWakes = {
     isHeld: (index) => holds.has(index),
-    wake: (specIndexes, holdMs, worktreeId) => {
+    wake: (specIndexes, holdMs, worktreeId, needsFallback) => {
       if (!deps.canWake()) {
         return
       }
       const woken = specIndexes.filter((index) =>
-        holdMs === 'replay' ? holds.has(index) : deps.entries[index] !== undefined
+        typeof holdMs === 'number' ? deps.entries[index] !== undefined : holds.has(index)
       )
       const promote = woken.some((index) => {
         const scope = deps.entries[index].wakeWorktreeId
         return scope && scope !== worktreeId
       })
       for (const index of woken) {
-        if (holdMs !== 'replay') {
+        clearTimeout(fallbacks.get(index))
+        fallbacks.delete(index)
+        if (typeof holdMs === 'number') {
           hold(index, holdMs)
+          // Reserve half the hold for a full inventory if the scoped stream stays silent.
+          if (worktreeId && !promote && needsFallback) {
+            fallbacks.set(
+              index,
+              setTimeout(() => {
+                fallbacks.delete(index)
+                if (deps.entries[index].wakeWorktreeId === worktreeId && needsFallback()) {
+                  wakes.wake([index], 'fallback')
+                }
+              }, holdMs / 2)
+            )
+          }
         }
         if (promote && deps.entries[index].wakeWorktreeId) {
           deps.stop(index)
@@ -88,6 +110,11 @@ export function createWindowVisibilityWakes(deps: {
         clearTimeout(timer)
       }
       holds.clear()
+      for (const timer of fallbacks.values()) {
+        clearTimeout(timer)
+      }
+      fallbacks.clear()
     }
   }
+  return wakes
 }
