@@ -1,6 +1,7 @@
 import type { ClaudePaneFolder } from './claude-pane-account-folder'
 
-/** Why `accounts.moveClaudeSession` left a terminal where it was. */
+/** Why `accounts.moveClaudeSession` did not move a terminal. Every reason but `restart_failed`
+ *  stops nothing. */
 export type ClaudeSessionMoveRefusal =
   /** No live terminal of this host has that pane. */
   | 'not_found'
@@ -23,8 +24,11 @@ export type ClaudeSessionMoveRefusal =
   /** The account is unknown here, or belongs to a WSL distro. */
   | 'account_unavailable'
   | 'needs_sign_in'
-  /** Another restart holds the pane, or another terminal runs the conversation. */
+  /** Another restart holds the pane, another terminal runs the conversation, or the saved layout
+   *  gives the pane to another terminal. */
   | 'busy'
+  /** The stop went out, but no new terminal took the pane: the old Claude may be gone, and the
+   *  pane resumes the conversation when it is started again. */
   | 'restart_failed'
 
 export type ClaudeSessionMoveResult = { ok: true } | { ok: false; reason: ClaudeSessionMoveRefusal }
