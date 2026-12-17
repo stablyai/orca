@@ -59,6 +59,17 @@ export function clipboardEventPastedText(
   )
 }
 
+/** The event's table as Markdown, built from the raw text/plain so link Markdown stays out of cells. */
+export function clipboardEventTableMarkdown(
+  event: ClipboardEventLike,
+  attachingFile: boolean
+): string | null {
+  return pastedTableMarkdown(
+    clipboardEventPromptText(event, attachingFile),
+    event.clipboardData?.getData('text/html')
+  )
+}
+
 /** Separate copied-file labels from prompt text; reuse eventFilePaths when the event already resolved them. */
 type ClipboardPasteRead = {
   text: string
@@ -109,7 +120,7 @@ export async function readClipboardPasteText(
   const { text, hasImage, imageProbeError } = read
   const filePaths = eventFilePaths ?? read.filePaths
   if (!copiesOnlyFiles(text, filePaths)) {
-    const table = pastedTableMarkdown(text)
+    const table = pastedTableMarkdown(text, read.linkHtml)
     return {
       text: table ?? withPastedLinks(text, read.linkHtml),
       copiedFilePaths: [],

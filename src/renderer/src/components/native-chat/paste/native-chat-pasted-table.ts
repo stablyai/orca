@@ -8,9 +8,9 @@ const cell = (value: string): string =>
     .replaceAll('|', '\\|')
     .trim()
 
-/** Spreadsheet and web-table copies put tab-separated rows (quoted when multiline) in text/plain, beside a picture of the table that callers drop for this Markdown; null unless it is a rectangular grid of 2+ rows and columns. */
-export function pastedTableMarkdown(text: string): string | null {
-  if (!text.includes('\t')) {
+/** Spreadsheet and web-table copies carry an HTML <table> and put tab-separated rows (quoted when multiline) in text/plain, beside a picture of the table that callers drop for this Markdown; null unless it is a rectangular grid of 2+ rows and columns. */
+export function pastedTableMarkdown(text: string, html: string | null | undefined): string | null {
+  if (!html || !/<table[\s>]/i.test(html) || !text.includes('\t')) {
     return null
   }
   let rows: string[][]
