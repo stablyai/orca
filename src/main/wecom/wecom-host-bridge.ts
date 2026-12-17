@@ -3,7 +3,7 @@ import { WeComMedia } from './wecom-media'
 import type { WeComHostServiceDeps } from './wecom-host-service-types'
 import type { LiveBot } from './wecom-status'
 import type { WeComStateStore } from './wecom-state-store'
-import { localSenderRole } from '../external-conversations/local-connector-admission'
+import { localSenderRole } from '../local-connectors/admission'
 export function createWeComBridge(
   deps: WeComHostServiceDeps,
   live: ReadonlyMap<string, LiveBot>,

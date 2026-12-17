@@ -212,7 +212,7 @@ export const BOT_METHODS = [
     name: 'bots.delete',
     ...notShared('workspace'),
     params: BotDelete,
-    handler: (params, { runtime }) => deleteBotHandler(params, runtime)
+    handler: deleteBotHandler
   }),
   ...BOT_KICKOFF_METHODS,
   defineMethod({

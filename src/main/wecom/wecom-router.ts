@@ -2,7 +2,7 @@
 // Group callbacks only reach a bot the sender mentioned (the platform's own mention rule), so no
 // text is ever scanned for "@name": an @ in someone's words grants nothing.
 import { hasWeComMedia } from './wecom-media'
-import { localSenderRole } from '../external-conversations/local-connector-admission'
+import { localSenderRole } from '../local-connectors/admission'
 import type { Bot } from '../../shared/bot-types'
 import type { WeComBotCredential } from './wecom-credential-store'
 import {

@@ -1,5 +1,8 @@
 // Post-delete cleanup for orchestration rows and orphaned child worker processes of a deleted bot.
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import { denyRpcMethodForCaller, OWNER_RPC_CALLER_SCOPE } from '../callers/rpc-caller-scope'
+import type { RpcContext } from '../core'
+import { WeComCredentialStore } from '../../../wecom/wecom-credential-store'
 import type { Bot } from '../../../../shared/bot-types'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import type { BotDeleteParams } from '../../../../shared/rpc-contract/bots-params'
@@ -132,16 +135,33 @@ export async function cleanupDeletedBotOrchestration(
 /** Handles `bots.delete`: refuses unsaved drafts, deletes the bot, releases links, and prunes state. */
 export async function deleteBotHandler(
   params: BotDeleteParams,
-  runtime: OrcaRuntimeService
+  { runtime, callerScope = OWNER_RPC_CALLER_SCOPE }: RpcContext
 ): Promise<{ deleted: boolean }> {
-  const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
-  const sessionIds = bot ? collectBotSessionIds(bot) : []
-  if (bot) {
-    refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
-    await composioBotsOf(runtime).willDelete(bot.id)
-    await forgetDeletedBotTools(runtime, bot)
-  }
-  const deleted = await runtime.bots.delete(params)
+  const denial = denyRpcMethodForCaller(
+    callerScope,
+    'bots.wecom.disconnect',
+    'accounts-admin',
+    'not-shared'
+  )
+  let bot: Bot | undefined
+  let sessionIds: string[] = []
+  const deleted = await runtime.bots.delete(params, false, async (current) => {
+    if (denial) {
+      // Startup may not have repaired a missing catalog card yet.
+      const lifecycle = runtime.wecomHostLifecycle
+      const store =
+        runtime.wecomHost?.credentialStore ??
+        (lifecycle ? new WeComCredentialStore(lifecycle.credentialFilePath()) : null)
+      if (current.wecomBots?.length || (await store?.getBotsForBot(current.id))?.length) {
+        throw Object.assign(new Error(denial), { code: 'forbidden' })
+      }
+    }
+    bot = current
+    sessionIds = collectBotSessionIds(current)
+    refuseUnsavedFolderDrafts(runtime.requireStore(), current.folderWorkspaceId)
+    await composioBotsOf(runtime).willDelete(current.id)
+    await forgetDeletedBotTools(runtime, current)
+  })
   if (bot) {
     releaseDeletedBotLinks(runtime, bot)
     await composioBotsOf(runtime).forget(bot.id)

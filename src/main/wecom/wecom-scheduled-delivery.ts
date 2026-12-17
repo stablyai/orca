@@ -1,4 +1,4 @@
-import { localSenderRole } from '../external-conversations/local-connector-admission'
+import { localSenderRole } from '../local-connectors/admission'
 import type { WeComCredentialStore } from './wecom-credential-store'
 import type { WeComHostServiceDeps } from './wecom-host-service-types'
 import { parseWeComConversationExternalId } from './wecom-message-text'

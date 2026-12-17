@@ -53,6 +53,70 @@ afterEach(() => {
 })
 
 describe('bot deletion & group cleanup invariants', () => {
+  function deletionStore(records: Bot[]) {
+    return {
+      getBots: () => records,
+      getProjectGroups: () => [],
+      getFolderWorkspaces: () => [],
+      createProjectGroup: vi.fn(),
+      updateFolderWorkspace: vi.fn(),
+      saveBot: (bot: Bot) => records.push(bot),
+      removeBot: (bot: Bot) => records.splice(records.indexOf(bot), 1)
+    }
+  }
+
+  it('rejects deletion when a concurrent WeCom setup needs authority the phone lacks', async () => {
+    const { deleteBotHandler } = await import('../runtime/rpc/methods/bots-delete-cleanup')
+    const { changeConnection } = await import('./bot-connector-mutations')
+    const bot = stub<Bot>({ id: 'private', wecomBots: [] })
+    const store = deletionStore([bot])
+    const bots = new BotController(stub({ getStore: () => store }))
+    const linking = changeConnection(bot.id, 'demo', async () => {
+      bot.wecomBots = [{ wecomBotId: 'demo' }]
+    })
+    const deletion = deleteBotHandler(
+      { botId: bot.id, deleteFolder: false },
+      stub({ runtime: { bots }, callerScope: { kind: 'mobile' } })
+    )
+    await linking
+    await expect(deletion).rejects.toMatchObject({ code: 'forbidden' })
+    expect(bots.list()[0]?.wecomBots).toEqual([{ wecomBotId: 'demo' }])
+  })
+
+  it('returns after catalog commit even while connector cleanup is blocked', async () => {
+    const bot = stub<Bot>({ id: 'demo', folder: 'demo', folderWorkspaceId: 'fw-demo' })
+    const records = [bot]
+    const blocked = Promise.withResolvers<void>()
+    const stages: string[] = []
+    const store = {
+      ...deletionStore(records),
+      flushPendingOrThrowAsync: async () => {
+        stages.push('persisted')
+      }
+    }
+    const bots = new BotController(
+      stub({
+        getStore: () => store,
+        botsRoot: () => mkTemp('bot-cleanup-'),
+        deleteBotAutomations: async () => {},
+        prepareConnectorRemoval: async () => async () => {
+          stages.push('started')
+          await blocked.promise
+        },
+        notifyBotsWritten: () => {}
+      })
+    )
+    try {
+      await expect(bots.delete({ botId: bot.id, deleteFolder: false })).resolves.toEqual({
+        deleted: true
+      })
+      expect(stages).toEqual(['persisted', 'started'])
+      expect(bots.list()).toEqual([])
+    } finally {
+      blocked.resolve()
+    }
+  })
+
   it('clears bot-items holds, owed attachments, open items, and PR watches atomically', () => {
     const store = BotItemsStore.open(':memory:')
     disposables.push(store)

@@ -334,14 +334,24 @@ export class BotController {
     })
   }
 
-  delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
-    return changeConnection(params.botId, null, () =>
-      this.serialize(async () => {
+  delete(
+    params: BotDeleteParams,
+    includePending = false,
+    beforeDelete?: (bot: Bot) => Promise<void>
+  ): Promise<{ deleted: boolean }> {
+    return changeConnection(params.botId, null, async () => {
+      // Check the latest binding under the same reservation as Connect, before any teardown.
+      if (beforeDelete) {
+        await beforeDelete(
+          requireStoredBot(requireBotStore(this.deps.getStore()), params.botId, includePending)
+        )
+      }
+      return this.serialize(async () => {
         const result = await deleteStoredBot(this.deps, params, includePending)
         this.avatarUploads.forget(params.botId)
         return result
       }, params.botId)
-    )
+    })
   }
 
   private serialize<T>(work: () => Promise<T>, suppressBotId?: string): Promise<T> {

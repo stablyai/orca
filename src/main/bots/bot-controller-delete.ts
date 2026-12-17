@@ -49,7 +49,10 @@ export async function deleteStoredBot(
     throw error
   }
   notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
-  await Promise.all([deps.forgetBot?.(bot.id), finishRemoval?.()])
+  // The durable removal intent lets startup finish an interrupted credential write.
+  // Never hold session cleanup or worker stops behind connector storage.
+  void finishRemoval?.().catch(() => console.warn('[bots] connector removal pending'))
+  await deps.forgetBot?.(bot.id)
   deps.notifyBotsWritten(true)
   return { deleted: true }
 }
