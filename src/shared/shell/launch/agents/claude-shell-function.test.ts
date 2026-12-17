@@ -191,36 +191,26 @@ function runManagedLaunchCheck(
     )
     expect(readFileSync(envCalls, 'utf8')).toBe('env\n')
 
-    // 4) A pointer that exists but cannot be read refuses instead of running System default
-    rmSync(captureFile, { force: true })
-    const unreadable = join(root, 'unreadable-pointer')
-    mkdirSync(unreadable)
-    const unreadableRun = spawnSync(shellPath, [...shellArgs, `${fnSource}\nclaude --ok`], {
-      env: { HOME: root, PATH: binDir, ORCA_CLAUDE_PROFILE_POINTER: unreadable },
-      encoding: 'utf8'
-    })
-    expect(unreadableRun.status).not.toBe(0)
-    expect(existsSync(captureFile)).toBe(false)
-
-    // 5) A failed lookup under an unsearchable folder refuses; a missing folder runs System default
-    const locked = join(root, 'locked')
-    mkdirSync(locked)
-    writeFileSync(join(locked, 'pointer'), `${managedHome}\n`)
-    chmodSync(locked, 0o600)
+    // 4) A pin's pointer that is missing or cannot be read refuses; the selection's runs System default
     const runWith = (path: string) =>
       spawnSync(shellPath, [...shellArgs, `${fnSource}\nclaude --ok`], {
         env: { HOME: root, PATH: binDir, ORCA_CLAUDE_PROFILE_POINTER: path },
         encoding: 'utf8'
       })
-    if (process.getuid?.() !== 0) {
-      expect(runWith(join(locked, 'pointer')).status).not.toBe(0)
-      expect(existsSync(captureFile)).toBe(false)
+    rmSync(captureFile, { force: true })
+    const unreadablePin = join(root, 'pinned-account-a')
+    mkdirSync(unreadablePin)
+    expect(runWith(unreadablePin).status).not.toBe(0)
+    expect(runWith(join(root, 'pinned-account-gone')).status).not.toBe(0)
+    expect(existsSync(captureFile)).toBe(false)
+    mkdirSync(join(root, 'unreadable-pointer'))
+    for (const selection of [join(root, 'unreadable-pointer'), join(root, 'absent', 'pointer')]) {
+      rmSync(captureFile, { force: true })
+      expect(runWith(selection).status).toBe(0)
+      expect(readFileSync(captureFile, 'utf8')).toBe(
+        ['CONFIG=<unset>', 'INJECTED=<unset>', 'OAUTH=<unset>', 'ARG=--ok', ''].join('\n')
+      )
     }
-    chmodSync(locked, 0o700)
-    expect(runWith(join(root, 'absent', 'deeper', 'pointer')).status).toBe(0)
-    expect(readFileSync(captureFile, 'utf8')).toBe(
-      ['CONFIG=<unset>', 'INJECTED=<unset>', 'OAUTH=<unset>', 'ARG=--ok', ''].join('\n')
-    )
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
