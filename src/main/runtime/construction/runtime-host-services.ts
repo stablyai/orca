@@ -181,6 +181,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     )
 
   protected readonly legacyWorkerRecovery = new RuntimeLegacyWorkerTerminalRecoveryController({
+    getExistingOrchestrationDb: () => this.getExistingOrchestrationDb(),
     preparePlan: (dispatchIds) => this.legacyWorkerRecoveryPersistence.prepare(dispatchIds),
     resolveWorkspace: async (candidate) => {
       const scope = await this.resolveTerminalWorkspaceLaunchScope(`id:${candidate.worktreeId}`)
@@ -248,8 +249,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
   protected readonly accounts = new RuntimeAccountController((change) =>
     this.onClaudeAccountSelected(change)
   )
-
-  subscriptionReadings = () => this.accounts.usageRateLimits()
 
   protected abstract onClaudeAccountSelected(
     ...change: Parameters<ClaudeAccountSelectedHandler>

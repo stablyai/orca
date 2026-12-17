@@ -134,7 +134,13 @@ function parseRunsIn(raw: string | undefined, fallback: AutomationBotRunsIn): Ru
 }
 
 function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undefined {
-  if (raw === undefined || raw === 'chat' || raw === 'none' || raw === 'thread') {
+  if (
+    raw === undefined ||
+    raw === 'chat' ||
+    raw === 'none' ||
+    raw === 'thread' ||
+    raw === 'owner'
+  ) {
     return raw
   }
   const [kind, ...rest] = raw.split(':')
@@ -148,7 +154,7 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    '--results-to must be chat, thread, none, channel:<channel> or linear:<issue>'
+    '--results-to must be chat, thread, owner, none, channel:<channel> or linear:<issue>'
   )
 }
 
@@ -236,15 +242,11 @@ export async function getBotTargetFlags(
   }
 }
 
-/** What an edit's --runs-in and --results-to change; parsed before any host call, so a bad one fails first. */
-export function getBotTargetEditFlags(
-  flags: Map<string, string | boolean>
-): Partial<
-  Pick<
-    AutomationBotTarget,
-    'runsIn' | 'chat' | 'resultsTo' | 'fallbackSetup' | 'secondFallbackSetup'
-  >
-> {
+type BotTargetEdits = Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>> &
+  ReturnType<typeof fallbackEdit>
+
+/** Parse target edits before any host call so a bad flag fails first. */
+export function getBotTargetEditFlags(flags: Map<string, string | boolean>): BotTargetEdits {
   return {
     ...fallbackEdit(flags),
     // A new --runs-in replaces the saved chat, so one without chat:<id> clears it.
@@ -268,12 +270,7 @@ export function editNeedsBot(
 /** The saved bot target with an edit's changes; undefined when the edit changes none of them. */
 export function editedBotTarget(
   automation: Pick<Automation, 'bot'>,
-  edits: Partial<
-    Pick<
-      AutomationBotTarget,
-      'runsIn' | 'chat' | 'resultsTo' | 'fallbackSetup' | 'secondFallbackSetup'
-    >
-  >,
+  edits: BotTargetEdits,
   agentEdit?: BotAgentSetupEdit,
   bot?: Pick<Bot, 'agent' | 'launch'>
 ): AutomationBotTarget | undefined {

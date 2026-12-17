@@ -324,6 +324,24 @@ describe('worktree catalog hygiene recertification', () => {
     }
   }
 
+  it('reuses listings on a verifier timeout without renewing confirmed Git evidence', async () => {
+    const h = hygieneHarness('timeout-confirmation')
+    const first = (await h.read()).observation
+    vi.setSystemTime(6_000)
+    await h.read()
+    expect(first?.confirmedAt).toBe(6_000)
+
+    h.setProbeResult(() => 'timeout')
+    vi.setSystemTime(12_000)
+    expect((await h.read()).observation).toBe(first)
+    h.setProbeResult(() => ({ fingerprint: 'changed' }))
+    vi.setSystemTime(13_000)
+    expect((await h.read()).observation).toBe(first)
+    expect(first?.confirmedAt).toBe(6_000)
+    vi.setSystemTime(18_000)
+    expect((await h.read()).observation).not.toBe(first)
+  })
+
   it('re-arms unchanged rows with a witness captured before a fresh probe instead of rescanning', async () => {
     const h = hygieneHarness('recert-unchanged')
     h.armHygiene()

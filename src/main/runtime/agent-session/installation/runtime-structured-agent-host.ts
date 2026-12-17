@@ -140,6 +140,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     super.retirePtyAgentLaunchAuthority(ptyId, confirmedExit)
   }
 
+  readonly subscriptionReadings = () => this.accounts.usageRateLimits()
+
   private buildAutomaticSwitchRuntime() {
     const settings = (): AccountSwitchSettings => this.requireStore().getSettings()
     let agyHost =
