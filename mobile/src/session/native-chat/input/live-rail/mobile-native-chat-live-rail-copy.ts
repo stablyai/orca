@@ -77,14 +77,19 @@ export function liveRailPillLabel(
   pill: LiveRailPill,
   context: { planStep: string | null; tasks: readonly LiveRailTask[] }
 ): string | null {
-  const full = {
-    ...pill,
-    words: pill.count === 1 || pill.kind === 'plan' ? 'name' : 'kind'
-  } as const
-  const words = liveRailPillWords(t, full, context)
-  return pill.kind === 'plan'
-    ? [t('chat.liveRail.planSection', 'Plan'), words].filter(Boolean).join(', ')
-    : words
+  const category =
+    pill.kind === 'plan'
+      ? t('chat.liveRail.planSection', 'Plan')
+      : liveRailPillWords(t, { ...pill, words: 'kind', task: null, worker: null }, context)
+  const name =
+    pill.kind === 'plan'
+      ? context.planStep
+      : pill.task
+        ? liveRailTaskName(t, pill.task)
+        : pill.worker
+          ? liveRailWorkerName(pill.worker)
+          : null
+  return [category, name].filter(Boolean).join(', ') || null
 }
 
 /** The words beside a pill's glyph, by how much room the rail gives it. */

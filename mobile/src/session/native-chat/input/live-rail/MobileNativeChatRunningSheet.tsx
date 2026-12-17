@@ -14,6 +14,8 @@ import { mobileAgentChildRowText } from '../../../../worktree/agent-lineage/mobi
 import { MobileNativeChatChecklist } from '../tasks/MobileNativeChatTaskList'
 import { BackgroundTaskKindIcon } from '../tasks/BackgroundTaskKindIcon'
 import { mobileBackgroundTaskSay } from '../tasks/mobile-background-task-copy'
+import { backgroundTaskRowStopId } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
+import type { AgentChildRowModel } from '../../../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import {
   liveRailClock,
   liveRailTaskName,
@@ -46,6 +48,7 @@ export function MobileNativeChatRunningSheet({
   stoppingAll,
   onStopTask,
   offersStopAll,
+  supportsTaskStop,
   onOpenWorker
 }: {
   visible: boolean
@@ -61,6 +64,8 @@ export function MobileNativeChatRunningSheet({
   onStopTask: (taskId?: string) => void
   /** The host's own word that one Stop reaches all its background work. */
   offersStopAll: boolean
+  /** Whether the host takes a Stop for one task; a nested row's stored canStop isn't enough. */
+  supportsTaskStop: boolean
   onOpenWorker: ((worker: LiveRailWorker) => void) | null
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
@@ -78,9 +83,7 @@ export function MobileNativeChatRunningSheet({
         glyph={<BackgroundTaskKindIcon kind={task.row.kind} size={18} color={colors.textMuted} />}
         title={name}
         detail={trail || null}
-        time={
-          task.row.firstObservedAt > 0 ? liveRailClock(hostNow - task.row.firstObservedAt) : null
-        }
+        time={taskClock(task.row, hostNow)}
         indent={depth}
         button={
           task.stopId === null ? null : (
@@ -93,10 +96,7 @@ export function MobileNativeChatRunningSheet({
         }
       />,
       ...task.row.owned.flatMap((owned) =>
-        taskRow(
-          { row: owned, stopId: owned.canStop ? (owned.providerId ?? null) : null },
-          depth + 1
-        )
+        taskRow({ row: owned, stopId: backgroundTaskRowStopId(owned, supportsTaskStop) }, depth + 1)
       )
     ]
   }
@@ -177,6 +177,17 @@ export function MobileNativeChatRunningSheet({
       </ScrollView>
     </BottomDrawer>
   )
+}
+
+/** A live task's clock runs; a finished one's stops where it settled. */
+function taskClock(row: AgentChildRowModel, hostNow: number): string | null {
+  if (row.firstObservedAt <= 0) {
+    return null
+  }
+  if (!row.settled) {
+    return liveRailClock(hostNow - row.firstObservedAt)
+  }
+  return row.settledAt !== undefined ? liveRailClock(row.settledAt - row.firstObservedAt) : null
 }
 
 /** One line of the sheet: glyph, name over detail, time, then the button column every row keeps. */

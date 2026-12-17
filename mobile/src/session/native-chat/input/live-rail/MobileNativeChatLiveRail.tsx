@@ -74,7 +74,10 @@ function MobileNativeChatLiveRailImpl(props: Props): React.JSX.Element {
 
 export const MobileNativeChatLiveRail = memo(MobileNativeChatLiveRailImpl)
 
-type TaskStops = ReturnType<typeof useMobileBackgroundTaskStops> & { offersStopAll: boolean }
+type TaskStops = ReturnType<typeof useMobileBackgroundTaskStops> & {
+  offersStopAll: boolean
+  supportsStop: boolean
+}
 
 function WithTaskStops(props: Props & { backgroundTasks: MobileStructuredBackgroundTasks }) {
   const t = useMobileTranslation()
@@ -100,7 +103,7 @@ function WithTaskStops(props: Props & { backgroundTasks: MobileStructuredBackgro
       tasks={tasks}
       unlisted={view.show && view.incomplete}
       hostClockOffsetMs={rowContext.hostClockOffsetMs}
-      stops={{ ...stops, offersStopAll: view.offersStopAll }}
+      stops={{ ...stops, offersStopAll: view.offersStopAll, supportsStop: view.supportsStop }}
     />
   )
 }
@@ -200,6 +203,7 @@ function Rail({
         stoppingAll={stops?.stopping.all ?? false}
         onStopTask={(taskId) => stops?.onStop(taskId)}
         offersStopAll={stops?.offersStopAll ?? false}
+        supportsTaskStop={stops?.supportsStop ?? false}
         onOpenWorker={(worker) => {
           const opener = dispatchOpener(openSender, worker.dispatchId, worker.name)
           if (opener) {
