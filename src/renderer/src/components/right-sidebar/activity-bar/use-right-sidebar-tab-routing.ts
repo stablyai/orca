@@ -111,6 +111,9 @@ export function useRightSidebarTabRouting(
       rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey] = tab
     }
     if (tab === 'explorer') {
+      if (useAppStore.getState().rightSidebarSecondaryTab === 'explorer') {
+        appStoreActions.swapRightSidebarSplitTabs()
+      }
       showRightSidebarFiles()
       return
     }

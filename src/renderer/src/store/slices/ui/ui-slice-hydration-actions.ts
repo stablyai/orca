@@ -3,6 +3,10 @@ import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import type { AppState } from '../../types'
 import { normalizeRightSidebarRoute } from '../right-sidebar/right-sidebar-route'
 import {
+  hydrateRightSidebarSplitState,
+  preserveBotRightSidebarOnHydration
+} from '../../../../../shared/ui-chrome/right-sidebar-split'
+import {
   applyManualRepoOrder,
   normalizeManualRepoOrder
 } from '../../../../../shared/repository/manual-repo-order'
@@ -125,6 +129,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           rightSidebarOpen:
             typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : !isTabWindow(),
           ...normalizeRightSidebarRoute(ui.rightSidebarTab),
+          ...hydrateRightSidebarSplitState(ui),
           ...sanitizeActivityBarArrangement(ui, s),
           groupBy: (ui.groupBy as UISlice['groupBy'] | 'parent') === 'parent' ? 'repo' : ui.groupBy,
           sortBy,
@@ -277,13 +282,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           hydrated.sidebarOpen = s.sidebarOpen
         }
         if (s.rightSidebarOpenBeforeBots !== null) {
-          // A bot page keeps its own panel and tab; the workspace choices wait until bots are left.
-          Object.assign(hydrated, {
-            rightSidebarOpen: s.rightSidebarOpen,
-            rightSidebarOpenBeforeBots: hydrated.rightSidebarOpen,
-            rightSidebarTab: s.rightSidebarTab,
-            rightSidebarTabBeforeBots: hydrated.rightSidebarTab
-          })
+          Object.assign(hydrated, preserveBotRightSidebarOnHydration(s, hydrated))
         }
         if (!web && previousBaseline) {
           // Per key, not whole: a kept local record would resend what the host evicted and drop other devices' marks.

@@ -53,6 +53,19 @@ export function selectRightSidebarPanelsShown(state: AppState): boolean {
   )
 }
 
+export function rightSidebarShowsWatchedTab(
+  primaryTab: AppState['rightSidebarTab'],
+  secondaryTab: AppState['rightSidebarSecondaryTab'],
+  explorerWatchView: AppState['rightSidebarExplorerView'],
+  sourceControlCanConsumeWatch: boolean
+): boolean {
+  return (
+    ((primaryTab === 'explorer' || secondaryTab === 'explorer') && explorerWatchView === 'files') ||
+    ((primaryTab === 'source-control' || secondaryTab === 'source-control') &&
+      sourceControlCanConsumeWatch)
+  )
+}
+
 export function rightSidebarShowsPullRequestData(
   state: Pick<
     AppState,
@@ -62,13 +75,15 @@ export function rightSidebarShowsPullRequestData(
     | 'rightSidebarOpen'
     | 'rightSidebarTab'
     | 'worktreesByRepo'
-  >
+  > &
+    Partial<Pick<AppState, 'rightSidebarSecondaryTab'>>
 ): boolean {
-  if (
-    !canShowRightSidebarForView(state.activeView) ||
-    !state.rightSidebarOpen ||
-    (state.rightSidebarTab !== 'checks' && state.rightSidebarTab !== 'source-control')
-  ) {
+  const showsPrTab =
+    state.rightSidebarTab === 'checks' ||
+    state.rightSidebarTab === 'source-control' ||
+    state.rightSidebarSecondaryTab === 'checks' ||
+    state.rightSidebarSecondaryTab === 'source-control'
+  if (!canShowRightSidebarForView(state.activeView) || !state.rightSidebarOpen || !showsPrTab) {
     return false
   }
 

@@ -11,6 +11,7 @@ import {
 import { isPluginPanelTabKey } from '../../plugins/frames/plugin-tab-key'
 import {
   STATIC_RIGHT_SIDEBAR_TABS,
+  type ActiveRightSidebarTab,
   type StaticRightSidebarTab
 } from '../../ui-chrome/ui-chrome-types'
 import { isFeatureInteractionId } from '../../feature-education/interactions/feature-interactions'
@@ -59,6 +60,17 @@ export const RightSidebarTabParam = lazyZodSchema(() =>
       (STATIC_RIGHT_SIDEBAR_TABS.includes(value as StaticRightSidebarTab) ||
         isPluginPanelTabKey(value)),
     { message: 'Unknown right sidebar tab' }
+  )
+)
+
+export const ActiveRightSidebarTabParam = lazyZodSchema(() =>
+  z.custom<ActiveRightSidebarTab>(
+    (value) =>
+      typeof value === 'string' &&
+      value !== 'search' &&
+      (STATIC_RIGHT_SIDEBAR_TABS.includes(value as StaticRightSidebarTab) ||
+        isPluginPanelTabKey(value)),
+    { message: 'Unknown active right sidebar tab' }
   )
 )
 
@@ -132,6 +144,8 @@ export const UiUpdateFields = lazyZodSchema(() =>
       sidebarOpen: z.boolean().optional(),
       rightSidebarOpen: z.boolean().optional(),
       rightSidebarTab: RightSidebarTabParam.optional(),
+      rightSidebarSecondaryTab: ActiveRightSidebarTabParam.nullable().optional(),
+      rightSidebarSplitRatio: z.number().finite().optional(),
       rightSidebarExplorerView: z.enum(['files', 'search']).optional(),
       rightSidebarWidth: z.number().finite().optional(),
       activityBarPosition: z.enum(['top', 'side']).optional(),
