@@ -161,12 +161,9 @@ export async function startConnectorConnect(
     if (pairedReturn) {
       rememberConnectorReturnHost(source, pairedReturn, activeLoopback?.cancel)
       activeLoopback?.watch(
-        async (code) => {
-          if (request !== trip.latest) {
-            return { ok: false }
-          }
-          return { ok: (await redeemConnectorLink(source, code, undefined, pairedReturn)).ok }
-        },
+        async (code) => ({
+          ok: (await redeemConnectorLink(source, code, undefined, pairedReturn)).ok
+        }),
         () => {
           forgetPairedConnectorReturn(source, pairedReturn)
           failWaitingConnectorTrip(trip, request, EXPIRED)

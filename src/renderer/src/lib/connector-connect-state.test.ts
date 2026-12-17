@@ -548,6 +548,51 @@ it('does not forward a loopback callback to another window’s newer paired host
   })
 })
 
+it('recovers via the local loopback callback after an expired deep link fails redemption', async () => {
+  const { oauthLoopback, waited } = stubLoopback()
+  const code = 'f'.repeat(43)
+  rpc.mockImplementation(async (_target, method, params) => {
+    switch (method) {
+      case 'bots.connect.start':
+        return { ok: true, value: { tripId: 'trip-1', authorizeUrl: url, clientLoopback: true } }
+      case 'bots.connect.wait':
+        return { state: 'done', result: { ok: true, value: null } }
+      case 'bots.connect.redeem':
+        return params.result === code ? { ok: true, value: link } : { ok: false, error: 'expired' }
+      default:
+        return { ok: false, error: 'fixture' }
+    }
+  })
+
+  const { result } = renderHook(() => useConnectorConnect(bot.hostId, 'linear'))
+  await act(() => startConnectorConnect(bot.hostId, 'linear', { bot, destination: 'regular' }))
+
+  await act(async () => {
+    expect(await redeemConnectorLink('linear', 'stale-deep-link')).toEqual({
+      ok: false,
+      error: 'expired'
+    })
+  })
+  expect(result.current).toEqual({ status: 'failed', error: 'expired' })
+
+  await act(async () => {
+    waited.resolve({
+      status: 'received',
+      callbackUrl: `http://127.0.0.1:45123/connector/done?r=${code}&n=${'n'.repeat(43)}`,
+      query: `r=${code}&n=${'n'.repeat(43)}`
+    })
+    await Promise.resolve()
+  })
+
+  await vi.waitFor(() => {
+    expect(result.current).toEqual({ status: 'linked', link })
+  })
+  expect(oauthLoopback.finish).toHaveBeenCalledWith({
+    listenerId: 'L-1',
+    outcome: { ok: true }
+  })
+})
+
 it('falls back to the orca:// deep link when loopback bind fails or an older host ignores clientLoopback', async () => {
   // 1. Desktop loopback bind fails (open returns null).
   const unavailable = stubLoopback()
