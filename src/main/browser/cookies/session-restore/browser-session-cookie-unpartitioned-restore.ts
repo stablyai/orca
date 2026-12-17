@@ -19,6 +19,7 @@ import {
 } from './browser-session-cookie-tracker'
 
 const activeNativeRestoreWrites = new Set<Promise<unknown>>()
+const NATIVE_WRITE_BATCH_SIZE = 8
 const NATIVE_WRITE_DRAIN_DEADLINE_MS = 500
 
 /** Bounds the drain of already-issued native `cookies.set` calls during quit shutdown. */
@@ -119,14 +120,15 @@ export async function restoreUnpartitionedCookies(
     )
     const restored = new Set<string>()
     let aborted = false
-    for (const { url, name, value, domain, hostOnly, path, secure, httpOnly, sameSite } of writes) {
-      if (!canContinue()) {
+    const restoreOne = async (write: (typeof writes)[number]): Promise<void> => {
+      const { url, name, value, domain, hostOnly, path, secure, httpOnly, sameSite } = write
+      if (aborted || !canContinue()) {
         aborted = true
-        break
+        return
       }
       const key = cookieScopeKey(name, domain, path, hostOnly ?? false)
       if (!key || present.has(key) || tracker?.changedScopes.has(key)) {
-        continue
+        return
       }
       const writePromise = target.cookies.set({
         url,
@@ -146,6 +148,18 @@ export async function restoreUnpartitionedCookies(
         console.warn('[browser-session-cookies] Could not restore cookie', name, error)
       } finally {
         activeNativeRestoreWrites.delete(writePromise)
+      }
+    }
+
+    // The copy plan deduplicates unpartitioned scopes in snapshot order.
+    for (let i = 0; i < writes.length && !aborted; i += NATIVE_WRITE_BATCH_SIZE) {
+      const batch = writes.slice(i, i + NATIVE_WRITE_BATCH_SIZE)
+      const results = await Promise.allSettled(batch.map(restoreOne))
+      // Drain siblings before a synchronous failure releases the mutation lock.
+      for (const result of results) {
+        if (result.status === 'rejected') {
+          throw result.reason
+        }
       }
     }
     if (!canContinue()) {
