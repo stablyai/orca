@@ -12,9 +12,13 @@ export function isMissingTranscriptPathError(error: unknown): boolean {
 
 /** A child bucket this user cannot read (e.g. left by `sudo`) cannot hold a transcript they can resume. */
 export function isAbsentForUserError(error: unknown): boolean {
+  return isMissingTranscriptPathError(error) || isTranscriptAccessDenied(error)
+}
+
+export function isTranscriptAccessDenied(error: unknown): boolean {
   if (error instanceof WslTranscriptFsError) {
     return false
   }
   const code = errnoCodeOrUnknown(error)
-  return code === 'ENOENT' || code === 'ENOTDIR' || code === 'EACCES' || code === 'EPERM'
+  return code === 'EACCES' || code === 'EPERM'
 }

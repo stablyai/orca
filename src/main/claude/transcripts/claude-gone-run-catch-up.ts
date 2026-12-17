@@ -206,12 +206,22 @@ async function findTranscript(
     ...(router ? [router.systemDefaultHome()] : [])
   ])
   return withTimeoutSignal(FIND_MS, parentSignal, async (signal) => {
+    // A later hit wins, but an incomplete search cannot justify settling a running turn.
+    let denial: unknown
+    const onClaudeAccessDenied = (error: unknown) => {
+      denial ??= error
+    }
     const probe = (home: string) =>
       waitForPromiseWithSignal(
         resolveSessionFilePath(
           'claude',
           providerSessionId,
-          { claudeProjectsDir: join(home, 'projects'), cwd, strictErrors: true },
+          {
+            claudeProjectsDir: join(home, 'projects'),
+            cwd,
+            strictErrors: true,
+            onClaudeAccessDenied
+          },
           signal
         ),
         signal
@@ -224,13 +234,9 @@ async function findTranscript(
         return { home, filePath }
       }
     }
-    if (!router) {
-      return null
-    }
-    const fallbacks = await waitForPromiseWithSignal(
-      router.accountHomesAsync({ strictErrors: true }),
-      signal
-    )
+    const fallbacks = router
+      ? await waitForPromiseWithSignal(router.accountHomesAsync({ strictErrors: true }), signal)
+      : []
     for (const home of new Set(fallbacks)) {
       if (known.has(home)) {
         continue
@@ -240,6 +246,9 @@ async function findTranscript(
       if (filePath) {
         return { home, filePath }
       }
+    }
+    if (denial) {
+      throw denial
     }
     return null
   })
