@@ -110,6 +110,7 @@ describe('a chat status row model', () => {
   })
 
   it('clears a prior runtime report when the provider explicitly reports default', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime report state only reads phase and WeakMap identity.
     const child = { phase: 'ready', fence: 1, generation: 1 } as never
     noteStructuredAgentSessionRuntimeOptions(child, { model: 'claude-opus-4' })
     noteStructuredAgentSessionRuntimeOptions(child, { model: 'default' })
@@ -117,6 +118,7 @@ describe('a chat status row model', () => {
   })
 
   it('keeps a provider report received during startup over the captured snapshot', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime report state only reads phase and WeakMap identity.
     const child = { phase: 'ready', fence: 1, generation: 1 } as never
     noteStructuredAgentSessionRuntimeOptions(child, { model: 'latest-provider-model' })
     noteStructuredAgentSessionRuntimeOptions(child, { model: 'startup-snapshot-model' }, true)
