@@ -24,7 +24,12 @@ import type { Store } from '../persistence/loading-store/store'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-worktrees'
-import { listRegisteredPtys, registerPty, type PtyRegistration } from './pty-registry'
+import {
+  listRegisteredPtys,
+  registerPty,
+  unregisterPty,
+  type PtyRegistration
+} from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
 import { errorMessage } from '../../shared/errors/error-message'
 
@@ -98,11 +103,36 @@ async function hydrateLocalPtyRegistry(
   const verifiedFolderWorktreeIds = getVerifiedFolderWorktreeIds(store, repoCatalog)
   const liveGitWorktreeIdsByKey = new Map<string, string | null>()
   const resolvedRepoIds = new Set<string>()
-  let inventory = await collectSessionInfos(provider, signal, registerVerified, onLiveSessions)
+  const relist = async (onLive?: () => void) => {
+    for (const prior of listRegisteredPtys()) {
+      if (bootRows.has(prior) && (prior.pid !== null || prior.restoredPaneKey)) {
+        const pending = { ...prior, pid: null, restoredPaneKey: undefined }
+        bootRows.add(pending)
+        registerPty(pending)
+      }
+    }
+    const listing = await collectSessionInfos(provider, signal, registerVerified, onLive)
+    throwIfSignalAborted(signal)
+    if (listing.complete && provider === getDaemonProvider()) {
+      const ids = new Set(listing.sessions.map((info) => info.sessionId))
+      for (const prior of listRegisteredPtys()) {
+        if (bootRows.has(prior) && !ids.has(prior.ptyId)) {
+          unregisterPty(prior.ptyId)
+        }
+      }
+      registerVerified(listing.sessions)
+    }
+    return listing
+  }
+  let inventory = await relist(onLiveSessions)
   let complete = inventory.complete
-  let alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
 
   for (;;) {
+    const alreadyRegistered = new Set(
+      listRegisteredPtys()
+        .filter((pty) => !bootRows.has(pty))
+        .map((pty) => pty.ptyId)
+    )
     const referencedRepos = new Map<string, Repo>()
     for (const info of inventory.sessions) {
       if (alreadyRegistered.has(info.sessionId)) {
@@ -165,14 +195,13 @@ async function hydrateLocalPtyRegistry(
       }
     }
 
-    inventory = await collectSessionInfos(provider, signal, registerVerified)
+    inventory = await relist()
     complete = complete && inventory.complete
-    alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
   }
 
   return complete && provider === getDaemonProvider()
 
-  function registerVerified(sessions: SessionInfo[], ambiguous: ReadonlySet<string>): void {
+  function registerVerified(sessions: SessionInfo[]): void {
     throwIfSignalAborted(signal)
     if (provider !== getDaemonProvider()) {
       return
@@ -186,13 +215,7 @@ async function hydrateLocalPtyRegistry(
     for (const info of sessions) {
       throwIfSignalAborted(signal)
       const prior = registered.get(info.sessionId)
-      if (ambiguous.has(info.sessionId)) {
-        if (prior && bootRows.has(prior)) {
-          registerPty({ ...prior, pid: null, restoredPaneKey: undefined })
-        }
-        continue
-      }
-      if (prior) {
+      if (prior && !bootRows.has(prior)) {
         continue
       }
       const { worktreeId } = parsePtySessionId(info.sessionId)
@@ -215,7 +238,9 @@ async function hydrateLocalPtyRegistry(
       registered.set(info.sessionId, row)
       bootRows.add(row)
       registerPty(row)
-      onHydratedPty?.(info.sessionId, worktreeId)
+      if (!prior) {
+        onHydratedPty?.(info.sessionId, worktreeId)
+      }
     }
     function isVerifiedLocalWorktree(worktreeId: string): boolean {
       if (isPersonWorkspaceKey(worktreeId)) {

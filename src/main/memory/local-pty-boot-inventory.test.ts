@@ -53,7 +53,7 @@ it('keeps live rows but withholds absence proof when one daemon never answers', 
   }
 })
 
-it('withdraws ambiguous boot PIDs without disturbing a newer live binding', async () => {
+it('withholds incomplete PIDs and reconciles only boot rows on retry', async () => {
   const previous = getLocalPtyProvider()
   const current = new DaemonPtyAdapter({ socketPath: 'current', tokenPath: 'unused' })
   const legacy = new DaemonPtyAdapter({
@@ -65,8 +65,9 @@ it('withdraws ambiguous boot PIDs without disturbing a newer live binding', asyn
   const worktreeId = 'folder:project'
   const duplicate = 'folder:project@@duplicate'
   const live = 'folder:project@@live'
+  const recovered = 'folder:project@@recovered'
   const rows = (pid: number, incarnationId: string): SessionInfo[] =>
-    [duplicate, live].map((sessionId) => ({
+    [duplicate, live, recovered].map((sessionId) => ({
       sessionId,
       pid,
       incarnationId,
@@ -90,19 +91,29 @@ it('withdraws ambiguous boot PIDs without disturbing a newer live binding', asyn
     getProjectGroups: () => []
   } as unknown as Store
   replaceDaemonProvider(provider)
+  vi.useFakeTimers()
   try {
     const hydration = hydrateLocalPtyRegistryAtBoot(store, () => registered.resolve())
     await registered.promise
     registerPty({ ptyId: live, worktreeId, pid: 99, sessionId: live, paneKey: 'live' })
-    pending.resolve(rows(30, 'current'))
+    expect(getRegisteredPtyPid(recovered)).toBeNull()
+    await vi.runAllTimersAsync()
     await hydration
+    expect(getRegisteredPtyPid(recovered)).toBeNull()
+    legacy.listSessions = async () =>
+      rows(31, 'legacy').filter((info) => info.sessionId !== recovered)
+    pending.resolve(rows(30, 'current'))
+    await hydrateLocalPtyRegistryAtBoot(store)
+    expect(getRegisteredPtyPid(recovered)).toBe(30)
     expect(getRegisteredPtyPid(duplicate)).toBeNull()
     expect(getRegisteredPtyPid(live)).toBe(99)
   } finally {
+    vi.useRealTimers()
     clearDaemonProvider()
     setLocalPtyProvider(previous)
     unregisterPty(duplicate)
     unregisterPty(live)
+    unregisterPty(recovered)
     provider.dispose()
   }
 })

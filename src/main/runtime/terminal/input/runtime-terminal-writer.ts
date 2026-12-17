@@ -23,6 +23,7 @@ export type RuntimeTerminalWriteOptions = {
   /** performance.now() at arrival; bounds a queued frame's endpoint re-attach wait. */
   arrivedAt?: number
   beforeWrite?: (ptyId: string, data?: string) => void | Promise<void>
+  canDispatch?: () => boolean
   reserveWrite?: (ptyId: string) => void
   afterWrite?: (ptyId: string) => void | Promise<void>
   suffixFailureError?: string
@@ -36,7 +37,8 @@ export class RuntimeTerminalWriter {
     private readonly write: (
       ptyId: string,
       data: string,
-      inputKind: TerminalInputKind
+      inputKind: TerminalInputKind,
+      canDispatch?: () => boolean
     ) => boolean | Promise<boolean>,
     private readonly getWriteHostPlatform: (ptyId: string) => NodeJS.Platform = () =>
       process.platform,
@@ -180,7 +182,7 @@ export class RuntimeTerminalWriter {
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
     if (!options.requireWriteSettlement) {
-      const accepted = this.write(ptyId, data, options.inputKind)
+      const accepted = this.write(ptyId, data, options.inputKind, options.canDispatch)
       if (!(typeof accepted === 'boolean' ? accepted : await accepted)) {
         throw new Error(options.suffixFailureError ?? 'terminal_not_writable')
       }

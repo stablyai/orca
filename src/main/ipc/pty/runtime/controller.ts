@@ -7,7 +7,8 @@ import {
 } from '../host-env/codex-restart-runtime'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { spawnPtyFromRuntimeController } from './spawn'
-import { retireRejectedPtyFromRuntimeController, stopAndWaitPtyFromRuntimeController } from './kill'
+import { retireRejectedPtyFromRuntimeController } from './kill'
+import { stopAndWaitPtyFromRuntimeController } from './stop-and-wait'
 import { capturePtyControlTarget } from '../provider/control-target'
 import { getProviderForPty, localProvider, resolvePtyExecutionHost } from '../provider/registry'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
@@ -47,8 +48,8 @@ export function createPtySessionController(deps: PtyRuntimeControllerDeps): PtyS
     ptyId: string,
     operation: 'clearBuffer' | 'resetInputModes'
   ): Promise<void> => {
-    const current = capturePtyControlTarget(ptyId, true)
     const startup = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
+    const current = capturePtyControlTarget(ptyId, startup)
     if (startup) {
       await startup
     }

@@ -56,7 +56,7 @@ export function createLazyPtyChannels(
       if (channel === 'pty:spawn' && args[0]?.replacesPtyId !== undefined) {
         return (async () => {
           const validate = captureReplacementAuthority(
-            { runtime, store, ptyWindowHolders: windows.holders },
+            { ...startup, runtime, store, ptyWindowHolders: windows.holders },
             event,
             args[0]
           )
@@ -68,7 +68,7 @@ export function createLazyPtyChannels(
       if (channel === 'pty:kill' || channel === 'pty:killFenced') {
         const fenced = channel === 'pty:killFenced'
         const authority = captureKillAuthority(
-          { ...startup, ptyWindowHolders: windows.holders },
+          { ...startup, store, ptyWindowHolders: windows.holders },
           event,
           args[0]?.id,
           channel

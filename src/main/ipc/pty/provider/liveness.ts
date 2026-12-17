@@ -5,10 +5,6 @@ import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { isCurrentPtyExit, ptyIncarnationById, ptyOwnership } from './ownership-state'
 import { getRelayPtyId, tryGetProviderForPty } from './registry'
-import {
-  KEEP_HISTORY_STOP_POLL_MS,
-  KEEP_HISTORY_STOP_SETTLE_MS
-} from '../delivery/visibility-state'
 import { clearProviderPtyState } from './state-cleanup'
 import {
   PtyExitProof,
@@ -43,17 +39,6 @@ export function delay(ms: number): Promise<void> {
   })
 }
 
-export async function isProviderPtyLive(
-  provider: IPtyProvider,
-  ptyId: string,
-  deadlineMs?: number
-): Promise<boolean> {
-  // Share the teardown deadline with the liveness RPC; other callers retain provider defaults.
-  return (await provider.listProcesses({ deadlineMs, ptyIds: [ptyId] })).some(
-    (session) => session.id === ptyId
-  )
-}
-
 export async function isProviderAgentSessionOwnerLive(
   provider: IPtyProvider,
   owner: AgentSessionOwnerBinding
@@ -76,35 +61,6 @@ export async function isProviderAgentSessionOwnerLive(
   )
 }
 
-export async function verifyPtyStopped(
-  provider: IPtyProvider,
-  ptyId: string,
-  opts: { keepHistory?: boolean; deadlineMs?: number } | undefined,
-  exitObserved = false
-): Promise<boolean> {
-  if (await isProviderPtyLive(provider, ptyId, opts?.deadlineMs)) {
-    return false
-  }
-  // Observed exit already proves this incarnation stopped; polling guards only unobserved stops.
-  if (!opts?.keepHistory || exitObserved) {
-    return true
-  }
-  const settleDeadline = Date.now() + KEEP_HISTORY_STOP_SETTLE_MS
-  // Polling must remain within the caller's absolute teardown deadline.
-  const deadline =
-    opts.deadlineMs !== undefined ? Math.min(settleDeadline, opts.deadlineMs) : settleDeadline
-  while (Date.now() < deadline) {
-    await delay(Math.min(KEEP_HISTORY_STOP_POLL_MS, deadline - Date.now()))
-    if (Date.now() >= deadline) {
-      break
-    }
-    if (await isProviderPtyLive(provider, ptyId, deadline)) {
-      return false
-    }
-  }
-  return true
-}
-
 /** Returns the retired incarnation, or `null` when the proof names a different incarnation than
  *  the record's: a same-id respawn owns it now, so nothing is retired. A proof naming none still
  *  retires: owner reconciliation can stamp the same process's incarnation mid-stop. */
@@ -121,7 +77,9 @@ export function finishPtyShutdown(
   ) {
     return null
   }
-  const incarnationId = ptyIncarnationById.get(id)
+  const incarnationId =
+    ptyIncarnationById.get(id) ??
+    (evidence instanceof PtyExitProof ? evidence.incarnationId : undefined)
   clearProviderPtyState(id, evidence instanceof PtyExitProof ? { exitProven: true } : {})
   if (connectionId) {
     // Keeps any relay-era undelivered stop on the lease: only host evidence may retire it.

@@ -17,6 +17,7 @@ import {
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 
 export let localProviderGeneration = 0
+export let startupFallbackGeneration: number | undefined
 export let localProvider: IPtyProvider = new LocalPtyProvider()
 let colorQueryReplyColors: TerminalOscColorQueryReplyColors | null = null
 
@@ -154,8 +155,12 @@ export function getLocalPtyProvider(): IPtyProvider {
 }
 
 /** Install before handler registration so PTY operations use the new provider. */
-export function setLocalPtyProvider(provider: IPtyProvider): void {
+export function setLocalPtyProvider(provider: IPtyProvider, installation?: 'startup'): void {
   if (localProvider !== provider) {
+    startupFallbackGeneration =
+      installation === 'startup' && localProvider instanceof LocalPtyProvider
+        ? localProviderGeneration
+        : undefined
     localProviderGeneration++
   }
   localProvider = provider

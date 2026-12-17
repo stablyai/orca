@@ -11,7 +11,7 @@ import type { TerminalIntentionalStopKind } from '../../../runtime/terminal/stop
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { TerminalSessionOwnerUnverifiedError } from '../../../daemon/protocol/daemon-errors'
-import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { resolveRestoredPtyIncarnation } from '../provider/restored-shutdown'
 import { capturePtyControlTarget } from '../provider/control-target'
 import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
 import {
@@ -38,7 +38,7 @@ export type PtyKillIpcDeps = {
   shutdownProviderAndDetectExit: (
     provider: IPtyProvider,
     id: string,
-    opts: { immediate?: boolean; keepHistory?: boolean; deadlineMs?: number }
+    opts: Parameters<IPtyProvider['shutdown']>[1]
   ) => Promise<boolean>
   rememberSyntheticKillExit: (id: string, incarnationId?: string) => void
   sendPtyExitToRenderer: (payload: { id: string; code: number; incarnationId?: string }) => void
@@ -134,7 +134,8 @@ async function stopRendererOwnedPtyAs(
     // Runtime handles belong to terminal.close; unowned routing could target a local provider.
     throw new Error('Invalid PTY provider id')
   }
-  const current = capturePtyControlTarget(args.id, true)
+  const startup = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(args.id))
+  const current = capturePtyControlTarget(args.id, startup)
   const settleStop = intentionalStop
     ? deps.runtime?.intentionalPtyStops?.mark(
         args.id,
@@ -144,7 +145,12 @@ async function stopRendererOwnedPtyAs(
     : undefined
   let stopped = false
   try {
-    await stopRendererOwnedPtyProcess(deps, args, validateOwner)
+    await stopRendererOwnedPtyProcess(deps, args, startup, () => {
+      if (!current()) {
+        throw new Error('terminal_pane_owner_changed')
+      }
+      validateOwner?.()
+    })
     stopped = true
   } finally {
     settleStop?.(stopped)
@@ -158,9 +164,10 @@ async function stopRendererOwnedPtyAs(
 async function stopRendererOwnedPtyProcess(
   deps: PtyKillIpcDeps,
   args: { id: string; keepHistory?: boolean },
-  validateOwner?: () => void
+  startupPromise: Promise<void> | undefined,
+  validateOwner: () => void
 ): Promise<void> {
-  const { store, runtime, getLocalPtyProviderStartupPromise, shutdownProviderAndDetectExit } = deps
+  const { store, runtime, shutdownProviderAndDetectExit } = deps
   runtime?.markPtyStopRequested?.(args.id)
   const connectionId = getPtySshConnectionId(args.id)
   const bridgedStop = stopLegacyRelayBridgedPty(
@@ -173,12 +180,10 @@ async function stopRendererOwnedPtyProcess(
     await bridgedStop
     return
   }
-  // Await daemon ownership handoff before shutdown or fallback can orphan restored PTYs (#7742).
-  const startupPromise = getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(args.id))
   if (startupPromise) {
     await startupPromise
   }
-  validateOwner?.()
+  validateOwner()
   const provider = tryGetProviderForPty(args.id)
   if (!provider && connectionId) {
     // Detached/unhydrated SSH ownership must be tombstoned, never routed to local fallback.
@@ -188,19 +193,20 @@ async function stopRendererOwnedPtyProcess(
     return
   }
   const shutdownProvider = provider ?? getProviderForPty(args.id)
-  if (
-    shutdownProvider instanceof LocalPtyProvider &&
-    !ptyOwnership.has(args.id) &&
-    !shutdownProvider.hasPty(args.id)
-  ) {
-    throw new TerminalSessionOwnerUnverifiedError(args.id)
-  }
   const retiring = capturePtyControlTarget(args.id)
-  const stoppingIncarnationId = ptyIncarnationById.get(args.id)
+  let stoppingIncarnationId = ptyIncarnationById.get(args.id)
+  if (!ptyOwnership.has(args.id)) {
+    stoppingIncarnationId = await resolveRestoredPtyIncarnation(shutdownProvider, args.id, store)
+    validateOwner()
+    if (!retiring()) {
+      throw new TerminalSessionOwnerUnverifiedError(args.id)
+    }
+  }
   let proof: PtyExitProof
   try {
     const providerExitObserved = await shutdownProviderAndDetectExit(shutdownProvider, args.id, {
       immediate: true,
+      expectedIncarnationId: stoppingIncarnationId,
       keepHistory: args.keepHistory ?? false
     })
     proof = PtyExitProof.from(

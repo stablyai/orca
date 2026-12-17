@@ -3,101 +3,32 @@ import {
   type ColdRestorePayload
 } from '../../history/restoration/cold-restore-payload-cache'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
-import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
-import { GET_SIZE_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
-import { readDaemonAppliedPtySize, type DaemonAppliedPtySize } from './daemon-pty-applied-size'
 import { FinalCheckpointWaitExpiredError } from './daemon-pty-lifecycle-errors'
-import { DaemonPtySessionInput } from './daemon-pty-session-input'
+import { DaemonPtySessionAccess } from './daemon-pty-session-access'
+import { isPtyFencedTerminationOutcome } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
+import { supportsDaemonFencedTermination } from '../../protocol/daemon-fenced-kill-request'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
 import { readDaemonLiveSleepCwd } from './daemon-live-sleep-cwd'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
 import { logSleepFolderRead, readDaemonWslSleepCwdWithFacts } from '../wsl/daemon-wsl-sleep-cwd'
 import * as unlistedSession from '../routing/daemon-unlisted-session'
-import { SessionNotFoundError } from '../../protocol/daemon-errors'
-import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
+import {
+  SessionNotFoundError,
+  TerminalSessionOwnerUnverifiedError
+} from '../../protocol/daemon-errors'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
-import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 
-export const LIVENESS_PROBE_TIMEOUT_MS = 2_000
+export { LIVENESS_PROBE_TIMEOUT_MS } from './daemon-pty-session-access'
 
 const MAX_TOMBSTONES = 1000
-// A busy daemon must not eat the final checkpoint's share of the Sleep deadline.
 
-export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
+export abstract class DaemonPtySessionControl extends DaemonPtySessionAccess {
   protected abstract adoptListedSessionForSleep(
     sessionId: string,
     deadlineMs?: number
   ): Promise<void>
-
-  async attach(id: string): Promise<PtySpawnResult> {
-    await this.ensureConnected()
-    if (!this.canDelegateBackgroundToDaemon) {
-      this.setPtyBackgrounded(id, false)
-    }
-
-    // Attach at the proven live size; default geometry could resize an agent TUI or accidentally create a shell.
-    // Preserve transport errors: treating lost contact as absence could duplicate or retire a live owner.
-    const size = await this.readAppliedSize(id, 'preserve')
-    if (!size) {
-      throw new SessionNotFoundError(id)
-    }
-    const result = await this.spawn({
-      sessionId: id,
-      cols: size.cols,
-      rows: size.rows,
-      attachOnly: true
-    })
-    if (result.exitedBeforeSpawnReply) {
-      throw new SessionNotFoundError(id)
-    }
-    // A restarted runtime has never seen the surviving session's screen or title.
-    return result
-  }
-
-  hasPty(id: string): boolean {
-    return this.activeSessionIds.has(id)
-  }
-
-  /** Use the same saved-history probe as spawn. */
-  hasRestorableHistory(id: string): boolean {
-    return this.historyReader?.hasRestorableHistory(id) ?? false
-  }
-
-  async probePtyLiveness(id: string): Promise<boolean | null> {
-    try {
-      if (!this.getSizeUnsupported && this.protocolVersion >= GET_SIZE_PROTOCOL_VERSION) {
-        try {
-          const result = await this.client.request<{ size: { cols: number; rows: number } | null }>(
-            'getSize',
-            { sessionId: id },
-            LIVENESS_PROBE_TIMEOUT_MS
-          )
-          return result.size !== null
-        } catch (error) {
-          // getSize shipped without a protocol bump; remember rejection instead of trusting the version alone.
-          if (!isUnknownRequestTypeError(error)) {
-            throw error
-          }
-          this.getSizeUnsupported = true
-        }
-      }
-      // Legacy listSessions can prove absence; request it directly to avoid publishing inventory audit observations.
-      const { sessions } = await this.client.request<ListSessionsResult>(
-        'listSessions',
-        undefined,
-        LIVENESS_PROBE_TIMEOUT_MS
-      )
-      return sessions.some((session) => session.sessionId === id && session.isAlive)
-    } catch {
-      return null
-    }
-  }
-
-  /** Whether this daemon lists the session at all, alive or not; null when it can't answer. */
-  listsSession(id: string): Promise<boolean | null> {
-    return unlistedSession.readDaemonSessionListing(this.client, id, LIVENESS_PROBE_TIMEOUT_MS)
-  }
 
   /** The daemons that share this history dir and can answer for it; a router widens this. */
   private listingDaemons: () => readonly unlistedSession.SessionListingDaemon[] = () => [this]
@@ -106,10 +37,13 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     this.listingDaemons = daemons
   }
 
-  async shutdown(
-    id: string,
-    opts: { immediate?: boolean; keepHistory?: boolean; deadlineMs?: number }
-  ): Promise<void> {
+  async shutdown(id: string, opts: Parameters<IPtyProvider['shutdown']>[1]): Promise<void> {
+    if (
+      opts.expectedIncarnationId !== undefined &&
+      (!opts.expectedIncarnationId || !supportsDaemonFencedTermination(this.protocolVersion))
+    ) {
+      throw new TerminalSessionOwnerUnverifiedError(id)
+    }
     if (opts.keepHistory && this.disconnectOnlyPromise) {
       throw new Error('Cannot keep history after daemon disconnect has started')
     }
@@ -135,10 +69,18 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
 
   protected async shutdownWithHistoryLock(
     id: string,
-    opts: { immediate?: boolean; keepHistory?: boolean; deadlineMs?: number }
+    opts: Parameters<IPtyProvider['shutdown']>[1]
   ): Promise<void> {
+    const expected = opts.expectedIncarnationId
+    const assertOwner = () => {
+      const current = this.ptyInventory.currentIncarnation(id)
+      if (expected && current && current !== expected) {
+        throw new TerminalSessionOwnerUnverifiedError(id)
+      }
+    }
     // Connect lazily, sharing one deadline with checkpoint waits and kill; durable writes themselves remain unbounded.
     await this.ensureConnected(opts.deadlineMs)
+    assertOwner()
     // Sleep may precede the first periodic checkpoint; persist the screen before killing.
     if (opts.keepHistory) {
       const sleepWslDistro = this.wslDistrosBySessionId.get(id)
@@ -210,11 +152,18 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
       }
     }
     try {
-      await this.client.request(
+      const result = await this.client.request<unknown>(
         'kill',
-        { sessionId: id, immediate: opts.immediate ?? false },
+        {
+          sessionId: id,
+          immediate: opts.immediate ?? false,
+          ...(expected ? { expectedIncarnationId: expected } : {})
+        },
         remainingDaemonRequestTimeoutMs(opts.deadlineMs)
       )
+      if (expected && (!isPtyFencedTerminationOutcome(result) || result.outcome === 'refused')) {
+        throw new TerminalSessionOwnerUnverifiedError(id)
+      }
     } catch (error) {
       // Gone is known for a session this adapter lost, or (after a relaunch forgot that) one whose
       // history is unended and that no daemon sharing the history dir may still run.
@@ -234,6 +183,7 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
         throw error
       }
     }
+    assertOwner()
     await this.completeShutdownWithHistoryLock(id, opts)
   }
 
@@ -294,45 +244,5 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
 
   protected buildColdRestorePayload(restoreInfo: ColdRestoreInfo): ColdRestorePayload | null {
     return coldRestorePayloadFromInfo(restoreInfo)
-  }
-
-  async sendSignal(id: string, signal: string): Promise<void> {
-    await this.client.request('signal', { sessionId: id, signal })
-  }
-
-  async getCwd(id: string): Promise<string> {
-    try {
-      const result = await this.client.request<{ cwd: string | null }>('getCwd', {
-        sessionId: id
-      })
-      return result.cwd ?? ''
-    } catch {
-      return ''
-    }
-  }
-
-  async getInitialCwd(id: string): Promise<string> {
-    return this.initialCwds.get(id) ?? ''
-  }
-
-  // Resize notifications can be dropped; report applied dimensions so the renderer can repair drift.
-  async getAppliedSize(id: string): Promise<{ cols: number; rows: number } | null> {
-    return await this.readAppliedSize(id, 'suppress')
-  }
-
-  private async readAppliedSize(
-    id: string,
-    failureMode: 'preserve' | 'suppress'
-  ): Promise<DaemonAppliedPtySize | null> {
-    return await readDaemonAppliedPtySize({
-      client: this.client,
-      protocolVersion: this.protocolVersion,
-      sessionId: id,
-      failureMode,
-      getSizeUnsupported: this.getSizeUnsupported,
-      markGetSizeUnsupported: () => {
-        this.getSizeUnsupported = true
-      }
-    })
   }
 }

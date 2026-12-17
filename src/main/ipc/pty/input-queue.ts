@@ -1,12 +1,9 @@
 import { types } from 'node:util'
 import { isHostShuttingDown, onHostShutdown } from '../../startup/quit/host-shutdown-state'
-import { ptyOwnership } from './provider/ownership-state'
 import { capturePtyControlTarget } from './provider/control-target'
 
 export function capturePtyTarget(id: string): () => boolean {
-  const current = capturePtyControlTarget(id)
-  const owner = ptyOwnership.get(id)
-  return () => current() && owner === ptyOwnership.get(id)
+  return capturePtyControlTarget(id)
 }
 
 export function capturePtyInputTarget(id: string): () => boolean {

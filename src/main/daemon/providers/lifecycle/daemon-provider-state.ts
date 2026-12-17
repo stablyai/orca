@@ -97,7 +97,7 @@ export function installDaemonProvider(
   bindDeferredDaemonPreview(newAdapter, newSpawner?.getHandle() ?? null)
   clearDeferredDaemonProviderInitializer()
   spawner = newSpawner
-  replaceDaemonProvider(newAdapter)
+  replaceDaemonProvider(newAdapter, 'startup')
   setLocalDaemonPidReader(() => readDaemonPidRecord()?.pid ?? null)
   setKnownLocalDaemonPidReader(getCurrentDaemonPid)
 }

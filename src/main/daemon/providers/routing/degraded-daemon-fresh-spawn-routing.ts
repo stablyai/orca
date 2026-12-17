@@ -135,15 +135,15 @@ export class DegradedDaemonFreshSpawnRouter {
     }
   }
 
-  shutdown(
+  async shutdown(
     id: string,
     opts: Parameters<IPtyProvider['shutdown']>[1],
     provider: IPtyProvider
   ): ReturnType<IPtyProvider['shutdown']> {
+    await shutdownRoutedDegradedSession(id, opts, provider, this.sessionProviders)
     if (!opts.keepHistory) {
       this.fallbackColdRestores.delete(id)
     }
-    return shutdownRoutedDegradedSession(id, opts, provider, this.sessionProviders)
   }
 
   clearFallbackColdRestore = (id: string): boolean => this.fallbackColdRestores.delete(id)

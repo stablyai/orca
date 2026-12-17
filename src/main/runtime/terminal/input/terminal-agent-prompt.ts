@@ -5,7 +5,6 @@ import {
   waitForAgentPromptPromise
 } from './agent-prompt-signals'
 import { deliverPastedAgentPromptSubmit } from './agent-prompt-submit-delivery'
-import { assertTerminalInputAdmitted } from './terminal-input-admission'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import type {
   RuntimeTerminalPromptDelivery,
@@ -65,7 +64,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     const submitWithPaste = agentPromptSubmitJoinsPasteFrame(foreground)
     const waitTextCache: AgentPromptWaitTextCache = {}
     const readActivity = () => this.getAgentPromptActivity(handle, ptyId, waitTextCache)
-    const preSubmitBaseline = submitWithPaste ? readActivity() : undefined
+    let preSubmitBaseline: AgentPromptActivity | undefined
     const { assertWritable, beforeWrite } = this.createAgentPromptWritabilityGuard(
       handle,
       ptyId,
@@ -121,20 +120,36 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         await pasteSafe
       }
       renderGate = createArmedRenderGate()
-      const write = (data: string, canDispatch?: () => boolean) =>
+      const frames = this.createAgentFrameGuard(
+        handle,
+        ptyId,
+        { ...options, promptForSchedule: activeWrite.prompt },
+        permission.baseline
+      )
+      const write = (data: string, canDispatch: () => boolean) =>
         this.ptyController?.write(ptyId, data, options.inputKind, canDispatch) ?? false
       const initialWrite = submitWithPaste
         ? activeWrite.pastePayload + AGENT_PROMPT_SUBMIT
         : activeWrite.pastePayload
-      assertTerminalInputAdmitted(this, ptyId, options.inputSource)
-      const written = write(initialWrite)
+      const written = write(initialWrite, () => {
+        assertWritable(admissionSignal)
+        const current = readActivity()
+        permission.assertSafe(current)
+        if (frames.checkNow(current)) {
+          throw new Error('agent_prompt_blocked')
+        }
+        preSubmitBaseline = current
+        return true
+      })
       if (!(typeof written === 'boolean' ? written : await written)) {
         throw new Error('terminal_not_writable')
       }
+      frames.pasted()
       pastedAt = Date.now()
       pasteWrites = 1
       this.windowsAntigravityPromptFiles.track(ptyId, stagedFilePath)
       if (submitWithPaste) {
+        canSubmit = () => !frames.checkNow(readActivity())
         enteredAt = pastedAt
         options.onSubmitWritten?.()
         assertWritable(deliverySignal)
@@ -158,18 +173,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             readAgent: () => this.getPtyAgent(ptyId),
             readLaunchWatch: () =>
               this.launchComposerReadyByPtyId.get(ptyId) ?? Promise.resolve(true),
-            guardSubmit: (currentPastedAt) =>
-              this.guardAgentPromptSubmit(
-                handle,
-                ptyId,
-                { ...options, promptForSchedule: activeWrite.prompt },
-                {
-                  permissionBaseline: permission.baseline,
-                  pastedAt: currentPastedAt,
-                  signal: deliverySignal,
-                  beforeWrite: lastWrite
-                }
-              ),
+            guardSubmit: () => frames.guardSubmit(deliverySignal, lastWrite),
             assertWritable: () => assertWritable(deliverySignal),
             readActivity,
             catchUpPermissionIfLagging: (current) =>
@@ -187,10 +191,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
               renderGate = createArmedRenderGate()
               return renderGate
             },
-            writePaste: () => {
-              assertTerminalInputAdmitted(this, ptyId, options.inputSource)
-              return write(activeWrite.pastePayload)
-            },
+            writePaste: (guard) => write(activeWrite.pastePayload, guard),
+            onRepasted: frames.pasted,
             writeSubmit: (bytes, guard) => {
               canSubmit = guard
               return write(bytes, guard)

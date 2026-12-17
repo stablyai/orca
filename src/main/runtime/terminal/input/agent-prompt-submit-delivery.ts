@@ -35,7 +35,7 @@ export async function deliverPastedAgentPromptSubmit(args: {
   suffixFailureError?: string
   readAgent: () => TerminalAgent | null
   readLaunchWatch: () => Promise<unknown>
-  guardSubmit: (pastedAt: number) => Promise<AgentPromptSubmitGuardResult>
+  guardSubmit: () => Promise<AgentPromptSubmitGuardResult>
   assertWritable: () => void
   readActivity: () => AgentPromptActivity
   catchUpPermissionIfLagging: (baseline: AgentPromptActivity) => Promise<void> | null
@@ -45,7 +45,8 @@ export async function deliverPastedAgentPromptSubmit(args: {
     screen: RuntimeVisibleTerminalState | null
   ) => 'empty' | 'stale' | 'ready'
   rearmRenderGate: () => { wait(): Promise<RuntimeTerminalPromptSubmit['renderWait']> } | null
-  writePaste: () => boolean | Promise<boolean>
+  writePaste: (canDispatch: () => boolean) => boolean | Promise<boolean>
+  onRepasted: () => void
   writeSubmit: (bytes: string, canDispatch: () => boolean) => boolean | Promise<boolean>
   onSubmitWritten?: () => void
 }): Promise<{
@@ -83,7 +84,7 @@ export async function deliverPastedAgentPromptSubmit(args: {
       }
     }
     skipWait = false
-    const submitGuard = await args.guardSubmit(pastedAt)
+    const submitGuard = await args.guardSubmit()
     let withheldFor = submitGuard.held
     args.assertWritable()
     let baseline = args.readActivity()
@@ -102,6 +103,17 @@ export async function deliverPastedAgentPromptSubmit(args: {
       return { baseline, pastedAt, pasteWrites, enteredAt: 0, renderWait, withheldFor }
     }
     args.assertSubmitSafe(baseline)
+    const canDispatch = () => {
+      // A prior write can hold the queue while a dialog paints or the user types.
+      args.assertWritable()
+      baseline = args.readActivity()
+      withheldFor = submitGuard.checkNow?.(baseline) ?? null
+      if (withheldFor) {
+        return false
+      }
+      args.assertSubmitSafe(baseline)
+      return true
+    }
     if (pasteAttempt < MAX_ANTIGRAVITY_EMPTY_COMPOSER_REPASTES) {
       const composerState = args.classifyAntigravityComposer(baseline, submitGuard.screen)
       if (composerState === 'stale' && !refreshedStale) {
@@ -121,10 +133,14 @@ export async function deliverPastedAgentPromptSubmit(args: {
           continue
         }
         renderGate = args.rearmRenderGate()
-        const pasted = args.writePaste()
+        const pasted = args.writePaste(canDispatch)
         if (!(typeof pasted === 'boolean' ? pasted : await pasted)) {
+          if (withheldFor) {
+            return { baseline, pastedAt, pasteWrites, enteredAt: 0, renderWait, withheldFor }
+          }
           throw new Error('terminal_not_writable')
         }
+        args.onRepasted()
         pasteAttempt += 1
         pasteWrites += 1
         pastedAt = Date.now()
@@ -133,17 +149,7 @@ export async function deliverPastedAgentPromptSubmit(args: {
         continue
       }
     }
-    const submitted = args.writeSubmit(AGENT_PROMPT_SUBMIT, () => {
-      // A prior write can hold the queue while a dialog paints or the user types.
-      args.assertWritable()
-      baseline = args.readActivity()
-      withheldFor = submitGuard.checkNow?.(baseline) ?? null
-      if (withheldFor) {
-        return false
-      }
-      args.assertSubmitSafe(baseline)
-      return true
-    })
+    const submitted = args.writeSubmit(AGENT_PROMPT_SUBMIT, canDispatch)
     if (!(typeof submitted === 'boolean' ? submitted : await submitted)) {
       if (withheldFor) {
         return { baseline, pastedAt, pasteWrites, enteredAt: 0, renderWait, withheldFor }

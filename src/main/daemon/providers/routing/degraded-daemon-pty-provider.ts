@@ -1,17 +1,11 @@
+import { RoutedPtyOperations } from './routed-pty-operations'
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { terminateResolvedDaemonSession } from '../../server/daemon-fenced-termination'
-import type { PtyFencedTerminationRequest } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { combineUnsubscribes } from './combine-unsubscribes'
 import { DegradedDaemonListeners } from './degraded-daemon-listeners'
 import { shutdownDegradedFallbackSessions } from './degraded-daemon-fallback-shutdown'
 import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspection'
-import type {
-  IPtyProvider,
-  PtyProviderBufferSnapshot,
-  PtyProviderBufferSnapshotOptions,
-  PtySpawnOptions
-} from '../../../providers/pty/provider-contract'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtyBackgroundStreamEvent, PtyDataEvent } from '../../../providers/pty/events'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -25,7 +19,10 @@ import { DegradedDaemonFreshSpawnRouter } from './degraded-daemon-fresh-spawn-ro
 import { DegradedDaemonOwnerRecovery } from './degraded-daemon-owner-recovery'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
-export class DegradedDaemonPtyProvider implements IPtyProvider {
+export class DegradedDaemonPtyProvider
+  extends RoutedPtyOperations<IPtyProvider>
+  implements IPtyProvider
+{
   readonly isDegraded = true
 
   private current: DaemonPtyAdapter
@@ -46,6 +43,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     probeCurrentDaemonSpawn?: () => Promise<boolean>
     historyPath?: string
   }) {
+    super()
     this.current = opts.current
     this.legacy = opts.legacy.slice()
     this.fallback = opts.fallback
@@ -99,9 +97,6 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     return mapped ? (mapped.hasPty?.(id) ?? true) : this.findProviderForExistingSession(id) !== null
   }
 
-  getPtyAvailability = (id: string): boolean | null =>
-    this.providerFor(id).getPtyAvailability?.(id) ?? null
-
   async probePtyLiveness(id: string): Promise<boolean | null> {
     const mapped = this.sessionProviders.get(id)
     if (mapped && (mapped.hasPty?.(id) ?? true)) {
@@ -109,18 +104,6 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     }
     return await this.ownerRecovery.probe(id)
   }
-
-  // Unknown IDs cannot borrow listing authority from the fresh-spawn provider.
-  providesAgentSessionOwnerListings = (ptyId: string): boolean =>
-    this.ownerRecovery.getVerifiedRoute(ptyId)?.providesAgentSessionOwnerListings?.(ptyId) === true
-
-  supportsFencedTermination = (id: string, requireIdle?: true): boolean =>
-    this.ownerRecovery.getVerifiedRoute(id)?.supportsFencedTermination?.(id, requireIdle) === true
-
-  killFenced = (request: PtyFencedTerminationRequest) =>
-    terminateResolvedDaemonSession(request, () =>
-      this.ownerRecovery.resolveFencedOwner(request.id, request.expectedIncarnationId)
-    )
 
   write(id: string, data: string): boolean | void {
     return this.providerFor(id).write(id, data)
@@ -130,81 +113,21 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     return await this.providerFor(id).writeWithSettlement(id, data)
   }
 
-  resize: IPtyProvider['resize'] = (id, cols, rows, cell) => {
-    this.providerFor(id).resize(id, cols, rows, cell)
+  protected get resolver() {
+    return this.ownerRecovery.attachResolver
   }
 
-  pauseProducer(id: string): void {
-    this.providerFor(id).pauseProducer?.(id)
-  }
-
-  resumeProducer(id: string): void {
-    this.providerFor(id).resumeProducer?.(id)
-  }
-
-  setPtyBackgrounded(id: string, background: boolean): void {
-    this.providerFor(id).setPtyBackgrounded?.(id, background)
-  }
-
-  shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) =>
-    this.freshSpawns.shutdown(id, opts, this.providerFor(id))
-
-  async sendSignal(id: string, signal: string): Promise<void> {
-    await this.providerFor(id).sendSignal(id, signal)
-  }
-
-  async getCwd(id: string): Promise<string> {
-    return this.providerFor(id).getCwd(id)
-  }
-
-  async getInitialCwd(id: string): Promise<string> {
-    return this.providerFor(id).getInitialCwd(id)
-  }
-
-  async getAppliedSize(id: string): Promise<{ cols: number; rows: number } | null> {
-    return (await this.providerFor(id).getAppliedSize?.(id)) ?? null
-  }
-
-  async getBufferSnapshot(
+  protected shutdownOwner(
     id: string,
-    opts?: PtyProviderBufferSnapshotOptions
-  ): Promise<PtyProviderBufferSnapshot | null> {
-    return (await this.providerFor(id).getBufferSnapshot?.(id, opts)) ?? null
-  }
-
-  supportsVisibleProjectionSnapshot(id: string): boolean {
-    return this.providerFor(id).supportsVisibleProjectionSnapshot?.(id) === true
-  }
-
-  clearBuffer = (id: string): Promise<void> => this.providerFor(id).clearBuffer(id)
-  resetInputModes = (id: string): Promise<void> => this.providerFor(id).resetInputModes(id)
-
-  async reportFocusLost(id: string): Promise<void> {
-    await this.providerFor(id).reportFocusLost?.(id)
-  }
-
-  async requestRepaint(id: string): Promise<void> {
-    await this.providerFor(id).requestRepaint?.(id)
-  }
-
-  async closeStartupQueryAuthority(id: string): Promise<number> {
-    return (await this.providerFor(id).closeStartupQueryAuthority?.(id)) ?? 0
+    opts: Parameters<IPtyProvider['shutdown']>[1],
+    owner: IPtyProvider
+  ) {
+    return this.freshSpawns.shutdown(id, opts, owner)
   }
 
   setColorQueryReplyColors: IPtyProvider['setColorQueryReplyColors'] = (colors) =>
     this.allProviders().forEach((provider) => provider.setColorQueryReplyColors?.(colors))
 
-  acknowledgeDataEvent(id: string, charCount: number): void {
-    this.providerFor(id).acknowledgeDataEvent(id, charCount)
-  }
-
-  async hasChildProcesses(id: string): Promise<boolean> {
-    return this.providerFor(id).hasChildProcesses(id)
-  }
-
-  async getForegroundProcess(id: string): Promise<string | null> {
-    return this.providerFor(id).getForegroundProcess(id)
-  }
   // Foreground proof follows only an established route; other inspections keep their shipped unfenced shape.
   supportsForegroundObservation = (id: string) => this.ownerRecovery.observesForeground(id)
   inspectProcess(id: string, options?: Parameters<typeof inspectPtyProviderProcess>[2]) {
@@ -216,13 +139,6 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
       ? inspectPtyProviderProcess(this.providerFor(id), id, forwarded)
       : Promise.reject(new Error('terminal_gone'))
   }
-  async confirmForegroundProcess(id: string): Promise<string | null> {
-    return this.providerFor(id).confirmForegroundProcess?.(id) ?? null
-  }
-  async confirmShellForeground(id: string): Promise<boolean> {
-    return (await this.providerFor(id).confirmShellForeground?.(id)) ?? false
-  }
-
   async serialize(ids: string[]): Promise<string> {
     return this.fallback.serialize(ids)
   }
@@ -235,10 +151,6 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     opts?: Parameters<IPtyProvider['listProcesses']>[0]
   ): Promise<PtyProcessInfo[]> {
     return this.ownerRecovery.listProcesses(opts)
-  }
-
-  hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
-    return this.ownerRecovery.hasProvenWslPty(id, expectedIncarnationId)
   }
 
   async getDefaultShell(): Promise<string> {
@@ -353,7 +265,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     return this.allDaemonAdapters()
   }
 
-  private providerFor(sessionId: string): IPtyProvider {
+  protected providerFor(sessionId: string): IPtyProvider {
     const routed = this.sessionProviders.get(sessionId)
     return routed ?? this.findProviderForExistingSession(sessionId) ?? this.fallback
   }

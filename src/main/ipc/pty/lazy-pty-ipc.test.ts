@@ -190,3 +190,32 @@ it('recovers missed output and exactly one exit across a failed import', async (
     { id, code: 23, incarnationId: 'same', hostId: 'local' }
   ])
 })
+
+it('checks prompt identity at dispatch without repeating an approval reservation', async () => {
+  const { controller, provider, writes } = await attach()
+  const blocked = Promise.withResolvers<{ outcome: 'accepted' }>()
+  provider.writeWithSettlement = () => blocked.promise
+  const pending = controller.writeWithSettlement!(id, 'prior', 'driving')
+  const queued = Promise.withResolvers<void>()
+  let open = true
+  let reservations = 0
+  const writer = new RuntimeTerminalWriter((...args) => {
+    const result = controller.write(...args)
+    queued.resolve()
+    return result
+  })
+  const send = writer.writeChunks(id, '1', {
+    inputKind: 'orchestration',
+    reserveWrite: () => {
+      reservations++
+    },
+    canDispatch: () => open
+  })
+  await queued.promise
+  open = false
+  blocked.resolve({ outcome: 'accepted' })
+  await pending
+  await expect(send).rejects.toThrow('terminal_not_writable')
+  expect(reservations).toBe(1)
+  expect(writes).toEqual([])
+})

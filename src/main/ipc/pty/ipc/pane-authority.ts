@@ -7,7 +7,10 @@ import { resolveEarlyPaneKey } from '../pane/spawn-pane-coordinates'
 import type { PtySpawnIpcDeps } from './spawn-types'
 import { capturePtyControlTarget } from '../provider/control-target'
 
-type PaneAuthorityDeps = Pick<PtySpawnIpcDeps, 'ptyWindowHolders' | 'runtime' | 'store'>
+type PaneAuthorityDeps = Pick<
+  PtySpawnIpcDeps,
+  'ptyWindowHolders' | 'runtime' | 'store' | 'getLocalPtyProviderStartupPromise'
+>
 type Pane = Parameters<typeof resolveEarlyPaneKey>[0]
 
 export function mayAttachPty(
@@ -63,7 +66,7 @@ export function captureReplacementAuthority(
   }
   const slot = deps.ptyWindowHolders?.resolveSlotForSender(event.sender)
   const document = slot?.documentGeneration
-  const current = capturePtyControlTarget(id, true)
+  const current = capturePtyControlTarget(id, deps.getLocalPtyProviderStartupPromise?.())
   const owner = () =>
     resolveStablePaneOwner(
       deps.runtime,

@@ -1,3 +1,4 @@
+import { TerminalSessionOwnerUnverifiedError } from '../../daemon/protocol/daemon-errors'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { randomUUID } from 'node:crypto'
 import { observePtyForeground } from '../../pty/process-retirement/pty-master-foreground-observation'
@@ -118,7 +119,10 @@ export class LocalPtyProvider implements IPtyProvider {
     return getLocalPtyAppliedSize(id)
   }
 
-  shutdown(id: string, opts: { immediate?: boolean; keepHistory?: boolean }): Promise<void> {
+  shutdown(id: string, opts: Parameters<IPtyProvider['shutdown']>[1]): Promise<void> {
+    if (opts.expectedIncarnationId && ptyIncarnations.get(id) !== opts.expectedIncarnationId) {
+      return Promise.reject(new TerminalSessionOwnerUnverifiedError(id))
+    }
     return shutdownLocalPty(id, opts)
   }
 

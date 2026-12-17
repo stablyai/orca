@@ -2,6 +2,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { ptyIdOfKillTarget } from '../../../memory/teammate-resource-usage'
 import type { PtyKillIpcDeps } from './renderer-kill'
 import { capturePtyControlTarget } from '../provider/control-target'
+import { savedPtyIncarnation } from '../provider/restored-shutdown'
 import { ptyOwnership } from '../provider/ownership-state'
 import { resolvePtyExecutionHost } from '../provider/registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -9,8 +10,9 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 export function captureKillAuthority(
   {
     ptyWindowHolders: holders,
+    store,
     getLocalPtyProviderStartupPromise
-  }: Pick<PtyKillIpcDeps, 'ptyWindowHolders' | 'getLocalPtyProviderStartupPromise'>,
+  }: Pick<PtyKillIpcDeps, 'ptyWindowHolders' | 'store' | 'getLocalPtyProviderStartupPromise'>,
   event: IpcMainInvokeEvent,
   id: string | undefined,
   channel: 'pty:kill' | 'pty:killFenced'
@@ -31,10 +33,11 @@ export function captureKillAuthority(
     typeof target === 'string' &&
     !ptyOwnership.has(target) &&
     resolvePtyExecutionHost(target) === LOCAL_EXECUTION_HOST_ID
+  const saved = restored ? savedPtyIncarnation(target, store) : undefined
   const handoff =
     restored && channel === 'pty:kill' ? getLocalPtyProviderStartupPromise() : undefined
   const current =
-    typeof target === 'string' && target ? capturePtyControlTarget(target, !!handoff) : undefined
+    typeof target === 'string' && target ? capturePtyControlTarget(target, handoff) : undefined
   return {
     target,
     restored,
@@ -43,6 +46,7 @@ export function captureKillAuthority(
       slot === holders?.resolveSlotForSender(event.sender) &&
       slot?.documentGeneration === generation &&
       allowed() &&
+      (!restored || saved === savedPtyIncarnation(target, store)) &&
       (current?.() ?? true)
   }
 }

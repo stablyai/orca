@@ -8,6 +8,8 @@ type Gap = Extract<Parameters<PtyProviderListeners['background']>[0], { kind: 'd
 type Recovery = {
   incarnationId?: string
   exitQueued?: boolean
+  synthetic?: () => void
+  replaySynthetic?: boolean
   current: () => boolean
   gap?: Gap
   exit?: Exit
@@ -111,11 +113,13 @@ export function deferProviderEvents(
         return
       }
       record.exitQueued = true
+      // A cold synthetic exit may have already reached the runtime while import was failing.
+      const payload = record.synthetic ? { ...event, runtimeFed: true as const } : event
       defer(
         record,
-        (live) => live.exit(event),
+        (live) => live.exit(payload),
         (missed) => {
-          missed.exit = event
+          missed.exit = payload
         }
       )
     },
@@ -133,6 +137,36 @@ export function deferProviderEvents(
 
   return {
     listeners,
+    hasPendingExit(id: string, incarnationId?: string): boolean {
+      const record = pending.get(id)
+      return Boolean(
+        record?.exitQueued && record.current() && record.incarnationId === incarnationId
+      )
+    },
+    deferSyntheticExit(event: Exit, dispatch: () => void) {
+      const record = recordFor(event.id, event.incarnationId)
+      if (record.exitQueued || record.synthetic) {
+        return
+      }
+      const deliver = () => {
+        if (
+          !record.exitQueued &&
+          record.current() &&
+          !ptyOwnership.has(event.id) &&
+          !ptyIncarnationById.has(event.id)
+        ) {
+          dispatch()
+        }
+      }
+      record.synthetic = deliver
+      defer(
+        record,
+        () => deliver(),
+        (missed) => {
+          missed.replaySynthetic = true
+        }
+      )
+    },
     resetBudget() {
       buffered = 0
     },
@@ -151,6 +185,8 @@ export function deferProviderEvents(
         try {
           if (record.exit && record.current()) {
             live.exit(record.exit)
+          } else if (record.replaySynthetic) {
+            record.synthetic?.()
           }
         } catch (error) {
           reportError(error)

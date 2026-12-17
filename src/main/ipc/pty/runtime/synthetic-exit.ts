@@ -6,9 +6,13 @@ import {
   type PtyRetirementEvidence
 } from '../../../pty/process-retirement/pty-exit-proof'
 
+export type SyntheticExitDelivery =
+  | Pick<PtyRuntimeControllerDeps, 'rememberSyntheticKillExit' | 'sendPtyExitToRenderer'>
+  | { deferSyntheticExit: PtyRuntimeControllerDeps['sendPtyExitToRenderer'] }
+
 /** Unproved synthetic exit stays unverifiable; rejected incarnation proof publishes nothing for a same-ID respawn. */
 export function publishSyntheticExit(
-  deps: Pick<PtyRuntimeControllerDeps, 'rememberSyntheticKillExit' | 'sendPtyExitToRenderer'> & {
+  deps: SyntheticExitDelivery & {
     runtime?: Pick<OrcaRuntimeService, 'onPtyExit' | 'markPtyLivenessUnverifiable'>
   },
   ptyId: string,
@@ -30,6 +34,11 @@ export function publishSyntheticExit(
   } else {
     deps.runtime?.onPtyExit(ptyId, code, incarnationId)
   }
+  const event = { id: ptyId, code, ...(incarnationId ? { incarnationId } : {}) }
+  if ('deferSyntheticExit' in deps) {
+    deps.deferSyntheticExit(event)
+    return
+  }
   deps.rememberSyntheticKillExit(ptyId, incarnationId)
-  deps.sendPtyExitToRenderer({ id: ptyId, code, ...(incarnationId ? { incarnationId } : {}) })
+  deps.sendPtyExitToRenderer(event)
 }

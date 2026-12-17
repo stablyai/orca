@@ -13,9 +13,9 @@ export function clearDaemonProvider(): void {
 }
 
 // Keep module state and the quit-time provider reference in sync.
-export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
+export function replaceDaemonProvider(newAdapter: DaemonProvider, installation?: 'startup'): void {
   adapter = newAdapter
-  setLocalPtyProvider(newAdapter)
+  setLocalPtyProvider(newAdapter, installation)
 }
 
 /** Atomically fence new daemon terminals and retire only an idle, single-generation daemon. */

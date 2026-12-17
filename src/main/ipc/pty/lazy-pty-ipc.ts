@@ -1,4 +1,4 @@
-import { PtyInputQueue, capturePtyTarget } from './input-queue'
+import { PtyInputQueue } from './input-queue'
 import { capturePtyControlTarget } from './provider/control-target'
 import { installPtyRendererGeometry } from './ipc/renderer-geometry'
 import { installPtyRendererInput } from './ipc/renderer-input'
@@ -135,21 +135,12 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
     }
   }
 
-  function dispatchExit(id: string, deliver: (session: PtyIpcSession) => void): void {
-    const stillRetired = capturePtyTarget(id)
-    dispatch(({ session }) => {
-      if (stillRetired()) {
-        deliver(session)
-      }
-    })
-  }
-
   async function control<T>(
     id: string,
     run: (controller: PtySessionController) => Promise<T>,
     refused: T
   ): Promise<T> {
-    const current = capturePtyControlTarget(id, true)
+    const current = capturePtyControlTarget(id, startup.getLocalPtyProviderStartupPromise())
     const { controller } = await load()
     return current() ? run(controller) : refused
   }
@@ -163,11 +154,20 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
     finishPtyShutdown,
     shutdownProviderAndDetectExit,
     retiredRejectedPtyIds: new Map<string, NodeJS.Timeout>(),
-    rememberSyntheticKillExit: (id, incarnation) =>
-      dispatchExit(id, (session) => session.rememberSyntheticKillExit(id, incarnation)),
-    sendPtyExitToRenderer: (event) =>
-      dispatchExit(event.id, (session) => session.sendPtyExitToRenderer(event))
-  } satisfies Partial<PtyRuntimeControllerDeps> & Pick<PtyIpcSession, 'inputQueue'>
+    hasPendingExit: (id: string, incarnation?: string) => events.hasPendingExit(id, incarnation),
+    deferSyntheticExit(event: Parameters<PtyIpcSession['sendPtyExitToRenderer']>[0]) {
+      const deliver = () => {
+        const { session } = loaded!
+        session.rememberSyntheticKillExit(event.id, event.incarnationId)
+        session.sendPtyExitToRenderer(event)
+      }
+      if (loaded) {
+        deliver()
+      } else {
+        events.deferSyntheticExit(event, deliver)
+      }
+    }
+  }
   const runtimeController = installPtyProviderController(
     providerDeps,
     {

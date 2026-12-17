@@ -102,6 +102,7 @@ export function createRuntimeTerminalWorkerApprovals(
           {
             inputKind: 'orchestration',
             bypassPluginHooks: true,
+            canDispatch: stillOpen,
             beforeWrite: (_ptyId, data) => {
               chunks += 1
               if (chunks !== 1 || data !== key) {

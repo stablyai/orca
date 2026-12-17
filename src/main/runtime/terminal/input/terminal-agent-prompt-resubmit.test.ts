@@ -43,7 +43,7 @@ class ResubmitTestRuntime extends OrcaRuntimeService {
     }
   }
 
-  setupAgentPty(agent: 'codex' | 'antigravity'): void {
+  setupAgentPty(agent: 'codex' | 'omp' | 'antigravity'): void {
     this.registerPty(PTY_ID, 'repo_1::C:\\Users\\alice\\repo', null, {
       tabId: 'tab_1',
       leafId: '11111111-1111-4111-8111-111111111111',
@@ -193,71 +193,92 @@ describe('resubmitHeldAgentPrompt single-miss resilience and renderGate ordering
   })
 })
 
-it.each(['dialog', 'typing', 'stop', 'abort'])(
-  'rechecks a queued Enter after %s',
-  async (change) => {
-    const runtime = new ResubmitTestRuntime(null)
-    const previous = getLocalPtyProvider()
-    const { provider, writes } = createFakeProvider()
-    const queued = Promise.withResolvers<void>()
-    const blocker = Promise.withResolvers<boolean>()
-    const controller = new AbortController()
-    setLocalPtyProvider(provider)
-    const { inputQueue } = installPtyIpc({ runtime })
-    const write = runtime.controller.write
-    runtime.controller.write = (...args) => {
-      if (args[1] === '\r') {
-        void inputQueue.run(
-          PTY_ID,
-          () => blocker.promise,
-          () => false
-        )
-        queued.resolve()
-      }
-      return write(...args)
-    }
-    runtime.setupAgentPty('codex')
-    try {
-      const send = runtime.runWriteTerminalAgentPrompt(1, buildAgentPromptPasteBytes('brief'), {
-        promptForSchedule: 'brief',
-        inputKind: 'orchestration',
-        acceptQueued: true,
-        withholdSubmitOnDialog: true,
-        requestId: 'queued',
-        signal: controller.signal,
-        observationTimeoutMs: 0
-      })
-      await Promise.race([queued.promise, send])
-      if (change === 'dialog') {
-        await runtime.paintDialog()
-      } else if (change === 'typing') {
-        runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'x')
-      } else if (change === 'stop') {
-        runtime.markPtyStopRequested(PTY_ID)
-      } else {
-        controller.abort()
-      }
-      blocker.resolve(true)
-      if (change === 'stop' || change === 'abort') {
-        await expect(send).rejects.toThrow(
-          change === 'stop' ? 'terminal_not_writable' : 'request_aborted'
-        )
-      } else {
-        expect(await send).toMatchObject({
-          submits: 0,
-          prompt: {
-            submit: {
-              withheldFor: change === 'dialog' ? 'agent-interactive-prompt' : 'terminal-input'
-            }
-          }
-        })
-      }
-      expect(writes.map((write) => write.data)).toEqual([buildAgentPromptPasteBytes('brief')])
-    } finally {
-      blocker.resolve(false)
-      disposePtyIpc()
-      setLocalPtyProvider(previous)
-      runtime.onPtyExit(PTY_ID, 0)
-    }
+class EmptyComposerRuntime extends ResubmitTestRuntime {
+  protected override classifyAntigravityComposerBeforeSubmit() {
+    return 'empty' as const
   }
-)
+}
+
+it.each(
+  ['dialog', 'typing', 'stop', 'abort'].flatMap((change) =>
+    ['Enter', 'OMP', 'paste', 'repaste'].map((frame) => ({ change, frame }))
+  )
+)('rechecks a queued $frame after $change', async ({ change, frame }) => {
+  const repaste = frame === 'repaste'
+  const afterPaste = frame === 'Enter' || repaste
+  const runtime = repaste ? new EmptyComposerRuntime(null) : new ResubmitTestRuntime(null)
+  const previous = getLocalPtyProvider()
+  const { provider, writes } = createFakeProvider()
+  const queued = Promise.withResolvers<void>()
+  const blocker = Promise.withResolvers<boolean>()
+  const controller = new AbortController()
+  setLocalPtyProvider(provider)
+  const { inputQueue } = installPtyIpc({ runtime })
+  const write = runtime.controller.write
+  runtime.controller.write = (...args) => {
+    if (!afterPaste || writes.length === 1) {
+      void inputQueue.run(
+        PTY_ID,
+        () => blocker.promise,
+        () => false
+      )
+      queued.resolve()
+    }
+    return write(...args)
+  }
+  runtime.setupAgentPty(repaste ? 'antigravity' : frame === 'OMP' ? 'omp' : 'codex')
+  try {
+    if (repaste) {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    }
+    const send = runtime.runWriteTerminalAgentPrompt(1, buildAgentPromptPasteBytes('brief'), {
+      promptForSchedule: 'brief',
+      inputKind: 'orchestration',
+      acceptQueued: true,
+      withholdSubmitOnDialog: true,
+      requestId: 'queued',
+      signal: controller.signal,
+      observationTimeoutMs: 0
+    })
+    if (repaste) {
+      await vi.advanceTimersByTimeAsync(1600)
+      vi.useRealTimers()
+    }
+    await Promise.race([queued.promise, send])
+    if (change === 'dialog') {
+      await runtime.paintDialog()
+    } else if (change === 'typing') {
+      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'x')
+    } else if (change === 'stop') {
+      runtime.markPtyStopRequested(PTY_ID)
+    } else {
+      controller.abort()
+    }
+    blocker.resolve(true)
+    if (change === 'stop' || change === 'abort') {
+      await expect(send).rejects.toThrow(
+        change === 'stop' ? 'terminal_not_writable' : 'request_aborted'
+      )
+    } else if (!afterPaste) {
+      await expect(send).rejects.toThrow('agent_prompt_blocked')
+    } else {
+      expect(await send).toMatchObject({
+        submits: 0,
+        prompt: {
+          submit: {
+            withheldFor: change === 'dialog' ? 'agent-interactive-prompt' : 'terminal-input'
+          }
+        }
+      })
+    }
+    expect(writes.map((write) => write.data)).toEqual(
+      afterPaste ? [buildAgentPromptPasteBytes('brief')] : []
+    )
+  } finally {
+    vi.useRealTimers()
+    blocker.resolve(false)
+    disposePtyIpc()
+    setLocalPtyProvider(previous)
+    runtime.onPtyExit(PTY_ID, 0)
+  }
+})

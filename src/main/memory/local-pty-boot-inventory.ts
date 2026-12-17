@@ -25,7 +25,7 @@ type DaemonInventory = {
 export async function collectSessionInfos(
   provider: DaemonProvider,
   signal: AbortSignal,
-  registerVerified: (sessions: SessionInfo[], ambiguous: ReadonlySet<string>) => void,
+  registerProvisional: (sessions: SessionInfo[]) => void,
   onLiveSessions?: () => void
 ): Promise<DaemonInventory> {
   const seen = new Map<string, SessionInfo>()
@@ -54,7 +54,8 @@ export async function collectSessionInfos(
             }
             seen.set(info.sessionId, info)
           }
-          registerVerified(sessions, ambiguous)
+          // The other generations may still report a different shell for this ID.
+          registerProvisional(sessions.map((row) => ({ ...row, pid: null, paneKey: undefined })))
         }
         return true
       } catch (error) {

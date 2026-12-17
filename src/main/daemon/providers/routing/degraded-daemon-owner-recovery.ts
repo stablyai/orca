@@ -6,7 +6,7 @@ import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
 
 export class DegradedDaemonOwnerRecovery {
-  private readonly attachResolver: DaemonSessionOwnerResolver<IPtyProvider>
+  readonly attachResolver: DaemonSessionOwnerResolver<IPtyProvider>
   private readonly livenessResolver: DaemonSessionOwnerResolver<DaemonPtyAdapter>
 
   constructor(
@@ -18,9 +18,6 @@ export class DegradedDaemonOwnerRecovery {
     this.attachResolver = new DaemonSessionOwnerResolver(providers, routes)
     this.livenessResolver = new DaemonSessionOwnerResolver(daemonAdapters, routes)
   }
-
-  resolveFencedOwner = (id: string, incarnationId: string) =>
-    this.attachResolver.resolveTermination(id, incarnationId)
 
   spawn = async (opts: PtySpawnOptions): Promise<PtySpawnResult> => {
     if (opts.attachOnly && opts.sessionId) {
@@ -36,12 +33,6 @@ export class DegradedDaemonOwnerRecovery {
 
   observesForeground = (id: string): boolean =>
     this.routes.get(id)?.supportsForegroundObservation?.(id) === true
-
-  getVerifiedRoute = (id: string): IPtyProvider | undefined =>
-    this.attachResolver.getVerifiedRoute(id)
-
-  hasProvenWslPty = (id: string, expectedIncarnationId?: string): boolean =>
-    this.attachResolver.hasProvenWslPty(id, expectedIncarnationId)
 
   probe = async (sessionId: string): Promise<boolean | null> =>
     await this.livenessResolver.probe(sessionId)
