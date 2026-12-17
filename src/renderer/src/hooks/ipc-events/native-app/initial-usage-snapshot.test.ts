@@ -83,6 +83,32 @@ it('keeps newer snapshot usage and replays only fresher deltas for the same acco
   expect(published[0].inactiveClaudeAccounts[0].rateLimits).toEqual(reading(30, account))
 })
 
+it('keeps a newer inactive host reading across a retry with WSL selected', async () => {
+  const { initial, published, attempt, disconnect } = setup()
+  const host = { accountId: 'local', runtime: 'host', wslDistro: null } as const
+  const row = { accountId: 'local', isFetching: false }
+  const usage = (updatedAt: number, usedPercent: number) => ({
+    ...reading(updatedAt, host),
+    session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null }
+  })
+  const retry = disconnect()
+  await attempt
+  initial.setDemand(false)
+  const pending = initial.setDemand(true)
+  const snapshot = createEmptyRateLimitState({
+    claudeTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' },
+    inactiveClaudeAccounts: [{ ...row, rateLimits: usage(10_000, 34), updatedAt: 10_000 }]
+  })
+  initial.remember([
+    { ...row, provider: 'claude', rateLimits: usage(20_000, 38) },
+    { ...row, provider: 'claude', accountId: null, rateLimits: usage(30_000, 42) }
+  ])
+  retry.resolve(snapshot)
+  await pending
+  expect(published[0].claude).toBeNull()
+  expect(published[0].inactiveClaudeAccounts[0].rateLimits?.session?.usedPercent).toBe(38)
+})
+
 it('keeps a full push when the startup read resolves later', async () => {
   const { initial, published, snapshot, attempt } = setup()
   const pushed = createEmptyRateLimitState({ grokAuthConfigured: true })

@@ -17,7 +17,7 @@ import {
   agentJournalTurnBody,
   readAgentJournalTurn
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeTranscriptHomes } from './claude-transcript-homes'
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
@@ -199,15 +199,13 @@ async function findTranscript(
   parentSignal?: AbortSignal
 ): Promise<{ home: string; filePath: string } | null> {
   const launched = record.launchedAccount?.accountHome
-  const router = getClaudeProfileRouter()
-  const known = new Set([
+  const recorded = [
     ...(launched && isLegacyAgentSessionAccountHome(launched) ? [launched.path] : []),
-    ...(isLegacyAgentSessionAccountHome(record.accountHome) ? [record.accountHome.path] : []),
-    ...(router ? [router.systemDefaultHome()] : [])
-  ])
+    ...(isLegacyAgentSessionAccountHome(record.accountHome) ? [record.accountHome.path] : [])
+  ]
   return withTimeoutSignal(FIND_MS, parentSignal, async (signal) => {
-    const probe = (home: string) =>
-      waitForPromiseWithSignal(
+    for await (const home of claudeTranscriptHomes(recorded, 'recovery', signal)) {
+      const filePath = await waitForPromiseWithSignal(
         resolveSessionFilePath(
           'claude',
           providerSessionId,
@@ -216,26 +214,6 @@ async function findTranscript(
         ),
         signal
       )
-
-    for (const home of known) {
-      const filePath = await probe(home)
-      signal.throwIfAborted()
-      if (filePath) {
-        return { home, filePath }
-      }
-    }
-    if (!router) {
-      return null
-    }
-    const fallbacks = await waitForPromiseWithSignal(
-      router.accountHomesAsync({ strictErrors: true }),
-      signal
-    )
-    for (const home of new Set(fallbacks)) {
-      if (known.has(home)) {
-        continue
-      }
-      const filePath = await probe(home)
       signal.throwIfAborted()
       if (filePath) {
         return { home, filePath }

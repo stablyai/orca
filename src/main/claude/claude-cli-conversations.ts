@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { getClaudeProfileEnvironment } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import {
   directoryTranscriptImport,
@@ -12,10 +12,10 @@ import {
 
 const CLAUDE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'projects'),
-  accountHomeCandidates: ({ selectedAccountHomePath }) => [
+  accountHomeCandidates: async ({ selectedAccountHomePath }) => [
     selectedAccountHomePath,
     join(homedir(), '.claude'),
-    ...(getClaudeProfileRouter()?.accountHomes() ?? [])
+    ...((await getClaudeProfileEnvironment()?.accountHomesAsync()) ?? [])
   ],
   findTranscript: ({ providerSessionId, store, workspaceCwd, strictErrors }) =>
     resolveSessionFilePath('claude', providerSessionId, {

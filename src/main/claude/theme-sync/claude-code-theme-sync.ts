@@ -8,7 +8,7 @@ import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-p
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
 import {
   getClaudeObservedConfigDirs,
-  getClaudeProfileRouter
+  readyClaudeProfileEnvironment
 } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { resolveClaudeCommand } from '../../codex-cli/command'
 import {
@@ -211,9 +211,9 @@ async function restoreConfigDir(
 
 /** Where Claude Code runs from Orca: the user's own folder, account homes, and folders hooks reported. */
 async function claudeConfigDirs(userDataPath: string): Promise<string[]> {
-  const router = getClaudeProfileRouter()
+  const profile = await readyClaudeProfileEnvironment()
   return [
-    defaultClaudeConfigDir(router ? { CLAUDE_CONFIG_DIR: router.userConfigDir() } : process.env),
+    profile?.systemDefaultHome() ?? defaultClaudeConfigDir(),
     ...(await listClaudeProfileHomesAsync(userDataPath)),
     ...(getClaudeObservedConfigDirs()?.list() ?? [])
   ]

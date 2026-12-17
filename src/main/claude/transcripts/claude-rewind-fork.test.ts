@@ -1,10 +1,14 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { claudeRecord } from '../../native-chat/agent-session-wire/recovery/testing/structured-agent-session-restart-resume.test-fixture'
-import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { ClaudeProfileEnvironment } from '../../claude-accounts/profiles/routing/claude-profile-environment'
+import {
+  installClaudeProfileEnvironment,
+  installClaudeProfileRouter
+} from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import {
   claudeLastLaunchedHome,
@@ -17,6 +21,7 @@ const BUCKET = '-Users-someone-project'
 let root = ''
 
 afterEach(async () => {
+  installClaudeProfileEnvironment(undefined)
   installClaudeProfileRouter(undefined)
   await rm(root, { recursive: true, force: true })
 })
@@ -37,17 +42,49 @@ function row(type: 'user' | 'assistant', uuid: string, parentUuid: string | null
   }
 }
 
+async function writeSource(home: string) {
+  await mkdir(join(home, 'projects', BUCKET), { recursive: true })
+  const rows = [row('user', 'u1', null), row('assistant', 'a1', 'u1'), row('user', 'u2', 'a1')]
+  await writeFile(
+    join(home, 'projects', BUCKET, `${SOURCE}.jsonl`),
+    `${rows.map((value) => JSON.stringify(value)).join('\n')}\n`
+  )
+}
+
+it('finds the second prompt in the login home before account load and forks into the chat home', async () => {
+  root = await mkdtemp(join(tmpdir(), 'orca-claude-rewind-'))
+  const home = join(root, 'recorded')
+  const login = join(root, 'login')
+  installClaudeProfileEnvironment(
+    new ClaudeProfileEnvironment({ dataRoot: root, env: { CLAUDE_CONFIG_DIR: login } })
+  )
+  await writeSource(login)
+  const result = await claudeForkForRewind({
+    record: {
+      ...claudeRecord('u2', SOURCE),
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: home }
+    },
+    beforeMessage: { sessionId: SOURCE, uuid: 'u2' },
+    rewindOperationId: 'rewind-2'
+  })
+  if (!result.ok) {
+    throw new Error(`rewind refused: ${result.reason}`)
+  }
+  expect(result.fork.throughEntryId).toBe('a1')
+  const copy = await readFile(
+    join(home, 'projects', BUCKET, `${result.fork.sessionId}.jsonl`),
+    'utf8'
+  )
+  expect(copy).toContain('u1')
+  expect(copy).not.toContain('u2')
+})
+
 it('writes a rewind fork where the chat last launched, so its next launch can resume it', async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-claude-rewind-'))
   const startHome = join(root, 'claude-profiles', 'account', 'home')
   const systemHome = join(root, 'system-claude')
   await mkdir(join(startHome, 'projects'), { recursive: true })
-  await mkdir(join(systemHome, 'projects', BUCKET), { recursive: true })
-  const rows = [row('user', 'u1', null), row('assistant', 'a1', 'u1'), row('user', 'u2', 'a1')]
-  await writeFile(
-    join(systemHome, 'projects', BUCKET, `${SOURCE}.jsonl`),
-    `${rows.map((value) => JSON.stringify(value)).join('\n')}\n`
-  )
+  await writeSource(systemHome)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rewind and the launch check read only these two homes.
   const router = {
     accountHomes: () => [startHome],

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -14,6 +14,8 @@ import {
   withClaudeProfileTerminalEnv
 } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
+import * as versions from '../../claude/cli-capabilities/claude-hook-event-versions'
+import { syncClaudeCodeThemeConfigDirs } from '../../claude/theme-sync/claude-code-theme-sync'
 import { claudeProfileTranscriptDirs } from '../../claude-usage/transcript-file-discovery'
 import { createCodexSessionMigrationScheduler } from '../../codex/history/backfill/codex-session-migration-scheduler'
 import { Store } from '../../persistence/loading-store/store'
@@ -87,6 +89,25 @@ it('discovers login-shell and newly created profile history without starting acc
   expect(claudeProfileTranscriptDirs()).toEqual(expect.arrayContaining([projects, transcripts]))
   await mkdir(added, { recursive: true })
   expect(claudeProfileTranscriptDirs()).toContain(added)
+  expect(accounts.current).toBeUndefined()
+})
+
+it('writes theme and settings only to the login-shell default before account load', async () => {
+  using _version = vi.spyOn(versions, 'probeRecentClaudeCliVersion').mockResolvedValue('2.1.339')
+  const login = join(root, 'login')
+  const fallback = join(root, '.claude')
+  for (const dir of [login, fallback]) {
+    await mkdir(dir)
+    await writeFile(join(dir, 'settings.json'), '{"theme":"light"}')
+  }
+  const theme = { name: 'Orca', base: 'dark', overrides: {} }
+  const sync = syncClaudeCodeThemeConfigDirs({ enabled: true, theme }, root)
+  shell.resolve({ CLAUDE_CONFIG_DIR: login })
+  expect((await sync).replaced).toEqual([join(login, 'themes', 'orca.json')])
+  expect(JSON.parse(await readFile(join(login, 'settings.json'), 'utf8'))).toEqual({
+    theme: 'custom:orca'
+  })
+  expect(await readFile(join(fallback, 'settings.json'), 'utf8')).toBe('{"theme":"light"}')
   expect(accounts.current).toBeUndefined()
 })
 

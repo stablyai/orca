@@ -23,6 +23,14 @@ export function getClaudeProfileEnvironment(): ClaudeProfileEnvironment | undefi
   return installed ?? environment
 }
 
+export async function readyClaudeProfileEnvironment(): Promise<
+  ClaudeProfileEnvironment | undefined
+> {
+  const profile = getClaudeProfileEnvironment()
+  await profile?.envReady
+  return profile
+}
+
 /** Restored sessions and restarts can launch before any account RPC. */
 export async function claudeProfileRouterForLaunch(): Promise<ClaudeProfileRouter | undefined> {
   const router = installed ?? (await loadRouter?.())

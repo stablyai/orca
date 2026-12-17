@@ -1,6 +1,6 @@
 import { basename, dirname, join } from 'node:path'
 import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeTranscriptHomes } from './claude-transcript-homes'
 import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
@@ -26,12 +26,7 @@ export const copyClaudeConversation: NonNullable<
     ...(input.signal ? [input.signal] : [])
   ])
   const destinationHome = requireLegacyAgentSessionAccountHome(input.accountHome).path
-  const router = getClaudeProfileRouter()
-  const homes = new Set([
-    destinationHome,
-    ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
-  ])
-  for (const home of homes) {
+  for await (const home of claudeTranscriptHomes([destinationHome], 'fork', signal)) {
     signal.throwIfAborted()
     const sourcePath = await resolveSessionFilePath(
       'claude',

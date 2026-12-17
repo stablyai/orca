@@ -34,13 +34,18 @@ function newerThanSnapshot(state: RateLimitState, update: AccountUsageUpdate): b
   if (previous && !isSameUsageSlot(previous, slot)) {
     return false
   }
-  if (!isSameUsageSlot(slot, { ...target, accountId: slot.accountId })) {
-    return false
+  const id = slot.accountId ?? hostSystemDefaultUsageId(provider, slot)
+  if (accountId !== null) {
+    return (
+      accountId === id &&
+      (slot.runtime === 'host' || !!slot.wslDistro) &&
+      !isSameUsageSlot(slot, usageSlot(selected))
+    )
   }
-  const id = slot.accountId ?? hostSystemDefaultUsageId(provider, target)
-  return accountId === null
-    ? !rows.some((item) => item.accountId === id)
-    : accountId === id && !isSameUsageSlot(slot, usageSlot(selected))
+  return (
+    isSameUsageSlot(slot, { ...target, accountId: slot.accountId }) &&
+    !rows.some((item) => item.accountId === id)
+  )
 }
 
 function rememberNewest(

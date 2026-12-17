@@ -2,7 +2,10 @@ import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  getClaudeProfileEnvironment,
+  getClaudeProfileRouter
+} from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { findCodexStoreRollout } from '../../../codex/history/rollouts/codex-store-rollout'
 import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
 import { structuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-metadata'
@@ -114,20 +117,22 @@ export async function structuredSessionRecoveryOptions(
       assertCurrent()
       return { canSwitchAccount: false, transcriptPath }
     }
-    const router = getClaudeProfileRouter()
+    const profile = getClaudeProfileEnvironment()
     let canSwitchAccount = false
     if (
-      router &&
+      profile &&
       record.provider === 'claude' &&
       record.location.wslDistro === null &&
       metadata.launchFollowsSelection?.()
     ) {
       try {
+        await profile.envReady
+        // Before account load, the only selectable destination is System default.
+        const homes = (await getClaudeProfileRouter()?.accountSelectionHomes(launchEnv)) ?? [
+          launchEnv.CLAUDE_CONFIG_DIR?.trim() || profile.systemDefaultHome()
+        ]
         const roots = await Promise.all(
-          [
-            store,
-            ...(await router.accountSelectionHomes(launchEnv)).map((home) => join(home, 'projects'))
-          ].map((root) => realpath(root))
+          [store, ...homes.map((home) => join(home, 'projects'))].map((root) => realpath(root))
         )
         canSwitchAccount = roots.every((root) => root === roots[0])
       } catch {
