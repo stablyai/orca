@@ -17,6 +17,10 @@ import {
   bundledSkillTargetKey,
   type BundledSkillTarget
 } from '@/lib/skills/runtime/bundled-skill-target'
+import {
+  bundledSkillRegistration,
+  useBundledSkillRegistration
+} from '../runtime/use-bundled-skill-registration'
 import { bundledSkillInstallErrorMessage } from '@/lib/skills/installation/bundled-skill-install-error-message'
 import {
   executeBundledSkillsOnTarget,
@@ -60,6 +64,12 @@ export type BundledSkillInstall = {
   retry: () => void
 }
 
+type InstallAttempt = {
+  registration: ReturnType<typeof bundledSkillRegistration>
+  request: BundledSkillPlanRequest
+  state: BundledSkillInstallState
+}
+
 const IDLE: BundledSkillInstallState = { kind: 'idle' }
 
 /** A failed request, or a run that left something undone: "Needs attention" with Retry. */
@@ -75,11 +85,11 @@ export function useBundledSkillInstall(
   const activeTarget = useActiveProjectSkillRuntime().bundledSkillTarget
   const target = options.target === undefined ? activeTarget : options.target
   const targetKey = target ? bundledSkillTargetKey(target) : null
-  // Why per target: a result belongs to the host it ran on, not the one focused now.
-  const [states, setStates] = useState<ReadonlyMap<string, BundledSkillInstallState>>(new Map())
-  // Why per host: an install still running on the previous host must not block this one.
-  const runningRef = useRef(new Set<string>())
-  const lastRequestRef = useRef(new Map<string, BundledSkillPlanRequest>())
+  const registration = useBundledSkillRegistration(target)
+  const [attempts, setAttempts] = useState<ReadonlyMap<string, InstallAttempt>>(new Map())
+  const attempt = targetKey ? attempts.get(targetKey) : undefined
+  const current = attempt?.registration === registration ? attempt : undefined
+  const runningRef = useRef(new Map<string, InstallAttempt>())
   const mountedRef = useMountedRef()
 
   const install = useCallback(
@@ -90,22 +100,26 @@ export function useBundledSkillInstall(
       if (!target || !targetKey || skillNames.length === 0) {
         return null
       }
-      if (runningRef.current.has(targetKey)) {
+      const running = runningRef.current.get(targetKey)
+      if (
+        (running && running.registration === registration) ||
+        bundledSkillRegistration(target) !== registration
+      ) {
         return null
       }
-      runningRef.current.add(targetKey)
       const request: BundledSkillPlanRequest = {
         names: [...skillNames],
         ...(force && force.length > 0 ? { force: [...force] } : {})
       }
-      lastRequestRef.current.set(targetKey, request)
-      const setState = (state: BundledSkillInstallState): void => {
-        setStates((current) => new Map(current).set(targetKey, state))
-      }
-      setState({ kind: 'installing' })
+      const pending: InstallAttempt = { registration, request, state: { kind: 'installing' } }
+      runningRef.current.set(targetKey, pending)
+      setAttempts((all) => new Map(all).set(targetKey, pending))
       let next: BundledSkillInstallState
       try {
         const planned = await planBundledSkillsOnTarget(target, request)
+        if (bundledSkillRegistration(target) !== registration) {
+          return null
+        }
         if (planned.kind === 'unsupported') {
           next = { kind: 'unsupported', reason: planned.reason }
         } else if (
@@ -137,10 +151,15 @@ export function useBundledSkillInstall(
       } catch (error) {
         next = { kind: 'failed', message: bundledSkillInstallErrorMessage(error) }
       } finally {
-        runningRef.current.delete(targetKey)
+        if (runningRef.current.get(targetKey) === pending) {
+          runningRef.current.delete(targetKey)
+        }
+      }
+      if (bundledSkillRegistration(target) !== registration) {
+        return null
       }
       if (mountedRef.current) {
-        setState(next)
+        setAttempts((all) => new Map(all).set(targetKey, { registration, request, state: next }))
       }
       if (next.kind !== 'unsupported') {
         // Why also on failure: a partial run can still have placed some skills.
@@ -149,18 +168,18 @@ export function useBundledSkillInstall(
       }
       return next
     },
-    [mountedRef, onFinished, target, targetKey]
+    [mountedRef, onFinished, registration, setAttempts, target, targetKey]
   )
 
+  const lastRequest = current?.request
   const retry = useCallback(() => {
-    const request = targetKey ? lastRequestRef.current.get(targetKey) : undefined
-    if (request?.names) {
-      void install(request.names, request.force)
+    if (lastRequest?.names) {
+      void install(lastRequest.names, lastRequest.force)
     }
-  }, [install, targetKey])
+  }, [install, lastRequest])
 
   return {
-    state: (targetKey && states.get(targetKey)) || IDLE,
+    state: current?.state ?? IDLE,
     ready: target !== null,
     install,
     retry

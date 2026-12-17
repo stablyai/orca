@@ -11,6 +11,7 @@ import {
 } from '../../../../../shared/skills/capabilities/skill-install-capability'
 import { bundledSkillNames } from '../../../../../shared/skills/bundled/bundled-skill-names'
 import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-target'
+import { captureRuntimeTargetPairing } from '../../rpc/environment-revisions/runtime-target-pairing'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import {
   runtimeEnvironmentCapabilityProof,
@@ -62,6 +63,7 @@ export async function planBundledSkillsOnTarget(
     const plan = await window.api.skills.bundledPlan(localPlanRequest(target, request))
     return { kind: 'plan', plan }
   }
+  const pairing = captureRuntimeTargetPairing(target)
   if (
     !(await runtimeEnvironmentSupportsCapability(
       target.environmentId,
@@ -72,7 +74,7 @@ export async function planBundledSkillsOnTarget(
     return { kind: 'unsupported', reason: 'update-server' }
   }
   const plan = await callRuntimeRpc<BundledSkillPlan>(
-    { kind: 'environment', environmentId: target.environmentId },
+    pairing.target,
     'skills.planBundledOrca',
     request,
     { timeoutMs: BUNDLED_SKILL_PLAN_TIMEOUT_MS }
@@ -95,11 +97,12 @@ export async function executeBundledSkillsOnTarget(
       request: localPlanRequest(target, request)
     })
   }
+  const pairing = captureRuntimeTargetPairing(target)
   if (!(await supportsSelectedNames(target.environmentId, request.names))) {
     throw new Error('Update Orca on the server to install renamed Orca skills.')
   }
   return callRuntimeRpc<BundledSkillInstallResult>(
-    { kind: 'environment', environmentId: target.environmentId },
+    pairing.target,
     'skills.executeBundledOrca',
     { planDigest, request },
     { timeoutMs: BUNDLED_SKILL_EXECUTE_TIMEOUT_MS }
