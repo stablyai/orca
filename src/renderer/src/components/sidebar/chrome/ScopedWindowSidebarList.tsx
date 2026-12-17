@@ -1,6 +1,6 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isProjectWindow, isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
@@ -10,6 +10,7 @@ import { SidebarProjectsListSlot } from '../SidebarBotsSplit'
 
 /** Scoped sidebar body for popped-out project, workspace, and tab windows. */
 export function ScopedWindowSidebarList({
+  visible,
   projectRepoId,
   worktreeScrollOffsetRef,
   worktreeScrollAnchorRef,
@@ -22,6 +23,7 @@ export function ScopedWindowSidebarList({
   projectsCollapseTarget,
   onProjectsCollapseTargetChange
 }: {
+  visible: boolean
   projectRepoId?: string
   worktreeScrollOffsetRef: React.RefObject<number>
   worktreeScrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
@@ -36,8 +38,9 @@ export function ScopedWindowSidebarList({
 }): React.JSX.Element {
   const showSectionBar = !isTabWindow()
   const projectScoped = isProjectWindow()
-  const projectsCollapsed = useAppStore(
-    (s) => showSectionBar && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
+  const projectsCollapsed = useAppStoreKey(
+    'collapsedGroups',
+    (collapsedGroups) => showSectionBar && collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
   )
 
   return (
@@ -59,6 +62,7 @@ export function ScopedWindowSidebarList({
       ) : null}
       <SidebarProjectsListSlot botsShown={false} collapsed={projectsCollapsed}>
         <WorktreeList
+          visible={visible && !projectsCollapsed}
           scrollOffsetRef={worktreeScrollOffsetRef}
           scrollAnchorRef={worktreeScrollAnchorRef}
           workspaceBoardOpen={workspaceBoardOpen}

@@ -37,8 +37,6 @@ export function toConnectorEvent(
     return null
   }
   const { paneKey } = event
-  const slack = isSlackConversation(conversation)
-  const shown = (text: string): string => (slack ? redactLocalPaths(text) : text)
   switch (event.kind) {
     case 'linked':
       return {
@@ -91,7 +89,9 @@ export function toConnectorEvent(
               ? {
                   // Kept whole to the long cap: what goes is cut to the cloud it goes to.
                   lastAssistantMessage: capAnswer(
-                    shown(event.lastAssistantMessage),
+                    isSlackConversation(conversation)
+                      ? redactLocalPaths(event.lastAssistantMessage)
+                      : event.lastAssistantMessage,
                     CONNECTOR_LONG_ANSWER_BYTES
                   )
                 }
@@ -107,7 +107,8 @@ export function toConnectorEvent(
             ...(event.resumes && cloudFeatures.has(CONNECTOR_REPLIES_PAUSED_FEATURE)
               ? { resumes: true }
               : {}),
-            ...(event.turnFor ? { turnFor: event.turnFor } : {})
+            ...(event.turnFor ? { turnFor: event.turnFor } : {}),
+            ...(event.answerDeliveryId ? { answerDeliveryId: event.answerDeliveryId } : {})
           }
     case 'workers':
       if (cloudFeatures.has(CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE)) {
@@ -131,10 +132,8 @@ export function toConnectorEvent(
             conversation,
             paneKey,
             turnId: event.turnId,
-            ...(event.text === undefined ? {} : { text: shown(event.text) }),
-            ...(event.steps?.length
-              ? { steps: event.steps.map((step) => ({ ...step, title: shown(step.title) })) }
-              : {})
+            ...(event.text === undefined ? {} : { text: event.text }),
+            ...(event.steps?.length ? { steps: event.steps } : {})
           }
         : null
   }

@@ -19,6 +19,7 @@ import {
   LAYOUT_REMOTE_CLIENT_CAPABILITY
 } from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { toRemoteRuntimePtyId } from '../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { BrowserPageAnnotation } from '../../../shared/browser/element-grab/browser-grab-types'
 import type {
   PersistedBrowserPage,
@@ -716,10 +717,13 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
     expect(read?.browserTabsByWorktree?.[WS_REMOTE]?.[0]).toMatchObject({
       url: 'http://127.0.0.1:41234/echo/retained-reconnect'
     })
-    // M3: projected terminal panes must carry no live terminal handle / ptyId bindings.
-    expect(read?.tabsByWorktree?.[WS_REMOTE]?.[0]?.ptyId).toBeNull()
+    // Live terminalHandle survives offline relaunch as a remote-runtime ptyId so the pane can reattach.
+    const expectedPtyId = toRemoteRuntimePtyId('h-live-1', ENV_ID)
+    expect(read?.tabsByWorktree?.[WS_REMOTE]?.[0]?.ptyId).toBe(expectedPtyId)
     const termTabId = read?.tabsByWorktree?.[WS_REMOTE]?.[0]?.id ?? ''
-    expect(read?.terminalLayoutsByTabId?.[termTabId]?.ptyIdsByLeafId ?? {}).toEqual({})
+    expect(read?.terminalLayoutsByTabId?.[termTabId]?.ptyIdsByLeafId).toEqual({
+      [LEAF_1]: expectedPtyId
+    })
     restarted.dispose()
   })
 

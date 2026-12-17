@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { joinGitFilePath, getRelativePathInsideRoot } from '@/lib/path'
 import {
-  resolveWorktreeGitCopy,
+  useWorktreeGitCopyHostId,
   resolveWorktreeGitCopyNow
 } from '@/lib/workspace/ownership/worktree-git-copy'
 import {
@@ -86,10 +86,11 @@ export function useNativeChatArtifacts(
   const opener = useNativeChatFileOpen()
   const worktreeId = opener?.worktreeId
   const worktreePath = opener?.worktreePath
-  const discover = useAppStore((state) => state.settings?.nativeChatDiscoverArtifacts === true)
-  const hostId = useAppStore((state) =>
-    enabled && discover && worktreeId ? resolveWorktreeGitCopy(state, worktreeId)?.hostId : null
+  const discover = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatDiscoverArtifacts === true
   )
+  const hostId = useWorktreeGitCopyHostId(enabled && discover && worktreeId ? worktreeId : null)
   const scope = JSON.stringify([session, worktreeId, worktreePath, hostId])
   const active = useRef<{ scope: string; before: Promise<ArtifactSnapshot | null> } | null>(null)
   const [history, setHistory] = useState<History>()

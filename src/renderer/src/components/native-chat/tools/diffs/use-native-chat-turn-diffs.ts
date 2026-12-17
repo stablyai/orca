@@ -1,5 +1,3 @@
-import { nativeChatShowsTurnDiffSummary } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import { useAppStore } from '@/store/index'
 import { useNativeChatArtifacts } from './use-native-chat-artifacts'
 import { withArtifacts } from '../../../../../../shared/native-chat/tools/native-chat-artifacts'
 import { useMemo } from 'react'
@@ -17,12 +15,10 @@ const NO_TURN_DIFFS: ReadonlyMap<string, NativeChatTurnDiff> = new Map()
 
 /** Count subagent edits in their owning turn; omit totals without a journal or for partially loaded turns. */
 export function useNativeChatTurnDiffs(
-  rows: NativeChatTurnRows | null,
+  turns: NativeChatTurnRows | null,
   subagentRows: readonly NativeChatSubagentRow[],
   live?: { transcriptKey: string; working: boolean; subagentId: string | null }
 ): ReadonlyMap<string, NativeChatTurnDiff> {
-  const show = useAppStore((state) => nativeChatShowsTurnDiffSummary(state.settings))
-  const turns = show ? rows : null
   const artifacts = useNativeChatArtifacts(
     live?.transcriptKey ?? '',
     live?.working ?? false,

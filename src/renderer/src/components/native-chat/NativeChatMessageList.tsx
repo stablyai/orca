@@ -8,7 +8,8 @@ import { useNativeChatNewRowsMarker } from './viewport/new-rows/native-chat-new-
 import { useNativeChatRowTypography } from './viewport/virtualization/use-native-chat-row-typography'
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
 import { useCallback, useMemo, useRef } from 'react'
-import { describeNativeChatActiveTurnLabel } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { nativeChatShowsTurnDiffSummary } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
 import { useNativeChatQuestionReceipts } from './conversation/projection/use-native-chat-question-receipts'
 import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-list-predecessors'
@@ -132,8 +133,9 @@ export function NativeChatMessageList({
   const shown = useNativeChatShownRows(turnRows)
   const { messages: rows, turnKeys, structureMessages } = shown
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)
+  const showTurnDiffs = useAppStoreKey('settings', nativeChatShowsTurnDiffSummary)
   const turns = scope.conversationTurns
-  const turnDiffs = useNativeChatTurnDiffs(turnBot ? null : turns, rowsInOrder, {
+  const turnDiffs = useNativeChatTurnDiffs(showTurnDiffs && !turnBot ? turns : null, rowsInOrder, {
     transcriptKey,
     working,
     subagentId
@@ -163,7 +165,6 @@ export function NativeChatMessageList({
   const {
     slots: allSlots,
     liveLine,
-    hasLiveTurnStatus,
     forkPoint,
     botChat,
     unfoldedForFind
@@ -196,12 +197,6 @@ export function NativeChatMessageList({
     }
   })
   useNativeChatSideChatForkPointReport(forkPoint)
-  const liveLineLabel = liveLine ? describeNativeChatActiveTurnLabel(liveLine) : null
-  const visibleLiveLine =
-    liveLine !== null &&
-    !(hasLiveTurnStatus && liveLineLabel?.source === 'status' && liveLineLabel.key === 'working')
-      ? liveLine
-      : null
   // A message waiting behind the live turn draws after that turn's live activity, not inside it.
   const { slots, waitingSlots } = useMemo(
     () =>
@@ -238,7 +233,7 @@ export function NativeChatMessageList({
     contentRef,
     itemCount: slots.length,
     isWorking: working,
-    showsTailRow: visibleLiveLine !== null || tailRow === 'awaiting-input',
+    showsTailRow: tailRow !== null,
     isVisible,
     alignToViewportTop: transcriptWindow.alignToViewportTop,
     isAlignPending: transcriptWindow.isAlignPending,
@@ -257,7 +252,7 @@ export function NativeChatMessageList({
   const olderHistory = useNativeChatOlderHistoryAutoload({
     scrollRef,
     contentRef,
-    historyKey: `${session.agent}:${session.sessionId ?? ''}:${session.olderHistoryGeneration}`,
+    historyKey: `${transcriptKey}:${session.olderHistoryGeneration}`,
     isVisible,
     hasMore: showOlderHistory,
     autoLoad: historyRetention.autoLoadHistory,
@@ -287,6 +282,7 @@ export function NativeChatMessageList({
     session,
     isVisible,
     loadEarlier: olderHistory.loadEarlier,
+    offerManualPaging: olderHistory.offerManualPaging,
     holdHistory: historyRetention.leaveEnd,
     releaseHistory: historyRetention.returnToEnd,
     scrollRef,
@@ -387,9 +383,7 @@ export function NativeChatMessageList({
                     newRowsMarker={newRows.marker}
                   />
                   {liveLine ? (
-                    visibleLiveLine ? (
-                      <NativeChatTurnActivityLine line={visibleLiveLine} context={rowContext} />
-                    ) : null
+                    <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
                   ) : tailRow === 'awaiting-input' ? (
                     <NativeChatAwaitingInputRow subject={null} pending />
                   ) : subagentId === null ? (
@@ -405,6 +399,7 @@ export function NativeChatMessageList({
             key={session.sessionId}
             messages={turnRows.structureMessages ?? turnRows.messages}
             turnKeys={turnRows.turnKeys}
+            inline={scope.inSheet}
           />
         </div>
       </NativeChatPullRequestChangeContext.Provider>

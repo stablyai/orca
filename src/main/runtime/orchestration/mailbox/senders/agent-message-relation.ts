@@ -25,7 +25,7 @@ function localDispatch(dispatch: DispatchContextRow): boolean {
 /** How a sender relates to its recipient, and, for a worker, the Dispatch that proves it. */
 export type Lineage = {
   relation: AgentMessageSender['relation']
-  workerDispatch?: Pick<DispatchContextRow, 'creator_turn_source'>
+  workerDispatch?: Pick<DispatchContextRow, 'creator_turn_source' | 'creator_answer_delivery_id'>
 }
 
 const UNKNOWN: Lineage = { relation: undefined }
@@ -108,7 +108,13 @@ function remoteWorkerLineage(
       },
       recipient
     )
-    ? { relation: 'worker', workerDispatch: { creator_turn_source: record.creator_turn_source } }
+    ? {
+        relation: 'worker',
+        workerDispatch: {
+          creator_turn_source: record.creator_turn_source,
+          creator_answer_delivery_id: null
+        }
+      }
     : UNKNOWN
 }
 

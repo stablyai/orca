@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_LIST_TIMEOUT_MS } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useEffect, useRef, useState } from 'react'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -70,12 +71,23 @@ function useWindowShown(active: boolean, shown: () => void): boolean {
   return visible
 }
 
+function scheduleMissingFrameRead(fallback: MissingFrameRead) {
+  const started = Date.now()
+  return setTimeout(() => {
+    const timeoutMs = ANTIGRAVITY_LIST_TIMEOUT_MS - (Date.now() - started)
+    if (timeoutMs > 0) {
+      fallback({ fresh: true, timeoutMs })
+    }
+  }, 3500)
+}
+
 /** The host's stream and count of changes to agy's stored login while `follow` and `visible`;
  *  null before the host answers. */
 function useAgyLoginRevision(
   owner: RuntimeClientTarget,
   follow: boolean,
-  visible: boolean
+  visible: boolean,
+  fallback?: MissingFrameRead
 ): string | null {
   const [login, setLogin] = useState<string | null>(null)
   const kind = owner.kind
@@ -88,18 +100,26 @@ function useAgyLoginRevision(
       kind === 'environment' && environmentId
         ? { kind: 'environment', environmentId }
         : { kind: 'local' }
+    const timer = fallback ? scheduleMissingFrameRead(fallback) : undefined
     const read = () => {
       const snapshot = agyLoginRevisions.read(target)
+      if (snapshot.kind === 'known') {
+        clearTimeout(timer)
+      }
       setLogin(snapshot.kind === 'known' ? snapshot.state.login : null)
     }
     const unsubscribe = agyLoginRevisions.subscribe(read)
     const release = agyLoginRevisions.observe(target)
     read()
     return () => {
+      clearTimeout(timer)
+      if (fallback) {
+        setLogin(null)
+      }
       release()
       unsubscribe()
     }
-  }, [follow, visible, kind, environmentId])
+  }, [follow, visible, kind, environmentId, fallback])
   return login
 }
 
@@ -118,6 +138,8 @@ function expiresIn(state: AntigravityAccountState | null): number | null {
   return current?.cannotRefresh || state?.agyAdcAuth || state?.chatAgySignedOut ? left : null
 }
 
+type MissingFrameRead = (options: { fresh: true; timeoutMs: number }) => void
+
 /** Re-reads the rows each time the host sees agy's stored login change (a terminal sign-in, a
  *  token refresh), and calls `loginChanged` once they show another login, so errors about the
  *  previous one clear. `follow`: the rows are the host's, whose login agy's stores hold. Returns
@@ -128,7 +150,8 @@ export function useAgyLoginChange(
   state: AntigravityAccountState | null,
   reread: () => void,
   loginChanged: () => void,
-  watchExpiry = follow
+  watchExpiry = follow,
+  fallback?: MissingFrameRead
 ): boolean {
   // Showing the window again opens a new stream, whose first answer reads once, since the host
   // stops watching while nothing follows; a host without the stream reads on showing instead.
@@ -138,11 +161,11 @@ export function useAgyLoginChange(
     latestReread.current = reread
   })
   const visible = useWindowShown(watchExpiry, () => {
-    if (follow && !streamed.current) {
+    if (follow && !streamed.current && !fallback) {
       reread()
     }
   })
-  const login = useAgyLoginRevision(owner, follow, visible)
+  const login = useAgyLoginRevision(owner, follow, visible, fallback)
   // Every stream's first frame reads too: it comes once the host watches, so a change between the
   // rows' first read and the watch starting isn't missed.
   useEffect(() => {

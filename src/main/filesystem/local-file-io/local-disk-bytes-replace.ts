@@ -49,7 +49,7 @@ async function missingFileWriteTarget(filePath: string): Promise<string | null> 
  */
 export async function replaceLocalFileBytesIfUnchanged(
   requestedPath: string,
-  writeTemp: (tempPath: string) => Promise<void>,
+  writeTemp: (tempPath: string, createOptions: { mode?: number }) => Promise<void>,
   precondition: FileBytesWritePrecondition
 ): Promise<FileWriteResult> {
   const filePath = windowsFsPath(requestedPath)
@@ -80,7 +80,11 @@ export async function replaceLocalFileBytesIfUnchanged(
     // Not derived from the basename: a valid long name plus a suffix can exceed NAME_MAX.
     const temp = join(dirname(target), `.orca-save-${randomUUID()}`)
     try {
-      await writeTemp(temp)
+      // Keep replacements private until the complete file can take the target's permissions.
+      await writeTemp(
+        temp,
+        mode === null || process.platform === 'win32' ? {} : { mode: mode & 0o600 }
+      )
       if (mode !== null) {
         await chmod(temp, mode)
       }

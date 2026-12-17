@@ -11,6 +11,10 @@ import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-fo
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
 import {
+  activeCooldownKeys,
+  clearFallbackCooldownsAfterReadings
+} from '../../../shared/settings/account-fallback-cooldowns'
+import {
   hostCooldownAccountKey,
   resolveNextHostAccount,
   selectNextHostAccount
@@ -162,21 +166,70 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
         })
       ).resolves.toMatchObject({ id: 'a' })
 
-      const staleSpentC = indexAccountUsageObservations(null, [
-        { accountId: 'c', rateLimits: sessionReading('c', 100, 2, NOW - 10 * HOUR) }
-      ])
-      await expect(
+      const pickFromB = (
+        observations: Parameters<typeof selectNextHostAccount>[0]['observations'],
+        cooldowns?: Record<string, number>
+      ) =>
         selectNextHostAccount({
           provider: 'claude',
           settings,
-          observations: staleSpentC,
-          cooldowns: undefined,
+          observations,
+          cooldowns,
           launchEnv: {},
           activeAccount: { id: 'b', home: homeOf('b') },
           affectedChats: affected,
           now: NOW
         })
-      ).resolves.toMatchObject({ id: 'c' })
+      // Usage only falls at a reset: an old reading still vetoes until its spent window resets...
+      const staleSpentC = (resetHours: number) =>
+        indexAccountUsageObservations(null, [
+          {
+            accountId: 'c',
+            rateLimits: sessionReading('c', 100, resetHours, NOW - 10 * HOUR)
+          }
+        ])
+      const c = settings.claudeManagedAccounts!.find((account) => account.id === 'c')!
+      c.lastAuthenticatedAt = NOW - 20 * HOUR
+      await expect(pickFromB(staleSpentC(2))).resolves.toMatchObject({ id: 'a' })
+      // A spent weekly window with no reset beside it does not hide the session's known reset.
+      const unknownWeekly = sessionReading('c', 100, 2, NOW - 10 * HOUR)
+      unknownWeekly.weekly = {
+        usedPercent: 100,
+        resetsAt: null,
+        windowMinutes: 10080,
+        resetDescription: null
+      }
+      await expect(
+        pickFromB(
+          indexAccountUsageObservations(null, [{ accountId: 'c', rateLimits: unknownWeekly }])
+        )
+      ).resolves.toMatchObject({ id: 'a' })
+      // ...and not after it, or once the account signed in again since the reading.
+      await expect(pickFromB(staleSpentC(-1))).resolves.toMatchObject({ id: 'c' })
+      c.lastAuthenticatedAt = NOW
+      await expect(pickFromB(staleSpentC(2))).resolves.toMatchObject({ id: 'c' })
+
+      // A later account known to have room beats an earlier unknown or stale one.
+      const roomOnA = (updatedAt: number) =>
+        indexAccountUsageObservations(null, [
+          { accountId: 'a', rateLimits: sessionReading('a', 40, 2, updatedAt) }
+        ])
+      await expect(pickFromB(roomOnA(NOW))).resolves.toMatchObject({ id: 'a' })
+      await expect(pickFromB(roomOnA(NOW - 10 * HOUR))).resolves.toMatchObject({ id: 'c' })
+
+      const until = NOW + 4 * HOUR
+      const room = indexAccountUsageObservations(null, [
+        { accountId: 'c', rateLimits: sessionReading('c', 0, 2, NOW) }
+      ])
+      settings.accountFallbackCooldowns = { claude: { c: until } }
+      await expect(pickFromB(room, { c: until })).resolves.toMatchObject({ id: 'c' })
+      settings.accountFallbackCooldowns = undefined
+      await expect(pickFromB(room, { c: until })).resolves.toMatchObject({ id: 'a' })
+      settings.accountCooldowns = settings.accountFallbackCooldowns = { claude: { c: until } }
+      expect([
+        activeCooldownKeys(settings, 'claude', room, NOW),
+        clearFallbackCooldownsAfterReadings(settings, 'claude', room)?.accountCooldowns
+      ]).toEqual([[], { claude: {} }])
     }
   )
 })

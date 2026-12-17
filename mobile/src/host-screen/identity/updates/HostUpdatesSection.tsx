@@ -48,6 +48,7 @@ import {
   checkHostAgentCliUpdates,
   forgetDoneHostAgentCliUpdates,
   runHostAgentCliUpdate,
+  subscribeHostAgentCliUpdateEvents,
   useHostAgentCliUpdates
 } from './host-agent-cli-updates'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
@@ -97,6 +98,13 @@ export function HostUpdatesSection(props: {
   useEffect(() => {
     forgetDoneHostAgentCliUpdates(hostId)
   }, [hostId])
+  // A check during an update answers from before it, so its end is read even under a pushed screen.
+  useEffect(() => {
+    if (!cliUpdates || !online || !client) {
+      return
+    }
+    return subscribeHostAgentCliUpdateEvents(hostId, client)
+  }, [cliUpdates, online, client, hostId])
   // Only while Edit computer is in front: a screen pushed over it must not re-check on a reconnect.
   useFocusEffect(
     useCallback(() => {
@@ -236,7 +244,7 @@ export function HostUpdatesSection(props: {
     return null
   }
   const updateSteps =
-    hostManualUpdateSteps(hostUpdateSupport, hostCapabilities, t, props.hostName, hostPlatform) ??
+    hostManualUpdateSteps(hostUpdateSupport, hostCapabilities, t, hostPlatform) ??
     // Arrived to update with nothing the phone can install: a desktop too old to take it from a
     // phone, or one whose updater hasn't found the version yet, updates from its own window.
     (props.openUpdate &&

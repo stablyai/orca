@@ -109,7 +109,7 @@ function describeUsageLimitNextStep(
   if (limit?.continues) {
     const when =
       limit.continuesAt !== undefined
-        ? `at ${at(limit.continuesAt)}, after the limit resets`
+        ? `at ${at(limit.continuesAt)}`
         : `once its account has room again (${limit.resetsAt !== undefined ? `the limit reported a reset at ${at(limit.resetsAt)}` : 'the agent gave no reset time'})`
     const check = limit.continuesAt !== undefined ? `after ${at(limit.continuesAt)}` : 'later'
     return [

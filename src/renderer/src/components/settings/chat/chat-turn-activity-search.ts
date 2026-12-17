@@ -15,10 +15,10 @@ export const getChatTurnActivityEntriesByKey = createLocalizedCatalog(
     ({
       turnDiffs: {
         targetSectionId: NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID,
-        title: translate('components.settings.nativeChat.turnDiffsTitle', 'Turn diffs'),
+        title: translate('components.settings.nativeChat.turnDiffsTitle', 'File changes per turn'),
         description: translate(
           'components.settings.nativeChat.turnDiffsCopy',
-          'Shows the files each turn changed, with line counts, below the reply.'
+          'List changed files and line counts below each reply.'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -33,7 +33,7 @@ export const getChatTurnActivityEntriesByKey = createLocalizedCatalog(
         title: translate('components.settings.nativeChat.artifactsTitle', 'Detect generated files'),
         description: translate(
           'components.settings.nativeChat.artifactsCopy',
-          'Include images, documents and archives changed during a live turn in Turn diffs. Uses Git status and file metadata, including changes made by other apps.'
+          'Include images, documents and archives in File changes per turn. Detection uses Git status and file metadata during live turns and may include changes from other apps.'
         )
       },
       openedPullRequests: {
@@ -44,7 +44,7 @@ export const getChatTurnActivityEntriesByKey = createLocalizedCatalog(
         ),
         description: translate(
           'components.settings.nativeChat.openedPullRequestsCopy',
-          'Shows the pull requests each turn opened, with titles and line counts, below the reply.'
+          'List pull requests opened each turn with titles and line counts.'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -59,10 +59,10 @@ export const getChatTurnActivityEntriesByKey = createLocalizedCatalog(
       },
       ciResultLines: {
         targetSectionId: NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID,
-        title: translate('components.settings.nativeChat.ciResultLinesTitle', 'CI result lines'),
+        title: translate('components.settings.nativeChat.ciResultLinesTitle', 'CI results'),
         description: translate(
           'components.settings.nativeChat.ciResultLinesCopy',
-          'A line in the chat when CI finishes on a pull request the agent opened or pushed to.'
+          'Show CI results for pull requests the agent opened or pushed to.'
         ),
         keywords: [
           ...translateSearchKeyword(
