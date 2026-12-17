@@ -4,6 +4,7 @@ import {
   isBunCompiledExecutable,
   isBunVirtualPath
 } from '../../shared/runtime/bun-compiled-executable'
+import { resolveBundledBunAotWorkerPath } from './bundled-bun-aot-workers'
 
 /** Keep this reachable from plain-Node entries; the build guard rejects Electron imports here. */
 export type WorkerEntryLayout = {
@@ -17,6 +18,10 @@ export function resolveWorkerThreadEntryPath(
   layout: WorkerEntryLayout,
   entryFileName: string
 ): string {
+  const bundledAotPath = resolveBundledBunAotWorkerPath(entryFileName)
+  if (bundledAotPath) {
+    return bundledAotPath
+  }
   // Plain-Node orcad can be packaged without Electron resources; its workers live beside the module.
   if (layout.isPackaged && layout.resourcesPath) {
     return join(layout.resourcesPath, 'app.asar', 'out', 'main', entryFileName)
