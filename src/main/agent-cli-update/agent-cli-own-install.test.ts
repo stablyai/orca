@@ -285,6 +285,16 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
     await link('../node-lib/../bin/omp', 'home/via-folder-link/omp')
     await link(join(dir, `nvm/lib/${PACKAGE}`), 'home/to-the-file/omp')
     await link('../to-the-file/omp', 'home/past-npm/omp')
+    // Grok's npm package links its own command to the binary beside it.
+    await file('grok/lib/node_modules/@xai-official/grok/bin/grok-native')
+    await link('./grok-native', 'grok/lib/node_modules/@xai-official/grok/bin/grok')
+    await link('../lib/node_modules/@xai-official/grok/bin/grok', 'grok/bin/omp')
+    await file('grok/bin/node')
+    await file('grok/bin/npm')
+    // `npm i -g node` makes that package's folder npm's prefix.
+    await file(`packed/lib/node_modules/node/lib/${PACKAGE}`)
+    await link(`../lib/${PACKAGE}`, 'packed/lib/node_modules/node/bin/omp')
+    await link('../../packed/lib/node_modules/node/bin/omp', 'home/to-packed/omp')
     await file(`bun/install/global/${PACKAGE}`)
     await link(`../install/global/${PACKAGE}`, 'bun/bin/omp')
     await link('../../bun/bin/omp', 'home/bin/omp')
@@ -317,6 +327,18 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
     ["npm's link, behind another Node's node alone", ['only-node', 'nvm/bin'], 'nvm/bin', true],
     ["npm's link, behind a link to its own Node", ['own-node', 'nvm/bin'], 'nvm/bin', false],
     ["npm's link, in a linked Node folder", ['current-node/bin', 'nvm/bin'], null, false],
+    [
+      "npm's link to a package's own link, behind another Node",
+      [OTHER, 'grok/bin'],
+      'grok/bin',
+      true
+    ],
+    [
+      "the user's link to the npm link of a Node that npm installed",
+      ['home/to-packed'],
+      'packed/lib/node_modules/node/bin',
+      true
+    ],
     ["npm's link in a custom prefix", [OTHER, 'custom/bin'], 'custom/bin', false],
     ["bun's link", [OTHER, 'bun/bin'], 'bun/bin', false],
     ["bun's link, behind another bun", ['other-bun', 'bun/bin'], 'bun/bin', false],

@@ -31,25 +31,35 @@ async function linkTarget(link: string): Promise<string> {
   return join(await realpath(dirname(target)), basename(target))
 }
 
-// ~/.local/bin/omp -> <prefix>/bin/omp -> the installed file: the last link is the manager's own.
-async function lastLink(program: string, realPath: string): Promise<string | null> {
-  let link = program
-  for (let hops = 0; hops < 8; hops++) {
-    const target = await linkTarget(link)
-    if (target === realPath) {
-      return link
-    }
-    link = target
-  }
-  return null
-}
-
 async function owningManager(folder: string, realPath: string): Promise<'npm' | 'bun' | null> {
   for (const [kind, packages] of GLOBAL_PACKAGES) {
     const root = await realpath(join(folder, packages)).catch(() => null)
     if (root && isPathInsideOrEqual(root, realPath)) {
       return kind
     }
+  }
+  return null
+}
+
+/**
+ * ~/.local/bin/omp -> <prefix>/bin/omp -> the installed file: the manager's own link is the last one
+ * in a bin folder of its. One after that is the package's (Grok's bin/grok -> grok-native).
+ */
+async function managerLink(
+  program: string,
+  realPath: string
+): Promise<{ kind: 'npm' | 'bun'; link: string; folder: string } | null> {
+  let found: Awaited<ReturnType<typeof managerLink>> = null
+  let link = program
+  for (let hops = 0; hops < 8; hops++) {
+    const folder = await realpath(dirname(link))
+    const kind = await owningManager(folder, realPath)
+    found = kind ? { kind, link, folder } : found
+    const target = await linkTarget(link)
+    if (target === realPath) {
+      return found
+    }
+    link = target
   }
   return null
 }
@@ -83,15 +93,11 @@ export async function agentCliPackageManager(
     return null
   }
   try {
-    const link = await lastLink(program, realPath)
-    const folder = link && (await realpath(dirname(link)))
-    if (!folder || PACKAGED_PREFIX.test(`${folder}/`)) {
+    const owner = await managerLink(program, realPath)
+    if (!owner || PACKAGED_PREFIX.test(`${owner.folder}/`)) {
       return null
     }
-    const kind = await owningManager(folder, realPath)
-    if (!kind) {
-      return null
-    }
+    const { kind, link, folder } = owner
     const pathEnv = env.PATH ?? ''
     const command = await onPath(basename(link), pathEnv)
     return {
