@@ -18,53 +18,24 @@ import { buildNoteCard } from './lark-cards'
 import { resolveLarkAnswerPresentation } from './lark-turn-progress'
 import { larkReplyAccount } from './lark-message-text'
 import {
+  isLarkQuotaExhaustedError,
   isLarkSendPermissionError,
-  runLarkOutboxSend,
-  type LarkSendOutcome
+  runLarkOutboxSend
 } from './lark-send-permission'
+import type { LarkReplyDrainerDeps } from './lark-reply-drainer-types'
 import type { LarkRestClient } from './lark-rest-client'
-import type { LarkStateStore } from './lark-state-store'
 import { settleTurnEndStatusCard } from './lark-status-card-patch'
 import { buildLarkStatusCardUpdater } from './lark-status-card-updater'
-import type { ClaimedLarkStatusCard } from './lark-status-cards'
 import { recordLarkSentReply } from './lark-topic-history'
+
+export type { LarkReplyDrainerDeps } from './lark-reply-drainer-types'
 
 const OUTBOX_PAGE_SIZE = 50
 const OUTBOX_RETRY_BASE_MS = 1_000
 const OUTBOX_RETRY_MAX_MS = 30_000
+const QUOTA_RETRY_LADDER_MS = [3_600_000, 7_200_000, 14_400_000, 21_600_000] as const
 
 type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
-
-export type LarkReplyDrainerDeps = {
-  stateStore: LarkStateStore
-  getClient: (appId: string) => LarkRestClient | null
-  listConnectedAppIds: () => string[]
-  getBotNameForApp: (appId: string) => string
-  replyJournal?: () => ConnectorReplyJournal | null
-  replyInThreadDisabled: Set<string>
-  /** Claims the newest status card of the turn so the final reply can update it in place. */
-  claimStatusCard?: (
-    client: LarkRestClient,
-    externalId: string,
-    deliveryIds: readonly string[],
-    answerDeliveryId: string
-  ) => Promise<ClaimedLarkStatusCard | undefined>
-  /** Recalls the live status card of the turn that answers these delivery ids when no reply card is sent. */
-  recallStatusCard: (
-    client: LarkRestClient,
-    externalId: string,
-    deliveryIds: readonly string[]
-  ) => Promise<void>
-  /** Closes pre-restart persisted status cards whose deliveries are no longer in the reply journal. */
-  sweepOrphanStatusCards?: (
-    journal: ConnectorReplyJournal,
-    client: LarkRestClient,
-    appId: string
-  ) => Promise<void>
-  clearAckReactions?: (appId: string, messageIds: readonly string[]) => Promise<void>
-  onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
-  retryBaseMs?: number
-}
 
 export class LarkReplyDrainer {
   private readonly deps: LarkReplyDrainerDeps
@@ -73,6 +44,7 @@ export class LarkReplyDrainer {
   private readonly again = new Set<string>()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly retryAttempts = new Map<string, number>()
+  private readonly quotaRetryAttempts = new Map<string, number>()
   private readonly drainTokens = new Map<string, object>()
 
   constructor(deps: LarkReplyDrainerDeps) {
@@ -80,16 +52,24 @@ export class LarkReplyDrainer {
     this.retryBaseMs = deps.retryBaseMs ?? OUTBOX_RETRY_BASE_MS
   }
 
+  private stateCollections() {
+    return [
+      this.drainTokens,
+      this.again,
+      this.retryTimers,
+      this.retryAttempts,
+      this.quotaRetryAttempts
+    ]
+  }
+
   stop(): void {
     this.retryTimers.forEach((timer) => clearTimeout(timer))
-    ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) => m.clear())
+    this.stateCollections().forEach((m) => m.clear())
   }
 
   clearApp(appId: string): void {
     clearTimeout(this.retryTimers.get(appId))
-    ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) =>
-      m.delete(appId)
-    )
+    this.stateCollections().forEach((m) => m.delete(appId))
   }
 
   async drain(onlyAppId?: string): Promise<void> {
@@ -130,6 +110,7 @@ export class LarkReplyDrainer {
     // Page with a cursor so rows that keep failing don't hide the rows behind them.
     let after: string | null = null
     let hadFailure = false
+    let hadQuotaFailure = false
     for (;;) {
       let page: JournalConnectorReplyRow[]
       try {
@@ -160,8 +141,13 @@ export class LarkReplyDrainer {
             }
           }),
         (error) => {
-          hadFailure = true
-          console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
+          if (isLarkQuotaExhaustedError(error)) {
+            hadQuotaFailure = true
+            console.warn('[lark-bridge] reply delivery paused; quota exhausted', { appId, error })
+          } else {
+            hadFailure = true
+            console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
+          }
         },
         (_first, ids) => {
           void this.deps.clearAckReactions?.(appId, ids)?.catch(() => undefined)
@@ -182,11 +168,16 @@ export class LarkReplyDrainer {
         console.warn('[lark-bridge] orphan status card sweep failed; will retry', { appId, error })
       }
     }
+    if (hadQuotaFailure) {
+      this.scheduleQuotaRetry(appId)
+      return
+    }
     if (hadFailure) {
       this.scheduleRetry(appId)
       return
     }
     this.retryAttempts.delete(appId)
+    this.quotaRetryAttempts.delete(appId)
   }
 
   private async sendGroup(
@@ -299,13 +290,23 @@ export class LarkReplyDrainer {
     }
   }
 
-  private scheduleRetry(appId: string): void {
+  private scheduleQuotaRetry(appId: string): void {
+    this.scheduleRetry(appId, true)
+  }
+
+  private scheduleRetry(appId: string, quota = false): void {
     if (this.retryTimers.has(appId)) {
       return
     }
-    const attempt = this.retryAttempts.get(appId) ?? 0
-    this.retryAttempts.set(appId, attempt + 1)
-    const delayMs = Math.min(OUTBOX_RETRY_MAX_MS, this.retryBaseMs * 2 ** attempt)
+    const [attempts, other] = quota
+      ? [this.quotaRetryAttempts, this.retryAttempts]
+      : [this.retryAttempts, this.quotaRetryAttempts]
+    other.delete(appId)
+    const attempt = attempts.get(appId) ?? 0
+    attempts.set(appId, attempt + 1)
+    const delayMs = quota
+      ? (QUOTA_RETRY_LADDER_MS[Math.min(attempt, QUOTA_RETRY_LADDER_MS.length - 1)] ?? 21_600_000)
+      : Math.min(OUTBOX_RETRY_MAX_MS, this.retryBaseMs * 2 ** attempt)
     const timer = setTimeout(() => {
       this.retryTimers.delete(appId)
       void this.drain(appId)

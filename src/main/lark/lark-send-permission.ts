@@ -6,6 +6,7 @@ import {
   asLarkRecord,
   asLarkString,
   isLarkAuthError,
+  isLarkQuotaExceededError,
   isLarkTokenExpiredError,
   isLarkTransientError,
   LarkApiError,
@@ -23,6 +24,10 @@ const PERMANENT_SEND_CODES = new Set([230001, 230002, 230011, 230013, 232009])
 const inFlightOutcomeWrites = new Map<string, number>()
 
 export type LarkSendOutcome = 'sent' | 'missing_permission'
+
+export function isLarkQuotaExhaustedError(error: unknown): boolean {
+  return isLarkQuotaExceededError(error)
+}
 
 export function isLarkSendPermissionError(error: unknown): boolean {
   return (

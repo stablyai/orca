@@ -4,7 +4,7 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { larkReplyAccount } from './lark-message-text'
 import { LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-drainer'
-import { LarkRestClient } from './lark-rest-client'
+import { LarkApiError, LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 
 const APP = 'cli_a1b2c3d4e5f60001'
@@ -555,6 +555,124 @@ describe('LarkReplyDrainer', () => {
     } finally {
       drainer.stop()
       store.close()
+    }
+  })
+
+  it('parks retries on an hours-scale ladder on monthly quota exhaustion and resets after recovery', async () => {
+    vi.useFakeTimers()
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const store = new LarkStateStore(':memory:')
+    const owed: JournalConnectorReplyRow[] = [
+      {
+        account: larkReplyAccount(APP),
+        deliveryId: 'd_quota',
+        conversation: { source: 'lark', externalId: `${APP}:oc_quota` },
+        sessionId: 's1',
+        epoch: 'e1',
+        messageId: 'm_quota',
+        queued: false,
+        fill: {
+          outcome: 'answered',
+          prose: 'Quota reply',
+          answerDeliveryId: 'd_quota',
+          filledAt: 1
+        }
+      }
+    ]
+    const sent = new Set<string>()
+    const journal: ConnectorReplyJournal = {
+      read: async () => [],
+      readOwed: async (account, after, limit) =>
+        owed
+          .filter((row) => row.account === account && !sent.has(`${account}:${row.deliveryId}`))
+          .filter((row) => after === null || row.deliveryId > after)
+          .slice(0, limit),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        keys.forEach((key) => sent.add(`${key.account}:${key.deliveryId}`))
+      }
+    }
+    const client = new LarkRestClient({ appId: APP, appSecret: 'sec_test_1', region: 'feishu' })
+    let mode: 'quota' | 'transient' | 'ok' = 'quota'
+    let sendCalls = 0
+    vi.spyOn(client, 'sendMessage').mockImplementation(async () => {
+      sendCalls += 1
+      if (mode === 'quota') {
+        throw new LarkApiError({
+          httpStatus: 429,
+          code: 99991403,
+          apiMessage: "This month's API call quota has been exceeded",
+          path: '/open-apis/im/v1/messages'
+        })
+      }
+      if (mode === 'transient') {
+        throw new LarkApiError({
+          httpStatus: 500,
+          code: null,
+          apiMessage: 'internal error',
+          path: '/open-apis/im/v1/messages'
+        })
+      }
+      return { messageId: `om_ok_${sendCalls}` }
+    })
+    const drainer = new LarkReplyDrainer({
+      stateStore: store,
+      getClient: () => client,
+      listConnectedAppIds: () => [APP],
+      getBotNameForApp: () => 'Scout',
+      replyJournal: () => journal,
+      replyInThreadDisabled: new Set(),
+      recallStatusCard: async () => {}
+    })
+    try {
+      await drainer.drain(APP)
+      expect(sendCalls).toBe(1)
+      expect(sent.has(sentKey('d_quota'))).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(30 * 60_000)
+      expect(sendCalls).toBe(1)
+      expect(sent.has(sentKey('d_quota'))).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(30 * 60_000)
+      expect(sendCalls).toBe(2)
+      expect(sent.has(sentKey('d_quota'))).toBe(false)
+
+      mode = 'ok'
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(sendCalls).toBe(2)
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(sendCalls).toBe(3)
+      expect(sent.has(sentKey('d_quota'))).toBe(true)
+
+      owed.push({
+        account: larkReplyAccount(APP),
+        deliveryId: 'd_transient',
+        conversation: { source: 'lark', externalId: `${APP}:oc_transient` },
+        sessionId: 's1',
+        epoch: 'e1',
+        messageId: 'm_transient',
+        queued: false,
+        fill: {
+          outcome: 'answered',
+          prose: 'Transient reply',
+          answerDeliveryId: 'd_transient',
+          filledAt: 2
+        }
+      })
+      mode = 'transient'
+      await drainer.drain(APP)
+      expect(sendCalls).toBe(4)
+      expect(sent.has(sentKey('d_transient'))).toBe(false)
+
+      mode = 'ok'
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(sendCalls).toBe(5)
+      expect(sent.has(sentKey('d_transient'))).toBe(true)
+    } finally {
+      warnSpy.mockRestore()
+      drainer.stop()
+      store.close()
+      vi.useRealTimers()
     }
   })
 })
