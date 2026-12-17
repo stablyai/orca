@@ -93,8 +93,8 @@ export class SortStampsProducer {
   }
 
   /** News outside any pane, as a member's reply in a group room: stamped and raised as a bell is. */
-  noteWorkspaceNews(worktreeId: string): void {
-    this.stamp({ worktreeId, sshHostId: null }, { kind: 'bell' })
+  noteWorkspaceNews(worktreeId: string, at = this.sources.now()): void {
+    this.stamp({ worktreeId, sshHostId: null }, { kind: 'bell' }, at)
   }
 
   /** A record write may have moved an unread flag; a Done beside a Working pane re-tiers on it. */

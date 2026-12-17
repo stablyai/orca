@@ -142,6 +142,8 @@ export function journalSqlReads(
     statusState: async (currentFence) =>
       (await read({ kind: 'status-state', currentFence })).status,
     input,
+    terminalUsageLimitStatus: async (turnItemId) =>
+      (await read({ kind: 'terminal-usage-limit-status', turnItemId })).status,
     usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
     usageLimitSweepCut: async (options) =>
       (await read({ kind: 'usage-limit-sweep-cut' }, options)).cut,
@@ -206,7 +208,8 @@ export function journalSqlReads(
       (await read({ kind: 'running-turn', root: options?.root }, options)).running,
     threadGoalSource: async () => (await read({ kind: 'thread-goal-source' })).source,
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
-    contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
+    optionsContext: async (includeUsage) =>
+      (await read({ kind: 'options-context', includeUsage })).context,
     visitItems: async (filter, visit) => {
       const { signal, running, agentId } = filter
       const selection: JournalItemKindsSelection =

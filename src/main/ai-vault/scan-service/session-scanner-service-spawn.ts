@@ -2,7 +2,10 @@ import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
-import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  desktopAppResourcesPathEnv,
+  resolveDesktopBunAotRuntimePath
+} from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
 import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
 import { existsSync } from 'node:fs'
@@ -27,7 +30,7 @@ import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-us
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
 
 import { sessionSearchServiceInit } from '../../ai-vault-search/session-search-service-init'
-import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
+import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-options'
 import { buildAiVaultServiceEnv } from './session-scanner-service-env'
 import { inheritedWorkerCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'
@@ -87,7 +90,11 @@ export function spawnAiVaultServiceProcess(
     ? spawn(internalRuntimeExec, buildOrcaInternalChildArgs('session-scanner-service-entry'), {
         cwd: dirname(internalRuntimeExec),
         stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env: { ...buildAiVaultServiceEnv(), ...inheritedWorkerCompileCacheEnv() },
+        env: {
+          ...buildAiVaultServiceEnv(),
+          ...inheritedWorkerCompileCacheEnv(),
+          ...desktopAppResourcesPathEnv()
+        },
         ...(process.platform === 'win32' ? { windowsHide: true } : {})
       })
     : (() => {

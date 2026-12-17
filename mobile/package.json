@@ -30,6 +30,8 @@
     "@react-native-async-storage/async-storage": "^2.2.0",
     "@tanstack/query-persist-client-core": "5.108.7",
     "@tanstack/react-query": "5.108.7",
+    "@tiptap/core": "3.31.3",
+    "@tiptap/pm": "3.31.3",
     "@xterm/addon-unicode11": "0.10.0-beta.334",
     "@xterm/addon-webgl": "0.20.0-beta.333",
     "@xterm/xterm": "6.1.0-beta.340",
