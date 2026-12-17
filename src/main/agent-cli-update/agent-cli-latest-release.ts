@@ -20,6 +20,7 @@ import {
   claudeUpdateChannel
 } from '../claude/managed-runtime/claude-managed-runtime'
 import { isMuslHost } from '../node-runtime/linux-libc-probe'
+import { invalidateMiseTools } from './agent-cli-mise-tool'
 import { invalidateSystemPackages } from './agent-cli-system-package'
 import {
   createAgentCliCachedLookup,
@@ -151,6 +152,7 @@ export function invalidateAgentCliReleaseCache(): void {
   }
   acpRegistryLookup.invalidate()
   invalidateSystemPackages()
+  invalidateMiseTools()
   refreshClaude.invalidate()
   CLAUDE_MANAGED_RUNTIME.invalidatePin?.()
 }

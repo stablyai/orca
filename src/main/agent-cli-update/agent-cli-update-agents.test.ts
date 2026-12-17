@@ -321,20 +321,28 @@ describe('installs this account cannot write', () => {
 
   // A system package is compared with, and updated through, its package manager, when it is the CLI's own.
   it('follows the package manager for a system package', async () => {
-    const systemPackage = {
+    const managedPackage = {
       installedVersion: '2.1.332',
-      candidateVersion: '2.1.345',
+      candidateVersion: async () => '2.1.345',
       upgradeCommand: 'sudo dnf upgrade --refresh claude-code'
     }
-    const cli = { ...found('/usr/bin/claude', 'claude'), systemPackage }
+    const cli = { ...found('/usr/bin/claude', 'claude'), managedPackage }
     expect(updatePlan('claude', cli, '2.1.332')).toEqual({
       runnable: false,
       command: 'sudo dnf upgrade --refresh claude-code'
     })
     expect(await latestReleaseFor('claude', cli, '2.1.332')).toBe('2.1.345')
     // snapd owns every snap's launcher and has its own version.
-    const snap = { ...cli, systemPackage: { ...systemPackage, installedVersion: '2.68.3' } }
+    const snap = { ...cli, managedPackage: { ...managedPackage, installedVersion: '2.68.3' } }
     expect(updatePlan('claude', snap, '2.1.332')).toMatchObject(EXPLAINED)
+    // An installer would add a second copy beside an old package, but Kimi Code's replaces Kimi CLI.
+    const old = { ...managedPackage, installedVersion: '0.12.0' }
+    for (const agent of ['codex', 'qwen-code'] as const) {
+      const cli = { ...found(`/usr/bin/${agent}`, agent), managedPackage: old }
+      expect(updatePlan(agent, cli, '0.12.0')).toMatchObject({ command: old.upgradeCommand })
+    }
+    const kimi = { ...found('/usr/bin/kimi', 'kimi'), managedPackage: old }
+    expect(updatePlan('kimi', kimi, '0.12.0')).not.toMatchObject({ command: old.upgradeCommand })
   })
 })
 
