@@ -4,7 +4,9 @@ import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { isOpenSshConfigBackedTarget } from '../system-transport/system-ssh-args'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { createCancelledConnectAttemptError } from './reconnect/ssh-connect-attempt-cancellation'
-import { CONNECT_TIMEOUT_MS } from './ssh-connection-timing'
+import { CONNECT_TIMEOUT_MS, SSH_CREDENTIAL_TIMEOUT_MS } from './ssh-connection-timing'
+
+const SYSTEM_SSH_INTERACTIVE_PROBE_TIMEOUT_MS = SSH_CREDENTIAL_TIMEOUT_MS + 5_000
 
 export function cloneResolvedConfig(config: SshResolvedConfig | null): SshResolvedConfig | null {
   if (!config) {
@@ -61,6 +63,10 @@ type SystemSshProbeHost = {
   /** Runs before the probe resolves, so the connection is published as connected first. */
   onConnected: () => void
   untrackChannel: (channel: ClientChannel) => void
+  /** Receives a callback that extends the probe deadline while the user answers an askpass prompt or FIDO2 touch. */
+  bindExtendTimeout?: (extend: () => void) => void
+  /** Reports explicit user cancellation of a system-SSH credential prompt. */
+  wasCancelled?: () => boolean
 }
 
 /** Settles once the probe channel proves the system ssh binary reached the host. */
@@ -73,8 +79,27 @@ export function waitForSystemSshProbe(
     let stderr = ''
     const stderrDecoder = new StringDecoder('utf8')
     let settled = false
+    let timeout: ReturnType<typeof setTimeout> | null = null
+    const clearProbeTimeout = (): void => {
+      if (timeout) {
+        clearTimeout(timeout)
+        timeout = null
+      }
+    }
+    const rearmProbeTimeout = (timeoutMs: number): void => {
+      if (settled) {
+        return
+      }
+      clearProbeTimeout()
+      timeout = setTimeout(() => {
+        settle(() => {
+          channel.close()
+          reject(new Error('System SSH connection timed out'))
+        })
+      }, timeoutMs)
+    }
     const cleanup = (): void => {
-      clearTimeout(timeout)
+      clearProbeTimeout()
       channel.off('data', onStdoutData)
       channel.stderr.off('data', onStderrData)
       channel.off('error', onError)
@@ -113,6 +138,14 @@ export function waitForSystemSshProbe(
           resolve()
           return
         }
+        if (host.wasCancelled?.()) {
+          reject(
+            Object.assign(new Error(`SSH authentication cancelled for ${host.target.label}`), {
+              level: 'client-authentication'
+            })
+          )
+          return
+        }
         reject(
           new Error(
             `System SSH probe failed${code != null ? ` (exit ${code})` : ''}.${stderr ? ` stderr: ${stderr.trim()}` : ''}`
@@ -120,12 +153,8 @@ export function waitForSystemSshProbe(
         )
       })
     }
-    const timeout = setTimeout(() => {
-      settle(() => {
-        channel.close()
-        reject(new Error('System SSH connection timed out'))
-      })
-    }, CONNECT_TIMEOUT_MS)
+    rearmProbeTimeout(CONNECT_TIMEOUT_MS)
+    host.bindExtendTimeout?.(() => rearmProbeTimeout(SYSTEM_SSH_INTERACTIVE_PROBE_TIMEOUT_MS))
 
     channel.on('data', onStdoutData)
     channel.stderr.on('data', onStderrData)

@@ -30,10 +30,12 @@ export function useNetworkSafeTabEntrySelection({
 }: NetworkSelectionArgs): {
   activeSelectedIndex: number | null
   selectedActiveOption: ActiveOption | undefined
+  blockedOnlyByDomainParser: boolean
 } {
   const t = useTranslate()
   useListedDomainParserReady()
-  const domainParserUnready = getHostClassificationReadiness(query.trim()) !== 'ready'
+  const domainReadiness = getHostClassificationReadiness(query.trim())
+  const domainParserUnready = domainReadiness !== 'ready'
   const pinnedOptionIndex = pinnedOptionId
     ? activeOptions.findIndex((option) => getActiveOptionId(option) === pinnedOptionId)
     : -1
@@ -53,13 +55,13 @@ export function useNetworkSafeTabEntrySelection({
       classifyExplicitUrl(query.trim(), t)?.kind !== 'explicit-url') ||
       rankedClassification?.kind === 'search' ||
       rankedClassification?.kind === 'host-url')
+  const fileRankingSettled =
+    fileIndexReady ||
+    fileIndexFailed ||
+    (rankedClassification?.kind === 'search' &&
+      isUnambiguousSearchQuery(rankedClassification.query))
   // Hold network Enter until scanning and lazy domain parsing settle (and fail closed if the parser failed to load).
-  const networkRankingSettled =
-    !domainParserUnready &&
-    (fileIndexReady ||
-      fileIndexFailed ||
-      (rankedClassification?.kind === 'search' &&
-        isUnambiguousSearchQuery(rankedClassification.query)))
+  const networkRankingSettled = !domainParserUnready && fileRankingSettled
   const rankingKey = `${menuOpen}:${query}`
   const hasRankedOption = rankedOption !== undefined
   // Do not arm network Enter after reindexing replaces a file ranking; require fresh typing to establish intent.
@@ -69,18 +71,37 @@ export function useNetworkSafeTabEntrySelection({
       blockedNetworkRankingRef.current = rankingKey
     }
   }, [fileIndexReady, hasRankedOption, rankedNetworkAction, rankingKey])
-  const networkActionAllowed =
-    networkRankingSettled && blockedNetworkRankingRef.current !== rankingKey
+  const notBlockedByFileRanking = blockedNetworkRankingRef.current !== rankingKey
+  const networkActionAllowed = networkRankingSettled && notBlockedByFileRanking
+  const nonExactFallbackOnDomainFailure =
+    !forcedSearch &&
+    domainReadiness === 'failed' &&
+    !(
+      rankedClassification?.kind === 'existing-file' &&
+      (rankedClassification.matchKind === 'exact-path' ||
+        rankedClassification.matchKind === 'exact-basename')
+    )
   const activeSelectedIndex = missingPinnedAgent
     ? null
     : pinnedOptionIndex >= 0
       ? pinnedOptionIndex
-      : activeOptions.length === 0 || (rankedNetworkAction && !networkActionAllowed)
+      : activeOptions.length === 0 ||
+          (rankedNetworkAction && !networkActionAllowed) ||
+          nonExactFallbackOnDomainFailure
         ? null
         : 0
+  const blockedOnlyByDomainParser =
+    !forcedSearch &&
+    !missingPinnedAgent &&
+    pinnedOptionIndex < 0 &&
+    domainReadiness === 'loading' &&
+    fileIndexReady &&
+    notBlockedByFileRanking &&
+    (activeOptions.length === 0 || rankedNetworkAction)
   return {
     activeSelectedIndex,
     selectedActiveOption:
-      activeSelectedIndex === null ? undefined : activeOptions[activeSelectedIndex]
+      activeSelectedIndex === null ? undefined : activeOptions[activeSelectedIndex],
+    blockedOnlyByDomainParser
   }
 }

@@ -67,10 +67,13 @@ export async function activateInstalledOrcad(
   const notActivated = (
     code: string,
     reason: string,
-    extra: { startCheckFailed?: true; forceable?: true } = {}
+    extra: { startCheckFailed?: true; forceable?: true; liveTerminals?: number } = {}
   ): Outcome => ({ outcome: 'installed-not-activated', fullVersion, code, reason, ...extra })
   const deferred = (defer: Extract<OrcadUpdatePlan, { action: 'defer' }>): Outcome =>
-    notActivated(defer.code, defer.reason, defer.forceable ? { forceable: true } : {})
+    notActivated(defer.code, defer.reason, {
+      ...(defer.forceable ? { forceable: true as const } : {}),
+      ...(defer.liveTerminals !== undefined ? { liveTerminals: defer.liveTerminals } : {})
+    })
   const record = await readOrcadActivationRecord(options)
   const planFor = orcadUpdatePlanner(record, fullVersion, options.force)
   const census = censusForLockedRecord(options, record)
@@ -234,11 +237,14 @@ export async function activateInstalledOrcad(
   transaction = withOrcadActivationSnapshot(transaction, captured.state, now())
   await writeOrcadActivationTransaction(options, transaction)
 
-  const { verdict, launchError } = await launchAndJudgeOrcadSlot(options, {
-    remoteInstallDir: remoteDir,
-    fullVersion,
-    buildHash: candidateBuildHash
-  })
+  const { verdict, launchError, launchOwnership, launchSpawnedPid } = await launchAndJudgeOrcadSlot(
+    options,
+    {
+      remoteInstallDir: remoteDir,
+      fullVersion,
+      buildHash: candidateBuildHash
+    }
+  )
   if (verdict.decision === 'reject') {
     const [code, reason] =
       launchError === undefined
@@ -253,7 +259,9 @@ export async function activateInstalledOrcad(
       transactionStartedAt: transaction.startedAt,
       incumbent,
       restoreState: transaction.snapshot,
-      leaveIncumbentStopped: leaveStopped
+      leaveIncumbentStopped: leaveStopped,
+      launchOwnership,
+      launchSpawnedPid
     })
     const located =
       `${reason} Candidate stderr is at ` +
