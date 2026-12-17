@@ -73,6 +73,9 @@ export function countIo() {
     }
   }
   spy('fs', fs, ...FS_SYNC)
+  if (typeof fs.realpathSync.native === 'function') {
+    spy('fs', fs.realpathSync, 'native')
+  }
   spy('fs', files, ...FS_PROMISES)
   syncBuiltinESMExports()
   return {

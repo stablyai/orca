@@ -11,6 +11,7 @@ import { ClaudeStructuredSessionAdapter } from '../../../claude/structured/claud
 import { JournalSqlReaderPool } from '../../agent-session-journal/journal-sql-reader-pool'
 import { scaleRecord } from '../../../runtime/agent-session/records/agent-session-scale.test-fixture'
 import { seedTestAgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
+import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import {
@@ -130,6 +131,7 @@ async function seedWarmIdleClaudeChat(size: number, io: ReturnType<typeof countI
 
 it('focusing a warm idle Claude chat does zero fs, RPC, or SQLite reads at N and 10N saved chats and turns (#69798)', async () => {
   const io = countIo()
+  io.spy('rpc', RpcDispatcher.prototype, 'dispatch')
   io.spy('sql', SyncDatabase.prototype, 'prepare', 'exec')
   io.spy('sql', JournalSqlReaderPool.prototype, 'point', 'database', 'domainHistoryFrame')
   try {

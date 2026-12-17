@@ -20,6 +20,7 @@ import {
   openTestAgentSessionRecordStore
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { seedTestAgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
+import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import {
@@ -130,11 +131,22 @@ async function seedCodexOpen(
     .mockImplementation(io.wrap('sql', async () => ({ status: 'absent' as const })))
   const managedSpy = vi.spyOn(homes, 'resolveOrcaManagedCodexHomePath').mockReturnValue(codexHome)
   const systemSpy = vi.spyOn(homes, 'getSystemCodexHomePath').mockReturnValue(codexHome)
+  const statusPublished = Promise.withResolvers<void>()
+  const unsubStatus = host.subscribeStatus({
+    id: 'open-chat-status',
+    emit: (event) => {
+      if (event.type === 'status' && event.session.sessionId === saved.sessionId) {
+        statusPublished.resolve()
+      }
+    }
+  })
 
   return {
     host,
     sessionId: saved.sessionId,
+    statusPublished: statusPublished.promise,
     cleanup: async () => {
+      unsubStatus()
       readSpy.mockRestore()
       managedSpy.mockRestore()
       systemSpy.mockRestore()
@@ -147,6 +159,7 @@ async function seedCodexOpen(
 
 function openIo() {
   const io = countIo()
+  io.spy('rpc', RpcDispatcher.prototype, 'dispatch')
   io.spy('sql', SyncDatabase.prototype, 'prepare', 'exec')
   io.spy('sql', JournalSqlReaderPool.prototype, 'point', 'database', 'domainHistoryFrame')
   return io
@@ -158,9 +171,10 @@ it('opening an idle Codex chat does zero filesystem reads at N and 10N dated ses
   try {
     await expectIoAtScale(
       (size) => seedCodexOpen(size, false, io),
-      async ({ host, sessionId }) => {
+      async ({ host, sessionId, statusPublished }) => {
         const revealed = await host.revealSession(sessionId)
         expect(revealed.readable).toBe(true)
+        await statusPublished
         await vi.advanceTimersByTimeAsync(500)
       },
       { n: 10, ceiling: { fs: 0, rpc: 0, sql: 8 }, io, cleanup: (s) => s.cleanup() }
@@ -176,11 +190,12 @@ it('opening a Codex chat with a gone running turn does zero filesystem reads at 
   try {
     await expectIoAtScale(
       (size) => seedCodexOpen(size, true, io),
-      async ({ host, sessionId }) => {
+      async ({ host, sessionId, statusPublished }) => {
         const revealed = await host.revealSession(sessionId)
         expect(revealed.readable).toBe(true)
+        await statusPublished
       },
-      { n: 10, ceiling: { fs: 0, rpc: 0, sql: 9 }, io, cleanup: (s) => s.cleanup() }
+      { n: 10, ceiling: { fs: 0, rpc: 0, sql: 10 }, io, cleanup: (s) => s.cleanup() }
     )
   } finally {
     io.restore()
