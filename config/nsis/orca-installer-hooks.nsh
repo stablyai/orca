@@ -117,7 +117,55 @@
   Pop $R0
 !macroend
 
+; Electron checks icudtl.dat before Orca's runtime ACL repair can run (#71886).
+!macro ORCA_REPAIR_PACKAGE_ACCESS
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  ; /D can point at an unrelated directory. Only repair a dedicated, non-junction app folder.
+  ${GetFileName} "$INSTDIR" $0
+  ${if} $0 != "${APP_FILENAME}"
+    Goto orca_package_access_done
+  ${endIf}
+  System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR") i .r0'
+  IntOp $0 $0 & 0x400 ; FILE_ATTRIBUTE_REPARSE_POINT
+  ${if} $0 != 0
+    Goto orca_package_access_done
+  ${endIf}
+  StrCpy $0 "$INSTDIR\icudtl.dat"
+  System::Call 'advapi32::GetNamedSecurityInfoW(w r0, i 1, i 4, p 0, p 0, *p .r1, p 0, *p .r0) i .r2'
+  ${if} $2 == 0
+    System::Call 'advapi32::ConvertSecurityDescriptorToStringSecurityDescriptorW(p r0, i 1, i 4, *p .r1, p 0) i .r2'
+    System::Call 'kernel32::LocalFree(p r0)'
+    ${if} $2 != 0
+      ; Match package SIDs in the full DACL. SDDL spells ALL APPLICATION PACKAGES as AC.
+      System::Call 'shlwapi::StrStrW(p r1, w ";;;S-1-15-2-") p .r0'
+      System::Call 'shlwapi::StrStrW(p r1, w ";;;AC)") p .r2'
+      System::Call 'shlwapi::StrStrW(p r1, w ";;;S-1-15-2-2)") p .r3'
+      System::Call 'shlwapi::StrStrW(p r1, w "D:P") p .r4' ; Protected files cannot inherit the repair.
+      System::Call 'kernel32::LocalFree(p r1)'
+      ${if} $0 != 0
+      ${andIf} $2 == 0
+      ${andIf} $3 == 0
+      ${andIf} $4 == 0
+        ; The sandbox also reads DLLs. Match the runtime repair's inheritable restricted-package grant.
+        nsExec::Exec '"$SYSDIR\icacls.exe" "$INSTDIR" /grant *S-1-15-2-2:(OI)(CI)(RX) /Q'
+        Pop $0 ; Best effort. Never abort installation on a permissions error.
+      ${endIf}
+    ${endIf}
+  ${endIf}
+orca_package_access_done:
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+!macroend
+
 !macro customInstall
+  !insertmacro ORCA_REPAIR_PACKAGE_ACCESS
   !insertmacro ORCA_REGISTER_DOCUMENT_PROGID "${MARKDOWN_PROGID}" "Markdown Document"
   !insertmacro ORCA_REGISTER_DOCUMENT_PROGID "${TABULAR_PROGID}" "Tabular Document"
   !insertmacro ORCA_REGISTER_DOCUMENT_OPEN_WITH ".md" "${MARKDOWN_PROGID}"
