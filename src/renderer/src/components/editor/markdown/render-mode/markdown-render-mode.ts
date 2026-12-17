@@ -1,6 +1,6 @@
 import type { MarkdownViewMode } from '@/store/slices/editor/types/open-file'
 
-export type MarkdownRenderMode = 'source' | 'rich-editor' | 'preview'
+export type MarkdownRenderMode = 'source' | 'rich-editor' | 'preview' | 'split'
 
 export type MarkdownRenderState = {
   renderMode: MarkdownRenderMode
@@ -18,6 +18,11 @@ export function getMarkdownRenderMode({
 }): MarkdownRenderMode {
   if (viewMode === 'source') {
     return 'source'
+  }
+
+  // Split keeps source editable beside a read-only preview, so unsupported syntax and size cannot corrupt it.
+  if (viewMode === 'split') {
+    return 'split'
   }
 
   // Explicit preview stays rendered even when rich editing is unsafe.

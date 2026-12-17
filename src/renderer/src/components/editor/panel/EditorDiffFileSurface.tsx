@@ -1,6 +1,6 @@
 import { DiffTooLargeNotice } from '../diff/large-files/DiffTooLargeNotice'
 import { useTranslate } from '@/i18n/use-translate'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
 import { getDiffContentSignature } from '../diff/sections/diff-content-signature'
 import { DiffViewer, ImageDiffViewer, MarkdownPreview } from '../editor-lazy-views'
@@ -35,7 +35,7 @@ export function EditorDiffFileSurface({
   sideBySide: boolean
   viewStateScopeId: string
   diffViewStateKey: string
-  mdViewMode: 'source' | 'preview' | 'rich'
+  mdViewMode: MarkdownViewMode
   isMarkdown: boolean
   showMarkdownTableOfContents: boolean
   onCloseMarkdownTableOfContents: () => void
