@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import {
   canPollKimi,
   emptyKimiBalance as empty,
-  type KimiReplaceArgs,
   type KimiReplaceResult,
   type KimiBalance,
   type KimiRefreshArgs,
@@ -272,17 +271,17 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
         }
         return state
       }),
-    replace: (...[key, revision]: KimiReplaceArgs): Promise<KimiReplaceResult> =>
+    replace: (key: string | null, revision: number): Promise<KimiReplaceResult> =>
       ordered(async () => {
-        if (key === null) {
-          if (revision === state.preferenceRevision) {
-            await currentKey()
-          }
-          if (revision !== state.preferenceRevision) {
-            return { ...state, removalSkipped: 'stale' as const }
-          }
-        } else if (typeof key !== 'string' || !/^[!-~]{1,4096}$/.test(key.trim())) {
+        if (key !== null && (typeof key !== 'string' || !/^[!-~]{1,4096}$/.test(key.trim()))) {
           throw new Error('Invalid API key')
+        }
+        // An explicit replacement may recover an unreadable vault. Preserve its hidden state.
+        if (revision === state.preferenceRevision && (key === null || state.error !== 'storage')) {
+          await currentKey()
+        }
+        if (revision !== state.preferenceRevision) {
+          return { ...state, changeSkipped: 'stale' as const }
         }
         const requested = key ? createHash('sha256').update(key.trim()).digest('hex') : null
         try {

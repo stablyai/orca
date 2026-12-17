@@ -41,7 +41,20 @@ export function KimiAccountsSection() {
     }
     await runWithFinally(action, () => setSaving(false)).catch(() => setFailure('failed'))
   }
+  function changeKey(key: string | null) {
+    if (!api || !balance) {
+      return
+    }
+    const revision = balance.preferenceRevision
+    void update(async () => {
+      const result = await api.replace(key, revision)
+      if (result.changeSkipped === 'stale') {
+        setFailure('stale')
+      }
+    }, true)
+  }
   const configured = balance?.configured === true
+  const mayHaveKey = configured || balance?.error === 'storage'
   const pendingAutomatic = balance?.pendingAutomatic
   const pendingVisibility = balance?.pendingVisibility
   const unconfirmed = balance?.keySaveUnconfirmed
@@ -62,7 +75,7 @@ export function KimiAccountsSection() {
       id="accounts-kimi-api"
       name="Kimi API"
       usageOnly
-      configured={configured || balance?.error === 'storage'}
+      configured={mayHaveKey}
       limits={configured && limits.prepaidBalance ? limits : undefined}
       title={
         <span className="flex items-center gap-2">
@@ -92,7 +105,7 @@ export function KimiAccountsSection() {
             size="xs"
             className="shrink-0"
             variant="outline"
-            disabled={busy || !canRefreshKimi(balance)}
+            disabled={busy || !canRefreshKimi(balance ?? null)}
             onClick={() => {
               setFailure(null)
               void manual.refresh()
@@ -107,7 +120,9 @@ export function KimiAccountsSection() {
             {t('auto.components.settings.DeepSeekAccountsSection.keyTitle', 'API key')}
           </Label>
           <Badge variant={configured ? 'secondary' : 'outline'}>
-            {balance?.error === 'storage' ? (
+            {balance === undefined ? (
+              t('kimiApi.checking', 'Checking key status…')
+            ) : !balance || balance.error === 'storage' ? (
               t('kimiApi.unavailable', 'Storage unavailable')
             ) : unconfirmed ? (
               t('kimiApi.unverified', 'Save unconfirmed')
@@ -144,25 +159,13 @@ export function KimiAccountsSection() {
           />
           <Button
             size="xs"
-            disabled={busy || !draft.trim()}
-            onClick={() => void update(() => api.replace(draft), true)}
+            disabled={busy || !balance || !draft.trim()}
+            onClick={() => changeKey(draft)}
           >
-            {configured ? t('kimiApi.replace', 'Replace') : t('kimiApi.save', 'Save')}
+            {mayHaveKey ? t('kimiApi.replace', 'Replace') : t('kimiApi.save', 'Save')}
           </Button>
-          {(configured || balance?.error === 'storage') && (
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={busy}
-              onClick={() =>
-                void update(async () => {
-                  const result = await api.replace(null, balance.preferenceRevision)
-                  if (result.removalSkipped === 'stale') {
-                    setFailure('stale')
-                  }
-                }, true)
-              }
-            >
+          {mayHaveKey && (
+            <Button size="xs" variant="ghost" disabled={busy} onClick={() => changeKey(null)}>
               {t('kimiApi.remove', 'Remove local key')}
             </Button>
           )}
@@ -176,8 +179,8 @@ export function KimiAccountsSection() {
           <p role="alert" className="text-destructive">
             {failure === 'stale'
               ? t(
-                  'kimiApi.removalSkipped',
-                  'Settings changed. This removal was skipped. Check the current status before retrying.'
+                  'kimiApi.changeSkipped',
+                  'Settings changed. The key change was skipped. Check the current status before retrying.'
                 )
               : t('kimiApi.failed', 'Change failed. Check the key and OS keychain.')}
           </p>

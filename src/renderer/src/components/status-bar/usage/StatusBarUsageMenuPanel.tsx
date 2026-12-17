@@ -42,6 +42,7 @@ export function StatusBarUsageMenuPanel({
         kimiBalance && (
           <KimiMenu
             balance={kimiBalance}
+            manual={controller.kimiRefresh}
             mode={statusBarUsageMode}
             display={usagePercentageDisplay}
           />

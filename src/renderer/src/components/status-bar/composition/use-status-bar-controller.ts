@@ -1,6 +1,6 @@
 import { useKimiMeter } from '../usage/use-kimi-balance'
-import { runWithFinally } from '@/lib/run-with-finally'
-import { useEffect, useRef, useState } from 'react'
+import { useUsageRefresh } from './use-usage-refresh'
+import { useEffect, useState } from 'react'
 import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-hint'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -67,16 +67,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   // Why: pet segment is driven purely by experimentalPet, not statusBarItems, to avoid double-toggling the surface (see design doc).
   const petEnabled = useAppStoreKey('settings', (settings) => settings?.experimentalPet === true)
   const usageEmptyStateDismissed = useAppStoreKey('usageEmptyStateDismissed')
-  const mountedRef = useRef(true)
-  const [isRefreshing, setIsRefreshing] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 })
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
   useEffect(() => {
     if (!menuOpen) {
       return
@@ -90,6 +82,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }, [ensureDetectedAgents])
 
   const hostScope = getUsageOwnerHostScope(remoteOwner)
+  const kimiBalance = useKimiMeter(statusBarVisible && !remoteOwned, usageMachine.pickedHostId)
+  const { isRefreshing, kimiRefresh, refreshAll } = useUsageRefresh(kimiBalance)
   const { handleRefreshProvider, isProviderRefreshing: isProviderRefreshInFlight } =
     useProviderUsageRefresh({
       canRefresh: hostScope !== null,
@@ -98,7 +92,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       refreshLocal: appStoreActions.refreshProviderUsage
     })
 
-  const kimiBalance = useKimiMeter(statusBarVisible && !remoteOwned, usageMachine.pickedHostId)
   if (!statusBarVisible) {
     return null
   }
@@ -211,28 +204,17 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       rosterProviders.find((entry) => entry.provider === provider)?.status
     )
   const handleRefresh = async (): Promise<void> => {
-    if (isRefreshing || !hostScope) {
+    if (!hostScope) {
       return
     }
     const displayedAccounts = (['claude', 'codex'] as const).filter((provider) =>
       provider === 'claude' ? showClaude : showCodex
     )
-    setIsRefreshing(true)
-    await runWithFinally(
-      () =>
-        Promise.all([
-          kimiBalance &&
-            window.api.kimiApi
-              ?.refresh('shared', kimiBalance.preferenceRevision)
-              .catch(() => undefined),
-          (refreshRemote ?? appStoreActions.refreshRateLimits)(displayedAccounts),
-          refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
-        ]),
-      () => {
-        if (mountedRef.current) {
-          setIsRefreshing(false)
-        }
-      }
+    await refreshAll(() =>
+      Promise.all([
+        (refreshRemote ?? appStoreActions.refreshRateLimits)(displayedAccounts),
+        refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
+      ])
     )
   }
   const handleUsageDetails = (): void => {
@@ -274,6 +256,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   return {
     anyFetching,
     kimiBalance,
+    kimiRefresh,
     anyVisible,
     canSignInFromUsageRow,
     detectedAgentIds,

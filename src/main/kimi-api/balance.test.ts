@@ -79,7 +79,7 @@ describe('Kimi mainland account balance', () => {
       expect(JSON.stringify(result)).not.toContain(marker)
     }
     expect(calls).toBe(6)
-    expect((await service.replace('second')).entry).toBeNull()
+    expect((await changeKey(service, 'second')).entry).toBeNull()
     expect((await manualRefresh(service)).entry).toBeNull()
   })
   it.each(['second', null])('drops late results after replace or removal (%s)', async (next) => {
@@ -109,7 +109,7 @@ describe('Kimi mainland account balance', () => {
     })
     const first = manualRefresh(service)
     await started.promise
-    await service.replace('second')
+    await changeKey(service, 'second')
     expect((await manualRefresh(service)).entry?.total).toBe(123)
     late.resolve(Response.json(sample()))
     await first
@@ -129,7 +129,7 @@ describe('Kimi mainland account balance', () => {
     vault.replace = async () => {
       throw new Error(marker)
     }
-    expect(await service.replace('third')).toMatchObject({
+    expect(await changeKey(service, 'third')).toMatchObject({
       keyChangeError: 'different',
       configured: true
     })
@@ -150,7 +150,7 @@ it('restores explicit opt-in across restarts without restoring a balance or shar
   await setAutomatic(restored, false)
   expect((await restart().read()).automatic).toBe(false)
   await setAutomatic(restored, true)
-  await restored.replace('next')
+  await changeKey(restored, 'next')
   expect((await restart().read()).automatic).toBe(false)
   await setAutomatic(restored, true)
   await changeKey(restored, null)
@@ -294,7 +294,7 @@ it('honors Retry-After by key across resets, failed changes, removal and switchi
     )
     const limited = { error: 'limited', retryAt: 1_120_000 }
     expect(await manualRefresh(service)).toMatchObject(limited)
-    expect(await service.replace(` ${marker} `)).toMatchObject(limited)
+    expect(await changeKey(service, ` ${marker} `)).toMatchObject(limited)
     expect(await manualRefresh(service)).toMatchObject(limited)
     const writes = vi.spyOn(vault, 'replace')
     for (const next of ['other', null]) {
@@ -302,10 +302,10 @@ it('honors Retry-After by key across resets, failed changes, removal and switchi
       expect((await changeKey(service, next)).keyChangeError).toBe('different')
       expect(await manualRefresh(service)).toMatchObject(limited)
     }
-    await service.replace('other')
+    await changeKey(service, 'other')
     expect((await manualRefresh(service)).entry?.total).toBe(42.5)
     await changeKey(service, null)
-    await service.replace(marker)
+    await changeKey(service, marker)
     await setAutomatic(service, true)
     clock.mockReturnValue(1_119_999)
     expect(await service.refresh(false)).toMatchObject(limited)
@@ -340,7 +340,7 @@ it('rejects an old opt-in retry even after another reader has already observed t
 it('rejects a stale toggle after replacing even the same key and after a newer preference wins', async () => {
   const { service, vault } = setup(async () => Response.json(sample()))
   const old = await service.read()
-  const replaced = service.replace(marker)
+  const replaced = service.replace(marker, old.preferenceRevision)
   const toggle = service.automatic(true, old.preferenceRevision)
   const fresh = await replaced
   await expect(toggle).rejects.toThrow('out of date')
@@ -439,14 +439,14 @@ it('keeps the longer deadline when an older response arrives late without leakin
   })
   const first = manualRefresh(service)
   await started.promise
-  await service.replace(marker)
+  await changeKey(service, marker)
   const limited = await manualRefresh(service)
   late.resolve(new Response(null, { status: 429, headers: { 'Retry-After': '1' } }))
   await first
   expect((await service.read()).retryAt).toBe(limited.retryAt)
-  await service.replace('other')
+  await changeKey(service, 'other')
   expect(await manualRefresh(service)).toMatchObject({ entry: { total: 42.5 }, retryAt: null })
-  expect((await service.replace(marker)).retryAt).toBe(limited.retryAt)
+  expect((await changeKey(service, marker)).retryAt).toBe(limited.retryAt)
 })
 
 it('pauses before a queued automatic refresh can recover from a concurrent failed read', async () => {
@@ -491,7 +491,7 @@ it.each([200, 429])(
     })
     const first = manualRefresh(service)
     await started.promise
-    await service.replace(marker)
+    await changeKey(service, marker)
     const second = manualRefresh(service)
     await new Promise<void>((resolve) => setImmediate(resolve))
     older.resolve(new Response(null, { status: 429, headers: { 'Retry-After': '120' } }))
@@ -592,7 +592,7 @@ it.each([true, false])(
       }
       throw new Error('Directory sync failed')
     })
-    const result = await service.replace('new-secret')
+    const result = await changeKey(service, 'new-secret')
     expect(result.keyChangeError).toBe(unavailable ? 'unknown' : 'unconfirmed')
     expect(JSON.stringify(result)).not.toContain('new-secret')
     const recovered = await service.read()
@@ -603,7 +603,7 @@ it.each([true, false])(
     })
     expect((await service.refresh(true, old.preferenceRevision)).entry).toBeNull()
     expect((await manualRefresh(service)).keyChangeError).toBe('unconfirmed')
-    expect((await service.replace('new-secret')).keyChangeError).toBeUndefined()
+    expect((await changeKey(service, 'new-secret')).keyChangeError).toBeUndefined()
   }
 )
 
@@ -611,7 +611,7 @@ it('reports when no key can be found after a failed save', async () => {
   const { service, vault } = setup(async () => Response.json(sample()))
   await changeKey(service, null)
   vi.spyOn(vault, 'replace').mockRejectedValueOnce(new Error(marker))
-  expect(await service.replace('new-secret')).toMatchObject({
+  expect(await changeKey(service, 'new-secret')).toMatchObject({
     configured: false,
     keyChangeError: 'absent'
   })
@@ -624,7 +624,7 @@ it('never sends a manual query for a replacement from an older snapshot', async 
     return Response.json(sample())
   })
   const old = await manualRefresh(service)
-  const mutation = service.replace('second')
+  const mutation = service.replace('second', old.preferenceRevision)
   const stale = service.refresh(true, old.preferenceRevision)
   const second = await mutation
   expect(await stale).toMatchObject({ entry: null, refreshSkipped: 'stale' })
@@ -675,10 +675,10 @@ it('drops old visibility on removal and ignores the legacy hint when no key rema
   await service.visibility(true, hidden.preferenceRevision)
   await changeKey(service, null)
   expect((await service.read('legacy-hidden')).hidden).toBe(false)
-  const next = await service.replace('second')
+  const next = await changeKey(service, 'second')
   expect(next.hidden).toBe(false)
   await service.visibility(false, next.preferenceRevision)
-  expect((await service.replace('third')).hidden).toBe(true)
+  expect((await changeKey(service, 'third')).hidden).toBe(true)
   expect((await changeKey(service, null)).hidden).toBe(false)
   expect((await restart().read('legacy-hidden')).hidden).toBe(false)
 })
@@ -687,7 +687,12 @@ it('keeps a replacement private when the original visibility cannot be read', as
   const { service, vault } = setup(async () => Response.json(sample()))
   vi.spyOn(vault, 'read').mockRejectedValueOnce(new Error(marker))
   await service.read('legacy-hidden')
-  expect(await service.replace('second')).toMatchObject({ hidden: true, automatic: false })
+  const unavailable = await service.read('snapshot')
+  expect(await service.replace('second', unavailable.preferenceRevision)).toMatchObject({
+    hidden: true,
+    automatic: false,
+    configured: true
+  })
 })
 
 it.each([true, false])(
@@ -732,7 +737,12 @@ it('preserves a pending hide on replacement if the directory sync and readback b
     'Secure storage failed'
   )
   expect((await service.read('snapshot')).error).toBe('storage')
-  expect(await service.replace('second')).toMatchObject({ hidden: true, automatic: false })
+  const unavailable = await service.read('snapshot')
+  expect(await service.replace('second', unavailable.preferenceRevision)).toMatchObject({
+    hidden: true,
+    automatic: false,
+    configured: true
+  })
   expect(await vault.read()).toEqual({ key: 'second', hidden: true, automatic: false })
 })
 
@@ -777,7 +787,7 @@ it('never makes the first query from shared refresh, even after restart or key r
   await service.visibility(true, hidden.preferenceRevision)
   const restored = restart()
   await restored.refresh('shared', (await restored.read()).preferenceRevision)
-  const next = await service.replace('second')
+  const next = await changeKey(service, 'second')
   await service.refresh('shared', next.preferenceRevision)
   expect(queries).toBe(2)
 })
@@ -800,8 +810,8 @@ it('keeps a key-change warning after consecutive failures until the active key i
       throw new Error('Directory sync failed')
     })
     .mockRejectedValueOnce(new Error(marker))
-  expect((await service.replace('second')).keyChangeError).toBe('unconfirmed')
-  expect(await service.replace('third')).toMatchObject({
+  expect((await changeKey(service, 'second')).keyChangeError).toBe('unconfirmed')
+  expect(await changeKey(service, 'third')).toMatchObject({
     keyChangeError: 'different',
     keySaveUnconfirmed: true
   })
@@ -814,5 +824,5 @@ it('keeps a key-change warning after consecutive failures until the active key i
     keySaveUnconfirmed: false
   })
   expect((await vault.read())?.key).toBe('second')
-  expect((await service.replace('second')).keyChangeError).toBeUndefined()
+  expect((await changeKey(service, 'second')).keyChangeError).toBeUndefined()
 })

@@ -33,9 +33,7 @@ export async function changeKey(
   service: ReturnType<typeof createBalanceService>,
   next: string | null
 ) {
-  return next === null
-    ? service.replace(null, (await service.read()).preferenceRevision)
-    : service.replace(next)
+  return service.replace(next, (await service.read()).preferenceRevision)
 }
 
 export async function manualRefresh(service: ReturnType<typeof createBalanceService>) {

@@ -38,19 +38,19 @@ function subscribeToBalance(
   readBalance: KimiDesktopApi['read'],
   onChange: KimiDesktopApi['onChange'],
   refresh: KimiDesktopApi['refresh'],
-  setSnapshot: (balance: KimiBalance | null) => void
+  setSnapshot: (balance: KimiBalance | null | undefined) => void
 ) {
   let generation = 0
   let reading = false
-  let mode: 'storage' | 'automatic' | null = null
+  let mode: 'recovery' | 'automatic' | null = null
   let stop: (() => void) | undefined
 
   function tick() {
     if (reading) {
       return
     }
-    if (mode === 'storage') {
-      // Skip the synchronous tick during installation: we just read the vault.
+    if (mode === 'recovery') {
+      // Wait for the next visible tick instead of retrying a failed IPC immediately.
       if (stop) {
         read()
       }
@@ -65,7 +65,8 @@ function subscribeToBalance(
   }
   function update(value: KimiBalance | null) {
     setSnapshot(value)
-    const next = value?.error === 'storage' ? 'storage' : canPollKimi(value) ? 'automatic' : null
+    const next =
+      !value || value.error === 'storage' ? 'recovery' : canPollKimi(value) ? 'automatic' : null
     if (mode === next) {
       return
     }
@@ -95,7 +96,7 @@ function subscribeToBalance(
     generation++
     stop?.()
     unsubscribe()
-    setSnapshot(null)
+    setSnapshot(undefined)
   }
 }
 
@@ -104,7 +105,8 @@ export function useKimiBalance(local: boolean) {
   const readBalance = api?.read
   const onChange = api?.onChange
   const refresh = api?.refresh
-  const [snapshot, setSnapshot] = useState<KimiBalance | null>(null)
+  // Undefined is the initial read in progress. Null means IPC failed.
+  const [snapshot, setSnapshot] = useState<KimiBalance | null>()
   useEffect(() => {
     if (!readBalance || !onChange || !refresh) {
       return

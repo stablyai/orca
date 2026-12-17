@@ -16,7 +16,9 @@ it('shares one in-flight refresh and replaces failures with the outcome of each 
         if (revision === 1) {
           await request.promise
         }
-        return revision === 2 ? { refreshSkipped: 'stale' } : { entry: { total: 42.5 } }
+        return revision === 2
+          ? { refreshSkipped: 'stale', preferenceRevision: 3, updatedAt: null }
+          : { entry: { total: 42.5 } }
       }
     }
   })
@@ -57,5 +59,26 @@ it('discards a local failure when a newer balance arrives from another window', 
   rerender({ revision: 1, time: 100 })
   expect(result.current.error).toBeNull()
   rerender({ revision: 2, time: null })
+  expect(result.current.error).toBeNull()
+})
+
+it('retires a skipped refresh notice after a newer balance arrives', async () => {
+  vi.stubGlobal('api', {
+    kimiApi: {
+      refresh: async () => ({
+        refreshSkipped: 'stale',
+        preferenceRevision: 2,
+        updatedAt: 10
+      })
+    }
+  })
+  const { result, rerender } = renderHook(({ revision, time }) => useKimiRefresh(revision, time), {
+    initialProps: { revision: 1, time: 10 }
+  })
+  await act(async () => result.current.refresh())
+  expect(result.current.error).toBe('stale')
+  rerender({ revision: 2, time: 10 })
+  expect(result.current.error).toBe('stale')
+  rerender({ revision: 2, time: 20 })
   expect(result.current.error).toBeNull()
 })

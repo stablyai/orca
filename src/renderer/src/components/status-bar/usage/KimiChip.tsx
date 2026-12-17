@@ -1,7 +1,7 @@
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNow } from '@/lib/window-activity/use-now'
-import { renderUsageFormatTemplate } from './usage-format-template'
+import { renderKimiBalanceTemplate } from './usage-format-template'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
 import type { KimiBalance } from '../../../../../shared/agent-usage/kimi-api'
@@ -35,28 +35,19 @@ export function KimiChip({ balance, footer = false }: { balance: KimiBalance; fo
     : entry
       ? money(entry.total, t)
       : '—'
-  const custom =
+  const formatted =
     footer && !stale && template?.includes('{balance}')
-      ? renderUsageFormatTemplate(template, {
-          balance: amount,
-          provider: 'Kimi API',
-          plan: '',
-          buckets: '',
-          session: '',
-          weekly: '',
-          monthly: ''
-        })
-      : null
-  const formatted = custom && !custom.includes('{') && custom.includes(amount) ? custom : null
+      ? renderKimiBalanceTemplate(template, amount, t)
+      : amount
   return (
     <span
       data-kimi-chip=""
       title={t('kimiApi.title', 'Kimi API')}
-      className="inline-flex items-center gap-[5px] whitespace-nowrap tabular-nums"
+      className="inline-flex items-center gap-[5px] whitespace-pre tabular-nums"
     >
       {footer ? <AgentIcon agent="kimi" size={12} /> : t('kimiApi.title', 'Kimi API')}
       <span className={stale || entry?.total === 0 ? 'text-destructive' : undefined}>
-        {formatted ?? amount}
+        {formatted}
       </span>
       {entry && entry.toppedUp < 0 && (
         <span className="text-destructive">{t('kimiApi.debt', 'Debt')}</span>

@@ -55,14 +55,13 @@ export function canRefreshKimi(balance: KimiBalance | null): boolean {
 export type KimiRefreshResult = KimiBalance & { refreshSkipped?: 'stale' }
 export type KimiRefreshArgs = [manual: false] | [manual: true | 'shared', revision: number]
 
-export type KimiReplaceArgs = [key: string] | [key: null, revision: number]
-export type KimiReplaceResult = KimiBalance & { removalSkipped?: 'stale' }
+export type KimiReplaceResult = KimiBalance & { changeSkipped?: 'stale' }
 
 export type KimiDesktopApi = {
   read: (mode?: 'snapshot' | 'legacy-hidden') => Promise<KimiBalance>
   refresh: (...args: KimiRefreshArgs) => Promise<KimiRefreshResult>
   visibility: (visible: boolean, revision: number) => Promise<KimiBalance>
-  replace: (...args: KimiReplaceArgs) => Promise<KimiReplaceResult>
+  replace: (key: string | null, revision: number) => Promise<KimiReplaceResult>
   automatic: (enabled: boolean, preferenceRevision: number) => Promise<KimiBalance>
   onChange: (listener: () => void) => () => void
 }

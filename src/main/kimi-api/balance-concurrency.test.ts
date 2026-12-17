@@ -100,10 +100,10 @@ it('still honors a response sent before polling was disabled', async () => {
 it('never removes a replacement queued ahead of an old window’s removal', async () => {
   const { service, vault } = setup(async () => Response.json(sample()))
   const old = await service.read()
-  const replacement = service.replace('second')
+  const replacement = service.replace('second', old.preferenceRevision)
   const removal = service.replace(null, old.preferenceRevision)
   const current = await replacement
-  expect(await removal).toMatchObject({ removalSkipped: 'stale', configured: true })
+  expect(await removal).toMatchObject({ changeSkipped: 'stale', configured: true })
   expect((await vault.read())?.key).toBe('second')
   expect(await service.read('snapshot')).toEqual(current)
   expect(await service.replace(null, current.preferenceRevision)).toMatchObject({
@@ -112,13 +112,30 @@ it('never removes a replacement queued ahead of an old window’s removal', asyn
   expect(await vault.read()).toBeNull()
 })
 
-it('checks the vault before removal even without a prior notification', async () => {
+it('does not turn a concurrent first save into an unintentional replacement', async () => {
   const { service, vault } = setup(async () => Response.json(sample()))
-  const old = await service.read()
-  await vault.replace('other')
-  expect((await service.replace(null, old.preferenceRevision)).removalSkipped).toBe('stale')
+  await vault.replace(null)
+  const empty = await service.read()
+  const saved = service.replace('first', empty.preferenceRevision)
+  const stale = service.replace('other', empty.preferenceRevision)
+  const current = await saved
+  expect(await stale).toMatchObject({ configured: true, changeSkipped: 'stale' })
+  expect((await vault.read())?.key).toBe('first')
+  expect(await service.read('snapshot')).toEqual(current)
+  await service.replace('other', current.preferenceRevision)
   expect((await vault.read())?.key).toBe('other')
 })
+
+it.each([null, 'new'])(
+  'checks the vault before changing the key to %s even without a prior notification',
+  async (key) => {
+    const { service, vault } = setup(async () => Response.json(sample()))
+    const old = await service.read()
+    await vault.replace('other')
+    expect((await service.replace(key, old.preferenceRevision)).changeSkipped).toBe('stale')
+    expect((await vault.read())?.key).toBe('other')
+  }
+)
 
 it('allows explicit removal during a persistent keychain outage with a current revision', async () => {
   const { service, vault } = setup(async () => Response.json(sample()))
@@ -126,7 +143,7 @@ it('allows explicit removal during a persistent keychain outage with a current r
   const read = vault.read
   vi.spyOn(vault, 'read').mockRejectedValue(new Error('locked'))
   const stale = await service.replace(null, old.preferenceRevision)
-  expect(stale).toMatchObject({ error: 'storage', removalSkipped: 'stale' })
+  expect(stale).toMatchObject({ error: 'storage', changeSkipped: 'stale' })
   expect((await read())?.key).toBe(marker)
   await service.replace(null, stale.preferenceRevision)
   expect(await read()).toBeNull()

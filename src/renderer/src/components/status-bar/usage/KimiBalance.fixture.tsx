@@ -11,6 +11,7 @@ import type { KimiBalance } from '../../../../../shared/agent-usage/kimi-api'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ProviderDirectory } from '../../settings/accounts/account-provider'
 import { KimiAccountsSection } from '../../settings/accounts/usage/KimiAccountsSection'
+import { useKimiRefresh } from './use-kimi-refresh'
 import { KimiChip } from './KimiChip'
 import { KimiBalanceView, KimiMenu } from './KimiBalanceView'
 import { UsageRosterPanel } from './UsageRosterPanel'
@@ -116,6 +117,11 @@ export const accounts = defineFixture({
   )
 })
 
+function ExampleKimiMenu() {
+  const manual = useKimiRefresh(example.preferenceRevision, example.updatedAt)
+  return <KimiMenu balance={example} manual={manual} mode="verbose" display="used" />
+}
+
 function roster(showApi: boolean) {
   return defineFixture({
     width: 500,
@@ -132,7 +138,7 @@ function roster(showApi: boolean) {
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-[440px]" variant="picker">
             <UsageRosterPanel
-              localBalance={showApi && <KimiMenu balance={example} mode="verbose" display="used" />}
+              localBalance={showApi && <ExampleKimiMenu />}
               providers={[code, deep]}
               display="used"
               statusBarUsageMode="verbose"

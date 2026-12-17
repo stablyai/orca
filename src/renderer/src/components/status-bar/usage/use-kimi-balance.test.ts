@@ -95,3 +95,52 @@ it('uses notifications only for the published snapshot while a hidden tab waits 
   })
   expect(result.current).toEqual(paused)
 })
+
+it.each(['mount', 'snapshot', 'automatic'])(
+  'recovers from a rejected %s IPC by reading the current preference before polling',
+  async (source) => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const changes = new EventTarget()
+    let disconnected = source === 'mount'
+    let balance: KimiBalance =
+      source === 'automatic' ? { ...paused, pendingAutomatic: null } : paused
+    vi.stubGlobal('api', {
+      kimiApi: {
+        read: async () => {
+          if (disconnected) {
+            throw new Error('Offline')
+          }
+          return balance
+        },
+        onChange(listener: () => void) {
+          changes.addEventListener('change', listener)
+          return () => changes.removeEventListener('change', listener)
+        },
+        refresh: async () => {
+          disconnected = true
+          throw new Error('Offline')
+        }
+      }
+    })
+    const { result } = renderHook(() => useKimiBalance(true))
+    expect(result.current).toBeUndefined()
+    await act(async () => {})
+    if (source === 'snapshot') {
+      expect(result.current).toEqual(paused)
+      disconnected = true
+      await act(async () => {
+        changes.dispatchEvent(new Event('change'))
+      })
+    }
+    expect(result.current).toBeNull()
+    await act(async () => {
+      visibility.mockReturnValue('hidden')
+      document.dispatchEvent(new Event('visibilitychange'))
+      disconnected = false
+      balance = { ...paused, preferenceRevision: 3 }
+      visibility.mockReturnValue('visible')
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(result.current).toEqual(balance)
+  }
+)

@@ -49,13 +49,14 @@ export function registerKimiHandlers(ipc: IpcHandleRegistrar) {
   })
   ipc.handle('kimiApi:replace', (event, key: unknown, revision: unknown) => {
     check(event)
-    if (key === null && typeof revision === 'number' && Number.isSafeInteger(revision)) {
-      return service.replace(null, revision)
+    if (
+      (key !== null && typeof key !== 'string') ||
+      typeof revision !== 'number' ||
+      !Number.isSafeInteger(revision)
+    ) {
+      throw new Error('Invalid API key change')
     }
-    if (typeof key !== 'string') {
-      throw new Error('Invalid API key')
-    }
-    return service.replace(key)
+    return service.replace(key, revision)
   })
   for (const action of ['automatic', 'visibility'] as const) {
     ipc.handle(`kimiApi:${action}`, (event, enabled: unknown, revision: unknown) => {

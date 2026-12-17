@@ -38,10 +38,12 @@ export function useKimiPresentation(balance?: KimiBalance | null): ProviderRateL
 
 export function KimiMenu({
   balance,
+  manual,
   mode,
   display
 }: {
   balance: KimiBalance
+  manual: ManualRefresh
   mode: StatusBarUsageMode
   display: UsagePercentageDisplay
 }) {
@@ -49,7 +51,6 @@ export function KimiMenu({
   const name = t('kimiApi.title', 'Kimi API')
   const view = useKimiPresentation(balance)
   const now = useNow(60_000, true)
-  const manual = useKimiRefresh(balance.preferenceRevision, balance.updatedAt)
   const { busy, refresh } = manual
   const stale = useStale(balance)
   const statusLabel = balance.entry

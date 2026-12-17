@@ -1,13 +1,16 @@
 import { useRef, useState } from 'react'
 import { runWithFinally } from '@/lib/run-with-finally'
 
-type Status = 'idle' | 'busy' | 'stale' | { revision: number; updatedAt: number | null }
+type Status =
+  | 'idle'
+  | 'busy'
+  | { kind: 'failed' | 'stale'; revision: number; updatedAt: number | null }
 
 export function useKimiRefresh(revision: number | undefined, updatedAt: number | null = null) {
   const running = useRef(false)
   const [status, setStatus] = useState<Status>('idle')
 
-  async function refresh() {
+  async function run(mode: true | 'shared') {
     if (running.current || revision === undefined) {
       return
     }
@@ -15,28 +18,34 @@ export function useKimiRefresh(revision: number | undefined, updatedAt: number |
     setStatus('busy')
     await runWithFinally(
       async () => {
-        const result = await window.api.kimiApi?.refresh(true, revision)
-        setStatus(
-          !result ? { revision, updatedAt } : result.refreshSkipped === 'stale' ? 'stale' : 'idle'
-        )
+        const result = await window.api.kimiApi?.refresh(mode, revision)
+        if (!result) {
+          setStatus({ kind: 'failed', revision, updatedAt })
+        } else if (result.refreshSkipped === 'stale') {
+          setStatus({
+            kind: 'stale',
+            revision: result.preferenceRevision,
+            updatedAt: result.updatedAt
+          })
+        } else {
+          setStatus('idle')
+        }
       },
       () => {
         running.current = false
       }
-    ).catch(() => setStatus({ revision, updatedAt }))
+    ).catch(() => setStatus({ kind: 'failed', revision, updatedAt }))
   }
 
+  const current =
+    typeof status === 'object' &&
+    revision !== undefined &&
+    (revision < status.revision || (revision === status.revision && updatedAt === status.updatedAt))
   return {
     busy: status === 'busy',
-    error:
-      status === 'stale'
-        ? status
-        : typeof status === 'object' &&
-            status.revision === revision &&
-            status.updatedAt === updatedAt
-          ? ('failed' as const)
-          : null,
-    refresh,
+    error: current ? status.kind : null,
+    refresh: () => run(true),
+    refreshShared: () => (updatedAt === null ? undefined : run('shared')),
     clear: () => setStatus('idle')
   }
 }
