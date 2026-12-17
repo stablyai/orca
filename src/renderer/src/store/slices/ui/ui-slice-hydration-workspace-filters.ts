@@ -10,6 +10,7 @@ import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../../../../../shared/workspac
 import { parsePersistedAutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
 import {
   normalizeActivityGroupBy,
+  normalizeActivityInboxSourceFilter,
   normalizeActivityInboxStatusFilter,
   normalizeThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
@@ -82,6 +83,7 @@ export function hydrateWorkspaceFilters(
     agentsShowSearch: ui.agentsShowSearch !== false,
     agentsReadFilter: normalizeThreadReadFilter(ui.agentsReadFilter),
     agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy),
+    activityInboxSourceFilter: normalizeActivityInboxSourceFilter(ui.activityInboxSourceFilter),
     activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter)
   }
 }

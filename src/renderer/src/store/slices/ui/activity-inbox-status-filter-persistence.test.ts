@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { createUIStore, makePersistedUI } from './ui-slice-test-harness'
 
 afterEach(() => {
@@ -32,4 +33,39 @@ it('falls back to All for a missing or unknown saved status filter', () => {
 
   store.getState().hydratePersistedUI(makePersistedUI({ activityInboxStatusFilter: undefined }))
   expect(store.getState().activityInboxStatusFilter).toBe('all')
+})
+
+it('saves the Activity source filter and restores it on the next launch', () => {
+  const saved: Partial<PersistedUIState> = {}
+  const set = vi.fn(async (patch: Partial<PersistedUIState>) => {
+    Object.assign(saved, patch)
+  })
+  vi.stubGlobal('window', { api: { ui: { set } } })
+
+  const store = createUIStore()
+  store.getState().setActivityInboxSourceFilter('bots')
+
+  const next = createUIStore()
+  next.getState().hydratePersistedUI(makePersistedUI(saved))
+  expect(next.getState().activityInboxSourceFilter).toBe('bots')
+})
+
+it('falls back to All for a missing or unknown saved source filter', () => {
+  vi.stubGlobal('window', { api: { ui: { set: vi.fn().mockResolvedValue(undefined) } } })
+
+  const store = createUIStore()
+  store.getState().setActivityInboxSourceFilter('bots')
+  expect(store.getState().activityInboxSourceFilter).toBe('bots')
+  store.getState().hydratePersistedUI(
+    makePersistedUI({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates a value written by a newer build.
+      activityInboxSourceFilter: 'stale' as never
+    })
+  )
+  expect(store.getState().activityInboxSourceFilter).toBe('all')
+
+  store.getState().setActivityInboxSourceFilter('agents')
+  expect(store.getState().activityInboxSourceFilter).toBe('agents')
+  store.getState().hydratePersistedUI(makePersistedUI({ activityInboxSourceFilter: undefined }))
+  expect(store.getState().activityInboxSourceFilter).toBe('all')
 })
