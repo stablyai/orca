@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import { buildFreshShellViewportSequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
@@ -45,6 +46,7 @@ export type HandoverRustPtyRecord = {
   reportsChildExitStatus: boolean
   startupCommandDeliveredInShellArgs: boolean
   fgPgid?: number
+  cell?: PtyCellSize
   utf8CarryBase64?: string
 }
 
@@ -211,6 +213,7 @@ export function buildHandoverSessionRecord(params: {
 }): HandoverSessionRecord {
   const { meta, output } = params
   const fgPgid = meta.getForegroundProcessGroup()
+  const cell = meta.getCellSize?.()
   const carry = meta.getUtf8Carry()
   return {
     sessionId: params.sessionId,
@@ -224,6 +227,7 @@ export function buildHandoverSessionRecord(params: {
     output,
     rustPty: {
       ptyId: meta.ptyId,
+      ...(cell ? { cell } : {}),
       pid: meta.pid,
       ...(meta.ptsName ? { ptsName: meta.ptsName } : {}),
       hasJob: meta.hasJob,

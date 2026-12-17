@@ -19,10 +19,12 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getComputerCommandTarget } from './computer-command-target'
 import { getComputerWindowTargetFlags } from './computer-action-flags'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 
 export const runComputerWait: CommandHandler = async ({ flags, client, cwd, json }) => {
   const condition = getComputerWaitCondition(flags)
   const timeoutMs = getComputerWaitTimeoutMs(flags)
+  const serverFlag = followUpServerFlag(flags)
   const windowTarget = getComputerWindowTargetFlags(flags)
   if (condition.kind === 'window-title') {
     if (Object.keys(windowTarget).length > 0) {
@@ -32,7 +34,7 @@ export const runComputerWait: CommandHandler = async ({ flags, client, cwd, json
       )
     }
     const app = getRequiredStringFlag(flags, 'app')
-    const result = await waitForComputerWindowTitle(client, condition, app, timeoutMs)
+    const result = await waitForComputerWindowTitle(client, condition, app, timeoutMs, serverFlag)
     printResult(result, json, formatComputerWaitWindows)
     return
   }
@@ -41,7 +43,8 @@ export const runComputerWait: CommandHandler = async ({ flags, client, cwd, json
     client,
     condition,
     { ...target, ...windowTarget },
-    timeoutMs
+    timeoutMs,
+    serverFlag
   )
   printResult(result, json, formatComputerWaitSnapshot)
 }

@@ -74,4 +74,47 @@ describe('buildMarkdownHeadingSections', () => {
       }
     ])
   })
+
+  it('keeps commented headings out of the outline and preserves the surrounding section', () => {
+    const sections = buildMarkdownHeadingSections([
+      '# Release notes',
+      '<!-- Next release',
+      '## Draft features',
+      'Work in progress',
+      '----------------',
+      '-->',
+      '```html',
+      '<!-- literal example',
+      '```',
+      '## Version 1.0'
+    ])
+
+    expect(sections).toEqual([
+      {
+        level: 1,
+        title: 'Release notes',
+        startLine: 1,
+        headingEndLine: 1,
+        endLine: 10,
+        children: [
+          {
+            level: 2,
+            title: 'Version 1.0',
+            startLine: 10,
+            headingEndLine: 10,
+            endLine: 10,
+            children: []
+          }
+        ]
+      }
+    ])
+  })
+
+  it('resumes scanning right after a single-line comment', () => {
+    const sections = buildMarkdownHeadingSections(['<!-- note -->', '# Visible', 'Text'])
+
+    expect(sections).toEqual([
+      { level: 1, title: 'Visible', startLine: 2, headingEndLine: 2, endLine: 3, children: [] }
+    ])
+  })
 })

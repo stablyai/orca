@@ -1,34 +1,39 @@
 import { useRef } from 'react'
+import { toast } from 'sonner'
 import { ChevronLeft, ChevronRight, MessageSquare, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { hasCustomTitleBar, hasMacTrafficLights } from '@/app-shell/chrome/app-window-chrome'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { NativeChatMediaViewerFileActions } from './NativeChatMediaViewerFileActions'
 import type { NativeChatMediaViewerLayout } from './use-native-chat-media-viewer-narrow'
 import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
+import { copyNativeChatNotesText } from './native-chat-notes-copy'
+import { nativeChatNotesWithUnadded } from './use-native-chat-notes-delivery'
 import { nativeChatNoteTimeDigits } from './native-chat-media-notes'
 import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-keys'
-import type { NativeChatNotesConfirm, NativeChatNotesEditor } from './use-native-chat-notes-editor'
+import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
 /** Quiet top bar: title clear of macOS traffic lights, and a single Close button clear of Windows/Linux controls. */
 export function NativeChatMediaViewerTopBar({
   title,
-  noteCount,
+  retryImage,
+  editor,
   onClose
 }: {
   title: string
-  noteCount: number
+  retryImage?: () => void
+  editor: NativeChatNotesEditor
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const isFullScreen = useAppStore((s) => s.isFullScreen)
+  const isFullScreen = useAppStoreKey('isFullScreen')
   const reserveMacTrafficLights = hasMacTrafficLights && !isFullScreen
   const closeLabel =
-    noteCount > 0
+    editor.notes.length > 0
       ? t('components.native-chat.notes.closeAndAdd', 'Close and add notes to message')
       : t('components.native-chat.notes.close', 'Close')
 
@@ -47,6 +52,39 @@ export function NativeChatMediaViewerTopBar({
         {title}
       </div>
       <div className="flex-1" />
+      {retryImage ? (
+        <div
+          role="status"
+          className="pointer-events-auto flex min-w-0 items-center gap-1 text-xs text-media-canvas-foreground"
+        >
+          <span className="truncate">
+            {t('components.native-chat.imageGallery.loadFailed', "Couldn't load {{name}}", {
+              name: title
+            })}
+          </span>
+          <Button type="button" variant="media-tool" size="xs" onClick={retryImage}>
+            {t('common.retry', 'Retry')}
+          </Button>
+          {editor.notes.length > 0 || editor.hasUnadded ? (
+            <Button
+              type="button"
+              variant="media-tool"
+              size="xs"
+              onClick={async () => {
+                if (await copyNativeChatNotesText(title, nativeChatNotesWithUnadded(editor))) {
+                  toast.success(t('components.native-chat.copyMessage.copied', 'Copied'))
+                } else {
+                  toast.error(
+                    t('components.native-chat.notes.notesCopyFailed', 'Couldn’t copy the notes.')
+                  )
+                }
+              }}
+            >
+              {t('components.native-chat.notes.copyNotes', 'Copy notes')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <span className="pointer-events-auto">
         <Button
           type="button"
@@ -145,11 +183,15 @@ export function NativeChatMediaViewerDock({
   )
   const annotateLabel = annotating
     ? t('components.native-chat.notes.done', 'Done')
-    : t('components.native-chat.notes.annotate', 'Annotate')
+    : canAnnotate && notice && !transport
+      ? t('components.native-chat.notes.title', 'Notes')
+      : t('components.native-chat.notes.annotate', 'Annotate')
 
   const dockMargin = aboveSheet ? '0.75rem' : '1rem'
-  const desiredTop =
-    frozenTop !== null ? frozenTop : pictureBottom !== null ? Math.round(pictureBottom + 16) : null
+  const followsPicture = notice === undefined
+  const desiredTop = followsPicture
+    ? (frozenTop ?? (pictureBottom !== null ? Math.round(pictureBottom + 16) : null))
+    : null
   // Dock height is p-1 (0.5rem) + h-7 buttons (1.75rem) + 2px border = 2.25rem + 2px.
   const dockStyle =
     desiredTop !== null
@@ -158,10 +200,7 @@ export function NativeChatMediaViewerDock({
         }
       : undefined
   const zoomClickZoomsIn = panZoom.isFitted || panZoom.zoom < 1 - 1e-3
-  // Held still under the pointer only where the dock follows the picture (an image). A video's
-  // dock (the one with a notice line) stays at the bottom with its taller stack; held, a stage
-  // that shrinks (the notes sheet opening) would leave the stack over the sheet.
-  const followsPicture = notice === undefined
+  // Taller docks with a notice stay bottom-aligned when the notes sheet shrinks the stage.
   const lockDockPosition = (): void => {
     if (frozenTop === null && followsPicture && dockWrapperRef.current) {
       onFreezeTop?.(dockWrapperRef.current.offsetTop)
@@ -320,16 +359,13 @@ export function NativeChatMediaViewerDock({
 export function NativeChatMediaNotesHolder({
   editor,
   layout,
-  onHide,
-  onConfirmed,
-  onEditorClosed
-}: {
-  editor: NativeChatNotesEditor
+  ...panel
+}: Omit<
+  React.ComponentProps<typeof NativeChatMediaNotesPanel>,
+  'timeDigits' | 'narrow' | 'compact'
+> & {
   /** Beside the media, slimmer and flush right beside a video in a mid-width window, or a sheet. */
   layout: NativeChatMediaViewerLayout
-  onHide: () => void
-  onConfirmed: (reason: NativeChatNotesConfirm['reason']) => void
-  onEditorClosed: () => void
 }): React.JSX.Element {
   const narrow = layout === 'sheet'
   const compact = layout === 'compact'
@@ -347,11 +383,9 @@ export function NativeChatMediaNotesHolder({
       <NativeChatMediaNotesPanel
         editor={editor}
         timeDigits={nativeChatNoteTimeDigits(editor.notes)}
+        {...panel}
         narrow={narrow}
         compact={compact}
-        onHide={onHide}
-        onConfirmed={onConfirmed}
-        onEditorClosed={onEditorClosed}
       />
     </div>
   )

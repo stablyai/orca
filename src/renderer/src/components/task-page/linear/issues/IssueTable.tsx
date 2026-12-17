@@ -6,6 +6,7 @@ import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-att
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
+import { LinearIssueDueDate } from './linear-issue-due-date'
 import { LinearStateCell } from './task-page-linear-state-cell'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
@@ -116,19 +117,22 @@ export function TaskPageLinearIssueTable({
               </span>
             </div>
 
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
-                {effectiveLinearDisplayProperties.has('priority') ? (
-                  <LinearPriorityIcon priority={issue.priority} />
-                ) : null}
-                <span className="shrink-0 font-mono text-[11px] text-muted-foreground lg:hidden">
-                  {issue.identifier}
-                </span>
-                <h3 className="min-w-0 truncate text-[13px] font-medium text-foreground">
-                  {issue.title}
-                </h3>
+            <div className="grid min-w-0 items-center gap-x-1.5 gap-y-1 max-lg:@max-md/rail-page:grid-cols-[minmax(0,1fr)_auto]">
+              <div className="flex min-w-0 items-center gap-2 max-lg:@max-md/rail-page:contents">
+                <div className="col-span-full flex min-w-0 items-center gap-2">
+                  {effectiveLinearDisplayProperties.has('priority') ? (
+                    <LinearPriorityIcon priority={issue.priority} />
+                  ) : null}
+                  <span className="shrink-0 font-mono text-[11px] text-muted-foreground lg:hidden">
+                    {issue.identifier}
+                  </span>
+                  <h3 className="min-w-0 truncate text-[13px] font-medium text-foreground">
+                    {issue.title}
+                  </h3>
+                </div>
+                <LinearIssueDueDate dueDate={issue.dueDate} stateType={issue.state.type} />
               </div>
-              <div className="mt-1 flex min-w-0 items-center gap-1.5 lg:!hidden">
+              <div className="col-start-1 row-start-2 flex min-w-0 items-center gap-1.5 lg:!hidden">
                 {effectiveLinearDisplayProperties.has('state') ? (
                   <LinearStateCell
                     issue={issue}

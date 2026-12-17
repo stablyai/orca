@@ -106,9 +106,10 @@ export class PiRpcSession {
         this.optionObservations.prepareState((current) =>
           this.startup.reportOptions(generation, current)
         ),
+      accountDir: resolvedLaunch.env?.PI_CODING_AGENT_DIR,
       settled: (id, outcome) => this.settle(id, outcome),
       accepting: (id, opener) => this.joinedTurns.accepting(id, opener),
-      idle: () => this.dialogs.cancelAll(),
+      idle: () => this.dialogs.cancelAll('turnEnded'),
       claimHistory: () => this.history.claim(),
       showsIdleRow: this.history.showsIdleRow,
       failed: (error) => this.fail(error),
@@ -161,7 +162,7 @@ export class PiRpcSession {
       deps,
       resolvesConfig,
       (state) => {
-        this.lane.apply(this.turns.context.setModel(state.model ?? undefined, Date.now()))
+        this.turns.usage.modelInForce(state.model ?? undefined)
         this.optionObservations.seed(state)
       },
       () => this.failure,
@@ -212,7 +213,7 @@ export class PiRpcSession {
     this.historyCatchUp?.abort()
     this.requestedClose ||= requested
     if (!piSessionKeptForQuit(this)) {
-      this.dialogs.cancelAll()
+      this.dialogs.cancelAll('agentEnded')
     }
     const result = await this.connection.close()
     if (result.killDelivered && result.root !== 'exited') {
@@ -230,10 +231,9 @@ export class PiRpcSession {
       sessionId: this.input.identity.sessionId,
       error
     })
-    if (!this.openedLink) {
-      return
+    if (this.openedLink) {
+      closeFailedPiSession(this, this.deps.logger)
     }
-    closeFailedPiSession(this, this.deps.logger)
   }
 
   drainObservedExit(): Promise<void> {

@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react'
-import { TriangleAlert } from 'lucide-react'
+import { TriangleAlert, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -8,7 +8,8 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogTitle
+  DialogTitle,
+  DialogTrigger
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -22,15 +23,18 @@ import { SourceControlFixSplitButton } from '../panel/source-control-fix-split-b
 
 export type SourceControlRecoveryKind = 'commit' | 'push'
 
-type SourceControlRecoveryNoticeProps = {
+type ErrorMessage = {
   id: string
-  recoveryKind: SourceControlRecoveryKind
   title: string
   detailsTitle: string
   summary: string
   detailText: string
   hasDetails: boolean
   kindLabel: string | null
+}
+
+type SourceControlRecoveryNoticeProps = ErrorMessage & {
+  recoveryKind: SourceControlRecoveryKind
   prompt: string | null
   worktreeId: string | null
   groupId: string | null
@@ -186,7 +190,6 @@ export function SourceControlRecoveryNotice({
   onOpenSourceControlAiSettings,
   onFixWithAI
 }: SourceControlRecoveryNoticeProps): React.JSX.Element {
-  const t = useTranslate()
   const worktreeKey = getRecoveryDialogKey(recoveryKind, worktreeId)
   const [dialogState, setDialogState] = useState<RecoveryDialogState>({
     worktreeKey,
@@ -246,7 +249,66 @@ export function SourceControlRecoveryNotice({
   }
 
   return (
-    <>
+    <SourceControlErrorCard
+      key={worktreeKey}
+      id={id}
+      title={title}
+      detailsTitle={detailsTitle}
+      summary={summary}
+      detailText={detailText}
+      hasDetails={hasDetails}
+      kindLabel={kindLabel}
+      open={dialogOpen}
+      onOpenChange={setDialogOpen}
+      inlineAction={
+        sourceControlAiActionsVisible ? (
+          <SourceControlFixSplitButton
+            {...splitButtonProps}
+            label={copy.inlineFixLabel}
+            variant="secondary"
+            size="xs"
+            iconClassName="size-3"
+          />
+        ) : null
+      }
+      dialogAction={
+        sourceControlAiActionsVisible ? (
+          <SourceControlFixSplitButton
+            {...splitButtonProps}
+            label={copy.dialogFixLabel}
+            variant="default"
+            size="sm"
+            iconClassName="size-4"
+          />
+        ) : null
+      }
+    />
+  )
+}
+
+export function SourceControlErrorCard({
+  id,
+  title,
+  detailsTitle,
+  summary,
+  detailText,
+  hasDetails,
+  kindLabel,
+  inlineAction,
+  dialogAction,
+  onDismiss,
+  open,
+  onOpenChange
+}: ErrorMessage & {
+  inlineAction?: React.ReactNode
+  dialogAction?: React.ReactNode
+  onDismiss?: () => void
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <div
         id={id}
         role="alert"
@@ -266,74 +328,61 @@ export function SourceControlRecoveryNotice({
                   {kindLabel}
                 </span>
               ) : null}
+              {onDismiss ? (
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  className="ml-auto -my-1"
+                  aria-label={t('terminal.paneTopBanner.dismiss', 'Dismiss')}
+                  onClick={onDismiss}
+                >
+                  <X className="size-3.5" />
+                </Button>
+              ) : null}
             </div>
-            <p className="col-start-2 mt-0.5 line-clamp-3 min-w-0 font-mono text-[11px] leading-4 break-words text-muted-foreground [overflow-wrap:anywhere]">
+            <p className="col-start-2 mt-0.5 line-clamp-3 min-w-0 whitespace-pre-line font-mono text-2xs leading-4 break-words text-muted-foreground [overflow-wrap:anywhere]">
               {summary}
             </p>
           </div>
-          <div className="ml-[1.375rem] flex min-w-0 items-center gap-1.5">
-            {sourceControlAiActionsVisible ? (
-              <SourceControlFixSplitButton
-                {...splitButtonProps}
-                label={copy.inlineFixLabel}
-                variant="secondary"
-                size="xs"
-                iconClassName="size-3"
-                primaryClassName="h-6 px-2 text-[11px]"
-                chevronClassName="h-6 px-1.5"
-              />
-            ) : null}
+          <div className="ml-[1.375rem] flex min-w-0 flex-wrap items-center gap-1.5">
+            {inlineAction}
             {hasDetails ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                className="h-6 shrink-0 border-foreground/25 px-2 text-[11px] font-semibold"
-                onClick={() => setDialogOpen(true)}
-              >
-                {t(
-                  'auto.components.right.sidebar.SourceControl.pushRecovery.03d238218c',
-                  'Details'
-                )}
-              </Button>
+              <DialogTrigger asChild>
+                <Button type="button" variant="outline-strong" size="xs">
+                  {t(
+                    'auto.components.right.sidebar.SourceControl.pushRecovery.03d238218c',
+                    'Details'
+                  )}
+                </Button>
+              </DialogTrigger>
             ) : null}
           </div>
         </div>
       </div>
       {hasDetails ? (
-        <Dialog key={worktreeKey} open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogContent className="sm:max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>{detailsTitle}</DialogTitle>
-              <DialogDescription>{summary}</DialogDescription>
-            </DialogHeader>
-            <pre className="max-h-[60vh] overflow-auto rounded-md border border-border bg-muted/40 p-3 font-mono text-xs whitespace-pre-wrap text-foreground scrollbar-sleek">
-              {detailText}
-            </pre>
-            <DialogFooter>
-              {sourceControlAiActionsVisible ? (
-                <SourceControlFixSplitButton
-                  {...splitButtonProps}
-                  label={copy.dialogFixLabel}
-                  variant="default"
-                  size="sm"
-                  iconClassName="size-4"
-                  primaryClassName="rounded-r-none"
-                  chevronClassName="rounded-l-none border-l border-primary-foreground/20 px-2"
-                />
-              ) : null}
-              <DialogClose asChild>
-                <Button type="button" variant="outline" size="sm">
-                  {t(
-                    'auto.components.right.sidebar.SourceControl.pushRecovery.783a808870',
-                    'Close'
-                  )}
-                </Button>
-              </DialogClose>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <DialogContent className="flex max-h-[85vh] min-h-0 flex-col sm:max-w-2xl">
+          <DialogHeader className="shrink-0">
+            <DialogTitle>{detailsTitle}</DialogTitle>
+            <DialogDescription>
+              <span className="line-clamp-2 whitespace-pre-line [overflow-wrap:anywhere]">
+                {summary}
+              </span>
+            </DialogDescription>
+          </DialogHeader>
+          <pre className="min-h-0 max-h-[60vh] overflow-auto [overflow-wrap:anywhere] rounded-md border border-border bg-muted/40 p-3 font-mono text-xs whitespace-pre-wrap text-foreground scrollbar-sleek">
+            {detailText}
+          </pre>
+          <DialogFooter className="shrink-0">
+            {dialogAction}
+            <DialogClose asChild>
+              <Button type="button" variant="outline" size="sm">
+                {t('auto.components.right.sidebar.SourceControl.pushRecovery.783a808870', 'Close')}
+              </Button>
+            </DialogClose>
+          </DialogFooter>
+        </DialogContent>
       ) : null}
-    </>
+    </Dialog>
   )
 }
