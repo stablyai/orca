@@ -24,6 +24,7 @@ import {
 } from './remote-dispatch-records'
 import { getOpenRemoteRunLink, type RemoteRunLinkRow } from './remote-run-links'
 import {
+  acceptRemotePlacement,
   getLiveRemotePlacement,
   getRemotePlacement,
   noteRemoteRunLinkPeerRun,
@@ -51,6 +52,7 @@ export function reserveRemotePlacement(
     link: RemoteRunLinkRow
     taskId: string
     requestKey: string
+    roomOperationId?: string | null
     create?: TaskCreation
     retryOf?: string
     retriesAttemptHere?: boolean
@@ -106,16 +108,16 @@ export function reserveRemotePlacement(
         `INSERT INTO remote_placements (
            task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status,
            dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, creator_handle,
-           creator_turn_source
-         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?)
+           creator_turn_source, room_operation_id
+         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?, ?)
          ON CONFLICT(task_id) DO UPDATE SET
            run_id = excluded.run_id, environment_id = excluded.environment_id,
-           conversation_id = excluded.conversation_id, state = 'reserved',
+           conversation_id = excluded.conversation_id, state = 'reserved', asker_unproven = 0,
            request_key = excluded.request_key, prior_task_status = excluded.prior_task_status,
            dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
            creator_orca_session_id = excluded.creator_orca_session_id,
            creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
-           creator_turn_source = excluded.creator_turn_source, asker_unproven = 0`
+           (creator_turn_source, room_operation_id) = (excluded.creator_turn_source, excluded.room_operation_id)`
       )
       .run(
         task.id,
@@ -129,7 +131,8 @@ export function reserveRemotePlacement(
         creator.creatorOrcaSessionId,
         creator.creatorPaneKey,
         creator.creatorHandle,
-        creator.creatorTurnSource
+        creator.creatorTurnSource,
+        params.roomOperationId ?? null
       )
     transitionLifecycleWithDb(db.db, {
       entity: 'task',
@@ -258,9 +261,7 @@ export function adoptRemoteAttempt(
     // A Dispatch this Orca already knew predates the placement's attempt or reservation; only a new one is its answer.
     return record
   }
-  db.db
-    .prepare(`UPDATE remote_placements SET state = 'accepted', dispatch_id = ? WHERE task_id = ?`)
-    .run(record.dispatch_id, attempt.taskId)
+  acceptRemotePlacement(db, placement, record.dispatch_id)
   const task = db.getTask(attempt.taskId)
   // A retry the server started reopens the Task here, as a local retry's claim does.
   if (task && task.status !== 'dispatched' && isRemoteDispatchActive(record)) {

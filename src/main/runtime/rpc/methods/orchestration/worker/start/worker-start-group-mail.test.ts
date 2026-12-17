@@ -1,3 +1,6 @@
+import { startRemoteOwnedWorker } from '../../../../../orchestration/federation/remote-owned/remote-owned-start'
+import { getRemotePlacement } from '../../../../../orchestration/db/remote-owned/remote-placement-hold'
+import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
 import { runtimeBotGroups } from '../../../../../../bots/bot-group-runtime'
@@ -188,7 +191,7 @@ async function askFromRoomWorker(wakes: number, { directSend = false } = {}) {
       ordinal: 0
     }
   })
-  const result = await h.call(
+  const start = h.call(
     'orchestration.workerStart',
     {
       run: run.id,
@@ -199,7 +202,44 @@ async function askFromRoomWorker(wakes: number, { directSend = false } = {}) {
     },
     { ...ctx, orchestrationCaller: coordinator }
   )
-  expect(result).toMatchObject({ state: 'ready' })
+  if (directSend) {
+    await expect(start).rejects.toMatchObject({ code: 'invalid_argument' })
+    expect(db.getDispatchContext(task.id)).toBeUndefined()
+    vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue({
+      environmentId: 'env_server',
+      name: 'server',
+      peerFingerprint: 'fp_server',
+      homePeerFingerprint: 'fp_home',
+      pairingRevision: 1
+    })
+    vi.spyOn(runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
+    vi.spyOn(runtime, 'callOrchestrationWorkerServer').mockResolvedValue({
+      runtimeId: 'rt_server',
+      capabilities: []
+    })
+    await expect(
+      startRemoteOwnedWorker(
+        runtime,
+        WorkerStartParams.parse({
+          from: coordinator.address,
+          on: 'server',
+          run: run.id,
+          task: task.id,
+          agent: 'codex',
+          worktree: 'id:repo::worktree'
+        }),
+        { runtime, orchestrationCaller: coordinator },
+        'req_group'
+      )
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('no active room request')
+    })
+    expect(getRemotePlacement(db, task.id)).toBeUndefined()
+    expect(db.getTask(task.id)?.status).toBe(task.status)
+    return { current, groups, questions, operationId }
+  }
+  expect(await start).toMatchObject({ state: 'ready' })
   // The worker is bound to its room request after the start RPC returns.
   expect(recordWorker).toHaveBeenCalledOnce()
   await recordWorker.mock.results[0]?.value
@@ -258,10 +298,10 @@ it.each([2, 10])(
   }
 )
 
-it('binds no room request when a send the room never made opened the newest turn', async () => {
+it('refuses a worker before dispatch when the newest turn has no room request', async () => {
   const { groups, questions } = await askFromRoomWorker(1, { directSend: true })
   expect(await groups.captureLiveOperation(COORD)).toBeNull()
-  expect(narrowGroupMailBatch(groups, COORD, questions()).messages).toEqual([])
+  expect(questions()).toEqual([])
 })
 
 const MAIL: AgentMessageSource = {

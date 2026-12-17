@@ -197,12 +197,22 @@ function pairedRun(coordinator?: DispatchCreator) {
   }).run_id
   server.createTask({ id: TASK, spec: 'work', runId: peerRunId })
   return {
+    roomOf: (dispatchId: string) => home.getBotGroupWorkerOperation(dispatchId),
     /** worker-start --on as `creator` asks it; nothing reaches the server yet. */
-    reserve(creator: DispatchCreator, requestKey = KEY, retryOf?: string) {
+    reserve(
+      creator: DispatchCreator,
+      requestKey = KEY,
+      retryOf?: string,
+      roomOperationId?: string
+    ) {
+      if (roomOperationId) {
+        home.ensureBotGroupTables()
+      }
       reserveRemotePlacement(home, {
         link,
         taskId: TASK,
         requestKey,
+        roomOperationId,
         ...(retryOf ? { retryOf } : { create: { spec: 'work' } }),
         creator
       })
@@ -595,4 +605,16 @@ describe('the asker a paired-server attempt reports for', () => {
       expect(sql).not.toMatch(/SELECT\s+\*/i)
     }
   })
+})
+
+it('binds a worker to the original room when the relay beats a lost start receipt', () => {
+  const run = pairedRun(BOT_THREAD_TURN)
+  run.reserve(BOT_THREAD_TURN, KEY, undefined, 'original-turn')
+  const id = run.start()
+  run.fail(id, 'never-ready')
+  run.pull()
+  expect(run.roomOf(id)).toBe('original-turn')
+  run.reserve(BOT_THREAD_TURN, KEY, undefined, 'later-turn')
+  run.receive(id)
+  expect(run.roomOf(id)).toBe('original-turn')
 })
