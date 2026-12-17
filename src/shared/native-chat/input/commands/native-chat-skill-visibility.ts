@@ -13,10 +13,7 @@ import {
   type NativeChatSessionSkill,
   type SlashCommandSuggestion
 } from './native-chat-slash-commands'
-import {
-  isStructuredAgentSessionComposerCommand,
-  isStructuredAgentSessionHostCommand
-} from '../../../agent-session/view/structured-agent-session-composer'
+import { isStructuredAgentSessionComposerCommand } from '../../../agent-session/view/structured-agent-session-composer'
 
 export type NativeChatPickerProfile = NativeChatAgentProfile & { fileReferencesOnly?: true }
 
@@ -70,23 +67,35 @@ export function isNativeChatSkillForAgent(
 export function nativeChatSessionSkills(
   agent: AgentType,
   reported: readonly AgentSessionSlashCommand[] | undefined,
-  opensMcpPanel = false
+  commands: readonly SlashCommandSuggestion[] = []
 ): readonly NativeChatSessionSkill[] | undefined {
   const keepsScannedSkills = getNativeChatAgentProfile(agent)?.keepsScannedSkills === true
   if (reported === undefined || keepsScannedSkills) {
     return undefined
   }
   const skills = sessionReportedSkills(reported, agent)
-  return agent === 'qwen-code'
-    ? skills.filter(({ name }) => isQwenPickerSkill(name, opensMcpPanel))
-    : skills
+  if (agent !== 'qwen-code') {
+    return skills
+  }
+  const allowed = qwenPickerSkillFilter(commands)
+  return skills.filter(({ name }) => allowed(name))
 }
 
-export function isQwenPickerSkill(name: string, opensMcpPanel: boolean): boolean {
-  return (
-    !QWEN_CODE_WITHHELD_COMMANDS.includes(name.toLowerCase()) &&
-    !isStructuredAgentSessionHostCommand(`/${name}`, false, 'qwen-code', [], opensMcpPanel)
+/** Only the Orca commands offered in this chat take precedence over Qwen skills. */
+export function qwenPickerSkillFilter(
+  commands: readonly SlashCommandSuggestion[]
+): (name: string) => boolean {
+  const owned = new Set(
+    commands.filter((row) => row.orcaOwned).map((row) => row.name.toLowerCase())
   )
+  return (name) => {
+    const key = name.toLowerCase()
+    return (
+      !owned.has(key) &&
+      !QWEN_CODE_WITHHELD_COMMANDS.includes(key) &&
+      !isStructuredAgentSessionComposerCommand(`/${name}`, 'qwen-code', [])
+    )
+  }
 }
 
 export function nativeChatPickerCommands(

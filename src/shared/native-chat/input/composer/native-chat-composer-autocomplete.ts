@@ -1,7 +1,7 @@
 import type { DiscoveredSkill } from '../../../skills/discovery/skills'
 import { formatNativeChatFileReference } from './agent-image-paste'
 import {
-  isQwenPickerSkill,
+  qwenPickerSkillFilter,
   usesQwenSlashCommands,
   supportsMidPromptSlash,
   type NativeChatPickerProfile
@@ -192,10 +192,10 @@ export function nativeChatPickerScannedSkills(
     return []
   }
   if (usesQwenSlashCommands(profile)) {
-    const opensMcpPanel = commands.some(({ name, orcaOwned }) => orcaOwned && name === 'mcp')
+    const allowed = qwenPickerSkillFilter(commands)
     return skills.filter((skill) => {
       const name = getSafeSkillName(skill)
-      return name !== null && isQwenPickerSkill(name, opensMcpPanel)
+      return name !== null && allowed(name)
     })
   }
   const namePrefix = profile.skillNamePrefix ?? ''
