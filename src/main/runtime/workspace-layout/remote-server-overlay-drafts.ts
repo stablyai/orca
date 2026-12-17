@@ -1,4 +1,8 @@
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  normalizeExecutionHostId,
+  parseExecutionHostId,
+  toRuntimeExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import {
   workspaceIdentityOf,
   type WorkspaceIdentity
@@ -209,6 +213,11 @@ export function projectRemoteRecordChanges(
     out.push(projected)
   }
   return out
+}
+
+export function runtimeEnvIdOf(hostId: string | null | undefined): string | null {
+  const parsed = parseExecutionHostId(normalizeExecutionHostId(hostId) ?? '')
+  return parsed?.kind === 'runtime' ? parsed.environmentId : null
 }
 
 export function applyRemoteDesktopOverlayPatch(

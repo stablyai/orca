@@ -53,15 +53,49 @@ export function createOrphanedDesktopOnlyTabPruner(deps: {
     queue.length = write
   }
 
+  const canPruneWindow = (): string | null => {
+    const ownHostId = readBrowserClientHostId()
+    const hasOwnershipBridge =
+      typeof window !== 'undefined' && typeof window.api?.ownership?.onChanged === 'function'
+    if (!ownHostId || (hasOwnershipBridge && !hasWindowOwnershipSnapshotHydrated())) {
+      return null
+    }
+    // Only main prunes, and only when zero secondary windows hold claims (main is implicit and never in claims).
+    if (currentWindowKey() !== MAIN_WINDOW_KEY || getWindowOwnershipSnapshot().claims.length > 0) {
+      return null
+    }
+    return ownHostId
+  }
+
+  const isEligibleOrphanTab = (key: string, tabId: string, ownHostId: string): boolean => {
+    const layout = deps.serverLayout(key)
+    const tab = layout?.tabs.find((t) => t.id === tabId)
+    if (!layout || !tab || tab.kind !== 'browser' || tab.isPinned) {
+      return false
+    }
+    const browserTab = layout.browserTabs.find((t) => t.id === tab.entityId)
+    return Boolean(
+      browserTab?.clientHost?.desktopOnly &&
+      browserTab.clientHost.browserHostClientId === ownHostId &&
+      !layout.browserPagesByWorkspace?.[browserTab.id]?.length &&
+      !layout.browserTabStates?.[browserTab.id] &&
+      !deps.getState().browserPagesByWorkspace[browserTab.id]?.length &&
+      !isEntityOpenPending(key, browserTab.id)
+    )
+  }
+
   const drain = (): void => {
     while (!closed && active < MAX_CONCURRENT_PRUNES && queue.length > 0) {
       const task = queue.shift()!
       const token = `${task.key}\0${task.tabId}`
       queuedKeys.delete(token)
+      const ownHostId = canPruneWindow()
       if (
+        !ownHostId ||
         !deps.isGated(task.key) ||
         inFlight.has(token) ||
-        prunedByWs.get(task.key)?.has(task.tabId)
+        prunedByWs.get(task.key)?.has(task.tabId) ||
+        !isEligibleOrphanTab(task.key, task.tabId, ownHostId)
       ) {
         continue
       }
@@ -136,17 +170,8 @@ export function createOrphanedDesktopOnlyTabPruner(deps: {
       if (closed || pending.size === 0 || keys.length === 0) {
         return
       }
-      const ownHostId = readBrowserClientHostId()
-      const hasOwnershipBridge =
-        typeof window !== 'undefined' && typeof window.api?.ownership?.onChanged === 'function'
-      if (!ownHostId || (hasOwnershipBridge && !hasWindowOwnershipSnapshotHydrated())) {
-        return
-      }
-      // Only main prunes, and only when zero secondary windows hold claims (main is implicit and never in claims).
-      if (
-        currentWindowKey() !== MAIN_WINDOW_KEY ||
-        getWindowOwnershipSnapshot().claims.length > 0
-      ) {
+      const ownHostId = canPruneWindow()
+      if (!ownHostId) {
         return
       }
       const pagesByWs = deps.getState().browserPagesByWorkspace

@@ -9,13 +9,13 @@ import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/
 import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
+import { runtimeEnvIdOf } from './remote-server-overlay-drafts'
 import {
   allLiveWindowsHaveSettled,
   applyCacheCommitToPartitionStores,
   DeferredDowngradeCoordinator,
   disposePartitionStores,
-  handBackOnDowngrade,
-  runtimeEnvIdOf
+  handBackOnDowngrade
 } from './remote-server-pure-client-downgrade'
 import {
   mergeDesktopOverlayIntoSession,
@@ -106,7 +106,7 @@ export class RemoteServerPureClientPartitions {
   }
 
   onEnvironmentRemoved = (environmentId: string): void => {
-    this.downgrades.delete(environmentId)
+    this.downgrades.delete(environmentId, true)
     this.clearEnvironment(environmentId, false)
   }
 
@@ -170,6 +170,8 @@ export class RemoteServerPureClientPartitions {
   ): void {
     if (cache?.hadLiveSnapshot && this.canTrack(envId)) {
       applyCacheCommitToPartitionStores(this.lastSeen, this.overlay, envId, cache, delta)
+    } else if (cache?.hadLiveSnapshot && !this.downgrades.isLoaded) {
+      this.downgrades.deferCommit(envId, () => this.noteCacheCommit(envId, cache))
     }
   }
 
