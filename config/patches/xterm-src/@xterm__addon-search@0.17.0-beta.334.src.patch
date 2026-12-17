@@ -1,5 +1,5 @@
 diff --git a/src/SearchAddon.ts b/src/SearchAddon.ts
-index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..f24e53e722e3cb0e531bac4d97a930e2c58bcd48 100644
+index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..2332001a688a0a45a8647ea14f574409d5e02b4a 100644
 --- a/src/SearchAddon.ts
 +++ b/src/SearchAddon.ts
 @@ -35,6 +35,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
@@ -19,7 +19,7 @@ index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..f24e53e722e3cb0e531bac4d97a930e2
      this._register(toDisposable(() => this.clearDecorations()));
    }
  
-@@ -72,12 +75,34 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
+@@ -72,12 +75,35 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
      if (this._state.cachedSearchTerm && this._state.lastSearchOptions?.decorations) {
        this._highlightTimeout.value = disposableTimeout(() => {
          const term = this._state.cachedSearchTerm;
@@ -44,8 +44,9 @@ index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..f24e53e722e3cb0e531bac4d97a930e2
 +  }
 +
 +  private _refreshHighlights(term: string, searchOptions: ISearchOptions): void {
-+    const activeMatch = this._resultTracker.selectedDecoration?.match;
++    const previousMatch = this._resultTracker.selectedDecoration?.match;
 +    this._highlightAllMatches(term, searchOptions);
++    const activeMatch = previousMatch ?? this._resultTracker.searchResults[0];
 +    if (activeMatch && searchOptions.decorations && this._resultTracker.findResultIndex(activeMatch) !== -1) {
 +      this._resultTracker.selectedDecoration = this._decorationManager?.createActiveDecoration(activeMatch, searchOptions.decorations);
 +    }
@@ -55,7 +56,7 @@ index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..f24e53e722e3cb0e531bac4d97a930e2
    public clearDecorations(retainCachedSearchTerm?: boolean): void {
      this._resultTracker.clearSelectedDecoration();
      this._decorationManager?.clearHighlightDecorations();
-@@ -112,6 +137,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
+@@ -112,6 +138,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
      }
  
      const found = this._findNextAndSelect(term, searchOptions, internalSearchOptions);
@@ -64,7 +65,7 @@ index e5fd31cfb0d6c0267278daaf459b32e47b5f854f..f24e53e722e3cb0e531bac4d97a930e2
      this._fireResults(searchOptions);
      this._state.cachedSearchTerm = term;
  
-@@ -193,6 +220,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
+@@ -193,6 +221,8 @@ export class SearchAddon extends Disposable implements ITerminalAddon, ISearchAp
      }
  
      const found = this._findPreviousAndSelect(term, searchOptions, internalSearchOptions);
