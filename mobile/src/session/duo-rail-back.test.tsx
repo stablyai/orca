@@ -37,33 +37,47 @@ type CapturedTapGesture = {
   onEnd?: (event: unknown, success: boolean) => void
 }
 
-const scene = vi.hoisted(() => ({
+type SwitcherEntry = {
+  kind: 'item'
+  item: {
+    id: string
+    kind: 'thread'
+    hostId: string
+    worktreeId: string
+    title: string
+  }
+  top: number
+  height: number
+}
+
+const scene = vi.hoisted<{
+  width: number
+  height: number
+  insets: { top: number; right: number; bottom: number; left: number }
+  occlusions: Array<{ x: number; y: number; width: number; height: number }>
+  expanded: boolean
+  keyboardInset: number
+  pressBack: (() => boolean) | null
+  lastPanGesture: CapturedPanGesture | null
+  lastTapGesture: CapturedTapGesture | null
+  triggerEdgeBump: ReturnType<typeof vi.fn<(...args: unknown[]) => void>>
+  triggerSelection: ReturnType<typeof vi.fn<(...args: unknown[]) => void>>
+  openMobileSession: ReturnType<typeof vi.fn<(...args: unknown[]) => void>>
+  switcherEntries: SwitcherEntry[]
+}>(() => ({
   width: 951,
   height: 669,
   insets: { top: 0, right: 84, bottom: 34, left: 0 },
   occlusions: [{ x: 867, y: 0, width: 84, height: 124 }],
   expanded: false,
   keyboardInset: 0,
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the null initializer so tests can assign a handler.
-  pressBack: null as (() => boolean) | null,
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the null initializer so tests can capture the gesture.
-  lastPanGesture: null as CapturedPanGesture | null,
-  lastTapGesture: null as CapturedTapGesture | null,
-  triggerEdgeBump: vi.fn(),
-  triggerSelection: vi.fn(),
-  openMobileSession: vi.fn(),
-  switcherEntries: [] as Array<{
-    kind: 'item'
-    item: {
-      id: string
-      kind: 'thread'
-      hostId: string
-      worktreeId: string
-      title: string
-    }
-    top: number
-    height: number
-  }>
+  pressBack: null,
+  lastPanGesture: null,
+  lastTapGesture: null,
+  triggerEdgeBump: vi.fn<(...args: unknown[]) => void>(),
+  triggerSelection: vi.fn<(...args: unknown[]) => void>(),
+  openMobileSession: vi.fn<(...args: unknown[]) => void>(),
+  switcherEntries: []
 }))
 
 const storageMap = vi.hoisted(() => new Map<string, string>())
