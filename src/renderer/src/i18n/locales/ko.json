@@ -35097,6 +35097,7 @@
     "readsBehindLatest": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다. 최신 릴리스는 {{latest}}입니다.",
     "unwritableInstall": "Orca가 {{agent}}을(를) 업데이트할 수 없습니다. {{directory}}에 설치되어 있으며 이 계정에는 쓰기 권한이 없습니다. 설치할 때 사용한 도구로 업데이트하세요.",
     "npmReleaseTooNew": "npm 설정에 {{settings}}이(가) 지정되어 있어 npm이 너무 최근에 나온 릴리스를 설치하지 않으며, {{agent}}의 최신 릴리스가 여기에 해당합니다. 지금 업데이트하려면 이 설정을 변경하세요.",
+    "npmDependencyTooNew": "npm 설정에 {{settings}}이(가) 지정되어 있어 npm이 너무 최근에 나온 릴리스를 설치하지 않으며, {{agent}} 업데이트에 필요한 패키지({{package}})가 여기에 해당합니다. 지금 업데이트하려면 이 설정을 변경하세요.",
     "failedStatus": "실패",
     "cliOnHost": "{{host}}의 {{cli}}",
     "openInstructions": "업데이트 안내 열기",

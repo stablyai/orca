@@ -35066,6 +35066,7 @@
     "readsBehindLatest": "Orca は {{location}} から {{agent}} {{version}} を読み取ります。最新リリースは {{latest}} です。",
     "unwritableInstall": "Orca は {{agent}} を更新できません。{{directory}} にインストールされており、このアカウントには書き込み権限がありません。インストールに使ったツールで更新してください。",
     "npmReleaseTooNew": "npm の設定で {{settings}} が指定されているため、npm は新しすぎるリリースをインストールしません。{{agent}} の最新リリースはこれに該当します。今すぐ更新するには、この設定を変更してください。",
+    "npmDependencyTooNew": "npm の設定で {{settings}} が指定されているため、npm は新しすぎるリリースをインストールしません。{{agent}} の更新に必要なパッケージ（{{package}}）がこれに該当します。今すぐ更新するには、この設定を変更してください。",
     "statusCount_one": "{{count}} 件の CLI アップデート",
     "toastUpdating_one": "{{count}} 件中 {{current}} 件目の CLI を更新中",
     "toastDone_one": "{{count}} 件の CLI を更新しました",

@@ -35119,6 +35119,7 @@
     "readsBehindLatest": "Orca 從 {{location}} 讀取到 {{agent}} {{version}}；最新版本為 {{latest}}。",
     "unwritableInstall": "Orca 無法更新 {{agent}}：它安裝在 {{directory}}，目前帳戶沒有該目錄的寫入權限。請使用安裝它的工具進行更新。",
     "npmReleaseTooNew": "你的 npm 設定指定了 {{settings}}，因此 npm 不會安裝發布時間過近的版本，而 {{agent}} 的最新版本正是如此。若要立即更新，請變更該設定。",
+    "npmDependencyTooNew": "你的 npm 設定指定了 {{settings}}，因此 npm 不會安裝發布時間過近的版本，而更新 {{agent}} 所需的套件（{{package}}）正是如此。若要立即更新，請變更該設定。",
     "statusCount_one": "{{count}} 個 CLI 更新",
     "toastUpdating_one": "正在更新第 {{current}} 個 CLI，共 {{count}} 個",
     "toastDone_one": "已更新 {{count}} 個 CLI",
