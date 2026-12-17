@@ -29903,6 +29903,7 @@
       "worktreeNavigateUp": "Previous worktree",
       "worktreeNavigateDown": "Next worktree",
       "workspaceCreate": "Create worktree",
+      "workspaceCreateChild": "Create child worktree",
       "workspaceRename": "Rename worktree",
       "voiceDictation": "Dictation",
       "sidebarExplorerToggle": "Show Explorer",

@@ -40,6 +40,9 @@ export const WorktreeViewport = React.memo(function WorktreeViewport({
   viewportContentRef: React.Ref<HTMLDivElement>
 }) {
   const t = useTranslate()
+  const selectedParent =
+    props.focusedWorktree ??
+    (props.selectedWorktrees.length === 1 ? props.selectedWorktrees[0] : null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const setScrollRootRef = useCallback((node: HTMLDivElement | null) => {
@@ -91,6 +94,10 @@ export const WorktreeViewport = React.memo(function WorktreeViewport({
       <div
         ref={setScrollRootRef}
         data-worktree-sidebar
+        data-selected-worktree-id={selectedParent?.id}
+        data-selected-worktree-host-id={
+          props.focusedWorkspaceExecutionHostId ?? selectedParent?.hostId
+        }
         tabIndex={0}
         role="listbox"
         aria-busy={virtualizer === null || undefined}
