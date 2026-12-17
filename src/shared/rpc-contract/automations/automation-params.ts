@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import type { Automation } from '../../automations/automation-definition'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ChoicePatch, OptionKey } from '../agent-launch/agent-launch-settings-params'
 import { AGENT_PERMISSION_CHOICES } from '../../agent-launch/permissions/tui-agent-permission-choice'
@@ -173,6 +174,23 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
     .superRefine(refuseUnknownNamedZone)
 )
 
+/** The rules and bot target a caller already checked, kept as read so a later compare still matches. */
+function isReadAutomationSnapshot(value: unknown): value is Pick<Automation, 'on' | 'bot'> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+  const fields = new Map(Object.entries(value))
+  const on = fields.get('on')
+  const bot = fields.get('bot')
+  if (on !== undefined && !Array.isArray(on)) {
+    return false
+  }
+  if (bot === undefined) {
+    return on !== undefined
+  }
+  return typeof bot === 'object' && bot !== null && !Array.isArray(bot)
+}
+
 export const AutomationUpdate = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing automation id'),
@@ -181,6 +199,12 @@ export const AutomationUpdate = lazyZodSchema(() =>
     destination: Destination,
     callerSessionId: OptionalString,
     // An edit relying on the current new-per-run mode is refused if the stored mode changed first.
-    expectedWorkspaceMode: z.literal('new_per_run').optional()
+    expectedWorkspaceMode: z.literal('new_per_run').optional(),
+    // The read a bot switch was checked against. The write refuses when those rules or that bot changed.
+    unchangedSince: z
+      .custom<Pick<Automation, 'on' | 'bot'>>(isReadAutomationSnapshot, {
+        message: 'unchangedSince must be the rules and bot target that were read.'
+      })
+      .optional()
   })
 )

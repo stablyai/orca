@@ -210,7 +210,8 @@ export const AUTOMATION_METHODS = [
         expectedOwner,
         destination: params.destination,
         expectedWorkspaceMode: params.expectedWorkspaceMode,
-        unchangedSince: current
+        // A caller that already checked a read (a switch, or a resent bot target) fences that read.
+        unchangedSince: params.unchangedSince ?? current
       })
       recordAutomationSavedCard(caller, 'updated', automation)
       return {
