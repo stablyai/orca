@@ -33,10 +33,9 @@ import {
 } from './daemon-incarnation-match'
 import {
   promoteConfirmedUncertainPredecessors,
-  recheckAbnormalIncarnations
+  recheckAbnormalIncarnations,
+  recordPendingReplacement
 } from './daemon-recovery-reconciliation'
-
-const MAX_PENDING_REPLACEMENTS = 16
 
 export async function runIntentionalDaemonReplacement(params: {
   spawner: DaemonSpawner
@@ -86,17 +85,10 @@ export async function runIntentionalDaemonReplacement(params: {
     }
     retireAttributedIncumbents(tracker, priorCandidates)
     if (allowTelemetry && hadUnretiredActive) {
-      tracker.pendingReplacements.push({
-        reason,
-        liveSessionCount: 0,
-        incumbent: activeBefore
-      })
-      while (tracker.pendingReplacements.length > MAX_PENDING_REPLACEMENTS) {
-        tracker.pendingReplacements.shift()
-      }
+      recordPendingReplacement(tracker, reason, 0, activeBefore)
       flushOrDeferEligibleTelemetry(tracker)
     } else if (!allowTelemetry && hadUnretiredActive && activeBefore && exitKind === 'unknown') {
-      recordUncertainPredecessor(tracker, activeBefore)
+      recordUncertainPredecessor(tracker, activeBefore, { eligibleForFlush: false })
     }
   }
 
@@ -137,12 +129,6 @@ export async function runIntentionalDaemonReplacement(params: {
   } catch (error) {
     clearObserved()
     promoteConfirmedUncertainPredecessors(tracker)
-    recheckAbnormalIncarnations(
-      tracker,
-      [...pendingBefore, ...observedDuringCall],
-      provenReplacedThisCall,
-      null
-    )
     const isNormalFailure =
       !(error instanceof DaemonCrashLoopError) &&
       !isLaunchCancellationError(error, launchSignal) &&
@@ -156,12 +142,9 @@ export async function runIntentionalDaemonReplacement(params: {
             activeBefore.startedAtMs === null ||
             obs.startedAtMs >= activeBefore.startedAtMs)
       )
+    // Dispose of activeBefore BEFORE rechecking other observed candidates so every incarnation has one disposition.
     if (!activeBeforeProvenReplaced && isActiveConfirmedCrashed()) {
       recordPendingDeath(tracker, activeBefore)
-      if (isNormalFailure) {
-        markPendingEligibleForFlush(tracker)
-        flushOrDeferEligibleTelemetry(tracker)
-      }
     } else if (!activeBeforeProvenReplaced && inferredSelfRetirement) {
       commitInferredSelfRetirement(isNormalFailure)
     } else if (!activeBeforeProvenReplaced && isActiveUnretired() && activeExitKind() === 'clean') {
@@ -171,7 +154,7 @@ export async function runIntentionalDaemonReplacement(params: {
       const wasUnretired = isActiveUnretired()
       retireAttributedIncumbents(tracker, priorCandidates)
       if (wasUnretired && activeBefore) {
-        recordUncertainPredecessor(tracker, activeBefore)
+        recordUncertainPredecessor(tracker, activeBefore, { eligibleForFlush: isNormalFailure })
       }
     } else if (
       !activeBeforeProvenReplaced &&
@@ -194,11 +177,20 @@ export async function runIntentionalDaemonReplacement(params: {
       }
       retireAttributedIncumbents(tracker, priorCandidates)
       if (wasUnretired && exitKind === 'unknown') {
-        recordUncertainPredecessor(tracker, activeBefore)
+        recordUncertainPredecessor(tracker, activeBefore, { eligibleForFlush: isNormalFailure })
       }
     }
-    if (isNormalFailure && tracker.pending.length > 0) {
+    recheckAbnormalIncarnations(
+      tracker,
+      [...pendingBefore, ...observedDuringCall],
+      provenReplacedThisCall,
+      null,
+      { eligibleForFlush: isNormalFailure, retainSuperseded: true }
+    )
+    if (isNormalFailure) {
       markPendingEligibleForFlush(tracker)
+    }
+    if (spawner.getShutdownGeneration() === entryShutdownGen) {
       flushOrDeferEligibleTelemetry(tracker)
     }
     throw error
@@ -215,14 +207,9 @@ export async function runIntentionalDaemonReplacement(params: {
   tracker.completedRecoverySeq++
   dropReadoptedSurvivor(tracker, nextHandle, nextInc)
   promoteConfirmedUncertainPredecessors(tracker)
-  recheckAbnormalIncarnations(
-    tracker,
-    [...pendingBefore, ...observedDuringCall, tracker.lastObservedLive],
-    provenReplacedThisCall,
-    nextInc
-  )
   const sameAsActive =
     activeBefore !== null && nextInc !== null && sameObservedIncarnation(activeBefore, nextInc)
+  // Dispose of activeBefore BEFORE rechecking other observed candidates so every incarnation gets one disposition.
   if (!sameAsActive && !activeBeforeProvenReplaced && isActiveUnretired()) {
     if (isActiveConfirmedCrashed()) {
       recordPendingDeath(tracker, activeBefore)
@@ -233,8 +220,17 @@ export async function runIntentionalDaemonReplacement(params: {
       retireAttributedIncumbents(tracker, priorCandidates)
     } else if (nextInc && !provenOtherReplaced && nextHandle?.adopted !== true) {
       recordPendingDeath(tracker, activeBefore)
+    } else if (nextInc && activeBefore) {
+      recordUncertainPredecessor(tracker, activeBefore, { eligibleForFlush: true })
     }
   }
+  recheckAbnormalIncarnations(
+    tracker,
+    [...pendingBefore, ...observedDuringCall, tracker.lastObservedLive],
+    provenReplacedThisCall,
+    nextInc,
+    { eligibleForFlush: true }
+  )
   markPendingEligibleForFlush(tracker)
   flushOrDeferEligibleTelemetry(tracker)
   if (nextInc) {

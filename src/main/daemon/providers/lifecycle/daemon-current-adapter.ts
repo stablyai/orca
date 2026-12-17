@@ -51,12 +51,12 @@ function hasEligiblePendingTelemetry(tracker: DaemonDeathTracker): boolean {
   return (
     tracker.pending.some((item) => item.eligibleForFlush === true) ||
     tracker.pendingReplacements.length > 0 ||
-    tracker.uncertainPredecessors.length > 0
+    tracker.uncertainPredecessors.some((item) => item.eligibleForFlush === true)
   )
 }
 
 function emitEligibleTelemetry(tracker: DaemonDeathTracker): void {
-  promoteConfirmedUncertainPredecessors(tracker, { eligibleForFlush: true })
+  promoteConfirmedUncertainPredecessors(tracker)
   emitPendingDeaths(tracker, { eligibleOnly: true })
   emitPendingReplacements(tracker)
 }
@@ -125,6 +125,7 @@ export function reconcilePendingDeathsOnRestartCommit(spawner: DaemonSpawner): v
       (item) => !sameObservedIncarnation(item, nextInc)
     )
   }
+  promoteConfirmedUncertainPredecessors(tracker, { eligibleForFlush: true })
   markPendingEligibleForFlush(tracker)
   flushOrDeferEligibleTelemetry(tracker, { ignoreRestartFence: true })
   reviveObservedIncarnation(tracker, nextInc)
@@ -210,18 +211,21 @@ export function createCurrentDaemonRespawnHandler(
           tracker.observedDuringRecovery = null
         }
         promoteConfirmedUncertainPredecessors(tracker)
+        const isNormalFailure =
+          !(error instanceof DaemonCrashLoopError) &&
+          !isLaunchCancellationError(error, launchSignal) &&
+          spawner.getShutdownGeneration() === entryShutdownGen
         recheckAbnormalIncarnations(
           tracker,
           [activeBefore, ...pendingBefore, ...observedDuringCall, tracker.lastObservedLive],
           provenReplacedThisCall,
-          null
+          null,
+          { eligibleForFlush: isNormalFailure, retainSuperseded: true }
         )
-        if (
-          !(error instanceof DaemonCrashLoopError) &&
-          !isLaunchCancellationError(error, launchSignal) &&
-          spawner.getShutdownGeneration() === entryShutdownGen
-        ) {
+        if (isNormalFailure) {
           markPendingEligibleForFlush(tracker)
+        }
+        if (spawner.getShutdownGeneration() === entryShutdownGen) {
           flushOrDeferEligibleTelemetry(tracker)
         }
         throw error
@@ -244,7 +248,8 @@ export function createCurrentDaemonRespawnHandler(
         tracker,
         [activeBefore, ...pendingBefore, ...observedDuringCall, tracker.lastObservedLive],
         provenReplacedThisCall,
-        nextInc
+        nextInc,
+        { eligibleForFlush: true }
       )
       markPendingEligibleForFlush(tracker)
       flushOrDeferEligibleTelemetry(tracker)

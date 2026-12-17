@@ -22,9 +22,11 @@ import {
 } from '../../launch/daemon-exit-record'
 import { cleanupFailedChildLease } from '../../launch/daemon-launched-child'
 import { createPreservedDaemonHandle } from '../../launch/daemon-preserved-handle'
+import { DaemonCrashLoopError, DaemonRespawnThrottle } from '../../launch/daemon-respawn-throttle'
 import { DaemonSpawner } from '../../launch/daemon-spawner'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import {
+  createCurrentDaemonAdapter,
   createCurrentDaemonRespawnHandler,
   noteDaemonIncarnationObservedLive
 } from './daemon-current-adapter'
@@ -92,18 +94,18 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
     )
     expect(takeLastDaemonExit(undefined, idA)).toBeNull()
 
-    // 2) Cached clean X + raw probe authenticates A (superseding X) -> B authenticates & crashes 139 before lease failure ->
-    // emits ONLY B's died_respawn; next automatic retry MUST NOT report clean X (code 0) as died_respawn!
+    // 2) Cached clean X + real adapter hello authenticates unknown A (superseding X, NO exit on A!) ->
+    // B authenticates & crashes 139 before lease failure -> emits ONLY B's died_respawn; next retry MUST NOT report X!
     trackMock.mockClear()
     const idX = id(9021, 1_000, 'sup-clean-X')
-    const idMidA = id(9022, 2_000, 'sup-clean-A')
+    const idMidA = id(9022, 2_000, 'sup-unknown-A')
     const idCrashB = id(9023, 3_000, 'sup-crash-B')
     const idNextC = id(9024, 4_000, 'sup-next-C')
     const childX = new EventEmitter()
-    const childMidA = new EventEmitter()
     const childCrashB = new EventEmitter()
     let step2 = 0
     let s2!: DaemonSpawner
+    let s2Adapter!: ReturnType<typeof createCurrentDaemonAdapter>
     s2 = new DaemonSpawner({
       runtimeDir: dir,
       launcher: async () => {
@@ -114,7 +116,8 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
         }
         if (step2 === 2) {
           watchLaunchedDaemonExit(childCrashB, idCrashB)
-          noteDaemonIncarnationObservedLive(s2, idCrashB)
+          vi.spyOn(s2Adapter['client'], 'getDaemonIdentity').mockReturnValue(idCrashB)
+          s2Adapter['client'].connectedListeners.eachIsolated((listener) => listener())
           childCrashB.emit('exit', 139, null)
           throw new Error('lease failed after B crash')
         }
@@ -125,15 +128,15 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
         }
       }
     })
-    await s2.ensureRunning()
-    // Clean X exits 0, raw probe authenticates A (so activeBefore = A with supersededKeys: [X.key]).
+    const s2Info = await s2.ensureRunning()
+    s2Adapter = createCurrentDaemonAdapter(s2, s2Info, dir, join(dir, 'history'))
     childX.emit('exit', 0, null)
-    watchLaunchedDaemonExit(childMidA, idMidA)
-    noteDaemonIncarnationObservedLive(s2, idMidA)
-    childMidA.emit('exit', 0, null)
+    vi.spyOn(s2Adapter['client'], 'getDaemonIdentity').mockReturnValue(idMidA)
+    s2Adapter['client'].connectedListeners.eachIsolated((listener) => listener())
     warnSpy.mockClear()
     const r2 = createCurrentDaemonRespawnHandler(s2, () => idX)
     await expect(r2('stale_bundle')).rejects.toThrow('lease failed after B crash')
+    s2Adapter.dispose()
     expect(trackMock.mock.calls).toEqual([DIED_EVENT])
     expect(warnSpy).toHaveBeenCalledWith(
       '[daemon] Daemon process died (pid 9023, code 139) — respawning'
@@ -236,5 +239,285 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
     )
     expect(stoppedCrashed).toBe(false)
     expect(takeLastDaemonExit(undefined, idCrashed)?.code).toBe(139)
+
+    // 3) Zombie race: child already died (code 139, signal null) in OS zombie state so process.kill(SIGTERM)
+    // returns true without ESRCH, then Node emits exit [139, null] -> MUST return false and preserve code 139!
+    const zombieChild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], {
+      stdio: 'ignore',
+      windowsHide: true
+    })
+    const idZombie = id(zombieChild.pid!, 3_000, 'zombie-crash-B')
+    watchLaunchedDaemonExit(zombieChild, idZombie)
+    const killSpy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid === zombieChild.pid && signal === 'SIGTERM') {
+        zombieChild.emit('exit', 139, null)
+        return true
+      }
+      return true
+    })
+    try {
+      const stoppedZombie = await cleanupFailedChildLease(
+        { child: zombieChild, identity: idZombie },
+        pidPath,
+        new DaemonEndpointOwnershipError('owner mismatch')
+      )
+      expect(stoppedZombie).toBe(false)
+      expect(takeLastDaemonExit(undefined, idZombie)?.code).toBe(139)
+    } finally {
+      killSpy.mockRestore()
+      if (zombieChild.exitCode === null && zombieChild.signalCode === null) {
+        zombieChild.kill('SIGKILL')
+      }
+    }
+  })
+
+  it('enforces single disposition per incarnation, preserves code-0 classification/logs, retains superseded activeBefore and dual-failed intermediates, and preserves eligibility across throttles/vetoes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-reconcile-r21-'))
+    dirs.push(dir)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    // 1) Authenticated A on unacknowledged fresh launch + late code 139 -> 1 died_respawn (never 2);
+    // authenticated A on inferred self-retirement during pending quit + late code 139 -> 1 died_respawn (0 stale_bundle).
+    for (const inferred of [false, true]) {
+      trackMock.mockClear()
+      const idA = id(9101, 1_000, `single-disp-A-${inferred}`)
+      const idB = id(9102, 2_000, `single-disp-B-${inferred}`)
+      const idC = id(9103, 3_000, `single-disp-C-${inferred}`)
+      const childA = new EventEmitter()
+      let step = 0
+      let s!: DaemonSpawner
+      s = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          step++
+          if (step === 1) {
+            watchLaunchedDaemonExit(childA, idA)
+            return { launchNonce: idA.launchNonce, observedIdentity: idA, shutdown: async () => {} }
+          }
+          if (step === 2) {
+            noteDaemonIncarnationObservedLive(s, idA)
+            if (inferred) {
+              onIncumbentReplaced?.(null)
+            }
+            return { launchNonce: idB.launchNonce, observedIdentity: idB, shutdown: async () => {} }
+          }
+          return createPreservedDaemonHandle(dir, join(dir, 'daemon.pid'), idC)
+        }
+      })
+      await s.ensureRunning()
+      const r = createCurrentDaemonRespawnHandler(s, () => idA)
+      if (inferred) {
+        markHostQuitPending()
+        await r('stale_bundle')
+        childA.emit('exit', 139, null)
+        clearHostQuitPending()
+        await Promise.resolve()
+        await Promise.resolve()
+        expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+      } else {
+        await r('stale_bundle')
+        expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+        childA.emit('exit', 139, null)
+        await r('stale_bundle')
+        expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+      }
+    }
+
+    // 2) Code 0 is NOT consumed before classification on intentional fresh/failed launch with mid-call A reconnect,
+    // AND daemon_died still logs `(pid ..., code 0)`.
+    trackMock.mockClear()
+    const idCleanA = id(9111, 1_000, 'clean-log-A')
+    const idCleanB = id(9112, 2_000, 'clean-log-B')
+    const childCleanA = new EventEmitter()
+    let cStep = 0
+    let sClean!: DaemonSpawner
+    sClean = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async () => {
+        cStep++
+        if (cStep === 1) {
+          watchLaunchedDaemonExit(childCleanA, idCleanA)
+          return {
+            launchNonce: idCleanA.launchNonce,
+            observedIdentity: idCleanA,
+            shutdown: async () => {}
+          }
+        }
+        noteDaemonIncarnationObservedLive(sClean, idCleanA)
+        childCleanA.emit('exit', 0, null)
+        return {
+          launchNonce: idCleanB.launchNonce,
+          observedIdentity: idCleanB,
+          shutdown: async () => {}
+        }
+      }
+    })
+    await sClean.ensureRunning()
+    const rClean = createCurrentDaemonRespawnHandler(sClean, () => idCleanA)
+    await rClean('stale_bundle')
+    expect(trackMock).not.toHaveBeenCalled()
+
+    trackMock.mockClear()
+    const idAuto0 = id(9115, 1_000, 'auto-code0-A')
+    const idAutoNext = id(9116, 2_000, 'auto-code0-B')
+    const childAuto0 = new EventEmitter()
+    let a0Step = 0
+    const sAuto0 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async () => {
+        a0Step++
+        if (a0Step === 1) {
+          watchLaunchedDaemonExit(childAuto0, idAuto0)
+          return {
+            launchNonce: idAuto0.launchNonce,
+            observedIdentity: idAuto0,
+            shutdown: async () => {}
+          }
+        }
+        return {
+          launchNonce: idAutoNext.launchNonce,
+          observedIdentity: idAutoNext,
+          shutdown: async () => {}
+        }
+      }
+    })
+    await sAuto0.ensureRunning()
+    childAuto0.emit('exit', 0, null)
+    warnSpy.mockClear()
+    const rAuto0 = createCurrentDaemonRespawnHandler(sAuto0, () => idAuto0)
+    await rAuto0('daemon_died')
+    expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[daemon] Daemon process died (pid 9115, code 0) — respawning'
+    )
+
+    // 3) Concurrent authenticated B replaces lastObservedLive before adoption succeeds ->
+    // A's late code 139 before quit veto MUST still emit & consume 139!
+    trackMock.mockClear()
+    const idAdoptA = id(9121, 1_000, 'adopt-sup-A')
+    const idAdoptB = id(9122, 2_000, 'adopt-sup-B')
+    const childAdoptA = new EventEmitter()
+    let adStep = 0
+    let sAdopt!: DaemonSpawner
+    sAdopt = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async () => {
+        adStep++
+        if (adStep === 1) {
+          watchLaunchedDaemonExit(childAdoptA, idAdoptA)
+          return {
+            launchNonce: idAdoptA.launchNonce,
+            observedIdentity: idAdoptA,
+            shutdown: async () => {}
+          }
+        }
+        noteDaemonIncarnationObservedLive(sAdopt, idAdoptB)
+        return createPreservedDaemonHandle(dir, join(dir, 'daemon.pid'), idAdoptB)
+      }
+    })
+    await sAdopt.ensureRunning()
+    const rAdopt = createCurrentDaemonRespawnHandler(sAdopt, () => idAdoptA)
+    markHostQuitPending()
+    await rAdopt('stale_bundle')
+    childAdoptA.emit('exit', 139, null)
+    warnSpy.mockClear()
+    clearHostQuitPending()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[daemon] Daemon process died (pid 9121, code 139) — respawning'
+    )
+
+    // 4) Dual failed leases (B and C both authenticate, both fail -> survivor === null):
+    // B's late code 139 before quit veto MUST flush on BOTH stale_bundle and daemon_died!
+    for (const trigger of ['stale_bundle', 'daemon_died'] as const) {
+      trackMock.mockClear()
+      const idDualA = id(9131, 1_000, `dual-A-${trigger}`)
+      const idDualB = id(9132, 2_000, `dual-B-${trigger}`)
+      const idDualC = id(9133, 3_000, `dual-C-${trigger}`)
+      const childDualB = new EventEmitter()
+      let dStep = 0
+      let sDual!: DaemonSpawner
+      sDual = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          dStep++
+          if (dStep === 1) {
+            return {
+              launchNonce: idDualA.launchNonce,
+              observedIdentity: idDualA,
+              shutdown: async () => {}
+            }
+          }
+          if (trigger === 'stale_bundle') {
+            onIncumbentReplaced?.(idDualA)
+          }
+          watchLaunchedDaemonExit(childDualB, idDualB)
+          noteDaemonIncarnationObservedLive(sDual, idDualB)
+          noteDaemonIncarnationObservedLive(sDual, idDualC)
+          throw new Error('both leases failed')
+        }
+      })
+      await sDual.ensureRunning()
+      const rDual = createCurrentDaemonRespawnHandler(sDual, () => idDualA)
+      markHostQuitPending()
+      await expect(rDual(trigger)).rejects.toThrow('both leases failed')
+      childDualB.emit('exit', 139, null)
+      warnSpy.mockClear()
+      clearHostQuitPending()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(trackMock.mock.calls).toEqual(
+        trigger === 'stale_bundle' ? [DIED_EVENT] : [DIED_EVENT, DIED_EVENT]
+      )
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 9132, code 139) — respawning'
+      )
+    }
+
+    // 5) Previously settled intermediate B retains eligibleForFlush: true when its 139 arrives just BEFORE
+    // C's throttled retry during pending quit -> quit veto flushes B ONLY while throttled C stays ineligible!
+    trackMock.mockClear()
+    const idThrotA = id(9141, 1_000, 'throt-inter-A')
+    const idThrotB = id(9142, 2_000, 'throt-inter-B')
+    const idThrotC = id(9143, 3_000, 'throt-inter-C')
+    const childThrotB = new EventEmitter()
+    let tStep = 0
+    let sThrot!: DaemonSpawner
+    sThrot = new DaemonSpawner({
+      runtimeDir: dir,
+      respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 2, windowMs: 60_000 }),
+      launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        tStep++
+        if (tStep === 1) {
+          return {
+            launchNonce: idThrotA.launchNonce,
+            observedIdentity: idThrotA,
+            shutdown: async () => {}
+          }
+        }
+        onIncumbentReplaced?.(idThrotA)
+        watchLaunchedDaemonExit(childThrotB, idThrotB)
+        noteDaemonIncarnationObservedLive(sThrot, idThrotB)
+        noteDaemonIncarnationObservedLive(sThrot, idThrotC)
+        return createPreservedDaemonHandle(dir, join(dir, 'daemon.pid'), idThrotC)
+      }
+    })
+    await sThrot.ensureRunning()
+    const rThrot = createCurrentDaemonRespawnHandler(sThrot, () => idThrotA)
+    markHostQuitPending()
+    await rThrot('stale_bundle') // attempt 2: C rescues B; B retained as settled uncertain (eligibleForFlush: true)
+    childThrotB.emit('exit', 139, null) // arrives just BEFORE C's throttled retry!
+    await expect(rThrot('daemon_died')).rejects.toBeInstanceOf(DaemonCrashLoopError)
+    expect(trackMock).not.toHaveBeenCalled()
+    warnSpy.mockClear()
+    clearHostQuitPending()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[daemon] Daemon process died (pid 9142, code 139) — respawning'
+    )
   })
 })

@@ -183,13 +183,32 @@ export function exitMatchForIncarnation(incarnation: ObservedIncarnation) {
 export function recordUncertainPredecessor(
   tracker: DaemonDeathTracker,
   incarnation: ObservedIncarnation,
-  maxItems = 16
+  options?: { eligibleForFlush?: boolean; maxItems?: number }
 ): void {
-  if (tracker.uncertainPredecessors.some((item) => sameObservedIncarnation(item, incarnation))) {
+  // Enforce a single telemetry disposition per incarnation across all queues.
+  if (
+    tracker.pending.some((item) => sameObservedIncarnation(item, incarnation)) ||
+    tracker.pendingReplacements.some(
+      (item) => item.incumbent && sameObservedIncarnation(item.incumbent, incarnation)
+    )
+  ) {
     return
   }
-  tracker.uncertainPredecessors.push(incarnation)
-  while (tracker.uncertainPredecessors.length > maxItems) {
+  const existing = tracker.uncertainPredecessors.find((item) =>
+    sameObservedIncarnation(item, incarnation)
+  )
+  if (existing) {
+    if (options?.eligibleForFlush) {
+      existing.eligibleForFlush = true
+    }
+    return
+  }
+  tracker.uncertainPredecessors.push({
+    ...incarnation,
+    eligibleForFlush: options?.eligibleForFlush === true
+  })
+  const limit = options?.maxItems ?? 16
+  while (tracker.uncertainPredecessors.length > limit) {
     tracker.uncertainPredecessors.shift()
   }
 }

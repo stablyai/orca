@@ -240,6 +240,13 @@ export function recordPendingDeath(
   if (!incarnation) {
     return
   }
+  // One telemetry disposition per incarnation: drop any uncertain or deferred-replacement entry.
+  tracker.uncertainPredecessors = tracker.uncertainPredecessors.filter(
+    (item) => !sameObservedIncarnation(item, incarnation)
+  )
+  tracker.pendingReplacements = tracker.pendingReplacements.filter(
+    (item) => !item.incumbent || !sameObservedIncarnation(item.incumbent, incarnation)
+  )
   if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, incarnation)) {
     tracker.lastObservedLive = null
   }

@@ -1,3 +1,4 @@
+import type { DaemonReplaceReason } from '../../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { getDaemonExitClassification, takeLastDaemonExit } from '../../launch/daemon-exit-record'
 import { trackDaemonReplaced } from '../../observability/daemon-lifecycle-event'
 import { emitPendingDeaths, recordPendingDeath } from './daemon-death-tracker'
@@ -8,6 +9,26 @@ import {
   type DaemonDeathTracker,
   type ObservedIncarnation
 } from './daemon-incarnation-match'
+
+const MAX_PENDING_REPLACEMENTS = 16
+
+/** Queue one deferred inferred replacement and drop any uncertain entry for the same incarnation. */
+export function recordPendingReplacement(
+  tracker: DaemonDeathTracker,
+  reason: DaemonReplaceReason,
+  liveSessionCount: number | null,
+  incumbent: ObservedIncarnation | null
+): void {
+  if (incumbent) {
+    tracker.uncertainPredecessors = tracker.uncertainPredecessors.filter(
+      (item) => !sameObservedIncarnation(item, incumbent)
+    )
+  }
+  tracker.pendingReplacements.push({ reason, liveSessionCount, incumbent })
+  while (tracker.pendingReplacements.length > MAX_PENDING_REPLACEMENTS) {
+    tracker.pendingReplacements.shift()
+  }
+}
 
 /** Promote any uncertain superseded predecessor whose abnormal exit arrived before retry, veto, or commit. */
 export function promoteConfirmedUncertainPredecessors(
@@ -22,7 +43,10 @@ export function promoteConfirmedUncertainPredecessors(
     const match = exitMatchForIncarnation(candidate)
     const kind = getDaemonExitClassification(match)
     if (kind === 'abnormal') {
-      recordPendingDeath(tracker, candidate, options)
+      // Preserve prior eligibility so a previously settled intermediate stays flushable across a later throttle.
+      recordPendingDeath(tracker, candidate, {
+        eligibleForFlush: candidate.eligibleForFlush === true || options?.eligibleForFlush === true
+      })
     } else if (kind === 'clean') {
       takeLastDaemonExit(undefined, match)
     } else {
@@ -55,12 +79,13 @@ export function emitPendingReplacements(tracker: DaemonDeathTracker): void {
   }
 }
 
-/** Recheck pending, active, or newly observed incarnations for confirmed abnormal exits at settlement. */
+/** Recheck pending, active, or newly observed incarnations for confirmed abnormal exits without consuming clean exits. */
 export function recheckAbnormalIncarnations(
   tracker: DaemonDeathTracker,
   candidates: readonly (ObservedIncarnation | null)[],
   provenReplaced: readonly ObservedIncarnation[],
-  survivor: ObservedIncarnation | null
+  survivor: ObservedIncarnation | null,
+  options?: { eligibleForFlush?: boolean; retainSuperseded?: boolean }
 ): void {
   for (const candidate of candidates) {
     if (
@@ -71,17 +96,21 @@ export function recheckAbnormalIncarnations(
     ) {
       continue
     }
-    const match = exitMatchForIncarnation(candidate)
-    const kind = getDaemonExitClassification(match)
+    const kind = getDaemonExitClassification(exitMatchForIncarnation(candidate))
     if (kind === 'abnormal') {
       recordPendingDeath(tracker, candidate)
-    } else if (kind === 'clean') {
-      takeLastDaemonExit(undefined, match)
-    } else if (
-      survivor &&
-      !tracker.pending.some((item) => sameObservedIncarnation(item, candidate))
-    ) {
-      recordUncertainPredecessor(tracker, candidate)
+    } else if (kind === 'unknown') {
+      // Retain any intermediate superseded by a survivor OR overwritten in lastObservedLive during a failed call.
+      const superseded =
+        survivor !== null ||
+        (options?.retainSuperseded === true &&
+          tracker.lastObservedLive !== null &&
+          !sameObservedIncarnation(candidate, tracker.lastObservedLive))
+      if (superseded) {
+        recordUncertainPredecessor(tracker, candidate, {
+          eligibleForFlush: options?.eligibleForFlush === true
+        })
+      }
     }
   }
 }
