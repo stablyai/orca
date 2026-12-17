@@ -23,7 +23,7 @@ import {
   type HttpLinkSourceOwner
 } from './browser/navigation/http-link-routing'
 import { readBotHostListed, readBots, subscribeToBotChanges } from './bot-catalog-snapshot'
-import { useHostBots } from './bot-catalog'
+import { useHostBots } from './bot-catalog-read'
 import { botHostNeedsBotMessage } from '@/components/bots/bot-host-copy'
 import { isSameBot, type BotRef } from './bot-hosts'
 import {

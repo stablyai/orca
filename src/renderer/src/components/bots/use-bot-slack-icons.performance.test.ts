@@ -13,7 +13,7 @@ let reads = 0
 let notify = (): void => {}
 const noBots: Bot[] = []
 
-vi.mock('@/lib/bot-catalog', () => ({
+vi.mock('@/lib/bot-catalog-read', () => ({
   readBotsEnabled: () => true,
   subscribeToBotChanges: (listener: () => void) => {
     notify = listener

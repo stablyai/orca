@@ -93,16 +93,19 @@ export function jumpToTabIndexFromShortcut(index: number): void {
   activateTabNumberShortcut(index)
 }
 
-export function navigateWorktreeHistoryFromShortcut(direction: 'back' | 'forward'): void {
+export function navigateWorktreeHistoryFromShortcut(
+  direction: 'back' | 'forward',
+  signal?: AbortSignal
+): void {
   const store = useAppStore.getState()
   // Why: mirror the title-bar arrows and in-renderer shortcut availability across all platforms.
   if (selectWorktreeCreationSurfaceShown(store) || !canNavigateWorktreeHistory(store)) {
     return
   }
   if (direction === 'back') {
-    runBuiltInOrReplacement('worktree.history.back', () => store.goBackWorktree())
+    runBuiltInOrReplacement('worktree.history.back', () => store.goBackWorktree(signal))
   } else {
-    runBuiltInOrReplacement('worktree.history.forward', () => store.goForwardWorktree())
+    runBuiltInOrReplacement('worktree.history.forward', () => store.goForwardWorktree(signal))
   }
 }
 
@@ -133,7 +136,11 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
     )
   )
   unsubs.push(window.api.ui.onJumpToTabIndex(jumpToTabIndexFromShortcut))
-  unsubs.push(window.api.ui.onWorktreeHistoryNavigate(navigateWorktreeHistoryFromShortcut))
+  unsubs.push(
+    window.api.ui.onWorktreeHistoryNavigate((direction) =>
+      navigateWorktreeHistoryFromShortcut(direction, controller.signal)
+    )
+  )
 
   unsubs.push(window.api.ui.onMoveActiveTabToNewWindow(moveActiveTabToNewWindow))
 

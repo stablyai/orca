@@ -38,9 +38,14 @@ import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcru
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import {
   isHostAttestedWakeEdge,
+  isPendingAttentionEdge,
   isWakeAttentionEdge,
   type MirrorCompletionNotification
 } from './wake-attention-edge'
+import {
+  acceptSessionMirrorAttention,
+  pendingSessionMirrorAttention
+} from '../subscriptions/session-mirror-attention-wake'
 
 /** Commit a reconciliation patch and return a receipt for its host evidence. */
 export function applyWebSessionTabsStorePatch(
@@ -56,6 +61,10 @@ export function applyWebSessionTabsStorePatch(
     .map(({ worktreeId }) => worktreeId)
 ): HostSessionMirrorSettle {
   let mirroredAgentStatusChanged = false
+  const attention =
+    allowCompletionNotification === 'replay'
+      ? undefined
+      : pendingSessionMirrorAttention(hostMirrorVerdict.frames)
   const acceptedNotificationStatuses: {
     paneKey: string
     worktreeId: string
@@ -174,16 +183,17 @@ export function applyWebSessionTabsStorePatch(
           const priorRow = state.agentStatusByPaneKey.get(notificationStatus.paneKey)
           // Why: a hydrated `done` unlike this renderer's prior row ended while the host was unreachable.
           const wakeEdge =
-            typeof allowCompletionNotification === 'object' &&
-            isWakeAttentionEdge(
-              priorRow,
-              notificationStatus,
-              allowCompletionNotification.wakeHiddenSinceMs
-            )
+            (typeof allowCompletionNotification === 'object' &&
+              isWakeAttentionEdge(
+                priorRow,
+                notificationStatus,
+                allowCompletionNotification.wakeHiddenSinceMs
+              )) ||
+            isPendingAttentionEdge(priorRow, notificationStatus, attention?.get(snapshot))
           const notifyCompletion =
             allowCompletionNotification === true ||
-            (typeof allowCompletionNotification === 'object' &&
-              (allowCompletionNotification.live === true || wakeEdge)) ||
+            wakeEdge ||
+            (typeof allowCompletionNotification === 'object' && allowCompletionNotification.live) ||
             (!clientOwnedNotification &&
               !isSeenHostReplay(
                 {
@@ -235,6 +245,7 @@ export function applyWebSessionTabsStorePatch(
   }
 
   useAppStore.getState().updateAgentStatusState(runStorePatch)
+  attention?.forEach(acceptSessionMirrorAttention)
 
   for (const { environmentId, source, decision } of hostMirrorVerdict.frames) {
     if (decision.apply && source) {

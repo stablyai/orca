@@ -8,20 +8,11 @@ import {
   type MutableRefObject,
   type SetStateAction
 } from 'react'
-import {
-  activateAndRevealWorkspace,
-  activateAndRevealWorktree
-} from '@/lib/workspace/activation/worktree-activation'
-import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../../../store/index'
 import type { AppState } from '../../../../store/types'
 import { getIndexedAllWorktrees } from '../../../../store/slices/worktrees/listing/worktree-catalog-index'
 import { deleteResourceManagerWorktree } from './resource-manager-worktree-delete'
-import { ORPHAN_WORKTREE_ID } from '../../../../../../shared/terminal/pty/orphan-worktree-id'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
-import { UNATTRIBUTED_REPO_ID } from '../workspace-attribution/merge-snapshot-and-sessions'
 import type { UnifiedSessionRow } from '../workspace-attribution/resource-usage-merge-types'
 import type { PtyListedSession as DaemonSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 
@@ -29,7 +20,7 @@ import {
   type ResourceSessionBindingInputs,
   selectUnboundDaemonSessions
 } from '../workspace-attribution/resource-session-bindings'
-import { navigateResourceSessionToTab, openResourceChat } from './resource-session-navigation'
+import { openResourceChat } from './resource-session-navigation'
 import { settleChatOpenFocus } from './resource-chat-open-focus'
 import { requiresKillConfirmation } from './resource-session-kill-confirmation'
 import { resolveResourceManagerWorktreeTarget } from './resource-manager-worktree-target'
@@ -44,7 +35,6 @@ export function useResourceUsageActions({
   setCollapsedRepos,
   setCollapsedWorktrees,
   setOpen,
-  setActiveView,
   openModal,
   openSpacePage,
   refreshSessions,
@@ -65,7 +55,6 @@ export function useResourceUsageActions({
   setCollapsedRepos: Dispatch<SetStateAction<Set<string>>>
   setCollapsedWorktrees: Dispatch<SetStateAction<Set<string>>>
   setOpen: Dispatch<SetStateAction<boolean>>
-  setActiveView: AppState['setActiveView']
   openModal: AppState['openModal']
   openSpacePage: AppState['openSpacePage']
   refreshSessions: () => Promise<void>
@@ -115,40 +104,6 @@ export function useResourceUsageActions({
       })
     },
     [setCollapsedWorktrees]
-  )
-
-  // Why: keep popover open on worktree navigation so users can browse; onFocusOutside suppresses the bound-row focus transfer.
-  const navigateToWorktree = useCallback((worktreeId: string): void => {
-    if (worktreeId === ORPHAN_WORKTREE_ID || worktreeId.startsWith(`${UNATTRIBUTED_REPO_ID}::`)) {
-      return
-    }
-    // Folder activation owns host/path gating; git-worktree target resolution cannot handle folder keys.
-    if (parseWorkspaceKey(physicalWorkspaceOf(worktreeId))?.type === 'folder') {
-      activateAndRevealWorkspace(physicalWorkspaceOf(worktreeId))
-      return
-    }
-    const target = resolveResourceManagerWorktreeTarget(
-      worktreeId,
-      getIndexedAllWorktrees(selectWorktreesByRepo(useAppStore.getState()))
-    )
-    if (!target) {
-      return
-    }
-    activateAndRevealWorktree(worktreeId, { executionHostId: target.hostId })
-  }, [])
-
-  const navigateToTab = useCallback(
-    (tabId: string, paneKey: string | null) => {
-      navigateResourceSessionToTab(tabId, paneKey, {
-        // Read at click time, so a tab title change doesn't replace this callback and redraw every row.
-        tabsByWorktree: useAppStore.getState().tabsByWorktree,
-        terminalLayoutsByTabId: useAppStore.getState().terminalLayoutsByTabId,
-        setActiveView,
-        activateAndRevealWorktree: navigateToWorktree,
-        activateTabAndFocusPane
-      })
-    },
-    [setActiveView, navigateToWorktree]
   )
 
   // Set while a chat row closes the panel, so the close leaves focus with the chat instead of the trigger.
@@ -310,8 +265,6 @@ export function useResourceUsageActions({
     endingOrphans,
     toggleRepo,
     toggleWorktree,
-    navigateToWorktree,
-    navigateToTab,
     openChat,
     takeChatOpenedClose,
     deleteWorktree,

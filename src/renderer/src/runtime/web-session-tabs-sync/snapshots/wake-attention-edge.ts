@@ -1,10 +1,34 @@
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS } from '../subscriptions/session-mirror-attention-wake'
 
 /** How an inventory may announce rows: `true` for a live update, or a hidden window's wake. A
  *  woken stream's live update (`live`) announces as any live update does. */
-export type MirrorCompletionNotification = boolean | { wakeHiddenSinceMs: number; live?: true }
+export type MirrorCompletionNotification =
+  | boolean
+  | 'replay'
+  | { wakeHiddenSinceMs: number; live?: true }
 
 type EdgeFields = Pick<AgentStatusEntry, 'state' | 'stateStartedAt' | 'turnEndedAt'>
+
+export function isPendingAttentionEdge(
+  prior: EdgeFields | undefined,
+  next: EdgeFields,
+  wake: { receivedAt: number; hiddenSince?: number } | undefined
+): boolean {
+  if (!wake || !isHostAttestedWakeEdge(next)) {
+    return false
+  }
+  if (wake.hiddenSince !== undefined) {
+    return isWakeAttentionEdge(prior, next, wake.hiddenSince)
+  }
+  // The client event names a workspace, not a pane. Exclude old rows in that same workspace.
+  const started = next.state === 'done' ? next.turnEndedAt : next.stateStartedAt
+  return (
+    started !== undefined &&
+    Math.abs(started - wake.receivedAt) < SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS &&
+    (!prior || isWakeAttentionEdge(prior, next, wake.receivedAt))
+  )
+}
 
 /**
  * Whether a woken mirror's row is news the hidden window hasn't seen. A row is news when its state,

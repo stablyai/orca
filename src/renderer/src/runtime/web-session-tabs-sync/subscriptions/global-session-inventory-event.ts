@@ -165,7 +165,7 @@ export function handleGlobalSessionInventoryEvent({
         freshSnapshots,
         // Why: a wake's inventory is how the edge that raised it arrives, needs-input included, but
         // only for rows unlike what this window saw; a reveal's inventory keeps the replay rule.
-        wakeHiddenSinceMs !== undefined && !replayed ? { wakeHiddenSinceMs } : false
+        replayed ? 'replay' : wakeHiddenSinceMs !== undefined ? { wakeHiddenSinceMs } : false
       )
       const freshSet = new Set(freshSnapshots)
       for (const { index, snapshot } of applicable) {

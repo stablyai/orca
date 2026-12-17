@@ -175,7 +175,7 @@ export function installActiveSessionTabsSubscription({
           ]
         },
         recovered,
-        event.type === 'updated' && !replayed
+        replayed ? 'replay' : event.type === 'updated'
       )
       visibilitySnapshotAccepted.current(environmentId, recovered, receivedFrame, runtimeId)
       // Applied frames release awaiting-mirror only after seeding checked the held latch; pending RPCs retain claims and later frames decide retries.

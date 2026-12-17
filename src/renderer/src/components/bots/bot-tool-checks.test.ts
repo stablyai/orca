@@ -22,7 +22,7 @@ vi.mock('@/lib/bot-hosts', () => ({
           ]
         }
 }))
-vi.mock('@/lib/bot-catalog', () => ({ useBots: () => [], readHostBots: () => [] }))
+vi.mock('@/lib/bot-catalog-read', () => ({ useBots: () => [], readHostBots: () => [] }))
 
 afterEach(cleanup)
 

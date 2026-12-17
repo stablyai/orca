@@ -16,18 +16,15 @@ import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { selectBotsEnabled } from './bots-enabled'
-import { subscribeToBotCatalog as subscribe, useBots } from './bot-catalog-read'
+import { subscribeToBotCatalog as subscribe, useBots, useCatalogRead } from './bot-catalog-read'
 import {
   publishBots as publish,
   readBots,
   readBotThreadReplies,
-  readBotItemsNeedingOwner,
   readBotWaits,
   readBotPairedServerAsk,
   readBotWebhooks,
-  readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
-  type BotHostConnectorStatus,
   readBotHostIds,
   readHostBots,
   stampBotHost,
@@ -55,6 +52,8 @@ export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeT
 
 export {
   subscribeToBotCatalog,
+  useListedBotItemsNeedingOwner,
+  useBotHostConnectorStatus,
   useBots,
   useHostBots,
   readBotsEnabled,
@@ -62,8 +61,6 @@ export {
   useHasSyncedConnectorBot,
   useHasListedBot
 } from './bot-catalog-read'
-
-const useCatalogRead = <T>(read: () => T): T => useSyncExternalStore(subscribe, read, read)
 
 /** The bots' and groups' homes: the store's, and each away server's kept homes. Other folder
  * workspaces' writes (activity, unread) keep this identity. */
@@ -117,12 +114,6 @@ export function useBotPairedServerAsk(bot: BotRef): boolean {
   return useCatalogRead((): boolean => readBotPairedServerAsk(bot))
 }
 
-/** The bot's Needs you items that aren't stale, from its host's last list read or items notice; null
- *  until one lands, or with no bot. */
-export function useListedBotItemsNeedingOwner(bot: BotRef | null): number | null {
-  return useCatalogRead((): number | null => (bot ? readBotItemsNeedingOwner(bot) : null))
-}
-
 /** Whether results can go to an event's thread: the host's Orca Cloud binds it; false for no host. */
 export function useBotThreadReplies(hostId: ExecutionHostId | null): boolean {
   return useCatalogRead((): boolean => (hostId ? readBotThreadReplies(hostId) : false))
@@ -136,15 +127,6 @@ export function useBotWebhooks(hostId: ExecutionHostId | null): boolean | undefi
 /** Whether the host must sign in to Orca again before its bots hear anything; re-read on its bots change. */
 export function useConnectorNeedsSignIn(hostId: ExecutionHostId): boolean {
   return useCatalogRead((): boolean => readConnectorNeedsSignIn(hostId))
-}
-
-/** The host's link to Orca Cloud, from its last bots.list; undefined from an older host or without Orca Cloud. */
-export function useBotHostConnectorStatus(
-  hostId: ExecutionHostId
-): BotHostConnectorStatus | undefined {
-  return useCatalogRead((): BotHostConnectorStatus | undefined =>
-    readBotHostConnectorStatus(hostId)
-  )
 }
 
 /** Settings › Bots › Enable bots, on unless turned off. Off hides every bot surface; the bots and their folders stay. */

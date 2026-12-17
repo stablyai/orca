@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { subscribeToBotCatalog } from './bot-catalog'
+import { subscribeToBotCatalog } from './bot-catalog-read'
 import { readKnownNoBot } from './bot-catalog-snapshot'
 
 const readNotKnown = (): boolean => false

@@ -34,8 +34,7 @@ export function useResourceUsageStatusController() {
   const snapshot = useAppStoreKey('memorySnapshot')
   const memorySnapshotError = useAppStoreKey('memorySnapshotError')
   const workspaceSessionReady = useAppStoreKey('workspaceSessionReady')
-  const { setActiveView, openModal } = appStoreActions
-  const { openSpacePage, recordFeatureInteraction } = appStoreActions
+  const { openModal, openSpacePage, recordFeatureInteraction } = appStoreActions
   const activeView = useAppStoreKey('activeView')
   const workspaceSpaceScannedAt = useAppStoreKey(
     'workspaceSpaceAnalysis',
@@ -234,7 +233,6 @@ export function useResourceUsageStatusController() {
     setCollapsedRepos,
     setCollapsedWorktrees,
     setOpen,
-    setActiveView,
     openModal,
     openSpacePage,
     refreshSessions,

@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { LoadingMarker } from '@/components/sidebar/SidebarLoadingStatus'
-import { useBots } from '@/lib/bot-catalog'
+import { useBots } from '@/lib/bot-catalog-read'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'

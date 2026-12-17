@@ -13,7 +13,8 @@ import {
   subscribeStructuredChatTabNames,
   getStructuredChatTabNames
 } from '@/runtime/native-chat/naming/structured-chat-name-observation'
-import { revealDashboardAgent } from '../navigation/reveal-dashboard-agent'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { beginWorkspaceNavigation } from '@/lib/workspace/activation/deferred-workspace-navigation'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import {
   buildDashboardSnapshot,
@@ -24,6 +25,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 
 // Throttle cross-worktree snapshot rebuilds to 4Hz during agent-status bursts.
 const PUBLISH_THROTTLE_MS = 250
+const loadDashboardReveal = () => import('../navigation/reveal-dashboard-agent')
 
 /** Compare immutable icon references before recloning data URLs; unchanged maps can otherwise resend megabytes at 4Hz. */
 export function repoIconsUnchanged(
@@ -112,9 +114,25 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
     if (!enabled) {
       return
     }
-    return window.api.dashboard.onRevealAgent((args) => {
-      revealDashboardAgent(args)
+    const controller = new AbortController()
+    const unsubscribe = window.api.dashboard.onRevealAgent(async (args) => {
+      const isCurrent = beginWorkspaceNavigation(controller.signal)
+      try {
+        const { revealDashboardAgent } = await loadChunkWithRetry(loadDashboardReveal, {
+          reloadKey: 'reveal-dashboard-agent',
+          canRecover: isCurrent
+        })
+        if (isCurrent()) {
+          revealDashboardAgent(args)
+        }
+      } catch (error) {
+        console.error('Failed to reveal dashboard agent', error)
+      }
     })
+    return () => {
+      controller.abort()
+      unsubscribe()
+    }
   }, [enabled])
 
   // Apply shared read acknowledgments here; optional IPC tolerates dev-HMR preload skew until restart.
@@ -194,6 +212,7 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
       }
       open = next
       if (open) {
+        void loadDashboardReveal().catch(() => undefined)
         if (!unsubscribeStore) {
           const stopInputs = watchSnapshotInputs(publishThrottled)
           const stopStatuses = useAppStore.getState().subscribeAgentStatusChanges((changes) => {

@@ -31,7 +31,7 @@ vi.mock('@/lib/bot-hosts', () => ({
     return { agent: 'claude', own: listedToolsByBot[bot.id] ?? [], inherited: [] }
   }
 }))
-vi.mock('@/lib/bot-catalog', () => ({ useBots: () => [], readHostBots: () => [] }))
+vi.mock('@/lib/bot-catalog-read', () => ({ useBots: () => [], readHostBots: () => [] }))
 
 afterEach(() => {
   cleanup()

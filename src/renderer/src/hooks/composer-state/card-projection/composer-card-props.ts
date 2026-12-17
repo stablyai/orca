@@ -5,7 +5,7 @@ import { getQuickComposerCreateDisabled } from '@/lib/workspace/creation/new-wor
 import type { ComposerModel } from '../composer-model'
 import { resolveComposerAgentRows } from './composer-agent-rows-target'
 import type { ComposerCardActionProps, ComposerCardSourceProps } from './composer-card-contract'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { navigateWithActivation } from '@/lib/workspace/activation/deferred-workspace-navigation'
 import '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -193,15 +193,26 @@ export function buildComposerCardProps(state: ComposerModel) {
     onOpenSelectedBranchWorkspace:
       existingBranchWorkspace && !isProjectGroupTarget
         ? () => {
-            if (
-              activateAndRevealWorktree(existingBranchWorkspace.id, {
-                executionHostId: attachmentTarget.hostId ?? undefined,
-                navigationIntent: 'user-open'
-              }) !== false
-            ) {
-              state.closeModal()
-              state.onCreated?.()
-            }
+            const { activeModal, modalData } = useAppStore.getState()
+            navigateWithActivation(({ activateAndRevealWorktree }) => {
+              const current = useAppStore.getState()
+              if (
+                state.isSubmissionCancelled() ||
+                current.activeModal !== activeModal ||
+                current.modalData !== modalData
+              ) {
+                return
+              }
+              if (
+                activateAndRevealWorktree(existingBranchWorkspace.id, {
+                  executionHostId: attachmentTarget.hostId ?? undefined,
+                  navigationIntent: 'user-open'
+                }) !== false
+              ) {
+                state.closeModal()
+                state.onCreated?.()
+              }
+            })
           }
         : undefined,
     // Create multiple applies to Git worktrees; folder creation still closes afterward.

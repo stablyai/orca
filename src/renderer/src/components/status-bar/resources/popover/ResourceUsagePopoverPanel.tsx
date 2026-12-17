@@ -13,6 +13,7 @@ import { renderResourceUsagePopoverBody } from './resource-usage-popover-body'
 import { OrphanTerminalsBanner, ResourceUsageCleanupPanel } from './resource-usage-cleanup-panel'
 import { HostRecoveryBlock } from './resource-usage-host-notice-row'
 import { LocalOnlyGate } from './resource-usage-machine-scope'
+import { navigateToTab, navigateToWorktree } from '../session-actions/resource-workspace-navigation'
 import { UsageMachineSwitcher } from '../../usage/UsageMachineSwitcher'
 
 export { ResourceUsageDialogs } from './ResourceUsageDialogs'
@@ -54,8 +55,6 @@ export function ResourceUsagePopoverPanel({
     sessionsOnlyError,
     toggleRepo,
     toggleWorktree,
-    navigateToWorktree,
-    navigateToTab,
     openChat,
     sharedAgentUsage,
     deleteWorktree,

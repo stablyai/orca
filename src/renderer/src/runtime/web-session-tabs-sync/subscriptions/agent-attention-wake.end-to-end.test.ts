@@ -3,6 +3,14 @@
 // inventory carries the edge to the notifier (#70636).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { trackSessionMirrorVisibility } from './session-mirror-attention-wake'
+import {
+  advanceRuntimeEnvironmentConnectionGeneration,
+  getRuntimeEnvironmentConnectionGeneration
+} from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import {
+  getRuntimeEnvironmentRevision,
+  replaceRuntimeEnvironmentRevisions
+} from '../../rpc/environment-revisions/runtime-environment-revision'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -69,12 +77,15 @@ const HOST_TAB_ID = 'host-tab-1'
 const PANE_KEY = `${toWebTerminalSurfaceTabId(HOST_TAB_ID)}:${LEAF_ID}`
 const RUNTIME_ID = 'wsl-runtime'
 
-function surface(agentStatus: Partial<AgentStatusEntry>): RuntimeMobileSessionTerminalClientTab {
+function surface(
+  agentStatus: Partial<AgentStatusEntry>,
+  tabId = HOST_TAB_ID
+): RuntimeMobileSessionTerminalClientTab {
   return {
     type: 'terminal',
-    id: `${HOST_TAB_ID}::${LEAF_ID}`,
+    id: `${tabId}::${LEAF_ID}`,
     title: 'Claude Code',
-    parentTabId: HOST_TAB_ID,
+    parentTabId: tabId,
     leafId: LEAF_ID,
     isActive: true,
     status: 'ready',
@@ -83,7 +94,7 @@ function surface(agentStatus: Partial<AgentStatusEntry>): RuntimeMobileSessionTe
       state: 'working',
       prompt: 'build it',
       agentType: 'claude',
-      paneKey: `${HOST_TAB_ID}:${LEAF_ID}`,
+      paneKey: `${tabId}:${LEAF_ID}`,
       worktreeId: WT,
       terminalHandle: 'term_agent',
       updatedAt: NOW,
@@ -121,10 +132,19 @@ function setVisible(visible: boolean): void {
 const mirrorStreams = (): Stream[] =>
   streams.filter((stream) => stream.args.method === 'session.tabs.subscribeAll')
 
-function installMirror(): () => void {
+function installMirror(ids = [ENV_ID]): () => void {
   const ref = <T>(current: T) => ({ current })
   return installGlobalSessionTabsSubscriptions({
-    runtimeSessionMirrorEnvironmentKey: `${ENV_ID}\u0001\u00011\u0001`,
+    runtimeSessionMirrorEnvironmentKey: ids
+      .map((id) =>
+        [
+          id,
+          '',
+          getRuntimeEnvironmentConnectionGeneration(id),
+          getRuntimeEnvironmentRevision(id)
+        ].join('\u0001')
+      )
+      .join('\0'),
     workspaceSessionReady: true,
     refs: {
       activeRuntimeEnvironmentId: ref<string | null>(null),
@@ -166,45 +186,89 @@ async function hostRaisesAttention(): Promise<void> {
   await vi.advanceTimersByTimeAsync(0)
 }
 
-describe('agent attention while the window is minimized', () => {
+describe('agent attention through a session mirror', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW })
     resetWebSessionTabsSyncTestState()
+    advanceRuntimeEnvironmentConnectionGeneration(ENV_ID)
     // Each case starts from a window that has seen nothing of this pane.
     useAppStore.setState({ agentStatusByPaneKey: acceptedAgentStatuses([]) })
     visibility.visible = true
     visibility.listeners.clear()
     streams.length = 0
     observe.mockClear()
+    return trackSessionMirrorVisibility()
   })
   afterEach(() => {
+    replaceRuntimeEnvironmentRevisions([])
     vi.useRealTimers()
   })
 
-  it('drains an attention event received before the hidden host mirror is installed', async () => {
-    const stop = trackSessionMirrorVisibility()
+  it('preserves the hide time and original wake deadline across a host set change', async () => {
     setVisible(false)
     await vi.advanceTimersByTimeAsync(200)
     await hostRaisesAttention()
-    await vi.advanceTimersByTimeAsync(500)
-    const dispose = installMirror()
-    try {
-      await vi.advanceTimersByTimeAsync(0)
-      expect(mirrorStreams().map(({ args }) => args)).toMatchObject([
-        { selector: ENV_ID, method: 'session.tabs.subscribeAll', background: true }
-      ])
-      inventory(
-        mirrorStreams()[0]!,
-        1,
-        surface({ state: 'waiting', updatedAt: NOW + 100, stateStartedAt: NOW + 100 })
-      )
-      await vi.advanceTimersByTimeAsync(0)
-      expect(observe.mock.calls[0]?.[0]).toMatchObject({ hostAttestedEdge: true })
-    } finally {
-      dispose()
-      stop()
-    }
+    const first = installMirror()
+    await vi.advanceTimersByTimeAsync(4_000)
+    first()
+    const dispose = installMirror([ENV_ID, 'env-b'])
+    await vi.advanceTimersByTimeAsync(0)
+    const [old, current] = mirrorStreams()
+    expect(old!.closed).toBe(true)
+    expect(current!.args).toMatchObject({ selector: ENV_ID, background: true })
+    const row = surface({ state: 'waiting', updatedAt: NOW + 100, stateStartedAt: NOW + 100 })
+    inventory(old!, 1, row)
+    inventory(current!, 1, row)
+    await vi.advanceTimersByTimeAsync(6_000)
+    expect(observe.mock.calls.map(([event]) => event.paneKey)).toEqual([PANE_KEY])
+    expect(current!.closed).toBe(true)
+    dispose()
   })
+
+  it('admits only fresh attention from the signaled workspace on first foreground inventory', async () => {
+    await hostRaisesAttention()
+    const dispose = installMirror()
+    const other = 'repo::/other'
+    const waiting = surface({ state: 'waiting' })
+    const unrelated = surface({ state: 'blocked', worktreeId: other }, 'other')
+    const old = surface({ state: 'waiting', stateStartedAt: NOW - 60_000 }, 'old')
+    mirrorStreams()[0]!.onResponse({
+      id: 'session.tabs.subscribeAll',
+      ok: true,
+      result: {
+        type: 'snapshots',
+        snapshots: [makeSnapshot([unrelated], { worktree: other }), makeSnapshot([old, waiting])]
+      },
+      _meta: { runtimeId: RUNTIME_ID }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    const rows = useAppStore.getState().agentStatusByPaneKey
+    expect(rows.get(`${toWebTerminalSurfaceTabId('other')}:${LEAF_ID}`)?.state).toBe('blocked')
+    expect(rows.get(`${toWebTerminalSurfaceTabId('old')}:${LEAF_ID}`)?.state).toBe('waiting')
+    expect(observe.mock.calls.map(([event]) => event.paneKey)).toEqual([PANE_KEY])
+    expect(observe.mock.calls[0]![0].hostAttestedEdge).toBe(true)
+    dispose()
+  })
+
+  it.each(['expiry', 'reconnect', 're-pair'])(
+    'drops first-inventory evidence after %s',
+    async (change) => {
+      await hostRaisesAttention()
+      if (change === 'reconnect') {
+        advanceRuntimeEnvironmentConnectionGeneration(ENV_ID)
+      } else if (change === 're-pair') {
+        replaceRuntimeEnvironmentRevisions([{ id: ENV_ID, createdAt: NOW }])
+      } else {
+        await vi.advanceTimersByTimeAsync(10_001)
+      }
+      const dispose = installMirror()
+      inventory(mirrorStreams()[0]!, 1, surface({ state: 'waiting' }))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(useAppStore.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('waiting')
+      expect(observe.mock.calls).toHaveLength(0)
+      dispose()
+    }
+  )
 
   it.each([
     ['done', { state: 'done', lastAssistantMessage: 'Built it.' }],
@@ -247,28 +311,7 @@ describe('agent attention while the window is minimized', () => {
     const woken = mirrorStreams()[0]!
     expect(woken.args.background).toBe(true)
     const longAgo = NOW - 20 * 60 * 60 * 1000
-    woken.onResponse({
-      id: 'session.tabs.subscribeAll',
-      ok: true,
-      result: {
-        type: 'snapshots',
-        authoritative: true,
-        snapshots: [
-          makeSnapshot(
-            [
-              surface({
-                state: 'done',
-                lastAssistantMessage: 'Done yesterday.',
-                updatedAt: longAgo,
-                stateStartedAt: longAgo
-              })
-            ],
-            { snapshotVersion: 1 }
-          )
-        ]
-      },
-      _meta: { runtimeId: RUNTIME_ID }
-    })
+    inventory(woken, 1, surface({ state: 'done', updatedAt: longAgo, stateStartedAt: longAgo }))
     await vi.advanceTimersByTimeAsync(0)
     expect(observe).not.toHaveBeenCalled()
     dispose()

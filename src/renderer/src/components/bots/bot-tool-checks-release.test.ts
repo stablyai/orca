@@ -33,7 +33,7 @@ vi.mock('@/lib/bot-hosts', () => ({
     return { own: [{ name: 'app', detail: 'https://app', remote: true }] }
   }
 }))
-vi.mock('@/lib/bot-catalog', () => ({ useBots: () => [], readHostBots: () => [] }))
+vi.mock('@/lib/bot-catalog-read', () => ({ useBots: () => [], readHostBots: () => [] }))
 
 afterEach(cleanup)
 

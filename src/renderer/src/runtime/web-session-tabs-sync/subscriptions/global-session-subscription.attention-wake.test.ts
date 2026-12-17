@@ -82,7 +82,7 @@ describe('global session mirror attention wake', () => {
     closed.length = 0
     loadInitial.mockClear()
 
-    wakeSessionMirrorsForAgentAttention('env-a')
+    wakeSessionMirrorsForAgentAttention('env-a', 'repo::/worktree')
     await vi.advanceTimersByTimeAsync(0)
     expect(opened).toHaveLength(1)
     expect(opened[0]).toMatchObject({ selector: 'env-a', background: true })
@@ -94,7 +94,7 @@ describe('global session mirror attention wake', () => {
     expect(opened.map((args) => args.selector)).toEqual(['env-a'])
 
     // A host this window does not mirror wakes nothing.
-    wakeSessionMirrorsForAgentAttention('env-other')
+    wakeSessionMirrorsForAgentAttention('env-other', 'repo::/worktree')
     await vi.advanceTimersByTimeAsync(0)
     expect(opened).toHaveLength(1)
     dispose()

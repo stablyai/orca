@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { BotRef } from './bot-hosts'
 import type { Bot } from '../../../shared/bot-types'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -7,13 +8,16 @@ import { selectBotsEnabled } from './bots-enabled'
 import {
   readBots,
   readHostBots,
+  readBotItemsNeedingOwner,
+  readBotHostConnectorStatus,
+  type BotHostConnectorStatus,
   readHasBot,
   readHasSyncedBot,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
 import { followBotHostNotices, refreshBots } from './bot-host-refresh'
 
-export { readBots, subscribeToBotChanges }
+export { readBots, readHostBots, subscribeToBotChanges }
 
 export function useBotsEnabled(): boolean {
   return useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsEnabled)
@@ -80,4 +84,21 @@ export function useHasBot(enabled: boolean): boolean | null {
 export function useHostBots(hostId: ExecutionHostId, enabled = true): readonly Bot[] {
   const read = enabled ? (): readonly Bot[] => readHostBots(hostId) : readNoBots
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
+}
+
+export const useCatalogRead = <T>(read: () => T): T => useSyncExternalStore(subscribe, read, read)
+
+/** The bot's Needs you items that aren't stale, from its host's last list read or items notice; null
+ *  until one lands, or with no bot. */
+export function useListedBotItemsNeedingOwner(bot: BotRef | null): number | null {
+  return useCatalogRead((): number | null => (bot ? readBotItemsNeedingOwner(bot) : null))
+}
+
+/** The host's link to Orca Cloud, from its last bots.list; undefined from an older host or without Orca Cloud. */
+export function useBotHostConnectorStatus(
+  hostId: ExecutionHostId
+): BotHostConnectorStatus | undefined {
+  return useCatalogRead((): BotHostConnectorStatus | undefined =>
+    readBotHostConnectorStatus(hostId)
+  )
 }

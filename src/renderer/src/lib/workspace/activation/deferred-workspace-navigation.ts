@@ -7,10 +7,12 @@ type PendingSteps = { cursor: Cursor; steps: Step[]; signal?: AbortSignal }
 
 let generation = 0
 let pending: PendingSteps | undefined
+let pendingHistory: { run: Step; signal?: AbortSignal }[] | undefined
 
 export function invalidateWorkspaceNavigation(): void {
   generation++
   pending = undefined
+  pendingHistory = undefined
 }
 
 export function cancelSidebarSteps(): void {
@@ -36,6 +38,44 @@ export function navigateWithActivation(run: Step, signal?: AbortSignal): void {
 
 export function pendingWorkspaceCursor(): Cursor | undefined {
   return pending?.signal?.aborted ? undefined : pending?.cursor
+}
+
+// Pages replay immediately unless an earlier relative command is still waiting on a workspace.
+export function navigateHistoryStep(
+  run: (activation?: Activation) => 'needs-activation' | void,
+  signal?: AbortSignal
+): void {
+  if (signal?.aborted) {
+    return
+  }
+  if (pendingHistory?.some((step) => !step.signal?.aborted)) {
+    pendingHistory.push({ run, signal })
+    return
+  }
+  if (run() !== 'needs-activation') {
+    return
+  }
+  const isCurrent = beginWorkspaceNavigation()
+  const steps = [{ run, signal }]
+  pendingHistory = steps
+  withWorktreeActivation(
+    (activation) => {
+      if (!isCurrent()) {
+        return
+      }
+      pendingHistory = undefined
+      for (const step of steps) {
+        if (!step.signal?.aborted) {
+          step.run(activation)
+        }
+      }
+    },
+    () => {
+      if (isCurrent()) {
+        pendingHistory = undefined
+      }
+    }
+  )
 }
 
 // Separate presses advance from the pending host-qualified row. Commit the batch in order.

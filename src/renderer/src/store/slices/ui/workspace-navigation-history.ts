@@ -10,7 +10,8 @@ export type {
   WorktreeNavHistoryTaskDetailEntry,
   WorktreeNavHistoryAutomationsPageEntry
 } from './workspace-navigation-entries'
-import { navigateWithActivation } from '@/lib/workspace/activation/deferred-workspace-navigation'
+import { navigateHistoryStep } from '@/lib/workspace/activation/deferred-workspace-navigation'
+import type { Activation } from '@/lib/workspace/activation/lazy-worktree-activation'
 import { applyWorktreeNavViewEntry } from '@/lib/workspace/activation/worktree-nav-view-history-replay'
 import { previewWorkspaceHistory } from './app-rail-preview-history'
 import type { StateCreator, StoreApi } from 'zustand'
@@ -41,8 +42,8 @@ export type WorktreeNavHistorySlice = {
 
   recordWorktreeVisit: (worktreeId: string) => void
   recordViewVisit: (entry: WorktreeNavHistoryViewEntry) => void
-  goBackWorktree: () => void
-  goForwardWorktree: () => void
+  goBackWorktree: (signal?: AbortSignal) => void
+  goForwardWorktree: (signal?: AbortSignal) => void
 }
 
 function isSimpleViewEntry(
@@ -231,15 +232,18 @@ export const createWorktreeNavHistorySlice: StateCreator<
 
   recordWorktreeVisit: (id) => set((s) => appendWorkspaceVisit(s, id) ?? s),
   recordViewVisit: (entry) => set((s) => appendHistoryEntry(s, entry)),
-  goBackWorktree: () => navigateToIndex(get, set, 'back'),
-  goForwardWorktree: () => navigateToIndex(get, set, 'forward')
+  goBackWorktree: (signal) =>
+    navigateHistoryStep((activation) => navigateToIndex(get, set, 'back', activation), signal),
+  goForwardWorktree: (signal) =>
+    navigateHistoryStep((activation) => navigateToIndex(get, set, 'forward', activation), signal)
 })
 
 function navigateToIndex(
   get: () => AppState,
   set: StoreApi<AppState>['setState'],
-  direction: 'back' | 'forward'
-): void {
+  direction: 'back' | 'forward',
+  activation?: Activation
+): 'needs-activation' | void {
   const state = get()
   const targetIndex =
     direction === 'back'
@@ -250,28 +254,23 @@ function navigateToIndex(
   }
   const targetEntry = state.worktreeNavHistory[targetIndex]
 
-  const replay = (apply: () => unknown): void => {
-    const current = get()
-    if (!isLiveEntry(targetEntry, current)) {
-      return
-    }
-    set({ isNavigatingHistory: true })
-    try {
-      if (apply() !== false) {
-        const preview = isViewEntry(targetEntry)
-          ? {}
-          : previewWorkspaceHistory(get(), targetEntry, direction, targetIndex)
-        set({ worktreeNavHistoryIndex: targetIndex, ...preview })
-      }
-    } finally {
-      set({ isNavigatingHistory: current.isNavigatingHistory })
-    }
+  if (!isViewEntry(targetEntry) && !activation) {
+    return 'needs-activation'
   }
-  if (isViewEntry(targetEntry)) {
-    replay(() => applyWorktreeNavViewEntry(targetEntry, get, set))
-  } else {
-    navigateWithActivation(({ activateAndRevealWorkspace }) =>
-      replay(() => activateAndRevealWorkspace(targetEntry, { navigationIntent: 'user-open' }))
-    )
+  set({ isNavigatingHistory: true })
+  try {
+    if (isViewEntry(targetEntry)) {
+      applyWorktreeNavViewEntry(targetEntry, get, set)
+      set({ worktreeNavHistoryIndex: targetIndex })
+    } else if (
+      activation &&
+      activation.activateAndRevealWorkspace(targetEntry, { navigationIntent: 'user-open' }) !==
+        false
+    ) {
+      const preview = previewWorkspaceHistory(get(), targetEntry, direction, targetIndex)
+      set({ worktreeNavHistoryIndex: targetIndex, ...preview })
+    }
+  } finally {
+    set({ isNavigatingHistory: state.isNavigatingHistory })
   }
 }

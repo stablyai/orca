@@ -14,7 +14,7 @@ type Mocks = {
 }
 const mocks = vi.hoisted((): Mocks => ({ bots: [], delivered: vi.fn(), emit: null }))
 
-vi.mock('@/lib/bot-catalog', async (importOriginal) => ({
+vi.mock('@/lib/bot-catalog-read', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   readBots: () => mocks.bots
 }))

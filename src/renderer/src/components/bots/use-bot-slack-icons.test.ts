@@ -9,7 +9,7 @@ const upload = vi.fn<(bot: Bot, look: string) => Promise<boolean>>()
 let listed: Bot[] = []
 let notifyBotsChanged = (): void => {}
 
-vi.mock('@/lib/bot-catalog', () => ({
+vi.mock('@/lib/bot-catalog-read', () => ({
   readBotsEnabled: () => true,
   subscribeToBotChanges: (listener: () => void) => {
     notifyBotsChanged = listener

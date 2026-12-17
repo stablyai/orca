@@ -5,7 +5,7 @@
 // changing, its host coming back, bots turned back on, the window focused, or a reload. Nothing here runs
 // on a timer.
 import { useEffect } from 'react'
-import { readBotsEnabled, subscribeToBotChanges } from '@/lib/bot-catalog'
+import { readBotsEnabled, subscribeToBotChanges } from '@/lib/bot-catalog-read'
 import { onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { BOTS_CHANGED_EVENT } from '@/lib/bots-changed-window-event'
 import {

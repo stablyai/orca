@@ -10,7 +10,7 @@ import {
   type BotNeed,
   type BotNow
 } from '../../../../shared/bots/bot-now'
-import { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
+import { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog-read'
 import { usePublishBotNeedsYou } from './bot-needs-you-published'
 import { useBotActivity } from './use-bot-activity'
 import { useBotChatTree } from './use-bot-chat-tree'

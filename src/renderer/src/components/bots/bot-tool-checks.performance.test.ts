@@ -27,7 +27,7 @@ vi.mock('@/lib/bot-hosts', () => ({
   }
 }))
 let listed: { id: string }[] = []
-vi.mock('@/lib/bot-catalog', () => ({ useBots: () => [], readHostBots: () => listed }))
+vi.mock('@/lib/bot-catalog-read', () => ({ useBots: () => [], readHostBots: () => listed }))
 
 afterEach(cleanup)
 

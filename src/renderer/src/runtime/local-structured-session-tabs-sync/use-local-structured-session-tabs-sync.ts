@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLocalStructuredChatsInUse } from '../native-chat/local-sessions/local-structured-chats'
 
 const loadSubscription = () => import('./subscription')
@@ -13,31 +12,55 @@ export function useLocalStructuredSessionTabsSync(): void {
     (state) => state.workspaceSessionReady && state.terminalStartupRestorationReady
   )
   const inUse = useLocalStructuredChatsInUse()
-  useEffect(() => {
-    if (!ready || !inUse) {
+  useEffect(
+    () => (ready && inUse ? connectLocalStructuredSessionTabs(loadSubscription) : undefined),
+    [inUse, ready]
+  )
+}
+
+// Once loaded the subscription owns reconnects. While waiting, only one retry can be armed.
+export function connectLocalStructuredSessionTabs(load: typeof loadSubscription): () => void {
+  let disposed = false
+  let unsubscribe: (() => void) | undefined
+  let delay = 250
+  let retry: ReturnType<typeof setTimeout> | undefined
+  const clearRetry = (): void => {
+    clearTimeout(retry)
+    window.removeEventListener('online', connect)
+    window.removeEventListener('focus', connect)
+  }
+  function connect(): void {
+    if (disposed) {
       return
     }
-    let disposed = false
-    let unsubscribe = (): void => {}
-    void loadChunkWithRetry(loadSubscription, {
-      reloadKey: 'local-structured-session-tabs-sync',
-      canRecover: () => false
-    })
-      .then(({ startLocalStructuredSessionTabsSync }) => {
+    clearRetry()
+    void load().then(
+      ({ startLocalStructuredSessionTabsSync }) => {
+        if (!disposed) {
+          void startLocalStructuredSessionTabsSync({
+            isDisposed: () => disposed,
+            setUnsubscribe: (next) => {
+              unsubscribe = next
+            }
+          }).catch((error) => console.warn('[structured-session-tabs] sync failed', error))
+        }
+      },
+      (error: unknown) => {
         if (disposed) {
           return
         }
-        return startLocalStructuredSessionTabsSync({
-          isDisposed: () => disposed,
-          setUnsubscribe: (next) => {
-            unsubscribe = next
-          }
-        })
-      })
-      .catch((error) => console.warn('[structured-session-tabs] sync failed', error))
-    return () => {
-      disposed = true
-      unsubscribe()
-    }
-  }, [inUse, ready])
+        console.warn('[structured-session-tabs] failed to load sync', error)
+        retry = setTimeout(connect, delay)
+        delay = Math.min(delay * 2, 30_000)
+        window.addEventListener('online', connect)
+        window.addEventListener('focus', connect)
+      }
+    )
+  }
+  connect()
+  return () => {
+    disposed = true
+    clearRetry()
+    unsubscribe?.()
+  }
 }
