@@ -204,6 +204,18 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
     const listed = await runtime.listMobileSessionTabs(`id:${WORKSPACE.id}`)
     expect(listed.tabs).toEqual([expect.objectContaining({ browserPageId: 'dashboard-page' })])
 
+    // After a restart the saved layout can outlive the sidecar's page registry.
+    const url = 'http://localhost:3000/retry'
+    runtime.serveBrowserTabs.opened({ worktreeId: WORKSPACE.id, pageId: 'saved', url, title: '' })
+    expect(savedIds()).toContain('saved')
+    const retry = { page: 'saved', worktree: WORKSPACE.id, url }
+    await runtime.browserTabCreate(retry)
+    await runtime.browserTabCreate(retry)
+    expect(
+      processHandle.sessionTabsForWorktree(WORKSPACE.id).map((tab) => tab.browserPageId)
+    ).toEqual(['dashboard-page', 'saved'])
+    expect(savedIds()).toEqual(['dashboard-page', 'saved'])
+
     const createdProfile = await runtime.browserTabCreate({
       url: 'http://localhost:3000/admin',
       worktree: WORKSPACE.id,

@@ -59,6 +59,7 @@ export async function createSidecarTab(input: {
         input.close
       )
     : await start(requestedId)
+  tabs.require(created.browserPageId, worktreeId)
   await publishSidecarCreatedTab(host, worktreeId, created.browserPageId, original, input.caller)
   return created
 }
