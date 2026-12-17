@@ -6,20 +6,26 @@ import { NativeChatMarkdown } from './NativeChatMarkdown'
 
 afterEach(cleanup)
 
-const CAROUSEL = ['```carousel', '![shot](https://example.com/a.png)', '```'].join('\n')
-
-it('draws a carousel fence in GitHub text as code, so it cannot load remote images', () => {
-  const view = render(
+function githubText(content: string): HTMLElement {
+  return render(
     <NativeChatMarkdown
-      content={CAROUSEL}
+      content={content}
       variant="document"
       chatSyntax={false}
       extension={reviewCommentMediaMarkdown}
     />
-  )
-  expect(view.container.querySelector('[role="region"]')).toBeNull()
-  expect(view.container.querySelector('img')).toBeNull()
-  expect(view.container.querySelector('pre')?.textContent).toContain(
-    '![shot](https://example.com/a.png)'
-  )
+  ).container
+}
+
+it('draws a carousel fence in GitHub text as code, so it cannot load remote images', () => {
+  const view = githubText(['```carousel', '![shot](https://example.com/a.png)', '```'].join('\n'))
+  expect(view.querySelector('[role="region"]')).toBeNull()
+  expect(view.querySelector('img')).toBeNull()
+  expect(view.querySelector('pre')?.textContent).toContain('![shot](https://example.com/a.png)')
+})
+
+it('reads tildes and HTML in GitHub text as GitHub does', () => {
+  const view = githubText('~flaky~ fixed, press <u>Save</u>')
+  expect(view.querySelector('del')?.textContent).toBe('flaky')
+  expect(view.textContent).not.toContain('<u>')
 })
