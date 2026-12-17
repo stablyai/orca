@@ -12,7 +12,7 @@ import {
 } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseTree, type ParseError } from 'jsonc-parser'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
@@ -127,10 +127,37 @@ async function replaceTuiConfig(configPath: string, contents: string): Promise<v
   }
 }
 
+async function matchesTuiEntry(
+  value: unknown,
+  href: string,
+  targetReal: string | null
+): Promise<boolean> {
+  if (typeof value !== 'string') {
+    return false
+  }
+  if (value === href) {
+    return true
+  }
+  if (targetReal === null || !value.startsWith('file://')) {
+    return false
+  }
+  try {
+    const candidate = await realpath(fileURLToPath(value))
+    return process.platform === 'win32'
+      ? candidate.toLowerCase() === targetReal
+      : candidate === targetReal
+  } catch {
+    return false
+  }
+}
+
 // OpenCode 1.x lists the TUI copy in tui.json; a dangling entry would fail its plugin load.
 async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
   const configDir = dirname(dirname(dirname(tuiEntry)))
   const href = pathToFileURL(tuiEntry).href
+  const targetRealRaw = await realpath(tuiEntry).catch(() => null)
+  const targetReal =
+    targetRealRaw && process.platform === 'win32' ? targetRealRaw.toLowerCase() : targetRealRaw
   for (const name of ['tui.jsonc', 'tui.json']) {
     const configPath = join(configDir, name)
     const raw = await readTextOrNull(configPath)
@@ -145,10 +172,17 @@ async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
       continue
     }
     const items = list.children ?? []
+    const matches = await Promise.all(
+      items.map((item) =>
+        item.type === 'string'
+          ? matchesTuiEntry(item.value, href, targetReal)
+          : Promise.resolve(false)
+      )
+    )
     let next = text
     // Back to front: a removal only edits text after the previous item, so earlier offsets stay valid.
     for (let index = items.length - 1; index >= 0; index--) {
-      if (items[index].type === 'string' && items[index].value === href) {
+      if (matches[index]) {
         next = removeJsonNode(next, items[index], items[index - 1])
       }
     }

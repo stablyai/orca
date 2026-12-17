@@ -255,6 +255,32 @@ describe('removePluginHookFiles', () => {
       expect(existsSync(piFile)).toBe(false)
       expect(existsSync(ompFile)).toBe(false)
       expect(existsSync(primeFile)).toBe(false)
+
+      // Bash login files (.bash_profile and .profile) are both collected so neither real Bash nor
+      // readShellStartupEnvVar installs are orphaned, and PI_CONFIG_DIR='.' resolves to ~/agent.
+      const profileBashPi = join(homeDir, 'bash-profile-pi')
+      const dotProfileBashPi = join(homeDir, 'dot-profile-pi')
+      const profileBashFile = seedPiExtension(profileBashPi, 'orca-agent-status.ts', true)
+      const dotProfileBashFile = seedPiExtension(dotProfileBashPi, 'orca-agent-status.ts', true)
+      const dotOmpFile = seedPiExtension(join(homeDir, 'agent'), 'orca-agent-status.ts', true)
+      writeFileSync(
+        join(homeDir, '.bash_profile'),
+        'export PI_CODING_AGENT_DIR="$HOME/bash-profile-pi"\nexport PI_CONFIG_DIR="."\n'
+      )
+      writeFileSync(
+        join(homeDir, '.profile'),
+        'export PI_CODING_AGENT_DIR="$HOME/dot-profile-pi"\n'
+      )
+      const bashEnv = { HOME: homeDir, SHELL: '/bin/bash' }
+      expect(
+        await removePluginHookFiles({ homeDir, openCodeConfigDir: root, env: bashEnv })
+      ).toEqual([
+        { agent: 'pi', paths: [profileBashFile, dotProfileBashFile], error: null },
+        { agent: 'omp', paths: [dotOmpFile], error: null }
+      ])
+      expect(existsSync(profileBashFile)).toBe(false)
+      expect(existsSync(dotProfileBashFile)).toBe(false)
+      expect(existsSync(dotOmpFile)).toBe(false)
     }
   )
 
@@ -308,6 +334,32 @@ describe('removePluginHookFiles', () => {
         { agent: 'pi', paths: [managedFile], error: null }
       ])
       expect(existsSync(managedFile)).toBe(false)
+
+      // Symlinked OpenCode config dir: tui.json registered under the alias href is still unregistered.
+      const realXdg = join(root, 'dotfiles-config')
+      const realTui = join(realXdg, 'opencode', 'plugins', 'orca-opencode-status-tui', 'tui.js')
+      mkdirSync(join(realXdg, 'opencode', 'plugins', 'orca-opencode-status-tui'), {
+        recursive: true
+      })
+      writeFileSync(realTui, 'process.env.ORCA_AGENT_HOOK_PORT\n')
+      symlinkSync(realXdg, join(homeDir, '.config'))
+      const tuiConfig = join(realXdg, 'opencode', 'tui.json')
+      writeFileSync(tuiConfig, `{\n  "plugin": ["x", "${pathToFileURL(realTui).href}"]\n}\n`)
+      const openCodeRemovals = await removePluginHookFiles({
+        homeDir,
+        env: { HOME: homeDir, SHELL: '/bin/zsh' },
+        launchSettings: { agentDefaultEnv: { opencode: { XDG_CONFIG_HOME: realXdg } } }
+      })
+      expect(openCodeRemovals).toEqual([
+        {
+          agent: 'opencode',
+          paths: [
+            join(homeDir, '.config', 'opencode', 'plugins', 'orca-opencode-status-tui', 'tui.js')
+          ],
+          error: null
+        }
+      ])
+      expect(readFileSync(tuiConfig, 'utf8')).toBe('{\n  "plugin": ["x"]\n}\n')
     }
   )
 

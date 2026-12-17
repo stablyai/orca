@@ -30,7 +30,7 @@ const SHELL_STARTUP_ENV_KEYS = [
   'XDG_CONFIG_HOME'
 ] as const
 
-type ShellStartupEnv = Partial<Record<(typeof SHELL_STARTUP_ENV_KEYS)[number], string>>
+type ShellStartupEnv = Partial<Record<(typeof SHELL_STARTUP_ENV_KEYS)[number], string[]>>
 
 function usableAgentDir(value: string | undefined, home: string): string | null {
   const trimmed = value?.trim()
@@ -48,7 +48,6 @@ function usableOmpConfigDir(value: string | undefined, home: string): string | n
   const trimmed = value?.trim()
   if (
     !trimmed ||
-    trimmed === '.' ||
     trimmed.length > AGENT_DIR_MAX_LENGTH ||
     trimmed.includes('\0') ||
     isAbsolute(trimmed) ||
@@ -104,7 +103,9 @@ async function resolveOpenCodeConfigDirs(
       addXdg(resolveTuiAgentLaunchEnv(agent, locations.launchSettings).XDG_CONFIG_HOME)
     }
   }
-  addXdg(shellEnv.XDG_CONFIG_HOME)
+  for (const value of shellEnv.XDG_CONFIG_HOME ?? []) {
+    addXdg(value)
+  }
   return dedupeByCanonicalPath(candidates, (dir) => join(dir, 'plugins'))
 }
 
@@ -134,10 +135,17 @@ async function resolvePiAgentExtensionDirs(
       }
     }
   }
-  for (const source of [env, shellEnv]) {
-    add('pi', usableAgentDir(source.PI_CODING_AGENT_DIR, home))
-    add('omp', usableOmpConfigDir(source.PI_CONFIG_DIR, home))
-    add('prime-agent', usableAgentDir(source.PRIME_AGENT_CODING_AGENT_DIR, home))
+  add('pi', usableAgentDir(env.PI_CODING_AGENT_DIR, home))
+  add('omp', usableOmpConfigDir(env.PI_CONFIG_DIR, home))
+  add('prime-agent', usableAgentDir(env.PRIME_AGENT_CODING_AGENT_DIR, home))
+  for (const value of shellEnv.PI_CODING_AGENT_DIR ?? []) {
+    add('pi', usableAgentDir(value, home))
+  }
+  for (const value of shellEnv.PI_CONFIG_DIR ?? []) {
+    add('omp', usableOmpConfigDir(value, home))
+  }
+  for (const value of shellEnv.PRIME_AGENT_CODING_AGENT_DIR ?? []) {
+    add('prime-agent', usableAgentDir(value, home))
   }
 
   const unique = await dedupeByCanonicalPath(candidates, (entry) => entry.dir)

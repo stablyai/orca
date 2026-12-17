@@ -25,7 +25,11 @@ async function readShellStartupFileContents(
   home: string,
   shell: string | undefined,
   configHome: string | undefined
-): Promise<{ contents: (string | null)[]; syntax: StartupFileSyntax } | null> {
+): Promise<{
+  contents: (string | null)[]
+  syntax: StartupFileSyntax
+  collectEachFile: boolean
+} | null> {
   const name = shell ? posix.basename(shell).toLowerCase() : 'zsh'
   if (name === 'zsh') {
     const zshEnvPath = posix.join(home, ZSH_ENV_FILE)
@@ -34,13 +38,15 @@ async function readShellStartupFileContents(
     const rest = await Promise.all(
       ZSH_AFTER_ENV_FILES.map((file) => readTextOrNull(posix.join(zshDir, file)))
     )
-    return { contents: [zshEnv, ...rest], syntax: 'export' }
+    return { contents: [zshEnv, ...rest], syntax: 'export', collectEachFile: false }
   }
   if (name === 'bash') {
     const contents = await Promise.all(
       BASH_LOGIN_FILES.map((file) => readTextOrNull(posix.join(home, file)))
     )
-    return { contents, syntax: 'export' }
+    // Bash login shells source the first existing file, while readShellStartupEnvVar scans all three
+    // (and .bash_profile often sources .profile), so collect candidates from every login file.
+    return { contents, syntax: 'export', collectEachFile: true }
   }
   if (name === 'fish') {
     const fishDir = posix.join(configHome?.trim() || posix.join(home, '.config'), 'fish')
@@ -56,7 +62,7 @@ async function readShellStartupFileContents(
     const contents = await Promise.all(
       [...snippets, posix.join(fishDir, FISH_CONFIG_FILE)].map(readTextOrNull)
     )
-    return { contents, syntax: 'fish-set' }
+    return { contents, syntax: 'fish-set', collectEachFile: false }
   }
   return null
 }
@@ -67,7 +73,7 @@ export async function readShellStartupEnvVarsAsync<T extends string>(
   home: string | undefined,
   shell: string | undefined,
   configHome: string | undefined
-): Promise<Partial<Record<T, string>>> {
+): Promise<Partial<Record<T, string[]>>> {
   if (process.platform === 'win32' || !home) {
     return {}
   }
@@ -79,17 +85,37 @@ export async function readShellStartupEnvVarsAsync<T extends string>(
   if (!loaded) {
     return {}
   }
-  const result: Partial<Record<T, string>> = {}
+  const lastByName: Partial<Record<T, string>> = {}
+  const collected: Partial<Record<T, string[]>> = {}
+  const record = (name: T, value: string): void => {
+    const existing = collected[name]
+    if (!existing) {
+      collected[name] = [value]
+    } else if (!existing.includes(value)) {
+      existing.push(value)
+    }
+  }
   for (const content of loaded.contents) {
     if (content === null) {
       continue
     }
     for (const name of validNames) {
-      const parsed = parseAssignedValue(content, name, home, loaded.syntax, result[name])
+      const parsed = parseAssignedValue(content, name, home, loaded.syntax, lastByName[name])
       if (parsed !== undefined) {
-        result[name] = parsed
+        lastByName[name] = parsed
+        if (loaded.collectEachFile) {
+          record(name, parsed)
+        }
       }
     }
   }
-  return result
+  if (!loaded.collectEachFile) {
+    for (const name of validNames) {
+      const finalValue = lastByName[name]
+      if (finalValue !== undefined) {
+        record(name, finalValue)
+      }
+    }
+  }
+  return collected
 }
