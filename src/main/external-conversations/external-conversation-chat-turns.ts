@@ -1,11 +1,11 @@
 import type { AgentStatusState } from '../../shared/agent-status/contracts/agent-status-types'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { chatPaneKey, type ChatNews } from './external-conversation-chat'
+import { chatPaneKey, liveLinkAgent, type ChatNews } from './external-conversation-chat'
 import { PromptTurns } from './external-conversation-prompt-turns'
 import type { LinkedConversation } from './external-conversation-links'
 import { conversationPane } from './external-conversation-types'
-import { opensConversationReport, reportClaimMatches } from './external-conversation-turn-opener'
+import { resolveOriginTurnEnd } from './external-conversation-origin-turn-end'
 import { turnLeave } from './external-conversation-thread-leaves'
 import { ToldWorkLinks } from './external-conversation-told-work-links'
 import { ConversationWorkers } from './external-conversation-workers'
@@ -15,12 +15,10 @@ import {
   endAdoptedTurn,
   endMirroredTurn,
   endRepliedTurn,
-  legacyTurnWords,
   readOnce,
-  turnFailure,
-  turnReply,
   type ChatTurnEnd
 } from './external-conversation-turn-ends'
+import { emitEndedTurn } from './local-turn-reply-queue'
 
 import { chatTurnFor, conversationOwnsTurn, leadOf } from './external-conversation-turn-state'
 export { conversationOwnsTurn, leadOf }
@@ -164,6 +162,9 @@ export class ChatTurns {
     this.leadState.set(paneKey, lead.state)
     const open = this.startedAt.get(paneKey)
     if (lead.state !== 'working') {
+      if (this.workers.hasTasks(paneKey)) {
+        void this.workers.check(paneKey, 'tasks')
+      }
       return
     }
     if (
@@ -273,7 +274,7 @@ export class ChatTurns {
     const end: ChatTurnEnd = {
       ended,
       news,
-      agent: linked.link.agent,
+      agent: liveLinkAgent(this.deps.agentOf, linked.link),
       emit: this.deps.emit,
       turnFor: chatTurnFor(origin, this.deps.actsForOf?.(news.sessionId)),
       workersChecked: () => this.workers.check(paneKey, 'turn-ended'),
@@ -298,17 +299,15 @@ export class ChatTurns {
       const links = readOnce(() => this.toldLinks.next(paneKey, linked.link))
       // Mail finishing what its conversation asked (its workers' reports, another bot's answer to its
       // request) woke the chat, so the answer goes back there; other mail is answered in Orca.
-      const opener = turn.opener ?? turn.latestOpener
-      const reported =
-        origin === 'local' && !shared && opensConversationReport(opener?.body, linked.link)
+      const originEnd = resolveOriginTurnEnd({ turn, linked, origin, paneKey, ended })
+      const { reported } = originEnd
       const fill = this.deps.replyFill?.()
-      const liveLink = () => this.deps.linkedFor(paneKey)?.link
-      const reportLink = reported ? liveLink : undefined
+      const reportLink = reported ? () => this.deps.linkedFor(paneKey)?.link : undefined
       const replied = await endRepliedTurn(end, turn, linked.link, links, fill, reportLink)
       if (replied === 'told') {
         return
       }
-      const words = legacyTurnWords(turn, linked.link, replied, turnReply(linked.link, turn))
+      const words = originEnd.words(replied)
       if (!heard && !reported) {
         // Only a turn adopted for a prompt before a restart or watch gap ends here.
         if (persistedAdopted && turn.opener?.itemId === persistedAdopted.itemId) {
@@ -319,17 +318,18 @@ export class ChatTurns {
       }
       const [workLinks] = await Promise.all([links(), this.workers.check(paneKey, 'turn-ended')])
       // Check both captured destination and live link synchronously right before emitting.
-      if (!live() || !reportClaimMatches(opener, linked.link, liveLink())) {
+      if (!live() || !originEnd.matches(this.deps.linkedFor(paneKey) ?? undefined)) {
         return live() ? end.leave.settle() : undefined
       }
       // Owner words steered in and posted to the thread go before the answer.
-      ;(mirrored ? mirrored.release : this.deps.emit)({
-        ...ended,
-        ...end.turnFor(turn),
-        origin: reported ? 'delivery' : origin,
-        ...(words ? { lastAssistantMessage: words } : {}),
-        ...turnFailure(end, turn),
-        ...(workLinks.length > 0 ? { links: workLinks } : {})
+      await emitEndedTurn({
+        end,
+        turn,
+        endFields: originEnd.endFields,
+        words,
+        workLinks,
+        mirrored,
+        enqueueLocalTurnReply: this.deps.enqueueLocalTurnReply
       })
       end.leave.settle(mirrored ? 'held' : 'end')
     })

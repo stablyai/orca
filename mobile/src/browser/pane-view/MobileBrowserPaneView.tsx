@@ -1,16 +1,17 @@
-import { memo, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import {
-  ActivityIndicator,
-  Image,
-  Text,
-  TextInput,
-  View,
-  type PanResponderInstance,
-  type HostInstance
-} from 'react-native'
+  memo,
+  type CSSProperties,
+  type Dispatch,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction
+} from 'react'
+import { ActivityIndicator, Image, Text, TextInput, View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { currentSoftKeyboardHeight } from '../../platform/keyboard/keyboard-occlusion'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
+import { reopensFocusedInputWhenKeyboardHidden } from '../../terminal/keyboard/terminal-live-input-keyboard-reopen'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import { MobileBrowserBottomBar } from './MobileBrowserBottomBar'
@@ -59,7 +60,6 @@ type MobileBrowserPaneViewProps = {
   keyboardLift: number
   layoutRef: RefObject<BrowserTouchLayout | null>
   navigateToAddress: () => Promise<void>
-  panResponder: PanResponderInstance
   proceedCertificate: (challengeId: string) => Promise<MobileCertificateProceedFailure | null>
   reconnectStream: () => void
   reloadPage: () => void
@@ -75,7 +75,7 @@ type MobileBrowserPaneViewProps = {
   setAddressFocused: Dispatch<SetStateAction<boolean>>
   setAddressValue: Dispatch<SetStateAction<string>>
   setLayout: Dispatch<SetStateAction<BrowserTouchLayout | null>>
-  setRootViewRef: (view: HostInstance | null) => void
+  setViewportSurfaceNode: (node: HTMLDivElement | null) => void
   showStop: boolean
   stopPage: () => void
   /** Why the host stopped the stream; the frame on screen is the last one it sent. */
@@ -111,7 +111,6 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     keyboardLift,
     layoutRef,
     navigateToAddress,
-    panResponder,
     proceedCertificate,
     reconnectStream,
     reloadPage,
@@ -124,7 +123,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     setAddressFocused,
     setAddressValue,
     setLayout,
-    setRootViewRef,
+    setViewportSurfaceNode,
     showStop,
     stopPage,
     streamStopped,
@@ -134,7 +133,12 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   // Only the blank tab + just made takes the keyboard; coming back to a blank tab later doesn't.
   const addressFocus = useNewBrowserTabAddressFocus(tab.browserPageId)
-  const typing = useMobileBrowserLiveTyping({ disabled: controlsDisabled, pageInput })
+  const typing = useMobileBrowserLiveTyping({
+    disabled: controlsDisabled,
+    getKeyboardHeight: currentSoftKeyboardHeight,
+    reopenFocusedInputWhenKeyboardHidden: reopensFocusedInputWhenKeyboardHidden(),
+    pageInput
+  })
   // While typing, a tap on the page (the next field, say) keeps the keyboard up.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   const loadFailure = useMobileBrowserLoadFailure({
@@ -155,7 +159,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     onToast
   })
   return (
-    <View ref={setRootViewRef} style={styles.root}>
+    <View style={styles.root}>
       <View
         ref={typing.focused ? keepsKeyboard : undefined}
         style={styles.viewport}
@@ -171,11 +175,11 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           layoutRef.current = next
           setLayout(next)
         }}
-        {...panResponder.panHandlers}
       >
-        {renderedFrameSource ? (
-          <View style={styles.browserImageHost}>
-            {frameGeometry ? (
+        {/* DOM surface beneath overlays: pointer capture and touch-action: none stop iPadOS WKWebView from hijacking drags. */}
+        <div ref={setViewportSurfaceNode} style={PAGE_SURFACE_STYLE}>
+          {renderedFrameSource ? (
+            frameGeometry ? (
               <View
                 pointerEvents="none"
                 style={[
@@ -210,9 +214,9 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
                 frameLayers={frameLayers}
                 renderedFrameSource={renderedFrameSource}
               />
-            )}
-          </View>
-        ) : null}
+            )
+          ) : null}
+        </div>
         {loadFailure ? (
           <MobileBrowserLoadFailure
             failure={loadFailure}
@@ -340,3 +344,16 @@ const MobileBrowserFrameLayers = memo(function MobileBrowserFrameLayers({
     </>
   )
 })
+
+const PAGE_SURFACE_STYLE: CSSProperties = {
+  position: 'absolute',
+  inset: 0,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  overflow: 'hidden',
+  touchAction: 'none',
+  userSelect: 'none',
+  WebkitUserSelect: 'none',
+  WebkitTouchCallout: 'none'
+}

@@ -427,4 +427,111 @@ describe('TerminalWorkerRestartResume', () => {
     await vi.waitFor(() => expect(sendPrompt).toHaveBeenCalledTimes(1), { timeout: 5_000 })
     expect(waitForAgentReady).toHaveBeenCalledTimes(2)
   })
+
+  it('rebinds a replaced worker without sending a second continue prompt when skipContinueForHeldPane is set', async () => {
+    const dispatchId = lostWorker('working')
+    const { resume, sendPrompt } = owner()
+    expect(
+      resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn(), {
+        replaced: true
+      })
+    ).toBe(true)
+    resume.skipContinueForHeldPane('tab_lost:leaf_lost')
+    resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }])
+    await vi.waitFor(() =>
+      expect(db!.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_resumed')
+    )
+    expect(db!.getDispatchContextById(dispatchId)?.consumer_generation).toBe(2)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(sendPrompt).not.toHaveBeenCalled()
+  })
+
+  it("reports a restart's held worker lost at once when its pane's start resumed another conversation", () => {
+    const restarted = lostWorker('working')
+    const crashed = lostWorker('working', 1)
+    const replaced = lostWorker('working', 2)
+    const { resume } = owner()
+    const failRestarted = vi.fn()
+    const failCrashed = vi.fn()
+    const failReplaced = vi.fn()
+    resume.holdAcrossPaneRestart(restarted, 'tab_lost:leaf_lost', 'pty-lost:old', failRestarted)
+    resume.holdInPlace(crashed, 'tab_lost:leaf_lost1', 'pty-lost:old', failCrashed)
+    resume.holdInPlace(replaced, 'tab_lost:leaf_lost2', 'pty-lost:old', failReplaced, {
+      replaced: true
+    })
+
+    resume.releaseReplacedPane('tab_lost:leaf_lost', 'another-conversation')
+    resume.releaseReplacedPane('tab_lost:leaf_lost1', null)
+    resume.releaseReplacedPane('tab_lost:leaf_lost2', null)
+    expect(resume.isHeld(restarted)).toBe(false)
+    expect(failRestarted).toHaveBeenCalledTimes(1)
+    // Only a restart's own start decides: a daemon loss or a window's replacement keeps its wait.
+    expect(resume.isHeld(crashed)).toBe(true)
+    expect(resume.isHeld(replaced)).toBe(true)
+    expect(failCrashed).not.toHaveBeenCalled()
+    expect(failReplaced).not.toHaveBeenCalled()
+  })
+
+  it("keeps a restart's held worker once its start resumed its conversation, whatever starts the pane later", () => {
+    const dispatchId = lostWorker('working')
+    const { resume } = owner()
+    const fail = vi.fn()
+    resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', fail)
+
+    resume.releaseReplacedPane('tab_lost:leaf_lost', 'thread-1')
+    resume.releaseReplacedPane('tab_lost:leaf_lost', null)
+    expect(resume.isHeld(dispatchId)).toBe(true)
+    expect(fail).not.toHaveBeenCalled()
+  })
+
+  it("reports a held worker with its lost process's exit, and no other process's", () => {
+    const dispatchId = lostWorker('working')
+    const { resume } = owner()
+    const failAtStop = vi.fn()
+    resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', failAtStop)
+    const failAtExit = vi.fn()
+
+    expect(resume.takeLostProcessExit('pty-new:new', vi.fn())).toBe(false)
+    expect(resume.takeLostProcessExit('pty-lost:old', failAtExit)).toBe(true)
+    resume.releaseReplacedPane('tab_lost:leaf_lost', null)
+    expect(failAtExit).toHaveBeenCalledTimes(1)
+    expect(failAtStop).not.toHaveBeenCalled()
+  })
+
+  it('keeps holding a worker restarted again before its agent came back, across both stopped processes', () => {
+    const dispatchId = lostWorker('working')
+    const { resume } = owner()
+    const failSecond = vi.fn()
+    resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
+    resume.releaseReplacedPane('tab_lost:leaf_lost', 'thread-1')
+    resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:second', failSecond)
+
+    // Each stopped process's exit is the hold's, not a lost worker.
+    expect(resume.takeLostProcessExit('pty-lost:old', vi.fn())).toBe(true)
+    const failAtExit = vi.fn()
+    expect(resume.takeLostProcessExit('pty-lost:second', failAtExit)).toBe(true)
+    // The second restart's start decides again.
+    resume.releaseReplacedPane('tab_lost:leaf_lost', null)
+    expect(resume.isHeld(dispatchId)).toBe(false)
+    expect(failAtExit).toHaveBeenCalledTimes(1)
+    expect(failSecond).not.toHaveBeenCalled()
+  })
+
+  it('puts the hold back as it was when a second restart could not stop its process', () => {
+    const dispatchId = lostWorker('working')
+    const { resume } = owner()
+    resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
+    resume.releaseReplacedPane('tab_lost:leaf_lost', 'thread-1')
+    const release = resume.holdAcrossPaneRestart(
+      dispatchId,
+      'tab_lost:leaf_lost',
+      'pty-lost:second',
+      vi.fn()
+    )
+    release()
+
+    expect(resume.takeLostProcessExit('pty-lost:second', vi.fn())).toBe(false)
+    resume.releaseReplacedPane('tab_lost:leaf_lost', null)
+    expect(resume.isHeld(dispatchId)).toBe(true)
+  })
 })

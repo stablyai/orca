@@ -28,10 +28,13 @@ export type PiRpcTurnDeps = {
   settled: (id: string, outcome: AgentSessionDispatchOutcome) => void
   accepting?: (id: string, opener: boolean) => void
   idle: () => void
-  turnEnded?: () => void
+  claimHistory?: () => void
+  showsIdleRow: () => boolean
   failed: (error: Error) => void
   diagnostic?: (error: unknown) => void
   prepareStateObservation?: () => (state: PiRpcState) => void
+  /** Pi's agent dir, whose auth.json lists the credentials /login saved. */
+  accountDir?: string
   reattached?: boolean
   endedReplay?: boolean
 }

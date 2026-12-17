@@ -61,11 +61,11 @@ export function resolveMarkdownAttachmentPreviewState({
   if (!markdown) {
     return { status: 'disabled' }
   }
-  if (text !== undefined) {
-    return inlineMarkdownPreviewState(text, maxBytes)
-  }
   if (loadedPreview?.source === source) {
     return loadedPreview.state
+  }
+  if (text !== undefined) {
+    return inlineMarkdownPreviewState(text, maxBytes)
   }
   if (source.size === null) {
     return error ? { status: 'failed' } : { status: 'loading' }

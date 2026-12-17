@@ -8,8 +8,15 @@ import { describeNativeChatActiveTurnLabel } from '../../../../../../src/shared/
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
-import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
-import { TRANSCRIPT_GLYPH_SLOT, turnLineHit } from './mobile-native-chat-message-styles'
+import { feedback, layout } from '../../../../theme/mobile-theme'
+import {
+  chatRowType,
+  scaledTranscriptGlyphSize,
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT,
+  turnLineHit,
+  TRANSCRIPT_CHEVRON_SIZE
+} from './mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatReasoningBody } from '../message-content/MobileNativeChatReasoningRow'
@@ -22,13 +29,16 @@ export function MobileNativeChatLiveLine({
   line,
   waitingOn,
   onToggleReasoning,
-  fontScale
+  fontScale,
+  gapAbove
 }: {
   line: LiveLine
   /** The chat's agent, named on the line until the turn's first output. */
   waitingOn: string | null
   onToggleReasoning: (key: string) => void
   fontScale: number
+  /** The list's gap under the last row it draws. */
+  gapAbove: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -46,19 +56,25 @@ export function MobileNativeChatLiveLine({
   )
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
+  const { hidden } = line
+  const labelType = chatRowType(fontScale)
+  const glyphSize = scaledTranscriptGlyphSize(fontScale, 14)
+  const apart = gapAbove > 0 ? { paddingTop: gapAbove } : undefined
   if (resolved.source === 'compacting') {
     return (
-      <View style={styles.body}>
-        <MobileNativeChatDivider label={label} state="running" />
+      <View style={[styles.body, apart]}>
+        <MobileNativeChatDivider label={label} fontScale={fontScale} state="running" />
       </View>
     )
   }
   return (
-    <View>
+    <View style={!hidden ? apart : undefined}>
       {/* One element for every state of the line, so TalkBack hears each new label; the body
-          sits outside it. */}
+          sits outside it. Hidden, it stays mounted and empty, so the first step it fills is heard. */}
       <Pressable
-        style={({ pressed }) => [styles.row, reasoning && pressed && styles.pressed]}
+        style={({ pressed }) =>
+          hidden ? styles.hidden : [styles.row, reasoning && pressed && styles.pressed]
+        }
         onPress={
           reasoning
             ? () => onToggleReasoning(nativeChatReasoningDisclosureKey(reasoning.message.id))
@@ -66,20 +82,28 @@ export function MobileNativeChatLiveLine({
         }
         accessibilityRole={reasoning ? 'button' : undefined}
         accessibilityState={reasoning ? { expanded: open } : undefined}
-        accessibilityLabel={label}
+        accessibilityLabel={hidden ? undefined : label}
         accessibilityLiveRegion="polite"
       >
-        <View style={styles.glyph}>
-          <LoadingSpinner size={14} color={colors.textMuted} />
-        </View>
-        <Text style={styles.label} numberOfLines={1}>
-          {label}
-        </Text>
-        {reasoning ? (
-          <View style={open ? styles.caretOpen : undefined}>
-            <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
-          </View>
-        ) : null}
+        {hidden ? null : (
+          <>
+            <View style={styles.glyph}>
+              <LoadingSpinner size={glyphSize} color={colors.textMuted} />
+            </View>
+            <Text style={[styles.label, labelType]} numberOfLines={1}>
+              {label}
+            </Text>
+            {reasoning ? (
+              <View style={[styles.rowEnd, open && styles.caretOpen]}>
+                <ChevronRight
+                  size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+                  color={colors.textMuted}
+                  strokeWidth={2}
+                />
+              </View>
+            ) : null}
+          </>
+        )}
       </Pressable>
       {reasoning && open ? (
         <View style={styles.body}>
@@ -98,10 +122,14 @@ export function MobileNativeChatLiveLine({
 
 // Match the finished reasoning row's geometry so its takeover cannot shift the text.
 const stylesSheet = themedStyleSheet((colors) => ({
+  hidden: {
+    height: 0,
+    overflow: 'hidden'
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT,
     paddingHorizontal: layout.screenInset,
     ...turnLineHit
   },
@@ -114,10 +142,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   label: {
-    ...type.footnote,
     color: colors.textMuted,
     flexShrink: 1
   },
+  rowEnd: { marginLeft: 'auto' },
   caretOpen: {
     transform: [{ rotate: '90deg' }]
   },

@@ -1,12 +1,12 @@
-import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, SquareTerminal } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
+import { AgentPickerRailTab, type AgentPickerRailVariant } from './AgentPickerRailTab'
 import { bindAgentRailScroll, revealAgent } from './agent-picker-rail-scroll'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -79,7 +79,7 @@ export function agentPickerBodyHeight(footerPx: number) {
 
 /** Switcher geometry matching the approved mock: 38px search + 6x36px list + 38px footer = 292px. */
 export const SWITCHER_GEOMETRY = { body: 292, search: 38, footer: 38, row: 36, list: 216 } as const
-export type AgentPickerRailVariant = 'launch' | 'switcher'
+export type { AgentPickerRailVariant }
 
 const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true })
 
@@ -95,6 +95,8 @@ export type AgentPickerAgentRailProps = {
   /** ArrowUp from the first agent, or Shift+Tab: the rows over the rail. */
   onLeaveUp?: () => void
   variant?: AgentPickerRailVariant
+  /** Returns why a rail agent is locked out, or null when selectable. */
+  agentDisabledReason?: (entry: AgentPickerEntry) => string | null
 }
 
 /**
@@ -224,7 +226,8 @@ function AgentPickerAgentList({
   onSelect,
   matchingAgents,
   onLeaveUp,
-  variant = 'launch'
+  variant = 'launch',
+  agentDisabledReason
 }: AgentPickerAgentRailProps) {
   const t = useTranslate()
   const isSwitcher = variant === 'switcher'
@@ -254,7 +257,10 @@ function AgentPickerAgentList({
           event.preventDefault()
           tabs[(next + tabs.length) % tabs.length]?.focus()
         }
-        if (event.key === 'ArrowUp' && index === 0 && onLeaveUp) {
+        if (
+          onLeaveUp &&
+          ((event.key === 'ArrowUp' && index === 0) || (event.key === 'Tab' && event.shiftKey))
+        ) {
           event.preventDefault()
           onLeaveUp()
         } else if (event.key === 'ArrowDown') {
@@ -268,13 +274,8 @@ function AgentPickerAgentList({
         } else if (event.key === 'ArrowRight') {
           focusSearch(event.currentTarget)
           event.preventDefault()
-        } else if (event.key === 'Tab' && !event.shiftKey) {
-          if (focusAfterRail(event.currentTarget)) {
-            event.preventDefault()
-          }
-        } else if (onLeaveUp && event.key === 'Tab' && event.shiftKey) {
+        } else if (event.key === 'Tab' && !event.shiftKey && focusAfterRail(event.currentTarget)) {
           event.preventDefault()
-          onLeaveUp()
         }
       }}
     >
@@ -302,11 +303,16 @@ function AgentPickerAgentList({
       {entries.map((entry) => {
         const missing = entry.surfaces.length === 0
         const matched = matchingAgents?.includes(entry.agent) ?? false
+        const disabledReason = agentDisabledReason?.(entry) ?? undefined
         return (
           <AgentDefaultContextMenu
             key={entry.agent}
             isDefault={defaultAgent === entry.agent}
-            onSetDefault={onSetDefault && !missing ? () => onSetDefault(entry.agent) : undefined}
+            onSetDefault={
+              onSetDefault && !missing && !disabledReason
+                ? () => onSetDefault(entry.agent)
+                : undefined
+            }
           >
             <AgentPickerRailTab
               label={entry.label}
@@ -314,6 +320,7 @@ function AgentPickerAgentList({
               missing={missing}
               dimmed={Boolean(matchingAgents?.length) && !matched}
               matched={matched}
+              disabledReason={disabledReason}
               variant={variant}
               onClick={() => onSelect(entry.agent)}
             >
@@ -326,74 +333,8 @@ function AgentPickerAgentList({
   )
 }
 
-function AgentPickerRailTab({
-  label,
-  selected,
-  missing,
-  dimmed,
-  matched,
-  variant = 'launch',
-  onClick,
-  children,
-  ...trigger
-}: ComponentProps<'button'> & {
-  label: string
-  selected: boolean
-  missing?: boolean
-  dimmed?: boolean
-  matched?: boolean
-  variant?: AgentPickerRailVariant
-  onClick: () => void
-  children: ReactNode
-}) {
-  const isSwitcher = variant === 'switcher'
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          // The context menu trigger above hands its handlers through here.
-          {...trigger}
-          type="button"
-          role="tab"
-          tabIndex={selected ? 0 : -1}
-          aria-selected={selected}
-          aria-label={label}
-          data-dim={dimmed || undefined}
-          data-match={matched || undefined}
-          // Why: a click keeps focus, and typing, in the search field.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={onClick}
-          className={cn(
-            'relative mx-auto grid size-[30px] shrink-0 cursor-pointer place-items-center rounded-[8px] outline-none transition-[color,background-color,opacity] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset',
-            selected
-              ? 'bg-foreground/8 text-foreground'
-              : isSwitcher
-                ? 'text-foreground hover:bg-foreground/4'
-                : 'text-muted-foreground hover:bg-foreground/4 hover:text-foreground',
-            !isSwitcher && missing && (selected ? 'opacity-60' : 'opacity-40 hover:opacity-70'),
-            dimmed && 'opacity-25 hover:opacity-[.78]'
-          )}
-        >
-          {matched ? (
-            <span className="absolute right-0.5 top-0.5 size-1 rounded-full bg-foreground/55" />
-          ) : null}
-          {children}
-        </button>
-      </TooltipTrigger>
-      {/* Beside the rail, so the label never covers the list. */}
-      <TooltipContent side="left" sideOffset={6}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
-
 /** The form holds Blank Terminal: its one checked row, which closes as a current model row does. */
-export function AgentPickerBlankTerminalPane({
-  label,
-  disabled,
-  onClose
-}: {
+export function AgentPickerBlankTerminalPane(props: {
   label: string
   disabled?: boolean
   onClose: () => void
@@ -413,11 +354,11 @@ export function AgentPickerBlankTerminalPane({
           <CommandItem
             value="blank"
             selection="palette"
-            disabled={disabled}
+            disabled={props.disabled}
             data-current
-            onSelect={onClose}
+            onSelect={props.onClose}
           >
-            <span className="min-w-0 flex-1 truncate">{label}</span>
+            <span className="min-w-0 flex-1 truncate">{props.label}</span>
             <span className="flex size-3.5 shrink-0 items-center justify-center">
               <Check className="size-3.5 text-muted-foreground" />
             </span>

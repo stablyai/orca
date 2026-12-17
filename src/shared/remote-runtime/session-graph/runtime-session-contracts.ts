@@ -96,6 +96,8 @@ export type RuntimeStatus = {
   hostPlatform?: NodeJS.Platform
   /** Optional display name reported by the answering runtime. */
   machineName?: string
+  /** Orchestration peer fingerprint of this runtime's persistent E2EE key, when available. */
+  peerFingerprint?: string
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
   terminalWindowsShell?: string | null
@@ -337,6 +339,9 @@ export type RuntimeMobileSessionTabsResult = {
   /** After restart, client-hosted browser rows may be unknown while terminals are authoritative. Preserve absent
    * client-hosted rows until reattachment; clear this flag on host attach or deadline so absent hosts cannot hold rows forever. */
   clientHostedPagesUnreconciled?: true
+  /** Sound of the pages this desktop plays for a server's rows a desktop client is not sent, keyed by
+   *  page id; only pages with a flag set. That client may reach the server through this desktop. */
+  hostedBrowserSound?: Record<string, { audible?: true; audioMuted?: true }>
   /** Unreadable chat journals leave chat rows unverifiable while other rows remain authoritative. Preserve absent
    * chat tabs until host restore; no deadline because the chats remain durable on disk. */
   agentSessionsUnverifiable?: true

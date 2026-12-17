@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { GripVertical } from 'lucide-react-native'
@@ -28,6 +28,8 @@ import {
 // Critically damped: Reanimated 4's default mass of 4 made the old damping/stiffness pair wobble.
 const ROW_SPRING = { dampingRatio: 1, duration: 250 } as const
 const LONG_PRESS_ACTIVATION_MS = 200
+// Must be >= 10pt so iOS RNGH cancels its long-press timer before failing on vertical scrolls.
+const DRAG_FAIL_OFFSET_Y = 10
 const LIFT_MS = 150
 
 // Built per call: a module-level easing would run before a test's Reanimated mock can serve it.
@@ -109,45 +111,68 @@ export function DragReorderRow({
 
   // 0 rests, 1 is picked up: the lift eases in and out instead of snapping.
   const lift = useSharedValue(0)
-  const pan = Gesture.Pan()
-    .enabled(ready && movable && !disabled)
-    .activateAfterLongPress(LONG_PRESS_ACTIVATION_MS)
-    .shouldCancelWhenOutside(false)
-    .onStart((event) => {
-      initialPositions.value = { ...positions.value }
-      dragStartTop.value = layout.value.tops[rowKey] ?? 0
-      dragStartScrollY.value = scrollOffsetY.value
-      dragTranslationY.value = 0
-      dragPointerAbsY.value = event.absoluteY
-      activeTop.value = dragStartTop.value
-      activeKey.value = rowKey
-      lift.value = liftTo(1)
-      runOnJS(onDragActiveChange)(true)
-      runOnJS(triggerMediumImpact)()
-    })
-    .onUpdate((event) => {
-      if (activeKey.value !== rowKey) {
-        return
-      }
-      dragTranslationY.value = event.translationY
-      dragPointerAbsY.value = event.absoluteY
-      updateDragPosition(rowKey)
-    })
-    .onFinalize((_event, success) => {
-      if (activeKey.value !== rowKey) {
-        return
-      }
-      activeKey.value = null
-      lift.value = liftTo(0)
-      if (success) {
-        const orderedKeys = orderedKeysFromDragReorderPositions(positions.value)
-        runOnJS(triggerEdgeBump)()
-        runOnJS(onCommit)(orderedKeys, rowKey, true)
-      } else {
-        positions.value = initialPositions.value
-      }
-      runOnJS(onDragActiveChange)(false)
-    })
+  const panEnabled = ready && movable && !disabled
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(panEnabled)
+        .activateAfterLongPress(LONG_PRESS_ACTIVATION_MS)
+        .failOffsetY([-DRAG_FAIL_OFFSET_Y, DRAG_FAIL_OFFSET_Y])
+        .shouldCancelWhenOutside(false)
+        .onStart((event) => {
+          initialPositions.value = { ...positions.value }
+          dragStartTop.value = layout.value.tops[rowKey] ?? 0
+          dragStartScrollY.value = scrollOffsetY.value
+          dragTranslationY.value = 0
+          dragPointerAbsY.value = event.absoluteY
+          activeTop.value = dragStartTop.value
+          activeKey.value = rowKey
+          lift.value = liftTo(1)
+          runOnJS(onDragActiveChange)(true)
+          runOnJS(triggerMediumImpact)()
+        })
+        .onUpdate((event) => {
+          if (activeKey.value !== rowKey) {
+            return
+          }
+          dragTranslationY.value = event.translationY
+          dragPointerAbsY.value = event.absoluteY
+          updateDragPosition(rowKey)
+        })
+        .onFinalize((_event, success) => {
+          if (activeKey.value !== rowKey) {
+            return
+          }
+          activeKey.value = null
+          lift.value = liftTo(0)
+          if (success) {
+            const orderedKeys = orderedKeysFromDragReorderPositions(positions.value)
+            runOnJS(triggerEdgeBump)()
+            runOnJS(onCommit)(orderedKeys, rowKey, true)
+          } else {
+            positions.value = initialPositions.value
+          }
+          runOnJS(onDragActiveChange)(false)
+        }),
+    [
+      panEnabled,
+      initialPositions,
+      positions,
+      dragStartTop,
+      layout,
+      rowKey,
+      dragStartScrollY,
+      scrollOffsetY,
+      dragTranslationY,
+      dragPointerAbsY,
+      activeTop,
+      activeKey,
+      lift,
+      onDragActiveChange,
+      updateDragPosition,
+      onCommit
+    ]
+  )
 
   const rowTop = useSharedValue(0)
   useAnimatedReaction(
@@ -254,7 +279,7 @@ export function DragReorderRow({
     <GestureDetector gesture={pan}>{grip}</GestureDetector>
   )
   const plainContent = rowLifts ? (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={pan} touchAction="pan-y">
       <View collapsable={false}>{renderContent(handle)}</View>
     </GestureDetector>
   ) : (

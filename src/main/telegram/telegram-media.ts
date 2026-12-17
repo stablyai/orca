@@ -1,0 +1,223 @@
+// Telegram attachment adapter (20 MB Bot API limit) on the shared inbound pipeline, and reply.md upload.
+import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
+import {
+  formatInboundPromptWithAttachments,
+  InboundAttachmentError,
+  resolveInboundAttachments,
+  type InboundAttachmentItem
+} from '../external-conversations/connector-inbound-attachments'
+import { telegramReplyAccount, type TelegramRoutedMessage } from './telegram-addressing'
+import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
+import type { TelegramBotApiClient } from './telegram-bot-api'
+import {
+  buildReplyDocumentSummary,
+  escapeTelegramHtml,
+  TELEGRAM_MAX_CAPTION_CHARS
+} from './telegram-format'
+
+export function hasTelegramAttachments(msg: TelegramMessage): boolean {
+  return listTelegramAttachments(msg).length > 0
+}
+
+function listTelegramAttachments(msg: TelegramMessage): InboundAttachmentItem[] {
+  const out: InboundAttachmentItem[] = []
+  if (msg.photo && msg.photo.length > 0) {
+    const largest = msg.photo.reduce((best, cur) =>
+      (cur.file_size ?? cur.width * cur.height) >= (best.file_size ?? best.width * best.height)
+        ? cur
+        : best
+    )
+    out.push({
+      key: largest.file_id,
+      sizeBytes: largest.file_size,
+      name: `photo-${msg.message_id}.jpg`,
+      mimeType: 'image/jpeg',
+      kind: 'image'
+    })
+  }
+  if (msg.document) {
+    out.push({
+      key: msg.document.file_id,
+      sizeBytes: msg.document.file_size,
+      name: msg.document.file_name || `file-${msg.message_id}`,
+      mimeType: msg.document.mime_type || 'application/octet-stream',
+      kind: 'file'
+    })
+  }
+  if (msg.voice) {
+    out.push({
+      key: msg.voice.file_id,
+      sizeBytes: msg.voice.file_size,
+      name: `voice-${msg.message_id}.ogg`,
+      mimeType: msg.voice.mime_type || 'audio/ogg',
+      kind: 'audio'
+    })
+  }
+  if (msg.audio) {
+    out.push({
+      key: msg.audio.file_id,
+      sizeBytes: msg.audio.file_size,
+      name: msg.audio.file_name || `audio-${msg.message_id}.mp3`,
+      mimeType: msg.audio.mime_type || 'audio/mpeg',
+      kind: 'audio'
+    })
+  }
+  if (msg.video) {
+    out.push({
+      key: msg.video.file_id,
+      sizeBytes: msg.video.file_size,
+      name: msg.video.file_name || `video-${msg.message_id}.mp4`,
+      // A video must not reach the model as an image because of a sender-set MIME type.
+      mimeType: msg.video.mime_type?.startsWith('video/') ? msg.video.mime_type : 'video/mp4',
+      kind: 'video'
+    })
+  }
+  if (msg.video_note) {
+    out.push({
+      key: msg.video_note.file_id,
+      sizeBytes: msg.video_note.file_size,
+      name: `video-note-${msg.message_id}.mp4`,
+      mimeType: 'video/mp4',
+      kind: 'video'
+    })
+  }
+  return out
+}
+
+function mapTelegramDownloadError(error: unknown): InboundAttachmentError {
+  if (error instanceof InboundAttachmentError) {
+    return error
+  }
+  if (error instanceof TelegramApiError) {
+    const kind =
+      error.kind === 'file_too_large' || /file is too big/i.test(error.description)
+        ? 'too_large'
+        : error.httpStatus === 403
+          ? 'permission'
+          : 'failed'
+    return new InboundAttachmentError(kind, error.message)
+  }
+  return new InboundAttachmentError('failed')
+}
+
+export async function prepareInboundTelegramText(
+  client: TelegramBotApiClient,
+  msg: TelegramMessage,
+  target: { chatId: number; kind: 'dm' | 'topic' | 'chain'; threadId?: number },
+  parts: (string | undefined)[],
+  claimNotices: () => Promise<boolean>,
+  options?: { agent?: string; ensureChat?: () => Promise<unknown> | undefined }
+): Promise<{ text: string; images: string[] }> {
+  const resolved = await resolveInboundAttachments(
+    {
+      listAttachments: listTelegramAttachments,
+      async downloadAttachment(item, { maxBytes, signal }) {
+        try {
+          const file = await client.getFile(item.key, signal)
+          if (file.file_size !== undefined && file.file_size > maxBytes) {
+            throw new InboundAttachmentError('too_large')
+          }
+          if (!file.file_path) {
+            throw new InboundAttachmentError('failed')
+          }
+          // The download URL holds the token; it stays inside the transport, and errors here are not kept.
+          return Buffer.from(await client.downloadFile(file.file_path, signal, maxBytes))
+        } catch (error) {
+          throw mapTelegramDownloadError(error)
+        }
+      }
+    },
+    msg,
+    options
+  )
+  const threadId = target.kind === 'topic' ? target.threadId : undefined
+  // Claimed once per message, so a retried update does not post its skip notice again.
+  if (resolved.notice && (await claimNotices())) {
+    await client
+      .sendMessage({
+        chatId: target.chatId,
+        chatType: msg.chat.type,
+        text: resolved.notice,
+        messageThreadId: threadId,
+        replyToMessageId: msg.message_id
+      })
+      .catch(() => undefined)
+  }
+  return {
+    text: formatInboundPromptWithAttachments(parts, resolved.promptLines),
+    images: resolved.inlineImagePaths
+  }
+}
+
+export async function dispatchAttachmentWithRetry(
+  run: () => Promise<void>,
+  isLive: () => boolean,
+  onError: (err: unknown) => void,
+  release: () => Promise<void>
+): Promise<void> {
+  for (let i = 1; i <= 3 && isLive(); i += 1) {
+    try {
+      return await run()
+    } catch (error) {
+      onError(error)
+      if (!isLive()) {
+        return
+      }
+      await release().catch(() => undefined)
+      if (i < 3) {
+        await new Promise<void>((r) => setTimeout(r, 100 * i).unref?.())
+      }
+    }
+  }
+}
+
+/** Sends a long answer as reply.md with a short summary caption. */
+export function sendReplyDocument(
+  p: { client: TelegramBotApiClient; target: { chatId: number }; markdown: string },
+  footer: string,
+  messageThreadId: number | undefined,
+  replyToMessageId: number | undefined
+): Promise<TelegramMessage> {
+  // Shortened before escaping and around the whole footer, so the caption never ends mid-tag.
+  let room = 600
+  let summary = escapeTelegramHtml(buildReplyDocumentSummary(p.markdown, room))
+  while (summary.length + footer.length > TELEGRAM_MAX_CAPTION_CHARS && room > 0) {
+    room -= 50
+    summary = escapeTelegramHtml(buildReplyDocumentSummary(p.markdown, room))
+  }
+  return p.client.sendDocument({
+    chatId: p.target.chatId,
+    document: Buffer.from(p.markdown, 'utf8'),
+    filename: 'reply.md',
+    mimeType: 'text/markdown',
+    caption: `${summary}${footer}`,
+    parseMode: 'HTML',
+    messageThreadId,
+    replyToMessageId
+  })
+}
+
+export function buildTelegramStartInput(
+  routed: TelegramRoutedMessage,
+  text: string,
+  images: string[]
+): ConnectorStartInput {
+  return {
+    agent: routed.bot.agent,
+    target: { kind: 'bot', botId: routed.bot.id },
+    prompt: text,
+    asker: {
+      userId: routed.senderId,
+      name: routed.senderName,
+      role: routed.role,
+      place: {
+        kind: routed.isDm ? 'direct_message' : 'group_message',
+        id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`
+      },
+      text,
+      context: routed.context
+    },
+    reply: { account: telegramReplyAccount(routed.target.telegramBotId) },
+    ...(images.length > 0 ? { images } : {})
+  }
+}

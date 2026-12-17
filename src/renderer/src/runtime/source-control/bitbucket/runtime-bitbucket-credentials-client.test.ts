@@ -33,10 +33,6 @@ describe('Bitbucket credential routing', () => {
   it('sends the credential only to the selected server', async () => {
     await expect(bitbucketConnect(remote, args)).resolves.toEqual({ ok: true, account: 'dev' })
 
-    expect(mocks.supports).toHaveBeenCalledWith(
-      'wsl-host',
-      BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY
-    )
     expect(mocks.rpc).toHaveBeenCalledWith(
       remote,
       'bitbucket.connect',
@@ -47,7 +43,8 @@ describe('Bitbucket credential routing', () => {
   })
 
   it('reads status and disconnects on the selected server', async () => {
-    await bitbucketCredentialStatus(remote)
+    const { signal } = new AbortController()
+    await bitbucketCredentialStatus(remote, signal)
     await bitbucketDisconnect(remote)
 
     expect(mocks.rpc.mock.calls.map((call) => call[1])).toEqual([
@@ -56,6 +53,16 @@ describe('Bitbucket credential routing', () => {
     ])
     expect(localApi.status).not.toHaveBeenCalled()
     expect(localApi.disconnect).not.toHaveBeenCalled()
+    expect(mocks.supports).toHaveBeenCalledWith(
+      'wsl-host',
+      BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY,
+      undefined,
+      signal
+    )
+    expect(mocks.rpc).toHaveBeenCalledWith(remote, 'bitbucket.status', undefined, {
+      timeoutMs: 15_000,
+      signal
+    })
   })
 
   it('refuses an older server without saving the secret anywhere', async () => {

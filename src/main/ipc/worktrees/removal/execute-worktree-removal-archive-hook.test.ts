@@ -61,13 +61,13 @@ async function setupFixture(
     addedAt: 0,
     ...(hookSettings ? { hookSettings } : {})
   }
-  return Promise.all(
-    branches.map(async (b) => {
-      const wt = join(scratchDir, `wt-${b}`)
-      await git(['worktree', 'add', '-q', wt, '-b', `feature/${b}`], repoPath)
-      return wt
-    })
-  )
+  const wts: string[] = []
+  for (const b of branches) {
+    const wt = join(scratchDir, `wt-${b}`)
+    await git(['worktree', 'add', '-q', wt, '-b', `feature/${b}`], repoPath)
+    wts.push(wt)
+  }
+  return wts
 }
 
 function makeCtx(
@@ -160,6 +160,15 @@ describe.skipIf(process.platform === 'win32')(
       const expected = { worktreePath: wt, outcome: 'exited', exitCode: 7, overridden: true }
       expect(res.archiveHookOverride).toMatchObject(expected)
       expect(existsSync(wt)).toBe(false)
+    })
+    it('keeps the workspace when the shared archive script fails and the local one succeeds', async () => {
+      const [wt] = await setupFixture('scripts:\n  archive: (exit 7)\n', ['both'], {
+        mode: 'auto',
+        commandSourcePolicy: 'run-both',
+        scripts: { setup: '', archive: 'echo local cleanup' }
+      })
+      await expect(removeWt(wt)).rejects.toMatchObject({ data: { exitCode: 7 } })
+      expect(existsSync(wt)).toBe(true)
     })
     it('distinguishes checkout-missing vs not-attempted and delivers skip status to joiners', async () => {
       const branches = ['unreg', 'orphan', 'join-ipc', 'join-runtime']

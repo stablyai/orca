@@ -12,6 +12,7 @@ import { NativeChatAttachmentPreviewHeader } from '../files/NativeChatAttachment
 import { useNativeChatAttachmentPreviewActions } from '../files/use-native-chat-attachment-preview-actions'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { createAttachmentTextPreviewHook } from '../../../../../../shared/attachment-text/use-attachment-text-preview'
@@ -68,7 +69,14 @@ async function exportTextAttachment({
     if (action === 'copy') {
       const content = await source.copyText()
       source.assertCurrent()
-      await window.api.ui.writeClipboardText(content)
+      // Only clipboard write failures toast here; read and staleness errors stay in the banner.
+      const written = await copyClipboardText({
+        text: content,
+        failureMessage: t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy')
+      })
+      if (!written) {
+        return
+      }
       source.assertCurrent()
       onCopied()
       toast.success(
@@ -96,6 +104,7 @@ async function exportTextAttachment({
 export function NativeChatTextAttachmentPreview({
   path,
   text,
+  stagedScope,
   target,
   runtimeContext,
   markdown = false,
@@ -103,6 +112,7 @@ export function NativeChatTextAttachmentPreview({
 }: {
   path: string
   text?: string
+  stagedScope?: string
   target: RuntimeClientTarget | null
   runtimeContext?: RuntimeFileOperationArgs | null
   markdown?: boolean
@@ -110,13 +120,21 @@ export function NativeChatTextAttachmentPreview({
 }) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const read = useMemo(() => createChatAttachmentReader(target, text), [target, text])
+  const read = useMemo(
+    () => createChatAttachmentReader(target, text, stagedScope),
+    [stagedScope, target, text]
+  )
   const { source, revision, busy, error, setError, setBusy, demand, retry } =
     useAttachmentTextPreview(path, read)
   const [viewMode, setViewMode] = useState<'preview' | 'source'>(() =>
     markdown ? 'preview' : 'source'
   )
   const [loadedPreview, setLoadedPreview] = useState<LoadedMarkdownAttachmentPreview | null>(null)
+  const handleRenderFailure = useCallback(() => {
+    if (!source.disposed) {
+      setLoadedPreview({ source, state: { status: 'failed' } })
+    }
+  }, [source])
   const previewState = resolveMarkdownAttachmentPreviewState({
     markdown,
     text,
@@ -213,6 +231,7 @@ export function NativeChatTextAttachmentPreview({
   const menu = useNativeChatAttachmentPreviewActions({
     path,
     isUnsavedPaste: text !== undefined,
+    isClientFile: Boolean(stagedScope),
     target,
     runtimeContext,
     onOpened: close
@@ -311,9 +330,11 @@ export function NativeChatTextAttachmentPreview({
             className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-muted/30 px-4 py-2.5 text-sm"
           >
             <p className="min-w-0">{formatAttachmentPreviewError(error, t)}</p>
-            <Button variant="outline" size="sm" disabled={busy} onClick={retry}>
-              {t('common.retry', 'Retry')}
-            </Button>
+            {error === 'This file is too large to preview.' ? null : (
+              <Button variant="outline" size="sm" disabled={busy} onClick={retry}>
+                {t('common.retry', 'Retry')}
+              </Button>
+            )}
           </div>
         ) : null}
         {effectiveViewMode === 'preview' ? (
@@ -332,6 +353,7 @@ export function NativeChatTextAttachmentPreview({
                     }
                     scrollCacheKey={`native-chat-attachment-preview:${path}`}
                     markdownAnnotationsEnabled={false}
+                    onRenderFailure={handleRenderFailure}
                   />
                 </MarkdownPreviewSizeGate>
               </Suspense>

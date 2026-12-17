@@ -58,7 +58,9 @@ export const WorkspaceCleanupEvidenceRowSchema = lazyZodSchema(
           refs: z.object({
             merge: z
               .object({
-                mergedReview: review.extend({ containsHead: z.boolean() }).optional(),
+                mergedReview: review
+                  .extend({ containsHead: z.boolean(), headOid: text.optional() })
+                  .optional(),
                 closedReview: review.optional(),
                 headInDefaultBranch: z.boolean(),
                 aheadOfDefault: count,

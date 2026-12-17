@@ -1,8 +1,10 @@
-import { startAgentSessionCommandMenuQuery } from '../../../../../../src/shared/agent-session/requests/agent-session-command-menu-query'
+import { createSettledAgentSessionCommandMenu } from '../../../../../../src/shared/agent-session/requests/agent-session-command-menu-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod'
+import { isAgentChatPermissionChoice } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-values'
 import type { AgentSessionSlashCommand } from '../../../../../../src/shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   bindDeferredRpcOperation,
@@ -13,10 +15,13 @@ import { defineHostQuery, useHostQuery } from '../../../../query/host-query'
 import { hostQueryKey } from '../../../../query/host-query-key'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
 
+type PickedAgentParam = Pick<StructuredAgentSessionTargetSelection, 'agent' | 'permissionMode'>
+
 type Reported = {
   client: RpcClient
   hostId: string
   sessionId: string
+  pickedAgentKey: string
   commands: readonly AgentSessionSlashCommand[]
 }
 
@@ -49,6 +54,14 @@ const sessionCommandsRead = bindDeferredRpcOperation(
   })
 )
 
+const pickedAgentRpcParam = (p?: PickedAgentParam) =>
+  p
+    ? {
+        agent: p.agent,
+        ...(isAgentChatPermissionChoice(p.permissionMode) && { permissionMode: p.permissionMode })
+      }
+    : undefined
+
 // A chat's last reported commands, so a reopened composer's `/` menu has them at once.
 const sessionCommandsQuery = defineHostQuery({
   family: 'agentSession.commands',
@@ -66,22 +79,28 @@ const sessionCommandsQuery = defineHostQuery({
   staleTime: 60_000
 })
 
-// Bounded phone frames omit commands; reread on menu open for newly installed skills.
+// Bounded phone frames omit commands; settled menu reads cache briefly across clean `/` reopens until commandsChanged or TTL expiry.
 export function useMobileStructuredSessionCommands(args: {
   client: RpcClient | null
   hostId: string | null
   sessionId: string | null
   enabled: boolean
   commandsOnRequest?: boolean
+  pickedAgent?: PickedAgentParam
 }): {
   commands: readonly AgentSessionSlashCommand[] | undefined
   refresh: () => void
+  onMenuOpen?: () => void
   setMenuOpen: (open: boolean) => void
   invalidate: () => void
 } {
-  const { client, hostId, sessionId, enabled, commandsOnRequest = false } = args
-  const [menuOpen, setMenuOpen] = useState(false)
-  const query = useRef<ReturnType<typeof startAgentSessionCommandMenuQuery> | null>(null)
+  const { client, hostId, sessionId, enabled, commandsOnRequest = false, pickedAgent } = args
+  const rpcPickedAgent = useMemo(() => pickedAgentRpcParam(pickedAgent), [pickedAgent])
+  const pickedAgentKey = rpcPickedAgent
+    ? `${rpcPickedAgent.agent}\0${rpcPickedAgent.permissionMode ?? ''}`
+    : ''
+  const menu = useRef<ReturnType<typeof createSettledAgentSessionCommandMenu> | null>(null)
+  const menuOpen = useRef(false)
   const [reported, setReported] = useState<Reported | null>(null)
   const exec = useWorkspaceExecutionHost() ?? 'local'
   const reads = !!hostId && !!sessionId && enabled && !commandsOnRequest
@@ -105,14 +124,14 @@ export function useMobileStructuredSessionCommands(args: {
   )
 
   useEffect(() => {
-    if (!commandsOnRequest || !menuOpen || !enabled || !client || !hostId || !sessionId) {
+    if (!commandsOnRequest || !enabled || !client || !hostId || !sessionId) {
       return
     }
-    const owned = startAgentSessionCommandMenuQuery(
+    const owned = createSettledAgentSessionCommandMenu(
       async () => {
         const reply = await sessionCommandsRead.request(
           client,
-          { sessionId },
+          { sessionId, ...(rpcPickedAgent ? { pickedAgent: rpcPickedAgent } : {}) },
           {
             timeoutMs: 30_000,
             failWhenDisconnected: true,
@@ -127,26 +146,39 @@ export function useMobileStructuredSessionCommands(args: {
       },
       (result) => {
         if (result.commands !== undefined) {
-          setReported({ client, hostId, sessionId, commands: result.commands })
+          setReported({ client, hostId, sessionId, pickedAgentKey, commands: result.commands })
         } else if (!result.commandsPending) {
           setReported((previous) =>
             previous?.client === client &&
             previous.hostId === hostId &&
-            previous.sessionId === sessionId
+            previous.sessionId === sessionId &&
+            previous.pickedAgentKey === pickedAgentKey
               ? null
               : previous
           )
         }
       }
     )
-    query.current = owned
+    menu.current = owned
+    if (menuOpen.current) {
+      owned.setOpen(true)
+    }
     return () => {
-      query.current = null
+      menu.current = null
       owned.dispose()
     }
-  }, [client, commandsOnRequest, enabled, hostId, menuOpen, sessionId])
-  const invalidate = useCallback(() => query.current?.invalidate(), [])
+  }, [client, commandsOnRequest, enabled, hostId, pickedAgentKey, rpcPickedAgent, sessionId])
+
+  const setMenuOpen = useCallback((open: boolean) => {
+    menuOpen.current = open
+    menu.current?.setOpen(open)
+  }, [])
+  const invalidate = useCallback(() => menu.current?.invalidate(), [])
   const refresh = useCallback(() => {
+    if (commandsOnRequest) {
+      menu.current?.invalidate()
+      return
+    }
     // Read state from the client: reading it off the result would re-render the chat on every fetch.
     // A disabled query is skipped, so a read queued behind one in flight never runs against a gone host.
     const filters = { queryKey: commandsKey, exact: true }
@@ -157,17 +189,21 @@ export function useMobileStructuredSessionCommands(args: {
           .refetchQueries(filters, { cancelRefetch: false })
           .then(() => queryClient.refetchQueries(filters, { cancelRefetch: false }))
       : queryClient.refetchQueries(filters))
-  }, [queryClient, commandsKey])
+  }, [commandsKey, commandsOnRequest, queryClient])
 
   return {
     // A menu-read answer outlives the capability flag, which resets while a reconnect re-probes the host.
     commands:
-      reported?.client === client && reported.hostId === hostId && reported.sessionId === sessionId
+      reported?.client === client &&
+      reported.hostId === hostId &&
+      reported.sessionId === sessionId &&
+      reported.pickedAgentKey === pickedAgentKey
         ? reported.commands
         : !commandsOnRequest && hostId && sessionId
           ? (published ?? undefined)
           : undefined,
     refresh,
+    onMenuOpen: commandsOnRequest ? undefined : refresh,
     setMenuOpen,
     invalidate
   }
