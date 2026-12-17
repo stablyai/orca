@@ -10,6 +10,18 @@ import {
 
 type TerminalChatStyle = CSSProperties & Record<`--${string}`, string | number>
 
+/** Raise `--chat-focus-ring` until an opaque ring clears 3:1 on the composer. */
+export function applyTerminalChatFocusRing(
+  style: TerminalChatStyle,
+  surface: { foreground: string; background: string },
+  mode: 'light' | 'dark'
+): void {
+  const mix = terminalChatFocusRingMix(surface, mode)
+  style['--chat-focus-ring'] =
+    `color-mix(in srgb, var(--chat-source-foreground) ${mix}%, var(--chat-canvas))`
+  style['--ring'] = 'var(--chat-focus-ring)'
+}
+
 /** Chat surfaces in the terminal's colors; the app theme already paints them under Match Terminal. */
 export function applyTerminalChatColors(
   style: TerminalChatStyle,
@@ -65,8 +77,6 @@ export function applyTerminalChatColors(
       [CHAT_HINT_MIX_TOKEN]: `${terminalChatHintMix(surface, mode)}%`
     })
   }
-  // Raise the mix until an opaque ring clears 3:1 on the composer (fixed 44%/50% fails on Solarized).
-  const focusRing = `color-mix(in srgb, var(--chat-source-foreground) ${terminalChatFocusRingMix(surface, mode)}%, var(--chat-canvas))`
   Object.assign(style, {
     '--chat-canvas-mix': '0%',
     '--chat-faint-mix': `${CHAT_FAINT_MIX[mode]}%`,
@@ -81,8 +91,8 @@ export function applyTerminalChatColors(
     '--chat-composer-base': light ? 'var(--chat-canvas)' : 'transparent',
     '--chat-composer-border-mix': light ? '11%' : '9%',
     '--question-card-border-mix': light ? '14%' : '16%',
-    '--question-option-border-mix': light ? '16%' : '12%',
-    '--chat-focus-ring': focusRing,
-    '--ring': 'var(--chat-focus-ring)'
+    '--question-option-border-mix': light ? '16%' : '12%'
   })
+  // Fixed 44%/50% fails on Solarized; raise until an opaque ring clears 3:1.
+  applyTerminalChatFocusRing(style, surface, mode)
 }

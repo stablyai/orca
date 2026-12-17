@@ -125,4 +125,47 @@ describe('chat composer focus-ring contrast (#71821)', () => {
     expect(checkedMix).toBeGreaterThan(TERMINAL_CHAT_FOCUS_RING_BASE_MIX)
     expect(checkedContrast).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST)
   })
+
+  it('clears 3:1 for Match Terminal app-theme Solarized text (readable-corrected fg)', () => {
+    // synthesizeTerminalAppTheme readableOn-corrected Solarized Light text on its canvas.
+    const appForeground = '#56696f'
+    const appBackground = SOLARIZED_LIGHT_BACKGROUND
+    const fg = hexToRgb(appForeground)
+    const bg = hexToRgb(appBackground)
+    const probe = (value: string): Rgba | null => {
+      if (value === appForeground) {
+        return fg
+      }
+      if (value === appBackground) {
+        return bg
+      }
+      return null
+    }
+    const fixedHalf = paintedChatFocusRingContrast({
+      foreground: fg,
+      background: bg,
+      canvasMixPercent: 0,
+      composerMixPercent: 0,
+      ringMixPercent: 50,
+      ringOpacity: 1
+    })
+    const checkedMix = terminalChatFocusRingMix(
+      { foreground: appForeground, background: appBackground },
+      'light',
+      probe
+    )
+    const checkedContrast = paintedChatFocusRingContrast({
+      foreground: fg,
+      background: bg,
+      canvasMixPercent: 0,
+      composerMixPercent: 0,
+      ringMixPercent: checkedMix,
+      ringOpacity: 1
+    })
+
+    expect(fixedHalf).toBeCloseTo(2.06, 1)
+    expect(fixedHalf).toBeLessThan(MIN_NON_TEXT_CONTRAST)
+    expect(checkedMix).toBeGreaterThan(TERMINAL_CHAT_FOCUS_RING_BASE_MIX)
+    expect(checkedContrast).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST)
+  })
 })
