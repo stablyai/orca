@@ -292,6 +292,19 @@ function enqueueSyncTargets(
   return Promise.all(drains).then(() => undefined)
 }
 
+/** True when both states would sync an Antigravity toggle to the same remote hosts (or to none). */
+export function hasSameRemoteAntigravitySyncTargets(
+  before: RemoteAntigravitySyncState,
+  after: RemoteAntigravitySyncState
+): boolean {
+  const beforeTargets = selectRemoteAntigravitySyncTargets(before)
+  const afterTargets = selectRemoteAntigravitySyncTargets(after)
+  return (
+    beforeTargets.length === afterTargets.length &&
+    beforeTargets.every((target, index) => sameSyncTargetIdentity(target, afterTargets[index]))
+  )
+}
+
 /**
  * Sync an explicit Antigravity status-bar toggle to the focused headless remote host (or the
  * active host on paired web) without clobbering other hosts' opt-outs or other status-bar items.

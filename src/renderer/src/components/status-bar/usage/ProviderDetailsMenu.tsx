@@ -2,6 +2,7 @@ import React, { createContext, useContext, useRef } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -19,7 +20,11 @@ import { UsageDisplayToggle } from './usage-meter'
 import { ProviderLetterBadge, ProviderSegment } from './StatusBarProviderSegment'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { canRefreshProviderUsage } from './usage-row-actions'
+import { useTranslate } from '@/i18n/use-translate'
+import { toast } from 'sonner'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store'
+import { hasSameRemoteAntigravitySyncTargets } from '@/store/slices/ui/remote-antigravity-usage-toggle-sync'
 
 export function isUsageDialogTarget(target: EventTarget | null): boolean {
   return (
@@ -72,7 +77,12 @@ export function ProviderDetailsMenu({
   dialog?: React.ReactNode
   variant?: 'default' | 'account'
 }): React.JSX.Element {
+  const t = useTranslate()
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const toggleStatusBarItem = appStoreActions.toggleStatusBarItem
+  const shownInStatusBar = useAppStoreKey('statusBarItems', (items) =>
+    provider ? items.includes(provider.provider) : false
+  )
   const usagePercentageDisplay = normalizeUsagePercentageDisplay(
     useAppStoreKey('usagePercentageDisplay')
   )
@@ -138,6 +148,54 @@ export function ProviderDetailsMenu({
           {/* Why: the account card is already bordered, so a rule under it is redundant. */}
           {variant === 'account' && provider ? null : <DropdownMenuSeparator />}
           {children}
+        </>
+      ) : null}
+      {/* Why: the Appearance switch is hard to find from here, where people look to hide a provider. */}
+      {provider && shownInStatusBar ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              const item = provider.provider
+              const hiddenFrom = useAppStore.getState()
+              toggleStatusBarItem(item)
+              toast(
+                t(
+                  'auto.components.status.bar.ProviderDetailsMenu.hiddenToast',
+                  '{{provider}} hidden from the status bar',
+                  { provider: getProviderDisplayName(item) }
+                ),
+                {
+                  description: t(
+                    'auto.components.status.bar.ProviderDetailsMenu.hiddenToastHint',
+                    'Turn it back on in Settings → Appearance → Status bar.'
+                  ),
+                  action: {
+                    label: t('common.undo', 'Undo'),
+                    onClick: () => {
+                      const current = useAppStore.getState()
+                      if (current.statusBarItems.includes(item)) {
+                        return
+                      }
+                      // Why: the Antigravity toggle also syncs to the focused remote host; after a focus switch Undo would re-enable it on the wrong host.
+                      if (
+                        item === 'antigravity' &&
+                        !hasSameRemoteAntigravitySyncTargets(hiddenFrom, current)
+                      ) {
+                        return
+                      }
+                      toggleStatusBarItem(item)
+                    }
+                  }
+                }
+              )
+            }}
+          >
+            {t(
+              'auto.components.status.bar.ProviderDetailsMenu.hideFromStatusBar',
+              'Hide from status bar'
+            )}
+          </DropdownMenuItem>
         </>
       ) : null}
     </>

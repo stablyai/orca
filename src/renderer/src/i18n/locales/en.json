@@ -7982,6 +7982,11 @@
             "localActive": "Local · Active",
             "localBadge": "Local",
             "noMachines": "No matching machines"
+          },
+          "ProviderDetailsMenu": {
+            "hiddenToast": "{{provider}} hidden from the status bar",
+            "hiddenToastHint": "Turn it back on in Settings → Appearance → Status bar.",
+            "hideFromStatusBar": "Hide from status bar"
           }
         }
       },
