@@ -1,3 +1,4 @@
+import { createCustomKeyInput } from '../../live-input/terminal-live-accessory-input'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   Pressable,
@@ -287,7 +288,7 @@ export function MobileTerminalToolbar({
         disabled={!canSend}
         onPressIn={() => touch.arm(item.id)}
         onPress={(event) =>
-          touch.fire(item.id, event, () => void handleAccessoryKey({ bytes: key.bytes }))
+          touch.fire(item.id, event, () => void handleAccessoryKey(createCustomKeyInput(key)))
         }
         onLongPress={() => {
           if (touch.stillArmed(item.id)) {

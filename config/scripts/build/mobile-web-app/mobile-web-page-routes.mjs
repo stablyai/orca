@@ -197,6 +197,7 @@ const DECLARED_PAGE_ROUTES = [
       'native.a11y.announce',
       'native.link.open',
       'terminalKeyRail',
+      'native.terminal.secret',
       DEVICE_STORE_GRANT
     ]
   }

@@ -1,10 +1,10 @@
 import { useCallback, useRef, useState } from 'react'
 
 // Serialize optimistic saves; refresh must not overwrite pending choices, and rejected writes must reconcile to storage.
-export function useSerializedStoredState<T>(
+export function useSerializedStoredState<T, Write = T>(
   initial: T | (() => T),
   load: () => Promise<T>,
-  save: (value: T) => Promise<void>
+  save: (value: Write) => Promise<void>
 ) {
   const [value, setValue] = useState(initial)
   const writeChainRef = useRef<Promise<void>>(Promise.resolve())
@@ -22,7 +22,7 @@ export function useSerializedStoredState<T>(
   }, [load])
 
   const persist = useCallback(
-    (next: T) => {
+    (next: Write) => {
       writeSeqRef.current += 1
       pendingWritesRef.current += 1
       writeChainRef.current = writeChainRef.current

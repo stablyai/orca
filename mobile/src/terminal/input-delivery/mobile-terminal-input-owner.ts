@@ -1,3 +1,5 @@
+import { TERMINAL_ORDERED_INPUT_WINDOW } from '../../../../src/shared/terminal/input/terminal-ordered-input'
+import { terminalInputSessionOpen } from '../host-operations/mobile-terminal-operations'
 import { getTerminalInputByteLength } from '../../../../src/shared/terminal/input/terminal-input'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
@@ -10,12 +12,18 @@ import {
   takeLastTerminalScrollSequences
 } from '../pointer-input/terminal-gesture-input'
 
+export type NativeInputWrite = (queueCurrent: () => boolean) => Promise<boolean>
+
 export type TerminalInputEnqueueOptions = {
   onAdmission?: (accepted: boolean) => void
   signal?: AbortSignal
   control?: boolean
   gestureDeadline?: number
   isCurrent?: () => boolean
+  // Native owns the bytes. Run alone between settled batches without consuming a page sequence.
+  nativeWrite?: NativeInputWrite
+  // A guarded write may be dropped independently until it enters the transport.
+  cancelIfStale?: () => boolean
 }
 export type Params = RpcSendParams<'terminal.send'>
 export type Caller = {
@@ -32,6 +40,8 @@ export type Batch = {
   params: Params
   options?: SendRequestOptions
   kind: 'text' | 'control' | 'gesture' | 'paste'
+  cancelIfStale?: () => boolean
+  nativeWrite?: NativeInputWrite
   deadline?: number
   callers: Caller[]
 }
@@ -44,6 +54,7 @@ export type Owner = {
   seq: number
   pending: Batch[]
   active: Set<Batch>
+  guarded?: boolean
   opening: boolean
   failed: boolean
 }
@@ -52,8 +63,59 @@ export const refused = (terminal: string): RpcResponse => ({
   ok: true,
   result: { send: { handle: terminal, accepted: false, bytesWritten: 0 } }
 })
+export const nativeInputAccepted: RpcResponse = {
+  id: 'terminal-native-input',
+  ok: true,
+  result: { send: { accepted: true } }
+}
+export const cancelledInput = { ...refused(''), id: 'terminal-input-cancelled' }
+export function retiredBatch(batch: Batch): boolean {
+  return batch.callers.some(
+    ({ options }) => options.signal?.aborted || options.isCurrent?.() === false
+  )
+}
 export const epoch = (client: RpcClient) =>
   `${client.getGeneration?.() ?? 0}:${client.getLastConnectedAt() ?? 0}`
+
+export function canStartInputBatch(owner: Owner, active: number): boolean {
+  const next = owner.pending[0]
+  if (
+    !next ||
+    owner.guarded ||
+    active >= TERMINAL_ORDERED_INPUT_WINDOW ||
+    (owner.strict && !owner.token)
+  ) {
+    return false
+  }
+  // Native sends use the host's unsequenced path, which refuses overlapping ordered writes.
+  return owner.active.size < (owner.strict && !next.nativeWrite ? TERMINAL_ORDERED_INPUT_WINDOW : 1)
+}
+
+export function inputBatchKind(
+  params: Params,
+  enqueue: TerminalInputEnqueueOptions
+): Batch['kind'] {
+  if (enqueue.cancelIfStale || enqueue.nativeWrite) {
+    return 'control'
+  }
+  if (enqueue.gestureDeadline !== undefined) {
+    return 'gesture'
+  }
+  return enqueue.control || params.enter || params.interrupt ? 'control' : 'text'
+}
+
+export async function openTerminalInputSession(owner: Owner) {
+  const client = owner.pending[0].params.client
+  if (client?.type !== 'mobile') {
+    return null
+  }
+  const reply = await terminalInputSessionOpen.request(
+    owner.client,
+    { terminal: owner.handle, client: { id: client.id, type: 'mobile' } },
+    { failWhenDisconnected: true }
+  )
+  return terminalInputSessionOpen.interpret(reply)
+}
 
 export function canMergeTerminalInputBatch(
   tail: Batch | undefined,

@@ -14,6 +14,9 @@ import type {
   MobileWebShellBridgeMessagePayload,
   OrcaMobileWebShellViewHandle
 } from '../../../modules/orca-mobile-web-shell/src/index'
+import { SECRET_KEY_VERB } from '../bridge/native-capabilities/bridge-secret-keys'
+import { secretKeyRoute } from '../../terminal/key-input/secret-key-route'
+import { createSecretKeySession } from '../native-capabilities/serve-secret-key'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { createBridgeDiagnosticReporter } from '../diagnostics/bridge-diagnostic-log'
 import { bridgeDiagnosticLine } from '../diagnostics/shell-bridge-log-lines'
@@ -173,6 +176,22 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
     }
     const latest = argsRef.current
     // Read callbacks from the current committed ref; captured render closures would outlive their screen state.
+    const secrets = createSecretKeySession(
+      (executionHost) =>
+        secretKeyRoute(
+          client,
+          snapshot.host.name,
+          argsRef.current.hostStatus?.capabilities ?? [],
+          executionHost
+        ),
+      () => clientIdRef.current,
+      () =>
+        hostRef.current?.host === host &&
+        argsRef.current.hostId === latest.hostId &&
+        clientRef.current === client &&
+        argsRef.current.hostStatus != null
+    )
+
     const host = createBridgeHost({
       ...sharedAgentBridgeRoutes(client, latest.hostId),
       buildId,
@@ -208,7 +227,11 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
           recordShellLifecycleLine(latest.hostId, line)
         }
       }),
-      ...latestBridgeCallbacks(argsRef)
+      ...latestBridgeCallbacks(argsRef),
+      serveNativeVerb: (verb, params) =>
+        verb === SECRET_KEY_VERB
+          ? secrets.serve(params)
+          : argsRef.current.serveNativeVerb(verb, params)
     })
     hostRef.current = { sessionId, host }
     // Reset host-owned drop totals on rebuild so a new lower count cannot look like frames being recovered.
@@ -218,6 +241,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       // Capture Back before disposal so the next host for this document inherits it.
       establishedBackRef.current = { sessionId, back: host.readSessionBack() }
       hostRef.current = null
+      secrets.dispose()
       host.dispose()
     }
   }, [buildId, client, framesWithoutHost, sessionId, snapshot])

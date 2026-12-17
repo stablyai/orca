@@ -34,7 +34,7 @@ export type RelayHostsFeed = {
   /** Answers from the snapshot while the desktop's notices keep it current; reads otherwise. */
   read: () => Promise<readonly MobileRelayHost[] | null>
   /** `read`, with servers this phone also pairs with directly, for rows an open route resolves. */
-  readAll: () => Promise<readonly MobileRelayHost[] | null>
+  readAll: (options?: { refresh: boolean }) => Promise<readonly MobileRelayHost[] | null>
 }
 
 const feeds = new WeakMap<RpcClient, RelayHostsFeed>()
@@ -248,7 +248,8 @@ function createFeed(client: RpcClient): RelayHostsFeed {
     getServerReturns: (hostId) => returns.get(hostId),
     read,
     // A failed read answers null, never the previous list.
-    readAll: () => read().then((hosts) => (hosts === null ? null : snapshot))
+    readAll: (options) =>
+      (options?.refresh ? refresh() : read()).then((hosts) => (hosts === null ? null : snapshot))
   }
 }
 
