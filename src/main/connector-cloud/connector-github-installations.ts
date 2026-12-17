@@ -33,13 +33,13 @@ export class ConnectorGitHubInstallations {
   ) {}
 
   /** For a hello: the signed-in account's installation ids, or none until the cloud has answered for it. */
-  ids(read?: 'cached'): string[] {
-    const account = this.deps.account()
+  ids(preview?: { account: string | null }): string[] {
+    const account = preview ? preview.account : this.deps.account()
     if (!account) {
       return []
     }
     const known = this.known?.account === account ? this.known : null
-    if (read !== 'cached' && (!known || this.now() - known.at >= STALE_MS)) {
+    if (!preview && (!known || this.now() - known.at >= STALE_MS)) {
       void this.ask(account)
     }
     return known?.ids ?? []

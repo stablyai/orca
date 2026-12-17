@@ -91,9 +91,9 @@ export type ConnectorHelloSaid = {
 export function connectorHelloSaid(
   machine: ConnectorMachine,
   cloudFeatures: ReadonlySet<string> | null,
-  read?: 'cached'
+  preview?: { account: string | null }
 ): ConnectorHelloSaid {
-  const bots = machine.bots(read)
+  const bots = machine.bots(preview)
   const triggers = machine.triggers()
   // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
   const hostKey = machine.shareSend?.hostKey() ?? null
@@ -121,12 +121,14 @@ function helloBotPages(said: ConnectorHelloSaid) {
 
 /** What this host would have to omit now. Use the same projection for both the rule and byte limits. */
 export function omittedTriggers(
+  account: string | null,
+  name: string,
   machine: ConnectorMachine,
   features: ReadonlySet<string> | null
 ): ConnectorTrigger[] {
   // A CLI read must not schedule a refresh of the account’s GitHub installations.
-  const said = connectorHelloSaid(machine, features, 'cached')
-  const { body } = connectorHello(machine, said, helloBotPages(said))
+  const said = connectorHelloSaid(machine, features, { account })
+  const { body } = connectorHello({ ...machine, ownerName: () => name }, said, helloBotPages(said))
   return body.triggersTruncated ? said.triggers.slice(body.triggers.length) : []
 }
 
