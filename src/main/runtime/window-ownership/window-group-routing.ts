@@ -101,7 +101,12 @@ export async function executeSplitWorkspaceCommand(
   state.lockWorkspaces([ws])
   try {
     const moved = crossesOwners ? movedTabIdsOf(command) : []
-    const held = await quiesceTabs(ctx, ws, moved, new Set())
+    const held = await quiesceTabs(ctx, ws, moved, {
+      tabDestination:
+        command.type === 'movePaneToNewTab'
+          ? undefined
+          : (destination ?? ownerOfWorkspace(state, ws))
+    })
     if (held.failedSources.length > 0) {
       finishHeld(ctx, held, held.transfers, false)
       reportQuiesceTabsFailure(ctx, ws, destination ?? '', held.transfers, held.failedSources)

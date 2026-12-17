@@ -137,7 +137,10 @@ export async function executeTabsMove(
         ? { ok: true, windowKey }
         : failMove(ctx, windowKey, createdWindow, 'commit_failed')
     }
-    const held = await quiesceTabs(ctx, ws, quiescing, new Set([windowKey]))
+    const held = await quiesceTabs(ctx, ws, quiescing, {
+      tabDestination: windowKey,
+      skipWindowKey: windowKey
+    })
     if (held.failedSources.length > 0) {
       finishHeld(ctx, held, held.transfers, false)
       reportQuiesceTabsFailure(ctx, ws, windowKey, held.transfers, held.failedSources)

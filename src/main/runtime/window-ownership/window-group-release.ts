@@ -232,7 +232,7 @@ export async function executeGroupRelease(
     if (params.beforeCommit && !params.beforeCommit()) {
       return false
     }
-    const returningWindow = params.reason === 'release' && !params.item
+    const returningWindow = !params.item || claimedGroupsOf(state, params.windowKey).length === 1
     const held = params.skipQuiesce
       ? {
           byPty: new Map(),
@@ -240,13 +240,9 @@ export async function executeGroupRelease(
           transfers: [],
           failedSources: []
         }
-      : await quiesceTabs(
-          ctx,
-          ws,
-          tabsOf(),
-          new Set(),
-          returningWindow ? params.windowKey : undefined
-        )
+      : await quiesceTabs(ctx, ws, tabsOf(), {
+          returningWindowKey: returningWindow ? params.windowKey : undefined
+        })
     if (held.failedSources.length > 0) {
       finishHeld(ctx, held, held.transfers, false)
       reportQuiesceTabsFailure(

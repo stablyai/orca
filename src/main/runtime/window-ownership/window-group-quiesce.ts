@@ -29,20 +29,30 @@ export type QuiesceTabsFailure = {
   readonly reason: 'release_timeout' | 'draft_flush_incomplete' | 'unclaimed_panel'
 }
 
+type TabTransfer = {
+  readonly windowKey: string
+  readonly transferId: string
+  readonly returningTabWindow: boolean
+}
+
 /** Quiesce each live window that holds some of `tabIds` now (§6.1 step 2): only their panes hold input. */
 export async function quiesceTabs(
   ctx: GroupTransferContext,
   ws: WorkspaceIdentity,
   tabIds: readonly string[],
-  skipWindows: ReadonlySet<string>,
-  returningWindowKey?: string
+  options: {
+    readonly returningWindowKey?: string
+    readonly tabDestination?: string
+    readonly skipWindowKey?: string
+  }
 ): Promise<
   HeldInput & {
-    readonly transfers: { windowKey: string; transferId: string }[]
+    readonly transfers: TabTransfer[]
     readonly failedSources: QuiesceTabsFailure[]
   }
 > {
   const { state, ports } = ctx
+  const { returningWindowKey, tabDestination } = options
   const read = state.readWorkspace
   const sources = new Set(tabIds.map((tabId) => ownerOfTab(state, read, ws, tabId)))
   // A paired host may be offline, leaving no tab ids to identify the source.
@@ -50,17 +60,33 @@ export async function quiesceTabs(
     sources.add(returningWindowKey)
   }
   const byPty = new Map<string, MainHeldPtyInputSegment[]>()
-  const transfers: { windowKey: string; transferId: string }[] = []
+  const transfers: TabTransfer[] = []
   const failedSources: QuiesceTabsFailure[] = []
   const moving = new Set(tabIds)
-  const tabOf = ptyTabResolver(state, read(ws))
+  const layout = read(ws)
+  const tabOf = ptyTabResolver(state, layout)
+  // Moving the last server tabs also closes their window. Empty splits keep it alive.
+  const emptiedGroups = new Set<string>()
+  if (tabDestination && moving.size) {
+    for (const group of layout?.groups ?? []) {
+      if (group.tabOrder.length && group.tabOrder.every((id) => moving.has(id))) {
+        emptiedGroups.add(group.id)
+      }
+    }
+  }
   await Promise.all(
     [...sources].map(async (windowKey) => {
-      if (skipWindows.has(windowKey) || !ports.windows.isLive(windowKey)) {
+      if (options.skipWindowKey === windowKey || !ports.windows.isLive(windowKey)) {
         return
       }
       const transferId = randomUUID()
-      transfers.push({ windowKey, transferId })
+      const claims = state.claimsByWindow.get(windowKey)
+      const returningTabWindow =
+        windowKey === returningWindowKey ||
+        (windowKey !== tabDestination &&
+          !!claims?.length &&
+          claims.every((claim) => claim.kind === 'group' && emptiedGroups.has(claim.groupId)))
+      transfers.push({ windowKey, transferId, returningTabWindow })
       try {
         const response = await ports.windows.requestRelease(
           windowKey,
@@ -68,7 +94,7 @@ export async function quiesceTabs(
             transferId,
             workspaces: [ws],
             tabIds,
-            ...(windowKey === returningWindowKey ? { returningTabWindow: true } : {})
+            ...(returningTabWindow ? { returningTabWindow: true } : {})
           },
           ctx.quiesceTimeoutMs
         )
@@ -92,11 +118,7 @@ export async function quiesceTabs(
             settleHeldPtyInput(segments, false)
           }
         }
-        if (
-          windowKey === returningWindowKey &&
-          response.unclaimedPanel &&
-          ports.windows.isLive(windowKey)
-        ) {
+        if (returningTabWindow && response.unclaimedPanel && ports.windows.isLive(windowKey)) {
           failedSources.push({ windowKey, reason: 'unclaimed_panel' })
         } else if (response.flushIncomplete && ports.windows.isLive(windowKey)) {
           failedSources.push({ windowKey, reason: 'draft_flush_incomplete' })
@@ -141,15 +163,14 @@ export function reportQuiesceTabsFailure(
 export function finishHeld(
   ctx: GroupTransferContext,
   held: HeldInput,
-  transfers: readonly { windowKey: string; transferId: string }[],
+  transfers: readonly TabTransfer[],
   ok: boolean
 ): void {
   deliverHeldInputToCurrentOwners(ctx.state, ctx.ports, held.byPty, held.delivered)
-  if (!ok) {
-    for (const { windowKey, transferId } of transfers) {
-      if (ctx.ports.windows.isLive(windowKey)) {
-        ctx.ports.windows.notifyReleaseAborted(windowKey, transferId)
-      }
+  for (const { windowKey, transferId, returningTabWindow } of transfers) {
+    // A new tab during quiesce can keep a source open even when the selected tabs moved.
+    if ((!ok || returningTabWindow) && ctx.ports.windows.isLive(windowKey)) {
+      ctx.ports.windows.notifyReleaseAborted(windowKey, transferId)
     }
   }
 }

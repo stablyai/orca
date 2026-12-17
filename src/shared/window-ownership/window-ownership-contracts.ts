@@ -104,7 +104,7 @@ export type OwnershipReleaseRequest = {
   /** Set for a group transfer: only these groups (or tabs not yet in their own group) of `workspaces` leave. */
   readonly groupIds?: readonly string[]
   readonly tabIds?: readonly string[]
-  /** Move Back will close this tab window, including any tabs absent from main's layout. */
+  /** Returning the last group closes the window, including tabs absent from main's layout. */
   readonly returningTabWindow?: true
 }
 
