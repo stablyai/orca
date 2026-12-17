@@ -9,11 +9,8 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
-// Qoder CLI keeps sessions under `$QODER_CONFIG_DIR` (default `~/.qoder`); Session History
-// does not scan `qoder` rows yet, while `resumeAgents` still guards terminal resumes.
 const QODER_SESSION_HISTORY: StructuredAgentSessionHistory = {
-  rowAgents: [],
-  resumeAgents: ['qoder'],
+  rowAgents: ['qoder'],
   rowSessionId: (link) => link.handle.nativeId,
   parseResumeArgs: (args) =>
     resumeInvocationFromOptions(args, {
