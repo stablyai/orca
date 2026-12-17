@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyMainBufferSnapshot } from '../../../shared/terminal/replay/pty-main-buffer-snapshot'
 import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalAttention } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -135,7 +136,7 @@ export type PtyApi = PtyPaneAttachApi &
       enter: boolean
     ) => Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }>
     onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
-    resize: (id: string, cols: number, rows: number) => void
+    resize: (id: string, cols: number, rows: number, cell?: PtyCellSize) => void
     claimViewport: (id: string, cols: number, rows: number) => void
     /** Who besides this window is viewing or typing into these PTYs; empty for unknown ids. */
     getTerminalAttention: (ids: string[]) => Promise<Record<string, RuntimeTerminalAttention>>

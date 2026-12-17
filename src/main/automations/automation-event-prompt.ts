@@ -22,6 +22,16 @@ function googleLines(event: AutomationRunEvent): string[] {
   if (!google) {
     return []
   }
+  if (event.source === 'gmail') {
+    const prefix = `gmail:${google.account}:`
+    const messageId = event.key.startsWith(prefix) ? event.key.slice(prefix.length) : ''
+    if (/^[A-Za-z0-9]+$/.test(messageId)) {
+      return [
+        `\`topo gmail read gmail:msg:${messageId} --account ${google.account}\` reads just this email.`,
+        `\`topo gmail read ${google.ref} --account ${google.account}\` reads the full conversation.`
+      ]
+    }
+  }
   const read = event.source === 'gmail' ? 'topo gmail read' : 'topo calendar get'
   return [
     `Google account ${google.account}: \`${read} ${google.ref} --account ${google.account}\` reads it in full.`

@@ -27,7 +27,7 @@ import {
 import { SharedBotHeldSends } from './shared-bot-held-sends'
 import { sharedBotUnshared } from './shared-bot-host-answers'
 import { callHoldingHost } from './shared-bot-held-call'
-import { nextPairingStep, type MineShare } from './shared-bot-pairing'
+import type { MineShare } from './shared-bot-pairing'
 import { SerialRerun } from '../../../shared/concurrency/serial-rerun'
 import { CloudSharesSupport, type SharedBotsCloud } from './shared-bots-cloud'
 import { SharedBotOfferWaits } from './shared-bot-offer-waits'
@@ -125,14 +125,11 @@ export class SharedBotHosts {
   stop(): void {
     this.stopped = true
     this.pace.stop()
-    for (const link of this.links.values()) {
-      link.close()
-    }
+    this.offerWaits.clearBackoff()
+    this.links.forEach((link) => link.close())
     this.links.clear()
     // As an ended share's: its host's connections go even where no link was made here.
-    for (const entry of this.store.list()) {
-      endSharedBotHostConnections(entry.environmentId)
-    }
+    this.store.list().forEach((entry) => endSharedBotHostConnections(entry.environmentId))
   }
 
   /** Every change to the kept shares so far is on disk. */
@@ -258,7 +255,7 @@ export class SharedBotHosts {
 
   /** Applies the cloud's list: the kept shares it no longer lists are removed. */
   private applyMine(shares: readonly MineShare[], read: number): void {
-    this.shares = new Map(shares.map((share) => [share.shareId, share]))
+    this.shares = this.offerWaits.applyMine(this.shares, shares)
     // Its host's connections go even where no link was made here (the window's calls open them too).
     const closeLink = (shareId: string) => {
       this.links.get(shareId)?.close()
@@ -280,6 +277,7 @@ export class SharedBotHosts {
     if (!share || !usableHere(this.store, shareId) || this.store.hasUnread(shareId)) {
       return false
     }
+    this.offerWaits.resetBackoff(shareId)
     this.store.put(
       this.store.get(shareId) ?? { ...newSharedBotHostEntry(share), placedAt: this.now() }
     )
@@ -306,14 +304,14 @@ export class SharedBotHosts {
     if (!share) {
       return
     }
-    const step = nextPairingStep(entry, share, this.now())
+    const step = this.offerWaits.nextStep(entry, share, this.now())
     if (step.kind === 'accept') {
       const answer = await this.deps.cloud()?.accept(entry.shareId, {
         v: 1,
         devicePublicKey: entry.deviceKey.publicKeyB64,
         sealKey: entry.sealKey.publicKeyB64
       })
-      if (answer?.ok) {
+      if (answer?.ok && !this.stopped) {
         this.store.put({ ...(this.store.get(entry.shareId) ?? entry), acceptedAt: this.now() })
         this.offerWaits.accepted(entry)
       }
@@ -328,7 +326,7 @@ export class SharedBotHosts {
   private async reach(entry: SharedBotHostEntry) {
     const link = this.linkFor(entry)
     const share = this.shares?.get(entry.shareId)
-    const step = share ? nextPairingStep(entry, share, this.now()) : null
+    const step = share ? this.offerWaits.nextStep(entry, share, this.now()) : null
     return step?.kind === 'connect' ? link.connect() : link.settled()
   }
 

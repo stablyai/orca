@@ -8,6 +8,7 @@ import {
   BACKEND_READY_BOOT_ROOT_SUFFIXES,
   DESKTOP_BOOT_ROOT_SUFFIXES,
   DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES,
+  PLUGIN_CATALOG_ROOT_SUFFIXES,
   PLUGIN_STARTUP_ROOT_SUFFIXES,
   PRE_READY_LEAF_ROOT_SUFFIXES
 } from './main-chunk-classification-rules'
@@ -159,6 +160,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         ),
         // Core plugin runtime startup stays isolated from marketplace/skills/capture/misc lazy domains.
         mainPluginStartupStaticIds: staticClosureForSuffixes(PLUGIN_STARTUP_ROOT_SUFFIXES),
+        mainPluginCatalogStaticIds: staticClosureForSuffixes(PLUGIN_CATALOG_ROOT_SUFFIXES),
         workerCoreIds: reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES),
         lightweightWorkerIds: reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES),
         watchdogWorkerIds: reachableFor(WATCHDOG_WORKER_ENTRY_NAMES),

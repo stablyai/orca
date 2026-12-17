@@ -8,6 +8,24 @@ import {
   type TopodReclaimHintRuntime
 } from '../../../shared/remote-runtime/topod-lifecycle/topod-stale-lock-reclaim'
 
+/** Same-boot Linux PIDs in another PID namespace are invisible locally; never treat absence as exit. */
+export function isSameBootForeignLinuxPidNamespace(
+  holder: TopodPeerMachine,
+  self: TopodPeerMachine,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  return (
+    platform === 'linux' &&
+    Boolean(
+      holder.bootId &&
+      self.bootId &&
+      holder.bootId === self.bootId &&
+      holder.linuxPidNs &&
+      holder.linuxPidNs !== self.linuxPidNs
+    )
+  )
+}
+
 /** Match machine identity, then legacy boot identity; identity-less records require local-only storage. */
 export function topodLockHolderLocality(
   holder: TopodPeerMachine,
@@ -15,10 +33,17 @@ export function topodLockHolderLocality(
   dataRootIsOnLocalDisk: () => boolean,
   platform: NodeJS.Platform = process.platform
 ): 'local' | 'foreign' | 'unknown' {
+  if (
+    holder.machineIdentity &&
+    self.machineIdentity &&
+    holder.machineIdentity !== self.machineIdentity
+  ) {
+    return 'foreign'
+  }
+  if (isSameBootForeignLinuxPidNamespace(holder, self, platform)) {
+    return 'unknown'
+  }
   if (holder.machineIdentity && self.machineIdentity) {
-    if (holder.machineIdentity !== self.machineIdentity) {
-      return 'foreign'
-    }
     return topodPeerIsLiveCloneMachine(holder, self, dataRootIsOnLocalDisk, platform)
       ? 'unknown'
       : 'local'
@@ -32,16 +57,32 @@ export function topodLockHolderLocality(
 export type TopodPeerMachine = {
   machineIdentity?: string
   bootId?: string
+  linuxPidNs?: string
   /** Latest of the record's own timestamp and its heartbeat mtime. */
   writtenAtMs?: number
   bootStartedAtMs?: number
   nowMs?: number
 }
 
-export function currentTopodPeerMachine(): TopodPeerMachine {
-  const machineIdentity = profileStateAccessMachineIdentity()
-  const bootId = readTopodProcessIncarnation(process.pid)?.bootId
-  return { ...(machineIdentity ? { machineIdentity } : {}), ...(bootId ? { bootId } : {}) }
+export function currentTopodPeerMachine(
+  overrides: {
+    machineIdentity?: () => string | null
+    bootId?: () => string | null
+    linuxPidNs?: () => string | null
+  } = {}
+): TopodPeerMachine {
+  const machineIdentity = (overrides.machineIdentity ?? profileStateAccessMachineIdentity)()
+  const incarnation =
+    overrides.bootId && overrides.linuxPidNs ? null : readTopodProcessIncarnation(process.pid)
+  const bootId = overrides.bootId ? overrides.bootId() : (incarnation?.bootId ?? null)
+  const linuxPidNs = overrides.linuxPidNs
+    ? overrides.linuxPidNs()
+    : (incarnation?.linuxPidNs ?? null)
+  return {
+    ...(machineIdentity ? { machineIdentity } : {}),
+    ...(bootId ? { bootId } : {}),
+    ...(linuxPidNs ? { linuxPidNs } : {})
+  }
 }
 
 /** PIDs require a provable machine and boot match; unknown peers are never assumed exited. */

@@ -63,7 +63,8 @@ export const LIMITED_ACCESS_FORBIDDEN_NAMESPACES: readonly string[] = [
   'usage',
   'webhooks',
   'workspaceCleanup',
-  'workspacePorts'
+  'workspacePorts',
+  'workspaceSpace'
 ]
 
 /** Methods in namespaces that also hold allowed methods, each reviewed and refused. */

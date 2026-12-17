@@ -43,7 +43,7 @@ export function accountStatusCopy(
   if (state === 'local') {
     return t(
       'auto.components.settings.topoAccount.signedOut',
-      'Sign in to extend Topo with cloud features, including Artifacts and Topo Relay.'
+      'Sign in to use Artifacts, Topo Relay and other cloud features.'
     )
   }
   return t('auto.components.settings.topoAccount.checking', 'Checking account status…')
@@ -268,7 +268,7 @@ export function TopoAccountSettingsPane(): React.JSX.Element {
               title={t('auto.components.settings.topoAccount.skillsTitle', 'Skill sharing')}
               description={t(
                 'auto.components.settings.topoAccount.skillsDescription',
-                'Share one skill or a whole set behind an unlisted link, and install them on any machine you use.'
+                'Share skills through an unlisted link and install them on other devices.'
               )}
             />
           </div>

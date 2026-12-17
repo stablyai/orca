@@ -501,7 +501,9 @@
       "photosAccessDenied": "Permite que Topo añada fotos en Ajustes",
       "imageTooLarge": "Esta imagen es demasiado grande",
       "previousImage": "Imagen anterior",
-      "nextImage": "Imagen siguiente"
+      "nextImage": "Imagen siguiente",
+      "imageLoading": "Cargando imagen",
+      "imageLoadFailed": "No se pudo cargar la imagen"
     },
     "nativeChatProse": {
       "attachedImage": "Imagen adjunta",
@@ -1660,7 +1662,8 @@
     },
     "agentSpinner": {
       "monitoring": "Supervisando tareas en segundo plano",
-      "unconfirmed": "No se pudo confirmar"
+      "unconfirmed": "No se pudo confirmar",
+      "sleeping": "En suspensión"
     },
     "agentStateDot": {
       "monitoring": "Supervisando tareas en segundo plano",

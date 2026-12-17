@@ -837,7 +837,9 @@
       "photosAccessDenied": "설정에서 Topo의 사진 추가를 허용하세요",
       "imageTooLarge": "이미지가 너무 큽니다",
       "previousImage": "이전 이미지",
-      "nextImage": "다음 이미지"
+      "nextImage": "다음 이미지",
+      "imageLoading": "이미지 불러오는 중",
+      "imageLoadFailed": "이미지를 불러올 수 없습니다"
     },
     "nativeChatProse": {
       "attachedImage": "첨부 이미지",
@@ -1609,7 +1611,8 @@
     },
     "agentSpinner": {
       "monitoring": "백그라운드 작업 모니터링 중",
-      "unconfirmed": "확인하지 못함"
+      "unconfirmed": "확인하지 못함",
+      "sleeping": "절전 중"
     },
     "agentStateDot": {
       "monitoring": "백그라운드 작업 모니터링 중",

@@ -58,3 +58,21 @@ export async function checkedWorkerOrigin(
     }
   }
 }
+
+/** Stamps the checked origin onto worker-start params and defaults a new task's title to the item's title. */
+export function withCheckedWorkerOrigin<
+  T extends { task?: string; retryOf?: string; taskTitle?: string; origin?: string }
+>(params: T, checked: { origin: string; linkedItem: LinkedBotItem } | undefined): T {
+  if (!checked) {
+    return params
+  }
+  const itemTaskTitle =
+    !params.task && !params.retryOf && !params.taskTitle?.trim()
+      ? checked.linkedItem.title.trim() || undefined
+      : undefined
+  return {
+    ...params,
+    origin: checked.origin,
+    ...(itemTaskTitle ? { taskTitle: itemTaskTitle } : {})
+  }
+}

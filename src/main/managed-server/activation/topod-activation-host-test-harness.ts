@@ -6,6 +6,7 @@ import {
   type TopodActivationRecord
 } from './topod-activation-record'
 import { isSnapshotCaptureCommand } from './testing/topod-snapshot-capture-command'
+import { TOPOD_LAUNCH_SPAWNED_MARKER } from '../install/topod-remote-pid-marker'
 import { sshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 
 export const OLD = '0.1.0+aa01'
@@ -187,7 +188,7 @@ export class FakeTopodHost {
     if (command.includes('__TOPOD_BUILD_HASH__')) {
       return `__TOPOD_BUILD_HASH__ ${BUILD_HASH}\n`
     }
-    if (command.includes('topo-runtime.json')) {
+    if (command.includes('topo-runtime.json') && !command.includes('nohup')) {
       return this.alive.size > 0 ? 'LIVE topod.lock 1' : 'CLEAR'
     }
     if (command.includes('echo LIVE;') && version) {
@@ -212,7 +213,7 @@ export class FakeTopodHost {
             this.data += MIGRATION
           }
         }
-        return '9999'
+        return `${TOPOD_LAUNCH_SPAWNED_MARKER}\n9999`
       })
     }
     if (isReadinessRead(command) && version) {

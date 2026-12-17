@@ -81,6 +81,7 @@ enum CommandOp {
         pty_id: u32,
         cols: u16,
         rows: u16,
+        pixels: Option<[u16; 2]>,
     },
     #[serde(rename_all = "camelCase")]
     Pause {
@@ -571,13 +572,20 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                         state.hub.send_reply(epoch, id, Err(err));
                     }
                 }
-                CommandOp::Resize { pty_id, cols, rows } => {
+                CommandOp::Resize {
+                    pty_id,
+                    cols,
+                    rows,
+                    pixels,
+                } => {
                     let session = {
                         let map = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
                         map.get(&pty_id).cloned()
                     };
                     let res = match session {
-                        Some(session) => session.resize(cols, rows).map(|()| serde_json::json!({})),
+                        Some(session) => session
+                            .resize(cols, rows, pixels)
+                            .map(|()| serde_json::json!({})),
                         None => Ok(serde_json::json!({})),
                     };
                     state.hub.send_reply(epoch, id, res);

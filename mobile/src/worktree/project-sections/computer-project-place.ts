@@ -1,5 +1,5 @@
 // Which project section a computer's repo lists under when several computers' rows share one list.
-import { isHostLocalProjectId } from '../../../../src/shared/project/host-setup/project-host-setup-projection'
+import { isRepoKeyedProjectId } from '../../../../src/shared/project/host-setup/project-host-setup-projection'
 import type { ServedProjectSections } from '../../../../src/shared/sidebar-list/catalog/project-section-catalog-schema'
 import {
   buildProjectGroupingIndex,
@@ -65,7 +65,7 @@ export function computerProjectPlace(
   const grouping = getProjectGroupingForRepo(repoId, catalog.repoMap, catalog.index)
   const shared =
     grouping.projectId !== undefined &&
-    !isHostLocalProjectId(grouping.projectId) &&
+    !isRepoKeyedProjectId(grouping.projectId) &&
     grouping.key === `project:${grouping.projectId}`
   return {
     key: shared ? grouping.key : `${scope}|${grouping.key}`,

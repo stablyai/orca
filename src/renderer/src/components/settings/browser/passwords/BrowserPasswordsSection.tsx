@@ -225,7 +225,7 @@ function BrowserPasswordsProfile({
           <p className="text-xs text-muted-foreground">
             {t(
               'settings.browser.passwords.profileDescription',
-              'Saved logins for the {{profile}} profile. Topo fills one only when you pick it under a sign-in field.',
+              'Topo fills a {{profile}} login only when you select it under a sign-in field.',
               { profile: profileLabel }
             )}
           </p>
@@ -278,7 +278,7 @@ function BrowserPasswordsProfile({
             <p className="text-xs text-muted-foreground">
               {t(
                 'settings.browser.passwords.empty',
-                'Topo offers to save a login after you sign in. You can also bring them from another browser or a CSV file.'
+                'Save logins after signing in or import them from a browser or CSV file.'
               )}
             </p>
           </div>

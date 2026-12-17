@@ -133,23 +133,26 @@ async function installMainWindowCoreServices(
     },
     state.core.pluginService ?? undefined,
     state.core.ensurePluginMarketplaceServices || state.core.ensurePluginsInitialized
-      ? async () => {
-          if (!state.core.ensurePluginMarketplaceServices && state.core.ensurePluginsInitialized) {
-            await state.core.ensurePluginsInitialized()
-          }
-          const ensure = state.core.ensurePluginMarketplaceServices
-          if (!ensure) {
-            throw new Error('Plugin marketplace services are not available')
-          }
-          const { marketplace, installer } = await ensure()
-          return {
-            marketplace,
-            installer,
-            ...(state.core.pluginAutoUpdater ? { autoUpdater: state.core.pluginAutoUpdater } : {}),
-            ...(state.core.pluginUpdateReviewNotices
-              ? { reviewNotices: state.core.pluginUpdateReviewNotices }
-              : {})
-          }
+      ? {
+          load: async () => {
+            if (
+              !state.core.ensurePluginMarketplaceServices &&
+              state.core.ensurePluginsInitialized
+            ) {
+              await state.core.ensurePluginsInitialized()
+            }
+            const ensure = state.core.ensurePluginMarketplaceServices
+            if (!ensure) {
+              throw new Error('Plugin marketplace services are not available')
+            }
+            return ensure()
+          },
+          getAutoUpdateState: () =>
+            state.core.pluginAutoUpdater?.getState() ?? { updated: {}, needsReview: {} },
+          takeUpdateReviewNotices: () =>
+            state.core.pluginUpdateReviewNotices?.take() ?? Promise.resolve([]),
+          // Why empty: Topo has no public install-count service.
+          getInstallCounts: () => Promise.resolve({})
         }
       : undefined
   )

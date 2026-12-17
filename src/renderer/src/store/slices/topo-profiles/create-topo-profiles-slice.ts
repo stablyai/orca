@@ -28,7 +28,7 @@ export type TopoProfilesSlice = TopoProfilesAuthActions & {
   topoProfileSwitching: boolean
   fetchTopoProfiles: () => Promise<void>
   fetchTopoProfileAuthStatus: (
-    reason?: 'initial' | 'retry' | 'refresh'
+    reason?: 'initial' | 'retry' | 'refresh' | 'mount'
   ) => Promise<TopoProfileAuthStatus | null>
   createLocalTopoProfile: (name?: string) => Promise<TopoProfileSummary | null>
   switchTopoProfile: (profileId: string) => Promise<SwitchTopoProfileResult | null>
@@ -47,6 +47,9 @@ function formatAuthStatusError(err: unknown): string {
   )
 }
 
+// Main pushes session and team-policy changes as forced reads, so a surface mount just after a good read reuses it.
+const MOUNT_READ_FRESH_MS = 60_000
+
 const createAuthStatusReader: StateCreator<
   AppState,
   [],
@@ -54,10 +57,19 @@ const createAuthStatusReader: StateCreator<
   TopoProfilesSlice['fetchTopoProfileAuthStatus']
 > = (set, get) => {
   let pending: Promise<TopoProfileAuthStatus | null> | null = null
+  let readAt = Number.NEGATIVE_INFINITY
 
   return (reason = 'refresh') => {
     const { topoProfileAuthStatus, topoProfileAuthStatusError } = get()
     if (reason === 'initial' && (topoProfileAuthStatus || topoProfileAuthStatusError)) {
+      return Promise.resolve(topoProfileAuthStatus)
+    }
+    if (
+      reason === 'mount' &&
+      topoProfileAuthStatus &&
+      !topoProfileAuthStatusError &&
+      Date.now() - readAt < MOUNT_READ_FRESH_MS
+    ) {
       return Promise.resolve(topoProfileAuthStatus)
     }
     // Gate mounts and retries share a read. An auth-change notification needs a fresh snapshot.
@@ -68,6 +80,7 @@ const createAuthStatusReader: StateCreator<
       .then(() => window.api.topoProfiles.authStatus())
       .then((status) => {
         if (pending === request) {
+          readAt = Date.now()
           set({ topoProfileAuthStatus: status, topoProfileAuthStatusError: null })
         }
         return status

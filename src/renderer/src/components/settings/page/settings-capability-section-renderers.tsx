@@ -93,6 +93,12 @@ export function renderMcpServersSettingsSection(
             target={model.settingsHostScope.target}
             subPage={model.mcpServerSubPage}
             onSubPage={model.setMcpServerSubPage}
+            onOpenServer={(page) => {
+              model.setActiveSectionId('mcp-servers')
+              model.setMcpServerSubPage(page)
+              model.setSettingsSearchQuery('')
+              context.interactions.contentScrollRef.current?.scrollTo({ top: 0 })
+            }}
           />
           {/* Topo's own launch-injected servers live beside the host's catalog. */}
           {model.mcpServerSubPage === null ? (
@@ -120,7 +126,7 @@ export function renderAccountsSettingsSection(
       title={t('auto.components.settings.Settings.4198aae333', 'AI provider accounts')}
       description={t(
         'auto.components.settings.Settings.21f09426ea',
-        'Optional. Topo works with your existing provider logins; add accounts only if you want Topo to help switch between them.'
+        'Topo uses your existing logins. Add accounts here to switch between them.'
       )}
       searchEntries={navigation.getSectionSearchEntries('accounts')}
     >
@@ -236,7 +242,7 @@ export function renderDesktopCapabilitySettingsSections(
             ? t('components.settings.voice.pageDescription', 'Talk instead of typing in any pane.')
             : t(
                 'components.settings.voice.localOnlyNotice',
-                'Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own.',
+                'Dictate in any pane on this computer. {{host}} keeps its own settings.',
                 { host: serverName }
               )
         }

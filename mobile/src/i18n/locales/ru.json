@@ -509,7 +509,9 @@
       "photosAccessDenied": "Разрешите Topo добавлять фото в Настройках",
       "imageTooLarge": "Изображение слишком большое",
       "previousImage": "Предыдущее изображение",
-      "nextImage": "Следующее изображение"
+      "nextImage": "Следующее изображение",
+      "imageLoading": "Загрузка изображения",
+      "imageLoadFailed": "Не удалось загрузить изображение"
     },
     "nativeChatProse": {
       "attachedImage": "Прикреплённое изображение",
@@ -1705,7 +1707,8 @@
     },
     "agentSpinner": {
       "monitoring": "Наблюдает за фоновыми задачами",
-      "unconfirmed": "Не удалось подтвердить"
+      "unconfirmed": "Не удалось подтвердить",
+      "sleeping": "В спящем режиме"
     },
     "agentStateDot": {
       "monitoring": "Наблюдает за фоновыми задачами",

@@ -501,7 +501,9 @@
       "photosAccessDenied": "Autorisez Topo à ajouter des photos dans Réglages",
       "imageTooLarge": "Cette image est trop volumineuse",
       "previousImage": "Image précédente",
-      "nextImage": "Image suivante"
+      "nextImage": "Image suivante",
+      "imageLoading": "Chargement de l'image",
+      "imageLoadFailed": "Impossible de charger l'image"
     },
     "nativeChatProse": {
       "attachedImage": "Image jointe",
@@ -1659,7 +1661,8 @@
     },
     "agentSpinner": {
       "monitoring": "Surveillance des tâches en arrière-plan",
-      "unconfirmed": "Impossible de confirmer"
+      "unconfirmed": "Impossible de confirmer",
+      "sleeping": "En veille"
     },
     "agentStateDot": {
       "monitoring": "Surveillance des tâches en arrière-plan",

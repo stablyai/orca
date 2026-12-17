@@ -14,7 +14,8 @@ export const TOPO_INTERNAL_CHILD_NAMES = [
   'run-script',
   'stdio-bridge',
   'read-readiness-pid',
-  'owner-admission'
+  'owner-admission',
+  'cross-ns-socket-probe'
 ] as const
 
 export type TopoInternalChildName = (typeof TOPO_INTERNAL_CHILD_NAMES)[number]

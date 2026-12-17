@@ -26,6 +26,9 @@ import {
 
 export type { RustPtySpawnOptions }
 
+// Keep claim-retry worst case (2 attempts) under HANDOVER_RPC_TIMEOUT_MS (15s); cold-start connect passes 8s explicitly.
+const DEFAULT_DETACHED_HELLO_TIMEOUT_MS = 5_000
+
 export class RustPtyHostClient {
   readonly endpoint: RustPtyHostEndpoint | null
   readonly isDetachedHost: boolean
@@ -124,7 +127,7 @@ export class RustPtyHostClient {
           handoverId: params.handoverId,
           startBuffered: params.startBuffered === true
         },
-        params.timeoutMs ?? 3_000
+        params.timeoutMs ?? DEFAULT_DETACHED_HELLO_TIMEOUT_MS
       )
       const hello = parseDetachedHelloResult(raw)
       if (!hello) {

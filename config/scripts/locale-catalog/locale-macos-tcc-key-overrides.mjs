@@ -12,10 +12,10 @@ export const MACOS_TCC_KEY_OVERRIDES = {
     zh: '当 Topo 中运行的智能体或终端工具尝试访问受保护的文件时，macOS 可能会显示权限信息。请在“设置”中授予“完全磁盘访问权限”，以减少此类提示'
   },
   'auto.components.settings.DeveloperPermissionsPane.7ca17b62c8': {
-    es: 'Cuando los agentes que ejecuta Topo leen datos de otras apps, macOS muestra el nombre de Topo porque es el proceso responsable de los comandos de terminal. Concede este permiso a Topo para reducir esos avisos. Después, cierra y vuelve a abrir Topo.',
-    ja: 'Topo が実行するエージェントがほかのアプリのデータを読み取ると、ターミナルコマンドの実行元プロセスである Topo の名前が macOS に表示されます。これらの確認を減らすには、Topo にこの権限を許可してください。その後、Topo を終了して再度開いてください。',
-    ko: 'Topo가 실행하는 에이전트가 다른 앱의 데이터를 읽으면, macOS는 터미널 명령을 실행하는 프로세스인 Topo를 표시합니다. 이러한 요청을 줄이려면 Topo에 이 권한을 허용하세요. 그런 다음 Topo를 종료했다가 다시 여세요.',
-    zh: '当 Topo 运行的智能体读取其他应用的数据时，macOS 会显示 Topo，因为 Topo 是执行终端命令的进程。请为 Topo 授予此权限，以减少此类提示。然后退出并重新打开 Topo'
+    es: 'macOS atribuye a Topo el acceso de agentes y terminales. Concede acceso y reinicia Topo para reducir los avisos al leer datos de otras apps.',
+    ja: 'Agent やターミナルによるアクセスは、macOS では Topo の操作として扱われます。権限を許可して Topo を再起動すると、他のアプリのデータを読む際の確認を減らせます。',
+    ko: 'macOS는 에이전트와 터미널의 접근을 Topo의 접근으로 처리합니다. 다른 앱의 데이터를 읽을 때 확인 요청을 줄이려면 접근 권한을 부여하고 Topo를 다시 시작하세요.',
+    zh: 'macOS 将智能体和终端的访问归于 Topo。授予访问权限并重启 Topo，可减少读取其他应用数据时的提示。'
   },
   'auto.components.settings.DeveloperPermissionsPane.c566bca278': {
     ko: '전체 디스크 접근 권한',

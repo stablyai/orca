@@ -500,7 +500,9 @@
       "photosAccessDenied": "請在「設定」中允許 Topo 加入照片",
       "imageTooLarge": "影像過大",
       "previousImage": "上一張圖片",
-      "nextImage": "下一張圖片"
+      "nextImage": "下一張圖片",
+      "imageLoading": "正在載入圖片",
+      "imageLoadFailed": "無法載入圖片"
     },
     "nativeChatProse": {
       "attachedImage": "附加的圖片",
@@ -1646,7 +1648,8 @@
     },
     "agentSpinner": {
       "monitoring": "監控背景任務",
-      "unconfirmed": "無法確認"
+      "unconfirmed": "無法確認",
+      "sleeping": "休眠中"
     },
     "agentStateDot": {
       "monitoring": "監控背景任務",

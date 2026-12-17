@@ -493,7 +493,9 @@
       "photosAccessDenied": "Ayarlar'da Topo'nın fotoğraf eklemesine izin verin",
       "imageTooLarge": "Bu görsel çok büyük",
       "previousImage": "Önceki görsel",
-      "nextImage": "Sonraki görsel"
+      "nextImage": "Sonraki görsel",
+      "imageLoading": "Görsel yükleniyor",
+      "imageLoadFailed": "Görsel yüklenemedi"
     },
     "nativeChatProse": {
       "attachedImage": "Ekli görsel",
@@ -1613,7 +1615,8 @@
     },
     "agentSpinner": {
       "monitoring": "Arka plan görevleri izleniyor",
-      "unconfirmed": "Doğrulanamadı"
+      "unconfirmed": "Doğrulanamadı",
+      "sleeping": "Uyku modunda"
     },
     "agentStateDot": {
       "monitoring": "Arka plan görevleri izleniyor",

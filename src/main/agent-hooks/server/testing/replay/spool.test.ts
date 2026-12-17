@@ -15,9 +15,42 @@ import {
   launchTokenHash,
   type SpoolRecord
 } from '../../../../../shared/agent-hook-listener/transport/agent-hook-spool'
+import type { AgentHookEventPayload } from '../../../../../shared/agent-hook-listener/listener-event'
+import { transcriptPollUpdate } from '../../../../../shared/agent-hook-listener/transcript-poll-policy'
+import { stampReplayedHookTimestamp } from '../../server-types'
 import { AgentHookServer } from '../../agent-hook-server'
 
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+
+it('keeps the replayed lead receipt time across child hooks and roster polls', () => {
+  const row: AgentHookEventPayload = {
+    paneKey: 'tab:pane',
+    connectionId: null,
+    isReplay: true,
+    payload: {
+      agentType: 'codex',
+      state: 'done',
+      prompt: '',
+      mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: 10 }
+    }
+  }
+  const stamped = stampReplayedHookTimestamp(row, 20)
+  expect(stamped.payload.mainAgent?.stateStartedAt).toBe(20)
+  expect
+    .soft(
+      stampReplayedHookTimestamp({ ...row, toolAgentId: 'child' }, 30, stamped).payload.mainAgent
+        ?.stateStartedAt
+    )
+    .toBe(20)
+  expect
+    .soft(
+      transcriptPollUpdate('codex', stamped, {
+        ...row,
+        payload: { ...row.payload, subagents: [{ id: 'child', state: 'idle', startedAt: 15 }] }
+      })?.payload.mainAgent?.stateStartedAt
+    )
+    .toBe(20)
+})
 
 describe('agent hook spool', () => {
   it('waits for a newline before replaying a complete-looking final record', async () => {

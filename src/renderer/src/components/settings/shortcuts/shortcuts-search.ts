@@ -8,13 +8,10 @@ import { localizeKeybindingDefinition } from './keybinding-title-copy'
 
 export const getTerminalShortcutPolicySearchEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({
-    title: translate(
-      'auto.components.settings.shortcuts.search.d6b5c7dd6d',
-      'Shortcuts in terminal'
-    ),
+    title: translate('auto.components.settings.shortcuts.search.d6b5c7dd6d', 'Terminal shortcuts'),
     description: translate(
       'auto.components.settings.shortcuts.search.ebd7d81e1d',
-      'Choose whether Topo or the focused terminal wins when shortcuts overlap.'
+      'Choose who handles a shortcut when both Topo and the terminal use it.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.shortcuts.search.ca6a0c2df7', 'shortcut'),

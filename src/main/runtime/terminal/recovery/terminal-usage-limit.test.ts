@@ -142,9 +142,7 @@ function makeClaudeHarness(options?: {
     if (options?.switchImpl) {
       return options.switchImpl(req.cuts)
     }
-    const from = hostAccount
     hostAccount = 'acc-b'
-    void paneMover.moveAfterSwitch('claude', terminalAdapter, from)
     return { ...req.cuts[0], movedTo: 'Account B' }
   })
   const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
@@ -268,7 +266,6 @@ describe('TerminalUsageLimit', () => {
         }
         if (laterPane) {
           await vi.advanceTimersByTimeAsync(90_001)
-          expect(await h.paneMover.followupAccepted('pty-1-next')).toBe(false)
           laterPane.resolve()
         }
         if (heldRefusal) {
@@ -404,27 +401,25 @@ describe('TerminalUsageLimit', () => {
     ])
   })
 
-  it('still moves a restored pane with a stale refusal off a cooling previous login', async () => {
-    const cooldowns = { 'acc-a': NOW + 3600_000 }
-    const h = makeClaudeHarness({
+  it('keeps a restored pane in place when its refusal predates a manual switch', async () => {
+    const manualFloor = makeClaudeHarness({
       hostAccount: 'acc-b',
       paneAccount: 'acc-a',
       after: NOW,
-      cooldowns
+      cooldowns: { 'acc-a': NOW + 3600_000 }
     })
-    h.trigger.observe({
+    manualFloor.trigger.observe({
       kind: 'seeded',
       paneKey: PANE_KEY,
       workspace: { worktreeId: 'wt-1', sshHostId: null },
       phase: 'done',
       at: NOW
     })
-    expect(await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
-      outcome: 'moved',
-      continued: true
+    expect(await manualFloor.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
+      outcome: 'unmoved'
     })
-    expect(h.cooldowns()).toEqual(cooldowns)
-    expect(h.switchSpy).not.toHaveBeenCalled()
+    expect(manualFloor.switchSpy).not.toHaveBeenCalled()
+    expect(manualFloor.restarted).toEqual([])
   })
 
   it('keeps a longer cooldown and does not restart onto another limited Claude login', async () => {
@@ -436,7 +431,7 @@ describe('TerminalUsageLimit', () => {
     expect(h.restarted).toEqual([])
   })
 
-  it('moves spent-account panes at turn end (normal finish or concurrent switch) with no second switch', async () => {
+  it('keeps healthy panes on their own login when cooling, and moves only on own limit or concurrent switch', async () => {
     const normal = makeClaudeHarness({
       row: makeRow({ mainAgent: { state: 'done', stateStartedAt: NOW - 1000 } }),
       hostAccount: 'acc-b',
@@ -446,7 +441,7 @@ describe('TerminalUsageLimit', () => {
     normal.trigger.observe(movedToDone({ transition: 'turn-finished' }))
     await flush()
     expect(normal.switchSpy).not.toHaveBeenCalled()
-    expect(normal.restarted).toEqual([{ ptyId: PTY_ID, followupPrompt: undefined }])
+    expect(normal.restarted).toEqual([])
 
     let setHost!: (next: string | null) => void
     const concurrent = makeClaudeHarness({
@@ -469,7 +464,7 @@ describe('TerminalUsageLimit', () => {
     ])
   })
 
-  it('moves a busy Antigravity pane at turn end and skips fleet inventory for unmovable team panes', async () => {
+  it('keeps healthy Antigravity panes on their own login at normal turn end and skips fleet inventory for unmovable team panes', async () => {
     const pty = makePty('pty-agy')
     const agyRow = makeRow({
       agentType: 'antigravity',
@@ -526,7 +521,7 @@ describe('TerminalUsageLimit', () => {
     })
     trigger.observe(movedToDone({ transition: 'turn-finished' }))
     await flush()
-    expect(restarted).toEqual([{ ptyId: 'pty-agy', followupPrompt: undefined }])
+    expect(restarted).toEqual([])
 
     const panesSpy = vi.fn(async () => [])
     const moved = await paneMover.movePane(
@@ -546,11 +541,12 @@ describe('TerminalUsageLimit', () => {
         cannotFollow: true
       }
     )
-    expect(moved).toBe(false)
+    expect(moved).toEqual({ moved: false, reason: 'cannot_follow' })
     expect(panesSpy).not.toHaveBeenCalled()
   })
 
-  it('single-flights concurrent limits on two panes and gives both the continue prompt', async () => {
+  it.each([false, true])('recovers concurrent limits (retry %s)', async (retry) => {
+    let wrapper = NOW - 1000
     let host: string | null = 'acc-a'
     const panes: AutomaticSwitchTerminalPane[] = [1, 2].map((n) => ({
       agent: 'claude',
@@ -593,8 +589,10 @@ describe('TerminalUsageLimit', () => {
     }
     const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
       await Promise.resolve()
+      if (retry && switchSpy.mock.calls.length === 1) {
+        return undefined
+      }
       host = 'acc-b'
-      void paneMover.moveAfterSwitch('claude', terminal, 'acc-a')
       return { ...req.cuts[0], movedTo: 'Account B' }
     })
     const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
@@ -616,7 +614,8 @@ describe('TerminalUsageLimit', () => {
       adapters: () => adapters,
       paneMover: () => paneMover,
       hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-      readHookRow: (k) => makeRow({ paneKey: k }),
+      readHookRow: (k) =>
+        makeRow({ paneKey: k, stateStartedAt: k === 't:2' ? wrapper : NOW - 1000 }),
       phaseOf: () => 'done',
       readCooldowns: () => undefined,
       now: () => NOW
@@ -624,6 +623,12 @@ describe('TerminalUsageLimit', () => {
     trigger.observe(movedToDone({ paneKey: 't:1' }))
     trigger.observe(movedToDone({ paneKey: 't:2' }))
     const moved = { outcome: 'moved', continued: true }
+    if (retry) {
+      wrapper++
+      trigger.observe(movedToDone({ paneKey: 't:2' }))
+      expect(await trigger.awaitLimitSwitch('t:2', wrapper)).toEqual(moved)
+      return
+    }
     expect(
       await Promise.all([
         trigger.awaitLimitSwitch('t:1', NOW - 1000),
@@ -686,9 +691,10 @@ describe('TerminalUsageLimit', () => {
         id === pty.ptyId ? paneAccountRecord : { selectionKey: 'host', accountId: hostAccount }
     })
 
-    expect(realCodex.paneForKey).toBeUndefined()
-    expect(await realCodex.panes()).toHaveLength(1)
     expect(realCodex.paneForKey).toBeDefined()
+    await realCodex.warm?.()
+    expect(accountsWarm).toBe(true)
+    expect(await realCodex.panes()).toHaveLength(1)
     expect(realCodex.limit?.(codexRow(), NOW)).toBeNull()
     expect(realCodex.limit?.(codexRow({ error: 'cyber_policy' }), NOW)).toBeNull()
     expect(realCodex.limit?.(currentRow, NOW)).toEqual({ resetsAt: NOW + 3600_000 })
@@ -732,7 +738,6 @@ describe('TerminalUsageLimit', () => {
     }
     const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
       hostAccount = 'codex-b'
-      void paneMover.moveAfterSwitch('codex', terminal, 'codex-a')
       return { ...req.cuts[0], movedTo: 'Codex B' }
     })
     const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
@@ -806,10 +811,10 @@ describe('TerminalUsageLimit', () => {
         return true
       }
     }
-    moveResults.push(await mover2.movePane('codex', terminalToggle, paneForMove))
+    moveResults.push((await mover2.movePane('codex', terminalToggle, paneForMove)).moved)
     shareHistory = true
     keptFallback = true
-    moveResults.push(await mover2.movePane('codex', terminal, paneForMove))
+    moveResults.push((await mover2.movePane('codex', terminal, paneForMove)).moved)
     expect(moveResults).toEqual([false, false])
   })
 })

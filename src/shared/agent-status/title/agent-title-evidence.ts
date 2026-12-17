@@ -206,7 +206,7 @@ function collectAnchoredNames(
 }
 
 /** Only neutral headers advance; payload pipes never become candidates. */
-function observerFrameStart(title: string): number {
+export function observerFrameStart(title: string): number {
   let start = 0
   // MCode's leading part is its status label, not a wrapper; its app-name suffix owns the whole frame.
   let boundary = title.indexOf(WRAPPER_SEPARATOR)

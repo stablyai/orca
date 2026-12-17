@@ -1,4 +1,9 @@
 // SIGKILL skips durable shutdown and instance-lock release; preserve owners that outlast the stop wait.
+import {
+  TOPOD_LAUNCHER_FILENAME,
+  TOPOD_SERVER_ENTRY_FILENAME
+} from '../../../shared/remote-runtime/topod-distribution/topod-artifacts'
+import { TOPOD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/topod-distribution/topod-standalone-executable'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
   isWindowsRemoteHost,
@@ -8,8 +13,10 @@ import {
 import {
   TOPOD_READINESS_FILENAME,
   TOPOD_PID_FILENAME,
-  posixProcessAliveShellFunction
+  posixProcessAliveShellFunction,
+  posixProcessArgsShellFunction
 } from './topod-remote-host-support'
+import { posixSlotServerArgsMatchShellFunction } from './topod-remote-pid-marker'
 import {
   TOPOD_STOP_REQUEST_FILENAME,
   TOPOD_STOP_REQUESTS_CAPABILITY
@@ -22,7 +29,7 @@ export function stopTopodCommand(
   host: RemoteHostPlatform,
   remoteInstallDir: string,
   options: { waitSeconds: number } & (
-    | { justLaunched: true }
+    | { justLaunched: true; expectedPid?: number; nodePath?: string }
     | { justLaunched?: false; nodePath: string }
   )
 ): string {
@@ -51,7 +58,22 @@ export function stopTopodCommand(
   return [
     posixProcessAliveShellFunction({ refuseUnverifiable: true }),
     `pid=$(cat ${pidFile} 2>/dev/null);`,
-    'case "$pid" in "" | *[!0-9]* ) echo NO_PID; exit 0;; esac;',
+    'topod_has_pid=1;',
+    ...(options.justLaunched && options.expectedPid !== undefined
+      ? [
+          `if [ -z "$pid" ]; then topod_has_pid=0; elif [ "$pid" != ${String(options.expectedPid)} ]; then echo UNKNOWN; exit 0; fi;`,
+          `pid=${String(options.expectedPid)};`,
+          'topod_alive "$pid" || { [ "$topod_has_pid" = 1 ] && echo ALREADY_EXITED || echo NO_PID; exit 0; };',
+          `${posixProcessArgsShellFunction()} ` +
+            `topod_runtime=$( { ${selectTopodSlotRuntimeCommand(host, remoteInstallDir, options.nodePath ?? '')}; } >/dev/null 2>&1 && printf "%s" "$topod_runtime" ) || topod_runtime=; ` +
+            `topod_launcher=${quotePosixShell(joinRemotePath(host, remoteInstallDir, TOPOD_LAUNCHER_FILENAME))}; ` +
+            `topod_server=${quotePosixShell(joinRemotePath(host, remoteInstallDir, TOPOD_SERVER_ENTRY_FILENAME))}; ` +
+            `topod_standalone=${quotePosixShell(joinRemotePath(host, remoteInstallDir, TOPOD_STANDALONE_POSIX_EXECUTABLE))}; ` +
+            `topod_legacy_rt=${quotePosixShell(options.nodePath ?? '')}; ` +
+            `${posixSlotServerArgsMatchShellFunction()} ` +
+            'topod_ma=$(topod_args "$pid") && topod_matches_args "$topod_ma" || { echo UNKNOWN; exit 0; };'
+        ]
+      : ['case "$pid" in "" | *[!0-9]* ) echo NO_PID; exit 0;; esac;']),
     'stop_mode=signal;',
     // Older launchers recorded a waiting shell, whose exit does not prove runtime exit.
     ...(options.justLaunched
@@ -71,7 +93,7 @@ export function stopTopodCommand(
     // Past here the stop may be under way, so a lost or unknown answer must keep the fence.
     'echo SIGNALED;',
     `i=0; while [ "$i" -lt ${options.waitSeconds} ]; do`,
-    'topod_alive "$pid" || { echo STOPPED; exit 0; };',
+    'topod_alive "$pid" || { [ "$topod_has_pid" = 1 ] && echo STOPPED || echo NO_PID; exit 0; };',
     'sleep 1; i=$((i + 1)); done;',
     'echo STILL_RUNNING'
   ].join(' ')

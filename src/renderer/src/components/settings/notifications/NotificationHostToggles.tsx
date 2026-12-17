@@ -13,7 +13,10 @@ import {
 import { useBoundedHostRows } from '../../host-picker/use-bounded-host-rows'
 import { HostListSearchField } from '../../host-picker/HostListSearchField'
 import { HostListOverflowNote } from '../../host-picker/HostListOverflowNote'
-import { SETTINGS_GROUP_NESTED_INSET_CLASS } from '../section-layout/SettingsGroup'
+import {
+  SETTINGS_GROUP_NESTED_INSET_CLASS,
+  SettingsGroupScrollRows
+} from '../section-layout/SettingsGroup'
 
 type NotificationHostTogglesProps = {
   mutedNotificationSourceIds: readonly NotificationSourceId[]
@@ -48,6 +51,7 @@ export function NotificationHostToggles({
   if (hostOptions.length <= 1 && mutedCount === 0) {
     return null
   }
+  const title = t('auto.components.settings.NotificationHostToggles.machines', 'Machines')
   return (
     // One row: the host switches inside it are sub-fields, so they draw no rules of their own.
     // The trigger is a row too so this wrapper never flips into leaf-row padding when hosts mount.
@@ -57,12 +61,12 @@ export function NotificationHostToggles({
           <span className="min-w-0 space-y-0.5">
             <span className="flex items-center gap-2">
               <Server className="size-4" />
-              {t('auto.components.settings.NotificationHostToggles.machines', 'Machines')}
+              {title}
             </span>
             <span className="block text-xs font-normal text-muted-foreground">
               {t(
                 'auto.components.settings.NotificationHostToggles.machinesDescription',
-                'Choose which machines can show notifications on this computer. A paired server’s switch also covers work reached through it.'
+                'Choose which machines can notify you here. Each paired server includes work routed through it.'
               )}
             </span>
           </span>
@@ -82,16 +86,18 @@ export function NotificationHostToggles({
             {rows.searchable ? (
               <HostListSearchField value={rows.query} onChange={rows.setQuery} />
             ) : null}
-            {rows.shown.map((host) => (
-              <NotificationSettingToggle
-                key={host.id}
-                label={translateHostDisplayLabel(host, t)}
-                description={translateExecutionHostDetail(host.detail, t)}
-                checked={!isMuted(host)}
-                disabled={disabled}
-                onToggle={() => onChange([host.id, ...(host.aliasHostIds ?? [])], !isMuted(host))}
-              />
-            ))}
+            <SettingsGroupScrollRows preserveRowState rowCount={rows.shown.length} label={title}>
+              {rows.shown.map((host) => (
+                <NotificationSettingToggle
+                  key={host.id}
+                  label={translateHostDisplayLabel(host, t)}
+                  description={translateExecutionHostDetail(host.detail, t)}
+                  checked={!isMuted(host)}
+                  disabled={disabled}
+                  onToggle={() => onChange([host.id, ...(host.aliasHostIds ?? [])], !isMuted(host))}
+                />
+              ))}
+            </SettingsGroupScrollRows>
             <HostListOverflowNote hiddenCount={rows.hiddenCount} />
           </div>
         </CollapsibleContent>

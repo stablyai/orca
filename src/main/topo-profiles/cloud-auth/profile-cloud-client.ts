@@ -1,6 +1,7 @@
 import type { CloudSessionServerReply } from '../cloud-session/profile-cloud-session-owner'
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
+import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
 import { collectAuthorizedDesktopReport } from './desktop-client-report'
 import type {
   TopoCloudCapabilities,
@@ -14,7 +15,13 @@ import type { TopoCloudAuthorizationCode } from './profile-cloud-pkce'
 import type { TopoCloudSession } from '../cloud-session/profile-cloud-session-store'
 import type { TopoCloudSessionExchangeResponse } from '../cloud-session/profile-cloud-session-exchange'
 import { readWakeToken, wakeTokenRequest } from './profile-cloud-refresh-wake-token'
+import { TopoCloudRequestError } from './profile-cloud-request-error'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
+
+export {
+  TopoCloudRequestError,
+  isAmbiguousCloudRequestFailure
+} from './profile-cloud-request-error'
 
 type ExchangeCodeArgs = TopoCloudAuthorizationCode & {
   localProfileId: string
@@ -28,17 +35,6 @@ type CreateCloudProfileArgs = {
 }
 
 type SelectOrgResponse = CloudSessionServerReply & { cloud: TopoProfileCloudSummary }
-
-export class TopoCloudRequestError extends Error {
-  // Preserve the server error discriminator so callers can distinguish business 4xx outcomes.
-  constructor(
-    public readonly statusCode: number,
-    public readonly errorCode?: string
-  ) {
-    super(`topo_cloud_request_failed_${statusCode}`)
-    this.name = 'TopoCloudRequestError'
-  }
-}
 
 function assertString(value: unknown, field: string): string {
   const trimmed = optionalString(value)
@@ -172,6 +168,7 @@ function normalizeSessionResponse(
 }
 
 const CLOUD_REQUEST_TIMEOUT_MS = 30_000
+const CLOUD_RETRY_AFTER_MAX_MS = 5 * 60_000
 
 // Two attempts plus the replay delay must settle inside the server's 60s rotation grace.
 const CLOUD_REFRESH_TIMEOUT_MS = 20_000
@@ -180,11 +177,6 @@ type PostJsonOptions = {
   accessToken?: string
   timeoutMs?: number
   reportHeaders?: Record<string, string>
-}
-
-// Without an explicit rejection, a rotating credential may already be spent.
-export function isAmbiguousCloudRequestFailure(error: unknown): boolean {
-  return !(error instanceof TopoCloudRequestError)
 }
 
 // Proxies, CDNs and gateways answer with HTML; only the auth server's JSON carries a verdict.
@@ -217,7 +209,15 @@ async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions
     signal: AbortSignal.timeout(options?.timeoutMs ?? CLOUD_REQUEST_TIMEOUT_MS)
   })
   if (!response.ok) {
-    throw new TopoCloudRequestError(response.status, await readCloudErrorCode(response))
+    const retryAfterMs = parseRetryAfterHeaderMs(
+      response.headers.get('retry-after'),
+      CLOUD_RETRY_AFTER_MAX_MS
+    )
+    throw new TopoCloudRequestError(
+      response.status,
+      await readCloudErrorCode(response),
+      retryAfterMs
+    )
   }
   return (await response.json()) as T
 }

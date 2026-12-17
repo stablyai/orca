@@ -1,5 +1,6 @@
 import { isBackgroundRefreshSuspended } from '../../../power/system-power-lifecycle'
 import { mainSessionFetch } from '../../../network/main-session-fetch'
+import { TopoCloudRequestError } from '../../../topo-profiles/cloud-auth/profile-cloud-client'
 import { RelayHttpError, type RelayAuthorization } from '../director/relay-http-client'
 import { authorizeRelay } from '../relay-host-key-authorization'
 import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
@@ -64,6 +65,9 @@ export async function renewRelayAuthorization(
   if (!options.isCurrent()) {
     throw new StaleRelayBrokerError()
   }
+  if (isBackgroundRefreshSuspended()) {
+    return { kind: 'deferred' }
+  }
   // Judged at the transport, so a malformed 2xx body or a local error never counts as unanswered.
   let unanswered = false
   const send = options.fetch ?? mainSessionFetch
@@ -99,7 +103,10 @@ export function relayRenewalRetryDelayMs(
   error?: unknown
 ): number | null {
   const retrySource = error instanceof RelayTokenUnansweredError ? error.cause : error
-  const retryAfterMs = retrySource instanceof RelayHttpError ? (retrySource.retryAfterMs ?? 0) : 0
+  const retryAfterMs =
+    retrySource instanceof RelayHttpError || retrySource instanceof TopoCloudRequestError
+      ? (retrySource.retryAfterMs ?? 0)
+      : 0
   if (isBackgroundRefreshSuspended()) {
     return retryAfterMs
   }

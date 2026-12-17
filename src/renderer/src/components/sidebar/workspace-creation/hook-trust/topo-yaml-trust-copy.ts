@@ -154,12 +154,13 @@ export function getTitle(
   }
 }
 
-// Templates embed <code>topo.yaml</code> and <repo/> and <folder/> slots filled by the component.
+// Templates embed <code>topo.yaml</code>, <repo/>, <host/> and <folder/> slots filled by the component.
 export function getDescription(
   kind: ScriptKind,
   previouslyApproved: boolean,
   t: Translate = translate,
-  sharedFolder = false
+  sharedFolder = false,
+  onHost = false
 ): string {
   if (kind === 'archive' && sharedFolder) {
     return previouslyApproved
@@ -213,6 +214,12 @@ export function getDescription(
   }
   switch (kind) {
     case 'setup':
+      if (onHost) {
+        return t(
+          'auto.components.sidebar.TopoYamlTrustDialog.setupRunOnHostBody',
+          "This repository's <code>topo.yaml</code> runs on <host/> when this workspace is created. Only run if you trust <repo/>."
+        )
+      }
       return t(
         'auto.components.sidebar.TopoYamlTrustDialog.setupRunBody',
         "This repository's <code>topo.yaml</code> runs on your machine when this workspace is created. Only run if you trust <repo/>."
@@ -233,11 +240,23 @@ export function getDescription(
         "This repository's <code>topo.yaml</code> defines commands that run on your machine. Only run if you trust <repo/>."
       )
     case 'archive':
+      if (onHost) {
+        return t(
+          'auto.components.sidebar.TopoYamlTrustDialog.archiveRunOnHostBody',
+          "This repository's <code>topo.yaml</code> runs on <host/> when this workspace is removed. Only run if you trust <repo/>."
+        )
+      }
       return t(
         'auto.components.sidebar.TopoYamlTrustDialog.archiveRunBody',
         "This repository's <code>topo.yaml</code> runs on your machine when this workspace is removed. Only run if you trust <repo/>."
       )
     case 'issueCommand':
+      if (onHost) {
+        return t(
+          'auto.components.sidebar.TopoYamlTrustDialog.issueCommandRunOnHostBody',
+          "This repository's <code>topo.yaml</code> runs on <host/> when this workspace launches with a linked issue. Only run if you trust <repo/>."
+        )
+      }
       return t(
         'auto.components.sidebar.TopoYamlTrustDialog.issueCommandRunBody',
         "This repository's <code>topo.yaml</code> runs on your machine when this workspace launches with a linked issue. Only run if you trust <repo/>."

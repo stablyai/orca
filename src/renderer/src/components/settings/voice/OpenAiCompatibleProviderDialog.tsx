@@ -93,7 +93,7 @@ export function OpenAiCompatibleProviderDialog({
           <DialogDescription>
             {t(
               'components.settings.voice.openAiCompatible.description',
-              'Audio goes to this service only while the OpenAI-compatible model is selected. It works with Groq, Mistral, OpenAI and local servers.'
+              'Audio goes here only when you select the OpenAI-compatible model. Supports Groq, Mistral, OpenAI and local servers.'
             )}
           </DialogDescription>
         </DialogHeader>

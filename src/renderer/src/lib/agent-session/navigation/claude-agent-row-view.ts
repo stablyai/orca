@@ -167,7 +167,7 @@ export async function viewClaudeAgentFromRow(agent: DashboardAgentRow): Promise<
               )
             : translate(
                 'auto.lib.claudeAgentRowView.subagentNavigationSetup',
-                'Enable Claude CLI subagent navigation in Settings → Agents, then launch Claude 2.1.300+ in Topo. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:topo-agent-view.'
+                'Enable Claude CLI subagent shortcuts in Settings → Agents, then launch Claude 2.1.300+ in Topo. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:topo-agent-view.'
               )
       )
     } else {

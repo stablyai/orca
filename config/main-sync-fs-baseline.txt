@@ -179,7 +179,6 @@
 1 src/main/daemon/launch/daemon-generation-liveness.ts
 1 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-legacy-process-liveness.ts
-2 src/main/daemon/launch/daemon-protocol-cleanup.ts
 11 src/main/daemon/launch/daemon-spawner.ts
 1 src/main/daemon/launch/daemon-stale-kill.ts
 1 src/main/daemon/observability/daemon-file-log.ts
@@ -459,7 +458,7 @@
 16 src/main/topod/instance-lock/topod-instance-lock-reclaim.ts
 4 src/main/topod/instance-lock/topod-instance-lock.ts
 1 src/main/topod/instance-lock/topod-lock-clone-machine.ts
-5 src/main/topod/instance-lock/topod-process-start-time.ts
+6 src/main/topod/instance-lock/topod-process-start-time.ts
 3 src/main/topod/instance-lock/topod-stale-lock-reclaim.ts
 1 src/main/topod/instance-lock/topod-wsl-holder-release.ts
 2 src/main/topod/launcher.ts

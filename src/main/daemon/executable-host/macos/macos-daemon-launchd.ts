@@ -18,7 +18,7 @@ import {
   type DaemonChildSpawnOptions
 } from '../../launch/daemon-launched-child-spawn'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
-import { setLastMacDaemonForkReason } from './macos-daemon-fork-reason'
+import { setLastMacDaemonForkReason, type MacDaemonForkReason } from './macos-daemon-fork-reason'
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import {
@@ -34,7 +34,7 @@ import {
 import {
   pickStagedMacDaemonLabelSuffix,
   releaseMacDaemonJob,
-  readMacDaemonJobState,
+  readMacDaemonStartupJobState,
   stopMacDaemonJob
 } from './macos-daemon-job-state'
 import { recoverRetiredMacDaemonJob } from './macos-retired-daemon-recovery'
@@ -59,7 +59,7 @@ export type MacStableLaunchFallbackReason =
   | 'endpoint-taken'
 
 const BOOTSTRAP_TIMEOUT_MS = 10_000
-const STARTUP_TIMEOUT_MS = 10_000
+const STARTUP_TIMEOUT_MS = 15_000
 const JOB_CHECK_INTERVAL_MS = 250
 
 function buildMacDaemonLaunchJob(
@@ -100,12 +100,16 @@ function buildMacDaemonLaunchJob(
   }
 }
 
+export type MacStableBundleLaunchResult =
+  | { kind: 'launched'; handle: DaemonProcessHandle }
+  | { kind: 'fallback'; reason: MacDaemonForkReason }
+
 /** Permit fork fallback only before the handoff deadline. */
 function fallBackToFork(
   reason: MacStableLaunchFallbackReason,
   error: unknown,
   deadlineMs: number
-): null {
+): MacStableBundleLaunchResult {
   if (Date.now() > deadlineMs) {
     const base = error instanceof Error ? error.message : String(error)
     throw new Error(`macOS launchd fallback failed (${reason}): ${base}`, { cause: error })
@@ -115,7 +119,7 @@ function fallBackToFork(
     `[daemon] macOS terminal host fallback reason=${reason}; forking from the app`,
     error
   )
-  return null
+  return { kind: 'fallback', reason }
 }
 
 /** Recover a verified retired service whose occupied label blocks every new launch. */
@@ -136,11 +140,11 @@ async function recoverBlockingMacDaemonJob(
   }
 }
 
-/** Use a signed launchd helper to survive app updates; null permits safe fork fallback. */
+/** Use a signed launchd helper to survive app updates; fallback result carries its per-call reason. */
 export async function launchMacDaemonFromStableBundle(
   options: MacDaemonLaunchOptions,
   deadlineMs: number
-): Promise<DaemonProcessHandle | null> {
+): Promise<MacStableBundleLaunchResult> {
   setLastMacDaemonForkReason(null)
   // GUI login-session watching excludes serve mode.
   if (
@@ -149,13 +153,13 @@ export async function launchMacDaemonFromStableBundle(
     !getAppEnvironment().isPackaged()
   ) {
     setLastMacDaemonForkReason('not-eligible')
-    return null
+    return { kind: 'fallback', reason: 'not-eligible' }
   }
   // Older Macs need the fork path because the helper’s Node cannot load there.
   const systemVersion = process.getSystemVersion?.()
   if (!systemVersion || compareDottedVersions(systemVersion, NODE_RUNTIME_DARWIN_MINIMUM_OS) < 0) {
     setLastMacDaemonForkReason('os-too-old')
-    return null
+    return { kind: 'fallback', reason: 'os-too-old' }
   }
   let labelSuffix = options.macLaunchdLabelSuffix
   if (options.stagedMacHandover) {
@@ -174,8 +178,11 @@ export async function launchMacDaemonFromStableBundle(
       } else if (await recoverBlockingMacDaemonJob(options, primarySuffix)) {
         labelSuffix = primarySuffix
       } else {
-        setLastMacDaemonForkReason('bootstrap-refused')
-        return null
+        return fallBackToFork(
+          'bootstrap-refused',
+          new Error('No free macOS launchd slot available for staged handover'),
+          deadlineMs
+        )
       }
     }
   }
@@ -196,7 +203,10 @@ export async function launchMacDaemonFromStableBundle(
     void retireOtherMacDaemonCopies(root, bundle.directory, MAC_DAEMON_COPY_PREFIX)
   }
   // Permit fallback only after proving this job cannot start.
-  const abandon = async (reason: MacStableLaunchFallbackReason, error: unknown): Promise<null> => {
+  const abandon = async (
+    reason: MacStableLaunchFallbackReason,
+    error: unknown
+  ): Promise<MacStableBundleLaunchResult> => {
     if (!(await releaseMacDaemonJob(service))) {
       const base = error instanceof Error ? error.message : String(error)
       throw new Error(`macOS launchd abandon failed (${reason}): ${base}`, { cause: error })
@@ -257,22 +267,26 @@ export async function launchMacDaemonFromStableBundle(
   }
 
   const client = new DaemonClient({ socketPath: options.socketPath, tokenPath: options.tokenPath })
-  const readyByMs = Date.now() + STARTUP_TIMEOUT_MS
+  // Clamp readiness polling inside deadlineMs (leaving 1 s margin for abandon's releaseMacDaemonJob).
+  const readyByMs = Math.min(Date.now() + STARTUP_TIMEOUT_MS, deadlineMs - 1_000)
   for (;;) {
     try {
+      if (Date.now() >= readyByMs) {
+        throw new Error('Timed out waiting for macOS terminal service before handoff deadline')
+      }
       await client.ensureConnectedWithin(Math.max(1, readyByMs - Date.now()))
       break
     } catch (error) {
       client.disconnect()
       // A helper refused at exec cannot answer; fall back once its job stops or readiness times out.
-      const state = await readMacDaemonJobState(service)
+      const state = await readMacDaemonStartupJobState(service)
       if (state === 'stopped' || state === 'missing') {
         return await abandon('exited-before-ready', error)
       }
       if (Date.now() >= readyByMs) {
         return await abandon('deadline', error)
       }
-      await delay(JOB_CHECK_INTERVAL_MS)
+      await delay(Math.max(1, Math.min(JOB_CHECK_INTERVAL_MS, readyByMs - Date.now())))
     }
   }
   if (client.getDaemonIdentity()?.launchNonce !== options.launchNonce) {
@@ -283,13 +297,16 @@ export async function launchMacDaemonFromStableBundle(
     return fallBackToFork('endpoint-taken', error, deadlineMs)
   }
   healthProbe.markReady(client.getDaemonIdentity()?.pid)
-  return await holdDaemonAdoptionLease(
-    { shutdown: () => stopMacDaemonJob(service) },
-    {
-      socketPath: options.socketPath,
-      tokenPath: options.tokenPath,
-      pidPath: options.pidPath,
-      connectedClient: client
-    }
-  )
+  return {
+    kind: 'launched',
+    handle: await holdDaemonAdoptionLease(
+      { shutdown: () => stopMacDaemonJob(service) },
+      {
+        socketPath: options.socketPath,
+        tokenPath: options.tokenPath,
+        pidPath: options.pidPath,
+        connectedClient: client
+      }
+    )
+  }
 }

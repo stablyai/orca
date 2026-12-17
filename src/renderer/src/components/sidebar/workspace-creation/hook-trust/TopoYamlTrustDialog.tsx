@@ -53,6 +53,8 @@ const TopoYamlTrustDialog = React.memo(function TopoYamlTrustDialog() {
   const repoWideTrust = modalData.repoWideTrust === true
   const automation = modalData.automation === true
   const sharedFolder = typeof modalData.sharedFolder === 'string' ? modalData.sharedFolder : ''
+  const executionHostName =
+    typeof modalData.executionHostName === 'string' ? modalData.executionHostName : ''
   const previouslyApproved = versionOnly && modalData.previouslyApproved === true
   const reviewCopy =
     modalData.skippedSetupReview === 'created-branch'
@@ -105,11 +107,18 @@ const TopoYamlTrustDialog = React.memo(function TopoYamlTrustDialog() {
               i18n={i18n}
               defaults={
                 reviewCopy?.description ??
-                getDescription(scriptKind, previouslyApproved, t, Boolean(sharedFolder))
+                getDescription(
+                  scriptKind,
+                  previouslyApproved,
+                  t,
+                  Boolean(sharedFolder),
+                  Boolean(executionHostName)
+                )
               }
               components={{
                 code: <code />,
                 repo: <>{repoName}</>,
+                host: <bdi className="wrap-anywhere">{executionHostName}</bdi>,
                 folder: <code className="wrap-anywhere">{sharedFolder}</code>
               }}
             />
@@ -140,7 +149,7 @@ const TopoYamlTrustDialog = React.memo(function TopoYamlTrustDialog() {
           </p>
         )}
 
-        <DialogFooter>
+        <DialogFooter className="min-w-0 sm:flex-wrap">
           <Button variant="ghost" onClick={() => resolveAndClose('skip')}>
             {t('auto.components.sidebar.TopoYamlTrustDialog.43b7bec4cd', "Don't run")}
           </Button>

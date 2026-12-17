@@ -27,9 +27,12 @@ import {
   posixProcessArgsShellFunction
 } from './topod-remote-host-support'
 import {
+  TOPOD_LAUNCH_SPAWNED_MARKER,
   posixSlotProcessScanShellFunction,
+  posixWaitForSlotExecCommand,
   writeTopodPidAtomicallyCommand
 } from './topod-remote-pid-marker'
+import { buildCompactSlotLaunchGuard } from './topod-cross-ns-probe'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { selectTopodSlotRuntimeCommand } from './topod-remote-runtime'
 import { TOPOD_STOP_REQUEST_FILENAME } from '../../../shared/remote-runtime/topod-lifecycle/topod-stop-request'
@@ -74,8 +77,6 @@ export function topodManagedLaunchEnv(
 /** WSL without systemd kills nohup children with wsl.exe --exec; use a separate session. */
 export type TopodLaunchDetach = 'nohup' | 'setsid'
 
-const TOPOD_SETSID_PID_WAIT_TRIES = 100
-
 /** Halving V8's 16 MB semi-spaces saves ~30 MB idle RSS; a CLI flag because the heap cannot be resized later. */
 export const TOPOD_RUNTIME_V8_FLAGS = '--max-semi-space-size=8'
 
@@ -87,70 +88,65 @@ export function topodLaunchCommand(
   hostEnv: readonly TopodLaunchEnvEntry[] = []
 ): string {
   assertPosixHost(host)
-  const dir = quotePosixShell(spec.remoteInstallDir)
-  // Relative artifact paths reduce command size; every use follows the same-shell cd.
+  // Relative artifact paths + single shell variables ($topod_sd/$topod_ud) keep long paths O(1) inside WSL command budgets.
+  const dir = '"$topod_sd"'
   const readiness = quotePosixShell(TOPOD_READINESS_FILENAME)
   const log = quotePosixShell(TOPOD_LOG_FILENAME)
-  // PID writes run outside nohup’s backgrounded cd; reuse one absolute path to stay within command budgets.
   const pidFile = '"$topod_pid"'
-  // Liveness matches runtime argv against the absolute entry or standalone binary path.
-  const entry = quotePosixShell(
-    joinRemotePath(host, spec.remoteInstallDir, TOPOD_LAUNCHER_FILENAME)
-  )
-  const standalone = quotePosixShell(
-    joinRemotePath(host, spec.remoteInstallDir, TOPOD_STANDALONE_POSIX_EXECUTABLE)
-  )
+  const entry = `"$topod_sd/${TOPOD_LAUNCHER_FILENAME}"`
+  const standalone = `"$topod_sd/${TOPOD_STANDALONE_POSIX_EXECUTABLE}"`
   const baseDir = remoteDirname(spec.remoteInstallDir, host)
   // Tighten only the managed root, never an unrelated custom-slot parent.
   const privateDirs = [
-    ...(remoteBasename(baseDir, host) === RELAY_REMOTE_DIR ? [baseDir] : []),
-    spec.remoteInstallDir
+    ...(remoteBasename(baseDir, host) === RELAY_REMOTE_DIR ? [quotePosixShell(baseDir)] : []),
+    dir
   ]
   // Capture in the launching shell; detached subshell variables do not return here.
   const recordSession = detach === 'nohup' && recordsTopodLaunchSshSession(host)
   const launchEnv = [
     `TOPO_VERSION=${quotePosixShell(spec.fullVersion)}`,
-    `TOPO_USER_DATA=${quotePosixShell(spec.userDataDir)}`,
+    'TOPO_USER_DATA="$topod_ud"',
     ...topodManagedLaunchEnv(spec).map(([name, value]) => `${name}=${quotePosixShell(value)}`)
   ]
+  const selectRt = selectTopodSlotRuntimeCommand(host, spec.remoteInstallDir, spec.nodePath, {
+    dirVar: 'topod_sd'
+  })
   return [
-    `topod_pid=${quotePosixShell(joinRemotePath(host, spec.remoteInstallDir, TOPOD_PID_FILENAME))};`,
-    // Record the launching machine before detaching; absent boot identity leaves it unverified.
+    `topod_sd=${quotePosixShell(spec.remoteInstallDir.replace(/\/+$/, '') || '/')}; topod_ud=${quotePosixShell(spec.userDataDir.replace(/\/+$/, '') || '/')}; topod_pid="$topod_sd/${TOPOD_PID_FILENAME}"; topod_pick_rt() { ${selectRt}; };`,
+    buildCompactSlotLaunchGuard(host, spec),
+    `topod_wait_exec() { ${posixWaitForSlotExecCommand('"$1"')} }; { chmod 700 ${privateDirs.join(' ')} 2>/dev/null || :; } && cd ${dir} && topod_pick_rt &&`,
+    `if [ -x ${standalone} ]; then topod_launch_entry=; topod_launch_v8_flags=; else topod_launch_entry=${entry}; topod_launch_v8_flags=${quotePosixShell(TOPOD_RUNTIME_V8_FLAGS)}; fi &&`,
+    '{ topod_lock_claim "$topod_ldir" || topod_guard_abort; } &&',
+    // Atomically stage and replace boot ownership markers before truncating readiness or spawning, restoring original data-root marker on failure.
+    '{ if [ -n "$topod_lboot" ]; then topod_dbt="$topod_data_boot.tmp.$$"; topod_pbt="$topod_pid-boot.tmp.$$"; topod_dbb="$topod_data_boot.bak.$$"; ' +
+      'mkdir -p "$topod_ud" 2>/dev/null && [ ! -d "$topod_data_boot" ] && [ ! -d "$topod_pid-boot" ] && { [ ! -e "$topod_data_boot" ] || ln "$topod_data_boot" "$topod_dbb" 2>/dev/null || cp -p "$topod_data_boot" "$topod_dbb" 2>/dev/null; } && ' +
+      'printf "%s\\n" "$topod_lboot" > "$topod_dbt" 2>/dev/null && printf "%s\\n%s\\n%s\\n" "$topod_lboot" "$topod_lmid" "${topod_flk:+pre:$topod_flk}" > "$topod_pbt" 2>/dev/null && ' +
+      'command mv -f "$topod_dbt" "$topod_data_boot" 2>/dev/null && ' +
+      '{ { command mv -f "$topod_pbt" "$topod_pid-boot" 2>/dev/null && { rm -f "$topod_dbb" 2>/dev/null || :; }; } || { if [ -e "$topod_dbb" ]; then command mv -f "$topod_dbb" "$topod_data_boot" 2>/dev/null; else rm -f "$topod_data_boot" 2>/dev/null; fi; false; }; }; ' +
+      'else rm -f "$topod_pid-boot" "$topod_data_boot" 2>/dev/null; fi; } &&',
+    `: > ${readiness} && chmod 600 ${readiness} && { chmod 600 ${pidFile} ${log} 2>/dev/null || :; } && rm -f ${quotePosixShell(TOPOD_STOP_REQUEST_FILENAME)} || exit 1;`,
+    // Record the launching machine right before spawning; absent boot_id on macOS leaves it empty.
     `{ ${TOPOD_LAUNCH_MACHINE_COMMAND};}>"$topod_pid${TOPOD_PID_MACHINE_FILENAME.slice(TOPOD_PID_FILENAME.length)}" 2>/dev/null;`,
     ...(recordSession ? [captureTopodLaunchSshSessionCommand()] : []),
-    // Preserve login umask for daemon children creating user files.
-    'topod_login_umask=$(umask);',
-    // Pairing-token artifacts need umask 077 from creation; semicolon also covers the external PID write.
-    'umask 077;',
     // A failed write must not leave the previous run's PID to be judged instead (#51014). Not in the
     // && chain: nohup backgrounds that whole chain, where this would race the PID write below.
     `rm -f ${pidFile};`,
-    // Tighten existing artifacts best-effort; umask cannot repair their modes.
-    `{ chmod 700 ${privateDirs.map(quotePosixShell).join(' ')} 2>/dev/null || :; } &&`,
-    `cd ${dir} &&`,
-    `${selectTopodSlotRuntimeCommand(host, spec.remoteInstallDir, spec.nodePath)} &&`,
-    `if [ -x ${standalone} ]; then topod_launch_entry=; topod_launch_v8_flags=; else topod_launch_entry=${entry}; topod_launch_v8_flags=${quotePosixShell(TOPOD_RUNTIME_V8_FLAGS)}; fi &&`,
-    // Truncate so relaunch cannot activate on the previous process’s readiness.
-    `: > ${readiness} &&`,
-    // Required: truncating redirects retain old file modes.
-    `chmod 600 ${readiness} &&`,
-    `{ chmod 600 ${pidFile} ${log} 2>/dev/null || :; } &&`,
-    `rm -f ${quotePosixShell(TOPOD_STOP_REQUEST_FILENAME)} &&`,
     ...(detach === 'setsid'
       ? setsidLaunchTail(spec, readiness, log, pidFile, launchEnv, hostEnv)
       : [
-          // Open redirects under 077 before restoring daemon login umask.
-          `{ umask "$topod_login_umask" && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS &&`,
+          // Open redirects under 077 before restoring daemon login umask; child clears pre:flock while holding FD 9, then closes FD 9 before exec.
+          `{ trap - EXIT INT TERM && topod_fin_boot && exec 9>&- && umask "$topod_login_umask" && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS &&`,
           ...launchEnv,
           // exec keeps $! equal to runtime PID; in-place launcher loading also preserves older clients’ argv checks.
           'exec nohup "$topod_runtime" $topod_runtime_flags $topod_launch_v8_flags ${topod_launch_entry:+"$topod_launch_entry"}',
           `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)};`,
-          `} > ${readiness} 2>> ${log} < /dev/null &`,
-          `${writeTopodPidAtomicallyCommand('$!', '$topod_pid')} &&`,
+          `} > ${readiness} 2>> ${log} < /dev/null & topod_bg=$!; printf "%s\\n%s\\n" ${TOPOD_LAUNCH_SPAWNED_MARKER} "$topod_bg";`,
+          `if ${writeTopodPidAtomicallyCommand('"$topod_bg"', '$topod_pid')}; then {`,
+          'topod_wait_exec "$topod_bg";',
           ...(recordSession
             ? [`${writeTopodLaunchSshSessionCommand(host, spec.userDataDir)} &&`]
             : []),
-          `cat ${pidFile}`
+          `cat ${pidFile}; }; else topod_wait_exec "$topod_bg"; false; fi`
         ])
   ].join(' ')
 }
@@ -169,20 +165,28 @@ function setsidLaunchTail(
   hostEnv: readonly TopodLaunchEnvEntry[]
 ): string[] {
   return [
+    'topod_attempt="$(date +%s).$$"; topod_ticket="$topod_llock.ticket.$topod_attempt"; topod_spid="$topod_llock.spid.$topod_attempt"; rm -f "$topod_spid" "$topod_spid.tmp" 2>/dev/null; : > "$topod_ticket" || exit 1;',
     ...launchEnv,
     // Only WSL setsid launches receive this marker.
     `${TOPOD_WSL_HOST_ENV}=1`,
     ...hostEnv.map(launchEnvAssignment),
     'sh -c \'topod_detach() { if setsid -f true >/dev/null 2>&1; then setsid -f "$@"; ' +
       'else setsid "$@" & fi; }; topod_detach "$@"\' topod-detach',
-    `sh -c '${writeTopodPidAtomicallyCommand('$$', '$1')} && umask "$2" && shift 2 && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS && exec "$@"' topod-launch ${pidFile}`,
-    '"$topod_login_umask"',
-    '"$topod_runtime" $topod_runtime_flags $topod_launch_v8_flags ${topod_launch_entry:+"$topod_launch_entry"}',
-    `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)}`,
-    `> ${readiness} 2>> ${log} < /dev/null &&`,
-    `topod_wait=0; while [ ! -s ${pidFile} ] && [ "$topod_wait" -lt ${TOPOD_SETSID_PID_WAIT_TRIES} ];`,
-    'do sleep 0.05; topod_wait=$((topod_wait + 1)); done;',
-    `cat ${pidFile}`
+    // Detached child writes its PID, finalizes .topod-pid-boot while still holding FD 9, then closes FD 9 before exec.
+    'sh -c \'[ -e "$3" ] || exit 1; echo $$ > "$1.tmp" && mv -f "$1.tmp" "$1" && [ -e "$3" ] && ' +
+      '{ [ -z "$4" ] || [ "$6" != flock ] || { printf "%s\\n%s\\n" "$4" "$5" > "$7.tmp.$$" 2>/dev/null && command mv -f "$7.tmp.$$" "$7" 2>/dev/null || { rm -f "$7.tmp.$$" 2>/dev/null; false; }; }; } && ' +
+      'exec 9>&- && umask "$2" && shift 7 && ' +
+      `${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS && exec "$@"' topod-launch "$topod_spid"`,
+    '"$topod_login_umask" "$topod_ticket" "$topod_lboot" "$topod_lmid" "$topod_flk" "$topod_pid-boot" "$topod_runtime" $topod_runtime_flags $topod_launch_v8_flags ${topod_launch_entry:+"$topod_launch_entry"}',
+    `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)} > ${readiness} 2>> ${log} < /dev/null && { printf "%s\\n" ${TOPOD_LAUNCH_SPAWNED_MARKER};`,
+    'topod_send=$(($(date +%s) + 5)); while [ ! -s "$topod_spid" ] && [ "$(date +%s)" -lt "$topod_send" ]; do sleep "${topod_wstep:-0.05}"; done; ' +
+      'if [ ! -s "$topod_spid" ]; then rm -f "$topod_ticket" 2>/dev/null; sleep 0.05 2>/dev/null || :; ' +
+      'topod_bg=$(cat "$topod_spid" 2>/dev/null); rm -f "$topod_spid" 2>/dev/null; ' +
+      `case "$topod_bg" in "" | *[!0-9]* ) ;; * ) printf "%s\\n%s\\n" ${TOPOD_LAUNCH_SPAWNED_MARKER} "$topod_bg"; topod_wait_exec "$topod_bg" ;; esac; false; ` +
+      'else topod_bg=$(cat "$topod_spid" 2>/dev/null); rm -f "$topod_spid" 2>/dev/null; ' +
+      `case "$topod_bg" in "" | *[!0-9]* ) rm -f "$topod_ticket" 2>/dev/null; false;; ` +
+      `* ) printf "%s\\n%s\\n" ${TOPOD_LAUNCH_SPAWNED_MARKER} "$topod_bg"; if ${writeTopodPidAtomicallyCommand('"$topod_bg"', '$topod_pid')}; then topod_wait_exec "$topod_bg" && { rm -f "$topod_ticket" 2>/dev/null; cat ${pidFile}; }; ` +
+      'else topod_wait_exec "$topod_bg"; rm -f "$topod_ticket" 2>/dev/null; false; fi;; esac; fi; }'
   ]
 }
 

@@ -195,6 +195,7 @@ export abstract class TopoRuntimeWithTerminalCreateDeduplication extends TopoRun
     } else if (followup) {
       void this.deliverStartupFollowup(terminal.handle, followup, {
         terminalCreation: terminal,
+        assertBeforePromptWrite: followup.assertBeforePromptWrite,
         ...(opts.signal ? { signal: opts.signal } : {})
       }).then(followup.onSettled)
     }

@@ -81,6 +81,7 @@ import { GITHUB_METHODS } from './source-control/github/github'
 import { TOPOD_MIGRATION_METHODS } from './topod/topod-migration'
 import { WORKSPACE_CLEANUP_RUNNER_METHODS } from './workspaces/workspace-cleanup-runner-methods'
 import { WORKSPACE_CLEANUP_SCAN_METHODS } from './workspaces/workspace-cleanup-scan-method'
+import { WORKSPACE_SPACE_METHODS } from './workspaces/workspace-space-methods'
 import { WORKTREE_ARCHIVE_METHODS } from './workspaces/worktree-archive-methods'
 import { AGENT_CONVERSATION_METHODS } from './agent-conversations/agent-conversation-methods'
 import { NOTIFICATION_METHODS } from './notifications/notifications'
@@ -126,6 +127,7 @@ const CORE_RPC_METHODS = [
   ...TOPOD_MIGRATION_METHODS,
   ...WORKSPACE_CLEANUP_RUNNER_METHODS,
   ...WORKSPACE_CLEANUP_SCAN_METHODS,
+  ...WORKSPACE_SPACE_METHODS,
   ...WORKTREE_ARCHIVE_METHODS,
   ...AGENT_CONVERSATION_METHODS,
   ...TOPOD_TERMINAL_CENSUS_METHODS,

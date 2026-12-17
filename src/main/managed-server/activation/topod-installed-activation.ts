@@ -234,11 +234,14 @@ export async function activateInstalledTopod(
   transaction = withTopodActivationSnapshot(transaction, captured.state, now())
   await writeTopodActivationTransaction(options, transaction)
 
-  const { verdict, launchError } = await launchAndJudgeTopodSlot(options, {
-    remoteInstallDir: remoteDir,
-    fullVersion,
-    buildHash: candidateBuildHash
-  })
+  const { verdict, launchError, launchOwnership, launchSpawnedPid } = await launchAndJudgeTopodSlot(
+    options,
+    {
+      remoteInstallDir: remoteDir,
+      fullVersion,
+      buildHash: candidateBuildHash
+    }
+  )
   if (verdict.decision === 'reject') {
     const [code, reason] =
       launchError === undefined
@@ -253,7 +256,9 @@ export async function activateInstalledTopod(
       transactionStartedAt: transaction.startedAt,
       incumbent,
       restoreState: transaction.snapshot,
-      leaveIncumbentStopped: leaveStopped
+      leaveIncumbentStopped: leaveStopped,
+      launchOwnership,
+      launchSpawnedPid
     })
     const located =
       `${reason} Candidate stderr is at ` +

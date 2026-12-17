@@ -128,6 +128,8 @@ export abstract class TopoRuntimeWithAgentTransitions extends TopoRuntimeWithTer
   protected override hasOpenApproval(paneKey?: string): boolean {
     return this.terminalWorkerApprovals.hasOpenApproval(paneKey)
   }
+  readonly reconcileHydratedTerminalLimit = (k: string): void =>
+    this.terminalUsageLimit.reconcileHydratedPane(k)
 
   protected onTitleAgentStatusChanged(): void {
     this.worktreeRowsChanges?.changed()

@@ -226,7 +226,7 @@ export function ShortcutsPane(): React.JSX.Element {
 
           <ShortcutRowsList
             // Hide overflow-x to avoid a phantom horizontal scrollbar from overflow-y-auto.
-            className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 scrollbar-sleek"
+            className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pr-1 scrollbar-sleek"
             groups={visibleShortcutGroups}
             platform={platform}
             errors={errors}

@@ -82,18 +82,26 @@ async function ensureOwnedPrivateDirAsync(dir: string, uid: number): Promise<voi
   }
 }
 
+/** Async equivalent of `ensureDaemonSocketDir` that preserves underlying filesystem/ownership errors. */
+export async function ensureDaemonSocketDirAsync(
+  socketPath: string,
+  uid: number | undefined = process.getuid?.()
+): Promise<void> {
+  if (uid === undefined || !socketPath.startsWith(`${SHORT_DAEMON_SOCKET_DIR_PREFIX}${uid}/`)) {
+    return
+  }
+  const runtimeDir = posix.dirname(socketPath)
+  await ensureOwnedPrivateDirAsync(posix.dirname(runtimeDir), uid)
+  await ensureOwnedPrivateDirAsync(runtimeDir, uid)
+}
+
 /** Async equivalent of `daemonSocketDirIsTrusted` for runtime socket connects. */
 export async function daemonSocketDirIsTrustedAsync(
   socketPath: string,
   uid: number | undefined = process.getuid?.()
 ): Promise<boolean> {
-  if (uid === undefined || !socketPath.startsWith(`${SHORT_DAEMON_SOCKET_DIR_PREFIX}${uid}/`)) {
-    return true
-  }
   try {
-    const runtimeDir = posix.dirname(socketPath)
-    await ensureOwnedPrivateDirAsync(posix.dirname(runtimeDir), uid)
-    await ensureOwnedPrivateDirAsync(runtimeDir, uid)
+    await ensureDaemonSocketDirAsync(socketPath, uid)
     return true
   } catch {
     return false

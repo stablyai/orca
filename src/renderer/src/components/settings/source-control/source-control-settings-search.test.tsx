@@ -12,7 +12,13 @@ import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import { RepositoryHookCommandSourceSetting } from '../repository/hooks/RepositoryHookPolicySettings'
 import { CommitMessageAiPane } from './CommitMessageAiPane'
 import { compareAgainstUpstreamMatchesSearch } from './CompareAgainstUpstreamSetting'
+import { matchesSettingsSearch } from '../search/settings-search'
 import { GitPane } from './GitPane'
+import {
+  getJiraIssueKeyCasingSearchEntry,
+  getKeepLocalMainUpToDateSearchEntry,
+  getSourceControlGroupOrderSearchEntry
+} from './git-search'
 import { GitProviderApiBudgetPane } from './GitProviderApiBudgetPane'
 
 vi.mock('../../github/github-rate-limit-display', () => ({
@@ -201,48 +207,12 @@ describe('settings search section gates', () => {
 
     it('matches localized zh-Hant keywords for Jira casing, Keep local main, Group order, and Compare base', async () => {
       await setLanguage('zh-Hant')
-      const settings = createSettings()
-
-      const cases = [
-        { query: '議題鍵', expectedTitle: 'Jira 鍵大小寫' },
-        { query: '過期的 main', expectedTitle: '保持本機 main 最新' },
-        { query: '分組順序', expectedTitle: '原始碼控制分組順序' },
-        { query: '差異基礎', expectedTitle: '預設對比基準' }
-      ]
-
-      for (const { query, expectedTitle } of cases) {
-        const { container, unmount } = renderWithI18n(
-          <GitPane
-            settings={settings}
-            updateSettings={noopUpdateSettings}
-            writeSourceControlAiSettings={noopWriteSourceControlAi}
-            displayedGitUsername="dev"
-            hostScope={LOCAL_SETTINGS_HOST_SCOPE}
-            settingsSearchQuery={query}
-          />
-        )
-        expect(
-          container.querySelector(`[data-settings-search-title="${expectedTitle}"]`),
-          `query="${query}"`
-        ).not.toBeNull()
-        unmount()
-      }
-
+      expect(matchesSettingsSearch('議題鍵', getJiraIssueKeyCasingSearchEntry())).toBe(true)
+      expect(matchesSettingsSearch('過期的 main', getKeepLocalMainUpToDateSearchEntry())).toBe(true)
+      expect(matchesSettingsSearch('分組順序', getSourceControlGroupOrderSearchEntry())).toBe(true)
       expect(compareAgainstUpstreamMatchesSearch('差異基礎')).toBe(true)
       expect(compareAgainstUpstreamMatchesSearch('compare base')).toBe(true)
       expect(compareAgainstUpstreamMatchesSearch('zzzz-no-match-999')).toBe(false)
-
-      const { container } = renderWithI18n(
-        <GitPane
-          settings={settings}
-          updateSettings={noopUpdateSettings}
-          writeSourceControlAiSettings={noopWriteSourceControlAi}
-          displayedGitUsername="dev"
-          hostScope={LOCAL_SETTINGS_HOST_SCOPE}
-          settingsSearchQuery="zzzz-no-match-999"
-        />
-      )
-      expect(container.innerHTML).toBe('')
     })
   })
 

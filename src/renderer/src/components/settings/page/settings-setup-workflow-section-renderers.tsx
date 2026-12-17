@@ -115,6 +115,7 @@ export function renderGeneralSettingsSection(
                 .openSettingsTarget({ pane: 'general', repoId: null, sectionId })
               return
             }
+            model.setActiveSectionId('general')
             model.setGeneralSubPage(page)
             model.setHighlightedSettingsTarget(null)
             model.setSettingsSearchQuery('')
@@ -293,7 +294,7 @@ export function renderSessionHistorySettingsSection(
       title={t('sessionHistory.settings.title', 'Agent Session Search')}
       description={t(
         'sessionHistory.settings.description',
-        'Search everything your agents have said and done, on this computer and on any paired Topo server.'
+        'Search agent conversations and actions here and on paired servers.'
       )}
       searchEntries={navigation.getSectionSearchEntries('session-history')}
     >
@@ -319,7 +320,7 @@ export function renderWorkspaceCleanupSettingsSection(
       title={t('components.settings.workspaceCleanup.title', 'Workspace Cleanup')}
       description={t(
         'components.settings.workspaceCleanup.description',
-        "Remove workspaces you're done with. Before removing anything, Topo checks again for unsaved work."
+        'Topo rechecks for unsaved work before removing workspaces.'
       )}
       searchEntries={navigation.getSectionSearchEntries('workspace-cleanup')}
     >

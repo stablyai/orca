@@ -146,7 +146,8 @@ async function withHeldDataRootCode(
 export async function stopTopodSlot(
   options: TopodSlotOptions,
   remoteDir: string,
-  justLaunched: boolean
+  justLaunched: boolean,
+  expectedPid?: number
 ): Promise<TopodStopOutcome> {
   return parseTopodStopOutcome(
     await execTopodRemote(
@@ -155,7 +156,12 @@ export async function stopTopodSlot(
         options.host,
         remoteDir,
         justLaunched
-          ? { waitSeconds: TOPOD_SLOT_STOP_WAIT_SECONDS, justLaunched: true }
+          ? {
+              waitSeconds: TOPOD_SLOT_STOP_WAIT_SECONDS,
+              justLaunched: true,
+              nodePath: options.nodePath,
+              ...(expectedPid !== undefined ? { expectedPid } : {})
+            }
           : { waitSeconds: TOPOD_SLOT_STOP_WAIT_SECONDS, nodePath: options.nodePath }
       )
     )

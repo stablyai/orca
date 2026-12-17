@@ -35,6 +35,7 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'topo:nativeChatText',
   /** Used or remaining on usage bars, so an open Accounts page follows Settings. */
   'topo:usagePercentageDisplay',
+  'topo:fileExplorerCompactFolders',
   /** Dictation and chat sends from other pages, so an open terminal's History shows them. */
   'topo:terminal-input-history',
   /** Predictive local echo mode and style, so an open terminal follows Settings. */
@@ -67,6 +68,7 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'topo:newAgentSurface',
   /** Whether usage bars show the percentage used or remaining. */
   'topo:usagePercentageDisplay',
+  'topo:fileExplorerCompactFolders',
   /** Dictation and sent chat messages, for the terminal toolbar's History. */
   'topo:terminal-input-history',
   /** Where the terminal toolbar's D-pad floats, and whether it's locked there. */
@@ -91,6 +93,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'topo:nativeChatText',
   'topo:newAgentSurface',
   'topo:usagePercentageDisplay',
+  'topo:fileExplorerCompactFolders',
   'topo:terminal-input-history',
   'topo:terminal-direction-pad',
   'topo:terminalPredictiveEchoMode',

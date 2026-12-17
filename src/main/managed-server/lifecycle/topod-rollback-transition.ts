@@ -244,11 +244,14 @@ export async function rollbackTopodLocked(
   await writeTopodActivationTransaction(options, transaction)
 
   const targetDir = topodSlotDir(options, safety.target)
-  const { verdict, launchError } = await launchAndJudgeTopodSlot(options, {
-    remoteInstallDir: targetDir,
-    fullVersion: safety.target,
-    buildHash: options.targetBuildHash
-  })
+  const { verdict, launchError, launchOwnership, launchSpawnedPid } = await launchAndJudgeTopodSlot(
+    options,
+    {
+      remoteInstallDir: targetDir,
+      fullVersion: safety.target,
+      buildHash: options.targetBuildHash
+    }
+  )
   if (verdict.decision === 'reject') {
     const reason =
       launchError === undefined
@@ -260,7 +263,9 @@ export async function rollbackTopodLocked(
       transactionStartedAt: transaction.startedAt,
       incumbent,
       restoreState: rescueVerdict(transaction),
-      launchedFromState: rollbackStartingState(transaction)
+      launchedFromState: rollbackStartingState(transaction),
+      launchOwnership,
+      launchSpawnedPid
     })
     return {
       outcome: 'failed',

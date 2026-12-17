@@ -26,7 +26,7 @@ export function BrowserHomePageSetting({
       title={t('auto.components.settings.BrowserHomePageSetting.9b9df9fe19', 'Default home page')}
       description={t(
         'auto.components.settings.BrowserHomePageSetting.6a37540f4b',
-        'URL opened when creating a new browser tab. Leave empty to open a blank tab.'
+        'Leave blank to open an empty tab.'
       )}
       keywords={getBrowserPaneSettingKeywords('homePage')}
       className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3"
@@ -38,7 +38,7 @@ export function BrowserHomePageSetting({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.BrowserHomePageSetting.6a37540f4b',
-            'URL opened when creating a new browser tab. Leave empty to open a blank tab.'
+            'Leave blank to open an empty tab.'
           )}
         </p>
       </div>

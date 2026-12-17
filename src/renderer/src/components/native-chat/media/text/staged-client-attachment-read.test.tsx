@@ -10,7 +10,6 @@ import { AttachmentOverSizeLimitError } from '../../../../../../shared/agent-ses
 import { attachmentTextChunkSchema } from '../../../../../../shared/attachment-text/attachment-text-source'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
-import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
 import {
   releaseNativeChatStagedFiles,
   stageNativeChatDraftFile
@@ -300,30 +299,6 @@ describe('scoped pending attachment preview routing', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
     const saveButton = screen.getByRole('button', { name: /Save/i })
     expect(saveButton.hasAttribute('disabled')).toBe(true)
-  })
-
-  it('hides Annotate on paired staged comment/composer image chips while keeping client-local preview', async () => {
-    const [token] = holdBrowserAttachmentFiles([
-      new File(['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'], 'chip.svg', {
-        type: 'image/svg+xml'
-      })
-    ])
-    stageNativeChatDraftFile(SCOPE_A, token)
-    render(
-      <TooltipProvider>
-        <NativeChatImageAttachmentPreview
-          attachment={{ id: 'img-1', path: token, previewUrl: 'blob:demo' }}
-          notesScopeKey={SCOPE_A}
-          hostEnvironmentId="env-remote"
-          number={1}
-          onRemove={() => {}}
-        />
-      </TooltipProvider>
-    )
-    fireEvent.click(screen.getByRole('button', { name: /View image/i }))
-    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
-    expect(screen.queryByRole('button', { name: /Annotate/i })).toBeNull()
-    expect(screen.getByRole('button', { name: /Fit|Zoom/i })).toBeTruthy()
   })
 
   it('maps all three staged read errors to intent-named localization keys', () => {

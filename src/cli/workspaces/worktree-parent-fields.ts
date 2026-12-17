@@ -20,6 +20,7 @@ import { getOptionalParentSelector } from '../workspace-selection/caller-folder-
 import { getEnvParentWorkspace, type CreateParentSelector } from './worktree-create-parent-selector'
 import {
   resolveCrossEnvironmentParent,
+  resolveCrossEnvironmentParentWithOwner,
   resolveParentEnvironment
 } from './worktree-parent-environment'
 
@@ -51,12 +52,24 @@ export async function resolveCreateParentFields(
 ): Promise<Record<string, unknown>> {
   const { explicitParent, inferredParent, cwdContext, noParent } = args
   if (explicitParent.parentEnvironment) {
-    const crossStoreParent = await resolveCrossEnvironmentParent(client, {
-      flags: args.flags,
-      cwd: args.cwd,
-      environment: explicitParent.parentEnvironment
-    })
-    return { crossStoreParent, noParent }
+    const { crossStoreParent, parentBotOwner } = await resolveCrossEnvironmentParentWithOwner(
+      client,
+      {
+        flags: args.flags,
+        cwd: args.cwd,
+        environment: explicitParent.parentEnvironment
+      }
+    )
+    const callerAgentSessionId = readInjectedAgentSessionId()
+    const botOwner =
+      client.isRemote && crossStoreParent.botOwned
+        ? await resolveRemoteExplicitParentBotOwner(client, crossStoreParent, parentBotOwner, {
+            envParentWorkspace: getEnvParentWorkspace(),
+            callerTerminalHandle: args.callerTerminalHandle,
+            ...(callerAgentSessionId ? { callerAgentSessionId } : {})
+          })
+        : undefined
+    return { crossStoreParent, noParent, ...(botOwner ? { botOwner } : {}) }
   }
   const targetParent = {
     parentWorktree: explicitParent.parentWorktree,
@@ -178,6 +191,45 @@ async function inferCallerCrossStoreParent(
   }
 }
 
+/** Remote explicit `--parent-worktree ... --parent-environment ...`: preserve the calling bot chat's owner stamp when parenting under that same bot (#70885). */
+async function resolveRemoteExplicitParentBotOwner(
+  client: RuntimeClient,
+  crossStoreParent: CrossStoreParentRef,
+  parentBotOwner: WorkspaceBotOwner | undefined,
+  ctx: RemoteCallerContext
+): Promise<WorkspaceBotOwner | undefined> {
+  if (!ctx.envParentWorkspace && !ctx.callerTerminalHandle && !ctx.callerAgentSessionId) {
+    return undefined
+  }
+  const ms = CALLER_PARENT_INFERENCE_BUDGET_MS
+  const local = new RuntimeClient(client.userDataPath, ms, null, null)
+  const resolved = await local
+    .call<{ parent: CrossStoreParentRef; botOwner?: WorkspaceBotOwner } | { reason: string }>(
+      'worktree.resolveCallerParent',
+      ctx,
+      { timeoutMs: ms }
+    )
+    .then(
+      (res) => res.result,
+      () => null
+    )
+  if (!resolved || 'reason' in resolved || !resolved.botOwner) {
+    return undefined
+  }
+  const sameParentWorkspace =
+    resolved.parent.installationId === crossStoreParent.installationId &&
+    resolved.parent.workspaceKey === crossStoreParent.workspaceKey
+  const sameBotOwner =
+    parentBotOwner !== undefined &&
+    parentBotOwner.installationId === resolved.botOwner.installationId &&
+    parentBotOwner.botId === resolved.botOwner.botId
+  if (!sameParentWorkspace && !sameBotOwner) {
+    return undefined
+  }
+  const { placement: _placement, ...explicitOwner } = resolved.botOwner
+  return explicitOwner
+}
+
 /** Remote `--no-parent`: carry durable `botOwner` with `placement: 'top-level'` when an agent runs it. */
 async function resolveRemoteNoParentBotOwner(
   client: RuntimeClient,
@@ -198,9 +250,11 @@ async function resolveRemoteNoParentBotOwner(
       (res) => res.result,
       () => null
     )
-  return r && !('reason' in r) && r.botOwner
-    ? { botOwner: { ...r.botOwner, placement: 'top-level' as const } }
-    : {}
+  if (!r || 'reason' in r || !r.botOwner) {
+    return {}
+  }
+  const { originChatSessionId: _origin, ...owner } = r.botOwner
+  return { botOwner: { ...owner, placement: 'top-level' as const } }
 }
 
 /** `worktree set`'s parent; one in another environment is sent as a verified cross-store ref. */

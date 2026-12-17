@@ -20,7 +20,7 @@ export function WslHostConnectOnLaunchSwitch({
         <p className="text-muted-foreground">
           {t(
             'auto.components.settings.wslHosts.connectOnLaunchHelp',
-            'When on, Topo connects this host at launch if its distro is already running. Topo never starts a stopped distro for this.'
+            'Connect at launch only if the distro is already running.'
           )}
         </p>
       </div>

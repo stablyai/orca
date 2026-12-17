@@ -128,7 +128,7 @@ export function CursorAccountsSection(): React.JSX.Element {
       }
       description={t(
         'auto.components.settings.CursorAccountsSection.subtitle',
-        'Shows your Cursor plan usage from the sign-in already on this computer. Topo only reads it — it never changes your Cursor login.'
+        'Topo reads plan usage from your local Cursor login without changing it.'
       )}
       action={
         <a

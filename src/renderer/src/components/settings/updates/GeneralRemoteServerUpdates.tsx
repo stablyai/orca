@@ -22,6 +22,8 @@ import { ServerRestartButton } from './ServerRestartButton'
 import { getServerRestartQuestion } from './server-restart-copy'
 import { getRemoteServerUpdatesSearchEntry } from './updates-search'
 import { appStoreActions } from '@/store/actions'
+import { cn } from '@/lib/class-names'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
 
 const isEligible = (entry: RemoteServerUpdateEntry): boolean =>
   entry.phase === 'available' || entry.phase === 'failed'
@@ -385,8 +387,14 @@ export function GeneralRemoteServerUpdates({
           </div>
         }
       >
-        {/* Scrolls inside the card; reaches 3px past the rows so right-edge focus rings aren't clipped. */}
-        <div className="-me-[3px] max-h-60 divide-y divide-border overflow-x-hidden overflow-y-auto overscroll-contain pe-[3px] scrollbar-sleek scroll-py-2">
+        {/* Past five servers scrolls in the card; reaches 3px past the rows so right-edge focus rings aren't clipped. */}
+        <div
+          className={cn(
+            '-me-[3px] divide-y divide-border overflow-x-hidden overflow-y-auto overscroll-contain pe-[3px] scrollbar-sleek scroll-py-2',
+            entries.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+              'max-h-[19rem] scrollbar-sleek-persistent'
+          )}
+        >
           {open
             ? entries.map((entry) => (
                 <RemoteServerAboutRow

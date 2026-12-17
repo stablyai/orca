@@ -57,5 +57,10 @@ export async function dispatchTopodInternalMainChild(
       runTopodInternalOwnerAdmission(remainingArgs[0])
       break
     }
+    case 'cross-ns-socket-probe': {
+      const { runTopodInternalCrossNsSocketProbe } = await import('./topod-internal-cross-ns-probe')
+      runTopodInternalCrossNsSocketProbe(remainingArgs[0], remainingArgs[1], remainingArgs[2])
+      break
+    }
   }
 }

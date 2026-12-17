@@ -75,7 +75,7 @@ export function NodeDistMirrorSettingField({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.AdvancedNetworkSettingsSection.nodeDistMirrorDescription',
-            'Optional. A copy of nodejs.org/dist that Topo uses first when it installs Node on SSH and WSL servers. Each file is still checked against the release Topo expects.'
+            'Optional Node mirror for SSH and WSL installs. Topo checks files against the expected release.'
           )}
         </p>
       )}

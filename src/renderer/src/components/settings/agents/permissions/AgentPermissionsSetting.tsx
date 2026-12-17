@@ -79,7 +79,7 @@ function AgentPermissionsDescription({
   }
   return t(
     'settings.agents.permissionsDescription',
-    'How much agents can do without asking you. Agents with custom launch arguments keep them.'
+    'Set what agents can do without asking. Custom launch arguments stay in place.'
   )
 }
 

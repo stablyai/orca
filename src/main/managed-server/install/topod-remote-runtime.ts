@@ -32,15 +32,20 @@ export function selectTopodSlotEntryCommand(host: RemoteHostPlatform, directory:
 }
 
 /** Set $topod_runtime or exit 78; callers decide what an absent marker means. */
-export function topodNodeSlotRuntimeCommand(host: RemoteHostPlatform, directory: string): string {
+export function topodNodeSlotRuntimeCommand(
+  host: RemoteHostPlatform,
+  directory: string,
+  dirVar?: string
+): string {
   assertPosixTopodHost(host)
-  const nodeMarker = `"$topod_slot"/${quotePosixShell(TOPOD_NODE_RUNTIME_MARKER_FILENAME)}`
-  const nodeRuntimePrefix = `"\${topod_slot%/*}"/${quotePosixShell(
+  const slotVar = dirVar ?? 'topod_slot'
+  const nodeMarker = `"$${slotVar}"/${quotePosixShell(TOPOD_NODE_RUNTIME_MARKER_FILENAME)}`
+  const nodeRuntimePrefix = `"\${${slotVar}%/*}"/${quotePosixShell(
     `${TOPOD_RUNTIMES_DIRNAME}/${TOPOD_NODE_RUNTIME_DIR_PREFIX}`
   )}`
   const nodeExecutable = quotePosixShell(`/${TOPOD_NODE_RUNTIME_POSIX_EXECUTABLE}`)
   return (
-    `${assignTopodSlot(directory)}topod_node_sha=$(cat ${nodeMarker}) || exit 78; ` +
+    `${dirVar ? '' : assignTopodSlot(directory)}topod_node_sha=$(cat ${nodeMarker}) || exit 78; ` +
     // The digest becomes a path segment; reject non-SHA256 values.
     // Leading ( keeps the case pattern parseable inside command substitution.
     'case "$topod_node_sha" in ("" | *[!0-9a-f]*) exit 78;; esac; ' +
@@ -58,21 +63,22 @@ const TOPOD_PINNED_NODE_FLAGS = '--disable-wasm-trap-handler --wasm-max-mem-page
 export function selectTopodSlotRuntimeCommand(
   host: RemoteHostPlatform,
   directory: string,
-  legacyNodePath: string
+  legacyNodePath: string,
+  options: { dirVar?: string } = {}
 ): string {
   assertPosixTopodHost(host)
-  const standalone = quotePosixShell(
-    joinRemotePath(host, directory, TOPOD_STANDALONE_POSIX_EXECUTABLE)
-  )
-  const nodeMarker = quotePosixShell(
-    joinRemotePath(host, directory, TOPOD_NODE_RUNTIME_MARKER_FILENAME)
-  )
-  const runtime = quotePosixShell(joinRemotePath(host, directory, topodBunRuntimeFilename(host.os)))
-  const target = quotePosixShell(joinRemotePath(host, directory, TOPOD_BUILD_TARGET_FILENAME))
+  const inDir = (name: string): string =>
+    options.dirVar
+      ? `"$${options.dirVar}"/${quotePosixShell(name)}`
+      : quotePosixShell(joinRemotePath(host, directory, name))
+  const standalone = inDir(TOPOD_STANDALONE_POSIX_EXECUTABLE)
+  const nodeMarker = inDir(TOPOD_NODE_RUNTIME_MARKER_FILENAME)
+  const runtime = inDir(topodBunRuntimeFilename(host.os))
+  const target = inDir(TOPOD_BUILD_TARGET_FILENAME)
   return (
     // One compound command: launch chains it with && after cd.
     `if [ -x ${standalone} ]; then topod_runtime=${standalone}; topod_runtime_flags=; ` +
-    `elif [ -e ${nodeMarker} ]; then ${topodNodeSlotRuntimeCommand(host, directory)}` +
+    `elif [ -e ${nodeMarker} ]; then ${topodNodeSlotRuntimeCommand(host, directory, options.dirVar)}` +
     `topod_runtime_flags=${quotePosixShell(TOPOD_PINNED_NODE_FLAGS)}; ` +
     `elif [ -e ${target} ] || [ -e ${runtime} ]; then ` +
     `[ -x ${runtime} ] || exit 78; topod_runtime=${runtime}; topod_runtime_flags=; ` +

@@ -182,7 +182,7 @@ export function DefaultWorktreeHostSetting({
   const title = t('settings.general.defaultWorktreeHost.title', 'Default host for new worktrees')
   const description = t(
     'settings.general.defaultWorktreeHost.description',
-    'Pre-selected in Run on when creating a worktree, if the project is set up there.'
+    'Default host for new worktrees when the project is available there.'
   )
 
   const hostSelectOptions: SettingsSearchableSelectOption[] = hostOptions.map((host) => ({
