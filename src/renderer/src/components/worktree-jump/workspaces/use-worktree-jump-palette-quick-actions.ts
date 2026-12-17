@@ -200,6 +200,7 @@ export function useWorktreeJumpPaletteQuickActions({
           unifiedTabsByWorktree,
           isLoading,
           settings?.activeRuntimeEnvironmentId,
+          settings?.experimentalSkydive,
           runtimeStatusByEnvironmentId
         ],
         () => {
@@ -246,6 +247,7 @@ export function useWorktreeJumpPaletteQuickActions({
       unifiedTabsByWorktree,
       isLoading,
       settings?.activeRuntimeEnvironmentId,
+      settings?.experimentalSkydive,
       runtimeStatusByEnvironmentId
     ]
   )

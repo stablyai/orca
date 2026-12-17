@@ -36145,6 +36145,13 @@
       "pairServerFirst": "Appairez d'abord ce client web avec un serveur Orca."
     }
   },
+  "skydive": {
+    "settingTitle": "Lanceur de Skydive",
+    "settingDescription": "Ajoute « Ouvrir Skydive » à la palette de navigation sur ce Mac. Lorsque Skydive est actif, il peut voir votre écran.",
+    "open": "Ouvrir Skydive",
+    "description": "Lorsque Skydive est actif, il peut voir l’écran de votre Mac.",
+    "launchFailed": "Impossible d’ouvrir Skydive. Configurez Skydive dans ChatGPT pour Mac et réessayez."
+  },
   "pullRequestTab": {
     "openAction": "Ouvrir la pull request",
     "title": "Pull Request"
