@@ -1,7 +1,7 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Command } from '@/components/ui/command'
-import { Popover, PopoverAnchor } from '@/components/ui/popover'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { SmartWorkspaceSourceTabs } from '../source-search/SmartWorkspaceSourceTabs'
@@ -14,7 +14,6 @@ import { renderSmartWorkspaceNameInput } from './smart-workspace-name-input-surf
 import { getJiraSourceStatusMessage } from '../source-search/jira-source-status-message'
 import type { SmartWorkspaceNameFieldController } from './use-smart-workspace-name-field-controller'
 
-// The popover opens only after interaction; mounting this with the field warms it before then.
 const SourceResults = lazyWithPreload(
   () =>
     import('./smart-workspace-source-results-surface').then((module) => ({
@@ -24,6 +23,64 @@ const SourceResults = lazyWithPreload(
 )
 
 const renderNoResults = (): null => null
+
+function SmartWorkspaceSourcePopover({
+  controller,
+  t,
+  sourcesOpen
+}: {
+  controller: SmartWorkspaceNameFieldController
+  t: Translate
+  sourcesOpen: boolean
+}): React.JSX.Element {
+  // Warm the children with the field. Radix must own dismissal even while the import is pending.
+  useEffect(() => SourceResults.preload(), [])
+  const { localInputRef, mode, tabsListRef } = controller
+  const hasFilterHeader = mode === 'gitlab' || mode === 'linear' || mode === 'jira'
+  const maxHeight = hasFilterHeader
+    ? 'min(var(--radix-popover-content-available-height,8rem),8rem)'
+    : 'min(var(--radix-popover-content-available-height,7rem),7rem)'
+
+  return (
+    <PopoverContent
+      data-workspace-source-suggestions="true"
+      align="start"
+      side="bottom"
+      sideOffset={4}
+      avoidCollisions={false}
+      scrollable
+      className="flex w-[var(--radix-popover-trigger-width)] flex-col empty:invisible"
+      // Why: results must not cover the create-workspace dialog's submit footer.
+      style={{ maxHeight }}
+      onOpenAutoFocus={(event) => event.preventDefault()}
+      onInteractOutside={(event) => {
+        // The input and tabs are outside the content but belong to the same picker.
+        const target = event.target
+        if (
+          target instanceof Node &&
+          (localInputRef.current?.contains(target) || tabsListRef.current?.contains(target))
+        ) {
+          event.preventDefault()
+        }
+      }}
+    >
+      <RecoverableRenderErrorBoundary
+        boundaryId="new-workspace.source-results"
+        surface="modal"
+        // Reopening retries a chunk that failed to load.
+        resetKey={sourcesOpen}
+        fallback={renderNoResults}
+      >
+        <SourceResults.WithFallback
+          fallback={null}
+          recoveryEnabled={sourcesOpen}
+          controller={controller}
+          t={t}
+        />
+      </RecoverableRenderErrorBoundary>
+    </PopoverContent>
+  )
+}
 
 export function renderSmartWorkspaceNameField(
   controller: SmartWorkspaceNameFieldController,
@@ -79,21 +136,7 @@ export function renderSmartWorkspaceNameField(
           <PopoverAnchor asChild>
             <div className="relative min-w-0">{renderSmartWorkspaceNameInput(controller, t)}</div>
           </PopoverAnchor>
-          <RecoverableRenderErrorBoundary
-            boundaryId="new-workspace.source-results"
-            surface="modal"
-            // Reopening retries a chunk that failed to load.
-            resetKey={open}
-            fallback={renderNoResults}
-          >
-            {/* Closed: a failed load waits for the reopen retry instead of reloading the window. */}
-            <SourceResults.WithFallback
-              fallback={null}
-              recoveryEnabled={sourcesOpen}
-              controller={controller}
-              t={t}
-            />
-          </RecoverableRenderErrorBoundary>
+          <SmartWorkspaceSourcePopover controller={controller} t={t} sourcesOpen={sourcesOpen} />
         </Command>
       </Popover>
       {jiraSource.intent ? (

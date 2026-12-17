@@ -1,6 +1,6 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -27,7 +27,7 @@ import {
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { useMarkedSidebarRows } from './use-marked-sidebar-rows'
 import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
-import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import type { WorktreeListProps } from './WorktreeListGate'
 import { SidebarWorktreeListDialogs } from '../rows/ProjectGroupDialogs'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
 import { useWorktreeViewportPending, WorktreeViewport } from '../viewport/WorktreeViewport'
@@ -58,18 +58,10 @@ import {
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
-export type WorktreeListProps = {
-  visible: boolean
-  scrollOffsetRef: React.MutableRefObject<number>
-  scrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
-  workspaceBoardOpen?: boolean
-  onWorktreeCardClick?: () => void
-  onWorkspaceBoardDragPreviewStart?: () => void
-  onWorkspaceBoardDragPreviewCommit?: () => void
-  onWorkspaceBoardDragPreviewCancel?: () => void
-  projectsCollapseTarget?: HTMLElement | null
-  /** Rows waiting on the lazy viewport; the gate draws the loading status. */
-  onViewportPendingChange?: (pending: boolean) => void
+type ListProps = WorktreeListProps & {
+  /** null while unmounted, then whether rows are waiting for the viewport. */
+  onViewportPendingChange?: (pending: boolean | null) => void
+  onRevealReady?: () => void
 }
 
 const ignoreViewportPending = (): void => {}
@@ -119,8 +111,9 @@ const WorktreeList = React.memo(function WorktreeList({
   onWorkspaceBoardDragPreviewCommit = NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK,
   onWorkspaceBoardDragPreviewCancel = NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK,
   projectsCollapseTarget,
+  onRevealReady,
   onViewportPendingChange = ignoreViewportPending
-}: WorktreeListProps) {
+}: ListProps) {
   const allWorktrees = useAllWorktrees()
   const repoMap = useRepoMap()
   const worktreeMap = useWorktreeMap()
@@ -254,6 +247,9 @@ const WorktreeList = React.memo(function WorktreeList({
     hasFilters,
     revealWorkspaceFilters
   })
+
+  // Only a committed list has installed its reveal listener, including after Retry.
+  useEffect(() => onRevealReady?.(), [onRevealReady])
 
   const filtersHideAllRows = shouldFiltersHideAllRows({
     hasFilters,

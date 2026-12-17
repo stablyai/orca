@@ -12,7 +12,7 @@ import { useWorktreeSidebarScrollSuppression } from './use-scroll-suppression'
 // Reports while rows wait on the lazy viewport; the list's gate owns the one live region.
 export function useWorktreeViewportPending(
   showEmptyState: boolean,
-  onPendingChange: (pending: boolean) => void
+  onPendingChange: (pending: boolean | null) => void
 ): React.RefCallback<HTMLDivElement> {
   const [loaded, setLoaded] = useState(Viewport.isLoaded)
   const viewportContentRef = useCallback((node: HTMLDivElement | null) => {
@@ -23,7 +23,7 @@ export function useWorktreeViewportPending(
   const pending = !showEmptyState && !loaded
   useLayoutEffect(() => {
     onPendingChange(pending)
-    return () => onPendingChange(false)
+    return () => onPendingChange(null)
   }, [onPendingChange, pending])
   return viewportContentRef
 }

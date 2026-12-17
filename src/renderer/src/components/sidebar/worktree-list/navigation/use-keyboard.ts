@@ -13,6 +13,7 @@ import type { LastActiveCycleWorkspace } from './worktree-keyboard-cycle'
 import { stepSidebarWorkspace, type SidebarStepTarget } from './sidebar-shortcut-step'
 import {
   isSidebarCycleOriginCurrent,
+  sidebarPreviewCommitDelay,
   shouldDropSidebarKeyboardPreview,
   type SidebarCycleOrigin
 } from './sidebar-section-keyboard-cycle'
@@ -30,14 +31,12 @@ import { useSidebarWorkspaceDeleteKeyboard } from './use-sidebar-workspace-delet
 import { textInputOwnsComposition } from '../../../../../../shared/keybindings/text-input-shortcut-policy'
 import { useWorkspaceNeighborPrewarm } from './use-neighbor-prewarm'
 
-const PREVIEW_COMMIT_FIRST_REPEAT_MS = 120
-const PREVIEW_COMMIT_MIN_MS = 50
-const PREVIEW_COMMIT_MAX_MS = 200
-
 export { withKeyboardPreview } from './worktree-keyboard-cycle'
 
 export function useWorktreeListKeyboardNavigation({
   rows,
+  readPendingRows,
+  onPendingFocus,
   activeWorktreeId,
   activeWorkspaceExecutionHostId,
   pinnedDisplayPolicy,
@@ -50,6 +49,8 @@ export function useWorktreeListKeyboardNavigation({
   resolveDeleteIntent
 }: {
   rows: HostSectionRow[]
+  readPendingRows?: () => HostSectionRow[]
+  onPendingFocus?: () => void
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
@@ -127,7 +128,7 @@ export function useWorktreeListKeyboardNavigation({
       const next = stepSidebarWorkspace({
         withBots: !selectInList,
         onFocusProjectWindow: dropPreview,
-        rows,
+        rows: readPendingRows?.() ?? rows,
         pinnedDisplayPolicy,
         activeWorktreeId: preview?.worktreeId ?? focused?.id ?? activeWorktreeId,
         activeWorkspaceExecutionHostId: preview
@@ -154,20 +155,10 @@ export function useWorktreeListKeyboardNavigation({
         const { worktreeId, executionHostId, botEntryKey } = next
         setSidebarKeyboardPreview({ worktreeId, executionHostId, botEntryKey, from })
         const now = performance.now()
-        const repeatIntervalMs =
-          lastRepeatAtRef.current === null ? null : now - lastRepeatAtRef.current
+        const delay = sidebarPreviewCommitDelay(lastRepeatAtRef.current, now)
         lastRepeatAtRef.current = now
         clearPreviewCommitTimer()
-        // Commit once repeats stop; macOS drops keyup while Cmd is held, so a missed repeat is the stop signal.
-        previewCommitTimerRef.current = window.setTimeout(
-          commitPreview,
-          repeatIntervalMs === null
-            ? PREVIEW_COMMIT_FIRST_REPEAT_MS
-            : Math.min(
-                PREVIEW_COMMIT_MAX_MS,
-                Math.max(PREVIEW_COMMIT_MIN_MS, repeatIntervalMs * 1.5)
-              )
-        )
+        previewCommitTimerRef.current = window.setTimeout(commitPreview, delay)
         next.reveal?.()
       } else {
         next.activate()
@@ -175,6 +166,7 @@ export function useWorktreeListKeyboardNavigation({
     },
     [
       rows,
+      readPendingRows,
       activeWorktreeId,
       activeWorkspaceExecutionHostId,
       pinnedDisplayPolicy,
@@ -204,7 +196,11 @@ export function useWorktreeListKeyboardNavigation({
         !hasVisibleOverlay()
       ) {
         dropPreview()
-        focusProjects(() => scrollRef.current)
+        if (onPendingFocus) {
+          onPendingFocus()
+        } else {
+          focusProjects(() => scrollRef.current)
+        }
         e.preventDefault()
         return
       }
@@ -266,6 +262,7 @@ export function useWorktreeListKeyboardNavigation({
     keybindings,
     markDirectScrollInput,
     navigateWorktree,
+    onPendingFocus,
     scrollRef,
     resetDeleteGesture
   ])

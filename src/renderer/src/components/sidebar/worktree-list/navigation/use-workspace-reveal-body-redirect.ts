@@ -1,67 +1,115 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
 import {
   SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT,
   type ScrollToCurrentWorkspaceRevealRequestDetail
 } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
+import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import type { SidebarRevealTarget } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { sidebarRevealTargetKey } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
+import { watchPendingSidebarRename } from './watch-pending-sidebar-rename'
 
-/** Whether the Projects list owns a reveal request; the Bots section handles its own rows. */
-export function isProjectsListRevealRequest(
-  detail: ScrollToCurrentWorkspaceRevealRequestDetail | undefined,
-  readSection: () => SidebarRevealTarget['section'] = () => readSidebarRevealTarget().section
-): boolean {
-  return detail?.target?.type === 'sidebar-row' || readSection() === 'projects'
+type HeldRequest = {
+  detail: ScrollToCurrentWorkspaceRevealRequestDetail | undefined
+  targetKey: string | null
 }
 
-/** Hold the latest reveal request while `holding`; replay it once the list's listener mounts. */
-export function useHeldWorkspaceRevealRequest(
-  holding: boolean,
-  onHold?: () => void,
-  shouldHold?: (detail: ScrollToCurrentWorkspaceRevealRequestDetail | undefined) => boolean
-): void {
-  const pendingDetailRef = useRef<{ detail: unknown } | null>(null)
+function watchHeldRename(cancel: () => void): () => void {
+  const stop = watchPendingSidebarRename(() => null, cancel)
+  window.addEventListener('keydown', cancel, true)
+  window.addEventListener('beforeinput', cancel, true)
+  return () => {
+    stop()
+    window.removeEventListener('keydown', cancel, true)
+    window.removeEventListener('beforeinput', cancel, true)
+  }
+}
 
-  useEffect(() => {
-    if (!holding) {
+/** Projects waits for its listener. Agents redirects both sections to the workspaces body. */
+export function useHeldWorkspaceRevealRequest(
+  owner: 'projects' | 'agents' | null,
+  readTarget = readSidebarRevealTarget
+): () => void {
+  const pending = useRef<HeldRequest | null>(null)
+  const listening = useRef(false)
+
+  useLayoutEffect(() => {
+    if (!owner) {
       return
+    }
+    listening.current = true
+    let stopRename: (() => void) | undefined
+    const cancel = (): void => {
+      stopRename?.()
+      stopRename = undefined
+      pending.current = null
     }
     const onRequest = (event: Event): void => {
-      const detail = event instanceof CustomEvent ? event.detail : undefined
-      if (shouldHold && !shouldHold(detail)) {
+      if (!listening.current) {
         return
       }
-      pendingDetailRef.current = { detail }
-      onHold?.()
+      // Even a request handled immediately by Bots supersedes a held Projects rename.
+      cancel()
+      const detail: ScrollToCurrentWorkspaceRevealRequestDetail | undefined =
+        event instanceof CustomEvent ? event.detail : undefined
+      const target = detail?.target?.type === 'sidebar-row' ? null : readTarget()
+      if (owner === 'projects' && target && target.section !== 'projects') {
+        return
+      }
+      pending.current = { detail, targetKey: target && sidebarRevealTargetKey(target) }
+      if (owner === 'agents') {
+        appStoreActions.setSidebarBody('workspaces')
+      }
+      if (detail && 'beginRename' in detail && detail.beginRename) {
+        stopRename = watchHeldRename(cancel)
+      }
     }
+    const unsubscribe = subscribeAppStoreKeys(
+      ['pendingRevealWorktree', 'pendingRevealSidebarRow', 'renamingWorktreeId'],
+      () => {
+        const state = useAppStore.getState()
+        if (
+          state.pendingRevealWorktree ||
+          state.pendingRevealSidebarRow ||
+          state.renamingWorktreeId
+        ) {
+          cancel()
+        }
+      }
+    )
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     return () => {
+      unsubscribe()
+      stopRename?.()
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
+      if (owner === 'projects') {
+        pending.current = null
+      }
     }
-  }, [holding, onHold, shouldHold])
+  }, [owner, readTarget])
 
-  useEffect(() => {
-    if (holding) {
+  return useCallback(() => {
+    listening.current = false
+    const request = pending.current
+    pending.current = null
+    if (
+      !request ||
+      (request.targetKey !== null && request.targetKey !== sidebarRevealTargetKey(readTarget()))
+    ) {
       return
     }
-    const pending = pendingDetailRef.current
-    if (!pending) {
-      return
-    }
-    pendingDetailRef.current = null
-    // Child list effects install its listener before this parent effect replays the request.
     window.dispatchEvent(
-      new CustomEvent(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, { detail: pending.detail })
+      new CustomEvent(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, { detail: request.detail })
     )
-  }, [holding])
+  }, [readTarget])
 }
 
-function showWorkspacesBody(): void {
-  appStoreActions.setSidebarBody('workspaces')
-}
-
-/** Capture reveal requests while Agents hides the list; switch to Spaces and replay after the listener mounts. */
 export function useWorkspaceRevealBodyRedirect(agentsBodyShowing: boolean): void {
-  useHeldWorkspaceRevealRequest(agentsBodyShowing, showWorkspacesBody)
+  const release = useHeldWorkspaceRevealRequest(agentsBodyShowing ? 'agents' : null)
+  useEffect(() => {
+    if (!agentsBodyShowing) {
+      release()
+    }
+  }, [agentsBodyShowing, release])
 }

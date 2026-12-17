@@ -379,7 +379,6 @@
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-sort-order.ts:wildcard
 4 src/renderer/src/components/sidebar/worktree-list/listing/use-visible-worktrees.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-window-list-model.ts:wildcard
-1 src/renderer/src/components/sidebar/worktree-list/navigation/WorktreeListShortcutKeyboard.tsx:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/rows/HostSectionHeaderMenuBody.tsx:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/rows/ProjectWindowMarkerRow.tsx:wildcard

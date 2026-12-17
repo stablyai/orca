@@ -1,6 +1,7 @@
 import { useRef } from 'react'
-import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { getPinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
+import { computeUnmountedSidebarRows } from '../listing/visible-worktrees'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { selectSidebarCycleOrigin } from './sidebar-keyboard-cycle-state'
 import { useWorktreeListKeyboardNavigation } from './use-keyboard'
@@ -8,11 +9,17 @@ import { useWorktreeListKeyboardNavigation } from './use-keyboard'
 const NO_ROWS: HostSectionRow[] = []
 const ignoreScrollInput = (): void => {}
 
-/** The workspace shortcuts while Projects lists no row (empty, or filtered empty): the viewport
- *  that owns them isn't mounted then, yet Previous/Next must still reach the Bots rows. */
-export function WorktreeListShortcutKeyboard(): null {
+/** Until the viewport mounts, keep both sections in the cycle and read pending rows only on a step. */
+export function WorktreeListShortcutKeyboard({
+  onPendingFocus
+}: {
+  onPendingFocus?: () => void
+}): null {
   const scrollRef = useRef<HTMLDivElement>(null)
-  const activeWorktreeId = useAppStore(selectSidebarCycleOrigin)
+  const activeWorktreeId = useAppStoreFields(
+    ['activeView', 'activeWorkspaceKey', 'activeWorktreeId'],
+    selectSidebarCycleOrigin
+  )
   const activeWorkspaceExecutionHostId = useAppStoreKey(
     'activeWorkspaceExecutionHostId',
     (activeWorkspaceExecutionHostId) => activeWorkspaceExecutionHostId ?? null
@@ -22,8 +29,9 @@ export function WorktreeListShortcutKeyboard(): null {
     rows: NO_ROWS,
     activeWorktreeId,
     activeWorkspaceExecutionHostId,
-    // No rows, so where pinned rows show doesn't matter.
-    pinnedDisplayPolicy: 'single-location',
+    pinnedDisplayPolicy: useAppStoreKey('settings', getPinnedWorktreeDisplayPolicy),
+    readPendingRows: onPendingFocus ? computeUnmountedSidebarRows : undefined,
+    onPendingFocus,
     scrollRef,
     activeModal,
     markDirectScrollInput: ignoreScrollInput

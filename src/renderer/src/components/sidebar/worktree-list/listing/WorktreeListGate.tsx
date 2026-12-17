@@ -7,15 +7,27 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import {
-  isProjectsListRevealRequest,
-  useHeldWorkspaceRevealRequest
-} from '../navigation/use-workspace-reveal-body-redirect'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { WorktreeListShortcutKeyboard } from '../navigation/WorktreeListShortcutKeyboard'
+import { focusProjects } from '../navigation/focus-workspace-surface'
+import { useHeldWorkspaceRevealRequest } from '../navigation/use-workspace-reveal-body-redirect'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
 import { useSidebarWorktreeFilters } from './use-filters'
 import { setVisibleWorktreeShortcutTargets } from './visible-worktrees'
-import type { WorktreeListProps } from './WorktreeList'
+import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { WorktreeListChunk as Full, preloadWorktreeList } from './worktree-list-chunks'
+
+export type WorktreeListProps = {
+  visible: boolean
+  scrollOffsetRef: React.MutableRefObject<number>
+  scrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
+  workspaceBoardOpen?: boolean
+  onWorktreeCardClick?: () => void
+  onWorkspaceBoardDragPreviewStart?: () => void
+  onWorkspaceBoardDragPreviewCommit?: () => void
+  onWorkspaceBoardDragPreviewCancel?: () => void
+  projectsCollapseTarget?: HTMLElement | null
+}
 
 // Set while this profile lists a project, so a later launch loads the full list alongside startup.
 const LISTED_HINT_KEY = 'orca.sidebar.projectsListed.v1'
@@ -61,7 +73,13 @@ function getFocusedEmptyStateButtonIndex(): number | null {
 }
 
 // Same box as the empty state, without its copy: rows are coming.
-function PendingListBody({ onShown }: { onShown: (shown: boolean) => void }): React.JSX.Element {
+function PendingListBody({
+  onShown,
+  onPendingFocus
+}: {
+  onShown: (shown: boolean) => void
+  onPendingFocus: () => void
+}): React.JSX.Element {
   useLayoutEffect(() => {
     onShown(true)
     return () => onShown(false)
@@ -71,7 +89,9 @@ function PendingListBody({ onShown }: { onShown: (shown: boolean) => void }): Re
       data-worktree-sidebar-container
       data-contextual-tour-target="workspace-list"
       className="relative min-h-0 flex-1"
-    />
+    >
+      <WorktreeListShortcutKeyboard onPendingFocus={onPendingFocus} />
+    </div>
   )
 }
 
@@ -101,10 +121,12 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
   const projectWindowScope = useCurrentWindowProjectScope()
   // Sticky: the full list owns its dialogs and selection, so it never unmounts back to the gate.
   const [full, setFull] = useState(Full.isLoaded)
-  const [viewportPending, setViewportPending] = useState(false)
+  const [viewportPending, setViewportPending] = useState<boolean | null>(null)
+  const mounted = viewportPending !== null
+  const waiting = (listed || full) && !mounted
   const [awaitingChunk, setAwaitingChunk] = useState(false)
   const visibleRef = useRef(visible)
-  const restoreFocusIndexRef = useRef<number | null>(null)
+  const pendingFocus = useRef<number | 'list' | null>(null)
 
   useLayoutEffect(() => {
     visibleRef.current = visible
@@ -139,28 +161,41 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
   }, [full, listed])
 
   useLayoutEffect(() => {
-    const index = restoreFocusIndexRef.current
-    if (!full || index === null) {
+    if (!waiting) {
       return
     }
-    restoreFocusIndexRef.current = null
-    // Focus moved on while rows loaded: leave it where the user put it.
-    if (document.activeElement && document.activeElement !== document.body) {
+    const cancel = (): void => {
+      pendingFocus.current = null
+    }
+    document.addEventListener('pointerdown', cancel, true)
+    document.addEventListener('focusin', cancel, true)
+    addAppKeyListener('keydown', cancel, { first: true })
+    return () => {
+      document.removeEventListener('pointerdown', cancel, true)
+      document.removeEventListener('focusin', cancel, true)
+      removeAppKeyListener('keydown', cancel)
+    }
+  }, [waiting])
+
+  useLayoutEffect(() => {
+    if (waiting) {
+      return
+    }
+    const focus = pendingFocus.current
+    pendingFocus.current = null
+    if (!mounted || focus === null) {
       return
     }
     const container = document.querySelector(LIST_CONTAINER_SELECTOR)
-    // Only the same empty state keeps button order; rows would put an unrelated button at that index.
-    if (!container || container.querySelector('[data-worktree-sidebar]')) {
-      return
+    const list = container?.querySelector<HTMLElement>('[data-worktree-sidebar]')
+    if (focus === 'list') {
+      focusProjects(() => list ?? null)
+    } else if (container && !list && document.activeElement === document.body) {
+      container.querySelectorAll('button')[focus]?.focus({ preventScroll: true })
     }
-    const next = container.querySelectorAll('button')[index]
-    if (next) {
-      next.focus({ preventScroll: true })
-    }
-  }, [full])
+  }, [mounted, waiting])
 
-  // The mounted list publishes its rendered order; an empty one has none to cycle. While rows
-  // load, stay null so shortcuts fall back to the store's order.
+  // Only the empty state publishes no targets. Pending digit shortcuts derive rows from the store.
   useLayoutEffect(() => {
     if (full || listed) {
       return
@@ -169,9 +204,7 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
     return () => setVisibleWorktreeShortcutTargets(null)
   }, [full, listed])
 
-  // The full list owns Projects reveal/rename; hold those while its chunk loads. Bots stays
-  // mounted and has already handled its own.
-  useHeldWorkspaceRevealRequest(listed && !full, undefined, isProjectsListRevealRequest)
+  const releaseReveal = useHeldWorkspaceRevealRequest(waiting ? 'projects' : null)
 
   useEffect(() => {
     if (listed || startupCompleted) {
@@ -179,15 +212,18 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
     }
   }, [listed, startupCompleted])
 
-  const showAwaitingChunk = useCallback((shown: boolean) => setAwaitingChunk(shown), [])
+  const focusWhenReady = useCallback(() => {
+    pendingFocus.current = 'list'
+  }, [])
   const captureEmptyStateFocus = useCallback((index: number | null) => {
-    restoreFocusIndexRef.current = index
+    pendingFocus.current = index
   }, [])
   const pending =
     (!startupCompleted && !isSecondaryAppWindow()) ||
     viewportPending ||
     awaitingChunk ||
     (listed && !full)
+  const fallback = <PendingListBody onShown={setAwaitingChunk} onPendingFocus={focusWhenReady} />
   let body: React.ReactNode
   if (full) {
     body = (
@@ -201,12 +237,13 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
           {...props}
           recoveryEnabled={visible}
           onViewportPendingChange={setViewportPending}
-          fallback={<PendingListBody onShown={showAwaitingChunk} />}
+          onRevealReady={releaseReveal}
+          fallback={fallback}
         />
       </RecoverableRenderErrorBoundary>
     )
   } else if (listed) {
-    body = <PendingListBody onShown={showAwaitingChunk} />
+    body = fallback
   } else {
     body = (
       <GateEmptyState
