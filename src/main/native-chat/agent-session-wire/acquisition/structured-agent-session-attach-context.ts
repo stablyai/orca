@@ -35,7 +35,7 @@ export type StructuredAgentSessionAttachContext = {
       sessionId: string,
       journal: AgentSessionJournal,
       activity?: AgentSessionTurnActivity | null,
-      renewActivity?: boolean
+      renewActivity?: boolean | 'queue-only'
     ) => void
   }
   tasks: StructuredAgentSessionTaskQueue
@@ -83,9 +83,16 @@ export type StructuredAgentSessionAttachOptions = {
 
 /** What a start's own startup attempt carries to its acquisition from the attach options. */
 export function attachStartupAttemptFields(
-  options: StructuredAgentSessionAttachOptions
-): Pick<AttachFlowInput, 'startupAttemptId' | 'startupOptions' | 'accountFence'> {
+  options: StructuredAgentSessionAttachOptions,
+  selection?: StructuredAgentSessionHostSession['restartSelection']
+): Pick<
+  AttachFlowInput,
+  'startupAttemptId' | 'startupOptions' | 'accountFence' | 'restartAccountCurrent'
+> {
   return {
+    ...(selection && selection.messageId === options.startedFor
+      ? { restartAccountCurrent: selection.current }
+      : {}),
     ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
     ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
     ...(options.accountFence ? { accountFence: options.accountFence } : {})
