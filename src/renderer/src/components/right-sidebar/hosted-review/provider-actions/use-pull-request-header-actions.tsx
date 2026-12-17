@@ -28,6 +28,7 @@ import type { HostedReviewActionInfo } from './use-hosted-review-actions'
 import {
   ActionTooltip,
   AiBlockerActionButton,
+  canDeleteReviewWorkspace,
   MergedReviewActions,
   shouldUseAutoMergePrimary,
   type PullRequestPrimaryAiAction
@@ -95,15 +96,15 @@ export function usePullRequestHeaderActions(props: {
   const aiButton = aiBlocker ? <AiBlockerActionButton action={aiBlocker} /> : null
   const { isGitLab, readying, stateUpdating, actionError } = actions
   if (review.state !== 'open') {
+    const deleteAction = canDeleteReviewWorkspace(worktree, hideDeleteWorkspace) ? (
+      <MergedReviewActions
+        isDeletingWorktree={actions.isDeletingWorktree}
+        onDeleteWorktree={actions.handleDeleteWorktree}
+      />
+    ) : null
     if (review.state === 'merged') {
       return {
-        inlineActions: hideDeleteWorkspace ? null : (
-          <MergedReviewActions
-            isMainWorktree={worktree.isMainWorktree}
-            isDeletingWorktree={actions.isDeletingWorktree}
-            onDeleteWorktree={actions.handleDeleteWorktree}
-          />
-        ),
+        inlineActions: deleteAction,
         overflowAction: null,
         actionError
       }
@@ -117,13 +118,7 @@ export function usePullRequestHeaderActions(props: {
             })
       const ReopenIcon = stateUpdating === 'open' ? LoaderCircle : CircleDot
       return {
-        inlineActions: hideDeleteWorkspace ? null : (
-          <MergedReviewActions
-            isMainWorktree={worktree.isMainWorktree}
-            isDeletingWorktree={actions.isDeletingWorktree}
-            onDeleteWorktree={actions.handleDeleteWorktree}
-          />
-        ),
+        inlineActions: deleteAction,
         overflowAction: {
           label: reopenLabel,
           disabled: stateUpdating !== null,

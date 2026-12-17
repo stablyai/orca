@@ -38,6 +38,7 @@ import {
   ClosedReviewActions,
   DraftReviewActions,
   HostedReviewActionError,
+  canDeleteReviewWorkspace,
   MergedReviewActions,
   MergeQueueReviewActions,
   shouldUseAutoMergePrimary,
@@ -217,11 +218,10 @@ export function PullRequestPrimaryActionRow(props: {
   if (review.state !== 'open') {
     const content =
       review.state === 'merged' ? (
-        hideDeleteWorkspace && !actionError ? null : (
+        !canDeleteReviewWorkspace(worktree, hideDeleteWorkspace) && !actionError ? null : (
           <div className="flex flex-col items-start gap-1.5">
-            {!hideDeleteWorkspace && (
+            {canDeleteReviewWorkspace(worktree, hideDeleteWorkspace) && (
               <MergedReviewActions
-                isMainWorktree={worktree.isMainWorktree}
                 isDeletingWorktree={actions.isDeletingWorktree}
                 onDeleteWorktree={actions.handleDeleteWorktree}
               />
