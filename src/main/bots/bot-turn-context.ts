@@ -85,6 +85,15 @@ export function createBotTurnContext(
       given.set(sessionId, { ...entry, ...fields })
     }
   }
+  const markTurnActive = (
+    sessionId: string,
+    extra?: Partial<Omit<Given, 'botId' | 'folder'>>
+  ): void => {
+    const entry = given.get(sessionId)
+    if (entry) {
+      update(sessionId, { ...extra, turnEpoch: entry.turnEpoch + 1, turnActive: true })
+    }
+  }
   /** A project linked or unlinked since launch makes the list the agent should have now. */
   const relinked = async (sessionId: string, entry: Given): Promise<Given> => {
     const next = await relinkedSkills(linkedSkills, sessionId, entry)
@@ -249,7 +258,8 @@ export function createBotTurnContext(
       })
     },
     handedOver: (sessionId) =>
-      update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
+      markTurnActive(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
+    turnRunning: (sessionId) => markTurnActive(sessionId),
     turnReplied: (sessionId, turnId, readItems) => {
       const entry = given.get(sessionId)
       const done = entry ? firstRun.turnReplied(entry.botId, sessionId, turnId, readItems) : null

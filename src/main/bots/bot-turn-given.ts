@@ -45,6 +45,12 @@ export type BotTurnGiven = BotTurnSkills & {
   receiptAtStart: BotTurnMemorySnapshot | null
   /** The journal read through at the last turn end; null before the first. */
   scannedThrough: number | null
+  /** Monotonic counter bumped on launch, handover/plan, and turnEnded entry so stale ends never mark idle. */
+  turnEpoch: number
+  /** Highest completedAt observed across settled turns; null until a turn with a finite completedAt settles. */
+  lastTurnCompletedAt: number | null
+  /** True while a turn may be in flight (from launch/handover/plan/turnEnded entry until endBotTurnMemory settles). */
+  turnActive: boolean
   /** Orca's Tools and Rules: the host's now, and what the agent holds. */
   orcaRules: BotTurnRules
 }
@@ -100,6 +106,9 @@ export function launchedBotTurnGiven(launch: {
     memoryAtStart: null,
     receiptAtStart: null,
     scannedThrough: null,
+    turnEpoch: (prior?.turnEpoch ?? 0) + 1,
+    lastTurnCompletedAt: resumed ? (prior?.lastTurnCompletedAt ?? null) : null,
+    turnActive: true,
     skillsNow: null,
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,
