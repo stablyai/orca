@@ -197,14 +197,15 @@ export async function resolveStandaloneAppProviderOwnerScope(
     return null
   }
   const pid = deps.pid ?? process.pid
-  const probeArgs = [
+  let attempt = 0
+  const probeArgs = () => [
     '--user',
     '--scope',
     '--quiet',
     '--collect',
     ...(noExpandEnvironment ? ['--expand-environment=no'] : []),
     `--slice=${APP_PROVIDER_SLICE}`,
-    `--unit=orca_provider_probe_${pid}.scope`,
+    `--unit=orca_provider_probe_${pid}_${++attempt}.scope`,
     '--',
     trueBinary
   ]
@@ -212,15 +213,21 @@ export async function resolveStandaloneAppProviderOwnerScope(
     const probeEnv: NodeJS.ProcessEnv = { ...env, XDG_RUNTIME_DIR: dir }
     delete probeEnv.DBUS_SESSION_BUS_ADDRESS
     try {
-      const probe = deps.runScopeProbe
-        ? await deps.runScopeProbe(systemdRun, probeArgs, probeEnv)
-        : await runProcess({
-            program: systemdRun,
-            args: probeArgs,
-            env: probeEnv,
-            stdio: 'ignore',
-            timeoutMs: STANDALONE_SCOPE_PROBE_TIMEOUT_MS
-          })
+      const run = () =>
+        deps.runScopeProbe
+          ? deps.runScopeProbe(systemdRun, probeArgs(), probeEnv)
+          : runProcess({
+              program: systemdRun,
+              args: probeArgs(),
+              env: probeEnv,
+              stdio: 'ignore',
+              timeoutMs: STANDALONE_SCOPE_PROBE_TIMEOUT_MS
+            })
+      let probe = await run()
+      // A transient manager timeout must not disable isolation for the rest of the app lifetime.
+      if (probe.timedOut) {
+        probe = await run()
+      }
       return probe.code === 0 && !probe.timedOut
     } catch {
       return false

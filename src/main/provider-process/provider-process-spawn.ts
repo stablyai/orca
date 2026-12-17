@@ -91,9 +91,10 @@ export function spawnProviderProcess(
       })
     const scopeReady = prepareOwnerScope?.()
     if (scopeReady) {
-      const owner = new DeferredProviderOwner()
+      const prepared = withTimeout(scopeReady, HOST_COLD_START_BUDGET_MS, undefined)
+      const owner = new DeferredProviderOwner(prepared)
       const child = new DirectProviderChild(owner, spec, bootId)
-      void scopeReady
+      void prepared
         .then(() => {
           assertProviderSpawnAllowed()
           const scoped = scopedOwnerSpec(spec)
