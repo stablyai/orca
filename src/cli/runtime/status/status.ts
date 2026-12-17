@@ -30,7 +30,7 @@ export async function getCliStatus(
   }
   let response: RuntimeRpcResponse<RuntimeStatus>
   try {
-    response = await sendRequest<RuntimeStatus>(metadata, 'status.get', undefined, 1000)
+    response = await sendRequest<RuntimeStatus>(metadata, 'status.get', { view: 'cli' }, 1000)
   } catch (error) {
     // A relaunch can leave its metadata behind, as can an app that exited and never came back.
     if (
