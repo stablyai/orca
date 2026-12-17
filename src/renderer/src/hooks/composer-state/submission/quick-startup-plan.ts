@@ -6,7 +6,8 @@ import { WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY } from '../../../../..
 import { terminalSessionOptionInputs } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { useAppStore } from '@/store/index'
-import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
+import type { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
+import { resolveQuickCreatePromptForAgent } from './quick-create-agent-prompt'
 import type { ComposerModel } from '../composer-model'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
@@ -212,16 +213,4 @@ export async function prepareQuickComposerStartup(
     }),
     creationStartup: { legacy, ...(seed ? { sessionOptions: seed } : {}) }
   }
-}
-
-/** The quick-create prompt, with a plugin task's start prompt appended when an agent runs it. */
-export function resolveQuickCreatePromptForAgent(
-  linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0],
-  note: string,
-  agent: TuiAgent | null,
-  pluginTask: Pick<QuickSubmitOptions, 'agentDraft'> | undefined
-): ReturnType<typeof resolveQuickCreateLinkedWorkItemPrompt> {
-  // Why: without an agent there is nothing to type a plugin task's prompt into.
-  const agentDraft = agent ? pluginTask?.agentDraft : null
-  return resolveQuickCreateLinkedWorkItemPrompt(linkedWorkItem, note, agentDraft)
 }

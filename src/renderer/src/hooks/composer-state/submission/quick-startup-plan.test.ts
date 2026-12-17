@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import {
-  buildQuickComposerStartup,
-  resolveQuickCreatePromptForAgent,
-  type QuickComposerStartupInput
-} from './quick-startup-plan'
+import { buildQuickComposerStartup, type QuickComposerStartupInput } from './quick-startup-plan'
+import { resolveQuickCreatePromptForAgent } from './quick-create-agent-prompt'
 
 function input(overrides: Partial<QuickComposerStartupInput>): QuickComposerStartupInput {
   return {

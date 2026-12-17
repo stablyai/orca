@@ -19,14 +19,8 @@ import { buildEditSummaries } from '../../../../../../src/shared/native-chat/too
 import { pairToolBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairs'
 import { nativeChatToolRunOutcome } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-outcome'
 import { agentJournalToolCallLifecycle } from '../../../../../../src/shared/agent-session/journal/agent-journal-tool-call-lifecycle'
-import {
-  normalizeBackgroundTaskState,
-  withoutBackgroundTaskRows
-} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
-import {
-  normalizeSubagentState,
-  withoutSubagentGroupTwins
-} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { normalizeBackgroundTaskState } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
 import { isStoppedBeforeStartBlock } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
 import {
@@ -41,10 +35,13 @@ export type MobileNativeChatTurnSummary = {
   failed: number
 }
 
-/** A background command or subagent group that finished fine says nothing the turn's answer doesn't. */
+/** A background command or subagent group that finished fine folds with its settled turn. */
 function finishedFine(block: NativeChatBlock): boolean {
+  // Stopped is as finished as done: only work still running, or failed, has news after the turn.
   if (isBackgroundTaskBlock(block)) {
-    return normalizeBackgroundTaskState(block.state) === 'done'
+    // Status unavailable is lost contact, not an outcome: it stays out where it can be seen.
+    const state = normalizeBackgroundTaskState(block.state)
+    return state === 'done' || state === 'idle'
   }
   return (
     isSubagentGroupBlock(block) &&
@@ -53,8 +50,8 @@ function finishedFine(block: NativeChatBlock): boolean {
   )
 }
 
-/** On a phone a finished background command or subagent folds with its turn; one still running,
- *  failed or stopped stays out of the fold, as Orca cards always do. */
+/** On a phone a finished or stopped background command or subagent folds with its turn; one still
+ *  running or failed stays out of the fold, as Orca cards always do. */
 export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared: boolean): boolean {
   if (!shared || isNativeChatOrcaCard(message)) {
     return shared
@@ -70,30 +67,6 @@ export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared:
       (block) =>
         (isBackgroundTaskBlock(block) || isSubagentGroupBlock(block)) && !finishedFine(block)
     )
-  )
-}
-
-/** A row that only reports finished-fine background work: once its turn settles, the step that started
- *  it says the same, so the row draws nothing, folded or open. A subagent report stays when its launch
- *  step returned before the answer (`keepsSubagents`). */
-export function mobileNativeChatReportsFinishedWork(
-  message: NativeChatMessage,
-  keepsSubagents = false
-): boolean {
-  const reports = message.blocks.filter(
-    (block) => isBackgroundTaskBlock(block) || isSubagentGroupBlock(block)
-  )
-  if (
-    reports.length === 0 ||
-    !reports.every(finishedFine) ||
-    (keepsSubagents && reports.some(isSubagentGroupBlock))
-  ) {
-    return false
-  }
-  // The host writes each report's plain-text twin for readers without these blocks; the twins are
-  // matched against the reports, so they go before the reports do.
-  return withoutSubagentGroupTwins(withoutBackgroundTaskRows(message.blocks)).every(
-    (block) => isBackgroundTaskBlock(block) || isSubagentGroupBlock(block)
   )
 }
 
@@ -310,9 +283,4 @@ export function mobileNativeChatTurnSummaryWords(
         : null,
     words: summary.clauses.map(({ category, count }) => clauseWords(category, count, t)).join(' · ')
   }
-}
-
-/** Codex's spawn_agent returns at launch, so its children's answers live only in their reports. */
-export function mobileNativeChatLaunchesDetachedAgents(message: NativeChatMessage): boolean {
-  return message.blocks.some((block) => isToolCallBlock(block) && block.name === 'spawn_agent')
 }

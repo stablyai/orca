@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { readTestJournalItems } from '../../../native-chat/agent-session-journal/journal-observation.test-support'
+import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
 import { healLegacyKeptCodexMcpElicitations, reopenKeptCodexState } from './codex-kept-reopen'
 import { openKeptCodexState } from './codex-kept-snapshot'
@@ -24,6 +25,39 @@ it('extends a saved terminal continuation across a Codex resume', async () => {
     'assistant:answer 1',
     'user:ask 2',
     'assistant:answer 2'
+  ])
+})
+
+it('commits a split history page in order only if both halves still match discovery', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  let changed = true
+  const connection = {
+    request: async (method: string, params?: Record<string, unknown>) => {
+      const full = params?.itemsView === 'full'
+      if (params?.limit !== 1) {
+        if (full) {
+          throw new CodexAppServerFrameSizeError(method, 200, 150)
+        }
+        return { data: [turn(1, 'summary'), turn(0, 'summary')], nextCursor: null }
+      }
+      if (params.cursor === 'older') {
+        return { data: [turn(0)], nextCursor: null }
+      }
+      const newer = full ? turn(changed ? 2 : 1) : turn(1, 'summary')
+      return { data: [newer], nextCursor: 'older' }
+    }
+  }
+  await c.open([], { connection })
+  expect(await c.texts()).toEqual([])
+
+  changed = false
+  await c.open([], { connection })
+  await c.reopen()
+  expect(await c.texts()).toEqual([
+    'user:ask 0',
+    'assistant:answer 0',
+    'user:ask 1',
+    'assistant:answer 1'
   ])
 })
 

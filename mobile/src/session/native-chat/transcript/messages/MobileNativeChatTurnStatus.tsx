@@ -2,7 +2,7 @@ import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight, Clock, ListChecks } from 'lucide-react-native'
+import { Activity, ChevronRight, Clock, ListChecks } from 'lucide-react-native'
 import {
   formatNativeChatDuration,
   nativeChatElapsedSeconds
@@ -16,7 +16,7 @@ import {
   nativeChatTurnStatusCopy
 } from './native-chat-turn-status-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
+import { MobileNativeChatBreathing } from './MobileNativeChatBreathing'
 import type { AgentTurnOutcome } from '../../../../../../src/shared/agent-status/lifecycle/agent-turn-outcome'
 import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -115,7 +115,13 @@ export function MobileNativeChatTurnStatus({
   ) : null
   const spinner =
     live && !settled ? (
-      <LoadingSpinner size={scaledTranscriptGlyphSize(fontScale, 14)} color={colors.textMuted} />
+      <MobileNativeChatBreathing active>
+        <Activity
+          size={scaledTranscriptGlyphSize(fontScale, 14)}
+          color={colors.textMuted}
+          strokeWidth={2}
+        />
+      </MobileNativeChatBreathing>
     ) : null
 
   const identity = bot ? (

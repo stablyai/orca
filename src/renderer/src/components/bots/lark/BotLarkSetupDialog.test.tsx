@@ -258,7 +258,9 @@ describe('BotLarkSetupDialog manual-finish polling', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show QR code' }))
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Open in browser' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Open in browser' }).hasAttribute('disabled')).toBe(
+        false
+      )
     )
     const actionGroup = screen.getByRole('group')
     const openBtn = screen.getByRole('button', { name: 'Open in browser' })
