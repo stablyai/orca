@@ -48,6 +48,7 @@ it('routes outside files to main only after publication and never starts workspa
   }
   const runtime = new Runtime(partialRuntimeStore())
   vi.spyOn(runtime.windowOwnership, 'hasNonMainOwners').mockReturnValue(true)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both routes resolve the window without calling any plugin service methods.
   bindPluginDesktopViews(false, {} as PluginService, () => null, runtime)
   const view = await resolvePluginViewForRpc()
   const open = () => view!.open({ pluginKey: 'editor', filePath: '/outside/file.txt' })
