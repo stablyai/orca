@@ -11,6 +11,7 @@ import {
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { WorkspaceSplitWindow } from '../../../../../shared/window-ownership/window-claims'
 
 const NONE: readonly WorkspaceSplitWindow[] = []
@@ -21,15 +22,17 @@ export function useAllTabsElsewhere(
   enabled: boolean
 ): readonly WorkspaceSplitWindow[] | null {
   const snapshot = useWindowOwnershipSnapshot()
-  const hostId = useAppStore((s) =>
+  const hostId = useAppStoreFields(['activeWorktreeId', 'activeWorkspaceExecutionHostId'], (s) =>
     enabled && s.activeWorktreeId === worktreeId ? s.activeWorkspaceExecutionHostId : null
   )
   // A tab window only draws groups it holds; "elsewhere" is the workspace's own window's view.
   const windows =
     enabled && !isTabWindow() ? splitWindowsElsewhere(worktreeId, hostId, snapshot) : NONE
   // Why gated: the selector runs on every store change and almost no workspace is split.
-  const noTabHere = useAppStore(
-    (s) => windows.length > 0 && (s.unifiedTabsByWorktree[worktreeId]?.length ?? 0) === 0
+  const noTabHere = useAppStoreKey(
+    'unifiedTabsByWorktree',
+    (unifiedTabsByWorktree) =>
+      windows.length > 0 && (unifiedTabsByWorktree[worktreeId]?.length ?? 0) === 0
   )
   return noTabHere ? windows : null
 }

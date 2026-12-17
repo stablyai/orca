@@ -1,5 +1,5 @@
 import { readBrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
-import { app, nativeTheme, shell, webContents } from 'electron'
+import { app, nativeTheme, powerMonitor, shell, webContents } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
@@ -38,8 +38,8 @@ import {
   showMainWindowFromTray,
   showMessageBoxOnMainWindow
 } from './main-window/main-window-actions'
-import { restartApp } from './quit/app-relaunch'
 import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
+import { installedBundleRestart, isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-host-ports'
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -176,6 +176,11 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     startObservers: () => initializeMainProcessObservers(store),
     getWorkingAgentCount: () => getMaintenanceActiveWorktreeIds().length,
     getMaintenanceActiveWorktreeIds,
+    isOnBatteryPower: () => powerMonitor.isOnBatteryPower(),
+    subscribeBattery: (listener) => {
+      powerMonitor.on('on-battery', listener)
+      return () => powerMonitor.off('on-battery', listener)
+    },
     startUsageBackend,
     desktopHost: createElectronRuntimeDesktopHostPorts({
       getDesktopWindowStatus,
@@ -244,7 +249,7 @@ function startInstalledBundleReplacedWatch(fallbackMs: number): void {
       .then(({ createInstalledBundleReplacedWatch }) => {
         const watch = createInstalledBundleReplacedWatch({
           readChange: readInstalledBundleChange,
-          isQuitting: () => state.isQuitting || isNativeUpdateInstallUnderWay(),
+          isQuitting: isQuittingOrUpdating,
           showMessageBox: (options) => {
             const win = mainWindow()
             if (win && !win.isDestroyed()) {
@@ -253,7 +258,8 @@ function startInstalledBundleReplacedWatch(fallbackMs: number): void {
             return showMessageBoxOnMainWindow(options)
           },
           restart: () => {
-            void restartApp('installed-bundle-replaced').catch((error: unknown) => {
+            // Shares the renderer-exit relaunch guard so accepting during its quit cannot register twice.
+            void installedBundleRestart.requestRestart().catch((error: unknown) => {
               console.warn('[app] Failed to restart for replaced bundle:', error)
             })
           },
@@ -297,6 +303,7 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
       isPackaged: app.isPackaged
     },
     native: desktopCoreNative(store),
+    awaitLocalPtyProviderStartup: () => state.localPtyProviderStartupReady,
     registerCleanup: (cleanup) => app.once('will-quit', cleanup)
   })
   // Start Bun AOT boot telemetry, pruning, update pre-staging, and self-heal on both desktop and serve.

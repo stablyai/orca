@@ -19,6 +19,7 @@ import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-
 import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
+import { ruleWarnings, type RuleWarnings } from './automation-rule-omissions'
 import { formatAutomationResultsTo } from './automation-results-to'
 import {
   formatAutomationRunWaiting,
@@ -29,17 +30,15 @@ import {
 const columnField = (value: string): string =>
   terminalSafeLine(value).replaceAll(/\s+/g, ' ').trim()
 
-export type AutomationListPayload = {
+export type AutomationListPayload = RuleWarnings & {
   automations: Automation[]
   /** Present only when the authority qualifies its rows; an older host sends none. */
   items?: AutomationListItem[]
-  /** Added by the CLI: why a bot automation's event rules never fire, by automation id. */
-  wontFire?: Record<string, string>
   /** Waits whose one run has started; an older host sends none. */
   firedWaits?: string[]
 }
 
-export type AutomationShowPayload = {
+export type AutomationShowPayload = RuleWarnings & {
   automation: Automation
   /** Present only when the authority can project an owner; an older host sends none. */
   owner?: AutomationOwnerPrecondition
@@ -74,20 +73,21 @@ export function printAutomationResult<
   printResult({ ...response, result: shown }, true, () => '')
 }
 
-/** "agent: codex · gpt-6.1-terra · effort high (own)", or the bot's when it has none. */
-function formatBotAgent(target: NonNullable<Automation['bot']>): string {
+/** "agent: codex · gpt-6.1-terra · effort high (own)", or the bot's when it has none, plus permission. */
+function formatBotAgent(target: NonNullable<Automation['bot']>, automation: Automation): string[] {
+  const permission = formatBotAutomationPermissionSummary(automation)
   if (target.runsIn !== 'new') {
-    return "agent: the chat's (a run continues the chat on its agent)"
+    return ["agent: the chat's (a run continues the chat on its agent)", permission]
   }
   const setup = target.agentSetup
   if (!setup) {
-    return "agent: the bot's"
+    return ["agent: the bot's", permission]
   }
   const choices = [
     setup.launch?.model,
     ...Object.entries(setup.launch?.options ?? {}).map(([key, value]) => `${key} ${value}`)
   ].filter(Boolean)
-  return `agent: ${[setup.agent, ...choices].join(' · ')} (own)`
+  return [`agent: ${[setup.agent, ...choices].join(' · ')} (own)`, permission]
 }
 
 // An event-only automation keeps a schedule no Orca reaches; show what starts it instead.
@@ -157,7 +157,7 @@ export function formatAutomationList(result: AutomationListPayload): string {
           : 'disabled'
       const item = hosts.get(automation.id)
       const host = item ? `\nhost: ${formatListItemSelector(item)}` : ''
-      const wontFire = result.wontFire?.[automation.id]
+      const wontFire = ruleWarnings(result, automation).join('\n')
       const inChat = formatRunsInChat(automation)
       return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
     })
@@ -181,11 +181,10 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     `id: ${automation.id}`,
     `name: ${automation.name}`,
     `provider: ${automation.agentId}`,
-    ...(automation.bot
-      ? [formatBotAgent(automation.bot), formatBotAutomationPermissionSummary(automation)]
-      : []),
+    ...(automation.bot ? formatBotAgent(automation.bot, automation) : []),
     ...(automation.extraAgentArgs ? [`extraAgentArgs: ${automation.extraAgentArgs}`] : []),
     `enabled: ${automation.enabled}`,
+    ...ruleWarnings(result, automation),
     ...(automation.bot
       ? [
           formatRunsInChat(automation) ?? `runs in: ${automation.bot.runsIn}`,

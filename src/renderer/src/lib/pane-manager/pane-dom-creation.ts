@@ -162,6 +162,7 @@ export function createPaneDOM(
       }
       return loadedSearchAddon
     },
+    getLoadedSearchAddon: () => loadedSearchAddon,
     get serializeAddon(): SerializeAddon {
       if (!loadedSerializeAddon) {
         loadedSerializeAddon = new SerializeAddon()

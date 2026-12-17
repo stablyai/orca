@@ -71,6 +71,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
       getOrchestrationDb: () => runtime.getOrchestrationDb(),
+      getExistingOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
       listAutomationRuns: () => runtime.listAutomationRuns(),
       showAutomation: (id) => runtime.showAutomation(id),
       lookAround: {

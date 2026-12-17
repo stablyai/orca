@@ -131,3 +131,33 @@ export function assertBotPermissionProtectedActionAllowed(
     throw new InvalidArgumentError(OWNER_APP_ONLY_REFUSAL)
   }
 }
+
+export function botPermissionUpdateOptions(
+  current: Automation,
+  updates: Pick<AutomationUpdateInput, 'bot' | 'dtstart' | 'on' | 'once'>,
+  context: RpcContext
+) {
+  const { allowClearBotPermission } = assertBotPermissionUpdateAllowed(current, updates, context)
+  return {
+    allowClearBotPermission,
+    beforeWrite: (latest: Automation) => {
+      assertBotPermissionUpdateAllowed(latest, updates, context)
+    }
+  }
+}
+
+export function botPermissionDeleteGuard(
+  id: string,
+  expectedOwner: Parameters<RpcContext['runtime']['showAutomation']>[1],
+  context: RpcContext
+) {
+  return () =>
+    assertBotPermissionProtectedActionAllowed(
+      context.runtime.showAutomation(id, expectedOwner),
+      context
+    )
+}
+
+export function botPermissionRunNowGuard(context: RpcContext) {
+  return (latest: Automation) => assertBotPermissionProtectedActionAllowed(latest, context)
+}

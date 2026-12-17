@@ -177,7 +177,12 @@ export async function moveAutomationToDestination(
     await createAutomationAtDestination(
       target.authority,
       // Why: the destination refuses parts this host dropped; send the cadence that actually runs (#45519).
-      { ...input, rrule: withoutIgnoredRruleParts(input.rrule), creationKey },
+      {
+        ...input,
+        timezoneExplicit: source.timezoneExplicit,
+        rrule: withoutIgnoredRruleParts(input.rrule),
+        creationKey
+      },
       target.destination
     )
   )
