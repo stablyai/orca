@@ -25808,6 +25808,7 @@
       "notFound": "Terminal artık açık değil.",
       "notSupported": "SSH, WSL ve Claude Agent Teams terminalleri kendi oturumlarını korur.",
       "noSession": "Orca bu terminalde hangi konuşmanın çalıştığını bilmiyor.",
+      "sessionChanged": "Bu terminalde artık başka bir konuşma çalışıyor. Taşımak için menüyü yeniden açın.",
       "alreadyThere": "Konuşma zaten o hesapta çalışıyor.",
       "accountUnavailable": "Bu hesap bu bilgisayarda terminal çalıştıramaz.",
       "signInFirst": "Önce o hesapta oturum açın.",

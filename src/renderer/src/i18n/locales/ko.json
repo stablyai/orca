@@ -24816,6 +24816,7 @@
       "notFound": "터미널이 더 이상 열려 있지 않습니다.",
       "notSupported": "SSH, WSL 및 Claude Agent Teams 터미널은 자체 로그인을 유지합니다.",
       "noSession": "Orca가 이 터미널에서 실행 중인 대화를 알 수 없습니다.",
+      "sessionChanged": "이 터미널은 이제 다른 대화를 실행 중입니다. 옮기려면 메뉴를 다시 여세요.",
       "alreadyThere": "대화가 이미 해당 계정에서 실행 중입니다.",
       "accountUnavailable": "해당 계정은 이 컴퓨터에서 터미널을 실행할 수 없습니다.",
       "signInFirst": "먼저 해당 계정에 로그인하세요.",

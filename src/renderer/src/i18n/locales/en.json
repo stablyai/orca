@@ -25967,6 +25967,7 @@
       "notFound": "The terminal is no longer open.",
       "notSupported": "SSH, WSL and Claude Agent Teams terminals keep their own login.",
       "noSession": "Orca does not know which conversation this terminal runs.",
+      "sessionChanged": "This terminal now runs another conversation. Open the menu again to move it.",
       "alreadyThere": "The conversation already runs on that account.",
       "accountUnavailable": "That account cannot run terminals on this computer.",
       "signInFirst": "Sign in to that account first.",

@@ -7,8 +7,7 @@ import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-la
 import {
   findClaudeAccountMovePane,
   moveClaudePaneToAccount,
-  readClaudePaneAccount,
-  type ClaudeAccountMovePane
+  readClaudePaneAccount
 } from '@/lib/agent-session/accounts/claude/claude-pane-account-choice'
 import { isClaudePaneOnAccount } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
@@ -95,7 +94,9 @@ export function ClaudeAccountMoveSubmenu({
           return {
             id,
             label: getClaudeAccountLabel(loaded.accounts, id),
-            needsSignIn: account?.needsSignIn === true,
+            needsSignIn: account
+              ? account.needsSignIn === true
+              : loaded.session.systemDefaultNeedsSignIn,
             otherOrganization: loaded.session.otherOrganization.includes(id),
             current: Boolean(folder && isClaudePaneOnAccount(folder, id, loaded.accounts))
           }
@@ -108,7 +109,14 @@ export function ClaudeAccountMoveSubmenu({
       disabled={pane.blocked !== null}
       currentLabel={currentLabel}
       choices={choices}
-      onPick={(choice) => void runClaudeAccountMove(t, pane, choice.id, choice.label)}
+      onPick={(choice) =>
+        void runClaudeAccountMove(t, {
+          paneKey: pane.paneKey,
+          sessionId: typeof loaded === 'object' ? loaded.session.sessionId : null,
+          accountId: choice.id,
+          label: choice.label
+        })
+      }
       onRetry={() => {
         setLoaded('loading')
         setAttempt((count) => count + 1)
@@ -117,15 +125,22 @@ export function ClaudeAccountMoveSubmenu({
   )
 }
 
+type ClaudeAccountMoveRequest = {
+  paneKey: string
+  /** The conversation the menu opened on; Stop and move leaves a newer one in the pane alone. */
+  sessionId: string | null
+  accountId: string | null
+  label: string
+}
+
 async function runClaudeAccountMove(
   t: Translate,
-  pane: ClaudeAccountMovePane,
-  accountId: string | null,
-  label: string,
+  request: ClaudeAccountMoveRequest,
   stopWork = false
 ): Promise<void> {
+  const { label } = request
   try {
-    const result = await moveClaudePaneToAccount({ paneKey: pane.paneKey, accountId, stopWork })
+    const result = await moveClaudePaneToAccount({ ...request, stopWork })
     if (result.ok) {
       toast.success(
         t('components.agentSessionAccountMove.moved', 'Terminal moved to {{account}}', {
@@ -142,7 +157,7 @@ async function runClaudeAccountMove(
         ),
         action: {
           label: t('components.agentSessionAccountMove.stopAndMove', 'Stop and move'),
-          onClick: () => void runClaudeAccountMove(t, pane, accountId, label, true)
+          onClick: () => void runClaudeAccountMove(t, request, true)
         }
       })
       return
@@ -170,6 +185,11 @@ function claudeAccountMoveRefusalText(t: Translate, reason: ClaudeSessionMoveRef
       return t(
         'components.agentSessionAccountMove.noSession',
         'Orca does not know which conversation this terminal runs.'
+      )
+    case 'session_changed':
+      return t(
+        'components.agentSessionAccountMove.sessionChanged',
+        'This terminal now runs another conversation. Open the menu again to move it.'
       )
     case 'history_elsewhere':
       return t(

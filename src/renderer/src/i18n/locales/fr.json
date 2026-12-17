@@ -25650,6 +25650,7 @@
       "notFound": "Le terminal n’est plus ouvert.",
       "notSupported": "Les terminaux SSH, WSL et Claude Agent Teams gardent leur propre connexion.",
       "noSession": "Orca ne sait pas quelle conversation ce terminal exécute.",
+      "sessionChanged": "Ce terminal exécute maintenant une autre conversation. Rouvrez le menu pour la déplacer.",
       "alreadyThere": "La conversation s’exécute déjà sur ce compte.",
       "accountUnavailable": "Ce compte ne peut pas exécuter de terminaux sur cet ordinateur.",
       "signInFirst": "Connectez-vous d’abord à ce compte.",
