@@ -1,5 +1,5 @@
 import type { AppStoreApi, EditorSaveQueue } from './editor-save-queue-contract'
-import { isEditorEncodingPreviewView } from './editor-encoding-preview-views'
+import { encodingPreviewCheck, EncodingPreviewWriteRefused } from './editor-encoding-preview-views'
 import {
   clearScheduledEditorAutoSave,
   createEditorAutoSaveScan
@@ -83,12 +83,10 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     const fileId = liveFile.id
     // Track views across mid-write closure and record rekeys, which retain views but change IDs.
     const recordViewIds = [fileId, ...editorBufferSiblingViewIds(state, fileId)]
-    // Read-only artifact tabs must never write agent-owned files.
-    if (liveFile.readOnly === true) {
-      return 'failed'
-    }
     // The text writer only emits UTF-8; even Overwrite must not convert a legacy-encoded preview.
-    if (recordViewIds.some(isEditorEncodingPreviewView)) {
+    const isEncodingPreview = encodingPreviewCheck(store.getState, fileId, recordViewIds)
+    // Read-only artifact tabs must never write agent-owned files.
+    if (liveFile.readOnly === true || isEncodingPreview()) {
       return 'failed'
     }
 
@@ -196,6 +194,10 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
           if (discarded()) {
             throw new EditorSaveDiscardedError()
           }
+          // A reload during the flush can mark the file as a legacy preview after the entry check.
+          if (isEncodingPreview()) {
+            throw new EncodingPreviewWriteRefused()
+          }
         },
         editorSaveGrant(liveFile, fileContext, () => store.getState())
       )
@@ -204,6 +206,9 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       clearSelfWrite(liveFile.filePath, liveFile.runtimeEnvironmentId)
       if (error instanceof EditorSaveDiscardedError) {
         return nothingToWrite
+      }
+      if (error instanceof EncodingPreviewWriteRefused) {
+        return 'failed'
       }
       throw error
     }
