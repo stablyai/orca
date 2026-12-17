@@ -449,7 +449,36 @@ describe('tracked upstream snapshot concurrency', () => {
     const review = getReviewBranchSource(REPO, 'feature')
     await answerResolver('fork')
     await expect(review).resolves.toMatchObject({ remoteName: 'fork' })
-    expect(entryFor()?.expiresAt).toBe(1000 + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS)
+    expect(entryFor()).toMatchObject({ branchesExpiresAt: 31_000, resolverExpiresAt: 32_000 })
+    now.mockReturnValue(31_000)
+    const previous = entryFor()
+    const failed = getTrackedUpstreamBranch(REPO, 'feature')
+    ;(await take('for-each-ref')).reject(new Error('refs unavailable'))
+    await expect(failed).resolves.toBeNull()
+    expect(entryFor()).toBe(previous)
+
+    const refresh = getTrackedUpstreamBranch(REPO, 'feature')
+    await answerRefs('refs/remotes/fork/new')
+    await expect(refresh).resolves.toEqual({ remoteName: 'fork', branchName: 'new' })
+    expect(entryFor()).toMatchObject({ branchesExpiresAt: 61_000, resolverExpiresAt: 32_000 })
+    now.mockReturnValue(32_000)
+    const renewed = getReviewBranchSource(REPO, 'feature')
+    await answerResolver('origin')
+    await expect(renewed).resolves.toMatchObject({ remoteName: 'origin' })
+    expect(entryFor()).toMatchObject({ branchesExpiresAt: 61_000, resolverExpiresAt: 62_000 })
+  })
+
+  it('replaces refs when config changes between the raw lookup and review upgrade', async () => {
+    await publishUpstreamOnly()
+    h.signature = 'S1'
+    const review = getReviewBranchSource(REPO, 'feature')
+    await answerRefs('refs/remotes/fork/new')
+    await answerResolver('fork')
+    await expect(review).resolves.toMatchObject({ remoteName: 'fork' })
+    await expect(getTrackedUpstreamBranch(REPO, 'feature')).resolves.toEqual({
+      remoteName: 'fork',
+      branchName: 'new'
+    })
   })
 
   it('keeps a valid upstream entry when the review-resolver upgrade fails', async () => {
@@ -501,7 +530,7 @@ describe('tracked upstream snapshot concurrency', () => {
   it('serves a valid review snapshot through a forced raw read and a failed resolver refresh', async () => {
     const reviewSource = await publishReviewSource()
     const previous = entryFor()
-    const deadline = previous?.expiresAt
+    const deadline = previous?.branchesExpiresAt
     const sequence = currentTrackedUpstreamSnapshotPublishSeq()
     const forced = getTrackedUpstreamBranch(REPO, 'feature', null, {}, true)
     const refs = await take('for-each-ref')
@@ -535,7 +564,7 @@ describe('tracked upstream snapshot concurrency', () => {
     await refresh
     await expect(getReviewBranchSource(REPO, 'feature')).resolves.toEqual(reviewSource)
     expect(entryFor()).toBe(previous)
-    expect(entryFor()).toMatchObject({ expiresAt: deadline, publishedSeq: sequence })
+    expect(entryFor()).toMatchObject({ branchesExpiresAt: deadline, publishedSeq: sequence })
     expect(currentTrackedUpstreamSnapshotPublishSeq()).toBe(sequence)
     expect(h.pending).toEqual([])
   })
@@ -556,7 +585,7 @@ describe('tracked upstream snapshot concurrency', () => {
       await answerRefs('refs/remotes/fork/current', repo)
       await expect(forced).resolves.toEqual({ remoteName: 'fork', branchName: 'current' })
       expect(entryFor(repo)).toBe(previous)
-      expect(entryFor(repo)).toMatchObject({ expiresAt: deadline, publishedSeq: sequence })
+      expect(entryFor(repo)).toMatchObject({ branchesExpiresAt: deadline, publishedSeq: sequence })
     }
 
     clock.mockReturnValue(deadline)
@@ -598,7 +627,7 @@ describe('tracked upstream snapshot concurrency', () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
     await publishReviewSource()
     const deadline = now + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS
-    expect(entryFor()?.expiresAt).toBe(deadline)
+    expect(entryFor()?.branchesExpiresAt).toBe(deadline)
 
     clock.mockReturnValue(deadline - 1)
     h.holdSignatures = true
@@ -612,7 +641,7 @@ describe('tracked upstream snapshot concurrency', () => {
 
     await expect(forced).resolves.toEqual({ remoteName: 'fork', branchName: 'current' })
     expect(entryFor()?.reviewSourceResolver).toBeUndefined()
-    expect(entryFor()?.expiresAt).toBe(deadline + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS)
+    expect(entryFor()?.branchesExpiresAt).toBe(deadline + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS)
   })
 
   it('retains a host review snapshot when a forced raw read retries on a different route', async () => {
@@ -664,7 +693,8 @@ describe('tracked upstream snapshot concurrency', () => {
     const { cacheKey } = getTrackedUpstreamRoute(REPO)
     // Both waiters are on their second join. The valid entry predates their own probes.
     publishTrackedUpstreamSnapshot(cacheKey, {
-      expiresAt: Date.now() + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
+      resolverExpiresAt: 0,
+      branchesExpiresAt: Date.now() + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
       gitConfigSignature: 'S0',
       upstreamsByBranchName: new Map([['feature', { remoteName: 'origin', branchName: 'stale' }]])
     })
