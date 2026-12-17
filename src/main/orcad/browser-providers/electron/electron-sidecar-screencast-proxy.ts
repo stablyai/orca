@@ -66,6 +66,8 @@ export async function proxyElectronSidecarScreencast(input: {
     fileChoosers: _fileChoosers,
     downloadCopyStreams: _downloadCopyStreams,
     prints: _prints,
+    clipboardWrites,
+    clipboardViewerId: _clipboardViewerId,
     ...rest
   } = params
   const publicSubscriptionId = mintBrowserScreencastSubscriptionId(
@@ -161,7 +163,13 @@ export async function proxyElectronSidecarScreencast(input: {
   handle = await openOrcadSidecarStream(
     metadata,
     'browser.screencast',
-    { ...rest, page: targetPage.sidecarPageId },
+    {
+      ...rest,
+      page: targetPage.sidecarPageId,
+      ...(clipboardWrites === 1 && stream.pairedDeviceId
+        ? { clipboardWrites: 1, clipboardViewerId: stream.pairedDeviceId }
+        : {})
+    },
     {
       onBinary: deliverFrame,
       onEvent: (raw) => {

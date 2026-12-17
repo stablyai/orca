@@ -110,8 +110,8 @@ describe('the chat-history sweep, with projects in the drive', () => {
     const store = sweptStore()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these.
     const listed = await folders.readListedFolders(store as never, undefined, 'L:\\bots')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these.
     const parents = await folders.readWorkspaceParents(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these.
       store as never,
       listed,
       undefined,

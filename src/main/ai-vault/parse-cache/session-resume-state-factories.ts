@@ -62,7 +62,6 @@ export function resumableStateFactoryFor(
     case 'devin':
     case 'hermes':
     case 'jcode':
-    case 'coda':
     case 'cline':
     case 'kimi':
     case 'kiro':
@@ -71,6 +70,7 @@ export function resumableStateFactoryFor(
     case 'opencode2':
     case 'zcode':
     case 'rovo':
+    case 'coda':
       return null
   }
 }

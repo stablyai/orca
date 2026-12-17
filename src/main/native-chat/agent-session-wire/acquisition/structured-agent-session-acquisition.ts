@@ -1,3 +1,17 @@
+import { isStructuredAgentSessionStartupExpired } from '../startup/structured-agent-session-startup-attempt-contract'
+import {
+  heldStructuredAgentSessionAttachLock,
+  type StructuredAgentSessionAttachLock
+} from './structured-agent-session-attach-lock'
+import type {
+  StructuredAgentSessionAttachContext,
+  StructuredAgentSessionAttachOptions
+} from './structured-agent-session-attach-context'
+import type {
+  AgentSessionAttachResult,
+  AgentSessionMutationResult
+} from '../../../../shared/agent-session/agent-session-wire'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { recordStructuredChatAgentStart } from '../../../telemetry/structured-chat-dispatch'
 import { takeProviderRelayRunPlacement } from '../../../provider-relay/app-provider-relays'
 import { takeProviderRelayFrontPin } from '../../../provider-relay/provider-relay-front-pins'
@@ -84,6 +98,8 @@ export async function acquireOwner(
     const acquired = await input.adapter
       .acquire({
         ...attempt,
+        startedFor: input.startedFor,
+        passiveRelayRebind: input.passiveRelayRebind,
         ...(input.recordPhase ? { recordPhase: input.recordPhase } : {}),
         onSpawned: async (process) => {
           progress?.spawned()
@@ -152,5 +168,36 @@ export async function acquireOwner(
       throw error
     }
     return rethrowAfterAgentSessionAcquisitionCleanup(input.adapter, record.sessionId, error)
+  }
+}
+
+export const unsupportedAgentSessionAttach =
+  (): AgentSessionMutationResult<AgentSessionAttachResult> => ({
+    ok: false,
+    refusal: refuse(
+      'structured_agent_session_unsupported',
+      { reason: 'hostUnsupported' },
+      'This execution host cannot create the requested structured agent session.'
+    )
+  })
+
+export async function withAttachAbort<T>(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string,
+  options: StructuredAgentSessionAttachOptions,
+  run: (lock: StructuredAgentSessionAttachLock) => Promise<T>
+): Promise<T> {
+  // Register cancellation before any phase; background-start locks already registered their controller.
+  const acquire = options.lock ? null : context.runtimeState.acquireAborts.begin(sessionId)
+  const lock = options.lock ?? heldStructuredAgentSessionAttachLock(acquire?.signal)
+  try {
+    return await run(lock)
+  } finally {
+    acquire?.end()
+    if (isStructuredAgentSessionStartupExpired(lock.signal.reason)) {
+      options.onStartupExpired?.()
+    } else if (lock.signal.aborted) {
+      options.onAborted?.()
+    }
   }
 }

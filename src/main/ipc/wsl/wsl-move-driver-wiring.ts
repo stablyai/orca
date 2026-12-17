@@ -13,6 +13,9 @@ import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
 import {
   countInProcessFallbackTerminals,
+  ensureDaemonPtyProviderInitialized,
+  getDaemonProvider,
+  isDeferredDaemonInitPending,
   listLiveDaemonSessions
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { HistoryReader } from '../../daemon/history/restoration/history-reader'
@@ -53,7 +56,8 @@ import {
 import { buildWslMoveShellHistoryBlobs } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-shell-history-blobs'
 import { inspectPtyProviderProcessForRenderer } from '../../providers/pty/process-inspection'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { getTrustedUIRendererWebContents, getTrustedUIRendererWindow } from '../ui'
+import { mainWindow, mainWindowWebContents } from '../../window/app-window-registry'
+import { sendToMainWindow } from '../../window/app-window-routing'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
@@ -77,19 +81,19 @@ import { tryGetProviderForPty } from '../pty/provider/registry'
 /** The move's IPC handlers; its driver reads every move dependency from this module. */
 export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService): void {
   setWslMoveReloadableWindow(() => {
-    const contents = getTrustedUIRendererWebContents()
+    const contents = mainWindowWebContents()
     return contents && wslMoveReloadableWindow(contents)
   })
   setWslMoveReloadLanding(() => leaveSettingsForWslMoveReload(store))
   registerWslMoveHandlers(
     () => app.getPath('userData'),
-    (senderId) => getTrustedUIRendererWebContents()?.id === senderId,
+    (senderId) => mainWindowWebContents()?.id === senderId,
     () => createWslMoveDriverDeps(store, runtime, 'user'),
     () => store.getSettings()
   )
   registerWslMoveWorktreeRepairHandler(
     store,
-    (senderId) => getTrustedUIRendererWebContents()?.id === senderId
+    (senderId) => mainWindowWebContents()?.id === senderId
   )
   registerWslMoveOrchestrator(store, () => createWslMoveDriverDeps(store, runtime, 'automatic'))
 }
@@ -181,7 +185,7 @@ export function createWslMoveDriverDeps(
       listWslMoveSleptSessionPanes(store.getWorkspaceSession(), workspaceIds, reported),
     quiesce: {
       sleepWorkspaces: async (workspaceIds) => {
-        const window = getTrustedUIRendererWindow()
+        const window = mainWindow()
         if (!window) {
           throw new Error('renderer_unavailable')
         }
@@ -209,6 +213,9 @@ export function createWslMoveDriverDeps(
           mappedDrives
         ),
       proveExited: async (scope) => {
+        if (!getDaemonProvider() && isDeferredDaemonInitPending()) {
+          await ensureDaemonPtyProviderInitialized()
+        }
         const fallback = await countInProcessFallbackTerminals()
         return proveWslMoveTerminalsExited(
           {
@@ -245,10 +252,7 @@ export function createWslMoveDriverDeps(
       scheduleWslMoveRewriteRetry(userDataPath)
     },
     progress: (event: WslMoveProgressEvent) => {
-      const window = getTrustedUIRendererWindow()
-      if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-        window.webContents.send(WSL_MOVE_PROGRESS_CHANNEL, event)
-      }
+      sendToMainWindow(WSL_MOVE_PROGRESS_CHANNEL, event)
     },
     newMigrationId: () => randomUUID(),
     now: () => new Date()

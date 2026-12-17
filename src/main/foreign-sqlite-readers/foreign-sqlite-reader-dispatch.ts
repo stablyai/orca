@@ -10,6 +10,7 @@ import { readOpenCodeGoStoredCredential } from './readers/opencode-go-credential
 import { readCodaTranscriptFull, readCodaTranscriptTail } from './readers/coda-transcript'
 import { updateCodaSessionTitle } from './readers/coda-session-title-update'
 import { readCodexStateThreadInfo } from './readers/codex-state-thread-info'
+import { readCodexGoneRunRollout } from './readers/codex-gone-run-rollout'
 import { readCodexThreadGoalStatus } from './readers/codex-thread-goal-status'
 import { readCodexStateDbBackfillInWorker } from './readers/codex-state-db-backfill'
 import { readCodexStateDbIndexedThreads } from '../codex/history/index/codex-state-db'
@@ -54,6 +55,8 @@ export function handleForeignSqliteReaderRequest(
           ok: true,
           value: readCodexStateThreadInfo(request.dbPath, request.threadId)
         }
+      case 'codexGoneRunRollout':
+        return readCodexGoneRunRollout(request).then((value) => ({ id, ok: true, value }))
       case 'codexThreadGoalStatus':
         return {
           id,

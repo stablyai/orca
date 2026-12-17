@@ -1,13 +1,16 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
 import { worktreeBaseRefFamily } from '../../worktree/base-refs/base-ref'
 import { refreshBranchCleanupTargetRefs } from './git-branch-cleanup-fetch'
-import { branchLandsInTarget, readOptionalGitStdout } from './git-branch-target-proof'
+import { branchLandsInTarget } from './git-branch-target-proof'
+import { readOptionalGitStdout } from './git-optional-stdout'
 import { isProofAnswerExit } from './git-branch-unlanded-memo'
 
 export type GitBranchCleanupExecOptions = {
   stdin?: string
   /** The command's object writes are throwaway; run it against a scratch object store. */
   discardWrittenObjects?: boolean
+  /** Decode stdout one char per byte instead of as UTF-8. */
+  encoding?: 'latin1'
 }
 
 export type GitBranchCleanupExec = (

@@ -80,8 +80,7 @@ describe('shared-runtime-construction', () => {
     unbindHooks()
 
     attachSharedRuntimeHostPorts(runtime, {
-      desktopHost,
-      followSystemAppearance: true
+      desktopHost
     })
     expect(attachBrowserHost).toHaveBeenCalledWith(runtime)
     expect(themeListeners).toHaveLength(1)

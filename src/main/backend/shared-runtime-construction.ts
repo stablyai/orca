@@ -13,7 +13,7 @@ import {
   AgentStatusObservedPaneIdentities,
   type AgentStatusObservedPaneIdentityCapture
 } from '../runtime/terminal/identity/agent-status-observed-pane-identity'
-import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-client-mediated-transfer'
+import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-package-download-origins'
 import type {
   RuntimeAccountsHostPort,
   RuntimeDesktopHostPorts,
@@ -47,7 +47,6 @@ export type SharedRuntimeConstructionResult = {
 
 export type SharedRuntimeHostAttachmentOptions = {
   desktopHost?: RuntimeDesktopHostPorts
-  followSystemAppearance?: boolean
 }
 
 export function buildSharedRuntimeConstructionDeps(options: SharedRuntimeConstructionOptions): {
@@ -162,7 +161,7 @@ export function attachSharedRuntimeHostPorts(
   runtime.rehydrateClientHostedBrowserPages()
   dropUnhostedClientBrowserTabs(runtime)
   options.desktopHost?.attachBrowserHost?.(runtime)
-  if (options.followSystemAppearance && options.desktopHost?.systemAppearance) {
+  if (options.desktopHost?.systemAppearance) {
     const { prefersDark, onUpdated } = options.desktopHost.systemAppearance
     runtime.followSystemAppearance(prefersDark, (changed) => {
       onUpdated(changed)

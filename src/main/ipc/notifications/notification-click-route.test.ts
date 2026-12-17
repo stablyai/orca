@@ -4,15 +4,12 @@ import { botItemPaneKey } from '../../../shared/bots/bot-notification-pane-keys'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 
 const send = vi.fn()
+const selectWorkspace = vi.fn((_ws, opts?: { afterSelect?: (win: unknown) => void }) => {
+  opts?.afterSelect?.({ webContents: { send } })
+  return Promise.resolve(true)
+})
 
-vi.mock('electron', () => ({ app: { focus: vi.fn() } }))
-vi.mock('../ui', () => ({
-  getTrustedUIRendererWindow: () => ({ isDestroyed: () => false, webContents: { send } })
-}))
-vi.mock('../../window/activation/focus-existing-window', () => ({ safelyRevealWindow: vi.fn() }))
-vi.mock('../../window/activation/foreground-activation-policy', () => ({
-  isBackgroundLaunch: () => true
-}))
+vi.mock('../../window/ownership/workspace-selection', () => ({ selectWorkspace }))
 
 const { openNotificationClickRoute, resolveChatNoticeClickRoute } =
   await import('./notification-click-route')

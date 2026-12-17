@@ -123,7 +123,7 @@ async function updateCodaDbTitle(
 ): Promise<boolean> {
   try {
     const changes = await updateCodaSessionTitle(getDbPath(), sessionId, title)
-    return changes > 0
+    return changes !== null && changes > 0
   } catch (error) {
     logger?.warn('coda.db title update failed', { sessionId, error: String(error) })
     return false
