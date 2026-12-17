@@ -21,13 +21,14 @@ let outstandingReads = 0
 // Bound the work left behind by callers that reach their deadlines.
 const MAX_OUTSTANDING_READS = 8
 const slotWaiters = new Set<() => void>()
-// A short caller timeout says nothing about other reads. Back off only after the full reader stops making progress.
-const NATIVE_READ_STALL_MS = 2_000
-let stallDeadline = Number.POSITIVE_INFINITY
-const STALLED_POOL_COOL_DOWN_MS = 30_000
-let unhealthyUntil = Number.NEGATIVE_INFINITY
-// A rejecting addon (failed sysctl) backs off 1s, 2s, 4s… up to the stalled cool-down instead of retrying every poll.
+// A timeout at capacity only warrants fallback until the next completion.
+let poolStalled = false
+let nextStallWarning = Number.NEGATIVE_INFINITY
+const STALL_WARNING_INTERVAL_MS = 30_000
+let retryAfterRejection = Number.NEGATIVE_INFINITY
+// A rejecting addon (failed sysctl) backs off 1s, 2s, 4s… up to 30s instead of retrying every poll.
 const REJECTION_BACKOFF_MS = 1_000
+const MAX_REJECTION_BACKOFF_MS = 30_000
 let consecutiveRejections = 0
 
 function noteSettled(ok: boolean): void {
@@ -36,11 +37,11 @@ function noteSettled(ok: boolean): void {
     return
   }
   const backoff = Math.min(
-    STALLED_POOL_COOL_DOWN_MS,
+    MAX_REJECTION_BACKOFF_MS,
     REJECTION_BACKOFF_MS * 2 ** Math.min(consecutiveRejections, 15)
   )
   consecutiveRejections += 1
-  unhealthyUntil = Math.max(unhealthyUntil, monotonicNow() + backoff)
+  retryAfterRejection = Math.max(retryAfterRejection, monotonicNow() + backoff)
 }
 
 export function hasNativeReadSlot(): boolean {
@@ -48,7 +49,7 @@ export function hasNativeReadSlot(): boolean {
 }
 
 export function isNativeReaderHealthy(): boolean {
-  return monotonicNow() >= unhealthyUntil
+  return !poolStalled && monotonicNow() >= retryAfterRejection
 }
 
 /** Register a request: only reads submitted from now on may serve it, so an earlier poll's abandoned read
@@ -77,13 +78,10 @@ function submitRead(addon: LibprocAddon, query: LibprocQuery, key: string): Nati
     wait: createSettleNotifier(pending)
   }
   outstandingReads += 1
-  if (!hasNativeReadSlot()) {
-    stallDeadline = monotonicNow() + NATIVE_READ_STALL_MS
-  }
   sharedReads.set(key, read)
   const release = (): void => {
     outstandingReads -= 1
-    stallDeadline = Number.POSITIVE_INFINITY
+    poolStalled = false
     if (sharedReads.get(key) === read) {
       sharedReads.delete(key)
     }
@@ -105,20 +103,17 @@ function submitRead(addon: LibprocAddon, query: LibprocQuery, key: string): Nati
   return read
 }
 
-function waitForSlot(deadline: number): Promise<void> {
+function waitForSlot(timeoutMs: number): Promise<void> {
   return new Promise((resolve) => {
     const waiter = (): void => {
       clearTimeout(timer)
       resolve()
     }
     slotWaiters.add(waiter)
-    const timer = setTimeout(
-      () => {
-        slotWaiters.delete(waiter)
-        resolve()
-      },
-      Math.max(0, deadline - monotonicNow())
-    )
+    const timer = setTimeout(() => {
+      slotWaiters.delete(waiter)
+      resolve()
+    }, timeoutMs)
   })
 }
 
@@ -138,24 +133,26 @@ export async function readFreshNativeTable(
       read = shared
     } else if (hasNativeReadSlot()) {
       read = submitRead(addon, query, key)
+    } else if (poolStalled) {
+      return 'stalled'
     } else {
-      const wakeAt = Math.min(deadline, stallDeadline)
-      if (wakeAt > monotonicNow()) {
-        await waitForSlot(wakeAt)
+      const remaining = deadline - monotonicNow()
+      if (remaining > 0) {
+        await waitForSlot(remaining)
       }
       // A completion can wake the queue before an overdue timer runs.
       const now = monotonicNow()
-      if (now >= stallDeadline) {
-        if (isNativeReaderHealthy()) {
-          console.warn('[process-table] native reads stalled; using ps for 30s')
+      if (now < deadline) {
+        continue
+      }
+      if (!hasNativeReadSlot()) {
+        poolStalled = true
+        if (now >= nextStallWarning) {
+          nextStallWarning = now + STALL_WARNING_INTERVAL_MS
+          console.warn('[process-table] native reads at capacity; using ps until a slot opens')
         }
-        unhealthyUntil = now + STALLED_POOL_COOL_DOWN_MS
-        return 'stalled'
       }
-      if (now >= deadline) {
-        return 'stalled'
-      }
-      continue
+      return 'stalled'
     }
     const settled = await read.wait(deadline)
     if (settled === DEADLINE_PASSED) {
