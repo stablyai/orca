@@ -2,6 +2,7 @@
 // terminalAgentAttention client event wakes that host's parked session mirror, and the woken
 // inventory carries the edge to the notifier (#70636).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { tagRuntimeSubscriptionReplayResponse } from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -264,7 +265,8 @@ describe('agent attention while the window is minimized', () => {
       dispose()
     }
   )
-  it('applies a scoped wake once and fences it after promotion to a visible inventory', async () => {
+
+  async function scopedWake() {
     const dispose = await minimizedAfter()
     const alert = (noticeId: string, previousNoticeId?: string) =>
       emitRuntimeClientWindowEvent(ENV_ID, {
@@ -299,6 +301,11 @@ describe('agent attention while the window is minimized', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(observe).toHaveBeenCalledTimes(1)
     expect(observe.mock.calls[0]![0]).not.toHaveProperty('seedOnly')
+    return { dispose, scoped, response, row }
+  }
+
+  it('applies a scoped wake once and fences it after promotion to a visible inventory', async () => {
+    const { dispose, scoped, response, row } = await scopedWake()
     setVisible(true)
     await vi.advanceTimersByTimeAsync(0)
     expect(scoped.closed).toBe(true)
@@ -313,6 +320,49 @@ describe('agent attention while the window is minimized', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(observe).toHaveBeenCalledTimes(1)
     expect(useAppStore.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('waiting')
+    dispose()
+  })
+
+  it('recovers a missed workspace during scoped replay without repeating the alert or extending the hold', async () => {
+    const { dispose, scoped, response, row } = await scopedWake()
+    await vi.advanceTimersByTimeAsync(6_000)
+    scoped.onResponse(tagRuntimeSubscriptionReplayResponse(response))
+    await vi.advanceTimersByTimeAsync(0)
+    const catchUp = mirrorStreams()[2]!
+    const other = 'host-tab-2'
+    const otherPane = `${toWebTerminalSurfaceTabId(other)}:${LEAF_ID}`
+    const worktree = 'repo::/other'
+    const missed: RuntimeMobileSessionTerminalClientTab = {
+      ...row,
+      id: `${other}::${LEAF_ID}`,
+      parentTabId: other,
+      status: 'ready',
+      terminal: 'term_other',
+      agentStatus: {
+        ...row.agentStatus!,
+        paneKey: `${other}:${LEAF_ID}`,
+        worktreeId: worktree,
+        terminalHandle: 'term_other'
+      }
+    }
+    catchUp.onResponse({
+      id: 'catch-up',
+      ok: true,
+      result: {
+        type: 'snapshots',
+        authoritative: true,
+        snapshots: [
+          makeSnapshot([row], { snapshotVersion: 3 }),
+          makeSnapshot([missed], { worktree })
+        ]
+      },
+      _meta: { runtimeId: RUNTIME_ID }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useAppStore.getState().agentStatusByPaneKey.get(otherPane)?.state).toBe('waiting')
+    expect(observe).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(catchUp.closed).toBe(true)
     dispose()
   })
 })
