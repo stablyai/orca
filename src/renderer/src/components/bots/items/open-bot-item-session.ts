@@ -1,51 +1,103 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { findStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
+import { isTabOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
+import { useAppStore } from '@/store/index'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { AgentShowResult } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import { confirmItemSession } from './confirm-item-session'
+
+// Only select mounted surfaces. History reveal republishes closed tabs, and workspace reveal
+// resumes sleeping sessions. Neither is appropriate for a shortcut to an already open pane.
+function selectOpenPane(bot: Bot, result: AgentShowResult): boolean {
+  const state = useAppStore.getState()
+  if (!result.openPane) {
+    return false
+  }
+  const { worktreeId, paneKey } = result.openPane
+  if (
+    hasWorktreeSleepIntent(worktreeId) ||
+    workspaceHasSleepingAgentSessions(state, worktreeId) ||
+    state.terminalPaneStartsByPaneKey[paneKey]?.status === 'sleeping' ||
+    state.agentStatusByPaneKey.get(paneKey)?.paneSleep
+  ) {
+    return false
+  }
+  const sessionId = chatPaneKeySessionId(paneKey)
+  const pane = parsePaneKey(paneKey)
+  const chat =
+    result.kind === 'chat' && sessionId
+      ? findStructuredAgentSessionTab(state.unifiedTabsByWorktree, {
+          workspaceId: worktreeId,
+          sessionId,
+          target: botTarget(bot)
+        })
+      : null
+  const terminal =
+    result.kind === 'terminal' &&
+    !sessionId &&
+    pane &&
+    getKnownExecutionHostIdForWorktree(state, worktreeId) === bot.hostId &&
+    state.tabsByWorktree[worktreeId]?.some((tab) => tab.id === pane.tabId) &&
+    tabHasLivePty(state.ptyIdsByTabId, pane.tabId) &&
+    collectLeafIds(state.terminalLayoutsByTabId[pane.tabId]?.root).includes(pane.leafId)
+      ? pane
+      : null
+  const tabId = chat?.id ?? terminal?.tabId
+  if (
+    !tabId ||
+    !isTabOwnedByThisWindow(worktreeId, tabId, bot.hostId) ||
+    !state.setActiveWorktree(worktreeId, bot.hostId, { skipActivationSpawn: true })
+  ) {
+    return false
+  }
+  state.setActiveView('terminal')
+  if (chat) {
+    state.focusGroup(worktreeId, chat.groupId)
+    state.activateTab(chat.id, { worktreeId })
+    state.setActiveTabType('agent-session', worktreeId)
+    requestNativeChatComposerFocus(chat.id)
+  } else if (terminal) {
+    activateTabAndFocusPane(terminal.tabId, terminal.leafId, { flashFocusedPane: true })
+  }
+  return true
+}
 
 export async function openBotItemSession(bot: Bot, address: string, opened: (() => void) | null) {
   if (bot.shareViewer) {
     return
   }
-  const result = await callBotRpc<AgentShowResult>(bot, 'agent.show', {
-    id: address,
-    locateOnly: true
-  }).catch(() => null)
-  if (result?.openPane) {
-    const { worktreeId, paneKey } = result.openPane
-    const sessionId = chatPaneKeySessionId(paneKey)
-    const pane = parsePaneKey(paneKey)
-    if (result.kind === 'chat' && sessionId) {
-      if (
-        await activateAiVaultStructuredSession(
-          { structuredSession: { workspaceId: worktreeId, sessionId } },
-          undefined,
-          botTarget(bot)
-        )
-      ) {
-        opened?.()
-      }
+  const intent = watchChatOpenIntent()
+  try {
+    const result = await confirmItemSession(
+      () => callBotRpc<AgentShowResult>(bot, 'agent.show', { id: address, locateOnly: true }),
+      intent.moved
+    )
+    if (intent.moved()) {
       return
     }
-    if (
-      result.kind === 'terminal' &&
-      !sessionId &&
-      pane &&
-      revealTerminalPane({ ...pane, worktreeId, executionHostId: bot.hostId })
-    ) {
+    if (result && intent.navigate(() => selectOpenPane(bot, result))) {
       opened?.()
       return
     }
-  }
-  toast.info(
-    translate(
-      'bots.items.link.sessionUnavailable',
-      'No single open session found on this computer. It may be closed or asleep.'
+    toast.info(
+      translate(
+        'bots.items.link.sessionUnavailable',
+        'No single open session found on this computer. It may be closed or asleep.'
+      )
     )
-  )
+  } finally {
+    intent.stop()
+  }
 }

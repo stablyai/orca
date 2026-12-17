@@ -1,3 +1,4 @@
+import { routeNativeChatHref } from '../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { describe, expect, it, vi } from 'vitest'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
@@ -109,7 +110,7 @@ describe('bots.items.link from another agent', () => {
     store.dispose()
   })
 
-  it('stores only the exact address, never interprets a malformed session as a path', async () => {
+  it('stores an inert session URN, never interprets a malformed session as a path', async () => {
     const { store, uid, call } = setup('helper')
     const address = 'orca_session_id:550e8400-e29b-41d4-a716-446655440000'
     for (const ref of [
@@ -122,7 +123,9 @@ describe('bots.items.link from another agent', () => {
     }
     expect(store.links(uid)).toHaveLength(1)
     await call([address])
-    expect(store.links(uid)).toContainEqual(expect.objectContaining({ kind: 'url', ref: address }))
+    const ref = store.links(uid).find((link) => link.kind === 'url')?.ref
+    expect(ref).toBe('urn:orca:session:550e8400-e29b-41d4-a716-446655440000')
+    expect(routeNativeChatHref(ref)).toEqual({ kind: 'none' })
     store.dispose()
   })
 

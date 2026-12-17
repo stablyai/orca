@@ -1,3 +1,4 @@
+import { botItemSessionAddress } from './bot-item-session-ref'
 // A linked thing's short name, as an item's Links rows and chat lines show it: a GitHub PR or issue as
 // #n (its repo only when it isn't the item's), a Linear issue as its key, a URL as its host, a file as
 // its name, a worker as its task title.
@@ -125,6 +126,9 @@ export function botItemLinkName(word: string, context: NameContext): string | nu
       return pr ? githubName(pr.repo, pr.number, context.homeRepo) : ref
     }
     case 'url': {
+      if (botItemSessionAddress(ref)) {
+        return 'Agent session'
+      }
       const github = botItemGitHubRefOfUrl(ref)
       if (github) {
         return githubName(github.repo, github.number, context.homeRepo)

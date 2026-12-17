@@ -1,3 +1,7 @@
+import {
+  botItemSessionAddress,
+  botItemSessionRef
+} from '../../../../shared/bots/bot-item-session-ref'
 import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 // What every `bots.items.*` write shares: the item a number names, its links as typed refs, and the
@@ -122,14 +126,15 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   const [scheme = '', ...rest] = value.split(':')
   const body = rest.join(':')
   if (value.startsWith(ORCA_SESSION_ADDRESS_PREFIX)) {
-    if (!parseOrcaSessionAddress(value)) {
+    const id = parseOrcaSessionAddress(value)
+    if (!id) {
       throw new BotItemError(
         'invalid_argument',
         'Expected orca_session_id:<id> from orca agent list.'
       )
     }
     // Keep the address opaque on disk and on the wire. Linking never probes the session.
-    return { kind: 'url', ref: value }
+    return { kind: 'url', ref: botItemSessionRef(id) }
   }
   if ((scheme === 'dispatch' || scheme === 'automation') && body) {
     return { kind: scheme, ref: body }
@@ -158,7 +163,7 @@ export function parseWritableItemLink(
   ownItem: boolean
 ): BotItemLinkInput {
   const parsed = parseItemLink(ref)
-  if (!ownItem && parsed.kind === 'url' && parseOrcaSessionAddress(parsed.ref)) {
+  if (!ownItem && parsed.kind === 'url' && botItemSessionAddress(parsed.ref)) {
     throw new BotItemError('invalid_argument', 'Only link sessions on your own private items.')
   }
   const value = ref.trim()

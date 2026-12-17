@@ -1,4 +1,4 @@
-import { parseOrcaSessionAddress } from '../agent-session/identity/orca-session-address'
+import { botItemSessionAddress } from './bot-item-session-ref'
 // An item's links as the rows its Links section draws, in order: workers, PRs and issues, other links,
 // files. A worker's PR is listed once with the PRs, beside any link to the same PR.
 import { shownRowCount, visibleWithOverflow } from '../list-overflow'
@@ -248,8 +248,9 @@ export function botItemLinkRowsWithRecency(links: readonly BotItemLinkView[]): {
         break
       case 'url': {
         const pr = botItemPrRefOfUrl(link.ref)
-        if (parseOrcaSessionAddress(link.ref)) {
-          push({ kind: 'session', key: link.ref, address: link.ref }, index)
+        const address = botItemSessionAddress(link.ref)
+        if (address) {
+          push({ kind: 'session', key: link.ref, address }, index)
         } else if (pr) {
           addUnread(pr, index)
         } else {

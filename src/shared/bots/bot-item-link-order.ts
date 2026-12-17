@@ -12,8 +12,11 @@ export function botItemLinkPreview(rows: readonly BotItemLinkRow[]): BotItemLink
   return rows.slice(0, BOT_ITEM_LINK_PREVIEW)
 }
 
-/** Mobile order: live workers, open or draft PRs, other non-worker links, failed workers, then other workers. */
+/** Mobile order: sessions and live workers, open or draft PRs, other non-worker links, failed workers, then other workers. */
 function importance(row: BotItemLinkRow): number {
+  if (row.kind === 'session') {
+    return 0
+  }
   if (row.kind === 'worker') {
     const state = botItemWorkerState(row.link.state)
     if (state === 'running') {
@@ -31,7 +34,7 @@ function importance(row: BotItemLinkRow): number {
   return 2
 }
 
-/** An item's link rows for mobile: live workers, then non-worker links, then other workers, each tier newest first. */
+/** An item's link rows for mobile: sessions and live workers, then non-worker links, then other workers, each tier newest first. */
 export function botItemLinksByImportance(links: readonly BotItemLinkView[]): BotItemLinkRow[] {
   if (links.length === 0) {
     return []
