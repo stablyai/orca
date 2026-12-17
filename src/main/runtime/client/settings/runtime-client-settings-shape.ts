@@ -1,5 +1,6 @@
 // What a paired client reads and may write of this host's settings.
 
+import { isBotsEnabled } from '../../../../shared/bots-switch'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type {
   HostOwnedSettings,
@@ -28,6 +29,7 @@ import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
+  | 'botsEnabled'
   | 'defaultTuiAgent'
   | 'defaultWorktreeHostId'
   | 'newWorkspaceSetupOnly'
@@ -92,10 +94,14 @@ export type RuntimeClientSettings = Pick<
 
 export function projectRuntimeClientSettingsDefaults(
   settings: Parameters<typeof hostNativeChatDefaults>[0] &
-    Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault'>>,
+    Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'botsEnabled'>>,
   isHeadless: boolean
-): Pick<RuntimeClientSettings, 'nativeChatDefaults' | 'localWindowsRuntimeDefault'> {
+): Pick<
+  RuntimeClientSettings,
+  'nativeChatDefaults' | 'localWindowsRuntimeDefault' | 'botsEnabled'
+> {
   return {
+    botsEnabled: isBotsEnabled(settings),
     nativeChatDefaults: hostNativeChatDefaults(settings, isHeadless),
     localWindowsRuntimeDefault: normalizeGlobalWindowsRuntimeDefault(
       settings.localWindowsRuntimeDefault
@@ -114,16 +120,17 @@ const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] =
   'terminalUseSeparateLightTheme'
 ]
 
-/** Generic settings.update replies omit host terminal themes unless updated, so v1.4.284 paired web tabs keep browser-local themes.
+/** Paired web tabs merge generic settings.update replies into local settings. Only echo bots and themes when edited.
  *  Scroll to Bottom on Input and pinned placement are read-only for paired clients, so update replies never carry them and web tabs keep their own. */
 export type RuntimeClientSettingsUpdateReply = Omit<
   RuntimeClientSettings,
   | HostTerminalThemeSettingKey
+  | 'botsEnabled'
   | 'terminalScrollOnUserInput'
   | 'showPinnedWorktreesInGroups'
   | 'localWindowsRuntimeDefault'
 > &
-  Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey>>
+  Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey | 'botsEnabled'>>
 
 export function projectRuntimeClientSettingsUpdateReply(
   reply: RuntimeClientSettings,
@@ -133,18 +140,19 @@ export function projectRuntimeClientSettingsUpdateReply(
     terminalScrollOnUserInput: _terminalScrollOnUserInput,
     showPinnedWorktreesInGroups: _showPinnedWorktreesInGroups,
     localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
-    ...replyWithoutBrowserLocal
+    botsEnabled,
+    terminalThemeDark,
+    terminalThemeLight,
+    terminalUseSeparateLightTheme,
+    ...rest
   } = reply
-  if (HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)) {
-    return replyWithoutBrowserLocal
+  return {
+    ...rest,
+    ...(updates.botsEnabled !== undefined ? { botsEnabled } : {}),
+    ...(HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)
+      ? { terminalThemeDark, terminalThemeLight, terminalUseSeparateLightTheme }
+      : {})
   }
-  const {
-    terminalThemeDark: _terminalThemeDark,
-    terminalThemeLight: _terminalThemeLight,
-    terminalUseSeparateLightTheme: _terminalUseSeparateLightTheme,
-    ...replyWithoutTerminalThemes
-  } = replyWithoutBrowserLocal
-  return replyWithoutTerminalThemes
 }
 
 /** The Source Control AI switch and saved per-action launch recipes (agent, prompt template, agent args), already migrated. */
@@ -204,6 +212,16 @@ export function projectHostNotificationSettings(
 ): RuntimeClientSettings['hostNotifications'] {
   const { enabled, agentTaskComplete, agentNeedsInput, terminalBell } = settings
   return { enabled, agentTaskComplete, agentNeedsInput, terminalBell }
+}
+
+export function runtimeClientSettingsUpdateMovesWorktreeRoots(
+  updates: RuntimeClientSettingsUpdate
+): boolean {
+  return (
+    updates.worktreeVisibilityDefaults !== undefined ||
+    updates.nestWorkspaces !== undefined ||
+    updates.workspaceDir !== undefined
+  )
 }
 
 export function buildRuntimeClientSettingsPatch(

@@ -1,3 +1,6 @@
+import { hostOs } from '../../../../platform/host-os'
+import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
+
 type SubmitKey = Pick<
   KeyboardEvent,
   | 'key'
@@ -57,4 +60,45 @@ export function submitMobileChatKeyboardEvent(
   if (!key.repeat) {
     options.submit(alternate)
   }
+}
+
+type HardwareComposerField = {
+  enterToSend: boolean
+  composing: boolean
+  dictating: boolean
+  submit: (alternate: boolean) => void
+}
+
+/** True when this key already sent. iOS hardware Return is a UIKit command, not this event. */
+export function takeHardwareComposerKey(key: SubmitKey, field: HardwareComposerField): boolean {
+  submitMobileChatKeyboardEvent(key, {
+    ...field,
+    requiresNativeHardwareReturn: hostOs() === 'ios',
+    primaryModifier: primaryModifierKey()
+  })
+  return key.defaultPrevented
+}
+
+export function sendHardwareComposerReturn(field: HardwareComposerField): void {
+  submitMobileChatHardwareReturn(field)
+}
+
+/** The native shell reads this attribute on the focused element, which is the editor, not a textarea. */
+export function writeHardwareEnterEnabled(field: HTMLElement, enabled: boolean): void {
+  const next = String(enabled)
+  if (field.getAttribute('data-orca-hardware-enter-to-send') === next) {
+    return
+  }
+  field.setAttribute('data-orca-hardware-enter-to-send', next)
+  document.dispatchEvent(new Event('orca-chat-keyboard-policy'))
+}
+
+export function bindHardwareEnterField(dom: HTMLElement, onReturn: () => void): () => void {
+  const listener = () => {
+    if (document.activeElement === dom) {
+      onReturn()
+    }
+  }
+  dom.addEventListener('orca-chat-hardware-return', listener)
+  return () => dom.removeEventListener('orca-chat-hardware-return', listener)
 }
