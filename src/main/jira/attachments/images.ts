@@ -81,9 +81,10 @@ async function downloadImageAttachment(
 
   const mimeMatch = /^data:([^;]+);base64,/.exec(dataUrl)
   const mime = mimeMatch?.[1] || meta.mimeType
-  // Approximate byte size from base64 payload when served from cache.
+  // Decode the base64 payload for the exact byte size; a length-based
+  // estimate counts padding bytes and can overshoot the per-image cap.
   const base64Part = dataUrl.includes(',') ? dataUrl.slice(dataUrl.indexOf(',') + 1) : ''
-  const byteSize = Math.floor((base64Part.length * 3) / 4)
+  const byteSize = base64Part ? Buffer.byteLength(base64Part, 'base64') : 0
   if (byteSize === 0 || byteSize > MAX_IMAGE_BYTES) {
     return null
   }
