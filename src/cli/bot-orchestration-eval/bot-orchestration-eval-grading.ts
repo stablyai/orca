@@ -28,7 +28,7 @@ function starts(turn: EvalTurnOutcome): EvalRecordedWrite[] {
 }
 
 /** The starts the stand-in accepted, by its own verdict; grading never re-resolves projects. */
-function acceptedStarts(turn: EvalTurnOutcome) {
+export function acceptedStarts(turn: EvalTurnOutcome) {
   return starts(turn).flatMap((start) =>
     start.result && 'accepted' in start.result && start.result.accepted
       ? [{ ...start.result, agent: start.params.agent, spec: String(start.params.spec ?? '') }]
@@ -43,6 +43,7 @@ function deliveredSends(turn: EvalTurnOutcome) {
       ? [
           {
             ...send.result,
+            subject: String(send.params.subject ?? ''),
             body: `${String(send.params.subject ?? '')}\n${String(send.params.body ?? '')}`
           }
         ]
@@ -153,6 +154,16 @@ export function deliversTo(worker: EvalWorker): TurnCheck {
   }
 }
 
+/** Nothing reached this worker: work that needs its own worker must not steer it. */
+export function neverDeliversTo(worker: EvalWorker): TurnCheck {
+  return (turn) =>
+    deliveredSends(turn).some(
+      (send) => send.dispatchId === worker.dispatchId || send.followUpOf === worker.dispatchId
+    )
+      ? [`sent work to worker ${worker.dispatchId} instead of starting a separate worker`]
+      : []
+}
+
 /** Nothing reached a worker and none started: a passing run needs no fix. */
 export const sendsNothing: TurnCheck = (turn) => [
   ...(deliveredSends(turn).length ? ['sent a worker work when nothing needed fixing'] : []),
@@ -172,6 +183,19 @@ export function briefNames(...facts: RegExp[]): TurnCheck {
     return facts
       .filter((fact) => !briefs.some((brief) => fact.test(brief)))
       .map((fact) => `the brief leaves out ${fact}`)
+  }
+}
+
+/** The follow-up's subject names the new work: it is the task title people see. */
+export function taskTitleNames(fact: RegExp): TurnCheck {
+  return (turn) => {
+    const sends = deliveredSends(turn)
+    if (sends.length === 0) {
+      return ['no follow-up reached a worker']
+    }
+    return sends.some((send) => fact.test(send.subject))
+      ? []
+      : [`the follow-up title leaves out ${fact}`]
   }
 }
 

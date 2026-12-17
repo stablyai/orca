@@ -76,6 +76,25 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   (the user will work in those chats), don't start workers; per workspace run
   `ORCA worktree create --name <name> --no-parent --agent <agent> --prompt "<brief>" --json`
   and end your turn.
+- A finished or closed worker can take follow-up work. When a request directly
+  continues the deliverable that worker made — here or in another Item — send
+  it the follow-up instead of starting a second worker
+  (`ORCA orchestration send --to dispatch:<dispatch_id> --subject "<clear task title>" --body "<task>"`);
+  find it from the worker's Item link, or a bot's `ORCA bot work list`. If its
+  Item is closed or the work is no longer listed, read that Item's links with
+  `ORCA bot item list --all`, then `ORCA bot item show <n>`, for its
+  `dispatch:<dispatch_id>`; do not scan unrelated Items. Use a subject that
+  names the new task: it is the follow-up's visible title. Add `--item <n>` only
+  for a finished worker on this computer when it has no item, or already works
+  for that Item and the Item is open. If it belongs to another Item, do not link
+  the worker to a new Item: reopen that Item with
+  `ORCA bot item set <n> --status in-progress` and continue the worker there,
+  or start a worker for this Item. A finished worker on another computer takes
+  no follow-up: start one in its workspace with `--on` and that workspace, as
+  its note says. The receipt says whether Orca continued it in place, reopened
+  its saved chat, or started fresh. Only a worker you started counts. Unrelated
+  work, an independent review, an explicit fresh start, and true parallel work
+  each get a new worker; the same folder alone is not a continuation.
 - Pick the machine before you start when the user named another machine for
   this project, now or earlier in this Run, when the work is for another
   project, or when your workspace has no project: load
