@@ -9,7 +9,7 @@ import { createFolderWorkspaceCatalogActions } from '../folder-workspaces/folder
 import { createFolderPathStatusActions } from '../folder-workspaces/folder-path-status-actions'
 import { createNestedRepositoryActions } from '../project-groups/nested-repository-operations'
 import { createProjectGroupBatchUpdateAction } from '../project-groups/project-group-batch-update'
-import { createRepoRemovalActions } from './repo-removal'
+import { runEnclosingWorktreeRemoval } from '../workspaces/selection/active-worktree-deselection-intent'
 import { createLazyActionGroup } from '../slices/worktrees/lazy-core-slice-actions'
 import { createRepoOrderingActions } from './repo-ordering'
 import { fetchWslMovedProjects } from './wsl-moved-projects'
@@ -23,12 +23,15 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
   const folderWorkspaceCatalogActions = createFolderWorkspaceCatalogActions(set, get)
   const folderPathStatusActions = createFolderPathStatusActions(set, get)
   const nestedRepositoryOperations = createNestedRepositoryActions(set, get)
-  const repoRemoval = createRepoRemovalActions(set, get)
   // Already-async add/setup/update/group actions load on first call, off the renderer boot graph.
   const deferred = createLazyActionGroup(() =>
     import('./repo-deferred-actions').then(({ createDeferredRepoActions }) =>
       createDeferredRepoActions(set, get)
     )
+  )
+  const removeProjectBody = deferred(
+    (actions) => actions.removeProject,
+    (error) => console.error('Failed to remove repo:', error)
   )
   const folderWorkspaceMutations = createLazyFolderWorkspaceMutations(set, get)
   const repoOrdering = createRepoOrderingActions(set, get)
@@ -86,7 +89,12 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
     setupProjectClone: deferred((actions) => actions.setupProjectClone),
     addRepo: deferred((actions) => actions.addRepo),
     addNonGitFolder: deferred((actions) => actions.addNonGitFolder),
-    removeProject: repoRemoval.removeProject,
+    // The enclosing-removal scope opens at call time; the body (which never rejects) loads on first use.
+    removeProject: (projectId, options) =>
+      runEnclosingWorktreeRemoval(
+        options.automaticCleanup ? null : { hostId: options.hostId, repoId: projectId },
+        () => removeProjectBody(projectId, options)
+      ),
     updateProject: deferred((actions) => actions.updateProject),
     updateRepo: deferred((actions) => actions.updateRepo),
     setActiveRepo: repoOrdering.setActiveRepo,
