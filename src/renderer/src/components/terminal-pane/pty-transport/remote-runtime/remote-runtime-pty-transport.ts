@@ -150,14 +150,11 @@ import {
   ptyReplayHandlers,
   ptyShutdownLifecycleHandlers
 } from '../shutdown/pty-shutdown-data-suspension'
-import {
-  getRuntimeEnvironmentRevision,
-  resolveContinuedRuntimeEnvironmentRevision
-} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { captureRemotePanePairing } from './remote-runtime-pane-pairing'
 import {
   isRuntimeEnvironmentPairingChangedError,
-  refreshRuntimeEnvironmentsAfterPairingChange,
-  runtimeEnvironmentPairingChangedError
+  refreshRuntimeEnvironmentsAfterPairingChange
 } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 
 const REMOTE_TERMINAL_INPUT_FLUSH_MS = 8
@@ -297,15 +294,7 @@ export function createRemoteRuntimePtyTransport(
   let authoritativePtyIncarnationId: string | null = null
   // Why: never adopts a persisted existingPtyId's environment; the worktree owner chose this transport.
   const currentRuntimeEnvironmentId = runtimeEnvironmentId
-  // Follow re-pair only with proof of the original host; same environment ID cannot authorize a different/unverified machine.
-  let paneRevision = resolveContinuedRuntimeEnvironmentRevision(
-    runtimeEnvironmentId,
-    getRuntimeEnvironmentRevision(runtimeEnvironmentId)
-  )
-  function currentPaneRevision(): number | undefined {
-    paneRevision = resolveContinuedRuntimeEnvironmentRevision(runtimeEnvironmentId, paneRevision)
-    return paneRevision
-  }
+  const pairing = captureRemotePanePairing(runtimeEnvironmentId, () => transport.destroy?.())
   let multiplexedStream: RemoteRuntimeMultiplexedTerminal | null = null
   let multiplexedStreamHandle: string | null = null
   let desiredOutputPaused = false
@@ -1450,8 +1439,9 @@ export function createRemoteRuntimePtyTransport(
       method,
       params,
       timeoutMs,
-      expectedEnvironmentPairingRevision: currentPaneRevision()
+      expectedEnvironmentPairingRevision: pairing.requireCurrentRevision()
     })
+    pairing.requireCurrentRevision()
     try {
       return unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>)
     } catch (error) {
@@ -1900,7 +1890,7 @@ export function createRemoteRuntimePtyTransport(
           launchResult &&
           ownsRecoveryLifecycle() &&
           recoverySubscriptionGeneration === subscriptionGeneration &&
-          currentPaneRevision() === getRuntimeEnvironmentRevision(currentRuntimeEnvironmentId)
+          pairing.isCurrent()
         ) {
           try {
             recoveryCallbacks.onLaunchResult?.(launchResult)
@@ -3262,14 +3252,12 @@ export function createRemoteRuntimePtyTransport(
         recovery.isCurrent(recoveryEpoch) ||
         (subscriptionAttached && recovery.ownsEpoch(recoveryEpoch))) &&
       isCurrentRemoteTerminal(subscribedHandle, subscribedPtyId)
-    if (currentPaneRevision() !== getRuntimeEnvironmentRevision(currentRuntimeEnvironmentId)) {
-      // Why local: the shared stream would subscribe on a pairing not proven to be this pane's machine.
-      throw runtimeEnvironmentPairingChangedError()
-    }
+    pairing.requireCurrentRevision()
     const nextStream = await getRemoteRuntimeTerminalMultiplexer(
       currentRuntimeEnvironmentId
     ).subscribeTerminal({
       terminal: subscribedHandle,
+      beforeSubscribe: pairing.requireCurrentRevision,
       client: { id: clientId, type: 'desktop' },
       viewport: subscribedViewport ?? undefined,
       inputSessionId: inputJournal.sessionId,
@@ -3824,6 +3812,7 @@ export function createRemoteRuntimePtyTransport(
 
     let releasePrewarmedStream: (() => void) | null = null
     try {
+      pairing.requireCurrentRevision()
       if (isWebTerminalSurfaceTabId(tabId ?? '')) {
         // Commit tab/layout reattach ownership before publishing replacement as a fresh spawn.
         return await attachHostSessionMirror(
@@ -3835,10 +3824,7 @@ export function createRemoteRuntimePtyTransport(
       }
 
       // Why: every path below subscribes after its host RPCs; opening the stream alongside saves a round trip.
-      releasePrewarmedStream =
-        currentPaneRevision() === getRuntimeEnvironmentRevision(createEnvironmentId)
-          ? getRemoteRuntimeTerminalMultiplexer(createEnvironmentId).prewarm()
-          : null
+      releasePrewarmedStream = getRemoteRuntimeTerminalMultiplexer(createEnvironmentId).prewarm()
 
       if (options.sessionId && !getRemoteRuntimeTerminalHandle(options.sessionId)) {
         // Why: a HUB session persists host-native PTY ids; resolve its pane handle without exposing that SSH identity as a client transport id.
@@ -4092,7 +4078,7 @@ export function createRemoteRuntimePtyTransport(
                 }
               })
           : await (replayLaunch = legacyCreate)()
-      if (!created) {
+      if (!created || !pairing.isCurrent()) {
         if (!destroyed && lifecycleEpoch === connectLifecycleEpoch) {
           connecting = false
           recovery.markDisconnected()
@@ -4111,7 +4097,7 @@ export function createRemoteRuntimePtyTransport(
         })
         // Snapshot parity must not delay attachment to a terminal the host already created.
         void refreshWebRuntimeSessionTabsSnapshot(createEnvironmentId, worktreeId, {
-          expectedEnvironmentPairingRevision: currentPaneRevision(),
+          expectedEnvironmentPairingRevision: getRuntimeEnvironmentRevision(createEnvironmentId),
           acceptCurrentSnapshot: true,
           confirmAgentSessionHandoff: {
             provisionalTabId: tabId,
@@ -4315,6 +4301,7 @@ export function createRemoteRuntimePtyTransport(
     },
 
     detach() {
+      pairing.dispose()
       // Drop the processor gauge before detach callbacks/batcher flush can throw; the successor already owns the PTY.
       outputProcessor.disposePendingSideEffectGauge()
       settleSignInConnectWait()
@@ -4597,6 +4584,7 @@ export function createRemoteRuntimePtyTransport(
     },
 
     destroy() {
+      pairing.dispose()
       destroyed = true
       setAttachmentUnavailable()
       // Always release the gauge even when disconnect consumers throw during failed teardown.

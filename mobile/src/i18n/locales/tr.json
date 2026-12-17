@@ -2322,15 +2322,7 @@
         "failed": "Başarısız oldu",
         "unexpected": "Beklenmedik şekilde durdu",
         "stopping": "Durduruluyor…",
-        "workerCount_one": "{{count}} alt ajan",
-        "workerCount_other": "{{count}} alt ajan",
-        "taskCount_one": "{{count}} görev",
-        "taskCount_other": "{{count}} görev",
-        "failedCount": "{{count}} başarısız",
-        "needsYouCount": "{{count}} sizi bekliyor",
-        "runningCount": "{{count}} çalışıyor",
-        "workersRegion": "Alt ajanlar",
-        "stopOnComputer": "Alt ajanları çalıştıkları bilgisayardan durdurun veya temizleyin"
+        "unavailable": "Durum bilinmiyor"
       },
       "steer": {
         "notAnswered": "Yanıtlanmadı",
@@ -4661,7 +4653,6 @@
       "badge": "Çalışan",
       "badgeTooltip": "Orkestrasyon çalışanı",
       "keepOpen": "Açık tut",
-      "running": "Bitince 2 dk sonra kapanır",
       "finished": "{{countdown}} sonra kapanır"
     },
     "terminalLayoutSheet": {

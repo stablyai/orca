@@ -2404,17 +2404,7 @@
         "failed": "Échec",
         "unexpected": "Arrêté de manière inattendue",
         "stopping": "Arrêt en cours…",
-        "workerCount_many": "{{count}} workers",
-        "workerCount_one": "{{count}} worker",
-        "workerCount_other": "{{count}} workers",
-        "taskCount_many": "{{count}} tâches",
-        "taskCount_one": "{{count}} tâche",
-        "taskCount_other": "{{count}} tâches",
-        "failedCount": "{{count}} en échec",
-        "needsYouCount": "{{count}} à traiter",
-        "runningCount": "{{count}} en cours",
-        "workersRegion": "Workers",
-        "stopOnComputer": "Arrêtez ou effacez les workers sur l'ordinateur où ils s'exécutent"
+        "unavailable": "État inconnu"
       },
       "steer": {
         "notAnswered": "Sans réponse",
@@ -4786,7 +4776,6 @@
       "badge": "Worker",
       "badgeTooltip": "Worker d’orchestration",
       "keepOpen": "Garder ouvert",
-      "running": "Ferme 2 min après la fin",
       "finished": "Ferme dans {{countdown}}"
     },
     "terminalLayoutSheet": {
