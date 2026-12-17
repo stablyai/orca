@@ -1,12 +1,17 @@
 // Runtime wiring for posting and settling an item's Needs-you Slack origin card.
 import type { BotItemStatus } from '../../shared/bots/bot-items'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
+import { ConnectorItemAskSyncResponse } from '../../shared/connector-item-ask-contract'
+import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-paths'
 import { postConnectorAction } from '../connector-cloud/connector-actions'
+import { SIGNED_OUT } from '../connector-cloud/connector-cloud-request'
 import { findLink, findLinkForSession } from '../external-conversations/external-conversation-links'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
+import { botChatMailReach, botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
 import { requireStructuredHost } from './bot-chat-session'
+import { resolveBotItemRuntimeHostId } from './bot-item-answer-format'
+import { BotItemSlackDrain } from './bot-item-slack-drain'
 import { botMailSession } from './bot-mail-chat'
 import type { BotItemRecord } from './bot-items-schema'
 import { botItemStatusResolution } from './bot-item-question-origin-card'
@@ -156,4 +161,37 @@ export function settleOriginAsksForStatusMove(
       }
     })()
   }
+}
+
+/** Durable host-side drain wired to this runtime's bots store, live links, and connector cloud. */
+export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSlackDrain {
+  const origin = runtimeBotItemQuestionOrigin(runtime)
+  return new BotItemSlackDrain({
+    existingStore: () => runtime.botItems.existingStore(false),
+    accountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
+    hostId: resolveBotItemRuntimeHostId,
+    cloudFeatures: () => runtime.getConnectorCloud()?.cloudFeatures() ?? null,
+    bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
+    linkOfChat: async (botId, chatId) => {
+      const bot = runtime.bots.list().find((entry) => entry.id === botId)
+      if (!bot) {
+        return null
+      }
+      const reach = await botChatMailReach(runtime, bot, chatId)
+      if (reach.kind === 'unavailable') {
+        return 'unavailable'
+      }
+      return reach.kind === 'reachable'
+        ? (findLinkForSession(runtime.requireStore(), reach.sessionId)?.link ?? null)
+        : null
+    },
+    sync: async (request, signal) =>
+      (await runtime
+        .getConnectorCloud()
+        ?.call(CONNECTOR_PATHS.itemAsks, request, ConnectorItemAskSyncResponse, {
+          signal,
+          timeoutMs: ORIGIN_ACT_TIMEOUT_MS
+        })) ?? SIGNED_OUT,
+    note: origin.note
+  })
 }
