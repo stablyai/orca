@@ -51,6 +51,8 @@ export type JournalDomainHistoryRequest = Omit<AgentSessionHistoryRequest, 'dire
   fence?: number
   scope?: 'every-agent' | 'own-agent'
   rowReplay?: boolean
+  /** Return a hydrate page directly when a retained same-epoch `after` gap exceeds `limit`. */
+  snapshotCatchUp?: boolean
   /** Also answer whether an accepted send has no turn yet, in the page's snapshot. */
   acceptedUnopened?: true
   reader?: {
@@ -180,18 +182,16 @@ function readHistory(
   reader: HistoryReaderForm
 ): AgentSessionHistoryResult {
   const ownAgent = request.scope === 'own-agent'
-  const reset = (
-    reason: Extract<AgentSessionHistoryResult, { ok: false }>['reset']
-  ): AgentSessionHistoryResult => ({
-    ok: false,
-    reset: reason,
-    page: historyPage(
+  const hydrate = () =>
+    historyPage(
       db,
       head,
       { ...request, direction: 'hydrate', fence: undefined, scope: request.scope ?? 'every-agent' },
       reader
     )
-  })
+  const reset = (
+    reason: Extract<AgentSessionHistoryResult, { ok: false }>['reset']
+  ): AgentSessionHistoryResult => ({ ok: false, reset: reason, page: hydrate() })
   if (request.direction === 'after') {
     return readJournalDomainForwardHistory(
       db,
@@ -199,7 +199,6 @@ function readHistory(
       request.cursor,
       resolveHistoryLimit(request.limit),
       reader,
-      latestTurnItem(db, head),
       (ids, forms, states, ordinals, orderedIds) =>
         readJournalDomainHistorySnapshot(
           db,
@@ -218,7 +217,8 @@ function readHistory(
       reader.form === CLIENT_HISTORY_READER.form &&
         (reader.presentSubmission === undefined ||
           reader.presentSubmission === unchangedQueuedImageSubmission),
-      ownAgent
+      ownAgent,
+      request.snapshotCatchUp ? hydrate : undefined
     )
   }
   const cursor = request.direction === 'before' ? request.cursor : undefined

@@ -71,17 +71,13 @@ async function deliver(
     return publishSnapshotFrame(port, subscriber, journal, subscriber.owedSnapshotFence, shared)
   }
   const reader = subscriberHistoryReader(subscriber)
-  const readPage = createAgentSessionCatchUpReader(journal, reader, subscriber.scope)
+  const readPage = createAgentSessionCatchUpReader(
+    journal,
+    reader,
+    subscriber.scope,
+    subscriber.snapshotCatchUp !== false
+  )
   while (true) {
-    const head = journal.cursor()
-    // Skip a forward page we would discard when the gap already exceeds one catch-up page.
-    if (
-      subscriber.snapshotCatchUp !== false &&
-      head.epoch === subscriber.cursor.epoch &&
-      head.sequence - subscriber.cursor.sequence > AGENT_SESSION_HISTORY_MAX_LIMIT
-    ) {
-      return publishSnapshotFrame(port, subscriber, journal, subscriber.fence, shared)
-    }
     const frame = await captureSubscriberFrame(port, subscriber, journal, (work) =>
       // Caught up at the adopted position, so there are no rows to read.
       sameJournalCursor(subscriber.cursor, journal.cursor())
@@ -106,20 +102,32 @@ async function deliver(
       return frame
     }
     const result = withPublishedWorkResult(frame.value, work)
-    if (!result.ok) {
+    if (!result.ok || result.page.direction === 'tail') {
       const page = {
         ...result.page,
         items: liveText.pageWithSubscriberLiveText(port, subscriber, result.page, reader),
         fence: subscriber.fence
       }
-      await delivery.emit(subscriber, {
-        type: 'reset',
-        sessionId: subscriber.sessionId,
-        reset: result.reset,
-        page,
-        fence: subscriber.fence,
-        ...shared
-      })
+      await delivery.emit(
+        subscriber,
+        result.ok
+          ? {
+              type: 'snapshot',
+              sessionId: subscriber.sessionId,
+              page,
+              fence: subscriber.fence,
+              hostNow: shared.hostNow,
+              activity: port.activity(subscriber.sessionId)
+            }
+          : {
+              type: 'reset',
+              sessionId: subscriber.sessionId,
+              reset: result.reset,
+              page,
+              fence: subscriber.fence,
+              ...shared
+            }
+      )
       if (!port.isActive(subscriber)) {
         return frame
       }

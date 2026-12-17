@@ -250,24 +250,27 @@ function buildWorkHeavyJournal(turnCount: number, rowsPerTurn = 20): SeededJourn
 
 type RevealMetrics = {
   historyReads: number
-  directions: string[]
+  eventReads: number
   headersScanned: number
   framesEmitted: number
   frameType: AgentSessionSubscribeEvent['type'] | undefined
+  resetReason: string | undefined
   ownRowsFormed: number
   turnMarkers: number
   payloadBytes: number
   hasOlder: boolean | undefined
   reachedHead: boolean
+  liveContextUsagePreserved: boolean
 }
 
 async function measureReveal(
   seeded: SeededJournal,
   gap: number,
-  options: { boundedFrames?: boolean } = {}
+  options: { boundedFrames?: boolean; seedLiveContextUsage?: boolean } = {}
 ): Promise<RevealMetrics> {
   const { db, headSequence } = seeded
-  const directions: string[] = []
+  let historyReads = 0
+  let eventReads = 0
   let headersScanned = 0
   const originalPrepare = db.prepare.bind(db)
   const wrapped = new Set<object>()
@@ -278,7 +281,8 @@ async function measureReveal(
     const isHeaderScan =
       sql.includes('FROM journal_items item') &&
       sql.includes('ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT ?')
-    if (!isHeaderScan || wrapped.has(stmt)) {
+    const isEventScan = sql.includes('FROM journal_events')
+    if ((!isHeaderScan && !isEventScan) || wrapped.has(stmt)) {
       return stmt
     }
     wrapped.add(stmt)
@@ -286,7 +290,12 @@ async function measureReveal(
     spies.push(
       vi.spyOn(stmt, 'all').mockImplementation((...args) => {
         const rows = originalAll(...args)
-        headersScanned += rows.length
+        if (isHeaderScan) {
+          headersScanned += rows.length
+        }
+        if (isEventScan) {
+          eventReads += 1
+        }
         return rows
       })
     )
@@ -296,7 +305,9 @@ async function measureReveal(
         const iter = originalIterate(...args)
         return (function* () {
           for (const row of iter) {
-            headersScanned += 1
+            if (isHeaderScan) {
+              headersScanned += 1
+            }
             yield row
           }
         })()
@@ -316,7 +327,7 @@ async function measureReveal(
         request: Omit<JournalDomainHistoryRequest, 'sessionId'>,
         work?: JournalDomainHistoryWork
       ) => {
-        directions.push(request.direction)
+        historyReads += 1
         return readJournalDomainHistoryFrame(db, { sessionId: SESSION, ...request }, work)
       }
     } as unknown as SqlAgentSessionJournal
@@ -344,6 +355,33 @@ async function measureReveal(
         }
       }
     })
+    if (options.seedLiveContextUsage) {
+      clientState = reduceStructuredAgentSession(clientState, {
+        type: 'event',
+        event: {
+          type: 'batch',
+          sessionId: SESSION,
+          fence: 1,
+          batch: {
+            cursor: resumeCursor,
+            items: [],
+            removedItemIds: [],
+            submissions: []
+          },
+          contextUsage: {
+            used: {
+              kind: 'report',
+              model: 'unknown',
+              usedTokens: 21_000,
+              windowTokens: 200_000,
+              percentage: 11,
+              categories: [],
+              capturedAt: 1_800_000_000_000
+            }
+          }
+        }
+      })
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: subscriber state fields read by deliverToSubscriber.
     const subscriber = {
       id: `sub-${gap}`,
@@ -386,16 +424,18 @@ async function measureReveal(
       first?.type === 'snapshot' || first?.type === 'reset' ? first.page.hasOlder : undefined
 
     return {
-      historyReads: directions.length,
-      directions,
+      historyReads,
+      eventReads,
       headersScanned,
       framesEmitted: events.length,
       frameType: first?.type,
+      resetReason: first?.type === 'reset' ? first.reset : undefined,
       ownRowsFormed: items.length,
       turnMarkers,
       payloadBytes,
       hasOlder,
-      reachedHead: clientState.cursor?.sequence === headSequence
+      reachedHead: clientState.cursor?.sequence === headSequence,
+      liveContextUsagePreserved: clientState.liveContextUsage !== undefined
     }
   } finally {
     prepareSpy.mockRestore()
@@ -423,7 +463,7 @@ describe('subscriber catch-up whole-turn hydrate window perf contract', () => {
         // Gap 0: cursor compare only, zero history reads.
         expect(results[0]).toMatchObject({
           historyReads: 0,
-          directions: [],
+          eventReads: 0,
           headersScanned: 0,
           framesEmitted: 1,
           frameType: 'batch',
@@ -434,7 +474,7 @@ describe('subscriber catch-up whole-turn hydrate window perf contract', () => {
         // Gap 50: one forward page in one batch commit.
         expect(results[50]).toMatchObject({
           historyReads: 1,
-          directions: ['after'],
+          eventReads: 1,
           headersScanned: 0,
           framesEmitted: 1,
           frameType: 'batch',
@@ -442,13 +482,17 @@ describe('subscriber catch-up whole-turn hydrate window perf contract', () => {
           reachedHead: true
         })
 
-        // Gaps > 200 (300 and 25,000): skip the wasted forward read and emit one whole-turn snapshot.
-        for (const largeGap of [300, 25_000]) {
+        // Gaps > 200: skip forward-page materialization; retained cursors snapshot, compacted cursors reset.
+        for (const [largeGap, expectedType, expectedReset] of [
+          [300, 'snapshot', undefined],
+          [25_000, 'reset', 'cursor_compacted']
+        ] as const) {
           const metrics = results[largeGap]!
           expect(metrics.historyReads).toBe(1)
-          expect(metrics.directions).toEqual(['hydrate'])
+          expect(metrics.eventReads).toBe(0)
           expect(metrics.framesEmitted).toBe(1)
-          expect(metrics.frameType).toBe('snapshot')
+          expect(metrics.frameType).toBe(expectedType)
+          expect(metrics.resetReason).toBe(expectedReset)
           expect(metrics.headersScanned).toBe(200)
           expect(metrics.ownRowsFormed).toBeGreaterThan(AGENT_SESSION_INITIAL_HISTORY_LIMIT)
           expect(metrics.ownRowsFormed).toBeLessThanOrEqual(500)
@@ -479,7 +523,7 @@ describe('subscriber catch-up whole-turn hydrate window perf contract', () => {
     try {
       const desktop = await measureReveal(seeded, 300)
       expect(desktop.historyReads).toBe(1)
-      expect(desktop.directions).toEqual(['hydrate'])
+      expect(desktop.eventReads).toBe(0)
       expect(desktop.framesEmitted).toBe(1)
       expect(desktop.frameType).toBe('snapshot')
       expect(desktop.headersScanned).toBe(501)
@@ -488,7 +532,7 @@ describe('subscriber catch-up whole-turn hydrate window perf contract', () => {
 
       const phone = await measureReveal(seeded, 300, { boundedFrames: true })
       expect(phone.historyReads).toBe(1)
-      expect(phone.directions).toEqual(['hydrate'])
+      expect(phone.eventReads).toBe(0)
       expect(phone.ownRowsFormed).toBe(AGENT_SESSION_INITIAL_HISTORY_LIMIT)
 
       const coldTail = readJournalDomainHistoryFrame(seeded.db, {
@@ -500,6 +544,40 @@ describe('subscriber catch-up whole-turn hydrate window perf contract', () => {
       if (coldTail.ok) {
         expect(coldTail.page.items).toHaveLength(AGENT_SESSION_INITIAL_HISTORY_LIMIT)
       }
+    } finally {
+      seeded.close()
+    }
+  })
+
+  it('preserves cursor_compacted reset (dropping stale liveContextUsage) while snapshotting retained large gaps', async () => {
+    const seeded = buildWorkHeavyJournal(20, 20)
+    try {
+      const retained = await measureReveal(seeded, 300, { seedLiveContextUsage: true })
+      expect(retained).toMatchObject({
+        historyReads: 1,
+        eventReads: 0,
+        framesEmitted: 1,
+        frameType: 'snapshot',
+        resetReason: undefined,
+        reachedHead: true,
+        liveContextUsagePreserved: true
+      })
+
+      // Compact past the subscriber cursor (headSequence - 300) in the same epoch.
+      seeded.db
+        .prepare(`UPDATE journal_chat_state SET retained_sequence=? WHERE session_id=?`)
+        .run(seeded.headSequence - 200, SESSION)
+
+      const compacted = await measureReveal(seeded, 300, { seedLiveContextUsage: true })
+      expect(compacted).toMatchObject({
+        historyReads: 1,
+        eventReads: 0,
+        framesEmitted: 1,
+        frameType: 'reset',
+        resetReason: 'cursor_compacted',
+        reachedHead: true,
+        liveContextUsagePreserved: false
+      })
     } finally {
       seeded.close()
     }
