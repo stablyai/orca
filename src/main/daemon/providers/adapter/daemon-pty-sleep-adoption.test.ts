@@ -240,7 +240,7 @@ it('wakes from a truncated resize log when the daemon has a smaller scrollback l
   const client = new DaemonClient(options)
   try {
     await client.ensureConnected()
-    subprocess.emitData('\x1b]7;file://host/workspace/repo\x07OLDEST\r\n')
+    subprocess.emitData('\x1b]7;file:///workspace/repo\x07OLDEST\r\n')
     const initial = await client.request<TakePendingOutputResult>('takePendingOutput', {
       sessionId: id,
       includeSnapshot: true
