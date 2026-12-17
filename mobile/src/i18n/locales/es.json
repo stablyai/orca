@@ -956,14 +956,7 @@
       "windowWeeklyModel": "semanal del modelo",
       "switchAccount": "Cambiar de cuenta",
       "accounts": "Cuentas",
-      "accountUnavailable": "Este chat no se puede mover a otra cuenta. Transfiérelo a otro agente.",
-      "autoContinueCancelFailed": "No se pudo cancelar la continuación automática. Inténtalo de nuevo.",
-      "autoContinueCancel": "No continuar",
-      "statusResetAt": "Se restableció a las {{time}}",
-      "statusResetsAt": "Se restablece a las {{time}}",
-      "statusContinuesShortly": "Orca continuará en breve",
-      "statusContinuesThen": "Orca continuará entonces",
-      "statusWontContinue": "Orca no continuará automáticamente"
+      "accountUnavailable": "Este chat no se puede mover a otra cuenta. Transfiérelo a otro agente."
     },
     "useImageUpload": {
       "attachFailed": "No se pudo adjuntar",

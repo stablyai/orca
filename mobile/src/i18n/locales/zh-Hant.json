@@ -930,14 +930,7 @@
       "windowWeeklyModel": "模型每週",
       "switchAccount": "切換帳戶",
       "accounts": "帳戶",
-      "accountUnavailable": "此聊天無法移到其他帳戶。請改為交接給其他代理程式。",
-      "autoContinueCancelFailed": "無法取消自動繼續。請再試一次。",
-      "autoContinueCancel": "不要繼續",
-      "statusResetAt": "已於 {{time}} 重設",
-      "statusResetsAt": "將於 {{time}} 重設",
-      "statusContinuesShortly": "Orca 即將繼續",
-      "statusContinuesThen": "Orca 屆時會繼續",
-      "statusWontContinue": "Orca 不會自動繼續"
+      "accountUnavailable": "此聊天無法移到其他帳戶。請改為交接給其他代理程式。"
     },
     "useImageUpload": {
       "attachFailed": "附加失敗",
@@ -2842,6 +2835,10 @@
     "filePreviewBody": {
       "emptyFile": "空檔案",
       "imageLabel": "{{title}} 圖片"
+    },
+    "filePreviewShare": {
+      "preparing": "正在準備分享檔案…",
+      "retry": "重試分享"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} 編輯器"

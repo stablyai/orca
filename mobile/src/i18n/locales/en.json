@@ -1752,7 +1752,9 @@
       "noProjectsYet": "No projects yet"
     },
     "newWorktreeModal": {
-      "remoteRepository": "Remote repository"
+      "remoteRepository": "Remote repository",
+      "agentDetectionFailed": "Couldn’t check installed agents",
+      "agentDetectionPending": "Checking installed agents…"
     },
     "newWorktreeModalDrawers": {
       "project": "Project",
@@ -2766,6 +2768,10 @@
     "filePreviewBody": {
       "emptyFile": "Empty file",
       "imageLabel": "{{title}} image"
+    },
+    "filePreviewShare": {
+      "preparing": "Preparing file to share…",
+      "retry": "Retry share"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} editor"
@@ -4292,6 +4298,10 @@
     "nativeChatProse": {
       "attachedImage": "Attached image",
       "openImageHint": "Opens the image full size",
+      "imageUnavailable": "Couldn't load image",
+      "imageRetry": "Couldn't load image · Tap to retry",
+      "imageLoading": "Loading image…",
+      "retryImageHint": "Tries to load it again",
       "pastedImage": "Pasted image",
       "imageCount": "{{count}} images"
     },
@@ -4448,16 +4458,20 @@
       "windowCredits": "extra usage",
       "reachedNamed": "{{agent}} hit its {{window}} limit.",
       "reached": "{{agent}} hit its usage limit.",
-      "switchAccount": "Switch Account",
+      "switchAccount": "Switch account",
       "accounts": "Accounts",
       "accountUnavailable": "This chat cannot move to another account. Hand it off to another agent instead.",
-      "autoContinueCancelFailed": "Couldn't cancel automatic continuation. Try again.",
-      "autoContinueCancel": "Don't continue",
-      "statusResetAt": "Reset at {{time}}",
-      "statusResetsAt": "Resets at {{time}}",
-      "statusContinuesShortly": "Orca continues shortly",
-      "statusContinuesThen": "Orca continues then",
-      "statusWontContinue": "Orca won't continue automatically"
+      "title": "Usage limit",
+      "titleSession": "Session limit",
+      "titleWeekly": "Weekly limit",
+      "titleWeeklyModel": "Weekly model limit",
+      "titleCredits": "Extra usage limit",
+      "metaReset": "Reset",
+      "metaResets": "Resets {{time}}",
+      "metaLimitedAccount": "{{account}} · {{time}}",
+      "autoContinue": "Auto-continue",
+      "autoContinueAt": "Auto-continue at {{time}}",
+      "autoContinueFailed": "Couldn't change auto-continue. Try again."
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Waiting for terminal…"
@@ -7697,6 +7711,7 @@
         "copyLink": "Copy link",
         "copyPath": "Copy path",
         "fileOutside": "{{path}} isn't in this bot's folder",
+        "fileInOtherWorkspace": "{{path}} isn't in this bot's folder. Open it from its workspace's Files.",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
         "watchingPr": "Watching PR #{{number}}"
