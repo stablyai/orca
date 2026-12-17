@@ -249,12 +249,18 @@ export function registerSshTargetCrudHandlers(handle: RegisterSshRequest): void 
   // Prefill the add-host form without importing targets; bulk sync belongs to Settings.
   handle('ssh:listConfigHosts', async (args?: SshConfigHostListArgs) => {
     const store = getSshTargetRegistryStore()!
-    // Only conflict recovery waits for route flags. Normal picker searches stay responsive.
-    let snapshot = store.currentSshRouteSnapshot()
-    if (args?.waitForRoutes && !snapshot) {
-      await store.refreshSshRouteSnapshot().catch(() => {})
-      snapshot = store.currentSshRouteSnapshot()
-    } else if (args?.refresh === true || !snapshot) {
+    let snapshot = args?.routes === 'skip' ? null : store.currentSshRouteSnapshot()
+    if (args?.routes === 'wait') {
+      // A successful probe can already be stale. Retry once, then fall back to aliases.
+      for (let attempt = 0; !snapshot && attempt < 2; attempt++) {
+        try {
+          await store.refreshSshRouteSnapshot()
+        } catch {
+          break
+        }
+        snapshot = store.currentSshRouteSnapshot()
+      }
+    } else if (args?.routes !== 'skip' && (args?.refresh || !snapshot)) {
       void store.refreshSshRouteSnapshot().catch(() => {})
     }
     return listUserSshConfigHostSummaries(

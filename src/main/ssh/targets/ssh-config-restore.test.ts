@@ -344,3 +344,24 @@ it('leaves a restore for the next requester when its window closes during the re
   })
   await next.refreshSshRouteSnapshot()
 })
+
+it('reports a manual conversion only to the import that raced it', async () => {
+  const targets = new SshConnectionStore(createProfile())
+  const initial = targets.addTarget({
+    label: 'alpha',
+    configHost: 'alpha',
+    host: '127.0.0.1',
+    port: 22,
+    username: 'fixture',
+    source: 'ssh-config'
+  })
+  const text = 'Host alpha\n HostName 127.0.0.2'
+  const held = holdFirstRead(text, text)
+  const pending = targets.importFromSshConfig()
+  await held.started
+  targets.updateTarget(initial.id, { source: 'manual', host: '127.0.0.3' })
+  held.resume()
+  expect(await pending).toMatchObject({ targets: [], skippedConflicts: 1 })
+  expect(await targets.importFromSshConfig()).toMatchObject({ targets: [], skippedConflicts: 0 })
+  expect(targets.getTarget(initial.id)).toMatchObject({ source: 'manual', host: '127.0.0.3' })
+})

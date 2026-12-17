@@ -63,7 +63,7 @@ export function AddRemoteHostDialog({
   const [isSaving, setIsSaving] = useState(false)
   const configSearchGeneration = useRef(0)
   const configSearchQuery = useRef('')
-  const recoveringRoutes = useRef(false)
+  const recoveringRoutes = useRef<symbol | null>(null)
   const configResolveGeneration = useRef(0)
   const parsedServerLink = useMemo(() => parseHostAccessLink(pairingCode), [pairingCode])
   const serverFormCanSubmit =
@@ -92,7 +92,7 @@ export function AddRemoteHostDialog({
     setNewConfigHostCount(0)
     setConfigHostMatchesTruncated(false)
     setConfigHostsError(null)
-    recoveringRoutes.current = false
+    recoveringRoutes.current = null
     configSearchGeneration.current++
     setIsLoadingConfigHosts(false)
     configSearchQuery.current = ''
@@ -140,23 +140,33 @@ export function AddRemoteHostDialog({
     query = '',
     options?: { refresh?: boolean; waitForRoutes?: boolean }
   ) => {
-    if (options?.waitForRoutes) {
-      recoveringRoutes.current = true
+    const recovery = options?.waitForRoutes ? Symbol() : null
+    if (recovery) {
+      recoveringRoutes.current = recovery
+      void loadSshConfigHosts(query, { refresh: true })
     }
     configSearchQuery.current = query
-    const generation = configSearchGeneration.current + 1
-    configSearchGeneration.current = generation
+    const generation = recovery ? configSearchGeneration.current : ++configSearchGeneration.current
     setIsLoadingConfigHosts(true)
     setConfigHostsError(null)
     const result = await loadSshConfigHostsForPicker(window.api.ssh, {
       query,
-      ...options,
-      ...(recoveringRoutes.current ? { refresh: true, waitForRoutes: true } : {})
+      refresh: options?.refresh,
+      routes: recovery ? 'wait' : recoveringRoutes.current ? 'skip' : undefined
     })
-    if (generation !== configSearchGeneration.current) {
+    if (recovery) {
+      if (recoveringRoutes.current !== recovery) {
+        return
+      }
+      recoveringRoutes.current = null
+      if (generation !== configSearchGeneration.current) {
+        await loadSshConfigHosts(configSearchQuery.current)
+        return
+      }
+      configSearchGeneration.current++
+    } else if (generation !== configSearchGeneration.current) {
       return
     }
-    recoveringRoutes.current = false
     if (result.ok) {
       setConfigHosts(result.result.hosts)
       setConfigHostCount(result.result.totalHostCount)
@@ -176,7 +186,7 @@ export function AddRemoteHostDialog({
   }
 
   const leaveSshConfigPicker = () => {
-    recoveringRoutes.current = false
+    recoveringRoutes.current = null
     configSearchGeneration.current++
     invalidatePendingConfigResolve()
     setSshView('form')

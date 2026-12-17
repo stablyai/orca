@@ -307,9 +307,10 @@ export class SshConnectionStore {
       reclaimSshConfigAliases(this.store, restoredAliases)
     }
     const readoptions: SshRepoReadoption[] = []
-    const { candidates, syncableByAlias } = planSshConfigImport(this.store, config.hosts)
+    const plan = planSshConfigImport(this.store, config.hosts, originalTargets)
+    const { candidates, syncableByAlias } = plan
     const changed: SshTarget[] = []
-    let skippedConflicts = 0
+    let skippedConflicts = plan.skippedConflicts
 
     for (const { alias, candidate } of candidates) {
       const existing = syncableByAlias.get(alias)
