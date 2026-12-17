@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { editorModelSiblingTabs } from './editor-code-view-tab'
 import type { FileWriteResult } from '../../../../../../shared/file-write/file-write-disk-precondition'
 import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -10,6 +10,8 @@ import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-rout
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import { grantRestoredHostFile } from '../../file-ownership/restored-host-file-grant'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+
+export { editorModelSiblingTabs }
 
 /** Only overwrite grants disk-conflict consent; convert grants non-UTF-8 conversion consent. Other explicit saves remain guarded. */
 export type EditorSaveTrigger = 'autosave' | 'user' | 'convert' | 'restart' | 'overwrite'
@@ -21,13 +23,6 @@ export const EDITOR_STALE_SAVE_MESSAGE =
   'This file changed on disk since your edits. Use the banner to compare, reload, or overwrite.'
 
 export const EDITOR_NOT_UTF8_SAVE_MESSAGE = "This file isn't UTF-8 text, so it wasn't saved."
-
-export function editorModelSiblingTabs(state: AppState, file: OpenFile): OpenFile[] {
-  const viewIds = new Set(editorBufferSiblingViewIds(state, file.id))
-  viewIds.add(file.id)
-  const views = state.openFiles.filter((tab) => viewIds.has(tab.id))
-  return views.some((tab) => tab.id === file.id) ? views : [file, ...views]
-}
 
 /** Require a known baseline or explicit overwrite; older hosts fall back to client compare-before-write. */
 export type EditorSavePrecondition =

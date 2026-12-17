@@ -297,7 +297,7 @@ export function createCloseFileAction(
 
         // Eagerly created empty untitled paths are bindable placeholders; delete them after close to avoid disk clutter.
         if (shouldDeleteFromDisk && preClose && typeof window !== 'undefined') {
-          void deleteUntouchedUntitledFile(get, preClose)
+          deleteUntouchedUntitledFile(get, preClose)
         }
       }
 

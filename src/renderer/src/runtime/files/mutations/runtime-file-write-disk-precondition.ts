@@ -74,29 +74,27 @@ export async function writeRemoteFileIfUnchanged(
   // Why once per save: a retry may follow a reconnect, never a re-pair to another host.
   const pairing = captureRuntimeTargetPairing(
     context.target,
-    context.expectedEnvironmentPairingRevision
+    context.expectedEnvironmentPairingRevision,
+    beforeSend
   )
-  const assertCurrent = (): void => {
-    pairing.assertCurrent()
-    beforeSend?.()
-  }
   pairing.assertCurrent()
   const readDisk: ReadDisk = async () => {
     const { readWorktreeFileContent } = await loadChunkWithRetry(
       () => import('../reads/runtime-file-read-client'),
-      { reloadKey: 'remote-save-disk-read', canRecover: pairing.isCurrent }
-    )
+      { reloadKey: 'remote-save-disk-read', canRecover: () => false }
+    ).catch((cause: unknown) => {
+      // A missing module must never satisfy a missing-file precondition.
+      throw new Error('Could not load the disk reader for this save.', { cause })
+    })
     pairing.assertCurrent()
-    return readWorktreeFileContent(
-      { ...context, expectedEnvironmentPairingRevision: pairing.revision },
-      filePath,
-      assertCurrent
-    )
+    const current = await readWorktreeFileContent({ ...context, target: pairing.target }, filePath)
+    pairing.assertCurrent()
+    return current
   }
   const attempt = async (): Promise<FileWriteResult> =>
     parseFileWriteResult(
       await callRuntimeFileMutationWithCapabilities<unknown>(
-        context.target,
+        pairing.target,
         'files.write',
         async (capabilities) => {
           if (hostEnforcesPrecondition(capabilities, precondition)) {
@@ -125,8 +123,7 @@ export async function writeRemoteFileIfUnchanged(
             : { params }
         },
         15_000,
-        pairing.revision,
-        assertCurrent
+        pairing.revision
       )
     )
   try {

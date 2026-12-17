@@ -29,6 +29,7 @@ import {
 import { BotItemsLoading } from './items/BotItemsLoading'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
+import { BotItemRoomContext } from './items/bot-item-link-context'
 import { BotItemOwnerCheck } from './items/use-bot-item-view'
 import { useGroupItemOwnerCheck, type GroupItemOwner } from './bot-group-items-scope'
 import { useBotItemOpenRequest } from './items/bot-item-open'
@@ -319,15 +320,17 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       {merged.readers}
       {walk.uid && openBot ? (
         <BotItemOwnerCheck value={checkOwner}>
-          <BotItemPane
-            bot={openBot}
-            uid={walk.uid}
-            listed={listed ? merged.shown.find((item) => item.uid === walk.uid) : undefined}
-            walk={walk}
-            offline={merged.offline}
-            onBack={back}
-            named
-          />
+          <BotItemRoomContext value={group}>
+            <BotItemPane
+              bot={openBot}
+              uid={walk.uid}
+              listed={listed ? merged.shown.find((item) => item.uid === walk.uid) : undefined}
+              walk={walk}
+              offline={merged.offline}
+              onBack={back}
+              named
+            />
+          </BotItemRoomContext>
         </BotItemOwnerCheck>
       ) : (
         <div

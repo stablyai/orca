@@ -10,23 +10,33 @@ import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identi
 import type { MarkdownDocument } from '../../shared/file-listing/file-document'
 import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
 import {
-  registerAppRestartHandlers,
-  type AppRestartOptions
-} from './renderer-requests/app-restart-handlers'
-import {
   announceRuntimeRelaunch,
   relaunchApp,
-  runBeforeRelaunchCleanup
+  runBeforeRelaunchCleanup,
+  scheduleAppRelaunchExit,
+  setBeforeRelaunchHook
 } from '../startup/quit/app-relaunch'
-import { quitProcess } from '../startup/quit/process-quit-request'
+import {
+  isInstalledBundleReplaced,
+  recordLaunchBundleIdentity
+} from '../startup/quit/installed-bundle-replacement'
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
 import { resolveSenderWindow } from '../window/app-window-routing'
 import { isFullTrustUIRenderer } from './ui'
 import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
+import {
+  isOrcaAppWindowRenderer,
+  routeAppRestartRequest
+} from './renderer-requests/app-restart-request'
+import { quitProcess } from '../startup/quit/process-quit-request'
 import type { Store } from '../persistence/loading-store/store'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
 import { reportUnreadDockBadgeCount } from '../dock/unread-dock-badge-coordinator'
-import { inspectSystemTrayForQA, rebuildSystemTrayMenu } from '../tray/system-tray'
+import {
+  destroySystemTray,
+  inspectSystemTrayForQA,
+  rebuildSystemTrayMenu
+} from '../tray/system-tray'
 import { registerMacSymbolicHotkeysProbeHandler } from './keyboard/macos-symbolic-hotkeys-probe'
 import { registerRendererShutdownCheckpointHandler } from './renderer-shutdown-checkpoint'
 import type { RendererShutdownCheckpointService } from '../core-desktop/renderer-shutdown-checkpoint-service'
@@ -34,8 +44,12 @@ import { registerMacKeyboardLayoutChangeNotifications } from './keyboard/macos-k
 import { isProfileStateSaveDelayed } from '../startup/profile-startup/profile-state-save-delay'
 import { readCommandStdout } from './keyboard/macos-keyboard-input-source'
 
-type RegisterAppHandlersOptions = AppRestartOptions & {
+type RegisterAppHandlersOptions = {
   rendererCheckpoint: RendererShutdownCheckpointService
+  onBeforeRelaunch?: () => void | Promise<void>
+  onRelaunchCommitted?: () => void
+  /** Only for app:relaunch, whose app.exit(0) is committed and skips will-quit. */
+  onBeforeRelaunchExit?: () => void | Promise<void>
   /** Ordinary user quit, the same path as the app menu and tray Quit. */
   onQuit?: () => void
 }
@@ -121,7 +135,8 @@ function resolveDevFeatureWallAssetDir(): string {
 }
 
 export function registerAppHandlers(store: Store, options: RegisterAppHandlersOptions): void {
-  registerAppRestartHandlers(store, options)
+  setBeforeRelaunchHook(options.onBeforeRelaunch)
+  recordLaunchBundleIdentity()
   if (process.env.ORCA_E2E_MENU_BAR === '1' && process.env.ORCA_E2E_USER_DATA_DIR) {
     ipcMain.handle('e2e:menuBar', (event, command: unknown) => {
       if (
@@ -253,7 +268,37 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     }
   })
 
+  ipcMain.handle('app:relaunch', async () => {
+    // Register first: a failure rejects the renderer before cleanup closes anything.
+    relaunchApp('renderer-request')
+    // Delay teardown so the renderer can paint Restarting after cleanup.
+    await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
+    await announceRuntimeRelaunch()
+    await runBeforeRelaunchCleanup(options.onBeforeRelaunchExit)
+    scheduleAppRelaunchExit(store, () => {
+      // app.exit skips both quit hooks.
+      options.onRelaunchCommitted?.()
+      destroySystemTray()
+    })
+  })
+
+  ipcMain.handle(
+    'app:isInstalledBundleReplaced',
+    (event) => isOrcaAppWindowRenderer(event.sender) && isInstalledBundleReplaced()
+  )
+
   ipcMain.handle('app:quit', (event) => handleAppQuitRequest(event, () => options.onQuit?.()))
+
+  ipcMain.handle('app:restart', async (event) => {
+    if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
+      return
+    }
+    relaunchApp('admin-restart')
+    await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
+    await announceRuntimeRelaunch()
+    // Normal quit flushes daemon checkpoints and telemetry.
+    setTimeout(quitProcess, 150)
+  })
 
   ipcMain.handle('app:restartAsAdministrator', async () => {
     const { prepareWindowsAdministratorRestart } =

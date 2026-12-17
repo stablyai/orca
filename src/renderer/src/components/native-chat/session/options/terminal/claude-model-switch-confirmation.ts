@@ -2,11 +2,6 @@ import { subscribeToPtyData } from '../../../../terminal-pane/pty-transport/deli
 import { isRemoteRuntimePtyId } from '../../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { subscribeToRuntimeTerminalData } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
-import {
-  captureRuntimePtyPairing,
-  type RuntimePtyPairing
-} from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
-import { isRuntimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { NATIVE_CHAT_SUBMIT } from '../../../../../../../shared/native-chat/input/composer/native-chat-paste-bytes'
 import { stripScrollbackAnsi } from '../../terminal/assembly/native-chat-scrape-fallback'
 import type { ClaudeModelSwitchOutcome } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-dispatch'
@@ -70,7 +65,6 @@ function subscribeToClaudeModelSwitchData(args: {
   ptyId: string
   subscribeToData?: SubscribeToData
   watcher: (data: string) => void
-  signal: AbortSignal
 }): Promise<() => void> | (() => void) {
   if (args.subscribeToData) {
     return args.subscribeToData(args.watcher)
@@ -80,7 +74,7 @@ function subscribeToClaudeModelSwitchData(args: {
       args.ptyId,
       `desktop:native-chat-model-switch:${args.ptyId}`,
       args.watcher,
-      { startAtLiveTail: true, signal: args.signal }
+      { startAtLiveTail: true }
     )
   }
   return subscribeToPtyData(args.ptyId, args.watcher)
@@ -89,12 +83,10 @@ function subscribeToClaudeModelSwitchData(args: {
 export function createClaudeModelSwitchConfirmationObserver(args: {
   ptyId: string
   expectedModelLabel: string | null
-  pairing?: RuntimePtyPairing
   subscribeToData?: SubscribeToData
   submitConfirmation?: () => boolean | void
   timeoutMs?: number
 }): ClaudeModelSwitchConfirmationObserver {
-  const controller = new AbortController()
   let armed = false
   let settled = false
   let confirmationSubmitted = false
@@ -102,9 +94,12 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
   let timeout: ReturnType<typeof setTimeout> | null = null
   let unsubscribe: (() => void) | null = null
   let resolveResult!: (outcome: ClaudeModelSwitchOutcome) => void
-  const { pairing = captureRuntimePtyPairing(args.ptyId) } = args
+  let resolveReady!: () => void
   const result = new Promise<ClaudeModelSwitchOutcome>((resolve) => {
     resolveResult = resolve
+  })
+  const ready = new Promise<void>((resolve) => {
+    resolveReady = resolve
   })
 
   const finish = (outcome: ClaudeModelSwitchOutcome): void => {
@@ -112,7 +107,6 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
       return
     }
     settled = true
-    controller.abort()
     if (timeout !== null) {
       clearTimeout(timeout)
       timeout = null
@@ -133,10 +127,6 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
     if (!armed || settled) {
       return
     }
-    if (pairing?.isCurrent() === false) {
-      finish('unknown')
-      return
-    }
     observed = `${observed}${data}`.slice(-MAX_OBSERVED_BYTES)
     if (args.expectedModelLabel && hasClaudeModelSwitchSuccess(observed, args.expectedModelLabel)) {
       finish('applied')
@@ -152,13 +142,7 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
         // The picker already authorizes switching; this exact warning defaults to Yes and needs one Enter.
         const accepted = args.submitConfirmation
           ? args.submitConfirmation() !== false
-          : sendRuntimePtyInput(
-              args.ptyId,
-              NATIVE_CHAT_SUBMIT,
-              'driving',
-              pairing,
-              controller.signal
-            )
+          : sendRuntimePtyInput(args.ptyId, NATIVE_CHAT_SUBMIT, 'driving')
         if (!accepted) {
           finish('unknown')
           return
@@ -170,31 +154,29 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
     }
   }
 
-  const subscribe = async (): Promise<void> => {
-    try {
-      const dispose = await subscribeToClaudeModelSwitchData({
-        signal: controller.signal,
-        ptyId: args.ptyId,
-        subscribeToData: args.subscribeToData,
-        watcher: observeData
+  try {
+    const subscription = subscribeToClaudeModelSwitchData({
+      ptyId: args.ptyId,
+      subscribeToData: args.subscribeToData,
+      watcher: observeData
+    })
+    void Promise.resolve(subscription)
+      .then((dispose) => {
+        if (settled) {
+          dispose()
+        } else {
+          unsubscribe = dispose
+        }
       })
-      if (settled) {
-        dispose()
-      } else {
-        unsubscribe = dispose
-      }
-      pairing?.assertCurrent()
-    } catch (error) {
-      finish('unknown')
-      if (isRuntimeEnvironmentPairingChangedError(error)) {
-        throw error
-      }
-      pairing?.assertCurrent()
-    }
+      .catch(() => finish('unknown'))
+      .finally(resolveReady)
+  } catch {
+    finish('unknown')
+    resolveReady()
   }
 
   return {
-    ready: subscribe(),
+    ready,
     result,
     arm: () => {
       if (settled || armed) {

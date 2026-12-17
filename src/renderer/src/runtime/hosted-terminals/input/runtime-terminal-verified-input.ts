@@ -1,6 +1,3 @@
-import type { TerminalChatWrite } from '../../../../../shared/terminal/input/terminal-ordered-input'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { TerminalInputKind } from '../../../../../shared/terminal/input/terminal-input-kind'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
@@ -8,8 +5,7 @@ import { isTerminalInputTooLargeWithDeferredMeasurement } from '../../../../../s
 import { readTerminalSendAcknowledgment } from '../../../../../shared/terminal/pty/lifecycle/terminal-send-acknowledgment'
 import { classifyTerminalProcessInspectionFailure } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { isRuntimeEnvironmentPairingChangedError } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
-import { captureRuntimePtyPairing } from '../identity/runtime-pty-pairing'
+import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
 import {
   isOwnershipReleaseHeld,
@@ -28,14 +24,7 @@ export async function sendRuntimePtyInputVerified(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options?: {
-    requireWriteSettlement?: true
-    requireStartupDialog?: string
-    admissionSignal?: AbortSignal
-    chatWriteForStatus?: (status: RuntimeStatus | null) => TerminalChatWrite | undefined
-  },
-  pairing = captureRuntimePtyPairing(ptyId),
-  beforeSend?: () => void
+  options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
 ): Promise<boolean> {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (typeof tooLarge === 'boolean' ? tooLarge : await tooLarge) {
@@ -45,87 +34,74 @@ export async function sendRuntimePtyInputVerified(
     // Native chat controls and other runtime writes are user input too; they hold atlas rebuilds like typing.
     noteTerminalWebglAtlasTyping()
   }
-  const { requireWriteSettlement, requireStartupDialog, admissionSignal, chatWriteForStatus } =
-    options ?? {}
-  if (!pairing) {
-    admissionSignal?.throwIfAborted()
-    beforeSend?.()
-    // A held segment cannot carry a startup dialog's screen guard.
-    const held = requireStartupDialog === undefined && isOwnershipReleaseHeld(ptyId)
-    if (!held && isPtyDetachedFromWindow(ptyId)) {
+  const owner = getRemoteRuntimePtyOwner(ptyId)
+  if (!owner) {
+    if (!options?.requireWriteSettlement && isOwnershipReleaseHeld(ptyId)) {
+      const accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
+      if (accepted) {
+        recordRuntimeTerminalInputForPtyId(ptyId)
+      }
+      return accepted
+    }
+    if (isPtyDetachedFromWindow(ptyId)) {
       return false
     }
-    let accepted = held
-      ? await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
-      : await window.api.pty.writeAccepted(
-          ptyId,
-          data,
-          inputKind,
-          requireWriteSettlement ? { requireWriteSettlement, requireStartupDialog } : undefined
-        )
-    // Only ordinary input may use the legacy SSH fallback after a refusal.
-    if (!accepted && !held && !requireWriteSettlement && !isPtyDetachedFromWindow(ptyId)) {
-      admissionSignal?.throwIfAborted()
-      beforeSend?.()
-      if (isOwnershipReleaseHeld(ptyId)) {
-        accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
-      } else {
-        window.api.pty.write(ptyId, data, inputKind)
-        accepted = true
+    if (options?.requireWriteSettlement) {
+      // Why: an answer that dismisses its card must not fall back to an unacknowledged write.
+      const accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind, options)
+      if (accepted) {
+        recordRuntimeTerminalInputForPtyId(ptyId)
       }
+      return accepted
     }
-    if (accepted) {
+    const accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind)
+    if (!accepted) {
+      // Never fall back to a dropped fire-and-forget write once this window detached from the PTY.
+      if (isPtyDetachedFromWindow(ptyId)) {
+        return false
+      }
+      if (isOwnershipReleaseHeld(ptyId)) {
+        const heldAccepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
+        if (heldAccepted) {
+          recordRuntimeTerminalInputForPtyId(ptyId)
+        }
+        return heldAccepted
+      }
+      window.api.pty.write(ptyId, data, inputKind)
+      // SSH/local fallback writes are fire-and-forget; boolean advances UX while hook telemetry proves actual turns.
       recordRuntimeTerminalInputForPtyId(ptyId)
+      return true
     }
+    recordRuntimeTerminalInputForPtyId(ptyId)
     return accepted
   }
 
-  const { target, terminal } = pairing
+  const { target, terminal } = owner
   try {
-    const params = {
-      terminal,
-      text: data,
-      client: DESKTOP_RUNTIME_CLIENT,
-      ...(requireWriteSettlement ? { requireWriteSettlement } : {}),
-      ...(requireStartupDialog !== undefined ? { requireStartupDialog } : {})
-    }
     const result = await callRuntimeRpc<{ send: RuntimeTerminalSend }>(
       target,
       'terminal.send',
-      params,
       {
-        admissionSignal,
-        paramsForStatus: (status) => {
-          pairing.assertCurrent(status?.runtimeId ?? null)
-          const chatWrite = chatWriteForStatus?.(status)
-          return chatWrite ? { ...params, chatWrite } : params
-        },
-        timeoutMs: 15_000,
-        expectedEnvironmentPairingRevision: pairing.revision,
-        beforeSend: () => {
-          pairing.assertCurrent()
-          beforeSend?.()
-        }
-      }
+        terminal,
+        text: data,
+        client: DESKTOP_RUNTIME_CLIENT,
+        ...(options?.requireWriteSettlement ? { requireWriteSettlement: true } : {}),
+        ...(options?.requireStartupDialog !== undefined
+          ? { requireStartupDialog: options.requireStartupDialog }
+          : {})
+      },
+      { timeoutMs: 15_000 }
     )
     if (result.send.accepted === true) {
       recordRuntimeTerminalInputForPtyId(ptyId)
     }
     const acknowledgment = readTerminalSendAcknowledgment(result)
-    if (
-      acknowledgment === 'unverifiable' ||
-      (acknowledgment === 'refused' && result.send.bytesWritten > 0)
-    ) {
+    if (acknowledgment === 'unverifiable') {
       throw new Error('PTY write acknowledgment unavailable')
     }
     return acknowledgment === 'accepted'
   } catch (error) {
-    if (
-      (error instanceof RuntimeRpcCallError &&
-        (error.code === 'terminal_not_writable' || error.code === 'runtime_environment_changed')) ||
-      isRuntimeEnvironmentPairingChangedError(error) ||
-      classifyTerminalProcessInspectionFailure(error) === 'terminal_gone'
-    ) {
+    if (classifyTerminalProcessInspectionFailure(error) === 'terminal_gone') {
       return false
     }
     throw error
@@ -144,8 +120,7 @@ export async function sendRuntimePtyInputBatchVerified(
   if (inputKind === 'driving') {
     noteTerminalWebglAtlasTyping()
   }
-  const pairing = captureRuntimePtyPairing(ptyId)
-  if (!pairing && isOwnershipReleaseHeld(ptyId)) {
+  if (!getRemoteRuntimePtyOwner(ptyId) && isOwnershipReleaseHeld(ptyId)) {
     const accepted = await writeAcceptedPtyBatchOrHoldDuringRelease(ptyId, chunks, inputKind)
     if (accepted) {
       recordRuntimeTerminalInputForPtyId(ptyId)
@@ -153,7 +128,7 @@ export async function sendRuntimePtyInputBatchVerified(
     return accepted
   }
   for (const chunk of chunks) {
-    if (!(await sendRuntimePtyInputVerified(ptyId, chunk, inputKind, undefined, pairing))) {
+    if (!(await sendRuntimePtyInputVerified(ptyId, chunk, inputKind))) {
       return false
     }
   }

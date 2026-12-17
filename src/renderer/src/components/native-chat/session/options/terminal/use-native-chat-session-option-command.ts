@@ -2,10 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { emitNativeChatMessageSent } from '@/components/native-chat/telemetry/native-chat-telemetry'
 import {
-  captureRuntimePtyPairing,
-  type RuntimePtyPairing
-} from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
-import {
   nativeChatComposerTargetIsRemote,
   type NativeChatResolvedTarget
 } from '../../../composer/submit/native-chat-composer-target'
@@ -69,7 +65,6 @@ export function useNativeChatSessionOptionCommand(args: {
           )
         )
       }
-      const pairing = captureRuntimePtyPairing(target.ptyId)
       onSubmitted?.()
       const sendController = new AbortController()
       activeSendsRef.current.add(sendController)
@@ -79,7 +74,6 @@ export function useNativeChatSessionOptionCommand(args: {
         // Drain delayed chat Enter/Ctrl+U before observing so they cannot answer the model dialog or hide confirmation markers.
         cancelNativeChatPtySends(target.ptyId)
         await waitForNativeChatPtyIdle(target.ptyId)
-        pairing?.assertCurrent()
         if (!mountedRef.current || sendController.signal.aborted) {
           throw new Error(
             translate(
@@ -93,12 +87,10 @@ export function useNativeChatSessionOptionCommand(args: {
         if (detectClaudeConfirmation) {
           observer = createClaudeModelSwitchConfirmationObserver({
             ptyId: target.ptyId,
-            pairing,
             expectedModelLabel: options?.expectedChoiceLabel ?? null
           })
           activeObserversRef.current.add(observer)
           await observer.ready
-          pairing?.assertCurrent()
           if (!mountedRef.current || sendController.signal.aborted) {
             throw new Error(
               translate(
@@ -112,13 +104,12 @@ export function useNativeChatSessionOptionCommand(args: {
         }
         const accepted =
           agent === 'codex'
-            ? await typeNativeChatCommand(target.ptyId, command, sendController.signal, pairing)
+            ? await typeNativeChatCommand(target.ptyId, command, sendController.signal)
             : await sendNativeChatCommandAsMessage(
                 target.ptyId,
                 command,
                 sendController.signal,
-                readTerminalDraft,
-                pairing
+                readTerminalDraft
               )
         if (!accepted) {
           throw new Error(
@@ -157,14 +148,12 @@ async function sendNativeChatCommandAsMessage(
   ptyId: string,
   command: string,
   signal: AbortSignal,
-  readTerminalDraft: (() => string | null) | undefined,
-  pairing: RuntimePtyPairing
+  readTerminalDraft: (() => string | null) | undefined
 ): Promise<boolean> {
   const handle = sendNativeChatMessage(ptyId, command, {
     ...resolveNativeChatInputLineSend(() => readTerminalDraft?.() ?? null),
-    pairing,
     // Selects the acknowledged writer that chat messages use; the outcome carries the result.
-    observeWrites: true
+    onWriteRejected: () => {}
   })
   const abort = (): void => handle.cancel()
   signal.addEventListener('abort', abort, { once: true })

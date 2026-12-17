@@ -1,8 +1,5 @@
 import { getTerminalInputByteLength, TERMINAL_INPUT_MAX_BYTES } from './terminal-input'
 
-export const TERMINAL_CHAT_WRITE_CAPABILITY = 'terminal.chat-write.v1'
-export type TerminalChatWrite = { id: string; after?: string; delayMs: number }
-
 export const TERMINAL_ORDERED_INPUT_CAPABILITY = 'terminal.ordered-input.v1'
 export const TERMINAL_ORDERED_INPUT_WINDOW = 8
 export const TERMINAL_ORDERED_INPUT_MAX_WAITERS = 128

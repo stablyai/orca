@@ -1,3 +1,4 @@
+import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
@@ -44,4 +45,11 @@ export function isCodeViewTab(
       ? stored
       : getDefaultMarkdownViewMode(target, state.settings?.markdownDefaultViewMode)
   return views.length === 0 || view === 'source'
+}
+
+export function editorModelSiblingTabs(state: AppState, file: OpenFile): OpenFile[] {
+  const viewIds = new Set(editorBufferSiblingViewIds(state, file.id))
+  viewIds.add(file.id)
+  const views = state.openFiles.filter((tab) => viewIds.has(tab.id))
+  return views.some((tab) => tab.id === file.id) ? views : [file, ...views]
 }

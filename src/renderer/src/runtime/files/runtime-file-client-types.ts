@@ -31,8 +31,6 @@ export type RuntimeFileReadArgs = {
   terminalArtifactGrantId?: string
   /** Pairing that issued the grant; a same-id re-pair must not answer for it. */
   expectedEnvironmentPairingRevision?: number
-  /** Original registration guard, checked after compatibility and before each remote read. */
-  beforeSend?: () => void
   /** Set by readers that render the bytes: page a remote PDF/image too large for one reply. */
   pageOversizedBinary?: boolean
   /** A user act (open, expand, Retry); may start a stopped WSL distro. Local reads only. */

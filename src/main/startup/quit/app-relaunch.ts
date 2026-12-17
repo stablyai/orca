@@ -24,13 +24,9 @@ export async function restartApp(reason: AppRelaunchReason): Promise<void> {
   await quitForRegisteredRelaunch()
 }
 
-export function runRegisteredRelaunchCleanup(): Promise<void> {
-  return runBeforeRelaunchCleanup(beforeRelaunchHook)
-}
-
 /** Second half of restartApp, for callers that registered their relaunch already. */
 export async function quitForRegisteredRelaunch(): Promise<void> {
-  await runRegisteredRelaunchCleanup()
+  await runBeforeRelaunchCleanup(beforeRelaunchHook)
   await announceRuntimeRelaunch()
   // Normal quit flushes daemon checkpoints and telemetry.
   setTimeout(quitProcess, 150)
@@ -116,8 +112,8 @@ function defaultRelaunchOptions(): Electron.RelaunchOptions | undefined {
 }
 
 /** Same-profile relaunches only: CLI callers in surviving terminals then wait instead of reopening Orca. */
-export function announceRuntimeRelaunch() {
-  return writeRuntimeRestartMarker(getCanonicalUserDataPath(), 'relaunch')
+export async function announceRuntimeRelaunch(): Promise<void> {
+  await writeRuntimeRestartMarker(getCanonicalUserDataPath(), 'relaunch')
 }
 
 export async function runBeforeRelaunchCleanup(

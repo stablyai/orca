@@ -4,6 +4,7 @@ import {
   resetAndRefreshAllTerminalWebglAtlases
 } from '@/lib/pane-manager/pane-manager-registry'
 import {
+  createCaptureId,
   persistCorruptEvidence,
   persistHealedReference
 } from './terminal-render-desync-evidence-persistence'
@@ -12,16 +13,14 @@ import {
   measureDivergence,
   missingSetsOverlap,
   reachRenderInternals,
-  releaseRenderDesyncReadback
+  releaseRenderDesyncReadback,
+  type SentinelRendererState
 } from './terminal-render-desync-frame'
+import type { SentinelWeightProbe } from './terminal-render-desync-weight-probe'
 import {
-  buildEvidenceEntry,
-  discardEvidence,
-  evidence,
-  finishEvidenceCapture,
-  isCapturePending,
   MAX_EVIDENCE_ENTRIES,
-  type SentinelEvidence
+  snapshotRenderDesync,
+  type SentinelSnapshot
 } from './terminal-render-desync-snapshot'
 
 /** Opt-in visible WebGL cell/ink comparison detects persistent missing glyphs; capture presented pixels/model/atlas before recovery can erase evidence. Cmd/Ctrl+Shift+click captures unconditionally without recovery, covering ink-present failures such as bold collapse (STA-4042). */
@@ -32,8 +31,25 @@ const SAMPLE_BURST_MS = 10_000
 const PERSISTENT_SAMPLES = 2
 const MIN_TEXT_CELLS = 200
 const MISSING_PCT_THRESHOLD = 8
+
+export type SentinelEvidence = {
+  captureId: string
+  paneKey: string
+  when: number
+  trigger: 'divergence' | 'manual'
+  divergence: { textCells: number; missing: number; missPct: number }
+  paused: boolean
+  rendererState: SentinelRendererState
+  weightProbe: SentinelWeightProbe
+  livePngDataUrl?: string
+  bufferText?: string
+  persistedDirectory?: string
+}
+
 const missingHistoryByPane = new Map<string, Set<number>[]>()
+const pendingPaneKeys = new Set<string>()
 const healedCaptureTimeoutIds = new Set<ReturnType<typeof setTimeout>>()
+const evidence: SentinelEvidence[] = []
 let burstIntervalId: ReturnType<typeof setInterval> | null = null
 let burstTimeoutId: ReturnType<typeof setTimeout> | null = null
 let burstTerminal: unknown = null
@@ -47,7 +63,7 @@ export function sampleRenderDesyncOnce(
 ): void {
   forEachLivePaneForDesyncSentinel((paneKey, pane) => {
     const { terminal } = pane
-    if ((burstTerminal && terminal !== burstTerminal) || isCapturePending(paneKey)) {
+    if ((burstTerminal && terminal !== burstTerminal) || pendingPaneKeys.has(paneKey)) {
       return
     }
     const internals = reachRenderInternals(terminal)
@@ -100,7 +116,9 @@ export function sampleRenderDesyncOnce(
       stopRenderDesyncSampleBurst()
       return
     }
-    const entry = buildEvidenceEntry(paneKey, terminal, internals, divergence, 'divergence')
+    const entry = beginCapture(
+      snapshotRenderDesync(paneKey, terminal, internals, divergence, 'divergence')
+    )
     console.warn(
       `[terminal] render desync detected on pane ${paneKey} ` +
         `(${divergence.missing}/${divergence.textCells} cells, ${divergence.missPct.toFixed(1)}%) — persisting evidence`
@@ -109,8 +127,16 @@ export function sampleRenderDesyncOnce(
   })
 }
 
-export function persistManualRenderDesync(entry: SentinelEvidence): void {
-  const { paneKey } = entry
+export function canCaptureRenderDesync(paneKey: string): boolean {
+  return !pendingPaneKeys.has(paneKey) && evidence.length < MAX_EVIDENCE_ENTRIES
+}
+
+export function persistManualRenderDesync(snapshot: SentinelSnapshot): void {
+  const { paneKey } = snapshot
+  if (!canCaptureRenderDesync(paneKey)) {
+    return
+  }
+  const entry = beginCapture(snapshot)
   recordTerminalWebglDiagnostic('webgl-render-desync-manual-capture', {
     paneKey,
     boldTextCells: entry.weightProbe.boldTextCells,
@@ -122,6 +148,13 @@ export function persistManualRenderDesync(entry: SentinelEvidence): void {
   void persistEntry(entry)
 }
 
+function beginCapture(snapshot: SentinelSnapshot): SentinelEvidence {
+  const entry = { ...snapshot, captureId: createCaptureId(snapshot.paneKey) }
+  pendingPaneKeys.add(entry.paneKey)
+  evidence.push(entry)
+  return entry
+}
+
 async function persistEntry(
   entry: SentinelEvidence,
   recoverCanvas?: HTMLCanvasElement
@@ -129,18 +162,22 @@ async function persistEntry(
   const directory = await persistCorruptEvidence(entry)
   if (directory == null) {
     // Failed persistence leaves the only evidence on screen; recovery would destroy it.
-    discardEvidence(entry)
+    const entryIndex = evidence.indexOf(entry)
+    if (entryIndex !== -1) {
+      evidence.splice(entryIndex, 1)
+    }
+    pendingPaneKeys.delete(entry.paneKey)
     return
   }
   if (!recoverCanvas) {
-    finishEvidenceCapture(entry.paneKey)
+    pendingPaneKeys.delete(entry.paneKey)
     return
   }
   resetAndRefreshAllTerminalWebglAtlases('render-desync')
   const timeoutId = setTimeout(() => {
     healedCaptureTimeoutIds.delete(timeoutId)
     void persistHealedReference(entry.captureId, recoverCanvas).finally(() =>
-      finishEvidenceCapture(entry.paneKey)
+      pendingPaneKeys.delete(entry.paneKey)
     )
   }, SAMPLE_INTERVAL_MS)
   healedCaptureTimeoutIds.add(timeoutId)

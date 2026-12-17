@@ -1,17 +1,16 @@
-import type { RuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
+import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import { AGENT_TUI_CLEAR_INPUT_MAX } from '../../../../../../../shared/agent-launch/startup/agent-tui-input-clear'
-import type { NativeChatPtySendContext } from './native-chat-pty-send-queue'
 import { readNativeChatInputLine } from './native-chat-paste-landed'
 
 /** Gap after a clear so the agent reads it on its own and the input line can be re-read. */
 export const NATIVE_CHAT_CLEAR_CONFIRM_MS = 140
 
 export type NativeChatSendOptions = {
-  /** Pins delayed clears, body and Enter to the command's original host. */
-  pairing?: RuntimePtyPairing
-  /** Wait for each receipt even if the host supports ordered writes. */
-  observeWrites?: boolean
+  /** The host refused a write; nothing after it was sent. */
+  onWriteRejected?: () => void
+  /** A write's acknowledgment was lost; it may or may not have landed. */
+  onWriteUnconfirmed?: () => void
   /** Request provider acknowledgments for body/submit writes; false includes uncertain acceptance. */
   onDeliverySettled?: (acknowledged: boolean) => void
   /** Bytes that empty the agent's input line. Null refuses an oversized draft; defaults to the bounded maximum clear. */
@@ -20,61 +19,25 @@ export type NativeChatSendOptions = {
   readInputLine?: () => string | null | undefined
 }
 
-type ClearOptions = NativeChatSendOptions & {
-  writeClear?: (bytes: string, beforeSend: () => void) => Promise<boolean>
-}
-
-function writeClear(
-  ptyId: string,
-  options: ClearOptions | undefined,
-  bytes: string,
-  beforeSend: () => void
-): Promise<boolean> {
-  return options?.writeClear
-    ? options.writeClear(bytes, beforeSend)
-    : sendRuntimePtyInputVerified(
-        ptyId,
-        bytes,
-        'driving',
-        { requireWriteSettlement: true },
-        options?.pairing,
-        beforeSend
-      )
-}
-
 /** Clear a cancelled send's own body; the pre-send clear is sized for the old line, not the body. */
-export async function clearUnsubmittedAgentInput(
-  ptyId: string,
-  options: ClearOptions | undefined,
-  beforeClear: () => void
-): Promise<void> {
+export function clearUnsubmittedAgentInput(ptyId: string, options?: NativeChatSendOptions): void {
   if (options?.clearInput === '' || options?.clearInput === null) {
     return
   }
-  try {
-    await writeClear(ptyId, options, AGENT_TUI_CLEAR_INPUT_MAX, beforeClear)
-  } catch {
-    // Cleanup is best effort and must never strand the queue.
-  }
-}
-
-function canSkipNativeChatClear(options?: NativeChatSendOptions): boolean {
-  return (
-    options?.clearInput !== null &&
-    (options?.clearInput === '' || readNativeChatInputLine(options?.readInputLine) === '')
-  )
+  sendRuntimePtyInput(ptyId, AGENT_TUI_CLEAR_INPUT_MAX, 'driving')
 }
 
 /** Clear before body. Agent TUIs take a clear that arrives with the body as pasted text and drop
  *  it, merging the old line into the message, so the body waits until the clear was read alone. */
 export function clearThenWrite(
   ptyId: string,
-  options: ClearOptions | undefined,
-  { delay, beforeSend, trackWrite }: NativeChatPtySendContext,
+  options: NativeChatSendOptions | undefined,
+  delay: (ms: number, fn: () => void) => void,
   writeBody: () => void,
   rejectClear: () => void
 ): void {
   const refuse = (): void => {
+    options?.onWriteRejected?.()
     options?.onDeliverySettled?.(false)
     rejectClear()
   }
@@ -83,16 +46,16 @@ export function clearThenWrite(
     return
   }
   // Nothing typed means nothing to clear; cancellation still clears this send's own body.
-  if (canSkipNativeChatClear(options)) {
+  if (options?.clearInput === '' || readNativeChatInputLine(options?.readInputLine) === '') {
     writeBody()
     return
   }
   // Time the gap from the host's acknowledgment so transport latency cannot rejoin clear and body.
   const clearAlone = (bytes: string, then: () => void): void => {
-    void trackWrite(writeClear(ptyId, options, bytes, beforeSend)).then(
+    void sendRuntimePtyInputVerified(ptyId, bytes, 'driving').then(
       // Through delay so a send cancelled meanwhile stays silent.
       (accepted) => delay(accepted ? NATIVE_CHAT_CLEAR_CONFIRM_MS : 0, accepted ? then : refuse),
-      () => delay(0, refuse)
+      () => delay(NATIVE_CHAT_CLEAR_CONFIRM_MS, then)
     )
   }
   clearAlone(options?.clearInput ?? AGENT_TUI_CLEAR_INPUT_MAX, () => {

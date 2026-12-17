@@ -31,8 +31,7 @@ export function useNativeChatSendLifecycle(
           clearTimeout(cleanupTimer)
         }
         handle.cancel(keepInput)
-        // A dispatched Enter can still have landed. Only its delivery outcome owns this echo.
-        if (pendingId && !handle.outcome) {
+        if (pendingId) {
           onSettled?.(pendingId)
         }
       }

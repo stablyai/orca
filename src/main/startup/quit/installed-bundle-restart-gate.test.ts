@@ -18,10 +18,6 @@ function setup({
       registerRelaunch()
       counts.relaunches += 1
     },
-    restartAfterExit: async (register) => {
-      register()
-      counts.quits += 1
-    },
     quitForRelaunch: () => {
       counts.quits += 1
       return Promise.resolve()
@@ -99,26 +95,4 @@ it('leaves reload recovery in charge when unchanged, quitting meanwhile, or the 
   // Nothing was registered, so a later death may try again.
   await failing.gate.onRendererExit()
   expect(failing.gate.isReloadSuppressed()).toBe(false)
-})
-
-it('keeps a vetoed chunk relaunch registered across a subsequent renderer exit', async () => {
-  const { gate, counts } = setup()
-  await gate.requestRestart(async (register) => register())
-  gate.onQuitAborted()
-  await gate.onRendererExit()
-  expect(counts).toEqual({ relaunches: 1, quits: 0, resumes: 0 })
-})
-
-it('withdraws a pending automatic registration when another quit takes ownership', async () => {
-  let quitting = false
-  const { gate, counts } = setup({ quitting: () => quitting })
-  const cleanup = Promise.withResolvers<void>()
-  const recovery = gate.requestRestart(async (register) => {
-    await cleanup.promise
-    register()
-  })
-  quitting = true
-  cleanup.resolve()
-  await expect(recovery).rejects.toThrow()
-  expect(counts.relaunches).toBe(0)
 })

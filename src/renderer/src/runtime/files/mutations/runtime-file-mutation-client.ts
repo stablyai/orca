@@ -87,7 +87,6 @@ export async function writeRuntimeFile(
       content,
       diskPrecondition,
       () => tooLarge,
-      context.expectedEnvironmentPairingRevision,
       beforeSend
     )
   }
@@ -102,7 +101,7 @@ export async function writeRuntimeFile(
       'files.write',
       params,
       15_000,
-      context.expectedEnvironmentPairingRevision,
+      undefined,
       beforeSend
     )
     return FILE_WRITE_OK
@@ -120,13 +119,11 @@ export async function writeRuntimeFile(
 export async function createRuntimePath(
   context: RuntimeFileOperationArgs,
   path: string,
-  kind: 'file' | 'directory',
-  beforeSend?: () => void
+  kind: 'file' | 'directory'
 ): Promise<void> {
   const remoteArgs = getRemoteFileArgs(context, path)
   if (!remoteArgs) {
     assertLocalFilesystemFallbackAllowed(context)
-    beforeSend?.()
     await (kind === 'directory'
       ? window.api.fs.createDir(
           withSshMutationExpectation(context, { dirPath: path, connectionId: context.connectionId })
@@ -146,9 +143,7 @@ export async function createRuntimePath(
       worktree: remoteArgs.worktreeSelector,
       relativePath: remoteArgs.relativePath
     }),
-    15_000,
-    context.expectedEnvironmentPairingRevision,
-    beforeSend
+    15_000
   )
 }
 
@@ -225,12 +220,11 @@ export async function deleteRuntimePath(
   context: RuntimeFileOperationArgs,
   targetPath: string,
   recursive?: boolean,
-  options?: { permanent?: boolean; beforeSend?: () => void }
+  options?: { permanent?: boolean }
 ): Promise<void> {
   const remoteArgs = getRemoteFileArgs(context, targetPath)
   if (!remoteArgs) {
     assertLocalFilesystemFallbackAllowed(context)
-    options?.beforeSend?.()
     await window.api.fs.deletePath(
       withSshMutationExpectation(context, {
         targetPath,
@@ -249,17 +243,14 @@ export async function deleteRuntimePath(
       relativePath: remoteArgs.relativePath,
       recursive
     }),
-    15_000,
-    context.expectedEnvironmentPairingRevision,
-    options?.beforeSend
+    15_000
   )
 }
 
 export async function deleteRuntimeRelativePath(
   context: RuntimeFileOperationArgs,
   relativePath: string,
-  recursive?: boolean,
-  beforeSend?: () => void
+  recursive?: boolean
 ): Promise<boolean> {
   const target = context.target
   if (
@@ -277,9 +268,7 @@ export async function deleteRuntimeRelativePath(
       relativePath: normalizeRelativePath(relativePath),
       recursive
     }),
-    15_000,
-    context.expectedEnvironmentPairingRevision,
-    beforeSend
+    15_000
   )
   return true
 }

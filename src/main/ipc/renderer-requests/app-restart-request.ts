@@ -14,10 +14,7 @@ export function isOrcaAppWindowRenderer(sender: WebContents): boolean {
  * The main window owns the close guards and unsaved work, so it must prepare any restart itself:
  * a companion or secondary window's request is handed to it. 'restart' means main restarts now.
  */
-export function routeAppRestartRequest(
-  sender: WebContents,
-  chunkRecovery?: { id: string; requesterId: number }
-): 'restart' | 'handed-to-main-window' {
+export function routeAppRestartRequest(sender: WebContents): 'restart' | 'handed-to-main-window' {
   if (!isOrcaAppWindowRenderer(sender)) {
     throw new Error('Unauthorized app restart request')
   }
@@ -28,10 +25,6 @@ export function routeAppRestartRequest(
   if (!mainWindowRenderer) {
     return 'restart'
   }
-  if (chunkRecovery) {
-    mainWindowRenderer.send('app:restartRequested', chunkRecovery)
-  } else {
-    mainWindowRenderer.send('app:restartRequested')
-  }
+  mainWindowRenderer.send('app:restartRequested')
   return 'handed-to-main-window'
 }

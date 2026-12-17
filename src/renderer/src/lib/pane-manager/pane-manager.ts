@@ -65,7 +65,6 @@ import {
   refreshAllPaneTerminals
 } from './pane-manager-layout-sweeps'
 import { collectPaneRenderingDiagnostics } from './terminal-rendering/pane-rendering-diagnostics'
-import { snapshotManualRenderDesync } from '@/components/terminal-pane/render-health/terminal-render-desync-snapshot'
 import { applyPaneLayoutGeometry } from './pane-layout/pane-layout-geometry-apply'
 import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
 import { FIRST_PANE_ID } from '../../../../shared/workspace-layout/pane-key'
@@ -188,16 +187,16 @@ export class PaneManager {
   }
 
   getActivePane(): ManagedPane | null {
-    const pane = this.activePaneId === null ? undefined : this.panes.get(this.activePaneId)
+    if (this.activePaneId === null) {
+      return null
+    }
+    const pane = this.panes.get(this.activePaneId)
     return pane ? toPublicPane(pane) : null
   }
 
   getRenderingDiagnostics(): PaneRenderingDiagnostics[] {
     return collectPaneRenderingDiagnostics(this.panes)
   }
-
-  // Keep synchronous frame capture with the terminal chunk, off the idle renderer's import graph.
-  readonly snapshotManualRenderDesync = snapshotManualRenderDesync
 
   hasWebglRenderer(paneId: number): boolean {
     return this.panes.get(paneId)?.webglAddon != null

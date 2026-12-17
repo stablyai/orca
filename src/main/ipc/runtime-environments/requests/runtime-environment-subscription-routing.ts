@@ -54,8 +54,7 @@ export async function subscribeRuntimeEnvironment(
   signal?: AbortSignal,
   preparation?: ManagedRuntimeCallPreparation,
   /** Relays the stream to the paired machine's own WSL host (relayed-wsl-host-calls.ts). */
-  executionHost?: `runtime:${string}`,
-  expectedPairingRevision?: number
+  executionHost?: `runtime:${string}`
 ): Promise<RemoteRuntimeTransportSubscription> {
   const rawParams = prepareSharedHostOutboundParams(selector, method, params)
   const environment = await resolveManagedRuntimeEnvironment(
@@ -68,14 +67,6 @@ export async function subscribeRuntimeEnvironment(
   throwIfSignalAborted(signal)
   // Loaded only for a relayed stream: every other stream keeps this module's import graph as it was.
   const relayed = executionHost ? await import('../relayed-wsl/relayed-wsl-host-calls') : null
-  // Managed preparation can re-read a replacement machine after document admission.
-  if (
-    expectedPairingRevision !== undefined &&
-    (!isCurrent() ||
-      (environment.pairingRevision ?? environment.createdAt) !== expectedPairingRevision)
-  ) {
-    throw new Error('Runtime environment pairing changed; refresh and try again')
-  }
   const refusal = relayed?.relayedWslHostRefusal(environment.id) ?? null
   if (refusal) {
     throw new RemoteRuntimeClientError(refusal.code, refusal.message)

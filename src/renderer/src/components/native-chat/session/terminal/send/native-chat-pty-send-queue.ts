@@ -13,32 +13,19 @@ export type NativeChatPtySendQueueHandle = {
   settleAfterMs: number
   settled: Promise<void>
   outcome: Promise<NativeChatPtySubmissionOutcome>
+  bodyStarted: () => boolean
+  finished: () => boolean
 }
-
-export type NativeChatPtySendContext = {
-  signal: AbortSignal
-  beforeSend: () => void
-  after?: OrderedSubmit
-  trackWrite: <T>(write: Promise<T>) => Promise<T>
-  delay: (ms: number, fn: () => void) => void
-  markInputAccepted: () => void
-  /** Input belongs to the next prompt as soon as Enter can have landed. */
-  markSubmitDispatched: (submit?: OrderedSubmit) => void
-  markSubmitted: (outcome?: NativeChatPtySubmissionOutcome) => void
-}
-
-type OrderedSubmit = { id: string; runtimeId: string }
 
 export type EnqueueNativeChatPtySendOptions = {
-  /** Clear leftover TUI input only if cancellation follows accepted input but precedes submission. */
-  onCancelUnsubmitted?: (beforeClear: () => void) => void | Promise<void>
-  ordered?: boolean
+  /** Clear leftover TUI input only if cancellation follows start but precedes submission. */
+  onCancelUnsubmitted?: () => void
 }
 
 type PtyQueueState = {
   tail: Promise<void>
-  orderedTail?: Promise<OrderedSubmit | undefined>
   freeAt: number
+  depth: number
   handles: Set<NativeChatPtySendQueueHandle>
 }
 
@@ -47,7 +34,7 @@ const ptyQueues = new Map<string, PtyQueueState>()
 function getOrCreateState(ptyId: string): PtyQueueState {
   let state = ptyQueues.get(ptyId)
   if (!state) {
-    state = { tail: Promise.resolve(), freeAt: Date.now(), handles: new Set() }
+    state = { tail: Promise.resolve(), freeAt: Date.now(), depth: 0, handles: new Set() }
     ptyQueues.set(ptyId, state)
   }
   return state
@@ -75,7 +62,13 @@ export async function waitForNativeChatPtyIdle(ptyId: string): Promise<void> {
 export function enqueueNativeChatPtySend(
   ptyId: string,
   durationMs: number,
-  start: (ctx: NativeChatPtySendContext) => void,
+  start: (ctx: {
+    isCancelled: () => boolean
+    delay: (ms: number, fn: () => void) => void
+    /** Call when Enter (or the terminal write that completes the send) fires. */
+    markWriteStarted: () => void
+    markSubmitted: (outcome?: NativeChatPtySubmissionOutcome) => void
+  }) => void,
   options?: EnqueueNativeChatPtySendOptions
 ): NativeChatPtySendQueueHandle {
   const now = Date.now()
@@ -83,22 +76,34 @@ export function enqueueNativeChatPtySend(
   const waitMs = Math.max(0, state.freeAt - now)
   const settleAfterMs = waitMs + Math.max(0, durationMs)
   state.freeAt = Math.max(now, state.freeAt) + Math.max(0, durationMs)
+  state.depth += 1
 
-  const previous = state.tail
-  const ordered = options?.ordered ? Promise.withResolvers<OrderedSubmit | undefined>() : undefined
-  const controller = new AbortController()
-  const { signal } = controller
-  let preserveInput = false
+  let cancelled = false
+  let bodyStarted = false
   let finished = false
-  let submitDispatched = false
-  let inputAccepted = false
-  const outcome = Promise.withResolvers<NativeChatPtySubmissionOutcome>()
-  const writes: Promise<unknown>[] = []
+  let submitted = false
+  let writeStarted = false
+  let result: NativeChatPtySubmissionOutcome | undefined
+  let resolveOutcome!: (result: NativeChatPtySubmissionOutcome) => void
+  const outcome = new Promise<NativeChatPtySubmissionOutcome>((resolve) => {
+    resolveOutcome = resolve
+  })
   const timers: ReturnType<typeof setTimeout>[] = []
+  let release: (() => void) | null = null
+
+  const finishEntry = (): void => {
+    if (finished) {
+      return
+    }
+    finished = true
+    const resolve = release
+    release = null
+    resolve?.()
+  }
 
   const delay = (ms: number, fn: () => void): void => {
     const timer = setTimeout(() => {
-      if (!signal.aborted) {
+      if (!cancelled) {
         fn()
       }
     }, ms)
@@ -106,95 +111,78 @@ export function enqueueNativeChatPtySend(
   }
 
   const markSubmitted = (value: NativeChatPtySubmissionOutcome = 'submitted'): void => {
-    finished = true
-    outcome.resolve(value)
+    result = value
+    submitted = true
+    finishEntry()
   }
 
-  const execute = async (after?: OrderedSubmit): Promise<NativeChatPtySubmissionOutcome> => {
-    if (!signal.aborted) {
+  const execute = (): Promise<void> =>
+    new Promise<void>((resolve) => {
+      release = resolve
+      if (cancelled) {
+        release = null
+        finished = true
+        resolve()
+        return
+      }
+      bodyStarted = true
       start({
-        signal,
-        beforeSend: () => signal.throwIfAborted(),
-        after,
-        trackWrite: (write) => {
-          writes.push(write)
-          return write
-        },
+        isCancelled: () => cancelled,
         delay,
         markSubmitted,
-        markSubmitDispatched: (submit) => {
-          submitDispatched = true
-          if (submit) {
-            ordered?.resolve(submit)
-          }
-        },
-        markInputAccepted: () => {
-          inputAccepted = true
+        markWriteStarted: () => {
+          writeStarted = true
         }
       })
-    }
-    return outcome.promise
+      if (durationMs <= 0) {
+        markSubmitted()
+      }
+    })
+
+  const runPromise =
+    state.depth === 1 && waitMs === 0 ? execute() : state.tail.then(() => execute())
+
+  const dropHandle = (): void => {
+    state.handles.delete(handle)
   }
 
-  const afterReceipt = () => previous.then(() => execute())
-  const runPromise =
-    !state.handles.size && waitMs === 0
-      ? execute()
-      : ordered && state.orderedTail
-        ? state.orderedTail.then((submit) =>
-            submit && !signal.aborted ? execute(submit) : afterReceipt()
-          )
-        : afterReceipt()
-
-  const settleQueueEntry = async (): Promise<void> => {
-    // Cancellation can stop timers, but already admitted writes still own the PTY.
-    if (writes.length) {
-      await Promise.allSettled(writes)
-    }
-    if (signal.aborted && inputAccepted && !submitDispatched && !preserveInput) {
-      await options?.onCancelUnsubmitted?.(() => {
-        if (preserveInput) {
-          throw new Error('Chat input no longer belongs to this send')
-        }
-      })
-    }
-    state.handles.delete(handle)
+  const settleQueueEntry = (): void => {
+    state.depth = Math.max(0, state.depth - 1)
+    finished = true
+    resolveOutcome(result ?? (writeStarted ? 'uncertain' : 'not-submitted'))
+    dropHandle()
     // Release idle PTY keys so closed panes cannot accumulate permanent queue entries.
-    if (state.handles.size === 0) {
+    if (state.depth === 0 && state.handles.size === 0 && ptyQueues.get(ptyId) === state) {
       ptyQueues.delete(ptyId)
     }
   }
 
-  const receipt = runPromise
-    .catch((): NativeChatPtySubmissionOutcome => (inputAccepted ? 'uncertain' : 'not-submitted'))
-    .finally(settleQueueEntry)
-  const settled = receipt.then(() => undefined)
-  // Only writes carrying the host's dependency may start before the preceding Enter receipt.
-  state.tail = ordered
-    ? Promise.all([previous, settled]).then(() => ordered.resolve(undefined))
-    : settled
-  state.orderedTail = ordered?.promise
+  const settled = runPromise.then(settleQueueEntry, settleQueueEntry)
+  state.tail = settled
 
   const handle: NativeChatPtySendQueueHandle = {
     cancel: (keepInput = false) => {
-      preserveInput ||= keepInput
-      if (signal.aborted || finished) {
+      if (cancelled) {
         return
       }
-      controller.abort()
+      cancelled = true
       for (const timer of timers) {
         clearTimeout(timer)
       }
-      if (submitDispatched) {
-        return
-      }
+      const shouldClear = bodyStarted && !submitted
       // Refund only this sequence’s window; later queued Enters still hold the line and their cards.
       state.freeAt = Math.max(Date.now(), state.freeAt - Math.max(0, durationMs))
-      markSubmitted('not-submitted')
+      finishEntry()
+      dropHandle()
+      if (shouldClear && !keepInput) {
+        options?.onCancelUnsubmitted?.()
+      }
     },
     settleAfterMs,
     settled,
-    outcome: receipt
+    outcome,
+    bodyStarted: () => bodyStarted,
+    finished: () => finished
   }
   state.handles.add(handle)
   return handle

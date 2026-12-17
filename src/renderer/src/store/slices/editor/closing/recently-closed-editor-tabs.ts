@@ -256,7 +256,7 @@ export function createRecentlyClosedEditorTabs(
         if (typeof window !== 'undefined') {
           for (const f of untitledToDelete) {
             if (!kept.has(f.id)) {
-              void deleteUntouchedUntitledFile(get, f)
+              deleteUntouchedUntitledFile(get, f)
             }
           }
         }

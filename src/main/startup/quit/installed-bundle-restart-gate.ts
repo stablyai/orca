@@ -1,18 +1,15 @@
-export type AutomaticRestart = (register: () => void, assertActive: () => void) => Promise<void>
-
 export type InstalledBundleRestartGateDeps = {
   isInstalledBundleReplaced: () => Promise<boolean>
   isQuitting: () => boolean
   /** Registers the relaunch synchronously; throws when it could not be registered. */
   registerRelaunch: () => void
   quitForRelaunch: () => Promise<void>
-  restartAfterExit: AutomaticRestart
   recordRendererExitBreadcrumb: () => void
 }
 
 export type InstalledBundleRestartGate = {
   onRendererExit: () => Promise<void>
-  requestRestart: (automatic?: AutomaticRestart) => Promise<void>
+  requestRestart: () => Promise<void>
   /** Releases the reload hold and wakes held-back renderer recovery. */
   onQuitAborted: () => void
   onReloadHoldReleased: (listener: () => void) => () => void
@@ -29,7 +26,7 @@ export function createInstalledBundleRestartGate(
 ): InstalledBundleRestartGate {
   let checking = false
   let relaunchRegistered = false
-  let quitting: symbol | undefined
+  let quitting = false
   // Only a confirmed replacement holds back reloads; a slow or negative check must not strand the window.
   let reloadSuppressed = false
   const releaseListeners = new Set<() => void>()
@@ -44,44 +41,23 @@ export function createInstalledBundleRestartGate(
     }
   }
 
-  const register = (): void => {
-    if (!relaunchRegistered) {
-      deps.registerRelaunch()
-      relaunchRegistered = true
-    }
-  }
-
-  const requestRestart = async (automatic?: AutomaticRestart): Promise<void> => {
+  const requestRestart = async (): Promise<void> => {
     if (quitting) {
-      if (automatic) {
-        throw new Error('Restart already in progress')
-      }
       return
     }
-    const attempt = Symbol()
-    quitting = attempt
-    try {
-      // Automatic recovery may lose its requester or acquire a hold during cleanup.
-      if (automatic) {
-        const assertActive = (): void => {
-          if (quitting !== attempt || deps.isQuitting()) {
-            throw new Error('Automatic restart superseded')
-          }
-        }
-        await automatic(() => {
-          assertActive()
-          register()
-        }, assertActive)
-      } else {
-        register()
-        await deps.quitForRelaunch()
+    quitting = true
+    if (!relaunchRegistered) {
+      try {
+        deps.registerRelaunch()
+      } catch (error) {
+        // Nothing registered and no quit started, so a later attempt may try again.
+        quitting = false
+        throw error
       }
-    } catch (error) {
-      if (quitting === attempt) {
-        quitting = undefined
-      }
-      throw error
+      relaunchRegistered = true
     }
+    // Stays latched until the quit is vetoed: cleanup can resolve long before the quit lands.
+    await deps.quitForRelaunch()
   }
 
   return {
@@ -99,7 +75,7 @@ export function createInstalledBundleRestartGate(
         }
         reloadSuppressed = true
         deps.recordRendererExitBreadcrumb()
-        await requestRestart(deps.restartAfterExit)
+        await requestRestart()
       } catch (error) {
         // A restart that failed to start must hand recovery back to the reload path.
         releaseReloadHold()
@@ -113,7 +89,7 @@ export function createInstalledBundleRestartGate(
     },
     requestRestart,
     onQuitAborted: () => {
-      quitting = undefined
+      quitting = false
       releaseReloadHold()
     },
     onReloadHoldReleased: (listener) => {

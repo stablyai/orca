@@ -5,8 +5,11 @@ import {
   type EditorModelRegistryBridge
 } from '@/lib/editor/monaco/editor-model-registry'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
-import { editorModelSiblingTabs } from '../../save/queue/editor-save-disk-precondition'
-import { editorTabModelUri, isCodeViewTab } from '../../save/queue/editor-code-view-tab'
+import {
+  editorModelSiblingTabs,
+  editorTabModelUri,
+  isCodeViewTab
+} from '../../save/queue/editor-code-view-tab'
 import {
   getOpenFilesForExternalFileChange,
   type EditorPathMutationTarget

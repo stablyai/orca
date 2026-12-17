@@ -21,29 +21,7 @@ import {
   invokeRendererRequestedReload,
   startupDiagnosticsEnabled
 } from '../renderer/renderer-runtime'
-import type { ChunkRecoveryRequester } from './app-api'
 import type { PreloadApi } from '../api-types'
-
-const recoveryRequests = new Map<string, () => boolean>()
-ipcRenderer.on('app:confirmChunkRecovery', (_event, id: string) => {
-  const canRecover = recoveryRequests.get(id)
-  recoveryRequests.delete(id)
-  ipcRenderer.send('app:chunkRecoveryConfirmed', id, canRecover?.() === true)
-})
-
-let chunkRecoveryHeld = false
-function guardAutomaticQuit(event: Event): void {
-  if (chunkRecoveryHeld) {
-    event.preventDefault()
-  }
-}
-ipcRenderer.on('app:automaticQuit', (_event, active: unknown) => {
-  if (active === true) {
-    window.addEventListener('beforeunload', guardAutomaticQuit)
-  } else {
-    window.removeEventListener('beforeunload', guardAutomaticQuit)
-  }
-})
 
 export const appApi = {
   getSystemLanguageDetection: (browserPreferences?: readonly string[]) =>
@@ -77,46 +55,12 @@ export const appApi = {
       () => ipcRenderer.invoke('app:relaunch'),
       awaitBeforeUnloadCheckpoint
     ),
-  setChunkRecoveryHeld: (held: boolean): void => {
-    chunkRecoveryHeld = held
-    ipcRenderer.send('app:chunkRecoveryHeld', held)
-  },
-  restart: async (
-    canRecover?: () => boolean,
-    forwarded?: ChunkRecoveryRequester
-  ): Promise<void> => {
-    await prepareAndInvokeAppRestart(
+  restart: (): Promise<void> =>
+    prepareAndInvokeAppRestart(
       window,
-      async () => {
-        if (!canRecover) {
-          return ipcRenderer.invoke('app:restart')
-        }
-        if (!canRecover() || (forwarded && !forwarded.id)) {
-          throw new Error('Automatic chunk recovery withdrawn')
-        }
-        if (forwarded) {
-          return ipcRenderer.invoke('app:restart', forwarded.id, forwarded.requesterId)
-        }
-        const id = crypto.randomUUID()
-        recoveryRequests.set(id, canRecover)
-        let handedOff = false
-        try {
-          const disposition = await ipcRenderer.invoke('app:restart', id)
-          handedOff = disposition === 'handed-to-main-window'
-          return disposition
-        } finally {
-          // A forwarded request stays revocable through the caller's navigation grace period.
-          if (handedOff) {
-            setTimeout(() => recoveryRequests.delete(id), 10_000)
-          } else {
-            recoveryRequests.delete(id)
-          }
-        }
-      },
-      awaitBeforeUnloadCheckpoint,
-      (disposition) => disposition !== 'handed-to-main-window'
-    )
-  },
+      () => ipcRenderer.invoke('app:restart'),
+      awaitBeforeUnloadCheckpoint
+    ),
   bunAotRuntime: {
     activeInSession: process.argv.includes(BUN_AOT_RUNTIME_ACTIVE_ARGUMENT),
     getStatus: (): Promise<BunAotRuntimeStatus> =>
@@ -132,11 +76,8 @@ export const appApi = {
   },
   isInstalledBundleReplaced: (): Promise<boolean> =>
     ipcRenderer.invoke('app:isInstalledBundleReplaced'),
-  onRestartRequested: (
-    callback: (chunkRecovery?: ChunkRecoveryRequester) => void
-  ): (() => void) => {
-    const listener = (_event: unknown, chunkRecovery?: ChunkRecoveryRequester): void =>
-      callback(chunkRecovery)
+  onRestartRequested: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
     return subscribeToIpc('app:restartRequested', listener)
   },
   quit: (): Promise<void> => ipcRenderer.invoke('app:quit'),

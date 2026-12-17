@@ -1,6 +1,5 @@
 import {
   createRuntimePath,
-  deleteRuntimePath,
   writeRuntimeFile
 } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -37,7 +36,7 @@ export async function createUntitledFile(
   options: CreateUntitledMarkdownOptions,
   assertCurrent: () => void
 ): Promise<UntitledMarkdownFileInfo> {
-  const { worktreePath, worktreeId, expectedEnvironmentPairingRevision: revision } = context
+  const { worktreePath, worktreeId } = context
   assertCurrent()
   const recovered = options.recoveredDocument
   const newFile = options.newFile
@@ -55,72 +54,57 @@ export async function createUntitledFile(
     const filePath = joinPath(worktreePath, fileName)
 
     assertCurrent()
-    if (await runtimePathExists(context, filePath, revision, assertCurrent)) {
+    if (await runtimePathExists(context, filePath)) {
       continue
     }
 
+    assertCurrent()
     try {
-      assertCurrent()
-      await createRuntimePath(context, filePath, 'file', assertCurrent)
-      const content =
-        recovered?.content ??
-        (newFile ? newFile.content || null : null) ??
-        (templateContent === null
-          ? null
-          : applyMarkdownTemplatePlaceholders(templateContent, {
-              title: getMarkdownTemplateTitleForFileName(fileName),
-              filename: fileName,
-              now: options.now
-            }))
-      if (content !== null) {
-        let written: Awaited<ReturnType<typeof writeRuntimeFile>>
-        try {
-          assertCurrent()
-          // Why guarded: only the empty file this create made may be filled, never another writer's.
-          written = await writeRuntimeFile(
-            context,
-            filePath,
-            content,
-            undefined,
-            { expectedSignature: getDiskBaselineSignature('') },
-            assertCurrent
-          )
-        } catch (error) {
-          assertCurrent()
-          // Why: recovered text must never cost a file that replaced ours; a template leftover may go.
-          if (!recovered) {
-            await deleteRuntimePath(context, filePath, undefined, {
-              beforeSend: assertCurrent
-            }).catch(() => undefined)
-          }
-          throw error
-        }
-        if (!written.ok) {
-          continue
-        }
-      }
-
-      assertCurrent()
-      return {
-        filePath,
-        relativePath: fileName,
-        worktreeId,
-        language: detectLanguage(fileName),
-        isUntitled: true,
-        deleteUntouchedOnClose:
-          recovered?.content !== undefined || templateContent !== null || newFile?.content
-            ? false
-            : undefined,
-        operationProvenance: options.operationProvenance,
-        mode: 'edit'
-      }
-    } catch (err) {
-      const isEexist =
-        err instanceof Error && (err.message.includes('EEXIST') || err.message.includes('exists'))
-      if (isEexist && attempt < MAX_ATTEMPTS) {
+      await createRuntimePath(context, filePath, 'file')
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        /EEXIST|already exists/i.test(error.message) &&
+        attempt < MAX_ATTEMPTS
+      ) {
         continue
       }
-      throw err
+      throw error
+    }
+    const content =
+      recovered?.content ??
+      (newFile ? newFile.content || null : null) ??
+      (templateContent === null
+        ? null
+        : applyMarkdownTemplatePlaceholders(templateContent, {
+            title: getMarkdownTemplateTitleForFileName(fileName),
+            filename: fileName,
+            now: options.now
+          }))
+    if (content !== null) {
+      assertCurrent()
+      // Delete cannot atomically verify ownership or emptiness after a failed write.
+      const written = await writeRuntimeFile(context, filePath, content, undefined, {
+        expectedSignature: getDiskBaselineSignature('')
+      })
+      if (!written.ok) {
+        continue
+      }
+    }
+
+    assertCurrent()
+    return {
+      filePath,
+      relativePath: fileName,
+      worktreeId,
+      language: detectLanguage(fileName),
+      isUntitled: true,
+      deleteUntouchedOnClose:
+        recovered?.content !== undefined || templateContent !== null || newFile?.content
+          ? false
+          : undefined,
+      operationProvenance: options.operationProvenance,
+      mode: 'edit'
     }
   }
 

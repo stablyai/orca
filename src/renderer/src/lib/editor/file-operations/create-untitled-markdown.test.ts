@@ -5,197 +5,53 @@ import {
   runtimeEnvironmentTransportCall
 } from '@/runtime/files/runtime-file-client-test-harness'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { subscribeMarkdownTemplatePicker } from '../markdown/documents/markdown-template-picker-request'
-import {
-  createUntitledMarkdownFile,
-  createUntitledMarkdownFileWithTemplateSelection
-} from './create-untitled-markdown'
+import { createEditorStore } from '@/store/slices/editor/editor-slice-test-harness'
+import { deleteUntouchedUntitledFile } from '@/store/slices/editor/tabs/untitled-file-cleanup'
+import { createUntitledMarkdownFile } from './create-untitled-markdown'
 
 installRuntimeFileClientEnvironment()
 
+const host = { id: 'server', createdAt: 1, pairingRevision: 7 }
+const target = { kind: 'environment', environmentId: 'relayed-wsl:server:wsl%3AUbuntu' } as const
+
 afterEach(() => {
-  vi.doUnmock('./untitled-markdown-creation')
+  vi.doUnmock('@/runtime/files/reads/runtime-file-read-client')
   replaceRuntimeEnvironmentRevisions([])
   vi.unstubAllGlobals()
 })
 
-it('keeps memory-only Reopen edits when a concurrent New File exhausts the same import', async () => {
-  let edits: string | undefined = 'unsaved text'
-  vi.stubGlobal(
-    'window',
-    Object.assign(new EventTarget(), {
-      sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-      location: {
-        reload() {
-          edits = undefined
-          throw new Error('document unloaded')
-        }
-      }
-    })
-  )
-  vi.doMock('./untitled-markdown-creation', () => {
+it('leaves another writer’s content intact when the disk reader cannot load', async () => {
+  replaceRuntimeEnvironmentRevisions([host])
+  let disk: string | undefined
+  runtimeEnvironmentCall.mockImplementation(({ method }) => {
+    if (method === 'files.stat') {
+      throw new Error('ENOENT')
+    }
+    if (method === 'files.createFile') {
+      disk = ''
+    } else if (method === 'files.delete') {
+      disk = undefined
+    } else if (method === 'files.write') {
+      disk = 'template'
+    }
+    return { ok: true, result: {} }
+  })
+  vi.doMock('@/runtime/files/reads/runtime-file-read-client', () => {
+    if (disk === '') {
+      disk = 'another writer'
+    }
     throw new TypeError('Failed to fetch dynamically imported module')
   })
 
-  const reopen = createUntitledMarkdownFile(
-    '/repo',
-    'wt-1',
-    undefined,
-    { kind: 'local' },
-    {
-      recoveredDocument: { originalPath: '/removed/notes.md', content: edits }
-    }
-  )
-  const newFile = createUntitledMarkdownFile('/repo', 'wt-1', undefined, { kind: 'local' })
-  const results = await Promise.allSettled([reopen, newFile])
-  expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected'])
-  expect(edits).toBe('unsaved text')
+  await expect(
+    createUntitledMarkdownFile('/repo', 'wt-1', undefined, target, {
+      newFile: { extension: '.md', content: 'template' }
+    })
+  ).rejects.toThrow(/disk reader/)
+  expect(disk).toBe('another writer')
 })
 
-it.each(['files.stat', 'files.readDir'])(
-  'rejects templates when main has already replaced the WSL parent at %s',
-  async (replaceAt) => {
-    const wsl = 'relayed-wsl:server:wsl%3AUbuntu'
-    replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1, pairingRevision: 7 }])
-    const listed: string[] = []
-    const unsubscribe = subscribeMarkdownTemplatePicker(({ templates, resolve }) => {
-      listed.push(...templates.map((template) => template.name))
-      resolve({ type: 'cancel' })
-    })
-    runtimeEnvironmentCall.mockImplementation(
-      ({ method, selector, expectedEnvironmentPairingRevision }) => {
-        if (selector === wsl && method === replaceAt && expectedEnvironmentPairingRevision === 7) {
-          throw new Error('Runtime environment pairing changed')
-        }
-        return { ok: true, result: method === 'files.readDir' ? [{ name: 'private.md' }] : {} }
-      }
-    )
-    try {
-      await expect(
-        createUntitledMarkdownFileWithTemplateSelection('/repo', 'wt-1', undefined, {
-          kind: 'environment',
-          environmentId: wsl
-        })
-      ).rejects.toThrow(/pairing changed/)
-      expect(listed).toEqual([])
-    } finally {
-      unsubscribe()
-    }
-  }
-)
-
-it.each(['status.get', 'files.saveBegin', 'files.saveChunk'])(
-  'keeps a staged WSL Reopen on the original registration when replaced at %s',
-  async (replaceAt) => {
-    const host = { id: 'server', createdAt: 1, pairingRevision: 7 }
-    replaceRuntimeEnvironmentRevisions([host])
-    const transport = runtimeEnvironmentTransportCall.getMockImplementation()
-    let created = false
-    let replaced = false
-    const leaked: string[] = []
-    runtimeEnvironmentTransportCall.mockImplementation((request) => {
-      const { method, expectedEnvironmentPairingRevision } = request
-      if (!created) {
-        if (method === 'files.stat') {
-          throw new Error('ENOENT')
-        }
-        if (method !== 'files.createFile') {
-          return transport?.(request)
-        }
-        created = true
-        return { ok: true, result: {} }
-      }
-      if (
-        method.startsWith('files.save') &&
-        (replaced || expectedEnvironmentPairingRevision !== 7)
-      ) {
-        leaked.push(method)
-      }
-      if (method === replaceAt && !replaced) {
-        replaced = true
-        replaceRuntimeEnvironmentRevisions([host], { retired: [host.id], sameHost: [] })
-      }
-      return {
-        ok: true,
-        result:
-          method === 'status.get'
-            ? {
-                runtimeId: 'remote-runtime',
-                capabilities: ['files.mutation-ownership.v1', 'files.write.staged.v1']
-              }
-            : { saveId: 'original-save' }
-      }
-    })
-
-    const creation = createUntitledMarkdownFile(
-      '/repo',
-      'wt-1',
-      undefined,
-      { kind: 'environment', environmentId: 'relayed-wsl:server:wsl%3AUbuntu' },
-      { recoveredDocument: { originalPath: '/removed/notes.md', content: 'x'.repeat(800 * 1024) } }
-    )
-    await expect(creation).rejects.toThrow(/pairing changed/)
-    expect(replaced).toBe(true)
-    expect(leaked).toEqual([])
-  }
-)
-
-it.each(['create', 'rollback'])(
-  'leaves a replacement host untouched during the %s probe',
-  async (phase) => {
-    const host = { id: 'server', createdAt: 1 }
-    replaceRuntimeEnvironmentRevisions([host])
-    const transport = runtimeEnvironmentTransportCall.getMockImplementation()
-    let swapAtNextProbe = false
-    let disk: string | undefined
-    let replaced = false
-    runtimeEnvironmentTransportCall.mockImplementation((request) => {
-      if (request.method === 'status.get' && swapAtNextProbe) {
-        swapAtNextProbe = false
-        replaced = true
-        disk = phase === 'rollback' ? 'another owner' : undefined
-        replaceRuntimeEnvironmentRevisions([host], { retired: [host.id], sameHost: [] })
-      }
-      return transport?.(request)
-    })
-    runtimeEnvironmentCall.mockImplementation(({ method }) => {
-      switch (method) {
-        case 'files.stat':
-          swapAtNextProbe = phase === 'create'
-          throw new Error('ENOENT')
-        case 'files.createFile':
-          disk = ''
-          break
-        case 'files.read':
-          return { ok: true, result: { content: disk } }
-        case 'files.write':
-          swapAtNextProbe = phase === 'rollback'
-          throw new Error('write refused')
-        case 'files.delete':
-          disk = undefined
-          break
-      }
-      return { ok: true, result: {} }
-    })
-
-    const creation = createUntitledMarkdownFile(
-      '/repo',
-      'wt-1',
-      undefined,
-      {
-        kind: 'environment',
-        environmentId: phase === 'create' ? host.id : 'relayed-wsl:server:wsl%3AUbuntu'
-      },
-      { newFile: { extension: '.md', content: 'template' } }
-    )
-    await expect(creation).rejects.toThrow(phase === 'create' ? /pairing changed/ : /write refused/)
-    expect(replaced).toBe(true)
-    expect(disk).toBe(phase === 'rollback' ? 'another owner' : undefined)
-  }
-)
-
 it('keeps a private template path off a re-registered WSL parent after compatibility checks', async () => {
-  const host = { id: 'server', createdAt: 1, pairingRevision: 7 }
   replaceRuntimeEnvironmentRevisions([host])
   const transport = runtimeEnvironmentTransportCall.getMockImplementation()
   const leaked: unknown[] = []
@@ -207,22 +63,78 @@ it('keeps a private template path off a re-registered WSL parent after compatibi
     leaked.push(request.params)
     return { ok: true, result: { content: 'template' } }
   })
-  const creation = createUntitledMarkdownFile(
-    '/repo',
-    'wt-1',
-    undefined,
-    { kind: 'environment', environmentId: 'relayed-wsl:server:wsl%3AUbuntu' },
-    {
-      template: {
-        id: 'private',
-        name: 'Private',
-        basename: 'private.md',
-        filePath: '/repo/.orca/templates/private.md',
-        relativePath: '.orca/templates/private.md',
-        templateRelativePath: 'private.md'
-      }
+  const creation = createUntitledMarkdownFile('/repo', 'wt-1', undefined, target, {
+    template: {
+      id: 'private',
+      name: 'Private',
+      basename: 'private.md',
+      filePath: '/repo/.orca/templates/private.md',
+      relativePath: '.orca/templates/private.md',
+      templateRelativePath: 'private.md'
     }
-  )
+  })
   await expect(creation).rejects.toThrow(/pairing changed/)
   expect(leaked).toEqual([])
+})
+
+it('does not page the initial disk comparison into a replacement with the same revision', async () => {
+  replaceRuntimeEnvironmentRevisions([host])
+  let created = false
+  const leaked: string[] = []
+  runtimeEnvironmentCall.mockImplementation(({ method }) => {
+    if (method === 'files.stat' && !created) {
+      throw new Error('ENOENT')
+    }
+    if (method === 'files.createFile') {
+      created = true
+      return { ok: true, result: {} }
+    }
+    if (method === 'files.read') {
+      return { ok: true, result: { content: 'd', truncated: true } }
+    }
+    if (method === 'files.stat') {
+      replaceRuntimeEnvironmentRevisions([host], { retired: [host.id], sameHost: [] })
+      return { ok: true, result: { size: 5, mtime: 1 } }
+    }
+    leaked.push(method)
+    return { ok: true, result: { bytesRead: 5, contentBase64: 'ZHJhZnQ=', eof: true } }
+  })
+
+  await expect(
+    createUntitledMarkdownFile('/repo', 'wt-1', undefined, target, {
+      newFile: { extension: '.md', content: 'draft' }
+    })
+  ).rejects.toThrow(/pairing changed/)
+  expect(leaked).toEqual([])
+})
+
+it('leaves a placeholder on a substitute host when an untitled tab closes', async () => {
+  const store = createEditorStore()
+  store.setState({ activeWorkspaceExecutionHostId: 'runtime:server' })
+  replaceRuntimeEnvironmentRevisions([host])
+  let disk: string | undefined
+  runtimeEnvironmentCall.mockImplementation(({ method }) => {
+    if (method === 'files.stat' && disk === undefined) {
+      throw new Error('ENOENT')
+    }
+    if (method === 'files.createFile') {
+      disk = ''
+    } else if (method === 'files.delete') {
+      disk = undefined
+    }
+    return { ok: true, result: { size: disk?.length } }
+  })
+  const created = await createUntitledMarkdownFile('/repo', 'wt-1', undefined, {
+    kind: 'environment',
+    environmentId: 'server'
+  })
+  const file = { ...created, id: created.filePath, runtimeEnvironmentId: 'server', isDirty: false }
+  deleteUntouchedUntitledFile(store.getState, file)
+  replaceRuntimeEnvironmentRevisions([host], { retired: [host.id], sameHost: [] })
+  await vi.dynamicImportSettled()
+  expect(disk).toBe('')
+
+  deleteUntouchedUntitledFile(store.getState, file)
+  await vi.dynamicImportSettled()
+  expect(disk).toBeUndefined()
 })

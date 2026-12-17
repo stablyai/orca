@@ -4,50 +4,35 @@ import {
   ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT,
   ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT
 } from '../../../../shared/updater/updater-renderer-events'
-import {
-  ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
-  ORCA_RENDERER_UNLOAD_PREVENTED_EVENT,
-  restartCheckpointAbortedEvent
-} from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
-import type { ShutdownCheckpointGuard } from '../shutdown/shutdown-checkpoint-guard'
+import { ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT } from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 
-const activeRestarts = new Set<string>()
+let intentionalAppRestartInProgress = false
 
 export function isIntentionalAppRestartInProgress(): boolean {
-  return activeRestarts.size > 0
+  return intentionalAppRestartInProgress
 }
 
-export function registerUpdaterBeforeUnloadBypass(
-  checkpoint?: ShutdownCheckpointGuard
-): () => void {
-  const controller = new AbortController()
-  const listen = (event: string, handler: () => void): void =>
-    window.addEventListener(event, handler, { signal: controller.signal })
-  const release = (failed: boolean, owner?: string): void => {
-    if (owner && !activeRestarts.delete(owner)) {
-      return
-    }
-    // A superseded recovery must leave the install's checkpoint and dirty-file bypass intact.
-    if (!isIntentionalAppRestartInProgress()) {
-      if (failed) {
-        checkpoint?.abortAfterCheckpointFailure()
-      } else {
-        checkpoint?.abandonAttempt()
-      }
-    }
+export function registerUpdaterBeforeUnloadBypass(): () => void {
+  const markInProgress = (): void => {
+    intentionalAppRestartInProgress = true
   }
-  for (const [started, aborted] of [
-    [ORCA_APP_RESTART_STARTED_EVENT, ORCA_APP_RESTART_ABORTED_EVENT],
-    [ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT]
-  ]) {
-    listen(started, () => activeRestarts.add(started))
-    listen(aborted, () => release(false, started))
-    listen(restartCheckpointAbortedEvent(aborted), () => release(true, started))
+  const clearInProgress = (): void => {
+    intentionalAppRestartInProgress = false
   }
-  listen(ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT, () => release(true))
-  listen(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT, () => release(false))
+
+  window.addEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, markInProgress)
+  window.addEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT, clearInProgress)
+  window.addEventListener(ORCA_APP_RESTART_STARTED_EVENT, markInProgress)
+  window.addEventListener(ORCA_APP_RESTART_ABORTED_EVENT, clearInProgress)
+  window.addEventListener(ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT, clearInProgress)
+
   return () => {
-    controller.abort()
-    activeRestarts.clear()
+    window.removeEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, markInProgress)
+    window.removeEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT, clearInProgress)
+    window.removeEventListener(ORCA_APP_RESTART_STARTED_EVENT, markInProgress)
+    window.removeEventListener(ORCA_APP_RESTART_ABORTED_EVENT, clearInProgress)
+    window.removeEventListener(ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT, clearInProgress)
+    // HMR can re-register listeners; cleanup must reset the flag so failed restarts cannot suppress later unsaved-change prompts.
+    intentionalAppRestartInProgress = false
   }
 }

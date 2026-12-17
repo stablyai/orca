@@ -3056,6 +3056,21 @@
       "workspaceCount_one": "워크스페이스 {{count}}개",
       "workspaceCount_other": "워크스페이스 {{count}}개",
       "workspaceListUnavailable": "워크스페이스 목록을 사용할 수 없음"
+    },
+    "search": {
+      "placeholder": "검색 또는 새로 시작",
+      "start": "시작",
+      "newWorkspace": "새 워크스페이스",
+      "newBot": "새 봇",
+      "workspaces": "워크스페이스",
+      "agents": "에이전트",
+      "noResults": "“{{query}}”과(와) 일치하는 봇, 워크스페이스, 에이전트가 없습니다.",
+      "hint": "모든 컴퓨터의 봇, 워크스페이스, 에이전트를 검색합니다."
+    },
+    "start": {
+      "title": "시작",
+      "sideChatWith": "사이드 채팅 시작",
+      "allBots": "모든 봇"
     }
   },
   "hooks": {

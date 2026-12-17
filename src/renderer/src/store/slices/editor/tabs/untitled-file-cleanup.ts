@@ -1,3 +1,4 @@
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
@@ -8,45 +9,38 @@ import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 
-export async function deleteUntouchedUntitledFile(
-  getState: () => AppState,
-  file: OpenFile
-): Promise<void> {
-  const hasRetainedView = () =>
-    getState().openFiles.some((candidate) => mayShareEditorBackingFile(candidate, file))
-  if (hasRetainedView()) {
-    return
-  }
-  const state = getState()
-  const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(state), file.worktreeId)
-  try {
+export function deleteUntouchedUntitledFile(getState: () => AppState, file: OpenFile): void {
+  void cleanup().catch(() => {
+    // Closing the tab never depends on best-effort placeholder cleanup.
+  })
+
+  async function cleanup(): Promise<void> {
+    const state = getState()
+    const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(state), file.worktreeId)
     const owner = getEditorFileOperationContext(state, file, worktree?.path ?? null)
-    const pairing = captureRuntimeTargetPairing(owner.target)
-    const context = { ...owner, expectedEnvironmentPairingRevision: pairing.revision }
-    const assertCurrent = (): void => {
-      pairing.assertCurrent()
-      if (hasRetainedView()) {
+    const { target, assertCurrent } = captureRuntimeTargetPairing(owner.target, undefined, () => {
+      if (getState().openFiles.some((candidate) => mayShareEditorBackingFile(candidate, file))) {
         throw new Error('Untitled file reopened during cleanup')
       }
-    }
-    const { deleteRuntimePath, deleteRuntimeRelativePath } =
-      await import('@/runtime/files/mutations/runtime-file-mutation-client')
+    })
+    assertCurrent()
+    const context = { ...owner, target }
+    const { deleteRuntimePath, deleteRuntimeRelativePath } = await loadChunkWithRetry(
+      () => import('@/runtime/files/mutations/runtime-file-mutation-client'),
+      { reloadKey: 'untitled-file-cleanup', canRecover: () => false }
+    )
     assertCurrent()
     // An external writer can fill the placeholder while the mutation client loads.
-    const stat = await statRuntimePath(context, file.filePath, undefined, {
-      beforeSend: assertCurrent
-    })
-    if (stat.size !== 0) {
+    const stat = await statRuntimePath(context, file.filePath)
+    if (stat.size !== 0 || stat.isDirectory) {
       return
     }
     assertCurrent()
-    if (context.target.kind === 'environment') {
-      await deleteRuntimeRelativePath(context, file.relativePath, undefined, assertCurrent)
+    if (target.kind === 'environment') {
+      await deleteRuntimeRelativePath(context, file.relativePath)
     } else if (!file.runtimeEnvironmentId?.trim()) {
       await deleteRuntimePath(context, file.filePath)
     }
-  } catch {
-    // Closing the tab never depends on best-effort placeholder cleanup.
   }
 }
 

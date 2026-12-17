@@ -34,7 +34,7 @@ export async function statRuntimePath(
   absolutePath: string,
   access?: LocalFileAccess,
   /** A user act; may start a stopped WSL distro. Local stats only. */
-  options: { wakeWslDistro?: boolean; beforeSend?: () => void } = {}
+  options: { wakeWslDistro?: boolean } = {}
 ): Promise<PathStat> {
   const remoteArgs = getRemoteFileArgs(context, absolutePath)
   if (!remoteArgs) {
@@ -50,11 +50,7 @@ export async function statRuntimePath(
     remoteArgs.target,
     'files.stat',
     { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },
-    {
-      timeoutMs: 15_000,
-      expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
-      beforeSend: options.beforeSend
-    }
+    { timeoutMs: 15_000 }
   )
 }
 
@@ -72,8 +68,7 @@ export function isMissingRuntimePathError(error: unknown): boolean {
 export async function runtimePathExists(
   context: RuntimeFileOperationArgs,
   absolutePath: string,
-  expectedEnvironmentPairingRevision = context.expectedEnvironmentPairingRevision,
-  beforeSend?: () => void
+  expectedEnvironmentPairingRevision?: number
 ): Promise<boolean> {
   const remoteArgs = getRemoteFileArgs(context, absolutePath)
   if (!remoteArgs) {
@@ -89,7 +84,7 @@ export async function runtimePathExists(
       remoteArgs.target,
       'files.stat',
       { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },
-      { timeoutMs: 15_000, expectedEnvironmentPairingRevision, beforeSend }
+      { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
     )
     return true
   } catch (err) {

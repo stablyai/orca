@@ -11,34 +11,6 @@ type RestartGuardState = 'available' | 'exhausted' | 'unavailable'
 
 let restartAttemptsThisDocument = 0
 
-const recoveryHolds = new Set<symbol>()
-
-/** Protect in-memory work that the reload checkpoint cannot preserve. */
-export function holdAutomaticChunkRecovery(): () => void {
-  const hold = Symbol()
-  recoveryHolds.add(hold)
-  if (recoveryHolds.size === 1) {
-    publishRecoveryHold(true)
-  }
-  return () => {
-    if (recoveryHolds.delete(hold) && recoveryHolds.size === 0) {
-      publishRecoveryHold(false)
-    }
-  }
-}
-
-function publishRecoveryHold(held: boolean): void {
-  if (typeof window !== 'undefined') {
-    window.api?.app?.setChunkRecoveryHeld?.(held)
-  }
-}
-
-export function captureChunkRecoveryGuard(canRecover?: () => boolean): () => boolean {
-  // A concurrent failure can finish its retries just after the failed Reopen releases its hold.
-  const startedWhileHeld = recoveryHolds.size > 0
-  return () => !startedWhileHeld && recoveryHolds.size === 0 && canRecover?.() !== false
-}
-
 function parseRestartAttemptCount(stored: string | null): number {
   if (stored === null) {
     return 0

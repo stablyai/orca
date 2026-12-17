@@ -1,17 +1,23 @@
-import type { ManualSnapshot } from './terminal-render-desync-snapshot'
+import {
+  MAX_EVIDENCE_ENTRIES,
+  snapshotManualRenderDesync,
+  type SentinelSnapshot
+} from './terminal-render-desync-snapshot'
 import type * as SentinelModule from './terminal-render-desync-sentinel'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { forEachLivePaneForDesyncSentinel } from '@/lib/pane-manager/pane-manager-registry'
-
-/** Opt-in Cmd/Ctrl+click samples divergence for 10s; add Shift for immediate capture without detection/recovery. Enable through localStorage or the live hidden-experimental toggle. */
-export const RENDER_DESYNC_SENTINEL_FLAG = 'orca:render-desync-sentinel'
+import {
+  RENDER_DESYNC_SENTINEL_FLAG,
+  readRenderDesyncSentinelFlag
+} from './terminal-render-desync-flag'
 
 type Sentinel = typeof SentinelModule
 
 let sentinel: Sentinel | undefined
+let loading: Promise<Sentinel> | undefined
 let clickListener: ((event: MouseEvent) => void) | null = null
 let sessionArmedOverride: boolean | null = null
-const pendingSnapshots = new Set<ManualSnapshot>()
+const pendingSnapshots = new Map<string, SentinelSnapshot>()
 
 export function maybeStartTerminalRenderDesyncSentinel(): void {
   if (!isTerminalRenderDesyncSentinelArmed()) {
@@ -34,7 +40,7 @@ function installClickListener(): void {
       return
     }
     const manual = event.shiftKey
-    forEachLivePaneForDesyncSentinel((paneKey, pane, manager) => {
+    forEachLivePaneForDesyncSentinel((paneKey, pane) => {
       const { terminal } = pane
       if (
         typeof terminal !== 'object' ||
@@ -45,12 +51,22 @@ function installClickListener(): void {
       ) {
         return
       }
-      // A redraw during import can erase the evidence before the next frame.
-      const snapshot = manual ? manager.snapshotManualRenderDesync?.(paneKey, terminal) : undefined
-      if (manual && !snapshot) {
-        return
+      if (manual) {
+        if (
+          pendingSnapshots.has(paneKey) ||
+          pendingSnapshots.size >= MAX_EVIDENCE_ENTRIES ||
+          sentinel?.canCaptureRenderDesync(paneKey) === false
+        ) {
+          return
+        }
+        // A redraw during import can erase the evidence before the next frame.
+        const snapshot = snapshotManualRenderDesync(paneKey, terminal)
+        if (!snapshot) {
+          return
+        }
+        pendingSnapshots.set(paneKey, snapshot)
       }
-      void captureWhenLoaded(listener, paneKey, terminal, snapshot).catch(warnLoadFailed)
+      void captureWhenLoaded(listener, paneKey, terminal, manual).catch(warnLoadFailed)
     })
   }
   clickListener = listener
@@ -64,50 +80,47 @@ async function captureWhenLoaded(
   listener: (event: MouseEvent) => void,
   paneKey: string,
   terminal: unknown,
-  snapshot?: ManualSnapshot
+  manual: boolean
 ): Promise<void> {
-  const stillLive = (): boolean => {
-    let found = false
-    if (clickListener === listener) {
-      forEachLivePaneForDesyncSentinel((key, pane) => {
-        if (key === paneKey && pane.terminal === terminal) {
-          found = true
-        }
-      })
-    }
-    return found
-  }
   try {
-    if (snapshot) {
-      pendingSnapshots.add(snapshot)
+    const implementation = sentinel ?? (await loadSentinel())
+    if (clickListener !== listener) {
+      return
     }
-    let implementation = sentinel
-    if (!implementation) {
-      implementation = await loadChunkWithRetry(loadSentinel, {
-        reloadKey: 'terminal-render-desync',
-        // Reloading would destroy the broken frame before evidence can be saved.
-        canRecover: () => false
-      })
-      if (!stillLive()) {
+    forEachLivePaneForDesyncSentinel((key, pane) => {
+      if (key !== paneKey || pane.terminal !== terminal) {
         return
       }
-    }
-    if (snapshot) {
-      implementation.persistManualRenderDesync(snapshot.entry)
-      pendingSnapshots.delete(snapshot)
-    } else {
-      implementation.startRenderDesyncSampleBurst(terminal)
-    }
+      if (manual) {
+        const snapshot = pendingSnapshots.get(paneKey)
+        if (snapshot) {
+          implementation.persistManualRenderDesync(snapshot)
+        }
+      } else {
+        implementation.startRenderDesyncSampleBurst(terminal)
+      }
+    })
   } finally {
-    if (snapshot && pendingSnapshots.delete(snapshot)) {
-      snapshot.discard()
+    if (manual && clickListener === listener) {
+      pendingSnapshots.delete(paneKey)
     }
   }
 }
 
-async function loadSentinel(): Promise<Sentinel> {
-  sentinel = await import('./terminal-render-desync-sentinel')
-  return sentinel
+function loadSentinel(): Promise<Sentinel> {
+  loading ??= loadChunkWithRetry(() => import('./terminal-render-desync-sentinel'), {
+    reloadKey: 'terminal-render-desync',
+    canRecover: () => false
+  })
+    .then((module) => {
+      sentinel = module
+      return module
+    })
+    .catch((error: unknown) => {
+      loading = undefined
+      throw error
+    })
+  return loading
 }
 
 function warnLoadFailed(error: unknown): void {
@@ -115,14 +128,7 @@ function warnLoadFailed(error: unknown): void {
 }
 
 export function isTerminalRenderDesyncSentinelArmed(): boolean {
-  if (sessionArmedOverride != null) {
-    return sessionArmedOverride
-  }
-  try {
-    return globalThis.localStorage?.getItem(RENDER_DESYNC_SENTINEL_FLAG) === '1'
-  } catch {
-    return false
-  }
+  return sessionArmedOverride ?? readRenderDesyncSentinelFlag()
 }
 
 /** Persist and toggle capture gestures live; content-free weight/reveal probes remain always on independently. */
@@ -153,7 +159,6 @@ function removeClickListener(): void {
   if (clickListener != null) {
     document.removeEventListener('mouseup', clickListener, true)
     clickListener = null
-    pendingSnapshots.forEach((snapshot) => snapshot.discard())
     pendingSnapshots.clear()
   }
 }

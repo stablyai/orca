@@ -3,23 +3,9 @@ import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
-import { captureRuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
 import { waitForAgentDraftInputReady } from './agent-draft-readiness'
 
 const SEAM_PTY_IDS_FIELDS = ['ptyIdsByTabId'] as const
-
-export async function waitForAgentDraftInputReadyOnPty(
-  ptyId: string,
-  timeoutMs: number,
-  readySignal: Parameters<typeof waitForAgentDraftInputReady>[2],
-  signal?: AbortSignal
-) {
-  const pairing = captureRuntimePtyPairing(ptyId)
-  const ready = await waitForAgentDraftInputReady(ptyId, timeoutMs, readySignal, signal)
-  return ready === null || pairing?.isCurrent() === false ? null : { ptyId, ready, pairing }
-}
-
-type DraftReadiness = Awaited<ReturnType<typeof waitForAgentDraftInputReadyOnPty>>
 
 export function waitForAgentDraftInputReadyOnTab(args: {
   tabId: string
@@ -27,58 +13,45 @@ export function waitForAgentDraftInputReadyOnTab(args: {
   readinessTimeoutMs: number
   readySignal: Parameters<typeof waitForAgentDraftInputReady>[2]
   launchPty?: Promise<string | null>
-}): Promise<DraftReadiness> {
+}): Promise<{ ptyId: string; ready: boolean } | null> {
   return new Promise((resolve) => {
-    const watches = new Map<
-      string,
-      { controller: AbortController; readiness: Promise<DraftReadiness> }
-    >()
+    const readinessByPtyId = new Map<string, Promise<boolean>>()
     let settled = false
     let spawnTimer: number | null = null
     let unsubscribeStore: (() => void) | null = null
-    const stopWatching = (selected?: string): void => {
-      if (spawnTimer !== null) {
-        window.clearTimeout(spawnTimer)
-        spawnTimer = null
-      }
-      unsubscribeStore?.()
-      unsubscribeStore = null
-      for (const [id, watch] of watches) {
-        if (id !== selected) {
-          watch.controller.abort()
-          watches.delete(id)
-        }
-      }
-    }
-    const finish = (result: DraftReadiness): void => {
+    const finish = (result: { ptyId: string; ready: boolean } | null): void => {
       if (settled) {
         return
       }
       settled = true
-      stopWatching()
+      if (spawnTimer !== null) {
+        window.clearTimeout(spawnTimer)
+      }
+      unsubscribeStore?.()
       resolve(result)
     }
-    const watchPty = (ptyId: string): Promise<DraftReadiness> => {
-      const existing = watches.get(ptyId)
+    const watchPty = (ptyId: string): Promise<boolean> => {
+      const existing = readinessByPtyId.get(ptyId)
       if (existing) {
-        return existing.readiness
+        return existing
       }
-      const controller = new AbortController()
-      const readiness = waitForAgentDraftInputReadyOnPty(
+      const readiness = waitForAgentDraftInputReady(
         ptyId,
         args.readinessTimeoutMs,
-        args.readySignal,
-        controller.signal
-      ).catch(() => null)
-      watches.set(ptyId, { controller, readiness })
+        args.readySignal
+      )
+      readinessByPtyId.set(ptyId, readiness)
       return readiness
     }
     const deliverPty = (ptyId: string): void => {
       if (settled) {
         return
       }
-      stopWatching(ptyId)
-      void watchPty(ptyId).then(finish)
+      if (spawnTimer !== null) {
+        window.clearTimeout(spawnTimer)
+      }
+      unsubscribeStore?.()
+      void watchPty(ptyId).then((ready) => finish({ ptyId, ready }))
     }
     const bindFromState = (state: ReturnType<typeof useAppStore.getState>): void => {
       const ptyIds = state.ptyIdsByTabId[args.tabId] ?? []
@@ -92,10 +65,7 @@ export function waitForAgentDraftInputReadyOnTab(args: {
       }
     }
     if (args.launchPty) {
-      void args.launchPty.then(
-        (ptyId) => (ptyId ? deliverPty(ptyId) : finish(null)),
-        () => finish(null)
-      )
+      void args.launchPty.then((ptyId) => (ptyId ? deliverPty(ptyId) : finish(null)))
     } else {
       spawnTimer = window.setTimeout(() => finish(null), args.spawnTimeoutMs)
     }

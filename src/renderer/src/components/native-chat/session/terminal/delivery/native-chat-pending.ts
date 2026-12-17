@@ -17,8 +17,6 @@ export type NativeChatPendingSendScope = {
   agent: string
 }
 
-const empty: NativeChatPendingSend[] = []
-const subscribers = new Map<string, Set<() => void>>()
 const pendingSendCache = new Map<string, NativeChatPendingSend[]>()
 let pendingSendCounter = 0
 
@@ -27,20 +25,7 @@ function pendingSendScopeKey(scope: NativeChatPendingSendScope): string {
 }
 
 export function readPendingSendCache(scope: NativeChatPendingSendScope): NativeChatPendingSend[] {
-  return pendingSendCache.get(pendingSendScopeKey(scope)) ?? empty
-}
-
-export function subscribePendingSendCache(scope: NativeChatPendingSendScope, listener: () => void) {
-  const key = pendingSendScopeKey(scope)
-  const listeners = subscribers.get(key) ?? new Set<() => void>()
-  subscribers.set(key, listeners)
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-    if (!listeners.size) {
-      subscribers.delete(key)
-    }
-  }
+  return [...(pendingSendCache.get(pendingSendScopeKey(scope)) ?? [])]
 }
 
 export function writePendingSendCache(
@@ -55,10 +40,7 @@ export function writePendingSendCache(
     // Bound abandoned-send scope keys too; crash/early close can bypass normal empty-drain cleanup.
     setBoundedScopeCacheEntry(pendingSendCache, key, next)
   }
-  for (const listener of subscribers.get(key) ?? []) {
-    listener()
-  }
-  return next
+  return [...next]
 }
 
 export function appendPendingSendCache(

@@ -1,5 +1,4 @@
 import type { AppState } from '../../../types'
-import { holdAutomaticChunkRecovery } from '@/app-shell/startup/lazy-chunk-recovery-guards'
 import type { WorktreePurgeTarget } from './worktree-purge-target'
 import {
   collectRemovalUnsavedFiles,
@@ -31,7 +30,6 @@ export type ConfirmedUnsavedDiscards = ReadonlyMap<string, string>
 
 let pendingNotice: {
   token: number
-  releaseRecoveryHold: () => void
   /** A closing write may have kept records under this token. */
   keeps: boolean
   files: Map<string, { file: ClosedUnsavedFile; workspace: string }>
@@ -142,13 +140,7 @@ export function noticeRemovedUnsavedFiles(
 function startNotice(): NonNullable<typeof pendingNotice> {
   queueMicrotask(showPendingNotice)
   lastNoticeToken += 1
-  return {
-    token: lastNoticeToken,
-    releaseRecoveryHold: holdAutomaticChunkRecovery(),
-    keeps: false,
-    files: new Map(),
-    discarded: new Set()
-  }
+  return { token: lastNoticeToken, keeps: false, files: new Map(), discarded: new Set() }
 }
 
 function showPendingNotice(): void {
@@ -157,10 +149,9 @@ function showPendingNotice(): void {
   if (!notice) {
     return
   }
-  const { token, releaseRecoveryHold } = notice
+  const { token } = notice
   const entries = [...notice.files.values()]
   if (entries.length === 0) {
-    releaseRecoveryHold()
     if (notice.keeps) {
       releaseNotice(token)
     }
@@ -174,11 +165,10 @@ function showPendingNotice(): void {
   })
   // Why lazy: keeps toast and editor-open code out of the store's import graph.
   void import('@/components/editor/model-lifetime/retention/closed-unsaved-files-toast')
-    .then((module) => module.showClosedUnsavedFilesToast(closed, label, token, releaseRecoveryHold))
+    .then((module) => module.showClosedUnsavedFilesToast(closed, label, token))
     .catch((error) => {
       console.error('[editor] showing the unsaved edits notice failed', error)
       // Why: with no notice to dismiss, nothing else would ever release the kept records.
-      releaseRecoveryHold()
       releaseNotice(token)
     })
 }

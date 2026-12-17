@@ -3060,6 +3060,21 @@
       "workspaceCount_one": "{{count}} çalışma alanı",
       "workspaceCount_other": "{{count}} çalışma alanı",
       "workspaceListUnavailable": "Çalışma alanı listesi kullanılamıyor"
+    },
+    "search": {
+      "placeholder": "Ara veya yeni başlat",
+      "start": "Başlat",
+      "newWorkspace": "Yeni çalışma alanı",
+      "newBot": "Yeni bot",
+      "workspaces": "Çalışma alanları",
+      "agents": "Ajanlar",
+      "noResults": "“{{query}}” ile eşleşen bot, çalışma alanı veya ajan yok.",
+      "hint": "Tüm bilgisayarlardaki botları, çalışma alanlarını ve ajanları arayın."
+    },
+    "start": {
+      "title": "Başlat",
+      "sideChatWith": "Yan sohbet başlat",
+      "allBots": "Tüm botlar"
     }
   },
   "hooks": {

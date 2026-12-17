@@ -1,6 +1,5 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
-import { appStoreActions } from '@/store/actions'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import {
@@ -122,15 +121,9 @@ export async function reopenClosedUnsavedFiles(
 export function showClosedUnsavedFilesToast(
   closed: readonly ClosedUnsavedFile[],
   workspaceLabel: string,
-  notice: number,
-  releaseRecoveryHold: () => void
+  notice: number
 ): void {
   const holder: { files: readonly ClosedUnsavedFile[] | null } = { files: closed }
-  const release = (): void => {
-    holder.files = null
-    releaseRecoveryHold()
-    appStoreActions.releaseKeptEditorBuffers(notice)
-  }
   let reopening = false
   const toastId = toast.warning(closedUnsavedFilesToastTitle(closed.length, workspaceLabel), {
     duration: Number.POSITIVE_INFINITY,
@@ -148,10 +141,8 @@ export function showClosedUnsavedFilesToast(
           if (!holder.files) {
             return
           }
-          if (failed.length > 0) {
-            holder.files = failed
-          } else {
-            release()
+          holder.files = failed.length > 0 ? failed : null
+          if (!holder.files) {
             toast.dismiss(toastId)
           }
         })
@@ -159,8 +150,9 @@ export function showClosedUnsavedFilesToast(
     },
     onDismiss: () => {
       const files = holder.files
+      holder.files = null
+      useAppStore.getState().releaseKeptEditorBuffers(notice)
       if (files) {
-        release()
         console.warn('[editor] dropped unsaved edits from a removed workspace', {
           filePaths: files.map((file) => file.filePath)
         })

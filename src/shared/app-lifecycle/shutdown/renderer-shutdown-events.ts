@@ -3,12 +3,6 @@ export const ORCA_RENDERER_SHUTDOWN_CHECKPOINT_FAILED_EVENT =
   'orca:renderer-shutdown-checkpoint-failed'
 export const ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT =
   'orca:renderer-shutdown-checkpoint-aborted'
-
-// Event names carry the restart owner across the isolated preload and renderer worlds.
-export function restartCheckpointAbortedEvent(abortedEventName: string): string {
-  return `${ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT}:${abortedEventName}`
-}
-
 /** Main-initiated reloads have no renderer caller to report a failed checkpoint. */
 export const ORCA_NATIVE_UNLOAD_FAILED_EVENT = 'orca:native-unload-failed'
 

@@ -1,5 +1,4 @@
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { holdAutomaticChunkRecovery } from '@/app-shell/startup/lazy-chunk-recovery-guards'
 import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { EditorFileOperationProvenance } from './editor-file-operation-provenance'
@@ -37,31 +36,22 @@ async function loadUntitledFileCreation(
   target: RuntimeClientTarget,
   options: CreateUntitledMarkdownOptions
 ) {
-  const pairing = captureRuntimeTargetPairing(
-    target,
-    options.operationProvenance?.generation.runtimePairingRevision
-  )
-  const assertCurrent = (): void => {
-    pairing.assertCurrent()
-    if (options.operationProvenance) {
-      requireOperationAssertion(options.assertOperationCurrent)()
-    }
+  if (options.operationProvenance && !options.assertOperationCurrent) {
+    throw new Error("Couldn't verify which host owns this file. Reopen the file and try again.")
   }
+  const { target: guardedTarget, assertCurrent } = captureRuntimeTargetPairing(
+    target,
+    options.operationProvenance?.generation.runtimePairingRevision,
+    options.assertOperationCurrent
+  )
   assertCurrent()
   const creation = await loadChunkWithRetry(() => import('./untitled-markdown-creation'), {
     reloadKey: 'create-untitled-file',
-    canRecover: () => {
-      try {
-        assertCurrent()
-        return true
-      } catch {
-        return false
-      }
-    }
+    canRecover: () => false
   })
+  assertCurrent()
   const context = {
-    target,
-    expectedEnvironmentPairingRevision: pairing.revision,
+    target: guardedTarget,
     worktreePath,
     worktreeId,
     connectionId,
@@ -80,19 +70,14 @@ export async function createUntitledMarkdownFile(
   target: RuntimeClientTarget,
   options: CreateUntitledMarkdownOptions = {}
 ): Promise<UntitledMarkdownFileInfo> {
-  const release = options.recoveredDocument ? holdAutomaticChunkRecovery() : undefined
-  try {
-    const { creation, context, assertCurrent } = await loadUntitledFileCreation(
-      worktreePath,
-      worktreeId,
-      connectionId,
-      target,
-      options
-    )
-    return await creation.createUntitledFile(context, options, assertCurrent)
-  } finally {
-    release?.()
-  }
+  const { creation, context, assertCurrent } = await loadUntitledFileCreation(
+    worktreePath,
+    worktreeId,
+    connectionId,
+    target,
+    options
+  )
+  return creation.createUntitledFile(context, options, assertCurrent)
 }
 
 export async function createUntitledMarkdownFileWithTemplateSelection(
@@ -120,7 +105,6 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
     target,
     options
   )
-  assertCurrent()
   const selection = await creation.selectTemplate(context, assertCurrent)
   if (selection.type === 'cancel') {
     return null
@@ -133,11 +117,4 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
     },
     assertCurrent
   )
-}
-
-function requireOperationAssertion(assertCurrent: (() => void) | undefined): () => void {
-  if (!assertCurrent) {
-    throw new Error("Couldn't verify which host owns this file. Reopen the file and try again.")
-  }
-  return assertCurrent
 }

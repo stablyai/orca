@@ -33,12 +33,13 @@ export async function subscribeToRuntimeTerminalData(
   const signal = options?.signal
   throwIfSignalAborted(signal)
   const pairing = captureRuntimeTargetPairing(target)
-  const { getRemoteRuntimeTerminalMultiplexer } = await loadChunkWithRetry(
-    () => import('./registry/remote-runtime-terminal-multiplexer-registry'),
-    {
+  pairing.assertCurrent()
+  const { getRemoteRuntimeTerminalMultiplexer } = await waitForPromiseWithSignal(
+    loadChunkWithRetry(() => import('./registry/remote-runtime-terminal-multiplexer-registry'), {
       reloadKey: 'remote-terminal-observer',
-      canRecover: () => !signal?.aborted && pairing.isCurrent()
-    }
+      canRecover: () => false
+    }),
+    signal
   )
   throwIfSignalAborted(signal)
   pairing.assertCurrent()
@@ -92,24 +93,33 @@ export async function subscribeToRuntimeTerminalData(
     }
   })
 
-  if (liveTailReady) {
-    const timeout = setTimeout(
-      () => rejectPendingLiveTail('Timed out waiting for remote terminal live output.'),
-      LIVE_TAIL_SUBSCRIPTION_TIMEOUT_MS
-    )
-    try {
-      // Arm outcome observers before commands and exclude historical snapshots, including SSH.
-      const error = await waitForPromiseWithSignal(liveTailReady, signal)
-      if (error) {
-        throw error
-      }
-    } catch (error) {
-      stream.close()
-      throw error
-    } finally {
-      clearTimeout(timeout)
-    }
+  const close = (): void => {
+    signal?.removeEventListener('abort', close)
+    stream.close()
   }
-
-  return () => stream.close()
+  signal?.addEventListener('abort', close, { once: true })
+  try {
+    throwIfSignalAborted(signal)
+    if (liveTailReady) {
+      const timeout = setTimeout(
+        () => rejectPendingLiveTail('Timed out waiting for remote terminal live output.'),
+        LIVE_TAIL_SUBSCRIPTION_TIMEOUT_MS
+      )
+      try {
+        // Arm outcome observers before commands and exclude historical snapshots, including SSH.
+        const error = await waitForPromiseWithSignal(liveTailReady, signal)
+        if (error) {
+          throw error
+        }
+      } finally {
+        clearTimeout(timeout)
+      }
+    }
+    throwIfSignalAborted(signal)
+    pairing.assertCurrent()
+  } catch (error) {
+    close()
+    throw error
+  }
+  return close
 }

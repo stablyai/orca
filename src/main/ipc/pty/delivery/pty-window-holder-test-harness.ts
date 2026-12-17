@@ -2,7 +2,6 @@ import { EventEmitter } from 'node:events'
 import { vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron'
-import { stubWriteSettlement } from '../../../providers/testing/settled-pty-write-stub'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { setPtyHostBindings, type PtyIpcSurface } from '../pty-host-bindings'
 import { createPtyIpcSession, type PtyIpcSession, type PtyRendererDelivery } from '../session'
@@ -154,8 +153,6 @@ export function createFakeProvider() {
       writes.push({ id, data })
       return true
     }),
-    writeWithSettlement: (id: string, data: string) =>
-      stubWriteSettlement(provider.write(id, data) !== false),
     resize: vi.fn((id: string, cols: number, rows: number) => {
       resizes.push({ id, cols, rows })
     }),

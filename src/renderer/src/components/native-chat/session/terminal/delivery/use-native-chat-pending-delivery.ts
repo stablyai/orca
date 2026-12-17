@@ -1,5 +1,5 @@
 import type { NativeChatComposerHandle } from '../../../composer/native-chat-composer-types'
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { returnMessageToComposer } from '../../structured/delivery/structured-agent-session-message-hand-back'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -15,11 +15,9 @@ import {
   appendPendingSendCache,
   nextNativeChatPendingSendId,
   readPendingSendCache,
-  subscribePendingSendCache,
   writePendingSendCache
 } from './native-chat-pending'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
-import { hasPendingChatOutcome } from './native-chat-optimistic-send-outcome'
 import type { ReadState } from '../read/native-chat-live-session-contract'
 
 /** Wait for transcript evidence after lost write acknowledgment; mobile uses the same hold. */
@@ -51,22 +49,23 @@ export function useNativeChatPendingDelivery(args: {
   const readEmptySessionId =
     args.session.readPhase === 'ready' && messages.length === 0 ? sessionId : null
   const scope = useMemo(() => ({ paneKey, agent }), [paneKey, agent])
-  const subscribe = useCallback(
-    (listener: () => void) => subscribePendingSendCache(scope, listener),
-    [scope]
-  )
-  const cachedPending = useSyncExternalStore(subscribe, () => readPendingSendCache(scope))
+  const [cachedPending, setPending] = useState(() => readPendingSendCache(scope))
   const pending = useMemo(
     () => releaseEmptyTranscriptClaims(cachedPending, sessionId),
     [cachedPending, sessionId]
   )
+  const [prevScope, setPrevScope] = useState(scope)
+  if (prevScope !== scope) {
+    setPrevScope(scope)
+    setPending(readPendingSendCache(scope))
+  }
   const save = useCallback(
     (update: (entries: NativeChatPendingSend[]) => NativeChatPendingSend[]) => {
       const current = readPendingSendCache(scope)
       const next = update(current)
       // Stream pruning runs frequently; no-op updates must not rerender the list.
       if (next !== current) {
-        writePendingSendCache(scope, next)
+        setPending(writePendingSendCache(scope, next))
       }
     },
     [scope]
@@ -89,7 +88,7 @@ export function useNativeChatPendingDelivery(args: {
         ...(readEmptySessionId ? { afterEmptyTranscriptSessionId: readEmptySessionId } : {}),
         ...(imagePaths ? { imagePaths } : {})
       }
-      appendPendingSendCache(scope, entry)
+      setPending(appendPendingSendCache(scope, entry))
       return entry.id
     },
     [messages, readEmptySessionId, scope, workingEpoch]
@@ -124,11 +123,7 @@ export function useNativeChatPendingDelivery(args: {
     () =>
       save((entries) =>
         entries.filter(
-          (entry) =>
-            hasPendingChatOutcome(entry.id) ||
-            entry.delivery ||
-            entry.recovery ||
-            entry.writeUnconfirmedAt !== undefined
+          (entry) => entry.delivery || entry.recovery || entry.writeUnconfirmedAt !== undefined
         )
       ),
     [save]

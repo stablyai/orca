@@ -190,13 +190,6 @@ export const TerminalSetPaneTitle = lazyZodSchema(() =>
 
 export const TerminalSend = lazyZodSchema(() =>
   TerminalHandle.extend({
-    chatWrite: z
-      .object({
-        id: z.uuid(),
-        after: z.uuid().optional(),
-        delayMs: z.number().int().min(0).max(500)
-      })
-      .optional(),
     inputSequence: z
       .object({
         sessionId: z.string().min(1).max(128),

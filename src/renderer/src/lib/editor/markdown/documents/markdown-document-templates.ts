@@ -2,7 +2,7 @@ import type { DirEntry } from '../../../../../../shared/file-listing/directory-e
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { basename, joinPath } from '../../../path'
 import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
@@ -136,10 +136,9 @@ export async function listMarkdownDocumentTemplates(
 ): Promise<MarkdownDocumentTemplate[]> {
   const templates: MarkdownDocumentTemplate[] = []
   const rootPath = joinPath(worktreePath, MARKDOWN_TEMPLATE_ROOT)
-  const revision = context.expectedEnvironmentPairingRevision
 
   // Missing template directories are normal; probe quietly to avoid optional-feature IPC errors.
-  if (!(await runtimePathExists(context, rootPath, revision, assertCurrent))) {
+  if (!(await runtimePathExists(context, rootPath))) {
     return []
   }
 
@@ -155,7 +154,7 @@ export async function listMarkdownDocumentTemplates(
     assertCurrent()
     let entries: DirEntry[]
     try {
-      entries = await readRuntimeDirectory(context, dirPath, { beforeSend: assertCurrent })
+      entries = await readRuntimeDirectory(context, dirPath)
     } catch (error) {
       if (relativeDir === '' && isMissingPathError(error)) {
         return
@@ -214,21 +213,24 @@ export async function readMarkdownDocumentTemplateContent(
     target: RuntimeClientTarget
     worktreeId: string
     connectionId?: string
-    expectedEnvironmentPairingRevision?: number
   },
   template: MarkdownDocumentTemplate,
   assertCurrent: () => void
 ): Promise<string> {
+  const { readRuntimeFileContent } = await loadChunkWithRetry(
+    () => import('@/runtime/files/reads/runtime-file-read-client'),
+    { reloadKey: 'markdown-template-read', canRecover: () => false }
+  )
+  assertCurrent()
   const result = await readRuntimeFileContent({
     target: context.target,
-    expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
-    beforeSend: assertCurrent,
     filePath: template.filePath,
     relativePath: template.relativePath,
     worktreeId: context.worktreeId,
     connectionId: context.connectionId
   })
 
+  assertCurrent()
   if (result.isBinary) {
     throw new Error(`Markdown template "${template.templateRelativePath}" is not a text file.`)
   }

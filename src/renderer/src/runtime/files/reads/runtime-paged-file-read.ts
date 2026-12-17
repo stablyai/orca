@@ -8,7 +8,6 @@ import type {
   RuntimeFileReadChunkResult
 } from '../../../../../shared/file-content/runtime-file-read'
 import {
-  decodeFileChunk,
   rangeReadTarget,
   readRemoteRuntimeFileChunk,
   readRuntimeFileChunk,
@@ -112,7 +111,7 @@ export async function readFileInChunks(
     if (!chunk) {
       return { kind: 'unsupported' }
     }
-    const decoded = decodeFileChunk(chunk.contentBase64, chunk.bytesRead)
+    const decoded = decodeChunk(chunk.contentBase64, chunk.bytesRead)
     // Why: the stat bounds the loop, so a growing file or a host that never reports EOF stops.
     if (offset + decoded.length > before.size || (!chunk.eof && decoded.length === 0)) {
       throw new Error(REMOTE_FILE_CHANGED_DURING_READ_MESSAGE)
@@ -183,7 +182,6 @@ export async function readRuntimeFileBytes(
       target,
       worktreeId,
       absolutePath: args.filePath,
-      beforeSend: args.beforeSend,
       expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
     })
     if (!renewed) {
@@ -225,8 +223,7 @@ export async function readRemoteFilePreview(
     const { method, params } = remoteFileRequest(remote.worktree, remote, 'preview')
     return await callRuntimeRpc<RuntimeFilePreviewResult>(remote.target, method, params, {
       timeoutMs: 15_000,
-      expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision,
-      beforeSend: remote.beforeSend
+      expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
     })
   } catch (error) {
     if (
@@ -285,6 +282,25 @@ async function nullWhenUnsupported<TResult>(call: () => Promise<TResult>): Promi
     }
     throw error
   }
+}
+
+function decodeChunk(contentBase64: unknown, bytesRead: unknown): Uint8Array {
+  if (
+    typeof contentBase64 !== 'string' ||
+    !Number.isSafeInteger(bytesRead) ||
+    contentBase64.length !== Math.ceil(Number(bytesRead) / 3) * 4
+  ) {
+    throw new Error('Remote file read returned an invalid chunk')
+  }
+  const binary = atob(contentBase64)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index)
+  }
+  if (bytes.length !== bytesRead) {
+    throw new Error('Remote file read returned an invalid chunk')
+  }
+  return bytes
 }
 
 export function bytesToBase64(bytes: Uint8Array): string {

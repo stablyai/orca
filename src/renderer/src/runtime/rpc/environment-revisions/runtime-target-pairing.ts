@@ -6,14 +6,26 @@ import {
   getRuntimeEnvironmentRevision
 } from './runtime-environment-revision'
 
+// The guard stays in the renderer, even if the target is serialized.
+export const runtimeRequestGuard = Symbol('runtimeRequestGuard')
+
+/** Scoped to one operation so nested requests, including fallback and paged reads, share its guard. */
+export type RuntimeRpcTarget = RuntimeClientTarget & {
+  readonly [runtimeRequestGuard]?: { revision?: number; assertCurrent: () => void }
+}
+
 /** A removed and re-added host may reuse a revision. Only its original registration can answer. */
-export function captureRuntimeTargetPairing(
-  target: RuntimeClientTarget,
-  expectedRevision?: number
+export function captureRuntimeTargetPairing<T extends RuntimeRpcTarget>(
+  target: T,
+  expectedRevision?: number,
+  assertOperationCurrent?: () => void
 ) {
   const id = target.kind === 'environment' ? pairingEnvironmentId(target.environmentId) : null
   const registration = id === null ? undefined : getRuntimeEnvironmentRegistration(id)
-  const revision = expectedRevision ?? (id === null ? undefined : getRuntimeEnvironmentRevision(id))
+  const revision =
+    expectedRevision ??
+    target[runtimeRequestGuard]?.revision ??
+    (id === null ? undefined : getRuntimeEnvironmentRevision(id))
   const isCurrent = (): boolean =>
     id === null ||
     (revision !== undefined &&
@@ -23,6 +35,9 @@ export function captureRuntimeTargetPairing(
     if (!isCurrent()) {
       throw runtimeEnvironmentPairingChangedError()
     }
+    target[runtimeRequestGuard]?.assertCurrent()
+    assertOperationCurrent?.()
   }
-  return { revision, isCurrent, assertCurrent }
+  const guardedTarget = { ...target, [runtimeRequestGuard]: { revision, assertCurrent } }
+  return { target: guardedTarget, revision, isCurrent, assertCurrent }
 }

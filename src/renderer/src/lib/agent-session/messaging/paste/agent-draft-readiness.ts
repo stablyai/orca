@@ -3,7 +3,6 @@ import { subscribeToPtyData } from '@/components/terminal-pane/pty-transport/del
 import { replayPreHandlerPtyData } from '@/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { subscribeToRuntimeTerminalData } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
-import { isRuntimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { createDraftPasteReadyScanner } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 
 const BRACKETED_PASTE_QUIET_MS = 1500
@@ -12,10 +11,9 @@ const BRACKETED_PASTE_QUIET_MS = 1500
 export function waitForAgentDraftInputReady(
   ptyId: string,
   timeoutMs: number,
-  readySignal: DraftPasteReadySignal,
-  signal?: AbortSignal
-): Promise<boolean | null> {
-  return new Promise((resolve) => {
+  readySignal: DraftPasteReadySignal
+): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
     let settled = false
     const scanner = createDraftPasteReadyScanner(readySignal)
     let quietTimer: number | null = null
@@ -23,12 +21,11 @@ export function waitForAgentDraftInputReady(
     let hardTimer: number | null = null
     let unsubscribe: (() => void) | null = null
 
-    const finish = (value: boolean | null): void => {
+    const finish = (value: boolean): void => {
       if (settled) {
         return
       }
       settled = true
-      signal?.removeEventListener('abort', onAbort)
       if (hardTimer !== null) {
         window.clearTimeout(hardTimer)
       }
@@ -42,13 +39,6 @@ export function waitForAgentDraftInputReady(
       resolve(value)
     }
 
-    const onAbort = (): void => finish(null)
-    if (signal?.aborted) {
-      onAbort()
-      return
-    }
-    signal?.addEventListener('abort', onAbort)
-
     const armQuietTimer = (): void => {
       if (quietTimer !== null) {
         window.clearTimeout(quietTimer)
@@ -57,9 +47,6 @@ export function waitForAgentDraftInputReady(
     }
 
     const observeData = (data: string): void => {
-      if (settled) {
-        return
-      }
       const { ready, armQuietTimer: shouldArm, readyAfterMs } = scanner.observe(data)
       if (ready) {
         finish(true)
@@ -77,28 +64,15 @@ export function waitForAgentDraftInputReady(
     }
 
     if (isRemoteRuntimePtyId(ptyId)) {
-      const controller = new AbortController()
-      unsubscribe = () => controller.abort()
-      void subscribeToRuntimeTerminalData(ptyId, `desktop:paste-ready:${ptyId}`, observeData, {
-        signal: controller.signal,
-        onError: (message) => {
-          if (isRuntimeEnvironmentPairingChangedError(message)) {
-            finish(null)
-          }
-        }
-      })
+      void subscribeToRuntimeTerminalData(ptyId, `desktop:paste-ready:${ptyId}`, observeData)
         .then((remoteUnsubscribe) => {
           if (settled) {
             remoteUnsubscribe()
             return
           }
-          unsubscribe = () => {
-            controller.abort()
-            remoteUnsubscribe()
-          }
+          unsubscribe = remoteUnsubscribe
         })
-        // Only an ordinary readiness miss permits process/title fallback.
-        .catch((error) => finish(isRuntimeEnvironmentPairingChangedError(error) ? null : false))
+        .catch(() => finish(false))
     } else {
       unsubscribe = subscribeToPtyData(ptyId, observeData)
       // Replay early buffered Codex output to this observer without consuming xterm’s primary copy.

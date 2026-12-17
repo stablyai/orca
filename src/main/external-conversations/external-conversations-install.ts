@@ -27,11 +27,8 @@ import {
 import { markThreadSeen } from './external-conversation-link-writes'
 import { savedSlackLeave } from './connector-acknowledgement'
 import { ExternalConversationSeam } from './external-conversation-seam'
-import {
-  conversationReplyFill,
-  journalAskedByOwner,
-  type ConversationReplyFill
-} from './external-conversation-reply-fill'
+import type { UnlinkedConversation } from './external-conversation-host'
+import { conversationReplyFill, journalAskedByOwner } from './external-conversation-reply-fill'
 import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { liveEmptyTurnRetry } from './external-conversation-reply-empty-retry'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
@@ -50,7 +47,9 @@ import {
 } from '../../shared/connector-cloud-features'
 import { ownsHostReadMarks } from '../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
+import { runtimeChatHost } from './external-conversation-chat'
 import { wakeReplyDrainers } from './connector-replies-filled'
+import { LocalTurnReplyQueue } from './local-turn-reply-queue'
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
 export function installExternalConversations(
@@ -68,6 +67,7 @@ export function installExternalConversations(
     onWorktreeLifecycle: (listener: (event: RuntimeWorktreeLifecycleEvent) => void) => () => void
     agentTransitions: Pick<AgentTransitionDetector, 'latestRow' | 'subscribe'>
     onConversationLinked?: () => void
+    onConversationUnlinked?: (dropped: UnlinkedConversation) => void
     ensureStructuredAgentSessionHost?: () => Promise<unknown>
     /** Settles once this start continued what the last run cut, naming what it did not. */
     structuredAgentSessionLaunchContinuation?: {
@@ -148,10 +148,18 @@ export function installExternalConversations(
       watched: () => {
         mirror?.flushHeld()
         restartCuts.flush()
+        replyOutbox?.flushLocalTurnReplies()
         // Lines a quit or a reset cut short; a turn still running posts its own as it ends.
         lines.resume((link) => seam?.replyTarget(link.paneKey)?.turnId ?? null)
       },
       replyFill: () => replyOutbox?.fill ?? null,
+      enqueueLocalTurnReply: (event, mode) =>
+        replyOutbox?.enqueueLocalTurnReply(event, mode) ?? false,
+      unwatchedChatHost: runtimeChatHost({
+        ensureStructuredAgentSessionHost: async () => {
+          await runtime.ensureStructuredAgentSessionHost?.()
+        }
+      }),
       replyAdmitted: (sessionId) => replyOutbox?.admitted(sessionId),
       store,
       receipts: new DeliveryReceipts(
@@ -167,6 +175,7 @@ export function installExternalConversations(
       readHookRow: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
       onAgentPaneChange: (listener) => runtime.agentTransitions.subscribe(listener),
       onLinked: () => runtime.onConversationLinked?.(),
+      onUnlinked: (dropped) => runtime.onConversationUnlinked?.(dropped),
       chatHost: getStructuredAgentSessionHost,
       askerImages: connectorTurnImages({
         cloud: () => runtime.getConnectorCloud?.() ?? null
@@ -222,9 +231,10 @@ function connectorReplyOutbox(
     structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
   },
   signal: AbortSignal
-): { fill: ConversationReplyFill; admitted: (sessionId: string) => void } {
+) {
   const journal = () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
   const filled = () => wakeReplyDrainers(runtime)
+  const localTurnReplies = new LocalTurnReplyQueue({ journal, onSaved: filled })
   const usageLimitDisposition = async (sessionId: string, turnItemId: string) =>
     getStructuredAgentSessionHost()?.usageLimitContinue.disposition(sessionId, turnItemId)
   const { retry, settleWith } = liveEmptyTurnRetry(journal, getStructuredAgentSessionHost, signal)
@@ -278,6 +288,7 @@ function connectorReplyOutbox(
     })
     if (host) {
       void recovery.boot()
+      void localTurnReplies.flush()
     }
   }
   const stop = onStructuredAgentSessionHostChanged(boot)
@@ -285,6 +296,7 @@ function connectorReplyOutbox(
     ;[stop, unwatchStatus, unwatchPauses].forEach((fn) => fn?.())
     setConnectorClaimSource(null)
     recovery.dispose()
+    localTurnReplies.dispose()
   })
   boot()
   return {
@@ -293,6 +305,9 @@ function connectorReplyOutbox(
       recovery.turnEnded(turn.sessionId)
       return filledTurn
     },
-    admitted: (sessionId) => recovery.admitted(sessionId)
+    admitted: (sessionId) => recovery.admitted(sessionId),
+    enqueueLocalTurnReply: (event, mode) =>
+      mode === 'watched' ? localTurnReplies.persistWatched(event) : localTurnReplies.enqueue(event),
+    flushLocalTurnReplies: () => void localTurnReplies.flush()
   }
 }

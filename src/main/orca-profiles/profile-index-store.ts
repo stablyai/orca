@@ -3,6 +3,7 @@ import {
   clearPendingAgentCliLocks
 } from './cloud-auth/profile-agent-cli-lock'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
 import { writeRollingFileBackup } from '../filesystem/rolling-file-backup'
@@ -76,6 +77,21 @@ export function releaseProfileIndexInThisProcess(): void {
 
 function getOwnedState(indexPath: string): OwnedProfileIndexState | null {
   return owned !== null && owned.indexPath === indexPath ? owned : null
+}
+
+/** Read-only connector previews must not initialize or repair a server profile. */
+export async function readActiveProfileCloud(userDataPath: string) {
+  const path = getOrcaProfileIndexPath(userDataPath)
+  const ownedIndex = getOwnedState(path)?.index
+  if (ownedIndex) {
+    return getActiveProfile(ownedIndex).cloud
+  }
+  const read = (file: string) =>
+    readFile(file, 'utf8')
+      .then((json) => normalizeProfileIndex(JSON.parse(json)))
+      .catch(() => null)
+  const index = (await read(path)) ?? (await read(`${path}.bak`))
+  return index ? getActiveProfile(index).cloud : undefined
 }
 
 export function readProfileIndex(indexPath: string): OrcaProfileIndex | null {
