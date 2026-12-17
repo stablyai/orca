@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import {
   forgetWorktreeSleepIntent,
@@ -89,6 +90,32 @@ describe('workspace chat split ownership', () => {
     state.activeWorkspaceExecutionHostId = 'runtime:other'
     expect(selectedWorkspaceChat(state, 'first')).toBeNull()
     expect(selectedWorkspaceChat(state, 'folder:second')).toEqual(split.panes[1])
+  })
+
+  it('accepts a paired SSH alias only when both host IDs identify the same workspace', () => {
+    const state = makeState()
+    const remote = { ...split.panes[0]!, owner: 'runtime:server' as const }
+    const tab = state.unifiedTabsByWorktree.first![0]!
+    state.unifiedTabsByWorktree.first = [{ ...tab, executionHostId: remote.owner }]
+    state.activeWorkspaceExecutionHostId = 'ssh:target'
+    const row = makeWorktree({
+      id: 'first',
+      repoId: 'repo',
+      hostId: 'ssh:target',
+      runtimeOwnerEnvironmentId: 'server'
+    })
+    const select = createWorkspaceChatSplitSelector({ ...split, panes: [remote, split.panes[1]!] })
+    state.worktreesByRepo = { repo: [row] }
+    expect(selectedWorkspaceChat(state, 'first')).toEqual(remote)
+    expect(select(state)?.[0]?.owner).toBe('runtime:server')
+    for (const twin of [
+      { ...row, hostId: 'ssh:other' as const },
+      { ...row, runtimeOwnerEnvironmentId: 'other' }
+    ]) {
+      state.worktreesByRepo = { repo: [row, twin] }
+      expect(selectedWorkspaceChat(state, 'first')).toBeNull()
+      expect(select(state)).toBeNull()
+    }
   })
 
   it('keeps the next workspace asleep until it is explicitly opened', () => {
