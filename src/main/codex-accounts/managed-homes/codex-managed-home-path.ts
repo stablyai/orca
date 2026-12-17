@@ -171,10 +171,11 @@ export class CodexManagedHomePath {
             'set -euo pipefail',
             `candidate=${quotePosixShell(wslInfo.linuxPath)}`,
             'managed_root="${HOME%/}/.local/share/orca/codex-accounts"',
-            // Prints nothing for a missing home, but only when its nearest visible folder is searchable.
+            // Prints nothing for a missing home, but only when its nearest visible folder is searchable;
+            // the walk stops at symlinks so one into an unsearchable folder is not read as absent.
             'if [ ! -e "$candidate" ] && [ ! -L "$candidate" ]; then',
-            'parent=$(dirname -- "$candidate"); while [ ! -e "$parent" ]; do parent=$(dirname -- "$parent"); done',
-            '[ -x "$parent" ] || exit 1',
+            'parent=$(dirname -- "$candidate"); while [ ! -e "$parent" ] && [ ! -L "$parent" ]; do parent=$(dirname -- "$parent"); done',
+            '[ -d "$parent/" ] && [ -x "$parent/" ] || exit 1',
             'else',
             'candidate_real=$(readlink -f -- "$candidate")',
             'managed_root_real=$(readlink -f -- "$managed_root")',
