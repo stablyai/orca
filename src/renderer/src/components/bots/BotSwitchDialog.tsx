@@ -45,7 +45,7 @@ export function BotSwitchDialog({
   }
   const [rows, setRows] = useState<Chat[]>()
 
-  const [selected, setPick] = useState<BotAgentSetup>()
+  const [selected, setPick] = useState<BotAgentSetup & { resetEffort?: boolean }>()
   const [saving, save] = useState(false)
   const [error, fail] = useState(false)
   const [attempt, retry] = useState(0)
@@ -111,7 +111,8 @@ export function BotSwitchDialog({
             revision: target.botRevision,
             agent: pick.agent,
             model: pick.launch?.model,
-            effort: pick.launch?.options?.effort
+            effort: pick.launch?.options?.effort,
+            ...(selected?.resetEffort ? { resetEffort: true } : {})
           }
         }
       )
@@ -214,7 +215,13 @@ export function BotSwitchDialog({
               withPermission={false}
               variant="switcher"
               disabled={saving || busy}
-              onChange={setPick}
+              onChange={(next) => {
+                const cleared =
+                  next.agent === pick.agent &&
+                  !next.launch?.options?.effort &&
+                  (selected?.resetEffort || !!pick.launch?.options?.effort)
+                setPick(cleared ? { ...next, resetEffort: true } : next)
+              }}
             />
             {busy && (
               <p className="text-xs text-muted-foreground">

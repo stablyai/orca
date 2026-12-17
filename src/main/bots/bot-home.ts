@@ -199,7 +199,8 @@ export async function writeBotHome(
   fs: BotHomeFilesystem,
   folder: string,
   bot: Bot,
-  soul?: string
+  soul?: string,
+  atomicGenerated = false
 ): Promise<void> {
   await assertBotOwnsHome(fs, folder, bot.id)
   await fs.makeDirectory(join(folder, 'memory'))
@@ -209,7 +210,9 @@ export async function writeBotHome(
   for (const file of generatedBotHomeFiles(bot)) {
     const path = join(folder, file.path)
     if ((await fs.readText(path)) !== file.text) {
-      await fs.writeText(path, file.text)
+      await (atomicGenerated
+        ? fs.replaceBytes(path, Buffer.from(file.text))
+        : fs.writeText(path, file.text))
     }
   }
 }

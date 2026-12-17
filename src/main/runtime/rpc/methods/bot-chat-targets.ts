@@ -8,18 +8,11 @@ import { randomUUID } from 'node:crypto'
 import { isBotAgent } from '../../../../shared/bot-types'
 import { BotChatTargets } from '../../../../shared/rpc-contract/bots-params'
 import { SetTargetSelectionParams } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
-import {
-  createStructuredAgentSessionOperationId,
-  structuredAgentSessionPayloadFingerprint
-} from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import * as operations from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { filterSupportedSwitchOptions } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { InvalidArgumentError, defineMethod, notShared, type RpcContext } from '../core'
-import {
-  requireStructuredSessionHost,
-  requireStructuredAgentAudience,
-  structuredCallerFor
-} from './structured-sessions/creation/structured-agent-session-gate'
+import * as sessions from './structured-sessions/creation/structured-agent-session-gate'
 
 export const BOT_CHAT_TARGETS = defineMethod({
   name: 'bots.chatTargets',
@@ -41,7 +34,11 @@ export const BOT_CHAT_TARGETS = defineMethod({
       return { chats: targets(ctx) }
     }
     // The switch journal needs a durable directory rename, unavailable via Node on Windows.
-    if (change.scope === 'bot' && process.platform === 'win32') {
+    if (
+      (change.scope === 'bot' && process.platform === 'win32') ||
+      (change.resetEffort &&
+        (ctx.caller.kind !== 'desktop' || change.scope !== 'bot' || change.effort))
+    ) {
       return { id: change.sessionId, status: 'unsupported' }
     }
     // Local CLI transport also carries agent and trusted worker requests. A revision is not consent.
@@ -55,7 +52,7 @@ export const BOT_CHAT_TARGETS = defineMethod({
       ) {
         return { id: change.sessionId, status: 'stale' }
       }
-      requireStructuredAgentAudience(ctx, change.agent)
+      sessions.requireStructuredAgentAudience(ctx, change.agent)
       const approved = await ctx.runtime.confirmBotSwitch?.({
         bot: row.bot,
         name: row.name,
@@ -88,7 +85,7 @@ async function switchBot(ctx: RpcContext, change: Change) {
   if (!isBotAgent(agent)) {
     return result('unsupported')
   }
-  requireStructuredAgentAudience(ctx, agent)
+  sessions.requireStructuredAgentAudience(ctx, agent)
   const all = targets(ctx)
   const home = all.find((c) => c.id === sessionId && c.scope === 'home')
   if (!home || home.botRevision !== change.revision) {
@@ -115,7 +112,7 @@ async function switchBot(ctx: RpcContext, change: Change) {
     const planned = coordination.planBotChatPick(row, before, change)
     return { session: row.id, provider: row.active, before, planned }
   })
-  const host = requireStructuredSessionHost(ctx, sessionId)
+  const host = sessions.requireStructuredSessionHost(ctx, sessionId)
   if (ctx.signal?.aborted) {
     return result('stale')
   }
@@ -249,8 +246,8 @@ async function stageOne(
   if (before.current.agent === agent && before.active === agent) {
     return outcome('unsupported')
   }
-  const host = requireStructuredSessionHost(ctx, sessionId)
-  requireStructuredAgentAudience(ctx, agent)
+  const host = sessions.requireStructuredSessionHost(ctx, sessionId)
+  sessions.requireStructuredAgentAudience(ctx, agent)
   const options = { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
   const targetSelection =
     agent === before.active ? null : { agent, ...(model || effort ? { options } : {}) }
@@ -264,9 +261,12 @@ async function stageOne(
     targetSelection,
     envelope: {
       sessionId,
-      clientOperationId: createStructuredAgentSessionOperationId(randomUUID, host.deps.now?.()),
+      clientOperationId: operations.createStructuredAgentSessionOperationId(
+        randomUUID,
+        host.deps.now?.()
+      ),
       expectedRuntimeFence: before.fence,
-      payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+      payloadFingerprint: operations.structuredAgentSessionPayloadFingerprint({
         method: 'agentSession.setTargetSelection',
         sessionId,
         fields: { targetSelection }
@@ -276,7 +276,7 @@ async function stageOne(
   const expected = targetSelection
     ? coordination.botChatPick(before.scope, targetSelection)
     : undefined
-  const result = await host.mutations.setTargetSelection(structuredCallerFor(ctx), {
+  const result = await host.mutations.setTargetSelection(sessions.structuredCallerFor(ctx), {
     ...params,
     switchOwner,
     botChatOnly: expected?.botChatOnly,

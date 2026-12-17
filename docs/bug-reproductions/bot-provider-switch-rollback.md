@@ -53,8 +53,10 @@ directory permissions if the hold persists. On Windows, Node cannot flush a
 directory handle. Whole-bot switching is unavailable there. Individual chat
 switches remain available, and existing journals are still read for recovery.
 
-If the host cannot read or validate `bot-provider-switch.json`, it cannot safely
-identify the affected sessions. Stop the host, preserve a copy of the profile,
+If the host cannot read or validate `bot-provider-switch.json`, ordinary chats
+remain available. The host blocks bot workspaces, group members and new whole-bot
+switches. Without a bot workspace lookup, it holds folder chats as a precaution.
+Stop the host, preserve a copy of the profile,
 then correct read access and restart. For malformed content, restore a consistent
 profile snapshot (including the matching bot store and session records) in an
 isolated directory and verify it before switching profiles. Keep the original

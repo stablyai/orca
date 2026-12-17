@@ -3,7 +3,7 @@ import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../shared/agent-session/fail
 import type { StructuredAgentSessionTargetSelection as Picked } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { randomUUID } from 'node:crypto'
 import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
-import { syncSwitchDirectory } from './bot-switch-directory'
+import { syncSwitchDirectory, retireSwitchJournal } from './bot-switch-directory'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -46,6 +46,7 @@ type Batch = z.infer<typeof Journal>
 type Store = Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>
 type Publish = (sessionId: string) => void | Promise<void>
 type Slot = {
+  blocked?: (session: string) => boolean
   stopped?: boolean
   file: string
   pending?: Pending
@@ -61,7 +62,7 @@ export function enterBotChat(store: Store, session: string, owner?: string) {
   if (!slot) {
     return () => {}
   }
-  if (slot.stopped) {
+  if (slot.stopped || slot.blocked?.(session)) {
     return null
   }
   const pending = slot.pending
@@ -103,7 +104,7 @@ export async function waitForBotSwitch(store: Store, session: string) {
     retryWhileWaiting(pending)
     await pending.released
   }
-  if (slot?.stopped) {
+  if (slot?.stopped || slot?.blocked?.(session)) {
     throw new BotSwitchStoreRetired(AGENT_SESSION_WRITE_NOTICE_COPY.botSwitchPending)
   }
 }
@@ -126,26 +127,6 @@ export async function stopBotSwitchJournal(store: Store) {
     await pending.writing?.catch(() => undefined)
     await pending.running?.catch(() => undefined)
     pending.release()
-  }
-}
-
-async function retire(slot: Slot, committed: boolean) {
-  // Never leave a rolled-back journal capable of undoing a later identical independent pick.
-  if (!committed) {
-    try {
-      await renameFileWithWindowsRetryAsync(slot.file, `${slot.file}.retired`)
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-        throw error
-      }
-    }
-    // Also sync on retry after a successful rename followed by failed fsync.
-    await syncSwitchDirectory(slot.file)
-  }
-  try {
-    await rm(committed ? slot.file : `${slot.file}.retired`, { force: true })
-  } catch {
-    slot.cleanup = true
   }
 }
 
@@ -188,18 +169,30 @@ async function initialize(
   store: Store,
   directory: string,
   committed: (bot: string) => string | undefined = () => undefined,
-  publish?: Publish
+  publish?: Publish,
+  affected: (session: string) => boolean = () => true
 ) {
   const file = join(directory, 'bot-provider-switch.json')
-  const raw = await readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'ENOENT') {
-      throw error
-    }
-    return null
-  })
   const slot: Slot = { file, active: new Map() }
-  if (raw !== null) {
-    const batch = Journal.parse(JSON.parse(raw))
+  let batch: Batch | undefined
+  try {
+    const raw = await readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') {
+        throw error
+      }
+      return null
+    })
+    if (raw !== null) {
+      batch = Journal.parse(JSON.parse(raw))
+    }
+  } catch {
+    // A damaged journal must never be replaced by the next switch.
+    console.warn(
+      '[bot-switch] Cannot read bot-provider-switch.json. Bot chats are held until repair and restart.'
+    )
+    slot.blocked = affected
+  }
+  if (batch) {
     const saved = committed(batch.bot) === batch.id
     const recovery = ownBatch(store, slot, batch)
     // Known sessions remain fenced by the pending batch; unrelated chats may start.
@@ -221,10 +214,7 @@ export function openBotSwitchJournal(...args: Parameters<typeof initialize>) {
   }
   const opening = initialize(...args).catch((error: unknown) => {
     openings.delete(store)
-    throw new Error(
-      'Cannot identify affected chats. Restore bot-provider-switch.json from the same profile snapshot or repair its permissions before retrying.',
-      { cause: error }
-    )
+    throw error
   })
   openings.set(store, opening)
   return opening
@@ -236,7 +226,13 @@ export async function beginBotSwitch(
   rows: { session: string; provider: string; before: Picked | null; planned: Picked | null }[]
 ) {
   const slot = slots.get(store)
-  if (!slot || slot.stopped || slot.pending || rows.some((row) => slot.active.has(row.session))) {
+  if (
+    !slot ||
+    slot.stopped ||
+    slot.blocked ||
+    slot.pending ||
+    rows.some((row) => slot.active.has(row.session))
+  ) {
     if (slot?.pending?.recover) {
       await slot.pending.recover()
     }
@@ -294,7 +290,7 @@ function ownBatch(store: Store, slot: Slot, batch: Batch) {
     for (const row of batch.rows) {
       await publish(row.session)
     }
-    await retire(slot, committed)
+    await retireSwitchJournal(slot, committed)
     pending.release()
   }
   return {

@@ -136,36 +136,51 @@ export async function saveBotHomeChange(
     ),
     updatedAt: now
   }
-  if (home?.known) {
-    await writeBotHome(deps.filesystem, botHomeFolder(next, deps.botsRoot()), next)
-  }
-  store.saveBot(next)
-  // Recovery and Run handover require any new or replacement Home pointer to be durable on disk first.
-  if (
-    (bot.remoteOfferKickoff && bot.firstRun) ||
-    previousHome !== pointer.sessionId ||
-    homeAgentChanged ||
-    agentChanged ||
-    launchChanged
-  ) {
-    await persistBotStore(store).catch(async (error: unknown) => {
-      const failures: unknown[] = [error]
+  const writeHome = (value: Bot) =>
+    writeBotHome(
+      deps.filesystem,
+      botHomeFolder(value, deps.botsRoot()),
+      value,
+      undefined,
+      !!switchCommit
+    )
+  let savingStore = false
+  try {
+    if (home?.known) {
+      await writeHome(next)
+    }
+    savingStore = true
+    store.saveBot(next)
+    if (
+      switchCommit ||
+      (bot.remoteOfferKickoff && bot.firstRun) ||
+      previousHome !== pointer.sessionId ||
+      homeAgentChanged ||
+      agentChanged ||
+      launchChanged
+    ) {
+      await persistBotStore(store)
+    }
+  } catch (error) {
+    if (!savingStore && !switchCommit) {
+      throw error
+    }
+    const failures: unknown[] = [error]
+    if (home?.known) {
+      await writeHome(base).catch((failure: unknown) => failures.push(failure))
+    }
+    if (savingStore) {
       try {
         store.saveBot(bot)
-        if (home?.known) {
-          await writeBotHome(deps.filesystem, botHomeFolder(base, deps.botsRoot()), base).catch(
-            (failure: unknown) => failures.push(failure)
-          )
-        }
         await persistBotStore(store)
       } catch (rollback) {
         failures.push(rollback)
       }
-      if (switchCommit && failures.length > 1) {
-        throw new UncertainBotSwitchError(failures, 'Cannot confirm bot switch rollback')
-      }
-      throw error
-    })
+    }
+    if (switchCommit && failures.length > 1) {
+      throw new UncertainBotSwitchError(failures, 'Cannot confirm bot switch rollback')
+    }
+    throw error
   }
   return { previous: bot, next }
 }

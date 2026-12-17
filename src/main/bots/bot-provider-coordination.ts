@@ -77,7 +77,12 @@ export async function retainHomePick(
 
 export function botSwitchLaunch(
   bot: Bot,
-  { agent, model, effort }: { agent: string; model?: string; effort?: string },
+  {
+    agent,
+    model,
+    effort,
+    resetEffort
+  }: { agent: string; model?: string; effort?: string; resetEffort?: boolean },
   choice: { model?: string; effort?: string }
 ) {
   const sameAgent = agent === bot.agent
@@ -86,6 +91,9 @@ export function botSwitchLaunch(
   const options = {
     ...(sameAgent ? bot.launch?.options : {}),
     ...(nextEffort ? { effort: nextEffort } : {})
+  }
+  if (resetEffort) {
+    delete options.effort
   }
   const launch =
     nextModel || Object.keys(options).length

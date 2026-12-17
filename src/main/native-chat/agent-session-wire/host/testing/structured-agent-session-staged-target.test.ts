@@ -1,4 +1,5 @@
-import { rm, mkdir } from 'node:fs/promises'
+import { recoverBotSwitch } from '../../../../runtime/agent-session/installation/bot-switch-recovery'
+import { writeFile, readFile, rm, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   botChatPick,
@@ -277,6 +278,22 @@ describe('staged target selection for non-composer wakes', () => {
     release()
     const next = await start()
     await next!.finish(true)
+  })
+
+  it('keeps unrelated chats available without overwriting an unreadable switch journal', async () => {
+    const current = await createIdleRig()
+    const file = join(current.root, 'bot-provider-switch.json')
+    await writeFile(file, '{')
+    let botHome = false
+    await recoverBotSwitch(current.store, current.root, undefined, () => botHome)
+    const leave = enterBotChat(current.store, SESSION)
+    expect(leave).toBeTypeOf('function')
+    leave?.()
+    botHome = true
+    expect(enterBotChat(current.store, SESSION)).toBeNull()
+    expect(enterBotChat(current.store, 'bot-group-member-example')).toBeNull()
+    await expect(beginBotSwitch(current.store, 'bot', [])).resolves.toBeNull()
+    expect(await readFile(file, 'utf8')).toBe('{')
   })
 
   it('drains journal opening when installation times out before slot registration', async () => {
