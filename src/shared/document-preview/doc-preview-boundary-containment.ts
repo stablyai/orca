@@ -15,22 +15,49 @@ export type DocPreviewFileTarget = {
   targetPath: string
 }
 
+const WSL_UNC_PATTERN = /^(?:\\\\|\/\/)(?:wsl\.localhost|wsl\$)[\\/]([^\\/]+)([\\/][\s\S]*)?$/i
+
+/** Normalizes WSL UNC server/distro case while preserving exact case in the Linux tail. */
+function normalizeWslUncCanonicalKey(pathValue: string): string | null {
+  const match = WSL_UNC_PATTERN.exec(pathValue)
+  if (!match) {
+    return null
+  }
+  const distro = match[1].toLowerCase()
+  const rawTail = match[2] ?? ''
+  const tail = rawTail.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/, '')
+  return `//wsl/${distro}${tail}`
+}
+
 function isCaseInsensitiveWindowsPath(pathValue: string): boolean {
-  return process.platform === 'win32' && !pathValue.toLowerCase().startsWith('\\\\wsl')
+  return process.platform === 'win32' && normalizeWslUncCanonicalKey(pathValue) === null
 }
 
 export function isSameCanonicalPath(pathA: string, pathB: string): boolean {
+  const wslA = normalizeWslUncCanonicalKey(pathA)
+  const wslB = normalizeWslUncCanonicalKey(pathB)
+  if (wslA !== null || wslB !== null) {
+    return wslA !== null && wslA === wslB
+  }
   if (pathA === pathB) {
     return true
   }
   return isCaseInsensitiveWindowsPath(pathA) && relative(pathA, pathB) === ''
 }
 
-/** Byte-exact canonical containment on POSIX/WSL so distinct NFC/NFD names stay separate; folds only non-WSL Windows path case. */
+/** Byte-exact canonical containment on POSIX and WSL UNC tails so distinct NFC/NFD or case-variant Linux dirs stay separate; folds only non-WSL Windows path case. */
 export function isCanonicalPathInsideOrEqual(
   canonicalRoot: string,
   canonicalCandidate: string
 ): boolean {
+  const wslRoot = normalizeWslUncCanonicalKey(canonicalRoot)
+  const wslCandidate = normalizeWslUncCanonicalKey(canonicalCandidate)
+  if (wslRoot !== null || wslCandidate !== null) {
+    if (wslRoot === null || wslCandidate === null) {
+      return false
+    }
+    return wslCandidate === wslRoot || wslCandidate.startsWith(`${wslRoot}/`)
+  }
   if (canonicalCandidate === canonicalRoot) {
     return true
   }
@@ -59,7 +86,11 @@ function resolveExcludedBoundaryRoots(
   const resolvedBoundary = resolve(requestBoundaryPath)
   const result: string[] = []
   for (const excludedPath of excludedPaths) {
-    const rel = relative(resolvedBoundary, resolve(excludedPath))
+    const resolvedExcluded = resolve(excludedPath)
+    if (!isCanonicalPathInsideOrEqual(resolvedBoundary, resolvedExcluded)) {
+      continue
+    }
+    const rel = relative(resolvedBoundary, resolvedExcluded)
     if (rel && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)) {
       result.push(join(canonicalBoundary, rel))
     }
@@ -116,7 +147,12 @@ function isMirroredRelativeTargetMatch(
   if (!canonicalMirroredBoundary) {
     return false
   }
-  const rel = relative(resolve(requestBoundaryPath), resolve(requestTargetPath))
+  const resolvedBoundary = resolve(requestBoundaryPath)
+  const resolvedTarget = resolve(requestTargetPath)
+  if (!isCanonicalPathInsideOrEqual(resolvedBoundary, resolvedTarget)) {
+    return false
+  }
+  const rel = relative(resolvedBoundary, resolvedTarget)
   if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
     return false
   }
