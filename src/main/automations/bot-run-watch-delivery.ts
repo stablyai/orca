@@ -5,6 +5,10 @@ import type {
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { Bot } from '../../shared/bot-types'
 import type { BotRunCompletion } from '../bots/bot-run-results'
+import {
+  botRunResultPlaceText,
+  registerSettlingBotRunPlace
+} from '../external-conversations/external-conversation-links'
 import type { BotRunSend, BotTurnWatch } from '../bots/bot-run-turn-watch'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import type { BotAutomationSessions, BotRunResults } from './bot-automation-launch'
@@ -13,7 +17,7 @@ import { AutomationLaunchWithdrawnError } from './launch/automation-launch-gate'
 export type WatchBotRunDelivery = {
   turns: BotTurnWatch
   send: BotRunSend
-  results: Pick<BotRunResults, 'deliver'>
+  results: Pick<BotRunResults, 'deliver' | 'stillWaiting'>
   sessions: Pick<BotAutomationSessions, 'release'>
   automation: Automation
   run: AutomationRun
@@ -45,12 +49,19 @@ export async function watchAndDeliverBotRun({
   const onAbort = (): void => turns.dispose()
   signal?.addEventListener('abort', onAbort, { once: true })
   let completionSucceeded: boolean | undefined
+  const releasePlace = registerSettlingBotRunPlace(
+    send.sessionId,
+    botRunResultPlaceText(runsIn, resultsTo, threadPost)
+  )
   try {
     if (signal?.aborted) {
       turns.dispose()
       signal.throwIfAborted()
     }
-    const ended = await turns.next(send)
+    const ended = await turns.next(send, {
+      onStillWaiting: (turnItemId) =>
+        void results.stillWaiting?.({ automation, run, bot, sessionId: send.sessionId, turnItemId })
+    })
     signal?.throwIfAborted()
     // A run that timed out before its prompt landed has already failed; nothing posts for it.
     if (isOpen && !isOpen()) {
@@ -75,6 +86,7 @@ export async function watchAndDeliverBotRun({
     completionSucceeded = 'outcome' in ended ? delivered.status === 'completed' : undefined
     return delivered
   } finally {
+    releasePlace()
     signal?.removeEventListener('abort', onAbort)
     // Only a conversation the run started is its own to release.
     if (ownsConversation && !signal?.aborted) {

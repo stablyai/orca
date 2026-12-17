@@ -27,6 +27,7 @@ import {
   runtimeBotOwnerNotice,
   type BotOwnerNoticeDeps
 } from './bot-could-not-finish'
+import { runtimeBotRunStillWaiting, runtimeBotRunWorkerReader } from './bot-run-worker-watch'
 import { chatTookRunResult } from './bot-automation-sessions'
 import { botSessionAgent } from './bot-preamble'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
@@ -115,8 +116,6 @@ const COPY = {
   chatFailed: "The result couldn't be sent to the bot's Chat.",
   notInThread:
     "Orca Cloud didn't link this event to a thread, so the result stayed in this run's conversation.",
-  backgroundTimedOut:
-    'Background work did not finish within 30 minutes, so this run finished with its latest update.',
   unavailable: {
     removed:
       "This run's message was removed from the Chat before it was sent, so no result was sent.",
@@ -134,13 +133,32 @@ export async function deliverBotRunResult(
   result: BotRunResult
 ): Promise<BotRunCompletion> {
   const { automation, bot, target, ended } = result
-  // result_unavailable: never another turn's answer in its place.
+  let outputSnapshot: BotRunCompletion['outputSnapshot'] = null
+  const failNotDelivered = async (
+    error: string,
+    options?: { skipNote?: boolean }
+  ): Promise<BotRunCompletion> => {
+    notifyBotCouldNotFinish(
+      deps,
+      bot,
+      automation,
+      {
+        title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
+        body: BOT_COULD_NOT_FINISH_COPY.notDelivered(automation.name)
+      },
+      result.sessionId
+    )
+    if (!options?.skipNote) {
+      await resultNote.leave(deps, result, 'couldNotFinish', error)
+    }
+    return { status: 'dispatch_failed', outputSnapshot, error }
+  }
   if ('unavailable' in ended && ended.unavailable === 'shared') {
     // Its prompt was handled in that turn; only its own result post is skipped.
     return { status: 'completed', outputSnapshot: null, error: COPY.unavailable.shared }
   }
   if ('unavailable' in ended) {
-    return { status: 'dispatch_failed', error: COPY.unavailable[ended.unavailable] }
+    return failNotDelivered(COPY.unavailable[ended.unavailable])
   }
   if (ended.outcome !== 'success') {
     notifyBotCouldNotFinish(
@@ -165,35 +183,10 @@ export async function deliverBotRunResult(
   const raw = ended.message.trim()
   const quiet = isQuietBotResult(raw)
   const message = quiet ? '' : quietBotResultText(raw)
-  const outputSnapshot = message
+  outputSnapshot = message
     ? { format: 'plain_text' as const, content: message, capturedAt: Date.now(), truncated: false }
     : null
-  const completed: BotRunCompletion = {
-    status: 'completed',
-    outputSnapshot
-  }
-  const failNotDelivered = async (
-    error: string,
-    options?: { skipNote?: boolean }
-  ): Promise<BotRunCompletion> => {
-    notifyBotCouldNotFinish(
-      deps,
-      bot,
-      automation,
-      {
-        title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
-        body: BOT_COULD_NOT_FINISH_COPY.notDelivered(automation.name)
-      },
-      result.sessionId
-    )
-    if (!options?.skipNote) {
-      await resultNote.leave(deps, result, 'couldNotFinish', error)
-    }
-    return { status: 'dispatch_failed', outputSnapshot, error }
-  }
-  if (ended.backgroundTimedOut) {
-    return failNotDelivered(COPY.backgroundTimedOut)
-  }
+  const completed: BotRunCompletion = { status: 'completed', outputSnapshot }
   if (quiet) {
     return completed
   }
@@ -281,7 +274,11 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
   const chats = runtimeBotChats(runtime)
   return {
     watch: async () =>
-      watchBotTurnEnds(await requireStructuredHost(runtime), { waitForBackgroundWork: true }),
+      watchBotTurnEnds(await requireStructuredHost(runtime), {
+        waitForBackgroundWork: true,
+        readWorkers: runtimeBotRunWorkerReader(runtime)
+      }),
+    stillWaiting: (input) => runtimeBotRunStillWaiting(runtime, input),
     couldNotStart: (bot, automation, notStarted) => {
       alertBotCouldNotStart(runtimeBotOwnerNotice(runtime), bot, automation)
       if (notStarted) {

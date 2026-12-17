@@ -5,7 +5,10 @@ import { parentPort } from 'node:worker_threads'
 import Database from '../../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
-import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
+import {
+  readBotRunWorkerMail,
+  readConnectorWorkerCandidates
+} from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
@@ -78,7 +81,14 @@ function runRead(
 ): unknown {
   switch (request.read) {
     case 'connectorWorkerCandidates':
-      return readConnectorWorkerCandidates(connection, request.args.sessionIds, request.args.now)
+      return readConnectorWorkerCandidates(
+        connection,
+        request.args.sessionIds,
+        request.args.now,
+        request.args.since
+      )
+    case 'botRunWorkerMail':
+      return readBotRunWorkerMail(connection, request.args)
     case 'workerTerminalListPage':
       return readWorkerTerminalListPage(connection, request.args)
     case 'workerReportWaitRows':

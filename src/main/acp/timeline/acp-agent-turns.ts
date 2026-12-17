@@ -15,6 +15,7 @@ const STOP_GRACE_MS = 5_000
 export class AcpAgentTurns {
   private open?: string
   private candidate?: string
+  private originTurn?: string
   private settlingWakeTurn?: string
   private stoppedAt = Number.NEGATIVE_INFINITY
 
@@ -66,9 +67,29 @@ export class AcpAgentTurns {
     return open
   }
 
-  /** A new send supersedes the Stop grace. */
-  resume(): void {
+  /** A new send supersedes the Stop grace and becomes the root origin for later reactive wakes. */
+  resume(promptTurn?: string): void {
     this.stoppedAt = Number.NEGATIVE_INFINITY
+    if (promptTurn !== undefined) {
+      this.originTurn = promptTurn
+    }
+  }
+
+  openTurn(
+    prompts: {
+      current?: { turn: string }
+      startOrOpen(turn: string, at: number): ProviderTimelineEvent[]
+    },
+    turn: string,
+    at: number
+  ): ProviderTimelineEvent[] {
+    const originTurn =
+      turn === this.candidate || turn === this.open || prompts.current === undefined
+        ? this.originTurn
+        : undefined
+    return originTurn && turn !== prompts.current?.turn
+      ? [{ type: 'turn.open', turn, at, originTurn }]
+      : prompts.startOrOpen(turn, at)
   }
 
   /** The active agent turn's calls; null when no agent turn is active. */

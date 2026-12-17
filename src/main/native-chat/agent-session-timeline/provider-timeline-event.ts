@@ -63,7 +63,7 @@ export type ProviderTimelineEvent =
       join?: ProviderTimelineJoin
     }
   /** Mint a turn ID only when the provider supplies none. */
-  | { type: 'turn.open'; turn?: string; at: number }
+  | { type: 'turn.open'; turn?: string; at: number; originTurn?: string }
   /** Settle residual work even for ended turns; preserve their verdict and newer turns’ text/activity. */
   | {
       type: 'turn.end'

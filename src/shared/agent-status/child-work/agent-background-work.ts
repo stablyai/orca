@@ -9,6 +9,14 @@ export type LiveBackgroundWorkSummary = { count: number; blocking: boolean }
 export type LiveBackgroundWorkListener = (id: string, summary: LiveBackgroundWorkSummary) => void
 export const EMPTY_LIVE_BACKGROUND_WORK: LiveBackgroundWorkSummary = { count: 0, blocking: false }
 
+const BACKGROUND_COMPLETION_STARTS_TURN = new Set([
+  'claude',
+  'antigravity',
+  'qwen-code',
+  'codebuddy',
+  'grok'
+])
+
 export function summarizeLiveBackgroundWork(
   records: readonly AgentChildWorkRecord[] | undefined
 ): LiveBackgroundWorkSummary {
@@ -16,7 +24,7 @@ export function summarizeLiveBackgroundWork(
   let blocking = false
   for (const r of records ?? []) {
     if (
-      r.provider !== 'claude' ||
+      !BACKGROUND_COMPLETION_STARTS_TURN.has(r.provider) ||
       r.membership !== 'live' ||
       !isLiveChildWork(r) ||
       r.residency !== 'background' ||
@@ -38,8 +46,10 @@ export function summarizeLiveBackgroundWork(
     }
     blocking = true
     if (
-      r.kind === 'agent' ||
-      (!runsOrcaOrchestrationWait(r.operation?.input) && !runsOrcaOrchestrationWait(r.description))
+      r.provider === 'claude' &&
+      (r.kind === 'agent' ||
+        (!runsOrcaOrchestrationWait(r.operation?.input) &&
+          !runsOrcaOrchestrationWait(r.description)))
     ) {
       count += 1
     }

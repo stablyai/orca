@@ -219,6 +219,28 @@ export function notifyAutomationRunTerminalBlocked(
   )
 }
 
+export function notifyAutomationRunStillWaiting(
+  deps: AutomationRunOwnerNoticeDeps,
+  recipientSessionId: OrcaSessionId,
+  run: Pick<AutomationRun, 'id' | 'automationId' | 'title' | 'chatSessionId'>,
+  automationName: string,
+  turnItemId: string
+): AutomationRunNoticeSendResult {
+  const headline = `${automationName} is still waiting on its workers.`
+  return sendNotice(deps, recipientSessionId, {
+    id: `automation-run:${run.id}:still-waiting:${turnItemId}`,
+    subject: headline,
+    body: `${headline}\n\n${automationCommands(run.automationId, run.id)}`,
+    payload: {
+      automationId: run.automationId,
+      runId: run.id,
+      ...(run.chatSessionId ? { chatSessionId: run.chatSessionId } : {}),
+      notice: 'still-waiting',
+      turnItemId
+    }
+  })
+}
+
 export function runtimeNoticeDeps(runtime: {
   getOrchestrationDb?: () => OrchestrationDb
   notifyMessageArrived?: (handle: string, type: string) => void

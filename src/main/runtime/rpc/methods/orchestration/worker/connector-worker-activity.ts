@@ -39,7 +39,8 @@ export type SessionWorkerActivityFacts = Pick<
  */
 export async function readConnectorWorkerActivity(
   runtime: SessionWorkersRuntime,
-  sessionIds: readonly string[]
+  sessionIds: readonly string[],
+  options?: { since?: string }
 ): Promise<Map<string, SessionWorkerActivityFacts[]>> {
   const bySession = new Map<string, SessionWorkerActivityFacts[]>(
     sessionIds.map((sessionId) => [sessionId, []])
@@ -50,7 +51,8 @@ export async function readConnectorWorkerActivity(
     'connectorWorkerCandidates',
     {
       sessionIds,
-      now: Date.now()
+      now: Date.now(),
+      ...(options?.since !== undefined ? { since: options.since } : {})
     }
   )
   if (candidates.length === 0) {

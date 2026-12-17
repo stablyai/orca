@@ -74,6 +74,14 @@ export type BotAutomationSessions = {
 export type BotRunResults = {
   watch(): Promise<BotTurnWatch>
   deliver(result: BotRunResult): Promise<BotRunCompletion>
+  /** Fires once per (run, last chain turn) when workers or background tasks outlast the wait bound. */
+  stillWaiting?(input: {
+    automation: Pick<Automation, 'id' | 'name' | 'bot'>
+    run: Pick<AutomationRun, 'id' | 'automationId' | 'title' | 'chatSessionId' | 'startedBy'>
+    bot: Bot
+    sessionId: string
+    turnItemId: string
+  }): Promise<void> | void
   /** Its session refused the prompt or couldn't open, so no turn began. With `notStarted`, the chat
    *  the run was meant for (else the bot's Chat) shows the card. */
   couldNotStart(

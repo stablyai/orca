@@ -38,7 +38,7 @@ export function conversationPlaceText(link: { source: ConnectorSource; place?: s
 }
 
 /** The conversation a chat is bound to, and whether its answer to one piece of mail lands there. */
-export type ChatMailPlace = { place: string; answersThere: boolean }
+export type ChatMailPlace = { place: string; answersThere: boolean; runResult?: true }
 
 /** A bot's home a conversation runs in: its own chat for a thread (`bot`), or the bot's Chat (`bot-chat`). */
 export type ExternalConversationBot = { kind: 'bot' | 'bot-chat'; botId: string }

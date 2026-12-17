@@ -44,12 +44,17 @@ export function decideTurnOpen(
     return { dropped: 'turn-settled' }
   }
   const pending = state.opener(turn.itemId)
+  const originTurnItemId =
+    !pending && event.originTurn
+      ? context.rows.turn(providerKey(event.originTurn)).itemId
+      : undefined
   const running: AgentJournalTurnLifecycle = {
     turnId: turn.turnId,
     state: 'running',
     userItemId: pending?.userItemId ?? turn.itemId,
     startedAt: event.at,
-    ...(pending ? { requestedAt: pending.requestedAt } : {})
+    ...(pending ? { requestedAt: pending.requestedAt } : {}),
+    ...(originTurnItemId ? { originTurnItemId } : {})
   }
   const opened: ProviderTimelineOpenTurn = { ...turn, running }
   return {

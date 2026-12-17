@@ -1,4 +1,8 @@
-import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
+import {
+  orchestrationMailNotice,
+  type AgentMessageSource
+} from '../../shared/agent-session/journal/agent-session-message-source'
+import { botResultsPlace, type AutomationBotResultsTo } from '../../shared/automation-bot-target'
 import { isConversationReport } from './external-conversation-turn-opener'
 import {
   conversationPlaceText,
@@ -101,19 +105,66 @@ export function sessionRepliesInSlack(
   return findLinksForSession(store, sessionId).some(({ link }) => link.source === 'slack')
 }
 
+const settlingBotRunPlaces = new Map<string, { place: string }[]>()
+
+export function botRunResultPlaceText(
+  runsIn: 'new' | 'chat',
+  resultsTo: AutomationBotResultsTo,
+  threadPost?: ConversationKey
+): string | null {
+  if (resultsTo === 'none' || (resultsTo === 'chat' && runsIn === 'chat')) {
+    return null
+  }
+  if (resultsTo === 'chat') {
+    return 'your Chat'
+  }
+  if (resultsTo === 'thread') {
+    return threadPost ? conversationPlaceText(threadPost) : 'the thread'
+  }
+  const place = botResultsPlace(resultsTo)
+  return 'channel' in resultsTo ? `Slack (${place})` : `${place} on Linear`
+}
+
+export function registerSettlingBotRunPlace(sessionId: string, place: string | null): () => void {
+  if (!place) {
+    return () => {}
+  }
+  const registration = { place }
+  const stack = settlingBotRunPlaces.get(sessionId) ?? []
+  stack.push(registration)
+  settlingBotRunPlaces.set(sessionId, stack)
+  return () => {
+    const cur = settlingBotRunPlaces.get(sessionId)
+    const idx = cur ? cur.indexOf(registration) : -1
+    if (cur && idx !== -1 && (cur.splice(idx, 1), cur.length === 0)) {
+      settlingBotRunPlaces.delete(sessionId)
+    }
+  }
+}
+
 /** The conversation a chat is bound to, as its bot reads it, and whether its answer to this mail
- *  lands there (only mail finishing its ask does); null for an unlinked chat or a bot's own Chat. */
+ *  lands there (only mail finishing its ask does); falls back to a settling bot run's result place. */
 export function chatMailPlace(
   store: ExternalConversationLinkStore,
   sessionId: string,
   from: AgentMessageSource
 ): ChatMailPlace | null {
   const linked = findLinkForSession(store, sessionId)
-  if (!linked || linked.link.bot?.kind === 'bot-chat') {
-    return null
+  const linkedPlace =
+    linked && linked.link.bot?.kind !== 'bot-chat'
+      ? {
+          place: conversationPlaceText(linked.link),
+          answersThere: isConversationReport({ kind: 'message', role: 'user', blocks: [], from })
+        }
+      : null
+  if (linkedPlace?.answersThere) {
+    return linkedPlace
   }
-  const mail = { kind: 'message' as const, role: 'user' as const, blocks: [], from }
-  return { place: conversationPlaceText(linked.link), answersThere: isConversationReport(mail) }
+  const place = settlingBotRunPlaces.get(sessionId)?.at(-1)?.place
+  if (place && orchestrationMailNotice(from) && from.senders.some((s) => s.relation === 'worker')) {
+    return { place, answersThere: true, runResult: true }
+  }
+  return linkedPlace
 }
 
 export function findConversationChat(
