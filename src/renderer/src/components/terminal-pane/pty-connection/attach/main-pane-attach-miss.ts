@@ -11,7 +11,7 @@ import {
 import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
-import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
+import { showPaneStartFailure, showPaneTerminalEnded } from '../spawn/main-pane-start-wait'
 import { startPaneThroughMain } from '../spawn/main-pane-start-request'
 import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -50,7 +50,12 @@ export function onPaneAttachMiss(
       showPaneStartFailure(session, miss.reason)
       break
     case 'exited':
-      // Main's start ran and its terminal is gone; nothing runs it again but a user act.
+      // Main's start ran and its terminal is gone; surface the Restart/Close overlay unless store state already shows it.
+      if (
+        useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
+      ) {
+        showPaneTerminalEnded(session)
+      }
       break
     case 'unstarted':
     case 'unknown': {
@@ -110,6 +115,14 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
           notePaneStartedByMainForWindow(session.cacheKey)
         }
         void reattach()
+      },
+      exited: () => {
+        attachMissStartPaneSettled.add(session)
+        if (
+          useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
+        ) {
+          showPaneTerminalEnded(session)
+        }
       },
       ...(today ? { today } : {})
     })

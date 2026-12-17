@@ -4,8 +4,9 @@ import {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
+  aiVaultTitleFit,
   aiVaultTitleMatchesTerms,
-  aiVaultTitleSearchTerms,
+  aiVaultTitleQuery,
   type AiVaultSearchNamedSession
 } from '../../../../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { terminalSessionNameEntries } from './terminal-session-names'
@@ -16,23 +17,24 @@ export function terminalSessionsNamed(
   executionHostId: string | null,
   agents: readonly AiVaultAgent[]
 ): AiVaultSearchNamedSession[] {
-  const terms = aiVaultTitleSearchTerms(query)
+  const titleQuery = aiVaultTitleQuery(query)
   const named: AiVaultSearchNamedSession[] = []
-  if (terms.length === 0) {
+  if (titleQuery.terms.length === 0) {
     return named
   }
   for (const [key, entry] of terminalSessionNameEntries()) {
     const separator = key.indexOf('\0')
     if (
       (executionHostId === null || key.slice(0, separator) === executionHostId) &&
-      aiVaultTitleMatchesTerms(entry.title, terms)
+      aiVaultTitleMatchesTerms(entry.title, titleQuery.terms)
     ) {
       const sessionId = key.slice(separator + 1)
       // The request schema refuses longer ids, and with them the whole search.
       if (sessionId.length <= 512) {
+        const fit = aiVaultTitleFit(entry.title, titleQuery)
         for (const agent of aiVaultHistoryAgents(entry.agent)) {
           if (agents.includes(agent)) {
-            named.push({ agent, sessionId })
+            named.push({ agent, sessionId, fit })
           }
         }
       }
