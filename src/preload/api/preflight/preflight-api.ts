@@ -11,7 +11,7 @@ export type PreflightStatus = {
     installed: boolean
     authenticated: boolean
     fromWslCache?: boolean
-    authRateLimited?: boolean
+    authRetryAt?: number
   }
   /** Absent on payloads predating GitLab support. */
   glab?: { installed: boolean; authenticated: boolean; fromWslCache?: boolean }

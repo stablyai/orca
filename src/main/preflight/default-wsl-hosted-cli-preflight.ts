@@ -11,7 +11,7 @@ type HostedCliFullEntry = { result: NativeHostedCliStatus; expiresAt: number }
 
 const AUTH_PROBES = { gh: probeGhAuthentication, glab: isGlabAuthenticated } satisfies Record<
   HostedCliCommand,
-  (probe: { wslTarget: WslPreflightTarget }) => Promise<boolean | null>
+  (probe: { wslTarget: WslPreflightTarget }) => ReturnType<typeof probeGhAuthentication>
 >
 
 // Cache per distro and CLI; a short TTL recovers unreachable distros whose failures appear as missing tooling.
@@ -49,9 +49,9 @@ async function probeHostedCliInDistro(
     return { installed: false, authenticated: false }
   }
   const authenticated = await AUTH_PROBES[command]({ wslTarget })
-  return authenticated === null
-    ? { installed: true, authenticated: true, authRateLimited: true }
-    : { installed: true, authenticated }
+  return typeof authenticated === 'boolean'
+    ? { installed: true, authenticated }
+    : { installed: true, ...authenticated }
 }
 
 function freshHostedCliOnlyEntry(cacheKey: string) {

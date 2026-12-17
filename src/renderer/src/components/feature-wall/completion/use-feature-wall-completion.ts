@@ -90,7 +90,11 @@ export function useFeatureWallCompletion(
   } = persistedCompletion
 
   const githubConfigured = useVerifiedGithubConnection(
-    isOpen && visitedReviewSteps.has('pr-view') && !completedReviewSteps.has('pr-view')
+    isOpen && visitedReviewSteps.has('pr-view') && !completedReviewSteps.has('pr-view'),
+    isOpen &&
+      visitedWorkflows.has('tasks') &&
+      !completedWorkflows.has('tasks') &&
+      !hasConnectedTaskSource
   )
 
   const readUsageAccountState = useCallback(async (): Promise<boolean> => {

@@ -57,16 +57,15 @@ export async function isGhAuthenticated(
   probe: HostedCliAuthProbeTarget,
   previousAuthenticated?: boolean
 ): Promise<boolean> {
-  return (
-    (await probeGhAuthentication(probe, previousAuthenticated)) ?? previousAuthenticated ?? true
-  )
+  const result = await probeGhAuthentication(probe, previousAuthenticated)
+  return typeof result === 'boolean' ? result : result.authenticated
 }
 
-/** Null means the rate limiter prevented verification. */
+/** Preserve the optimistic fallback separately from a verified sign-in. */
 export async function probeGhAuthentication(
   probe: HostedCliAuthProbeTarget,
   previousAuthenticated?: boolean
-): Promise<boolean | null> {
+): Promise<boolean | { authenticated: boolean; authRetryAt: number }> {
   const ghHost = process.env.GH_HOST?.trim() || 'github.com'
   const wslDistro = probe.wslTarget?.distro
   const scope = probe.wslTarget
@@ -74,8 +73,9 @@ export async function probeGhAuthentication(
       ? ghRateLimitScopeKey(`wsl:${wslDistro.toLowerCase()}`, ghHost)
       : null
     : ghRateLimitScopeKey('native', ghHost)
-  if (scope && getGhRateLimitBlockedUntilMs('core', Date.now(), scope) !== null) {
-    return null
+  const blockedUntil = scope && getGhRateLimitBlockedUntilMs('core', Date.now(), scope)
+  if (blockedUntil) {
+    return { authenticated: previousAuthenticated ?? true, authRetryAt: blockedUntil }
   }
   try {
     await (probe.wslTarget
@@ -103,7 +103,10 @@ export async function probeGhAuthentication(
     const output = `${stdout}\n${stderr}`
     if (scope && isGhPrimaryRateLimitStderr(output)) {
       notifyGhPrimaryRateLimit('core', scope)
-      return null
+      return {
+        authenticated: previousAuthenticated ?? true,
+        authRetryAt: getGhRateLimitBlockedUntilMs('core', Date.now(), scope) ?? Date.now() + 1000
+      }
     }
     return output.includes('Logged in') || output.includes('Active account: true')
   }

@@ -2,7 +2,7 @@ export type ProviderCliStatus = {
   installed: boolean
   authenticated: boolean
   fromWslCache?: boolean
-  authRateLimited?: boolean
+  authRetryAt?: number
 }
 
 export type PreflightStatus = {

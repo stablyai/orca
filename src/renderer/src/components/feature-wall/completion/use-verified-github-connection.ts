@@ -4,15 +4,28 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 
-export function useVerifiedGithubConnection(verifyOnVisit: boolean): boolean {
+export function useVerifiedGithubConnection(verifyReview: boolean, verifyTasks: boolean): boolean {
   const preflightStatus = useAppStoreKey('preflightStatus')
-  const cached = preflightStatus?.gh.fromWslCache === true
+  const gh = preflightStatus?.gh
+  const retryAt = gh?.authRetryAt
+  const verifyGitlab = verifyTasks && preflightStatus?.glab?.fromWslCache === true
+  const verifyGithub =
+    (verifyReview || verifyTasks) && (gh?.fromWslCache === true || retryAt !== undefined)
   useEffect(() => {
-    if (!verifyOnVisit || !cached) {
+    if (!verifyGithub && !verifyGitlab) {
       return
     }
     const controller = new AbortController()
     const verify = async (): Promise<void> => {
+      if (retryAt && !verifyGitlab) {
+        await delayUnlessAborted(Math.max(0, retryAt - Date.now()), controller.signal)
+        if (
+          controller.signal.aborted ||
+          useAppStore.getState().preflightStatus !== preflightStatus
+        ) {
+          return
+        }
+      }
       await appStoreActions.refreshPreflightStatus({ force: true })
       if (!useAppStore.getState().preflightStatusError) {
         return
@@ -29,7 +42,6 @@ export function useVerifiedGithubConnection(verifyOnVisit: boolean): boolean {
     }
     void verify()
     return () => controller.abort()
-  }, [verifyOnVisit, cached, preflightStatus])
-  const gh = preflightStatus?.gh
-  return !cached && !gh?.authRateLimited && gh?.installed === true && gh.authenticated
+  }, [verifyGithub, verifyGitlab, retryAt, preflightStatus])
+  return !gh?.fromWslCache && !retryAt && gh?.installed === true && gh.authenticated
 }
