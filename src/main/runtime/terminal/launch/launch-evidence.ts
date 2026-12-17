@@ -1,4 +1,6 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { recordedTerminalMode } from '../../../../shared/agent-launch/choices/resume-launch-recipe'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
@@ -40,6 +42,30 @@ export function heldLaunchConfig(
     agent &&
     sameAgentIdentity(evidence.agent, agent)
     ? evidence.config
+    : undefined
+}
+
+export function managedTerminalBinding(pty: RuntimePtyWorktreeRecord | undefined) {
+  const held = pty?.launchEvidence
+  if (
+    !pty?.connected ||
+    !pty.incarnationId ||
+    pty.connectionId ||
+    held?.kind !== 'held' ||
+    held.token !== pty.launchToken
+  ) {
+    return undefined
+  }
+  const { ptyId, incarnationId } = pty
+  const mode = recordedTerminalMode(held.agent, heldLaunchConfig(pty, held.agent))
+  return mode
+    ? {
+        agent: held.agent,
+        mode,
+        ptyId,
+        incarnationId,
+        binding: `${ptyId}:${incarnationId}:${held.token}`
+      }
     : undefined
 }
 

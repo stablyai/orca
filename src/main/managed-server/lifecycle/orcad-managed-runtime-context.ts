@@ -1,4 +1,5 @@
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { assertDeviceAllows } from '../../../shared/orca-profiles/managed-device-policy'
 import {
   isOrcadUncountedTerminalsDeferral,
   ORCAD_UPDATE_TERMINALS_RUNNING_CODE
@@ -38,6 +39,9 @@ const ORCAD_BIND_HOST = '127.0.0.1'
 const MANAGED_ORCAD_LEGACY_NODE_PATH = ''
 
 export function requireManagedOrcadInfrastructure() {
+  assertDeviceAllows('disableRemoteControl')
+  assertDeviceAllows('disableRemoteWorkspaces')
+  assertDeviceAllows('disableSshHosts')
   const targetStore = requireManagedOrcadTargetStore()
   const connectionManager = getSshConnectionManager()
   if (!connectionManager) {

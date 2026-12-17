@@ -1,3 +1,4 @@
+import { managedAgentPolicy } from '../../orca-profiles/managed-device-policy'
 import { analyzeAgentChoiceArgs } from '../choices/agent-choice-args'
 import { reconcileAgentChoiceArgsDetailed } from '../choices/agent-choice-reconciliation'
 import { projectAgentLaunchProfile } from '../choices/agent-launch-profile'
@@ -145,6 +146,9 @@ export function applyAgentPickerEdit(
   draft: AgentPickerDraft,
   edit: AgentPickerEdit
 ): AgentPickerDraft {
+  if (managedAgentPolicy && edit.kind === 'permission') {
+    return { ...draft, choices: { ...draft.choices, permissionMode: edit.value } }
+  }
   if (entry.textGeneration && edit.kind === 'choice') {
     const choices = { ...draft.choices, options: { ...draft.choices.options } }
     const changed = new Set(draft.textChanges)

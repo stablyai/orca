@@ -1,4 +1,5 @@
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
+import * as policy from '../../shared/orca-profiles/managed-device-policy'
 import type { Store } from '../persistence/loading-store/store'
 import {
   isFinalAutomationRunStatus,
@@ -94,7 +95,7 @@ export class AutomationService {
   }
 
   start(): void {
-    if (this.timer) {
+    if (this.timer || policy.isDeviceRestricted('disableUnattendedAgents')) {
       return
     }
     this.stopped = false
@@ -122,6 +123,7 @@ export class AutomationService {
   }
 
   async runNow(automationId: string, startedBy?: AutomationRunStarter): Promise<AutomationRun> {
+    policy.assertDeviceAllows('disableUnattendedAgents')
     const generation = this.dispatchGeneration
     const listed = this.store.listAutomations().find((entry) => entry.id === automationId)
     if (!listed) {
@@ -181,7 +183,9 @@ export class AutomationService {
 
   /** One run per source event; null when the automation no longer takes it (removed, paused, trigger gone). */
   runForEvent(automationId: string, event: AutomationRunEvent, gate?: EventRunOptions) {
-    return runForEvent(this.triggerRunContext(), automationId, event, gate)
+    return policy.isDeviceRestricted('disableUnattendedAgents')
+      ? Promise.resolve(null)
+      : runForEvent(this.triggerRunContext(), automationId, event, gate)
   }
 
   async recordRefusedRun(automationId: string): Promise<void> {
@@ -197,6 +201,7 @@ export class AutomationService {
   }
 
   async runPrecheck(automationId: string, runId: string): Promise<AutomationPrecheckResult | null> {
+    policy.assertDeviceAllows('disableUnattendedAgents')
     const { runAutomationRequestPrecheck } = await import('./dispatch/automation-dispatch-request')
     return runAutomationRequestPrecheck(this.store, automationId, runId, (automation) =>
       this.resolveTarget(automation)

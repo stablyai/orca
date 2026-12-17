@@ -8,6 +8,7 @@ import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+import { isDeviceRestricted } from '../../shared/orca-profiles/managed-device-policy'
 import { initializeTeamCapabilities } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { prepareFirstRunEducationState } from './profile-startup/onboarding-settlement'
@@ -300,6 +301,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
   installPreviewProtocolHandlers()
   registerLazyDocPreviewGrantHandlers()
+  if (isDeviceRestricted('disableEmbeddedBrowser')) {
+    return
+  }
   // Session setup needs the extension support decision before loading profiles.
   await initializeBrowserExtensionSupportIfEnabled({
     enabled: nativeSettings.getSettings().browserExtensionsEnabled !== false,

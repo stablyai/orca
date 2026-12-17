@@ -5,7 +5,7 @@ import type { TelemetryConsentState } from '../../shared/telemetry/telemetry-con
 import type { Store } from '../persistence/loading-store/store'
 import { formatLocalDay, shiftDay } from '../usage/reporting/range-query/usage-calendar-range'
 import { getActiveTeamCapabilities } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { getActiveManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
+import { isDeviceRestricted } from '../../shared/orca-profiles/managed-device-policy'
 
 // Retain pending-banner vs explicit-disabled reasons for UI; shared types cross IPC while this re-export preserves main callers.
 export type ConsentState = TelemetryConsentState
@@ -61,7 +61,7 @@ export function resolveTelemetryDisableEnv(): ConsentState | null {
 
 function resolveEnvOverride(): ConsentState | null {
   if (
-    getActiveManagedPolicy()?.disableTelemetry === true ||
+    isDeviceRestricted('disableTelemetry') ||
     getActiveTeamCapabilities()?.teamPolicy?.disableTelemetry === true
   ) {
     return { effective: 'disabled', reason: 'orca_disabled' }

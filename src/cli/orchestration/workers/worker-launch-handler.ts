@@ -31,6 +31,7 @@ import { withResolvedNextCommands } from '../recovery/orchestration-mutation-rec
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
+import { readAgentSelectionFlags } from '../../agents/agent-launch-request'
 
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
@@ -40,6 +41,13 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const wakeNote = await readWorkerStartWakeNote(client)
     await refuseAgentServerRoute('worker-start', ctx)
     const terminal = getPresentStringFlag(flags, 'terminal')
+    const { surface, permissionMode } = readAgentSelectionFlags(flags)
+    if (terminal && (surface || permissionMode)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'A reused terminal cannot change interface or permission mode.'
+      )
+    }
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
     if (model || effort) {
@@ -82,6 +90,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
       agent: getOptionalStringFlag(flags, 'agent'),
+      ...(surface ? { surface } : {}),
+      ...(permissionMode ? { permissionMode } : {}),
       model,
       effort,
       terminal,

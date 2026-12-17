@@ -9,6 +9,8 @@ import { structuredAgentSessionStartFailure } from '../startup/structured-agent-
 import { isBoundProviderChildExitedError } from '../startup/structured-agent-session-acquire-aborts'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
+import { managedAgentPolicy } from '../../../../shared/orca-profiles/managed-device-policy'
+import { managedChatMatches } from '../../../../shared/orca-profiles/managed-agent-launch'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
@@ -145,7 +147,13 @@ export async function assertStructuredAgentSessionInputReady(input: {
       )
     })
   }
-  if (waits) {
+  const record = managedAgentPolicy ? deps.record(sessionId) : undefined
+  if (
+    waits ||
+    (managedAgentPolicy &&
+      (!managedChatMatches(record, next.targetSelection) ||
+        binding.permissionMode !== record?.permissionMode))
+  ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',
       ...agentSessionFailureWords(

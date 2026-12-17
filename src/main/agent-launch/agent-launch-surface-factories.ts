@@ -1,4 +1,10 @@
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
+import { managedAgentPolicy } from '../../shared/orca-profiles/managed-device-policy'
+import {
+  hasLaunchOverrides,
+  managedPermissionMode,
+  requestedPermissionMode
+} from '../../shared/orca-profiles/managed-agent-launch'
 /**
  * The factories `executeAgentLaunch` is handed: how a surface and a workspace are BUILT once the
  * executor has decided which. Separate from the executor because they are the contract each caller
@@ -159,6 +165,23 @@ export function assertTerminalLaunchAdmissible(
   intent: AgentLaunchIntent | AgentLaunchParams,
   mode: AgentLaunchMode
 ): void {
+  if (managedAgentPolicy) {
+    const requested = requestedPermissionMode(intent.sessionOptions, intent.chatOptions)
+    const selected =
+      mode === 'terminal'
+        ? terminalLaunchOptions(intent)
+        : (intent.chatOptions ?? intent.sessionOptions)
+    if (
+      hasLaunchOverrides(intent) ||
+      requestedPermissionMode(selected) !== requested ||
+      (intent.surface && (intent.surface === 'chat') !== (mode === 'structured'))
+    ) {
+      throw new Error(
+        'Managed agents require a new launch without overrides or conflicting choices.'
+      )
+    }
+    managedPermissionMode(intent.agent, requested, 'root')
+  }
   if (
     mode === 'terminal' &&
     isStructuredOnlyWorkerLaunchPreferences(intent.agent) &&

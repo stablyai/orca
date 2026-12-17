@@ -31,6 +31,8 @@ const ACTIVE_AGENT_TERMINAL_LIST_LIMIT = 200
 export type ActiveTerminalNoteTarget = {
   tabId: string
   leafId: string
+  ptyId?: string | null
+  agent?: string | null
 }
 
 export type ActiveTerminalNoteTargetState = {
@@ -186,7 +188,10 @@ export async function findActiveRuntimeTerminal(
   const runtimeTabId = toHostSessionTabId(noteTarget.tabId)
   return (
     terminals.find(
-      (terminal) => terminal.tabId === runtimeTabId && terminal.leafId === noteTarget.leafId
+      (terminal) =>
+        terminal.tabId === runtimeTabId &&
+        terminal.leafId === noteTarget.leafId &&
+        (noteTarget.ptyId === undefined || terminal.ptyId === noteTarget.ptyId)
     ) ?? null
   )
 }

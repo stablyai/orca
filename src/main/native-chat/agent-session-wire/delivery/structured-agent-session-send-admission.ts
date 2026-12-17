@@ -25,7 +25,9 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { managedAgentPolicy } from '../../../../shared/orca-profiles/managed-device-policy'
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
+import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
 import { sessionProviderSwitchOwedWorkBlock } from '../operations/structured-agent-session-provider-switch-commit'
 import {
   refuseUnsupportedTargetPick,
@@ -103,6 +105,12 @@ export async function admitStructuredAgentSessionSend(
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
   let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, record)
+  if (managedAgentPolicy) {
+    const blocked = structuredAgentSessionSendBlock(record, targetSelection)
+    if (blocked) {
+      return blocked
+    }
+  }
   if (
     targetSelection &&
     !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())

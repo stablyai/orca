@@ -6,6 +6,7 @@ import {
 import { isRuntimeRelayEndpoint } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { ORCA_CLOUD_RELAY_ONE_LINK_FLAG } from '../../../../shared/orca-profiles/orca-cloud-capabilities'
 import { isActiveCloudFlagOn } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
+import { isDeviceRestricted } from '../../../../shared/orca-profiles/managed-device-policy'
 import type { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { RUNTIME_BINARY_CHANNELS_CAPABILITY } from '../../../../shared/remote-runtime/protocol/runtime-binary-channel'
@@ -22,7 +23,11 @@ export function remoteRuntimeOneLinkAllowed(
   environmentId: string,
   connection: PairedRuntimeConnection
 ): boolean {
-  if (remoteRuntimeOneLinkLocallyDisabled()) {
+  if (
+    remoteRuntimeOneLinkLocallyDisabled() ||
+    isDeviceRestricted('disableRemoteWorkspaces') ||
+    (isRuntimeRelayEndpoint(connection.endpoint) && isDeviceRestricted('disableRelay'))
+  ) {
     return false
   }
   // A shared agent's host (signed in by key) has only its share's Relay link: sharing gates it.

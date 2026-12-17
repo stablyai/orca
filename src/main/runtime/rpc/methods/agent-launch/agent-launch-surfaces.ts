@@ -30,6 +30,7 @@ import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agen
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import { readLaunchPermissionChoice } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { paneIdentity } from '../../../terminal/identity/runtime-terminal-pane-identity'
 import {
   trackTerminalSpawnDispatch,
@@ -73,7 +74,8 @@ export function agentLaunchSurfaceFactory(
         agent,
         narrowStructuredLaunchSeedOptions(options)
       )
-      const seeded =
+      const permissionMode = readLaunchPermissionChoice(options)
+      const defaults =
         chatOptions ??
         (supported.model
           ? supportedStructuredSeedOptions(
@@ -87,6 +89,7 @@ export function agentLaunchSurfaceFactory(
           : Object.keys(supported).length > 0
             ? supported
             : undefined)
+      const seeded = permissionMode && !chatOptions ? { ...defaults, permissionMode } : defaults
       // A client that creates chats without starting them starts this one on its first message.
       const atRest =
         firstMessage !== undefined ||

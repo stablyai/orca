@@ -1,4 +1,5 @@
 import { access, stat } from 'node:fs/promises'
+import { assertDeviceAllows } from '../../../../shared/orca-profiles/managed-device-policy'
 import { join } from 'node:path'
 import {
   CHROMIUM_BROWSERS,
@@ -203,6 +204,7 @@ export async function detectInstalledBrowserByFamily(
   family: string,
   options?: { requireCookies?: boolean }
 ): Promise<DetectedBrowser | null> {
+  assertDeviceAllows('disableBrowserDataImport')
   if (family === 'firefox') {
     return detectFirefox(options)
   }
@@ -214,6 +216,7 @@ export async function detectInstalledBrowserByFamily(
 }
 
 export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
+  assertDeviceAllows('disableBrowserDataImport')
   const detected: DetectedBrowser[] = []
   for (const browser of CHROMIUM_BROWSERS) {
     const found = await detectChromiumBrowser(browser)

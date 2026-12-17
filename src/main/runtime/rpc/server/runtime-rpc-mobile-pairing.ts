@@ -1,4 +1,5 @@
 import type { MobilePairingConnectionMode } from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import { isDeviceRestricted } from '../../../../shared/orca-profiles/managed-device-policy'
 import { withTestRelayInvite } from './pairing/runtime-relay-test-invite'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './pairing/network/network-exposure-guidance'
 import { createOwnerPairingAdminContext } from './pairing/pairing-offer-requests'
@@ -78,6 +79,15 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
   }
 
   async createMobilePairingOffer(args: MobilePairingOfferArgs): Promise<MobilePairingOffer> {
+    if (isDeviceRestricted('disableMobileAccess')) {
+      return pairingUnavailable('websocket_unavailable', 'Mobile disabled by device policy.')
+    }
+    if (args.connectionMode !== 'local-only' && isDeviceRestricted('disableRelay')) {
+      return pairingUnavailable(
+        'relay_mint_failed',
+        'Relay is disabled by device policy. Use a direct connection.'
+      )
+    }
     // Network pairing opts into LAN exposure before advertising a direct endpoint.
     try {
       if (args.exposure !== 'as-bound') {

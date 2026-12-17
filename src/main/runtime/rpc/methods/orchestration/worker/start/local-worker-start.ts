@@ -10,6 +10,7 @@ import { EXISTING_WORKTREE_SETUP, placeWorkerAgent } from './placement/worker-st
 import { resolveExistingWorkerWorkspace } from './placement/folder-worktree-placement'
 import { resolveWorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
 import type { LocalWorkerStartRequest } from './worker-start-input'
+import { workerDispatchPermission } from './worker-chat-permission'
 import {
   persistGatedSetupSpawnFailure,
   persistWorkerReadinessStage
@@ -99,6 +100,10 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   })
   let { mode } = preflight
   const { launch, warning: retryLaunchWarning } = preflight
+  const permissionMode = workerDispatchPermission(args, agent, mode.mode)
+  if (permissionMode) {
+    launch.preferences = { ...launch.preferences, mode: permissionMode }
+  }
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }

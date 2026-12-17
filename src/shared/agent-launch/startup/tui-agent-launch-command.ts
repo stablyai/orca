@@ -1,3 +1,4 @@
+import { managedTerminalRecipe } from '../choices/resume-launch-recipe'
 import { uniqueSourceArgValue } from '../choices/agent-choice-args'
 import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
 import {
@@ -134,6 +135,10 @@ export function resolveAgentLaunchCommand(args: {
     modelContext,
     effortContext
   )
+  const managed = managedTerminalRecipe(args, resolvedOptions.appliedValues.permissionMode)
+  if (managed && managed.ok === false) {
+    return managed
+  }
   if (override && args.sessionOptionsOverrideAgentArgs) {
     const overrideTokens = tokenizeStartupCommand(override, args.shell)
     if (!overrideTokens.ok) {
@@ -176,15 +181,18 @@ export function resolveAgentLaunchCommand(args: {
       ? insertBeforeTerminator(args.agent, initialTokens, suppressionArgs)
       : initialTokens
   // Claude resumes keep the launch model; agy also needs it, but must not replay --effort (#39556).
-  const resumeOptionArgs = [
-    ...getAgentResumeLaunchModelArgs(args.agent, resolvedOptions.args),
-    ...(resolvedOptions.permissionArgs ?? [])
-  ]
-  const resumeArgs = render(insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs))
+  const resumeOptionArgs = managed
+    ? []
+    : [
+        ...getAgentResumeLaunchModelArgs(args.agent, resolvedOptions.args),
+        ...(resolvedOptions.permissionArgs ?? [])
+      ]
+  const resumeArgs =
+    managed?.agentArgs ?? render(insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs))
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
-    resumeLaunch: {
+    resumeLaunch: managed ?? {
       agentCommand: withArgs(resumeArgs),
       ...(keptTokens.length !== rawTokens.length ||
       keptTokens.some((token, index) => token !== rawTokens[index]) ||

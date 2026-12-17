@@ -1,3 +1,4 @@
+import { managedAgentPolicy } from '../../../shared/orca-profiles/managed-device-policy'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { hostWorkerTurnStopDeps } from '../orchestration/workers/turn-stops/worker-turn-stop-host-deps'
 import { CrewChanges } from '../orchestration/crew/crew-changes'
@@ -305,15 +306,15 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     isWaitingForMail: (mailbox) => this.messageWaiters.has(mailbox),
     notify: (...mail) => this.orchestrationMailboxNotifications.notifyWorkerReport(...mail),
     retryGoneReport: (id, retry) => this.mailPointerRepointScheduler.retryGoneReport(id, retry),
-    isChatMailbox: (mailbox) =>
-      typeof structuredMailboxCustody(mailbox, this._orchestrationDb) === 'object',
+    isChatMailbox: (id) => typeof structuredMailboxCustody(id, this._orchestrationDb) === 'object',
     coordinatorApprovals: () => this.coordinatorApprovalsEnabled(),
     ...hostWorkerTurnStopDeps(() => this.workerTurnStopReportDeps)
   }
 
   /** This machine's own setting: it runs the worker, so it decides whether an agent may allow its prompts. */
   coordinatorApprovalsEnabled(): boolean {
-    return this.store?.getSettings?.()?.orchestrationCoordinatorApprovalsEnabled === true
+    const settings = this.store?.getSettings?.()
+    return !managedAgentPolicy && settings?.orchestrationCoordinatorApprovalsEnabled === true
   }
 
   /** Resumes terminal workers a reboot or terminal daemon crash took; built where the runtime is whole. */

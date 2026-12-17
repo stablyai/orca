@@ -7,17 +7,49 @@ export type OrcaManagedPolicySource =
   | 'linux-etc'
   | 'dev-override'
 
-export type OrcaManagedPolicy = {
+export const DEVICE_RESTRICTIONS = [
+  'disableTelemetry',
+  'disableOrcaCloud',
+  'disableArtifactSharing',
+  'disableRelay',
+  'disableMobileAccess',
+  'disableRemoteControl',
+  'disableSshHosts',
+  'disableRemoteWorkspaces',
+  'disableEmbeddedBrowser',
+  'disableBrowserDataImport',
+  'disableComputerUse',
+  'disablePlugins',
+  'disableBots',
+  'disableUnattendedAgents'
+] as const
+
+export type DeviceRestriction = (typeof DEVICE_RESTRICTIONS)[number]
+
+export const MANAGED_PERMISSION_MODES = ['ask', 'auto'] as const
+export type ManagedPermissionMode = (typeof MANAGED_PERMISSION_MODES)[number]
+
+export function isManagedPermissionMode(value: unknown): value is ManagedPermissionMode {
+  return MANAGED_PERMISSION_MODES.some((mode) => mode === value)
+}
+
+export type ManagedAgentPolicy = {
+  allowedAgents: readonly ('claude' | 'codex')[]
+  allowedPermissionModes: readonly ManagedPermissionMode[]
+  defaultPermissionMode?: ManagedPermissionMode
+}
+
+export type OrcaManagedPolicy = Partial<Record<DeviceRestriction, boolean>> & {
+  agentPolicy?: ManagedAgentPolicy
   requireSignIn: boolean
   allowedOrgIds?: string[]
   ssoDomainHint?: string
   offlineGraceHours: number
-  disableTelemetry?: boolean
   source: OrcaManagedPolicySource
 }
 
 export type OrcaManagedPolicyLoadState =
-  | { status: 'none' }
+  | { status: 'none'; source?: OrcaManagedPolicySource }
   | { status: 'active'; policy: OrcaManagedPolicy }
   | {
       status: 'invalid'
@@ -60,19 +92,6 @@ export type OrcaManagedAuthGateState = {
 const ORG_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 const SSO_DOMAIN_HINT_PATTERN =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/
-
-function readCaseInsensitiveKey(
-  entries: readonly [string, unknown][],
-  target: string
-): { found: boolean; value: unknown } {
-  const lower = target.toLowerCase()
-  for (const [key, value] of entries) {
-    if (key.toLowerCase() === lower) {
-      return { found: true, value }
-    }
-  }
-  return { found: false, value: undefined }
-}
 
 function parseBooleanValue(value: unknown): boolean | null {
   if (typeof value === 'boolean') {
@@ -140,12 +159,18 @@ export function parseRawManagedPolicy(
       errorCode: 'not-object'
     }
   }
-  const entries = Object.entries(raw)
+  const entries = new Map<string, unknown>()
+  for (const [key, value] of Object.entries(raw)) {
+    const name = key.toLowerCase()
+    if (entries.has(name)) {
+      return { status: 'invalid', source, error: 'Duplicate managed policy key.' }
+    }
+    entries.set(name, value)
+  }
 
-  const requireEntry = readCaseInsensitiveKey(entries, 'requireSignIn')
   let requireSignIn: boolean | undefined
-  if (requireEntry.found && requireEntry.value !== undefined && requireEntry.value !== null) {
-    const parsed = parseBooleanValue(requireEntry.value)
+  if (entries.has('requiresignin')) {
+    const parsed = parseBooleanValue(entries.get('requiresignin'))
     if (parsed === null) {
       return {
         status: 'invalid',
@@ -157,10 +182,9 @@ export function parseRawManagedPolicy(
     requireSignIn = parsed
   }
 
-  const orgsEntry = readCaseInsensitiveKey(entries, 'allowedOrgIds')
   let allowedOrgIds: string[] | undefined
-  if (orgsEntry.found && orgsEntry.value !== undefined && orgsEntry.value !== null) {
-    const parsed = parseOrgIdsValue(orgsEntry.value)
+  if (entries.has('allowedorgids')) {
+    const parsed = parseOrgIdsValue(entries.get('allowedorgids'))
     if (parsed === null) {
       return {
         status: 'invalid',
@@ -174,10 +198,10 @@ export function parseRawManagedPolicy(
     }
   }
 
-  const domainEntry = readCaseInsensitiveKey(entries, 'ssoDomainHint')
   let ssoDomainHint: string | undefined
-  if (domainEntry.found && domainEntry.value !== undefined && domainEntry.value !== null) {
-    if (typeof domainEntry.value !== 'string') {
+  if (entries.has('ssodomainhint')) {
+    const domain = entries.get('ssodomainhint')
+    if (typeof domain !== 'string') {
       return {
         status: 'invalid',
         source,
@@ -185,7 +209,7 @@ export function parseRawManagedPolicy(
         errorCode: 'invalid-sso-domain-hint'
       }
     }
-    const trimmed = domainEntry.value.trim().toLowerCase()
+    const trimmed = domain.trim().toLowerCase()
     if (trimmed.length > 0) {
       if (trimmed.length > 253 || !SSO_DOMAIN_HINT_PATTERN.test(trimmed)) {
         return {
@@ -199,10 +223,9 @@ export function parseRawManagedPolicy(
     }
   }
 
-  const graceEntry = readCaseInsensitiveKey(entries, 'offlineGraceHours')
   let offlineGraceHours = DEFAULT_MANAGED_OFFLINE_GRACE_HOURS
-  if (graceEntry.found && graceEntry.value !== undefined && graceEntry.value !== null) {
-    const parsed = parseOfflineGraceHours(graceEntry.value)
+  if (entries.has('offlinegracehours')) {
+    const parsed = parseOfflineGraceHours(entries.get('offlinegracehours'))
     if (parsed === null) {
       return {
         status: 'invalid',
@@ -214,20 +237,58 @@ export function parseRawManagedPolicy(
     offlineGraceHours = parsed
   }
 
-  const telemetryEntry = readCaseInsensitiveKey(entries, 'disableTelemetry')
-  let disableTelemetry: boolean | undefined
-  if (telemetryEntry.found && telemetryEntry.value !== undefined && telemetryEntry.value !== null) {
-    const parsed = parseBooleanValue(telemetryEntry.value)
+  const restrictions: Partial<Record<DeviceRestriction, boolean>> = {}
+  for (const key of DEVICE_RESTRICTIONS) {
+    const name = key.toLowerCase()
+    if (!entries.has(name)) {
+      continue
+    }
+    const value = entries.get(name)
+    const parsed =
+      typeof value === 'boolean'
+        ? value
+        : source === 'windows-registry' && (value === 0 || value === 1)
+          ? value === 1
+          : null
     if (parsed === null) {
       return {
         status: 'invalid',
         source,
-        error: 'Invalid disableTelemetry value in managed policy.',
-        errorCode: 'invalid-disable-telemetry'
+        error: `Invalid ${key} value in managed policy.`,
+        ...(key === 'disableTelemetry' ? { errorCode: 'invalid-disable-telemetry' } : {})
       }
     }
     if (parsed) {
-      disableTelemetry = true
+      restrictions[key] = true
+    }
+  }
+
+  let agentPolicy: ManagedAgentPolicy | undefined
+  const agents = entries.get('allowedagents')
+  const modes = entries.get('allowedpermissionmodes')
+  const defaultPermissionMode = entries.get('defaultpermissionmode')
+  const hasModes = entries.has('allowedpermissionmodes') || entries.has('defaultpermissionmode')
+  if (entries.has('allowedagents') || hasModes) {
+    if (!Array.isArray(agents) || !agents.every((a) => a === 'claude' || a === 'codex')) {
+      return { status: 'invalid', source, error: 'Expected allowedAgents listing claude or codex.' }
+    }
+    if (!agents.length && !hasModes) {
+      agentPolicy = { allowedAgents: [], allowedPermissionModes: [] }
+    } else if (
+      !agents.length ||
+      !Array.isArray(modes) ||
+      !modes.every(isManagedPermissionMode) ||
+      !isManagedPermissionMode(defaultPermissionMode) ||
+      !modes.includes(defaultPermissionMode)
+    ) {
+      return {
+        status: 'invalid',
+        source,
+        error:
+          'A nonempty allowedAgents list requires allowedPermissionModes (ask or auto) and a listed defaultPermissionMode. Omit both mode keys otherwise.'
+      }
+    } else {
+      agentPolicy = { allowedAgents: agents, allowedPermissionModes: modes, defaultPermissionMode }
     }
   }
 
@@ -240,8 +301,11 @@ export function parseRawManagedPolicy(
       errorCode: 'allowed-org-ids-without-sign-in'
     }
   }
-  if (!effectiveRequireSignIn && !disableTelemetry) {
-    return { status: 'none' }
+  if (effectiveRequireSignIn && restrictions.disableOrcaCloud) {
+    return { status: 'invalid', source, error: 'Required sign-in conflicts with disableOrcaCloud.' }
+  }
+  if (!effectiveRequireSignIn && !agentPolicy && Object.keys(restrictions).length === 0) {
+    return { status: 'none', source }
   }
 
   return {
@@ -251,7 +315,8 @@ export function parseRawManagedPolicy(
       ...(allowedOrgIds ? { allowedOrgIds } : {}),
       ...(ssoDomainHint ? { ssoDomainHint } : {}),
       offlineGraceHours,
-      ...(disableTelemetry ? { disableTelemetry: true } : {}),
+      ...(agentPolicy ? { agentPolicy } : {}),
+      ...restrictions,
       source
     }
   }

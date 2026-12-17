@@ -8,6 +8,7 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
+import { managedAgentPolicy } from '../../../../../shared/orca-profiles/managed-device-policy'
 import type { AgentMessageTarget } from './agent-message-target'
 import { detectAgentSendTitleStatus } from './agent-send-title-status'
 import { resolveRuntimePaneTitleLeafResolution } from '../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
@@ -64,14 +65,34 @@ export type RunningAgentSendTarget = TerminalAgentSendTarget | StructuredAgentSe
 
 export function runningAgentMessageTarget(target: RunningAgentSendTarget): AgentMessageTarget {
   return target.kind === 'terminal'
-    ? { kind: 'terminal', tabId: target.tabId, leafId: target.leafId }
-    : { kind: 'structured-session', sessionId: target.sessionId }
+    ? {
+        kind: 'terminal',
+        tabId: target.tabId,
+        leafId: target.leafId,
+        ...(managedAgentPolicy
+          ? { ptyId: target.ptyId, agent: runningAgentSendTargetAgentType(target) }
+          : {})
+      }
+    : {
+        kind: 'structured-session',
+        sessionId: target.sessionId,
+        ...(managedAgentPolicy ? { tabId: target.tabId, agent: target.agentType } : {})
+      }
 }
 
 export function runningAgentSendTargetAgentType(
   target: RunningAgentSendTarget
 ): AgentType | null | undefined {
-  return target.kind === 'terminal' ? target.entry.agentType : target.agentType
+  if (target.kind === 'structured-session') {
+    return target.agentType
+  }
+  const { agentType } = target.entry
+  if (agentType && agentType !== 'unknown') {
+    return agentType
+  }
+  return target.ptyId && launchAgentMayOwnPane(target.tab, target.ptyId)
+    ? (target.tab.launchAgent ?? agentType)
+    : agentType
 }
 
 export function deriveRunningAgentSendTargets(

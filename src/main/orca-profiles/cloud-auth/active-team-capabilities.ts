@@ -3,9 +3,14 @@ import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-c
 import {
   managesUpdates,
   getGoverningTeamCapabilities,
+  ORCA_CLOUD_TEAM_POLICY_FLAGS,
   type OrcaCloudTeamFeatureFlag
 } from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import type { OrcaManagedAuthGateState } from '../../../shared/orca-profiles/orca-managed-policy'
+import type {
+  DeviceRestriction,
+  OrcaManagedAuthGateState
+} from '../../../shared/orca-profiles/orca-managed-policy'
+import { isDeviceRestricted } from '../../../shared/orca-profiles/managed-device-policy'
 import { evaluateManagedAuthGate } from '../../../shared/orca-profiles/orca-managed-auth-gate'
 import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
@@ -31,7 +36,9 @@ function getActiveCloudSession(): ActiveTeamProfile['session'] {
 
 /** The active profile's authenticated account, fenced by the session owner's clear. */
 export function getActiveOrcaSessionAccount(): string | null {
-  return getActiveCloudSession() ? (active?.profile.cloud?.userId ?? null) : null
+  return !isDeviceRestricted('disableOrcaCloud') && getActiveCloudSession()
+    ? (active?.profile.cloud?.userId ?? null)
+    : null
 }
 
 /** The active profile's signed-in account, current on every index write; its session may still load. */
@@ -249,8 +256,18 @@ export function getActiveManagedOfflineGraceExpiryAt(now = Date.now()): number |
   return refreshedAt + gate.offlineGraceHours * 60 * 60 * 1000
 }
 
+const deviceVeto: Partial<Record<OrcaCloudTeamFeatureFlag, DeviceRestriction>> = {
+  [ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing]: 'disableArtifactSharing',
+  [ORCA_CLOUD_TEAM_POLICY_FLAGS.bots]: 'disableBots',
+  [ORCA_CLOUD_TEAM_POLICY_FLAGS.computerUse]: 'disableComputerUse',
+  [ORCA_CLOUD_TEAM_POLICY_FLAGS.plugins]: 'disablePlugins',
+  [ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse]: 'disableEmbeddedBrowser',
+  [ORCA_CLOUD_TEAM_POLICY_FLAGS.mobileRelay]: 'disableRelay'
+}
+
 export function isTeamFeatureBlocked(flag: OrcaCloudTeamFeatureFlag): boolean {
-  if (isActiveManagedAuthBlocked()) {
+  const restriction = deviceVeto[flag]
+  if ((restriction && isDeviceRestricted(restriction)) || isActiveManagedAuthBlocked()) {
     return true
   }
   return getActiveTeamCapabilities()?.flags[flag] === false

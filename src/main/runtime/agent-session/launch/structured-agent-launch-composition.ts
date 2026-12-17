@@ -1,5 +1,6 @@
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
+import { assertManagedChatStart } from '../../../../shared/orca-profiles/managed-agent-launch'
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -255,6 +256,9 @@ async function composedPart<L>(
   // A launch that resolves no tools leaves no earlier launch's pin behind.
   pin(null)
   await sources.prepareLaunch?.(record, await launchDirectory())
+  if (!read) {
+    assertManagedChatStart(record, basis)
+  }
   const composed = await part(basis, identity)
   return {
     ...composed,

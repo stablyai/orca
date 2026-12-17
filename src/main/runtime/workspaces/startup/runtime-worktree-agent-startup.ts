@@ -1,4 +1,6 @@
 import { prepareWorktreeModelStartupInputs } from './runtime-worktree-model-startup'
+import { requireManagedTerminalAgent } from '../../terminal/launch/runtime-agent-launch-resolution'
+import { managedAgentPolicy } from '../../../../shared/orca-profiles/managed-device-policy'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
@@ -70,6 +72,9 @@ export async function resolveWorktreeStartupDraftAgent(
   if (isTuiAgent(preferredAgent) && isTuiAgentEnabled(preferredAgent, settings.disabledTuiAgents)) {
     return preferredAgent
   }
+  if (managedAgentPolicy) {
+    throw new Error('Select an available agent permitted by device policy.')
+  }
   let detected: string[] = []
   // Detect on the execution host; raw connectionId misses executionHostId-only SSH repos.
   const sshConnectionId = getRepoSshConnectionId(repo)
@@ -126,6 +131,7 @@ export async function buildWorktreeStartupForDraft(
         }
       : {})
   })
+  await requireManagedTerminalAgent(agent, launchRuntime)
   const prepared = await prepareWorktreeModelStartupInputs({
     inputs: resolvedInputs,
     cwd: repo.path,
@@ -213,6 +219,7 @@ export async function buildWorktreeStartupForAgent(
     sessionOptions:
       environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
   })
+  await requireManagedTerminalAgent(agent, launchRuntime)
   const prepared = await prepareWorktreeModelStartupInputs({
     inputs: resolvedInputs,
     cwd: repo.path,
@@ -269,35 +276,28 @@ export async function buildWorktreeStartupForAgent(
   }
 }
 
+type WorktreeAgentStartup = {
+  agent: TuiAgent
+  startup: WorktreeStartupLaunch
+  followup?: WorktreeStartupFollowup
+  launchRuntime: AgentLaunchRuntime | Error
+}
+
 export async function resolveWorktreeCreateAgentStartup(
   args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
   build: (
     agent: TuiAgent,
     prompt: string | undefined,
     preferences: AgentLaunchPreferences | undefined,
-    inputs: {
-      agentArgs?: string | null
-      sessionOptions?: Readonly<Record<string, SessionOptionValue>>
-      extraAgentArgs?: string
-      suppressStartupUpdatePrompt?: boolean
-      launchSource?: string
+    inputs: Omit<StartupEnvironment, 'repo' | 'settings' | 'getLaunchRuntime'> & {
       onPromptCarry?: (carried: boolean) => void
       forceLine?: true
     }
-  ) =>
-    | Promise<{
-        agent: TuiAgent
-        startup: WorktreeStartupLaunch
-        followup?: WorktreeStartupFollowup
-        launchRuntime: AgentLaunchRuntime | Error
-      }>
-    | {
-        agent: TuiAgent
-        startup: WorktreeStartupLaunch
-        followup?: WorktreeStartupFollowup
-        launchRuntime: AgentLaunchRuntime | Error
-      }
+  ) => Promise<WorktreeAgentStartup> | WorktreeAgentStartup
 ) {
+  if (managedAgentPolicy && args.startupAgent && (args.startup || args.startupAccountEnv)) {
+    throw new Error('A managed worktree launch cannot supply a prepared command or environment.')
+  }
   if (args.startup || !args.startupAgent) {
     return null
   }

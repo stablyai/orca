@@ -50,11 +50,11 @@ async function readDevOverrideManagedPolicy(
     try {
       const contents = await readFile(filePath, 'utf-8')
       return parseRawManagedPolicy(JSON.parse(contents), 'dev-override')
-    } catch (error) {
+    } catch {
       return {
         status: 'invalid',
         source: 'dev-override',
-        error: `Could not read ORCA_MANAGED_POLICY_FILE: ${error instanceof Error ? error.message : String(error)}`
+        error: 'Could not read or parse ORCA_MANAGED_POLICY_FILE.'
       }
     }
   }

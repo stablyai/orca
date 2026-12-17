@@ -1,4 +1,6 @@
 import type { AgentPickerEntry, AgentPickerSurface } from './agent-launch-picker'
+import { managedAgentPolicy } from '../../orca-profiles/managed-device-policy'
+import { deviceAllowsAgent } from '../../orca-profiles/managed-agent-launch'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import {
   nativeChatPreferenceFor,
@@ -96,7 +98,8 @@ export function buildNewTabAgentMenuRows(args: {
 }): NewTabAgentMenuRow[] {
   const { settings } = args
   const defaultAgent = settings?.defaultTuiAgent
-  const installed = filterEnabledTuiAgents(args.detectedOnHost ?? [], settings?.disabledTuiAgents)
+  const detected = filterEnabledTuiAgents(args.detectedOnHost ?? [], settings?.disabledTuiAgents)
+  const installed = managedAgentPolicy ? detected.filter(deviceAllowsAgent) : detected
   if (args.hostChatAnswer('claude') === 'no-chats') {
     return orderAgentLaunchPickerAgents(defaultAgent, installed).map((agent) => ({
       kind: 'terminal',
@@ -107,10 +110,11 @@ export function buildNewTabAgentMenuRows(args: {
   const unavailable = new Map<TuiAgent, ChatUnavailableReason>()
   const chatAgents = filterEnabledTuiAgents(args.chatAgents, settings?.disabledTuiAgents)
   const canOpen = (agent: TuiAgent): boolean =>
-    chatProgramOffered(args.chatProgram(agent)) ||
+    (managedAgentPolicy ? chatProgramInstalled : chatProgramOffered)(args.chatProgram(agent)) ||
     (args.chatProgram(agent) === 'unknown' && installed.includes(agent))
   // Only uninstalled programs: an unreadable one stays a failed check, never an install prompt.
   const needsSetup = (agent: TuiAgent): boolean =>
+    !managedAgentPolicy &&
     args.offerAgentSetup === true &&
     agentSessionInstallCommand(agent, args.hostPlatform) !== null &&
     args.detectedOnHost !== null &&
@@ -118,6 +122,12 @@ export function buildNewTabAgentMenuRows(args: {
     ['missing', 'installable'].includes(args.chatProgram(agent))
   const chatToo = new Set<TuiAgent>()
   for (const agent of chatAgents) {
+    if (
+      managedAgentPolicy &&
+      (!deviceAllowsAgent(agent) || !canOpen(agent) || args.hostChatAnswer(agent) !== 'yes')
+    ) {
+      continue
+    }
     // A refused chat-only install is not this host's agent, so the install-first fallback stays.
     const chatOnly =
       args.includeChatOnlyInstalled === true &&

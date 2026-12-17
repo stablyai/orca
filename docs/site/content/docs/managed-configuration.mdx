@@ -3,7 +3,7 @@ title: Managed Configuration (MDM)
 description: Configure Orca Desktop, orcad, and the Orca CLI via OS-level managed policies on macOS, Windows, and Linux.
 ---
 
-By default, Orca is local-first and sign-in is optional. Administrators can optionally deploy a read-only OS-level managed configuration via MDM (Jamf Pro, Kandji, Microsoft Intune, Fleet, Group Policy, or Linux `/etc`) to disable telemetry or require signing in with an approved organization.
+Orca is local-first and sign-in is optional. Administrators can restrict individual features without requiring an account, or require sign-in with an approved organization. Desktop, `orcad` and the standalone CLI read the device configuration at startup, including offline.
 
 Unmanaged machines are unaffected and keep Orca's default local-first behavior.
 
@@ -19,15 +19,65 @@ For enterprise control over plugin sources, see [Centrally managed catalogs](/do
 
 ## Configuration keys
 
-| Key                 | Type                                 | Default                            | Behavior                                                                                                  |
-| ------------------- | ------------------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `requireSignIn`     | Boolean (or DWORD `1`)               | `true` when `allowedOrgIds` is set | Requires signing in with an approved organization before using Orca Desktop, `orcad`, or `orca` CLI.      |
-| `allowedOrgIds`     | `string[]` or comma-separated string | _Optional_                         | Restricts sign-in and organization switching to specific organization IDs (`org_...`).                    |
-| `ssoDomainHint`     | Hostname string                      | _Optional_                         | Passed as `domain_hint` during sign-in to route directly to your identity provider.                       |
-| `offlineGraceHours` | Integer (`1`–`720`)                  | `72`                               | Hours a signed-in device may continue working offline before requiring an online refresh.                 |
-| `disableTelemetry`  | Boolean (or DWORD `1`)               | `false`                            | Forces desktop telemetry off regardless of local settings. Works standalone or alongside `requireSignIn`. |
+| Key                 | Type                                 | Default                            | Behavior                                                                                             |
+| ------------------- | ------------------------------------ | ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `requireSignIn`     | Boolean (or DWORD `1`)               | `true` when `allowedOrgIds` is set | Requires signing in with an approved organization before using Orca Desktop, `orcad`, or `orca` CLI. |
+| `allowedOrgIds`     | `string[]` or comma-separated string | _Optional_                         | Restricts sign-in and organization switching to specific organization IDs (`org_...`).               |
+| `ssoDomainHint`     | Hostname string                      | _Optional_                         | Passed as `domain_hint` during sign-in to route directly to your identity provider.                  |
+| `offlineGraceHours` | Integer (`1`–`720`)                  | `72`                               | Hours a signed-in device may continue working offline before requiring an online refresh.            |
 
 Key names are matched case-insensitively (`RequireSignIn` and `requireSignIn` are both accepted).
+
+## Device restrictions
+
+Set a key to `true` (Windows: DWORD `1`) to block a feature for every profile. A missing key or `false` (DWORD `0`) doesn't override another restriction, team rule or personal setting.
+
+| Key                        | What Orca blocks                                                                                                                                                             |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `disableOrcaCloud`         | Sign-in, Cloud refresh, Orca-hosted activity, Relay, push, hosted diagnostics and publishing. Don't combine with required sign-in or a nonempty `allowedOrgIds`.             |
+| `disableArtifactSharing`   | Artifact uploads, updates and new public links. Existing links aren't revoked.                                                                                               |
+| `disableTelemetry`         | Desktop product telemetry, independently of Cloud.                                                                                                                           |
+| `disableRelay`             | Orca Relay. Permitted direct connections still work.                                                                                                                         |
+| `disableMobileAccess`      | New and saved phone connections, including direct pairing.                                                                                                                   |
+| `disableRemoteControl`     | Remote listeners and incoming and outgoing control, including saved pairings. Local CLI access remains available.                                                            |
+| `disableSshHosts`          | Orca-managed SSH hosts, not Git over SSH.                                                                                                                                    |
+| `disableRemoteWorkspaces`  | Creating, connecting to and restoring remote workspaces, including running environment recipes.                                                                              |
+| `disableEmbeddedBrowser`   | Manual and automated browsing, restoring tabs and importing browser data. Orca doesn't redirect blocked requests to another browser.                                         |
+| `disableBrowserDataImport` | Importing or refreshing cookies, passwords and browser data from files or other browsers. Keeps previews and existing profiles.                                              |
+| `disableComputerUse`       | Computer Use actions, even with OS permissions.                                                                                                                              |
+| `disablePlugins`           | Loading installed and development plugins.                                                                                                                                   |
+| `disableBots`              | Bot startup, reconnection and messages, including saved accounts.                                                                                                            |
+| `disableUnattendedAgents`  | Scheduled tasks, automatic sends and session reuse, retries and background generation such as chat titles and commit messages. Explicitly supervised tasks remain available. |
+
+To work locally without Orca Cloud or product telemetry, set both `disableOrcaCloud` and `disableTelemetry`.
+
+## Managed agent launches
+
+Omit all three agent keys to keep personal launch settings. Set `allowedAgents` to an empty list **by itself** to block all Orca agent launches. Otherwise supply all three keys, for example:
+
+```json
+{
+  "allowedAgents": ["claude", "codex"],
+  "allowedPermissionModes": ["auto", "ask"],
+  "defaultPermissionMode": "ask"
+}
+```
+
+Use string arrays (Windows: `REG_MULTI_SZ`) and a string default. Only `claude` and `codex`, and only `ask` and `auto`, are supported. The default must occur in the nonempty mode list. List order doesn't matter. For Ask only, list just `ask` and set the default to `ask`.
+
+- Select an installed agent in Chat or a native terminal. In the CLI, use `orca agent launch --agent claude --surface chat --permission-mode ask` or `orca agent launch --agent codex --surface terminal`. A new launch without a mode uses the device default, not a personal preference. Unavailable choices fail rather than switching interfaces. Remove custom commands, wrappers, arguments and environment overrides.
+- A supervised `orca orchestration worker-start` inherits its immediate parent's recorded choice. Use `--surface chat|terminal` to choose the interface and `--permission-mode ask` to narrow Auto. A worker can't widen Ask, use an unknown parent, or start in an arbitrary terminal. Coordinators can't answer approval requests for the developer.
+- Resume the original session to keep its recorded choice. If the choice is missing or no longer allowed, history remains readable but saved work won't run. Start a new session to change modes. If a review recipient disappears, select the intended recipient again; Orca won't redirect pending notes.
+
+## Inspect the device
+
+Stop Desktop and background runtimes before changing policy, then restart them. Stop agents and workers before tightening restrictions: policy changes don't revoke running sessions.
+
+Run `orca policy status --json` on each host. No running Desktop, network connection or sign-in is needed. Check `build`, `source`, `status` (`absent`, `valid` or `invalid`), `supportedControls`, `effectiveRestrictions`, `reasons` and, for managed launches, the three agent fields above. An absent policy is not evidence of enrollment. The report omits credentials, file paths, launch arguments and work content.
+
+If the policy is invalid, protected operations are blocked. Use the local error to correct the device settings.
+
+Device policy controls Orca features and launch requests, **not** independent shell commands, Git endpoints or an agent's own tools and permissions. Verify the Orca build, installed programs, native restrictions, automatic decisions and human approval prompts separately before deployment.
 
 ## Security model
 

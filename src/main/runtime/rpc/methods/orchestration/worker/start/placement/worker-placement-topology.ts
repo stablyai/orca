@@ -10,6 +10,7 @@ import {
   structuredLaunchModelSeedOptions
 } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { isManagedPermissionMode } from '../../../../../../../../shared/orca-profiles/orca-managed-policy'
 import { workerChatPermissionMode, type CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
@@ -149,7 +150,10 @@ export async function createStructuredWorkerSessionForWorktree(args: {
       )
     : requested
   const support = agentChatPermissionModes(args.agent)
-  const inheritedMode = workerChatPermissionMode(args.parentPermission, args.agent, settings)
+  const requestedMode = args.launchPreferences?.mode
+  const inheritedMode = isManagedPermissionMode(requestedMode)
+    ? requestedMode
+    : workerChatPermissionMode(args.parentPermission, args.agent, settings)
   // Auto its agent turns out not to offer on this account becomes Ask at first start.
   const options =
     support && inheritedMode !== undefined

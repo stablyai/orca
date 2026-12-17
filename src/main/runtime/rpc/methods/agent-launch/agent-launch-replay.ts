@@ -2,6 +2,7 @@
  * At-most-once admission refuses unknown outcomes; recovering stranded surfaces is a separate responsibility. */
 
 import { deriveAgentLaunchChildOperationId } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
+import { managedAgentPolicy } from '../../../../../shared/orca-profiles/managed-device-policy'
 import {
   AGENT_LAUNCH_PROMPT_UNCONFIRMED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_TAB_CLOSED_CLIENT_CAPABILITY
@@ -122,7 +123,7 @@ function withLiveTerminalHandle(
   runtime: Pick<RpcContext['runtime'], 'getTerminalHandleForPaneKey'>
 ): AgentLaunchResult {
   const { outcome } = recorded
-  if (outcome.kind !== 'terminal' || !outcome.paneKey) {
+  if (managedAgentPolicy || outcome.kind !== 'terminal' || !outcome.paneKey) {
     return recorded
   }
   const handle = runtime.getTerminalHandleForPaneKey(outcome.paneKey)

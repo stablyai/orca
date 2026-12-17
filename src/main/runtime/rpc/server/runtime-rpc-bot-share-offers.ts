@@ -13,6 +13,7 @@ import type {
 import type { BotTeamShareOffer } from '../../../../shared/bots/bot-team-share-seal'
 import { installBotSharePhoneCredential } from '../../../bots/team-share/bot-share-phone-credentials'
 import { RuntimeRpcPairing } from './runtime-rpc-pairing'
+import { assertDeviceAllows } from '../../../../shared/orca-profiles/managed-device-policy'
 
 export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
   /** A teammate's device asked to reach a shared bot: see `mintBotShareOffer`. */
@@ -25,6 +26,7 @@ export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
     parentDeviceId: string,
     params: BotShareProvisionPhoneParams
   ): Promise<BotShareProvisionedPhone> {
+    assertDeviceAllows('disableMobileAccess')
     return await provisionBotSharePhone(
       {
         ...this.botShareOfferDeps(),
@@ -39,6 +41,8 @@ export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
   }
 
   private botShareOfferDeps(): BotShareOfferDeps {
+    assertDeviceAllows('disableBots')
+    assertDeviceAllows('disableRelay')
     const store = this.botShareDevices
     const relay = this.mobileRelayPairingProvider
     const hostPublicKeyB64 = this.e2eeKeypair?.publicKeyB64

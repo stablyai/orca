@@ -14,6 +14,7 @@ import { retryStructuredAgentSessionLaunch } from './structured-agent-session-la
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { trackStructuredLaunchPromptOutcome } from './structured-agent-session-launch-prompt-outcome'
 import { structuredAgentSessionLaunchHasRetainedInput } from './structured-agent-session-launch-input'
+import { managedAgentPolicy } from '../../../../../shared/orca-profiles/managed-device-policy'
 import { structuredAgentSessionSendOut } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 
 /** Null when the chat's start has not failed, or its restart could not begin. */
@@ -24,6 +25,7 @@ export function relaunchFailedStructuredAgentSessionWithMessage(
   options: { callerKeepsText?: true } = {}
 ): Promise<StructuredPromptDeliveryResult> | null {
   if (
+    managedAgentPolicy ||
     getStructuredAgentSessionLaunchLifecycle(worktreeId, sessionId) !== 'failed' ||
     !retryStructuredAgentSessionLaunch(worktreeId, sessionId)
   ) {

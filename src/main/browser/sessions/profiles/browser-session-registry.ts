@@ -1,6 +1,7 @@
 import { app, session } from 'electron'
 import { join } from 'node:path'
 import '../../../../shared/orca-profiles/constants'
+import { isDeviceRestricted } from '../../../../shared/orca-profiles/managed-device-policy'
 import { ORCA_BROWSER_PARTITION } from '../../../../shared/browser/browser-session-partition'
 import {
   DEFAULT_LOCAL_ORCA_PROFILE_ID,
@@ -262,9 +263,7 @@ class BrowserSessionRegistry {
   }
 
   listMaterializedProfiles(): BrowserSessionProfile[] {
-    return [...this.profiles.values()].filter(
-      (profile) => !this.lazyInit.isDeferred(profile.partition)
-    )
+    return this.listProfiles().filter((profile) => !this.isPartitionDeferred(profile.partition))
   }
 
   /** Never materializes deferred profile sessions when probing unrelated sessions. */
@@ -289,10 +288,7 @@ class BrowserSessionRegistry {
   }
 
   resolveKnownPartition(profileId: string | null | undefined): string | null {
-    if (!profileId) {
-      return this.defaultPartition
-    }
-    return this.profiles.get(profileId)?.partition ?? null
+    return profileId ? (this.profiles.get(profileId)?.partition ?? null) : this.defaultPartition
   }
 
   setupRoutePartitionPolicies(partition: string, browserProfileId: string): Promise<void> {
@@ -315,7 +311,9 @@ class BrowserSessionRegistry {
     label: string,
     owner?: BrowserSessionProfile['owner']
   ): Promise<BrowserSessionProfile | null> {
-    return createBrowserSessionProfile(this.lifecycleContext(), scope, label, owner)
+    return isDeviceRestricted('disableEmbeddedBrowser')
+      ? Promise.resolve(null)
+      : createBrowserSessionProfile(this.lifecycleContext(), scope, label, owner)
   }
 
   updateProfileSource(

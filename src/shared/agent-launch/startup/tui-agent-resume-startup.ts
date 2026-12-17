@@ -1,4 +1,7 @@
+import { managedAgentPolicy } from '../../orca-profiles/managed-device-policy'
+import { requestedPermissionMode } from '../../orca-profiles/managed-agent-launch'
 import { getAgentForkArgv, getAgentResumeArgv } from './agent-resume-argv'
+import { recordedTerminalMode } from '../choices/resume-launch-recipe'
 import type {
   AgentProviderSessionMetadata,
   ResumableTuiAgent
@@ -61,6 +64,27 @@ export function buildAgentResumeStartupPlan(args: {
   /** The shell typing the launch line, by name (`zsh`, `fish`); unset when unknown. */
   typedLineShell?: string
 }): AgentStartupPlan | null {
+  if (managedAgentPolicy) {
+    const mode = recordedTerminalMode(args.agent, args)
+    const requested = requestedPermissionMode(args.sessionOptions)
+    if (
+      !mode ||
+      (requested !== undefined && requested !== mode) ||
+      args.fork ||
+      args.isRemote ||
+      args.cmdOverrides[args.agent] ||
+      args.claudeResumeFolder
+    ) {
+      return null
+    }
+    args = {
+      ...args,
+      agentCommand: undefined,
+      agentArgs: undefined,
+      agentEnv: undefined,
+      sessionOptions: { ...args.sessionOptions, permissionMode: mode }
+    }
+  }
   const sessionArgv = (session: AgentProviderSessionMetadata): string[] | null =>
     args.fork
       ? getAgentForkArgv(args.agent, session)
@@ -91,7 +115,7 @@ export function buildAgentResumeStartupPlan(args: {
   // Why: Codex restores a resumed thread's saved permissions unless the launch passes one, so
   // replaying Orca's launch-time flag would undo a change made inside the session (#10886).
   const recorded =
-    args.agent === 'codex' && !args.fork
+    !managedAgentPolicy && args.agent === 'codex' && !args.fork
       ? dropRecordedAgentPermissionArgs(args.agent, args, shell)
       : args
   const resolvedAgentCommand = recorded.agentCommand?.trim()

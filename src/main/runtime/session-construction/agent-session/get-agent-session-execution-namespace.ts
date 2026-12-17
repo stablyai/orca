@@ -1,6 +1,9 @@
+import { managedAgentPolicy } from '../../../../shared/orca-profiles/managed-device-policy'
+import { assertManagedAgentSettings } from '../../../../shared/orca-profiles/managed-agent-launch'
 import { OrcaRuntimeWithResolveWorktreeRemovalTarget } from '../../workspaces/workspace-removal-target'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { requireManagedTerminalAgent } from '../../terminal/launch/runtime-agent-launch-resolution'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   OPENCODE_RESUME_PREFERENCES_REFUSAL,
@@ -169,8 +172,16 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     const shell = agentLaunchQuotingShell(launchRuntime)
     // Use the resolved PTY route, not display repo metadata that may belong to another host.
     const isRemote = Boolean(workspace.connectionId)
+    if (managedAgentPolicy) {
+      assertManagedAgentSettings(request.agent, settings)
+      if (request.agentArgs != null || request.accountEnv || isRemote) {
+        throw new Error('Managed restore requires a local, host-recorded launch.')
+      }
+    }
     const restored =
-      request.resumeOrigin === 'saved' ? this.savedRestoreRecipe(workspace.id, request) : undefined
+      managedAgentPolicy || request.resumeOrigin === 'saved'
+        ? this.savedRestoreRecipe(workspace.id, request)
+        : undefined
     const startup = buildAgentResumeStartupPlan(
       resolveWslHostAgentResumeInputs({
         agent: request.agent,
@@ -197,6 +208,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     if (!startup) {
       throw new Error('agent_session_identity_required')
     }
+    await requireManagedTerminalAgent(request.agent, launchRuntime)
     if (_caller.signal?.aborted) {
       throw new Error('client_disconnected')
     }

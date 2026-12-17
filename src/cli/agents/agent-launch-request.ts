@@ -10,6 +10,7 @@ import {
   type AgentLaunchSurface
 } from '../../shared/agent-launch/contracts/agent-launch-surface'
 import { checkAgentLaunchModelPreferences } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
+import { isManagedPermissionMode } from '../../shared/orca-profiles/orca-managed-policy'
 import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY,
@@ -62,6 +63,17 @@ function readSurfaceFlag(flags: Flags): AgentLaunchSurface | undefined {
   return known
 }
 
+export function readAgentSelectionFlags(flags: Flags) {
+  const surface = readSurfaceFlag(flags)
+  const permissionMode = flags.has('permission-mode')
+    ? getRequiredStringFlag(flags, 'permission-mode')
+    : undefined
+  if (permissionMode !== undefined && !isManagedPermissionMode(permissionMode)) {
+    throw new RuntimeClientError('invalid_argument', '--permission-mode must be ask or auto')
+  }
+  return { surface, permissionMode }
+}
+
 export function parseCliAgent(value: string): TuiAgent {
   if (!isTuiAgent(value)) {
     throw new RuntimeClientError('invalid_argument', `Unknown TUI agent "${value}"`)
@@ -74,7 +86,7 @@ export function readCliAgentLaunch(
   agent: TuiAgent,
   target: { createsWorktree: boolean }
 ): CliAgentLaunch {
-  const surface = readSurfaceFlag(flags)
+  const { surface, permissionMode } = readAgentSelectionFlags(flags)
   const checked = checkAgentLaunchModelPreferences({
     agent,
     surface,
@@ -99,12 +111,16 @@ export function readCliAgentLaunch(
     ...(surface ? { surface } : {}),
     ...(operationId ? { operationId } : {}),
     ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
-    ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
+    ...(checked.preferences || permissionMode
+      ? {
+          sessionOptions: { ...checked.preferences, ...(permissionMode ? { permissionMode } : {}) }
+        }
+      : {})
   }
 }
 
 export function hasLaunchModelFlags(flags: Flags): boolean {
-  return flags.has('model') || flags.has('effort')
+  return flags.has('model') || flags.has('effort') || flags.has('permission-mode')
 }
 
 // An older host strips `surface` and follows its own setting, so an explicit pick never reaches it.

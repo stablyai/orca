@@ -1,5 +1,6 @@
 // @protected-copy scope=file
 // The pill names the policy the agent runs under: a language pack must not reword what it says.
+import { managedAgentPolicy } from '../../../../../../../shared/orca-profiles/managed-device-policy'
 import { memo } from 'react'
 import { ChevronDown, PencilRuler, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -306,7 +307,7 @@ export function NativeChatComposerPermissionPicker({
 }): React.JSX.Element | null {
   const descriptor = snapshot.find((entry) => entry.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   const current = descriptor?.kind.type === 'select' ? descriptor.kind.currentValue : undefined
-  if (!surface || !descriptor || descriptor.kind.type !== 'select') {
+  if (managedAgentPolicy || !surface || !descriptor || descriptor.kind.type !== 'select') {
     return null
   }
   const switchSupport = switchAgent ? agentChatPermissionModes(switchAgent) : null

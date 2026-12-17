@@ -1,3 +1,4 @@
+import { managedAgentPolicy } from '../../../../shared/orca-profiles/managed-device-policy'
 import { AgentPermissionMenu } from './launch-settings/AgentPermissionMenu'
 import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import type {
@@ -18,31 +19,37 @@ export function AgentLaunchSetupPermission({
   disabled?: boolean
   onEdit: (edit: AgentPickerEdit) => void
 }): React.JSX.Element | null {
-  const permissions = entry.keptSetup?.permissions
+  const managed = !entry.textGeneration && managedAgentPolicy?.defaultPermissionMode
+  const permissions = managed
+    ? managedAgentPolicy?.allowedPermissionModes
+    : entry.keptSetup?.permissions
   if (!permissions) {
     return null
   }
   const noApprovals = permissions.length === 0
   const picked = permissions.find((mode) => mode === draft.choices.permissionMode)
   const defaultPermission = entry.keptSetup?.defaultPermission
-  const inherited = noApprovals
-    ? 'full-access'
-    : defaultPermission?.status === 'ready'
-      ? defaultPermission.choice
-      : (entry.structured.permissionMode ?? 'own')
+  const inherited =
+    managed ||
+    (noApprovals
+      ? 'full-access'
+      : defaultPermission?.status === 'ready'
+        ? defaultPermission.choice
+        : (entry.structured.permissionMode ?? 'own'))
   return (
     <div className="shrink-0">
       <AgentPermissionMenu
         agentId={entry.agent}
         label={entry.label}
         layout="row"
-        defaultPermission={noApprovals ? undefined : defaultPermission}
+        showInherited={!managed}
+        defaultPermission={noApprovals || managed ? undefined : defaultPermission}
         disabled={disabled || noApprovals}
         permission={{
           choice: noApprovals ? 'full-access' : (picked ?? inherited),
           defaultChoice: inherited,
           choices: permissions,
-          source: noApprovals || picked ? 'agent' : 'all',
+          source: managed || noApprovals || picked ? 'agent' : 'all',
           flag: '',
           argsSetPermission: false,
           onSelect: (choice) =>

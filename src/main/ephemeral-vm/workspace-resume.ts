@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { assertDeviceAllows } from '../../shared/orca-profiles/managed-device-policy'
 import type { Store } from '../persistence/loading-store/store'
 import { updateEphemeralVmRuntimeStatus } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import { findWorkspaceEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
@@ -47,6 +48,7 @@ export async function resumeEphemeralVmWorkspace(
   if (!runtime) {
     return null
   }
+  assertDeviceAllows('disableRemoteWorkspaces')
   // A VM recorded as up whose host Orca gave up reaching may have been stopped or reclaimed by its
   // provider (#34089): its recipe's resume brings it back. A failure there keeps the record as it
   // was, so a VM that was only out of reach is still reconnected as before.

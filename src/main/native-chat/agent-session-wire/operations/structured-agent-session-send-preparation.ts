@@ -9,7 +9,11 @@ import { agentJournalSubmissionKey } from '../../../../shared/agent-session/jour
 
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { managedChatMatches } from '../../../../shared/orca-profiles/managed-agent-launch'
+import {
+  refuse,
+  type AgentSessionWireRefusal
+} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -41,8 +45,19 @@ export function rewindInDoubt(record: AgentSessionRecord | null | undefined): bo
 }
 
 export function structuredAgentSessionSendBlock(
-  record: AgentSessionRecord | null
+  record: AgentSessionRecord | null | undefined,
+  target?: { agent: string; permissionMode?: string }
 ): { ok: false; refusal: AgentSessionWireRefusal } | null {
+  if (!managedChatMatches(record, target)) {
+    return {
+      ok: false,
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'optionRejected' },
+        'The selected chat cannot receive input under device policy. Start a new permitted session.'
+      )
+    }
+  }
   if (rewindInDoubt(record)) {
     return rewindRefusal('outcome-unknown')
   }

@@ -1,4 +1,10 @@
 import type { GlobalSettings } from '../../settings/global-settings-types'
+import { managedAgentPolicy } from '../../orca-profiles/managed-device-policy'
+import {
+  assertManagedAgentSettings,
+  managedPermissionMode,
+  requestedPermissionMode
+} from '../../orca-profiles/managed-agent-launch'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../catalog/tui-agent'
 import {
@@ -54,7 +60,22 @@ export function resolveAgentStartupPlanInputs(args: {
   /** Orca types into this launch after start (worker, automation, handoff), not a user. */
   suppressStartupUpdatePrompt?: boolean
 }): AgentStartupPlanInputs {
-  const { agent, platform, isRemote, sessionOptions } = args
+  const { agent, platform, isRemote } = args
+  let { sessionOptions } = args
+  if (managedAgentPolicy) {
+    assertManagedAgentSettings(agent, args.settings)
+    if (args.agentArgs != null || args.extraAgentArgs !== undefined || isRemote) {
+      throw new Error('Device policy requires local launch without custom arguments.')
+    }
+    const permissionMode = managedPermissionMode(
+      agent,
+      requestedPermissionMode(sessionOptions),
+      'root'
+    )
+    if (permissionMode) {
+      sessionOptions = { ...sessionOptions, permissionMode }
+    }
+  }
   const settings = agentLaunchPermissionSettings(agent, args.settings, sessionOptions)
   const shell =
     args.shell ??

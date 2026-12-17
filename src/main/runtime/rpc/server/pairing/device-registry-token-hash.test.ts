@@ -2,6 +2,11 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  resetManagedPolicyStateForTests,
+  setManagedPolicyStateForTests
+} from '../../../../orca-profiles/managed-policy/managed-policy-state'
+import { parseRawManagedPolicy } from '../../../../../shared/orca-profiles/orca-managed-policy'
 import { removeTreeSync } from '../../../../../shared/file-write/windows-transient-lock-removal'
 import * as secureFile from '../../../../../shared/secure-storage/secure-file'
 import { classifyE2EEAuth } from '../../mobile/e2ee/mobile-e2ee-auth-validation'
@@ -20,6 +25,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  resetManagedPolicyStateForTests()
   removeTreeSync(dir)
 })
 
@@ -28,6 +34,28 @@ function readRawRegistry(): string {
 }
 
 describe('hashed bearer tokens in orca-devices.json', () => {
+  it('withholds saved phone credentials without revoking keys or blocking a paired desktop', () => {
+    const registry = new DeviceRegistry(dir)
+    const phone = registry.addDevice('Phone', 'mobile')
+    const desktop = registry.addDevice('Desktop', 'runtime')
+    const key = registry.forkDeviceKey(
+      phone.deviceId,
+      Buffer.alloc(32, 7).toString('base64'),
+      'Phone'
+    )
+
+    setManagedPolicyStateForTests(parseRawManagedPolicy({ disableMobileAccess: true }, 'linux-etc'))
+    const restricted = new DeviceRegistry(dir)
+    expect(restricted.validateToken(phone.token)).toBeNull()
+    expect(restricted.lookupDeviceKey(key.deviceId)).toEqual({ kind: 'refused' })
+    expect(restricted.validateToken(desktop.token)?.deviceId).toBe(desktop.deviceId)
+
+    resetManagedPolicyStateForTests()
+    const restored = new DeviceRegistry(dir)
+    expect(restored.validateToken(phone.token)?.deviceId).toBe(phone.deviceId)
+    expect(restored.lookupDeviceKey(key.deviceId).kind).toBe('found')
+  })
+
   it('stores only SHA-256 hashes on disk while authenticating across restarts', () => {
     const registry = new DeviceRegistry(dir)
     const paired = registry.addDevice('Phone', 'mobile')

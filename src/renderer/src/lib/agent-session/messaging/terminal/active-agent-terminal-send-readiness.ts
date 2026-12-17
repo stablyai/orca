@@ -26,8 +26,7 @@ export type TerminalAgentSendReadinessResult = {
 
 export async function getTerminalAgentSendReadiness(
   runtimeTarget: RuntimeClientTarget,
-  terminalHandle: string,
-  options: { allowLegacyFallback: boolean }
+  terminalHandle: string
 ): Promise<TerminalAgentSendReadinessResult> {
   try {
     const { agentStatus } = await callRuntimeRpc<{ agentStatus: RuntimeTerminalAgentStatus }>(
@@ -45,61 +44,17 @@ export async function getTerminalAgentSendReadiness(
     return { status: 'sendable', supportsGuardedSend: true }
   } catch (error) {
     if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-      if (!options.allowLegacyFallback) {
-        // Immediate selected-target sends require agentStatus to rule out permission/action prompts on older hosts.
-        return { status: 'status-unavailable', supportsGuardedSend: false }
-      }
-      // Focused sends still wait for tui-idle, preserving older-runtime compatibility.
-      return await getLegacyTerminalAgentSendStatus(runtimeTarget, terminalHandle)
+      return { status: 'status-unavailable', supportsGuardedSend: false }
     }
     if (isRuntimeTerminalUnavailable(error)) {
       return {
         status: 'no-active-terminal',
         supportsGuardedSend: false,
-        code: runtimeTerminalUnavailableCode(error)
+        code: runtimeFailureCode(error) ?? 'runtime-unverifiable'
       }
     }
     throw error
   }
-}
-
-async function getLegacyTerminalAgentSendStatus(
-  runtimeTarget: RuntimeClientTarget,
-  terminalHandle: string
-): Promise<TerminalAgentSendReadinessResult> {
-  try {
-    const { isRunningAgent } = await callRuntimeRpc<{ isRunningAgent: boolean }>(
-      runtimeTarget,
-      'terminal.isRunningAgent',
-      { terminal: terminalHandle },
-      { timeoutMs: ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS }
-    )
-    return {
-      status: isRunningAgent ? 'sendable' : 'no-agent',
-      supportsGuardedSend: false
-    }
-  } catch (error) {
-    if (isRuntimeTerminalUnavailable(error)) {
-      return {
-        status: 'no-active-terminal',
-        supportsGuardedSend: false,
-        code: runtimeTerminalUnavailableCode(error)
-      }
-    }
-    throw error
-  }
-}
-
-function runtimeTerminalUnavailableCode(error: unknown): ActiveAgentNotesSendFailureCode {
-  return runtimeFailureCode(error) ?? 'runtime-unverifiable'
-}
-
-export function isRuntimeTimeout(error: unknown): boolean {
-  if (hasRuntimeRpcErrorCode(error, 'runtime_timeout')) {
-    return true
-  }
-  const message = error instanceof Error ? error.message : String(error)
-  return message.includes('timeout')
 }
 
 export function isRuntimeTerminalUnavailable(error: unknown): boolean {

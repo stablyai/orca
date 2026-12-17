@@ -3,6 +3,7 @@ import {
   runtimeRelayPairingTestSwitchOn
 } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import type { RuntimeDeviceGrant } from '../callers/rpc-method-permission'
+import { isDeviceRestricted } from '../../../../shared/orca-profiles/managed-device-policy'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
@@ -268,6 +269,12 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         webClientUrl: string | null
         offerExpiresAt: number | null
       } {
+    if (
+      isDeviceRestricted('disableRemoteControl') ||
+      (args.scope === 'mobile' && isDeviceRestricted('disableMobileAccess'))
+    ) {
+      return pairingUnavailable('websocket_unavailable', 'Pairing is disabled by device policy.')
+    }
     const prerequisites = this.validatePairingOfferPrerequisites(args)
     if (!prerequisites.available) {
       return prerequisites

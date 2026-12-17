@@ -1,4 +1,6 @@
 import type { SshTarget, SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { assertDeviceAllows } from '../../../shared/orca-profiles/managed-device-policy'
 import type { SshConnection, SshCachedCredentials } from './ssh-connection'
 import type { SshConnectionCallbacks } from './ssh-connection-callbacks'
 import { recordSshConnectionOpened, recordSshConnectionReused } from './ssh-connection-attribution'
@@ -52,6 +54,11 @@ export class SshConnectionManager {
     target: SshTarget,
     options?: { probe?: boolean }
   ): Promise<SshConnection> {
+    assertDeviceAllows('disableSshHosts')
+    assertDeviceAllows('disableRemoteWorkspaces')
+    if (getManagedOrcadFenceEnvironmentId(target)) {
+      assertDeviceAllows('disableRemoteControl')
+    }
     // Refuse user-disconnected hosts before pool reuse, including transports opened by connection tests (#30086).
     if (!options?.probe && isSshUserDisconnected(target.id)) {
       throw createSshUserDisconnectedError(target.label)

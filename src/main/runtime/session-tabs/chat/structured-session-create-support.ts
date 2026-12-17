@@ -1,3 +1,5 @@
+import { managedAgentPolicy } from '../../../../shared/orca-profiles/managed-device-policy'
+import { managedPermissionMode } from '../../../../shared/orca-profiles/managed-agent-launch'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
 import {
@@ -80,7 +82,9 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   structuredAgentSessionLaunchSeedOptions(
     agent: StructuredAgentId
   ): Record<string, string> | undefined {
-    return structuredLaunchSeedOptions(this.requireStore().getSettings(), agent)
+    const options = structuredLaunchSeedOptions(this.requireStore().getSettings(), agent)
+    const permissionMode = managedPermissionMode(agent, undefined, 'root')
+    return permissionMode ? { ...options, permissionMode } : options
   }
 
   async resolveStructuredAgentSessionCreateIntent(
@@ -174,13 +178,8 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     await this.accounts.prepareHostAgentLaunch(input.agent)
     const settings = this.requireStore().getSettings()
     const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings)
-    const options = structuredLaunchSeedOptions(
-      {
-        ...settings,
-        agentLaunchChoices: input.resumeFrom ? undefined : settings.agentLaunchChoices
-      },
-      input.agent
-    )
+    const defaults = input.resumeFrom ? { ...settings, agentLaunchChoices: undefined } : settings
+    const options = structuredLaunchSeedOptions(defaults, input.agent)
     const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
     const definition = this.requireRegisteredStructuredAgent(input.agent)
     const host = getStructuredAgentSessionHost()
@@ -203,7 +202,8 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     const workspaceCwd = resumeFrom
       ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
       : ''
-    const permissionMode = options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
+    const permissionMode =
+      managedAgentPolicy?.defaultPermissionMode ?? options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
     const selectedAccountHome = await resolveAccountHome({ launchEnv, location }, permissionMode)
     // Adoption pins the transcript's actual account home; fresh-create defaults may open a blank conversation under the old name.
     const adoption =

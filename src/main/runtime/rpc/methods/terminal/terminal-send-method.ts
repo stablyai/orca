@@ -10,6 +10,7 @@ import { TerminalSend } from '../../../../../shared/rpc-contract/terminal/termin
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import {
   assertTerminalSendExactPtyBinding,
+  managedTerminalSendGuard,
   canonicalMobileViewportClient,
   commitMobileInputFloorClaim,
   getTerminalSendGuardRefusedReason,
@@ -67,6 +68,10 @@ export const TERMINAL_SEND_METHODS = [
         assertSequenceBinding
       ) => {
         const inputSource = terminalInputSourceForClient(params.client, caller)
+        const guard = managedTerminalSendGuard(runtime, params)
+        if (guard === false) {
+          return refusedSend(params.terminal)
+        }
         await assertTerminalSendTextsWithinLimit(params)
         if (params.text) {
           await assertLegacyAiVaultResumeCommandAllowed(params.text, () =>
@@ -98,7 +103,7 @@ export const TERMINAL_SEND_METHODS = [
           return refusedSend(params.terminal)
         }
         // A slept agent resumes in place first, so every check below reads its woken process.
-        if (params.inputKind !== 'query-reply' && (params.text || params.enter)) {
+        if (!guard && params.inputKind !== 'query-reply' && (params.text || params.enter)) {
           await runtime.wakeSleptAgentHandle(params.terminal, { signal })
         }
         // Reject stale handles before evaluating driver/lock state on the wrong PTY (#7718).
@@ -184,6 +189,7 @@ export const TERMINAL_SEND_METHODS = [
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
         const beforeWrite =
+          guard ||
           assertSequenceBinding ||
           assertSendPreconditions ||
           assertStartupDialogCurrent ||
@@ -191,6 +197,7 @@ export const TERMINAL_SEND_METHODS = [
             ? async (ptyId?: string): Promise<void> => {
                 assertSequenceBinding?.(ptyId)
                 await assertSendPreconditions?.(ptyId)
+                guard?.(ptyId)
                 assertSequenceBinding?.(ptyId)
                 assertStartupDialogCurrent?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {

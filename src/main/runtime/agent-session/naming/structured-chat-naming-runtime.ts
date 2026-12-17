@@ -1,4 +1,5 @@
 import type { Bot } from '../../../../shared/bot-types'
+import { isDeviceRestricted } from '../../../../shared/orca-profiles/managed-device-policy'
 import { botHomeOfSession } from '../../../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -72,7 +73,7 @@ export function structuredChatNamingDeps(
     },
     generate: async (record, firstPrompt, shouldExecute) => {
       // Unsupported execution contexts keep the seed regardless of native naming settings.
-      if (record.location.wslDistro !== null) {
+      if (isDeviceRestricted('disableUnattendedAgents') || record.location.wslDistro !== null) {
         return null
       }
       const workspace = await runtime.resolveWorkspace(record.location.workspaceId)

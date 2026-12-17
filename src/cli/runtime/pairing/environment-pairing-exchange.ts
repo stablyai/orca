@@ -1,4 +1,6 @@
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
+import { assertDeviceAllows } from '../../../shared/orca-profiles/managed-device-policy'
+import { isRuntimeRelayEndpoint } from '../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { exchangeRemotePairingTicket } from '../../../shared/remote-runtime/pairing/remote-pairing-ticket-exchange'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
@@ -22,10 +24,16 @@ export async function exchangeCliPairingCode(
   pairingCode: string,
   send: typeof sendRemoteRuntimeRequestOnSocket = sendRemoteRuntimeRequestOnSocket
 ): Promise<string> {
+  // A policy refusal must not be mistaken for an offline host and saved for later.
+  assertDeviceAllows('disableRemoteControl')
+  assertDeviceAllows('disableRemoteWorkspaces')
   const offer = parsePairingCode(pairingCode)
   if (!offer) {
     // The store reports the invalid code.
     return pairingCode
+  }
+  if (isRuntimeRelayEndpoint(offer.endpoint)) {
+    assertDeviceAllows('disableRelay')
   }
   // A phone's pairing is the phone app's alone; the host takes its calls as the person's.
   if (offer.scope === 'mobile') {
