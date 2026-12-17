@@ -145,7 +145,6 @@ it.each([
   const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
     const source = hostAccount
     hostAccount = source === 'agy-a' ? 'agy-b' : 'agy-c'
-    void paneMover.moveAfterSwitch('antigravity', terminal, source)
     // Another switch moved the host while this pane's own attempt waited on a busy service.
     return accepted
       ? { ...req.cuts[0], movedTo: 'Agy B' }
@@ -197,7 +196,6 @@ it.each([
     return result
   })
   await replacement.promise
-  await paneMover.whenIdle('antigravity')
   await flush()
   expect(settled).toBe(false)
   followup.resolve(accepted)

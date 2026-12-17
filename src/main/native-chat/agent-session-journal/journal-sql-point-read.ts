@@ -31,6 +31,7 @@ import {
   readJournalSqlUsageLimitCutBounded,
   readJournalSqlOrcaStopCut
 } from './journal-sql-status-cuts'
+import { readTerminalUsageLimitStatus } from './journal-sql-usage-limit-lookup'
 import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
 import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
@@ -200,6 +201,11 @@ function read(
         status: readJournalSqlStatusState(state, operation.currentFence)
       }
     }
+    case 'terminal-usage-limit-status':
+      return {
+        kind: operation.kind,
+        status: readTerminalUsageLimitStatus(scope, operation.turnItemId)
+      }
     case 'usage-limit-cut':
     case 'usage-limit-sweep-cut':
     case 'usage-limit-cut-bounded':
@@ -223,7 +229,7 @@ function read(
     case 'items-by-kind':
     case 'context-floor':
     case 'running-turn':
-    case 'context-usage':
+    case 'options-context':
     case 'thread-goal-source':
     case 'claude-snapshot':
     case 'named-turn':

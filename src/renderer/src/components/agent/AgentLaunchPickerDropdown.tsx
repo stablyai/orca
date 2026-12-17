@@ -42,7 +42,9 @@ export type AgentLaunchPickerDropdownPick = (
   /** Set when the user named where the agent opens. */
   surface?: AgentPickerSurface,
   /** The user chose the draft's permission in this pane, even one it already showed. */
-  permissionPicked?: boolean
+  permissionPicked?: boolean,
+  /** The user picked a model (row, Enter or search), even the one already shown. */
+  modelPicked?: boolean
 ) => void
 
 export type AgentLaunchPickerDropdownProps = {
@@ -55,6 +57,8 @@ export type AgentLaunchPickerDropdownProps = {
   draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
   draftScope: AgentPickerDraftOwner
   disabled?: boolean
+  /** Holds picks while a live option write runs; option rows stay focusable but ignore edits. */
+  optionWriteInFlight?: boolean
   selectAgentOnTab?: boolean
   /** Rail tabs and search agent rows only browse; picking a model commits. */
   browseOnTab?: boolean

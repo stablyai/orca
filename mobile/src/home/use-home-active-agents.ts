@@ -1,26 +1,21 @@
 import { useMemo, useState } from 'react'
-import {
-  selectActiveAgents,
-  storedActiveCount,
-  type AgentListInput
-} from '../agents/agent-list-rows'
+import { selectActiveAgents, type AgentListInput } from '../agents/agent-list-rows'
 import { resolveHomeHostConnectionState } from '../transport/hosts/home-host-auto-connect'
 
-// Counts read before this moment come from an earlier launch's store; only those keep Active's room.
+// Counts proven since this moment come from this launch's reads, which end a computer's first try.
 const HOME_LAUNCHED_AT = Date.now()
 
 /**
- * Feed's Active rows, and the room Active keeps on a cold launch for the rows a computer will likely bring
- * from its first connect since launch. Once that first try is over (a retry, a drop, a refused read, a
- * read that landed), the computer's room is gone for the rest of the launch, so a computer that keeps
- * retrying never opens and closes blank rows.
+ * Feed's Active rows, and whether a computer's first try since launch is still out. Once that try is over
+ * (a retry, a drop, a refused read, a read that landed), it stays over for the launch, so a computer that
+ * keeps retrying never reopens Active's placeholders. Rows kept from its last connection count as landed.
  */
 export function useHomeActiveAgents(
   agentList: AgentListInput,
   autoConnectHostIds: readonly string[],
   hostAttempts: Readonly<Record<string, number>>,
   unreachableHosts: ReadonlySet<string>
-): { activeAgents: ReturnType<typeof selectActiveAgents>; activeRowsExpected: number } {
+): { activeAgents: ReturnType<typeof selectActiveAgents>; activePending: boolean } {
   const { hostStates, hosts, worktreeInfo } = agentList
   const activeAgents = useMemo(
     () => selectActiveAgents(agentList, (hostId) => !unreachableHosts.has(hostId)),
@@ -44,10 +39,11 @@ export function useHomeActiveAgents(
   if (newlyOver.length > 0) {
     setOverHosts(new Set([...overHosts, ...newlyOver.map((host) => host.id)]))
   }
-  const activeRowsExpected = storedActiveCount(
-    agentList,
-    (hostId) => !overHosts.has(hostId) && !firstTryOver(hostId),
-    HOME_LAUNCHED_AT
+  const activePending = hosts.some(
+    (host) =>
+      !overHosts.has(host.id) &&
+      !firstTryOver(host.id) &&
+      worktreeInfo[host.id]?.lastSeenAgents === undefined
   )
-  return { activeAgents, activeRowsExpected }
+  return { activeAgents, activePending }
 }

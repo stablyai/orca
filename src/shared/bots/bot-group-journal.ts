@@ -123,7 +123,9 @@ function buildBotGroupJournalIndex(
         return withWorkers(takeoverStretch(rows, steered, takeovers, operationId))
       }
       const turn = items.get(steered)
-      return { items: turn ? [turn] : [] }
+      // A person's post keeps its own end and reply even when its takeover rows aren't loaded.
+      const openerKeepsTurn = takesOver?.(operationId, 'steer') !== true
+      return { items: turn ? [turn] : [], ...(openerKeepsTurn ? { openerKeepsTurn } : {}) }
     }
     if (!turnId) {
       return { items: [] }
@@ -298,6 +300,7 @@ export function createBotGroupJournalIndexer() {
       if (
         previous?.items.length === next.items.length &&
         previous.continuedBy === next.continuedBy &&
+        previous.openerKeepsTurn === next.openerKeepsTurn &&
         next.items.every((item, index) => item === previous.items[index])
       ) {
         return previous
