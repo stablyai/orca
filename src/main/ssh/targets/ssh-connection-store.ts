@@ -16,7 +16,9 @@ import {
   buildRemovedSshTargetTombstone,
   reclaimSshConfigAlias,
   reclaimSshConfigAliases,
-  readoptOrphanedWorkspacesForTarget
+  readoptOrphanedWorkspacesForTarget,
+  suppressSshConfigAlias,
+  trackSshAliasRestore
 } from './ssh-target-readoption'
 
 import {
@@ -31,7 +33,6 @@ const ROUTE_SNAPSHOT_TTL_MS = 5 * 60_000
 export class SshConnectionStore {
   // Imports and picker refreshes run one at a time, each against one snapshot, so none can race another.
   private routeQueue: Promise<unknown> = Promise.resolve()
-  private pendingRestoreAliases?: Set<string>
   private latestRouteSnapshot: SshRouteSnapshot | null = null
 
   constructor(
@@ -147,8 +148,7 @@ export class SshConnectionStore {
       const alias = target.configHost ?? target.label
       if (alias) {
         // Suppress passive resurrection while keeping the alias available for explicit picker re-add.
-        this.pendingRestoreAliases?.delete(normalizeSshConfigAlias(alias))
-        this.store.addDeletedSshConfigAlias(alias)
+        suppressSshConfigAlias(this.store, alias)
       }
       this.store.addRemovedSshTargetTombstone(buildRemovedSshTargetTombstone(target, Date.now()))
     }
@@ -167,12 +167,14 @@ export class SshConnectionStore {
       const restoredAliases = new Set(
         options?.reAdopt ? this.store.getDeletedSshConfigAliases().map(normalizeSshConfigAlias) : []
       )
-      this.pendingRestoreAliases = restoredAliases
+      const untrack = restoredAliases.size
+        ? trackSshAliasRestore(this.store, restoredAliases)
+        : undefined
       let config: ReturnType<typeof loadUserSshConfigWithText>
       try {
         config = await readSshConfigForImport()
       } finally {
-        this.pendingRestoreAliases = undefined
+        untrack?.()
       }
       reclaimSshConfigAliases(this.store, restoredAliases)
       const snapshot = await this.buildSshRouteSnapshot(config)

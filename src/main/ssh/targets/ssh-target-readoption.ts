@@ -76,6 +76,26 @@ export function buildRemovedSshTargetTombstone(
   }
 }
 
+// A window rebind replaces the registry while an older read can still mutate the same profile.
+const pendingRestores = new WeakMap<Store, Set<Set<string>>>()
+
+export function trackSshAliasRestore(store: Store, aliases: Set<string>): () => void {
+  const pending = pendingRestores.get(store) ?? new Set<Set<string>>()
+  pendingRestores.set(store, pending)
+  pending.add(aliases)
+  return () => {
+    pending.delete(aliases)
+  }
+}
+
+export function suppressSshConfigAlias(store: Store, alias: string): void {
+  const normalized = normalizeSshConfigAlias(alias)
+  for (const pending of pendingRestores.get(store) ?? []) {
+    pending.delete(normalized)
+  }
+  store.addDeletedSshConfigAlias(alias)
+}
+
 export function reclaimSshConfigAlias(store: Store, alias: string | undefined): void {
   const normalized = normalizeSshConfigAlias(alias)
   if (normalized) {

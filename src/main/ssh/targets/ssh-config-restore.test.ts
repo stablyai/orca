@@ -9,7 +9,7 @@ import { parseSshConfig } from '../config/ssh-config-parser'
 import * as reader from '../config/ssh-config-worker-client'
 import { SshConnectionStore } from './ssh-connection-store'
 
-it('restores old suppressions but preserves an alias removed again during the config read', async () => {
+it('preserves a removal through a replacement registry while the old registry restores aliases', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-restore-'))
   installFakeAppEnvironment({ getPath: () => dir })
   const authority = { readSerializedState: () => undefined, writeSerializedState: () => {} }
@@ -35,7 +35,8 @@ it('restores old suppressions but preserves an alias removed again during the co
     })
     const importing = targets.importFromSshConfig({ reAdopt: true })
     await started.promise
-    const added = targets.addTarget({
+    const rebound = new SshConnectionStore(store)
+    const added = rebound.addTarget({
       label: 'alpha',
       configHost: 'alpha',
       host: '127.0.0.1',
@@ -43,7 +44,7 @@ it('restores old suppressions but preserves an alias removed again during the co
       username: 'fixture'
     })
     expect(targets.listSuppressedSshConfigAliases()).toEqual(['beta'])
-    targets.removeTarget(added.id)
+    rebound.removeTarget(added.id)
     resume.resolve()
     await importing
     await targets.refreshSshRouteSnapshot()
