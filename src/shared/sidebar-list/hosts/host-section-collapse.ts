@@ -30,16 +30,6 @@ export function getHostSectionCollapseKey(key: string, hostId: ExecutionHostId):
   return hostId === 'local' || !isHostLaneSectionKey(key) ? key : `${key}:host:${hostId}`
 }
 
-/** Host-scoped lane state falls back to the project-view key so switching host filter keeps collapse. */
-export function isHostSectionCollapsed(
-  collapsedGroups: ReadonlySet<string>,
-  key: string,
-  hostId: ExecutionHostId
-): boolean {
-  const collapseKey = getHostSectionCollapseKey(key, hostId)
-  return collapsedGroups.has(collapseKey) || (collapseKey !== key && collapsedGroups.has(key))
-}
-
 /** Host-lane and (if sections may draw) project-group collapse wait so each header copy places. */
 export function deferHostSectionCollapse(
   collapsedGroups: Set<string>,
@@ -119,17 +109,8 @@ export function scopeHostSectionCollapse(args: {
         (row.hostWorktreeCounts?.size === 1
           ? row.hostWorktreeCounts.keys().next().value
           : undefined)
-      const scopedCollapseKey = hostId ? getHostSectionCollapseKey(row.key, hostId) : row.key
-      // Why: header read/toggle must use whichever key actually hides the lane (scoped or inherited).
-      const inheritedUnscoped =
-        hostId !== undefined &&
-        scopedCollapseKey !== row.key &&
-        !args.collapsedGroups.has(scopedCollapseKey) &&
-        args.collapsedGroups.has(row.key)
-      const collapseKey = inheritedUnscoped ? row.key : scopedCollapseKey
-      sectionCollapsed = hostId
-        ? isHostSectionCollapsed(args.collapsedGroups, row.key, hostId)
-        : args.collapsedGroups.has(collapseKey)
+      const collapseKey = hostId ? getHostSectionCollapseKey(row.key, hostId) : row.key
+      sectionCollapsed = args.collapsedGroups.has(collapseKey)
       return [{ ...row, collapseKey }]
     }
     return sectionCollapsed || collapsedGroupDepth !== null ? [] : [row]

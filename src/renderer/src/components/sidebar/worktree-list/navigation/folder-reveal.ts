@@ -136,17 +136,14 @@ export function getFolderWorkspaceRevealGroupKeys(
       options.groupBy,
       options.workspaceStatuses ?? []
     )
-    const collapseKey =
+    keys.push(
       options.hostScopedGroups && options.defaultHostId
         ? getHostSectionCollapseKey(
             laneKey,
             getFolderWorkspaceHostId(folderWorkspace, owningGroup, options.defaultHostId)
           )
         : laneKey
-    keys.push(collapseKey)
-    if (collapseKey !== laneKey) {
-      keys.push(laneKey)
-    }
+    )
   }
   if (owningGroup && options?.defaultHostId) {
     keys.push(

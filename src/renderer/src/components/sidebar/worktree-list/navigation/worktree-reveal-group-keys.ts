@@ -84,13 +84,7 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   }
   let path: typeof occurrence.sectionPath | undefined = occurrence.sectionPath
   while (path) {
-    const collapseKey = args.hostScopedGroups
-      ? getHostSectionCollapseKey(path.key, hostId)
-      : path.key
-    keys.push(collapseKey)
-    if (collapseKey !== path.key) {
-      keys.push(path.key)
-    }
+    keys.push(args.hostScopedGroups ? getHostSectionCollapseKey(path.key, hostId) : path.key)
     path = path.parent
   }
   return [...new Set(keys)].filter((key) => args.collapsedGroups.has(key))

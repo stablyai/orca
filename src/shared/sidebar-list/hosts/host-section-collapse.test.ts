@@ -1,15 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { GroupHeaderRow } from '../row-types'
-import { isHostSectionCollapsed, scopeHostSectionCollapse } from './host-section-collapse'
+import { scopeHostSectionCollapse } from './host-section-collapse'
 
-describe('isHostSectionCollapsed', () => {
-  it('honours a lane collapsed in the project view after switching to a host filter', () => {
-    expect(isHostSectionCollapsed(new Set(['all']), 'all', 'ssh:box')).toBe(true)
-    expect(isHostSectionCollapsed(new Set(['all:host:ssh:box']), 'all', 'ssh:box')).toBe(true)
-    expect(isHostSectionCollapsed(new Set(), 'all', 'ssh:box')).toBe(false)
-  })
-
-  it('keeps the lane header key aligned with the inherited collapse key', () => {
+describe('scopeHostSectionCollapse', () => {
+  it('keeps remote lane collapse under its own host-scoped key', () => {
     const lane: GroupHeaderRow = {
       type: 'header',
       key: 'all',
@@ -23,7 +17,7 @@ describe('isHostSectionCollapsed', () => {
         plannedRows: [lane],
         collapsedGroups: new Set(['all'])
       })[0]
-    ).toMatchObject({ collapseKey: 'all' })
+    ).toMatchObject({ collapseKey: 'all:host:ssh:box' })
     expect(
       scopeHostSectionCollapse({
         rows: [lane],
