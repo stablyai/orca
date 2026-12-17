@@ -57,6 +57,7 @@ export function useJiraImageSrc(
           return
         }
         release = image.release
+        setFailed(false)
         setResolved(image.url)
       })
       .catch(() => {

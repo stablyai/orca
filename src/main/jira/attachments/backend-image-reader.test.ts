@@ -54,6 +54,29 @@ describe('backend Jira image reader', () => {
     return reader
   }
 
+  it('keeps attachment capacity through avatar churn and restores both kinds after restart', async () => {
+    const reader = createReader()
+    const attachment = jiraImageReference(
+      backend.grants.registerAttachmentImageGrant(client.site, meta)
+    )!
+    let avatar = ''
+    for (let i = 0; i < 2049; i++) {
+      const url = `https://example.atlassian.net/secure/useravatar?avatarId=${i}`
+      avatar = jiraImageReference(
+        backend.grants.registerAttachmentImageGrant(client.site, {
+          kind: 'avatar',
+          id: `avatar:${url}`,
+          url
+        })
+      )!
+    }
+    expect(backend.grants.attachmentImageGrant(attachment)).not.toBeNull()
+    backend = await startBackend()
+    incarnation = 'incarnation-b'
+    expect(await reader.read(attachment)).not.toBeNull()
+    expect(await reader.read(avatar)).not.toBeNull()
+  })
+
   it('keeps a grant revoked inside the same backend incarnation revoked', async () => {
     const reader = createReader()
     const reference = jiraImageReference(

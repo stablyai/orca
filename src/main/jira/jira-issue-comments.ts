@@ -29,6 +29,7 @@ import { asRecord, asString, fetchPagedRecords, type JiraRecord } from './jira-r
 function mapComment(
   site: JiraSite,
   raw: JiraRecord,
+  mediaFormat?: JiraMediaFormat,
   adfOptions?: AdfToMarkdownOptions
 ): JiraComment {
   return {
@@ -36,7 +37,7 @@ function mapComment(
     body: adfToMarkdownText(raw.body, adfOptions),
     createdAt: asString(raw.created, new Date().toISOString()),
     updatedAt: asString(raw.updated) || undefined,
-    user: mapUserWithAvatar(raw.author, site)
+    user: mapUserWithAvatar(raw.author, site, mediaFormat)
   }
 }
 
@@ -149,13 +150,15 @@ export async function getIssueComments(
     const prepared = mediaRequest
       ? await prepareMediaResolver(entry, mediaRequest, mediaFormat)
       : undefined
-    const mapped = comments.map((comment) => mapComment(entry.site, comment, prepared?.options))
+    const mapped = comments.map((comment) =>
+      mapComment(entry.site, comment, mediaFormat, prepared?.options)
+    )
     if (prepared) {
       flushMediaResolutionWarn(entry, prepared)
     }
     return mapped
   } catch (error) {
     console.warn('[jira] getIssueComments media load failed:', error)
-    return comments.map((comment) => mapComment(entry.site, comment))
+    return comments.map((comment) => mapComment(entry.site, comment, mediaFormat))
   }
 }

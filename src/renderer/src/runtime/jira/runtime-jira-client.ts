@@ -165,7 +165,7 @@ export async function jiraSearchIssuesForTarget(
   if (!isRuntimeProviderSearchQueryWithinLimit(jql)) {
     return []
   }
-  const args = { jql, limit, siteId: siteId ?? undefined }
+  const args = { mediaFormat: 'reference' as const, jql, limit, siteId: siteId ?? undefined }
   if (target.kind === 'environment') {
     return callRuntimeRpc<JiraIssue[]>(target, 'jira.searchIssues', args, {
       timeoutMs: 30_000,
@@ -192,7 +192,13 @@ export async function jiraListIssuesForTarget(
   siteId?: JiraSiteSelection | null,
   filters?: JiraIssueListFilters
 ): Promise<JiraIssue[]> {
-  const args = { filter, limit, siteId: siteId ?? undefined, ...(filters ? { filters } : {}) }
+  const args = {
+    mediaFormat: 'reference' as const,
+    filter,
+    limit,
+    siteId: siteId ?? undefined,
+    ...(filters ? { filters } : {})
+  }
   if (target.kind === 'environment') {
     if (filters?.currentSprint) {
       await assertRuntimeEnvironmentCapability(

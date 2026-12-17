@@ -13,9 +13,9 @@ const site: JiraSite = {
   authType: 'server'
 }
 
-function grantReference(id: string): string {
+function grantReference(id: string, owner = site): string {
   const reference = jiraImageReference(
-    registerAttachmentImageGrant(site, {
+    registerAttachmentImageGrant(owner, {
       kind: 'avatar',
       id,
       url: `https://jira.example.test/${id}`
@@ -33,6 +33,17 @@ afterEach(() => {
 })
 
 describe('Jira image grants', () => {
+  it('reclaims invalidated sites before displacing a live grant in a full pool', () => {
+    const first = grantReference('live')
+    const other = { ...site, id: 'disconnected' }
+    for (let i = 0; i < 2047; i++) {
+      grantReference(String(i), other)
+    }
+    clearAttachmentImagesForSite(other.id)
+    grantReference('new')
+    expect(attachmentImageGrant(first)).not.toBeNull()
+  })
+
   it('reuses a live grant and keeps its identity when refreshed', () => {
     const reference = grantReference('a')
     const grant = attachmentImageGrant(reference)

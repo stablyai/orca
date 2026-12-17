@@ -3,7 +3,7 @@ import { LoaderCircle } from 'lucide-react'
 
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { jiraSearchUsers } from '@/runtime/jira/runtime-jira-user-fields-client'
+import { jiraSearchUsersForTarget } from '@/runtime/jira/runtime-jira-user-fields-client'
 import {
   rowLessSourceTarget,
   type RowLessSource as RuntimeJiraSettings
@@ -81,6 +81,7 @@ export function JiraUserPicker({
   const [users, setUsers] = useState<JiraUser[]>([])
   const [loading, setLoading] = useState(false)
   const knownUserId = query.trim()
+  const target = useMemo(() => rowLessSourceTarget(providerSettings), [providerSettings])
 
   useEffect(() => {
     if (!open) {
@@ -89,7 +90,7 @@ export function JiraUserPicker({
     let cancelled = false
     setLoading(true)
     const timer = setTimeout(() => {
-      void (searchUsers ? searchUsers(query) : jiraSearchUsers(providerSettings, query, siteId))
+      void (searchUsers ? searchUsers(query) : jiraSearchUsersForTarget(target, query, siteId))
         .then((found) => {
           if (!cancelled) {
             setUsers(found)
@@ -110,7 +111,7 @@ export function JiraUserPicker({
       cancelled = true
       clearTimeout(timer)
     }
-  }, [open, providerSettings, query, searchUsers, siteId])
+  }, [open, target, query, searchUsers, siteId])
 
   const triggerLabel = useMemo(() => {
     if (selectedUser?.displayName) {
@@ -170,7 +171,7 @@ export function JiraUserPicker({
         ) : (
           <JiraUserOptionList
             users={users}
-            imageTarget={rowLessSourceTarget(providerSettings)}
+            imageTarget={target}
             onSelect={(user) => {
               onSelect(user)
               setOpen(false)

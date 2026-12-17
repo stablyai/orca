@@ -37,6 +37,7 @@ export const SelectSite = lazyZodSchema(() =>
 
 export const SearchIssues = lazyZodSchema(() =>
   z.object({
+    mediaFormat: z.literal('reference').optional(),
     jql: requiredString('Missing JQL'),
     limit: OptionalFiniteNumber,
     siteId: OptionalString,
@@ -47,6 +48,7 @@ export const SearchIssues = lazyZodSchema(() =>
 export const ListIssues = lazyZodSchema(() =>
   z
     .object({
+      mediaFormat: z.literal('reference').optional(),
       filter: z.enum(VALID_FILTERS).optional(),
       limit: OptionalFiniteNumber,
       siteId: OptionalString,
@@ -138,6 +140,7 @@ export const ProjectIssueTypeFields = lazyZodSchema(() =>
 
 export const AssignableUsers = lazyZodSchema(() =>
   z.object({
+    mediaFormat: z.literal('reference').optional(),
     key: requiredString('Issue key is required'),
     query: OptionalPlainString,
     siteId: OptionalString,
@@ -147,6 +150,7 @@ export const AssignableUsers = lazyZodSchema(() =>
 
 export const UserSearch = lazyZodSchema(() =>
   z.object({
+    mediaFormat: z.literal('reference').optional(),
     query: OptionalPlainString,
     siteId: OptionalString
   })

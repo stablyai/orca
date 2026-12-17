@@ -81,9 +81,10 @@ export class RuntimeJiraCommands {
     limit = 30,
     siteId?: JiraSiteSelection,
     signal?: AbortSignal,
-    strict = false
+    strict = false,
+    mediaFormat?: JiraMediaFormat
   ): ReturnType<typeof searchIssues> {
-    return searchIssues(jql, Math.min(Math.max(1, limit), 100), siteId, signal, strict)
+    return searchIssues(jql, Math.min(Math.max(1, limit), 100), siteId, signal, strict, mediaFormat)
   }
 
   async jiraListIssues(
@@ -91,9 +92,17 @@ export class RuntimeJiraCommands {
     limit = 30,
     siteId?: JiraSiteSelection,
     strict = false,
-    filters?: JiraIssueListFilters
+    filters?: JiraIssueListFilters,
+    mediaFormat?: JiraMediaFormat
   ): ReturnType<typeof listIssues> {
-    return listIssues(filter, Math.min(Math.max(1, limit), 100), siteId, strict, filters)
+    return listIssues(
+      filter,
+      Math.min(Math.max(1, limit), 100),
+      siteId,
+      strict,
+      filters,
+      mediaFormat
+    )
   }
 
   async jiraCreateIssue(args: JiraCreateIssueArgs): ReturnType<typeof createIssue> {
@@ -181,14 +190,19 @@ export class RuntimeJiraCommands {
     key: string,
     query?: string,
     siteId?: string,
-    strict = false
+    strict = false,
+    mediaFormat?: JiraMediaFormat
   ): ReturnType<typeof listAssignableUsers> {
-    return listAssignableUsers(key, query, siteId, strict)
+    return listAssignableUsers(key, query, siteId, strict, mediaFormat)
   }
 
   /** Searches all users on the site, for reporter and user-picker create fields. */
-  async jiraSearchUsers(query?: string, siteId?: string): ReturnType<typeof searchUsers> {
-    return searchUsers(query, siteId)
+  async jiraSearchUsers(
+    query?: string,
+    siteId?: string,
+    mediaFormat?: JiraMediaFormat
+  ): ReturnType<typeof searchUsers> {
+    return searchUsers(query, siteId, mediaFormat)
   }
 
   async jiraListTransitions(

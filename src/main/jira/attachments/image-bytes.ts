@@ -42,7 +42,8 @@ export async function readAttachmentImageBytes(
   }
   const kind = meta.kind ?? 'attachment'
   const pending = interests[kind]
-  const key = `${client.site.id}::${attachmentImagesEpoch(client.site.id)}::${meta.id}`
+  const epoch = attachmentImagesEpoch(client.site.id)
+  const key = `${client.site.id}::${epoch}::${meta.id}`
   let interest = pending.get(key)
   if (!interest || interest.controller.signal.aborted) {
     if (kind === 'attachment' && pending.size >= JIRA_IMAGE_MAX_PENDING_READS) {
@@ -63,6 +64,9 @@ export async function readAttachmentImageBytes(
         load: async () => {
           const release = await downloads[kind].acquire(0, owned.controller.signal)
           try {
+            if (epoch !== attachmentImagesEpoch(client.site.id)) {
+              return null
+            }
             return await downloadJiraImage(client, meta, owned.controller.signal)
           } finally {
             release()

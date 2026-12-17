@@ -39,6 +39,10 @@ function nextEpoch(): number {
   return epochTicker
 }
 
+export function imageInvalidationVersion(): number {
+  return epochTicker
+}
+
 export function attachmentImagesEpoch(siteId: string): number {
   return Math.max(globalEpoch, siteEpoch.get(siteId) ?? 0)
 }
