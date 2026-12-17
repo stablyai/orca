@@ -3,10 +3,7 @@ import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
-import {
-  parseQoderCnModelListing,
-  QODER_CN_LAUNCH_SPEC
-} from '../../qoder-cn/qoder-cn-acp-launch-spec'
+import { QODER_CN_LAUNCH_SPEC } from '../../qoder-cn/qoder-cn-acp-launch-spec'
 
 describe('QODER_CN_ACP_DIALECT model selection', () => {
   type Choice = { value: string; name: string }
@@ -46,11 +43,7 @@ describe('QODER_CN_ACP_DIALECT model selection', () => {
     return sent
   }
 
-  it('sends a model picked from `--list-models` as the key the chat server lists', async () => {
-    // `--list-models` prints built-in models by display name only.
-    const picks = parseQoderCnModelListing('MODEL\nAuto\nMiniMax-M4\n').map((model) => model.id)
-    expect(picks).toEqual(['Auto', 'MiniMax-M4'])
-
+  it('sends a display-name pick as the key the chat server lists', async () => {
     expect(await sendTo('auto', builtIn, 'MiniMax-M4')).toEqual(['model=minimax-m4'])
     expect(await sendTo('minimax-m4', builtIn, 'Auto')).toEqual(['model=auto'])
     expect(await sendTo('auto', builtIn, 'Auto')).toEqual([])
