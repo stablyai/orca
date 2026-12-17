@@ -6,6 +6,7 @@ import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
+import { formatAttachmentPreviewError } from './MobileChatAttachmentPreview'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -324,10 +325,10 @@ export function MobileChatAttachmentFilePreview({
         <MobileLoadErrorState
           error={
             state.error instanceof AttachmentOverSizeLimitError
-              ? new Error(
-                  t('chat.attachmentPreview.tooLarge', 'This file is too large to preview.')
-                )
-              : state.error
+              ? t('chat.attachmentPreview.tooLarge', 'This file is too large to preview.')
+              : state.error instanceof Error
+                ? formatAttachmentPreviewError(state.error.message, t)
+                : state.error
           }
           onRetry={() => setAttempt(attempt + 1)}
         />

@@ -137,22 +137,6 @@ export async function acpProbeProcessLaunch(
   }
 }
 
-export function acpProbeInvocationEnvDeps<
-  D extends {
-    resolveEnvironment: () => Promise<Record<string, string>>
-    resolveSavedEnvironment?: () => Promise<Record<string, string>>
-    refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
-  }
->(deps: D, lookup: 'saved' | 'snapshot' | 'recover'): D {
-  return lookup === 'recover'
-    ? deps
-    : {
-        ...deps,
-        resolveEnvironment: deps.resolveSavedEnvironment ?? deps.resolveEnvironment,
-        refreshEnvironmentAfterMiss: undefined
-      }
-}
-
 /** Stamps inputs and retains config file bytes when the spec also parses config-declared efforts. */
 export async function acpModelCatalogStampWithConfig(
   spec: AcpLaunchSpec,

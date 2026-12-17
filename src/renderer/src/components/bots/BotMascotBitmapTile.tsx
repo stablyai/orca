@@ -246,6 +246,7 @@ export function BotMascotBitmapTile({
     visible,
     renderedLayers,
     registerStageNode,
+    checkCachedLayer,
     onStageSlotLoad,
     onStageSlotError,
     onVisibleSlotError
@@ -267,7 +268,9 @@ export function BotMascotBitmapTile({
         return (
           <MascotLookLayers
             key={layer.stageId}
-            onNode={activeStage ? (node) => registerStageNode(activeStage.id, node) : undefined}
+            onNode={
+              activeStage ? (node) => registerStageNode(activeStage.id, node) : checkCachedLayer
+            }
             look={layer.look}
             hidden={activeStage !== null}
             onSlotLoad={
@@ -310,28 +313,25 @@ export function DressedBotMascotTile({
   generating?: boolean
 }): React.JSX.Element {
   const canMeasure = Boolean(outfit) && typeof ResizeObserver !== 'undefined'
-  const [measuredCategory, setMeasuredCategory] = useState<MascotTileSizeCategory>(null)
-  // Only warm remounts need a measurement before the first paint.
-  const [warmMount] = useState(() =>
-    Boolean(
-      outfit &&
-      (peekDecodedMascotLook(`${id}|${outfit}|small`) ||
-        peekDecodedMascotLook(`${id}|${outfit}|large`))
-    )
-  )
-  const attachTile = useCallback(
-    (node: HTMLSpanElement | null) => {
-      if (!node) {
-        return
-      }
-      const stop = observeMascotTileSizeCategory(node, setMeasuredCategory, warmMount)
-      return () => {
-        stop()
-        setMeasuredCategory(null)
-      }
-    },
-    [warmMount]
-  )
+  const [measuredCategory, setMeasuredCategory] = useState<MascotTileSizeCategory>(() => {
+    if (!canMeasure || !outfit) {
+      return null
+    }
+    if (peekDecodedMascotLook(`${id}|${outfit}|${size}`)) {
+      return size
+    }
+    return size === 'small' && peekDecodedMascotLook(`${id}|${outfit}|large`) ? 'large' : null
+  })
+  const attachTile = useCallback((node: HTMLSpanElement | null) => {
+    if (!node) {
+      return
+    }
+    const stop = observeMascotTileSizeCategory(node, setMeasuredCategory)
+    return () => {
+      stop()
+      setMeasuredCategory(null)
+    }
+  }, [])
   const effectiveSize: BotPictureSize | null = !outfit
     ? null
     : !canMeasure

@@ -43,6 +43,11 @@ export function wrapWslCommandProcess(child: ChildProcessWithoutNullStreams): Re
       child.stdin.write(chunk, done)
     },
     final(done) {
+      // The opener may have sent and ended stdin itself; a second end would fail, not add EOF.
+      if (child.stdin.writableEnded) {
+        done()
+        return
+      }
       // EOF must reach the guest reader, not just this facade.
       child.stdin.end(done)
     }

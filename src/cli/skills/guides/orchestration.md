@@ -86,9 +86,12 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   `references/recovery-and-cleanup.md`.
 - To talk to a worker, use
   `ORCA orchestration send --to dispatch:<dispatch_id> --subject "<topic>" --body "<message>"`
-  in any state. A finished or closed worker gets it as a follow-up Task and
-  reports with `worker_done` (do not pass `--on` for a Dispatch follow-up).
-  Add --interrupt to stop a busy worker's current turn so the message is its next input; if that worker can't be interrupted it arrives as normal mail, and the receipt says which.
+  in any state. If the provider accepts input mid-turn, mail can steer a busy
+  chat without stopping it. Otherwise mail waits for the turn to end.
+  A finished or closed worker gets a follow-up Task and reports with
+  `worker_done` (do not pass `--on` for a Dispatch follow-up).
+  Add `--interrupt` to stop the current turn and make the message the next input.
+  Check the receipt. If the worker couldn't be interrupted, it gets normal mail.
   If a legacy paired-server attachment refuses `send --to dispatch:<id>` with
   `dispatch_inactive`, start new work there with `worker-start --on <server>`
   (load `references/placement-and-remote.md` first).

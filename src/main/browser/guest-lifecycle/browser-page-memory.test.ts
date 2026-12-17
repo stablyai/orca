@@ -25,6 +25,7 @@ vi.mock('../../window/visibility/renderer-publication-throttle', () => ({
 }))
 vi.mock('./manager/registration/browser-guest-discard-protection', () => ({
   readBrowserGuestDiscardProtection: () => ({ protection: 'discardable' }),
+  refreshBrowserGuestDiscardProtection: async () => true,
   noteBrowserGuestFormData: () => {}
 }))
 function startNavigation(guest: Electron.WebContents, url = 'https://example.test/b'): void {
@@ -55,6 +56,7 @@ function attach(
     failLoad = reject
   })
   let destroyed = false
+  let unloadStarted = false
   const events = new EventEmitter()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deterministic native event and load fixture.
   const guest = Object.assign(events, {
@@ -76,6 +78,7 @@ function attach(
     },
     close: ({ waitForBeforeUnload }: { waitForBeforeUnload?: boolean } = {}) => {
       if (waitForBeforeUnload) {
+        unloadStarted = true
         events.emit('-before-unload-fired', { preventDefault: () => {} }, true)
         return
       }
@@ -91,6 +94,9 @@ function attach(
   const resolveLoad = finishLoad
   return {
     guest,
+    get unloadStarted() {
+      return unloadStarted
+    },
     finishLoad: () => {
       guest.emit('did-navigate', {}, 'https://example.test/b')
       guest.emit('did-finish-load')
@@ -179,6 +185,38 @@ it('aborts an in-flight discard probe when the page closes explicitly', async ()
   closeBrowserMemoryPage(pageId)
 
   expect(await pending).toBe(false)
+})
+
+it('invalidates the restore snapshot on navigation during the frame refresh', async () => {
+  const { guest, finishLoad } = attach(89)
+  finishLoad()
+  await waitForBrowserPageReady(pageId, guest)
+  const sameDocument = reserveBrowserPageDiscard(pageId, guest)
+  guest.emit('did-navigate-in-page', {}, 'https://example.test/b#changed', true)
+  expect(await sameDocument).toBe(false)
+
+  const newDocument = reserveBrowserPageDiscard(pageId, guest)
+  startNavigation(guest, 'https://example.test/c')
+  guest.emit('did-navigate', {}, 'https://example.test/c')
+  expect(await newDocument).toBe(false)
+  expect(guest.isDestroyed()).toBe(false)
+})
+
+it('does not run beforeunload if admission or ownership changed during refresh', async () => {
+  const page = attach(90)
+  const { guest } = page
+  page.finishLoad()
+  await waitForBrowserPageReady(pageId, guest)
+  let hidden = true
+  const shown = reserveBrowserPageDiscard(pageId, guest, () => hidden)
+  hidden = false
+  expect(await shown).toBe(false)
+
+  const claimed = reserveBrowserPageDiscard(pageId, guest)
+  const release = claimBrowserMemoryPage(pageId, 'operation')
+  expect(await claimed).toBe(false)
+  release()
+  expect(page.unloadStarted).toBe(false)
 })
 
 it('lets Memory Saver free an agent page once the agent has left it alone', async () => {
