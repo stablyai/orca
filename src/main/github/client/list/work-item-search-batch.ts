@@ -144,10 +144,11 @@ export function requestWorkItemSearch<T>(request: SearchRequest): Promise<Search
       queue.push({ request, environment, resolve, reject })
     })
     const response = { at: Date.now(), value }
-    if (!request.noCache && ownsKey()) {
-      if (request.cacheResults !== false) {
+    if (ownsKey()) {
+      if (!request.noCache && request.cacheResults !== false) {
         rememberResponse(key, response)
       }
+      // Forced lists carry the freshest count, and the count read that follows has no noCache of its own.
       rememberCount(scope, request, response)
     }
     return response
