@@ -78,7 +78,7 @@ export type BotControllerDependencies = {
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
-  private readonly avatarUploads: BotAvatarUploadGate
+  private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
   readonly memory: BotMemoryRecord
@@ -91,7 +91,16 @@ export class BotController {
   constructor(private readonly deps: BotControllerDependencies) {
     this.memory = hostBotMemoryRecord(deps.filesystem)
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
-    this.avatarUploads = new BotAvatarUploadGate(deps, (work) => this.serialize(work))
+    this.avatarUploads = new BotAvatarUploadGate(
+      {
+        filesystem: deps.filesystem,
+        botsRoot: deps.botsRoot,
+        notifyBotsWritten: deps.notifyBotsWritten,
+        requireStore: () => requireBotStore(deps.getStore()),
+        requireBot: requireStoredBot
+      },
+      (work) => this.serialize(work)
+    )
   }
 
   /** Off, bots take no conversations or runs, and nothing creates or opens one; their homes stay. */

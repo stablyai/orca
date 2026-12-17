@@ -14,13 +14,16 @@ import { BotAvatarColorSchema } from '../../shared/bots/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../../shared/bots/bot-avatar-outfit'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import { requireBotStore, requireStoredBot } from './bot-controller-store'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 
 type RevisionHomes = { filesystem: BotHomeFilesystem; botsRoot: () => string }
-type AvatarUploadDeps = RevisionHomes & {
-  getStore: () => RuntimeStore | null
+type AvatarUploadStore = {
+  getFolderWorkspaces: () => readonly FolderWorkspace[]
+  saveBot: (bot: Bot) => void
+}
+type AvatarUploadDeps<S extends AvatarUploadStore> = RevisionHomes & {
+  requireStore: () => S
+  requireBot: (store: S, botId: string) => Bot
   notifyBotsWritten: (catalogChanged: boolean) => void
 }
 type Workspaces = () => readonly FolderWorkspace[]
@@ -193,12 +196,12 @@ export async function readBotAvatarUpload(
 }
 
 /** Coordinates lock-free avatar reads against per-bot avatar writes so bytes and labels never tear. */
-export class BotAvatarUploadGate {
+export class BotAvatarUploadGate<S extends AvatarUploadStore> {
   private readonly writing = new Map<string, Promise<void>>()
   private readonly seq = new Map<string, number>()
 
   constructor(
-    private readonly deps: AvatarUploadDeps,
+    private readonly deps: AvatarUploadDeps<S>,
     private readonly serialize: <T>(work: () => Promise<T>) => Promise<T>
   ) {}
 
@@ -216,8 +219,8 @@ export class BotAvatarUploadGate {
       this.writing.set(botId, gate)
       this.bump(botId)
       try {
-        const store = requireBotStore(this.deps.getStore())
-        const bot = requireStoredBot(store, botId)
+        const store = this.deps.requireStore()
+        const bot = this.deps.requireBot(store, botId)
         const next = await writeBotAvatarImage(
           this.deps,
           bot,
@@ -246,7 +249,7 @@ export class BotAvatarUploadGate {
         await writing
       }
       const seq = this.seq.get(botId) ?? 0
-      const bot = requireStoredBot(requireBotStore(this.deps.getStore()), botId)
+      const bot = this.deps.requireBot(this.deps.requireStore(), botId)
       if (!isUploadAvatar(bot.avatar)) {
         return { png: null, avatar: null }
       }
@@ -256,7 +259,7 @@ export class BotAvatarUploadGate {
       }
     }
     return this.serialize(() =>
-      readBotAvatarUpload(this.deps, requireStoredBot(requireBotStore(this.deps.getStore()), botId))
+      readBotAvatarUpload(this.deps, this.deps.requireBot(this.deps.requireStore(), botId))
     )
   }
 
