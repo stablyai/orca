@@ -34,6 +34,7 @@ export type AgentMarkStackSummary = {
   totalCount: number
   overflowBadge: MarkBadgeKind
   rootDotStates: readonly AgentDotState[]
+  rolledUpUnreadFallback: boolean
 }
 
 const MAX_DISPLAYED_AGENTS = 4
@@ -41,7 +42,8 @@ const EMPTY_MARK_STACK_SUMMARY: AgentMarkStackSummary = {
   marks: [],
   totalCount: 0,
   overflowBadge: null,
-  rootDotStates: []
+  rootDotStates: [],
+  rolledUpUnreadFallback: false
 }
 
 const MARK_BADGE_PRIORITY: Record<Exclude<MarkBadgeKind, null>, number> = {
@@ -222,28 +224,19 @@ export function buildAgentMarkStackSummary(
     rootDotStates.push(promoteDotStateForBadge(rowEffectiveDotState(row), badge))
   }
 
-  if (
+  const rolledUpUnreadFallback =
     rolledUpUnread &&
     marks.length > 0 &&
     overflowBadge === null &&
     marks.every((entry) => entry.badge === null)
-  ) {
+  if (rolledUpUnreadFallback) {
     marks[0] = { ...marks[0], badge: 'done' }
   }
-  return { marks, totalCount, overflowBadge, rootDotStates }
+  return { marks, totalCount, overflowBadge, rootDotStates, rolledUpUnreadFallback }
 }
 
 function hasMultipleDotStates(dotStates: readonly AgentDotState[]): boolean {
-  if (dotStates.length <= 1) {
-    return false
-  }
-  const first = dotStates[0]
-  for (let index = 1; index < dotStates.length; index += 1) {
-    if (dotStates[index] !== first) {
-      return true
-    }
-  }
-  return false
+  return dotStates.length > 1 && dotStates.some((state) => state !== dotStates[0])
 }
 
 function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): React.JSX.Element {
@@ -300,7 +293,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   const childrenByParentPaneKey =
     sharedSignals?.childrenByParentPaneKey ?? fallbackTree!.childrenByParentPaneKey
 
-  const { marks, totalCount, overflowBadge, rootDotStates } = useMemo(
+  const { marks, totalCount, overflowBadge, rootDotStates, rolledUpUnreadFallback } = useMemo(
     () =>
       buildAgentMarkStackSummary(
         rootRows,
@@ -318,13 +311,16 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       ...new Set(rootRows.map((row) => formatAgentTypeLabel(row.agentType)))
     ].join(', ')
     const statusSummary = summarizeAgentStates(rootDotStates, agentTypes, t)
-    return hasMultipleDotStates(rootDotStates)
+    const baseSummary = hasMultipleDotStates(rootDotStates)
       ? statusSummary
       : t('sidebar.agentMarkStack.summary', '{{agents}} · {{status}}', {
           agents: agentTypes,
           status: statusSummary
         })
-  }, [rootDotStates, rootRows, t])
+    return rolledUpUnreadFallback
+      ? `${baseSummary} · ${t('sidebar.cardSlot.unread', 'Unread result')}`
+      : baseSummary
+  }, [rolledUpUnreadFallback, rootDotStates, rootRows, t])
 
   const hover = useMemo(
     () =>

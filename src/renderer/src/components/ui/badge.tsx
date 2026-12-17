@@ -27,7 +27,7 @@ const badgeVariants = cva(
         link: 'text-primary underline-offset-4 [a&]:hover:underline',
         /** Workspace execution-host context, quieter and squarer than status chips. */
         hostContext:
-          'min-h-4 overflow-visible overflow-x-clip rounded border-worktree-sidebar-border outline-none bg-[var(--host-badge,color-mix(in_oklab,var(--worktree-sidebar-accent)_45%,transparent))] px-1.5 py-0 text-[10px] leading-3.5 text-[var(--host-badge-foreground,var(--muted-foreground))]/80 dark:border-worktree-sidebar-border dark:bg-[var(--host-badge,color-mix(in_oklab,var(--worktree-sidebar-accent)_38%,transparent))]',
+          'min-h-4 overflow-visible overflow-x-clip rounded border-worktree-sidebar-border outline-none bg-[var(--host-badge,color-mix(in_oklab,var(--worktree-sidebar-accent)_45%,transparent))] px-1.5 py-0 text-[10px] leading-3.5 text-[var(--host-badge-foreground,var(--muted-foreground))] dark:border-worktree-sidebar-border dark:bg-[var(--host-badge,color-mix(in_oklab,var(--worktree-sidebar-accent)_38%,transparent))]',
         /** Project name badge on line 2 of Minimal and PR focused sidebar cards. */
         projectName:
           'h-4 min-w-[calc-size(max-content,min(size,34px))] shrink justify-start rounded border-transparent bg-foreground/8 px-1.5 py-0 text-3xs font-medium text-foreground/75',
