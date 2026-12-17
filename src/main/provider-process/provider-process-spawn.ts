@@ -1,6 +1,7 @@
 import {
   assertProviderSpawnAllowed,
-  getHostDaemonLaunchSignal
+  getHostDaemonLaunchSignal,
+  isHostShuttingDown
 } from '../startup/quit/host-shutdown-state'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
@@ -109,7 +110,7 @@ export function spawnProviderProcess(
       void prepared
         .then((wrap) => {
           stopWatching()
-          if (owner.canceled) {
+          if (owner.canceled || isHostShuttingDown()) {
             owner.fail(new Error('Provider launch canceled'))
             return
           }

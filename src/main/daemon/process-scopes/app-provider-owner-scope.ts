@@ -1,5 +1,6 @@
 import { readDaemonPidRecordAsync } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { access, stat } from 'node:fs/promises'
+import { connect } from 'node:net'
 import { join, posix } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
@@ -35,15 +36,20 @@ async function isSocket(path: string): Promise<boolean> {
 }
 
 async function sharedManagerDir(dir: string | null): Promise<string | null> {
-  if (!dir) {
+  if (!dir || !(await isSocket(join(dir, 'bus')))) {
     return null
   }
-  // A private-only socket must not replace a provider's independently selected manager.
-  const [bus, manager] = await Promise.all([
-    isSocket(join(dir, 'bus')),
-    isSocket(join(dir, 'systemd', 'private'))
-  ])
-  return bus && manager ? dir : null
+  // Socket files can outlive the manager that created the daemon slice.
+  return new Promise((resolve) => {
+    const socket = connect(join(dir, 'systemd', 'private'))
+    const finish = (result: string | null): void => {
+      socket.destroy()
+      resolve(result)
+    }
+    socket.once('connect', () => finish(dir))
+    socket.once('error', () => finish(null))
+    socket.setTimeout(STANDALONE_SCOPE_PROBE_TIMEOUT_MS, () => finish(null))
+  })
 }
 
 async function resolveStandaloneRuntimeDir(
