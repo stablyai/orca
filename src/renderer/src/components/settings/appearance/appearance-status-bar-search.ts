@@ -1,8 +1,8 @@
-import { getGeminiAppStatusBarToggleSearchEntry } from './appearance-status-bar-gemini-app-toggle-search'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { getGeminiAppStatusBarToggleSearchEntry } from './appearance-status-bar-gemini-app-toggle-search'
 import { getMiniMaxStatusBarToggleSearchEntry } from './appearance-status-bar-minimax-toggle-search'
 import { getAntigravityStatusBarToggleSearchEntry } from './appearance-status-bar-antigravity-toggle-search'
 import { getGrokStatusBarToggleSearchEntry } from './appearance-status-bar-grok-toggle-search'
@@ -50,7 +50,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.claudeToggleDescription',
-        'Show Claude token and cost usage for the active workspace.'
+        'Tokens and cost for the active workspace.'
       )
     },
     {
@@ -76,7 +76,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.codexToggleDescription',
-        'Show Codex token and cost usage for the active workspace.'
+        'Tokens and cost for the active workspace.'
       )
     },
     getGeminiAppStatusBarToggleSearchEntry(),
@@ -106,7 +106,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.geminiToggleDescription',
-        'Show Gemini token and cost usage for the active workspace.'
+        'Tokens and cost for the active workspace.'
       )
     },
     {
@@ -141,7 +141,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.opencodeGoToggleDescription',
-        'Show OpenCode Go token and cost usage for the active workspace.'
+        'Tokens and cost for the active workspace.'
       )
     },
     {
@@ -169,7 +169,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.kimiToggleDescription',
-        'Show Kimi subscription usage for the active workspace.'
+        'Subscription usage for the active workspace.'
       )
     },
     getMiniMaxStatusBarToggleSearchEntry(),
@@ -205,7 +205,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.sshToggleDescription',
-        'Show configured SSH and remote Orca hosts when any are available.'
+        'Connection status for SSH and remote Orca hosts.'
       )
     },
     {
@@ -213,7 +213,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       title: translate('auto.components.settings.appearance.search.b8dc238d07', 'Resource manager'),
       description: translate(
         'auto.components.settings.appearance.search.81ef5abc2f',
-        'Open Resource Manager from the status bar to view CPU, memory, terminal sessions, and workspace disk usage.'
+        'Check CPU, memory, terminals and workspace disk usage from the status bar.'
       ),
       keywords: [
         ...translateSearchKeyword(
@@ -242,7 +242,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.resourceUsageToggleDescription',
-        'Show the Resource Manager. Click it for CPU, memory, sessions, daemon controls, and workspace disk scans.'
+        'Open Resource Manager for CPU, memory, sessions, daemon controls and disk scans.'
       )
     },
     {
@@ -273,7 +273,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.portsToggleDescription',
-        'Show live workspace ports. Click it for workspace-scoped ports and external listeners.'
+        'See workspace ports and external listeners.'
       )
     },
     getGitBlameStatusBarToggleSearchEntry()

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -19,8 +19,10 @@ vi.mock('../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => join(tmpdir(), 'orca-profile')
 }))
 vi.mock('../acp/launch/acp-launch-registry', () => ({ acpLaunchSpecFor: () => null }))
+// The host's package managers are not part of these cases.
+vi.mock('./agent-cli-system-package', () => ({ systemPackageFor: async () => null }))
 
-import { findOwnAgentCli } from './agent-cli-own-install'
+import { findOwnAgentCli, unwritableInstallDirectory } from './agent-cli-own-install'
 import { agentCliUpdateDefinition } from './agent-cli-update-agents'
 
 describe('a Windows .cmd on PATH', () => {
@@ -86,4 +88,27 @@ describe('a Volta shim on PATH', () => {
     await symlink(join(dir, '.volta', 'bin', 'volta-shim'), shim)
     expect(await codexPlan(shim)).toEqual(VOLTA_PLAN)
   })
+})
+
+// A self-updater can't replace a file in a folder this account can't write; Homebrew and Windows are judged elsewhere.
+describe('the folder holding an installed CLI', () => {
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'is reported only when this account cannot write to it',
+    async () => {
+      const dir = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-ro-')))
+      const bin = join(dir, 'bin')
+      await mkdir(bin)
+      try {
+        expect(await unwritableInstallDirectory(join(bin, 'codex'))).toBeUndefined()
+        await chmod(bin, 0o555)
+        expect(await unwritableInstallDirectory(join(bin, 'codex'))).toBe(bin)
+        // A mise or Volta shim resolves to the manager's own binary, wherever that is installed.
+        expect(await unwritableInstallDirectory(join(bin, 'mise'))).toBeUndefined()
+        expect(await unwritableInstallDirectory(join(bin, 'codex'), 'win32')).toBeUndefined()
+      } finally {
+        await chmod(bin, 0o755)
+        await rm(dir, { recursive: true, force: true })
+      }
+    }
+  )
 })
