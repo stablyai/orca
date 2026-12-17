@@ -117,7 +117,7 @@ describe('applyClaudeAccountPinEnv', () => {
     ])
   })
 
-  it('only strips the marker from a terminal it cannot pin or a malformed pin', () => {
+  it('applies no pin to a terminal it cannot pin or a malformed pin, nor a pinned folder without one', () => {
     const pin = encodeClaudeAccountPin({ kind: 'config-dir', configDir: '/data/claude-profiles/a' })
     expect(
       applyClaudeAccountPinEnv({ ...selection, [CLAUDE_ACCOUNT_PIN_ENV]: pin }, false)
@@ -128,6 +128,16 @@ describe('applyClaudeAccountPinEnv', () => {
         true
       )
     ).toEqual({ env: selection, envToDelete: [] })
+    // The shell functions launch in that folder ahead of the selection, so only a pin may name it.
+    const named = { ORCA_CLAUDE_PINNED_CONFIG_DIR: '/elsewhere' }
+    expect(applyClaudeAccountPinEnv({ ...selection, ...named }, false)).toEqual({
+      env: selection,
+      envToDelete: ['ORCA_CLAUDE_PINNED_CONFIG_DIR']
+    })
+    expect(applyClaudeAccountPinEnv(selection, false, named)).toEqual({
+      env: selection,
+      envToDelete: ['ORCA_CLAUDE_PINNED_CONFIG_DIR']
+    })
   })
 
   it('round-trips both pins and rejects anything else', () => {

@@ -152,7 +152,7 @@ export async function prepareRuntimePtySpawn(
   }
   ctx.env = ctx.claudeAuth ? { ...args.env, ...ctx.claudeAuth.envPatch } : args.env
   // After the selection's patch: a pinned terminal keeps its own Claude folder over it.
-  const pinned = applyClaudeAccountPinEnv(ctx.env, pinsHostClaude)
+  const pinned = applyClaudeAccountPinEnv(ctx.env, pinsHostClaude, process.env)
   ctx.env = pinned.env
   if (pinned.envToDelete.length > 0) {
     args.envToDelete = [...(args.envToDelete ?? []), ...pinned.envToDelete]
