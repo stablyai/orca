@@ -89,6 +89,28 @@ function createDrainer(owed: JournalConnectorReplyRow[], now = 10_000) {
 }
 
 describe('WeComReplyDrainer', () => {
+  it('sends one answer for nonadjacent requests across journal pages and settles both', async () => {
+    const rows = Array.from({ length: 102 }, (_, i) =>
+      row({ deliveryId: String(i).padStart(3, '0') })
+    )
+    const shared = rows[49]!
+    rows[101]!.fill = shared.fill
+    const { drainer, store, frames, sent } = createDrainer(rows)
+    for (const id of ['049', '101', '100']) {
+      store.rememberReplyBinding({
+        wecomBotId: BOT,
+        externalId: shared.conversation.externalId,
+        deliveryId: id,
+        reqId: id,
+        createdAt: 9000
+      })
+    }
+    await drainer.drain(BOT)
+    expect(frames.map((f) => f.reqId)).toEqual(['049', '100'])
+    expect(sent.size).toBe(3)
+    drainer.stop()
+  })
+
   it('retains a paused reply beyond the refusal limit and sends it once on resume', async () => {
     const { drainer, store, frames, sent, defer } = createDrainer([row()])
     store.rememberReplyBinding({

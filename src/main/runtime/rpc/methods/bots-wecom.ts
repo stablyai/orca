@@ -1,3 +1,4 @@
+import { removeWeComCard } from '../../../wecom/wecom-catalog'
 import { changeConnection } from '../../../bots/bot-connector-mutations'
 // Host RPC methods for WeCom: BotID + Secret setup, connection state, reconnect and disconnect.
 import {
@@ -64,7 +65,7 @@ export const BOT_WECOM_METHODS = [
     params: BotWeComConnect,
     handler: ({ botId, wecomBotId, secret, replaceWecomBotId }, ctx) =>
       weComRpc.withHost(ctx, (host) =>
-        changeConnection(async () => {
+        changeConnection(botId, wecomBotId, async () => {
           const linked = ctx.runtime.bots.list()
           const target = linked.find((bot) => bot.id === botId)
           if (!target) {
@@ -176,7 +177,7 @@ export const BOT_WECOM_METHODS = [
     params: BotWeComBot,
     handler: ({ botId, wecomBotId }, ctx) =>
       weComRpc.withHost(ctx, (host) =>
-        changeConnection(async () => {
+        changeConnection(botId, wecomBotId, async () => {
           if ((await host.credentialStore.getBot(wecomBotId))?.botId !== botId) {
             return fail('wecom_bot_not_found')
           }
@@ -191,7 +192,7 @@ export const BOT_WECOM_METHODS = [
     share: 'not-shared',
     params: BotWeComBot,
     handler: ({ botId, wecomBotId }, ctx) =>
-      changeConnection(async () => {
+      changeConnection(botId, wecomBotId, async () => {
         const host = ctx.runtime.wecomHost
         const lifecycle = ctx.runtime.wecomHostLifecycle
         const store =
@@ -202,12 +203,8 @@ export const BOT_WECOM_METHODS = [
         }
         // Removing a registration never requires starting a socket, even when the connector is off.
         try {
-          const saved = await store.getBot(wecomBotId)
-          if (saved && saved.botId !== botId) {
+          if (!(await store.beginUnlink(botId, wecomBotId))) {
             return fail('wecom_bot_not_found')
-          }
-          if (saved && !(await store.deleteBot(wecomBotId, saved.installationId))) {
-            return fail('wecom_binding_changed')
           }
           const active = ctx.runtime.wecomHost ?? lifecycle?.currentService?.()
           await active?.disconnectBot(wecomBotId)
@@ -215,12 +212,8 @@ export const BOT_WECOM_METHODS = [
           return fail('wecom_disconnect_failed')
         }
         try {
-          await ctx.runtime.bots.update(botId, (bot) => ({
-            members: bot.members.filter(
-              (m) => m.source !== 'wecom' || m.workspaceId !== wecomBotId
-            ),
-            wecomBots: (bot.wecomBots ?? []).filter((entry) => entry.wecomBotId !== wecomBotId)
-          }))
+          await removeWeComCard(ctx.runtime, botId, wecomBotId)
+          await store.finishUnlink(botId, wecomBotId)
         } catch {
           return fail('wecom_catalog_update_failed')
         }

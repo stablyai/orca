@@ -28,6 +28,7 @@ export type WeComHostServiceDeps = {
   /** Filled reply rows waiting for this host to answer them. */
   replyJournal?: () => ConnectorReplyJournal | null
   onStateChanged?: () => void
+  removeBinding?: (botId: string, wecomBotId: string) => Promise<void>
   reconcileBinding?: (binding: {
     botId: string
     wecomBotId: string

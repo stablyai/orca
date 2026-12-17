@@ -4,7 +4,7 @@
 import { recoverWeComBindings, reconcileWeComBinding } from './wecom-catalog'
 import type { ConnectorWeComBotStatus } from '../../shared/connector-bot-wecom-contract'
 import { WeComScheduledDelivery } from './wecom-scheduled-delivery'
-import { WeComFollowups } from './wecom-followups'
+import { sameRegistration, WeComFollowups } from './wecom-followups'
 import type { WeComBridge } from './wecom-bridge'
 import { WeComCallbackAdmission } from './wecom-callback-admission'
 import { ownerPairing, pairCurrentOwner, type WeComOwnerPairingDeps } from './wecom-owner-pairing'
@@ -79,8 +79,13 @@ export class WeComHostService {
           return
         }
         await this.bridge.dispatchInbound(routed)
-        if (node === this.live.get(routed.credential.wecomBotId)) {
-          this.followups.track(routed, node)
+        const current = this.live.get(routed.credential.wecomBotId)
+        if (
+          current &&
+          current.connectionState !== 'taken_over' &&
+          sameRegistration(routed.credential, current.credential)
+        ) {
+          this.followups.track(routed, current)
         }
       },
       sendNotice: async (wecomBotId, reqId, text) => {
@@ -151,18 +156,11 @@ export class WeComHostService {
       }
       if (existing.credential.secret === credential.secret) {
         // The same binding saved again: keep the socket exactly as it is.
-        if (
-          existing.credential.installationId !== credential.installationId ||
-          existing.credential.botId !== credential.botId ||
-          existing.credential.ownerWecomUserId !== credential.ownerWecomUserId
-        ) {
+        if (!sameRegistration(existing.credential, credential)) {
           existing.credential = credential
         }
         return
       }
-      // A rotated Secret only reaches WeCom through a new subscription, so the old socket goes first.
-      existing.client.close()
-      this.live.delete(credential.wecomBotId)
     }
     existing?.client.close()
     const client = new WeComWsClient({
@@ -221,14 +219,14 @@ export class WeComHostService {
     if (!stored || epoch !== this.epoch || this.closed) {
       return false
     }
-    if (!(await reconcileWeComBinding(this.deps, stored)) || epoch !== this.epoch) {
+    const repaired = await reconcileWeComBinding(this.deps, stored)
+    if (!repaired || epoch !== this.epoch || this.closed || !this.isEnabled()) {
       return false
     }
-    const existing = this.live.get(wecomBotId)
-    existing?.client.close()
+    this.live.get(wecomBotId)?.client.close()
     this.live.delete(wecomBotId)
     this.connectBot(stored)
-    return true
+    return this.live.has(wecomBotId)
   }
 
   async disconnectBot(

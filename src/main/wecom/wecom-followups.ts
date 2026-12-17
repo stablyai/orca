@@ -10,6 +10,19 @@ import type { WeComScheduledDelivery } from './wecom-scheduled-delivery'
 import type { LiveBot } from './wecom-status'
 import { jobId } from './wecom-reminders'
 
+export function sameRegistration(a: LiveBot['credential'], b: LiveBot['credential']): boolean {
+  return (
+    a === b ||
+    Boolean(
+      a.installationId &&
+      a.installationId === b.installationId &&
+      a.botId === b.botId &&
+      a.wecomBotId === b.wecomBotId &&
+      a.ownerWecomUserId === b.ownerWecomUserId
+    )
+  )
+}
+
 type Origin = { externalId: string; sender: string; msgid: string; node: LiveBot; at: number }
 export function followupText(
   turn: EndedChatTurn,

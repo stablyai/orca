@@ -1,48 +1,18 @@
 // Per-BotID encrypted credential store for WeCom AI bots that answer over the long connection.
-import { WeComJobSchema, type WeComJob } from './wecom-reminders'
+import type { WeComJob } from './wecom-reminders'
 import { randomUUID } from 'node:crypto'
-import { readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import * as z from 'zod'
 import type {
   WeComConnectionState,
   WeComFailureReason
 } from '../../shared/connector-bot-wecom-contract'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../bots/profile-state-root'
-import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
 import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
-  CredentialDecryptionError,
-  readStoredCredentialToken
-} from '../credentials/integration-credential-file'
-
-const WeComBotCredentialSchema = lazyZodSchema(() =>
-  z.object({
-    wecomBotId: z.string().min(1),
-    secret: z.string().min(1),
-    botId: z.string().min(1),
-    ownerWecomUserId: z.string().min(1).optional(),
-    ownerName: z.string().optional(),
-    botName: z.string().optional(),
-    receipts: z
-      .array(z.object({ id: z.string(), at: z.number(), result: z.string() }))
-      .max(1000)
-      .optional(),
-    pendingRemoval: z.literal(true).optional(),
-    jobs: z.array(WeComJobSchema).max(100).optional(),
-    installationId: z.string().min(1).optional(),
-    updatedAt: z.string().min(1)
-  })
-)
-
-const WeComBotsFileSchema = lazyZodSchema(() =>
-  z.object({
-    version: z.literal(1),
-    bots: z.record(z.string().min(1), WeComBotCredentialSchema)
-  })
-)
-
+  WeComBotCredentialSchema,
+  readRegistrations,
+  writeRegistrations
+} from './wecom-registration-file'
 export type WeComBotCredential = {
   /** The BotID in WeCom's admin console; the connection's identity and its reply account. */
   wecomBotId: string
@@ -84,10 +54,6 @@ export function defaultWeComCredentialStorePath(userDataPath?: string): string {
   return join(connectorStateFolder('wecom', userDataPath), 'bots.enc')
 }
 
-function isEnoentError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-}
-
 export class WeComCredentialStore {
   private readonly filePath: string
 
@@ -100,27 +66,35 @@ export class WeComCredentialStore {
   }
 
   listBots(): Promise<WeComBotCredential[]> {
-    return this.serialized(async () => Object.values(await this.readMap()))
+    return this.serialized(async () => Object.values((await readRegistrations(this.filePath)).bots))
   }
 
   getBot(wecomBotId: string): Promise<WeComBotCredential | null> {
-    return this.serialized(async () => (await this.readMap())[wecomBotId] ?? null)
+    return this.serialized(
+      async () => (await readRegistrations(this.filePath)).bots[wecomBotId] ?? null
+    )
   }
 
   getBotsForBot(botId: string): Promise<WeComBotCredential[]> {
     return this.serialized(async () =>
-      Object.values(await this.readMap()).filter((entry) => entry.botId === botId)
+      Object.values((await readRegistrations(this.filePath)).bots).filter(
+        (entry) => entry.botId === botId
+      )
     )
   }
 
   saveBot(input: WeComBotCredentialInput): Promise<WeComBotCredential> {
     return this.serialized(async () => {
-      const map = await this.readMap()
+      const state = await readRegistrations(this.filePath)
+      const map = state.bots
       const saved: WeComBotCredential = WeComBotCredentialSchema.parse({
         ...input,
         installationId: input.installationId ?? randomId(),
         updatedAt: input.updatedAt ?? new Date().toISOString()
       })
+      if (state.unlinks[saved.wecomBotId]) {
+        throw new Error('wecom_unlink_pending')
+      }
       const prior = map[saved.wecomBotId]
       if (prior && prior.botId !== saved.botId) {
         throw new Error('wecom_bot_already_linked')
@@ -139,7 +113,7 @@ export class WeComCredentialStore {
         throw new Error('wecom_binding_changed')
       }
       map[saved.wecomBotId] = saved
-      await this.writeMap(map)
+      await writeRegistrations(this.filePath, state)
       return saved
     })
   }
@@ -150,7 +124,8 @@ export class WeComCredentialStore {
     expected?: (existing: WeComBotCredential) => boolean
   ): Promise<WeComBotCredential | null> {
     return this.serialized(async () => {
-      const map = await this.readMap()
+      const state = await readRegistrations(this.filePath)
+      const map = state.bots
       const existing = map[wecomBotId]
       if (!existing || (expected && !expected(existing))) {
         return null
@@ -163,7 +138,7 @@ export class WeComCredentialStore {
         updatedAt: patch.updatedAt ?? new Date().toISOString()
       })
       map[wecomBotId] = next
-      await this.writeMap(map)
+      await writeRegistrations(this.filePath, state)
       return next
     })
   }
@@ -173,7 +148,8 @@ export class WeComCredentialStore {
     edit: (jobs: WeComJob[], receipts: NonNullable<WeComBotCredential['receipts']>) => T
   ): Promise<T> {
     return this.serialized(async () => {
-      const map = await this.readMap()
+      const state = await readRegistrations(this.filePath)
+      const map = state.bots
       const current = map[credential.wecomBotId]
       if (
         !current ||
@@ -188,14 +164,15 @@ export class WeComCredentialStore {
       const jobs = current.jobs ?? []
       const result = edit(jobs, (current.receipts ??= []))
       current.jobs = jobs
-      await this.writeMap(map)
+      await writeRegistrations(this.filePath, state)
       return result
     })
   }
 
   deleteBot(wecomBotId: string, installationId?: string): Promise<boolean> {
     return this.serialized(async () => {
-      const map = await this.readMap()
+      const state = await readRegistrations(this.filePath)
+      const map = state.bots
       if (
         !(wecomBotId in map) ||
         (installationId && map[wecomBotId]?.installationId !== installationId)
@@ -203,14 +180,44 @@ export class WeComCredentialStore {
         return false
       }
       delete map[wecomBotId]
-      await this.writeMap(map)
+      await writeRegistrations(this.filePath, state)
       return true
+    })
+  }
+
+  pendingUnlinks(): Promise<Record<string, string>> {
+    return this.serialized(async () => (await readRegistrations(this.filePath)).unlinks)
+  }
+
+  // Replace the credential and reminders with a cleanup record in the same encrypted write.
+  beginUnlink(botId: string, wecomBotId: string): Promise<boolean> {
+    return this.serialized(async () => {
+      const state = await readRegistrations(this.filePath)
+      const owner = state.bots[wecomBotId]?.botId ?? state.unlinks[wecomBotId]
+      if (owner && owner !== botId) {
+        return false
+      }
+      delete state.bots[wecomBotId]
+      state.unlinks[wecomBotId] = botId
+      await writeRegistrations(this.filePath, state)
+      return true
+    })
+  }
+  finishUnlink(botId: string, wecomBotId: string): Promise<void> {
+    return this.serialized(async () => {
+      const state = await readRegistrations(this.filePath)
+      if (state.unlinks[wecomBotId] !== botId) {
+        return
+      }
+      delete state.unlinks[wecomBotId]
+      await writeRegistrations(this.filePath, state)
     })
   }
 
   stageRemoval(botId: string): Promise<void> {
     return this.serialized(async () => {
-      const map = await this.readMap()
+      const state = await readRegistrations(this.filePath)
+      const map = state.bots
       const owned = Object.values(map).filter((entry) => entry.botId === botId)
       if (!owned.length) {
         return
@@ -218,13 +225,14 @@ export class WeComCredentialStore {
       for (const entry of owned) {
         entry.pendingRemoval = true
       }
-      await this.writeMap(map)
+      await writeRegistrations(this.filePath, state)
     })
   }
 
   deleteBotsForBot(botId: string): Promise<string[]> {
     return this.serialized(async () => {
-      const map = await this.readMap()
+      const state = await readRegistrations(this.filePath)
+      const map = state.bots
       const removed: string[] = []
       for (const [wecomBotId, entry] of Object.entries(map)) {
         if (entry.botId === botId) {
@@ -233,7 +241,7 @@ export class WeComCredentialStore {
         }
       }
       if (removed.length > 0) {
-        await this.writeMap(map)
+        await writeRegistrations(this.filePath, state)
       }
       return removed
     })
@@ -241,52 +249,6 @@ export class WeComCredentialStore {
 
   private serialized<T>(operation: () => Promise<T>): Promise<T> {
     return inCredentialFileOrder(`${this.filePath}.mutation`, operation)
-  }
-
-  private async readMap(): Promise<Record<string, WeComBotCredential>> {
-    let raw: Buffer
-    try {
-      raw = await readFile(this.filePath)
-    } catch (error: unknown) {
-      // A profile folder removed under this host reads as no saved bot, never as a crash.
-      if (isEnoentError(error)) {
-        return Object.create(null)
-      }
-      throw error
-    }
-    const token = await readStoredCredentialToken('WeCom', raw)
-    if (!token) {
-      throw new CredentialDecryptionError('WeCom')
-    }
-    let parsedJson: unknown
-    try {
-      parsedJson = JSON.parse(token)
-    } catch {
-      throw new CredentialDecryptionError('WeCom')
-    }
-    const parsed = WeComBotsFileSchema.safeParse(parsedJson)
-    if (!parsed.success) {
-      throw new CredentialDecryptionError('WeCom')
-    }
-    return Object.assign(Object.create(null), parsed.data.bots)
-  }
-
-  private async writeMap(bots: Record<string, WeComBotCredential>): Promise<void> {
-    if (Object.keys(bots).length === 0) {
-      try {
-        await unlink(this.filePath)
-      } catch (error) {
-        if (!isEnoentError(error)) {
-          throw error
-        }
-      }
-      return
-    }
-    await writeSealedConnectorCredentials(
-      'WeCom',
-      this.filePath,
-      JSON.stringify({ version: 1, bots })
-    )
   }
 }
 

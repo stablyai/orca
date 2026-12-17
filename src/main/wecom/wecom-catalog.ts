@@ -3,6 +3,24 @@ import type { WeComBotCredential, WeComCredentialStore } from './wecom-credentia
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { WeComHostServiceDeps } from './wecom-host-service-types'
 
+export async function removeWeComCard(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  wecomBotId: string
+): Promise<void> {
+  if (!runtime.bots.list().some((bot) => bot.id === botId)) {
+    return
+  }
+  await runtime.bots.update(
+    botId,
+    (bot) => ({
+      members: bot.members.filter((m) => m.source !== 'wecom' || m.workspaceId !== wecomBotId),
+      wecomBots: (bot.wecomBots ?? []).filter((entry) => entry.wecomBotId !== wecomBotId)
+    }),
+    { durable: true }
+  )
+}
+
 export function weComCatalog(
   runtime: OrcaRuntimeService
 ): NonNullable<WeComHostServiceDeps['reconcileBinding']> {
@@ -60,14 +78,32 @@ export async function recoverWeComBindings(
   active: () => boolean,
   connect: (credential: WeComBotCredential) => void
 ): Promise<void> {
-  for (const { wecomBotId } of await store.listBots()) {
+  if (deps.removeBinding) {
+    for (const [id, owner] of Object.entries(await store.pendingUnlinks())) {
+      if (!active()) {
+        return
+      }
+      await changeConnection(owner, id, async () => {
+        if (!active() || (await store.pendingUnlinks())[id] !== owner) {
+          return
+        }
+        try {
+          await deps.removeBinding?.(owner, id)
+          await store.finishUnlink(owner, id)
+        } catch {
+          console.warn('[wecom] could not finish pending disconnect')
+        }
+      })
+    }
+  }
+  for (const { botId, wecomBotId } of await store.listBots()) {
     if (!active()) {
       return
     }
-    await changeConnection(async () => {
+    await changeConnection(botId, wecomBotId, async () => {
       // Another binding's repair may have yielded to unlink. Re-read before writing the catalog.
       const entry = await store.getBot(wecomBotId)
-      if (!entry || !active()) {
+      if (!entry || entry.botId !== botId || !active()) {
         return
       }
       if (entry.pendingRemoval && !deps.getBots().some((bot) => bot.id === entry.botId)) {

@@ -11,6 +11,8 @@ import type {
 } from '../../../../shared/connector-bot-wecom-contract'
 import { setSecretStore } from '../../../../shared/secure-storage/secret-store'
 import type { RpcContext } from '../core'
+import { changeConnection } from '../../../bots/bot-connector-mutations'
+import { removeWeComCard } from '../../../wecom/wecom-catalog'
 import { BOT_WECOM_METHODS } from './bots-wecom'
 import { WeComCredentialStore } from '../../../wecom/wecom-credential-store'
 import { WeComHostService } from '../../../wecom/wecom-host-service'
@@ -90,6 +92,7 @@ describe('bots.wecom RPC over the real host', () => {
     const service = new WeComHostService({
       userDataPath: dir,
       reconcileBinding,
+      removeBinding: (botId, id) => removeWeComCard(ctx.runtime, botId, id),
       getBots: () => bots,
       isEnabled: () => true,
       credentialStore,
@@ -115,6 +118,41 @@ describe('bots.wecom RPC over the real host', () => {
     } as unknown as RpcContext
     return { server, ctx, bots, credentialStore, service }
   }
+
+  it('releases the socket despite unrelated deletion and repairs an interrupted disconnect on restart', async () => {
+    let writable = false
+    const { ctx, bots, credentialStore, service } = await setup(async () => {
+      if (!writable) {
+        throw new Error('disk busy')
+      }
+    })
+    bots[0]!.wecomBots = [{ wecomBotId: BOT_ID }]
+    const saved = await credentialStore.saveBot({
+      botId: 'bot-a',
+      wecomBotId: BOT_ID,
+      secret: 'test-only'
+    })
+    service.connectBot(saved)
+    const gate = Promise.withResolvers<void>()
+    const deleting = changeConnection('other', null, () => gate.promise)
+    try {
+      const unlink = handlerOf<ConnectorWeComResult<unknown>>('bots.wecom.disconnect')
+      const result = await unlink({ botId: 'bot-a', wecomBotId: BOT_ID }, ctx)
+      expect(result.ok).toBe(false)
+      expect(service.getClient(BOT_ID)).toBeNull()
+      expect(await credentialStore.getBot(BOT_ID)).toBeNull()
+      expect(bots[0]!.wecomBots).toHaveLength(1)
+    } finally {
+      gate.resolve()
+      await deleting
+    }
+    writable = true
+    await service.start()
+    expect(bots[0]!.wecomBots).toEqual([])
+    expect(await credentialStore.pendingUnlinks()).toEqual({})
+    await credentialStore.saveBot({ botId: 'bot-b', wecomBotId: BOT_ID, secret: 'test-other' })
+    expect((await credentialStore.getBot(BOT_ID))?.botId).toBe('bot-b')
+  })
 
   it('unlinks both an open socket and a queued repair during unpublished startup', async () => {
     const unlink = handlerOf<ConnectorWeComResult<unknown>>('bots.wecom.disconnect')

@@ -1,13 +1,10 @@
 // Drains filled WeCom rows from Orca's shared reply journal, with bounded backoff retry.
 // A row counts as sent only after the platform acknowledged the frame, so a refused or timed-out
 // reply stays owed and is tried again instead of being reported as delivered.
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { owedWeComAnswers, type FilledRow } from './wecom-reply-groups'
 import { weComReplyAccount } from '../../shared/connector-bot-wecom-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import {
-  drainLocalReplies,
-  localReplyText
-} from '../external-conversations/local-connector-replies'
+import { localReplyText } from '../external-conversations/local-connector-replies'
 import { deliverWeComParts } from './wecom-parts'
 import {
   checkReplyAccess,
@@ -22,13 +19,10 @@ import {
   type WeComReplyBinding
 } from './wecom-state-store'
 
-const OUTBOX_PAGE_SIZE = 50
 const OUTBOX_RETRY_BASE_MS = 1_000
 const OUTBOX_RETRY_MAX_MS = 30_000
 /** A reply the platform keeps refusing is given up on after this many tries, never claimed as sent. */
 export const MAX_DELIVERY_ATTEMPTS = 8
-
-type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
 export type WeComReplyDrainerDeps = {
   stateStore: WeComStateStore
@@ -138,40 +132,29 @@ export class WeComReplyDrainer {
   private async drainBot(journal: ConnectorReplyJournal, wecomBotId: string): Promise<void> {
     const startedInGeneration = this.generation.get(wecomBotId) ?? 0
     const account = weComReplyAccount(wecomBotId)
-    let after: string | null = null
     let hadFailure = false
-    for (;;) {
-      let page: JournalConnectorReplyRow[]
-      try {
-        page = await journal.readOwed(account, after, OUTBOX_PAGE_SIZE)
-      } catch (error: unknown) {
-        console.warn('[wecom] could not read the reply outbox', error)
-        this.scheduleRetry(wecomBotId, startedInGeneration)
-        return
-      }
-      after = page.at(-1)?.deliveryId ?? after
-      await drainLocalReplies(
-        journal,
-        account,
-        'wecom',
-        page,
-        async (first, ids) => this.deliver(first, ids, wecomBotId),
-        (error: unknown) => {
+    const active = () =>
+      !this.stopped && (this.generation.get(wecomBotId) ?? 0) === startedInGeneration
+    try {
+      for await (const { first, ids } of owedWeComAnswers(journal, account, active)) {
+        try {
+          if (await this.deliver(first, ids, wecomBotId)) {
+            await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))
+            for (const deliveryId of ids) {
+              this.deps.stateStore.forgetReplyBinding(first.conversation.externalId, deliveryId)
+            }
+          }
+        } catch (error) {
           hadFailure = true
           console.warn('[wecom] reply delivery failed; will retry', {
             wecomBotId,
             reason: error instanceof Error ? error.message : 'unknown'
           })
-        },
-        (first, ids) => {
-          for (const deliveryId of ids) {
-            this.deps.stateStore.forgetReplyBinding(first.conversation.externalId, deliveryId)
-          }
         }
-      )
-      if (page.length < OUTBOX_PAGE_SIZE) {
-        break
       }
+    } catch (error) {
+      console.warn('[wecom] could not read the reply outbox', error)
+      hadFailure = true
     }
     if (hadFailure) {
       this.scheduleRetry(wecomBotId, startedInGeneration)

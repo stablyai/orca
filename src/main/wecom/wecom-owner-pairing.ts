@@ -91,7 +91,7 @@ export function pairCurrentOwner(
   expected: WeComBotCredential,
   sender: string
 ): Promise<void> {
-  return changeConnection(async () => {
+  return changeConnection(expected.botId, expected.wecomBotId, async () => {
     const current = live.get(expected.wecomBotId)?.credential
     // A rotated Secret can replace the socket while the same installation is waiting to pair.
     if (

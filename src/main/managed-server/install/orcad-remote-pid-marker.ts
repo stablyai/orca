@@ -16,6 +16,7 @@ import {
   posixProcessArgsShellFunction
 } from './orcad-remote-host-support'
 import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-identity'
+import { posixEndedPidNamespaceShellFunction } from './orcad-ended-pid-namespace-shell'
 
 // A slot's PID marker can be empty or garbled after a crash; these shell pieces write it safely and judge it fail-closed (#51014).
 
@@ -219,6 +220,7 @@ export function posixSlotLaunchGuardCommands(args: {
       // Cleanly stopped legacy slot with pairing.available:false: boundEndpoint was already probed non-Orca/refused; require same local mount as slot.
       `${args.host.os === 'darwin' ? '' : '[ -n "$orcad_pm" ] && '}{ [ -z "$orcad_need_reboot_check" ] || [ "$orcad_need_reboot_check" = "$orcad_pm_file" ]; } && head -c ${ORCAD_READINESS_MAX_BYTES} "$orcad_rfile" 2>/dev/null | grep -q '"boundEndpoint"[[:space:]]*:[[:space:]]*"ws://' && orcad_path_is_local "$orcad_sd" && orcad_path_is_local "$orcad_ud" && orcad_sdev=$(stat ${devFlag} "$orcad_sd" 2>/dev/null) && orcad_udev=$(stat ${devFlag} "$orcad_ud" 2>/dev/null) && [ -n "$orcad_sdev" ] && [ "$orcad_sdev" = "$orcad_udev" ]; };`,
     // Require kernel reboot or verified same-PID-namespace identity before treating orcad.lock as dead on Linux.
+    ...posixEndedPidNamespaceShellFunction(args.host),
     `orcad_inst_lock_dead() { ` +
       'orcad_lk_mid=$(orcad_jstr machineIdentity "$orcad_inst_lock"); ' +
       '{ [ -z "$orcad_lk_mid" ] || { [ -n "$orcad_lmid" ] && [ "$orcad_lk_mid" = "$orcad_lmid" ]; }; } || return 1; ' +
@@ -228,7 +230,7 @@ export function posixSlotLaunchGuardCommands(args: {
         args.host.os === 'darwin'
           ? 'orcad_lk_pid=$(sed -n \'s/.*"pid"[[:space:]]*:[[:space:]]*\\([1-9][0-9]*\\).*/\\1/p\' "$orcad_inst_lock" 2>/dev/null | head -n 1); case "$orcad_lk_pid" in "" | 0* | *[!0-9]* | ??????????*) return 1 ;; esac; orcad_pid_state "$orcad_lk_pid"; [ $? -eq 1 ]; };'
           : 'orcad_lk_bid=$(orcad_jstr bootId "$orcad_inst_lock"); orcad_cur_bid=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null); [ -n "$orcad_lk_bid" ] && [ -n "$orcad_cur_bid" ] && [ "$orcad_lk_bid" != "$orcad_cur_bid" ] && return 0; ' +
-            'orcad_lk_pns=$(orcad_jstr linuxPidNs "$orcad_inst_lock"); if [ -n "$orcad_lk_pns" ]; then [ -n "$orcad_pns" ] && [ "$orcad_lk_pns" = "$orcad_pns" ] || return 1; else orcad_lk_host=$(orcad_jstr host "$orcad_inst_lock"); { [ -z "$orcad_lk_host" ] || [ "$orcad_lk_host" = "$orcad_lnode" ]; } || return 1; case "$orcad_lkm" in [0-9]*) [ "$(($(date +%s) - orcad_lkm))" -ge 300 ] || return 1 ;; *) return 1 ;; esac; fi; ' +
+            'orcad_lk_pns=$(orcad_jstr linuxPidNs "$orcad_inst_lock"); if [ -n "$orcad_lk_pns" ]; then [ -n "$orcad_pns" ] || return 1; if [ "$orcad_lk_pns" != "$orcad_pns" ]; then [ -n "$orcad_lk_bid" ] && [ "$orcad_lk_bid" = "$orcad_cur_bid" ] && [ -n "$orcad_lk_mid" ] && [ -n "$orcad_lmid" ] && orcad_pns_ended "$orcad_lk_pns"; return $?; fi; else orcad_lk_host=$(orcad_jstr host "$orcad_inst_lock"); { [ -z "$orcad_lk_host" ] || [ "$orcad_lk_host" = "$orcad_lnode" ]; } || return 1; case "$orcad_lkm" in [0-9]*) [ "$(($(date +%s) - orcad_lkm))" -ge 300 ] || return 1 ;; *) return 1 ;; esac; fi; ' +
             'orcad_lk_pid=$(sed -n \'s/.*"pid"[[:space:]]*:[[:space:]]*\\([1-9][0-9]*\\).*/\\1/p\' "$orcad_inst_lock" 2>/dev/null | head -n 1); case "$orcad_lk_pid" in "" | 0* | *[!0-9]* | ??????????*) return 1 ;; esac; ' +
             'orcad_lk_st=$(orcad_jstr linuxStartTicks "$orcad_inst_lock"); case "$orcad_lk_st" in *[!0-9]*) orcad_lk_st= ;; esac; orcad_pid_state "$orcad_lk_pid"; orcad_lks=$?; [ "$orcad_lks" -eq 1 ] && return 0; [ "$orcad_lks" -eq 0 ] && [ -n "$orcad_lk_st" ] && { orcad_lk_cs=$(orcad_pstart "$orcad_lk_pid" 2>/dev/null); [ -n "$orcad_lk_cs" ] && [ "$orcad_lk_cs" != "$orcad_lk_st" ]; }; };'
       }`,

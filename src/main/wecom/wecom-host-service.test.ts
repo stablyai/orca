@@ -80,6 +80,15 @@ describe('WeComHostService', () => {
     return { server, credentialStore, service }
   }
 
+  it('does not report a reconnect when reconciliation stopped the host', async () => {
+    const { service, credentialStore } = await setup([botRecord('bot-a')], async () => {
+      service.stop()
+    })
+    await credentialStore.saveBot({ botId: 'bot-a', wecomBotId: 'demo', secret: 'test-only' })
+    expect(await service.reconnectBot('demo')).toBe(false)
+    expect(service.getClient('demo')).toBeNull()
+  })
+
   it('isolates a failed catalog repair and retries only the skipped binding', async () => {
     let blocked = true
     const { service, credentialStore } = await setup(
