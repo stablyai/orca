@@ -32,7 +32,7 @@ export async function sleepWorkspaces(
         chatsSettled()
       }
       try {
-        const { unverifiable: _unverifiable, ...outcome } = await queue.submit(target, {
+        return await queue.submit(target, {
           kind: 'sleep',
           run: async () => {
             // Loaded on its turn, off startup; the queue already holds this sleep's place.
@@ -52,12 +52,12 @@ export async function sleepWorkspaces(
               },
               reopened,
               request.projectMovePauseId,
-              admit
+              admit,
+              request.hostGone === true
             )
           },
           outcome: (attempt) => (attempt.unverifiable ? 'unverifiable' : 'settled')
         })
-        return outcome
       } catch (error) {
         chatsSettled()
         return {
