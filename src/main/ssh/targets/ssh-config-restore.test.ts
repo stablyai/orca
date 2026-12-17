@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import { Store } from '../../persistence/loading-store/store'
@@ -9,7 +9,7 @@ import { parseSshConfig } from '../config/ssh-config-parser'
 import * as reader from '../config/ssh-config-worker-client'
 import { SshConnectionStore } from './ssh-connection-store'
 
-it('preserves a removal through a replacement registry while the old registry restores aliases', async () => {
+function createProfile(): Store {
   const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-restore-'))
   installFakeAppEnvironment({ getPath: () => dir })
   const authority = { readSerializedState: () => undefined, writeSerializedState: () => {} }
@@ -19,40 +19,119 @@ it('preserves a removal through a replacement registry while the old registry re
     initialAuthorityState: { authority, takeParsedState: () => getDefaultPersistedState(dir) },
     skipLayoutOwnerLoadRepairs: true
   })
-  const targets = new SshConnectionStore(store)
-  const text = 'Host alpha\n HostName 127.0.0.1\nHost beta\n HostName 127.0.0.2'
-  const config = { text, hosts: parseSshConfig(text) }
-  const read = vi.spyOn(reader, 'readSshConfigForImport').mockResolvedValue(config)
-  try {
-    store.addDeletedSshConfigAlias('ALPHA')
-    store.addDeletedSshConfigAlias('beta')
-    const started = Promise.withResolvers<void>()
-    const resume = Promise.withResolvers<void>()
-    read.mockImplementationOnce(async () => {
-      started.resolve()
-      await resume.promise
-      return config
-    })
-    const importing = targets.importFromSshConfig({ reAdopt: true })
-    await started.promise
-    const rebound = new SshConnectionStore(store)
-    const added = rebound.addTarget({
-      label: 'alpha',
-      configHost: 'alpha',
-      host: '127.0.0.1',
-      port: 22,
-      username: 'fixture'
-    })
-    expect(targets.listSuppressedSshConfigAliases()).toEqual(['beta'])
-    rebound.removeTarget(added.id)
-    resume.resolve()
-    await importing
-    await targets.refreshSshRouteSnapshot()
-    expect(targets.listSuppressedSshConfigAliases()).toEqual(['alpha'])
-    expect(targets.listTargets().map((target) => target.configHost)).toEqual(['beta'])
-  } finally {
-    read.mockRestore()
+  onTestFinished(async () => {
     await store.freezeWritesAsync()
     rmSync(dir, { recursive: true, force: true })
-  }
+  })
+  return store
+}
+
+function config(text: string) {
+  return { text, hosts: parseSshConfig(text) }
+}
+
+function holdFirstRead(first: string, next: string) {
+  const started = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  const read = vi.spyOn(reader, 'readSshConfigForImport').mockResolvedValue(config(next))
+  read.mockImplementationOnce(async () => {
+    started.resolve()
+    await resume.promise
+    return config(first)
+  })
+  onTestFinished(() => {
+    resume.resolve()
+    read.mockRestore()
+  })
+  return { started: started.promise, resume: resume.resolve }
+}
+
+it('preserves a removal through a replacement registry while the old registry restores aliases', async () => {
+  const store = createProfile()
+  const targets = new SshConnectionStore(store)
+  const text = 'Host alpha\n HostName 127.0.0.1\nHost beta\n HostName 127.0.0.2'
+  const held = holdFirstRead(text, text)
+  store.addDeletedSshConfigAlias('ALPHA')
+  store.addDeletedSshConfigAlias('beta')
+  const importing = targets.importFromSshConfig({ reAdopt: true })
+  await held.started
+  const rebound = new SshConnectionStore(store)
+  const added = rebound.addTarget({
+    label: 'alpha',
+    configHost: 'alpha',
+    host: '127.0.0.1',
+    port: 22,
+    username: 'fixture'
+  })
+  expect(targets.listSuppressedSshConfigAliases()).toEqual(['beta'])
+  rebound.removeTarget(added.id)
+  held.resume()
+  await importing
+  await targets.refreshSshRouteSnapshot()
+  expect(targets.listSuppressedSshConfigAliases()).toEqual(['alpha'])
+  expect(targets.listTargets().map((target) => target.configHost)).toEqual(['beta'])
+})
+
+it('applies the newest route to a restored successor without blocking a different profile', async () => {
+  const store = createProfile()
+  const old = new SshConnectionStore(store)
+  const initial = old.addTarget({
+    label: 'alpha',
+    configHost: 'alpha',
+    host: '127.0.0.1',
+    port: 22,
+    username: 'fixture',
+    source: 'ssh-config'
+  })
+  const held = holdFirstRead(
+    'Host alpha\n HostName 127.0.0.2\n IdentityFile old-key\n ProxyCommand old-proxy',
+    'Host alpha\n HostName 127.0.0.3\n Port 2222\n IdentityFile new-key\n ProxyCommand new-proxy'
+  )
+  const pending = old.importFromSshConfig()
+  await held.started
+  const rebound = new SshConnectionStore(store)
+  rebound.removeTarget(initial.id)
+  const newer = rebound.importFromSshConfig({ reAdopt: true })
+  const other = new SshConnectionStore(createProfile())
+  await other.importFromSshConfig()
+  await other.refreshSshRouteSnapshot()
+  expect(other.listTargets()[0]?.host).toBe('127.0.0.3')
+  held.resume()
+  await Promise.all([pending, newer])
+  await rebound.refreshSshRouteSnapshot()
+  expect(rebound.listTargets()[0]?.id).not.toBe(initial.id)
+  expect(rebound.listTargets()).toMatchObject([
+    {
+      configHost: 'alpha',
+      host: '127.0.0.3',
+      port: 2222,
+      identityFile: 'new-key',
+      proxyCommand: 'new-proxy'
+    }
+  ])
+})
+
+it('keeps later removals suppressed when a failed read releases a queued restore', async () => {
+  const store = createProfile()
+  const old = new SshConnectionStore(store)
+  const target = old.addTarget({ label: 'alpha', host: 'alpha', port: 22, username: 'fixture' })
+  store.addDeletedSshConfigAlias('beta')
+  const read = vi
+    .spyOn(reader, 'readSshConfigForImport')
+    .mockResolvedValue(config('Host alpha\nHost beta'))
+  onTestFinished(() => {
+    read.mockRestore()
+  })
+  const failure = Promise.withResolvers<never>()
+  read.mockReturnValueOnce(failure.promise)
+  const pending = old.importFromSshConfig({ reAdopt: true })
+  const rebound = new SshConnectionStore(store)
+  const queued = rebound.importFromSshConfig({ reAdopt: true })
+  rebound.removeTarget(target.id)
+  failure.reject(new Error('config unavailable'))
+  await expect(pending).rejects.toThrow('config unavailable')
+  await queued
+  await rebound.refreshSshRouteSnapshot()
+  expect(rebound.listSuppressedSshConfigAliases()).toEqual(['alpha'])
+  expect(rebound.listTargets().map((target) => target.configHost)).toEqual(['beta'])
 })

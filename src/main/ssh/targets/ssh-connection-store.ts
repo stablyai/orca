@@ -30,9 +30,10 @@ import {
 // Reuse a snapshot while nothing it was built from changed, but re-resolve now and then: /etc/ssh_config and Match exec can change too.
 const ROUTE_SNAPSHOT_TTL_MS = 5 * 60_000
 
+// A window rebind can replace the registry while its config read still owns the next profile write.
+const routeQueues = new WeakMap<Store, Promise<void>>()
+
 export class SshConnectionStore {
-  // Imports and picker refreshes run one at a time, each against one snapshot, so none can race another.
-  private routeQueue: Promise<unknown> = Promise.resolve()
   private latestRouteSnapshot: SshRouteSnapshot | null = null
 
   constructor(
@@ -162,14 +163,14 @@ export class SshConnectionStore {
   importFromSshConfig(options?: {
     reAdopt?: boolean
   }): Promise<{ targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] }> {
+    // A removal while queued or reading must win, even after a re-add of the same alias.
+    const restoredAliases = new Set(
+      options?.reAdopt ? this.store.getDeletedSshConfigAliases().map(normalizeSshConfigAlias) : []
+    )
+    const untrack = restoredAliases.size
+      ? trackSshAliasRestore(this.store, restoredAliases)
+      : undefined
     return this.enqueueRouteRun(async () => {
-      // A removal during the read must win, even if the alias was re-added and removed again.
-      const restoredAliases = new Set(
-        options?.reAdopt ? this.store.getDeletedSshConfigAliases().map(normalizeSshConfigAlias) : []
-      )
-      const untrack = restoredAliases.size
-        ? trackSshAliasRestore(this.store, restoredAliases)
-        : undefined
       let config: ReturnType<typeof loadUserSshConfigWithText>
       try {
         config = await readSshConfigForImport()
@@ -210,8 +211,15 @@ export class SshConnectionStore {
   }
 
   private enqueueRouteRun<T>(run: () => Promise<T>): Promise<T> {
-    const result = this.routeQueue.then(run, run)
-    this.routeQueue = result.catch(() => {})
+    const previous = routeQueues.get(this.store) ?? Promise.resolve()
+    const result = previous.then(run)
+    routeQueues.set(
+      this.store,
+      result.then(
+        () => undefined,
+        () => undefined
+      )
+    )
     return result
   }
 
