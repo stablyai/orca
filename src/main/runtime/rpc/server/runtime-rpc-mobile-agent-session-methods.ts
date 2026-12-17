@@ -45,6 +45,8 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.liveTextShown',
   // Every session's status on one stream: the phone's chat reads the host's "Stopping…" from it.
   'agentSession.subscribeStatus',
+  // Cached chat-program availability on one stream; gated on agent-session.availability.phone.v1.
+  'agentSession.subscribeAvailability',
   // One visual from the chat's own scratch folder, for the transcript's `::orca-visual` lines.
   'agentSession.readVisual',
   // An image that visual names by path, inlined by the phone.

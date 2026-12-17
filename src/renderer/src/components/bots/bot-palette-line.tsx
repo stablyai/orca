@@ -1,3 +1,4 @@
+import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import type React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { isBotHostDown, useBotHostDown } from '@/lib/bot-host-views'
@@ -6,7 +7,7 @@ import type { BotRef } from '@/lib/bot-hosts'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { useNow } from '@/lib/window-activity/use-now'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
 import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
@@ -107,9 +108,12 @@ export function BotGroupPaletteAvatar({
   group: BotGroup
   members: readonly Bot[]
 }): React.JSX.Element {
-  // Rerun on every store change, as the sidebar row does, so freshness re-reads the clock.
-  const status = useAppStore((state) =>
-    botGroupStatus(group, state.agentStatusByPaneKey, Date.now())
+  const status = useAppStoreFields(['agentStatusByPaneKey', 'agentStatusEpoch'], (state) =>
+    botGroupStatus(
+      group,
+      state.agentStatusByPaneKey,
+      getAgentStatusEpochNow(state.agentStatusEpoch)
+    )
   )
   return (
     <AvatarWithStatus status={status === 'working' || status === 'permission' ? status : null}>

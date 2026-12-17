@@ -23,6 +23,7 @@ function modelFor(content: string) {
     markdownViewMode: { nb: 'source' },
     markdownRichModeSizeOverridden: false,
     isChangesMode: false,
+    hasGitBaseline: true,
     canOpenWorkspaceFileBrowser: true
   })
 }

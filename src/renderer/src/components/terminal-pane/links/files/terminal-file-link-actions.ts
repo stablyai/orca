@@ -4,7 +4,7 @@ import {
 } from '@/lib/browser/navigation/http-link-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { statConfinedFile } from './terminal-file-open-deps'
+import { statConfinedFile, type TerminalFileOpenDeps } from './terminal-file-open-deps'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
@@ -43,6 +43,10 @@ export type TerminalFileLinkActionDeps = {
   wslDistro?: string | null
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
   terminalHandle?: string | null
+  /** Original relative link text so paired servers resolve against live terminal cwd first. */
+  relativeLinkPath?: string | null
+  /** Pane cwd fallback sent to the host when live terminal cwd is unavailable. */
+  relativeLinkCwd?: string | null
   /** Chat files belong to their host even when this computer has the same path. */
   hostFileOnly?: boolean
   onOpenFailure?: (failure: FileOpenFailure) => void
@@ -50,9 +54,9 @@ export type TerminalFileLinkActionDeps = {
   sourceTabId?: string | null
   /** Chat menus leave out "Open in new tab"; Open file already places the file beside the chat. */
   omitOpenInNewTab?: boolean
-  /** Require the resolved file to stay inside worktreePath (no cross-workspace fallback, host grant, symlink escape, or directory). */
-  confineToWorktree?: boolean
+  confineTo?: TerminalFileOpenDeps['confineTo']
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+  openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
 }
 
 export type FileLinkActions = Pick<
@@ -105,7 +109,7 @@ export function buildFileLinkActions(
     deps.worktreePath,
     deps.runtimeEnvironmentId
   )
-  const worktreeRoot = deps.confineToWorktree
+  const worktreeRoot = deps.confineTo
     ? null
     : resolveKnownWorktreeRootPathLink(mappedPath, useAppStore.getState(), fileContext)
   const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
@@ -186,9 +190,9 @@ export function buildFileLinkActions(
         external: true,
         label: getRevealInFileManagerLabel(t),
         run: async () => {
-          if (deps.confineToWorktree) {
+          if (deps.confineTo) {
             const confinedStat = await statConfinedFile(
-              fileContext,
+              deps.confineTo,
               mappedPath,
               beginLinkOpenRequest(),
               deps

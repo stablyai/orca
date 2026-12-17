@@ -21,10 +21,7 @@ import {
 } from '../../leasing-ssh-ptys/secret-validation'
 import { readGitHubCacheDatabase } from '../github-cache/github-cache-database'
 import { retainLegacyOpenCodeGoApiKey } from './legacy-opencode-go-api-key-migration'
-import {
-  gcStaleWorktreeMeta,
-  normalizeWorktreeLinkedItemMetadata
-} from '../../tracking-repos/worktree-metadata-normalization'
+import { normalizeWorktreeLinkedItemMetadata } from '../../tracking-repos/worktree-metadata-normalization'
 import { migrateLoadedAutomations } from './loaded-automation-migrations'
 import {
   ENCRYPTED_SSH_PTY_OWNER_LEASE_MAX_LENGTH,
@@ -248,10 +245,6 @@ export class LoadedStateParsingOperations {
     result = folderScopeConnectionMigration.state
 
     if (normalizeWorktreeLinkedItemMetadata(result)) {
-      this.runtime.loadNeedsSave = true
-    }
-
-    if (gcStaleWorktreeMeta(result) > 0) {
       this.runtime.loadNeedsSave = true
     }
 

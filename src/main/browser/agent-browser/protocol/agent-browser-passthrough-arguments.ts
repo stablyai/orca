@@ -178,6 +178,9 @@ export function assertAgentBrowserPassthroughStaysOnPage(args: readonly string[]
   if (command === 'set' && (subcommand === 'viewport' || subcommand === 'device')) {
     refuse(`\`set ${subcommand}\``, VIEWPORT_HINT)
   }
+  if (command === 'set' && subcommand === 'credentials') {
+    refuse('`set credentials`', 'Use the typed `set credentials` command.')
+  }
   // It ignores --name/--domain and clears every site's cookies in the profile.
   if (command === 'cookies' && subcommand === 'clear') {
     refuse('`cookies clear`', COOKIE_CLEAR_HINT)

@@ -68,12 +68,23 @@ export type SlackMirrorPost = {
 
 export type SlackMirrorHeld = { event: unknown; waiting: string[] }
 
+/** Validated Slack coordinates (team, channel, and thread ts for non-DM threads). */
+export type SlackPlace = { teamId: string; channelId: string; threadTs: string | null }
+
 /** An outside thread's native chat, persisted on the workspace it runs in (system-owned). */
 export type ExternalConversationLink = {
   source: ConnectorSource
   externalId: string
+  /** Slack only, for opaque external ids (e.g. automation-adopted threads): validated coordinates. */
+  slackPlace?: SlackPlace
+  /** Set once by startup backfill when no retained run existed; cleared when `slackPlace` self-heals. */
+  slackPlaceChecked?: true
   sessionId: string
   agent: NativeChatAgent
+  /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */
+  agentSwitchFence?: number
+  /** In-flight bot-driven switch waiting for handover commit; distinguishes it from a user-staged pick. Main-process data. */
+  pendingAgentSwitch?: { agent: NativeChatAgent; baseFence?: number }
   /** The chat's status row pane key, derived from `sessionId`. */
   paneKey: string
   /** Set for a bot's conversation, so every delivery checks the bot and a DM reaches its current Chat. */

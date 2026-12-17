@@ -1,7 +1,7 @@
-import { toast } from 'sonner'
 import { Copy, FolderOpen } from 'lucide-react'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -18,10 +18,8 @@ export function SkillBackupPathLine({
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const copyPath = async (): Promise<void> => {
-    await window.api.ui.writeClipboardText(path)
-    toast.success(t('auto.components.skills.SkillRow.pathCopied', 'Path copied'))
-  }
+  const copyPath = (): Promise<boolean> =>
+    copyPathText(path, t('auto.components.skills.SkillRow.pathCopied', 'Path copied'))
   return (
     <div className={cn('flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground', className)}>
       {/* Why the action sits on the label line: beside the path it squeezes a long-locale path to a narrow column. */}

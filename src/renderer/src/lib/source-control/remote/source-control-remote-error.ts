@@ -124,12 +124,14 @@ export type RemoteOperationErrorOptions = {
 }
 
 export class SyncRequiresReviewError extends Error {
-  constructor() {
+  // Whitespace-twin stops pass the next step; exact-copy stops keep the generic copy.
+  constructor(message?: string) {
     super(
-      translate(
-        'sourceControl.remoteError.syncRequiresReview',
-        'Sync stopped. Review the diverged branches before pushing.'
-      )
+      message ??
+        translate(
+          'sourceControl.remoteError.syncRequiresReview',
+          'Sync stopped. Review the diverged branches before pushing.'
+        )
     )
   }
 }
