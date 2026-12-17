@@ -1,0 +1,112 @@
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { once } from 'node:events'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
+import { WSL_COMMAND_LOOP_ARGV0, WSL_COMMAND_LOOP_SCRIPT } from './wsl-command-loop'
+import { createWslCommandLoopPool, type WslCommandLoopPool } from './wsl-command-loop-pool'
+
+const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
+
+type LoopKind = 'answers' | 'silent' | 'exit-1' | 'exit-97' | 'exit-98'
+
+// The real loop script under local sh; a cold guest that never answers; and wsl.exe ending early
+// on its own (a terminate gave exit 1 in Windows QA) or by the script's missing-tool exits.
+function loopChild(kind: LoopKind, marker: string): ChildProcessWithoutNullStreams {
+  if (kind === 'answers') {
+    return spawn('sh', ['-c', WSL_COMMAND_LOOP_SCRIPT, WSL_COMMAND_LOOP_ARGV0, marker])
+  }
+  if (kind === 'silent') {
+    return spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
+  }
+  return spawn('sh', ['-c', `exit ${kind.slice('exit-'.length)}`])
+}
+
+const pools: WslCommandLoopPool[] = []
+afterEach(() => {
+  for (const pool of pools.splice(0)) {
+    pool.dispose()
+  }
+})
+
+function poolWith(kind: LoopKind, idleMs = 60_000) {
+  const children: ChildProcessWithoutNullStreams[] = []
+  let notes = 0
+  const pool = createWslCommandLoopPool({
+    spawnLoop: (marker) => {
+      const child = loopChild(kind, marker)
+      children.push(child)
+      return child
+    },
+    readyTimeoutMs: 1_000,
+    idleMs,
+    onUnrequestedLoopExit: () => {
+      notes += 1
+    }
+  })
+  pools.push(pool)
+  return { pool, children, notes: () => notes }
+}
+
+function output(channel: RemoteCommandChannel): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let text = ''
+    channel.on('data', (chunk: Buffer) => (text += chunk.toString()))
+    channel.once('close', () => resolve(text))
+    channel.once('error', reject)
+  })
+}
+
+describeOnPosix('WSL command loop pool: loop exits nobody asked for', { timeout: 20_000 }, () => {
+  it('notes a ready loop whose wsl.exe ends while it idles (a terminate)', async () => {
+    const { pool, children, notes } = poolWith('answers')
+    expect(await output((await pool.run('echo a'))!)).toBe('a\n')
+    const closed = once(children[0], 'close')
+    children[0].kill()
+    await closed
+    expect(notes()).toBe(1)
+  })
+
+  it('notes a loop whose wsl.exe ends before its self-test answers', async () => {
+    const { pool, notes } = poolWith('exit-1')
+    expect(await pool.run('true')).toBeNull()
+    expect(notes()).toBe(1)
+  })
+
+  for (const kind of ['exit-97', 'exit-98'] as const) {
+    it(`stays silent for the script's own ${kind} (a guest without the tools)`, async () => {
+      const { pool, notes } = poolWith(kind)
+      expect(await pool.run('true')).toBeNull()
+      expect(notes()).toBe(0)
+    })
+  }
+
+  it('stays silent for its own self-test timeout kill', async () => {
+    const { pool, children, notes } = poolWith('silent')
+    expect(await pool.run('true')).toBeNull()
+    await once(children[0], 'close')
+    expect(notes()).toBe(0)
+  })
+
+  it('stays silent for an aborted self-test', async () => {
+    const { pool, children, notes } = poolWith('silent')
+    const abort = new AbortController()
+    const pending = pool.run('true', abort.signal)
+    abort.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    await once(children[0], 'close')
+    expect(notes()).toBe(0)
+  })
+
+  it('stays silent for an idle retire and for dispose', async () => {
+    const idle = poolWith('answers', 20)
+    expect(await output((await idle.pool.run('echo a'))!)).toBe('a\n')
+    await once(idle.children[0], 'close')
+    expect(idle.notes()).toBe(0)
+    const disposed = poolWith('answers')
+    expect(await output((await disposed.pool.run('echo b'))!)).toBe('b\n')
+    const closed = once(disposed.children[0], 'close')
+    disposed.pool.dispose()
+    await closed
+    expect(disposed.notes()).toBe(0)
+  })
+})

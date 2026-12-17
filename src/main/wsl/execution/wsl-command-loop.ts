@@ -50,7 +50,19 @@ export type WslCommandLoop = {
   end(): void
   kill(): void
   onIdle(listener: () => void): void
+  /**
+   * The loop's wsl.exe ended though nothing asked it to (no end() or kill(), no spawn error), and
+   * not by the script's own exits (a guest without the tools, a bad frame): the distro may have
+   * stopped under it, e.g. `wsl --terminate`. Runs before any caller learns the loop is gone.
+   */
+  onUnrequestedExit(listener: () => void): void
 }
+
+// The loop script's own exits: a guest without mktemp/base64, or a command line it could not decode.
+const WSL_COMMAND_LOOP_SCRIPT_EXITS: readonly number[] = [
+  ...WSL_COMMAND_LOOP_UNSUPPORTED_GUEST_EXITS,
+  99
+]
 
 export function wslCommandLoopMarker(): string {
   return `__ORCA_WSL_EXEC_${randomUUID().replaceAll('-', '')}__`
@@ -64,6 +76,8 @@ export function startWslCommandLoop(
   let alive = true
   let buffered = ''
   let idleListener: () => void = () => {}
+  let unrequestedExitListener: () => void = () => {}
+  let stopRequested = false
   let markReady: () => void = () => {}
   let failReady: (error: Error) => void = () => {}
   let isReady = false
@@ -140,6 +154,7 @@ export function startWslCommandLoop(
   }
 
   const kill = (): void => {
+    stopRequested = true
     if (child.exitCode === null && child.signalCode === null) {
       child.kill()
     }
@@ -162,11 +177,16 @@ export function startWslCommandLoop(
   child.stdout.on('error', ignore)
   child.stderr.on('error', ignore)
   child.on('error', (error) => {
+    // A wsl.exe that failed to start (or to pipe) is no sign the distro stopped.
+    stopRequested = true
     alive = false
     fail(error.message)
   })
   child.on('close', (code, signal) => {
     alive = false
+    if (!stopRequested && !(code !== null && WSL_COMMAND_LOOP_SCRIPT_EXITS.includes(code))) {
+      unrequestedExitListener()
+    }
     if (!isReady) {
       failReady(
         // loopExitCode lets the pool tell a guest without the tools (97/98) from a transient exit.
@@ -220,6 +240,7 @@ export function startWslCommandLoop(
       return commandChannel
     },
     end() {
+      stopRequested = true
       if (alive) {
         child.stdin.end()
       }
@@ -227,6 +248,9 @@ export function startWslCommandLoop(
     kill,
     onIdle(listener) {
       idleListener = listener
+    },
+    onUnrequestedExit(listener) {
+      unrequestedExitListener = listener
     }
   }
 }

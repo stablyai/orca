@@ -127,13 +127,14 @@ export function createWslOrcadHostTransport(
           ...options.commandLoopTiming,
           spawnLoop: (marker) =>
             spawnWsl(['sh', '-c', WSL_COMMAND_LOOP_SCRIPT, WSL_COMMAND_LOOP_ARGV0, marker]),
-          // A gated (no-boot) transport's loop ending before it answered may be a terminate. Why
-          // note here: the stop's own note (holder exit, bridge) can land after this, or never.
-          // An ungated (user) transport notes nothing: its fallback may boot the distro anyway.
-          // At most one note per fenced command: the fence then fails it, and no-boot reconnects
+          // A gated (no-boot) transport's loop ending unasked, before its self-test answered or
+          // while idle or busy after it, may be a terminate. Why note here: the stop's own note
+          // (holder exit, bridge) can land after the fallback or replacement spawn, or never. An
+          // ungated (user) transport notes nothing: its next wsl.exe may boot the distro anyway.
+          // At most one note per loop: the fence then fails the command, and no-boot reconnects
           // follow the supervisor's backoff. A guest whose loop always ends before answering
           // (other than 97/98) has a wsl.exe that cannot start it, so a direct one fails too.
-          onSelfTestExit: () => {
+          onUnrequestedLoopExit: () => {
             if (spawnGates.size > 0) {
               noteWslDistroMayHaveStopped(target.distro)
             }

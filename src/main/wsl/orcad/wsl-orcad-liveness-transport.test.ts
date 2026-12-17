@@ -1,4 +1,5 @@
-import { spawn as spawnChild } from 'node:child_process'
+import { spawn as spawnChild, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import type * as DistroCatalog from '../discovery/distro-catalog'
@@ -27,7 +28,7 @@ import {
 } from '../discovery/wsl-background-distro-gate'
 import { readWslGuestIdentity } from '../execution/wsl-guest-process-identity'
 import { runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
-import { WSL_COMMAND_LOOP_ARGV0 } from '../execution/wsl-command-loop'
+import { WSL_COMMAND_LOOP_ARGV0, WSL_COMMAND_LOOP_SCRIPT } from '../execution/wsl-command-loop'
 import {
   createWslOrcadHostTransport,
   type WslOrcadHostTransportOptions
@@ -51,13 +52,25 @@ type StopOrder = 'note-after-exit' | 'no-note'
  * A distro's wsl.exe stand-ins: a loop whose wsl.exe ends before it answers (exit 1, as a
  * terminate gave in Windows QA), and direct commands run by the local sh.
  */
-function wslStandIn(distro: string, order: StopOrder = 'no-note') {
+function wslStandIn(
+  distro: string,
+  order: StopOrder = 'no-note',
+  loopKind: 'exits' | 'answers' = 'exits'
+) {
   const spawned: string[] = []
+  const loops: ChildProcess[] = []
   const spawn: PipedProcessSpawner = (spec) => {
     const args = [...(spec.args ?? [])]
-    if (args.includes(WSL_COMMAND_LOOP_ARGV0)) {
+    const argv0 = args.indexOf(WSL_COMMAND_LOOP_ARGV0)
+    if (argv0 !== -1) {
       spawned.push('loop')
-      const loop = spawnChild(process.execPath, ['-e', 'process.exit(1)'], { stdio: 'pipe' })
+      const loop =
+        loopKind === 'answers'
+          ? spawnChild('sh', ['-c', WSL_COMMAND_LOOP_SCRIPT, ...args.slice(argv0)], {
+              stdio: 'pipe'
+            })
+          : spawnChild(process.execPath, ['-e', 'process.exit(1)'], { stdio: 'pipe' })
+      loops.push(loop)
       if (order === 'note-after-exit') {
         loop.once('close', () => setImmediate(() => noteWslDistroMayHaveStopped(distro)))
       }
@@ -75,7 +88,7 @@ function wslStandIn(distro: string, order: StopOrder = 'no-note') {
       user: null,
       commandLoopTiming: { readyTimeoutMs: 10_000 }
     })
-  return { target, spawned, createTransport }
+  return { target, spawned, loops, createTransport }
 }
 
 describeOnPosix('WSL liveness transport and the stop fence', () => {
@@ -201,6 +214,27 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
       }
     })
   }
+
+  it('starts no replacement loop for a no-boot connect after its ready loop dies unasked', async () => {
+    const { target, spawned, loops, createTransport } = wslStandIn(distro, 'no-note', 'answers')
+    const fence = openWslConnectStopFence(distro)
+    const base = createTransport({ target })
+    const fenced = fenceTransportOnStop(base, fence)
+    try {
+      expect((await execCommand(fenced, 'echo first')).trim()).toBe('first')
+      // `wsl --terminate` while the ready loop idles in the pool; nothing else notes the stop.
+      const closed = once(loops[0], 'close')
+      loops[0].kill()
+      await closed
+      await expect(execCommand(fenced, 'echo second')).rejects.toBeInstanceOf(
+        WslDistroNotRunningError
+      )
+      expect(spawned).toEqual(['loop'])
+    } finally {
+      fence.dispose()
+      base.dispose()
+    }
+  })
 
   it('still runs a user command (unfenced) after its loop exits, and notes no stop', async () => {
     const { target, spawned, createTransport } = wslStandIn(distro)
