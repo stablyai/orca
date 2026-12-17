@@ -26,6 +26,8 @@ import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-
 import { agentBrowserSnapshotArgs } from '../protocol/agent-browser-snapshot-arguments'
 import { runPageRead } from '../command-queue/agent-browser-page-read-lane'
 import { enrichSnapshotWithDomInteractiveFallback } from '../observation/agent-browser-snapshot-dom-fallback'
+import { detectBrowserAuthNotice } from '../observation/browser-auth-notice'
+import { isPageTextWithheld } from '../agent-browser-withheld-page-text'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
@@ -62,6 +64,7 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
         assertRemoteCliPageAccess(liveWc.id)
         const currentUrl = liveWc.getURL()
         const currentTitle = liveWc.getTitle()
+        const httpStatus = this.browserManager.getBrowserPageHttpStatus(liveTarget.browserPageId)
         const { snapshot, domFallback } = await enrichSnapshotWithDomInteractiveFallback(
           liveWc,
           result.snapshot,
@@ -75,6 +78,15 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
             isStale: () => docNavigated || liveWc.isDestroyed() || liveWc.getURL() !== currentUrl
           }
         )
+        const authNotice = await detectBrowserAuthNotice({
+          guest: liveWc,
+          url: currentUrl,
+          httpStatus,
+          profile: this.resolveAuthNoticeProfile(liveTarget.browserPageId),
+          skipDomProbe:
+            this.isSessionScopedToChildFrame(sessionName) ||
+            isPageTextWithheld({ browserPageId: liveTarget.browserPageId, url: currentUrl })
+        })
         return {
           ...result,
           snapshot,
@@ -82,6 +94,8 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
           browserPageId: target.browserPageId,
           url: redactKagiSessionToken(currentUrl),
           title: redactKagiSessionToken(currentTitle),
+          ...(httpStatus !== null ? { httpStatus } : {}),
+          ...(authNotice ? { authNotice } : {}),
           passkeyRequest: getBrowserPasskeyRequest(liveWc.id)
         }
       } finally {

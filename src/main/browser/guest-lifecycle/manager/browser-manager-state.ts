@@ -183,6 +183,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   protected readonly loadErrorsByGuestId = new Map<number, BrowserLoadError>()
   // Restore the optimistically hidden error if navigation aborts.
   protected readonly clearedLoadErrorsByGuestId = new Map<number, BrowserLoadError>()
+  protected readonly httpStatusByGuestId = new Map<number, { status: number; pathKey: string }>()
   // Offscreen pages have no renderer to hold their icon for session-tab rows.
   protected readonly remoteTabFaviconUrlByGuestId = new Map<number, string>()
   // A viewer's mute outlives the page's guest, as a desktop tab re-mutes each new guest.
