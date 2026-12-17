@@ -19,12 +19,17 @@ type Closed = Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>
 export async function closeReplacedBotChat(
   runtime: OrcaRuntimeService,
   sessionId: string,
+  options?: { ownTurn?: boolean },
   close: (
     id: string,
-    opts: { runtime: OrcaRuntimeService; skipBotHandover?: boolean }
+    opts: { runtime: OrcaRuntimeService; skipBotHandover?: boolean; ownTurn?: boolean }
   ) => Promise<Closed> = closeStructuredAgentSessionChild
 ): Promise<Closed> {
-  return close(sessionId, { runtime, skipBotHandover: true })
+  return close(sessionId, {
+    runtime,
+    skipBotHandover: true,
+    ...(options?.ownTurn ? { ownTurn: true } : {})
+  })
 }
 
 export async function handOverReplacedBotChatRuns(

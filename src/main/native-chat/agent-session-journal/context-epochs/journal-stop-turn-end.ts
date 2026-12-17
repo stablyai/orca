@@ -25,10 +25,26 @@ export function stopIsAPersons(reason: JournalStopEvent['reason']): boolean {
     case 'user-stop':
     case 'user-close':
       return true
+    case 'own-turn-close':
     case 'context-clear':
     case 'host-stop':
     case 'evict':
       return false
+  }
+}
+
+/** The verdict a Stop gives the turn it ends; null when Orca's stop leaves the cut unexplained. */
+function stopTurnOutcome(reason: JournalStopEvent['reason']): 'cancellation' | 'success' | null {
+  switch (reason) {
+    case 'user-stop':
+    case 'user-close':
+      return 'cancellation'
+    case 'own-turn-close':
+      return 'success'
+    case 'context-clear':
+    case 'host-stop':
+    case 'evict':
+      return null
   }
 }
 
@@ -72,41 +88,43 @@ export function memoryLatestAcceptedSendUnopened(state: JournalReducerState): bo
 }
 
 /** A session-ending Stop owns every turn ending while it settles; a targeted Stop owns its turn. */
-function stopIsTurnCancellation(stop: JournalLatestStop, turnId: string): boolean {
-  if (!stopIsAPersons(stop.event.reason)) {
+function stopOwnsTurn(stop: JournalLatestStop, turnId: string): boolean {
+  if (stopTurnOutcome(stop.event.reason) === null) {
     return false
   }
-  return stop.settle?.settling || stop.settle?.turnId === turnId || stop.event.turnId === turnId
-}
-
-/** Ends observed before Stop keep their meaning even if written later. */
-function stopEndsTurnAsCancellation(
-  state: TurnEndState,
-  turnId: string,
-  endedAt: number | undefined
-): boolean {
-  const stop = state.queuePauseMarks.latestStop
-  return (
-    stop !== null &&
-    stopIsTurnCancellation(stop, turnId) &&
-    (endedAt === undefined || endedAt >= stop.event.at)
+  return Boolean(
+    stop.settle?.settling || stop.settle?.turnId === turnId || stop.event.turnId === turnId
   )
 }
 
-/** Let writers defer to personal Stop before ending a turn; null denotes work without a turn. */
+/** Ends observed before Stop keep their meaning even if written later. */
+function stopDecidedTurnOutcome(
+  state: TurnEndState,
+  turnId: string,
+  endedAt: number | undefined
+): 'cancellation' | 'success' | null {
+  const stop = state.queuePauseMarks.latestStop
+  return stop !== null &&
+    stopOwnsTurn(stop, turnId) &&
+    (endedAt === undefined || endedAt >= stop.event.at)
+    ? stopTurnOutcome(stop.event.reason)
+    : null
+}
+
+/** Let writers defer to personal or own-turn Stop before ending a turn; null denotes work without a turn. */
 export function personStopDecidesTurn(
   state: TurnEndState,
   turnId: string | null,
   endedAt?: number
 ): boolean {
   const stop = state.queuePauseMarks.latestStop
-  if (stop === null || !stopIsAPersons(stop.event.reason)) {
+  if (stop === null || stopTurnOutcome(stop.event.reason) === null) {
     return false
   }
   if (turnId === null) {
     return stop.settle?.settling === true
   }
-  return stopEndsTurnAsCancellation(state, turnId, endedAt)
+  return stopDecidedTurnOutcome(state, turnId, endedAt) !== null
 }
 
 /** Until its child closes, a session-ending Stop owns all turns; other callers stay unnamed-only. */
@@ -116,7 +134,7 @@ export function beginJournalStopSettle(
 ): JournalStopSettle | null {
   const stop = state.queuePauseMarks.latestStop
   const targeted = !endsSession && stop?.event.turnId !== undefined
-  if (stop === null || targeted || !stopIsAPersons(stop.event.reason)) {
+  if (stop === null || targeted || stopTurnOutcome(stop.event.reason) === null) {
     return null
   }
   // Repeated Stop preserves the earlier bound turn.
@@ -128,29 +146,38 @@ export function beginJournalStopSettle(
  *  round trip and Codex's stop grace fit well inside it; a crash later than this is its own. */
 export const STOP_DECIDES_FAILURE_MS = 30_000
 
-/** A turn end the Stop rule may decide: an end with no verdict, or a provider failure (an
- *  interrupt that aborts a request can surface as one, as Claude's error results do). */
+/** A turn end the Stop rule may decide: an end with no verdict, an unsteered abort cancellation, or
+ *  a provider failure (an interrupt that aborts a request can surface as one, as Claude's error results do). */
 export function turnEndStopMayDecide(body: AgentJournalItemBody): boolean {
   return (
     body.kind === 'turn' &&
-    ((body.state === 'interrupted' && body.outcome === undefined) || body.outcome === 'failure')
+    ((body.state === 'interrupted' &&
+      (body.outcome === undefined || (!body.steered && body.outcome === 'cancellation'))) ||
+      body.outcome === 'failure')
   )
 }
 
-/** A failure the person's Stop owning this turn caused: it ended at or after that Stop and within
+function stopDecidedFailureOutcome(
+  state: TurnEndState,
+  turnId: string,
+  endedAt: number | undefined
+): 'cancellation' | 'success' | null {
+  const stop = state.queuePauseMarks.latestStop
+  return stop !== null &&
+    endedAt !== undefined &&
+    endedAt - stop.event.at <= STOP_DECIDES_FAILURE_MS
+    ? stopDecidedTurnOutcome(state, turnId, endedAt)
+    : null
+}
+
+/** A failure the Stop owning this turn caused: it ended at or after that Stop and within
  *  the window after it. The one rule for a turn's failed end and for its error rows. */
 export function personStopDecidesFailure(
   state: TurnEndState,
   turnId: string,
   endedAt: number | undefined
 ): boolean {
-  const stop = state.queuePauseMarks.latestStop
-  return (
-    stop !== null &&
-    endedAt !== undefined &&
-    endedAt - stop.event.at <= STOP_DECIDES_FAILURE_MS &&
-    stopEndsTurnAsCancellation(state, turnId, endedAt)
-  )
+  return stopDecidedFailureOutcome(state, turnId, endedAt) !== null
 }
 
 // A restore may keep an end's clock only to the second.
@@ -160,12 +187,12 @@ const toSecond = (at: number, round: (value: number) => number) => round(at / SE
 /** The stopped end's own clock as a restore kept it, to the second: a whole second the stopped end
  *  rounds to, at the Stop's second or later and within its window. */
 // Doesn't check the Stop's turn or that previousAt follows the Stop: keepsStoppedEnd calls it only
-// after a cancellation of this same turn, which that Stop already decided.
+// after a Stop-decided end of this same turn.
 function restoredStoppedEnd(state: TurnEndState, previousAt: number, at: number): boolean {
   const stop = state.queuePauseMarks.latestStop
   return (
     stop !== null &&
-    stopIsAPersons(stop.event.reason) &&
+    stopTurnOutcome(stop.event.reason) !== null &&
     at % SECOND_MS === 0 &&
     (toSecond(previousAt, Math.floor) === at || toSecond(previousAt, Math.round) === at) &&
     at >= toSecond(stop.event.at, Math.floor) &&
@@ -174,34 +201,36 @@ function restoredStoppedEnd(state: TurnEndState, previousAt: number, at: number)
 }
 
 /** The same end of a turn a Stop already decided, written again: its own write at the same time,
- *  or a failure for it within that Stop's window (a provider's completion after the Stop's own
- *  settle, a duplicate completion), or one whose clock a restore lost or rounded. */
+ *  a repeated interrupted end, a failure for it within that Stop's window (a provider's completion
+ *  after the Stop's own settle, a duplicate completion), or one whose clock a restore lost or rounded. */
 function keepsStoppedEnd(
   state: TurnEndState,
   previous: AgentJournalTurnLifecycle,
   body: AgentJournalTurnItem
-): boolean {
-  if (previous.outcome !== 'cancellation' || previous.turnId !== body.turnId) {
-    return false
+): 'cancellation' | 'success' | null {
+  const stop = state.queuePauseMarks.latestStop
+  const outcome = stop ? stopTurnOutcome(stop.event.reason) : null
+  if (outcome === null || previous.outcome !== outcome || previous.turnId !== body.turnId) {
+    return null
   }
   if (previous.completedAt === body.completedAt) {
-    return true
+    return outcome
   }
   if (body.outcome !== 'failure') {
-    return false
+    return stopDecidedTurnOutcome(state, body.turnId, body.completedAt)
   }
   if (body.completedAt === undefined) {
-    return true
+    return outcome
   }
-  return (
-    personStopDecidesFailure(state, body.turnId, body.completedAt) ||
+  return personStopDecidesFailure(state, body.turnId, body.completedAt) ||
     (previous.completedAt !== undefined &&
       restoredStoppedEnd(state, previous.completedAt, body.completedAt))
-  )
+    ? outcome
+    : null
 }
 
 /** Preserve success verdicts and already-ended turns; otherwise apply the latest matching personal
- *  Stop. A failure reads as the Stop's only when it ended soon after that Stop. */
+ *  or own-turn Stop. A failure reads as the Stop's only when it ended soon after that Stop. */
 export function turnEndAfterStop(
   state: TurnEndState,
   itemId: string,
@@ -214,13 +243,12 @@ export function turnEndAfterStop(
   if (previous && previous.state !== 'running' && previous.state !== 'unverifiable') {
     // A later revision of the end the Stop already decided keeps that verdict; any other
     // already-written end predates this Stop.
-    return keepsStoppedEnd(state, previous, body)
-      ? { ...body, state: previous.state, outcome: 'cancellation' }
-      : body
+    const kept = keepsStoppedEnd(state, previous, body)
+    return kept ? { ...body, state: previous.state, outcome: kept } : body
   }
-  const stopped =
+  const outcome =
     body.outcome === 'failure'
-      ? personStopDecidesFailure(state, body.turnId, body.completedAt)
-      : stopEndsTurnAsCancellation(state, body.turnId, body.completedAt)
-  return stopped ? { ...body, state: 'interrupted', outcome: 'cancellation' } : body
+      ? stopDecidedFailureOutcome(state, body.turnId, body.completedAt)
+      : stopDecidedTurnOutcome(state, body.turnId, body.completedAt)
+  return outcome ? { ...body, state: 'interrupted', outcome } : body
 }

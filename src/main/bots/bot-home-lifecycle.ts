@@ -69,11 +69,14 @@ export function botHomeLifecycle(
       hadOld && replaced !== null && of === 'owner' && deps.isTabActive?.(bot, replaced) === true
     if (hadOld && replaced) {
       // The Home's own turn asked (`orca bot new-chat`), so the close cuts that turn as it asked.
-      const unmark = replaced === requestedBy ? markChatClosingOnItsOwnTurn(replaced) : () => {}
-      const closed = await deps.closeChat(replaced).catch((error: unknown) => {
-        unmark()
-        throw error
-      })
+      const ownTurn = replaced === requestedBy
+      const unmark = ownTurn ? markChatClosingOnItsOwnTurn(replaced) : () => {}
+      const closed = await deps
+        .closeChat(replaced, ownTurn ? { ownTurn: true } : undefined)
+        .catch((error: unknown) => {
+          unmark()
+          throw error
+        })
       if (!closed.stopped) {
         unmark()
         throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)

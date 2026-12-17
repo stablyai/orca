@@ -52,6 +52,8 @@ export type StructuredAgentSessionCloseOptions = {
   closesHeldTab?: true
   /** Callers that handle bot handover on their own boundary (delete, Home `/new`, member close) skip it here. */
   skipBotHandover?: boolean
+  /** The chat's own running turn asked to close it (e.g. `orca bot new-chat`). */
+  ownTurn?: boolean
   /** The chat stops existing (it is deleted): its tab closes in every person's list. */
   chatGone?: true
 }
@@ -92,9 +94,10 @@ export async function closeStructuredAgentSessionChild(
         admitClose(work)
       return admitted
     })
+  const cause = options.ownTurn ? 'own-turn-close' : 'evict'
   let closeFailure: string | undefined
   try {
-    await host.close(sessionId, 'evict', admit, options.keepPersonInputAfter)
+    await host.close(sessionId, cause, admit, options.keepPersonInputAfter)
   } catch (error) {
     closeFailure = error instanceof Error ? error.message : String(error)
   } finally {
@@ -213,11 +216,8 @@ export function structuredSessionSurfaceIsCurrent(
     if (host.getSessionTabId(sessionId) !== (hidden ? null : surface.tableId)) {
       return false
     }
-    if (!surface.presentation) {
-      return !runtime
-    }
-    if (!runtime) {
-      return false
+    if (!surface.presentation || !runtime) {
+      return !surface.presentation && !runtime
     }
     const raw = runtime.currentLocalStructuredSessionPresentation(sessionId)
     const captured = surface.presentation.raw

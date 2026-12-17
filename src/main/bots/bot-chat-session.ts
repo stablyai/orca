@@ -56,6 +56,8 @@ export type BotChatHost = StructuredAgentTurnHost &
   QueuedCarryHost &
   BotSessionTabHost
 
+type ClosedChat = Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>
+
 export type BotChatDependencies = {
   bots: Pick<BotController, 'list' | 'setHome'>
   /** Installs the native-chat host on first use. */
@@ -72,9 +74,7 @@ export type BotChatDependencies = {
   /** Repairs a persisted-visible tab missing from the live snapshot without reloading durable visibility. */
   syncVisibleTab?: (host: BotChatHost, bot: Bot, sessionId: string) => boolean
   /** Stops the Chat and removes its tab; its history stays. A close that cannot be proven keeps the tab. */
-  closeChat: (
-    sessionId: string
-  ) => Promise<Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>>
+  closeChat: (sessionId: string, options?: { ownTurn?: boolean }) => Promise<ClosedChat>
   /** Hands active Runs and chat-bound waits from a replaced Home Chat to its replacement. */
   handOverRuns?: (
     bot: Bot,
@@ -354,7 +354,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     },
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
-    closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
+    closeChat: (sessionId, options) => closeReplacedBotChat(runtime, sessionId, options),
     handOverRuns: (bot, of, replaced, next) =>
       handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),

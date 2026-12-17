@@ -122,6 +122,23 @@ describe('a person stops a turn that the agent then reports as failed', () => {
     expect(saved(codexEnd('failed', NOW + 1_000))).toMatchObject({ outcome: 'cancellation' })
   })
 
+  it('reads a turn that closed its own chat as succeeded across interrupted, aborted, and failed provider ends', () => {
+    stop('own-turn-close', NOW)
+    const cut = saved({ ...RUNNING, state: 'interrupted', completedAt: NOW + 500 })
+    const aborted = saved({
+      ...RUNNING,
+      ...claudeTurnEndForResult(
+        { type: 'result', terminal_reason: 'aborted_tools', is_error: true },
+        NOW + 1_000
+      )
+    })
+    const failed = saved(codexEnd('failed', NOW + 1_500))
+    expect(cut).toMatchObject({ state: 'interrupted', outcome: 'success' })
+    expect(aborted).toMatchObject({ state: 'interrupted', outcome: 'success' })
+    expect(failed).toMatchObject({ state: 'interrupted', outcome: 'success' })
+    expect(thread(cut).outcome).toBe('no_answer')
+  })
+
   it('keeps that verdict when the same end is written again', () => {
     stop('user-stop', NOW)
     const first = saved(codexEnd('failed', NOW + 2_000))

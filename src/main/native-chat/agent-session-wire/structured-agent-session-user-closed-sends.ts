@@ -14,7 +14,9 @@ export async function closeWhatTheUserClosed(
 ): Promise<boolean> {
   const session = sessions.get(sessionId)
   const ended = session?.lastEndedChild
-  return !session || session.child || ended?.cause !== 'user-close'
+  return !session ||
+    session.child ||
+    (ended?.cause !== 'user-close' && ended?.cause !== 'own-turn-close')
     ? true
     : holdClosedStructuredAgentSessionSends(deps, sessionId, session.journal, {
         mark: 'settled',

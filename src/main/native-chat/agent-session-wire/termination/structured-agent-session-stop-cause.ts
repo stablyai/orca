@@ -2,6 +2,7 @@
 export type StructuredAgentSessionChildEndCause =
   | 'user-stop'
   | 'user-close'
+  | 'own-turn-close'
   | 'context-clear'
   | 'host-stop'
   | 'exit'
@@ -11,5 +12,5 @@ export type StructuredAgentSessionChildEndCause =
 /** Persisted JournalStopEvent reasons; never rename arms. */
 export type StructuredAgentSessionStopCause = Extract<
   StructuredAgentSessionChildEndCause,
-  'user-stop' | 'user-close' | 'context-clear' | 'host-stop' | 'evict'
+  'user-stop' | 'user-close' | 'own-turn-close' | 'context-clear' | 'host-stop' | 'evict'
 >

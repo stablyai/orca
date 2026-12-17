@@ -108,7 +108,10 @@ export function recordStopEvent(
   return session.journal
     .appendStopEvent({ reason: ending.cause, ...(turnId !== null ? { turnId } : {}) }, fence)
     .then(
-      () => (ending.cause === 'user-close' ? session.journal.stopMarks.beginSettle() : null),
+      () =>
+        ending.cause === 'user-close' || ending.cause === 'own-turn-close'
+          ? session.journal.stopMarks.beginSettle()
+          : null,
       (error: unknown) => {
         context.deps.logger.warn("a host stop's Stop event row skipped", {
           scope: 'stop-event',

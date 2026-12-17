@@ -251,8 +251,9 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   // Queue death-proof revisions without awaiting: the writer may already hold session serialization.
   const stopResettling = deps.store.onDeathEvidence((sessionId) => {
     const session = sessions.get(sessionId)
-    // User-close retires its handle; the next open can derive proof.
-    if (session && session.child?.close?.cause !== 'user-close') {
+    const closeCause = session?.child?.close?.cause
+    // Explicit closes retire their handle; the next open can derive proof.
+    if (session && closeCause !== 'user-close' && closeCause !== 'own-turn-close') {
       void input
         .trackStart(
           input.serialize(sessionId, () =>

@@ -122,9 +122,11 @@ async function readRunTurn(
   if (sent.turn.state === 'running') {
     return null
   }
-  // Cut by its chat's close that it asked for: no verdict, and nothing of the chat left to wait on.
+  // Cut by its chat's close that it asked for: nothing of the chat is left to wait on.
   const verdict = readAgentJournalTurnOutcome(sent.turn)
-  const cut = !verdict && chatClosedOnItsOwnTurn(send)
+  const cut =
+    (sent.turn.state === 'interrupted' && verdict === 'success') ||
+    (!verdict && chatClosedOnItsOwnTurn(send))
   const outcome = cut ? 'success' : verdict
   // A turn that stops on a question for the user has not finished yet; a failure still ends it.
   if (!cut && outcome === 'success' && (await observed.asking(sent.itemId)) !== null) {

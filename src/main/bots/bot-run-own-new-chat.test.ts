@@ -8,6 +8,7 @@ import {
   agentJournalSubmissionKey
 } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { withNativeChatCutTurnNotices } from '../../shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
 import { makeTestBot } from './bot.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -21,11 +22,15 @@ import {
   hostTestAttachParams,
   hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { closeReplacedBotChat } from './bot-chat-replacement'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botChatSessions } from './bot-chat-session'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
+  setStructuredAgentSessionHost(null)
   await rig?.dispose()
   rig = undefined
 })
@@ -34,7 +39,10 @@ afterEach(async () => {
 async function runningInHome(said: string) {
   rig = await createQueuedMessageTestRig()
   const current = rig
+  setStructuredAgentSessionHost(current.host)
   let bot: Bot = makeTestBot({ id: 'bot-1', agent: 'codex', chatSessionId: HOME })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closeReplacedBotChat passes runtime only for optional tab surface capture when present.
+  const runtime = undefined as unknown as OrcaRuntimeService
   const chats = botChatSessions({
     bots: {
       list: () => [bot],
@@ -57,11 +65,7 @@ async function runningInHome(said: string) {
       expect(attached).toMatchObject({ ok: true })
     },
     showTab: async () => {},
-    // As closeReplacedBotChat closes it.
-    closeChat: async (sessionId) => {
-      await current.host.close(sessionId, 'evict')
-      return { stopped: true }
-    },
+    closeChat: (sessionId, options) => closeReplacedBotChat(runtime, sessionId, options),
     dropUnreadMail: async () => {}
   })
   const watch = watchBotTurnEnds(current.host, { waitForBackgroundWork: true })
@@ -107,21 +111,42 @@ async function runningInHome(said: string) {
     { lifecycle: true }
   )
   const ended = watch.next({ sessionId: HOME, clientMessageId: run, fingerprint })
-  return { chats, ended, home: () => bot.chatSessionId }
+  const retiredTranscript = async () => {
+    const history = await current.host.history({ sessionId: HOME, direction: 'tail' })
+    expect(history.ok).toBe(true)
+    const items = history.ok ? history.page.items : []
+    return withNativeChatCutTurnNotices(items, { agentName: 'Antigravity' })
+  }
+  return { chats, ended, home: () => bot.chatSessionId, retiredTranscript }
 }
 
-it('a run that starts a new Home Chat from its own turn ends as it asked, with what it said', async () => {
-  const { chats, ended, home } = await runningInHome('Wrote today’s notes.')
+it('a run that starts a new Home Chat from its own turn ends as it asked, with what it said and no cut-turn error notice', async () => {
+  const { chats, ended, home, retiredTranscript } = await runningInHome('Wrote today’s notes.')
   // `orca bot new-chat` from the Home itself: the caller is the chat it replaces.
   const next = await chats.reset('bot-1', 'owner', HOME)
   expect(home()).toBe(next)
   expect(await ended).toEqual({ outcome: 'success', message: 'Wrote today’s notes.' })
+  const rows = await retiredTranscript()
+  expect(rows.filter((row) => row.body.kind === 'status')).toEqual([])
+  expect(rows.find((row) => row.body.kind === 'turn')?.body).toMatchObject({
+    kind: 'turn',
+    state: 'interrupted',
+    outcome: 'success'
+  })
 })
 
-it('a run whose Home another caller replaces still has no result of its own', async () => {
-  const { chats, ended } = await runningInHome('Halfway there.')
+it('a run whose Home another caller replaces still has no result of its own and keeps its cut-turn error notice', async () => {
+  const { chats, ended, retiredTranscript } = await runningInHome('Halfway there.')
   // The owner's New Home Chat, or a script: not the run's turn.
   await chats.reset('bot-1', 'owner')
   // Cut with no verdict: it ends interrupted, never completed with what it had said.
   expect(await ended).toEqual({ outcome: 'failure', message: '', interrupted: true })
+  const rows = await retiredTranscript()
+  expect(rows.filter((row) => row.body.kind === 'status').map((row) => row.body)).toEqual([
+    expect.objectContaining({
+      kind: 'status',
+      tone: 'error',
+      text: 'Antigravity stopped while this response was in progress. You can continue in this conversation.'
+    })
+  ])
 })
