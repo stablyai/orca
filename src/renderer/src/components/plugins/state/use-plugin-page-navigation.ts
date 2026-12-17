@@ -20,8 +20,10 @@ function belongsToFieldOrDialog(target: EventTarget | null): boolean {
   )
 }
 
-function rowNames(): HTMLButtonElement[] {
-  return Array.from(document.querySelectorAll<HTMLButtonElement>('[data-plugin-row-name]'))
+/** The rows of one `data-plugin-group`, or every row for a list without one. */
+function rowNames(group: string | undefined): HTMLButtonElement[] {
+  const scope = group ? `[data-plugin-group="${group}"] ` : ''
+  return Array.from(document.querySelectorAll<HTMLButtonElement>(`${scope}[data-plugin-row-name]`))
 }
 
 function isVisible(element: HTMLElement): boolean {
@@ -29,8 +31,8 @@ function isVisible(element: HTMLElement): boolean {
 }
 
 /** The first visible row at or after a position, else the last one before it. */
-function visibleRowNear(index: number): HTMLButtonElement | undefined {
-  const rows = rowNames()
+function visibleRowNear(group: string | undefined, index: number): HTMLButtonElement | undefined {
+  const rows = rowNames(group)
   return rows.slice(index).find(isVisible) ?? rows.slice(0, index).findLast(isVisible)
 }
 
@@ -74,7 +76,11 @@ export function usePluginPageNavigation(
         originGroup.current
     )
     // Why a neighbor: an install can drop a highlight whose own row is past what the list has loaded.
-    const target = original ?? visible.at(0) ?? visibleRowNear(originIndex.current)
+    const target =
+      original ??
+      visible.at(0) ??
+      visibleRowNear(originGroup.current, originIndex.current) ??
+      visibleRowNear('browse', 0)
     target?.focus()
     setReturnKey(null)
   }, [openKey, returnKey])
@@ -90,7 +96,7 @@ export function usePluginPageNavigation(
         const row = document.activeElement?.closest('[data-plugin-key]')
         originIndex.current = Math.max(
           0,
-          rowNames().findIndex((name) => row?.contains(name))
+          rowNames(originGroup.current).findIndex((name) => row?.contains(name))
         )
       }
       onNavigate?.(pluginKey)

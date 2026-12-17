@@ -21,9 +21,13 @@ vi.mock('../state/use-plugin-art-palettes', async (importOriginal) => {
 
 import { makeListing, renderPluginsPage, rowNamesIn } from './plugin-browse.test-fixture'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 it('renders only the new rows on a page step', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-01T12:00:00Z') })
   const names = Array.from({ length: 100 }, (_, index) => `tool-${String(index).padStart(3, '0')}`)
   renderPluginsPage({ listings: names.map((name) => makeListing(name, 'panels')), counts: {} })
   await screen.findByRole('button', { name: /^Show more/ })

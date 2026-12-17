@@ -44,25 +44,32 @@ const focused = (): [string | undefined, string | null | undefined] => [
 ]
 
 it('Back moves to the next highlight when an install dropped this one and its row is not loaded', async () => {
-  const added = '2026-12-01T00:00:00Z'
+  const looks = numbered('look', 40)
   const { install } = renderPluginsPage({
     listings: [
-      ...numbered('tool', 40).map((name) => makeListing(name, 'panels')),
-      ...['new-a', 'new-b', 'new-c'].map((name) => makeListing(name, 'panels', added))
+      ...looks.map((name) => makeListing(name, 'themes')),
+      ...['new-a', 'new-b', 'new-c'].map((name) =>
+        makeListing(name, 'panels', '2026-12-01T00:00:00Z')
+      )
     ],
-    counts: {}
+    counts: {
+      ...Object.fromEntries(looks.map((name) => [`acme.${name}`, 900])),
+      'acme.new-a': 30,
+      'acme.new-b': 20,
+      'acme.new-c': 10
+    }
   })
   await screen.findByRole('button', { name: /^Show more/ })
-  const rows = rowNamesIn('newest')
-  expect([...rows].sort()).toEqual(['new-a', 'new-b', 'new-c'])
-  openRow('newest', rows[1])
-  await act(async () => install(rows[1]))
+  // Charted too, so the install drops a row above the highlight as well.
+  expect(rowNamesIn('popular')).toEqual(['new-a', 'new-b', 'new-c'])
+  openRow('newest', 'new-b')
+  await act(async () => install('new-b'))
 
   goBack()
 
-  expect(rowNamesIn('newest')).toEqual([rows[0], rows[2]])
+  expect(rowNamesIn('newest')).toEqual(['new-a', 'new-c'])
   expect(rowNamesIn('browse')).toHaveLength(30)
-  expect(focused()).toEqual(['newest', rows[2]])
+  expect(focused()).toEqual(['newest', 'new-c'])
 })
 
 it('Popular’s See all lists what the chart ranks, in its order, and keeps one installed from there', async () => {
