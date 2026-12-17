@@ -1,4 +1,4 @@
-import * as ExpoCrypto from 'expo-crypto'
+import { randomSecureBytes } from '../../platform/random-secure-bytes'
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
 import type { ForegroundNudgeReason } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
@@ -59,6 +59,7 @@ export function startMobileEndpointLifecycle(
     saved: initialHost,
     openDirect: (endpoint) => openHostDirect(initialHost, endpoint, onLog),
     isForeground: () => foreground,
+    onRelay: () => logical.getActivePath() === 'relay',
     now: Date.now
   })
   const unsubscribeDirectEndpoints = logical.onStateChange((state) => {
@@ -90,7 +91,7 @@ export function startMobileEndpointLifecycle(
         upgradeDirectMobileRelay({
           client,
           host,
-          dependencies: { randomBytes: ExpoCrypto.getRandomBytes }
+          dependencies: { randomBytes: randomSecureBytes }
         }),
       onUpgraded: ({ relay }) => startSupervisor(relay)
     })
@@ -187,9 +188,11 @@ function createSupervisor(
     lastGoodPathWasDirectHere,
     recordGoodPath: recordHostGoodPath,
     readLocalNetwork: readLocalNetworkFingerprint,
+    // Only a real move: iOS and Android repeat network-change nudges on an unchanged network.
+    onNetworkMoved: () => directEndpoints.onNetworkMoved(),
     onLog,
     now: Date.now,
-    randomBytes: ExpoCrypto.getRandomBytes,
+    randomBytes: randomSecureBytes,
     setTimer: defaultScheduleTimer,
     clearTimer: defaultCancelTimer
   })

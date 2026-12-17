@@ -7,6 +7,7 @@ import {
 } from '../../../filesystem/local-file-io/local-regular-file-read'
 import { AgentSessionJournalError } from '../../../native-chat/agent-session-journal/writing/journal-write-guards'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
+import type { ProviderRelayStopReason } from '../../../provider-process/managed-provider-process'
 import { providerExecutableMissing } from '../../../provider-process/provider-executable-missing'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import type { CodexAppServerLaunch } from '../codex-app-server-connection'
@@ -111,6 +112,9 @@ export function codexSharedServerProblemFacts(
     props: {
       stage,
       error_class: errorClass(stage, context),
+      ...(exit?.relayStop && { relay_stop_reason: RELAY_STOP_REASON[exit.relayStop] }),
+      ...(exit?.code !== undefined &&
+        exit.code !== null && { exit_code: exitCodeBucket(exit.code) }),
       ...(exit && {
         exit_signal:
           signal === 'SIGKILL' ||
@@ -138,6 +142,34 @@ export function codexSharedServerProblemFacts(
 
 type Props = CodexSharedServerProblemFacts['props']
 
+const RELAY_STOP_REASON: Record<
+  ProviderRelayStopReason,
+  NonNullable<Props['relay_stop_reason']>
+> = {
+  'line-too-large': 'line_too_large',
+  'line-unreadable': 'line_unreadable',
+  'line-undeliverable': 'line_undeliverable',
+  'spool-unreadable': 'spool_unreadable',
+  'idle-stopped': 'idle_stopped',
+  'cap-stopped': 'cap_stopped'
+}
+
+function exitCodeBucket(code: number): NonNullable<Props['exit_code']> {
+  if (code === 0) {
+    return '0'
+  }
+  if (code === 1) {
+    return '1'
+  }
+  if (code === 2) {
+    return '2'
+  }
+  if (code === 101) {
+    return '101'
+  }
+  return code >= 128 ? '128_plus' : 'other'
+}
+
 function serverAge(ms: number): Props['server_age'] {
   if (ms < 15_000) {
     return 'lt_15s'
@@ -163,6 +195,9 @@ function errorClass(
   }
   if (providerOutcomeLost(error)) {
     return 'relay_lost'
+  }
+  if (exit?.relayStop) {
+    return 'relay_stopped'
   }
   if (exit?.signal) {
     return 'signal'

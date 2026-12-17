@@ -13,6 +13,8 @@ import {
   type FakeTelegramPairingHandoff,
   type FakeTelegramPairingRecord
 } from './fake-telegram-pairing'
+import * as fakePhotos from './fake-telegram-profile-photo'
+import { handleFakeGetUpdates } from './fake-telegram-updates'
 
 export type { FakeTelegramPairingHandoff, FakeTelegramPairingRecord }
 
@@ -21,6 +23,7 @@ export type FakeTelegramFault = {
   errorCode: number
   description: string
   retryAfterSec?: number
+  migrateToChatId?: number
 }
 
 export type FakeTelegramRecordedCall = {
@@ -41,6 +44,7 @@ type FakeBotSlot = {
 }
 
 export class FakeTelegramServer {
+  readonly profilePhotos = fakePhotos.createFakeProfilePhotos((t) => this.bots.get(t))
   private readonly server: Server
   private readonly bots = new Map<string, FakeBotSlot>()
   private readonly pairings = new FakeTelegramPairingStore()
@@ -206,23 +210,38 @@ export class FakeTelegramServer {
         ok: false,
         error_code: fault.errorCode,
         description: fault.description,
-        ...(fault.retryAfterSec !== undefined
-          ? { parameters: { retry_after: fault.retryAfterSec } }
-          : {})
+        parameters: { retry_after: fault.retryAfterSec, migrate_to_chat_id: fault.migrateToChatId }
       })
     }
-    await this.dispatchBotMethod(bot, method!, body, req, res)
+    const handled = await this.profilePhotos.handle(bot, method!, body, rawBody, req, res)
+    await (handled ? undefined : this.dispatchBotMethod(bot, method!, body, res))
   }
 
   private async dispatchBotMethod(
     bot: FakeBotSlot,
     method: string,
     body: Record<string, unknown>,
-    req: IncomingMessage,
     res: ServerResponse
   ): Promise<void> {
     if (method === 'getMe') {
       return sendJsonResponse(res, 200, { ok: true, result: bot.info })
+    }
+    if (method === 'setMySettings') {
+      bot.info = {
+        ...bot.info,
+        ...(typeof body.can_read_all_group_messages === 'boolean'
+          ? { can_read_all_group_messages: body.can_read_all_group_messages }
+          : {}),
+        ...(typeof body.has_topics_enabled === 'boolean'
+          ? { has_topics_enabled: body.has_topics_enabled }
+          : {}),
+        ...(typeof body.allows_users_to_create_topics === 'boolean'
+          ? { allows_users_to_create_topics: body.allows_users_to_create_topics }
+          : {}),
+        ...(typeof body.has_topic_sidebar === 'boolean'
+          ? { has_topic_sidebar: body.has_topic_sidebar }
+          : {})
+      }
     }
     if (method === 'getWebhookInfo') {
       return sendJsonResponse(res, 200, { ok: true, result: { url: bot.webhookUrl } })
@@ -232,7 +251,7 @@ export class FakeTelegramServer {
       return sendJsonResponse(res, 200, { ok: true, result: true })
     }
     if (method === 'getUpdates') {
-      return this.handleGetUpdates(bot, body, req, res)
+      return handleFakeGetUpdates(bot, body, res)
     }
     if (method === 'sendMessage' || method === 'sendPhoto' || method === 'sendDocument') {
       const chatId = Number(body.chat_id ?? 0)
@@ -271,45 +290,5 @@ export class FakeTelegramServer {
       })
     }
     return sendJsonResponse(res, 200, { ok: true, result: true })
-  }
-
-  private async handleGetUpdates(
-    bot: FakeBotSlot,
-    body: Record<string, unknown>,
-    _req: IncomingMessage,
-    res: ServerResponse
-  ): Promise<void> {
-    if (bot.webhookUrl) {
-      return sendJsonResponse(res, 409, {
-        ok: false,
-        error_code: 409,
-        description: "Conflict: can't use getUpdates method while webhook is active"
-      })
-    }
-    const offset = typeof body.offset === 'number' ? body.offset : 0
-    if (offset > 0) {
-      bot.queue = bot.queue.filter((u) => u.update_id >= offset)
-    }
-    const timeoutMs = Math.min(
-      2000,
-      Math.max(0, (typeof body.timeout === 'number' ? body.timeout : 0) * 1000)
-    )
-    if (bot.queue.length === 0 && timeoutMs > 0) {
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(done, timeoutMs)
-        function done() {
-          clearTimeout(timer)
-          res.off('close', done)
-          bot.waiters = bot.waiters.filter((waiter) => waiter !== done)
-          resolve()
-        }
-        res.on('close', done)
-        bot.waiters.push(done)
-      })
-    }
-    if (res.writableEnded || res.destroyed) {
-      return
-    }
-    return sendJsonResponse(res, 200, { ok: true, result: bot.queue.slice(0, 100) })
   }
 }

@@ -6,7 +6,7 @@ import { main } from '../index'
 
 it('serves the bundled Slack cards reference with a valid card example', async () => {
   const source = readFileSync(
-    resolve(__dirname, '../../../skill-guides/orca-cli/references/slack-cards.md'),
+    resolve(__dirname, 'guides/orca-cli/references/slack-cards.md'),
     'utf8'
   ).replace(/\r\n/g, '\n')
   const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true)

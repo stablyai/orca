@@ -1,6 +1,9 @@
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
-import { formatCreditCount } from '../../../../../shared/agent-usage/display/credit-count-format'
+import {
+  formatCreditCount,
+  roundCreditCount
+} from '../../../../../shared/agent-usage/display/credit-count-format'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -13,11 +16,15 @@ export function formatCompactExtraUsage(
     return ''
   }
   if (balance.unit === 'credits') {
-    return balance.unlimited
-      ? t('auto.components.status.bar.StatusBar.4025a6f62f', 'Unlimited')
-      : t('auto.components.status.bar.StatusBar.a95969101f', '{{value0}} credits', {
-          value0: formatCreditCount(balance.balance)
-        })
+    if (balance.unlimited) {
+      return t('auto.components.status.bar.StatusBar.4025a6f62f', 'Unlimited')
+    }
+    const count = roundCreditCount(balance.balance)
+    return t('auto.components.status.bar.StatusBar.a95969101f', '{{value0}} credits', {
+      count,
+      defaultValue_one: '{{value0}} credit',
+      value0: formatCreditCount(count)
+    })
   }
   return balance.balance === null
     ? ''

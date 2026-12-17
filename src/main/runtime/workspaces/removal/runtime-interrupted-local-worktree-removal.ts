@@ -15,11 +15,6 @@ import {
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import { listVisibleWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
-import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import {
-  deleteBranchOfUnregisteredWorktree,
-  finishUnregisteredWorktreeRemoval
-} from '../../../git/worktrees/removal/worktree-removal'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
@@ -36,22 +31,17 @@ import {
   differentCheckoutAtPathError,
   worktreeRemovalOutcome
 } from '../../../workspaces/removal/worktree-removal-leftover'
-import { checkoutRegistrationAfterTrash } from '../../../workspaces/removal/worktree-registration-after-trash'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
 import { readCheckoutRootState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
-import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
 import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-removal-table'
 import {
   removeWorktreeTrashPath,
   renameDirectoryToWorktreeTrash
-} from '../../../workspaces/removal/worktree-trash'
-import {
-  cleanupRemovedWorktreePushTarget,
-  type RuntimeLocalWorktreeRemovalFinishArgs
-} from './runtime-registered-local-worktree-removal'
-import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
+} from '../../../workspaces/removal/worktree-trash-rename'
+import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
+import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 
 type InterruptedWorktreeRemovalHost = {
   store: RuntimeStore
@@ -69,7 +59,8 @@ type InterruptedWorktreeRemovalHost = {
 /** The background job that finishes one interrupted removal on this host. */
 export function interruptedLocalWorktreeRemovalJob(
   record: WorktreeRemovalRecord,
-  host: InterruptedWorktreeRemovalHost
+  host: InterruptedWorktreeRemovalHost,
+  mode: 'startup' | 'retry' = 'retry'
 ): BackgroundWorktreeRemovalJob {
   const resolveRemovedPushTarget = () =>
     resolveWorktreeRemovalMetadata(
@@ -92,6 +83,7 @@ export function interruptedLocalWorktreeRemovalJob(
           return host.acquireWatcherRemoval(path)
         },
         closeWatchers: host.closeWatchers,
+        backgroundBranchProof: mode === 'startup',
         stopPtys: host.stopPtys,
         preserveBranchHead: (result, fallbackHead) =>
           host.preservedBranchCleanup.preserveHead(result, fallbackHead),
@@ -125,18 +117,32 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   stopPtys?: () => Promise<void>
   stopSignal: AbortSignal
+  backgroundBranchProof: boolean
 }
 
 /** Finish from current Git/disk evidence; delete only moved-aside trash for unregistered folders. */
 async function finishInterruptedLocalWorktreeRemoval(
   args: InterruptedLocalWorktreeRemovalArgs
 ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> {
-  const { record, store } = args
+  const { record, store, backgroundBranchProof } = args
   const repo = localRemovalRepo(store, record.repoId)
   if (!repo) {
     console.warn(`[worktrees] dropping removal of ${record.worktreePath}: its repo is gone`)
     return { result: {}, notifyRemoved: true }
   }
+  const [
+    { usesNativeWindowsRemoval },
+    { deleteBranchOfUnregisteredWorktree, finishUnregisteredWorktreeRemoval },
+    { checkoutRegistrationAfterTrash },
+    { removeStaleLocalWorktreeRegistration },
+    { finishRuntimeLocalWorktreeRemoval }
+  ] = await Promise.all([
+    import('../../../git/worktrees/removal/windows-worktree-removal'),
+    import('../../../git/worktrees/removal/worktree-removal'),
+    import('../../../workspaces/removal/worktree-registration-after-trash'),
+    import('../../../workspaces/removal/local-worktree-removal-recovery'),
+    import('./runtime-local-worktree-removal-finish')
+  ])
   const localOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const finishArgs: RuntimeLocalWorktreeRemovalFinishArgs = {
     store,
@@ -147,11 +153,18 @@ async function finishInterruptedLocalWorktreeRemoval(
     repo,
     localOptions,
     force: record.force,
+    backgroundBranchProof,
     deleteBranch: record.deleteBranch,
     target: { id: record.worktreeId }
   }
   const branch = record.branch ? { name: record.branch, head: record.head } : null
-  const branchCleanupOptions = { ...localOptions, deleteBranch: record.deleteBranch }
+  const branchCleanupOptions = {
+    ...localOptions,
+    deleteBranch: record.deleteBranch,
+    backgroundBranchProof
+  }
+  const deleteUnregisteredBranch = () =>
+    deleteBranchOfUnregisteredWorktree(repo.path, record.worktreePath, branch, branchCleanupOptions)
   const completeIfNotReplaced = async (
     result: RemoveWorktreeResult,
     checkRegistered: boolean
@@ -177,12 +190,7 @@ async function finishInterruptedLocalWorktreeRemoval(
     } finally {
       await gate.finish(removed)
     }
-    const result = await deleteBranchOfUnregisteredWorktree(
-      repo.path,
-      record.worktreePath,
-      branch,
-      branchCleanupOptions
-    )
+    const result = await deleteUnregisteredBranch()
     return completeIfNotReplaced(result, true)
   }
 
@@ -290,12 +298,7 @@ async function finishInterruptedLocalWorktreeRemoval(
       }
     }
     result = record.trashPath
-      ? await deleteBranchOfUnregisteredWorktree(
-          repo.path,
-          record.worktreePath,
-          branch,
-          branchCleanupOptions
-        )
+      ? await deleteUnregisteredBranch()
       : await finishUnregisteredWorktreeRemoval(
           repo.path,
           record.worktreePath,

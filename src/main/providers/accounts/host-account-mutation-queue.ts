@@ -1,12 +1,16 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import {
   dismissAutomaticAccountSwitchCuts,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 
-type FloorSettings = Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchFloors'>
+type FloorSettings = Pick<
+  AutomaticAccountSwitchSettings,
+  'automaticAccountSwitchFloors' | 'accountCooldowns' | 'accountFallbackCooldowns'
+>
 type HostSelectionSettings = Partial<
   Pick<
     GlobalSettings,
@@ -57,7 +61,9 @@ export class HostAccountMutationQueue {
     private readonly store: {
       getSettings: () => HostSelectionSettings & FloorSettings
       updateSettings: (patch: FloorSettings) => unknown
-    }
+    },
+    /** Whether a saved account runs on the System default login, which then holds its mark. */
+    private readonly coveredBySystemDefault: (accountId: string) => boolean = () => false
   ) {}
 
   readonly idle = (): boolean => !this.queue.has(KEY)
@@ -71,11 +77,45 @@ export class HostAccountMutationQueue {
         return await change()
       } finally {
         const settings = this.store.getSettings()
-        if (hostSelectionId(this.provider, settings) !== before) {
-          this.store.updateSettings(dismissAutomaticAccountSwitchCuts(settings, [this.provider]))
+        const picked = hostSelectionId(this.provider, settings)
+        if (picked !== before) {
+          this.store.updateSettings({
+            ...dismissAutomaticAccountSwitchCuts(settings, [this.provider]),
+            ...this.pickedAccountMarkCleared(settings, picked)
+          })
         }
       }
     })
+  }
+
+  /** A person picked this account: the mark a quota stop left on it no longer holds it out. */
+  private pickedAccountMarkCleared(
+    settings: FloorSettings,
+    picked: string | null
+  ): Pick<FloorSettings, 'accountCooldowns' | 'accountFallbackCooldowns'> | null {
+    try {
+      const key =
+        picked === null || this.coveredBySystemDefault(picked)
+          ? HOST_SYSTEM_DEFAULT_USAGE_IDS[this.provider]
+          : picked
+      const drop = (m: FloorSettings['accountCooldowns']) => {
+        const e = m?.[this.provider]
+        if (!e || !Object.hasOwn(e, key)) {
+          return undefined
+        }
+        const { [key]: _, ...rest } = e
+        return { ...m, [this.provider]: rest }
+      }
+      const [cd, fb] = [drop(settings.accountCooldowns), drop(settings.accountFallbackCooldowns)]
+      if (!cd && !fb) {
+        return null
+      }
+      return { ...(cd && { accountCooldowns: cd }), ...(fb && { accountFallbackCooldowns: fb }) }
+    } catch (error) {
+      // The pick already committed; a failed login read must not replace its result.
+      console.warn('[accounts] Could not clear the picked account limit mark:', error)
+      return null
+    }
   }
 
   /** The automatic switch's select: skipped while a change is queued, and it leaves earlier stops

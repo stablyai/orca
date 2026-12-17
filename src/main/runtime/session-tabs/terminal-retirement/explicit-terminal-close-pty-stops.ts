@@ -185,6 +185,72 @@ export abstract class OrcaRuntimeWithExplicitCloseTabPtyStops extends OrcaRuntim
     return addressedPtyStop
   }
 
+  /** When a tab close finds the tab already gone, stop only the addressed PTY and report its real verdict (#18191). */
+  protected async stopMissingTabPty(
+    handle: string,
+    worktreeId: string,
+    tabId: string,
+    pty: { ptyId: string; worktreeId: string },
+    owed: OwedPtyIncarnations,
+    notifyWindow: boolean
+  ): Promise<RuntimeTerminalClose> {
+    if (isSuccessor(owed.get(pty.ptyId), this.ptysById.get(pty.ptyId)?.incarnationId)) {
+      throw new Error('terminal_handle_stale')
+    }
+    if (this.isTabPinnedInAnySession(worktreeId, tabId)) {
+      throw new Error('terminal_tab_pinned')
+    }
+    const stop = await this.stopExplicitlyClosedTabPtys([pty.ptyId], pty.ptyId, owed)
+    if (notifyWindow) {
+      this.notifyRendererOfHeadlessTerminalClose(pty, tabId)
+    }
+    return this.describeTerminalClose(handle, tabId, pty.ptyId, stop)
+  }
+
+  /** Close a host tab or settle by stopping the addressed PTY when the tab is already gone (#18191). */
+  protected async closeHostTabAndStopPtys(args: {
+    handle: string
+    list: string
+    tabId: string
+    pty: { ptyId: string; worktreeId: string }
+    ptyIdsToKill: readonly string[]
+    closeOptions: Omit<MobileSessionTabCloseOptions, 'person'>
+    acceptStaleAuthority?: boolean
+  }): Promise<RuntimeTerminalClose> {
+    const owed = this.captureOwedPtyStops([...new Set([...args.ptyIdsToKill, args.pty.ptyId])])
+    try {
+      await this.closeHostTerminalTab(`id:${args.list}`, args.tabId, args.closeOptions)
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : null
+      if (
+        msg === 'tab_not_found' ||
+        (args.acceptStaleAuthority && msg === 'terminal_handle_stale')
+      ) {
+        const notifyWindow =
+          !args.acceptStaleAuthority && args.ptyIdsToKill.every((id) => id === args.pty.ptyId)
+        return this.stopMissingTabPty(
+          args.handle,
+          args.list,
+          args.tabId,
+          args.pty,
+          owed,
+          notifyWindow
+        )
+      }
+      if (msg !== 'workspace_session_unavailable') {
+        return this.stopOwedPtysThenRethrow(
+          error,
+          { worktreeId: args.list, tabId: args.tabId },
+          owed,
+          args.pty.ptyId
+        )
+      }
+      this.notifyRendererOfHeadlessTerminalClose(args.pty, args.tabId)
+    }
+    const stop = await this.stopExplicitlyClosedTabPtys(args.ptyIdsToKill, args.pty.ptyId, owed)
+    return this.describeTerminalClose(args.handle, args.tabId, args.pty.ptyId, stop)
+  }
+
   /** The window closes its tab of an explicitly closed terminal whose processes main stops itself. */
   protected closeWindowTabStoppedByMain(tabId: string, worktreeId: string): Promise<void> {
     return (

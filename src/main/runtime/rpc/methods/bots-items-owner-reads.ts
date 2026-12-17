@@ -34,7 +34,7 @@ export async function ownerViews(
 export async function allOpenItems(
   store: BotItemsRemote,
   botId: string,
-  chat: Pick<BotItemListQuery, 'chatIds' | 'actsForAccounts'>
+  chat: Pick<BotItemListQuery, 'chatIds' | 'viaHandoff' | 'actsForAccounts'>
 ): Promise<BotItemRecord[]> {
   const open: BotItemRecord[] = []
   let cursor: { at: number; number: number } | undefined

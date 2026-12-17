@@ -127,12 +127,12 @@ export class StructuredAgentSessionHost {
       open: (sessionId) => this.conversationDelivery.open(sessionId),
       // In-flight starts count as execution before a child is indexed.
       deliveryActive: (id) => this.runtimeState.hasDeliveryWork(id),
-      closeStatus: (sessionId, options) => this.clientDelivery.closeSession(sessionId, options),
+      closeStatus: usageLimit.closeStatus(() => this.usageLimitContinue, this.clientDelivery),
       childWorkOpen: this.clientDelivery.childWorkOpen,
       viewed: (sessionId) => this.clientDelivery.subscribers.subscriberCount(sessionId) > 0
     })
     this.continuationContext = contextReader(deps, this.lifetime.conversation)
-    this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.clientDelivery)
+    this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.collaborators())
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
   }
@@ -196,7 +196,7 @@ export class StructuredAgentSessionHost {
   supportsCreate = this.reads.supportsCreate
   knownAgentIds = this.reads.knownAgentIds
 
-  private readonly tabs = createTabs(this, this.sessions, this.clientDelivery, (ids) =>
+  readonly tabs = createTabs(this, this.sessions, this.clientDelivery, (ids) =>
     this.startup.recover(ids)
   )
   listSessionTabs = this.tabs.listSessionTabs
@@ -339,7 +339,7 @@ export class StructuredAgentSessionHost {
   readStatusSummary = this.clientDelivery.readStatusSummary
   /** The usage-limit continue as the journal stands now, ahead of the next status publish. */
   readUsageLimitContinue = async (id: string) =>
-    this.usageLimitContinue.readState(id, await this.clientDelivery.readUsageLimitCut(id))
+    this.usageLimitContinue.readState(id, await this.clientDelivery.readUsageLimitCut(id, true))
   publishedWork = this.clientDelivery.readPublishedWork
 
   private collaborators = () => ({

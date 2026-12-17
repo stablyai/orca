@@ -1,5 +1,6 @@
 import {
   getGitHubPRMergeChip,
+  isGitHubMergeabilityComputing,
   resolveGitHubPRMergeState,
   type GitHubPRAutoMergeActionIntent,
   type GitHubPRMergeChipKind,
@@ -21,6 +22,8 @@ export type GitHubPRMergeStatePresentation = {
   tooltip: string
   directMergeAvailable: boolean
   autoMergeAction: GitHubPRAutoMergeAction | null
+  /** GitHub is still computing mergeability; the whole merge control reads as disabled. */
+  checking: boolean
 }
 
 const MUTED_TONE = 'border-border/60 bg-background/70 text-muted-foreground'
@@ -217,16 +220,27 @@ function presentMergeChipKind(
   }
 }
 
+export function viewerMergeDeniedTooltip(t: Translate = translate): string {
+  return t(
+    'auto.components.github.pr.merge.state.viewerMergeDenied',
+    "Your GitHub account can't merge into this repository"
+  )
+}
+
 export function presentGitHubPRMergeState(
   item: GitHubPRMergeStateInput,
   t?: Translate
 ): GitHubPRMergeStatePresentation {
   const decision = resolveGitHubPRMergeState(item)
   const chip = getGitHubPRMergeChip(decision.kind, item)
+  const chipCopy = presentMergeChipKind(chip.kind, t)
   return {
-    ...presentMergeChipKind(chip.kind, t),
+    label: chipCopy.label,
+    // The label keeps the PR's state; the tooltip names what blocks the merge action.
+    tooltip: decision.viewerMergeDenied ? viewerMergeDeniedTooltip(t) : chipCopy.tooltip,
     tone: TONE_CLASSES[chip.tone],
     directMergeAvailable: decision.directMergeAvailable,
-    autoMergeAction: presentAutoMergeAction(decision.autoMergeAction, t)
+    autoMergeAction: presentAutoMergeAction(decision.autoMergeAction, t),
+    checking: isGitHubMergeabilityComputing(item)
   }
 }

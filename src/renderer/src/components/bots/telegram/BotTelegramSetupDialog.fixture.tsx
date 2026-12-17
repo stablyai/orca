@@ -87,6 +87,32 @@ export const qrExpired = defineFixture({
     <Stage height={430} step={{ kind: 'qr', pairing: PAIRING, expired: true, error: null }} />
   )
 })
+export const token = defineFixture({
+  width: 520,
+  render: () => <Stage height={300} step={{ kind: 'token', error: null }} />
+})
+export const tokenRejected = defineFixture({
+  width: 520,
+  render: () => <Stage height={320} step={{ kind: 'token', error: 'unauthorized' }} />
+})
+export const tokenInUse = defineFixture({
+  width: 520,
+  render: () => <Stage height={340} step={{ kind: 'token', error: 'conflict' }} />
+})
+export const claim = defineFixture({
+  width: 520,
+  render: () => (
+    <Stage
+      height={340}
+      step={{
+        kind: 'claim',
+        bot: { ...CONNECTED, ownerTelegramUserId: undefined },
+        code: 'pair 482913',
+        error: null
+      }}
+    />
+  )
+})
 export const connected = defineFixture({
   width: 520,
   render: () => <Stage height={290} step={{ kind: 'connected', bot: CONNECTED, error: null }} />

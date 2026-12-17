@@ -9,7 +9,6 @@ import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { isBlockingJiraUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import { isBlockingLinearUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
 import { isComposerFieldToFieldFocus } from './smart-workspace-source-popover-focus'
-import { replaceCompletedWorkspaceEmojiShortcode } from '@/lib/workspace/display/workspace-emoji-shortcodes'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -24,9 +23,11 @@ export function renderSmartWorkspaceNameInput(
     selectedSource,
     setSelectedSourceNode,
     onClearSelectedSource,
+    nameInputFocusRing,
     cancelLocalInputFocusFrame,
     localInputFocusFrameRef,
     localInputRef,
+    inputId,
     openSelectedSource,
     onPlainEnter,
     ActiveInputIcon,
@@ -39,6 +40,7 @@ export function renderSmartWorkspaceNameInput(
     setOpen,
     setEmojiCursor,
     applyEmojiReplacement,
+    completeEmojiShortcode,
     onValueChange,
     tryOpenSourcePopover,
     tabsListRef,
@@ -181,10 +183,13 @@ export function renderSmartWorkspaceNameInput(
         )}
       />
       <Input
+        id={inputId}
         ref={setInputNode}
         data-workspace-name-input="true"
         value={value}
+        focusFeedback={nameInputFocusRing.focusFeedback}
         onPointerDown={() => {
+          nameInputFocusRing.onPointerDown()
           if (!disabled && mode !== 'text') {
             markSourcePopoverUserEngaged()
             setOpen(true)
@@ -194,7 +199,7 @@ export function renderSmartWorkspaceNameInput(
         onChange={(event) => {
           const nextValue = event.target.value
           const nextCursor = event.target.selectionStart
-          const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
+          const completedEmoji = completeEmojiShortcode(nextValue, nextCursor)
           if (completedEmoji) {
             applyEmojiReplacement(completedEmoji)
             return
@@ -225,6 +230,7 @@ export function renderSmartWorkspaceNameInput(
           }
         }}
         onFocus={(event) => {
+          nameInputFocusRing.onFocus()
           // Open results only for field-to-field moves; keep dialog autofocus suppressed.
           if (!isComposerFieldToFieldFocus(event)) {
             setEmojiCursor(event.currentTarget.selectionStart)
@@ -234,7 +240,9 @@ export function renderSmartWorkspaceNameInput(
           markSourcePopoverUserEngaged()
           tryOpenSourcePopover()
         }}
+        onBlur={nameInputFocusRing.onBlur}
         onKeyDown={(event) => {
+          nameInputFocusRing.onKeyDown()
           // Why: the enclosing cmdk root would otherwise take Home/End for list jumps.
           if (isCommandInputCaretKey(event)) {
             event.stopPropagation()

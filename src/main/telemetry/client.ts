@@ -38,6 +38,7 @@ import {
   trackedDashboardActiveDays
 } from './agent-dashboard-active-days'
 import { commonPropsSchema, validate } from './validator'
+import { mergeAppOpenedProps, withAppOpenedSigningProvider } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
 
 export { shouldOptOutSdkAtInit } from './posthog-transport'
@@ -238,20 +239,17 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   ) {
     return false
   }
-  const mainOwnedProps =
+  const captureProps =
     name === 'app_opened'
-      ? {
-          agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true,
-          bun_aot_runtime_enabled: settings.experimentalBunAotRuntime === true
-        }
+      ? mergeAppOpenedProps(result.props, settings)
       : sampleRate < 1
-        ? { sample_rate: sampleRate }
-        : {}
+        ? { ...result.props, sample_rate: sampleRate }
+        : result.props
 
   if (name === 'native_chat_picker_item_accepted') {
     return rollUpPickerAccept(result.props, now, storeRef, track)
   }
-  enqueueCapture(name, { ...result.props, ...mainOwnedProps })
+  enqueueCapture(name, captureProps)
   noteTelemetryEventQueued(name, result.props, now, storeRef)
   if (dashboardActive) {
     saveDashboardActiveDay(storeRef, settings, dashboardActive.surface, dashboardActive.day)
@@ -336,9 +334,13 @@ export function trackAppOpenedOnce(): void {
   if (appOpenedTrackedThisSession) {
     return
   }
-  // Repo count zero identifies the pre-repo cohort (onboarding-funnel-cohort-addendum.md).
-  appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit() })
-  flushPickerAccepts(Date.now(), storeRef, track)
+  withAppOpenedSigningProvider((signingProps) => {
+    if (!appOpenedTrackedThisSession) {
+      // Repo count zero identifies the pre-repo cohort (onboarding-funnel-cohort-addendum.md).
+      appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit(), ...signingProps })
+      flushPickerAccepts(Date.now(), storeRef, track)
+    }
+  })
 }
 
 export async function shutdownTelemetry(): Promise<void> {
