@@ -86,7 +86,8 @@ async function actionableApp(
     app.cancelled ||
     !(await hasSuccessfulMcpAppResult(
       app,
-      resource ? { sessionId, itemId, legacyRow: captured.legacyRow } : undefined
+      { sessionId, itemId, legacyRow: captured.legacyRow },
+      resource
     ))
   ) {
     throw new Error('App actions require a successful tool result.')
