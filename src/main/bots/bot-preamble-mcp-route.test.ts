@@ -1,4 +1,4 @@
-// An MCP server the bot is asked to use isn't blocked by a signed-out native connector (#69097).
+// A signed-out native connector must allow chosen MCP servers (#69097) and independently signed-in CLIs (#70473).
 import { describe, expect, it } from 'vitest'
 import { BOT_AGENTS } from '../../shared/bot-types'
 import { BOT_ORCA_CLI, botRulesSections } from './bot-preamble'
@@ -13,31 +13,35 @@ function bullet(text: string, needle: string): string {
   return lines[0]!
 }
 
-function expectMcpRoute(): void {
+function expectMcpAndCliRoutes(): void {
   for (const agent of BOT_AGENTS) {
     const { tools, rules, block } = botRulesSections(agent)
 
     expect(bullet(tools, OFFER)).toContain(
-      "isn't connected, unless it asks to use one of your MCP servers:"
+      "isn't connected, unless it asks to use one of your MCP servers or another independently signed-in CLI tool (or your owner set one as their preferred tool):"
     )
     expect(block).toContain(OFFER)
 
     const signIn = bullet(rules, 'never work around it')
     expect(signIn).toContain('never work around it and never ask for a token.')
     expect(signIn).toContain(
-      `Using one of your MCP servers (\`${BOT_ORCA_CLI} bot tools\`) when asked to is not working around it`
+      `Using one of your MCP servers (\`${BOT_ORCA_CLI} bot tools\`) or another independently signed-in CLI tool when asked to (or when your owner set it as their preferred tool) is not working around it: that call skips native setup`
     )
-    expect(signIn).toContain('you pass on its own sign-in error.')
+    expect(signIn).toContain(
+      'you pass on its own sign-in error without bypassing authentication or asking for a token.'
+    )
     expect(signIn).not.toContain('signed out here')
 
     const woken = bullet(rules, 'Never comment, review or post there')
-    expect(woken).toContain(`\`${BOT_ORCA_CLI} slack\` or an MCP server: that would answer twice`)
+    expect(woken).toContain(
+      `Never comment, review or post there with \`gh\`, \`${BOT_ORCA_CLI} linear\`, \`${BOT_ORCA_CLI} slack\`, an MCP server or another CLI tool: that would answer twice`
+    )
     expect(woken).toContain('Labels, assignees, status and other edits there are fine')
 
     const elsewhere = bullet(rules, 'Anywhere else, do the work')
     expect(elsewhere).toContain(`(\`${BOT_ORCA_CLI} slack\` is always you, the bot)`)
     expect(elsewhere).toContain(
-      'comment or message you write with `gh` or an MCP server for someone other than your owner'
+      'Only on a comment or message you write with `gh`, an MCP server or another CLI tool for someone other than your owner, end it with "asked by <name> via <Bot>"'
     )
     expect(elsewhere).toContain(`\`${BOT_ORCA_CLI} linear\` adds it itself`)
     expect(elsewhere).toContain(`\`${BOT_ORCA_CLI} slack\` never gets it`)
@@ -45,16 +49,16 @@ function expectMcpRoute(): void {
   }
 }
 
-describe('bot rules for an MCP server while a native connector is signed out', () => {
-  it('use it when asked, keep native setup and the waking place, and attribute it', () => {
-    expectMcpRoute()
+describe('MCP servers and independently signed-in CLI tools when a native connector is signed out', () => {
+  it('allows requested or preferred tools while preserving sign-in, reply and attribution rules', () => {
+    expectMcpAndCliRoutes()
   })
 
   describe('with team sharing on', () => {
     withTeamSharingOn()
 
-    it('say the same', () => {
-      expectMcpRoute()
+    it('applies the same MCP and CLI rules to shared bots', () => {
+      expectMcpAndCliRoutes()
     })
   })
 })
