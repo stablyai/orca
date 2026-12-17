@@ -56,12 +56,14 @@ export type WatchWorktreeRow = {
   agents: Array<z.infer<typeof agentRowSchema>>
 }
 
-export async function readWatchWorktrees(client: RpcClient): Promise<WatchWorktreeRow[]> {
+export type WatchWorktreeRead = { ok: boolean; rows: WatchWorktreeRow[] }
+
+export async function readWatchWorktrees(client: RpcClient): Promise<WatchWorktreeRead> {
   try {
     const reply = await worktreeCatalogRead.request(client, { limit: WORKTREE_PS_FULL_LIMIT })
     const catalog = worktreeCatalogRead.interpret(reply)
     if (!catalog.accepted || !Array.isArray(catalog.value.worktrees)) {
-      return []
+      return { ok: false, rows: [] }
     }
     const rows: WatchWorktreeRow[] = []
     for (const raw of catalog.value.worktrees) {
@@ -82,9 +84,9 @@ export async function readWatchWorktrees(client: RpcClient): Promise<WatchWorktr
         agents
       })
     }
-    return rows
+    return { ok: true, rows }
   } catch {
-    return []
+    return { ok: false, rows: [] }
   }
 }
 
