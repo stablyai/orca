@@ -7,6 +7,7 @@ import {
   incarnationFromHandle,
   incarnationFromIdentity,
   incarnationFromOwner,
+  pickNewerCandidate,
   sameObservedIncarnation,
   type ObservedIncarnation
 } from './daemon-incarnation-match'
@@ -110,23 +111,53 @@ export function observeDirectAuthenticatedLive(
   reviveObservedIncarnation(tracker, live)
 }
 
+function isPendingKey(tracker: DaemonDeathTracker, key: string): boolean {
+  return tracker.pending.some((item) => item.key === key)
+}
+
 export function retireProvenIncarnation(
   tracker: DaemonDeathTracker,
-  identity: DaemonPidOwner
+  identity: DaemonPidOwner,
+  supersededCandidates: readonly (ObservedIncarnation | null)[] = []
 ): void {
   const retired = incarnationFromOwner(identity)
   markKeyRetired(tracker, retired.key)
-  tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, retired))
-  const lastLive = tracker.lastObservedLive
-  if (
-    lastLive &&
-    (sameObservedIncarnation(lastLive, retired) ||
-      lastLive.startedAtMs === null ||
+  const remaining: ObservedIncarnation[] = []
+  for (const item of tracker.pending) {
+    if (sameObservedIncarnation(item, retired)) {
+      for (const key of item.supersededKeys ?? []) {
+        if (!isPendingKey(tracker, key)) {
+          markKeyRetired(tracker, key)
+        }
+      }
+      continue
+    }
+    remaining.push(item)
+  }
+  tracker.pending = remaining
+  for (const candidate of [tracker.lastObservedLive, ...supersededCandidates]) {
+    if (!candidate) {
+      continue
+    }
+    const isSameOrOlder =
+      sameObservedIncarnation(candidate, retired) ||
+      candidate.startedAtMs === null ||
       retired.startedAtMs === null ||
-      lastLive.startedAtMs <= retired.startedAtMs)
-  ) {
-    markKeyRetired(tracker, lastLive.key)
-    tracker.lastObservedLive = null
+      candidate.startedAtMs <= retired.startedAtMs
+    if (!isSameOrOlder) {
+      continue
+    }
+    if (candidate.key && !isPendingKey(tracker, candidate.key)) {
+      markKeyRetired(tracker, candidate.key)
+    }
+    for (const key of candidate.supersededKeys ?? []) {
+      if (!isPendingKey(tracker, key)) {
+        markKeyRetired(tracker, key)
+      }
+    }
+    if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, candidate)) {
+      tracker.lastObservedLive = null
+    }
   }
 }
 
@@ -136,13 +167,18 @@ export function retireAttributedIncumbents(
   candidates: readonly (ObservedIncarnation | null)[]
 ): void {
   for (const candidate of candidates) {
-    if (!candidate?.key) {
+    if (!candidate) {
       continue
     }
     if (tracker.pending.some((item) => sameObservedIncarnation(item, candidate))) {
       continue
     }
     markKeyRetired(tracker, candidate.key)
+    for (const key of candidate.supersededKeys ?? []) {
+      if (!isPendingKey(tracker, key)) {
+        markKeyRetired(tracker, key)
+      }
+    }
     if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, candidate)) {
       tracker.lastObservedLive = null
     }
@@ -161,39 +197,6 @@ function isRetiredOrPinnedStale(
     return true
   }
   return tracker.pending.some((item) => item.supersededKeys?.includes(candidate.key!) === true)
-}
-
-function pickNewerCandidate(
-  left: ObservedIncarnation,
-  right: ObservedIncarnation
-): ObservedIncarnation {
-  if (sameObservedIncarnation(left, right)) {
-    const supersededKeys = [
-      ...new Set([...(left.supersededKeys ?? []), ...(right.supersededKeys ?? [])])
-    ]
-    return {
-      key: left.key ?? right.key,
-      nonce: left.nonce ?? right.nonce,
-      pid: left.pid ?? right.pid,
-      startedAtMs: left.startedAtMs ?? right.startedAtMs,
-      identity: left.identity ?? right.identity,
-      adopted: left.adopted && right.adopted,
-      ...(supersededKeys.length > 0 ? { supersededKeys } : {})
-    }
-  }
-  const preferRight =
-    left.startedAtMs !== null && right.startedAtMs !== null
-      ? right.startedAtMs >= left.startedAtMs
-      : left.startedAtMs === null && (left.adopted || !left.nonce)
-  const [newer, older] = preferRight ? [right, left] : [left, right]
-  const supersededKeys = [
-    ...new Set([
-      ...(newer.supersededKeys ?? []),
-      ...(older.supersededKeys ?? []),
-      ...(older.key ? [older.key] : [])
-    ])
-  ]
-  return { ...newer, ...(supersededKeys.length > 0 ? { supersededKeys } : {}) }
 }
 
 export function selectActiveIncarnation(

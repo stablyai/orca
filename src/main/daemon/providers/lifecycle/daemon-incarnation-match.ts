@@ -80,3 +80,36 @@ export function sameObservedIncarnation(a: ObservedIncarnation, b: ObservedIncar
   }
   return a.key !== null && b.key !== null && a.key === b.key
 }
+
+export function pickNewerCandidate(
+  left: ObservedIncarnation,
+  right: ObservedIncarnation
+): ObservedIncarnation {
+  if (sameObservedIncarnation(left, right)) {
+    const supersededKeys = [
+      ...new Set([...(left.supersededKeys ?? []), ...(right.supersededKeys ?? [])])
+    ]
+    return {
+      key: left.key ?? right.key,
+      nonce: left.nonce ?? right.nonce,
+      pid: left.pid ?? right.pid,
+      startedAtMs: left.startedAtMs ?? right.startedAtMs,
+      identity: left.identity ?? right.identity,
+      adopted: left.adopted && right.adopted,
+      ...(supersededKeys.length > 0 ? { supersededKeys } : {})
+    }
+  }
+  const preferRight =
+    left.startedAtMs !== null && right.startedAtMs !== null
+      ? right.startedAtMs >= left.startedAtMs
+      : left.startedAtMs === null && (left.adopted || !left.nonce)
+  const [newer, older] = preferRight ? [right, left] : [left, right]
+  const supersededKeys = [
+    ...new Set([
+      ...(newer.supersededKeys ?? []),
+      ...(older.supersededKeys ?? []),
+      ...(older.key ? [older.key] : [])
+    ])
+  ]
+  return { ...newer, ...(supersededKeys.length > 0 ? { supersededKeys } : {}) }
+}

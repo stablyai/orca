@@ -136,15 +136,17 @@ export function createCurrentDaemonRespawnHandler(
 
       if (reason !== 'daemon_died') {
         const handleBefore = incarnationFromHandle(spawner.getHandle())
-        const liveBefore = handleBefore ?? tracker.lastObservedLive
+        const observedBefore = tracker.lastObservedLive
         const authBefore = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
+        const activeBefore = selectActiveIncarnation(handleBefore, authBefore, tracker)
+        const priorCandidates = [activeBefore, handleBefore, observedBefore, authBefore]
         let incumbentReplaced = false
         const onIncumbentReplaced = (incumbent: DaemonPidOwner | null): void => {
           incumbentReplaced = true
           if (incumbent) {
-            retireProvenIncarnation(tracker, incumbent)
+            retireProvenIncarnation(tracker, incumbent, priorCandidates)
           } else {
-            retireAttributedIncumbents(tracker, [liveBefore, authBefore])
+            retireAttributedIncumbents(tracker, priorCandidates)
           }
         }
         try {
@@ -155,8 +157,12 @@ export function createCurrentDaemonRespawnHandler(
             onIncumbentReplaced
           })
         } catch (error) {
-          if (!incumbentReplaced && liveBefore && !tracker.retiredKeys.has(liveBefore.key ?? '')) {
-            tracker.lastObservedLive = liveBefore
+          if (
+            !incumbentReplaced &&
+            activeBefore &&
+            !tracker.retiredKeys.has(activeBefore.key ?? '')
+          ) {
+            tracker.lastObservedLive = activeBefore
           }
           throw error
         }
@@ -172,7 +178,7 @@ export function createCurrentDaemonRespawnHandler(
         markPendingEligibleForFlush(tracker)
         flushOrDeferEligibleDeaths(tracker)
         if (nextInc) {
-          for (const prior of [liveBefore, authBefore]) {
+          for (const prior of priorCandidates) {
             if (prior?.key && !sameObservedIncarnation(prior, nextInc)) {
               markKeyRetired(tracker, prior.key)
             }

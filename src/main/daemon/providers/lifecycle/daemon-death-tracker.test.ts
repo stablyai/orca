@@ -303,42 +303,80 @@ describe('daemon death tracker recovery edge cases', () => {
         '[daemon] Daemon process died (pid 8203, code 14) — respawning'
       )
 
-      // Stale cached handle A + raw client-connect newer B (lastObservedLive): B's death must attribute to B once, not A+B!
-      trackMock.mockClear()
-      const idOld = id(8301, 1_000, 'raw-old-A')
-      const idNew = id(8302, 2_000, 'raw-new-B')
-      let rawFail = false
-      const rawSpawner = new DaemonSpawner({
-        runtimeDir: dir,
-        respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 10, windowMs: 60_000 }),
-        launcher: async () => {
-          if (rawFail) {
-            throw new Error('raw down')
+      // Stale cached handle A + raw client-connect newer B (lastObservedLive):
+      // 1) Intentional pre-stop failure preserves B (never overwrites with A);
+      // 2) Intentional attributed self-retirement OR proven stop of B + failed spawn retires BOTH B and superseded A;
+      // 3) Health-check proven kill of pending B + failed spawn retires superseded A too (0 died_respawn).
+      const runRawProbeScenario = async (
+        scenario:
+          | 'pre-stop-fail'
+          | 'self-retire-fail'
+          | 'proven-idle-stop-fail'
+          | 'health-kill-fail'
+      ) => {
+        trackMock.mockClear()
+        const idOld = id(8301, 1_000, `raw-old-${scenario}`)
+        const idNew = id(8302, 2_000, `raw-new-${scenario}`)
+        let phase: 'init' | 'action' | 'retry' = 'init'
+        const rawSpawner = new DaemonSpawner({
+          runtimeDir: dir,
+          respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 10, windowMs: 60_000 }),
+          launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+            if (phase === 'init') {
+              return {
+                launchNonce: idOld.launchNonce,
+                observedIdentity: idOld,
+                shutdown: async () => {}
+              }
+            }
+            if (phase === 'action') {
+              if (scenario === 'self-retire-fail') {
+                onIncumbentReplaced?.(null)
+              } else if (scenario === 'proven-idle-stop-fail' || scenario === 'health-kill-fail') {
+                onIncumbentReplaced?.(idNew)
+              }
+              throw new Error('raw launch failed')
+            }
+            throw new Error('raw retry failed')
           }
-          return {
-            launchNonce: idOld.launchNonce,
-            observedIdentity: idOld,
-            shutdown: async () => {}
-          }
-        }
-      })
-      const rawInfo = await rawSpawner.ensureRunning()
-      const rawAdapter = createCurrentDaemonAdapter(rawSpawner, rawInfo, dir, join(dir, 'history'))
-      vi.spyOn(rawAdapter['client'], 'getDaemonIdentity').mockReturnValue(idNew)
-      rawAdapter['client'].connectedListeners.eachIsolated((listener) => listener())
-      rawAdapter.dispose()
-      const childNew = new EventEmitter()
-      watchLaunchedDaemonExit(childNew, idNew)
-      childNew.emit('exit', 15, null)
-      warnSpy.mockClear()
-      rawFail = true
-      const rawRespawn = createCurrentDaemonRespawnHandler(rawSpawner, () => null)
-      await expect(rawRespawn('daemon_died')).rejects.toThrow('raw down')
-      await expect(rawRespawn('daemon_died')).rejects.toThrow('raw down')
+        })
+        const rawInfo = await rawSpawner.ensureRunning()
+        const rawAdapter = createCurrentDaemonAdapter(
+          rawSpawner,
+          rawInfo,
+          dir,
+          join(dir, 'history')
+        )
+        vi.spyOn(rawAdapter['client'], 'getDaemonIdentity').mockReturnValue(idNew)
+        rawAdapter['client'].connectedListeners.eachIsolated((listener) => listener())
+        rawAdapter.dispose()
+        const childOld = new EventEmitter()
+        watchLaunchedDaemonExit(childOld, idOld)
+        childOld.emit('exit', 91, null)
+        const childNew = new EventEmitter()
+        watchLaunchedDaemonExit(childNew, idNew)
+        childNew.emit('exit', 15, null)
+        warnSpy.mockClear()
+        phase = 'action'
+        const rawRespawn = createCurrentDaemonRespawnHandler(rawSpawner, () => idOld)
+        const triggerReason = scenario === 'health-kill-fail' ? 'daemon_died' : 'stale_bundle'
+        await expect(rawRespawn(triggerReason)).rejects.toThrow('raw launch failed')
+        phase = 'retry'
+        await expect(rawRespawn('daemon_died')).rejects.toThrow('raw retry failed')
+        await expect(rawRespawn('daemon_died')).rejects.toThrow('raw retry failed')
+      }
+
+      await runRawProbeScenario('pre-stop-fail')
       expect(trackMock).toHaveBeenCalledTimes(1)
       expect(warnSpy).toHaveBeenCalledWith(
         '[daemon] Daemon process died (pid 8302, code 15) — respawning'
       )
+      await runRawProbeScenario('self-retire-fail')
+      expect(trackMock).not.toHaveBeenCalled()
+      await runRawProbeScenario('proven-idle-stop-fail')
+      expect(trackMock).not.toHaveBeenCalled()
+      await runRawProbeScenario('health-kill-fail')
+      expect(trackMock).not.toHaveBeenCalled()
 
       // Queued recovery and in-flight shutdown rejection must BOTH emit 0 died_respawn with no host fence active.
       trackMock.mockClear()
