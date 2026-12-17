@@ -2,24 +2,24 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 
 // Scan only the active shell family; mixing files lets unused config override the real startup value.
-const ZSH_ENV_FILE = '.zshenv'
-const ZSH_AFTER_ENV_FILES = ['.zprofile', '.zshrc', '.zlogin']
+export const ZSH_ENV_FILE = '.zshenv'
+export const ZSH_AFTER_ENV_FILES = ['.zprofile', '.zshrc', '.zlogin']
 // Orca login Bash sources the first available login file and does not force .bashrc.
-const BASH_LOGIN_FILES = ['.bash_profile', '.bash_login', '.profile']
+export const BASH_LOGIN_FILES = ['.bash_profile', '.bash_login', '.profile']
 // fish reads sorted conf.d snippets before config.fish for login and non-login shells.
-const FISH_SNIPPET_DIR = 'conf.d'
-const FISH_SNIPPET_SUFFIX = '.fish'
-const FISH_CONFIG_FILE = 'config.fish'
+export const FISH_SNIPPET_DIR = 'conf.d'
+export const FISH_SNIPPET_SUFFIX = '.fish'
+export const FISH_CONFIG_FILE = 'config.fish'
 
 // `parameter` also reads unexported assignments, which zsh still uses for its own startup (ZDOTDIR).
-type StartupFileSyntax = 'export' | 'parameter' | 'fish-set'
+export type StartupFileSyntax = 'export' | 'parameter' | 'fish-set'
 
 type ShellStartupFiles = {
   paths: readonly string[]
   syntax: StartupFileSyntax
 }
 
-function parseAssignedValue(
+export function parseAssignedValue(
   content: string,
   name: string,
   home: string,
@@ -41,9 +41,12 @@ function parseAssignedValue(
       continue
     }
     // Strip only unquoted trailing comments before unquoting the value.
-    const value = stripTrailingComment(match[2])
+    const uncommented = stripTrailingComment(match[2])
+    const leading = syntax === 'fish-set' ? undefined : leadingShellWord(uncommented)
+    const value = leading?.word ?? uncommented
+    const prefixesCommand = leading !== undefined && /^[ \t]+[^ \t;&|]/.test(leading.rest)
     // Why: a bare `NAME=a b` runs `b` with NAME set for that command only; it never sets the shell parameter.
-    if (syntax === 'parameter' && !match[1] && !isSingleShellWord(value)) {
+    if (syntax === 'parameter' && !match[1] && (prefixesCommand || !isSingleShellWord(value))) {
       continue
     }
     const defaultWord = syntax === 'fish-set' ? undefined : selfDefault.exec(value)?.[2]
@@ -142,6 +145,36 @@ const SHELL_WORD_SEGMENT = /'[^']*'|"[^"\\]*"|[^'"\s\\]+/gy
 
 function isSingleShellWord(value: string): boolean {
   return (value.match(SHELL_WORD_SEGMENT) ?? []).join('') === value
+}
+
+function countChar(text: string, char: string): number {
+  return text.split(char).length - 1
+}
+
+/**
+ * An assigned value ends at an unquoted blank (space/tab) or control operator (`;` `&` `|`):
+ * `export A=x;`, `A=x;` and `export A=x B=y` all set A to `x`. Returns the word and the text after
+ * it, or undefined where that can't be read simply (escapes, an open quote, a `${...}` split by a
+ * space) so the caller keeps the whole value as before.
+ */
+function leadingShellWord(value: string): { word: string; rest: string } | undefined {
+  const segment = /'[^']*'|"[^"\\]*"|[^'" \t\\;&|]+/y
+  let end = 0
+  while (segment.exec(value) !== null) {
+    end = segment.lastIndex
+  }
+  const word = value.slice(0, end)
+  const rest = value.slice(end)
+  if (
+    word === '' ||
+    !/^[ \t;&|]/.test(rest) ||
+    countChar(word, '{') !== countChar(word, '}') ||
+    countChar(word, '(') !== countChar(word, ')') ||
+    countChar(word, '`') % 2 === 1
+  ) {
+    return undefined
+  }
+  return { word, rest }
 }
 
 function expandShellWord(value: string, home: string): string {

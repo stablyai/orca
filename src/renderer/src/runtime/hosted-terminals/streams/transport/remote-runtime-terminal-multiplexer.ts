@@ -102,8 +102,8 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
 
     const stream: RemoteRuntimeMultiplexedTerminal = {
       streamId,
-      sendInput: (text, inputSeq) =>
-        this.isRegisteredStream(state) && this.sendInput(state, text, inputSeq),
+      sendInput: (text, inputSeq, queryReply) =>
+        this.isRegisteredStream(state) && this.sendInput(state, text, inputSeq, queryReply),
       acknowledgesInput: () => this.isRegisteredStream(state) && state.supportsInputAck,
       inputLedgerId: () => (this.isRegisteredStream(state) ? state.inputLedgerId : null),
       resize: (cols, rows) =>
@@ -174,7 +174,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
             ...(args.reportsPaneVisibility ? { paneVisibility: 1 } : {}),
             writeUnavailable: 1,
             ...(args.client.type === 'desktop'
-              ? { desktopViewportClaims: 1, endpointLossNotice: 1 }
+              ? { desktopViewportClaims: 1, endpointLossNotice: 1, inputQueryReplyFlag: 1 }
               : {}),
             ...(args.inputSessionId ? { inputAck: 1 } : {}),
             ...(args.outputCadence ? { outputCadence: 1 } : {})
