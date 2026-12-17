@@ -50,7 +50,7 @@
 1 src/renderer/src/components/bots/BotPanelHeader.tsx:wildcard
 1 src/renderer/src/components/bots/BotRowActivityLine.tsx:wildcard
 1 src/renderer/src/components/bots/BotSidebarEntry.tsx:wildcard
-2 src/renderer/src/components/bots/SidebarBotsSection.tsx:wildcard
+1 src/renderer/src/components/bots/SidebarBotsSectionContent.tsx:wildcard
 3 src/renderer/src/components/bots/WorkerActivityRow.tsx:wildcard
 1 src/renderer/src/components/bots/avatar-generation-capability-store.ts:wildcard
 1 src/renderer/src/components/bots/bot-automation-open.ts:wildcard
@@ -209,7 +209,6 @@
 1 src/renderer/src/components/plugins/page/PluginContributionActionPanel.tsx:wildcard
 1 src/renderer/src/components/plugins/page/PluginContributionActionSyntax.tsx:wildcard
 1 src/renderer/src/components/plugins/review/PluginInstallConsent.tsx:wildcard
-1 src/renderer/src/components/ports/WorkspacePortScanner.tsx:wildcard
 1 src/renderer/src/components/provider-accounts/account-switch/AccountSwitchSessionTree.tsx:wildcard
 1 src/renderer/src/components/provider-accounts/use-provider-host-scope.ts:wildcard
 1 src/renderer/src/components/pull-request-page/actions/pull-request-state-actions.ts:wildcard
@@ -334,7 +333,6 @@
 1 src/renderer/src/components/sidebar/hidden-projects/HiddenProjectsSectionSurface.tsx:wildcard
 2 src/renderer/src/components/sidebar/host-lifecycle/HostRemoveDialogSurface.tsx:wildcard
 4 src/renderer/src/components/sidebar/index.tsx:wildcard
-1 src/renderer/src/components/sidebar/sidebar-activity-body.tsx:wildcard
 1 src/renderer/src/components/sidebar/sidebar-reveal-target-state.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/WorktreeRemoveParentMenuItem.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/use-worktree-menu-data.ts:wildcard
@@ -375,20 +373,17 @@
 1 src/renderer/src/components/sidebar/worktree-list/listing/manual-sort-switch-toast.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-agent-send-target.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-empty-project-placeholders.ts:wildcard
-1 src/renderer/src/components/sidebar/worktree-list/listing/use-filters.ts:wildcard
 2 src/renderer/src/components/sidebar/worktree-list/listing/use-folder-path-statuses.ts:wildcard
 2 src/renderer/src/components/sidebar/worktree-list/listing/use-section-rows.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-sort-order.ts:wildcard
 4 src/renderer/src/components/sidebar/worktree-list/listing/use-visible-worktrees.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-window-list-model.ts:wildcard
-1 src/renderer/src/components/sidebar/worktree-list/navigation/WorktreeListShortcutKeyboard.tsx:wildcard
-1 src/renderer/src/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/rows/HostSectionHeaderMenuBody.tsx:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/rows/ProjectWindowMarkerRow.tsx:wildcard
 4 src/renderer/src/components/sidebar/worktree-list/rows/RepoScanUnavailableIndicator.tsx:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/rows/lineage-guides-fixture-preview.tsx:wildcard
 2 src/renderer/src/components/sidebar/worktree-list/rows/use-project-group-dialogs.ts:wildcard
-2 src/renderer/src/components/sidebar/worktree-list/viewport/VirtualizedWorktreeViewport.tsx:wildcard
+1 src/renderer/src/components/sidebar/worktree-list/viewport/VirtualizedWorktreeViewport.tsx:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/viewport/use-project-header-host-contexts.ts:wildcard
 2 src/renderer/src/components/skills/installation/SkillBundleInstallFlow.tsx:wildcard
 2 src/renderer/src/components/skills/installation/SkillInstallDialog.tsx:wildcard

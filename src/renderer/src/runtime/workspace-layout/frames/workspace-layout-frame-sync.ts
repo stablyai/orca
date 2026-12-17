@@ -183,6 +183,7 @@ export function openWorkspaceLayoutFrameSync(
     applyFlushWithHeldDragEnds(heldDrags, () => {
       show({ ...rekeyed, ...restoredDrag, ...patch, ...treePatch, ...paneStarts }, builtKeys, base)
     })
+    source.onFlushed?.(builtKeys)
     const layoutsAfterFlush = store.getState().terminalLayoutsByTabId
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
