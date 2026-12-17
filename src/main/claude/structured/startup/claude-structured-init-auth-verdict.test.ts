@@ -103,6 +103,15 @@ describe('Claude’s no-login answer', () => {
     expect(final.retry).toBe('never')
     expect(final.fact.kind).toBe('notSignedIn')
   })
+
+  it('keeps a no-login answer a failure when only a settings API key is present', async () => {
+    const verdict = await startVerdict(
+      { account: { tokenSource: 'none' } },
+      { settings: { effective: { env: { ANTHROPIC_API_KEY: 'sk-ant-test' } } } }
+    )
+    expect(verdict).toBeInstanceOf(AgentSessionStartFailure)
+    expect(verdict).toMatchObject({ replayOnce: 'claude-no-login' })
+  })
 })
 
 describe('Claude sending a credential in its custom headers', () => {

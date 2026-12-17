@@ -187,10 +187,17 @@ export async function verifyClaudeStartupAuth(input: {
   const settings = await input.readSettings()
   const { customBaseUrl, bedrockEnv, vertexEnv, foundryEnv } = input.launchExternalAuth ?? {}
   // A gateway or non-first-party provider takes no first-party login, so the init answer is not a sign-out.
+  // Settings API and token keys are not endpoint evidence without a resolved key source.
+  const endpointSettings = {
+    ...claudeSettingsExternalAuthSnapshot(settings),
+    apiKeyEnv: false,
+    authTokenEnv: false,
+    oauthTokenEnv: false
+  }
   const reachesCustomEndpoint = claudeUsesExternalAuth({
     launch: { customBaseUrl, bedrockEnv, vertexEnv, foundryEnv },
     initialization: input.result,
-    settings
+    settingsSnapshot: endpointSettings
   })
   if (
     !reachesCustomEndpoint &&
