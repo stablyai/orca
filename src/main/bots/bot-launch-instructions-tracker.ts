@@ -10,7 +10,7 @@ import { botTurnFingerprint } from './bot-turn-memory-update'
 
 type LaunchedSoulState = {
   botId: string
-  fingerprint: string
+  fingerprint: string | null
   eachStart: boolean
   delivered: boolean
 }
@@ -33,36 +33,61 @@ export function createBotLaunchInstructionsTracker(
       eachStart: boolean,
       options?: {
         readOnly?: boolean
-        deferCommit?: (commit: () => void) => void
+        deferCommit?: (commit: (fresh: boolean) => void) => void
       }
     ): Promise<string | null> => {
       const bot = botOfRecord(record)
       let pendingState: LaunchedSoulState | null = null
-      const bufferedTurnContextCalls: (() => void)[] = []
+      let pendingRecordedSoul: string | null = null
+      const bufferedTurnContextCalls: ((fresh: boolean, restoreTurnContext: boolean) => void)[] = []
       const base = await botSessionInstructions(
         options?.readOnly
           ? { launched: () => {}, linkedSkillsLaunched: () => {} }
           : {
               ...turnContext,
-              launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed) => {
+              launched: (
+                sessionId,
+                botId,
+                folder,
+                files,
+                delivered,
+                orcaRules,
+                resumed,
+                recordedKeys
+              ) => {
                 pendingState = {
                   botId,
                   fingerprint: botTurnFingerprint(files.soul),
                   eachStart,
                   delivered
                 }
+                pendingRecordedSoul = recordedKeys?.soul ?? null
                 if (options?.deferCommit) {
-                  bufferedTurnContextCalls.push(() =>
-                    turnContext.launched(
-                      sessionId,
-                      botId,
-                      folder,
-                      files,
-                      delivered,
-                      orcaRules,
-                      resumed
-                    )
-                  )
+                  bufferedTurnContextCalls.push((fresh, restoreTurnContext) => {
+                    if (fresh) {
+                      turnContext.launched(
+                        sessionId,
+                        botId,
+                        folder,
+                        files,
+                        delivered,
+                        orcaRules,
+                        resumed,
+                        recordedKeys
+                      )
+                    } else if (restoreTurnContext) {
+                      turnContext.launched(
+                        sessionId,
+                        botId,
+                        folder,
+                        files,
+                        false,
+                        { ...orcaRules, delivered: false, rebuilt: false },
+                        true,
+                        recordedKeys
+                      )
+                    }
+                  })
                 } else {
                   turnContext.launched(
                     sessionId,
@@ -71,15 +96,20 @@ export function createBotLaunchInstructionsTracker(
                     files,
                     delivered,
                     orcaRules,
-                    resumed
+                    resumed,
+                    recordedKeys
                   )
                 }
               },
               linkedSkillsLaunched: (sessionId, nextLinkedSkills, delivered) => {
                 if (options?.deferCommit) {
-                  bufferedTurnContextCalls.push(() =>
-                    turnContext.linkedSkillsLaunched(sessionId, nextLinkedSkills, delivered)
-                  )
+                  bufferedTurnContextCalls.push((fresh, restoreTurnContext) => {
+                    if (fresh) {
+                      turnContext.linkedSkillsLaunched(sessionId, nextLinkedSkills, delivered)
+                    } else if (restoreTurnContext) {
+                      turnContext.linkedSkillsLaunched(sessionId, nextLinkedSkills, false)
+                    }
+                  })
                 } else {
                   turnContext.linkedSkillsLaunched(sessionId, nextLinkedSkills, delivered)
                 }
@@ -92,20 +122,34 @@ export function createBotLaunchInstructionsTracker(
         homeFs
       )
       if (!options?.readOnly) {
-        const commit = () => {
+        const commit = (fresh: boolean) => {
+          const restoreTurnContext = !fresh && !turnContext.launchedInstructions?.(record.sessionId)
           for (const flush of bufferedTurnContextCalls) {
-            flush()
+            flush(fresh, restoreTurnContext)
           }
-          if (pendingState) {
-            launchedSoul.set(record.sessionId, pendingState)
-          } else {
-            launchedSoul.delete(record.sessionId)
+          if (fresh) {
+            if (pendingState) {
+              launchedSoul.set(record.sessionId, pendingState)
+            } else {
+              launchedSoul.delete(record.sessionId)
+            }
+          } else if (
+            !launchedSoul.has(record.sessionId) &&
+            pendingState?.eachStart &&
+            pendingState.delivered
+          ) {
+            launchedSoul.set(record.sessionId, {
+              botId: pendingState.botId,
+              fingerprint: pendingRecordedSoul,
+              eachStart: true,
+              delivered: true
+            })
           }
         }
         if (options?.deferCommit) {
           options.deferCommit(commit)
         } else {
-          commit()
+          commit(true)
         }
       }
       return appendBotBoundProjectInstructions(base, bot, store())

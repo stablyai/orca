@@ -167,12 +167,12 @@ async function composedPart<L>(
   StructuredAgentLaunchPart<L> & {
     cwd: string
     explicitLaunchEnv: Record<string, string>
-    commitInstructions?: () => void
+    commitInstructions?: (fresh: boolean) => void
   }
 > {
   const { identity, permissionMode, spawnToken, start } = input
   const read = spawnToken === undefined
-  let commitInstructions: (() => void) | undefined
+  let commitInstructions: ((fresh: boolean) => void) | undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
@@ -317,45 +317,38 @@ export function structuredAgentLaunchSources(
   context: Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'environment'>
 ): StructuredAgentLaunchSources {
   const { deps } = context
-  return {
+  const sources: StructuredAgentLaunchSources = {
     store: context.store,
     resolveWorkspacePath: deps.resolveWorkspacePath,
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
-    ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
-    ...(deps.resolveSessionEnv ? { resolveSessionEnv: deps.resolveSessionEnv } : {}),
-    ...(deps.prepareSelectedCodexHomeForChat
-      ? { prepareSelectedCodexHomeForChat: deps.prepareSelectedCodexHomeForChat }
-      : {}),
-    logger: deps.logger,
-    ...(deps.resolveAgentCommandSettings
-      ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
-      : {}),
-    ...(deps.resolveSessionInstructions
-      ? { resolveInstructions: deps.resolveSessionInstructions }
-      : {}),
-    ...(deps.readOnlySession ? { readOnlySession: deps.readOnlySession } : {}),
-    ...(deps.resolveSessionToolServers
-      ? { resolveToolServers: deps.resolveSessionToolServers }
-      : {}),
-    ...(deps.prepareSessionLaunch ? { prepareLaunch: deps.prepareSessionLaunch } : {}),
-    ...(deps.resolveSessionLinkedSkills
-      ? { resolveLinkedSkills: deps.resolveSessionLinkedSkills }
-      : {}),
-    ...(deps.resolveSessionOwnSkills ? { resolveOwnSkills: deps.resolveSessionOwnSkills } : {}),
-    ...(deps.reportSessionLinkedSkills
-      ? { reportLinkedSkills: deps.reportSessionLinkedSkills }
-      : {}),
-    // Wired by the real hosts only, so a test runtime never loads the bundled skill.
-    ...(deps.nativeChatVisuals
-      ? {
-          prepareVisuals: createNativeChatVisualsDelivery({
-            stateDirectory: deps.stateDirectory,
-            logger: deps.logger,
-            isEnabled: deps.nativeChatVisuals.isEnabled
-          })
-        }
-      : {})
+    logger: deps.logger
   }
+  for (const [key, value] of Object.entries({
+    resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv,
+    resolveSessionEnv: deps.resolveSessionEnv,
+    prepareSelectedCodexHomeForChat: deps.prepareSelectedCodexHomeForChat,
+    resolveCommandSettings: deps.resolveAgentCommandSettings,
+    resolveInstructions: deps.resolveSessionInstructions,
+    readOnlySession: deps.readOnlySession,
+    resolveToolServers: deps.resolveSessionToolServers,
+    prepareLaunch: deps.prepareSessionLaunch,
+    resolveLinkedSkills: deps.resolveSessionLinkedSkills,
+    resolveOwnSkills: deps.resolveSessionOwnSkills,
+    reportLinkedSkills: deps.reportSessionLinkedSkills,
+    // Wired by the real hosts only, so a test runtime never loads the bundled skill.
+    prepareVisuals: deps.nativeChatVisuals
+      ? createNativeChatVisualsDelivery({
+          stateDirectory: deps.stateDirectory,
+          logger: deps.logger,
+          isEnabled: deps.nativeChatVisuals.isEnabled
+        })
+      : undefined
+  } satisfies Partial<StructuredAgentLaunchSources>)) {
+    if (value !== undefined) {
+      Reflect.set(sources, key, value)
+    }
+  }
+  return sources
 }

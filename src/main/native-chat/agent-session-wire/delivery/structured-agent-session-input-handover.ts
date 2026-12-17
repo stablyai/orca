@@ -190,7 +190,7 @@ export async function beginStructuredAgentSessionInputHandover(
               if (!acquire) {
                 return null
               }
-              await (deps.stopPermissionTransitionChild
+              await (reason !== 'tools' && deps.stopPermissionTransitionChild
                 ? deps.stopPermissionTransitionChild(sessionId)
                 : deps.retireOutgrownChild(sessionId, next.clientMessageId))
               signal?.throwIfAborted()

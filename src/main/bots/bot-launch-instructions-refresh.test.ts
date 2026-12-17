@@ -20,6 +20,7 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { StructuredAgentSessionInputNotAdmitted } from '../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { HOST_TEST_SESSION as SESSION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { retireOutgrownStructuredAgentSessionChild } from '../native-chat/agent-session-wire/recovery/structured-agent-session-outgrown-child'
@@ -27,10 +28,12 @@ import { createStructuredAgentSessionLogger } from '../native-chat/agent-session
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { structuredWorkerOwesWork } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import type * as botHomeModule from './bot-home'
-import { botHomeFolder } from './bot-home'
+import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { createBotLaunchInstructionsTracker } from './bot-launch-instructions-tracker'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
 import { createBotMemoryRecord } from './bot-memory-record'
+import { createBotTurnContext } from './bot-turn-context'
+import { botTurnFingerprint } from './bot-turn-memory-update'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 
 vi.mock('./bot-home', async () => {
@@ -515,6 +518,8 @@ describe('Pi-reattach launch-instructions regressions', () => {
     const turnContextStub = {
       launched: launchedSpy,
       linkedSkillsLaunched: linkedSkillsLaunchedSpy,
+      launchedInstructions: () =>
+        launchedSpy.mock.calls.length > 0 ? { key: 'k', rebuilt: true } : null,
       userTurn: async () => '',
       assistantTurn: async () => {}
     }
@@ -627,8 +632,25 @@ describe('Pi-reattach launch-instructions regressions', () => {
       soul: 'SOUL A',
       keptLaunchOutgrown: async (_id, outdated) => {
         outdatedCalls.push(outdated)
-        return keptResult
+        return outdated ? keptResult : undefined
       }
+    })
+
+    const admittedFences: number[] = []
+    ctx.rig.dispatch.mockImplementation(async (input) => {
+      const admission = await input.admitFreshInput?.(
+        () => ({ kind: 'sent', response: Promise.resolve() }),
+        input.signal,
+        'fresh'
+      )
+      if (admission && admission.kind !== 'sent') {
+        throw new StructuredAgentSessionInputNotAdmitted(
+          undefined,
+          admission.kind === 'acquire' ? admission.reason : 'permission'
+        )
+      }
+      admittedFences.push(input.fence)
+      return { state: 'admitted' as const }
     })
 
     // Warm up on SOUL A.
@@ -645,23 +667,224 @@ describe('Pi-reattach launch-instructions regressions', () => {
     expect(outdatedCalls).toContain(true)
     expect(ctx.warnLogs.some((entry) => entry.context?.reason === 'instructions')).toBe(false)
 
-    // Replay still pending ('pending' -> also blocks).
+    // Replay still pending ('pending' -> holds send without dispatching to stale child or starting 2nd child).
     keptResult = 'pending'
     outdatedCalls.length = 0
-    const t3 = await ctx.rig.workingSend()
-    await ctx.rig.settleAccepted(t3, 'ack while pending')
+    const admittedBeforePending = admittedFences.length
+    const pending = ctx.rig.send('hold while pending')
+    await pending.result
+    await vi.waitFor(() => expect(outdatedCalls).toContain(true))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(admittedFences).toHaveLength(admittedBeforePending)
     expect(ctx.startCount()).toBe(1)
-    expect(outdatedCalls).toContain(true)
     expect(ctx.warnLogs.some((entry) => entry.context?.reason === 'instructions')).toBe(false)
 
-    // Once replay is acknowledged, the next eligible turn retires with reason 'instructions' and relaunches with SOUL B.
+    // Once replay is acknowledged, the held send unblocks, retires with reason 'instructions', and relaunches with SOUL B.
     keptResult = undefined
-    outdatedCalls.length = 0
-    const t4 = await ctx.rig.workingSend()
-    await ctx.rig.settleAccepted(t4, 'ack after acked')
+    await vi.waitFor(
+      async () => {
+        if (
+          ctx.rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting'
+        ) {
+          ctx.rig.proveOpen()
+        }
+        expect(admittedFences).toHaveLength(admittedBeforePending + 1)
+      },
+      { timeout: 4_000 }
+    )
+    await ctx.rig.settleAccepted(pending.id, 'ack after pending cleared')
     expect(ctx.startCount()).toBe(2)
     expect(ctx.launchedPrompts[1]).toContain('SOUL B')
-    expect(outdatedCalls).toContain(true)
     expect(ctx.warnLogs.some((entry) => entry.context?.reason === 'instructions')).toBe(true)
+  })
+
+  const setupTrackerFixture = async (agent: 'codex' | 'claude', soul: string, memory: string) => {
+    const homeDir = await mkdtemp(join(tmpdir(), 'orca-soul-tracker-'))
+    tempDirs.push(homeDir)
+    await writeFile(join(homeDir, 'SOUL.md'), soul, 'utf8')
+    await writeFile(join(homeDir, 'MEMORY.md'), memory, 'utf8')
+    const bot = makeSyntheticBot(`b-${agent}`, agent)
+    mockedBotHomeFolder.mockImplementation(() => homeDir)
+    const makeTracker = () => {
+      const turnContext = createBotTurnContext(localBotHomeFilesystem)
+      const tracker = createBotLaunchInstructionsTracker(
+        () => bot,
+        (botId) => (botId === bot.id ? bot : undefined),
+        () => ({}),
+        turnContext
+      )
+      return { turnContext, tracker }
+    }
+    const makeRecord = (
+      handleChain: unknown[],
+      botContextKeys?: { soul?: string; memory?: string }
+    ) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the record fields read by resolveSessionInstructions.
+      ({
+        sessionId: SESSION,
+        provider: agent === 'claude' ? 'claude' : 'pi',
+        accountHome: agentSessionAccountHome(
+          agent === 'claude' ? CLAUDE_STRUCTURED_AGENT : PI_RPC_AGENT,
+          homeDir
+        ),
+        location: {
+          executionHostId: 'local',
+          workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+          workspaceKind: 'folder',
+          wslDistro: null
+        },
+        providerHandleChain: handleChain,
+        ...(botContextKeys ? { botContextKeys } : {})
+      }) as unknown as AgentSessionRecord
+    return { homeDir, makeTracker, makeRecord }
+  }
+
+  it('9. forwards recordedKeys (8th arg) through both deferred and immediate turnContext.launched paths', async () => {
+    const { homeDir, makeTracker, makeRecord } = await setupTrackerFixture(
+      'claude',
+      'SOUL A',
+      'MEMORY A'
+    )
+    const keys = { soul: botTurnFingerprint('SOUL A'), memory: botTurnFingerprint('MEMORY A') }
+    const resumedRecord = makeRecord([{}], keys)
+
+    // 9a. Immediate path (no deferCommit).
+    const immediate = makeTracker()
+    await immediate.tracker.resolveSessionInstructions(resumedRecord, homeDir, null, false)
+    const immediatePlan = await immediate.turnContext.plan(
+      SESSION,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal message stub for plan().
+      { itemId: 'm1', origin: 'user' } as never,
+      undefined
+    )
+    expect(immediatePlan?.text ?? '').not.toContain('SOUL A')
+    expect(immediatePlan?.text ?? '').not.toContain('MEMORY A')
+
+    // 9b. Deferred path (deferCommit + commit(true)).
+    const deferred = makeTracker()
+    let commit: ((fresh: boolean) => void) | undefined
+    await deferred.tracker.resolveSessionInstructions(resumedRecord, homeDir, null, false, {
+      deferCommit: (c) => {
+        commit = c
+      }
+    })
+    commit?.(true)
+    const deferredPlan = await deferred.turnContext.plan(
+      SESSION,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal message stub for plan().
+      { itemId: 'm2', origin: 'user' } as never,
+      undefined
+    )
+    expect(deferredPlan?.text ?? '').not.toContain('SOUL A')
+    expect(deferredPlan?.text ?? '').not.toContain('MEMORY A')
+  })
+
+  it('10. post-restart kept reattach restores turnContext (rebuilt=false) and seeds launchedSoul from recordedKeys', async () => {
+    const { homeDir, makeTracker, makeRecord } = await setupTrackerFixture(
+      'codex',
+      'SOUL A',
+      'MEMORY A'
+    )
+
+    // 10a. Unchanged SOUL.md with recordedKeys -> restored turnContext, rebuilt=false, no spurious restart.
+    const a = makeTracker()
+    let commitA: ((fresh: boolean) => void) | undefined
+    await a.tracker.resolveSessionInstructions(
+      makeRecord([{}], {
+        soul: botTurnFingerprint('SOUL A'),
+        memory: botTurnFingerprint('MEMORY A')
+      }),
+      homeDir,
+      null,
+      true,
+      {
+        deferCommit: (c) => {
+          commitA = c
+        }
+      }
+    )
+    commitA?.(false)
+    expect(a.turnContext.launchedInstructions?.(SESSION)).toMatchObject({ rebuilt: false })
+    expect(await a.tracker.launchInstructionsChanged(SESSION)).toBe(false)
+
+    // Subsequent MEMORY.md edit still delivers a turn update on the kept child.
+    await writeFile(join(homeDir, 'MEMORY.md'), 'MEMORY B', 'utf8')
+    const memPlan = await a.turnContext.plan(
+      SESSION,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal message stub for plan().
+      { itemId: 'm-mem', origin: 'user' } as never,
+      undefined
+    )
+    expect(memPlan?.text).toContain('MEMORY B')
+
+    // Subsequent SOUL.md edit is detected on the kept child.
+    await writeFile(join(homeDir, 'SOUL.md'), 'SOUL B', 'utf8')
+    expect(await a.tracker.launchInstructionsChanged(SESSION)).toBe(true)
+
+    // 10b. Missing recordedKeys?.soul (legacy session) -> schedules one refresh without looping after fresh commit.
+    const b = makeTracker()
+    let commitB: ((fresh: boolean) => void) | undefined
+    await b.tracker.resolveSessionInstructions(makeRecord([{}]), homeDir, null, true, {
+      deferCommit: (c) => {
+        commitB = c
+      }
+    })
+    commitB?.(false)
+    expect(await b.tracker.launchInstructionsChanged(SESSION)).toBe(true)
+
+    let commitFresh: ((fresh: boolean) => void) | undefined
+    await b.tracker.resolveSessionInstructions(makeRecord([{}]), homeDir, null, true, {
+      deferCommit: (c) => {
+        commitFresh = c
+      }
+    })
+    commitFresh?.(true)
+    expect(await b.tracker.launchInstructionsChanged(SESSION)).toBe(false)
+  })
+
+  it('11. non-restart kept reattach preserves existing in-memory turnContext and launchedSoul baseline', async () => {
+    const { homeDir, makeTracker, makeRecord } = await setupTrackerFixture(
+      'codex',
+      'SOUL A',
+      'MEMORY A'
+    )
+    const { turnContext, tracker } = makeTracker()
+    const record = makeRecord([])
+
+    let commit1: ((fresh: boolean) => void) | undefined
+    await tracker.resolveSessionInstructions(record, homeDir, null, true, {
+      deferCommit: (c) => {
+        commit1 = c
+      }
+    })
+    commit1?.(true)
+    expect(turnContext.launchedInstructions?.(SESSION)).toMatchObject({
+      rebuilt: true,
+      botContextKeys: {
+        soul: botTurnFingerprint('SOUL A'),
+        memory: botTurnFingerprint('MEMORY A')
+      }
+    })
+
+    // Edit SOUL.md and MEMORY.md, then simulate non-restart kept reattach (fresh = false).
+    await writeFile(join(homeDir, 'SOUL.md'), 'SOUL B', 'utf8')
+    await writeFile(join(homeDir, 'MEMORY.md'), 'MEMORY B', 'utf8')
+    let commit2: ((fresh: boolean) => void) | undefined
+    await tracker.resolveSessionInstructions(record, homeDir, null, true, {
+      deferCommit: (c) => {
+        commit2 = c
+      }
+    })
+    commit2?.(false)
+
+    // In-memory baseline A and turnContext must remain untouched.
+    expect(await tracker.launchInstructionsChanged(SESSION)).toBe(true)
+    expect(turnContext.launchedInstructions?.(SESSION)).toMatchObject({
+      rebuilt: true,
+      botContextKeys: {
+        soul: botTurnFingerprint('SOUL A'),
+        memory: botTurnFingerprint('MEMORY A')
+      }
+    })
   })
 })

@@ -96,7 +96,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     eachStart: boolean,
     options?: {
       readOnly?: boolean
-      deferCommit?: (commit: () => void) => void
+      deferCommit?: (commit: (fresh: boolean) => void) => void
     }
   ) => Promise<string | null>
   /** See `StructuredAgentLaunchSources.readOnlySession`. */

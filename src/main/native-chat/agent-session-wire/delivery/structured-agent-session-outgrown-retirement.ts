@@ -2,6 +2,7 @@
 
 import {
   launchToolsRefreshDue,
+  type LaunchToolsRefresh,
   type StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -134,21 +135,28 @@ function createLaunchInstructionsRefreshDue(
   >,
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
   owesWork: (sessionId: string, continuingId: string) => Promise<boolean>
-): ((sessionId: string, continuingId: string) => Promise<boolean>) | undefined {
+): ((sessionId: string, continuingId: string) => Promise<LaunchToolsRefresh>) | undefined {
   if (!deps.launchInstructionsChanged) {
     return undefined
   }
   return async (sessionId, continuingId) => {
     const child = sessions.get(sessionId)?.child
     if (!child || child.phase !== 'ready' || child.close) {
-      return false
+      return 'not-due'
     }
     if (!(await launchInstructionsChangedForSession(deps, sessionId))) {
-      return false
+      return 'not-due'
     }
     let owed: Promise<boolean> | undefined
     const owes = () => (owed ??= owesWork(sessionId, continuingId))
-    return (await keptInstructionsRefreshAllowed(deps.adapter, sessionId, owes)) && !(await owes())
+    const kept = await deps.adapter.keptLaunchOutgrown?.(sessionId, true, owes)
+    if (kept === 'pending') {
+      return 'pending'
+    }
+    if (kept === false || (await owes())) {
+      return 'not-due'
+    }
+    return 'due'
   }
 }
 

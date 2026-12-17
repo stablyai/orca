@@ -120,9 +120,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
         const ending = attempt.signal.aborted ? undefined : this.endings.get(id, session.generation)
         throw ending ?? new Error('Pi exited while starting')
       }
-      if (!relayed?.reattached) {
-        commitStructuredLaunchInstructions(launch)
-      }
+      commitStructuredLaunchInstructions(launch, !relayed?.reattached)
       return {
         process,
         acquisitionGeneration: session.generation,

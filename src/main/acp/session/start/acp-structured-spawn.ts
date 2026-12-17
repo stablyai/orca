@@ -290,9 +290,7 @@ export async function spawnAcpStructuredConnection(input: {
             return opened
           })
         )
-        if (!relayed?.reattached) {
-          commitStructuredLaunchInstructions(spawnedLaunch)
-        }
+        commitStructuredLaunchInstructions(spawnedLaunch, !relayed?.reattached)
         return {
           connection,
           launch: spawnedLaunch,

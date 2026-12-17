@@ -1,6 +1,6 @@
 const LAUNCH_INSTRUCTIONS_COMMIT = Symbol('structuredLaunchInstructionsCommit')
 
-type LaunchInstructionsHandle = { run: (() => void) | null }
+type LaunchInstructionsHandle = { run: ((fresh: boolean) => void) | null }
 
 function isLaunchInstructionsHandle(value: unknown): value is LaunchInstructionsHandle {
   return typeof value === 'object' && value !== null && 'run' in value
@@ -8,13 +8,13 @@ function isLaunchInstructionsHandle(value: unknown): value is LaunchInstructions
 
 export type ResolveSessionInstructionsOptions = {
   readOnly?: boolean
-  deferCommit?: (commit: () => void) => void
+  deferCommit?: (commit: (fresh: boolean) => void) => void
 }
 
 /** Attaches a shared once-only instructions-baseline handle as an own enumerable symbol property. */
 export function attachStructuredLaunchInstructionsCommit(
   launch: object,
-  commit: (() => void) | undefined
+  commit: ((fresh: boolean) => void) | undefined
 ): void {
   if (commit) {
     Object.defineProperty(launch, LAUNCH_INSTRUCTIONS_COMMIT, {
@@ -25,7 +25,7 @@ export function attachStructuredLaunchInstructionsCommit(
   }
 }
 
-/** Records the composed launch-instructions baseline once a new child actually spawns. */
+/** Records the composed launch-instructions baseline once a child spawns or reattaches. */
 export function commitStructuredLaunchInstructions(launch: object, fresh = true): void {
   const handle = Reflect.get(launch, LAUNCH_INSTRUCTIONS_COMMIT)
   if (!isLaunchInstructionsHandle(handle) || !handle.run) {
@@ -33,7 +33,5 @@ export function commitStructuredLaunchInstructions(launch: object, fresh = true)
   }
   const commit = handle.run
   handle.run = null
-  if (fresh) {
-    commit()
-  }
+  commit(fresh)
 }
