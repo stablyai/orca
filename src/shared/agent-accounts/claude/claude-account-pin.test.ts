@@ -64,7 +64,8 @@ describe('applyClaudeAccountPinEnv', () => {
     const env = {
       ...selection,
       claude_code_oauth_token: 'recorded-token',
-      ANTHROPIC_API_KEY: 'inherited-key'
+      ANTHROPIC_API_KEY: 'inherited-key',
+      ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer recorded'
     }
     expect(applyClaudeAccountPinEnv({ ...env, [CLAUDE_ACCOUNT_PIN_ENV]: pin }, true)).toEqual({
       env: {
@@ -78,7 +79,8 @@ describe('applyClaudeAccountPinEnv', () => {
         'ANTHROPIC_API_KEY',
         'ANTHROPIC_AUTH_TOKEN',
         'CLAUDE_CODE_OAUTH_TOKEN',
-        'AWS_BEARER_TOKEN_BEDROCK'
+        'AWS_BEARER_TOKEN_BEDROCK',
+        'ANTHROPIC_CUSTOM_HEADERS'
       ]
     })
   })
@@ -237,16 +239,17 @@ describe('a pinned terminal whose startup files export the user’s own folder a
       mkdirSync(bin)
       writeFileSync(
         join(bin, 'claude'),
-        '#!/bin/sh\nprintf "%s|%s\\n" "${CLAUDE_CONFIG_DIR-<unset>}" "${ANTHROPIC_API_KEY-<none>}"\n'
+        '#!/bin/sh\nprintf "%s|%s|%s\\n" "${CLAUDE_CONFIG_DIR-<unset>}" "${ANTHROPIC_API_KEY-<none>}" "${ANTHROPIC_CUSTOM_HEADERS-<none>}"\n'
       )
       chmodSync(join(bin, 'claude'), 0o755)
       const [homeA, homeB, own] = ['a', 'b', 'own'].map((home) => join(root, `claude-${home}`))
       const pointer = join(root, 'selected-host')
       writeFileSync(pointer, homeB)
+      const header = "'Authorization: Bearer startup'"
       const exportOwn =
         name === 'fish'
-          ? `set -gx CLAUDE_CONFIG_DIR '${own}'; set -gx ANTHROPIC_API_KEY startup-key`
-          : `export CLAUDE_CONFIG_DIR='${own}' ANTHROPIC_API_KEY=startup-key`
+          ? `set -gx CLAUDE_CONFIG_DIR '${own}'; set -gx ANTHROPIC_API_KEY startup-key; set -gx ANTHROPIC_CUSTOM_HEADERS ${header}`
+          : `export CLAUDE_CONFIG_DIR='${own}' ANTHROPIC_API_KEY=startup-key ANTHROPIC_CUSTOM_HEADERS=${header}`
       const result = spawnSync(path!, ['-c', [fn, exportOwn, 'claude'].join('\n')], {
         env: pinnedEnv(
           pointer,
@@ -257,7 +260,7 @@ describe('a pinned terminal whose startup files export the user’s own folder a
         encoding: 'utf8'
       })
       expect(result.stderr).toBe('')
-      expect(outputLines(result.stdout)).toEqual([`${homeA}|<none>`])
+      expect(outputLines(result.stdout)).toEqual([`${homeA}|<none>|<none>`])
     })
   }
 })
@@ -268,6 +271,7 @@ describe('a pinned terminal in Git Bash or MSYS zsh', () => {
     (shell) => shell.fn && shell.name !== 'fish'
   )) {
     it.skipIf(!path)(`${name} execs claude without env unless the login token is readonly`, () => {
+      // Windows reads env names in any case, so a lowercase token a startup file exports goes too.
       const root = makeRoot()
       const bin = join(root, 'bin')
       mkdirSync(bin)
@@ -278,7 +282,7 @@ describe('a pinned terminal in Git Bash or MSYS zsh', () => {
       )
       writeFileSync(
         join(bin, 'claude'),
-        '#!/bin/sh\nprintf "%s|%s\\n" "${CLAUDE_CONFIG_DIR-<unset>}" "${CLAUDE_CODE_OAUTH_TOKEN-<none>}"\n'
+        '#!/bin/sh\nprintf "%s|%s|%s\\n" "${CLAUDE_CONFIG_DIR-<unset>}" "${CLAUDE_CODE_OAUTH_TOKEN-<none>}" "${claude_code_oauth_token-<none>}"\n'
       )
       chmodSync(join(bin, 'env'), 0o755)
       chmodSync(join(bin, 'claude'), 0o755)
@@ -299,10 +303,11 @@ describe('a pinned terminal in Git Bash or MSYS zsh', () => {
         expect(result.stderr).toBe('')
         return [...outputLines(result.stdout), ...outputLines(readFileSync(envCalls, 'utf8'))]
       }
-      const exportToken = 'export CLAUDE_CODE_OAUTH_TOKEN=startup-token'
-      expect(run(exportToken)).toEqual([`${homeA}|<none>`])
+      const exportToken =
+        'export CLAUDE_CODE_OAUTH_TOKEN=startup-token claude_code_oauth_token=startup-lower'
+      expect(run(exportToken)).toEqual([`${homeA}|<none>|<none>`])
       expect(run(`${exportToken}; readonly CLAUDE_CODE_OAUTH_TOKEN`)).toEqual([
-        `${homeA}|<none>`,
+        `${homeA}|<none>|<none>`,
         'env'
       ])
     })

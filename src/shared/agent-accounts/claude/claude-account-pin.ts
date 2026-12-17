@@ -2,7 +2,8 @@ import {
   CLAUDE_AUTH_ENV_VARS,
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
-  CLAUDE_USER_CONFIG_DIR_ENV
+  CLAUDE_USER_CONFIG_DIR_ENV,
+  isAuthLikeCustomHeaders
 } from './claude-profile-routing'
 
 /** The Claude folder one terminal keeps for every launch, whatever the host selects later. */
@@ -18,6 +19,7 @@ export const CLAUDE_ACCOUNT_PIN_ENV = 'ORCA_CLAUDE_ACCOUNT_PIN'
 export const CLAUDE_PINNED_CONFIG_DIR_ENV = 'ORCA_CLAUDE_PINNED_CONFIG_DIR'
 
 const CLAUDE_CONFIG_DIR_ENV = 'CLAUDE_CONFIG_DIR'
+const CLAUDE_CUSTOM_HEADERS_ENV = 'ANTHROPIC_CUSTOM_HEADERS'
 
 type InheritedEnv = Readonly<Record<string, string | undefined>>
 
@@ -91,11 +93,15 @@ export function applyClaudeAccountPinEnv(
   }
   delete rest[CLAUDE_INJECTED_CONFIG_DIR_ENV]
   if (pin.kind === 'config-dir') {
-    // An env login outranks the folder's own; Windows reads env names in any case.
-    deleteNamed(rest, CLAUDE_AUTH_ENV_VARS)
+    // An env login outranks the folder's own, and so does a credential header Claude sends.
+    const authNames: string[] = [...CLAUDE_AUTH_ENV_VARS]
+    if (isAuthLikeCustomHeaders(launchValue(rest, inherited, CLAUDE_CUSTOM_HEADERS_ENV))) {
+      authNames.push(CLAUDE_CUSTOM_HEADERS_ENV)
+    }
+    deleteNamed(rest, authNames)
     rest[CLAUDE_CONFIG_DIR_ENV] = pin.configDir
     rest[CLAUDE_PINNED_CONFIG_DIR_ENV] = pin.configDir
-    return { env: rest, envToDelete: [CLAUDE_INJECTED_CONFIG_DIR_ENV, ...CLAUDE_AUTH_ENV_VARS] }
+    return { env: rest, envToDelete: [CLAUDE_INJECTED_CONFIG_DIR_ENV, ...authNames] }
   }
   delete rest[CLAUDE_PINNED_CONFIG_DIR_ENV]
   delete rest[CLAUDE_PROFILE_POINTER_ENV]
