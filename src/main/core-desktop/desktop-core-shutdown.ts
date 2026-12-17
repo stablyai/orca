@@ -6,7 +6,8 @@ import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
 import { markHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { killAllPty } from '../ipc/pty/provider/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
-import { knownTerminalDaemonPids } from '../daemon/launch/complete-quit-daemon-identities'
+import { captureKnownTerminalDaemons } from '../daemon/launch/complete-quit-daemon-identities'
+import type { DaemonObservations } from '../daemon/launch/complete-quit-daemon-observation'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { botToolRelay } from '../bots/tool-relay/bot-tool-relay'
@@ -147,9 +148,10 @@ export function beginDesktopCoreShutdown(
   native: DesktopCoreShutdownNative
 ): NamedQuitTeardown[] {
   const daemonStopDeadlineAt = native.daemonStopDeadlineAt
-  const observedDaemonPids = new Set(
-    daemonStopDeadlineAt === undefined ? [] : knownTerminalDaemonPids()
-  )
+  const observedDaemons: DaemonObservations = new Map()
+  if (daemonStopDeadlineAt !== undefined) {
+    captureKnownTerminalDaemons(observedDaemons)
+  }
   const runtime = core.runtime
   // Include pane grids still inside their write burst in final save.
   const paneGridFlush = runtime?.flushPaneGrids() ?? null
@@ -214,7 +216,7 @@ export function beginDesktopCoreShutdown(
     await disconnectAndStopLocalTerminalDaemons(
       getCanonicalUserDataPath(),
       daemonStopDeadlineAt,
-      observedDaemonPids
+      observedDaemons
     )
   })
   const finalStore = profile.store

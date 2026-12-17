@@ -251,7 +251,7 @@ export class ProviderRelay {
     )
     const unread =
       !this.spool.drained || this.spool.ackedSeq !== this.spool.nextSeq - 1 || this.pending.size > 0
-    return drained && (!preserveUnread || !unread)
+    return drained && (!preserveUnread || (this.exitDelivered && !unread))
   }
 
   info(): ProviderRelayInfo {

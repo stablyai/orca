@@ -99,7 +99,10 @@ function fakeManagedProcess(
 }
 
 describe('ProviderRelayHost.close', () => {
-  it('stops the agent on complete quit and keeps its unacknowledged output replayable', async () => {
+  it.each([
+    ['', 'its undelivered exit without stdout'],
+    ['{"method":"quit/replay","params":{"text":"unread output"}}\n', 'its unacknowledged output']
+  ])('stops the agent on complete quit and keeps its outcome (%j, %s)', async (output) => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-relay-quit-replay-'))
     tempDirs.push(dir)
     const managed = fakeManagedProcess(() => ({ root: 'exited', tree: 'exited' }))
@@ -139,7 +142,7 @@ describe('ProviderRelayHost.close', () => {
       if (!('relayId' in spawned) || !(managed.child.stdout instanceof PassThrough)) {
         throw new Error('Relay fixture lacks a stdout stream')
       }
-      managed.child.stdout.end('{"method":"quit/replay","params":{"text":"unread output"}}\n')
+      managed.child.stdout.end(output)
       await stopProviderRelaysForCompleteQuit(host)
       expect(managed.rootExitObserved).toBe(true)
       expect(host.idle()).toBe(false)
@@ -147,8 +150,12 @@ describe('ProviderRelayHost.close', () => {
       const socket = new PassThrough()
       const chunks: string[] = []
       socket.on('data', (chunk: Buffer) => chunks.push(chunk.toString()))
-      await host.attach('next-client', { socket }, spawned.relayId, 0)
-      expect(chunks.join('')).toContain('unread output')
+      const attached = await host.attach('next-client', { socket }, spawned.relayId, 0)
+      expect(attached.exit).not.toBeNull()
+      expect(chunks.join('')).toContain('relayExit')
+      if (output) {
+        expect(chunks.join('')).toContain('unread output')
+      }
       socket.destroy()
     } finally {
       await host.dispose()

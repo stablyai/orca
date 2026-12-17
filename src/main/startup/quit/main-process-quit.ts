@@ -218,19 +218,20 @@ function installWillQuitHandler(): void {
           const daemonStop = completeQuit
             ? import('../../daemon/launch/complete-quit-daemon-stop')
             : null
-          const observedPids = daemonStop?.then(({ captureDesktopProfileDaemonPids }) =>
-            captureDesktopProfileDaemonPids()
+          const observedDaemons = daemonStop?.then(({ captureDesktopProfileDaemons }) =>
+            captureDesktopProfileDaemons()
           )
           const stopBackend = () => state.backend?.stop() ?? Promise.resolve()
-          const backendStop = observedPids
-            ? observedPids.then(stopBackend, stopBackend)
+          const backendStop = observedDaemons
+            ? observedDaemons.then(stopBackend, stopBackend)
             : stopBackend()
           coreTeardowns = [{ name: 'backend', promise: backendStop }]
-          if (daemonStop && observedPids) {
+          if (daemonStop && observedDaemons) {
             coreTeardowns.push({
               name: 'daemon',
-              promise: Promise.all([daemonStop, observedPids, backendStop]).then(([daemon, pids]) =>
-                daemon.stopDesktopProfileTerminalDaemons(deadlineAt, pids)
+              promise: Promise.all([daemonStop, observedDaemons, backendStop]).then(
+                ([daemon, observed]) =>
+                  daemon.stopDesktopProfileTerminalDaemons(deadlineAt, observed)
               )
             })
           }

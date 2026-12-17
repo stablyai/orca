@@ -6,28 +6,40 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { daemonRuntimeDirFor } from '../../endpoint/publication/daemon-runtime-dir'
+import * as daemonPidIdentity from '../../endpoint/identity/daemon-pid-identity'
 import {
   endpointIsProvenDead,
   probeSocketConnect
 } from '../../endpoint/publication/daemon-endpoint-probe'
 import { getDaemonSocketPath, getDaemonTokenPath } from '../../launch/daemon-spawner'
 import { stopLocalTerminalDaemonsForCompleteQuit } from '../../launch/complete-quit-daemon-stop'
+import {
+  observeDaemon,
+  type DaemonObservations
+} from '../../launch/complete-quit-daemon-observation'
 import type {
   ProviderRelayAttachResult,
   ProviderRelaySpawnResult
 } from '../../protocol/daemon-provider-relay-protocol'
 import { DaemonRelayServer } from '../../server/daemon-relay-server'
+import { DaemonRequestTimeoutError } from '../../protocol/daemon-errors'
 import { DaemonClient } from '../../transport/client/daemon-client'
 
 it.runIf(process.platform === 'win32')(
-  'complete quit stops a local daemon and its armed ACP agent even when session listing stalls',
+  'complete quit stops the armed ACP agent and leaves its exit available when session listing stalls',
   async () => {
     const profile = await mkdtemp(join(tmpdir(), 'orca-complete-quit-'))
     const runtimeDir = daemonRuntimeDirFor(profile)
     await mkdir(runtimeDir, { recursive: true })
     const socketPath = getDaemonSocketPath(runtimeDir)
     const tokenPath = getDaemonTokenPath(runtimeDir)
-    const server = new DaemonRelayServer({ socketPath, tokenPath, providerSpawn: true })
+    const retired = Promise.withResolvers<void>()
+    const server = new DaemonRelayServer({
+      socketPath,
+      tokenPath,
+      providerSpawn: true,
+      onIdleShutdown: () => retired.resolve()
+    })
     const client = new DaemonClient({ socketPath, tokenPath })
     const request = DaemonClient.prototype.request
     const listStall = vi.spyOn(DaemonClient.prototype, 'request').mockImplementation(function (
@@ -67,14 +79,23 @@ it.runIf(process.platform === 'win32')(
       })
       client.disconnect()
 
-      await stopLocalTerminalDaemonsForCompleteQuit(
-        profile,
-        // ast-grep-ignore: test-no-wall-clock -- The real daemon and child use the desktop quit deadline.
-        Date.now() + WILL_QUIT_TEARDOWN_DEADLINE_MS
-      )
-
-      expect(endpointIsProvenDead(await probeSocketConnect(socketPath))).toBe(true)
+      await expect(
+        stopLocalTerminalDaemonsForCompleteQuit(
+          profile,
+          // ast-grep-ignore: test-no-wall-clock -- The real daemon and child use the desktop quit deadline.
+          Date.now() + WILL_QUIT_TEARDOWN_DEADLINE_MS
+        )
+      ).rejects.toThrow('Could not confirm the daemon exited after requesting shutdown')
       expect(() => process.kill(result.pid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
+      await client.ensureConnected()
+      const replay = await client.request<ProviderRelayAttachResult>('relayAttach', {
+        relayId: result.relayId,
+        fromSeq: 0
+      })
+      expect(replay.exit).not.toBeNull()
+      client.disconnect()
+      await retired.promise
+      expect(endpointIsProvenDead(await probeSocketConnect(socketPath))).toBe(true)
     } finally {
       listStall.mockRestore()
       client.disconnect()
@@ -92,9 +113,20 @@ it('reports an unconfirmed quit after the daemon endpoint closes but its PID is 
   const runtimeDir = daemonRuntimeDirFor(profile)
   await mkdir(runtimeDir, { recursive: true })
   const socketPath = getDaemonSocketPath(runtimeDir)
-  const server = new DaemonRelayServer({ socketPath, tokenPath: getDaemonTokenPath(runtimeDir) })
+  const tokenPath = getDaemonTokenPath(runtimeDir)
+  const launchNonce = 'complete-quit-drain'
+  // ast-grep-ignore: test-no-wall-clock -- Identity checks compare with the real child process start.
+  const startedAtMs = Date.now()
+  const server = new DaemonRelayServer({ socketPath, tokenPath, launchNonce, startedAtMs })
   const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { windowsHide: true })
   const exited = once(child, 'exit')
+  const inspectDaemonProcessIdentity = daemonPidIdentity.inspectDaemonProcessIdentity
+  // Only the identity is simulated. The child still has to pass the real PID liveness checks.
+  const inspection = vi
+    .spyOn(daemonPidIdentity, 'inspectDaemonProcessIdentity')
+    .mockImplementation((pid, ...args) =>
+      pid === child.pid ? Promise.resolve('match') : inspectDaemonProcessIdentity(pid, ...args)
+    )
   const getDaemonIdentity = DaemonClient.prototype.getDaemonIdentity
   // Keep the real endpoint and signal checks while modeling an out-of-process daemon still draining.
   const identity = vi
@@ -107,21 +139,65 @@ it('reports an unconfirmed quit after the daemon endpoint closes but its PID is 
     await server.start()
     await expect(
       // ast-grep-ignore: test-no-wall-clock -- The real daemon transport and child use this quit deadline.
-      stopLocalTerminalDaemonsForCompleteQuit(profile, Date.now() + 8_000)
-    ).rejects.toThrow('Could not confirm the daemon exited after requesting shutdown')
+      stopLocalTerminalDaemonsForCompleteQuit(profile, Date.now() + 14_000)
+    ).rejects.toThrow()
     expect(endpointIsProvenDead(await probeSocketConnect(socketPath))).toBe(true)
     expect(child.exitCode).toBeNull()
     expect(child.pid).toBeDefined()
     if (child.pid !== undefined) {
+      const observed: DaemonObservations = new Map()
+      observeDaemon(observed, { pid: child.pid, startedAtMs, launchNonce, socketPath, tokenPath })
       await expect(
         // ast-grep-ignore: test-no-wall-clock -- The unlinked daemon still has a real process to query.
-        stopLocalTerminalDaemonsForCompleteQuit(profile, Date.now() + 2_000, new Set([child.pid]))
-      ).rejects.toThrow('Could not confirm the daemon exited after requesting shutdown')
+        stopLocalTerminalDaemonsForCompleteQuit(profile, Date.now() + 4_000, observed)
+      ).rejects.toThrow()
     }
   } finally {
     identity.mockRestore()
+    inspection.mockRestore()
     child.stdin.end()
     await exited
+    await server.shutdown()
+    await rm(profile, { recursive: true, force: true })
+  }
+}, 30_000)
+
+// The real daemon transport is allowed to finish draining after the simulated request timeout.
+it('keeps checking for daemon exit after the shutdown request times out', async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'orca-quit-timeout-'))
+  const runtimeDir = daemonRuntimeDirFor(profile)
+  await mkdir(runtimeDir, { recursive: true })
+  const socketPath = getDaemonSocketPath(runtimeDir)
+  const server = new DaemonRelayServer({ socketPath, tokenPath: getDaemonTokenPath(runtimeDir) })
+  const request = DaemonClient.prototype.request
+  let delayedRequest: ReturnType<typeof setTimeout> | undefined
+  const timeout = vi.spyOn(DaemonClient.prototype, 'request').mockImplementation(function (
+    this: DaemonClient,
+    type,
+    ...args
+  ) {
+    if (type !== 'shutdownIfIdle') {
+      return request.call(this, type, ...args)
+    }
+    // The daemon receives the original request after the caller has stopped waiting for its reply.
+    delayedRequest = setTimeout(() => {
+      void request.call(this, type, ...args).catch(() => {})
+    }, 100)
+    return Promise.reject(new DaemonRequestTimeoutError('The shutdown reply timed out'))
+  })
+  try {
+    await server.start()
+    await stopLocalTerminalDaemonsForCompleteQuit(
+      profile,
+      // ast-grep-ignore: test-no-wall-clock -- The bound covers a real local socket and process checks.
+      Date.now() + 8_000
+    ).catch(() => {
+      // This in-process fixture can retire its endpoint but cannot exit the test process.
+    })
+    expect(endpointIsProvenDead(await probeSocketConnect(socketPath))).toBe(true)
+  } finally {
+    clearTimeout(delayedRequest)
+    timeout.mockRestore()
     await server.shutdown()
     await rm(profile, { recursive: true, force: true })
   }

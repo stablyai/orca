@@ -19,6 +19,7 @@ import type { DaemonServerOptions } from './daemon-server-options'
 import { answerDaemonControlRequest } from './daemon-control-request'
 import { answerProviderRequest } from './daemon-provider-requests'
 import { DaemonServerLifecycle } from './daemon-server-lifecycle'
+import { originalDaemonTransportStillConnected } from './daemon-shutdown-requests'
 
 export type DaemonRelayServerOptions = {
   socketPath: string
@@ -214,14 +215,15 @@ export class DaemonRelayServer {
       async () =>
         answerProviderRequest(request, this.connections.get(clientId), socket, this.providerWork) ??
         answerProviderRelayRequest(request, this.connections.get(clientId), socket, this.relays) ??
-        this.routeRelayControlRequest(clientId, request),
+        this.routeRelayControlRequest(clientId, request, socket),
       () => this.lifecycle.startPendingShutdownReply(clientId, request.id)
     )
   }
 
   private async routeRelayControlRequest(
     clientId: string,
-    request: DaemonRequest
+    request: DaemonRequest,
+    sender: Socket
   ): Promise<unknown> {
     if (
       request.type === 'ping' ||
@@ -240,19 +242,23 @@ export class DaemonRelayServer {
       }
     }
     if (request.type === 'shutdownIfIdle') {
-      const requester = this.connections.get(clientId)
+      const client = this.connections.get(clientId)
+      if (client?.controlSocket !== sender) {
+        return { retiring: false }
+      }
+      const stream = client?.streamSocket ?? null
       if (
         request.payload?.stopProviderRelays === true &&
-        requester?.streamSocket &&
+        client &&
+        stream &&
         this.connections.size === 1 &&
-        this.connections.hasOnlyTransportsFor(requester)
+        this.connections.hasOnlyTransportsFor(client)
       ) {
         await stopProviderRelaysForCompleteQuit(this.relays)
       }
-      const client = this.connections.get(clientId)
       const retiring =
         client !== undefined &&
-        client.streamSocket !== null &&
+        originalDaemonTransportStillConnected(this.connections, client, stream) &&
         this.connections.size === 1 &&
         this.connections.hasOnlyTransportsFor(client) &&
         this.relays.idle()
