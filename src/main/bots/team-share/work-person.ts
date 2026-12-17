@@ -47,7 +47,8 @@ export function readWorkPeople(
   dispatches: Map<string, WorkPerson>
   tasks: Map<string, WorkPerson>
 } {
-  const db = sources.getOrchestrationDb()
+  // No database yet: no stamped chat, Dispatch or Task.
+  const db = sources.getExistingOrchestrationDb()
   const chats = ids.chats ?? []
   const stamps = readBotConversationActsForMany(
     sources,
@@ -59,7 +60,7 @@ export function readWorkPeople(
     chats: new Map(
       chats.map((chat) => [chat.chatId, chatWorkPerson(stamps.get(chat.chatId), chat.whoseHome)])
     ),
-    dispatches: people(readDispatchStarters(db, ids.dispatchIds ?? [])),
-    tasks: people(readTaskCreatorStarters(db, ids.taskIds ?? []))
+    dispatches: people(db ? readDispatchStarters(db, ids.dispatchIds ?? []) : new Map()),
+    tasks: people(db ? readTaskCreatorStarters(db, ids.taskIds ?? []) : new Map())
   }
 }
