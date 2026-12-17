@@ -72,6 +72,23 @@ it('Back moves to the next highlight when an install dropped this one and its ro
   expect(focused()).toEqual(['newest', 'new-c'])
 })
 
+it('Back stays in the section it left when the installed plugin also has a row loaded below', async () => {
+  const tools = numbered('tool', 5)
+  const { install } = renderPluginsPage({
+    listings: tools.map((name) => makeListing(name, 'panels')),
+    counts: Object.fromEntries(tools.map((name, index) => [`acme.${name}`, 50 - index * 10]))
+  })
+  await screen.findByRole('button', { name: 'See all: Popular' })
+  openRow('popular', 'tool-01')
+  await act(async () => install('tool-01'))
+
+  goBack()
+
+  expect(rowNamesIn('popular')).toEqual(['tool-00', 'tool-02', 'tool-03', 'tool-04'])
+  expect(rowNamesIn('browse')).toContain('tool-01')
+  expect(focused()).toEqual(['popular', 'tool-02'])
+})
+
 it('Popular’s See all lists what the chart ranks, in its order, and keeps one installed from there', async () => {
   const tools = numbered('tool', 14)
   const looks = numbered('look', 31)

@@ -58,7 +58,8 @@ export function usePluginPageNavigation(
   const historyRef = useRef(history)
   const openKey = history.at(-1) ?? null
   const originGroup = useRef<string | undefined>(undefined)
-  const originIndex = useRef(0)
+  /** Where the row opened from sat in its section, or -1 when it was not opened from a row. */
+  const originIndex = useRef(-1)
   const [returnKey, setReturnKey] = useState<string | null>(null)
 
   useEffect(() => {
@@ -75,11 +76,14 @@ export function usePluginPageNavigation(
         name.closest<HTMLElement>('[data-plugin-group]')?.dataset.pluginGroup ===
         originGroup.current
     )
-    // Why a neighbor: an install can drop a highlight whose own row is past what the list has loaded.
+    // Why the neighbor before another copy: an install drops a highlight, and its copy elsewhere is
+    // often far down All plugins or not loaded at all; the reader stays in the section they left.
     const target =
       original ??
+      (originIndex.current < 0
+        ? undefined
+        : visibleRowNear(originGroup.current, originIndex.current)) ??
       visible.at(0) ??
-      visibleRowNear(originGroup.current, originIndex.current) ??
       visibleRowNear('browse', 0)
     target?.focus()
     setReturnKey(null)
@@ -94,10 +98,9 @@ export function usePluginPageNavigation(
         originGroup.current =
           document.activeElement?.closest<HTMLElement>('[data-plugin-group]')?.dataset.pluginGroup
         const row = document.activeElement?.closest('[data-plugin-key]')
-        originIndex.current = Math.max(
-          0,
-          rowNames(originGroup.current).findIndex((name) => row?.contains(name))
-        )
+        originIndex.current = row
+          ? rowNames(originGroup.current).findIndex((name) => row.contains(name))
+          : -1
       }
       onNavigate?.(pluginKey)
       historyRef.current = [
