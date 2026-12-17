@@ -13,7 +13,18 @@ it.each(['event', 'answer'])(
     let checks = 0
     const finish = (runId: string) =>
       checkHostAgentCliUpdates(hostId, client, { force: true, runId })
-    const client = {
+    const unused = (): never => {
+      throw new Error('Unexpected transport operation')
+    }
+    const client: RpcClient = {
+      subscribe: unused,
+      updateTerminalSubscriptionViewport: unused,
+      getState: unused,
+      getReconnectAttempt: unused,
+      getLastConnectedAt: unused,
+      onStateChange: unused,
+      notifyForeground: unused,
+      close: unused,
       async sendRequest(method: string) {
         if (method === 'agentCliUpdate.check') {
           checks++
@@ -28,7 +39,7 @@ it.each(['event', 'answer'])(
           result: { ok: false, output: 'fixture failure', runId: 'one' }
         }
       }
-    } as unknown as RpcClient
+    }
     try {
       await checkHostAgentCliUpdates(hostId, client)
       expect(await runHostAgentCliUpdate(hostId, client, 'claude')).toBe(true)
