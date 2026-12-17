@@ -39,6 +39,15 @@ export function exposeMessages(messages: MessageRow[]): MailboxMessageReceipt[] 
   })
 }
 
+export function exposeDeliveryMessages(messages: MessageRow[], db?: OrchestrationDb) {
+  return exposeMessages(messages).map((message) => {
+    const reports = message.to_handle.startsWith('run:')
+      ? db?.reports?.members(message.id)
+      : undefined
+    return reports?.length ? { ...message, reports } : message
+  })
+}
+
 /** The one shape a consuming check returns, and the receipt its take commits. */
 export function deliveryReceipt(args: {
   db?: OrchestrationDb
@@ -72,7 +81,7 @@ export function deliveryReceipt(args: {
   return {
     ...args.mailbox,
     deliveryId: batch?.delivery.id ?? null,
-    messages: exposeMessages(batch?.messages ?? []),
+    messages: exposeDeliveryMessages(batch?.messages ?? [], args.db),
     count: batch?.messages.length ?? 0,
     replayed: batch?.replayed ?? false,
     ...(batch ? { deliveryAcknowledged: true } : {}),

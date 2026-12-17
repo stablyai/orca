@@ -204,6 +204,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         from: replyFrom,
         senderDispatchId,
         to: recipient.to,
+        purpose: params.purpose,
         subject: replySubject(original.subject),
         body: params.body,
         threadId: original.thread_id ?? original.id,
@@ -228,7 +229,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       ...(warnings.length > 0 ? { warnings } : {})
     }
     return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
-      runtime.notifyMessageArrived(reply.to_handle, reply.type)
+      reply.held ? undefined : runtime.notifyMessageArrived(reply.to_handle, reply.type)
     )
   }
 })

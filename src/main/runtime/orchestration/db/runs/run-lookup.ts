@@ -1,3 +1,4 @@
+import { DELIVERABLE_MAIL_SQL } from '../messages/coordinator-reports'
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import type { RunRow } from '../orchestration-records'
 import {
@@ -36,7 +37,7 @@ const RUNS_WITH_POINTER_WORK_BOUND_TO_PANE_SQL = `SELECT id, coordinator_pane_ke
          WHERE coordinator_pane_key IS NOT NULL AND legacy = 0
            AND ${RUN_PANE_KEY_MATCH_SUFFIX_SQL} = ?
            AND EXISTS (SELECT 1 FROM messages
-             WHERE to_handle = 'run:' || runs.id AND read = 0
+             WHERE to_handle = 'run:' || runs.id AND read = 0 AND ${DELIVERABLE_MAIL_SQL}
                AND delivery_contract = 'current_delivery'
                AND (delivered_at IS NULL OR pointer_enter_pending > 0))
          ORDER BY rowid DESC`

@@ -127,7 +127,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.bindCrewChanges(db)
       this.ensureOrchestrationFederationRelay()
       this.scheduleRestoredMessageRepoints()
-      this.bindWorkerTerminalAutoRelease(db)
+      this.bindOrchestrationSchedulers(db)
       // Recover deadlines armed before a restart.
       getWorkerTerminalAutoReleaseScheduler(this).rearm()
       this.continueRestoredWorkerMail(db)
@@ -285,7 +285,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.bindCrewChanges(db)
     this.ensureOrchestrationFederationRelay()
     this.scheduleRestoredMessageRepoints()
-    this.bindWorkerTerminalAutoRelease(db)
+    this.bindOrchestrationSchedulers(db)
   }
 
   /** Whether anyone can still read this mailbox: a waiter, an open terminal or a reachable chat. */
@@ -311,6 +311,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       if (this._orchestrationDb !== db) {
         return
       }
+      db.reports.rebound(runId)
       this.coordinatorBindRedrive.schedule(db, runId)
     }
   }

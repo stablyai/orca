@@ -15,6 +15,9 @@ const AGENT_ID_FLAG_HELP =
 const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
+const MAIL_PURPOSE_HELP =
+  '--purpose <report|act> Hold a report for the coordinator Run or request action and release its pending reports'
+
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
@@ -177,7 +180,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'orchestration check': {
     format: '--format               Also render the returned rows as local text'
   },
+  'orchestration reply': { purpose: MAIL_PURPOSE_HELP },
   'orchestration send': {
+    purpose: MAIL_PURPOSE_HELP,
     to: '--to <address>         Recipient: run:<id>, dispatch:<id>, bot:<name>, @group, term_..., or orca_session_id:... (workers default to coordinator)',
     chat: '--chat <id|new>        With --to bot:<name>, land in that chat, or new to start one, which needs --type handoff or --type question (default: Home Chat)',
     item: '--item <n>             With --to bot:<name>, target the chat owning item <n>; with a finished dispatch, start a follow-up for it',

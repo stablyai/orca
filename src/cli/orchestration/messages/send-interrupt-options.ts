@@ -4,12 +4,22 @@ import type { WorkerFollowUpReceipt } from '../workers/worker-start-agent-view'
 import type { SendInterruptStatus } from '../../../shared/rpc-contract/orchestration/orchestration-params'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import {
+  ORCHESTRATION_REPORT_PURPOSE_CAPABILITY,
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY
 } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import { getOptionalStringFlag } from '../../arguments/flags'
+import { getOptionalStringFlag, getPresentStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError, type RuntimeCallOptions } from '../../runtime/connection/types'
+
+function assertPurposeCapability(capabilities: readonly unknown[]): void {
+  if (!capabilities.includes(ORCHESTRATION_REPORT_PURPOSE_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'unsupported_capability',
+      'This Orca cannot hold coordinator reports. No message was sent.'
+    )
+  }
+}
 
 export type SendDeliveryMode = 'queue' | 'immediate'
 
@@ -22,14 +32,19 @@ function assertImmediateDeliveryCapability(capabilities: readonly unknown[]): vo
   }
 }
 
-export async function resolveSendDeliveryOptions(
+export async function resolveMessageOptions(
   flags: Map<string, string | boolean>,
   client: RuntimeClient
 ): Promise<{
+  purpose: 'report' | 'act' | undefined
   interrupt: true | undefined
   delivery: SendDeliveryMode | undefined
   runtimeId: string | undefined
 }> {
+  const purpose = getPresentStringFlag(flags, 'purpose')
+  if (purpose !== undefined && purpose !== 'report' && purpose !== 'act') {
+    throw new RuntimeClientError('invalid_argument', 'Expected --purpose report or act.')
+  }
   const interrupt = flags.get('interrupt') === true ? true : undefined
   const delivery = getOptionalStringFlag(flags, 'delivery')
   if (delivery !== undefined && delivery !== 'queue' && delivery !== 'immediate') {
@@ -44,54 +59,60 @@ export async function resolveSendDeliveryOptions(
       '--delivery immediate cannot be combined with --interrupt.'
     )
   }
-  if (!interrupt && delivery !== 'immediate') {
-    return { interrupt: undefined, delivery, runtimeId: undefined }
+  if (!purpose && !interrupt && delivery !== 'immediate') {
+    return { purpose, interrupt, delivery, runtimeId: undefined }
   }
   const contract = await client.ensureOrchestrationContractCompatible()
+  if (purpose) {
+    assertPurposeCapability(contract.capabilities)
+  }
   if (delivery === 'immediate') {
     assertImmediateDeliveryCapability(contract.capabilities)
   }
-  return { interrupt, delivery, runtimeId: contract.runtimeId }
+  return { purpose, interrupt, delivery, runtimeId: contract.runtimeId }
 }
 
-export function buildSendCallOptions(
-  dispatchCapability: string | undefined,
-  interrupt: true | undefined,
-  delivery: SendDeliveryMode | undefined,
-  interruptRuntimeId: string | undefined,
-  sendParams: Record<string, unknown>
+export function buildMessageCallOptions(
+  params: Record<string, unknown>,
+  runtimeId: string | undefined,
+  dispatchCapability?: string
 ): RuntimeCallOptions | undefined {
+  const { purpose, interrupt, delivery } = params
   const immediate = delivery === 'immediate'
-  if (!dispatchCapability && !interrupt && !immediate) {
-    return undefined
+  const capability = dispatchCapability
+    ? { orchestrationCapability: dispatchCapability }
+    : undefined
+  if (!purpose && !interrupt && !immediate) {
+    return capability
   }
   return {
-    ...(dispatchCapability ? { orchestrationCapability: dispatchCapability } : {}),
-    ...(interrupt || immediate
-      ? {
-          ...(interruptRuntimeId ? { preflightRuntimeId: interruptRuntimeId } : {}),
-          requestSelection: {
-            paramsForStatus: (status: unknown) => {
-              const caps =
-                typeof status === 'object' &&
-                status !== null &&
-                'capabilities' in status &&
-                Array.isArray(status.capabilities)
-                  ? status.capabilities
-                  : []
-              if (immediate) {
-                assertImmediateDeliveryCapability(caps)
-                return sendParams
-              }
-              if (caps.includes(ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY)) {
-                return sendParams
-              }
-              const { interrupt: _interrupt, ...plainSend } = sendParams
-              return plainSend
-            }
-          }
+    ...capability,
+    preflightRuntimeId: runtimeId,
+    requestSelection: {
+      paramsForStatus: (status: unknown) => {
+        const caps =
+          typeof status === 'object' &&
+          status !== null &&
+          'capabilities' in status &&
+          Array.isArray(status.capabilities)
+            ? status.capabilities
+            : []
+        if (purpose) {
+          assertPurposeCapability(caps)
         }
-      : {})
+        if (immediate) {
+          assertImmediateDeliveryCapability(caps)
+        }
+        if (
+          interrupt &&
+          !caps.includes(ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY)
+        ) {
+          const { interrupt: _interrupt, ...plainSend } = params
+          return plainSend
+        }
+        return params
+      }
+    }
   }
 }
 
@@ -112,15 +133,22 @@ type SendRecipientWarning = {
 
 type SendForQuestionReceipt = { question: string; linked: boolean; why?: string }
 
+export function heldGroupReports(messages: { id: string; held?: boolean; dueAt?: string }[]) {
+  const heldReports = messages.flatMap(({ id, held, dueAt }) =>
+    held ? [{ messageId: id, dueAt }] : []
+  )
+  return heldReports.length ? { heldReports } : {}
+}
+
 export type OrchestrationSendResult = { next?: string; interrupt?: SendInterruptStatus } & (
   | {
-      message: { id: string; run_id?: string }
+      message: { id: string; run_id?: string; held?: boolean; dueAt?: string }
       lifecycle?: LifecycleSendResult
       forQuestion?: SendForQuestionReceipt
       warnings?: SendRecipientWarning[]
     }
   | {
-      messages: { id: string }[]
+      messages: { id: string; held?: boolean; dueAt?: string }[]
       recipients: number
       warnings?: SendRecipientWarning[]
     }

@@ -1,8 +1,5 @@
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import type {
-  MessagePriority,
-  MessageType
-} from '../../../../orchestration/db/orchestration-records'
+import type { MessageType } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import {
@@ -119,7 +116,8 @@ export function sendPointToPointMessage(args: {
       subject: params.subject,
       body: params.body,
       type: messageType,
-      priority: params.priority as MessagePriority,
+      purpose: params.purpose,
+      priority: params.priority,
       threadId: params.threadId,
       payload: dispatch
         ? bindCoordinatorMutationPayload(messageType, payload, dispatch.id)
@@ -205,7 +203,7 @@ export function sendPointToPointMessage(args: {
     const receipt = withReportWarnings({ message: exposeMessage(msg) })
     const publication = prepareSentSessionRequest(runtime, msg.to_handle, sentSessionRequest, msg)
     const staged = stageSentSessionRequest(db, mutationReceiptKey, publication)
-    const notify = () => runtime.notifyMessageArrived(msg.to_handle, msg.type)
+    const notify = () => !msg.held && runtime.notifyMessageArrived(msg.to_handle, msg.type)
     return {
       ...recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
         staged ? staged.notify(notify) : notify()

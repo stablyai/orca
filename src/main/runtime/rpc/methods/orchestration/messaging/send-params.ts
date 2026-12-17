@@ -35,6 +35,7 @@ export const SendParams = lazyZodSchema(() =>
           error: SEND_MESSAGE_TYPE_ERROR
         })
         .optional(),
+      purpose: z.enum(['report', 'act']).optional(),
       priority: z.enum(['normal', 'high', 'urgent']).optional(),
       threadId: OptionalString,
       payload: OptionalString,

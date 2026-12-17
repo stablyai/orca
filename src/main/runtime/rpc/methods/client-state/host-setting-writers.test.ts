@@ -14,6 +14,7 @@ import {
 } from '../../../../persistence/persistence-test-harness'
 import { SkillCloudService } from '../../../../skills/cloud/skill-cloud-package-service'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { CLIENT_UI_METHODS } from './client-ui'
@@ -80,6 +81,33 @@ const refused: Record<string, RpcDispatchStreamingOptions> = {
   },
   'a phone': { callerScope: { kind: 'mobile' }, pairedDeviceId: 'phone-1', clientKind: 'mobile' }
 }
+
+it('keeps the saved report interval and the pending deadline in sync', ({ onTestFinished }) => {
+  const dataFile = join(directory, 'state.json')
+  const store = createSqliteTestStore(Store, { dataFile })
+  const db = new OrchestrationDb(':memory:')
+  onTestFinished(() => db.close())
+  new OrcaRuntimeService(store).setOrchestrationDb(db)
+  const runId = db.createRun({
+    objective: 'reports',
+    coordinatorHandle: 'term_coord',
+    coordinatorPaneKey: null
+  }).id
+  const to = `run:${runId}`
+  const report = db.insertMessage({ runId, to, from: 'worker', subject: 'done', purpose: 'report' })
+  const accepted = Date.parse(report.dueAt!) - 60 * 60_000
+  const key = 'orchestrationCoordinatorReportIntervalMinutes'
+  for (const minutes of [1440, 1]) {
+    store.updateSettings({ [key]: minutes }, { notifyListeners: true })
+    for (const invalid of [0, 1441, 1.5]) {
+      store.updateSettings({ [key]: invalid }, { notifyListeners: true })
+      expect(store.getSettings()[key]).toBe(minutes)
+    }
+    store.flushOrThrow()
+    expect(readPersistedState(dataFile).settings[key]).toBe(minutes)
+    expect(db.reports.dueAt(to)).toBe(new Date(accepted + minutes * 60_000).toISOString())
+  }
+})
 
 it('lets only a person at a paired desktop app change the settings that limit agents', async () => {
   const dataFile = join(directory, 'state.json')

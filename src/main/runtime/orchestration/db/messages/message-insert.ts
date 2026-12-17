@@ -1,3 +1,4 @@
+import type { ReportReceipt } from './coordinator-reports'
 import type { WorkerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
 import type {
   MessageType,
@@ -27,7 +28,7 @@ import { workerDockDelegationWake } from '../../dock/worker-dock-delegation-wake
 
 const MESSAGE_INSERT_SAVEPOINT = 'message_insert_batch'
 const WORKER_DONE_MESSAGE_SAVEPOINT = 'worker_done_message_commit'
-const HANDOFF_INSERT_SAVEPOINT = 'handoff_message_insert'
+const MAIL_INSERT_SAVEPOINT = 'atomic_message_insert'
 
 export type MessageInsert = {
   id?: string
@@ -37,6 +38,7 @@ export type MessageInsert = {
   body?: string
   type?: MessageType
   priority?: MessagePriority
+  purpose?: 'report' | 'act'
   threadId?: string
   payload?: string
   workerSettings?: WorkerSettings
@@ -58,7 +60,10 @@ export type MessageInsert = {
   handled?: true
 }
 
-export function insertMessage(this: OrchestrationDb, msg: MessageInsert): MessageRow {
+export function insertMessage(
+  this: OrchestrationDb,
+  msg: MessageInsert
+): MessageRow & ReportReceipt {
   const type = msg.type ?? 'status'
   const id = msg.id ?? generateId('msg')
   const outboundDispatch =
@@ -67,10 +72,11 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
     (isStructuredWorkerHandle(msg.from) || parseOrcaSessionAddress(msg.from))
       ? msg.senderDispatchId
       : undefined
-  // A handoff, its Run and sender rows, and the relation it records commit together: one savepoint around all.
-  const handoff = type === 'handoff'
-  if (handoff) {
-    this.db.exec(`SAVEPOINT ${HANDOFF_INSERT_SAVEPOINT}`)
+  // Routing, report membership and handoff ownership must commit with the native message.
+  const atomic = type === 'handoff' || !!msg.purpose || this.reports.active
+  let stored: MessageRow & ReportReceipt
+  if (atomic) {
+    this.db.exec(`SAVEPOINT ${MAIL_INSERT_SAVEPOINT}`)
   }
   let delegated: string | null = null
   try {
@@ -125,14 +131,23 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
     }
     // A handoff to another chat is remembered with the mail, so the sender's island can show its work.
     delegated = recordWorkerDockDelegation(this, { ...msg, type }, id)
-    if (handoff) {
-      this.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: projection is the native message row.
+    stored = exposeMessageTimestamps(
+      this.db
+        .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id = ?`)
+        .get(id) as MessageRow
+    )
+    if (msg.purpose || this.reports.active) {
+      stored = this.reports.accept(stored, msg.purpose)
+    }
+    if (atomic) {
+      this.db.exec(`RELEASE ${MAIL_INSERT_SAVEPOINT}`)
     }
   } catch (error) {
     // An I/O error can end the whole transaction first; rolling back then would hide it.
-    if (handoff && this.db.isTransaction) {
-      this.db.exec(`ROLLBACK TO ${HANDOFF_INSERT_SAVEPOINT}`)
-      this.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
+    if (atomic && this.db.isTransaction) {
+      this.db.exec(`ROLLBACK TO ${MAIL_INSERT_SAVEPOINT}`)
+      this.db.exec(`RELEASE ${MAIL_INSERT_SAVEPOINT}`)
     }
     throw error
   }
@@ -151,12 +166,7 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
   }
   // Mail filed in a peer Run is queued home by trigger in this statement.
   notifyPeerMailQueued(this.db)
-  return exposeMessageTimestamps(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
-    this.db
-      .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id = ?`)
-      .get(id) as MessageRow
-  )
+  return stored
 }
 
 function isUsageLimitReminder(id: string, payload: string | undefined): boolean {
@@ -171,7 +181,10 @@ function isUsageLimitReminder(id: string, payload: string | undefined): boolean 
   }
 }
 
-export function insertMessages(this: OrchestrationDb, messages: MessageInsert[]): MessageRow[] {
+export function insertMessages(
+  this: OrchestrationDb,
+  messages: MessageInsert[]
+): (MessageRow & ReportReceipt)[] {
   this.db.exec(`SAVEPOINT ${MESSAGE_INSERT_SAVEPOINT}`)
   try {
     const inserted = messages.map((message) => this.insertMessage(message))

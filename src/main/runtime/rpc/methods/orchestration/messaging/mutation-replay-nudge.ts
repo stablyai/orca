@@ -37,7 +37,10 @@ export function messageReplayNudge(receipt: unknown): MutationReplayNudge | unde
     : Array.isArray(source.messages)
       ? source.messages
       : []
-  const targets = rows.flatMap((row) => {
+  const deliverable = rows.filter(
+    (row) => !(row && typeof row === 'object' && 'held' in row && row.held)
+  )
+  const targets = deliverable.flatMap((row) => {
     if (!row || typeof row !== 'object') {
       return []
     }
@@ -46,7 +49,7 @@ export function messageReplayNudge(receipt: unknown): MutationReplayNudge | unde
       ? [{ to: candidate.to_handle, type: candidate.type }]
       : []
   })
-  return targets.length === rows.length && targets.length > 0
+  return targets.length === deliverable.length && targets.length > 0
     ? { kind: 'messages', targets }
     : undefined
 }

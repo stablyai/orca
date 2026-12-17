@@ -1,3 +1,4 @@
+import { DELIVERABLE_MAIL_SQL } from '../../db/messages/coordinator-reports'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { SleptMailboxWake } from './slept-mailbox-wake'
 import type { SleptMailRecord } from './mail-wake-obligation'
@@ -53,7 +54,7 @@ function sleepingMailOwnerMailboxes(
       .prepare(`SELECT '${prefix}' || ${branch.id} AS mailbox, ${branch.owner} AS owner
       FROM ${branch.table} INDEXED BY ${branch.index} WHERE ${branch.key} = ? AND ${branch.live}
         AND EXISTS (SELECT 1 FROM messages INDEXED BY idx_messages_mail_wake_candidate
-          WHERE to_handle = '${prefix}' || ${branch.table}.${branch.id} AND read = 0
+          WHERE to_handle = '${prefix}' || ${branch.table}.${branch.id} AND read = 0 AND ${DELIVERABLE_MAIL_SQL}
             AND delivered_at IS NULL AND pointer_enter_pending = 0
             AND delivery_contract = 'current_delivery')`)
       .all(suffix)

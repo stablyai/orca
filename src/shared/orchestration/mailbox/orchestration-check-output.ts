@@ -7,6 +7,24 @@ import { formatBotItemReportHint, type BotItemReportFact } from '../../bots/bot-
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../orchestration-rpc-contract'
 import { escapeTerminalControlCharacters } from '../../terminal/output/terminal-control-character-escape'
 
+export type ReportMember = {
+  id: string
+  sender: string
+  timestamp: string
+  subject: string
+  body: string
+  sequence: number
+  payload: string | null
+  thread_id: string | null
+  reply_to: string | null
+  run_id: string
+  to_handle: string
+  type: string
+  priority: string
+  delivery_contract: string
+  delivered_at: string | null
+}
+
 export type OrchestrationMessageSummary = {
   id: string
   run_id?: string
@@ -19,6 +37,10 @@ export type OrchestrationMessageSummary = {
   payload?: string | null
   priority?: string
   read?: number
+  held?: boolean
+  dueAt?: string
+  deliveredWith?: string
+  reports?: ReportMember[]
   follow_up?: ReportFollowUpAction
   /** The open item a finished worker was started for, as the host read it for this check. */
   for_item?: BotItemReportFact
@@ -42,6 +64,7 @@ export type LegacyCompatibilityResult = {
 }
 
 export type OrchestrationCheckOutput = {
+  heldReports?: OrchestrationMessageSummary[]
   messages: OrchestrationMessageSummary[]
   count: number
   formatted?: string
@@ -77,6 +100,13 @@ export function formatOrchestrationCheckText(
   result: OrchestrationCheckOutput,
   checkedTerminal: string
 ): string {
+  if (result.heldReports?.length) {
+    const { heldReports, ...released } = result
+    const held = formatLegacyAwareCheckMessages(heldReports, checkedTerminal)
+    return released.count
+      ? `${formatOrchestrationCheckText(released, checkedTerminal)}\n${held}`
+      : held
+  }
   const prepared = prepareOrchestrationCheckOutput(
     result,
     checkedTerminal,
@@ -172,6 +202,12 @@ function formatLegacyAwareCheckMessages(
         `${message.id}${formatMessageReadOnlyTag(message, legacyCompatibilityActive)}${formatMessagePriorityTag(message)} [${message.type ?? 'status'}] from=${message.from_handle}`,
         formatQuotedMessageField('subject', message.subject)
       ]
+      if (message.held) {
+        lines.push(`[Held until ${message.dueAt}]`)
+      }
+      if (message.reports) {
+        lines.push(formatQuotedMessageField('reports', JSON.stringify(message.reports)))
+      }
       if (legacyReadOnly) {
         lines.push('[Inspection only: reply and acknowledgment are unavailable.]')
       }
@@ -183,7 +219,7 @@ function formatLegacyAwareCheckMessages(
       }
       if (!legacyReadOnly && message.follow_up) {
         lines.push(`[${formatReportFollowUpLine(message.follow_up)}]`)
-      } else if (!legacyReadOnly && offersReplyHint(message.from_handle)) {
+      } else if (!message.held && !legacyReadOnly && offersReplyHint(message.from_handle)) {
         const replyTarget = message.to_handle ?? checkedTerminal
         const replyFrom =
           replyTarget.startsWith('run:') || replyTarget.startsWith('dispatch:')

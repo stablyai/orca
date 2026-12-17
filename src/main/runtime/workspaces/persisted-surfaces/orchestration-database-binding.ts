@@ -1,3 +1,6 @@
+import type { ExternalConversationSeam } from '../../../external-conversations/external-conversation-seam'
+import { deletedCoordinatorChat } from '../../rpc/methods/orchestration/messaging/deleted-coordinator-chat'
+import { currentRunCoordinatorOrcaSessionId } from '../../orchestration/db/runs/run-coordinator-orca-session'
 import { orchestrationDbFile } from '../../orchestration/db/orchestration-db-file'
 import { whenOrchestrationDbClassLoads } from '../../orchestration/db/orchestration-db-class'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -13,6 +16,8 @@ import { retireStrandedWorkerMailMonitor } from '../../orchestration/workers/rep
 const runtimesWatchingAutoReleaseSetting = new WeakSet<object>()
 
 export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRuntimeWithPtyForegroundProcessReads {
+  abstract getExternalConversationSeam(): ExternalConversationSeam | null
+
   protected orchestrationDbPath(): string {
     return orchestrationDbFile(getAppEnvironment().getPath('userData'))
   }
@@ -41,7 +46,26 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
     return this.agentOrchestrationSnapshot.since(sinceRevision)
   }
 
-  protected bindWorkerTerminalAutoRelease(db: OrchestrationDb): void {
+  protected bindOrchestrationSchedulers(db: OrchestrationDb): void {
+    db.reports.start(
+      this.store?.getSettings?.()?.orchestrationCoordinatorReportIntervalMinutes,
+      (mailbox) => {
+        if (this._orchestrationDb === db) {
+          this.notifyMessageArrived(mailbox, 'status')
+        }
+      },
+      (runId) => {
+        const run = db.getRun(runId)
+        if (!run || deletedCoordinatorChat(run)) {
+          return 'closed'
+        }
+        const id = currentRunCoordinatorOrcaSessionId(run)
+        if (!id && !run.coordinator_handle) {
+          return 'closed'
+        }
+        return id && this.getExternalConversationSeam()?.linkForSession(id) ? 'linked' : 'open'
+      }
+    )
     // A worker can settle with no agent phase change (a failed start, a release); bots re-read.
     db.workerStatusListener = (dispatchId, change) => {
       if (change === 'progress' && dispatchId !== null) {
@@ -88,7 +112,12 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
     if (this.store?.onSettingsChanged && !runtimesWatchingAutoReleaseSetting.has(this)) {
       runtimesWatchingAutoReleaseSetting.add(this)
       // Turning the setting off drops the timer; turning it on finds the deadlines still due.
-      this.store.onSettingsChanged((updates) => {
+      this.store.onSettingsChanged((updates, settings) => {
+        if ('orchestrationCoordinatorReportIntervalMinutes' in updates) {
+          this._orchestrationDb?.reports.configure(
+            settings.orchestrationCoordinatorReportIntervalMinutes
+          )
+        }
         if ('orchestrationWorkerAutoReleaseEnabled' in updates && this._orchestrationDb) {
           getWorkerTerminalAutoReleaseScheduler(this).rearm()
         }

@@ -98,6 +98,7 @@ export const CheckParams = lazyZodSchema(() =>
 export const ReplyParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing --id'),
+    purpose: z.enum(['report', 'act']).optional(),
     body: requiredString('Missing --body'),
     from: OptionalString,
     run: OptionalString,

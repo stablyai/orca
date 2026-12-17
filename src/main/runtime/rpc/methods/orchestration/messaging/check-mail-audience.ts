@@ -1,3 +1,4 @@
+import { DELIVERABLE_MAIL_SQL } from '../../../../orchestration/db/messages/coordinator-reports'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MessageRow, MessageType } from '../../../../orchestration/db/orchestration-records'
@@ -92,7 +93,7 @@ export function resolveRunMailboxAudienceReader(args: {
       const rows = args.db.db
         .prepare(
           `SELECT ${AUDIENCE_META_COLUMNS} FROM messages INDEXED BY idx_messages_id
-           WHERE run_id = ? AND to_handle = ? AND read = 0
+           WHERE run_id = ? AND to_handle = ? AND read = 0 AND ${DELIVERABLE_MAIL_SQL}
              AND delivery_contract = 'current_delivery'
              AND id IN (${slice.map(() => '?').join(',')})`
         )
@@ -109,7 +110,7 @@ export function resolveRunMailboxAudienceReader(args: {
     const page = args.db.db
       .prepare(
         `SELECT ${AUDIENCE_META_COLUMNS} FROM messages
-         WHERE run_id = ? AND to_handle = ? AND read = 0
+         WHERE run_id = ? AND to_handle = ? AND read = 0 AND ${DELIVERABLE_MAIL_SQL}
            AND delivery_contract = 'current_delivery'
            AND sequence > ?
          ORDER BY sequence ASC LIMIT ?`
@@ -136,7 +137,7 @@ export function resolveRunMailboxAudienceReader(args: {
   ): void => {
     const stmt = args.db.db.prepare(
       `SELECT ${AUDIENCE_META_COLUMNS} FROM messages INDEXED BY idx_messages_unread_current_run_type
-       WHERE run_id = ? AND to_handle = ? AND read = 0
+       WHERE run_id = ? AND to_handle = ? AND read = 0 AND ${DELIVERABLE_MAIL_SQL}
          AND delivery_contract = 'current_delivery'
          AND type = ?
          AND sequence > ?
