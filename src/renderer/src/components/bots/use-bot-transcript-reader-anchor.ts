@@ -1,21 +1,95 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE } from './items/use-bot-item-activity-window'
 
-type Anchor = { node: Element; top: number }
+type Anchor = { node: Element; offset: number }
 
-/** The first row the viewport's top edge crosses or sits above, descending into partly hidden rows. */
-function topRow(scroller: HTMLElement, content: HTMLElement): Element {
-  const edge = scroller.getBoundingClientRect().top
-  let node: Element = content
-  for (;;) {
-    const next = [...node.children].find((child) => child.getBoundingClientRect().bottom > edge)
-    if (!next) {
-      return node
+const BINARY_SEARCH_THRESHOLD = 16
+
+/** Finds the first child whose bottom extends past `edge`, using binary search on large vertical lists. */
+function firstBelowEdge(
+  children: HTMLCollection,
+  edge: number
+): { index: number; rect: DOMRect } | null {
+  const len = children.length
+  if (len === 0) {
+    return null
+  }
+  if (len >= BINARY_SEARCH_THRESHOLD) {
+    const firstRect = children[0]!.getBoundingClientRect()
+    if (firstRect.bottom > edge) {
+      return { index: 0, rect: firstRect }
     }
-    if (next.getBoundingClientRect().top >= edge || next.children.length === 0) {
-      return next
+    const lastRect = children[len - 1]!.getBoundingClientRect()
+    if (firstRect.bottom <= lastRect.bottom) {
+      if (lastRect.bottom <= edge) {
+        return null
+      }
+      let lo = 1
+      let hi = len - 1
+      let bestRect = lastRect
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        const rect = children[mid]!.getBoundingClientRect()
+        if (rect.bottom > edge) {
+          hi = mid
+          bestRect = rect
+        } else {
+          lo = mid + 1
+        }
+      }
+      return { index: lo, rect: bestRect }
+    }
+  }
+  for (let i = 0; i < len; i++) {
+    const rect = children[i]!.getBoundingClientRect()
+    if (rect.bottom > edge) {
+      return { index: i, rect }
+    }
+  }
+  return null
+}
+
+/** The first visible row below any sticky header, preferring stable activity slots over transient leaves. */
+function topRow(
+  scroller: HTMLElement,
+  content: HTMLElement,
+  scrollerRect: DOMRect
+): { node: Element; top: number } {
+  const paddingTop = Math.max(0, Number.parseFloat(scroller.style.scrollPaddingTop) || 0)
+  const edge = scrollerRect.top + paddingTop
+  let node: Element = content
+  let nodeTop: number | null = null
+  for (;;) {
+    const found = firstBelowEdge(node.children, edge)
+    if (!found) {
+      return { node, top: nodeTop ?? node.getBoundingClientRect().top }
+    }
+    const next = node.children[found.index]!
+    if (next.hasAttribute(BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE)) {
+      if (found.rect.top >= edge) {
+        return { node: next, top: found.rect.top }
+      }
+      // Prefer the next visible sibling so growth inside a card straddling the header is compensated.
+      const after = node.children[found.index + 1]
+      if (after) {
+        const afterRect = after.getBoundingClientRect()
+        if (afterRect.top < scrollerRect.bottom) {
+          return { node: after, top: afterRect.top }
+        }
+      }
+      return { node: next, top: found.rect.top }
+    }
+    if (found.rect.top >= edge || next.children.length === 0) {
+      return { node: next, top: found.rect.top }
     }
     node = next
+    nodeTop = found.rect.top
   }
+}
+
+/** Where a node sits in the scroller's content: a scroll leaves it, a layout change above moves it. */
+function contentOffset(scroller: HTMLElement, node: Element, scrollerTop: number): number {
+  return node.getBoundingClientRect().top - scrollerTop + scroller.scrollTop
 }
 
 /** Keeps a reader who left the end on the row they were reading while content above it changes
@@ -23,33 +97,43 @@ function topRow(scroller: HTMLElement, content: HTMLElement): Element {
 export function useBotTranscriptReaderAnchor({
   scrollRef,
   contentRef,
-  readerAtEnd,
+  followingEnd,
   scrollTo,
   enabled = true
 }: {
   scrollRef: RefObject<HTMLElement | null>
   contentRef: RefObject<HTMLElement | null>
-  readerAtEnd: () => boolean
+  followingEnd: () => boolean
   scrollTo: (offset: number) => void
   enabled?: boolean
 }): () => void {
   const anchor = useRef<Anchor | null>(null)
-  const record = useCallback(() => {
-    if (!enabled) {
-      anchor.current = null
-      return
-    }
+  // A layout change can land in the same frame as a scroll event, so both hold the anchor before
+  // taking a new one.
+  const hold = useCallback(() => {
     const scroller = scrollRef.current
     const content = contentRef.current
-    if (!scroller || !content || scroller.clientHeight === 0) {
+    if (!enabled || !scroller || !content || scroller.clientHeight === 0) {
       anchor.current = null
       return
     }
-    const node = topRow(scroller, content)
-    anchor.current = { node, top: node.getBoundingClientRect().top }
-  }, [contentRef, enabled, scrollRef])
+    const scrollerRect = scroller.getBoundingClientRect()
+    const held = anchor.current
+    if (held && held.node.isConnected && !followingEnd()) {
+      const moved = contentOffset(scroller, held.node, scrollerRect.top) - held.offset
+      if (Math.abs(moved) > 0.5) {
+        scrollTo(scroller.scrollTop + moved)
+      }
+    }
+    const picked = topRow(scroller, content, scrollerRect)
+    anchor.current = {
+      node: picked.node,
+      offset: picked.top - scrollerRect.top + scroller.scrollTop
+    }
+  }, [contentRef, enabled, followingEnd, scrollRef, scrollTo])
   useEffect(() => {
     if (!enabled) {
+      anchor.current = null
       return
     }
     const scroller = scrollRef.current
@@ -57,18 +141,9 @@ export function useBotTranscriptReaderAnchor({
     if (!scroller || !content || typeof ResizeObserver === 'undefined') {
       return
     }
-    const observer = new ResizeObserver(() => {
-      const held = anchor.current
-      if (held && held.node.isConnected && !readerAtEnd()) {
-        const moved = held.node.getBoundingClientRect().top - held.top
-        if (moved !== 0) {
-          scrollTo(scroller.scrollTop + moved)
-        }
-      }
-      record()
-    })
+    const observer = new ResizeObserver(hold)
     observer.observe(content)
     return () => observer.disconnect()
-  }, [contentRef, enabled, readerAtEnd, record, scrollRef, scrollTo])
-  return record
+  }, [contentRef, enabled, hold, scrollRef])
+  return hold
 }
