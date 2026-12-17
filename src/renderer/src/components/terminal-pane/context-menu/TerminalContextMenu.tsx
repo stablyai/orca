@@ -4,6 +4,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { shouldIgnoreTerminalMenuPointerDownOutside } from './terminal-context-menu-dismiss'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -91,14 +92,14 @@ export default function TerminalContextMenu(props: TerminalContextMenuProps): Re
         className="min-w-60"
         sideOffset={0}
         align="start"
-        onCloseAutoFocus={(e) => {
-          // Keep xterm focused instead of Radix's hidden trigger.
-          e.preventDefault()
-          // Outside clicks release terminal focus; only reclaim after Escape or item selection.
-          if (outsideDismissAtRef.current <= menuOpenedAtRef.current) {
-            onRestoreTerminalFocus()
-          }
-        }}
+        onCloseAutoFocus={(event) =>
+          restoreFocusOnClose(event, () => {
+            // Only reclaim xterm focus after Escape or item selection.
+            if (outsideDismissAtRef.current <= menuOpenedAtRef.current) {
+              onRestoreTerminalFocus()
+            }
+          })
+        }
         onFocusOutside={(e) => {
           // xterm reclaiming focus after contextmenu is not an outside dismissal.
           e.preventDefault()

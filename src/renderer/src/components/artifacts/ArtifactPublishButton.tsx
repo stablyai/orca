@@ -218,7 +218,7 @@ export function ArtifactPublishButton({
             event.preventDefault()
             return
           }
-          if (!anchorRef) {
+          if (event.defaultPrevented || !anchorRef) {
             return
           }
           event.preventDefault()

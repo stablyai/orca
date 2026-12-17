@@ -247,8 +247,10 @@ export function NativeChatImageGallery({
           canStep={{ previous: previous >= 0, next: next >= 0 }}
           onClose={close}
           onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            restoreFocus(session)
+            if (!event.defaultPrevented) {
+              event.preventDefault()
+              restoreFocus(session)
+            }
             setSession(null)
           }}
         />

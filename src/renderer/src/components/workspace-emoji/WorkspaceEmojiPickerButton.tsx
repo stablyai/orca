@@ -127,11 +127,11 @@ export const WorkspaceEmojiPickerButton = memo(function WorkspaceEmojiPickerButt
         onKeyDown={(event) => event.stopPropagation()}
         onCloseAutoFocus={(event) => {
           const cursor = pendingCursorRef.current
-          if (cursor === null) {
+          pendingCursorRef.current = null
+          if (event.defaultPrevented || cursor === null) {
             return
           }
-          // Why: after a pick, return focus to the name field (not the trigger) so typing continues.
-          pendingCursorRef.current = null
+          // After a pick, return to the name field so typing continues.
           event.preventDefault()
           inputRef.current?.focus({ preventScroll: true })
           inputRef.current?.setSelectionRange(cursor, cursor)

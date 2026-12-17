@@ -1,4 +1,5 @@
 import { PanelLeft } from 'lucide-react'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useAppStore } from '@/store'
 import { Sheet, SheetContent, SheetTitle } from '../../ui/sheet'
 import { Button } from '../../ui/button'
@@ -107,10 +108,9 @@ function SettingsNavigation({
           searchInputRef.current?.focus()
           searchInputRef.current?.select()
         }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          browseButtonRef.current?.focus()
-        }}
+        onCloseAutoFocus={(event) =>
+          restoreFocusOnClose(event, () => browseButtonRef.current?.focus())
+        }
         onEscapeKeyDown={(event) => {
           if (useAppStore.getState().settingsSearchInputQuery) {
             event.preventDefault()

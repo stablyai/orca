@@ -201,7 +201,7 @@ export function RuntimeServerRow(props: RuntimeServerRowProps): React.JSX.Elemen
         name={environment.name}
         onCloseAutoFocus={(event) => {
           const trigger = repairTriggerRef.current ?? menuTriggerRef.current
-          if (trigger?.isConnected) {
+          if (!event.defaultPrevented && trigger?.isConnected) {
             event.preventDefault()
             trigger.focus()
           }

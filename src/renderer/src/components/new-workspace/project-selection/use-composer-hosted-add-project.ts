@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState, type RefObject } from 'react'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import type { AddRepoDialogHostedController } from '@/components/sidebar/project-admission/host-selection/use-add-repo-hosted-controller'
@@ -57,15 +58,6 @@ export function useComposerHostedAddProject({
     [nameInputRef, selectAddedProjectRepo]
   )
 
-  const handleAddProjectCloseAutoFocus = useCallback(
-    (event: Event): void => {
-      // After Add Project, focus the name field; Radix's original combobox row may be unmounted.
-      event.preventDefault()
-      nameInputRef?.current?.focus()
-    },
-    [nameInputRef]
-  )
-
   const addProjectController = useMemo<AddRepoDialogHostedController>(
     () => ({
       open: addProjectOpen,
@@ -74,13 +66,15 @@ export function useComposerHostedAddProject({
       defaultHostId,
       onProjectAdded: handleProjectAdded,
       onProjectGroupImported: selectAddedProjectGroup,
-      onCloseAutoFocus: handleAddProjectCloseAutoFocus
+      // The original combobox row may have unmounted.
+      onCloseAutoFocus: (event: Event) =>
+        restoreFocusOnClose(event, () => nameInputRef?.current?.focus())
     }),
     [
       addProjectEntryRequest,
       addProjectOpen,
       defaultHostId,
-      handleAddProjectCloseAutoFocus,
+      nameInputRef,
       handleProjectAdded,
       selectAddedProjectGroup
     ]

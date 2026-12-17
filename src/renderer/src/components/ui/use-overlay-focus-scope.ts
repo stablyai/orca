@@ -9,7 +9,11 @@ import {
   type RefObject
 } from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
-import { registerOverlayFocusOwner } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import {
+  markOverlayExitInterrupted,
+  registerOverlayFocusOwner
+} from '@/lib/overlay-interaction/overlay-focus-ownership'
+import { isWindowAnimationSuppressed } from '@/lib/window-activity/window-park-visibility'
 
 export const OverlayFocusScope = createContext<RefObject<HTMLDivElement | null> | null>(null)
 
@@ -39,6 +43,13 @@ export function useOverlayFocusScope(forwardedRef?: Ref<HTMLDivElement>): {
       observer.observe(owner, { attributes: true, attributeFilter: ['data-state'] })
       return () => {
         observer.disconnect()
+        // Exits started after suppression have no animation for the visibility listener to settle.
+        if (
+          isWindowAnimationSuppressed() ||
+          owner.ownerDocument.documentElement.classList.contains('window-hidden')
+        ) {
+          markOverlayExitInterrupted(owner)
+        }
         activityOwner?.(owner, false)
       }
     }

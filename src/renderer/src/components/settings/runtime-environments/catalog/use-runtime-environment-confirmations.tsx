@@ -74,7 +74,7 @@ export function useRuntimeEnvironmentConfirmations({
           const trigger = switchTriggerRef.current
           switchTriggerRef.current = null
           const target = trigger?.isConnected ? trigger : addButtonRef.current
-          if (target?.isConnected) {
+          if (!event.defaultPrevented && target?.isConnected) {
             event.preventDefault()
             target.focus()
           }

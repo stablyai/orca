@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { clampWorktreeParentPickerIndex } from './worktree-parent-picker-filtering'
@@ -135,10 +136,10 @@ export function useWorktreeParentPickerAnchor(
   return {
     virtualAnchorRef,
     // Virtual anchors have no trigger, so focus returns to the row's listbox.
-    onCloseAutoFocus: (event: Event) => {
-      event.preventDefault()
-      getWorktreeParentPickerFocusRestoreTarget(anchorElement)?.focus()
-    },
+    onCloseAutoFocus: (event: Event) =>
+      restoreFocusOnClose(event, () =>
+        getWorktreeParentPickerFocusRestoreTarget(anchorElement)?.focus()
+      ),
     onInteractOutside: (event: Event) => {
       if (suppressInitialOutsideCloseRef.current) {
         event.preventDefault()

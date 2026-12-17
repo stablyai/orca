@@ -128,6 +128,15 @@ export function markOverlayExitInterrupted(owner: Element): void {
   interruptedExits.add(owner)
 }
 
+// Only override Radix's focus return. Callers must still run cleanup after a canceled close.
+export function restoreFocusOnClose(event: Event, restore: () => void): void {
+  if (event.defaultPrevented) {
+    return
+  }
+  event.preventDefault()
+  restore()
+}
+
 export function handleOverlayCloseAutoFocus(event: Event, handler?: FocusEventHandler): void {
   const owner = event.target
   // A freeze can defer Radix's unmount autofocus until another surface has claimed focus.

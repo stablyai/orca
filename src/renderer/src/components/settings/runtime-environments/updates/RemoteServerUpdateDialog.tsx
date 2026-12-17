@@ -46,7 +46,7 @@ export function openRemoteServerUpdateDialog(
 function restoreUpdateDialogFocus(event: Event): void {
   const trigger = getUpdateDialogTrigger?.()
   getUpdateDialogTrigger = undefined
-  if (trigger?.isConnected) {
+  if (!event.defaultPrevented && trigger?.isConnected) {
     event.preventDefault()
     trigger.focus()
   }
