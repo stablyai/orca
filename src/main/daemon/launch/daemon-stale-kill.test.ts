@@ -8,6 +8,7 @@ import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import type { SocketProbeOutcome } from '../endpoint/publication/daemon-endpoint-probe'
+import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonHelloTimeoutError } from '../transport/client/daemon-client-hello-handshake'
@@ -267,20 +268,29 @@ describe('killStaleDaemon signal errors', () => {
     }
   )
 
-  it('separates non-idle shutdown acknowledgment from endpoint absence and notifies onShutdownAccepted before throwing on concurrent takeover', async () => {
+  it('separates non-idle shutdown acknowledgment from endpoint absence and notifies retirement/teardown before throwing on takeover', async () => {
     const socketPath = getDaemonSocketPath(dir)
     const tokenPath = getDaemonTokenPath(dir)
     const pidPath = getDaemonPidPath(dir)
+    ensureDaemonSocketDir(socketPath)
     const ownerA = { pid: daemonPid, startedAtMs: 1, launchNonce: 'owned-A' }
     writeFileSync(tokenPath, 'test-token', { mode: 0o600 })
 
-    // 1) Unacknowledged shutdown disconnect + disappearance returns cleaned:true WITHOUT firing onShutdownAccepted,
-    //    whereas an acknowledged shutdown reply + endpoint exit DOES fire onShutdownAccepted.
-    const runShutdownScenario = async (acknowledge: boolean): Promise<number> => {
+    // 1) Non-idle shutdown RPC: reconcile watched clean code-0 exit on lost reply, preserve code-139 crash,
+    //    and fire onTargetStopped on every confirmed stop.
+    const runShutdownScenario = async (
+      mode: 'unacked-unknown' | 'unacked-crash-139' | 'unacked-clean-0' | 'acked'
+    ): Promise<{ accepted: number; stopped: number }> => {
       let accepted = 0
+      let stopped = 0
       let processAlive = true
       rmSync(socketPath, { force: true })
       rmSync(pidPath, { force: true })
+      clearDaemonExitRecords()
+      const child = new EventEmitter()
+      if (mode === 'unacked-crash-139' || mode === 'unacked-clean-0') {
+        watchLaunchedDaemonExit(child, ownerA)
+      }
       publishDaemonPidFile(pidPath, ownerA)
       const killSpy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
         if (pid === daemonPid && signal === 0) {
@@ -308,12 +318,17 @@ describe('killStaleDaemon signal errors', () => {
             } else if (msg.type === 'listSessions') {
               sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { sessions: [] } })}\n`)
             } else if (msg.type === 'shutdown') {
-              if (acknowledge) {
+              if (mode === 'acked') {
                 sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: {} })}\n`)
               } else {
                 sock.destroy()
               }
               processAlive = false
+              if (mode === 'unacked-crash-139') {
+                child.emit('exit', 139, null)
+              } else if (mode === 'unacked-clean-0') {
+                child.emit('exit', 0, null)
+              }
               server.close()
               rmSync(socketPath, { force: true })
               rmSync(pidPath, { force: true })
@@ -326,21 +341,139 @@ describe('killStaleDaemon signal errors', () => {
         const res = await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, ownerA, {
           onShutdownAccepted: () => {
             accepted++
+          },
+          onTargetStopped: () => {
+            stopped++
           }
         })
         expect(res).toEqual({ cleaned: true, killedCount: 0, killedRelayCount: 0 })
-        return accepted
+        return { accepted, stopped }
       } finally {
         killSpy.mockRestore()
         server.close()
+        rmSync(socketPath, { force: true })
       }
     }
 
-    expect(await runShutdownScenario(false)).toBe(0)
-    expect(await runShutdownScenario(true)).toBe(1)
+    expect(await runShutdownScenario('unacked-unknown')).toEqual({ accepted: 0, stopped: 1 })
+    expect(await runShutdownScenario('unacked-crash-139')).toEqual({ accepted: 0, stopped: 1 })
+    expect(takeLastDaemonExit(undefined, ownerA)?.code).toBe(139)
+    expect(await runShutdownScenario('unacked-clean-0')).toEqual({ accepted: 1, stopped: 1 })
+    expect(takeLastDaemonExit(undefined, ownerA)).toBeNull()
+    expect(await runShutdownScenario('acked')).toEqual({ accepted: 1, stopped: 1 })
 
-    // 2) Hung hello fallback: killStaleDaemon proves SIGTERM killed A while successor B already owns the socket.
-    //    cleanupDaemonForProtocol must fire onShutdownAccepted BEFORE throwing DaemonEndpointOwnershipError.
+    // 2) Acknowledged A exits cleanly, but successor B claims socketPath before the first exit probe:
+    //    must fire both onShutdownAccepted and onTargetStopped BEFORE throwing DaemonEndpointOwnershipError.
+    rmSync(socketPath, { force: true })
+    rmSync(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, ownerA)
+    let aAlive = true
+    const ownerB = { pid: daemonPid + 1, startedAtMs: 2, launchNonce: 'successor-B' }
+    const takeoverServerB = createServer((sock) => {
+      sock.resume()
+    })
+    const takeoverServerA = createServer((sock) => {
+      let buf = ''
+      sock.on('data', (chunk) => {
+        buf += chunk.toString('utf8')
+        for (;;) {
+          const nl = buf.indexOf('\n')
+          if (nl === -1) {
+            break
+          }
+          const line = buf.slice(0, nl)
+          buf = buf.slice(nl + 1)
+          const msg = JSON.parse(line)
+          if (msg.type === 'hello') {
+            sock.write(`${JSON.stringify({ ok: true, daemonIdentity: ownerA })}\n`)
+          } else if (msg.type === 'listSessions') {
+            sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { sessions: [] } })}\n`)
+          } else if (msg.type === 'shutdown') {
+            aAlive = false
+            takeoverServerA.close()
+            rmSync(socketPath, { force: true })
+            rmSync(pidPath, { force: true })
+            publishDaemonPidFile(pidPath, ownerB)
+            takeoverServerB.listen(socketPath, () => {
+              sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: {} })}\n`)
+            })
+          }
+        }
+      })
+    })
+    await new Promise<void>((resolve) => takeoverServerA.listen(socketPath, resolve))
+    const takeoverKillSpy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid === daemonPid && signal === 0 && !aAlive) {
+        throw errno('ESRCH')
+      }
+      return true
+    })
+    let ackTakeoverAccepted = 0
+    let ackTakeoverStopped = 0
+    try {
+      await expect(
+        cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, ownerA, {
+          onShutdownAccepted: () => {
+            ackTakeoverAccepted++
+          },
+          onTargetStopped: () => {
+            ackTakeoverStopped++
+          }
+        })
+      ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(ackTakeoverAccepted).toBe(1)
+      expect(ackTakeoverStopped).toBe(1)
+    } finally {
+      takeoverKillSpy.mockRestore()
+      takeoverServerA.close()
+      await new Promise<void>((resolve) => takeoverServerB.close(() => resolve()))
+      rmSync(socketPath, { force: true })
+    }
+
+    // 3) Owned hello timeout + SIGTERM ESRCH (owner already gone): returns cleaned:true and fires
+    //    onTargetStopped WITHOUT firing onShutdownAccepted (preserves crash attribution).
+    rmSync(socketPath, { force: true })
+    rmSync(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, ownerA)
+    const hungServer = createServer((sock) => {
+      sock.resume()
+    })
+    await new Promise<void>((resolve) => hungServer.listen(socketPath, resolve))
+    vi.mocked(inspectDaemonProcessIdentity).mockResolvedValue('match')
+    const esrchEnsureSpy = vi
+      .spyOn(DaemonClient.prototype, 'ensureConnected')
+      .mockImplementation(async () => {
+        await new Promise<void>((resolve) => hungServer.close(() => resolve()))
+        rmSync(socketPath, { force: true })
+        throw new DaemonHelloTimeoutError('hello timed out')
+      })
+    const esrchKillSpy = vi.spyOn(process, 'kill').mockImplementation(() => {
+      throw errno('ESRCH')
+    })
+    let esrchAccepted = 0
+    let esrchStopped = 0
+    try {
+      const esrchRes = await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, ownerA, {
+        ownedLaunchNonce: ownerA.launchNonce,
+        onShutdownAccepted: () => {
+          esrchAccepted++
+        },
+        onTargetStopped: () => {
+          esrchStopped++
+        }
+      })
+      expect(esrchRes).toEqual({ cleaned: true, killedCount: 0, killedRelayCount: 0 })
+      expect(esrchAccepted).toBe(0)
+      expect(esrchStopped).toBe(1)
+    } finally {
+      esrchEnsureSpy.mockRestore()
+      esrchKillSpy.mockRestore()
+      hungServer.close()
+      rmSync(socketPath, { force: true })
+    }
+
+    // 4) Hung hello fallback: killStaleDaemon proves SIGTERM killed A while successor B already owns the socket.
+    //    cleanupDaemonForProtocol must fire both onShutdownAccepted and onTargetStopped BEFORE throwing.
     rmSync(socketPath, { force: true })
     rmSync(pidPath, { force: true })
     publishDaemonPidFile(pidPath, ownerA)
@@ -359,20 +492,26 @@ describe('killStaleDaemon signal errors', () => {
       throw errno('ESRCH')
     })
     let acceptedBeforeThrow = 0
+    let stoppedBeforeThrow = 0
     try {
       await expect(
         cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, ownerA, {
           ownedLaunchNonce: ownerA.launchNonce,
           onShutdownAccepted: () => {
             acceptedBeforeThrow++
+          },
+          onTargetStopped: () => {
+            stoppedBeforeThrow++
           }
         })
       ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
       expect(acceptedBeforeThrow).toBe(1)
+      expect(stoppedBeforeThrow).toBe(1)
     } finally {
       ensureSpy.mockRestore()
       killSpy.mockRestore()
       await new Promise<void>((resolve) => successorServer.close(() => resolve()))
+      rmSync(socketPath, { force: true })
     }
   })
 })

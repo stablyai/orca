@@ -50,6 +50,8 @@ export type StaleDaemonKillOptions = {
   isCanceled?: () => boolean
   maySignal?: () => boolean
   probeEndpoint?: (socketPath: string) => Promise<SocketProbeOutcome>
+  /** Invoked once the targeted PID owner is confirmed exited (by our signal or prior death). */
+  onOwnerConfirmedAbsent?: () => void
 }
 
 export type StaleDaemonKillOutcome = {
@@ -188,6 +190,9 @@ export async function killStaleDaemon(
         }
       }
       confirmedAbsent = exited
+      if (confirmedAbsent) {
+        options?.onOwnerConfirmedAbsent?.()
+      }
       let causedBySignal = sentSignals.size > 0 && exited
       if (causedBySignal) {
         // Let any already-reaped local child 'exit' callback run so zombie crashes aren't mistaken for kills.

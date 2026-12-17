@@ -110,6 +110,8 @@ describe('daemon restart', () => {
       ensureRunning
     }
     vi.clearAllMocks()
+    cleanupDaemonForProtocol.mockReset()
+    cleanupDaemonForProtocol.mockResolvedValue({ cleaned: true, killedCount: 0 })
   })
 
   afterEach(() => {
@@ -263,7 +265,10 @@ describe('daemon restart', () => {
       noteDaemonIncarnationObservedLive(spawner1, primary)
       const respawn1 = createCurrentDaemonRespawnHandler(spawner1, () => primary)
       const cleanupGate = Promise.withResolvers<void>()
-      cleanupDaemonForProtocol.mockImplementationOnce(async () => {
+      cleanupDaemonForProtocol.mockImplementation(async (targetDir: string) => {
+        if (targetDir === '/runtime/relay') {
+          return { cleaned: true, killedCount: 0 }
+        }
         await cleanupGate.promise
         // No onShutdownAccepted: unacknowledged disconnect + disappearance.
         return { cleaned: true, killedCount: 0 }
@@ -274,7 +279,7 @@ describe('daemon restart', () => {
       await expect(respawn1('daemon_died')).rejects.toBeInstanceOf(LocalPtyProviderChangedError)
       cleanupGate.resolve()
       await expect(restart1).rejects.toThrow('stop after cleanup')
-      expect(stoppedRelayHosts).toContain(primaryRelayClient)
+      expect(stoppedRelayHosts.filter((h) => h === primaryRelayClient)).toHaveLength(1)
       warnSpy.mockClear()
       reconcilePendingDeathsOnRestartCommit(spawner1)
       expect(warnSpy).toHaveBeenCalledTimes(1)
@@ -283,9 +288,13 @@ describe('daemon restart', () => {
       )
       expect(takeLastDaemonExit(undefined, primary)).toBeNull()
 
-      // 2) Concurrent takeover after proven SIGTERM kill: onShutdownAccepted retires A before
-      //    DaemonEndpointOwnershipError is thrown, so a later crash of successor B emits 1 death (B only).
+      // 2) Concurrent takeover after proven SIGTERM kill: onShutdownAccepted retires A and
+      //    onTargetStopped tears down local PTYs/primary relays once BEFORE DaemonEndpointOwnershipError
+      //    is thrown, so a later crash of successor B emits 1 death (B only).
       connectedRelay = lazyRelayClient
+      sessions.clear()
+      sessions.add('session-takeover')
+      stoppedRelayHosts.length = 0
       const idB = { pid: 202, startedAtMs: 5_000, launchNonce: 'successor-B' }
       const childB = new EventEmitter()
       watchLaunchedDaemonExit(childB, idB)
@@ -299,15 +308,19 @@ describe('daemon restart', () => {
       noteDaemonIncarnationObservedLive(spawner2, primary)
       const respawn2 = createCurrentDaemonRespawnHandler(spawner2, () => primary)
       const killGate = Promise.withResolvers<void>()
-      cleanupDaemonForProtocol.mockImplementationOnce(
+      cleanupDaemonForProtocol.mockImplementation(
         async (
-          _dir: string,
+          targetDir: string,
           _protocol: number,
           _owner: unknown,
-          opts?: { onShutdownAccepted?: () => void }
+          opts?: { onShutdownAccepted?: () => void; onTargetStopped?: () => void }
         ) => {
+          if (targetDir === '/runtime/relay') {
+            return { cleaned: true, killedCount: 0 }
+          }
           await killGate.promise
           opts?.onShutdownAccepted?.()
+          opts?.onTargetStopped?.()
           throw new DaemonEndpointOwnershipError('successor claimed endpoint')
         }
       )
@@ -317,6 +330,8 @@ describe('daemon restart', () => {
       await expect(respawn2('daemon_died')).rejects.toBeInstanceOf(LocalPtyProviderChangedError)
       killGate.resolve()
       await expect(restart2).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect([...sessions]).toEqual([])
+      expect(stoppedRelayHosts).toEqual([primaryRelayClient])
 
       noteDaemonIncarnationObservedLive(spawner2, idB)
       childB.emit('exit', 139, null)

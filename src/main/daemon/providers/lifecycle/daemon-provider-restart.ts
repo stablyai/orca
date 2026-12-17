@@ -191,7 +191,8 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     fallbackKilledCount +
     deferredKills
   let notified = false
-  const endCurrentSessions = (): void => {
+  const primaryRelayHost = daemonState.getProviderRelayHostClient()
+  const endPrimaryStoppedHost = (): void => {
     if (notified) {
       return
     }
@@ -201,6 +202,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     if (currentAdapter instanceof DegradedDaemonPtyProvider) {
       currentAdapter.fanoutCurrentDaemonSyntheticExits(-1, restartExit)
     }
+    deferred.endProviderRelaysOfStoppedHost(primaryRelayHost)
   }
 
   let launched = false
@@ -208,7 +210,6 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   let newProvider: DaemonProvider | undefined
   let committed = false
   try {
-    const primaryRelayHost = daemonState.getProviderRelayHostClient()
     assertActive()
     const primaryCleanup = await cleanupDaemonForProtocol(
       runtimeDir,
@@ -218,12 +219,12 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
         isCanceled: isRestartCanceled,
         ownedLaunchNonce: recoveryNonce,
         onShutdownAccepted: () =>
-          noteDaemonIncarnationRetiredByRestart(currentSpawner, expectedOwner)
+          noteDaemonIncarnationRetiredByRestart(currentSpawner, expectedOwner),
+        onTargetStopped: endPrimaryStoppedHost
       }
     )
     if (primaryCleanup.cleaned) {
-      endCurrentSessions()
-      deferred.endProviderRelaysOfStoppedHost(primaryRelayHost)
+      endPrimaryStoppedHost()
     }
     assertActive()
     if (!targeted) {
@@ -255,7 +256,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     await newCurrent.assertRestartHealth(launchNonce)
     assertActive()
     // Keep the original provider and its listeners intact through every vetoable await.
-    endCurrentSessions()
+    endPrimaryStoppedHost()
     unbindLocalProviderListeners()
     disposeProviderSubscriptionsOnly(currentAdapter)
     currentOnly.retireForRestart()

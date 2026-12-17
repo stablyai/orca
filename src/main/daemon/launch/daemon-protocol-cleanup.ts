@@ -7,10 +7,7 @@ import {
   DaemonEndpointOwnershipError,
   DaemonOperationCanceledError
 } from './daemon-endpoint-adoption'
-import {
-  waitForDaemonEndpointAndProcessDead,
-  waitForDaemonEndpointAndProcessDeadStatus
-} from './daemon-endpoint-exit-wait'
+import { waitForDaemonEndpointAndProcessDeadStatus } from './daemon-endpoint-exit-wait'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import type { IdleDaemonCleanupOutcome, OrphanedDaemonCleanupResult } from './daemon-spawner-types'
 export type { IdleDaemonCleanupOutcome, OrphanedDaemonCleanupResult }
@@ -23,9 +20,11 @@ import { DaemonConnectionLostError } from '../protocol/daemon-errors'
 import {
   isIdleCleanupDisconnectError,
   readPidRecord,
+  settleNonIdleShutdownExit,
   toUnackedExitResult,
-  waitForDaemonEndpointExit,
-  DAEMON_SELF_SHUTDOWN_WAIT_MS
+  verifyUnackedShutdownExit,
+  DAEMON_SELF_SHUTDOWN_WAIT_MS,
+  type CleanupDaemonForProtocolOptions
 } from './daemon-cleanup-probes'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
@@ -43,20 +42,7 @@ export async function cleanupDaemonForProtocol(
   protocolVersion: number,
   /** Targeted stops require an authenticated match. */
   expectedOwner?: number | DaemonEndpointIdentity,
-  options?: {
-    isCanceled?: () => boolean
-    /** Only a manual restart of this app's own authenticated launch can recover a hung hello. */
-    ownedLaunchNonce?: string
-    waitForProcessExit?: boolean
-    onShutdownRequested?: () => void
-    /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
-    /** Reuse an already-connected adoption client so disconnecting it does not race idle self-retirement. */ existingClient?: DaemonClient
-    /** Leave a reused adoption client connected when shutdownIfIdle declines (busy) so handover/preservation has no zero-client gap. */ keepClientOnBusy?: boolean
-    /** Known incumbent PID used to verify process exit before treating an unconfirmed dead socket as retired. */ observedPid?: number
-    /** Override idle-retire process exit wait (testing). */ idleRetireWaitMs?: number
-    /** Invoked once deliberate retirement is proven (shutdownIfIdle accepted, shutdown acknowledged & exited, or stale-kill signal confirmed). */
-    onShutdownAccepted?: () => void
-  }
+  options?: CleanupDaemonForProtocolOptions
 ): Promise<OrphanedDaemonCleanupResult> {
   const expectedOwnerPid = typeof expectedOwner === 'number' ? expectedOwner : expectedOwner?.pid
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
@@ -133,6 +119,8 @@ export async function cleanupDaemonForProtocol(
   let killedRelayCount = 0
   let didRequestShutdown = false
   let shutdownAccepted = false
+  let unackedShutdownVerified = false
+  let shutdownTarget = typeof expectedOwner === 'object' ? expectedOwner : null
   let idleTransportFailed = false
   let keepReusableClient = false
   try {
@@ -141,6 +129,7 @@ export async function cleanupDaemonForProtocol(
     }
     const owner = client.getDaemonIdentity()
     observedPid ??= owner?.pid
+    shutdownTarget ??= owner
     assertControlIdentity(owner)
     if (options?.isCanceled?.()) {
       throw new DaemonOperationCanceledError('Daemon cleanup canceled')
@@ -187,17 +176,15 @@ export async function cleanupDaemonForProtocol(
         shutdownAccepted = true
       } catch (error) {
         // A disconnect can precede the reply, but a failed write can leave every pane alive.
-        if (
-          observedPid === undefined ||
-          !(await waitForDaemonEndpointAndProcessDead(
-            socketPath,
-            pidPath,
-            observedPid,
-            DAEMON_SELF_SHUTDOWN_WAIT_MS
-          ))
-        ) {
-          throw error
-        }
+        ;({ shutdownAccepted } = await verifyUnackedShutdownExit({
+          socketPath,
+          pidPath,
+          observedPid,
+          target: shutdownTarget,
+          error,
+          options
+        }))
+        unackedShutdownVerified = true
       }
     }
   } catch (error) {
@@ -225,13 +212,20 @@ export async function cleanupDaemonForProtocol(
             )
       }
       // Wedged or older daemons may need PID cleanup when RPC fails; leave the endpoint to its publisher.
+      let ownerAbsent = false
       const outcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, protocolVersion, {
         isCanceled: options?.isCanceled,
         expectedOwner: beforeProbe?.owner ?? null,
-        requiredLaunchNonce: ownedTimeout ? options?.ownedLaunchNonce : undefined
+        requiredLaunchNonce: ownedTimeout ? options?.ownedLaunchNonce : undefined,
+        onOwnerConfirmedAbsent: () => {
+          ownerAbsent = true
+        }
       })
       if (outcome.killed) {
         options?.onShutdownAccepted?.()
+      }
+      if (outcome.killed || ownerAbsent) {
+        options?.onTargetStopped?.()
       }
       if (outcome.liveOwnerSurvived) {
         // A surviving owner prevents a replacement from publishing; do not report successful cleanup.
@@ -239,7 +233,7 @@ export async function cleanupDaemonForProtocol(
           'Daemon cleanup aborted: the existing daemon could not be confirmed stopped'
         )
       }
-      return { cleaned: outcome.killed, killedCount, killedRelayCount }
+      return { cleaned: outcome.killed || ownerAbsent, killedCount, killedRelayCount }
     }
   } finally {
     if (!keepReusableClient) {
@@ -281,22 +275,15 @@ export async function cleanupDaemonForProtocol(
         ? { cleaned: true, killedCount, killedRelayCount, idleOutcome: 'retired' }
         : { cleaned: false, killedCount: 0, idleOutcome }
     }
-    const exited = options?.waitForProcessExit
-      ? await waitForDaemonEndpointAndProcessDead(
-          socketPath,
-          pidPath,
-          observedPid,
-          DAEMON_SELF_SHUTDOWN_WAIT_MS,
-          { acceptUnlinkedAfterRetire: observedPid === process.pid }
-        )
-      : await waitForDaemonEndpointExit(socketPath)
-    if (!exited) {
-      // Require endpoint shutdown before replacement; the old daemon may still be disposing terminals.
-      throw new Error('Timed out waiting for daemon self-shutdown')
-    }
-    if (shutdownAccepted) {
-      options?.onShutdownAccepted?.()
-    }
+    await settleNonIdleShutdownExit({
+      socketPath,
+      pidPath,
+      observedPid,
+      target: shutdownTarget,
+      shutdownAccepted,
+      unackedShutdownVerified,
+      options
+    })
     return { cleaned: true, killedCount, killedRelayCount }
   }
 
@@ -316,6 +303,9 @@ export async function cleanupDaemonForProtocol(
 
   if (shutdownAccepted) {
     options?.onShutdownAccepted?.()
+  }
+  if (didRequestShutdown) {
+    options?.onTargetStopped?.()
   }
   return { cleaned: didRequestShutdown, killedCount, killedRelayCount }
 }
