@@ -23,7 +23,8 @@ import {
   getActivityHeaderItemIndexes,
   getActivityVirtualItemKey
 } from './activity-thread-virtual-items'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import { useActivityThreadSelection } from './use-activity-thread-selection'
 import type {
   ActivityGroupBy,
@@ -116,8 +117,8 @@ export function ActivityThreadListPane({
 }): React.JSX.Element {
   const t = useTranslate()
   // Why: the store, not the pane, owns folds so they survive sidebar remounts, Activity visits and restarts.
-  const effectiveCollapsedGroupKeys = useAppStore((s) => s.agentsCollapsedGroups)
-  const handleToggleGroup = useAppStore((s) => s.toggleAgentsCollapsedGroup)
+  const effectiveCollapsedGroupKeys = useAppStoreKey('agentsCollapsedGroups')
+  const handleToggleGroup = appStoreActions.toggleAgentsCollapsedGroup
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const hasRestoredScrollRef = useRef(false)
