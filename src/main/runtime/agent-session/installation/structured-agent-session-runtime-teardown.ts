@@ -4,6 +4,12 @@ import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-se
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import { recordAgentSessionRuntimeEndAsync } from '../records/agent-session-runtime-end-record'
 
+export function assertInstalling(signal: AbortSignal): void {
+  if (signal.aborted) {
+    throw new Error('structured agent-session host install was abandoned')
+  }
+}
+
 export const SETTLE_PENDING_WRITES_TIMEOUT_MS = 1_500
 
 export type InstalledRuntime = {

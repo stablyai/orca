@@ -10,16 +10,17 @@ marked submission in the chat. Emptying the queue cannot make that history reada
 2. Build the older application with the reader and handoff fixes below. Use a clean,
    disposable source checkout of the older revision with the switch branch available
    locally. Install dependencies per the [development guide](../development.md).
-   Set `reader` to the revision containing this guide. Do not run an
+   Use the pinned reader revision below so later upstream changes stay out of the backport. Do not run an
    unpatched older binary against the profile.
 
 ```sh
 (
 set -e
+reader=7a059fbab3352ced2968377d951343d7f879e021
 base=ad47c96d5bd1e240d36b638938ebf0bff8682ca5
 test "$(git rev-parse HEAD)" = "$base" || exit 1
 test -z "$(git status --porcelain)" || exit 1
-git restore --source="${reader:?Set reader to the switch revision}" -- \
+git restore --source="$reader" -- \
   src/main/native-chat/agent-session-journal/durable-rows/journal-storage-row-schema.ts \
   src/main/native-chat/agent-session-journal/durable-rows/journal-storage-schema.ts \
   src/main/native-chat/agent-session-journal/outcomes/journal-outcome-format-1.ts \

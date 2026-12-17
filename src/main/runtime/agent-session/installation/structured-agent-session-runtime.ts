@@ -4,6 +4,7 @@ import { stopPRWatchRuntime, withPRWatchRecovery } from '../lifecycle/pr-watch-r
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
+  assertInstalling,
   structuredAgentSessionTeardownTrigger,
   tearDownRuntime,
   throwTeardownFailures,
@@ -11,7 +12,6 @@ import {
 } from './structured-agent-session-runtime-teardown'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { stopAgentSessionAttachments } from './structured-agent-session-attachment-wiring'
 import {
   closeAgentSessionRecordStoreDatabase,
   describeAgentSessionRecordStoreOpenStage,
@@ -42,6 +42,8 @@ let installing: Promise<InstalledRuntime> | null = null
 type InstallAttempt = { stage: string; controller: AbortController }
 let installingAttempt: InstallAttempt | null = null
 let stopping: Promise<void> | null = null
+// Attachments install only through the host assembly, so they need no stop before it loads.
+let stopAgentSessionAttachments: () => void = () => {}
 
 export const CLAUDE_STRUCTURED_AUTH_POLICY_REQUIRED =
   'structured agent-session host requires a Claude auth policy resolver'
@@ -56,8 +58,6 @@ export const STRUCTURED_AGENT_SESSION_LOGGER_REQUIRED =
 export const STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS = STRUCTURED_AGENT_SESSION_START_WAIT_MS
 
 const STRUCTURED_AGENT_SESSION_INSTALL_TIMED_OUT = `The chat host did not start within ${STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS / 1000} s.`
-
-const INSTALL_ABANDONED = 'structured agent-session host install was abandoned'
 
 /** Formats the chat-host install timeout with the stage still awaited. */
 export function formatStructuredAgentSessionInstallTimeout(stage?: string): string {
@@ -281,11 +281,6 @@ async function install(
   )
   // Overlap independent I/O and module loading with cold record-store/worker startup.
   const { signal } = attempt.controller
-  const assertInstalling = () => {
-    if (signal.aborted) {
-      throw new Error(INSTALL_ABANDONED)
-    }
-  }
   const visualsMigration = migrateLegacyNativeChatVisualsFolders(stateDirectory, logger, signal)
   void visualsMigration.catch(() => {})
   const assemblyPromise = import('./structured-agent-session-host-assembly')
@@ -293,7 +288,7 @@ async function install(
 
   try {
     const recordStore = await recordStorePromise
-    assertInstalling()
+    assertInstalling(signal)
     const pendingStages = new Set<string>()
     const track = <T>(stage: string, work: Promise<T>): Promise<T> => {
       pendingStages.add(stage)
@@ -322,11 +317,15 @@ async function install(
     await visualsMigration
     attempt.stage = 'loading chat host assembly'
     const { installOnJournal } = await assemblyPromise
-    assertInstalling()
+    assertInstalling(signal)
+    const attachments = await import('./structured-agent-session-attachment-wiring')
+    stopAgentSessionAttachments = attachments.stopAgentSessionAttachments
+    assertInstalling(signal)
     attempt.stage = 'recovering bot provider switches'
     const { openBotSwitchJournal } = await import('../../../bots/bot-switch-journal')
+    assertInstalling(signal)
     await openBotSwitchJournal(recordStore.store, stateDirectory, deps.botSwitchCommit)
-    assertInstalling()
+    assertInstalling(signal)
     attempt.stage = 'installing chat host'
     return await installOnJournal({ ...deps, logger }, recordStore, catalogOwner)
   } catch (error) {
