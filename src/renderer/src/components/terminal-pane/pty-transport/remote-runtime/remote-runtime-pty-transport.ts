@@ -150,6 +150,7 @@ import {
   ptyReplayHandlers,
   ptyShutdownLifecycleHandlers
 } from '../shutdown/pty-shutdown-data-suspension'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { captureRemotePanePairing } from './remote-runtime-pane-pairing'
 import {
   isRuntimeEnvironmentPairingChangedError,
@@ -4096,7 +4097,7 @@ export function createRemoteRuntimePtyTransport(
         })
         // Snapshot parity must not delay attachment to a terminal the host already created.
         void refreshWebRuntimeSessionTabsSnapshot(createEnvironmentId, worktreeId, {
-          expectedEnvironmentPairingRevision: pairing.requireCurrentRevision(),
+          expectedEnvironmentPairingRevision: getRuntimeEnvironmentRevision(createEnvironmentId),
           acceptCurrentSnapshot: true,
           confirmAgentSessionHandoff: {
             provisionalTabId: tabId,

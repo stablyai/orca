@@ -49,14 +49,14 @@ export function useNativeChatSessionOptionCommand(args: {
     const sends = activeSendsRef.current
     return () => {
       mountedRef.current = false
-      for (const send of sends) {
-        send.abort()
-      }
-      sends.clear()
       for (const observer of observers) {
         observer.dispose()
       }
       observers.clear()
+      for (const send of sends) {
+        send.abort()
+      }
+      sends.clear()
     }
   }, [])
 
@@ -116,8 +116,6 @@ export function useNativeChatSessionOptionCommand(args: {
           if (!ready || sendController.signal.aborted) {
             throw commandRejected()
           }
-          // Arm at the live tail immediately before submitting so historical output cannot confirm the switch.
-          observer.arm()
         }
         const accepted =
           agent === 'codex'
@@ -127,7 +125,8 @@ export function useNativeChatSessionOptionCommand(args: {
                 command,
                 sendController.signal,
                 readTerminalDraft,
-                owner
+                owner,
+                observer?.arm
               )
         if (!accepted) {
           throw commandRejected()
@@ -172,7 +171,8 @@ async function sendNativeChatCommandAsMessage(
   command: string,
   signal: AbortSignal,
   readTerminalDraft: (() => string | null) | undefined,
-  owner?: RemotePtyOwner
+  owner?: RemotePtyOwner,
+  onSubmit?: () => void
 ): Promise<boolean> {
   const input = resolveNativeChatInputLineSend(() => readTerminalDraft?.() ?? null)
   if (signal.aborted) {
@@ -180,6 +180,7 @@ async function sendNativeChatCommandAsMessage(
   }
   const handle = sendNativeChatMessage(ptyId, command, {
     owner,
+    onSubmit,
     ...input,
     // Selects the acknowledged writer that chat messages use; the outcome carries the result.
     onWriteRejected: () => {}

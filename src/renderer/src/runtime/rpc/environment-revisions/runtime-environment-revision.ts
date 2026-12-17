@@ -1,4 +1,3 @@
-import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { sharedBotHostFor } from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 export type RuntimeEnvironmentRegistration = Readonly<{ revision: number }>
@@ -8,6 +7,11 @@ const registrations = new Map<string, RuntimeEnvironmentRegistration>()
 const continuedRevisionsByEnvironmentId = new Map<string, Map<number, number>>()
 // Re-pairs whose host identity is not decided yet: id → the pairing they may continue.
 const pendingContinuationByEnvironmentId = new Map<string, number>()
+type EnvironmentLifetime = {
+  signal: AbortSignal
+  firstRegistration?: RuntimeEnvironmentRegistration
+}
+const lifetimes = new Map<string, EnvironmentLifetime & { retire: () => void }>()
 const retirementListeners = new Set<(environmentIds: readonly string[]) => void>()
 const revisionChangeListeners = new Set<(environmentIds: readonly string[]) => void>()
 const publicationListeners = new Set<() => void>()
@@ -33,11 +37,15 @@ export function replaceRuntimeEnvironmentRevisions(
   ])
   for (const id of retired) {
     continuedRevisionsByEnvironmentId.delete(id)
+    lifetimes.get(id)?.retire()
   }
   // Fence old transports before publishing replacement credentials so retries cannot authenticate to another machine.
   if (retired.size > 0) {
     for (const listener of retirementListeners) {
       listener([...retired])
+    }
+    for (const id of retired) {
+      lifetimes.delete(id)
     }
   }
   for (const { id, fromRevision, toRevision } of continuity.sameHost) {
@@ -59,12 +67,15 @@ export function replaceRuntimeEnvironmentRevisions(
     const { id } = environment
     const previousRegistration = previous.get(id)
     const revision = environment.pairingRevision ?? environment.createdAt
-    registrations.set(
-      id,
+    const registration =
       previousRegistration?.revision === revision && !retired.has(id)
         ? previousRegistration
         : { revision }
-    )
+    registrations.set(id, registration)
+    const lifetime = lifetimes.get(id)
+    if (lifetime) {
+      lifetime.firstRegistration ??= registration
+    }
   }
   const changed = [...previous].flatMap(([id, { revision }]) =>
     retired.has(id) || registrations.get(id)?.revision === revision ? [] : [id]
@@ -81,6 +92,17 @@ export function replaceRuntimeEnvironmentRevisions(
 export function onRuntimeEnvironmentRevisionsPublished(listener: () => void): () => void {
   publicationListeners.add(listener)
   return () => publicationListeners.delete(listener)
+}
+
+/** Spans initial hydration and proved rotations, even for operations without an active listener. */
+export function runtimeEnvironmentLifetime(id: string): Readonly<EnvironmentLifetime> {
+  let lifetime = lifetimes.get(id)
+  if (!lifetime) {
+    const controller = new AbortController()
+    lifetime = { signal: controller.signal, retire: () => controller.abort() }
+    lifetimes.set(id, lifetime)
+  }
+  return lifetime
 }
 
 /** Fires, before the new revisions are published, with ids removed or now naming another machine. */
@@ -105,7 +127,7 @@ const SHARED_BOT_HOST_REVISION = 0
 
 export function getRuntimeEnvironmentRevision(environmentId: string): number | undefined {
   return (
-    getRuntimeEnvironmentRegistration(environmentId)?.revision ??
+    registrations.get(environmentId)?.revision ??
     (sharedBotHostFor({ kind: 'environment', environmentId })
       ? SHARED_BOT_HOST_REVISION
       : undefined)
@@ -130,8 +152,7 @@ export function listedRuntimeEnvironmentRevision(
 export function getRuntimeEnvironmentRegistration(
   environmentId: string
 ): RuntimeEnvironmentRegistration | undefined {
-  // A relayed WSL host is reached under its parent’s credentials and has no catalog row of its own.
-  return registrations.get(pairingEnvironmentId(environmentId))
+  return registrations.get(environmentId)
 }
 
 /**
@@ -143,7 +164,7 @@ export function snapshotRuntimeEnvironmentRegistrations(
 ): ReadonlyMap<string, RuntimeEnvironmentRegistration> {
   return new Map(
     environmentIds.flatMap((id) => {
-      const registration = getRuntimeEnvironmentRegistration(id)
+      const registration = registrations.get(id)
       return registration ? [[id, registration] as const] : []
     })
   )
@@ -153,7 +174,7 @@ export function snapshotRuntimeEnvironmentRegistrations(
 export function runtimeEnvironmentContinuityStamp(environmentId: string): string {
   return JSON.stringify([
     getRuntimeEnvironmentRevision(environmentId),
-    pendingContinuationByEnvironmentId.get(pairingEnvironmentId(environmentId))
+    pendingContinuationByEnvironmentId.get(environmentId)
   ])
 }
 
@@ -168,7 +189,7 @@ export function resolveContinuedRuntimeEnvironmentRevision(
   if (revision === undefined) {
     return getRuntimeEnvironmentRevision(environmentId)
   }
-  const continued = continuedRevisionsByEnvironmentId.get(pairingEnvironmentId(environmentId))
+  const continued = continuedRevisionsByEnvironmentId.get(environmentId)
   let current = revision
   const seen = new Set<number>()
   while (continued?.has(current) && !seen.has(current)) {
@@ -184,8 +205,7 @@ export function isRuntimeEnvironmentContinuationPending(
   revision: number | undefined
 ): boolean {
   return (
-    revision !== undefined &&
-    pendingContinuationByEnvironmentId.get(pairingEnvironmentId(environmentId)) === revision
+    revision !== undefined && pendingContinuationByEnvironmentId.get(environmentId) === revision
   )
 }
 

@@ -121,6 +121,9 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
       return
     }
     settled = true
+    if (outcome === 'unknown') {
+      args.onUnavailable?.()
+    }
     controller.abort()
     if (timeout !== null) {
       clearTimeout(timeout)
@@ -176,12 +179,7 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
         owner,
         signal: controller.signal,
         subscribeToData: args.subscribeToData,
-        unavailable: () => {
-          if (!settled) {
-            args.onUnavailable?.()
-            finish('unknown')
-          }
-        },
+        unavailable: () => finish('unknown'),
         watcher: observeData
       })
       if (settled) {
@@ -207,10 +205,9 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
     },
     startDetection: () => {
       // Start timeout at command delivery; SSH body/Enter latency must not consume the response window.
-      if (settled) {
-        return
+      if (!settled && timeout === null) {
+        scheduleTimeout()
       }
-      scheduleTimeout()
     },
     dispose: () => finish('unknown')
   }

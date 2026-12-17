@@ -9,6 +9,8 @@ export const NATIVE_CHAT_CLEAR_CONFIRM_MS = 140
 
 export type NativeChatSendOptions = {
   owner?: RemotePtyOwner
+  /** Begin observing replies when Enter is admitted, after any paste or compatibility wait. */
+  onSubmit?: () => void
   /** The host refused a write; nothing after it was sent. */
   onWriteRejected?: () => void
   /** A write's acknowledgment was lost; it may or may not have landed. */
@@ -36,7 +38,8 @@ export function clearThenWrite(
   options: NativeChatSendOptions | undefined,
   delay: (ms: number, fn: () => void) => void,
   writeBody: () => void,
-  rejectClear: () => void
+  rejectClear: () => void,
+  isCancelled?: () => boolean
 ): void {
   const refuse = (): void => {
     options?.onWriteRejected?.()
@@ -54,7 +57,10 @@ export function clearThenWrite(
   }
   // Time the gap from the host's acknowledgment so transport latency cannot rejoin clear and body.
   const clearAlone = (bytes: string, then: () => void): void => {
-    void sendRuntimePtyInputVerified(ptyId, bytes, 'driving', { owner: options?.owner }).then(
+    void sendRuntimePtyInputVerified(ptyId, bytes, 'driving', {
+      owner: options?.owner,
+      isCancelled
+    }).then(
       // Through delay so a send cancelled meanwhile stays silent.
       (accepted) => delay(accepted ? NATIVE_CHAT_CLEAR_CONFIRM_MS : 0, accepted ? then : refuse),
       () => delay(NATIVE_CHAT_CLEAR_CONFIRM_MS, then)

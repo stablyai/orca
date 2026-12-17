@@ -48,7 +48,12 @@ export function sendNativeChatMessage(
   text: string,
   options?: NativeChatSendOptions
 ): NativeChatSendHandle {
-  if (options?.onWriteRejected || options?.onDeliverySettled || options?.owner) {
+  if (
+    options?.onWriteRejected ||
+    options?.onDeliverySettled ||
+    options?.owner ||
+    options?.onSubmit
+  ) {
     return sendNativeChatObservedWrites(
       ptyId,
       [
@@ -94,7 +99,8 @@ export function sendNativeChatMessage(
             })
           )
         },
-        () => markSubmitted('not-submitted')
+        () => markSubmitted('not-submitted'),
+        isCancelled
       )
     },
     {
@@ -115,7 +121,10 @@ export async function typeNativeChatCommand(
     command,
     signal,
     write: async (key) =>
-      (await sendRuntimePtyInputVerified(ptyId, key, 'driving', { owner }))
+      (await sendRuntimePtyInputVerified(ptyId, key, 'driving', {
+        owner,
+        isCancelled: () => signal?.aborted === true
+      }))
         ? 'accepted'
         : 'rejected'
   })
@@ -153,14 +162,21 @@ export function sendNativeChatTypedCommand(
             if (isCancelled()) {
               return 'rejected'
             }
-            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving'))
+            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', { isCancelled }))
               ? 'accepted'
               : 'rejected'
           }
         }).then(finish, () => finish('rejected'))
       }
       if (options?.clearInput !== undefined && options.clearInput !== '') {
-        clearThenWrite(ptyId, options, delay, typeCommand, () => markSubmitted('not-submitted'))
+        clearThenWrite(
+          ptyId,
+          options,
+          delay,
+          typeCommand,
+          () => markSubmitted('not-submitted'),
+          isCancelled
+        )
       } else {
         typeCommand()
       }

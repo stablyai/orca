@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as terminalData from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
+import * as sidecar from '@/components/terminal-pane/pty-transport/delivery/pty-data-sidecar-subscriptions'
 import { useNativeChatSessionOptionCommand } from './use-native-chat-session-option-command'
 import { toRemoteRuntimePtyId } from '../../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
@@ -14,11 +16,12 @@ import { createClaudeModelSwitchConfirmationObserver } from './claude-model-swit
 afterEach(() => {
   clearRuntimeCompatibilityCache('server')
   replaceRuntimeEnvironmentRevisions([])
+  vi.restoreAllMocks()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
-function delayCompatibility() {
+function delayCompatibility(onSend?: (text: string) => Promise<void> | void) {
   vi.useFakeTimers()
   replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
   const probe = Promise.withResolvers<void>()
@@ -29,6 +32,7 @@ function delayCompatibility() {
       call: async ({ method, params }: { method: string; params: { text: string } }) => {
         if (method === 'terminal.send') {
           input.push(params.text)
+          await onSend?.(params.text)
           return { ok: true, result: { send: { accepted: true } } }
         }
         checking.resolve()
@@ -107,3 +111,114 @@ it.each(['timeout', 'dispose', 'active'])(
     observer.dispose()
   }
 )
+
+const dialog = 'Switch model? This conversation is cached for the current model'
+
+function renderModelSwitch(ptyId: string) {
+  const hook = renderHook(() =>
+    useNativeChatSessionOptionCommand({
+      agent: 'claude',
+      disabled: false,
+      resolveTarget: () => ({ ptyId }),
+      readTerminalDraft: () => ''
+    })
+  )
+  const send = () =>
+    Promise.resolve(
+      hook.result.current.dispatch('/model sonnet', {
+        detectAgentInteraction: 'claude-model-switch-confirmation',
+        expectedChoiceLabel: 'Sonnet'
+      })
+    ).catch((error: unknown) => error)
+  return { send, unmount: hook.unmount }
+}
+
+it('ignores a stale dialog while Enter waits for the paste and sends nothing after timeout', async () => {
+  const { ptyId, input, release } = delayCompatibility()
+  let output!: (data: string) => void
+  let active = false
+  vi.spyOn(terminalData, 'subscribeToRuntimeTerminalData').mockImplementation(
+    async (_, __, watch) => {
+      output = watch
+      active = true
+      return () => {
+        active = false
+      }
+    }
+  )
+  const { send, unmount } = renderModelSwitch(ptyId)
+  await act(async () => {
+    release()
+    const result = send()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(input).toEqual(['/model sonnet'])
+    output(dialog)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(active).toBe(true)
+    expect(input).toEqual(['/model sonnet'])
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(await result).toEqual({ outcome: 'unknown' })
+    expect(active).toBe(false)
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(input).toEqual(['/model sonnet', '\r'])
+  })
+  unmount()
+})
+
+it('cancels a still-unacknowledged command when a live confirmation times out', async () => {
+  const ack = Promise.withResolvers<void>()
+  let output!: (data: string) => void
+  let responded = false
+  const { ptyId, input, release } = delayCompatibility(async (text) => {
+    if (text === '\r' && !responded) {
+      responded = true
+      output(dialog)
+      await ack.promise
+    }
+  })
+  vi.spyOn(terminalData, 'subscribeToRuntimeTerminalData').mockImplementation(
+    async (_, __, watch) => {
+      output = watch
+      return () => {}
+    }
+  )
+  const { send, unmount } = renderModelSwitch(ptyId)
+  await act(async () => {
+    release()
+    const result = send()
+    await vi.advanceTimersByTimeAsync(11000)
+    ack.resolve()
+    expect(await result).toBeInstanceOf(Error)
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(input).toEqual(['/model sonnet', '\r', '\r'])
+  })
+  unmount()
+})
+
+it('never falls back to a direct SSH Enter refused after unmount', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(sidecar, 'subscribeToPtyData').mockReturnValue(() => {})
+  const pending = Promise.withResolvers<boolean>()
+  const attempts: string[] = []
+  const written: string[] = []
+  vi.stubGlobal('api', {
+    pty: {
+      writeAccepted: async (_: string, data: string) => {
+        attempts.push(data)
+        return data === '\r' ? pending.promise : false
+      },
+      write: (_: string, data: string) => written.push(data)
+    }
+  })
+  const { send, unmount } = renderModelSwitch('ssh-pty')
+  await act(async () => {
+    const result = send()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(attempts).toEqual(['/model sonnet', '\r'])
+    unmount()
+    pending.resolve(false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await result).toBeInstanceOf(Error)
+    expect(written).toEqual(['/model sonnet'])
+  })
+})
