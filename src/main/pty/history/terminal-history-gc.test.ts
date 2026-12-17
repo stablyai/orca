@@ -24,6 +24,13 @@ vi.mock('../../filesystem/host-tree-removal', () => ({
   removeHostTree: removeHostTreeMock
 }))
 
+vi.mock('../../wsl/history/wsl-fish-history-cleanup', () => ({
+  deleteWslFishHistoryFile: async (_distro: string, session: string) => {
+    rmSync(join(userDataDir, session))
+    return 'deleted'
+  }
+}))
+
 import * as eventLoopYield from '../../../shared/concurrency/event-loop-yield'
 import {
   cancelPendingHistoryTreeRemovalRetries,
@@ -215,6 +222,25 @@ describe('history GC live owners', () => {
 })
 
 describe('history GC daemon session folders', () => {
+  it('drains old WSL tombstones without deleting fish history reused by a live worktree', async () => {
+    const pending = join(userDataDir, 'terminal-history-wsl', 'fixture', PENDING_DELETE_DIR_NAME)
+    const files = [LIVE_WORKTREE_ID, DEAD_WORKTREE_ID].map((id) => {
+      const hash = hashWorktreeId(id)
+      const fishSession = `orca_${hash}`
+      const dir = join(pending, `${hash}.1.2`)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'meta.json'), JSON.stringify({ fishSession, worktreeId: id }))
+      const file = join(userDataDir, fishSession)
+      writeFileSync(file, 'commands')
+      return file
+    })
+
+    await runHistoryGc(new Set(), async () => knownOwners([LIVE_WORKTREE_ID]))
+    await flushPendingWorktreeHistoryDeletions()
+    expect(readdirSync(pending)).toEqual([])
+    expect(files.map((file) => existsSync(file))).toEqual([true, false])
+  })
+
   it('leaves pending WSL history untouched when the full catalog is unreadable', async () => {
     const pending = join(
       userDataDir,

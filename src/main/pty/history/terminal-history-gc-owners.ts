@@ -1,4 +1,4 @@
-import { readTombstoneNames } from './terminal-history-deletion'
+import { readTombstoneNames } from './terminal-history-paths'
 import type {
   SessionFolderGcOwners,
   SessionFolderGcScan

@@ -1,6 +1,5 @@
 import { basename, dirname, join } from 'node:path'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
 import { removeHostTree } from '../../filesystem/host-tree-removal'
 import { deleteFishHistoryFile, resolveFishHistoryDir } from './fish-history-session'
 import { readHistoryMeta, readHistoryMetaAsync } from './terminal-history'
@@ -8,7 +7,8 @@ import {
   getHistoryRoot,
   listWslHistoryRoots,
   listWslHistoryRootsAsync,
-  PENDING_DELETE_DIR_NAME
+  PENDING_DELETE_DIR_NAME,
+  readTombstoneNames
 } from './terminal-history-paths'
 import { hashWorktreeId } from './terminal-history-id'
 import { deleteWslFishHistoryFile } from '../../wsl/history/wsl-fish-history-cleanup'
@@ -24,7 +24,11 @@ const wslDistroByTombstone = new Map<string, string>()
 // Stopped distros retain tombstones without holding admission slots.
 const tombstonesAwaitingWslDistro = new Set<string>()
 
-type HistoryRemovalQueue = { names: string[]; refill: Promise<void> | null }
+type HistoryRemovalQueue = {
+  names: string[]
+  refill: Promise<void> | null
+  liveHashes?: ReadonlySet<string>
+}
 // Keep enumerated names so a backlog needs a handful of directory reads, not one per removal.
 const historyRemovalQueues = new Map<string, HistoryRemovalQueue>()
 
@@ -61,8 +65,9 @@ function admitQueuedHistoryTreeRemovals(historyRoot: string, queue: HistoryRemov
     if (name === undefined) {
       return
     }
-    // removeHostTree tolerates names removed since enumeration.
-    scheduleHistoryTreeRemoval(join(pendingRoot, name), wslDistro)
+    // The host tombstone is private, but a reopened worktree reuses its guest fish filename.
+    const keepGuest = queue.liveHashes?.has(name.split('.')[0])
+    scheduleHistoryTreeRemoval(join(pendingRoot, name), keepGuest ? undefined : wslDistro)
   }
 }
 
@@ -78,6 +83,9 @@ function refillHistoryRemovalQueue(historyRoot: string, queue: HistoryRemovalQue
       return
     }
     queue.refill = null
+    if (names.length === 0) {
+      delete queue.liveHashes
+    }
     try {
       queue.names = names.filter((name) => {
         const dir = join(pendingRoot, name)
@@ -92,21 +100,6 @@ function refillHistoryRemovalQueue(historyRoot: string, queue: HistoryRemovalQue
     }
   })
   return queue.refill
-}
-
-export async function readTombstoneNames(historyRoot: string): Promise<string[]> {
-  try {
-    return await readdir(getPendingDeleteRoot(historyRoot))
-  } catch (err) {
-    // Missing roots are normal; other errors can strand tombstones until a later refill.
-    const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : ''
-    if (code !== 'ENOENT') {
-      console.warn(
-        `[pty:history] Failed to read pending history removals for ${historyRoot}: ${err instanceof Error ? err.message : String(err)}`
-      )
-    }
-    return []
-  }
 }
 
 function replenishHistoryTreeRemovals(historyRoot: string): void {
@@ -181,14 +174,7 @@ function scheduleHistoryTreeRemovalRetry(dir: string): void {
 }
 
 function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
-  if (pendingHistoryTreeRemovals.has(dir) || tombstonesAwaitingWslDistro.has(dir)) {
-    return
-  }
-  if (historyTreeRemovalsAtCapacity()) {
-    return
-  }
-  const pendingRetry = historyTreeRemovalRetryTimers.get(dir)
-  if (pendingRetry) {
+  if (isHistoryTreeRemovalTracked(dir) || historyTreeRemovalsAtCapacity()) {
     return
   }
   if (wslDistro) {
@@ -272,8 +258,15 @@ export function scheduleWorktreeHistoryTreeDeletion(dir: string, historyRoot: st
 }
 
 /** Resolves after enumeration; admitted removals keep draining in the background. */
-export function schedulePendingHistoryTreeRemovals(historyRoot: string): Promise<void> {
-  return refillHistoryRemovalQueue(historyRoot, historyRemovalQueueFor(historyRoot))
+export function schedulePendingHistoryTreeRemovals(
+  historyRoot: string,
+  liveHashes?: ReadonlySet<string>
+): Promise<void> {
+  const queue = historyRemovalQueueFor(historyRoot)
+  if (liveHashes) {
+    queue.liveHashes = liveHashes
+  }
+  return refillHistoryRemovalQueue(historyRoot, queue)
 }
 
 export async function scheduleAllPendingHistoryTreeRemovals(): Promise<void> {

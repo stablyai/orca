@@ -36,3 +36,18 @@ export async function listWslHistoryRootsAsync(): Promise<string[]> {
     return []
   }
 }
+
+export async function readTombstoneNames(historyRoot: string): Promise<string[]> {
+  try {
+    return await readdir(join(historyRoot, PENDING_DELETE_DIR_NAME))
+  } catch (err) {
+    // Missing roots are normal; other errors can strand tombstones until a later refill.
+    const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : ''
+    if (code !== 'ENOENT') {
+      console.warn(
+        `[pty:history] Failed to read pending history removals for ${historyRoot}: ${err instanceof Error ? err.message : String(err)}`
+      )
+    }
+    return []
+  }
+}

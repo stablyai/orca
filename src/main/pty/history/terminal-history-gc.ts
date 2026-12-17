@@ -176,12 +176,14 @@ async function executeHistoryGc(
 
     const wslTotals = { totalDirs: 0, orphaned: 0, pruned: 0 }
     const liveFishHistoryDirs = new Set(main.fishHistoryDirs)
+    let liveHashes: Set<string> | undefined
     for (const distroRoot of await listWslHistoryRootsAsync()) {
       if (signal.aborted) {
         break
       }
       if ((await canDrainWslHistory(scan, distroRoot)) && !signal.aborted) {
-        await schedulePendingHistoryTreeRemovals(distroRoot)
+        liveHashes ??= new Set([...scan.liveWorktreeIds].map(hashWorktreeId))
+        await schedulePendingHistoryTreeRemovals(distroRoot, liveHashes)
       }
       const r = await gcScanRoot(distroRoot, scan, signal)
       wslTotals.totalDirs += r.totalDirs
@@ -212,7 +214,7 @@ async function executeHistoryGc(
       fishDirs.add(dir)
     }
     const fishOrphans = await sweepOrphanedFishHistoryFiles(
-      new Set([...scan.liveWorktreeIds].map(hashWorktreeId)),
+      liveHashes ?? new Set([...scan.liveWorktreeIds].map(hashWorktreeId)),
       fishDirs,
       GC_MIN_AGE_MS,
       Date.now(),
