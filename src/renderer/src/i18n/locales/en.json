@@ -25834,7 +25834,7 @@
         "composerMarkdownSearchRichText": "rich text",
         "backgroundCompactionToggleLabel": "Toggle background compaction",
         "backgroundCompactionTitle": "Background compaction",
-        "backgroundCompactionCopy": "Prepare context summaries while the agent works in Codex, Claude, and OpenCode 2.3.1+. Precomputed summaries count toward usage even if the chat ends before compacting.",
+        "backgroundCompactionCopy": "Prepare context summaries while the agent works in Codex, Claude, Pi, and OpenCode 2.3.1+. Precomputed summaries count toward usage even if the chat ends before compacting.",
         "backgroundCompactionSearchCompact": "compact",
         "backgroundCompactionSearchBackground": "background",
         "backgroundCompactionSearchContext": "context"
