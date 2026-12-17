@@ -17,6 +17,7 @@ export type PluginViewPanelTarget = {
   pluginKey: string
   panelId: string
   title: string
+  opensInTab: boolean
   ui: 'components' | 'html'
   /** The `rev` its guest URL carries now; the drawn panel must come from it. */
   guestRevision: string
@@ -75,6 +76,7 @@ export async function resolvePluginViewPanel(
     pluginKey,
     panelId: panel.id,
     title: panel.title,
+    opensInTab: panel.placement === 'tab',
     ui: panel.ui === 'components' ? 'components' : 'html',
     guestRevision: pluginFrameContentRevision(plugin)
   }

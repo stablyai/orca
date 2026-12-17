@@ -134,6 +134,11 @@ split beside a terminal, closed, and restored after a restart. In each window, a
 most one tab for each panel. Opening the panel again brings that tab to the front. The panel counts
 as hidden for `whenHidden` while another tab in its group is in front.
 
+Older versions without tab panels omit them when loading a session. After upgrading again, Orca
+can recover the saved tab and its custom label. If you replaced all the surrounding groups in the
+older version, Orca keeps your new layout and places the recovered split to the right of the first
+group. The tab may return in a different position.
+
 ```json
 {
   "capabilities": [{ "kind": "workspace:read" }],

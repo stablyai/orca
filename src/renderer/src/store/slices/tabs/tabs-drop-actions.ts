@@ -4,6 +4,8 @@ import type {
   TabGroupLayoutNode
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import { isTabGroupMoving } from '@/lib/workspace/ownership/pending-tab-group-moves'
+import { isDesktopCreatedServerTab } from '../../workspace-layout/frames/desktop-created-server-tabs'
 import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
 import {
   buildSplitNode,
@@ -46,6 +48,13 @@ export function createTabsDropActions(
 
         const isSplitDrop = Boolean(target.splitDirection)
         if (!isSplitDrop && tab.groupId === target.groupId) {
+          return state
+        }
+        if (
+          !isSplitDrop &&
+          isTabGroupMoving(worktreeId, target.groupId) &&
+          isDesktopCreatedServerTab([tab], worktreeId, tabId)
+        ) {
           return state
         }
         const layout = state.layoutByWorktree[worktreeId]

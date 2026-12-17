@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
+import { runTabGroupMove } from '@/lib/workspace/ownership/pending-tab-group-moves'
 import type { ClaimResult } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import type { TabWindowDestination } from '@/lib/workspace/ownership/tab-window-moves'
 import {
@@ -76,9 +77,11 @@ async function moveToDestination(
   if (!canMoveTabGroup(model.worktreeId, model.groupId)) {
     return { ok: false, code: 'group_unsupported' }
   }
-  return destination
-    ? moveGroupToWindow(model.workspace, model.groupId, model.thisWindowKey, destination)
-    : moveGroupToNewWindow(model.workspace, model.groupId)
+  return runTabGroupMove(model.worktreeId, model.groupId, () =>
+    destination
+      ? moveGroupToWindow(model.workspace, model.groupId, model.thisWindowKey, destination)
+      : moveGroupToNewWindow(model.workspace, model.groupId)
+  )
 }
 
 /** Move to New Window and Move to Window for one tab, or for a whole group from its strip menu. */

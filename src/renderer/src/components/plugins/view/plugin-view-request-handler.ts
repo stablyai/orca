@@ -41,7 +41,7 @@ import {
 } from './plugin-view-tab-panel'
 import {
   leaveSettingsForPluginPanel,
-  openPluginPanelTab
+  requestPluginPanelTab
 } from '@/lib/plugins/panels/show-plugin-panel'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
 import { showWorkspaceForFile } from './plugin-view-editor-workspace'
@@ -134,7 +134,14 @@ async function openPanel(
   }
   if (tabPanel) {
     // Main can refuse the request or show an existing tab instead.
-    const outcome = await openPluginPanelTab(tabPanel)
+    const outcome = await requestPluginPanelTab(tabPanel)
+    if (outcome === 'busy') {
+      return fail(
+        requestId,
+        'busy',
+        'This group is moving between windows. Try again after the move.'
+      )
+    }
     if (outcome === 'not_shown') {
       return fail(
         requestId,

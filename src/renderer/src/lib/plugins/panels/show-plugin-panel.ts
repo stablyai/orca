@@ -1,8 +1,12 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { PluginHostPanel } from '../../../../../shared/plugins/plugin-list-entry'
 import { canRevealPluginPanel } from './plugin-panel-launcher-availability'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { isTabGroupMoving } from '@/lib/workspace/ownership/pending-tab-group-moves'
+import { resolveUnifiedTabCreatePlacement } from '@/store/slices/tabs/tabs-create-placement'
 import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -24,6 +28,7 @@ import { noteDesktopCreatedServerTab } from '@/store/workspace-layout/frames/des
 export type ShownPluginPanel = Pick<PluginHostPanel, 'tabKey' | 'title' | 'placement'>
 
 type PluginPanelTabTarget = { worktreeId?: string | null; groupId?: string }
+type PluginPanelTabResult = 'shown' | 'not_shown' | 'unavailable' | 'busy'
 
 /** Finds the panel tab in this window's workspace. */
 export function findPluginPanelTab(
@@ -61,7 +66,7 @@ function createPluginPanelTab(
   panel: Pick<ShownPluginPanel, 'tabKey' | 'title'>,
   worktreeId: string,
   targetGroupId?: string
-): string {
+): string | null {
   const state = useAppStore.getState()
   const groupId = targetGroupId ?? state.activeGroupIdByWorktree[worktreeId]
   const drawHere = (tabId?: string): string => {
@@ -100,6 +105,18 @@ function createPluginPanelTab(
   if (sent) {
     return tabId
   }
+  const groups = state.groupsByWorktree[worktreeId] ?? []
+  const placement = resolveUnifiedTabCreatePlacement({
+    groups,
+    tabs: state.unifiedTabsByWorktree[worktreeId] ?? [],
+    activeGroupId: state.activeGroupIdByWorktree[worktreeId],
+    targetGroupId: groupId,
+    lookupWorktrees: () => []
+  })
+  const destination = placement.groupId ?? groups[0]?.id
+  if (destination && isTabGroupMoving(worktreeId, destination)) {
+    return null
+  }
   const drawnId = drawHere()
   activatePluginPanelTab(worktreeId, drawnId)
   // A paired server's frames draw this workspace and know no plugin of this desktop: the tab is
@@ -112,10 +129,10 @@ function createPluginPanelTab(
 }
 
 /** Main can accept an open before a stalled frame reaches this window. */
-export async function openPluginPanelTab(
+export async function requestPluginPanelTab(
   panel: Pick<ShownPluginPanel, 'tabKey' | 'title'>,
   target: PluginPanelTabTarget = {}
-): Promise<'shown' | 'not_shown' | 'unavailable'> {
+): Promise<PluginPanelTabResult> {
   const state = useAppStore.getState()
   const worktreeId = target.worktreeId ?? state.activeWorktreeId
   if (!worktreeId || !selectWorkspaceShown(state, worktreeId)) {
@@ -128,17 +145,31 @@ export async function openPluginPanelTab(
     const current = collectPluginTabPanels(usePluginPanelsStore.getState().plugins).find(
       (candidate) => candidate.tabKey === panel.tabKey
     )
-    return current ? openPluginPanelTab(current, { ...target, worktreeId }) : 'unavailable'
+    return current ? requestPluginPanelTab(current, { ...target, worktreeId }) : 'unavailable'
   }
   if (existing) {
     activatePluginPanelTab(worktreeId, existing.id)
   }
   const tabId = existing?.id ?? createPluginPanelTab(panel, worktreeId, target.groupId)
+  if (tabId === null) {
+    return 'busy'
+  }
   const shownId = await new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve))
   if (shownId === null) {
     return 'unavailable'
   }
   return isCurrentPanelTab(worktreeId, panel.tabKey, shownId) ? 'shown' : 'not_shown'
+}
+
+export async function openPluginPanelTab(
+  panel: Pick<ShownPluginPanel, 'tabKey' | 'title'>,
+  target: PluginPanelTabTarget = {}
+): Promise<PluginPanelTabResult> {
+  const result = await requestPluginPanelTab(panel, target)
+  if (result === 'busy') {
+    toast.error(translate('tabWindow.busy', 'This workspace is already moving between windows.'))
+  }
+  return result
 }
 
 export async function leaveSettingsForPluginPanel(): Promise<boolean> {
