@@ -296,6 +296,10 @@ export async function prepareDaemonReplacement(
     maySignal: mayReplace,
     expectedOwner: incumbent
   })
+  if (killOutcome.killed && incumbent) {
+    // Notify proven stop BEFORE reprobe so adopting a fresh concurrent owner never emits died_respawn for incumbent.
+    options.onIncumbentReplaced?.(incumbent)
+  }
   if (killOutcome.liveOwnerSurvived) {
     try {
       return await reprobeOwner()
@@ -308,8 +312,9 @@ export async function prepareDaemonReplacement(
   }
   if (attributedReason || killOutcome.killed) {
     trackDaemonReplaced(attributedReason ?? 'failed_health_check', attributedReason ? 0 : null)
-    // Pass the proven incumbent only when cleanup actually stopped it; pass null for attributed self-retirement.
-    options.onIncumbentReplaced?.(killOutcome.killed ? (incumbent ?? null) : null)
+    if (!killOutcome.killed) {
+      options.onIncumbentReplaced?.(null)
+    }
   }
   return null
 }

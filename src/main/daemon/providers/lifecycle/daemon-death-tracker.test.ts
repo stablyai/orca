@@ -24,11 +24,12 @@ import { DaemonCrashLoopError, DaemonRespawnThrottle } from '../../launch/daemon
 import { DaemonSpawner, type DaemonProcessHandle } from '../../launch/daemon-spawner'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import {
+  createCurrentDaemonAdapter,
   createCurrentDaemonRespawnHandler,
-  noteDaemonIncarnationObservedLive,
   noteDaemonIncarnationRetiredByRestart,
   reconcilePendingDeathsOnRestartCommit
 } from './daemon-current-adapter'
+import { LocalPtyProviderChangedError, runCoalescedDaemonRestart } from './daemon-restart-state'
 
 const id = (pid: number, startedAtMs: number, launchNonce: string): DaemonEndpointIdentity => ({
   pid,
@@ -155,16 +156,26 @@ describe('daemon death tracker recovery edge cases', () => {
       await respawn('daemon_died')
       expect(trackMock).not.toHaveBeenCalled()
 
-      // Failure BEFORE stopping B retains B in lastObservedLive (auth still pinned to retired A).
+      // Failure BEFORE stopping B retains B in lastObservedLive (auth still pinned to retired A);
+      // a subsequent attributed self-retirement (onIncumbentReplaced(null)) + spawn failure must retire B too!
       mode = 'fail-before-stop'
       await expect(respawn('stale_bundle')).rejects.toThrow('preflight failed')
       expect(spawner.getHandle()).toBeNull()
+      mode = 'self-retire-fail'
+      await expect(respawn('stale_bundle')).rejects.toThrow('child spawn failed')
       mode = 'C'
+      await respawn('daemon_died')
+      expect(trackMock).not.toHaveBeenCalled()
+
+      // Conversely, failure BEFORE stopping C with NO self-retirement retains C so its real death emits once.
+      mode = 'fail-before-stop'
+      await expect(respawn('stale_bundle')).rejects.toThrow('preflight failed')
+      mode = 'B'
       await respawn('daemon_died')
       expect(trackMock).toHaveBeenCalledTimes(1)
 
-      // If newer authenticated D is deliberately stopped while stale C sits in lastObservedLive,
-      // failed retry must NOT emit a phantom death for stale C.
+      // If newer authenticated D is deliberately stopped while stale B sits in lastObservedLive,
+      // failed retry must NOT emit a phantom death for stale B.
       trackMock.mockClear()
       const idD = id(8104, 4_000, 'pre-D')
       noteDaemonIncarnationRetiredByRestart(spawner, idD)
@@ -213,25 +224,32 @@ describe('daemon death tracker recovery edge cases', () => {
           return { launchNonce: idA.launchNonce, observedIdentity: idA, shutdown: async () => {} }
         }
       })
-      await spawner.ensureRunning()
+      const info = await spawner.ensureRunning()
+      // Real createCurrentDaemonAdapter wires client.connectedListeners -> revival on any direct connect!
+      const adapter = createCurrentDaemonAdapter(spawner, info, dir, join(dir, 'history'))
       const respawn = createCurrentDaemonRespawnHandler(spawner, () => idA)
 
-      // Failed recovery retires A; direct authenticated reconnect revives A so its later exit IS reported.
+      // Failed recovery retires A; direct client connect (connectedListeners, bypassing recordAuthenticatedIdentity) revives A!
       step = 'fail'
       await expect(respawn('daemon_died')).rejects.toThrow('transient hello timeout')
       expect(trackMock).toHaveBeenCalledTimes(1)
-      noteDaemonIncarnationObservedLive(spawner, idA)
+      vi.spyOn(adapter['client'], 'getDaemonIdentity').mockReturnValue(idA)
+      adapter['client'].connectedListeners.eachIsolated((listener) => listener())
+      adapter.dispose()
       const childA = new EventEmitter()
       watchLaunchedDaemonExit(childA, idA)
       childA.emit('exit', 11, null)
       warnSpy.mockClear()
 
-      // Two concurrent reports for A's real death: Call 1 launches B (1 launch), Call 2 coalesces without resetting B!
+      // Two concurrent reports for A's real death: Call 1 launches B (1 launch), Call 2 arrives right after B is published
+      // (closing the publication-to-completedRecoverySeq window) and STILL coalesces without resetting B!
       const launchesBefore = launchCalls
       step = 'B-gated'
       const first = respawn('daemon_died')
-      const second = respawn('daemon_died')
+      let second!: Promise<(() => void) | undefined>
       gate.resolve()
+      await Promise.resolve()
+      second = respawn('daemon_died')
       expect(await first).toBe(leaseB)
       expect(await second).toBeUndefined()
       expect(launchCalls - launchesBefore).toBe(1)
@@ -241,7 +259,24 @@ describe('daemon death tracker recovery edge cases', () => {
         '[daemon] Daemon process died (pid 8201, code 11) — respawning'
       )
 
-      // Queued recovery must abort if spawner.shutdown() runs while waiting behind an in-flight call.
+      // Observed death during queue yield when manual restart starts is carried into restart commit.
+      trackMock.mockClear()
+      const childB = new EventEmitter()
+      watchLaunchedDaemonExit(childB, idB)
+      childB.emit('exit', 13, null)
+      warnSpy.mockClear()
+      await runCoalescedDaemonRestart({}, async () => {
+        await expect(respawn('daemon_died')).rejects.toBeInstanceOf(LocalPtyProviderChangedError)
+        reconcilePendingDeathsOnRestartCommit(spawner)
+        return { status: 'restarted', killedCount: 0 }
+      })
+      expect(trackMock).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 8202, code 13) — respawning'
+      )
+
+      // Queued recovery and in-flight shutdown rejection must BOTH emit 0 died_respawn with no host fence active.
+      trackMock.mockClear()
       const enteredLaunch = Promise.withResolvers<void>()
       const shutGate = Promise.withResolvers<void>()
       let shutLaunches = 0
@@ -252,7 +287,7 @@ describe('daemon death tracker recovery edge cases', () => {
           shutLaunches++
           enteredLaunch.resolve()
           await shutGate.promise
-          return { launchNonce: 'never', observedIdentity: idB, shutdown: async () => {} }
+          return createPreservedDaemonHandle(dir, pidPath, idA)
         }
       })
       const shutRespawn = createCurrentDaemonRespawnHandler(shutSpawner, () => idA)
@@ -270,6 +305,7 @@ describe('daemon death tracker recovery edge cases', () => {
       expect(await queuedResult).toContain('canceled during shutdown')
       expect(shutLaunches).toBe(1)
       expect(shutSpawner.getHandle()).toBeNull()
+      expect(trackMock).not.toHaveBeenCalled()
 
       // Exit listener isolates throwing console.warn and rejects reused PIDs from an older incarnation.
       warnSpy.mockImplementation(() => {

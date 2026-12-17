@@ -117,12 +117,17 @@ export function createCurrentDaemonRespawnHandler(
         throw new Error('Daemon respawn canceled during shutdown')
       }
       if (isDaemonRestartInFlight()) {
+        // Carry an observed death into restart reconciliation so already-dead A still emits on commit.
+        if (reason === 'daemon_died' && observedAtCall) {
+          recordPendingDeath(tracker, observedAtCall)
+        }
         throw new LocalPtyProviderChangedError()
       }
       const launchSignal = getHostDaemonLaunchSignal()
 
       if (reason !== 'daemon_died') {
         const handleBefore = incarnationFromHandle(spawner.getHandle())
+        const liveBefore = handleBefore ?? tracker.lastObservedLive
         const authBefore = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
         let incumbentReplaced = false
         const onIncumbentReplaced = (incumbent: DaemonPidOwner | null): void => {
@@ -130,7 +135,7 @@ export function createCurrentDaemonRespawnHandler(
           if (incumbent) {
             retireProvenIncarnation(tracker, incumbent)
           } else {
-            retireAttributedIncumbents(tracker, [handleBefore, authBefore])
+            retireAttributedIncumbents(tracker, [liveBefore, authBefore])
           }
         }
         try {
@@ -141,24 +146,24 @@ export function createCurrentDaemonRespawnHandler(
             onIncumbentReplaced
           })
         } catch (error) {
-          if (
-            !incumbentReplaced &&
-            handleBefore &&
-            !tracker.retiredKeys.has(handleBefore.key ?? '')
-          ) {
-            tracker.lastObservedLive = handleBefore
+          if (!incumbentReplaced && liveBefore && !tracker.retiredKeys.has(liveBefore.key ?? '')) {
+            tracker.lastObservedLive = liveBefore
           }
           throw error
         }
         const nextHandle = spawner.getHandle()
         const release = takeDaemonAdoptionLeaseRelease(nextHandle)
+        if (spawner.getShutdownGeneration() !== entryShutdownGen) {
+          release?.()
+          throw new Error('Daemon respawn canceled during shutdown')
+        }
         const nextInc = incarnationFromHandle(nextHandle)
         tracker.completedRecoverySeq++
         dropReadoptedSurvivor(tracker, nextHandle, nextInc)
         markPendingEligibleForFlush(tracker)
         flushOrDeferEligibleDeaths(tracker)
         if (nextInc) {
-          for (const prior of [handleBefore, authBefore]) {
+          for (const prior of [liveBefore, authBefore]) {
             if (prior?.key && !sameObservedIncarnation(prior, nextInc)) {
               markKeyRetired(tracker, prior.key)
             }
@@ -169,14 +174,8 @@ export function createCurrentDaemonRespawnHandler(
       }
 
       const currentHandleInc = incarnationFromHandle(spawner.getHandle())
-      // Coalesce duplicate death reports for the same incarnation if an earlier queued call already recovered it.
-      if (
-        tracker.completedRecoverySeq !== entryRecoverySeq &&
-        currentHandleInc &&
-        (!observedAtCall ||
-          !sameObservedIncarnation(currentHandleInc, observedAtCall) ||
-          currentHandleInc.adopted)
-      ) {
+      // Coalesce duplicate death reports if an earlier queued recovery already succeeded and installed a live handle.
+      if (tracker.completedRecoverySeq !== entryRecoverySeq && currentHandleInc) {
         return undefined
       }
 
@@ -196,7 +195,8 @@ export function createCurrentDaemonRespawnHandler(
         if (
           !(error instanceof DaemonCrashLoopError) &&
           !launchSignal.aborted &&
-          !isAbortError(error)
+          !isAbortError(error) &&
+          spawner.getShutdownGeneration() === entryShutdownGen
         ) {
           markPendingEligibleForFlush(tracker)
           flushOrDeferEligibleDeaths(tracker)
@@ -206,6 +206,10 @@ export function createCurrentDaemonRespawnHandler(
 
       const nextHandle = spawner.getHandle()
       const release = takeDaemonAdoptionLeaseRelease(nextHandle)
+      if (spawner.getShutdownGeneration() !== entryShutdownGen) {
+        release?.()
+        throw new Error('Daemon respawn canceled during shutdown')
+      }
       const nextInc = incarnationFromHandle(nextHandle)
       tracker.completedRecoverySeq++
       dropReadoptedSurvivor(tracker, nextHandle, nextInc)
