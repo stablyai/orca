@@ -16,13 +16,13 @@ export type DocPreviewReadIntent = { wake: true } | { background: true }
 export function takeDocPreviewReadIntent(
   grant: DocPreviewGrant,
   relativePath: string
-): DocPreviewReadIntent {
-  if (!parseRelayedWslHostEnvironmentId(grant.owner.environmentId)) {
-    return { wake: true }
-  }
+): DocPreviewReadIntent & { wakeWslDistro?: true } {
   if (grant.openWakePending && relativePath === grant.entryRelativePath) {
     grant.openWakePending = false
-    return { wake: true }
+    return { wake: true, wakeWslDistro: true }
   }
-  return { background: true }
+  // Waking the transport does not authorize waking a distro behind a Windows file share.
+  return parseRelayedWslHostEnvironmentId(grant.owner.environmentId)
+    ? { background: true }
+    : { wake: true }
 }

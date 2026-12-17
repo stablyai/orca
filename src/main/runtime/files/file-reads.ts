@@ -28,10 +28,7 @@ import {
   readLocalFilePrefix
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
-import {
-  assertWslUncPathRunning,
-  guardWslUncPathAccess
-} from '../../wsl/filesystem/wsl-unc-access-gate'
+import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-file-access-resolution'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import {
@@ -49,9 +46,12 @@ import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import type {
   DocPreviewFileAccessResult,
   DocPreviewFileChunk,
-  DocPreviewFileChunkRequest,
   DocPreviewFileTarget
 } from '../../../shared/document-preview/doc-preview-file-access'
+import type {
+  DocPreviewFileReadParams,
+  DocPreviewFileReadChunkParams
+} from '../../../shared/rpc-contract/filesystem/files-params'
 import type { LocalFilesystemProvider } from '../../providers/filesystem/local-provider'
 
 const CHAT_IMAGE_ACCESS: LocalFileAccess = { kind: 'chat-image' }
@@ -121,60 +121,48 @@ export class RuntimeFileReads {
   }
 
   async readDocPreviewFile(
-    worktreeSelector: string,
-    relativePath: string,
-    entryRelativePath: string,
-    implicitRootRelativePath: string | null,
-    authorizedRootRelativePaths: string[],
+    params: DocPreviewFileReadParams,
     maxContentBytes?: number
   ): Promise<DocPreviewFileAccessResult> {
-    const { target, provider } = await this.resolveDocPreviewTarget(
-      worktreeSelector,
-      relativePath,
-      entryRelativePath,
-      implicitRootRelativePath,
-      authorizedRootRelativePaths
-    )
-    if (!provider.readDocPreviewFile) {
+    const { target, provider, wake } = await this.resolveDocPreviewTarget(params)
+    const read = provider.readDocPreviewFile
+    if (!read) {
       throw new Error('Secure document previews require a newer SSH relay')
     }
     return assertPreviewWithinTransportBudget(
-      await provider.readDocPreviewFile({
-        ...target,
-        maxTextBytes: MOBILE_FILE_READ_MAX_BYTES,
-        maxBinaryBytes: binaryPreviewMaxBytes(maxContentBytes)
-      }),
+      await guardWslUncPathAccess(
+        target.targetPath,
+        () =>
+          read({
+            ...target,
+            maxTextBytes: MOBILE_FILE_READ_MAX_BYTES,
+            maxBinaryBytes: binaryPreviewMaxBytes(maxContentBytes)
+          }),
+        { wake }
+      ),
       maxContentBytes
     )
   }
 
-  async readDocPreviewChunk(
-    worktreeSelector: string,
-    relativePath: string,
-    entryRelativePath: string,
-    implicitRootRelativePath: string | null,
-    authorizedRootRelativePaths: string[],
-    offset: number,
-    length: number,
-    options: Pick<DocPreviewFileChunkRequest, 'media' | 'streamHtml'> = {}
-  ): Promise<DocPreviewFileChunk> {
-    const { target, provider } = await this.resolveDocPreviewTarget(
-      worktreeSelector,
+  async readDocPreviewChunk(params: DocPreviewFileReadChunkParams): Promise<DocPreviewFileChunk> {
+    const { target, provider, wake } = await this.resolveDocPreviewTarget(params)
+    const { media, streamHtml, offset, length } = params
+    return guardWslUncPathAccess(
+      target.targetPath,
+      () => provider.readDocPreviewFileChunk({ ...target, media, streamHtml }, offset, length),
+      { wake }
+    )
+  }
+
+  private async resolveDocPreviewTarget(
+    params: DocPreviewFileReadParams
+  ): Promise<{ target: DocPreviewFileTarget; provider: LocalFilesystemProvider; wake: boolean }> {
+    const {
       relativePath,
       entryRelativePath,
       implicitRootRelativePath,
       authorizedRootRelativePaths
-    )
-    return provider.readDocPreviewFileChunk({ ...target, ...options }, offset, length)
-  }
-
-  private async resolveDocPreviewTarget(
-    worktreeSelector: string,
-    relativePath: string,
-    entryRelativePath: string,
-    implicitRootRelativePath: string | null,
-    authorizedRootRelativePaths: string[]
-  ): Promise<{ target: DocPreviewFileTarget; provider: LocalFilesystemProvider }> {
+    } = params
     const relativePaths = [
       '',
       entryRelativePath,
@@ -184,14 +172,11 @@ export class RuntimeFileReads {
     ]
     const [boundary, entry, target, ...authorityRoots] = await resolveFileExplorerPaths(
       this.host,
-      worktreeSelector,
+      params.worktree,
       relativePaths
     )
     const implicitRoot = implicitRootRelativePath === null ? null : authorityRoots[0]
     const authorizedRoots = authorityRoots.slice(implicitRoot === null ? 0 : 1)
-    const provider = requireRuntimeFileProvider(target, this.host)
-    // Even realpath can wake a stopped distro during passive navigation.
-    await assertWslUncPathRunning(target.path)
     return {
       target: {
         boundaryPath: boundary.path,
@@ -200,7 +185,8 @@ export class RuntimeFileReads {
         authorizedRootPaths: authorizedRoots.map((root) => root.path),
         targetPath: target.path
       },
-      provider
+      provider: requireRuntimeFileProvider(target, this.host),
+      wake: params.wakeWslDistro === true && relativePath === entryRelativePath
     }
   }
 

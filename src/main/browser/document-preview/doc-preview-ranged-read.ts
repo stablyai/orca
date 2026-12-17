@@ -66,6 +66,7 @@ export async function readRuntimeDocPreviewChunk(
   options: {
     media?: boolean
     streamHtml?: boolean
+    wakeWslDistro?: boolean
     signal: AbortSignal
     intent: DocPreviewReadIntent
   }
@@ -109,18 +110,20 @@ export async function openWorkspaceDocPreviewMedia(
   environmentId: string,
   params: RuntimeDocPreviewReadParams,
   request: DocPreviewMediaRequest,
-  intent: DocPreviewReadIntent
+  intent: DocPreviewReadIntent,
+  wakeWslDistro = false
 ): Promise<DocPreviewMediaSource | null> {
   const { firstRead } = request
   const lifetime = mediaReadLifetime(request)
-  const read = (offset: number, length: number): Promise<DocPreviewFileChunk> =>
+  const read = (offset: number, length: number, wake = false): Promise<DocPreviewFileChunk> =>
     readRuntimeDocPreviewChunk(environmentId, params, offset, length, {
       media: true,
+      wakeWslDistro: wake,
       signal: lifetime.signal,
       intent
     })
   // Why: the first chunk carries size and type, so the response's first page costs no extra round trip.
-  const first = await read(firstRead.offset, firstRead.length)
+  const first = await read(firstRead.offset, firstRead.length, wakeWslDistro)
   // Why: the host classifies the opened target, so a media-named link to another type isn't streamed.
   if (!first.mimeType || !MEDIA_MIME_TYPES.has(first.mimeType)) {
     return null
@@ -205,13 +208,15 @@ export async function readRuntimeDocPreviewFileInChunks(
   params: RuntimeDocPreviewReadParams,
   signal: AbortSignal,
   streamHtml: boolean,
-  intent: DocPreviewReadIntent
+  intent: DocPreviewReadIntent,
+  wakeWslDistro = false
 ): Promise<PagedDocPreviewFile> {
   const fetchChunk = (offset: number, signal: AbortSignal): Promise<DocPreviewFileChunk> => {
     assertGrantLive(grant)
     return readRuntimeDocPreviewChunk(environmentId, params, offset, DOC_PREVIEW_CHUNK_BYTES, {
       signal,
       streamHtml,
+      wakeWslDistro: offset === 0 && wakeWslDistro,
       intent
     })
   }

@@ -7,12 +7,8 @@ import type {
 } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
-// null lets commands use function lookup. An unresolved expansion must never fall back to a function.
-export async function resolveBashVariable(
-  request: ResolveDefinitionRequest,
-  host: DefinitionSearchHost
-): Promise<SymbolDefinitionTarget[] | null> {
-  const { sourceText, symbolName, filePath, relativePath, worktreePath, signal, lineText } = request
+export function bashExpansionColumn(request: ResolveDefinitionRequest): number | null {
+  const { lineText, symbolName } = request
   const column = lineText.lastIndexOf(symbolName, request.column - 1)
   if (
     column === -1 ||
@@ -21,6 +17,19 @@ export async function resolveBashVariable(
   ) {
     return null
   }
+  return column
+}
+
+// null lets commands use function lookup. An unresolved expansion must never fall back to a function.
+export async function resolveBashVariable(
+  request: ResolveDefinitionRequest,
+  host: DefinitionSearchHost
+): Promise<SymbolDefinitionTarget[] | null> {
+  const column = bashExpansionColumn(request)
+  if (column === null) {
+    return null
+  }
+  const { sourceText, symbolName, filePath, relativePath, worktreePath, signal } = request
   const binding = await scanBashVariable(sourceText, symbolName, {
     row: request.lineNumber - 1,
     column

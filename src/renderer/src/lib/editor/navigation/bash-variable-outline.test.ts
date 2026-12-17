@@ -23,9 +23,9 @@ const host: DefinitionSearchHost = {
     path === '/repo/env.sh' ? { content: 'export CONFIG_DIR=/srv/app\n' } : null
 }
 
-function usage(sourceText: string) {
+function usage(sourceText: string, symbolName = 'CONFIG_DIR') {
   const lines = sourceText.split('\n')
-  const index = lines.findLastIndex((line) => line.includes('CONFIG_DIR'))
+  const index = lines.findLastIndex((line) => line.includes(symbolName))
   const lineText = lines[index]!
   return {
     worktreePath: '/repo',
@@ -35,10 +35,30 @@ function usage(sourceText: string) {
     sourceText,
     lineText,
     lineNumber: index + 1,
-    column: lineText.lastIndexOf('CONFIG_DIR') + 1,
-    symbolName: 'CONFIG_DIR'
+    column: lineText.lastIndexOf(symbolName) + 1,
+    symbolName
   }
 }
+
+it('allows single-letter hover only for Bash expansions', async () => {
+  const local = usage('X=1\necho "$X"', 'X')
+  expect(await resolveSymbolHoverPreview(local, host, () => 'shell')).toMatchObject({
+    signature: 'X=1'
+  })
+  const sourced = usage('source ./env.sh\necho "${X}"', 'X')
+  expect(
+    await resolveSymbolHoverPreview(
+      sourced,
+      {
+        ...host,
+        readSourceFile: async () => ({ content: 'X=2' })
+      },
+      () => 'shell'
+    )
+  ).toMatchObject({ signature: 'X=2', locationLabel: 'env.sh:1' })
+  const command = usage('X() { :; }\nX', 'X')
+  expect(await resolveSymbolHoverPreview(command, host, () => 'shell')).toBeNull()
+})
 
 it('resolves Bash expansions against the script and a directly sourced file', async () => {
   const request = usage(ISSUE_SCRIPT)

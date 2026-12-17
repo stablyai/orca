@@ -26,6 +26,7 @@ import {
 } from './monaco-navigation-history-controller'
 import {
   disposeNavigationPreviewModels,
+  ensureNavigationPreviewModel,
   getNavigationModelInstanceId,
   hydrateCrossFilePreviewModels
 } from './monaco-navigation-preview-models'
@@ -220,9 +221,6 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
                     owner?.runtimeEnvironmentId ?? ctx.runtimeEnvironmentId
                   )
             if (!isSameFile && ctx) {
-              if (target.sourcePreview) {
-                ctx.readCache.set(target.filePath, target.sourcePreview.content)
-              }
               rememberCrossFileTarget(targetUri.toString(), {
                 filePath: target.filePath,
                 relativePath: target.relativePath,
@@ -234,7 +232,14 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
                   target.line === target.endLine ? Math.max(0, target.endColumn - target.column) : 0
               })
               // Peek resolves locations through Monaco's model registry.
-              if (!monaco.editor.getModel(targetUri)) {
+              if (target.sourcePreview) {
+                ensureNavigationPreviewModel(
+                  monaco,
+                  targetUri,
+                  target.sourcePreview.content,
+                  target.relativePath
+                )
+              } else if (!monaco.editor.getModel(targetUri)) {
                 crossFilePreviewTargets.push({
                   filePath: target.filePath,
                   relativePath: target.relativePath,

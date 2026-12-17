@@ -99,6 +99,7 @@ export const FileOpenDiff = lazyZodSchema(() =>
 
 export const DocPreviewFileRead = lazyZodSchema(() =>
   FileOpen.extend({
+    wakeWslDistro: z.boolean().optional(),
     entryRelativePath: z.string().min(1),
     implicitRootRelativePath: z.string().nullable(),
     authorizedRootRelativePaths: z.array(z.string())
@@ -152,6 +153,9 @@ export const DocPreviewFileReadChunk = lazyZodSchema(() =>
     streamHtml: z.boolean().optional()
   })
 )
+
+export type DocPreviewFileReadParams = z.infer<typeof DocPreviewFileRead>
+export type DocPreviewFileReadChunkParams = z.infer<typeof DocPreviewFileReadChunk>
 
 export const FileSearch = lazyZodSchema(() =>
   WorktreeSelector.extend({
