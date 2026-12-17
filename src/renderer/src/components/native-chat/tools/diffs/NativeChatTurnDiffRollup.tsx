@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useTranslate } from '@/i18n/use-translate'
 import { NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-turn-diff-setting-target'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
@@ -112,8 +113,9 @@ export function NativeChatTurnDiffRollup({
   diff: NativeChatTurnDiff
 }): React.JSX.Element {
   const t = useTranslate()
+  const { open, setOpen } = useNativeChatDisclosure(`turn-diff-summary:${diff.turnKey}`, false)
   const { open: showAll, setOpen: setShowAll } = useNativeChatDisclosure(
-    `turn-diff-files:${diff.files[0]?.edits[0]?.target.messageId}`,
+    `turn-diff-files:${diff.turnKey}`,
     false
   )
   const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
@@ -132,43 +134,52 @@ export function NativeChatTurnDiffRollup({
   )
   // One whole file is its own summary: the row alone, one line tall, carries the Hide button.
   const single = diff.files.length === 1 && !diff.truncated
-  return (
-    <div
-      className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border text-xs text-chat-foreground-faint ${single ? 'px-1 py-1.5' : 'px-2 py-3'}`}
-    >
-      {single ? null : (
-        <div className="flex min-w-0 items-center gap-1.5 px-1.5 pb-2">
-          <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
-            <span className="min-w-0 truncate">
-              {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
-                count: diff.files.length,
-                defaultValue_one: '{{count}} changed file'
-              })}
-            </span>
-            <DiffLineCounts added={diff.added} removed={diff.removed} size="sm" />
-            {diff.truncated ? (
-              <span>{t('components.native-chat.turnDiff.partial', 'Partial diff')}</span>
-            ) : null}
-          </span>
-          {hideButton}
-        </div>
-      )}
-      <div className="space-y-1.5">
-        {files.map((file) => (
-          <TurnDiffFileRow
-            key={file.path}
-            file={file}
-            hideButton={single ? hideButton : undefined}
-          />
-        ))}
-        {remaining > 0 ? (
-          <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>
-            {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
-              count: remaining
-            })}
-          </Button>
-        ) : null}
+  const [singleFile] = diff.files
+  if (single && singleFile) {
+    return (
+      <div
+        className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border px-1 py-1.5 text-xs text-chat-foreground-faint`}
+      >
+        <TurnDiffFileRow file={singleFile} hideButton={hideButton} />
       </div>
-    </div>
+    )
+  }
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} variant="chat-diff" className="group/chat-card">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" size="xs" className="min-w-0 flex-1 justify-start">
+            <ChevronRight aria-hidden className={open ? 'size-3.5 rotate-90' : 'size-3.5'} />
+            <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
+              <span className="min-w-0 truncate">
+                {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
+                  count: diff.files.length,
+                  defaultValue_one: '{{count}} changed file'
+                })}
+              </span>
+              <DiffLineCounts added={diff.added} removed={diff.removed} size="sm" />
+              {diff.truncated ? (
+                <span>{t('components.native-chat.turnDiff.partial', 'Partial diff')}</span>
+              ) : null}
+            </span>
+          </Button>
+        </CollapsibleTrigger>
+        {hideButton}
+      </div>
+      <CollapsibleContent animation="height" data-native-chat-member-detail>
+        <div className="space-y-1.5 pt-1">
+          {files.map((file) => (
+            <TurnDiffFileRow key={file.path} file={file} />
+          ))}
+          {remaining > 0 ? (
+            <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>
+              {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
+                count: remaining
+              })}
+            </Button>
+          ) : null}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
