@@ -6,6 +6,12 @@ import type {
 } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { finishMcpAppSnapshot } from './mcp-app-snapshot'
 type Capture = Promise<AgentJournalMcpApp | null>
+type Target = Pick<AgentJournalMcpApp, 'server' | 'tool' | 'resourceUri'>
+
+function sameTarget(a: Target, b: Target): boolean {
+  return a.server === b.server && a.tool === b.tool && a.resourceUri === b.resourceUri
+}
+
 type Preview = {
   child: boolean
   terminal?: AgentJournalMcpApp
@@ -121,45 +127,46 @@ export class McpAppPreviews {
     result: McpAppToolResult | null,
     cancelled: string | undefined,
     fallback: () => Capture,
-    target?: Pick<AgentJournalMcpApp, 'server' | 'tool' | 'resourceUri'>
+    target?: Target
   ): Capture {
     const preview = this.entries.get(key)
     this.forget(key)
     if (!preview?.app) {
       return fallback()
     }
-    const revision = preview.terminal?.revision
-    const completion = preview.capture.then(async (app) => {
-      // A delayed capture may still resolve to the previous guest after completion.
-      if (
-        !app ||
-        (target &&
-          (target.server !== app.server ||
-            target.tool !== app.tool ||
-            target.resourceUri !== app.resourceUri))
-      ) {
-        return fallback()
-      }
-      const finished = await finishMcpAppSnapshot(app, result, cancelled).catch(() => null)
-      if (!finished) {
-        return cancelled
-          ? cancelledMcpApp(app)
-          : (preview.terminal ?? {
-              ...app,
-              previewState: 'unavailable' as const,
-              revision: randomUUID()
-            })
-      }
-      // A reader may have already consumed the fallback after cache eviction.
-      return finished
-    })
-    // Readers of the previous guest must still get a terminal state if recapture rejects.
-    const alias = completion.catch(() => null)
-    if (preview.app?.revision) {
-      completions.set(preview.app.revision, alias)
+    const { previewState: _state, ...app } = preview.app
+    if (target && !sameTarget(target, app)) {
+      // Unmapped old revisions are immediately unavailable, even if recapture stalls.
+      return fallback()
     }
-    if (revision) {
-      completions.set(revision, alias)
+    const completion = finishMcpAppSnapshot(app, result, cancelled)
+      .catch(() => null)
+      .then(async (finished) => {
+        if (finished) {
+          return finished
+        }
+        if (cancelled) {
+          return cancelledMcpApp(app)
+        }
+        if (result && !result.isError) {
+          const fresh = await fallback().catch(() => null)
+          if (fresh && sameTarget(fresh, app)) {
+            return fresh
+          }
+        }
+        return (
+          preview.terminal ?? {
+            ...app,
+            previewState: 'unavailable' as const,
+            revision: randomUUID()
+          }
+        )
+      })
+    const alias = completion.catch(() => null)
+    for (const revision of [app.revision, preview.terminal?.revision]) {
+      if (revision) {
+        completions.set(revision, alias)
+      }
     }
     return completion
   }

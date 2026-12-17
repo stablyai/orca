@@ -231,9 +231,18 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     handler: ({ sessionId, itemId, viewId, legacyRow, uri }, ctx) =>
       answer(async () => {
         using action = guardMcpAppAction(sessionId, itemId, viewId)
-        const { app, agent } = await actionableApp(ctx, sessionId, itemId, viewId, legacyRow)
+        const { app, agent } = await actionableApp(
+          ctx,
+          sessionId,
+          itemId,
+          viewId,
+          legacyRow,
+          'resource'
+        )
         action.check()
-        return await agent.readResource(sessionId, { server: app.server, uri })
+        const reply = await agent.readResource(sessionId, { server: app.server, uri })
+        action.check()
+        return reply
       }) satisfies Promise<AgentSessionMcpAppReadResourceResult>
   })
 ]

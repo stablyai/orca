@@ -56,6 +56,7 @@ function memoryStorage() {
     get: function (target,key) { return key in target ? target[key] : items[key] },
     set: function (_,key,value) { api.setItem(key,value); return true },
     deleteProperty: function (_,key) { api.removeItem(key); return true },
+    has: function (target,key) { return key in target || key in items },
     ownKeys: function () { return Object.keys(items) },
     getOwnPropertyDescriptor: function (_,key) {
       if (key in items) return { configurable: true, enumerable: true, writable: true, value: items[key] }

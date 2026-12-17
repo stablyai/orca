@@ -5,6 +5,8 @@ it('round trips escaped HTML without splitting a pair or mixing revisions', asyn
   const html = `${'\\'.repeat(128 * 1024 - 1)}\u{1f30d}${'\u0001'.repeat(200000)}`
   const snapshot = { html, input: { id: 1 }, result: { content: [] } }
   const page = (offset = 0) => mcpAppDocumentPage(snapshot, 'v1', offset)
+  expect(page(1)).toEqual({ ok: false, reason: 'gone' })
+  expect(page(128 * 1024)).toEqual({ ok: false, reason: 'gone' })
   const first = page()
   expect(first.ok && first.snapshot.html.endsWith('\\')).toBe(true)
   expect(await readMcpAppPages('v1', async ({ htmlOffset }) => page(htmlOffset))).toEqual(snapshot)
