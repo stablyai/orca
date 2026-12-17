@@ -9,6 +9,7 @@ import type {
 import { DAEMON_SESSION_SCROLLBACK_ROWS } from '../../../daemon/sessions/daemon-session-scrollback-window'
 import type {
   ProviderTerminalBufferWait,
+  RuntimeTerminalBufferOptions,
   RuntimeTerminalBufferSnapshot
 } from '../records/runtime-terminal-state-records'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -27,9 +28,17 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
 
   protected async serializeTerminalBufferFromAvailableState(
     ptyId: string,
-    opts: { scrollbackRows?: number } = {},
+    { requireRendererCoverage, ...opts }: RuntimeTerminalBufferOptions = {},
     includeEmpty = false
   ): Promise<RuntimeTerminalBufferSnapshot | null> {
+    const rendererFrame = async () => {
+      const frame = await this.serializeRendererTerminalBuffer(ptyId, opts)
+      if (!frame || !requireRendererCoverage) {
+        return frame
+      }
+      // Stream replay has no cut point for an unsequenced image overlapping live output.
+      return (frame.seq ?? 0) === this.getPtyOutputSequence(ptyId) ? frame : null
+    }
     const model = this.readableHeadlessTerminal(ptyId)
     const headless = () => this.serializeHeadlessTerminalBuffer(ptyId, { ...opts, includeEmpty })
     if (model && !this.headlessEmulatorGate.has(ptyId)) {
@@ -43,9 +52,10 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
     ) {
       await state?.writeChain
     }
+    // Overflow can retire a pending mirror and start a partial successor in the same generation.
     const current = () =>
       this.ptyLifecycleGenerationById.get(ptyId) === generation &&
-      (!model || this.readableHeadlessTerminal(ptyId) === (state ?? undefined))
+      (!state || this.readableHeadlessTerminal(ptyId) === state)
     // A publication may follow its own held image through exit, never a replacement PTY.
     const held = () =>
       state &&
@@ -65,7 +75,7 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
         return provider
       }
       if (partial) {
-        const renderer = await this.serializeRendererTerminalBuffer(ptyId, opts)
+        const renderer = await rendererFrame()
         if (!current()) {
           return held() ? headless() : null
         }
@@ -80,7 +90,7 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
       return snapshot
     }
 
-    const renderer = await this.serializeRendererTerminalBuffer(ptyId, opts)
+    const renderer = await rendererFrame()
     if (!current()) {
       return null
     }

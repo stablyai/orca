@@ -28,7 +28,6 @@ import {
   type TuiIdleHookTurn
 } from './tui-idle-hook-lane'
 import { isPtyActivelyTyping, type PtyDeliveryHold } from './terminal-delivery-hold'
-import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
 import { isShellInFront } from '../input/terminal-command-paint-record'
 
 export type TerminalWaitPermissionInputs = ReturnType<
@@ -66,6 +65,14 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     return this.terminalRunFacts.read(ptyId, incarnationId)
   }
 
+  protected isHeadlessScreenLagging(ptyId: string): boolean {
+    return (
+      this.headlessHydrationState.get(ptyId) === 'pending' ||
+      (this.headlessEmulatorGate.has(ptyId) &&
+        this.headlessTerminals.get(ptyId)?.outputSequence !== this.getPtyOutputSequence(ptyId))
+    )
+  }
+
   /** Undefined when the pane changed or exited during a screen read; the caller then has no answer. */
   protected readTerminalInteractiveWaitEvidence(
     handle: string,
@@ -78,14 +85,7 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     const immediate = readScreen
       ? null
       : this.buildTerminalInteractiveWaitEvidence(handle, ptyId, 'not-read')
-    if (
-      immediate &&
-      (!immediate.promptReason ||
-        !isHeadlessScreenLagging(
-          this.headlessTerminals.get(ptyId),
-          this.getPtyOutputSequence(ptyId)
-        ))
-    ) {
+    if (immediate && (!immediate.promptReason || !this.isHeadlessScreenLagging(ptyId))) {
       return immediate
     }
     return this.readCurrentTerminalWaitScreen(ptyId).then((screen) =>
@@ -213,8 +213,9 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     return (
       this.readPtyDeliveryInputHold(ptyId) !== null ||
       (this.getPaneAgentForTuiIdle(ptyId) === 'claude' &&
-        (this.headlessEmulatorGate.has(ptyId) || this.providerSnapshotPreferredPtys.has(ptyId)) &&
-        !this.readCurrentTrustedScreen(ptyId))
+        (this.providerSnapshotPreferredPtys.has(ptyId)
+          ? !this.readCurrentProviderVisibleState(ptyId)
+          : this.isHeadlessScreenLagging(ptyId)))
     )
   }
 

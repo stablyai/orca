@@ -58,9 +58,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     // When the owning daemon holds authoritative scrollback, avoid duplicating 5,000 rows (~5.7 MiB/terminal) in main.
     const providerOwnsScrollback =
       this.ptyController?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
-    const options: HeadlessEmulatorOptions = {
-      cols: dims.cols,
-      rows: dims.rows,
+    const options: Omit<HeadlessEmulatorOptions, 'cols' | 'rows'> = {
       scrollback: providerOwnsScrollback ? 0 : this.headlessTerminalScrollbackRows,
       pathFlavor,
       remotePosixFileUriAuthority:
@@ -82,18 +80,22 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
       }
     }
     return this.headlessEmulatorGate.start(ptyId, (HeadlessEmulator) => {
-      const emulator = new HeadlessEmulator(options)
-      if (isNativeWindowsConptyPty(ptyId)) {
-        emulator.installConptyPrimaryDeviceAttributesOverride()
-      }
-      // Read latest viewer attributes at parse time; remain silent before the first push.
-      emulator.installViewAttributeResponder(() => getTerminalViewAttributes())
-      const viewAttributes = getTerminalViewAttributes()
-      if (viewAttributes) {
-        emulator.applyPushedViewAttributes(viewAttributes)
+      const createEmulator = (cols: number, rows: number) => {
+        const emulator = new HeadlessEmulator({ ...options, cols, rows })
+        if (isNativeWindowsConptyPty(ptyId)) {
+          emulator.installConptyPrimaryDeviceAttributesOverride()
+        }
+        // Read latest viewer attributes at parse time; remain silent before the first push.
+        emulator.installViewAttributeResponder(() => getTerminalViewAttributes())
+        const viewAttributes = getTerminalViewAttributes()
+        if (viewAttributes) {
+          emulator.applyPushedViewAttributes(viewAttributes)
+        }
+        return emulator
       }
       const constructed: RuntimeHeadlessTerminal = {
-        emulator,
+        emulator: createEmulator(dims.cols, dims.rows),
+        createEmulator,
         outputSequence: 0,
         writeChain: Promise.resolve(),
         providerOwnsScrollback,
@@ -172,6 +174,8 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
   ): void {
     this.disposeHeadlessTerminal(ptyId)
     this.providerSnapshotPreferredPtys.add(ptyId)
+    // Reserve the corrected model before a renderer can claim it during the cold import.
+    this.headlessHydrationState.set(ptyId, 'pending')
     const generation = this.getPtyLifecycleGeneration(ptyId)
     onHeadlessReady(this.getOrCreateHeadlessTerminal(ptyId), (state) => {
       let seedTimedOut = false
@@ -200,6 +204,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
               if (!landed) {
                 // The provider gave nothing, so trust the live model.
                 this.providerSnapshotPreferredPtys.delete(ptyId)
+                this.headlessHydrationState.set(ptyId, 'done')
               } else {
                 // Live bytes moved this model on, so the late image is stale; capture once more.
                 this.replaceHeadlessTerminalAfterExecutionContextChange(ptyId, false)
@@ -238,11 +243,14 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
         })
         .finally(() => {
           // An unseeded model stays partial, so readers keep preferring the provider; a retry also dropped the bytes its predecessor held.
-          if (
-            this.headlessTerminals.get(ptyId) === state &&
-            (seeded || (retryLateSeed && !seedTimedOut))
-          ) {
+          if (this.headlessTerminals.get(ptyId) !== state) {
+            return
+          }
+          if (seeded || (retryLateSeed && !seedTimedOut)) {
             this.providerSnapshotPreferredPtys.delete(ptyId)
+            this.headlessHydrationState.set(ptyId, 'done')
+          } else if (!retryLateSeed) {
+            this.headlessHydrationState.set(ptyId, 'incomplete')
           }
         })
     })

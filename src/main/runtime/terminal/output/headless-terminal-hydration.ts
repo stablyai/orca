@@ -23,7 +23,7 @@ import {
   detectAgentStatusFromTitle,
   normalizeTerminalTitle
 } from '../../../../shared/agent-status/title/agent-title-status'
-import { outputBeyondHeadlessSeed } from './headless-seed-coverage'
+import { applyRendererSeed, outputBeyondHeadlessSeed } from './headless-seed-coverage'
 
 export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends OrcaRuntimeWithSerializeMainTerminalBuffer {
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
@@ -64,13 +64,13 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
   }
 
   // Create emulator state synchronously and chain renderer hydration first so concurrent live bytes cannot be overwritten by a late seed (docs/mobile-prefer-renderer-scrollback.md).
-  maybeHydrateHeadlessFromRenderer(ptyId: string, live = false): Promise<boolean> | null {
+  maybeHydrateHeadlessFromRenderer(ptyId: string, liveStart?: number): Promise<boolean> | null {
     const hydration = this.headlessHydrationState.get(ptyId)
-    if (hydration && (live || hydration !== 'incomplete')) {
+    if (hydration && hydration !== 'incomplete') {
       return null
     }
-    const providerSnapshotPreferred = this.providerSnapshotPreferredPtys.has(ptyId)
-    if (this.headlessEmulatorGate.has(ptyId) && !providerSnapshotPreferred) {
+    const replacing = this.headlessEmulatorGate.has(ptyId)
+    if (replacing && !this.providerSnapshotPreferredPtys.has(ptyId)) {
       // Daemon-snapshot seed already populated the emulator — skip hydration.
       this.headlessHydrationState.set(ptyId, 'done')
       return null
@@ -82,18 +82,11 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
       return null
     }
 
-    if (providerSnapshotPreferred) {
-      // Why: a stream byte can create a partial model before restored history
-      // arrives. A mounted renderer snapshot can safely replace that model.
-      this.disposeHeadlessTerminal(ptyId)
-    }
-
     this.headlessHydrationState.set(ptyId, 'pending')
     const { cols, rows } = this.getTerminalSize(ptyId) ?? { cols: 80, rows: 24 }
     const outputSequence = this.getPtyOutputSequence(ptyId)
     const model = this.getOrCreateHeadlessTerminal(ptyId, { cols, rows })
     const hydrate = (state: RuntimeHeadlessTerminal): Promise<boolean> => {
-      state.outputSequence = outputSequence
       // Queue seed before live writes on the same state; awaiting before publishing state would lose concurrent bytes.
       let seeded = false
       state.writeChain = state.writeChain.then(async () => {
@@ -113,40 +106,27 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
           ) {
             return
           }
-          const seq = rendered.seq
-          const sequenced = seq !== undefined && Number.isSafeInteger(seq) && seq >= 0
-          // A snapshot with unknown coverage cannot safely be followed by the same live bytes.
-          if (live || this.getPtyOutputSequence(ptyId) !== outputSequence) {
-            if (!sequenced) {
-              this.providerSnapshotPreferredPtys.add(ptyId)
-              return
-            }
-          } else {
-            this.recordOsc7MetadataForPty(ptyId, rendered.data)
-            this.recordRecentPtyOutput(ptyId, rendered.data)
+          const firstQueued = liveStart ?? outputSequence
+          const overlaps =
+            liveStart !== undefined || this.getPtyOutputSequence(ptyId) !== outputSequence
+          // Earlier bytes are already on the old grid. Only writes queued behind this seed can replay.
+          if (
+            rendered.seq === undefined
+              ? overlaps || firstQueued > 0
+              : !Number.isSafeInteger(rendered.seq) || rendered.seq < firstQueued
+          ) {
+            this.providerSnapshotPreferredPtys.add(ptyId)
+            return
           }
-          // Resize to renderer's dims so the seed reflows correctly into the
-          // emulator's grid, then resize back to PTY dims (if known) so live
-          // writes use the correct cell layout.
-          if (rendered.cols !== cols || rendered.rows !== rows) {
-            state.emulator.resize(rendered.cols, rendered.rows)
-          }
-          await state.emulator.write(rendered.data)
+          await applyRendererSeed(state, rendered, { cols, rows }, replacing)
           if (this.headlessTerminals.get(ptyId) !== state) {
             return
           }
-          // Why: the renderer parsed live bytes queued behind this seed while serializing; writing them again doubles TUI frames and splits escapes.
-          if (sequenced) {
-            state.seedCoverage = { seq }
-            state.outputSequence = seq
-          }
-          if (cols !== rendered.cols || rows !== rendered.rows) {
-            state.emulator.resize(cols, rows)
+          if (liveStart === undefined && this.getPtyOutputSequence(ptyId) === outputSequence) {
+            this.recordOsc7MetadataForPty(ptyId, rendered.data)
+            this.recordRecentPtyOutput(ptyId, rendered.data)
           }
           // Synthetic hook titles bypass xterm; prefer main's tracked title, using renderer title only for a cold tracker.
-          state.ownership.seedOwner(undefined, {
-            alternateScreen: state.emulator.isAlternateScreen
-          })
           const seedTitle = this.getTrackedRawTitleForPty(ptyId) ?? rendered.lastTitle
           if (seedTitle) {
             state.emulator.setLastTitle(seedTitle)

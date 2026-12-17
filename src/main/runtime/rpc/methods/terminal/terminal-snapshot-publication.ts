@@ -216,7 +216,10 @@ export async function serializeBudgetedMobileSnapshot(
     0
   ]
   for (const rows of candidates) {
-    const serialized = await runtime.serializeTerminalBuffer(ptyId, { scrollbackRows: rows })
+    const serialized = await runtime.serializeTerminalBuffer(ptyId, {
+      scrollbackRows: rows,
+      requireRendererCoverage: true
+    })
     if (!serialized) {
       return null
     }
@@ -237,14 +240,14 @@ type RendererBufferSource = Pick<
 export async function serializeStableMobileRendererSnapshot(
   runtime: RendererBufferSource,
   ptyId: string,
-  snapshotByteBudget?: MobileSnapshotByteBudget
+  snapshotByteBudget?: MobileSnapshotByteBudget,
+  isCurrent: () => boolean = () => true
 ): Promise<SerializedSnapshot> {
   const candidates = [MOBILE_SUBSCRIBE_SCROLLBACK_ROWS, 500, 250, 100, 25, 0]
-  let candidateIndex = 0
-  for (let attempt = 0; attempt < candidates.length; attempt += 1) {
-    // Advance toward zero scrollback even on retries so the final attempt reaches the smallest candidate.
-    candidateIndex = Math.max(candidateIndex, attempt)
-    const rows = candidates[candidateIndex]
+  for (const rows of candidates) {
+    if (!isCurrent()) {
+      return null
+    }
     const outputSequenceBefore = runtime.getPtyOutputSequence(ptyId)
     const serialized = await runtime.serializeRendererTerminalBuffer(ptyId, {
       scrollbackRows: rows
@@ -266,7 +269,6 @@ export async function serializeStableMobileRendererSnapshot(
         snapshotByteBudget
       )
     }
-    candidateIndex += 1
   }
   return null
 }

@@ -84,7 +84,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
       await state?.writeChain
       if (
         this.ptyLifecycleGenerationById.get(ptyId) !== generation ||
-        this.headlessEmulatorGate.get(ptyId) !== (state ?? undefined)
+        (state && this.headlessTerminals.get(ptyId) !== state)
       ) {
         return null
       }

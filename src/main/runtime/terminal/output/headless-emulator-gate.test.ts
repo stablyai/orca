@@ -1,3 +1,12 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  decodeTerminalStreamFrame,
+  decodeTerminalStreamText,
+  TerminalStreamOpcode
+} from '../../../../shared/terminal/stream/terminal-stream-protocol'
+import { runTerminalBinarySubscription } from '../../rpc/methods/terminal/terminal-subscribe-binary'
+import { registerTerminalSubscription } from '../../rpc/methods/terminal/terminal-subscription-registration'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 
@@ -13,10 +22,10 @@ async function coldRuntime(controller: Partial<RuntimePtyController> = {}) {
       return this.terminalCwdByPtyId.get(id)
     }
 
-    registerClaude(id: string) {
+    registerAgent(id: string, agent: 'claude' | 'antigravity' = 'claude') {
       this.registerPty(id, 'test-workspace')
       const pty = this.ptysById.get(id)!
-      pty.launchAgent = 'claude'
+      pty.launchAgent = agent
       return this.issuePtyHandle(pty)
     }
 
@@ -39,6 +48,47 @@ async function coldRuntime(controller: Partial<RuntimePtyController> = {}) {
   })
   expect(loader.getLoadedHeadlessEmulator()).toBeNull()
   return { runtime, loader }
+}
+
+async function firstPhoneScreen(runtime: Awaited<ReturnType<typeof coldRuntime>>['runtime']) {
+  const registration = registerTerminalSubscription({
+    runtime,
+    subscriptionId: 'phone',
+    connectionId: 'connection',
+    requestId: 'request',
+    requestSignal: undefined,
+    emit: () => {}
+  })
+  registration.releaseOnPtyExit('p')
+  let output = ''
+  await runTerminalBinarySubscription({
+    runtime,
+    registration,
+    params: { terminal: 'terminal', viewport: grid },
+    sendBinary(bytes) {
+      const frame = decodeTerminalStreamFrame(bytes)
+      if (
+        frame?.opcode === TerminalStreamOpcode.SnapshotChunk ||
+        frame?.opcode === TerminalStreamOpcode.Output
+      ) {
+        output += decodeTerminalStreamText(frame.payload)
+      }
+    },
+    registerBinaryStreamHandler: undefined,
+    emit: () => {},
+    ptyId: 'p',
+    clientId: 'phone',
+    viewer: { deviceId: undefined, followsHostRespawn: false },
+    pairedDeviceId: undefined,
+    isMobile: true,
+    supportsDesktopViewportClaims: false,
+    supportsWriteUnavailable: false,
+    missingHeadlessStateBeforeMobileFit: !runtime.hasHeadlessTerminalState('p'),
+    rendererMountRequestedBeforePty: false,
+    serializerGenerationBeforeMobileFit: 0,
+    onEstablished: () => queueMicrotask(registration.release)
+  })
+  return output
 }
 
 afterEach(() => {
@@ -125,8 +175,51 @@ it('keeps renderer history recoverable after unsequenced hydration overlaps live
   expect(await runtime.screen('p')).toEqual(['abc'])
   expect((await first)?.data).toBe('history\r\nabc')
   seq = 3
-  await expect(runtime.maybeHydrateHeadlessFromRenderer('p')).resolves.toBe(true)
-  expect(await runtime.screen('p')).toEqual(['history', 'abc'])
+  const phone = firstPhoneScreen(runtime)
+  runtime.onPtyData('p', 'def', 2)
+  expect((await phone).match(/abc|def/g)).toEqual(['abc', 'def'])
+  expect(await runtime.screen('p')).toEqual(['history', 'abcdef'])
+})
+
+it('keeps the old phone publication on its own screen through exit and reuse during fit', async () => {
+  const { runtime } = await coldRuntime()
+  runtime.onPtyData('p', 'OLD', 1)
+  const phone = firstPhoneScreen(runtime)
+  const exit = runtime.onPtyExit('p', 0)
+  runtime.onPtyData('p', 'NEW', 2)
+  await exit
+  const screen = await phone
+  expect(screen).toContain('OLD')
+  expect(screen).not.toContain('NEW')
+  expect(await runtime.screen('p')).toEqual(['NEW'])
+})
+
+it('publishes overlapping unsequenced renderer and live output only once', async () => {
+  const { runtime } = await coldRuntime({
+    hasRendererSerializer: () => true,
+    serializeBuffer: async () => ({ ...grid, data: 'history\r\nabc' })
+  })
+  const phone = firstPhoneScreen(runtime)
+  runtime.onPtyData('p', 'abc', 1)
+  expect((await phone).match(/abc/g)).toEqual(['abc'])
+})
+
+it('keeps live output through a stale retry, then recovers on a covering renderer frame', async () => {
+  let frame: { data: string; seq?: number } = { data: 'history\r\nabc' }
+  const { runtime } = await coldRuntime({
+    hasRendererSerializer: () => true,
+    serializeBuffer: async () => ({ ...grid, ...frame })
+  })
+  runtime.onPtyData('p', 'abc', 1)
+  runtime.onPtyData('p', 'def', 2)
+  expect(await runtime.screen('p')).toEqual(['abcdef'])
+  frame.seq = 3
+  await runtime.maybeHydrateHeadlessFromRenderer('p')
+  expect(await runtime.screen('p')).toEqual(['abcdef'])
+  frame = { data: 'history\r\nabcdef', seq: 6 }
+  runtime.onPtyData('p', 'ghi', 3)
+  expect(await runtime.screen('p')).toEqual(['history', 'abcdefghi'])
+  expect((await runtime.serializeMainTerminalBuffer('p'))?.seq).toBe(9)
 })
 
 it('replaces a partial mirror with the complete recovery before accepting a live suffix', async () => {
@@ -170,17 +263,30 @@ it('replaces a pending POSIX model with the corrected WSL provider image', async
 })
 
 it('replays only live bytes beyond the translated WSL provider snapshot', async () => {
+  let registered = false
   const { runtime } = await coldRuntime({
-    serializeProviderBuffer: async () => ({ ...grid, data: 'abcdef', seq: 6, source: 'headless' })
+    hasRendererSerializer: () => registered,
+    serializeBuffer: async () => ({ ...grid, data: 'partial', seq: 6 }),
+    serializeProviderBuffer: async () => ({
+      ...grid,
+      data: 'abcdef',
+      seq: 6,
+      source: 'headless',
+      cwd: 'provider-cwd'
+    })
   })
   runtime.onPtyData('p', 'old', 1)
   runtime.synchronizePtyOutputSequenceFromProvider('p', { value: 0, generation: 'reset' }, 3)
   runtime.onPtyData('p', 'abc', 2)
   runtime.preparePtyExecutionContext('p', 'Ubuntu')
+  registered = true
   runtime.onPtyData('p', 'def', 3)
   runtime.onPtyData('p', 'ghi', 4)
   expect(await runtime.screen('p')).toEqual(['abcdefghi'])
-  expect((await runtime.serializeMainTerminalBuffer('p'))?.seq).toBe(12)
+  expect(await runtime.serializeMainTerminalBuffer('p')).toMatchObject({
+    seq: 12,
+    cwd: 'provider-cwd'
+  })
 })
 
 it.each([false, true])(
@@ -212,9 +318,35 @@ it('allows an in-flight publication to finish from its own held model after exit
   await exit
 })
 
+it('checks the pending Antigravity redraw before rejecting a prompt as blocked', async () => {
+  const fixture = (file: string) =>
+    readFileSync(join(__dirname, '../../__fixtures__', file), 'utf8')
+  const { runtime } = await coldRuntime({
+    getSize: () => ({ cols: 120, rows: 40 }),
+    getForegroundProcess: async () => 'agy'
+  })
+  const handle = runtime.registerAgent('p', 'antigravity')
+  const composer = fixture('antigravity-ready-account-info-hidden.txt')
+    .split(/\r?\n/)
+    .slice(0, 11)
+    .join('\r\n')
+    .replace('\x1b[>4m\x1b[=0;1u', '')
+  runtime.onPtyData('p', fixture('antigravity-dialog-trust-workspace.txt'), 1)
+  runtime.onPtyData('p', composer, 2)
+  runtime.onPtyData('p', '\x1b[6A\t\t   Gemini 3.8 Flash (High)\x1b[K\r\n', 3)
+  const wait = runtime.getTerminalInteractiveWait(handle)
+  const guard = runtime['createAgentPromptPermissionGuard'](
+    handle,
+    'p',
+    new AbortController().signal
+  )
+  const [blocked] = await Promise.all([wait, guard])
+  expect(blocked).toBeNull()
+})
+
 it('reads the pending Claude question before admitting a mailbox Enter', async () => {
   const { runtime } = await coldRuntime({ getForegroundProcess: async () => 'claude' })
-  runtime.registerClaude('p')
+  runtime.registerAgent('p')
   runtime.onPtyData(
     'p',
     'Which color?\r\n❯ 1. Red\r\n  2. Blue\r\nEnter to select · Esc to cancel',
@@ -229,7 +361,7 @@ it('reads the pending Claude question before admitting a mailbox Enter', async (
 
 it('withholds Enter if neither the pending mirror nor a provider can rule out a dialog', async () => {
   const { runtime } = await coldRuntime({ getForegroundProcess: async () => 'claude' })
-  const handle = runtime.registerClaude('p')
+  const handle = runtime.registerAgent('p')
   vi.doMock('../../../daemon/emulation/headless-emulator', () => {
     throw new Error('unavailable chunk')
   })
@@ -241,7 +373,7 @@ it('withholds Enter if neither the pending mirror nor a provider can rule out a 
 
 it('detects a seeded trust dialog on the very first interactive wait', async () => {
   const { runtime } = await coldRuntime({ getForegroundProcess: async () => 'claude' })
-  const handle = runtime.registerClaude('p')
+  const handle = runtime.registerAgent('p')
   runtime.seedHeadlessTerminal(
     'p',
     'Do you trust this folder?\r\n\r\n❯ 1. Yes, I trust this folder\r\n  2. Cancel\r\n\r\nEnter to select · ↑/↓ to navigate · Esc to cancel\r\n'
@@ -346,6 +478,27 @@ it('uses a provider projection on the same read that lost its cold mirror', asyn
   })
   runtime.onPtyData('p', 'abc', 1)
   expect((await runtime.visible('p'))?.lines).toEqual(['provider'])
+})
+
+it('recovers reads in progress when more bytes follow a cold queue overflow', async () => {
+  const { runtime } = await coldRuntime({
+    supportsVisibleProjectionSnapshot: () => true,
+    serializeProviderBuffer: async () => ({
+      ...grid,
+      data: 'complete',
+      seq: 8194,
+      source: 'headless',
+      visibleProjection: { lines: ['complete'] }
+    })
+  })
+  runtime.onPtyData('p', 'x', 1)
+  const visible = runtime.visible('p')
+  const snapshot = runtime.serializeTerminalBuffer('p')
+  for (let i = 2; i <= 8194; i++) {
+    runtime.onPtyData('p', 'x', i)
+  }
+  expect((await visible)?.lines).toEqual(['complete'])
+  expect((await snapshot)?.data).toBe('complete')
 })
 
 it('keeps a failed ANSI projection unknown until a later read can parse it', async () => {

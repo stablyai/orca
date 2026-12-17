@@ -14,7 +14,10 @@ import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runti
 import { addListenerToMap } from './terminal-listener-map'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
 import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalBufferSnapshot } from '../records/runtime-terminal-state-records'
+import type {
+  RuntimeTerminalBufferOptions,
+  RuntimeTerminalBufferSnapshot
+} from '../records/runtime-terminal-state-records'
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../output/provider-snapshot-budget'
 import { assertTerminalInputWithinLimitWithYield } from '../input/terminal-send-payload'
 import { TerminalViewerDevices } from './terminal-viewer-devices'
@@ -29,7 +32,7 @@ export type RemoteTerminalViewer = { deviceId: string | undefined; followsHostRe
 export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged extends OrcaRuntimeWithRecordAgentPromptLifecycleState {
   protected abstract serializeTerminalBufferFromAvailableState(
     ptyId: string,
-    opts?: { scrollbackRows?: number },
+    opts?: RuntimeTerminalBufferOptions,
     includeEmpty?: boolean
   ): Promise<RuntimeTerminalBufferSnapshot | null>
   protected abstract serializeProviderTerminalBuffer(
@@ -296,7 +299,7 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
 
   serializeTerminalBuffer(
     ptyId: string,
-    opts: { scrollbackRows?: number } = {}
+    opts: RuntimeTerminalBufferOptions = {}
   ): Promise<RuntimeTerminalBufferSnapshot | null> {
     return this.serializeTerminalBufferFromAvailableState(ptyId, opts)
   }
@@ -338,6 +341,9 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
   }
 
   hasHeadlessTerminalState(ptyId: string): boolean {
-    return this.headlessEmulatorGate.has(ptyId)
+    return (
+      this.headlessEmulatorGate.has(ptyId) &&
+      this.headlessHydrationState.get(ptyId) !== 'incomplete'
+    )
   }
 }

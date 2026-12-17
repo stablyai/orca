@@ -127,10 +127,9 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
           : undefined
       )
     }
+    const generation = this.getPtyLifecycleGeneration(ptyId)
     const incarnationId =
-      exitIncarnationId ??
-      pty?.incarnationId ??
-      `runtime:${this.runtimeId}:${this.getPtyLifecycleGeneration(ptyId)}`
+      exitIncarnationId ?? pty?.incarnationId ?? `runtime:${this.runtimeId}:${generation}`
     this.advancePtyLifecycleGeneration(ptyId)
     let retirement: Promise<void> | undefined
     // Why all kinds: a sleep keeps its wake hint, and a restart's replacement takes the pane.
@@ -235,7 +234,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       // Clear and notify driver state so dead panes cannot retain mobile lock banners.
       this.terminalDrivers.clear(ptyId)
       this.remoteDesktopFloor.clearPty(ptyId)
-      this.disposeHeadlessTerminalOnExit(ptyId)
+      this.disposeHeadlessTerminalOnExit(ptyId, generation)
       this.trustDialogStatus.forget(ptyId)
       const newlyExited =
         processDeathCertified &&

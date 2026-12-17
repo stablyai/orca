@@ -236,6 +236,7 @@ export type RuntimePtyTitleTrackerEntry = {
 
 export type RuntimeHeadlessTerminal = {
   emulator: HeadlessEmulator
+  createEmulator: (cols: number, rows: number) => HeadlessEmulator
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror
@@ -273,6 +274,11 @@ export type ProviderBufferAcquisition = {
   scrollbackRows: number
   promise: Promise<PtyProviderBufferSnapshot | null>
   timedOut: boolean
+}
+
+export type RuntimeTerminalBufferOptions = {
+  scrollbackRows?: number
+  requireRendererCoverage?: boolean
 }
 
 export type RuntimeTerminalBufferSnapshot = {

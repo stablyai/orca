@@ -40,7 +40,10 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
   protected abstract recordRecentPtyOutput(ptyId: string, data: string): void
   protected abstract noteCommandPaintMarks(ptyId: string, marks: CommandPaintMarks): void
   protected abstract shouldAnswerQueriesForLiveChunk(ptyId: string): boolean
-  abstract maybeHydrateHeadlessFromRenderer(ptyId: string, live?: boolean): Promise<boolean> | null
+  abstract maybeHydrateHeadlessFromRenderer(
+    ptyId: string,
+    liveStart?: number
+  ): Promise<boolean> | null
   protected abstract trackHeadlessTerminalData(
     ptyId: string,
     data: string,
@@ -129,7 +132,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     // Capture query ownership in the ingestion/drop tick; queued writes must not reinterpret later subscriber/settings changes.
     const forwardQueryReplies = this.shouldAnswerQueriesForLiveChunk(ptyId)
     // Hydrate before tracking live data: publish the seeded state/chain first or a late seed could overwrite live bytes.
-    this.maybeHydrateHeadlessFromRenderer(ptyId, true)
+    this.maybeHydrateHeadlessFromRenderer(ptyId, outputSequence - sequenceChars)
     // The shared tracker processes every title in byte order, preserving coalesced working-to-idle transitions (#1083).
     this.trackHeadlessTerminalData(ptyId, data, outputSequence, forwardQueryReplies, {
       rawLength: sequenceChars,

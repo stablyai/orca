@@ -21,14 +21,6 @@ export function screenClearsBlockedTail(
   )
 }
 
-/** Whether the headless emulator still has queued PTY chunks to apply. */
-export function isHeadlessScreenLagging(
-  headless: { outputSequence: number } | undefined,
-  outputSequence: number
-): boolean {
-  return headless !== undefined && headless.outputSequence !== outputSequence
-}
-
 /** Clear a stale tail block once the caught-up screen proves the dialog was erased, then retire the stale stamp. */
 export function readScreenClearingBlockedTail(args: {
   agent: () => TuiAgent | null

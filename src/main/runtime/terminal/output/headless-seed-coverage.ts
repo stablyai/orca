@@ -36,3 +36,32 @@ export function outputBeyondHeadlessSeed(
       advancePartialEscapeTail(scan?.escapeTail?.before ?? '', data.slice(0, covered))
   }
 }
+
+/** Keep the live chain and its queued suffix even when an incomplete mirror needs a fresh grid. */
+export async function applyRendererSeed(
+  state: RuntimeHeadlessTerminal,
+  rendered: { data: string; cols: number; rows: number; seq?: number },
+  grid: { cols: number; rows: number },
+  replacing: boolean
+): Promise<void> {
+  const emulator = replacing ? state.createEmulator(rendered.cols, rendered.rows) : state.emulator
+  try {
+    emulator.resize(rendered.cols, rendered.rows)
+    await emulator.write(rendered.data)
+    emulator.resize(grid.cols, grid.rows)
+  } catch (error) {
+    if (replacing) {
+      emulator.dispose()
+    }
+    throw error
+  }
+  if (replacing) {
+    state.emulator.dispose()
+    state.emulator = emulator
+    state.launchUnexpectedComposerCache = undefined
+    state.unrepaintedReflowGrid = undefined
+  }
+  state.seedCoverage = rendered.seq === undefined ? undefined : { seq: rendered.seq }
+  state.outputSequence = rendered.seq ?? 0
+  state.ownership.seedOwner(undefined, { alternateScreen: emulator.isAlternateScreen })
+}

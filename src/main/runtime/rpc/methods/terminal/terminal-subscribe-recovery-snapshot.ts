@@ -12,13 +12,14 @@ import type {
 export async function sendTerminalSubscribeRecoverySnapshot(
   args: TerminalSubscriptionArgs,
   state: TerminalSubscribeBinaryState,
-  reason: 'pending-output-overflow' | 'output-credit-overflow'
+  reason: 'pending-output-overflow' | 'output-credit-overflow',
+  source: Pick<TerminalSubscriptionArgs['runtime'], 'serializeTerminalBuffer'> = args.runtime
 ): Promise<number | undefined> {
-  const { params, runtime, ptyId } = args
+  const { params, ptyId } = args
   // Use the recovery's actual resized frame for its budget.
   const recoveryFrame = { kind: 'resized', reason } as const
   const recovery = await serializeBudgetedMobileSnapshot(
-    runtime,
+    source,
     ptyId,
     mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, recoveryFrame)
   )
