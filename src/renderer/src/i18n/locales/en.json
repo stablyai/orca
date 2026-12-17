@@ -494,9 +494,6 @@
       "details": "Details",
       "noBrowserTitle": "Can’t open this tab here",
       "noBrowserBody": "This server has no browser.",
-      "unsavedInOtherWindowTitle": "Unsaved changes in another window",
-      "unsavedInOtherWindowBody": "Move this tab back to keep your edits, or reopen it here to start fresh.",
-      "reopenHere": "Reopen here",
       "download": {
         "started": "Downloading {{filename}}…",
         "completed": "Downloaded {{filename}}",
@@ -2691,6 +2688,15 @@
     "keepAwake": {
       "teamDisabled": "Keep computer awake is turned off by your team."
     },
+    "keepScreenOn": {
+      "title": "Keep the screen on",
+      "description": "The screen stays on while Orca keeps this computer awake. When this is off, the screen can turn off and lock.",
+      "descriptionRequired": "This computer can go to sleep when its screen turns off, so Orca keeps the screen on whenever it keeps the computer awake.",
+      "menuDescription": "Don’t let the screen turn off",
+      "menuRequired": "This computer needs it on to stay awake",
+      "keywordScreen": "screen",
+      "keywordLock": "lock"
+    },
     "artifacts": {
       "teamDisabled": "Artifact sharing is turned off by your team.",
       "hostReadFailed": "Couldn’t load artifact publishing settings from {{host}}.",
@@ -4300,18 +4306,25 @@
             "toast": {
               "undecryptableAppBound": "Orca cannot decrypt {{value0}} of this browser's cookies because they use app-bound encryption. You can import cookies from a file using “From File…”.",
               "undecryptableAppBoundMixed": "Orca cannot decrypt {{value0}} of this browser's cookies because they use app-bound encryption; {{value1}} more could not be decrypted for another reason. You can import cookies from a file using “From File…”.",
-              "undecryptableKeyring": "{{value0}} cookies could not be decrypted because the system keyring was unavailable. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
-              "undecryptableKeyringMixed": "{{value0}} cookies could not be decrypted because the system keyring was unavailable; {{value1}} more could not be decrypted for another reason. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
+              "undecryptableKeyring_one": "{{value0}} cookie could not be decrypted because the system keyring was unavailable. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
+              "undecryptableKeyring_other": "{{value0}} cookies could not be decrypted because the system keyring was unavailable. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
+              "undecryptableKeyringMixed_one": "{{value0}} cookie could not be decrypted because the system keyring was unavailable; {{value1}} more could not be decrypted for another reason. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
+              "undecryptableKeyringMixed_other": "{{value0}} cookies could not be decrypted because the system keyring was unavailable; {{value1}} more could not be decrypted for another reason. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.",
               "secretToolMissing": "Orca couldn't read {{count}} of {{browser}}'s encrypted cookies because secret-tool isn't installed. Install libsecret-tools (or your distribution's equivalent) and import again.",
               "cookieKeyLocked": "Orca couldn't read {{count}} of {{browser}}'s encrypted cookies because access to the system keyring was locked or denied. Unlock your login keyring, allow access if prompted, and import again.",
               "cookieKeyUnavailable": "Orca couldn't read {{count}} of {{browser}}'s encrypted cookies because the cookie encryption key couldn't be read. Try importing again, import cookies using “From File…”, or sign in directly in Orca.",
-              "otherUndecryptableCookies": "{{count}} more cookies could not be decrypted for another reason.",
-              "undecryptableUnknown": "{{value0}} cookies could not be decrypted and were skipped. Close the source browser completely and try the import again.",
+              "otherUndecryptableCookies_one": "{{count}} more cookie could not be decrypted for another reason.",
+              "otherUndecryptableCookies_other": "{{count}} more cookies could not be decrypted for another reason.",
+              "undecryptableUnknown_one": "{{value0}} cookie could not be decrypted and was skipped. Close the source browser completely and try the import again.",
+              "undecryptableUnknown_other": "{{value0}} cookies could not be decrypted and were skipped. Close the source browser completely and try the import again.",
               "unrecognizedWarning": "The cookie import finished with a warning this version of Orca does not recognize. Update Orca to see the details, then check this profile before relying on its cookies.",
-              "undecryptableUnrecognizedReason": "{{value0}} cookies could not be decrypted and were skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again.",
-              "cookiesSkipped": "{{value0}} cookies skipped.",
+              "undecryptableUnrecognizedReason_one": "{{value0}} cookie could not be decrypted and was skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again.",
+              "undecryptableUnrecognizedReason_other": "{{value0}} cookies could not be decrypted and were skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again.",
+              "cookiesSkipped_one": "{{value0}} cookie skipped.",
+              "cookiesSkipped_other": "{{value0}} cookies skipped.",
               "partitionSkippedCounts": "Cookies with unreadable site partitions: {{value0}}. Related cookies also skipped: {{value1}}. Check these sites in this profile before signing in again.",
-              "partitionSkipped": "{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Orca.",
+              "partitionSkipped_one": "{{value0}} cookie was not imported because its site-partition could not be read. Sign in to that site again in Orca.",
+              "partitionSkipped_other": "{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Orca.",
               "locationClientHosted": "Saved on this device for {{value0}}.",
               "locationRemoteHost": "Read and saved on {{value0}}.",
               "googleCookiesSkippedLocal": "Google cookies were not imported. Open a browser in Orca with this profile, then sign into Google.",
@@ -12633,7 +12646,8 @@
                 "aic": "aic",
                 "credits": "ai credits"
               }
-            }
+            },
+            "claudePolling": "polling"
           }
         },
         "advanced": {
@@ -16623,7 +16637,7 @@
           "uncompared": "Orca couldn’t compare this version with the one you approved. Check what it can access before you update.",
           "newInVersion": "New in this version:",
           "titleMany": "Review {{value0}} updates",
-          "history": "See its changes on GitHub"
+          "history": "See its changes on {{value0}}"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "its publisher",
@@ -24214,7 +24228,6 @@
         "couldNotSendRetryAfterTurn": "Couldn't send · retry after this turn",
         "pausedSendFailedWaiting": "Couldn't send — press Send to retry once the agent finishes.",
         "save": "Save",
-        "editingMessage": "Editing message",
         "editChanged": "This message changed while you were editing. Your edit is in the chat box.",
         "editChangedPrompt": "This message changed while you were editing. Your edit will be in the chat box after you answer the agent.",
         "editChangedNotSaved": "This message changed while you were editing. Your edit wasn't saved.",
@@ -27569,8 +27582,6 @@
       "recover": "Switch to {{branch}}",
       "copy": "Copy branch name",
       "create": "Create branch {{name}} from {{branch}}",
-      "open": "Open workspace",
-      "occupied": "Checked out in {{path}}",
       "remote": "remote",
       "statusFailed": "Orca couldn't read this checkout's changes. Refresh Source Control before switching.",
       "statusUnknown": "Read this checkout’s changes before switching.",
@@ -35584,10 +35595,7 @@
       "moveFailedTitle": "Could not move workspace to window",
       "reparentedTitle": "{{name}} moved to {{window}} with its parent",
       "moveFailedNoActiveWorkspace": "Select a workspace before moving it to a new window",
-      "moveFailedArchived": "Archived workspaces cannot be opened in a new window",
-      "moveFailedUnsavedBrowserPage": "This window has unsaved browser changes",
-      "moveFailedOtherWindowUnsavedBrowserPage": "Another window has unsaved browser changes",
-      "moveAnywayAction": "Move anyway"
+      "moveFailedArchived": "Archived workspaces cannot be opened in a new window"
     }
   },
   "ownership": {

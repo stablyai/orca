@@ -48,6 +48,7 @@ export async function initializeMultiplexStream(
     supportsEndpointLossNotice:
       request.capabilities?.writeUnavailable === 1 && request.capabilities.endpointLossNotice === 1,
     inputSessionId: request.capabilities?.inputAck === 1 ? (request.inputSessionId ?? null) : null,
+    supportsQueryReplyInputFlag: request.capabilities?.inputQueryReplyFlag === 1,
     unsequencedInputTail: Promise.resolve(),
     outputPaused: false,
     supportsOutputCadence,
