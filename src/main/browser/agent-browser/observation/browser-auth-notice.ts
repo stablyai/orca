@@ -120,8 +120,8 @@ const SIGN_IN_PROMPT_PROBE = `(() => {
       continue
     }
     if (hrefKind === 'excluded') continue
-    const raw = el.tagName === 'INPUT' ? el.value || el.getAttribute('aria-label') || '' : el.textContent || el.getAttribute('aria-label') || ''
-    const label = raw.replace(/\\s+/g, ' ').trim()
+    const primary = ((el.tagName === 'INPUT' ? el.value : el.textContent) || '').trim()
+    const label = (primary || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()
     if (label.length > 0 && label.length <= 40 && SIGN_IN_TEXT.test(label) && visible(el)) return true
   }
 
