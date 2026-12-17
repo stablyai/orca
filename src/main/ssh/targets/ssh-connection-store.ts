@@ -1,3 +1,4 @@
+import { readSshConfigForImport } from '../config/ssh-config-worker-client'
 import type { Store } from '../../persistence/loading-store/store'
 import type { SshRepoReadoption, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 
@@ -171,6 +172,7 @@ export class SshConnectionStore {
     reAdopt?: boolean
   }): Promise<{ targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] }> {
     return this.enqueueRouteRun(async () => {
+      const config = await readSshConfigForImport()
       // Explicit Import clears tombstones; passive on-open sync preserves them.
       const restoredAliases = new Set<string>()
       if (options?.reAdopt) {
@@ -179,7 +181,7 @@ export class SshConnectionStore {
         }
         this.store.clearDeletedSshConfigAliases()
       }
-      const snapshot = await this.buildSshRouteSnapshot()
+      const snapshot = await this.buildSshRouteSnapshot(config)
       const routeDuplicates = new Set(snapshot.duplicateOf.keys())
       // Restore asked for these hosts by name, so it brings them back even when another target shares the route.
       for (const alias of restoredAliases) {
@@ -206,7 +208,9 @@ export class SshConnectionStore {
 
   /** Builds a fresh snapshot through the same queue imports use. */
   refreshSshRouteSnapshot(): Promise<SshRouteSnapshot> {
-    return this.enqueueRouteRun(() => this.buildSshRouteSnapshot())
+    return this.enqueueRouteRun(async () =>
+      this.buildSshRouteSnapshot(await readSshConfigForImport())
+    )
   }
 
   private enqueueRouteRun<T>(run: () => Promise<T>): Promise<T> {
@@ -223,8 +227,9 @@ export class SshConnectionStore {
     })
   }
 
-  private async buildSshRouteSnapshot(): Promise<SshRouteSnapshot> {
-    const config = loadUserSshConfigWithText()
+  private async buildSshRouteSnapshot(
+    config: ReturnType<typeof loadUserSshConfigWithText>
+  ): Promise<SshRouteSnapshot> {
     const fingerprint = this.routeSnapshotFingerprint(config.text)
     const latest = this.latestRouteSnapshot
     if (

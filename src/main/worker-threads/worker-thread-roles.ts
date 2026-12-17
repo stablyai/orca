@@ -27,6 +27,7 @@ export type WorkerThreadRole =
   | 'orca-plugin-transpile'
   | 'orca-plugin-worker-parent-watchdog'
   | 'orca-port-scan'
+  | 'orca-ssh-config'
   | 'orca-profile-state-backup'
   | 'orca-profile-state-writer'
   | 'orca-row-cache-checkpoint'

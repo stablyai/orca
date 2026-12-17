@@ -47,6 +47,7 @@ export const LIGHTWEIGHT_CORE_ENTRY_NAMES = [
 export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   ...LIGHTWEIGHT_CORE_ENTRY_NAMES,
   'port-scan-command-worker-entry',
+  'ssh-config-worker-entry',
   'workspace-space-scan-worker-entry',
   'worktree-stat-worker-entry',
   'worker-thread-child-process-entry',

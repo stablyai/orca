@@ -12,6 +12,7 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'journal-sql-reader-entry',
   'main-thread-hang-watchdog-entry',
   'port-scan-command-worker-entry',
+  'ssh-config-worker-entry',
   'command-path-directory-worker-entry',
   'worker-thread-child-process-entry',
   ...(['usage-scan', 'workspace-space-scan', 'worktree-stat'] as const).map(
