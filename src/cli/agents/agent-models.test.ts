@@ -229,21 +229,27 @@ describe('orca agent models without --agent', () => {
     ])
   })
 
-  it('still surfaces host incompatibility instead of swallowing it as a per-agent note', async () => {
-    const { client } = createClient({
-      'alpha-agent': new RuntimeClientError('method_not_found', 'no method'),
-      'beta-agent': new RuntimeClientError('method_not_found', 'no method')
-    })
-
-    await expect(
-      AGENT_MODEL_HANDLERS['agent models']!({
-        flags: new Map(),
-        client,
-        cwd: '/',
-        json: false
+  it.each([
+    ['method_not_found', 'incompatible_runtime'],
+    ['runtime_unavailable', 'runtime_unavailable']
+  ] as const)(
+    'surfaces host-level %s error as %s instead of swallowing it as a per-agent note',
+    async (thrownCode, expectedCode) => {
+      const { client } = createClient({
+        'alpha-agent': new RuntimeClientError(thrownCode, 'host error'),
+        'beta-agent': new RuntimeClientError(thrownCode, 'host error')
       })
-    ).rejects.toMatchObject({ code: 'incompatible_runtime' })
-  })
+
+      await expect(
+        AGENT_MODEL_HANDLERS['agent models']!({
+          flags: new Map(),
+          client,
+          cwd: '/',
+          json: false
+        })
+      ).rejects.toMatchObject({ code: expectedCode })
+    }
+  )
 
   it('keeps single-agent output unchanged when --agent is provided', async () => {
     const { client, call } = createClient({

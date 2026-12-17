@@ -254,7 +254,9 @@ async function listAllAgentModels(ctx: HandlerContext): Promise<void> {
       } catch (error) {
         if (
           error instanceof RuntimeClientError &&
-          (error.code === 'method_not_found' || error.code === 'incompatible_runtime')
+          (error.code === 'method_not_found' ||
+            error.code === 'incompatible_runtime' ||
+            error.code === 'runtime_unavailable')
         ) {
           throw error
         }
