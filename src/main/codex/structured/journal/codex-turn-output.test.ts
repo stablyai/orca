@@ -41,6 +41,7 @@ it('replays each turn’s own output once across tools, repeated reports and mis
         item: { type: 'userMessage', id: `user-${id}`, content: [] }
       })
       usage(id, 1021, 21)
+      send('thread/compacted', { turnId: id })
       usage(id, 1021, 21)
       send('item/completed', {
         turnId: id,

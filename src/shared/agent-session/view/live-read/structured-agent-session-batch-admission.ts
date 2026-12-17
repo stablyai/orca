@@ -64,7 +64,11 @@ function sameAgentSessionTurnActivity(
   left: AgentSessionTurnActivity | null | undefined,
   right: AgentSessionTurnActivity | null | undefined
 ): boolean {
-  if (left?.turnId !== right?.turnId || left?.text !== right?.text) {
+  if (
+    left?.turnId !== right?.turnId ||
+    left?.text !== right?.text ||
+    left?.outputSample !== right?.outputSample
+  ) {
     return false
   }
   const leftRetry = left?.retry

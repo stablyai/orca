@@ -53,7 +53,9 @@ export function useStructuredAgentSessionTransportState(
     isWorking
   )
   const retryHostClock =
-    enabled && state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
+    enabled && (state.activity?.retry?.retryAt !== undefined || state.activity?.outputSample)
+      ? state.hostClock
+      : null
   const turnActivity = useMemo(
     () =>
       selectStructuredAgentTurnActivity(

@@ -228,7 +228,6 @@ export class CodexContextUsageTracker {
   }
 
   compacted(): void {
-    this.output.reset()
     this.throttle.clear()
     this.latestByTurn.clear()
     this.clearLiveContextUsage()

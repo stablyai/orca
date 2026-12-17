@@ -13,6 +13,7 @@ export type AgentSessionTurnRetryActivity = {
 export type AgentSessionTurnActivity = {
   turnId: string
   text: string
+  outputSample?: { at: number; count: number; attempt: number }
   /** Structured provider retry status; older hosts omit it and older clients fall back to `text`. */
   retry?: AgentSessionTurnRetryActivity
 }

@@ -191,7 +191,7 @@ export function NativeChatMessageList({
       stopping,
       activityText: turnActivity?.text,
       retry: turnActivity?.retry ?? null,
-      waitingFor,
+      waitingFor: turnActivity?.outputSample ? null : waitingFor,
       delivering
     }
   })
@@ -313,7 +313,8 @@ export function NativeChatMessageList({
 
   const atLiveEnd = isVisible && !session.returnToLive
   const streaming = turnWorking && !stopping && !awaitingInput && !turnActivity?.retry
-  const readRate = useLiveOutputRate(transcriptKey, turnRows, atLiveEnd && streaming)
+  const live = atLiveEnd && streaming
+  const readRate = useLiveOutputRate(transcriptKey, turnRows, live, turnActivity?.outputSample)
   const rowContext = useNativeChatTranscriptRowContext({
     readRate,
     session,
