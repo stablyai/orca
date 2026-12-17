@@ -5,7 +5,19 @@ import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/envir
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
+
+function stripClaudeOAuthToken(
+  env: Record<string, string>,
+  platform: NodeJS.Platform = process.platform
+): void {
+  for (const key of Object.keys(env)) {
+    if ((platform === 'win32' ? key.toUpperCase() : key) === 'CLAUDE_CODE_OAUTH_TOKEN') {
+      delete env[key]
+    }
+  }
+}
 
 /** A WSL host has no local router; its desktop sends the profile pointer for every account choice. */
 export async function followsDesktopClaudeSelection(
@@ -25,13 +37,19 @@ export async function prepareClaudeLaunchAccount(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
   recordHome: string,
-  followDesktopSelection = false
+  followDesktopSelection = false,
+  options?: {
+    overlay?: Readonly<Record<string, string>>
+    platform?: NodeJS.Platform
+  }
 ): Promise<ClaudeAccountRecipe> {
   if (!router) {
     const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
     return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
   }
   const preparation = await router.prepareLaunch()
+  const managed = preparation.provenance.startsWith('profile:')
+  const platform = options?.platform ?? process.platform
   const home =
     preparation.provenance === 'system'
       ? await resolveStructuredClaudeAccountHomePath({
@@ -40,8 +58,20 @@ export async function prepareClaudeLaunchAccount(
           getClaudeConfigDirectory: () => router.systemDefaultHome()
         })
       : preparation.configDir
-  applyClaudeEnvPatch(env, preparation.envPatch)
-  return preparation.provenance.startsWith('profile:')
+  // A managed saved account authenticates from its own CLAUDE_CONFIG_DIR; strip any inherited
+  // CLAUDE_CODE_OAUTH_TOKEN so another account's shell token cannot override it, while keeping
+  // proxy credentials (ANTHROPIC_BASE_URL / API key) and explicit per-launch overlay tokens intact.
+  if (
+    managed &&
+    !(
+      options?.overlay &&
+      readEnvironmentVariable(options.overlay, 'CLAUDE_CODE_OAUTH_TOKEN', platform)?.trim()
+    )
+  ) {
+    stripClaudeOAuthToken(env, platform)
+  }
+  applyClaudeEnvPatch(env, preparation.envPatch, { platform })
+  return managed
     ? { route: 'managed', accountId: preparation.provenance.slice('profile:'.length), home }
     : { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
 }
