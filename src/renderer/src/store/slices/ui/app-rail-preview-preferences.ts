@@ -49,3 +49,55 @@ export async function waitForAppRailSettingsWrites(preview: AppRailPreview): Pro
     await Promise.allSettled(writes)
   }
 }
+
+const railRefreshVersions = new WeakMap<() => AppState, number>()
+
+export function appRailRefreshVersion(get: () => AppState): number {
+  return railRefreshVersions.get(get) ?? 0
+}
+
+export function mergeAppRailSettings(
+  current: GlobalSettings,
+  saved: GlobalSettings,
+  before = current
+): GlobalSettings {
+  const settings = { ...current }
+  for (const key of [
+    'experimentalAppRail',
+    'experimentalActivityCenter',
+    'appRailAutoHide',
+    'showTasksButton',
+    'showAutomationsButton',
+    'showArtifactsButton',
+    'showSkillsButton',
+    'showPluginsButton',
+    'showMobileButton'
+  ] as const) {
+    if (before[key] !== settings[key]) {
+      continue
+    }
+    const value = saved[key]
+    if (value !== undefined) {
+      settings[key] = value
+    } else {
+      delete settings[key]
+    }
+  }
+  return settings
+}
+
+// A host switch already in flight must not replay its older rail snapshot, even during the read.
+export async function refreshAppRailSettings(
+  set: (update: (state: AppState) => Partial<AppState>) => void,
+  get: () => AppState
+): Promise<void> {
+  const before = get().settings
+  if (!before) {
+    return
+  }
+  railRefreshVersions.set(get, appRailRefreshVersion(get) + 1)
+  const saved = await window.api.settings.get()
+  set((state) =>
+    state.settings ? { settings: mergeAppRailSettings(state.settings, saved, before) } : state
+  )
+}

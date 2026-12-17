@@ -1,9 +1,13 @@
-import { readFile, stat } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
 import { buildImageDataUri } from '../../shared/file-preview/image-data-uri'
 import {
   MAX_REPO_ICON_UPLOAD_BYTES,
   type RepoIcon
 } from '../../shared/repository/appearance/repo-icon'
+import {
+  LOCAL_READ_OPEN_FLAGS,
+  readLocalFileBounded
+} from '../filesystem/local-file-io/local-regular-file-read'
 import type { ExecutionHostFilesystemRoute } from '../providers/execution-host-provider-dispatch'
 import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
 import { extractIconHref } from './repo-icon-source-href'
@@ -79,14 +83,27 @@ function repoIconFromImageBuffer(buffer: Buffer, relativePath: string): RepoIcon
   }
 }
 
-async function readLocalIconFile(
+export async function readLocalIconFile(
   repoPath: string,
   relativePath: string,
-  maxBytes: number
+  limit: number
 ): Promise<Buffer | null> {
   const filePath = joinWorktreeRelativePath(repoPath, relativePath)
+  // Skip large files and devices before opening. A build can still grow the file during the read.
   const info = await stat(filePath)
-  return info.isFile() && info.size <= maxBytes ? readFile(filePath) : null
+  if (!info.isFile() || info.size > limit) {
+    return null
+  }
+  const handle = await open(filePath, LOCAL_READ_OPEN_FLAGS)
+  try {
+    const opened = await handle.stat()
+    if (!opened.isFile()) {
+      return null
+    }
+    return await readLocalFileBounded(handle, limit, opened.size)
+  } finally {
+    await handle.close()
+  }
 }
 
 async function detectConventionalImageIcon(

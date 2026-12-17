@@ -11,6 +11,10 @@ import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-fo
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
 import {
+  activeCooldownKeys,
+  clearFallbackCooldownsAfterReadings
+} from '../../../shared/settings/account-fallback-cooldowns'
+import {
   hostCooldownAccountKey,
   resolveNextHostAccount,
   selectNextHostAccount
@@ -163,13 +167,14 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
       ).resolves.toMatchObject({ id: 'a' })
 
       const pickFromB = (
-        observations: Parameters<typeof selectNextHostAccount>[0]['observations']
+        observations: Parameters<typeof selectNextHostAccount>[0]['observations'],
+        cooldowns?: Record<string, number>
       ) =>
         selectNextHostAccount({
           provider: 'claude',
           settings,
           observations,
-          cooldowns: undefined,
+          cooldowns,
           launchEnv: {},
           activeAccount: { id: 'b', home: homeOf('b') },
           affectedChats: affected,
@@ -211,6 +216,20 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
         ])
       await expect(pickFromB(roomOnA(NOW))).resolves.toMatchObject({ id: 'a' })
       await expect(pickFromB(roomOnA(NOW - 10 * HOUR))).resolves.toMatchObject({ id: 'c' })
+
+      const until = NOW + 4 * HOUR
+      const room = indexAccountUsageObservations(null, [
+        { accountId: 'c', rateLimits: sessionReading('c', 0, 2, NOW) }
+      ])
+      settings.accountFallbackCooldowns = { claude: { c: until } }
+      await expect(pickFromB(room, { c: until })).resolves.toMatchObject({ id: 'c' })
+      settings.accountFallbackCooldowns = undefined
+      await expect(pickFromB(room, { c: until })).resolves.toMatchObject({ id: 'a' })
+      settings.accountCooldowns = settings.accountFallbackCooldowns = { claude: { c: until } }
+      expect([
+        activeCooldownKeys(settings, 'claude', room, NOW),
+        clearFallbackCooldownsAfterReadings(settings, 'claude', room)?.accountCooldowns
+      ]).toEqual([[], { claude: {} }])
     }
   )
 })

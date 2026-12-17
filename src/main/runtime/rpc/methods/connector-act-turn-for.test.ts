@@ -95,6 +95,11 @@ function runningTurn(opener: unknown, sent: boolean, steered: unknown[] = []) {
 }
 
 function context(callerSessionId?: string) {
+  const actsForDb = {
+    listBotConversationActsFor: (roots: readonly string[]) =>
+      new Map(roots.map((root) => [root, { actsFor: journal.actsFor }])),
+    getBotRequest: () => undefined
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an action reaches the cloud reading only these runtime fields.
   return {
     runtime: {
@@ -110,11 +115,8 @@ function context(callerSessionId?: string) {
           turnId: 2
         })
       }),
-      getOrchestrationDb: () => ({
-        listBotConversationActsFor: (roots: readonly string[]) =>
-          new Map(roots.map((root) => [root, { actsFor: journal.actsFor }])),
-        getBotRequest: () => undefined
-      }),
+      getOrchestrationDb: () => actsForDb,
+      getExistingOrchestrationDb: () => actsForDb,
       listAutomationRuns: () => []
     },
     ...(callerSessionId

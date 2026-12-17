@@ -1,3 +1,4 @@
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../transport/client/daemon-client'
@@ -20,6 +21,8 @@ export async function replaceStaleOrMismatchedDaemon(
     runtimeDir: string
     stalePackagedBundle: boolean
     pidRecordPid?: number
+    expectedOwner?: DaemonEndpointIdentity
+    isCanceled?: () => boolean
     releaseAdoptionClient: () => void
     takeAdoptionClient?: () => DaemonClient | null
     preserveDaemon: (
@@ -27,6 +30,7 @@ export async function replaceStaleOrMismatchedDaemon(
       connectedClient?: DaemonClient
     ) => Promise<DaemonProcessHandle>
     tryLiveHandover?: (options?: {
+      incumbentIdentity?: DaemonEndpointIdentity
       incumbentPid?: number
       incumbentClient?: DaemonClient
     }) => Promise<LiveHandoverAttemptResult>
@@ -46,8 +50,9 @@ export async function replaceStaleOrMismatchedDaemon(
     const { cleaned, idleOutcome } = await cleanupIdle(
       params.runtimeDir,
       PROTOCOL_VERSION,
-      incumbentPid,
+      params.expectedOwner ?? incumbentPid,
       {
+        isCanceled: params.isCanceled,
         idleOnly: true,
         keepClientOnBusy: true,
         ...(adoptedForCleanup ? { existingClient: adoptedForCleanup } : {}),
@@ -68,7 +73,11 @@ export async function replaceStaleOrMismatchedDaemon(
           'Daemon replacement aborted: the retiring idle daemon did not exit in time'
         )
       }
+      if (params.isCanceled?.()) {
+        throw new DaemonEndpointOwnershipError('Daemon handover canceled')
+      }
       const handover = await params.tryLiveHandover?.({
+        incumbentIdentity: params.expectedOwner,
         incumbentPid,
         ...(adoptedForCleanup?.isConnected() ? { incumbentClient: adoptedForCleanup } : {})
       })
