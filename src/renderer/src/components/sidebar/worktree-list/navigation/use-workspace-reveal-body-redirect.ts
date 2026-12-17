@@ -17,12 +17,19 @@ type HeldRequest = {
 }
 
 function watchHeldRename(cancel: () => void): () => void {
-  const stop = watchPendingSidebarRename(() => null, cancel)
-  window.addEventListener('keydown', cancel, true)
+  const retry = () => document.querySelector('[data-chunk-recovery="sidebar.worktree-list"]')
+  const stop = watchPendingSidebarRename(retry, cancel)
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if ((event.key === 'Enter' || event.key === ' ') && event.target === retry()) {
+      return
+    }
+    cancel()
+  }
+  window.addEventListener('keydown', onKeyDown, true)
   window.addEventListener('beforeinput', cancel, true)
   return () => {
     stop()
-    window.removeEventListener('keydown', cancel, true)
+    window.removeEventListener('keydown', onKeyDown, true)
     window.removeEventListener('beforeinput', cancel, true)
   }
 }

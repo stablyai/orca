@@ -5,6 +5,7 @@ import {
   isSecondaryAppWindow,
   useCurrentWindowProjectScope
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -186,7 +187,10 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
     const container = document.querySelector(LIST_CONTAINER_SELECTOR)
     const list = container?.querySelector<HTMLElement>('[data-worktree-sidebar]')
     if (focus === 'list') {
-      focusProjects(() => list ?? null)
+      // Focusing the list would cancel a replayed rename before its row can take focus.
+      if (!useAppStore.getState().pendingRevealWorktree?.beginRename) {
+        focusProjects(() => list ?? null)
+      }
     } else if (container && !list && document.activeElement === document.body) {
       container.querySelectorAll('button')[focus]?.focus({ preventScroll: true })
     }
@@ -212,17 +216,25 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
   const focusWhenReady = useCallback(() => {
     pendingFocus.current = 'list'
   }, [])
+  const retryButton = useRef<HTMLButtonElement | null>(null)
   const focusPendingProjects = useCallback(() => {
     // A folded Retry screen cannot recover until the user can reach its button.
-    const retry = document.querySelector<HTMLElement>(
-      '[data-sidebar-projects-list] [role="alert"] button'
-    )
-    if (retry) {
-      focusProjects(() => retry)
+    if (retryButton.current) {
+      pendingFocus.current = null
+      focusProjects(() => retryButton.current)
     } else {
       focusWhenReady()
     }
   }, [focusWhenReady])
+  const setRetryButton = useCallback(
+    (button: HTMLButtonElement | null) => {
+      retryButton.current = button
+      if (button && pendingFocus.current === 'list') {
+        focusPendingProjects()
+      }
+    },
+    [focusPendingProjects]
+  )
   const captureEmptyStateFocus = useCallback((index: number | null) => {
     pendingFocus.current = index
   }, [])
@@ -239,6 +251,7 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
         boundaryId="sidebar.worktree-list"
         surface="sidebar"
         onReset={focusWhenReady}
+        retryButtonRef={setRetryButton}
         compact
         className="min-h-0 flex-1"
       >

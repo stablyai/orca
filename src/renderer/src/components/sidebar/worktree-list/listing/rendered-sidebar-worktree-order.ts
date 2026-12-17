@@ -44,7 +44,10 @@ import { visibleSidebarFolders } from './use-host-visible-scope'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
-import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
+import {
+  indexHiddenProjects,
+  NO_HIDDEN_PROJECTS
+} from '../../../../../../shared/project/catalog/hidden-projects'
 import {
   filterCollapsedGroupsForProjectWindow,
   filterReposForProjectWindow,
@@ -94,7 +97,10 @@ export function computeRenderedSidebarRows(
 
   const repoMap = getIndexedRepoMap(state.repos)
   const worktreesByRepo = selectWorktreesByRepo(state)
-  const hiddenProjects = indexHiddenProjects(state.repos, defaultHostId)
+  const hiddenProjects =
+    projectWindowScope?.kind === 'tab'
+      ? NO_HIDDEN_PROJECTS
+      : indexHiddenProjects(state.repos, defaultHostId)
   const effectiveRepos = projectWindowScope
     ? filterReposForProjectWindow(state.repos, projectWindowScope)
     : state.repos

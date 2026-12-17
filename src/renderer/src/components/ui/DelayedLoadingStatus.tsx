@@ -4,16 +4,18 @@ import { LoadingSpinner } from './LoadingSpinner'
 
 export function DelayedLoadingStatus({
   label,
+  delayMs = 200,
   className
 }: {
   label: string
+  delayMs?: number
   className?: string
 }): React.JSX.Element {
   const [visible, setVisible] = useState(false)
   useEffect(() => {
-    const timer = setTimeout(() => setVisible(true), 200)
+    const timer = setTimeout(() => setVisible(true), delayMs)
     return () => clearTimeout(timer)
-  }, [])
+  }, [delayMs])
 
   // Assistive technology needs the live region to exist before its text changes.
   return (

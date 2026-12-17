@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Command } from '@/components/ui/command'
+import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -47,7 +48,7 @@ function SmartWorkspaceSourcePopover({
       sideOffset={4}
       avoidCollisions={false}
       scrollable
-      className="flex w-[var(--radix-popover-trigger-width)] flex-col empty:invisible"
+      className="flex w-[var(--radix-popover-trigger-width)] flex-col empty:invisible has-[>[role=status]:empty]:invisible"
       // Why: results must not cover the create-workspace dialog's submit footer.
       style={{ maxHeight }}
       onOpenAutoFocus={(event) => event.preventDefault()}
@@ -74,14 +75,32 @@ function SmartWorkspaceSourcePopover({
               'auto.components.error.boundaries.RecoverableRenderErrorBoundary.ab855c11f4',
               'This part of Orca hit an error.'
             )}
-            <Button type="button" variant="outline" size="xs" onClick={reset}>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onKeyDown={(event) => {
+                // cmdk cancels the native button click when Enter bubbles through the portal.
+                if (event.key === 'Enter') {
+                  event.stopPropagation()
+                }
+              }}
+              onClick={reset}
+            >
               {t('common.retry', 'Retry')}
             </Button>
           </div>
         )}
       >
         <SourceResults.WithFallback
-          fallback={null}
+          fallback={
+            // Suspense can hold even a fast Retry for 300 ms before revealing the results.
+            <DelayedLoadingStatus
+              label={t('common.loading', 'Loading…')}
+              delayMs={350}
+              className="mx-3 my-2"
+            />
+          }
           recoveryEnabled={sourcesOpen}
           controller={controller}
           t={t}

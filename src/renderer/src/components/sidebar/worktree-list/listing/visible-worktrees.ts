@@ -16,6 +16,8 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { useAppStore } from '@/store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import { isRestoringWorktreeAwake } from './use-sleeping-sweep-retention'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import {
   readHiddenVmCheckouts,
@@ -94,8 +96,9 @@ function computeUnmountedVisibleWorktrees(
   options: VisibleWorktreeOptions,
   projectWindowScope?: ProjectWindowScope
 ): Worktree[] {
-  const allWorktrees = getIndexedAllWorktrees(selectWorktreesByRepo(state)).filter(
-    (w) => !w.isArchived
+  const allWorktrees = withWorkspaceActivityStamps(
+    getIndexedAllWorktrees(selectWorktreesByRepo(state)).filter((w) => !w.isArchived),
+    state
   )
 
   const { repoMap, defaultHostId } = options
@@ -171,9 +174,14 @@ export function computeUnmountedSidebarRows(): HostSectionRow[] {
   const botListedWorktreeIdentities = isTab
     ? undefined
     : readBotListedWorktreeIdentities(state, statuses)
+  const filters = getWindowSidebarFilters(selectSidebarFilterState(state), projectScope)
   const options = {
     ...buildVisibleWorktreeOptionsFromState(state, statuses, repoMap),
-    ...getWindowSidebarFilters(selectSidebarFilterState(state), projectScope),
+    ...filters,
+    sleepingSweepExemptWorktreeIds:
+      !filters.showSleepingWorkspaces && !state.workspaceSessionReady
+        ? new Set(state.pendingReconnectWorktreeIds.filter(isRestoringWorktreeAwake))
+        : undefined,
     hidePoppedOutWorkspaces: !projectScope && hidePoppedOut,
     botListedWorktreeIdentities,
     ...(isTab ? { hiddenProjects: NO_HIDDEN_PROJECTS } : {})

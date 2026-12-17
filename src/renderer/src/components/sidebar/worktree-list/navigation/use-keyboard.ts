@@ -4,7 +4,11 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { listHiddenByRailPage } from '@/components/app-rail/app-rail-navigation'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
@@ -13,6 +17,8 @@ import {
   type PinnedWorktreeDisplayPolicy
 } from '../../../../../../shared/sidebar-list/row-types'
 import type { LastActiveCycleWorkspace } from './worktree-keyboard-cycle'
+import { getRenderedWorkspaceRowsInSidebarOrder } from './worktree-sidebar-row-preference'
+import { readBotsKeyboardCycleEntries } from './bots-keyboard-cycle-entries'
 import { stepSidebarWorkspace, type SidebarStepTarget } from './sidebar-shortcut-step'
 import {
   isSidebarCycleOriginCurrent,
@@ -22,6 +28,7 @@ import {
 } from './sidebar-section-keyboard-cycle'
 import {
   readSidebarCycleOrigin,
+  selectSidebarBotsShown,
   setSidebarKeyboardPreview,
   useSidebarCycleOrigin
 } from './sidebar-keyboard-cycle-state'
@@ -94,10 +101,31 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
   const commitPreview = useCallback(() => {
     const preview = previewRef.current
     dropPreview()
-    if (
-      preview &&
-      isSidebarCycleOriginCurrent(preview.from, readSidebarCycleOrigin(useAppStore.getState()))
-    ) {
+    const state = useAppStore.getState()
+    if (!preview || !isSidebarCycleOriginCurrent(preview.from, readSidebarCycleOrigin(state))) {
+      return
+    }
+    // Catalog hydration or a fold can remove the previewed row before key release.
+    const { row, worktreeId, executionHostId, botEntryKey } = preview.target
+    const viewport = viewportRef.current
+    const stillListed = row
+      ? !(selectSidebarBotsShown(state) && state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)) &&
+        getRenderedWorkspaceRowsInSidebarOrder(
+          viewport?.rows ?? computeUnmountedSidebarRows(),
+          viewport?.pinnedDisplayPolicy ?? getPinnedWorktreeDisplayPolicy(state.settings)
+        ).some(
+          (current) =>
+            current.rowKey === row.rowKey &&
+            current.worktree.id === worktreeId &&
+            getWorktreeExecutionHostId(current.worktree, current.repo) === executionHostId
+        )
+      : readBotsKeyboardCycleEntries().some(
+          (entry) =>
+            entry.entryKey === botEntryKey &&
+            entry.worktreeId === worktreeId &&
+            entry.executionHostId === executionHostId
+        )
+    if (stillListed) {
       preview.target.activate()
     }
   }, [dropPreview])
