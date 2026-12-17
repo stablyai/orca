@@ -30,7 +30,57 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Not renamed: the name has no visible text.')
     }
     printResult(result, json, (value) => `Renamed chat to "${value.name}".`)
+  },
+  'chat close': async ({ flags, client, json }) => {
+    const ids = parseChatCloseSessionIds(getRequiredStringFlag(flags, 'session'))
+    if (ids.length === 0) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Missing required --session: pass one or more chat session ids, comma-separated.'
+      )
+    }
+    const results: ChatCloseOutcome[] = []
+    for (const sessionId of ids) {
+      try {
+        await client.call('agentSession.close', { sessionId })
+        results.push({ sessionId, status: 'closed' })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        results.push(
+          message === 'agent_session_identity_required'
+            ? { sessionId, status: 'not found' }
+            : { sessionId, status: 'refused', error: message }
+        )
+      }
+    }
+    if (json) {
+      console.log(JSON.stringify({ results }, null, 2))
+    } else {
+      for (const r of results) {
+        console.log(
+          r.status === 'refused'
+            ? `${r.sessionId}: refused (${r.error})`
+            : `${r.sessionId}: ${r.status}`
+        )
+      }
+    }
+    if (results.some((r) => r.status !== 'closed')) {
+      process.exitCode = 1
+    }
   }
+}
+
+type ChatCloseOutcome =
+  | { sessionId: string; status: 'closed' | 'not found' }
+  | { sessionId: string; status: 'refused'; error: string }
+
+// The runtime rejects the `orca_session_id:` prefix that `agent list` prints, so strip it here.
+export function parseChatCloseSessionIds(raw: string): string[] {
+  const ids = raw
+    .split(',')
+    .map((id) => id.trim().replace(/^orca_session_id:/, ''))
+    .filter(Boolean)
+  return [...new Set(ids)]
 }
 
 // The host answers with bare wire codes; say what they mean for this command.
