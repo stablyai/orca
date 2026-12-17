@@ -1,7 +1,10 @@
 import type { PluginEventName } from '../../../shared/plugins/contributions/plugin-event-contribution'
 import type { PluginCapabilityKind } from '../../../shared/plugins/capabilities/plugin-capabilities'
 import { pluginEventCapabilityGranted } from '../../../shared/plugins/contributions/plugin-event-contribution'
-import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../../shared/plugins/events/plugin-events'
+import {
+  botItemCommittedPayloadSchema,
+  PLUGIN_EVENT_PAYLOAD_SCHEMAS
+} from '../../../shared/plugins/events/plugin-events'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
@@ -70,6 +73,21 @@ export async function deliverPluginEventToWorker(
   projectedPayload: unknown,
   context: Pick<PluginEventDeliveryContext, 'ensureWorker'>
 ): Promise<void> {
+  if (event === 'bot.item.committed') {
+    const payload = botItemCommittedPayloadSchema.safeParse(projectedPayload)
+    if (
+      !payload.success ||
+      !plugin.manifest.contributes.events.some(
+        ({ on, scope }) =>
+          on === event &&
+          scope?.botId === payload.data.botId &&
+          scope.workspaceId === payload.data.workspaceId &&
+          scope.slackTeamId === payload.data.slack.teamId
+      )
+    ) {
+      return
+    }
+  }
   const handle = await context.ensureWorker(plugin)
   handle.deliverEvent(event, projectedPayload)
 }

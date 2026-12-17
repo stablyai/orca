@@ -208,9 +208,9 @@
         },
         "events": {
           "default": [],
-          "description": "Events delivered to the plugin worker. At most 5.",
+          "description": "Events delivered to the plugin worker. At most 6.",
           "x-orca-since": "1.4.160",
-          "maxItems": 5,
+          "maxItems": 6,
           "type": "array",
           "items": {
             "$ref": "#/$defs/EventContribution"
@@ -786,7 +786,8 @@
             "workspace.removed",
             "agent.status.changed",
             "workspace.changed",
-            "editor.typography.changed"
+            "editor.typography.changed",
+            "bot.item.committed"
           ],
           "description": "Event delivered to the plugin worker.",
           "x-orca-since": "1.4.160",
@@ -795,14 +796,79 @@
             "workspace.removed": "1.4.245",
             "agent.status.changed": "1.4.160",
             "workspace.changed": "1.4.246",
-            "editor.typography.changed": "1.4.257"
+            "editor.typography.changed": "1.4.257",
+            "bot.item.committed": "1.4.312"
           }
+        },
+        "scope": {
+          "description": "Required for bot.item.committed. Exact bot, Orca workspace and Slack team.",
+          "x-orca-since": "1.4.312",
+          "type": "object",
+          "properties": {
+            "botId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "description": "The Item owner bot ID.",
+              "x-orca-since": "1.4.312"
+            },
+            "workspaceId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "description": "The bot folder workspace ID.",
+              "x-orca-since": "1.4.312"
+            },
+            "slackTeamId": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Z0-9]+$",
+              "description": "The Slack team ID.",
+              "x-orca-since": "1.4.312"
+            }
+          },
+          "required": [
+            "botId",
+            "workspaceId",
+            "slackTeamId"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
         "on"
       ],
       "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "on": {
+              "const": "bot.item.committed"
+            }
+          },
+          "required": [
+            "scope"
+          ]
+        },
+        {
+          "properties": {
+            "on": {
+              "enum": [
+                "workspace.created",
+                "workspace.removed",
+                "agent.status.changed",
+                "workspace.changed",
+                "editor.typography.changed"
+              ]
+            }
+          },
+          "not": {
+            "required": [
+              "scope"
+            ]
+          }
+        }
+      ],
       "description": "An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace events, `agent:read` for agent events. Editor events need no capability."
     },
     "HookContribution": {

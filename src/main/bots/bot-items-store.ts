@@ -1,5 +1,6 @@
 // Bot items on this host (bot-items.sqlite, next to bot-work.sqlite): one row of current state per
 // item and an append-only event log, each write one transaction with any mail it owes. The status machine and who may write which field are enforced inside those transactions.
+import type { BotItemCommitted } from '../../shared/bots/bot-item-committed'
 import SyncDatabase from '../sqlite/sync-database'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
 import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
@@ -34,7 +35,7 @@ export class BotItemsStore extends BotItemsOwner {
   )
 
   /** The file lives in the profile folder, which exists before any runtime reads it. */
-  static open(path: string): BotItemsStore {
+  static open(path: string, committed?: (item: BotItemCommitted) => void): BotItemsStore {
     const db = new SyncDatabase(path, { timeout: 5000 })
     db.exec(`
       PRAGMA auto_vacuum = INCREMENTAL;
@@ -60,7 +61,29 @@ export class BotItemsStore extends BotItemsOwner {
     if (path !== ':memory:') {
       hardenSqliteDatabaseFiles(path)
     }
-    return new BotItemsStore(db, access === 'read-only', access === 'current')
+    return new BotItemsStore(db, access === 'read-only', access === 'current', committed)
+  }
+
+  pendingReminders(botId: string): BotItemCommitted[] {
+    if (
+      !this.db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='item_reminder_outbox'")
+        .get()
+    ) {
+      return []
+    }
+    return this.db
+      .prepare('SELECT facts FROM item_reminder_outbox WHERE bot=? ORDER BY event LIMIT 64')
+      .all(botId)
+      .map((row) => JSON.parse(String(row.facts)))
+  }
+  acknowledgeReminders(botId: string, ids: number[]) {
+    this.transaction(() => {
+      const remove = this.db.prepare('DELETE FROM item_reminder_outbox WHERE bot=? AND event=?')
+      for (const id of ids) {
+        remove.run(botId, id)
+      }
+    })
   }
 
   /** Resolves owner-status targets in one worker call without reading descriptions or events. */

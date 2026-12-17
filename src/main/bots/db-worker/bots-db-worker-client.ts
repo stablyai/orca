@@ -1,5 +1,6 @@
 // The runtime's one bots DB worker: started on first use, released when idle. A crash fails the calls
 // it caught (items' with items_unavailable); the next call starts a new worker. Bot stores reach their SQL only through it.
+import type { BotItemCommitted } from '../../../shared/bots/bot-item-committed'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -47,6 +48,10 @@ function isItemErrorCode(code: string | undefined): code is BotItemErrorCode {
 export class BotsDbWorkerClient {
   private readonly queue: WorkerThreadRequestQueue<BotsDbWorkerRequest, BotsDbWorkerResponse>
 
+  recoverReminders?: () => void
+  reminderScope?: (path: string) => BotsDbWorkerRequest['reminderScope']
+  onItemsCommitted?: (path: string, item: BotItemCommitted) => void
+
   constructor(
     factory: WorkerThreadFactory = spawnBotsDbWorker,
     private readonly timeoutMs = OPERATION_TIMEOUT_MS
@@ -72,10 +77,21 @@ export class BotsDbWorkerClient {
 
   /** One store call in the worker; a store's refusal comes back as the same error. */
   async call(store: BotsDbStoreName, path: string, op: string, args: unknown[]): Promise<unknown> {
+    let reminderScope: BotsDbWorkerRequest['reminderScope']
     let response: BotsDbWorkerResponse
     try {
-      response = await this.queue.dispatch((id) => ({ id, store, path, op, args }), this.timeoutMs)
+      reminderScope =
+        store === 'items' && ['add', 'set', 'close', 'ownerStatus', 'ownerComment'].includes(op)
+          ? this.reminderScope?.(path)
+          : undefined
+      response = await this.queue.dispatch(
+        (id) => ({ id, store, path, op, args, ...(reminderScope ? { reminderScope } : {}) }),
+        this.timeoutMs
+      )
     } catch (error) {
+      if (reminderScope) {
+        this.recoverReminders?.()
+      }
       const message = error instanceof Error ? error.message : String(error)
       if (store !== 'items') {
         // Items' retry advice names an items write; any other store's failure says only what failed.
@@ -84,6 +100,13 @@ export class BotsDbWorkerClient {
       throw error instanceof BotItemError ? error : unavailable(message)
     }
     if (response.ok) {
+      for (const item of response.committed ?? []) {
+        try {
+          this.onItemsCommitted?.(path, item)
+        } catch {
+          console.warn('[bots] Could not publish committed item event')
+        }
+      }
       return response.value
     }
     if (store === 'items' && isItemErrorCode(response.code)) {

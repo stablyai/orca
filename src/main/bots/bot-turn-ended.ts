@@ -1,3 +1,4 @@
+import { installItemReminders } from './runtime-item-reminders'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botGroupRoomOfSession, markBotGroupRoomUnread } from './bot-group-runtime'
 import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
@@ -66,6 +67,7 @@ export type BotSessionHooks = {
 }
 
 export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
+  installItemReminders(runtime)
   const bots = createBotLookupIndex(() => runtime.bots.list())
   const routeIdleItem = createBotIdleItemChatRouter()
   const notes = createBotTurnNotes({

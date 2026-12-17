@@ -1,5 +1,6 @@
 // The bots DB worker: every bot SQLite store's SQL runs here, off the runtime's thread. One request
 // at a time (the client serializes them), each answered by one store call.
+import type { BotItemCommitted } from '../../../shared/bots/bot-item-committed'
 import { parentPort } from 'node:worker_threads'
 import { BotItemError } from '../bot-item-error'
 import { callBotItemsOp, isBotItemsOp } from '../bot-items-ops'
@@ -26,7 +27,11 @@ let idleShrinkTimer: ReturnType<typeof setTimeout> | undefined
 
 /** A store the worker opened: runs one named call, or answers that it has no such call. */
 type OpenStore = {
-  call: (op: string, args: readonly unknown[]) => { found: boolean; value?: unknown }
+  call: (
+    op: string,
+    args: readonly unknown[],
+    scope?: BotsDbWorkerRequest['reminderScope']
+  ) => { found: boolean; value?: unknown; committed?: BotItemCommitted[] }
   /** Runs one bounded retention batch when due; returns true when a full batch was deleted. */
   prune?: (now: number) => boolean
   shrinkMemory: () => void
@@ -34,10 +39,22 @@ type OpenStore = {
 }
 
 function openItems(path: string): OpenStore {
-  const store = BotItemsStore.open(path)
+  const signals: BotItemCommitted[] = []
+  const store = BotItemsStore.open(path, (item) => signals.push(item))
   return {
-    call: (op, args) =>
-      isBotItemsOp(op) ? { found: true, value: callBotItemsOp(store, op, args) } : { found: false },
+    call: (op, args, scope) => {
+      if (!isBotItemsOp(op)) {
+        return { found: false }
+      }
+      try {
+        store.reminderScope = scope
+        const value = callBotItemsOp(store, op, args)
+        return { found: true, value, ...(signals.length ? { committed: signals.slice() } : {}) }
+      } finally {
+        store.reminderScope = undefined
+        signals.length = 0
+      }
+    },
     shrinkMemory: () => store.shrinkMemory(),
     dispose: () => store.dispose()
   }
@@ -99,7 +116,7 @@ export function handleBotsDbRequest(
       throw new Error(`The bots DB worker has no ${request.store} store.`)
     }
     const store = storeFor(request.store, request.path)
-    const result = store.call(request.op, request.args)
+    const result = store.call(request.op, request.args, request.reminderScope)
     if (!result.found) {
       throw new Error(`The bots DB worker has no ${request.store}.${request.op}.`)
     }
@@ -110,7 +127,12 @@ export function handleBotsDbRequest(
         // Best-effort retention pruning; retry when next due.
       }
     }
-    return { id: request.id, ok: true, value: result.value }
+    return {
+      id: request.id,
+      ok: true,
+      value: result.value,
+      ...(result.committed ? { committed: result.committed } : {})
+    }
   } catch (error) {
     if (error instanceof BotItemError) {
       return { id: request.id, ok: false, error: error.message, code: error.code, data: error.data }

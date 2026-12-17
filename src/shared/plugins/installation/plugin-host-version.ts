@@ -1,3 +1,4 @@
+import { PLUGIN_BOT_ITEM_EVENT_SINCE } from '../contributions/plugin-event-contribution'
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 import {
   PLUGIN_COMPONENTS_CATALOG_2_SINCE,
@@ -52,7 +53,8 @@ export const PLUGIN_SCHEMA_NEWEST_SINCE = [
   PLUGIN_HOST_API_1_8_SINCE,
   PLUGIN_HOST_API_1_9_SINCE,
   PLUGIN_HOST_API_1_10_SINCE,
-  PLUGIN_MCP_SERVERS_SINCE
+  PLUGIN_MCP_SERVERS_SINCE,
+  PLUGIN_BOT_ITEM_EVENT_SINCE
 ].reduce((newest, version) => (satisfiesOrcaEngineRange(version, `>=${newest}`) ? version : newest))
 
 /**

@@ -1,6 +1,8 @@
 // Electron-free: shared by the bots DB worker and its client. Requests are namespaced by store, so
 // another bot store joins by adding its name and op table.
 
+import type { BotItemCommitted, ItemReminderScope } from '../../../shared/bots/bot-item-committed'
+
 export const BOTS_DB_STORES = ['items', 'work'] as const
 
 export type BotsDbStoreName = (typeof BOTS_DB_STORES)[number]
@@ -12,9 +14,10 @@ export type BotsDbWorkerRequest = {
   path: string
   op: string
   args: unknown[]
+  reminderScope?: ItemReminderScope
 }
 
 export type BotsDbWorkerResponse =
-  | { id: number; ok: true; value: unknown }
+  | { id: number; ok: true; value: unknown; committed?: BotItemCommitted[] }
   /** `code` and `data` carry a store's own refusal (an item error) to the caller. */
   | { id: number; ok: false; error: string; code?: string; data?: unknown }
